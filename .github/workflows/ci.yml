@@ -344,9 +344,6 @@ jobs:
     name: tsan (${{ matrix.cxx }})
     if: github.event_name != 'push' || github.event.head_commit.committer.email != 'noreply@github.com'
     runs-on: ubuntu-latest
-    # Until it has run green once (T-0248): written without a Linux machine to run it on, so
-    # a first failure is as likely the job as a race, and must not turn `master` red.
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -370,5 +367,6 @@ jobs:
       - name: Show the compiler
         run: ${{ matrix.cxx }} --version
 
+      # The threaded programs, and a fixed seed of the parallel fuzzer (T-0277).
       - name: Run every program that starts a thread under ThreadSanitizer
-        run: cargo test -p dz --test run threaded_programs_are_clean_under_thread_sanitizer -- --ignored
+        run: cargo test -p dz --test run thread_sanitizer -- --ignored

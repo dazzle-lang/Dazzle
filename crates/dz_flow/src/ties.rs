@@ -12,8 +12,8 @@
 mod body;
 mod report;
 pub use body::{
-    analyse_body, analyse_homes, BodyAnalysis, BodyKill, HomesFound, Incomplete, InvalidReturn,
-    InvalidUse, KillKind,
+    analyse_body, analyse_homes, unguarded, BodyAnalysis, BodyKill, HomesFound, Incomplete,
+    InvalidReturn, InvalidUse, KillKind,
 };
 pub(crate) use body::{analyse_regions, lend_keeps, sends_to_self, Refusal, RegionRefusal};
 pub use report::{report, report_homes};

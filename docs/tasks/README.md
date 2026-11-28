@@ -33,9 +33,12 @@ hot reload (M13), the web (M18) and a voxel game as the release's proof.
    type parameter packs (D-0121, r155, T-0269), which made `spawn!` unneeded. There is no `Arc` (T-0001 dropped):
    `Rc` itself has atomic counts in a program that runs anything in parallel, and crosses into a
    block or a loop checked by type (T-0266, r157). A caller keeps what a function `lends` apart from
-   its other arguments (T-0268, r158), and the aliasing matrix (T-0274) tries every pair of
-   places against every rule that keeps two apart.
-   T-0248 covers ThreadSanitizer in CI. The proof is
+   its other arguments (T-0268, r158), and the aliasing matrix (T-0274, widened by T-0276) tries
+   every pair of places against every rule that keeps two apart.
+   ThreadSanitizer runs every threaded program in CI and fails `master` on a report (T-0248),
+   and so does `tools/fuzz_parallel.py`'s fixed seed (T-0277); between them they found seven
+   holes on 2026-11-28, all fixed, and one false refusal (T-0281), fixed too. An `if let` or
+   `or` on an `Rc` takes no guard where nothing can replace the handle (T-0002). The proof is
    `ecs` running its systems in parallel.
 2. **Working with an agent (M20).** An agent given the repository's URL installs `dz`, makes a
    project and works with no network after setup. T-0250, the guide such an agent reads and

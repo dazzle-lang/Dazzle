@@ -1,0 +1,543 @@
+#!/usr/bin/env python3
+"""Fuzz the threads checks against ThreadSanitizer (T-0277, spec §22).
+
+`tools/fuzz_ties.py` does this for one thread under AddressSanitizer; this is the same for
+code that runs at the same time. Each case writes a list on other threads while reading a
+place that may or may not be the same memory:
+
+- **what is written**: a local, a field, an element of a `List` or an array, a tuple's
+  part, the value inside an `Rc` or a `Box`; looped over directly, through a `&mut` held in
+  a local, or as a slice;
+- **how**: a `parallel for` whose passes each write their element, or a `parallel { … }`
+  block one of whose calls writes the whole list; written in place, or inside a function
+  given the two that `lends` the written one (spec §22.12);
+- **what is read** beside it: the same place, a sibling, the struct, array or tuple it is
+  in, a slice of it or of another, a view struct viewing it, a `&` held in a local, another
+  `Rc` or the `Box`.
+
+Every case goes through `dz check`, and
+
+- **an accepted case** is built under ThreadSanitizer and run. A report is a hole in §22's
+  checks: safe code with a data race.
+- **a case refused by the threads or ties checks** is built anyway, through a debug `dz`'s
+  `DZ_FUZZ_ALLOW`, and run. One that ThreadSanitizer flags is a refusal that was needed; one
+  that runs clean may still be (a race is seen only when it happens), so the count is a
+  measure, not a verdict.
+
+    cargo build -p dz
+    python3 tools/fuzz_parallel.py                    # 120 cases, seed 1
+    python3 tools/fuzz_parallel.py --cases 600 --seed 7
+    python3 tools/fuzz_parallel.py --cxx g++
+
+Each case is one function of a batch program, so a batch costs two builds, not one per case.
+Findings are written to `target/fuzz_parallel/findings/` (`--work` moves it), one program
+each, and the run exits 1 if an accepted case raced or its batch failed to build. Linux with
+clang++ or g++ and the ThreadSanitizer runtime; on a kernel whose address randomisation is
+wider than ThreadSanitizer allows, `sysctl vm.mmap_rnd_bits=28` first, as CI's `tsan` job does.
+"""
+
+import argparse
+import json
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+WORK = ROOT / "target" / "fuzz_parallel"
+SANITIZE = "-fsanitize=thread -fno-omit-frame-pointer -g -O1"
+
+# What the checks of §6.7 and §22 refuse that a run can show to be right or wrong. A refusal
+# for any other reason means the generator wrote something it should not have.
+CHECKS = {"DZ0413", "DZ0420", "DZ0424", "DZ0433", "DZ0434"}
+
+MANIFEST = """[module]
+name    = "fuzz"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"
+"""
+
+# Long enough that a loop's passes are split over several workers, short enough that every
+# pass reading the whole of a list stays quick under ThreadSanitizer.
+PRELUDE = """const N: usize = 512
+
+pub struct World {
+    pub items: List<i32>
+    pub others: List<i32>
+}
+
+view struct Look {
+    m_of: &List<i32>
+    tie @of = m_of
+
+    pub Look(of: &List<i32>) {
+        m_of = of
+    }
+
+    pub fn of(&self) -> &List<i32> in self@of {
+        return m_of
+    }
+}
+
+fn filled() -> List<i32> {
+    let mut xs = List<i32>()
+    let mut k: usize = 0
+    while k < N {
+        xs.push(k as i32)
+        k += 1
+    }
+    return xs
+}
+
+fn bump_all(a: &mut List<i32>) {
+    for &mut v in a {
+        v += 1
+    }
+}
+
+fn bump_slice(a: &mut []i32) {
+    for &mut v in a {
+        v += 1
+    }
+}
+
+fn read_list(b: &List<i32>, out: &mut i32) {
+    let mut s = 0
+    for &v in b {
+        s += v
+    }
+    out = s
+}
+
+fn read_slice(b: &[]i32, out: &mut i32) {
+    let mut s = 0
+    for &v in b {
+        s += v
+    }
+    out = s
+}
+
+fn read_world(b: &World, out: &mut i32) {
+    let mut s = 0
+    read_list(&b.items, &mut s)
+    let mut t = 0
+    read_list(&b.others, &mut t)
+    out = s + t
+}
+
+fn read_lists(b: &List<List<i32>>, out: &mut i32) {
+    let mut s = 0
+    for &l in b {
+        let mut t = 0
+        read_list(l, &mut t)
+        s += t
+    }
+    out = s
+}
+
+fn read_array(b: &[2]List<i32>, out: &mut i32) {
+    let mut s = 0
+    read_list(&b[0], &mut s)
+    let mut t = 0
+    read_list(&b[1], &mut t)
+    out = s + t
+}
+
+fn read_tuple(b: &(List<i32>, List<i32>), out: &mut i32) {
+    let mut s = 0
+    read_list(&b.0, &mut s)
+    let mut t = 0
+    read_list(&b.1, &mut t)
+    out = s + t
+}
+
+fn read_rc(b: &Rc<List<i32>>, out: &mut i32) {
+    if let &l = b {
+        read_list(l, out)
+    }
+}
+
+fn read_box(b: &Box<List<i32>>, out: &mut i32) {
+    if let &l = b {
+        read_list(l, out)
+    }
+}
+
+fn read_look(b: &Look, out: &mut i32) {
+    read_list(b.of(), out)
+}
+"""
+
+# Every case starts with these places, each a list of N, or made of them.
+PLACES = """    let mut xs = filled()
+    let mut ys = filled()
+    let mut w = World{ items: filled(), others: filled() }
+    let mut ls = List<List<i32>>()
+    ls.push(filled())
+    ls.push(filled())
+    let mut arr = [filled(), filled()]
+    let mut t = (filled(), filled())
+    let mut rc = Rc<List<i32>>(filled())
+    let rc2 = rc.clone()
+    let mut bx = Box<List<i32>>(filled())
+    let i: usize = 0
+    let j: usize = 1"""
+
+# What is written: the place, and the statement it is reached inside, if any.
+WRITTEN = [
+    ("xs", None),
+    ("w.items", None),
+    ("ls[0]", None),
+    ("ls[i]", None),
+    ("arr[0]", None),
+    ("arr[i]", None),
+    ("t.0", None),
+    ("v", "if let &mut v = rc {"),
+    ("v", "if let &mut v = bx {"),
+]
+
+# What is read: (a statement that makes it, or None; the argument; its reader; its type as a
+# parameter). `P` is the written place, for the readers that reach it by construction.
+READ = [
+    (None, "&P", "read_list", "&List<i32>"),
+    (None, "&xs", "read_list", "&List<i32>"),
+    (None, "&ys", "read_list", "&List<i32>"),
+    (None, "&w.items", "read_list", "&List<i32>"),
+    (None, "&w.others", "read_list", "&List<i32>"),
+    (None, "&ls[1]", "read_list", "&List<i32>"),
+    (None, "&ls[j]", "read_list", "&List<i32>"),
+    (None, "&arr[1]", "read_list", "&List<i32>"),
+    (None, "&arr[j]", "read_list", "&List<i32>"),
+    (None, "&t.1", "read_list", "&List<i32>"),
+    (None, "&w", "read_world", "&World"),
+    (None, "&ls", "read_lists", "&List<List<i32>>"),
+    (None, "&arr", "read_array", "&[2]List<i32>"),
+    (None, "&t", "read_tuple", "&(List<i32>, List<i32>)"),
+    (None, "&rc", "read_rc", "&Rc<List<i32>>"),
+    (None, "&rc2", "read_rc", "&Rc<List<i32>>"),
+    (None, "&bx", "read_box", "&Box<List<i32>>"),
+    (None, "&P[0..N]", "read_slice", "&[]i32"),
+    (None, "&ys[0..N]", "read_slice", "&[]i32"),
+    ("let sl = P[0..N]", "&sl", "read_slice", "&[]i32"),
+    ("let look = Look(&P)", "&look", "read_look", "&Look"),
+    ("let look = Look(&ys)", "&look", "read_look", "&Look"),
+    ("let q = &P", "q", "read_list", "&List<i32>"),
+]
+
+# How the written place is looped over or handed on: `P` is it, `S` what the writer uses.
+SUBJECTS = [
+    (None, "P"),
+    ("let r = &mut P", "r"),
+]
+
+# The writers: (whether it declares a helper, the statements). In the statements `S` is the
+# subject, `ARG` the reader's argument and `READER` its function; in a helper, `RT` is the
+# reader's parameter type.
+WRITERS = [
+    ("loop", False,
+     "parallel for &mut x in S {\n    let mut s = 0\n    READER(ARG, &mut s)\n    x += s\n}"),
+    ("loop_over_slice", False,
+     "parallel for &mut x in S[0..N] {\n    let mut s = 0\n    READER(ARG, &mut s)\n    x += s\n}"),
+    ("block", False,
+     "let mut n = 0\nparallel {\n    bump_all(&mut S)\n    READER(ARG, &mut n)\n}"),
+    ("block_over_slice", False,
+     "let mut n = 0\nparallel {\n    bump_slice(&mut S[0..N])\n    READER(ARG, &mut n)\n}"),
+    ("loop_in_function", True,
+     "fn HELPER(a: &mut List<i32>, b: RT) lends a {\n    parallel for &mut x in a {\n"
+     "        let mut s = 0\n        READER(b, &mut s)\n        x += s\n    }\n}"),
+    ("block_in_function", True,
+     "fn HELPER(a: &mut List<i32>, b: RT) lends a {\n    let mut n = 0\n    parallel {\n"
+     "        bump_all(a)\n        READER(b, &mut n)\n    }\n}"),
+]
+
+
+def indent(text, by="    "):
+    return "\n".join(by + line if line else line for line in text.splitlines())
+
+
+def gen_case(rng, k):
+    """One case: the helper it declares, if any, then `fn case_k()`; and what it is."""
+    place, opener = rng.choice(WRITTEN)
+    make, arg, reader, rt = rng.choice(READ)
+    let_subject, subject = rng.choice(SUBJECTS)
+    name, helper, text = rng.choice(WRITERS)
+    arg = arg.replace("P", place)
+    helper_name = f"writer_{k}"
+    lines = []
+    if helper:
+        lines += text.replace("HELPER", helper_name).replace("READER", reader).replace("RT", rt) \
+            .splitlines()
+        lines.append("")
+    body = []
+    if make:
+        body.append(make.replace("P", place))
+    if let_subject:
+        body.append(let_subject.replace("P", place))
+    use = subject.replace("P", place)
+    if helper:
+        mut_arg = use if let_subject else f"&mut {use}"
+        body.append(f"{helper_name}({mut_arg}, {arg})")
+    else:
+        stmt = text.replace("READER", reader).replace("ARG", arg)
+        # A `&mut` held in a local is the subject itself, not lent again.
+        stmt = stmt.replace("&mut S", "S" if let_subject else "&mut S").replace("S", use)
+        body += stmt.splitlines()
+    inner = indent("\n".join(body))
+    if opener:
+        inner = indent(opener) + "\n" + indent(inner) + "\n    }"
+    lines += [f"fn case_{k}() {{", PLACES, inner, "}"]
+    what = f"{name}: writes {place}{' in ' + opener if opener else ''}" \
+        f"{' through ' + let_subject.replace('P', place) if let_subject else ''}, " \
+        f"reads {arg}{' made by ' + make.replace('P', place) if make else ''}"
+    return lines, what
+
+
+def program(cases):
+    """A whole program: the prelude, the cases, and a `main` that runs the one named."""
+    out = [PRELUDE]
+    for _, (lines, _) in cases:
+        out.append("\n".join(lines) + "\n")
+    main = ["fn main() {", "    let args = Process::args()", "    if args.len() < 2 {", "        return",
+            "    }", "    let which = args[1].as_str()"]
+    for k, _ in cases:
+        main += [f"    if which == \"{k}\" {{", f"        case_{k}()", "    }"]
+    main.append("}")
+    out.append("\n".join(main) + "\n")
+    return "\n".join(out)
+
+
+def write_project(path, cases):
+    """Write the batch to `path`; each case's first line (its helper's, if it has one)."""
+    if path.exists():
+        shutil.rmtree(path)
+    (path / "src").mkdir(parents=True)
+    (path / "dazzle.toml").write_text(MANIFEST)
+    text = program(cases)
+    (path / "src" / "main.dz").write_text(text)
+    starts = {}
+    for n, line in enumerate(text.splitlines(), 1):
+        m = re.match(r"fn (?:case|writer)_(\d+)\(", line)
+        if m and int(m.group(1)) not in starts:
+            starts[int(m.group(1))] = n
+        if line.startswith("fn main()"):
+            starts[MAIN] = n
+    return starts
+
+
+def case_of(line, starts):
+    """Which case a line of the batch is in, or None for the prelude and `main`."""
+    found = None
+    for k, start in sorted(starts.items(), key=lambda kv: kv[1]):
+        if start <= line:
+            found = k
+    return found
+
+
+def dz(args, cwd, env_extra=None, timeout=900):
+    env = dict(os.environ)
+    env.update(env_extra or {})
+    return subprocess.run([str(DZ)] + args, cwd=cwd, env=env, capture_output=True, text=True,
+                          timeout=timeout)
+
+
+def check(path, starts):
+    """Each case's error codes, from `dz check`."""
+    r = dz(["check", "--format=json", "."], path)
+    report = json.loads(r.stdout)
+    errors = {k: set() for k in starts if k != MAIN}
+    stray = []
+    for d in report["diagnostics"]:
+        if d["severity"] != "error":
+            continue
+        k = case_of(d["line"], starts)
+        if k is None or k == MAIN:
+            stray.append(d)
+        else:
+            errors[k].add(d["code"])
+    if stray:
+        sys.exit("fuzz_parallel: the prelude or main does not check:\n"
+                 + "\n".join(f"  {d['code']} line {d['line']}: {d['message']}" for d in stray))
+    return errors
+
+
+def build(path, cxx, regions, allow=None):
+    """Build the batch under ThreadSanitizer; the executable, or the build's output."""
+    env = {"DZ_CXX": cxx, "DZ_CXXFLAGS": SANITIZE, "DZ_REGIONS": regions}
+    if allow:
+        env["DZ_FUZZ_ALLOW"] = ",".join(sorted(allow))
+    r = dz(["build", "."], path, env)
+    if r.returncode != 0:
+        return None, r.stdout + r.stderr
+    return path / "build" / "bin" / "fuzz", ""
+
+
+def run_case(exe, k):
+    """Run one case: `race`, `report`, `panic`, `crash`, `timeout` or `clean`, and the line."""
+    env = dict(os.environ, TSAN_OPTIONS="halt_on_error=1 exitcode=66 second_deadlock_stack=1")
+    try:
+        r = subprocess.run([str(exe), str(k)], env=env, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=120)
+    except subprocess.TimeoutExpired:
+        return "timeout", ""
+    err = r.stderr
+    if "WARNING: ThreadSanitizer: data race" in err:
+        line = next((l for l in err.splitlines() if "main.dz:" in l), "data race")
+        return "race", line.strip()
+    if "ThreadSanitizer" in err:
+        return "report", next(l for l in err.splitlines() if "ThreadSanitizer" in l).strip()
+    if r.returncode == 0:
+        return "clean", ""
+    if "panic:" in err:
+        return "panic", next(l for l in err.splitlines() if "panic:" in l).strip()
+    return "crash", f"exit {r.returncode}"
+
+
+def standalone(k, case):
+    """One case as a program of its own, for a finding."""
+    return program([(k, case)])
+
+
+def main():
+    global DZ
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--cases", type=int, default=120)
+    ap.add_argument("--batch", type=int, default=60, help="cases per program built")
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--cxx", default="clang++")
+    ap.add_argument("--regions", default="1", help="DZ_REGIONS: 1 for scope regions, 0 for none")
+    ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 4) // 4),
+                    help="cases run at once; each starts a worker per core")
+    ap.add_argument("--refused", action="store_true",
+                    help="also build the refused cases anyway, to see which race when run")
+    ap.add_argument("--dz", default=str(ROOT / "target" / "debug" / "dz"),
+                    help="a debug build of dz, which reads DZ_FUZZ_ALLOW")
+    ap.add_argument("--work", default=str(WORK),
+                    help="where the batches are built and the findings written")
+    args = ap.parse_args()
+    DZ = Path(args.dz)
+    if not DZ.exists():
+        sys.exit(f"fuzz_parallel: no {DZ}; run `cargo build -p dz` first")
+
+    rng = random.Random(args.seed)
+    work = Path(args.work)
+    findings = work / "findings"
+    if findings.exists():
+        shutil.rmtree(findings)
+    findings.mkdir(parents=True)
+
+    tally = {"accepted": {}, "refused": {}, "other": {}}
+    other_codes = {}
+    refused_codes = {}
+    failed_builds = 0
+    holes = []
+
+    def save(kind, k, case, note):
+        f = findings / f"{kind}-{args.seed}-{k}.dz"
+        f.write_text(f"// {kind}: {note}\n// {case[1]}\n" + standalone(k, case))
+        return f
+
+    for first in range(0, args.cases, args.batch):
+        cases = [(k, gen_case(rng, k)) for k in range(first, min(first + args.batch, args.cases))]
+        by_k = dict(cases)
+        path = work / "batch"
+        # The ownership checks run only on a program that type-checks (spec §17.2), and some
+        # of §22's checks are the type checker's (DZ0433 for a loop's own subject), so any
+        # refused case is taken out and the rest checked again, until none is refused: only
+        # then has every check run on what is left.
+        live = cases
+        refused_errors = {}
+        while True:
+            errors = check(path, write_project(path, live))
+            bad = {k: e for k, e in errors.items() if e}
+            for k, e in bad.items():
+                if e <= CHECKS:
+                    refused_errors[k] = e
+                    continue
+                tally["other"][k] = e
+                for c in e - CHECKS:
+                    other_codes[c] = other_codes.get(c, 0) + 1
+                    if other_codes[c] <= 3:
+                        save("generator", k, by_k[k], ", ".join(sorted(e)))
+            if not bad:
+                break
+            live = [(k, case) for k, case in live if k not in bad]
+        accepted = [k for k, _ in live]
+        refused = sorted(refused_errors)
+        errors = refused_errors
+        for k in refused:
+            for c in errors[k]:
+                refused_codes[c] = refused_codes.get(c, 0) + 1
+
+        runs = [("accepted", accepted, None)]
+        if args.refused:
+            runs.append(("refused", refused, CHECKS))
+        for label, ks, allow in runs:
+            if not ks:
+                continue
+            part = [(k, by_k[k]) for k in ks]
+            write_project(path, part)
+            exe, out = build(path, args.cxx, args.regions, allow)
+            if exe is None:
+                failed_builds += 1
+                f = findings / f"build-{args.seed}-{first}-{label}.txt"
+                f.write_text(out)
+                print(f"build failed ({label}, batch from {first}): {f}")
+                if label == "accepted":
+                    holes.append(f)
+                continue
+            with ThreadPoolExecutor(args.jobs) as pool:
+                results = list(pool.map(lambda k: (k, run_case(exe, k)), ks))
+            for k, (outcome, line) in results:
+                tally[label][k] = outcome
+                if label == "accepted" and outcome in ("race", "report", "crash", "timeout"):
+                    holes.append(save("hole", k, by_k[k], line or outcome))
+                if label == "refused" and outcome == "clean" and \
+                        sum(1 for o in tally["refused"].values() if o == "clean") <= 20:
+                    save("clean-refusal", k, by_k[k], ", ".join(sorted(errors[k])))
+        done = min(first + args.batch, args.cases)
+        print(f"{done}/{args.cases} cases", flush=True)
+
+    def count(label, outcome):
+        return sum(1 for o in tally[label].values() if o == outcome)
+
+    print()
+    print(f"seed {args.seed}, {args.cases} cases, {args.cxx}, regions {args.regions}")
+    n = len(tally["accepted"])
+    print(f"accepted: {n}  clean {count('accepted', 'clean')}, raced {count('accepted', 'race')}, "
+          f"other reports {count('accepted', 'report')}, panicked {count('accepted', 'panic')}, "
+          f"crashed {count('accepted', 'crash')}, timed out {count('accepted', 'timeout')}")
+    n = sum(1 for k in refused_codes)
+    print("refused by the checks: " + ", ".join(f"{c} x{n}" for c, n in sorted(refused_codes.items())))
+    if args.refused:
+        print(f"  built anyway: raced {count('refused', 'race')}, ran clean {count('refused', 'clean')}"
+              " (a race is seen only when it happens, so a clean run is not proof)")
+    if tally["other"]:
+        print(f"refused for another reason (the generator's to avoid): {len(tally['other'])}  "
+              + ", ".join(f"{c} x{n}" for c, n in sorted(other_codes.items())))
+    if failed_builds:
+        print(f"builds that failed: {failed_builds}")
+    print(f"findings: {findings}")
+    if holes:
+        print("HOLES:")
+        for h in holes:
+            print(f"  {h}")
+        return 1
+    return 0
+
+
+DZ = None
+# The key `write_project` gives `main`'s first line, after every case's.
+MAIN = -1
+
+if __name__ == "__main__":
+    sys.exit(main())

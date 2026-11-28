@@ -256,6 +256,7 @@ impl Body<'_, '_> {
             let e = ExprId(i as u32);
             match self.hir.kind(e) {
                 hir::ExprKind::Field { base, .. }
+                | hir::ExprKind::TupleIndex { base, .. }
                 | hir::ExprKind::Len(base)
                 | hir::ExprKind::Index { base, .. } => {
                     inside.insert(*base);
@@ -270,7 +271,10 @@ impl Body<'_, '_> {
             let e = ExprId(i as u32);
             let place = matches!(
                 self.hir.kind(e),
-                hir::ExprKind::Local(_) | hir::ExprKind::Field { .. } | hir::ExprKind::Index { .. }
+                hir::ExprKind::Local(_)
+                    | hir::ExprKind::Field { .. }
+                    | hir::ExprKind::TupleIndex { .. }
+                    | hir::ExprKind::Index { .. }
             ) || self.indexed_receiver(e).is_some();
             if inside.contains(&e) || !place {
                 continue;
@@ -300,6 +304,11 @@ impl Body<'_, '_> {
     /// field's index, `ls[0]` as `ls` and element 0, whether `ls` is an array or a `List`
     /// indexed through `Index` (T-0273). A slice stands for the whole it is in.
     pub(super) fn field_path(&self, e: ExprId) -> Option<(LocalId, Vec<PathStep>)> {
+        // A slice of a `List`, `ls[i][0..n]`, is `cut` or `cut_mut` of it: the whole it is
+        // in, as an array's slice is (T-0277).
+        if let Some(recv) = self.sliced_receiver(e) {
+            return self.field_path(recv);
+        }
         if let Some(recv) = self.indexed_receiver(e) {
             let hir::ExprKind::Call { args, .. } = self.hir.kind(e) else { return None };
             let at = args.first().and_then(|a| self.constant_index(*a));
@@ -309,7 +318,9 @@ impl Body<'_, '_> {
         }
         match self.hir.kind(e) {
             hir::ExprKind::Local(l) => Some((*l, Vec::new())),
-            hir::ExprKind::Field { base, index } => {
+            // A tuple's part is a field by position: `t.0` is apart from `t.1` and within
+            // `t`, as `p.left` is (T-0276).
+            hir::ExprKind::Field { base, index } | hir::ExprKind::TupleIndex { base, index } => {
                 let index = *index;
                 let (root, mut path) = self.field_path(*base)?;
                 path.push(PathStep::Field(index));
@@ -338,6 +349,18 @@ impl Body<'_, '_> {
         };
         let index = |name| self.cx.table.prelude_trait_named(name) == Some(*owner);
         (index("Index") || index("IndexMut")).then_some(*recv)
+    }
+
+    /// The container `e` slices, when it is a call of `std`'s `Slice` or `SliceMut`, which
+    /// `xs[a..b]` on a `List` is (spec §5.3).
+    fn sliced_receiver(&self, e: ExprId) -> Option<ExprId> {
+        let hir::ExprKind::Call { callee: hir::Callee::Method { recv, owner, .. }, .. } =
+            self.hir.kind(e)
+        else {
+            return None;
+        };
+        let slice = |name| self.cx.table.prelude_trait_named(name) == Some(*owner);
+        (slice("Slice") || slice("SliceMut")).then_some(*recv)
     }
 
     /// The index `e` is, when it is an integer the program wrote.

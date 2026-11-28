@@ -260,6 +260,22 @@ pub fn report(
         ));
         diags.push(d);
     }
+    for r in &a.pass_alias_reads {
+        let local = &r.local;
+        let d = Diagnostic::error(
+            codes::PARALLEL_LOOP_READS_WRITTEN,
+            format!(
+                "a pass of `parallel for` reads `{local}`, which reaches what the passes write"
+            ),
+        )
+        .at(file, r.read, format!("`{local}` reaches the elements another pass writes"))
+        .with_secondary(file, r.subject, "the passes write the elements of this")
+        .with_help(
+            "the passes run at the same time, each writing its own element, so none may read \
+             another's, under any name: read what the passes need before the loop (spec §22.3)",
+        );
+        diags.push(d);
+    }
     for c in &a.lent_aliases {
         let (callee, lent, other) = (&c.callee, &c.lent, &c.other);
         let at = c.other_at.or(c.lent_at).unwrap_or(c.span);

@@ -1104,7 +1104,9 @@ fn main() {
 When the passes of a `parallel for` write their elements, the container those elements are
 in is being written by every thread at once. A pass reaches it only through the element it is
 given: reading another element, or the container as a whole, may read what another pass is
-writing at that moment. What the loop needs from the container is read before the loop.
+writing at that moment, under its own name or another: a reference to it, a slice of it, a view
+struct viewing it. What the loop needs from the container is copied out before the loop: on a
+`List`, `xs[0]` is a reference to the element, so the copy names its type.
 
 ```dz
 fn main() {
@@ -1122,7 +1124,7 @@ fn main() {
     let mut xs = List<i32>()
     xs.push(1)
     xs.push(2)
-    let first = xs[0]
+    let first: i32 = xs[0]
     parallel for &mut x in xs {
         x += first
     }

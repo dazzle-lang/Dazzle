@@ -1,0 +1,19 @@
+total 14
+width 1
+widened 10 to 64 in 1 frames
+replaced, still reading 20
+drop texture 20
+sprite replaced, still reading 30
+drop texture 30
+reset by a call, still reading 50
+drop texture 50
+dropping a share of 60
+moved out, still reading 60
+drop texture 60
+local replaced, still reading 40 beside 41
+drop texture 40
+drop texture 41
+end
+drop texture 90
+drop texture 10
+drop texture 7

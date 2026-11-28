@@ -1,0 +1,25 @@
+// expect: DZ0433
+// A `parallel for` over a slice of a list's element, whose body reads the list of lists: one
+// pass reads the elements another writes. A slice of a `List` is a call of `cut_mut`, which the
+// check did not see through, so before T-0277's fuzzer found it the loop was accepted and
+// raced under ThreadSanitizer (spec §22.3).
+
+fn total(ls: &List<List<i32>>) -> i32 {
+    let mut s = 0
+    for &l in ls {
+        for &v in l {
+            s += v
+        }
+    }
+    return s
+}
+
+fn main() {
+    let mut ls = List<List<i32>>()
+    ls.push(List<i32>())
+    ls[0].push(1)
+    let i: usize = 0
+    parallel for &mut x in ls[i][0..1] {
+        x += total(&ls)
+    }
+}

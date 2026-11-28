@@ -217,6 +217,14 @@ pub struct BodyAnalysis {
     /// `parallel for` loops that write a container in an `Rc`'s value and read an `Rc`
     /// that may hold it (spec §22.4).
     pub pass_handle_reads: Vec<PassReadsHandle>,
+    /// `parallel for` loops whose body reads, through another name, the container the passes
+    /// write: a reference to it, a `Box` holding it, a view struct viewing it (spec §22.3,
+    /// T-0276).
+    pub pass_alias_reads: Vec<PassReadsAlias>,
+    /// The `Guarded` nodes on an `Rc` whose guard can be left out: nothing in the block
+    /// it lives in kills the handle's place, so the handle's own count keeps the value alive
+    /// for as long as the reference is used (spec §14.5, T-0002).
+    pub unguarded: Vec<ExprId>,
     /// `e.message = …` given text that is not static, with the assigned value's span: an
     /// `Error` may travel anywhere, so every message is static (spec §9.2).
     pub dynamic_messages: Vec<Span>,
@@ -565,6 +573,18 @@ struct Analysis<'a> {
     parallel: Option<(ExprId, Vec<Access>)>,
     /// Where each `move` walked inside such a call took its value from, by the `Move` node.
     moved_from: HashMap<ExprId, Vec<Origin>>,
+    /// What the place a `&` refers to views, by the `Ref` node, where that place is itself a
+    /// view: a slice, `&xs[0..1]`, or a local holding one, `&s`. The checker writes an
+    /// argument of `&T` given where a `T` is wanted as `*&x` (`coerce`), and a `Deref`
+    /// alone would keep only where `x` is, losing what it views (T-0276).
+    pointees: HashMap<ExprId, Vec<Origin>>,
+    /// The guards on an `Rc` whose block is being walked, each with the handle's places
+    /// and the depth of [`Self::scopes`] its block is at (T-0002).
+    guard_watch: Vec<GuardWatch>,
+    /// Every `Guarded` node walked, and those whose guard must stay: their block kills the
+    /// handle's place, or the walk lost track of what it does.
+    guards_seen: HashSet<ExprId>,
+    guards_kept: HashSet<ExprId>,
     /// The `parallel for` loops being walked, innermost last: what each one's body reads of
     /// the `Rc`s from outside it (see [`PassFrame`]).
     passes: Vec<PassFrame>,
@@ -580,6 +600,24 @@ struct Analysis<'a> {
 struct PassFrame {
     first_local: usize,
     handles: Vec<(Ty, Span)>,
+    /// The local the loop's subject is a place in, `self` of `self.items`, whose reads
+    /// `dz_check` compares field by field (DZ0433), so they are left to it.
+    subject_root: Option<LocalId>,
+    /// Every other local from outside read in the body, as what reading it may reach: a
+    /// plain local's own place, and what a reference or a view in one points at.
+    reads: Vec<(LocalId, Vec<Origin>, Span)>,
+}
+
+/// A `parallel for` whose passes write the elements of a container that the body reads
+/// through another local: `r` of `let r = &mut xs` looped over while the body reads `xs`, a
+/// `Box`'s value beside the `Box`, a view struct beside what it views (spec §22.3, T-0276).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PassReadsAlias {
+    /// The local read, and where.
+    pub local: String,
+    pub read: Span,
+    /// The loop's subject.
+    pub subject: Span,
 }
 
 /// A `parallel for` whose passes write the elements of a container in an `Rc`'s value,
@@ -814,6 +852,10 @@ fn analyse(
         rewrites: super::Rewrites::default(),
         parallel: None,
         moved_from: HashMap::new(),
+        pointees: HashMap::new(),
+        guard_watch: Vec::new(),
+        guards_seen: HashSet::new(),
+        guards_kept: HashSet::new(),
         passes: Vec::new(),
         foreign: false,
     };
@@ -941,7 +983,38 @@ fn analyse(
         cx.result.mismatches =
             super::compare_ties(&ties(&cx.result.declared), &ties(&cx.result.actual));
     }
+    // A body the walk could not follow keeps every guard: a kill may be where it did not look.
+    if cx.result.incomplete.is_empty() && cx.result.unfollowed.is_empty() {
+        let mut unguarded: Vec<ExprId> =
+            cx.guards_seen.difference(&cx.guards_kept).copied().collect();
+        unguarded.sort_by_key(|e| e.0);
+        cx.result.unguarded = unguarded;
+    }
     (cx.result, cx.regions, cx.homes)
+}
+
+/// A guard on an `Rc` being watched while its block is walked (T-0002).
+struct GuardWatch {
+    guard: ExprId,
+    handle: Vec<Place>,
+    depth: usize,
+}
+
+/// The `Guarded` nodes of `body` whose guard can be left out, for `dz_cpp` (spec §14.5,
+/// T-0002). Only a body that has a guard on an `Rc` is walked.
+pub fn unguarded(body: &Body, table: &TypeTable, res: &Resolution) -> HashSet<ExprId> {
+    let rc = res.lookup(res.prelude, "Rc");
+    let any = body.exprs.iter().any(|e| match &e.kind {
+        hir::ExprKind::Guarded { init, .. } => {
+            matches!(&body.expr(*init).kind, hir::ExprKind::Call { callee: Callee::Method { recv, .. }, .. }
+                if matches!(body.ty(*recv).peeled_refs(), Ty::Named { sym, .. } if Some(*sym) == rc))
+        }
+        _ => false,
+    });
+    if !any {
+        return HashSet::new();
+    }
+    analyse_body(body, table, res).unguarded.into_iter().collect()
 }
 
 impl Analysis<'_> {
@@ -1075,6 +1148,27 @@ impl Analysis<'_> {
     /// `t.0`: the views that part holds, apart from the other parts', and its place in
     /// `t`. The tuple is not read as a whole, so `t.1` is fine after a kill that ended
     /// the view in `t.0`; reading the part is left to the caller, which knows the span.
+    /// `local`, holding `value`, read at `span` inside every `parallel for` it is from
+    /// outside of: each `Rc` type it reaches, and what it reaches, for the checks at the end
+    /// of the loop ([`Self::pass_handle_reads`], [`Self::pass_alias_reads`]). Every read of a
+    /// local comes here, the `Local` arm's and a tuple part's, which reads its tuple directly.
+    fn pass_read(&mut self, local: LocalId, value: &Value, span: Span) {
+        for frame in &mut self.passes {
+            if local.index() >= frame.first_local {
+                continue;
+            }
+            let ty = &self.body.local(local).ty;
+            for rc in self.table.handles_reached(ty) {
+                frame.handles.push((rc, span));
+            }
+            if frame.subject_root != Some(local) && static_of(local).is_none() {
+                let mut reach = vec![Origin::at(Place::local(local))];
+                reach.extend(value.views.iter().cloned());
+                frame.reads.push((local, reach, span));
+            }
+        }
+    }
+
     fn tuple_part(&mut self, id: ExprId) -> Value {
         let hir::ExprKind::TupleIndex { base, index } = self.body.expr(id).kind else {
             return self.expr(id);
@@ -1083,6 +1177,7 @@ impl Analysis<'_> {
         let value = match self.body.expr(base).kind {
             hir::ExprKind::Local(local) if by_value => {
                 let mut value = self.state.get(&local).cloned().unwrap_or_default();
+                self.pass_read(local, &value, self.body.expr(base).span);
                 value.places = vec![Origin::at(Place::local(local))];
                 value
             }
@@ -1370,6 +1465,34 @@ impl Analysis<'_> {
         let mut held = self.held.split_off(held_start).into_iter();
         let recv = if has_recv { held.next() } else { None };
         let values = held.collect::<Vec<_>>();
+        // A call given a `&mut` to the handle of a watched guard may replace it, which no
+        // clause says, since replacing an `Rc` kills nothing the ties check follows (T-0002).
+        if !self.guard_watch.is_empty() {
+            if let (Some(value), Callee::Method { .. } | Callee::BaseMethod { .. }) =
+                (&recv, callee)
+            {
+                let writes =
+                    call_signature(self.body, callee, args, expression, self.table, self.res)
+                        .map_or(true, |s| s.sig.takes_self != Some(false));
+                if writes {
+                    let origins =
+                        if value.places.is_empty() { &value.views } else { &value.places };
+                    self.guards_meet_origins(&origins.clone(), value.unknown);
+                }
+            }
+            for (arg, value) in args.iter().zip(&values) {
+                let mutable = matches!(
+                    self.body.ty(*arg),
+                    Ty::Ref { mutable: true, .. }
+                        | Ty::Slice { mutable: true, .. }
+                        | Ty::Ptr { mutable: true, .. }
+                        | Ty::OwnPtr { mutable: true, .. }
+                );
+                if mutable {
+                    self.guards_meet_origins(&value.views, value.unknown);
+                }
+            }
+        }
         if matches!(self.parallel, Some((at, _)) if at == expression) {
             self.record_parallel(callee, args, recv.as_ref(), &values, expression);
         }
@@ -1559,23 +1682,34 @@ impl Analysis<'_> {
             found.extend(reach(self, origins, value.unknown, write, grows, at));
             found.extend(handles(self.table, self.body.ty(*r), write, at));
         }
-        for (arg, value) in args.iter().zip(values) {
+        let signature = call_signature(self.body, callee, args, expression, self.table, self.res);
+        for (i, (arg, value)) in args.iter().zip(values).enumerate() {
             if matches!(self.body.expr(*arg).kind, hir::ExprKind::DefaultArg(_)) {
                 continue;
             }
+            // What the callee can do with it is what its parameter says: `&ys[0..1]` of a
+            // writable list is a `&mut []i32` made before the block starts, and given to a
+            // `&[]i32` parameter the call only reads it (T-0281).
+            let read_only = |t: &Ty| {
+                matches!(
+                    t,
+                    Ty::Ref { mutable: false, .. }
+                        | Ty::Slice { mutable: false, .. }
+                        | Ty::ConstSlice(_)
+                )
+            };
+            let param_reads = signature
+                .as_ref()
+                .and_then(|s| s.sig.params.get(i))
+                .is_some_and(|p| read_only(&p.ty));
             let ty = self.body.ty(*arg);
             // A handle it reaches is written unless only read through `&`: `&mut` writes the
             // value it holds, and so may one the call is given (spec §14.5, §22.4).
-            let reads = matches!(
-                ty,
-                Ty::Ref { mutable: false, .. }
-                    | Ty::Slice { mutable: false, .. }
-                    | Ty::ConstSlice(_)
-            );
+            let reads = read_only(ty) || param_reads;
             found.extend(handles(self.table, ty, !reads, self.body.expr(*arg).span));
             let (origins, write) = match ty {
                 Ty::Ref { mutable, .. } | Ty::Slice { mutable, .. } | Ty::Ptr { mutable, .. } => {
-                    (&value.views, *mutable)
+                    (&value.views, *mutable && !param_reads)
                 }
                 t if super::points(t) => (&value.views, false),
                 t if self.table.placed_as_view(t) => (&value.views, !self.table.shareable(t)),
@@ -1839,6 +1973,71 @@ impl Analysis<'_> {
             if !self.result.pass_handle_reads.contains(&r) {
                 self.result.pass_handle_reads.push(r);
             }
+        }
+    }
+
+    /// A `parallel for` whose passes write their elements (`element`) while the body reads a
+    /// local from outside that reaches them: one pass would read what another writes (spec
+    /// §22.3). The subject's own local is `dz_check`'s, which tells its fields apart; this is
+    /// every other name for the same memory, which only the ties walk can see (T-0276).
+    fn pass_alias_reads(
+        &mut self,
+        bindings: &[Option<LocalId>],
+        element: &[Origin],
+        reads: Vec<(LocalId, Vec<Origin>, Span)>,
+        subject: Span,
+    ) {
+        let writes = bindings
+            .iter()
+            .flatten()
+            .any(|l| matches!(self.body.local(*l).ty, Ty::Ref { mutable: true, .. }));
+        if !writes {
+            return;
+        }
+        // The container whose elements the passes write: `xs` of `xs[*]`, `ls[0]` of
+        // `ls[0][*]`. What a read reaches is compared with it, not with the elements, since a
+        // slice of the list is in its `@items`, `xs.m_data` and its storage, a place the
+        // elements' `xs[*]` neither covers nor is under.
+        let written: Vec<Place> = element
+            .iter()
+            .map(|o| {
+                let mut place = self.canonical(o.clone()).target;
+                if matches!(place.steps.last(), Some(Step::Elements | Step::Element(_))) {
+                    place.steps.pop();
+                }
+                place
+            })
+            .collect();
+        for (local, reach, read) in reads {
+            let meets = reach.into_iter().any(|o| {
+                let target = self.canonical(o).target;
+                written.iter().any(|w| w.covers(&target) || target.covers(w))
+            });
+            if meets {
+                let local = self.body.local(local).name.to_string();
+                let r = PassReadsAlias { local, read, subject };
+                if !self.result.pass_alias_reads.contains(&r) {
+                    self.result.pass_alias_reads.push(r);
+                }
+            }
+        }
+    }
+
+    /// The local an expression is a place in, through fields, parts, indexing, slicing,
+    /// references and the calls that index or iterate a receiver.
+    fn place_root(&self, e: ExprId) -> Option<LocalId> {
+        match &self.body.expr(e).kind {
+            hir::ExprKind::Local(l) => Some(*l),
+            hir::ExprKind::Field { base, .. }
+            | hir::ExprKind::TupleIndex { base, .. }
+            | hir::ExprKind::Index { base, .. }
+            | hir::ExprKind::SliceRange { base, .. }
+            | hir::ExprKind::Deref(base)
+            | hir::ExprKind::Ref { place: base, .. } => self.place_root(*base),
+            hir::ExprKind::Call { callee: Callee::Method { recv, .. }, .. } => {
+                self.place_root(*recv)
+            }
+            _ => None,
         }
     }
 
@@ -3532,6 +3731,7 @@ impl Analysis<'_> {
     }
 
     fn unchecked(&mut self, span: Span, reason: &'static str) {
+        self.guards_meet(None, KillKind::Call);
         self.refusable(span, reason);
         let item = Incomplete { span, reason };
         if !self.result.unchecked.contains(&item) {
@@ -3540,6 +3740,7 @@ impl Analysis<'_> {
     }
 
     fn incomplete(&mut self, span: Span, reason: &'static str) {
+        self.guards_meet(None, KillKind::Call);
         self.refusable(span, reason);
         let item = Incomplete { span, reason };
         if !self.result.incomplete.contains(&item) {
@@ -3591,6 +3792,85 @@ impl Analysis<'_> {
     /// of a `Box` named by a place: `h.node`, a local, or one through a reference. `None`
     /// for anything else, whose target stays a view of its guard. A place expression is
     /// walked again here, which reads but changes nothing.
+    /// The places of the `Rc` a guard is taken on, `init` being its `h.guard()`, when the
+    /// handle is a place the walk can name without running anything (a local, a field, a
+    /// tuple's part, through references) and it knows where that is. `None` keeps the guard:
+    /// a temporary `Rc`, one in an element, a `Weak` or another handle (T-0002).
+    fn rc_handle(&mut self, init: ExprId) -> Option<Vec<Place>> {
+        let hir::ExprKind::Call { callee: Callee::Method { recv, .. }, .. } =
+            &self.body.expr(init).kind
+        else {
+            return None;
+        };
+        let recv = *recv;
+        let rc = self.res.lookup(self.res.prelude, "Rc");
+        if !matches!(self.body.ty(recv).peeled_refs(), Ty::Named { sym, .. } if Some(*sym) == rc) {
+            return None;
+        }
+        fn place(body: &Body, e: ExprId) -> bool {
+            match body.expr(e).kind {
+                hir::ExprKind::Local(_) => true,
+                hir::ExprKind::Field { base, .. }
+                | hir::ExprKind::TupleIndex { base, .. }
+                | hir::ExprKind::Deref(base) => place(body, base),
+                _ => false,
+            }
+        }
+        if !place(self.body, recv) {
+            return None;
+        }
+        let value = self.expr(recv);
+        if value.unknown {
+            return None;
+        }
+        let places: Vec<Place> = self
+            .targets(recv, &value)
+            .into_iter()
+            .map(|o| self.canonical(o).target)
+            .filter(|p| super::static_of(p.local).is_none())
+            .collect();
+        (!places.is_empty()).then_some(places)
+    }
+
+    /// A kill of `place`, or a loss of track, while guards on `Rc`s are watched: a guard
+    /// whose handle the kill may replace, or every one for a loss of track, must stay.
+    ///
+    /// Only a place at or above the handle's counts, `a.texture` or `a`: what is under it is
+    /// in the value, `t.width` of `if let &mut t = a.texture`, or in the handle's own private
+    /// fields, and writing there leaves the handle, and its count, where they are. A drop is
+    /// not counted: one at a scope's end drops what that scope declared, which holds the
+    /// handle only if something moved it there, a kill of its own; one at a `return`,
+    /// `break` or `continue` leaves the code that could use the reference (T-0002).
+    fn guards_meet(&mut self, place: Option<&Place>, kind: KillKind) {
+        if self.guard_watch.is_empty() || kind == KillKind::Drop {
+            return;
+        }
+        let place = place.map(|p| self.canonical(Origin::at(p.clone())).target);
+        for w in &self.guard_watch {
+            let meets = match &place {
+                Some(p) => w.handle.iter().any(|h| p.covers(h)),
+                None => true,
+            };
+            if meets {
+                self.guards_kept.insert(w.guard);
+            }
+        }
+    }
+
+    /// [`Self::guards_meet`] for memory a write or a `&mut` reaches: `origins`, or anything
+    /// at all when where it is was lost.
+    fn guards_meet_origins(&mut self, origins: &[Origin], unknown: bool) {
+        if self.guard_watch.is_empty() {
+            return;
+        }
+        if unknown {
+            self.guards_meet(None, KillKind::Assign);
+        }
+        for o in origins.to_vec() {
+            self.guards_meet(Some(&o.target), KillKind::Assign);
+        }
+    }
+
     fn box_handle(&mut self, init: ExprId) -> Option<Vec<Origin>> {
         let hir::ExprKind::Call { callee: Callee::Method { recv, .. }, .. } =
             &self.body.expr(init).kind
@@ -3680,6 +3960,10 @@ impl Analysis<'_> {
     /// [`Self::kill`], ending as well what `also` reaches: the same place spelt as this
     /// frame's ties name it (T-0207). The kill is recorded, and reported, as `place`.
     fn kill_spelt(&mut self, place: Place, also: Option<&Place>, span: Span, kind: KillKind) {
+        self.guards_meet(Some(&place), kind);
+        if let Some(also) = also {
+            self.guards_meet(Some(also), kind);
+        }
         let killed = BodyKill { place, span, kind };
         let reach = killed.kind.reach();
         for value in self.state.values_mut().chain(&mut self.held) {
@@ -3835,6 +4119,10 @@ impl Analysis<'_> {
 
     fn block(&mut self, block: BlockId) -> Value {
         let marked = self.body.unsafe_blocks.contains(&block);
+        // `unsafe` may write a handle through a pointer the walk does not follow (T-0002).
+        if marked {
+            self.guards_meet(None, KillKind::Assign);
+        }
         self.unsafe_depth += u32::from(marked);
         let value = self.block_inner(block);
         self.unsafe_depth -= u32::from(marked);
@@ -3887,6 +4175,9 @@ impl Analysis<'_> {
             }
             value = self.stmt(stmt);
         }
+        // The guards taken in this block end with it, before its drops (T-0002).
+        let depth = self.scopes.len();
+        self.guard_watch.retain(|w| w.depth < depth);
         let exits = self.scopes.pop().unwrap();
         for exit in exits.into_iter().rev() {
             match exit {
@@ -3983,6 +4274,13 @@ impl Analysis<'_> {
                 self.region_assign(target, op, &value, node.span);
                 self.homes_assign(target, op, &value, node.span);
                 let ty = self.body.ty(target);
+                // Writing a local replaces any `Rc` in it, which the ties check counts as no
+                // kill, since guards are what keep a view of its value valid (T-0002).
+                if let hir::ExprKind::Local(local) = self.body.expr(target).kind {
+                    if !matches!(ty, Ty::Ref { .. }) {
+                        self.guards_meet(Some(&Place::local(local)), KillKind::Assign);
+                    }
+                }
                 if op == hir::AssignOp::Assign {
                     if let hir::ExprKind::Local(local) = self.body.expr(target).kind {
                         if super::points(ty) && !matches!(ty, Ty::Ref { .. }) {
@@ -4017,6 +4315,7 @@ impl Analysis<'_> {
                     }
                 }
                 let destination = self.expr(target);
+                self.guards_meet_origins(&destination.places, destination.unknown);
                 if op == hir::AssignOp::Assign {
                     if matches!(self.body.expr(target).kind, hir::ExprKind::Field { .. })
                         && matches!(ty, Ty::Ptr { .. } | Ty::OwnPtr { .. })
@@ -4189,7 +4488,13 @@ impl Analysis<'_> {
                 }
                 let first_local = bindings.iter().flatten().map(|l| l.index()).min();
                 if let (true, Some(first_local)) = (parallel, first_local) {
-                    self.passes.push(PassFrame { first_local, handles: Vec::new() });
+                    let subject_root = self.place_root(subject);
+                    self.passes.push(PassFrame {
+                        first_local,
+                        handles: Vec::new(),
+                        subject_root,
+                        reads: Vec::new(),
+                    });
                 }
                 self.loop_body(
                     None,
@@ -4199,7 +4504,9 @@ impl Analysis<'_> {
                     Some((self.body.expr(subject).span, iterator)),
                 );
                 if let (true, Some(_)) = (parallel, first_local) {
-                    let frame = self.passes.pop().expect("pushed above");
+                    let mut frame = self.passes.pop().expect("pushed above");
+                    let reads = std::mem::take(&mut frame.reads);
+                    self.pass_alias_reads(&bindings, &element, reads, self.body.expr(subject).span);
                     self.pass_handle_reads(
                         &bindings,
                         &element,
@@ -4280,14 +4587,7 @@ impl Analysis<'_> {
         let mut value = match node.kind {
             hir::ExprKind::Local(local) => {
                 let mut value = self.state.get(&local).cloned().unwrap_or_default();
-                for frame in &mut self.passes {
-                    if local.index() < frame.first_local {
-                        let ty = &self.body.local(local).ty;
-                        for rc in self.table.handles_reached(ty) {
-                            frame.handles.push((rc, node.span));
-                        }
-                    }
-                }
+                self.pass_read(local, &value, node.span);
                 if matches!(node.ty, Ty::Ref { .. }) || self.body.local(local).name == "self" {
                     value.places = value.views.clone();
                 } else {
@@ -4308,12 +4608,27 @@ impl Analysis<'_> {
                 // A reference to a temporary view struct has no place to point at; it
                 // stands for what the temporary views, which is all a result given it may
                 // be in (spec §6.7, D-0093).
-                let views =
-                    if value.places.is_empty() && self.table.placed_as_view(self.body.ty(place)) {
-                        value.views
-                    } else {
-                        value.places
-                    };
+                let place_ty = self.body.ty(place);
+                let pointee_views = super::points(place_ty) || self.table.placed_as_view(place_ty);
+                if pointee_views {
+                    self.pointees.insert(id, value.views.clone());
+                }
+                let views = if value.places.is_empty() && self.table.placed_as_view(place_ty) {
+                    value.views
+                } else if !mutable && self.table.placed_as_view(place_ty) {
+                    // `&look`, a view struct or a slice in a local: whoever is given it reaches
+                    // what it views, as well as the local itself, so a call killing `xs`
+                    // cannot be given `&look` of `Look(&xs)` beside `&mut xs` (§6.7, T-0276).
+                    let mut views = value.places;
+                    for origin in value.views {
+                        if !views.contains(&origin) {
+                            views.push(origin);
+                        }
+                    }
+                    views
+                } else {
+                    value.places
+                };
                 // A reference to a temporary that holds no view, `&Cat{ name: "tom" }`, is
                 // passed on and never kept, which DZ0407 refuses (spec §6.5): nothing it
                 // points at dies before the statement ends.
@@ -4322,7 +4637,11 @@ impl Analysis<'_> {
             }
             hir::ExprKind::Deref(inner) => {
                 let value = self.expr(inner);
-                Value { places: value.views, unknown: value.unknown, ..Value::default() }
+                // `*&x` is `x`, and when `x` is itself a view, what it views is what the
+                // result views: `f(&mut xs, &xs[0..1])` gives `f` a slice into `xs@items`
+                // (spec §6.7, T-0276).
+                let views = self.pointees.remove(&inner).unwrap_or_default();
+                Value { places: value.views, views, unknown: value.unknown, ..Value::default() }
             }
             hir::ExprKind::Field { base, index } => self.field(base, index),
             hir::ExprKind::TupleIndex { .. } => {
@@ -4442,7 +4761,11 @@ impl Analysis<'_> {
                 };
                 let bound = self.passed(operand, bound);
                 self.bind(binding, bound);
-                self.branches(&[Some(then), else_branch])
+                let value = self.branches(&[Some(then), else_branch]);
+                // A guarded `if let` is a C++ block of its own, so its guard, and the
+                // reference it keeps valid, end with it (T-0002).
+                self.guard_watch.retain(|w| w.guard != operand);
+                value
             }
             hir::ExprKind::Switch { subject, arms, default } => {
                 let value = self.expr(subject);
@@ -4651,6 +4974,19 @@ impl Analysis<'_> {
             }
             hir::ExprKind::Guarded { guard, init: init_expr, value } => {
                 let handle = self.box_handle(init_expr);
+                // A guard on an `Rc` is watched for the rest of its block: if nothing there
+                // kills the handle's place, the handle's own count is enough (T-0002).
+                self.guards_seen.insert(id);
+                match self.rc_handle(init_expr) {
+                    Some(places) => self.guard_watch.push(GuardWatch {
+                        guard: id,
+                        handle: places,
+                        depth: self.scopes.len(),
+                    }),
+                    None => {
+                        self.guards_kept.insert(id);
+                    }
+                }
                 let init = self.expr(init_expr);
                 self.sink(init_expr, &init, Refusal::Unfollowed("held by a guard"));
                 self.bind(guard, init.without_owned());

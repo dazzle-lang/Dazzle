@@ -1,0 +1,23 @@
+// expect: DZ0413, DZ0413
+// A slice of a list beside the list, given to a call that grows it: the slice points into the
+// list's items, which the push frees, so the callee would read freed memory through it. It is
+// the same whether the slice is written in the call, `&xs[0..1]`, or held in a local first
+// (spec §6.7, D-0094 point 1, T-0276). Before T-0276 both were accepted: `&` of a slice, which
+// the checker reads as `*&s`, lost what the slice pointed into.
+
+fn grow_then_read(a: &mut List<i32>, b: &[]i32) kills a@items {
+    let mut k = 0
+    while k < 100 {
+        a.push(k)
+        k += 1
+    }
+    println!("{}", b[0])
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(7)
+    grow_then_read(&mut xs, &xs[0..1])
+    let s = xs[0..1]
+    grow_then_read(&mut xs, &s)
+}

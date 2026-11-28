@@ -284,6 +284,7 @@ pub fn emit_selected(
             inline_fns: &inline_fns,
             forced_inline: &forced_inline,
             loop_views: Default::default(),
+            unguarded: HashSet::new(),
             views: Vec::new(),
             inline_defs: String::new(),
             inline_only: false,
@@ -484,6 +485,7 @@ pub fn emit_selected(
             inline_fns: &inline_fns,
             forced_inline: &forced_inline,
             loop_views: Default::default(),
+            unguarded: HashSet::new(),
             views: Vec::new(),
             inline_defs: String::new(),
             inline_only: false,
@@ -823,6 +825,9 @@ struct Emitter<'a> {
     /// (T-0215), and the views of the loops being emitted: each list's local, and the C++
     /// name of its slice.
     loop_views: dz_flow::views::LoopViews,
+    /// The current body's guards on an `Rc` that are left out, their handle bound by reference
+    /// instead: nothing in their block kills it (spec §14.5, T-0002).
+    unguarded: HashSet<ExprId>,
     views: Vec<(LocalId, String)>,
     /// Their definitions, and those of the module's associated constants, written into the
     /// header after everything else in it rather than into the module's own file, so every
@@ -5059,10 +5064,13 @@ impl<'a> Emitter<'a> {
         let saved_unsafe = std::mem::replace(&mut self.unsafe_depth, depth);
         let views = dz_flow::views::loop_views(body, self.table, self.res);
         let saved_loop_views = std::mem::replace(&mut self.loop_views, views);
+        let unguarded = dz_flow::ties::unguarded(body, self.table, self.res);
+        let saved_unguarded = std::mem::replace(&mut self.unguarded, unguarded);
         let saved_views = std::mem::take(&mut self.views);
         let moved = self.moved_out_locals(body);
         let saved_moved = std::mem::replace(&mut self.moved_locals, moved);
         let result = self.capture(f);
+        self.unguarded = saved_unguarded;
         self.moved_locals = saved_moved;
         self.loop_views = saved_loop_views;
         self.views = saved_views;
@@ -7020,8 +7028,25 @@ impl<'a> Emitter<'a> {
             // ends — past the `or` or `if let` that reads the pointer (spec §14.5).
             hir::ExprKind::Guarded { guard, init, value } => {
                 let (guard, init, value) = (*guard, *init, *value);
-                let cpp = self.cpp_ty(&body.local(guard).ty.clone());
                 let name = self.names[guard.index()].clone();
+                // Nothing in the block kills the handle, so its own count keeps the value
+                // alive: the guard is the handle itself, bound by reference, and no count
+                // changes (T-0002). `dz_flow` only says so for an `Rc` place.
+                let handle =
+                    match &body.expr(init).kind {
+                        hir::ExprKind::Call {
+                            callee: hir::Callee::Method { recv, .. }, ..
+                        } if self.unguarded.contains(&e) => Some(*recv),
+                        _ => None,
+                    };
+                if let Some(recv) = handle {
+                    let v = self.expr(recv);
+                    self.line(&format!("auto&& {name} = {v};"));
+                    // Still a line the enclosing block must hold, as a guard is.
+                    self.guards_made += 1;
+                    return self.expr(value);
+                }
+                let cpp = self.cpp_ty(&body.local(guard).ty.clone());
                 let v = self.expr(init);
                 self.line(&format!("{cpp} {name} = {v};"));
                 self.guards_made += 1;

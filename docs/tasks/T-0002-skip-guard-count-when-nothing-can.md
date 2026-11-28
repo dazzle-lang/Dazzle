@@ -2,7 +2,7 @@
 id: T-0002
 title: Skip the guard's count when nothing can drop the owner
 milestone: M19
-status: open
+status: done
 kind: feature
 area: ownership
 ---
@@ -68,6 +68,72 @@ is only about not paying for it where it cannot be observed. So **no §21 row** 
 in `docs/log/m12.md` — and it needs a test that pins the *behaviour* (the value still
 outlives the body in every case §14.5 shows) plus a codegen snapshot showing the guard gone
 in the elidable case, so the optimisation cannot silently stop applying.
+
+## Done 2026-11-28, for an `Rc`
+
+Since T-0266 the guard cost more in any program with a `parallel` block, loop or `spawn`: its
+two count changes are atomic. So this went first, ahead of T-0278.
+
+**The rule.** For `if let &t = h` and `h or …` on an `Rc` (a strong handle), the guard is left
+out when nothing, while the reference can be used, can replace the handle: the handle's own
+count then keeps the value alive, whatever happens to other `Rc`s to it. The `_guard` local
+becomes a C++ reference to the handle, `auto&& _guard = s.texture;`, and no count changes.
+The reference can be used to the end of the `if let`, which `dz_cpp` emits as a block of its
+own, or for an `or`, to the end of the block it is in. The guard stays when, in that span:
+
+- a place **at or above** the handle's is written, `s.texture = …` or `s = …`; one under it,
+  `t.width = 64` or `s.frames += 1`, writes the value or a sibling and leaves the handle;
+- the handle, or what holds it, is moved, or killed by a call's clause;
+- a call is given a `&mut` that reaches it, as a `&mut self` receiver or an argument. **This
+  was the surprise**: replacing an `Rc` is no kill to the ties check, since guards are what
+  keep a view of its value valid, so `fn reset(s: &mut Sprite) { s.texture = null }` has no
+  `kills` clause (writing one is DZ0416, "never kills"), and the clause alone, which the
+  proposal relied on, would have missed it;
+- an `unsafe` block runs, or the walk loses track of a place (`unchecked`, `incomplete`, or a
+  write through unknown storage), since a write may then be where it did not look;
+- the handle is not a place the walk can name without running anything: a temporary `Rc`,
+  one in a `List`'s element (`sprites[i].texture`, an `index` call), a static.
+
+A drop is not counted: one at a scope's end drops what that scope declared, which holds the
+handle only if something moved it there, itself a kill; one at a `return`, `break` or
+`continue` leaves the code that could use the reference. Another thread cannot replace the
+handle meanwhile, since §22.3 refuses a block or loop that writes what another call or pass
+reads, and `spawn` takes no `Rc`; two parameters that may be one place are kept apart by the
+caller (D-0094 point 1).
+
+**A `Weak` keeps its guard**: it holds no strong count, so the value lives only while some
+`Rc` does. Leaving that one out needs the body to replace nothing that may hold any `Rc` of a
+meeting type, a second step if a program shows it matters. A `Box`'s guard was free already
+(`Unguarded`, a copy of the pointer).
+
+**How it is built.** The checker still emits `Guarded`; the ties walk keeps a watch per guard
+on an `Rc` (`GuardWatch`: the handle's places, canonical, and its block's depth), closed when
+the `if let` or the block ends, and every kill, write, `&mut` given to a call and loss of track
+is checked against the open watches (`guards_meet`). `dz_flow::ties::unguarded` runs the walk
+for a body that has a guard on an `Rc` and returns the guards no watch kept; `dz_cpp` asks it
+per body, as it asks `loop_views`, so it holds with regions on and off. Nothing else about the
+walk changes: what `t` is tied to (the shared root of the `Rc`'s type, D-0094 point 2) does
+not depend on the guard.
+
+**Measured** the same day, against `02e8ac6` built the same way: 1,000 sprites sharing ten
+`Rc<Texture>`s, each read by `if let &t = s.texture` in a draw loop run 2,000 times, in a
+program with one `parallel for` so the counts are atomic; clang++, `--release`. Instructions
+(callgrind) **64.1 M → 21.1 M**, −67%, the same output; wall time about 18 ms → 15 ms, noisy on a
+busy machine and mostly start-up. The loop's body is now the read and the add.
+
+**Tests.** `tests/run/rc_guards`: three functions that keep no guard and five that do, its
+drops printed, the same on clang++ and g++, with regions on and off and under the sanitizers;
+`a_guard_is_left_out_only_where_nothing_replaces_the_handle` in `crates/dz/tests/run.rs` checks
+which functions take one, on the C++.
+
+## Where the code is
+
+| Piece | Location |
+|---|---|
+| The guard built | `guarded_handle` in `crates/dz_check/src/check.rs`; `ExprKind::Guarded` in `dz_hir` |
+| The watch | `crates/dz_flow/src/ties/body.rs`: `GuardWatch`, `rc_handle`, `guards_meet`, `guards_meet_origins`, the `Guarded`, `IfLet` and `Assign` arms, `call_inner`, `block`, `block_scope`, `unguarded` |
+| The guard left out | `Emitter::unguarded` and the `Guarded` arm of `expr` in `crates/dz_cpp/src/lib.rs` |
+| The tests | `tests/run/rc_guards`; `a_guard_is_left_out_only_where_nothing_replaces_the_handle` in `crates/dz/tests/run.rs` |
 
 Related: [T-0003](T-0003-handle-or-with-value-fallback.md),
 [T-0004](T-0004-generational-handles-pool-t-handle-t.md).

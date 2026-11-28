@@ -1,0 +1,131 @@
+// What `if let` and `or` on an `Rc` promise (spec §14.5): while the value is used, it cannot
+// be freed. The compiler keeps the promise with a guard, a strong `Rc` of its own, wherever
+// something in the guard's block could replace the handle, and leaves the guard out where
+// nothing can, the handle's own count being enough (T-0002). Each function is one case; the
+// drops are printed, so the output shows the value outliving every use either way. Which
+// functions keep their guard is checked on the generated C++, in `crates/dz/tests/run.rs`
+// (`a_guard_is_left_out_only_where_nothing_replaces_the_handle`).
+
+struct Texture {
+    pub id:    i32
+    pub width: i32
+}
+
+impl Drop for Texture {
+    fn drop(&mut self) {
+        // A moved-from texture is at its defaults; how many there are depends on which
+        // copies the C++ compiler elides (T-0260), so only a real one is printed.
+        if self.id != 0 {
+            println!("drop texture {}", self.id)
+        }
+    }
+}
+
+struct Sprite {
+    pub texture: Rc<Texture> = null
+    pub frames:  i32
+}
+
+fn sprite(id: i32) -> Sprite {
+    return Sprite{ texture: Rc<Texture>(Texture{ id: id, width: 1 }), frames: 0 }
+}
+
+// No guard: the body only reads.
+fn total(sprites: &List<Sprite>) -> i32 {
+    let mut sum = 0
+    for &s in sprites {
+        if let &t = s.texture {
+            sum += t.id
+        }
+    }
+    return sum
+}
+
+// No guard: writing the value, or another field of the sprite, leaves the handle.
+fn widen(s: &mut Sprite) {
+    if let &mut t = s.texture {
+        t.width = 64
+        s.frames += 1
+        println!("widened {} to {} in {} frames", t.id, t.width, s.frames)
+    }
+}
+
+// No guard: the handle is a parameter the body only reads.
+fn width_of(h: &Rc<Texture>) -> i32 {
+    let t = h or return -1
+    return t.width
+}
+
+// Guarded: the handle is replaced while `t` is used.
+fn replaced(s: &mut Sprite) {
+    if let &t = s.texture {
+        s.texture = null
+        println!("replaced, still reading {}", t.id)
+    }
+}
+
+// Guarded: the sprite holding the handle is replaced.
+fn sprite_replaced(s: &mut Sprite) {
+    if let &t = s.texture {
+        s = sprite(90)
+        println!("sprite replaced, still reading {}", t.id)
+    }
+}
+
+fn reset(s: &mut Sprite) {
+    s.texture = null
+}
+
+// Guarded: a call given the sprite as `&mut` may replace the handle, though no clause says so.
+fn reset_by_a_call(s: &mut Sprite) {
+    if let &t = s.texture {
+        reset(s)
+        println!("reset by a call, still reading {}", t.id)
+    }
+}
+
+// Guarded: the handle is moved out.
+fn moved_out() {
+    let mut s = sprite(60)
+    if let &t = s.texture {
+        let taken = s.texture
+        drop_it(taken)
+        println!("moved out, still reading {}", t.id)
+    }
+}
+
+fn drop_it(r: Rc<Texture>) {
+    let t = r or return
+    println!("dropping a share of {}", t.id)
+}
+
+// Guarded: an `or` on a local whose `Rc` is replaced later in the block.
+fn local_replaced() {
+    let mut h = Rc<Texture>(Texture{ id: 40, width: 4 })
+    let t = h or return
+    h = Rc<Texture>(Texture{ id: 41, width: 4 })
+    let u = h or return
+    println!("local replaced, still reading {} beside {}", t.id, u.id)
+}
+
+fn main() {
+    let shared = Rc<Texture>(Texture{ id: 7, width: 1 })
+    let mut sprites = List<Sprite>()
+    sprites.push(Sprite{ texture: shared.clone(), frames: 0 })
+    sprites.push(Sprite{ texture: shared.clone(), frames: 0 })
+    println!("total {}", total(&sprites))
+    println!("width {}", width_of(&shared))
+
+    let mut a = sprite(10)
+    widen(&mut a)
+    let mut b = sprite(20)
+    replaced(&mut b)
+    let mut c = sprite(30)
+    sprite_replaced(&mut c)
+    let mut d = sprite(50)
+    reset_by_a_call(&mut d)
+
+    moved_out()
+    local_replaced()
+    println!("end")
+}

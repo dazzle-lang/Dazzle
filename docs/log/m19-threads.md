@@ -2,6 +2,107 @@
 
 The 0.3 milestone for threads (spec §19, §22). Newest first.
 
+## A guard on an `Rc` only where the handle may be replaced (T-0002; 2026-11-28)
+
+`if let &t = h` and `h or …` on an `Rc` took a strong `Rc` of their own for as long as `t`
+could be used, so the value could not be freed under it (§14.5): two count changes every time,
+atomic since T-0266 in any program that runs anything in parallel. A draw loop over sprites
+paid them per sprite per frame. Now the guard is a C++ reference to the handle,
+`auto&& _guard = s.texture;`, wherever nothing can replace the handle while `t` is used, and
+the handle's own count keeps the value alive. A `Weak` keeps its guard, since it holds no
+strong count.
+
+The ties walk watches each guard on an `Rc` until its `if let` ends (a C++ block of its own)
+or, for an `or`, its block ends, and keeps it on a write at or above the handle's place, a
+move, a kill, a `&mut` that reaches it given to a call, an `unsafe` block, or a loss of track.
+`dz_cpp` asks `dz_flow::ties::unguarded` per body, as it asks `loop_views`.
+
+The proposal had the call case answered by `kills` clauses: a call can drop the value only
+through a place its clause names. Writing it found that replacing an `Rc` kills nothing the
+ties check follows, since the guard is what keeps a view of the value valid, so a function
+that nulls a sprite's texture through `&mut` has no clause, and must not have one (DZ0416).
+Any `&mut` that reaches the handle keeps the guard instead. Two more had to be found by
+running it: a write through `t`, `t.width = 64`, is modelled under the handle's place and must
+not count, and an `if let`'s watch has to end with the `if let`, not with the block around it,
+or a second `if let` on the same handle later in `main` kept the first one's guard.
+
+`tests/run/rc_guards` has three functions that take no guard and five that must, with their
+drops printed; `a_guard_is_left_out_only_where_nothing_replaces_the_handle` checks which on
+the C++.
+
+Measured against `02e8ac6`: a draw loop of 1,000 sprites over ten shared `Rc<Texture>`s, run
+2,000 times in a program with a `parallel for` (atomic counts), clang++ `--release`, went from
+64.1 M to 21.1 M instructions (callgrind), −67%.
+
+## The aliasing matrix widened, and a fuzzer for threads (T-0276, T-0277; 2026-11-28)
+
+**The matrix** (`crates/dz_driver/tests/aliasing.rs`) took its second argument from nine kinds
+of place instead of one (a list, a slice, an `Rc`, a `Weak`, a `Box`, an array, a struct, a
+tuple, a view struct) and grew from 80 cases to 465: 31 pairs against 15 uses, the new uses a
+method's receiver, a generic callee, a function value, a function passing its parameters on
+to one that `lends`, and a block or a loop inside a block's call. Its first run failed 81 of
+them, most from four holes, each safe code that read freed memory or raced:
+
+- **A slice beside its list.** `grow(&mut xs, &xs[0..1])` was accepted, and read freed
+  memory under AddressSanitizer once the push moved the items. The checker writes an argument
+  of `&T` where a `T` is wanted as `*&x`, and for a slice the ties walk's `Deref` kept where the
+  slice was, not what it viewed. `Ref` now records what a view it refers to views
+  (`Analysis::pointees`), and `Deref` of it keeps that.
+- **A view struct beside what it views.** `&look` of `Look(&xs)` stood for the local `look`.
+  A `&` of a place that is itself a view now stands for what it views too; a `&mut` of one
+  does not yet, which nothing in the matrix needed.
+- **A `parallel for` reading its container by another name.** `dz_check` compares what a
+  pass reads with the loop's subject by local, so `let r = &mut xs` looped over while the body
+  read `xs` raced under ThreadSanitizer, as did a `Box`'s value looped over beside the `Box`,
+  and a view of the list. The ties walk now keeps, for each `parallel for`, the outside locals
+  its body reads and what each reaches (a plain local's place, what a reference or view in
+  one points at), and refuses one that meets the container whose elements are written
+  (DZ0433, `pass_alias_reads`). The subject's own local stays `dz_check`'s, which tells its
+  fields apart; this check is coarser, so it reads a local as the whole of it.
+- **A tuple's part as a subject**, `t.0`: `field_path` had no `TupleIndex` arm.
+
+The rest were the harness's own (a one-letter placeholder replaced inside `Box`) and one false
+refusal, T-0281: `ys[0..1]` of a writable list is always `cut_mut`, so two calls reading it in
+one block conflict. It is in `KNOWN`.
+
+**The fuzzer**, `tools/fuzz_parallel.py`, is `fuzz_ties.py`'s shape for §22 under
+ThreadSanitizer. Each case writes a list on other threads, by a `parallel for` or a block's
+call, in place or in a function that `lends`, while reading a place that may be it; an accepted
+case that races is a hole. A batch is checked until no case in it is refused, since some of
+§22's checks are the type checker's and one refusal there stops the ownership checks for the
+whole module. Its first runs found three more holes, all fixed:
+
+- **A slice of a `List` as a loop's subject**, `parallel for &mut x in ls[i][0..N]` while
+  the body reads `ls`: the slice is a call of `cut_mut`, which `field_path` did not see
+  through (`sliced_receiver`).
+- **A slice of the list held in a local**, `let sl = xs[0..N]` read in a loop over `xs`: the
+  passes write `xs[*]`, while the slice views `xs`'s items, `xs.m_data` and its storage, and
+  neither place covers the other. A read is now compared with the container whose elements are
+  written, `xs`, not with the elements.
+- **A tuple's part through a reference**, `let r = &mut t.0` looped over while the body reads
+  `t.0`: a tuple's part reads its tuple straight from the walk's state, not through the
+  `Local` arm where a pass's reads were kept, so the read was never seen (`pass_read`, which
+  both now call).
+
+CI's `tsan` job runs seed 1 (120 cases) on both compilers beside the threaded programs.
+
+**T-0281, the one false refusal the matrix left**, turned out not to be a language question.
+`&ys[0..1]` of a writable list is a `&mut []i32`, made on the block's thread before any call
+starts; given to a `&[]i32` parameter the call only reads it. The conflict check took the
+argument's type for what the call does, and now takes a read-only parameter as a read
+(`record_parallel`). With the last hole fixed, seeds 3, 7, 11 and 13 of the fuzzer, on both
+compilers and with regions on and off, ran clean (827 accepted cases), and seed 21 again after
+this fix (203).
+
+## ThreadSanitizer blocks `master` (T-0248; 2026-11-28)
+
+The `tsan` job was written on 2026-11-27 with nowhere to run it but CI, so it went in as
+`continue-on-error`. It ran green on clang++ and g++ on four `master` runs in a row
+(`76ae1aa` to `bf9fdc9`): every threaded `tests/run` program with regions on, off and with
+`--track-memory`, and `examples/ecs`, with no report to fix. Now it fails the run like any
+other job, so a data race in a threaded program turns `master` red. The other half of
+§22's evidence, programs nobody wrote by hand under the same sanitizer, is T-0277.
+
 ## A method is a value (T-0261, r162; 2026-11-28)
 
 `Counter::add` passed the checker as an error node with no diagnostic, since `assoc_item`

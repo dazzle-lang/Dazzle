@@ -2,7 +2,7 @@
 id: T-0248
 title: A ThreadSanitizer job in CI
 milestone: M19
-status: open
+status: done
 kind: feature
 area: tooling
 where: `.github/workflows/ci.yml` (the `sanitizers` job, AddressSanitizer and UBSan, is the model)
@@ -17,7 +17,13 @@ ThreadSanitizer cannot be combined with AddressSanitizer, so it is a job of its 
 needs the memory tracker atomic first (T-0038), or `--track-memory` runs report races that
 are real.
 
-**Written 2026-11-27, not yet run.** The `tsan` job in `.github/workflows/ci.yml` runs
+**Done 2026-11-28.** The job ran green with both compilers on four `master` runs in a
+row, from `76ae1aa` to `bf9fdc9`, with no ThreadSanitizer report to fix, so it is no longer
+`continue-on-error`: a data race in a threaded program now turns `master` red. Its guard
+fails it if fewer than six programs are selected, so a renamed keyword cannot make it pass
+by running nothing. Fuzzing parallel programs under it is T-0277.
+
+**Written 2026-11-27.** The `tsan` job in `.github/workflows/ci.yml` runs
 `threaded_programs_are_clean_under_thread_sanitizer` (`crates/dz/tests/run.rs`) once with
 clang++ and once with g++: every `tests/run` program whose sources use `parallel`, `spawn`, a
 `Mutex` or an atomic (`starts_threads`), with regions on, off and `--track-memory`, each

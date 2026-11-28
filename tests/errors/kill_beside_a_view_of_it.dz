@@ -1,0 +1,34 @@
+// expect: DZ0413
+// A view struct beside what it views, given to a call that grows it: `look` reaches `xs`'s
+// items through its view, so the callee would read freed memory through `look.of()` (spec
+// §6.7, T-0276). Before T-0276 it was accepted: `&look` stood for the local `look`, not for
+// what `look` views.
+
+view struct Look {
+    m_of: &List<i32>
+    tie @of = m_of
+
+    pub Look(of: &List<i32>) {
+        m_of = of
+    }
+
+    pub fn of(&self) -> &List<i32> in self@of {
+        return m_of
+    }
+}
+
+fn grow_then_read(a: &mut List<i32>, b: &Look) kills a@items {
+    let mut k = 0
+    while k < 100 {
+        a.push(k)
+        k += 1
+    }
+    println!("{}", b.of()[0])
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(7)
+    let look = Look(&xs)
+    grow_then_read(&mut xs, &look)
+}

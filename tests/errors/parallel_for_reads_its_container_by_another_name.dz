@@ -1,0 +1,67 @@
+// expect: DZ0433, DZ0433, DZ0433, DZ0433, DZ0433
+// A `parallel for` whose passes write the elements of a container, while the body reads that
+// container under another name: the list a reference looped over points at, the `Box` whose
+// value is looped over, a view struct viewing the list, a slice of the list held in a local,
+// and a tuple's part a reference points at. One pass would read the element another writes, a
+// data race (spec §22.3, T-0276, T-0277). Before them all five were accepted: the check
+// compared the body's reads with the loop's subject by name only. The last two were found by
+// `tools/fuzz_parallel.py`.
+
+view struct Look {
+    m_of: &List<i32>
+    tie @of = m_of
+
+    pub Look(of: &List<i32>) {
+        m_of = of
+    }
+
+    pub fn of(&self) -> &List<i32> in self@of {
+        return m_of
+    }
+}
+
+fn first(b: &List<i32>) -> i32 {
+    return b[0]
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    xs.push(2)
+    let r = &mut xs
+    parallel for &mut x in r {
+        x += first(&xs)
+    }
+
+    let mut bx = Box<List<i32>>(List<i32>())
+    if let &mut v = bx {
+        v.push(1)
+        parallel for &mut x in v {
+            if let &l = bx {
+                x += first(l)
+            }
+        }
+    }
+
+    let mut ys = List<i32>()
+    ys.push(1)
+    let look = Look(&ys)
+    parallel for &mut y in ys {
+        y += first(look.of())
+    }
+
+    let mut zs = List<i32>()
+    zs.push(1)
+    zs.push(2)
+    let front = zs[0..2]
+    parallel for &mut z in zs {
+        z += front[0]
+    }
+
+    let mut t = (List<i32>(), List<i32>())
+    t.0.push(1)
+    let part = &mut t.0
+    parallel for &mut p in part {
+        p += first(&t.0)
+    }
+}

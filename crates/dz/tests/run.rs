@@ -424,6 +424,28 @@ fn ties_fuzzer_finds_no_hole_under_sanitizers() {
     assert!(out.status.success(), "the ties fuzzer found a hole\n{stdout}\n{stderr}");
 }
 
+/// The threads checks against ThreadSanitizer on programs no one wrote by hand (T-0277): a
+/// fixed seed of `tools/fuzz_parallel.py`, whose cases write a list on other threads while
+/// reading a place that may be the same one, so a change to §22's checks that accepts a data
+/// race, of a shape the generator writes, fails here. CI's `tsan` job runs it with
+/// `--ignored`, once with each compiler; more seeds are run by hand.
+#[test]
+#[ignore]
+fn parallel_fuzzer_finds_no_race_under_thread_sanitizer() {
+    let cxx = std::env::var("DZ_CXX").ok().filter(|c| !c.is_empty()).unwrap_or("clang++".into());
+    let work = repo_root().join("target").join(format!("fuzz_parallel_ci_{cxx}"));
+    let out = Command::new("python3")
+        .arg(repo_root().join("tools").join("fuzz_parallel.py"))
+        .args(["--cases", "120", "--batch", "120", "--seed", "1", "--cxx", &cxx, "--dz", dz()])
+        .arg("--work")
+        .arg(&work)
+        .output()
+        .expect("failed to run python3 tools/fuzz_parallel.py");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "the parallel fuzzer found a race\n{stdout}\n{stderr}");
+}
+
 /// `dz run` on `dir` with clang++ (or `DZ_CXX`) under AddressSanitizer and UBSan, failing
 /// on any report. `regions` is `DZ_REGIONS`: "1" for scope regions, "0" for the heap only.
 fn sanitized_run(what: &str, dir: &Path, regions: &str) -> std::process::Output {
@@ -761,6 +783,43 @@ fn formatting_dispatches_statically_and_keeps_temporaries() {
     assert_eq!(lines, ["a b 7", "drop a", "drop b"], "{stdout}");
     let cpp = std::fs::read_to_string(dir.join("build/cpp/statics.cpp")).unwrap();
     assert!(!cpp.contains("Format__dyn"), "a formatting call went through a vtable:\n{cpp}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `if let` and `or` on an `Rc` take a guard, a strong `Rc` of their own, only where something
+/// in the guard's block could replace the handle; elsewhere the handle's own count keeps the
+/// value alive and no count changes (spec §14.5, T-0002). `tests/run/rc_guards` pins what the
+/// program does either way; this pins which of its functions keep a guard, on the C++, so the
+/// guard cannot silently come back where nothing needs it, or go where something does.
+#[test]
+fn a_guard_is_left_out_only_where_nothing_replaces_the_handle() {
+    let dir = copy_fixture("rc_guards", "dz_rc_guards_cpp");
+    let out =
+        Command::new(dz()).args(["cpp", dir.to_str().unwrap()]).output().expect("failed to run dz");
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let cpp = std::fs::read_to_string(dir.join("build/cpp/rc_guards.cpp")).unwrap();
+    // A function's definition, from its signature's line to the brace that closes it.
+    let body = |name: &str| -> &str {
+        let open = cpp
+            .lines()
+            .find(|l| l.contains(&format!(" {name}(")) && l.trim_end().ends_with('{'))
+            .unwrap_or_else(|| panic!("no definition of `{name}` in\n{cpp}"));
+        let start = cpp.find(open).unwrap();
+        let end = cpp[start..].find("\n}\n").map_or(cpp.len(), |e| start + e);
+        &cpp[start..end]
+    };
+    let guarded = |name: &str| body(name).contains("_R__guard(");
+    for name in ["total", "widen", "width_of"] {
+        assert!(!guarded(name), "`{name}` replaces no handle, yet takes a guard:\n{}", body(name));
+        assert!(body(name).contains("auto&& _guard"), "`{name}`:\n{}", body(name));
+    }
+    for name in ["replaced", "sprite_replaced", "reset_by_a_call", "moved_out", "local_replaced"] {
+        assert!(
+            guarded(name),
+            "`{name}` may replace its handle, yet takes no guard:\n{}",
+            body(name)
+        );
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

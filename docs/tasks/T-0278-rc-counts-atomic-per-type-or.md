@@ -34,6 +34,45 @@ two C++ types or a check at run time. `spawn` needs neither, since it takes no `
 The recommendation was per type first, per field built on it once a benchmark shows what it
 saves. A spec change to §22.4 either way.
 
+## Proposed (2026-11-28), for the user to decide
+
+**Do T-0002 first, then measure, then this.** (T-0002 is done, 2026-11-28.) Most count
+traffic in a game is not `Rc`s being made or dropped but the guard each `or` and `if let`
+takes on a handle, one increment and one decrement every time, which is exactly what turns
+atomic. T-0002 removes the guard wherever nothing in the body can replace the handle, which
+is nearly every draw loop. What is
+left to make plain after that is the counts of `Rc`s actually created and dropped, and a
+benchmark (`dz bench`, a draw loop of `Rc<Texture>` sprites in a program that also has a
+`parallel for`) shows whether it is still worth a language feature.
+
+**If it is, per type, spelled as an intrinsic of `std` rather than a builtin for everyone.**
+
+- **What the compiler works out.** After monomorphization (it sees the whole program, §8.4),
+  the set of value types whose count another thread may touch: every `T` such that a
+  `parallel` block's call or a `parallel for` pass reaches an `Rc<U>` or `Weak<U>` whose count
+  is `T`'s (`handles_reached`, already used to check §22.4). A count is shared along upcasts,
+  `Rc<Button>` with `Rc<UiElement>`, so the set is closed under `handles_meet`: one count
+  class atomic means every type in it is. Anything the walk cannot follow, a trait object
+  that may hold one, say, makes the class atomic; when unsure, atomic.
+- **How `std` reads it.** `RcBlock<T>`'s four count functions take the answer as a
+  compile-time constant, `#[intrinsic] fn counted_across_threads<T>() -> bool`, and branch on
+  it; `dz_cpp` emits the branch as `if constexpr`, so the branch not taken is never compiled.
+  It replaces the `DZ_PARALLEL` macro and its whole-program switch (`runs_in_parallel`).
+- **Why an intrinsic, not `concurrent(T)` for all code.** The answer depends on the whole
+  program, so a library that branched on it would compile differently in each program that
+  uses it, and its behaviour, not only its speed, could change with code far away. `std`'s
+  counts only change speed. Users who write their own counted type write it on `Rc`, or ask
+  for the builtin when a case needs it.
+- **What it costs.** The fingerprint `dz build` reuses (`Facts::of` in `reuse.rs`) hashes the
+  set instead of one bool, so adding a `parallel for` that reaches `Rc<Texture>` rebuilds
+  what counts `Texture`s, not everything. The LSP is unaffected: it does not generate code.
+- **The spec.** §22.4's "atomic in a program that runs anything in parallel" becomes "atomic
+  for a type whose count code running at the same time can reach", a §21 row, since it
+  changes what a program promises about cost, though nothing about what it does.
+
+Per field (option 2) stays out until a benchmark shows that one type being atomic
+everywhere costs a real program something per type cannot fix.
+
 ## Where the code is
 
 | Piece | Location |
