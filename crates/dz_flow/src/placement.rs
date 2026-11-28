@@ -1386,7 +1386,9 @@ impl<'a> Cx<'a> {
                 }
             }
             hir::ExprKind::Expand { over, pattern, .. } => {
-                sub(self, over);
+                if let Some(over) = over {
+                    sub(self, over);
+                }
                 sub(self, pattern);
             }
             hir::ExprKind::Tuple(parts)

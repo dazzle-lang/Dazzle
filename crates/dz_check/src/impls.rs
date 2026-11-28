@@ -17,6 +17,7 @@ use dz_diag::codes;
 use dz_resolve::SymbolId;
 
 use crate::ty::{self, Ty};
+use crate::ParamDef;
 use crate::{Ctx, ImplSig, ItemSig, TraitRef, TypeTable};
 
 // ---------------------------------------------------------------------------
@@ -123,16 +124,16 @@ impl Ctx<'_> {
         }
         // A method call reaches through a pointer or reference to what it points at (§5.2),
         // so an implementation on the pointer type itself could only be reached through a
-        // bound — and the call there is emitted on the pointee too (T-0080).
-        if let Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } | Ty::Ref { inner, .. } =
-            &imp.self_ty
-        {
+        // bound, and the call there is emitted on the pointee too (T-0080). A `&T` or a
+        // `&mut T` may implement a trait whose functions take no `self` (spec §7.6), which
+        // is never called through a value; `check::reference_impl` holds it to that.
+        if let Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } = &imp.self_ty {
             let inner = self.name_of(inner);
             self.error_help(
                 codes::ORPHAN_IMPL,
                 imp.span,
-                format!("`{trait_name}` cannot be implemented for a pointer or reference type"),
-                format!("`{me}` is a pointer or reference"),
+                format!("`{trait_name}` cannot be implemented for a pointer type"),
+                format!("`{me}` is a pointer"),
                 format!(
                     "a method call on `{me}` reaches through to `{inner}`, so this could never \
                      be called; implement `{trait_name}` for `{inner}`, or wrap the pointer in a \
@@ -492,10 +493,12 @@ impl TypeTable {
             }
             for g in &imp.generics {
                 let Some(arg) = map.get(&g.param.id).cloned() else { continue };
-                for b in &g.bounds {
-                    let wanted = subst_ref(b, &map, ty);
-                    if !self.implements(&arg, &wanted) {
-                        return Some((imp.trait_ref.trait_sym, arg, wanted));
+                for one in bounded(g, &arg) {
+                    for b in &g.bounds {
+                        let wanted = subst_ref(b, &map, ty);
+                        if !self.implements(&one, &wanted) {
+                            return Some((imp.trait_ref.trait_sym, one, wanted));
+                        }
                     }
                 }
             }
@@ -533,9 +536,11 @@ impl TypeTable {
         }
         for g in &imp.generics {
             let Some(arg) = map.get(&g.param.id).cloned() else { continue };
-            for b in &g.bounds {
-                if !self.implements(&arg, &subst_ref(b, &map, ty)) {
-                    return None;
+            for one in bounded(g, &arg) {
+                for b in &g.bounds {
+                    if !self.implements(&one, &subst_ref(b, &map, ty)) {
+                        return None;
+                    }
                 }
             }
         }
@@ -735,6 +740,24 @@ impl TypeTable {
         }
         found.into_iter().next().map(|(i, _, m)| (i, m))
     }
+}
+
+/// The types `g`'s bounds are asked of, when it was solved to `arg`: a pack's bounds hold
+/// of each of its types (spec §8.7), any other parameter's of what it is.
+fn bounded(g: &ParamDef, arg: &Ty) -> Vec<Ty> {
+    let Ty::Tuple(parts) = arg else { return vec![arg.clone()] };
+    if !g.param.pack {
+        return vec![arg.clone()];
+    }
+    parts
+        .iter()
+        .map(|p| match p {
+            // A pack passed on, as `Query<..A>` names it in its own implementation.
+            Ty::Param(p) if p.pack => Ty::Param(p.element()),
+            Ty::Each(e) => e.ty.clone(),
+            other => other.clone(),
+        })
+        .collect()
 }
 
 /// What an implementation's type is at its outermost: a declaration, or one of the built-in

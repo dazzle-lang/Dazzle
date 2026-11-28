@@ -1,0 +1,22 @@
+---
+id: T-0283
+title: A user function named as a runtime helper, first_of, loses to the helper in C++: ADL on a dz::rt argument
+milestone: M12
+status: open
+kind: feature
+area: codegen
+---
+
+A module-private function is called unqualified in C++. Given an argument of a runtime type,
+such as the array a variadic parameter takes, argument-dependent lookup also finds
+`dz::rt`'s helpers, and one of the same name wins: a user's `fn first_of(found: ..Thing?)`
+compiled to a call of `dz::rt::first_of`, and the C++ was rejected (DZ0803). Found writing
+`examples/ecs`, which calls its helper `entity_of`. The fix is to qualify such calls, or to
+give the runtime's helpers names no Dazzle identifier can have.
+
+## Where the code is
+
+| Piece | Location |
+|---|---|
+| The helpers | `crates/dz_cpp/src/runtime.rs` (`first_of` and its neighbours) |
+| Call emission | `crates/dz_cpp/src/lib.rs` |

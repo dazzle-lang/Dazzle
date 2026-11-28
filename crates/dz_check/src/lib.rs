@@ -558,6 +558,8 @@ impl TypeTable {
                 self.assoc_params(p.trait_sym).iter().any(|(n, q)| *n == *p.name && q.view)
             }
             Ty::Tuple(parts) => parts.iter().any(|p| self.placed_as_view(p)),
+            // `..A::Pool`: as much a view as one of them may be (spec §8.7).
+            Ty::Each(e) => self.placed_as_view(&e.ty),
             Ty::Optional(inner) | Ty::Array { elem: inner, .. } => self.placed_as_view(inner),
             _ => false,
         }
@@ -573,6 +575,7 @@ impl TypeTable {
         match t {
             Ty::Ref { .. } => true,
             Ty::Tuple(parts) => parts.iter().any(|p| self.stored_as_view(p)),
+            Ty::Each(e) => self.stored_as_view(&e.ty),
             Ty::Optional(inner) | Ty::Array { elem: inner, .. } => self.stored_as_view(inner),
             _ => self.placed_as_view(t),
         }
@@ -4555,7 +4558,11 @@ impl<'a> Ctx<'a> {
         for path in paths {
             for step in &path.steps {
                 if let dz_ast::TieStep::Keyed(ty, span, _) = step {
-                    let lowered = self.lower_type(ty);
+                    // `[..List<A::Component>]`: one part for each of the pack's types (§8.7).
+                    let lowered = match &ty.kind {
+                        dz_ast::TypeKind::Expand(inner) => self.lower_expansion(inner, ty.span),
+                        _ => self.lower_type(ty),
+                    };
                     keys.push((*span, lowered));
                 }
             }
@@ -4702,10 +4709,12 @@ impl<'a> Ctx<'a> {
 
 /// Every name a written type uses alone, one segment and no arguments of its own: what a
 /// pattern `..Option<A>` may name a pack by (spec §8.7).
-fn names_in_type(t: &Type, out: &mut Vec<String>) {
+pub(crate) fn names_in_type(t: &Type, out: &mut Vec<String>) {
     match &t.kind {
         TypeKind::Path(p) => {
-            if let [seg] = &p.segments[..] {
+            // The first segment of `A::Pool` names the pack as `A` alone does (spec §8.7);
+            // a module's name there names no parameter and is dropped by the caller.
+            if let Some(seg) = p.segments.first() {
                 out.push(seg.name.name.clone());
             }
             for seg in &p.segments {

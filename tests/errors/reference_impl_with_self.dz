@@ -1,0 +1,19 @@
+// expect: DZ0539
+// A `&T` implements only a trait whose functions take no `self` (spec §7.6): a method call
+// on a reference reaches through to `T`, so `show` here could never be called.
+
+struct Thing {
+    pub n: i32
+}
+
+trait Show {
+    fn show(&self) -> i32
+}
+
+impl Show for &Thing {
+    fn show(&self) -> i32 {
+        return 0
+    }
+}
+
+fn main() {}

@@ -9,6 +9,7 @@
 //! findings are kept separate from [`crate::check`]'s diagnostics until std's clauses,
 //! diagnostics and fixes are ready to enable together (T-0107 steps 2d/2e).
 
+mod access;
 mod body;
 mod report;
 pub use body::{
@@ -117,9 +118,11 @@ impl Place {
             && self.steps.iter().zip(&other.steps).all(|(a, b)| a.may_alias(b))
     }
 
-    /// The place with every element's index forgotten, as a signature names it (`[*]`).
+    /// The place with every element's index forgotten, as a signature names it (`[*]`),
+    /// and which type's part it is in with them.
     pub fn unkeyed(&self) -> Self {
-        Self { local: self.local, steps: self.steps.iter().map(Step::unkeyed).collect() }
+        let named = self.steps.iter().filter(|s| !matches!(s, Step::Part(_)));
+        Self { local: self.local, steps: named.map(Step::unkeyed).collect() }
     }
 
     /// Forget every index computed from `local`, whose binding is about to run again.
@@ -226,6 +229,39 @@ pub fn normalize(scope: &Scope<'_>, path: &dz_ast::TiePath) -> Result<Path, ties
     Ok(Path { root: resolved.root, steps })
 }
 
+/// [`normalize`], once for each type a repeated keyed step names: `self@[..T]` with `T` the
+/// pack `A, B` is `self@[A]` and `self@[B]` (spec §8.7, §22.8). Any other path is one.
+fn normalize_each(scope: &Scope<'_>, path: &dz_ast::TiePath) -> Result<Vec<Path>, ties::Error> {
+    let repeated = path.steps.iter().find_map(|step| {
+        let dz_ast::TieStep::Keyed(_, at, _) = step else { return None };
+        scope.sig.tie_keys.iter().find_map(|(span, key)| match key {
+            Ty::Tuple(parts) if span == at => Some((*at, parts.clone())),
+            _ => None,
+        })
+    });
+    let Some((at, parts)) = repeated else { return Ok(vec![normalize(scope, path)?]) };
+    let mut out = Vec::with_capacity(parts.len());
+    for part in parts {
+        let mut sig = scope.sig.clone();
+        for (span, key) in &mut sig.tie_keys {
+            if *span == at {
+                *key = part.clone();
+            }
+        }
+        let one = Scope {
+            table: scope.table,
+            res: scope.res,
+            module: scope.module,
+            name: scope.name,
+            sig: &sig,
+            self_ty: scope.self_ty.clone(),
+            privileged: scope.privileged,
+        };
+        out.extend(normalize_each(&one, path)?);
+    }
+    Ok(out)
+}
+
 /// Resolved `steps` from a value of type `ty`, as canonical steps, and the type they end
 /// at. A field reads as the first field sharing its tie, a tie as what its first path
 /// names, and a pointer field before `[*]` as the storage it points at.
@@ -329,6 +365,8 @@ fn keyed_tie_steps(
     if is_pointer(&end) && steps.last() != Some(&Step::Storage) {
         steps.push(Step::Storage);
     }
+    // A path going on into the part is resolved against what it holds.
+    let end = ties::part_type(table, res, ty.peeled(), &key.0).unwrap_or(end);
     Some((steps, end))
 }
 
@@ -479,7 +517,11 @@ pub(crate) fn canonicalize_with(
                     // A pattern names elements as `[*]`; an indexed element matches it, and
                     // its index is given up for the tie it is rewritten to.
                     let matches = steps.len() - i >= pattern.len()
-                        && steps[i..].iter().zip(pattern.iter()).all(|(s, p)| s.unkeyed() == *p);
+                        // One naming a type's part matches that part alone (spec §22.8).
+                        && steps[i..]
+                            .iter()
+                            .zip(pattern.iter())
+                            .all(|(s, p)| s == p || s.unkeyed() == *p);
                     if matches {
                         out.extend(replacement.iter().cloned());
                         // A type's part is not given up (spec §22.8): it is memory no other
@@ -488,7 +530,10 @@ pub(crate) fn canonicalize_with(
                         // place still ends it and another type's part is apart.
                         for step in &steps[i..i + pattern.len()] {
                             if let Step::Element(Index::Type(key)) = step {
-                                out.push(Step::Part(*key));
+                                // Unless the path it is rewritten to names the same part.
+                                if !replacement.contains(step) {
+                                    out.push(Step::Part(*key));
+                                }
                             }
                         }
                         ty = after.clone();
@@ -637,6 +682,9 @@ impl ReturnTie {
 pub struct CallEffects {
     pub kills: Vec<Kill>,
     pub result: ReturnTie,
+    /// For an explicit result, the written `in` path each of its places came from: a
+    /// repeated step, `self@[..T]`, makes several places of one path (spec §8.7).
+    pub result_paths: Vec<usize>,
     /// `e: &mut Enemy in world`, in caller coordinates, one entry per parameter. These
     /// are contracts for the body/call checker, not a reason to overwrite an argument's
     /// independently known origin.
@@ -652,13 +700,16 @@ pub fn call_effects(scope: &Scope<'_>, bindings: &Bindings) -> Result<CallEffect
     let mut effects = CallEffects {
         kills: Vec::new(),
         result: ReturnTie::None,
+        result_paths: Vec::new(),
         parameter_ties: Vec::new(),
         incomplete: false,
     };
     for path in &scope.sig.kills {
-        match normalize(scope, path)?.bind(bindings) {
-            Some(place) => effects.kills.push(Kill { place, clause: Some(path.span) }),
-            None => effects.incomplete = true,
+        for named in normalize_each(scope, path)? {
+            match named.bind(bindings) {
+                Some(place) => effects.kills.push(Kill { place, clause: Some(path.span) }),
+                None => effects.incomplete = true,
+            }
         }
     }
     if scope.sig.kills_unknown {
@@ -685,12 +736,17 @@ pub fn call_effects(scope: &Scope<'_>, bindings: &Bindings) -> Result<CallEffect
     }
     effects.result = if !scope.sig.ret_ties.is_empty() {
         let mut places = Vec::new();
-        for path in &scope.sig.ret_ties {
-            if let Some(place) = normalize(scope, path)?.bind(bindings) {
-                places.push(place);
+        let mut named = 0;
+        for (index, path) in scope.sig.ret_ties.iter().enumerate() {
+            for path in normalize_each(scope, path)? {
+                named += 1;
+                if let Some(place) = path.bind(bindings) {
+                    places.push(place);
+                    effects.result_paths.push(index);
+                }
             }
         }
-        if places.len() == scope.sig.ret_ties.len() {
+        if places.len() == named {
             ReturnTie::Explicit(places)
         } else {
             ReturnTie::Unknown
@@ -799,6 +855,17 @@ pub fn compare(declared: &[Place], actual: &[Place]) -> Vec<Mismatch> {
 /// [`compare`], over the ties each path names rather than the path as written ([`ties`]):
 /// `s@text` and `s@text@items` are one clause when a `List<u8>` owns nothing else.
 pub fn compare_ties(declared: &[Vec<Place>], actual: &[Vec<Place>]) -> Vec<Mismatch> {
+    // Which type's part a kill was in is more than a clause says: `@sets` covering every
+    // part is no broader than killing each of them.
+    let whole = |places: &[Vec<Place>]| -> Vec<Vec<Place>> {
+        let one = |p: &Place| {
+            let mut p = p.clone();
+            p.steps.retain(|s| !matches!(s, Step::Part(_)));
+            p
+        };
+        places.iter().map(|ps| ps.iter().map(one).collect()).collect()
+    };
+    let (declared, actual) = (&whole(declared), &whole(actual));
     let mut out = Vec::new();
     for (i, leaves) in actual.iter().enumerate() {
         if leaves.iter().any(|leaf| !declared.iter().flatten().any(|d| d.covers(leaf))) {

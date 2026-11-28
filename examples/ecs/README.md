@@ -7,14 +7,36 @@ dz run examples/ecs
 dz test examples/ecs
 ```
 
-`World` keeps typed pools for `Position`, `Velocity`, and `Health`. Each pool has dense arrays for keys and component values, plus a sparse array that maps an entity index back to its dense row. Removing a component moves the last row into the gap and repairs the sparse index. Entity keys carry a generation so a recycled slot cannot bring an old key back to life.
+`World` keeps one sparse-set pool for each component type in a `TypeMap`. Each pool has dense
+arrays for keys and component values, plus a sparse array that maps an entity index back to
+its dense row. Removing a component moves the last row into the gap and repairs the sparse
+index. Entity keys carry a generation so a recycled slot cannot bring an old key back to life.
+
+One query serves any number of components, and its type arguments say what it reads and what
+it writes:
 
 ```dz
-for _, &mut position, &velocity in query2(&mut world.positions, &mut world.velocities) {
-    position.x += velocity.x
+fn move_entities(moving: Query<&mut Position, &Velocity>) {
+    for _, &mut position, &velocity in moving {
+        position.x += velocity.x
+    }
+}
+
+parallel {
+    move_entities(world.query<&mut Position, &Velocity>())
+    regenerate(world.query<&mut Health, &Velocity>())
 }
 ```
 
-Use `query` for one pool and `query2` to join two pools by entity. The join scans the smaller pool, probes the other, and yields references to matching components without collecting a result list. The collision system nests two queries and updates both entities in place. The cleanup system collects dead entity keys first, then despawns them after the query has finished. Keep spawns, despawns, and component insertion or removal outside active query loops.
+Both systems read `Velocity` and each writes a component of its own, so they run at the same
+time; a system writing what another reads does not compile, and neither does spawning while
+one runs. `query.dz` is the whole of it, with no `unsafe`: `&T` and `&mut T` implement its
+`Access` trait, which turns each into a view of that component's pool. The query walks the
+smallest pool and probes the others, and allocates nothing.
 
-The demo prints the surviving moving entities after one tick and checks that reusing an entity slot leaves the old key invalid.
+The collision system nests two queries and updates both entities in place. The cleanup system
+collects dead entity keys first, then despawns them after the query has finished; a spawn or a
+despawn inside a query loop does not compile.
+
+The demo prints the surviving moving entities after one tick and checks that reusing an entity
+slot leaves the old key invalid.

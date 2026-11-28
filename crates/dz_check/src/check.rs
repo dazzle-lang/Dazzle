@@ -304,6 +304,7 @@ fn check_impl(cx: &mut Ctx, it: &Item, i: &ImplDecl) {
     }
 
     check_impl_conformance(cx, &imp, &trait_name, &me);
+    reference_impl(cx, &imp, &trait_name, &me);
 
     // `impl Ord for S` promises an `Eq` as well, since every `Ord` is an `Eq` (spec §7.6).
     let map = imp.trait_ref.subst_map(cx.table.type_params(trait_sym));
@@ -365,6 +366,29 @@ fn check_impl(cx: &mut Ctx, it: &Item, i: &ImplDecl) {
         cx.pop_params();
     }
     cx.pop_params();
+}
+
+/// A trait implemented for a `&T` or a `&mut T` declares no function that takes `self`
+/// (spec §7.6): a method call on a reference reaches through to what it points at, so such
+/// a method could never be called, or would be a second place a call could mean.
+fn reference_impl(cx: &mut Ctx, imp: &ImplSig, trait_name: &str, me: &str) {
+    let Ty::Ref { inner, .. } = &imp.self_ty else { return };
+    let Some(spec) = cx.table.struct_sig(imp.trait_ref.trait_sym) else { return };
+    let takes_self = |k: &&String| spec.methods.get(*k).is_some_and(|m| m.takes_self.is_some());
+    let Some(method) = spec.method_keys.iter().find(takes_self).cloned() else { return };
+    let inner = cx.name_of(inner);
+    cx.error_help(
+        codes::ORPHAN_IMPL,
+        imp.span,
+        format!("`{trait_name}` cannot be implemented for a reference type"),
+        format!("`{trait_name}::{method}` takes `self`"),
+        format!(
+            "a method call on `{me}` reaches through to `{inner}`, so `{method}` could not be \
+             called; a reference implements only traits whose functions take no `self`, so \
+             implement `{trait_name}` for `{inner}`, or wrap the reference in a `view struct` \
+             and implement it for that (spec §7.6)"
+        ),
+    );
 }
 
 /// Does an implementation supply what its trait asks (spec §7.6, §8.5)? Every method the

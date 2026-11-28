@@ -26902,3 +26902,35 @@ body fn ref_parameters -> i32
       field #0: i32
         field #0: &Spot
           local _4 v: Viewing<&Spot>
+body impl#236 method width -> usize
+  block
+    return: !
+      int 1: usize
+body impl#237 method width -> usize
+  block
+    return: !
+      int 2: usize
+body fn add_widths -> usize
+  param _0 widths: &[]usize
+  block
+    let _1 sum: usize
+      int 0: usize
+    for _2 w
+      local _0 widths: &[]usize
+      block
+        assign +=
+          local _1 sum: usize
+          local _2 w: usize
+    return: !
+      local _1 sum: usize
+body fn widths_of -> usize
+  block
+    return: !
+      call add_widths: usize
+        array: [1]usize
+          expand: (..usize)
+            call-trait-fn Width::width for A: usize
+body fn references_have_widths -> usize
+  block
+    return: !
+      call widths_of: usize

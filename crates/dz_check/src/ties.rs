@@ -397,6 +397,7 @@ fn holds(
     let inner = |t: &Ty| holds(table, t, generic, leaf, view_params, depth + 1);
     match t {
         Ty::Tuple(parts) => parts.iter().any(inner),
+        Ty::Each(e) => inner(&e.ty),
         Ty::Optional(t) | Ty::Array { elem: t, .. } => inner(t),
         Ty::Named { sym, args } => table.struct_sig(*sym).is_some_and(|s| {
             table
@@ -847,7 +848,16 @@ pub fn export_path(
     args: &[Ty],
     path: &TiePath,
 ) -> Result<(Vec<Step>, Ty, Option<String>), Error> {
-    export_path_at(table, res, sym, args, path, None, 0)
+    // The types the declaration's keyed steps name, `m_sets[SparseSet<T>]`, at `args`.
+    let map: std::collections::HashMap<u32, Ty> =
+        table.type_params(sym).iter().map(|p| p.param.id).zip(args.iter().cloned()).collect();
+    let declared = table.struct_sig(sym).into_iter().flat_map(|s| &s.ties);
+    let keys: Vec<(Span, Ty)> = declared
+        .filter(|t| t.paths.iter().any(|p| p.span == path.span))
+        .flat_map(|t| &t.keys)
+        .map(|(span, key)| (*span, dz_hir::ty::substitute(key, &map)))
+        .collect();
+    export_path_at(table, res, sym, args, path, Some((&keys, None)), 0)
 }
 
 /// A path of `sym`'s keyed tie `tie`, `tie @[T] = m_sets[T]`, for the key `key`: its keyed
@@ -863,6 +873,17 @@ pub fn export_keyed_path(
 ) -> Result<(Vec<Step>, Ty, Option<String>), Error> {
     let bound = tie.key.as_ref().map(|p| (p.id, key.clone()));
     export_path_at(table, res, sym, args, path, Some((&tie.keys, bound)), 0)
+}
+
+/// What a value of `ty` keeps for the type `key`, when that is a `key` itself: `std`'s
+/// `TypeMap` stores one, and a type whose `tie @[T]` is such a part, `m_sets[T]`, stores it
+/// there, so a path may go on into it, `m_sets[SparseSet<Health>]@items` (spec §22.8).
+pub fn part_type(table: &TypeTable, res: &Resolution, ty: &Ty, key: &Ty) -> Option<Ty> {
+    let Ty::Named { sym, .. } = ty else { return None };
+    let tie = table.struct_sig(*sym)?.keyed_tie.as_ref()?;
+    let type_map = res.symbol(*sym).module == res.prelude && res.symbol(*sym).name == "TypeMap";
+    let through = matches!(tie.paths.first()?.steps.last(), Some(TieStep::Keyed(..)));
+    (type_map || through).then(|| key.clone())
 }
 
 #[allow(clippy::type_complexity)]
@@ -992,10 +1013,13 @@ impl Walker<'_> {
                         _ => false,
                     };
                     if keyed {
-                        let n = crate::type_name(self.res, ty.peeled());
-                        ended = Some(format!("`{n}`'s part for one type"));
+                        let part = part_type(self.table, self.res, ty.peeled(), &key.0);
+                        if part.is_none() {
+                            let n = crate::type_name(self.res, ty.peeled());
+                            ended = Some(format!("`{n}`'s part for one type"));
+                        }
                         steps.push(Step::KeyedTie(key));
-                        ty = Ty::Error;
+                        ty = part.unwrap_or(Ty::Error);
                     } else if let Some(Some(elem)) = elements_in(self.table, &ty) {
                         steps.push(Step::KeyedElements(key));
                         ty = elem;

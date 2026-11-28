@@ -1,85 +1,172 @@
-// Queries hold views of the pools they walk (spec 6.7).
-view struct Query<T> {
-    pub(module) pool: &mut SparseSet<T>
-    row:              usize = 0
+// One query for any number of components: `world.query<&mut Position, &Velocity>()`.
+//
+// Each `&T` or `&mut T` asked for becomes a `Read<T>` or a `Write<T>`, holding a plain
+// reference to that component's pool. So a component asked for to read cannot be written,
+// and two systems in a `parallel` block may read one component at once (spec §22.8).
+
+// What a query needs of each component's pool.
+trait Fetch {
+    view type Item
+
+    fn len(&self) -> usize
+    fn entity_if(&self, length: usize, row: usize) -> Key<Entity>?
+    fn contains(&self, entity: Key<Entity>) -> bool
+    fn fetch(&mut self, entity: Key<Entity>) -> Item in self
+}
+
+view struct Read<T> {
+    pub(module) pool: &SparseSet<T>
     tie @items = pool
 }
 
-fn query<T>(pool: &mut SparseSet<T>) -> Query<T> {
-    return Query<T>{ pool: pool }
+view struct Write<T> {
+    pub(module) pool: &mut SparseSet<T>
+    tie @items = pool
 }
 
-impl<T> Iterate for Query<T> {
-    type Item = (Key<Entity>, &mut T)
+impl<T> Fetch for Read<T> {
+    type Item = &T
 
-    fn valid(&self) -> bool {
-        return row < pool.len()
+    fn len(&self) -> usize {
+        return pool.len()
     }
 
-    fn get(&mut self) -> (Key<Entity>, &mut T) in self@items {
-        let entity = pool.entity_at(row)
-        let value = pool.get_mut(entity) or unreachable
-        return (entity, value)
+    fn entity_if(&self, length: usize, row: usize) -> Key<Entity>? {
+        if pool.len() != length {
+            return none
+        }
+        return pool.entity_at(row)
     }
 
-    fn advance(&mut self) {
-        row += 1
+    fn contains(&self, entity: Key<Entity>) -> bool {
+        return pool.contains(entity)
+    }
+
+    fn fetch(&mut self, entity: Key<Entity>) -> &T in self {
+        return pool.get(entity) or unreachable
     }
 }
 
-// Walk the smaller pool and probe the other by entity. Iteration allocates nothing.
-view struct Query2<A, B> {
-    pub(module) first:      &mut SparseSet<A>
-    pub(module) second:     &mut SparseSet<B>
-    pub(module) scan_first: bool
-    row:                    usize = 0
-    tie @items = first, second
+impl<T> Fetch for Write<T> {
+    type Item = &mut T
+
+    fn len(&self) -> usize {
+        return pool.len()
+    }
+
+    fn entity_if(&self, length: usize, row: usize) -> Key<Entity>? {
+        if pool.len() != length {
+            return none
+        }
+        return pool.entity_at(row)
+    }
+
+    fn contains(&self, entity: Key<Entity>) -> bool {
+        return pool.contains(entity)
+    }
+
+    fn fetch(&mut self, entity: Key<Entity>) -> &mut T in self {
+        return pool.get_mut(entity) or unreachable
+    }
+}
+
+// What a query may be asked for. A reference implements a trait whose functions take no
+// `self` (spec §7.6), so `&T` and `&mut T` each say which pool they become.
+trait Access {
+    type Component
+    view type Pool: Fetch
+
+    fn wrap(pool: &mut SparseSet<Component>) -> Pool in pool
+}
+
+impl<T> Access for &T {
+    type Component = T
+    type Pool = Read<T>
+
+    fn wrap(pool: &mut SparseSet<T>) -> Read<T> in pool {
+        return Read<T>{ pool: pool }
+    }
+}
+
+impl<T> Access for &mut T {
+    type Component = T
+    type Pool = Write<T>
+
+    fn wrap(pool: &mut SparseSet<T>) -> Write<T> in pool {
+        return Write<T>{ pool: pool }
+    }
+}
+
+// Walks the smallest pool and probes the others by entity. Iteration allocates nothing.
+view struct Query<view ..A: Access> {
+    pub(module) pools: (..A::Pool)
+    row:               usize = 0
+    length:            usize = 0
+
+    pub(module) fn start(&mut self) {
+        length = shortest(..pools.len())
+        self.seek()
+    }
+
+    // The entity at `row` of a pool `length` long, which every query has at least one of.
+    pub(module) fn current(&self) -> Key<Entity> {
+        return entity_of(..pools.entity_if(length, row))
+    }
 
     pub(module) fn seek(&mut self) {
-        if scan_first {
-            while row < first.len() && !second.contains(first.entity_at(row)) {
-                row += 1
+        while row < length {
+            let entity = self.current()
+            if every(..pools.contains(entity)) {
+                return
             }
-        } else {
-            while row < second.len() && !first.contains(second.entity_at(row)) {
-                row += 1
-            }
+            row += 1
         }
     }
 }
 
-fn query2<A, B>(
-    first: &mut SparseSet<A>,
-    second: &mut SparseSet<B>
-) -> Query2<A, B> in (first, second) {
-    let mut result = Query2<A, B>{ first: first, second: second, scan_first: first.len() <= second.len() }
-    result.seek()
-    return result
-}
-
-impl<A, B> Iterate for Query2<A, B> {
-    type Item = (Key<Entity>, &mut A, &mut B)
+impl<view ..A: Access> Iterate for Query<..A> {
+    type Item = (Key<Entity>, ..A::Pool::Item)
 
     fn valid(&self) -> bool {
-        if scan_first {
-            return row < first.len()
-        }
-        return row < second.len()
+        return row < length
     }
 
-    fn get(&mut self) -> (Key<Entity>, &mut A, &mut B) in self@items {
-        let entity = if scan_first {
-            first.entity_at(row)
-        } else {
-            second.entity_at(row)
-        }
-        let a = first.get_mut(entity) or unreachable
-        let b = second.get_mut(entity) or unreachable
-        return (entity, a, b)
+    fn get(&mut self) -> Item in self {
+        let entity = self.current()
+        return (entity, ..pools.fetch(entity))
     }
 
     fn advance(&mut self) {
         row += 1
         self.seek()
     }
+}
+
+fn shortest(lengths: ..usize) -> usize {
+    let mut least: usize? = none
+    for n in lengths {
+        if least == none || n < (least or 0) {
+            least = n
+        }
+    }
+    return least or 0
+}
+
+fn entity_of(found: ..Key<Entity>?) -> Key<Entity> {
+    let mut first: Key<Entity>? = none
+    for f in found {
+        if first == none {
+            first = f
+        }
+    }
+    return first or unreachable
+}
+
+fn every(answers: ..bool) -> bool {
+    for yes in answers {
+        if !yes {
+            return false
+        }
+    }
+    return true
 }

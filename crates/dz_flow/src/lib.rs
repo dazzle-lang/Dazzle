@@ -798,10 +798,12 @@ impl<'a> Flow<'a> {
             // A pattern over a pack: its tuple taken when the pattern takes the element,
             // which the moves pass wrote as a move of the tuple, and read otherwise.
             hir::ExprKind::Expand { over, pattern, .. } => {
-                if matches!(self.body.expr(over).kind, hir::ExprKind::Move(_)) {
-                    self.value(over);
-                } else {
-                    self.place_only(over);
+                if let Some(over) = over {
+                    if matches!(self.body.expr(over).kind, hir::ExprKind::Move(_)) {
+                        self.value(over);
+                    } else {
+                        self.place_only(over);
+                    }
                 }
                 self.value(pattern)
             }

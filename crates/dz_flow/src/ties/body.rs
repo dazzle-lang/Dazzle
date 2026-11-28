@@ -578,6 +578,10 @@ struct Analysis<'a> {
     /// argument of `&T` given where a `T` is wanted as `*&x` (`coerce`), and a `Deref`
     /// alone would keep only where `x` is, losing what it views (T-0276).
     pointees: HashMap<ExprId, Vec<Origin>>,
+    /// The element a pattern repeated over a pack's tuple is bound to, with the places of
+    /// the tuple it is read from: monomorphization reads it in place, `pools.0`, so it is
+    /// that memory and no local of its own (spec §8.7).
+    elements: HashMap<LocalId, Vec<Origin>>,
     /// The guards on an `Rc` whose block is being walked, each with the handle's places
     /// and the depth of [`Self::scopes`] its block is at (T-0002).
     guard_watch: Vec<GuardWatch>,
@@ -853,6 +857,7 @@ fn analyse(
         parallel: None,
         moved_from: HashMap::new(),
         pointees: HashMap::new(),
+        elements: HashMap::new(),
         guard_watch: Vec::new(),
         guards_seen: HashSet::new(),
         guards_kept: HashSet::new(),
@@ -1737,7 +1742,21 @@ impl Analysis<'_> {
             };
             let grows = may_grow(self.table, ty);
             let at = self.body.expr(*arg).span;
-            found.extend(reach(self, origins, value.unknown, write, grows, at));
+            let mut reached = reach(self, origins, value.unknown, write, grows, at);
+            // A view given by value reaches each type's part as what it holds of it says: a
+            // query reading `Velocity` beside writing `Position` reads that part (§22.8).
+            if write && self.table.placed_as_view(ty) && !matches!(ty, Ty::Ref { .. }) {
+                for access in &mut reached {
+                    let read = access.place.as_ref().is_some_and(|place| {
+                        super::access::reads_part(self.table, self.res, ty, place)
+                    });
+                    if read {
+                        access.write = false;
+                        access.grows = false;
+                    }
+                }
+            }
+            found.extend(reached);
         }
         // What a call changes on another thread, where it may grow it, is lent: placed on the
         // heap if it is a local of this body, said in the `lends` clause if it is a
@@ -2283,9 +2302,11 @@ impl Analysis<'_> {
                             // `in (a, b)`: the result may be in either, so it holds a view
                             // of each, and a kill of any ends it.
                             let paths: Vec<Option<&TiePath>> = match &effects.result {
-                                ReturnTie::Explicit(_) => {
-                                    signature.sig.ret_ties.iter().map(Some).collect()
-                                }
+                                ReturnTie::Explicit(_) => effects
+                                    .result_paths
+                                    .iter()
+                                    .map(|i| signature.sig.ret_ties.get(*i))
+                                    .collect(),
                                 _ => vec![None],
                             };
                             for (place, path) in effects.result.places().iter().zip(paths) {
@@ -4588,7 +4609,11 @@ impl Analysis<'_> {
             hir::ExprKind::Local(local) => {
                 let mut value = self.state.get(&local).cloned().unwrap_or_default();
                 self.pass_read(local, &value, node.span);
-                if matches!(node.ty, Ty::Ref { .. }) || self.body.local(local).name == "self" {
+                if let Some(places) = self.elements.get(&local) {
+                    value.places = places.clone();
+                } else if matches!(node.ty, Ty::Ref { .. })
+                    || self.body.local(local).name == "self"
+                {
                     value.places = value.views.clone();
                 } else {
                     value.places = vec![Origin::at(Place::local(local))];
@@ -4685,9 +4710,22 @@ impl Analysis<'_> {
             hir::ExprKind::Spread { base: inner, .. } => self.expr(inner),
             // A pattern over a pack: its tuple, then the pattern, whose value is what the
             // expansion holds.
-            hir::ExprKind::Expand { over, pattern, .. } => {
-                self.expr(over);
-                self.expr(pattern)
+            hir::ExprKind::Expand { over, elem, pattern, .. } => {
+                // A pattern that takes the element took the tuple, and has nothing in place.
+                let moved = over.is_some_and(|over| {
+                    matches!(self.body.expr(over).kind, hir::ExprKind::Move(_))
+                });
+                let tuple = over.map(|over| self.expr(over));
+                if let (Some(elem), Some(tuple), false) = (elem, tuple, moved) {
+                    self.elements.insert(elem, tuple.places.clone());
+                    self.state.insert(elem, tuple);
+                }
+                let value = self.expr(pattern);
+                if let Some(elem) = elem {
+                    self.elements.remove(&elem);
+                    self.state.remove(&elem);
+                }
+                value
             }
             hir::ExprKind::Move(inner) => {
                 let mut value = self.expr(inner);
@@ -5621,6 +5659,17 @@ fn substitute_signature(sig: &FnSig, map: &HashMap<u32, Ty>, self_ty: Option<&Ty
     // A keyed tie is keyed by what the call chose: `@[A::Target]` with `A = &mut Position`
     // is `@[Position]` (spec §22.8).
     for (_, key) in &mut sig.tie_keys {
+        // `@[..List<A::Component>]` becomes the tuple of the parts it names, once the call
+        // says what the pack is (spec §8.7); passed on as a pack, it stays any part.
+        if ty::pack_entry(key).is_some() {
+            let one = Ty::Tuple(vec![key.clone()]);
+            if let Ty::Tuple(parts) = ty::substitute_with(&one, map, self_ty) {
+                if parts.iter().all(|p| ty::pack_entry(p).is_none()) {
+                    *key = Ty::Tuple(parts);
+                }
+            }
+            continue;
+        }
         *key = ty::substitute_with(key, map, self_ty);
     }
     sig

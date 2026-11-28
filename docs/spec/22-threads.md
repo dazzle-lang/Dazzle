@@ -1,6 +1,6 @@
 # 22. Threads
 
-`[DECIDED — D-0096, D-0112, D-0118, D-0119, D-0120; partly built: §22.2, §22.5, §22.6, §22.9 to §22.11 and §22.12 are, and so are `parallel { … }` and `parallel for`, `Rc` in them included, and §22.8's `ref` parameters and ties per type, but for results (T-0267) and §22.8's query (T-0282)]` Threads keep the promise Dazzle makes on
+`[DECIDED — D-0096, D-0112, D-0118, D-0119, D-0120; partly built: §22.2, §22.5, §22.6, §22.9 to §22.11 and §22.12 are, and so are `parallel { … }` and `parallel for`, `Rc` in them included, and §22.8, but for results (T-0267)]` Threads keep the promise Dazzle makes on
 one thread (§1.1): **a program with no `unsafe` has no undefined behaviour**, data races
 included. They do it without changing single-threaded code: everything §5 to §14 allow on one
 thread stays allowed, a `&mut` beside a `&` included (D-0094). The stricter rule of this
@@ -156,9 +156,8 @@ check reads each call's arguments, as §6.7 reads them for a call's kills:
   differ, `cells[0]` and `cells[2]`; `cells[i]` and `cells[j]` may be one;
 - a view (§6.7), a query included, may cross into a parallel loop or a `parallel` block,
   which wait for every call; never into `spawn`, which does not, so its arguments are values.
-  A view taken by value writes what it views unless it is `Share`;
-- the access a query gives is read off its type arguments: `&mut Position` writes every
-  `Position`, `&Velocity` reads every `Velocity` (§22.8, not built yet).
+  A view taken by value writes what it views unless it is `Share`, except that it only reads
+  a type's part (§22.8) that nothing it holds can write.
 
 ```dz
 parallel {
@@ -278,32 +277,47 @@ call, a captured `&` only if it is `Share`.
 
 ## 22.8 Queries keyed by type
 
-`[DECIDED — D-0096; built but for the query itself: `ref` parameters, `A::Target` and `tie @[T]`, with `std`'s `TypeMap` keyed per type, are (T-0011); `Query` and the world it reads are T-0282]`
+`[DECIDED — D-0096, D-0124]`
 
-An ECS keeps one storage per component type in one map, and a query holds two of them; to
-the ties check (§6.7) the map would be one place, and two systems on different components
-would always conflict. Three pieces let a query say which component it writes:
+An ECS keeps one storage per component type in one map, and a query holds several of them;
+to the ties check (§6.7) the map would be one place, and two systems on different components
+would always conflict. A library writes a query from these pieces; none of it is in `std`
+but the `TypeMap`.
 
 - **A tie per type**, `tie @[T] = m_sets[T]`, over a map `std` promises keeps each type's
   storage apart, its `TypeMap`. `self@[Position]` and `self@[Sprite]` are apart; in a
-  generic body `self@[A::Target]` and `self@[B::Target]` may be one type and count as
-  overlapping unless known apart.
-- **`ref` type parameters.** `ref A` takes a `&T` or a `&mut T`, and only those; it is a
-  `view` parameter (§6.7). The body is checked once, for both.
-- **`A::Target`**, the type a `ref` parameter points at, given by the compiler.
+  generic body two parameters' parts may be one type's and count as overlapping. A path may
+  go on into a part, which is a value of its type: `self@[SparseSet<Health>]@items`.
+- **One tie per type of a pack**: `in self@[..SparseSet<A::Component>]` ties the result to
+  each of them.
+- **A query over a pack** (§8.7), asked as `world.query<&mut Position, &Velocity>()`. `&T`
+  and `&mut T` implement a trait of the library's (§7.6), which says what each becomes: a
+  view holding a `&` of the component's storage, or a `&mut` of it.
+- **`ref` type parameters**, for a body that takes either a `&T` or a `&mut T`: `ref A`
+  takes those and only those, is a `view` parameter (§6.7), and `A::Target` is what it
+  points at.
 
 ```dz
-pub fn query<ref A, ref B>(&mut self) -> Query<A, B>
-    in self@[A::Target], self@[B::Target]
-{ … }
+view struct Query<view ..A: Access> { pools: (..A::Pool) … }
+
+pub fn query<view ..A: Access>(&mut self) -> Query<..A> in self@[..SparseSet<A::Component>] {
+    …
+    let mut query = Query<..A>{ pools: (..A::wrap(self.pool_mut<A::Component>()),) }
+    …
+}
 
 fn physics(q: Query<&mut Position, &Velocity>) {
     for _, &mut p, &v in q { p.x += v.x }
 }
 ```
 
-A query's type arguments are its access: a view whose type arguments include `&mut X` writes
-`@[X]`, and one with `&X` reads it, which is how §22.3 reads it.
+**What a query writes is what it can write.** A view passed by value to a parallel call
+reads a type's part where nothing it holds reaches that type mutably, and nothing it holds
+mutably may contain it, or be contained by it; otherwise it writes it. A `&` field only
+reads (§5.2), so `Query<&mut Position, &Velocity>` writes the positions and reads the
+velocities, and a second system may read them beside it. What cannot be followed, such as a
+type that erases what it holds or a raw pointer of the library's own, counts as a write.
+`examples/ecs` is such a library.
 
 ## 22.9 Atomics
 

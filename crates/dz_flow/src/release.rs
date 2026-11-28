@@ -450,7 +450,8 @@ impl Frees<'_, '_> {
                 self.d.only_frees(self.body.ty(e)) && self.expr(*inner)
             }
             K::Expand { over, pattern, .. } => {
-                self.d.only_frees(self.body.ty(e)) && self.expr(*over) && self.expr(*pattern)
+                let over = over.map_or(true, |o| self.expr(o));
+                self.d.only_frees(self.body.ty(e)) && over && self.expr(*pattern)
             }
             K::Expanded(copies) => all(copies),
             K::Block(b) => self.block(*b),
@@ -930,7 +931,7 @@ fn children(body: &Body, e: ExprId) -> Vec<ExprId> {
         | K::Builtin { args: parts, .. }
         | K::Intrinsic { args: parts, .. }
         | K::Formatted { args: parts, .. } => parts.clone(),
-        K::Expand { over, pattern, .. } => vec![*over, *pattern],
+        K::Expand { over, pattern, .. } => over.iter().copied().chain([*pattern]).collect(),
         K::Call { callee, args } => {
             let mut out = match callee {
                 Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => vec![*recv],

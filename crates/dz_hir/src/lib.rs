@@ -511,16 +511,19 @@ pub enum ExprKind {
         from: TupleEnd,
         to: TupleEnd,
     },
-    /// `..pattern`: `pattern` once for each element of `over`, a pack's tuple `(..A)`, with
-    /// the local `elem` standing for the element, of the type `A`'s element (spec §8.7). It
-    /// fills the one entry of its list that a pack does, and its type is the tuple of what
-    /// the pattern makes. Checked once, as the generic body is; when the body is copied
-    /// for an instance, [`map_body_types`] makes it an [`ExprKind::Expanded`], one copy of
-    /// `pattern` per element, so nothing after monomorphization meets one.
+    /// `..pattern`: `pattern` once for each type of `pack` (spec §8.7). Over a pack's tuple,
+    /// `over`, the local `elem` stands for the element; repeated over the types alone,
+    /// `..A::open(world)`, there is neither. `types` is `(..A)`, which an instance's
+    /// substitution makes the types themselves. It fills the one entry of its list that a
+    /// pack does, and its type is the tuple of what the pattern makes. Checked once, as the
+    /// generic body is; when the body is copied for an instance, [`map_body_types`] makes
+    /// it an [`ExprKind::Expanded`], one copy of `pattern` per type, so nothing after
+    /// monomorphization meets one.
     Expand {
-        over: ExprId,
-        elem: LocalId,
+        over: Option<ExprId>,
+        elem: Option<LocalId>,
         pack: ty::Param,
+        types: Ty,
         pattern: ExprId,
     },
     /// The copies an [`ExprKind::Expand`] became, one per element: several values standing
@@ -679,7 +682,7 @@ pub fn map_body_types(body: &Body, f: impl Fn(&Ty) -> Ty) -> Body {
     for e in &mut b.exprs {
         map_node_types(e, &s);
     }
-    expand_patterns(&mut b);
+    expand_patterns(&mut b, &s);
     b
 }
 
@@ -687,6 +690,7 @@ pub fn map_body_types(body: &Body, f: impl Fn(&Ty) -> Ty) -> Body {
 fn map_node_types(e: &mut Expr, s: &dyn Fn(&Ty) -> Ty) {
     e.ty = s(&e.ty);
     match &mut e.kind {
+        ExprKind::Expand { types, .. } => *types = s(types),
         ExprKind::TypeQuery { ty: queried, .. } | ExprKind::Reflect { ty: queried, .. } => {
             *queried = s(queried)
         }
@@ -718,31 +722,53 @@ fn map_node_types(e: &mut Expr, s: &dyn Fn(&Ty) -> Ty) {
 }
 
 /// Each `..pattern` whose pack is now of known types made into one copy of the pattern per
-/// element, the element read from the tuple as `t.0`, `t.1`, … (spec §8.7). A pack still
-/// passed on as a pack, in a copy that is not yet an instance, is left as it is.
-fn expand_patterns(b: &mut Body) {
+/// type, the element read from its tuple as `t.0`, `t.1`, … where it is repeated over one
+/// (spec §8.7). A pack still passed on as a pack, in a copy that is not yet an instance, is
+/// left as it is. `f` is what the body's types were mapped with, which a copy's types go
+/// through again once the pack's element is known: `A::Pool` has an answer only then.
+fn expand_patterns(b: &mut Body, f: &dyn Fn(&Ty) -> Ty) {
     let ids: Vec<ExprId> = (0..b.exprs.len() as u32)
         .map(ExprId)
         .filter(|e| matches!(b.expr(*e).kind, ExprKind::Expand { .. }))
         .collect();
     for id in ids {
-        let ExprKind::Expand { over, elem, pack, pattern } = b.expr(id).kind.clone() else {
+        let ExprKind::Expand { over, elem, pack, types, pattern } = b.expr(id).kind.clone() else {
             continue;
         };
-        let place = match b.expr(over).kind {
-            ExprKind::Move(p) => p,
-            _ => over,
-        };
-        let parts = match b.ty(place) {
-            Ty::Tuple(parts) if parts.iter().all(|p| ty::pack_entry(p).is_none()) => parts.clone(),
+        let known = |parts: &[Ty]| parts.iter().all(|p| ty::pack_entry(p).is_none());
+        let parts = match types {
+            Ty::Tuple(parts) if known(&parts) => parts,
             _ => continue,
+        };
+        // The pack's tuple and its elements' types, which are the pack's types only where the
+        // tuple is `(..A)` itself rather than `(..R)`.
+        let tuple = match over {
+            Some(over) => {
+                let place = match b.expr(over).kind {
+                    ExprKind::Move(p) => p,
+                    _ => over,
+                };
+                match b.ty(place) {
+                    Ty::Tuple(held) if held.len() == parts.len() && known(held) => {
+                        Some((place, held.clone()))
+                    }
+                    _ => continue,
+                }
+            }
+            None => None,
         };
         let mut copies = Vec::with_capacity(parts.len());
         for (index, part) in parts.iter().enumerate() {
             let mut map = HashMap::new();
             map.insert(pack.element().id, part.clone());
-            let read = Element { local: elem, place, index, ty: part.clone() };
-            copies.push(copy_tree(b, pattern, &map, &read));
+            let read = match (elem, &tuple) {
+                (Some(local), Some((place, held))) => {
+                    Some(Element { local, place: *place, index, ty: held[index].clone() })
+                }
+                _ => None,
+            };
+            let types = |t: &Ty| f(&ty::substitute(t, &map));
+            copies.push(copy_tree(b, pattern, &types, read.as_ref()));
         }
         b.exprs[id.index()].kind = ExprKind::Expanded(copies);
     }
@@ -786,21 +812,21 @@ struct Element {
     ty: Ty,
 }
 
-/// A copy of the tree at `e`, with `map` applied to its types and the element local read
+/// A copy of the tree at `e`, with its types mapped by `types` and the element local read
 /// from its tuple (spec §8.7). The checker allows in a pattern only what this copies.
-fn copy_tree(b: &mut Body, e: ExprId, map: &HashMap<u32, Ty>, read: &Element) -> ExprId {
+fn copy_tree(b: &mut Body, e: ExprId, types: &dyn Fn(&Ty) -> Ty, read: Option<&Element>) -> ExprId {
     let mut node = b.expr(e).clone();
-    if let ExprKind::Local(l) = node.kind {
-        if l == read.local {
-            let base = copy_tree(b, read.place, &HashMap::new(), read);
-            node.kind = ExprKind::TupleIndex { base, index: read.index };
-            node.ty = read.ty.clone();
+    if let (ExprKind::Local(l), Some(element)) = (&node.kind, read) {
+        if *l == element.local {
+            let base = copy_tree(b, element.place, &|t| t.clone(), read);
+            node.kind = ExprKind::TupleIndex { base, index: element.index };
+            node.ty = element.ty.clone();
             return push_expr(b, node);
         }
     }
-    let kind = remap_children(&node.kind, &mut |c| copy_tree(b, c, map, read));
+    let kind = remap_children(&node.kind, &mut |c| copy_tree(b, c, types, read));
     node.kind = kind.unwrap_or(ExprKind::Error);
-    map_node_types(&mut node, &|t| ty::substitute(t, map));
+    map_node_types(&mut node, types);
     push_expr(b, node)
 }
 

@@ -687,11 +687,11 @@ error[DZ0539]: `Same` cannot be implemented for every type at once
     │
     = help: implement `Same` for each type that needs it, or for a generic type such as `List<T>` — an implementation for every type would overlap all the others (spec §7.6)
 
-error[DZ0539]: `Same` cannot be implemented for a pointer or reference type
+error[DZ0539]: `Same` cannot be implemented for a pointer type
     ┌─ typeerrors/src/errors.dz:605:6
     │
 605 │ impl Same for ^Twin {
-    │      ^^^^ `^Twin` is a pointer or reference
+    │      ^^^^ `^Twin` is a pointer
     │
     = help: a method call on `^Twin` reaches through to `Twin`, so this could never be called; implement `Same` for `Twin`, or wrap the pointer in a struct of your own and implement it for that (spec §7.6)
 
@@ -2597,3 +2597,11 @@ error[DZ0560]: `T` has no associated type `Target`
      │             ^^^^^^^^^ no bound declares it
      │
      = help: `Target` is the type a reference points at, which a `ref` parameter has: write `ref T`, which then takes only a `&T` or a `&mut T` (spec §22.8)
+
+error[DZ0539]: `Gauged` cannot be implemented for a reference type
+     ┌─ typeerrors/src/errors.dz:2122:6
+     │
+2122 │ impl Gauged for &mut Reading {
+     │      ^^^^^^ `Gauged::measure` takes `self`
+     │
+     = help: a method call on `&mut Reading` reaches through to `Reading`, so `measure` could not be called; a reference implements only traits whose functions take no `self`, so implement `Gauged` for `Reading`, or wrap the reference in a `view struct` and implement it for that (spec §7.6)

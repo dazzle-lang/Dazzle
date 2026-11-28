@@ -1,0 +1,2 @@
+writes 2
+x 2 hp 98

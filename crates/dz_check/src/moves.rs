@@ -190,13 +190,16 @@ impl Walk<'_> {
             hir::ExprKind::Expand { over, elem, pattern, .. } => {
                 let before = self.wrap.len();
                 self.value(pattern);
-                let takes = self.wrap[before..].iter().any(
-                    |w| matches!(self.body.expr(*w).kind, hir::ExprKind::Local(l) if l == elem),
-                );
-                if takes {
-                    self.value(over);
-                } else {
-                    self.read(over);
+                let takes = self.wrap[before..].iter().any(|w| {
+                    matches!(self.body.expr(*w).kind, hir::ExprKind::Local(l) if Some(l) == elem)
+                });
+                // A pattern over the pack's types alone has no tuple to take.
+                if let Some(over) = over {
+                    if takes {
+                        self.value(over);
+                    } else {
+                        self.read(over);
+                    }
                 }
             }
             hir::ExprKind::Call { callee, args } => {

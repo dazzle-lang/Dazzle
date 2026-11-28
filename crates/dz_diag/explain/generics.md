@@ -294,9 +294,10 @@ fn main() {
 
 An `impl` is written with the trait or with the type — the orphan rule — so a program using
 two libraries can never find both implementing a third's trait for a fourth's type (spec
-§7.6). Nor is one written for every type at once, `impl<T> Show for T`, for a pointer or
-reference type, which a method call reaches through, or a `Drop` or `Clone` for anything but
-a struct of this module. To implement someone else's trait for someone else's type, wrap
+§7.6). Nor is one written for every type at once, `impl<T> Show for T`, for a pointer
+type, which a method call reaches through, or a `Drop` or `Clone` for anything but a struct
+of this module. A `&T` or `&mut T` implements only a trait whose functions take no
+`self`, since a method call on a reference reaches through to `T`. To implement someone else's trait for someone else's type, wrap
 the type in a struct of your own.
 
 ```dz

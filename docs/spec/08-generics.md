@@ -385,7 +385,12 @@ let t = spawn(physics_thread, inbox, outbox)      // A is the pack Inbox, Outbox
   variadic slice parameter, where it folds: `total(..args.size())` sums the sizes. It is made
   of calls, operators, fields and literals; a block, a branch, `or` or a formatting macro goes
   in a function the pattern calls. It takes an element where it moves one, and the tuple with
-  it.
+  it. A tuple typed `(..R)`, such as a field `(..A::Pool)`, is walked as `(..A)` is, each
+  element an `R`, and an element is as writable as its tuple. A one-entry tuple takes its
+  comma, `(..e,)`, since `(..e)` is a parenthesised range.
+- **A pattern repeats over a pack's types alone**, where it names no pack's tuple: once for
+  each type of the one pack it names, `(..A::open(world),)` or `total(..A::width())`.
+  `[DECIDED — D-0124]`
 - **`countof(T)`** is how many types the pack `T` holds, a constant of each instance. It is
   not a member of the tuple, since inside a pattern `args.len()` is each element's own.
 - **Inference** reads the pack off what its parameter is given, or off a function type,

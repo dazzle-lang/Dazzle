@@ -421,7 +421,9 @@ impl<'a> Dumper<'a> {
             ExprKind::Expand { over, pattern, .. } => {
                 node!("expand");
                 self.nest(|d| {
-                    d.expr(over);
+                    if let Some(over) = over {
+                        d.expr(over);
+                    }
                     d.expr(pattern);
                 });
             }

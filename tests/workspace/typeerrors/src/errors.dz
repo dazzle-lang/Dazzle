@@ -2110,3 +2110,17 @@ fn ref_given_a_value() -> i32 {
 fn target_of_a_plain_parameter<T>(_t: T) {
     let _x: T::Target
 }
+
+trait Gauged {
+    fn measure(&self) -> i32
+}
+
+struct Reading {
+    pub n: i32
+}
+
+impl Gauged for &mut Reading {
+    fn measure(&self) -> i32 {
+        return 0
+    }
+}

@@ -3085,3 +3085,37 @@ fn ref_parameters() -> i32 {
     let v = Viewing<&Spot>{ item: &s }
     return v.item.x
 }
+
+/// A trait with no `self`, implemented for `&T` and `&mut T` (spec §7.6), asked of each type
+/// of a pack by repeating over the types alone (spec §8.7).
+trait Width {
+    fn width() -> usize
+}
+
+impl<T> Width for &T {
+    fn width() -> usize {
+        return 1
+    }
+}
+
+impl<T> Width for &mut T {
+    fn width() -> usize {
+        return 2
+    }
+}
+
+fn add_widths(widths: ..usize) -> usize {
+    let mut sum: usize = 0
+    for w in widths {
+        sum += w
+    }
+    return sum
+}
+
+fn widths_of<view ..A: Width>() -> usize {
+    return add_widths(..A::width())
+}
+
+fn references_have_widths() -> usize {
+    return widths_of<&i32, &mut i32>()
+}

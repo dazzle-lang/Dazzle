@@ -2,6 +2,40 @@
 
 The 0.3 milestone for threads (spec §19, §22). Newest first.
 
+## One query for any number of types (§22.8, T-0282, D-0124; 2026-11-28)
+
+`examples/ecs` now has one `Query<view ..A: Access>`, asked as
+`world.query<&mut Position, &Velocity>()`, and runs two systems that both read velocities in
+one `parallel` block, clean under ThreadSanitizer with both compilers. No `unsafe` in it.
+
+Three language changes (r164): `&T`/`&mut T` implement a trait with no `self` method
+(`check::reference_impl`; DZ0539 now refuses only pointers, and references with a method);
+a pattern repeats over a pack's types alone (`hir::ExprKind::Expand` carries `types`, and
+`over` is optional); a tie repeats over them (`normalize_each`, `CallEffects::result_paths`).
+`ref` packs, first thought needed, are not: the impls already say which is which.
+
+**Gaps found and fixed on the way.** `..P::Item` did not name a pack. A tuple typed `(..R)`
+was not walked, and monomorphization copied a pattern's types from the tuple's element types
+rather than the pack's. A bounded pack implementation never applied, since its bounds were
+asked of the tuple of types. A pattern's element was a local of its own to the ties walk, so
+a view through it "died as the function returns". A path stopped at a type's part. A tie
+naming a type's path never matched it, since the match compared the place with keys removed.
+
+**A hole of my own, caught by a test.** A repeated tie's result kept only its first place:
+the places were zipped with the paths as written, one to one. A `parallel` block writing a
+component beside a call reading it was accepted. Now each place records its path
+(`tests/errors/parallel_query_reads_what_another_writes.dz`).
+
+**Access from what a view holds** (`dz_flow/src/ties/access.rs`). A view given by value
+writes a type's part unless nothing it holds can reach that type mutably, and nothing mutable
+it holds may contain it or be contained by it. Type erasure (a trait value, a `TypeMap`,
+an opaque C++ type) and a user's raw pointer count as able to; a `std` container's own
+pointers and allocator do not.
+
+**Rough edges.** A part is spelled `w.m_sets.m_entries[*]` in DZ0424, which does not say
+which component. A tie listing several types' paths merges them as any tie does, so
+`examples/ecs`'s `World` declares one per pool and its `spawn` names all of them.
+
 ## `ref` parameters and ties per type (§22.8, T-0011; 2026-11-28)
 
 The language half of §22.8, without the query itself (T-0282).

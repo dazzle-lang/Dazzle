@@ -493,10 +493,25 @@ written in its body (§7.3), and C++ already wrote this one's. `[DECIDED — D-0
 **Generic implementations** have parameters of their own: `impl<T: Inspect> Inspect for
 Buffer<T>` applies to every `Buffer<T>` whose `T` is `Inspect`. An implementation for every
 type at once — `impl<T> Inspect for T` — is not allowed, since it would overlap every other
-implementation of the trait. Nor is one for a pointer or reference type — `impl Hash for
+implementation of the trait. Nor is one for a pointer type — `impl Hash for
 ^Node` — since a method call reaches through a pointer to what it points at (§5.2) and so
 could never find it; to give a pointer behaviour of its own, wrap it in a struct and
-implement the trait for that. Two implementations of one trait that could apply to the same
+implement the trait for that.
+
+**`&T` and `&mut T` implement a trait whose functions take no `self`**, as a trait's
+associated types and receiverless functions are never reached through a value. It is how
+generic code asks what it was given, a reference to read or one to write (§22.8):
+
+```dz
+trait Access { view type Pool  fn wrap(pool: &mut Set) -> Pool in pool }
+impl<T> Access for &T     { type Pool = Read<T>  … }
+impl<T> Access for &mut T { type Pool = Write<T> … }
+```
+
+A trait with a method that takes `self` cannot be (DZ0539): a call of it on a `&T` would
+reach `T`'s instead. `[DECIDED — D-0124]`
+
+Two implementations of one trait that could apply to the same
 type at the same arguments are an error; at different arguments they are how a type takes
 several right-hand sides (§11.2).
 

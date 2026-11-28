@@ -288,7 +288,7 @@ pub(crate) fn children(body: &Body, e: ExprId) -> Vec<ExprId> {
         | K::Builtin { args: parts, .. }
         | K::Intrinsic { args: parts, .. }
         | K::Formatted { args: parts, .. } => parts.clone(),
-        K::Expand { over, pattern, .. } => vec![*over, *pattern],
+        K::Expand { over, pattern, .. } => over.iter().copied().chain([*pattern]).collect(),
         K::Call { callee, args } => {
             let mut out = match callee {
                 Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => vec![*recv],

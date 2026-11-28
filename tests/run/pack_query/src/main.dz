@@ -1,0 +1,198 @@
+// One query for any number of types (spec §8.7, §22.8): `query<&mut Position, &Velocity>()`.
+// `Access` is implemented for `&T` and `&mut T` (§7.6), so each type asked for becomes a
+// `Read<T>` or a `Write<T>`; `..A::wrap(…)` and `..A::writes()` repeat over the types
+// alone, `in self@[..List<A::Component>]` ties one part per type, and `..pools.fetch(row)`
+// repeats over a field typed `(..A::Pool)`. Two calls of a `parallel` block read the
+// velocities while each writes a part of its own. Run under ThreadSanitizer in CI with the
+// other threaded programs. A part one call writes and another reads is
+// `tests/errors/parallel_query_reads_what_another_writes.dz`.
+
+struct Position {
+    pub x: i32
+}
+
+struct Velocity {
+    pub dx: i32
+}
+
+struct Health {
+    pub hp: i32
+}
+
+trait Fetch {
+    view type Item
+    fn len(&self) -> usize
+    fn fetch(&mut self, i: usize) -> Item in self
+}
+
+view struct Read<T> {
+    pub(module) items: &List<T>
+    tie @items = items
+}
+
+view struct Write<T> {
+    pub(module) items: &mut List<T>
+    tie @items = items
+}
+
+impl<T> Fetch for Read<T> {
+    type Item = &T
+
+    fn len(&self) -> usize {
+        return items.len()
+    }
+
+    fn fetch(&mut self, i: usize) -> &T in self {
+        return &items[i]
+    }
+}
+
+impl<T> Fetch for Write<T> {
+    type Item = &mut T
+
+    fn len(&self) -> usize {
+        return items.len()
+    }
+
+    fn fetch(&mut self, i: usize) -> &mut T in self {
+        return &mut items[i]
+    }
+}
+
+trait Access {
+    type Component
+    view type Pool: Fetch
+    fn wrap(items: &mut List<Component>) -> Pool in items
+    fn writes() -> usize
+}
+
+impl<T> Access for &T {
+    type Component = T
+    type Pool = Read<T>
+
+    fn wrap(items: &mut List<T>) -> Read<T> in items {
+        return Read<T>{ items: items }
+    }
+
+    fn writes() -> usize {
+        return 0
+    }
+}
+
+impl<T> Access for &mut T {
+    type Component = T
+    type Pool = Write<T>
+
+    fn wrap(items: &mut List<T>) -> Write<T> in items {
+        return Write<T>{ items: items }
+    }
+
+    fn writes() -> usize {
+        return 1
+    }
+}
+
+view struct Query<view ..A: Access> {
+    pub(module) pools: (..A::Pool)
+    pub(module) row:   usize = 0
+}
+
+impl<view ..A: Access> Iterate for Query<..A> {
+    type Item = (..A::Pool::Item)
+
+    fn valid(&self) -> bool {
+        return row < shortest(..pools.len())
+    }
+
+    fn get(&mut self) -> Item in self {
+        return (..pools.fetch(row),)
+    }
+
+    fn advance(&mut self) {
+        row += 1
+    }
+}
+
+fn written<view ..A: Access>() -> usize {
+    return total(..A::writes())
+}
+
+fn total(counts: ..usize) -> usize {
+    let mut sum: usize = 0
+    for n in counts {
+        sum += n
+    }
+    return sum
+}
+
+fn shortest(lengths: ..usize) -> usize {
+    let mut least: usize = 1000000000
+    for n in lengths {
+        if n < least {
+            least = n
+        }
+    }
+    return least
+}
+
+struct World {
+    m_sets: TypeMap
+    tie @[T] = m_sets[T]
+    tie @sets = m_sets@items, m_sets@values
+
+    pub World() {
+        m_sets = TypeMap()
+    }
+
+    pub fn add<T>(&mut self, items: List<T>) kills self@sets sends items to self {
+        m_sets.insert(items)
+    }
+
+    pub fn set<T>(&mut self) -> &mut List<T> in self@[List<T>] {
+        return m_sets.get_mut<List<T>>() or unreachable
+    }
+
+    pub fn query<view ..A: Access>(&mut self) -> Query<..A> in self@[..List<A::Component>] {
+        return Query<..A>{ pools: (..A::wrap(self.set<A::Component>()),) }
+    }
+}
+
+fn physics(q: Query<&mut Position, &Velocity>) {
+    for &mut p, &v in q {
+        p.x += v.dx
+    }
+}
+
+fn drain(q: Query<&mut Health, &Velocity>) {
+    for &mut h, &v in q {
+        h.hp -= v.dx
+    }
+}
+
+fn main() {
+    let mut w = World()
+    let mut ps = List<Position>()
+    let mut vs = List<Velocity>()
+    let mut hs = List<Health>()
+    let mut i = 0
+    while i < 1000 {
+        ps.push(Position{ x: 0 })
+        vs.push(Velocity{ dx: i % 3 })
+        hs.push(Health{ hp: 100 })
+        i += 1
+    }
+    w.add(ps)
+    w.add(vs)
+    w.add(hs)
+    parallel {
+        physics(w.query<&mut Position, &Velocity>())
+        drain(w.query<&mut Health, &Velocity>())
+    }
+    println!("writes {}", written<&mut Position, &Velocity, &mut Health>())
+    for &p, &h in w.query<&Position, &Health>() {
+        if p.x == 2 {
+            println!("x {} hp {}", p.x, h.hp)
+            break
+        }
+    }
+}

@@ -367,7 +367,8 @@ pub const DUPLICATE_METHOD: &str = "DZ0537";
 /// A call that more than one of a type's same-named methods would accept (spec §18.27).
 pub const AMBIGUOUS_CALL: &str = "DZ0538";
 /// An `impl` written where it may not be: outside both the trait's module and the type's
-/// (the orphan rule), for every type at once, for a pointer or reference type, or a
+/// (the orphan rule), for every type at once, for a pointer type, for a reference type when
+/// the trait has a function taking `self`, or a
 /// `Drop`/`Copy` that is not its struct's own (spec §6.1, §7.6).
 pub const ORPHAN_IMPL: &str = "DZ0539";
 /// Two implementations of one trait that could both apply to the same type (spec §7.6).

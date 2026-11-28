@@ -15,24 +15,38 @@ fn move_owned_components_and_repair_sparse_rows() {
 }
 
 #[test]
-fn query_intersects_in_either_order_and_handles_empty_pools() {
+fn a_query_intersects_whatever_order_and_however_many() {
     let mut world = World()
     let _ = world.spawn(0, none, 3)
     let _ = world.spawn(4, 1, none)
     let _ = world.spawn(6, 1, none)
     let both = world.spawn(8, 2, 7)
     let mut count: i32 = 0
-    for entity, &_speed, &_health in query2(&mut world.velocities, &mut world.health) {
+    for entity, &_speed, &_health in world.query<&Velocity, &Health>() {
         assert(entity == both)
         count += 1
     }
-    for entity, &_health, &_speed in query2(&mut world.health, &mut world.velocities) {
+    for entity, &_health, &_speed in world.query<&Health, &Velocity>() {
         assert(entity == both)
         count += 1
     }
-    let mut empty = SparseSet<Health>()
-    for _, &_speed, &_health in query2(&mut world.velocities, &mut empty) {
+    for entity, &_position, &_speed, &_health in world.query<&Position, &Velocity, &Health>() {
+        assert(entity == both)
         count += 1
     }
-    assert(count == 2)
+    for _, &_speed in world.query<&Velocity>() {
+        count += 1
+    }
+    assert(count == 6)
+}
+
+#[test]
+fn a_query_of_an_empty_pool_finds_nothing() {
+    let mut world = World()
+    let _ = world.spawn(1, 1, none)
+    let mut count: i32 = 0
+    for _, &_speed, &_health in world.query<&Velocity, &Health>() {
+        count += 1
+    }
+    assert(count == 0)
 }

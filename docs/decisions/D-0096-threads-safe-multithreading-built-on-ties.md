@@ -16,6 +16,11 @@ front of the `for` instead, `parallel for &mut e in xs`, the user's choice.
 r151 ([D-0118](D-0118-parallel-block-keyword-runs-calls-at.md)): wherever `join!` appears
 below, read that block. Built as [T-0011](../tasks/T-0011-threads-mutex-atomics-job-system.md) and the M19 tasks.
 
+**Amended, 2026-11-28, r164** ([D-0124](D-0124-one-query-for-any-number-types.md)): the
+worked example's query holds references, not raw pointers, over a pack; `&T` and `&mut T`
+implement a library trait; and a query's access is read off what it holds rather than its
+type arguments.
+
 **Where it stood before.** A design, worked out with the user on 2026-11-10 and agreed in
 direction, to be built after 0.1 ([D-0011](D-0011-concurrency.md) places concurrency in
 v2). The syntax below is the sketch it was decided from.
