@@ -711,6 +711,28 @@ impl Ty {
         }
     }
 
+    /// Does this type have `Self` anywhere inside it, which in a trait's default body is
+    /// whatever type implements it?
+    pub fn mentions_self(&self) -> bool {
+        match self {
+            Ty::SelfTy => true,
+            Ty::Assoc(p) => p.on.mentions_self() || p.trait_args.iter().any(Ty::mentions_self),
+            Ty::Optional(i) | Ty::Fallible(i) | Ty::Range(i) => i.mentions_self(),
+            Ty::Ref { inner, .. } | Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => {
+                inner.mentions_self()
+            }
+            Ty::Array { elem, .. } | Ty::Slice { elem, .. } | Ty::ConstSlice(elem) => {
+                elem.mentions_self()
+            }
+            Ty::Tuple(parts) => parts.iter().any(Ty::mentions_self),
+            Ty::Named { args, .. } | Ty::Variant(_, _, args) => args.iter().any(Ty::mentions_self),
+            Ty::Fn { params, ret, .. } => {
+                params.iter().any(Ty::mentions_self) || ret.mentions_self()
+            }
+            _ => false,
+        }
+    }
+
     /// Does this type have the error type anywhere inside it — `Indexed<{unknown}>` from a
     /// type argument that failed its bound? Such a type was reported where it was made, so a
     /// question asked of it later answers quietly (invariant 6).

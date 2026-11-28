@@ -12,7 +12,7 @@ use super::{keyed_element, Index, Place, Step};
 /// this cannot follow counts as able to.
 pub(super) fn reads_part(table: &TypeTable, res: &Resolution, view: &Ty, place: &Place) -> bool {
     let Some(key) = place.steps.iter().find_map(|step| match step {
-        Step::Element(Index::Type(key)) | Step::Part(key) => Some(*key),
+        Step::Element(Index::Type(key)) | Step::Part(Index::Type(key)) => Some(*key),
         _ => None,
     }) else {
         return false;
@@ -123,10 +123,13 @@ fn may_hold(
                 return false;
             }
             seen.push(outer.clone());
-            // A trait's value, a `TypeMap`, or an opaque C or C++ type may hold anything.
+            // A trait's value, a `TypeMap`, a base with `virtual` methods, which may be any
+            // struct inheriting it, or an opaque C or C++ type may hold anything.
             match table.get(*sym) {
                 Some(ItemSig::Trait(_)) => return true,
-                Some(ItemSig::Struct(s)) if s.keyed_tie.is_some() || s.opaque || s.cpp_owned => {
+                Some(ItemSig::Struct(s))
+                    if s.keyed_tie.is_some() || s.polymorphic || s.opaque || s.cpp_owned =>
+                {
                     return true;
                 }
                 _ => {}

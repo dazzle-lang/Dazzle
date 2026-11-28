@@ -1,0 +1,39 @@
+// expect: DZ0562
+// One tie is one span of validity, which two types' parts are not: declare one for each
+// (spec §22.8).
+
+struct A { pub n: i32 }
+struct B { pub n: i32 }
+
+fn bump(xs: &mut List<i32>) kills xs@items {
+    xs.push(1)
+}
+
+struct World {
+    m_sets: TypeMap
+    tie @[T] = m_sets[T]
+    tie @all = m_sets[List<A>]@items, m_sets[List<B>]@items
+
+    pub World() {
+        m_sets = TypeMap()
+        m_sets.insert(List<A>())
+        m_sets.insert(List<B>())
+    }
+
+    pub fn list<T>(&mut self) -> &mut List<T> in self@[List<T>] {
+        return m_sets.get_mut<List<T>>() or unreachable
+    }
+
+    pub fn reset_b(&mut self) kills self@[List<B>] {
+        let p = m_sets.get_mut<List<B>>() or unreachable
+        p = List<B>()
+    }
+}
+
+fn main() {
+    let mut w = World()
+    w.list<B>().push(B{ n: 1 })
+    let held = &w.list<B>()[0]
+    w.reset_b()
+    println!("{}", held.n)
+}

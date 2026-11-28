@@ -1,0 +1,32 @@
+// expect: DZ0414
+// A user's `tie @[T]` over a list gives no type its own element, so nothing can be returned
+// under it (spec §22.8).
+
+struct A { pub n: i32 }
+struct B { pub n: i32 }
+
+fn bump(xs: &mut List<i32>) kills xs@items {
+    xs.push(1)
+}
+
+struct Bad {
+    m_lists: List<List<i32>>
+    tie @[T] = m_lists[T]
+
+    pub Bad() {
+        m_lists = List<List<i32>>()
+        m_lists.push(List<i32>())
+    }
+
+    pub fn get<T>(&mut self) -> &mut List<i32> in self@[T] {
+        return &mut m_lists[0]
+    }
+}
+
+fn main() {
+    let mut w = Bad()
+    parallel {
+        bump(w.get<A>())
+        bump(w.get<B>())
+    }
+}

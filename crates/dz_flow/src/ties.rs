@@ -54,7 +54,7 @@ pub enum Step {
     /// type (spec §22.8): what a type's part becomes when another tie's path covers it and
     /// is rewritten to that tie's first path, which names no such element. Another type's
     /// part is apart from it; anything else may be in it.
-    Part(u64),
+    Part(Index),
 }
 
 /// Which element an index names, as far as the checker can tell without running it: a
@@ -68,6 +68,10 @@ pub enum Index {
     /// The part a keyed value keeps for one type, by a hash of the type, which only that
     /// type has: `m_entries[Position]` beside `m_entries[Velocity]` (spec §22.8).
     Type(u64),
+    /// The part kept for a type a generic body does not know yet, `T` or `List<A::Target>`,
+    /// by a hash of how it is written. It may be any type's part, so it is apart from
+    /// nothing; but a signature naming it is matched by it alone ([`Place::contains`]).
+    Generic(u64),
 }
 
 impl Index {
@@ -88,7 +92,7 @@ impl Step {
     fn may_alias(&self, other: &Step) -> bool {
         match (self, other) {
             (Step::Element(a), Step::Element(b)) => !a.distinct(*b),
-            (Step::Part(a), Step::Part(b)) => a == b,
+            (Step::Part(a), Step::Part(b)) => !a.distinct(*b),
             (Step::Part(_), _) | (_, Step::Part(_)) => true,
             (Step::Elements | Step::Element(_), Step::Elements | Step::Element(_)) => true,
             _ => self == other,
@@ -116,6 +120,37 @@ impl Place {
         self.local == other.local
             && other.steps.len() >= self.steps.len()
             && self.steps.iter().zip(&other.steps).all(|(a, b)| a.may_alias(b))
+    }
+
+    /// Whether this is one type's part, or in one (spec §22.8).
+    pub fn names_a_part(&self) -> bool {
+        self.steps.iter().any(|step| {
+            matches!(step, Step::Element(Index::Type(_) | Index::Generic(_)) | Step::Part(_))
+        })
+    }
+
+    /// Whether a signature naming `self` says all that `other` is: [`Self::covers`], and
+    /// every type's part `self` names is the one `other` is in. `@[T]` is not any element,
+    /// nor any other type's part: a caller keeps the parts apart on the strength of it, so a
+    /// body naming `@[T]` must reach `T`'s and no other (spec §22.8).
+    pub fn contains(&self, other: &Self) -> bool {
+        let keys = |p: &Self| -> Vec<Index> {
+            p.steps
+                .iter()
+                .filter_map(|step| match step {
+                    Step::Element(key @ (Index::Type(_) | Index::Generic(_))) | Step::Part(key) => {
+                        Some(*key)
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        let shape = |p: &Self| {
+            let named = p.steps.iter().filter(|s| !matches!(s, Step::Part(_)));
+            Self { local: p.local, steps: named.cloned().collect() }
+        };
+        let held = keys(other);
+        shape(self).covers(&shape(other)) && keys(self).iter().all(|k| held.contains(k))
     }
 
     /// The place with every element's index forgotten, as a signature names it (`[*]`),
@@ -339,13 +374,15 @@ fn tie_steps(
 
 /// The element a keyed step names: one only `key` has when it is one type, any otherwise.
 fn keyed_element(key: &ties::Key) -> Step {
-    if !key.concrete() {
-        return Step::Elements;
-    }
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
+    // `[..List<A>]` in a generic body is one `List<A>` of them, as the body's own reads are.
+    let key = match &key.0 {
+        Ty::Each(e) => ties::Key(e.ty.clone()),
+        _ => key.clone(),
+    };
     key.hash(&mut h);
-    Step::Element(Index::Type(h.finish()))
+    Step::Element(if key.concrete() { Index::Type(h.finish()) } else { Index::Generic(h.finish()) })
 }
 
 /// What `ty`'s keyed tie names for `key`, as canonical steps from `ty`: its declaration's
@@ -499,6 +536,17 @@ impl Rewrites {
     }
 }
 
+/// The types' parts a tie's path names, in order.
+fn keys_of(steps: &[Step]) -> Vec<Index> {
+    steps
+        .iter()
+        .filter_map(|step| match step {
+            Step::Element(key @ (Index::Type(_) | Index::Generic(_))) => Some(*key),
+            _ => None,
+        })
+        .collect()
+}
+
 /// [`canonicalize`], reading each type's ties from `known`.
 pub(crate) fn canonicalize_with(
     table: &TypeTable,
@@ -521,7 +569,10 @@ pub(crate) fn canonicalize_with(
                         && steps[i..]
                             .iter()
                             .zip(pattern.iter())
-                            .all(|(s, p)| s == p || s.unkeyed() == *p);
+                            .all(|(s, p)| s == p || s.unkeyed() == *p)
+                        // Never into another type's part: a kill of the whole part would
+                        // miss what was filed under the other.
+                        && keys_of(pattern) == keys_of(replacement);
                     if matches {
                         out.extend(replacement.iter().cloned());
                         // A type's part is not given up (spec §22.8): it is memory no other
@@ -529,7 +580,8 @@ pub(crate) fn canonicalize_with(
                         // It stays a part of the place it is rewritten to, so a kill of that
                         // place still ends it and another type's part is apart.
                         for step in &steps[i..i + pattern.len()] {
-                            if let Step::Element(Index::Type(key)) = step {
+                            if let Step::Element(key @ (Index::Type(_) | Index::Generic(_))) = step
+                            {
                                 // Unless the path it is rewritten to names the same part.
                                 if !replacement.contains(step) {
                                     out.push(Step::Part(*key));
@@ -855,8 +907,15 @@ pub fn compare(declared: &[Place], actual: &[Place]) -> Vec<Mismatch> {
 /// [`compare`], over the ties each path names rather than the path as written ([`ties`]):
 /// `s@text` and `s@text@items` are one clause when a `List<u8>` owns nothing else.
 pub fn compare_ties(declared: &[Vec<Place>], actual: &[Vec<Place>]) -> Vec<Mismatch> {
-    // Which type's part a kill was in is more than a clause says: `@sets` covering every
-    // part is no broader than killing each of them.
+    let mut out = Vec::new();
+    // A clause says every kill, by the types it names.
+    for (i, leaves) in actual.iter().enumerate() {
+        if leaves.iter().any(|leaf| !declared.iter().flatten().any(|d| d.contains(leaf))) {
+            out.push(Mismatch::Missing { actual: i });
+        }
+    }
+    // Which type's part a kill was in is more than a clause need say to be no broader:
+    // `@sets` covering every part is no broader than killing each of them.
     let whole = |places: &[Vec<Place>]| -> Vec<Vec<Place>> {
         let one = |p: &Place| {
             let mut p = p.clone();
@@ -866,12 +925,6 @@ pub fn compare_ties(declared: &[Vec<Place>], actual: &[Vec<Place>]) -> Vec<Misma
         places.iter().map(|ps| ps.iter().map(one).collect()).collect()
     };
     let (declared, actual) = (&whole(declared), &whole(actual));
-    let mut out = Vec::new();
-    for (i, leaves) in actual.iter().enumerate() {
-        if leaves.iter().any(|leaf| !declared.iter().flatten().any(|d| d.covers(leaf))) {
-            out.push(Mismatch::Missing { actual: i });
-        }
-    }
     for (i, declared) in declared.iter().enumerate() {
         // A broader actual kill already produces Missing at the operation. The narrow
         // declaration does describe memory that dies; reporting Unused as well cascades.

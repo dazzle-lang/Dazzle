@@ -69,10 +69,19 @@ impl crate::Ctx<'_> {
             t => format!("a `{}`", self.name_of(t)),
         };
         let its = if b.in_value { "its value's" } else { "its" };
-        match (b.path.is_empty(), b.in_value) {
+        let said = match (b.path.is_empty(), b.in_value) {
             (true, false) => what,
             (true, true) => format!("its value is {what}"),
             (false, _) => format!("{its} field `{}` holds {what}", b.path.join(".")),
+        };
+        match &b.derived {
+            Some(d) => {
+                format!(
+                    "{said}, in `{}`, a struct inheriting it that may be what is held",
+                    self.name_of(d)
+                )
+            }
+            None => said,
         }
     }
 }
@@ -85,6 +94,9 @@ pub struct Blocker {
     /// The path starts in the value of an `Rc` or a `Weak`, which crosses into parallel
     /// code as its value does (spec §22.4).
     pub in_value: bool,
+    /// The path goes on in a struct that inherits one on the way: the one a `Box` of the
+    /// base may really hold (spec §22.2).
+    pub derived: Option<Ty>,
 }
 
 impl TypeTable {
@@ -222,6 +234,9 @@ impl TypeTable {
                 if self.own_drop_on_main_thread(*sym) {
                     return true;
                 }
+                if self.derived_from(*sym).iter().any(|(d, _)| self.own_drop_on_main_thread(*d)) {
+                    return true;
+                }
                 stack.push(*sym);
                 let answer = match self.get(*sym) {
                     Some(ItemSig::Struct(_)) => self.with_bases(*sym).into_iter().any(|owner| {
@@ -243,6 +258,29 @@ impl TypeTable {
             }
             _ => false,
         }
+    }
+
+    /// The structs a value of `sym` may really be behind a pointer: those that inherit it,
+    /// for a struct with a `virtual` method, whose own fields say nothing of theirs (spec
+    /// §7.3, §22.2). A generic one is taken at its own parameters, so it counts as what
+    /// their bounds allow.
+    pub fn derived_from(&self, sym: SymbolId) -> Vec<(SymbolId, Vec<Ty>)> {
+        if !self.struct_sig(sym).is_some_and(|s| s.polymorphic) {
+            return Vec::new();
+        }
+        let mut found: Vec<SymbolId> = self
+            .sigs
+            .keys()
+            .copied()
+            .filter(|&d| d != sym && self.struct_sig(d).is_some_and(|s| s.base.is_some()))
+            .filter(|&d| self.with_bases(d).contains(&sym))
+            .collect();
+        // One order however the table hashes, so an error names the same struct each time.
+        found.sort_unstable_by_key(|d| format!("{d:?}"));
+        found
+            .into_iter()
+            .map(|d| (d, self.type_params(d).iter().map(crate::ParamDef::as_arg).collect()))
+            .collect()
     }
 
     /// Whether `sym`'s own `drop`, or a base's, is written `#[main_thread]`.
@@ -351,6 +389,7 @@ impl TypeTable {
         let mut path = Vec::new();
         let mut at = ty.clone();
         let mut in_value = false;
+        let mut derived = None;
         // Down through the first field that does not cross, while one is to blame.
         'down: for _ in 0..16 {
             let Ty::Named { sym, args } = &at else { break };
@@ -380,9 +419,20 @@ impl TypeTable {
                     }
                 }
             }
+            // Its own fields cross: a struct that inherits it does not.
+            let hidden = self
+                .derived_from(*sym)
+                .into_iter()
+                .map(|(d, args)| Ty::Named { sym: d, args })
+                .find(|t| !self.crosses(t, which, &mut Vec::new()));
+            if let Some(t) = hidden {
+                derived = Some(t.clone());
+                at = t;
+                continue 'down;
+            }
             break;
         }
-        Some(Blocker { path, ty: at, in_value })
+        Some(Blocker { path, ty: at, in_value, derived })
     }
 
     fn hand_impl_for(&self, sym: SymbolId, which: Crossing) -> Option<usize> {
@@ -444,13 +494,18 @@ impl TypeTable {
         stack.push(sym);
         let answer = match self.get(sym) {
             Some(ItemSig::Struct(s)) if s.opaque || s.cpp_owned => false,
-            Some(ItemSig::Struct(_)) => self.with_bases(sym).into_iter().all(|owner| {
-                let Some(s) = self.struct_sig(owner) else { return true };
-                let own_args = self.args_as(sym, args, owner);
-                self.field_types(owner, &own_args, &s.fields)
-                    .iter()
-                    .all(|t| self.crosses(t, which, stack))
-            }),
+            Some(ItemSig::Struct(_)) => {
+                self.with_bases(sym).into_iter().all(|owner| {
+                    let Some(s) = self.struct_sig(owner) else { return true };
+                    let own_args = self.args_as(sym, args, owner);
+                    self.field_types(owner, &own_args, &s.fields)
+                        .iter()
+                        .all(|t| self.crosses(t, which, stack))
+                }) && self
+                    .derived_from(sym)
+                    .into_iter()
+                    .all(|(d, args)| self.crosses(&Ty::Named { sym: d, args }, which, stack))
+            }
             Some(ItemSig::Union { variants, .. }) => variants.iter().all(|v| {
                 self.payload_types(sym, args, v).iter().all(|t| self.crosses(t, which, stack))
             }),

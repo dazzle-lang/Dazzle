@@ -797,13 +797,21 @@ impl<'a> Flow<'a> {
             hir::ExprKind::Spread { base: inner, .. } => self.value(inner),
             // A pattern over a pack: its tuple taken when the pattern takes the element,
             // which the moves pass wrote as a move of the tuple, and read otherwise.
-            hir::ExprKind::Expand { over, pattern, .. } => {
+            hir::ExprKind::Expand { over, elem, pattern, .. } => {
                 if let Some(over) = over {
                     if matches!(self.body.expr(over).kind, hir::ExprKind::Move(_)) {
                         self.value(over);
                     } else {
                         self.place_only(over);
                     }
+                }
+                // Once per type, as a loop's body runs once per pass: what one copy moves,
+                // the next finds moved. The element is another one each time.
+                let was_quiet = std::mem::replace(&mut self.quiet, true);
+                self.value(pattern);
+                self.quiet = was_quiet;
+                if let Some(elem) = elem {
+                    self.revive(&Place { local: elem, path: Vec::new() });
                 }
                 self.value(pattern)
             }

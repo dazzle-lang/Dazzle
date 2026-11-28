@@ -4931,7 +4931,7 @@ impl Analysis<'_> {
                                 // its own storage is not covered by it (D-0093).
                                 let covered = |p: &Place| {
                                     expected.iter().any(|e| {
-                                        e.covers(p)
+                                        e.contains(p)
                                             && !(e.steps.is_empty()
                                                 && self.own_storage(p, &returned_ty))
                                     })

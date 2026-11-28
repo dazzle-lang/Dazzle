@@ -352,16 +352,29 @@ pub fn report(
             [one] => show(one),
             many => format!("({})", many.iter().map(&show).collect::<Vec<_>>().join(", ")),
         };
-        diags.push(
-            Diagnostic::error(
-                codes::RETURN_OUTSIDE_TIE,
-                format!("this points into `{actual}`, and the signature says `in {expected}`"),
+        // A path to one type's part is spelt as the memory it is in, so where the type is
+        // what is wrong, the message has to say so.
+        let part = r.expected.iter().any(|e| e.local == r.actual.local && e.names_a_part());
+        let (message, help) = if part {
+            (
+                format!(
+                    "this is not shown to be in the type's part the signature names in `{expected}`"
+                ),
+                "the signature's `in` names one type's part, which callers keep apart from \
+                 every other's: return memory of that type's part itself, as `get<T>` gives \
+                 for `self@[T]` (spec §22.8)",
             )
-            .at(file, r.span, format!("points into `{actual}`"))
-            .with_help(
+        } else {
+            (
+                format!("this points into `{actual}`, and the signature says `in {expected}`"),
                 "a returned reference must point where its signature's `in` says, since \
                  that is what a caller trusts it to survive (spec §6.7)",
-            ),
+            )
+        };
+        diags.push(
+            Diagnostic::error(codes::RETURN_OUTSIDE_TIE, message)
+                .at(file, r.span, format!("points into `{actual}`"))
+                .with_help(help),
         );
     }
     if a.mismatches.is_empty() {
@@ -476,10 +489,19 @@ pub fn report(
                     format!("`{name}` kills `{shown}`, and its `kills` clause does not say so"),
                 )
                 .at(file, at.unwrap_or(body.span), format!("kills `{shown}`"))
-                .with_help(format!(
-                    "a signature says what a call may kill, so a caller knows which of its \
-                     references survive: {wanted} (spec §6.7)"
-                ))
+                .with_help(
+                    if a.declared.iter().any(|d| d.local == place.local && d.names_a_part()) {
+                        "the clause names one type's part, and this kill is not shown to be in \
+                         that type's: kill that type's part itself, or name every part with a \
+                         tie over them all (spec §22.8)"
+                            .to_owned()
+                    } else {
+                        format!(
+                            "a signature says what a call may kill, so a caller knows which of \
+                             its references survive: {wanted} (spec §6.7)"
+                        )
+                    },
+                )
             }
             Mismatch::Unused { declared } => {
                 let path = &sig.kills[*declared];

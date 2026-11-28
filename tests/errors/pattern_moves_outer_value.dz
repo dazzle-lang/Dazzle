@@ -1,0 +1,23 @@
+// expect: DZ0401
+// A pattern repeated over a pack runs once for each type, so it moves an outer value once
+// for each, and the second finds nothing there (spec §8.7).
+
+fn take<T>(_x: T, s: String) -> usize {
+    return s.len()
+}
+
+fn total(ns: ..usize) -> usize {
+    let mut sum: usize = 0
+    for n in ns {
+        sum += n
+    }
+    return sum
+}
+
+fn each<..T>(s: String, args: ..T) -> usize {
+    return total(..take(args, s))
+}
+
+fn main() {
+    println!("{}", each(String("hello"), 1, 2))
+}

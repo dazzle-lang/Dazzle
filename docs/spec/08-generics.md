@@ -390,6 +390,8 @@ let t = spawn(physics_thread, inbox, outbox)      // A is the pack Inbox, Outbox
   comma, `(..e,)`, since `(..e)` is a parenthesised range.
 - **A pattern repeats over a pack's types alone**, where it names no pack's tuple: once for
   each type of the one pack it names, `(..A::open(world),)` or `total(..A::width())`.
+  Either way the pattern runs once per type, so a value it moves that is not the element is
+  gone for the second (DZ0401).
   `[DECIDED — D-0124]`
 - **`countof(T)`** is how many types the pack `T` holds, a constant of each instance. It is
   not a member of the tuple, since inside a pattern `args.len()` is each element's own.

@@ -1,0 +1,24 @@
+// expect: DZ0401
+// The same for a pattern repeated over a pack's types alone (spec §8.7).
+
+struct Name { pub text: String }
+
+fn take<T>(s: String) -> usize {
+    return s.len()
+}
+
+fn total(ns: ..usize) -> usize {
+    let mut sum: usize = 0
+    for n in ns {
+        sum += n
+    }
+    return sum
+}
+
+fn each<..T>(s: String) -> usize {
+    return total(..take<T>(s))
+}
+
+fn main() {
+    println!("{}", each<i32, i32>(String("hello")))
+}

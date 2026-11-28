@@ -28,6 +28,37 @@ fn slow(v: &mut Velocity, times: i32) {
     }
 }
 
+// A generic body may give or end what it names `@[T]`, which is `T`'s part and no other.
+struct Store {
+    m_sets: TypeMap
+
+    tie @[T] = m_sets[T]
+
+    pub Store() {
+        m_sets = TypeMap()
+    }
+
+    pub fn put<T>(&mut self, value: T) kills self@sets sends value to self {
+        m_sets.insert(value)
+    }
+
+    tie @sets = m_sets@items, m_sets@values
+
+    pub fn part<T>(&mut self) -> ^mut T in self@[T] {
+        return m_sets.get_mut<T>()
+    }
+
+    pub fn wrapped<T>(&mut self) -> ^mut T in self@[T] {
+        return self.part<T>()
+    }
+
+    pub fn grow<T>(&mut self, n: T) kills self@[List<T>]@items sends n to self {
+        if let &mut xs = self.part<List<T>>() {
+            xs.push(n)
+        }
+    }
+}
+
 fn main() {
     let mut m = TypeMap()
     m.insert(Position{ x: 0 })
@@ -45,5 +76,11 @@ fn main() {
     }
     if let &v = m.get<Velocity>() {
         println!("velocity {}", v.dx)
+    }
+    let mut store = Store()
+    store.put(List<i32>())
+    store.grow(41)
+    if let &mut xs = store.wrapped<List<i32>>() {
+        println!("stored {}", xs[0] + 1)
     }
 }

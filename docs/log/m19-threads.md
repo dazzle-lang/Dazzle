@@ -2,6 +2,36 @@
 
 The 0.3 milestone for threads (spec §19, §22). Newest first.
 
+## Attacking ties per type, the query and `Send` (r165; 2026-11-28)
+
+Asked by the user after r164. Hand-written programs that should be refused, each run where
+accepted. Seven were accepted that should not have been.
+
+- **A body was held to `@[T]` as to "any element".** A result or a kill naming one type's
+  part could be any part, any element, or `U`'s: two races and two uses after free in safe
+  code, all four pushed with `ref` parameters (7a848ff). The checks that hold a body to its
+  signature now use `Place::contains`, which asks for the same keys; `Index::Generic` is a
+  key not yet a type, apart from nothing and matched only by itself.
+- **A tie over two types' parts** (a use after free pushed with the query, 7e7e367) was
+  rewritten into the first part, so a kill of the other missed it. Not rewritten now, and refused where declared.
+- **A pattern over a pack moved an outer value once in the check and once per type in the
+  program**: wrong answers, not unsafety. Checked as a loop body is.
+- **A `Box` of a base with a `virtual` method was `Send` by the base's fields alone**, so an
+  `Rc` or a raw pointer in a derived struct crossed to a thread. Older than §22.8
+  (`TypeTable::derived_from`). The query's access analysis treats such a base as holding
+  anything. Requiring every inheriting struct is the conservative rule; a narrower one would
+  have to follow which were boxed.
+
+Held, and tested by the same attacks: a write through `&Query`, an override killing another
+type's part, a `Self` key, a reference parameter's `in`, a covering tie with one part reset.
+
+`tools/fuzz_parallel.py` writes queries too now, one case in four: seeds 2 to 6, 600 cases
+each, no accepted case raced. Its `--refused` builds no longer include DZ0433 cases, which
+the type checker refuses, so the build stopped without a message (older than this).
+
+Filed: T-0284 (a keyed clause through a function value is refused), T-0285 (a part's errors
+do not name the type).
+
 ## One query for any number of types (§22.8, T-0282, D-0124; 2026-11-28)
 
 `examples/ecs` now has one `Query<view ..A: Access>`, asked as

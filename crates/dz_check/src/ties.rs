@@ -66,9 +66,13 @@ impl std::hash::Hash for Key {
 
 impl Key {
     /// Whether the key is one type, which only an equal key names: not a parameter, nor a
-    /// projection of one, which may turn out to be any type at all.
+    /// projection of one, which may turn out to be any type at all, nor `Self` in a trait's
+    /// default body. `Error` is a key that was never lowered, so it is not one either.
     pub fn concrete(&self) -> bool {
-        !self.0.has_params() && !dz_hir::ty::has_assoc(&self.0)
+        !self.0.has_params()
+            && !dz_hir::ty::has_assoc(&self.0)
+            && !self.0.mentions_error()
+            && !self.0.mentions_self()
     }
 }
 
@@ -341,9 +345,38 @@ pub fn check_struct(table: &TypeTable, res: &Resolution, sym: SymbolId) -> Vec<E
                  implementation live (spec §6.7)",
             ));
         }
+        // The paths of one tie are one span of validity, which two types' parts are not:
+        // ending one would leave the other's views alone (spec §22.8).
+        let mut first: Option<Vec<Key>> = None;
         for path in &t.paths {
-            if let Err(e) = export_path(table, res, sym, &args, path) {
-                out.push(e);
+            let steps = match export_path(table, res, sym, &args, path) {
+                Ok((steps, _, _)) => steps,
+                Err(e) => {
+                    out.push(e);
+                    continue;
+                }
+            };
+            let parts: Vec<Key> = steps
+                .into_iter()
+                .filter_map(|step| match step {
+                    Step::KeyedTie(key) | Step::KeyedElements(key) => Some(key),
+                    _ => None,
+                })
+                .collect();
+            match &first {
+                None => first = Some(parts),
+                Some(first) if *first == parts => {}
+                Some(_) => {
+                    out.push(error(
+                        codes::TIE_PATH_UNRESOLVED,
+                        path.span,
+                        format!("`{shown}` names memory in more than one type's part"),
+                        "not in the part the tie's first path is in",
+                        "a tie is one span of validity, and two types' parts are not: declare a \
+                         tie for each type, and name them all in a clause (spec §22.8)",
+                    ));
+                    break;
+                }
             }
         }
     }

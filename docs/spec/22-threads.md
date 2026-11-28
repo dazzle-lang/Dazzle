@@ -44,7 +44,9 @@ them are both; an `own ^mut T` counts as `T`, so a `Box<T>` is what `T` is. A ra
 they hold a `^mut Allocator`, because what a parallel call grows is placed for it (§22.6);
 `Rc<T>` and `Weak<T>` are §22.4's. A type whose `drop` is `#[main_thread]` (§22.5) is
 neither, and neither is anything holding one, so it only ever dies on the main thread. A
-`#[main_thread] fn` is neither; a plain `fn` is both.
+`#[main_thread] fn` is neither; a plain `fn` is both. A struct with a `virtual` method may,
+behind a `Box` or a pointer, be any struct that inherits it (§7.3), so it is `Send`, `Share`
+and free of a main-thread drop only if every one of them is too. `[DECIDED — D-0125]`
 
 Where a value is not `Send` or `Share`, the error names the field that stops it: "its field
 `m_header` holds a raw pointer".
@@ -311,9 +313,17 @@ fn physics(q: Query<&mut Position, &Velocity>) {
 }
 ```
 
+**What is said of one type's part is held to that part.** A body whose signature names
+`self@[T]`, in an `in` or a `kills`, returns and ends memory of `T`'s part and no other: not
+another type's, not `U`'s, not any element of a container. Callers keep two types' parts
+apart on the strength of it (DZ0414, DZ0415). Only a `TypeMap`'s storage, or a part reached
+through one, can be returned under such a path. And one `tie` names memory in one type's
+part, or in none: two types' parts are not one span of validity (DZ0562).
+
 **What a query writes is what it can write.** A view passed by value to a parallel call
 reads a type's part where nothing it holds reaches that type mutably, and nothing it holds
-mutably may contain it, or be contained by it; otherwise it writes it. A `&` field only
+mutably may contain it, or be contained by it; otherwise it writes it. A struct with a
+`virtual` method, a trait's value and a `TypeMap` may contain anything. A `&` field only
 reads (§5.2), so `Query<&mut Position, &Velocity>` writes the positions and reads the
 velocities, and a second system may read them beside it. What cannot be followed, such as a
 type that erases what it holds or a raw pointer of the library's own, counts as a write.

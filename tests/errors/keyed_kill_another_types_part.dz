@@ -1,0 +1,38 @@
+// expect: DZ0415
+// A `kills` clause naming `T`'s part does not cover a kill of another type's (spec §22.8).
+
+struct A { pub n: i32 }
+struct B { pub n: i32 }
+
+fn bump(xs: &mut List<i32>) kills xs@items {
+    xs.push(1)
+}
+
+struct World {
+    m_sets: TypeMap
+    tie @[T] = m_sets[T]
+
+    pub World() {
+        m_sets = TypeMap()
+        m_sets.insert(List<A>())
+        m_sets.insert(List<B>())
+        m_sets.insert(List<i32>())
+    }
+
+    pub fn list<T>(&mut self) -> &mut List<T> in self@[List<T>] {
+        return m_sets.get_mut<List<T>>() or unreachable
+    }
+
+    pub fn wipe<T>(&mut self) kills self@[List<T>]@items {
+        let p = m_sets.get_mut<List<i32>>() or unreachable
+        p.push(1)
+    }
+}
+
+fn main() {
+    let mut w = World()
+    w.list<i32>().push(7)
+    let held = &w.list<i32>()[0]
+    w.wipe<A>()
+    println!("{}", held)
+}

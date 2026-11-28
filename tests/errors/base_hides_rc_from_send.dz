@@ -1,0 +1,43 @@
+// expect: DZ0531
+// A `Box<Base>` of a base with a `virtual` method may hold any struct inheriting it, so it
+// crosses to a thread only if they all may (spec §22.2).
+
+struct Counter { pub n: i32 }
+
+struct Base {
+    pub virtual fn poke(&mut self) {}
+}
+
+struct Holds : Base {
+    pub count: Rc<Counter>
+
+    pub override fn poke(&mut self) {
+        let mut i = 0
+        while i < 100000 {
+            if let &mut c = count {
+                c.n += 1
+            }
+            i += 1
+        }
+    }
+}
+
+fn worker(b: Box<Base>) {
+    let mut held = b
+    if let &mut x = held {
+        x.poke()
+    }
+}
+
+fn main() {
+    let mut shared = Rc<Counter>(Counter{ n: 0 })
+    let boxed: Box<Base> = Box<Holds>(Holds{ count: shared.clone() })
+    let t = spawn(worker, boxed)
+    let mut i = 0
+    while i < 100000 {
+        if let &mut c = shared {
+            c.n += 1
+        }
+        i += 1
+    }
+}

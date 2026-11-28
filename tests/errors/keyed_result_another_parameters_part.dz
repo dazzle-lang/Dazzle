@@ -1,0 +1,42 @@
+// expect: DZ0414
+// `in self@[List<T>]` returning `U`'s part: a caller would let a push to `U`'s list move
+// what it holds (spec §22.8).
+
+struct A { pub n: i32 }
+struct B { pub n: i32 }
+
+fn bump(xs: &mut List<i32>) kills xs@items {
+    xs.push(1)
+}
+
+struct World {
+    m_sets: TypeMap
+    tie @[T] = m_sets[T]
+
+    pub World() {
+        m_sets = TypeMap()
+        m_sets.insert(List<A>())
+        m_sets.insert(List<B>())
+        m_sets.insert(List<i32>())
+    }
+
+    pub fn list<T>(&mut self) -> &mut List<T> in self@[List<T>] {
+        return m_sets.get_mut<List<T>>() or unreachable
+    }
+
+    pub fn swapped<T, U>(&mut self) -> &mut List<U> in self@[List<T>] {
+        return m_sets.get_mut<List<U>>() or unreachable
+    }
+}
+
+fn main() {
+    let mut w = World()
+    w.list<B>().push(B{ n: 1 })
+    let held = &w.swapped<A, B>()[0]
+    let mut i = 0
+    while i < 100 {
+        w.list<B>().push(B{ n: 2 })
+        i += 1
+    }
+    println!("{}", held.n)
+}

@@ -15,6 +15,10 @@ place that may or may not be the same memory:
   in, a slice of it or of another, a view struct viewing it, a `&` held in a local, another
   `Rc` or the `Box`.
 
+One case in four is a **query** (§22.8) instead: a `parallel` block of two calls on a store
+keyed by type, each a `Query` over one or both of two components, each `&` or `&mut`, or a
+part read or written directly, or the part grown.
+
 Every case goes through `dz check`, and
 
 - **an accepted case** is built under ThreadSanitizer and run. A report is a hole in §22's
@@ -175,6 +179,141 @@ fn read_box(b: &Box<List<i32>>, out: &mut i32) {
 fn read_look(b: &Look, out: &mut i32) {
     read_list(b.of(), out)
 }
+
+// A store keyed by type, and a query over a pack of its components (spec §22.8).
+trait HasItems {
+    fn items(&self) -> &List<i32> in self
+    fn items_mut(&mut self) -> &mut List<i32> in self
+}
+
+pub struct Left {
+    pub m_items: List<i32>
+}
+
+pub struct Right {
+    pub m_items: List<i32>
+}
+
+impl HasItems for Left {
+    fn items(&self) -> &List<i32> in self {
+        return &m_items
+    }
+
+    fn items_mut(&mut self) -> &mut List<i32> in self {
+        return &mut m_items
+    }
+}
+
+impl HasItems for Right {
+    fn items(&self) -> &List<i32> in self {
+        return &m_items
+    }
+
+    fn items_mut(&mut self) -> &mut List<i32> in self {
+        return &mut m_items
+    }
+}
+
+trait Touch {
+    fn touch(&mut self) -> i32
+}
+
+view struct Read<T> {
+    pub(module) part: &T
+}
+
+view struct Write<T> {
+    pub(module) part: &mut T
+}
+
+impl<T: HasItems> Touch for Read<T> {
+    fn touch(&mut self) -> i32 {
+        let mut s = 0
+        read_list(part.items(), &mut s)
+        return s
+    }
+}
+
+impl<T: HasItems> Touch for Write<T> {
+    fn touch(&mut self) -> i32 {
+        bump_all(part.items_mut())
+        return 0
+    }
+}
+
+trait Access {
+    type Component
+    view type Pool: Touch
+
+    fn wrap(part: &mut Component) -> Pool in part
+}
+
+impl<T: HasItems> Access for &T {
+    type Component = T
+    type Pool = Read<T>
+
+    fn wrap(part: &mut T) -> Read<T> in part {
+        return Read<T>{ part: part }
+    }
+}
+
+impl<T: HasItems> Access for &mut T {
+    type Component = T
+    type Pool = Write<T>
+
+    fn wrap(part: &mut T) -> Write<T> in part {
+        return Write<T>{ part: part }
+    }
+}
+
+view struct Query<view ..A: Access> {
+    pub(module) pools: (..A::Pool)
+
+    pub fn touch_all(&mut self) -> i32 {
+        return sum_of(..pools.touch())
+    }
+}
+
+fn sum_of(found: ..i32) -> i32 {
+    let mut s = 0
+    for f in found {
+        s += f
+    }
+    return s
+}
+
+pub struct Store {
+    m_sets: TypeMap
+
+    tie @[T] = m_sets[T]
+
+    pub Store() {
+        m_sets = TypeMap()
+        m_sets.insert(Left{ m_items: filled() })
+        m_sets.insert(Right{ m_items: filled() })
+    }
+
+    pub fn part<T>(&mut self) -> &mut T in self@[T] {
+        return m_sets.get_mut<T>() or unreachable
+    }
+
+    pub fn query<view ..A: Access>(&mut self) -> Query<..A> in self@[..A::Component] {
+        return Query<..A>{ pools: (..A::wrap(self.part<A::Component>()),) }
+    }
+}
+
+fn run<view ..A: Access>(q: Query<..A>, out: &mut i32) {
+    let mut held = q
+    out = held.touch_all()
+}
+
+fn grow(xs: &mut List<i32>) kills xs@items {
+    let mut k = 0
+    while k < 64 {
+        xs.push(k)
+        k += 1
+    }
+}
 """
 
 # Every case starts with these places, each a list of N, or made of them.
@@ -264,8 +403,35 @@ def indent(text, by="    "):
     return "\n".join(by + line if line else line for line in text.splitlines())
 
 
+def gen_query_call(rng, out):
+    """One call of a query case, writing its answer to `out`."""
+    kind = rng.choice(["query"] * 6 + ["read", "write", "grow"])
+    part = rng.choice(["Left", "Right"])
+    if kind == "read":
+        return f"read_list(st.part<{part}>().items(), &mut {out})"
+    if kind == "write":
+        return f"bump_all(st.part<{part}>().items_mut())"
+    if kind == "grow":
+        return f"grow(st.part<{part}>().items_mut())"
+    parts = rng.choice([["Left"], ["Right"], ["Left", "Right"], ["Right", "Left"]])
+    asked = ", ".join(rng.choice(["&", "&", "&mut "]) + p for p in parts)
+    return f"run(st.query<{asked}>(), &mut {out})"
+
+
+def gen_query_case(rng, k):
+    """A `parallel` block of two calls on one store, or on two."""
+    first = gen_query_call(rng, "a")
+    second = gen_query_call(rng, "b")
+    lines = [f"fn case_{k}() {{", "    let mut st = Store()", "    let mut a = 0",
+             "    let mut b = 0", "    parallel {", f"        {first}", f"        {second}",
+             "    }", "}"]
+    return lines, f"query: {first} beside {second}"
+
+
 def gen_case(rng, k):
     """One case: the helper it declares, if any, then `fn case_k()`; and what it is."""
+    if rng.random() < 0.25:
+        return gen_query_case(rng, k)
     place, opener = rng.choice(WRITTEN)
     make, arg, reader, rt = rng.choice(READ)
     let_subject, subject = rng.choice(SUBJECTS)
@@ -480,7 +646,9 @@ def main():
 
         runs = [("accepted", accepted, None)]
         if args.refused:
-            runs.append(("refused", refused, CHECKS))
+            # The type checker's own refusal stops the build before anything is emitted.
+            buildable = [k for k in refused if "DZ0433" not in errors[k]]
+            runs.append(("refused", buildable, CHECKS))
         for label, ks, allow in runs:
             if not ks:
                 continue
