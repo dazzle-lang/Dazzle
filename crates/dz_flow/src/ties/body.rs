@@ -3866,7 +3866,7 @@ impl Analysis<'_> {
         if unknown {
             self.guards_meet(None, KillKind::Assign);
         }
-        for o in origins.to_vec() {
+        for o in origins {
             self.guards_meet(Some(&o.target), KillKind::Assign);
         }
     }
