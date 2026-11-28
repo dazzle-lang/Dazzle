@@ -1,6 +1,6 @@
 # 22. Threads
 
-`[DECIDED — D-0096, D-0112, D-0118, D-0119, D-0120; partly built: §22.2, §22.5, §22.6, §22.9 to §22.11 and §22.12 are, and so are `parallel { … }` and `parallel for`, `Rc` in them included, but for results and queries keyed by type (T-0011)]` Threads keep the promise Dazzle makes on
+`[DECIDED — D-0096, D-0112, D-0118, D-0119, D-0120; partly built: §22.2, §22.5, §22.6, §22.9 to §22.11 and §22.12 are, and so are `parallel { … }` and `parallel for`, `Rc` in them included, and §22.8's `ref` parameters and ties per type, but for results (T-0267) and §22.8's query (T-0282)]` Threads keep the promise Dazzle makes on
 one thread (§1.1): **a program with no `unsafe` has no undefined behaviour**, data races
 included. They do it without changing single-threaded code: everything §5 to §14 allow on one
 thread stays allowed, a `&mut` beside a `&` included (D-0094). The stricter rule of this
@@ -277,6 +277,8 @@ are checked as that code's arguments are (§22.3): a captured `&mut` crosses onl
 call, a captured `&` only if it is `Share`.
 
 ## 22.8 Queries keyed by type
+
+`[DECIDED — D-0096; built but for the query itself: `ref` parameters, `A::Target` and `tie @[T]`, with `std`'s `TypeMap` keyed per type, are (T-0011); `Query` and the world it reads are T-0282]`
 
 An ECS keeps one storage per component type in one map, and a query holds two of them; to
 the ties check (§6.7) the map would be one place, and two systems on different components

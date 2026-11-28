@@ -1,0 +1,99 @@
+// Two calls of one `parallel` block read the same type's part of one world while each
+// writes a part of its own (spec §22.3, §22.8). A `Read<T>` holds a `&` of its set and is
+// `Share`, so it only reads; a `Write<T>` holds a `&mut` and writes. `World` also has a
+// tie, `@sets`, that covers every type's part, which `add` kills: the parts stay apart
+// under it. Run under ThreadSanitizer in CI with the other threaded programs. The same
+// part written by one call and read by another is `tests/errors/parallel_read_while_written.dz`.
+
+struct Position {
+    pub x: i32
+}
+
+struct Velocity {
+    pub dx: i32
+}
+
+struct Heading {
+    pub deg: i32
+}
+
+struct World {
+    m_sets: TypeMap
+    tie @[T] = m_sets[T]
+    tie @sets = m_sets@items, m_sets@values
+
+    pub World() {
+        m_sets = TypeMap()
+    }
+
+    pub fn add<T>(&mut self, items: List<T>) kills self@sets sends items to self {
+        m_sets.insert(items)
+    }
+
+    pub fn write<T>(&mut self) -> Write<T> in self@[List<T>] {
+        return Write<T>{ m_set: m_sets.get_mut<List<T>>() or unreachable }
+    }
+
+    pub fn read<T>(&self) -> Read<T> in self@[List<T>] {
+        return Read<T>{ m_set: m_sets.get<List<T>>() or unreachable }
+    }
+}
+
+view struct Write<T> {
+    pub(module) m_set: &mut List<T>
+    tie @items = m_set
+}
+
+view struct Read<T> {
+    pub(module) m_set: &List<T>
+    tie @items = m_set
+}
+
+fn physics(pos: Write<Position>, vel: Read<Velocity>) {
+    let mut round = 0
+    while round < 100 {
+        let mut i: usize = 0
+        while i < pos.m_set.len() {
+            pos.m_set[i].x += vel.m_set[i].dx
+            i += 1
+        }
+        round += 1
+    }
+}
+
+fn steer(head: Write<Heading>, vel: Read<Velocity>) {
+    let mut round = 0
+    while round < 100 {
+        let mut i: usize = 0
+        while i < head.m_set.len() {
+            head.m_set[i].deg -= vel.m_set[i].dx
+            i += 1
+        }
+        round += 1
+    }
+}
+
+fn main() {
+    let mut w = World()
+    let mut ps = List<Position>()
+    let mut vs = List<Velocity>()
+    let mut hs = List<Heading>()
+    let mut i = 0
+    while i < 1000 {
+        ps.push(Position{ x: 0 })
+        vs.push(Velocity{ dx: i % 3 })
+        hs.push(Heading{ deg: 0 })
+        i += 1
+    }
+    w.add(ps)
+    w.add(vs)
+    w.add(hs)
+    parallel {
+        physics(w.write<Position>(), w.read<Velocity>())
+        steer(w.write<Heading>(), w.read<Velocity>())
+    }
+    let pos = w.read<Position>()
+    let head = w.read<Heading>()
+    println!("position {}", pos.m_set[998].x)
+    println!("heading {}", head.m_set[998].deg)
+}

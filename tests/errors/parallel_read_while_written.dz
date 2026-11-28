@@ -1,0 +1,55 @@
+// expect: DZ0424
+// One type's part of a world written by one call of a `parallel` block and read by
+// another: `physics` reads the velocities `drift` writes (spec §22.3, §22.8). Two calls
+// that only read one type's part, each writing its own, are `tests/run/shared_reads`.
+
+struct Position {
+    pub x: i32
+}
+
+struct Velocity {
+    pub dx: i32
+}
+
+struct World {
+    m_sets: TypeMap
+    tie @[T] = m_sets[T]
+
+    pub World() {
+        m_sets = TypeMap()
+    }
+
+    pub fn write<T>(&mut self) -> Write<T> in self@[List<T>] {
+        return Write<T>{ m_set: m_sets.get_mut<List<T>>() or unreachable }
+    }
+
+    pub fn read<T>(&self) -> Read<T> in self@[List<T>] {
+        return Read<T>{ m_set: m_sets.get<List<T>>() or unreachable }
+    }
+}
+
+view struct Write<T> {
+    pub(module) m_set: &mut List<T>
+    tie @items = m_set
+}
+
+view struct Read<T> {
+    pub(module) m_set: &List<T>
+    tie @items = m_set
+}
+
+fn physics(pos: Write<Position>, vel: Read<Velocity>) {
+    pos.m_set[0].x += vel.m_set[0].dx
+}
+
+fn drift(vel: Write<Velocity>, pos: Read<Position>) {
+    vel.m_set[0].dx += pos.m_set[0].x
+}
+
+fn main() {
+    let mut w = World()
+    parallel {
+        physics(w.write<Position>(), w.read<Velocity>())
+        drift(w.write<Velocity>(), w.read<Position>())
+    }
+}

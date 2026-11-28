@@ -1,0 +1,25 @@
+// expect: DZ0424
+// One type's part of a `TypeMap` written by two calls of one `parallel` block: the same
+// memory, though reached through two `get_mut`s (spec §22.3, §22.8). Two types' parts are
+// apart, as `tests/run/keyed_parts` has.
+
+struct Position {
+    pub x: i32
+}
+
+fn bump(n: &mut i32) {
+    n += 1
+}
+
+fn main() {
+    let mut m = TypeMap()
+    m.insert(Position{ x: 1 })
+    if let &mut p = m.get_mut<Position>() {
+        if let &mut q = m.get_mut<Position>() {
+            parallel {
+                bump(&mut p.x)
+                bump(&mut q.x)
+            }
+        }
+    }
+}

@@ -3944,7 +3944,7 @@ impl Analysis<'_> {
                     Some(t) => ty = t,
                     None => return true,
                 },
-                Step::Elements | Step::Element(_) | Step::Storage => return true,
+                Step::Elements | Step::Element(_) | Step::Storage | Step::Part(_) => return true,
             }
         }
         match ty.peeled_refs() {
@@ -5618,6 +5618,11 @@ fn substitute_signature(sig: &FnSig, map: &HashMap<u32, Ty>, self_ty: Option<&Ty
     for param in &mut sig.params {
         param.ty = ty::substitute_with(&param.ty, map, self_ty);
     }
+    // A keyed tie is keyed by what the call chose: `@[A::Target]` with `A = &mut Position`
+    // is `@[Position]` (spec §22.8).
+    for (_, key) in &mut sig.tie_keys {
+        *key = ty::substitute_with(key, map, self_ty);
+    }
     sig
 }
 
@@ -5697,6 +5702,7 @@ fn logical_result(
                     }
                 }
             }
+            Step::Part(_) => {}
         }
         target = target.followed_by(&[step]);
     }

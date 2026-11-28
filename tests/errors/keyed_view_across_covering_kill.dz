@@ -1,0 +1,43 @@
+// expect: DZ0413
+// A view of one type's part, used after a call that kills a tie covering every type's part
+// (spec §6.7, §22.8). `@sets` names the map's entries, which `add` may reallocate; the
+// part stays apart from another type's under it, but not from a kill of it.
+
+struct Position {
+    pub x: i32
+}
+
+struct Heading {
+    pub deg: i32
+}
+
+struct World {
+    m_sets: TypeMap
+    tie @[T] = m_sets[T]
+    tie @sets = m_sets@items, m_sets@values
+
+    pub World() {
+        m_sets = TypeMap()
+    }
+
+    pub fn add<T>(&mut self, items: List<T>) kills self@sets sends items to self {
+        m_sets.insert(items)
+    }
+
+    pub fn read<T>(&self) -> Read<T> in self@[List<T>] {
+        return Read<T>{ m_set: m_sets.get<List<T>>() or unreachable }
+    }
+}
+
+view struct Read<T> {
+    pub(module) m_set: &List<T>
+    tie @items = m_set
+}
+
+fn main() {
+    let mut w = World()
+    w.add(List<Position>())
+    let pos = w.read<Position>()
+    w.add(List<Heading>())
+    println!("{}", pos.m_set.len())
+}

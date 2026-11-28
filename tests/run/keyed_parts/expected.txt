@@ -1,0 +1,2 @@
+position 100000
+velocity -100000

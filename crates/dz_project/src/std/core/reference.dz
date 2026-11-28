@@ -1,0 +1,13 @@
+/// What `ref A` means (spec §22.8): `A` is a `&T` or a `&mut T`, and `A::Target` is the `T`.
+///
+/// Nothing implements it: every reference is one, worked out by the compiler, and a `ref`
+/// parameter is bound by it without saying so. `std`'s own: a program can neither name nor
+/// implement it, and writes `ref A` instead. That is how a query says which component it
+/// writes without a wrapper type:
+///
+/// ```dz
+/// pub fn query<ref A>(&mut self) -> Query<A> in self@[A::Target] { … }
+/// ```
+trait Reference {
+    type Target
+}

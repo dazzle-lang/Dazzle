@@ -4879,6 +4879,8 @@ impl<'a> Emitter<'a> {
                             Some(dz_ast::TieStep::Tie(t)) => t.name == tie,
                             Some(dz_ast::TieStep::Field(f)) => sanitize(&f.name) == field,
                             Some(dz_ast::TieStep::Elements(_)) => false,
+                            // One type's part, which may be any of them: not checked here.
+                            Some(dz_ast::TieStep::Keyed(..)) => true,
                         }
                 });
                 if killed {

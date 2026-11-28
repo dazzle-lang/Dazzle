@@ -1099,6 +1099,7 @@ fn check_members(cx: &mut Ctx, sym: SymbolId, members: &[Member]) {
                 let (params, variadic) = cx.param_sigs(&f.params);
                 let marked = m.attrs.iter().find(|a| a.name.name == "main_thread");
                 let sig = FnSig {
+                    tie_keys: Vec::new(),
                     ret_cast: false,
                     dispatch: Dispatch::Static,
                     variadic,
@@ -6134,6 +6135,21 @@ impl<'a, 'c> Body<'a, 'c> {
             let t = self.cx.name_of(chosen);
             let shown = self.trait_ref_name(&wanted);
             let p = def.name();
+            // `ref A`'s bound is the language's, and nothing implements it by hand.
+            if Some(bound.trait_sym) == self.cx.table.reference_trait {
+                self.cx.error_help(
+                    codes::UNSATISFIED_BOUND,
+                    span,
+                    format!("`{p}` is a `ref` parameter, and `{t}` is not a reference"),
+                    format!("`ref {p}` takes a `&T` or a `&mut T`"),
+                    format!(
+                        "give it `&{t}` to read or `&mut {t}` to write: the body is checked once \
+                         for both, with `{p}::Target` the `{t}` (spec §22.8)"
+                    ),
+                );
+                ok = false;
+                continue;
+            }
             // A type the language provides has no module for an `impl` to live in, so the
             // way to give it a trait is a struct around it (spec §7.6).
             let help = if self.trait_out_of_reach(bound.trait_sym) {

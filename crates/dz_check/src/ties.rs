@@ -44,6 +44,32 @@ pub enum Step {
     /// `@home`: the region or heap the value's memory is in, which no struct declares
     /// (D-0097). Only ever the last step.
     Home,
+    /// `@[Position]` on a type that declares `tie @[T]`: that tie, for this key. Only ever
+    /// the last step (spec §22.8).
+    KeyedTie(Key),
+    /// `[T]` on a value with elements: the element kept for this key, apart from every
+    /// other key's (spec §22.8).
+    KeyedElements(Key),
+}
+
+/// The type a keyed step names, as the signature it was read from has it: concrete at a
+/// call whose type arguments made it so, a parameter or projection otherwise (spec §22.8).
+/// Compared and hashed as the type is printed in full, which tells any two types apart.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Key(pub Ty);
+
+impl std::hash::Hash for Key {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        format!("{:?}", self.0).hash(state);
+    }
+}
+
+impl Key {
+    /// Whether the key is one type, which only an equal key names: not a parameter, nor a
+    /// projection of one, which may turn out to be any type at all.
+    pub fn concrete(&self) -> bool {
+        !self.0.has_params() && !dz_hir::ty::has_assoc(&self.0)
+    }
 }
 
 /// What a function's tie paths are resolved against.
@@ -96,6 +122,10 @@ struct Walker<'t> {
     callers: Option<Vis>,
     /// The function or type naming the path, for messages.
     name: &'t str,
+    /// The type each keyed step names, by its span: a signature's, or a keyed tie's (§22.8).
+    keys: &'t [(Span, Ty)],
+    /// Inside a keyed tie's paths, its key's parameter and the key it is expanded for.
+    bound: Option<(u32, Ty)>,
 }
 
 impl<'t> Walker<'t> {
@@ -113,13 +143,39 @@ impl<'t> Walker<'t> {
             privileged: scope.privileged,
             callers: Some(callers),
             name: scope.name,
+            keys: &scope.sig.tie_keys,
+            bound: None,
         }
     }
 
     /// Inside `sym`'s own declaration, where its private fields are what a tie names.
     fn inside(table: &'t TypeTable, res: &'t Resolution, sym: SymbolId) -> Self {
         let s = res.symbol(sym);
-        Walker { table, res, module: s.module, privileged: Some(sym), callers: None, name: &s.name }
+        Walker {
+            table,
+            res,
+            module: s.module,
+            privileged: Some(sym),
+            callers: None,
+            name: &s.name,
+            keys: &[],
+            bound: None,
+        }
+    }
+
+    /// The type the keyed step at `span` names: lowered where it was written, with a keyed
+    /// tie's own key replaced by the one it is expanded for, and every projection whose base
+    /// is now known resolved (spec §22.8).
+    fn key_at(&self, span: Span) -> Ty {
+        let Some((_, ty)) = self.keys.iter().find(|(s, _)| *s == span) else { return Ty::Error };
+        let ty = match &self.bound {
+            Some((param, key)) => {
+                let map = std::collections::HashMap::from([(*param, key.clone())]);
+                dz_hir::ty::substitute(ty, &map)
+            }
+            None => ty.clone(),
+        };
+        self.table.normalize(&ty)
     }
 }
 
@@ -287,6 +343,15 @@ pub fn check_struct(table: &TypeTable, res: &Resolution, sym: SymbolId) -> Vec<E
         }
         for path in &t.paths {
             if let Err(e) = export_path(table, res, sym, &args, path) {
+                out.push(e);
+            }
+        }
+    }
+    // `tie @[T]`'s paths, for a key nobody has chosen (spec §22.8).
+    if let Some(t) = &s.keyed_tie {
+        let key = t.key.clone().map_or(Ty::Error, Ty::Param);
+        for path in &t.paths {
+            if let Err(e) = export_keyed_path(table, res, sym, &args, t, path, &key) {
                 out.push(e);
             }
         }
@@ -782,18 +847,39 @@ pub fn export_path(
     args: &[Ty],
     path: &TiePath,
 ) -> Result<(Vec<Step>, Ty, Option<String>), Error> {
-    export_path_at(table, res, sym, args, path, 0)
+    export_path_at(table, res, sym, args, path, None, 0)
 }
 
+/// A path of `sym`'s keyed tie `tie`, `tie @[T] = m_sets[T]`, for the key `key`: its keyed
+/// steps name `key` where they name `T` (spec §22.8).
+pub fn export_keyed_path(
+    table: &TypeTable,
+    res: &Resolution,
+    sym: SymbolId,
+    args: &[Ty],
+    tie: &TieSig,
+    path: &TiePath,
+    key: &Ty,
+) -> Result<(Vec<Step>, Ty, Option<String>), Error> {
+    let bound = tie.key.as_ref().map(|p| (p.id, key.clone()));
+    export_path_at(table, res, sym, args, path, Some((&tie.keys, bound)), 0)
+}
+
+#[allow(clippy::type_complexity)]
 fn export_path_at(
     table: &TypeTable,
     res: &Resolution,
     sym: SymbolId,
     args: &[Ty],
     path: &TiePath,
+    keyed: Option<(&[(Span, Ty)], Option<(u32, Ty)>)>,
     depth: usize,
 ) -> Result<(Vec<Step>, Ty, Option<String>), Error> {
-    let w = Walker::inside(table, res, sym);
+    let mut w = Walker::inside(table, res, sym);
+    if let Some((keys, bound)) = keyed {
+        w.keys = keys;
+        w.bound = bound;
+    }
     if depth > MAX_DEPTH {
         return Err(error(
             codes::TIE_PATH_UNRESOLVED,
@@ -845,7 +931,7 @@ impl Walker<'_> {
         for step in path {
             let span = match step {
                 TieStep::Field(f) | TieStep::Tie(f) => f.span,
-                TieStep::Elements(s) => *s,
+                TieStep::Elements(s) | TieStep::Keyed(_, s, _) => *s,
             };
             if let Some(why) = &ended {
                 return Err(error(
@@ -893,6 +979,38 @@ impl Walker<'_> {
                     ty = parts.into_iter().next().map(|(t, _)| t).unwrap_or(Ty::Error);
                     pointer_field = false;
                     steps.push(Step::Tie(t.name.clone()));
+                }
+                // `@[Position]` or `[T]`: one type's part (spec §22.8). A type that declares
+                // `tie @[T]` has it as a tie, which ends the path; a value with elements
+                // keeps an element per key.
+                TieStep::Keyed(_, s, _) => {
+                    let key = Key(self.key_at(*s));
+                    let keyed = match ty.peeled() {
+                        Ty::Named { sym, .. } => {
+                            self.table.struct_sig(*sym).is_some_and(|s| s.keyed_tie.is_some())
+                        }
+                        _ => false,
+                    };
+                    if keyed {
+                        let n = crate::type_name(self.res, ty.peeled());
+                        ended = Some(format!("`{n}`'s part for one type"));
+                        steps.push(Step::KeyedTie(key));
+                        ty = Ty::Error;
+                    } else if let Some(Some(elem)) = elements_in(self.table, &ty) {
+                        steps.push(Step::KeyedElements(key));
+                        ty = elem;
+                    } else {
+                        let n = crate::type_name(self.res, ty.peeled());
+                        return Err(error(
+                            codes::TIE_PATH_UNRESOLVED,
+                            *s,
+                            format!("`{n}` keeps no part per type"),
+                            "nothing for `[…]` to name",
+                            "a keyed step names one type's part of a type that declares `tie \
+                             @[T] = …`, or one element of a value with elements (spec §22.8)",
+                        ));
+                    }
+                    pointer_field = false;
                 }
                 TieStep::Elements(s) => {
                     match (&ty, pointer_field) {
@@ -1007,7 +1125,7 @@ impl Walker<'_> {
             {
                 for path in &t.paths {
                     found.push(
-                        export_path_at(self.table, self.res, *sym, args, path, depth + 1)
+                        export_path_at(self.table, self.res, *sym, args, path, None, depth + 1)
                             .map_or((Ty::Error, None), |(_, ty, why)| (ty, why)),
                     );
                 }
@@ -1070,6 +1188,7 @@ pub fn fn_type_sig(params: &[Ty], ret: &Ty, kills: &FnKills) -> FnSig {
         FnKills::Unknown => (&[], &[], &[], &[], &[], &[], true),
     };
     FnSig {
+        tie_keys: Vec::new(),
         params: params
             .iter()
             .enumerate()

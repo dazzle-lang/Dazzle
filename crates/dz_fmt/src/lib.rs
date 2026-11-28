@@ -1460,6 +1460,8 @@ fn generics_str(g: &Generics) -> String {
             let dots = if p.is_pack { ".." } else { "" };
             let mut s = if p.is_view {
                 format!("view {dots}{}", p.name.name)
+            } else if p.is_ref {
+                format!("ref {}", p.name.name)
             } else {
                 format!("{dots}{}", p.name.name)
             };

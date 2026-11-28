@@ -764,6 +764,8 @@ fn generics_str(g: &Generics) -> String {
             let dots = if p.is_pack { ".." } else { "" };
             let mut s = if p.is_view {
                 format!("view {dots}{}", p.name.name)
+            } else if p.is_ref {
+                format!("ref {}", p.name.name)
             } else {
                 format!("{dots}{}", p.name.name)
             };
@@ -855,6 +857,14 @@ pub fn tie_path_str(t: &TiePath) -> String {
                 out.push('@');
                 out.push_str(&n.name);
             }
+            TieStep::Keyed(ty, _, at) => {
+                if *at {
+                    out.push('@');
+                }
+                out.push('[');
+                out.push_str(&type_str(ty));
+                out.push(']');
+            }
         }
     }
     out
@@ -865,6 +875,7 @@ pub fn tie_decl_str(t: &TieDecl) -> String {
     let name = match &t.name {
         TieName::Named(n) => format!("@{}", n.name),
         TieName::Elements(_) => "[*]".to_owned(),
+        TieName::Keyed(k) => format!("@[{}]", k.name),
     };
     let paths = t.paths.iter().map(tie_path_str).collect::<Vec<_>>().join(", ");
     format!("tie {name} = {paths}")

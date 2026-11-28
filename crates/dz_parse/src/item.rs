@@ -342,6 +342,15 @@ impl<'a> Parser<'a> {
             if is_view {
                 self.bump();
             }
+            // `ref A` (spec §22.8): `ref` followed by a name, so a parameter named `ref` is
+            // still one.
+            let is_ref = !is_view
+                && self.at(TokenKind::Ident)
+                && self.cur_text() == "ref"
+                && matches!(self.peek_at(1), TokenKind::Ident);
+            if is_ref {
+                self.bump();
+            }
             // `..T`: a pack (spec §8.7).
             let is_pack = self.eat(TokenKind::DotDot);
             let name = self.parse_ident_or_error();
@@ -360,6 +369,7 @@ impl<'a> Parser<'a> {
             params.push(GenericParam {
                 span: self.span_from(p_start),
                 is_view,
+                is_ref,
                 is_pack,
                 name,
                 bounds,
@@ -564,15 +574,31 @@ impl<'a> Parser<'a> {
                 }
                 steps.push(TieStep::Field(self.parse_ident_or_error()));
             } else if self.eat(TokenKind::At) {
+                // `@[Position]`: a keyed tie, one type's part (spec §22.8).
+                if self.at(TokenKind::LBracket) {
+                    let open = self.start();
+                    self.bump();
+                    let ty = self.parse_type();
+                    self.expect_in(TokenKind::RBracket, "to close `@[…]`");
+                    steps.push(TieStep::Keyed(ty, self.span_from(open), true));
+                    continue;
+                }
                 if !self.at(TokenKind::Ident) {
                     self.expected_tie_path("expected a tie's name after `@`");
                     break;
                 }
                 steps.push(TieStep::Tie(self.parse_ident_or_error()));
             } else if self.at(TokenKind::LBracket) {
-                // `[*]` and nothing else: a path names every element, never one.
+                // `[*]`, or `[T]` for one type's part of a keyed value (spec §22.8); never an
+                // index, since a path names every element.
                 let open = self.start();
                 self.bump();
+                if self.at(TokenKind::Ident) || self.at(TokenKind::Amp) {
+                    let ty = self.parse_type();
+                    self.expect_in(TokenKind::RBracket, "to close `[…]`");
+                    steps.push(TieStep::Keyed(ty, self.span_from(open), false));
+                    continue;
+                }
                 if !self.eat(TokenKind::Star) {
                     self.expected_tie_path("expected `*`: a tie path names every element, `[*]`");
                     // `xs[1]`: the index is the mistake, so it goes with the report, and
@@ -1085,6 +1111,19 @@ impl<'a> Parser<'a> {
             TieName::Elements(self.span_from(open))
         } else {
             let at = self.eat(TokenKind::At);
+            // `@[T]`: a tie per type (spec §22.8).
+            if at && self.at(TokenKind::LBracket) {
+                self.bump();
+                let key = self.parse_ident_or_error();
+                self.expect_in(TokenKind::RBracket, "to close `@[T]`");
+                let paths = if self.expect_in(TokenKind::Eq, "before the memory the tie stands for")
+                {
+                    self.parse_kills(false)
+                } else {
+                    Vec::new()
+                };
+                return TieDecl { span: self.span_from(start), name: TieName::Keyed(key), paths };
+            }
             if !at || !self.at(TokenKind::Ident) {
                 self.expected_tie_path("expected `@name` or `[*]`: the tie being declared");
             }

@@ -798,8 +798,9 @@ fn tie_path_held(
                     _ => dz_check::ties::elements_in(table, &ty).flatten().unwrap_or(Ty::Error),
                 };
             }
-            // The memory behind a pointer no tie names: only private code reaches it.
-            Step::Storage => {}
+            // The memory behind a pointer no tie names: only private code reaches it. A type's
+            // part is in what the path so far names.
+            Step::Storage | Step::Part(_) => {}
         }
         i += 1;
     }

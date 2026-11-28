@@ -2096,3 +2096,17 @@ fn trait_function_without_a_type() -> i32 {
     let c: FreshBox = Fresh::fresh()
     return c.n
 }
+
+// §22.8: DZ0531 — a `ref` parameter given a value, not a reference; DZ0560 — `T::Target` of
+// a parameter that is not `ref`.
+fn ref_count<ref A>(_a: A) -> i32 {
+    return 1
+}
+
+fn ref_given_a_value() -> i32 {
+    return ref_count(3)
+}
+
+fn target_of_a_plain_parameter<T>(_t: T) {
+    let _x: T::Target
+}

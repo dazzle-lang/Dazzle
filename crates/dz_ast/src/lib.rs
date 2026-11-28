@@ -168,6 +168,9 @@ pub struct GenericParam {
     /// it as one (spec §6.7, D-0093). `view` is a keyword only here, before `struct` and
     /// before `type`.
     pub is_view: bool,
+    /// `ref A`: the parameter takes a `&T` or a `&mut T` and nothing else, and is a view
+    /// (spec §22.8, D-0096); `A::Target` is the `T`. `ref` is a keyword only here.
+    pub is_ref: bool,
     /// `..T`: a pack, standing for any number of types (spec §8.7, D-0121).
     pub is_pack: bool,
     pub name: Ident,
@@ -316,6 +319,10 @@ pub enum TieStep {
     Elements(Span),
     /// `@items`, its name without the `@`.
     Tie(Ident),
+    /// `@[Position]` or `[T]`: a keyed tie, the memory a value keeps for one type apart from
+    /// every other type's (spec §22.8). The span covers the brackets; the flag is whether
+    /// `@` was written, which the two spellings differ by and nothing else.
+    Keyed(Type, Span, bool),
 }
 
 #[derive(Clone, Debug)]
@@ -397,6 +404,9 @@ pub enum TieName {
     /// `[*]`: where the elements an `Index` or `Iterable` implementation reaches live. The
     /// span covers the brackets.
     Elements(Span),
+    /// `@[T]`: one tie for each type `T`, each apart from the others' (spec §22.8). `T` is
+    /// the key its paths name.
+    Keyed(Ident),
 }
 
 #[derive(Clone, Debug)]

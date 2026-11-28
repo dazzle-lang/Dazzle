@@ -49,6 +49,11 @@ pub enum Step {
     /// pointer. Only a declared tie introduces this step; raw pointer fields do not
     /// acquire checked provenance by being read.
     Storage,
+    /// Somewhere under the place so far, in the part kept for one type, by a hash of the
+    /// type (spec §22.8): what a type's part becomes when another tie's path covers it and
+    /// is rewritten to that tie's first path, which names no such element. Another type's
+    /// part is apart from it; anything else may be in it.
+    Part(u64),
 }
 
 /// Which element an index names, as far as the checker can tell without running it: a
@@ -59,6 +64,9 @@ pub enum Step {
 pub enum Index {
     Literal(i128),
     Offset(LocalId, i128),
+    /// The part a keyed value keeps for one type, by a hash of the type, which only that
+    /// type has: `m_entries[Position]` beside `m_entries[Velocity]` (spec §22.8).
+    Type(u64),
 }
 
 impl Index {
@@ -68,6 +76,7 @@ impl Index {
         match (self, other) {
             (Index::Literal(a), Index::Literal(b)) => a != b,
             (Index::Offset(x, a), Index::Offset(y, b)) => x == y && a != b,
+            (Index::Type(a), Index::Type(b)) => a != b,
             _ => false,
         }
     }
@@ -78,6 +87,8 @@ impl Step {
     fn may_alias(&self, other: &Step) -> bool {
         match (self, other) {
             (Step::Element(a), Step::Element(b)) => !a.distinct(*b),
+            (Step::Part(a), Step::Part(b)) => a == b,
+            (Step::Part(_), _) | (_, Step::Part(_)) => true,
             (Step::Elements | Step::Element(_), Step::Elements | Step::Element(_)) => true,
             _ => self == other,
         }
@@ -248,6 +259,17 @@ fn canonical_steps(
                 out.extend(inner);
                 ty = end;
             }
+            // One type's part (spec §22.8): the element kept for a key that is one type is
+            // apart from every other type's; a key that may be any type may be any element.
+            ties::Step::KeyedElements(key) => {
+                out.push(keyed_element(key));
+                ty = ties::elements_in(table, &ty).flatten().unwrap_or(Ty::Error);
+            }
+            ties::Step::KeyedTie(key) => {
+                let (inner, end) = keyed_tie_steps(table, res, &ty, key)?;
+                out.extend(inner);
+                ty = end;
+            }
             ties::Step::Elements => {
                 ty = match &ty {
                     Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. }
@@ -277,6 +299,37 @@ fn tie_steps(
     let decl =
         ties::tie_decls(table, *sym).into_iter().find(|t| t.name.as_deref() == Some(name))?;
     export_steps(table, res, *sym, args, decl.paths.first()?)
+}
+
+/// The element a keyed step names: one only `key` has when it is one type, any otherwise.
+fn keyed_element(key: &ties::Key) -> Step {
+    if !key.concrete() {
+        return Step::Elements;
+    }
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    key.hash(&mut h);
+    Step::Element(Index::Type(h.finish()))
+}
+
+/// What `ty`'s keyed tie names for `key`, as canonical steps from `ty`: its declaration's
+/// first path, with its key's parameter read as `key` (spec §22.8).
+fn keyed_tie_steps(
+    table: &TypeTable,
+    res: &dz_resolve::Resolution,
+    ty: &Ty,
+    key: &ties::Key,
+) -> Option<(Vec<Step>, Ty)> {
+    let Ty::Named { sym, args } = ty.peeled() else { return None };
+    let tie = table.struct_sig(*sym)?.keyed_tie.as_ref()?;
+    let path = tie.paths.first()?;
+    let (inner, _, _) = ties::export_keyed_path(table, res, *sym, args, tie, path, &key.0).ok()?;
+    let (mut steps, end) =
+        canonical_steps(table, res, Ty::Named { sym: *sym, args: args.clone() }, &inner)?;
+    if is_pointer(&end) && steps.last() != Some(&Step::Storage) {
+        steps.push(Step::Storage);
+    }
+    Some((steps, end))
 }
 
 /// One path of one of `sym`'s `tie` declarations, as canonical steps from the type.
@@ -429,6 +482,15 @@ pub(crate) fn canonicalize_with(
                         && steps[i..].iter().zip(pattern.iter()).all(|(s, p)| s.unkeyed() == *p);
                     if matches {
                         out.extend(replacement.iter().cloned());
+                        // A type's part is not given up (spec §22.8): it is memory no other
+                        // type's part shares, which another tie covering it does not change.
+                        // It stays a part of the place it is rewritten to, so a kill of that
+                        // place still ends it and another type's part is apart.
+                        for step in &steps[i..i + pattern.len()] {
+                            if let Step::Element(Index::Type(key)) = step {
+                                out.push(Step::Part(*key));
+                            }
+                        }
                         ty = after.clone();
                         i += pattern.len();
                         continue 'outer;
@@ -440,7 +502,7 @@ pub(crate) fn canonicalize_with(
         ty = match step {
             Step::Field(name) => field_of(table, &ty, name).unwrap_or(Ty::Error),
             // The pointer stays the type until `[*]` reads what it points at.
-            Step::Storage => ty,
+            Step::Storage | Step::Part(_) => ty,
             Step::Elements | Step::Element(_) => match &ty {
                 Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => (**inner).clone(),
                 _ => ties::elements_in(table, &ty).flatten().unwrap_or(Ty::Error),

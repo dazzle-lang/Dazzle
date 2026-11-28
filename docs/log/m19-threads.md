@@ -2,6 +2,54 @@
 
 The 0.3 milestone for threads (spec §19, §22). Newest first.
 
+## `ref` parameters and ties per type (§22.8, T-0011; 2026-11-28)
+
+The language half of §22.8, without the query itself (T-0282).
+
+**`ref A`** is a view parameter that takes only a `&T` or a `&mut T`. It is bound by `std`'s
+private `Reference` trait without saying so, which gives it `A::Target` through the existing
+projection machinery: the checker implements `Reference` for every reference and projects
+`Target` to the pointee, so `hand_out<&mut Position>` is checked as returning a `&mut
+Position`. A program can neither name nor implement the trait, as D-0096 wanted ("no trait and
+no impl are written"); a `ref` parameter given a value is DZ0531 with its own message, and
+`T::Target` on a plain parameter suggests `ref T`. The one rule it adds to `assignable`: a
+`&mut A::Target` is an `A`, so a body checked once hands out the writable reference and each
+instance gets what it asked for.
+
+**`tie @[T] = path`** declares one tie per type, and a keyed step, `@[X]` or `[X]`, names one
+type's part. The checker lowers each key's type where it is written, into `FnSig::tie_keys`
+for a clause and `TieSig::keys` for a keyed tie (with the tie's key as a parameter), so a call's
+substitution keys a generic method's `@[A::Target]` by what it chose. To `dz_flow` a concrete
+key is an element index no other key has (`Index::Type`, a hash of the type printed in full),
+and an abstract one is any element, so `@[A::Target]` beside `@[B::Target]` in a generic body
+overlaps, as §22.8 says. A keyed tie is kept out of `StructSig::ties`, where an unnamed tie
+means `[*]`. `TypeMap` declares `tie @[T] = m_entries[T]@value`, and its `get<T>` and
+`get_mut<T>` are in `self@[T]`; `@values` stays, so `insert` still ends every view.
+
+Stage 3 stopped at a decision: a `Query` with raw pointers to its sets is not `Send`, and only
+`std` may vouch for one, so where the query lives is the user's call (T-0282).
+
+**Reads shared, with no language change.** Working out the user's option D (a tied raw pointer
+crossing as a reference) showed that read-sharing needs no raw pointers. A world can hand out a
+`Read<T>` holding a `&List<T>` and a `Write<T>` holding a `&mut List<T>`, each a view struct
+`in self@[List<T>]`, and §22.2's rules for references already make the first `Share` and the
+second `Send`. `record_parallel` already counts a `Share` view as a read. So two calls that
+read one type's part and each write their own run together (`tests/run/shared_reads`), and a
+part written by one call and read by another is refused (`parallel_read_while_written.dz`).
+What a raw-pointer `Query<A, B>` adds over this is only the one type that holds both, and that
+type could never share a read, since its body may write through a `^mut` whatever `A` is.
+
+**A covering tie no longer merges types' parts.** A world that also declares `tie @sets =
+m_sets@items, m_sets@values`, which an `add` must name in its `kills`, refused that same
+program: `canonicalize_with` rewrites a path under a tie's later path to its first, and gives
+up an element's index on the way, as it should for `xs[3]`. A type's key went with it, so
+every type's part became `w@sets`. Keeping the key as an element under the rewritten place was
+not enough: `List`'s own `tie [*]` rewrite then lifted it out of `m_data`'s storage, outside
+the kill of `@sets`, and a view held across `add` was accepted. Now a key that a rewrite would
+drop becomes `Step::Part(key)`, "somewhere under here, in that type's part". It aliases
+anything except another type's part, and no `[*]` pattern matches it, so the kill still ends
+it (`keyed_view_across_covering_kill.dz`).
+
 ## A guard on an `Rc` only where the handle may be replaced (T-0002; 2026-11-28)
 
 `if let &t = h` and `h or …` on an `Rc` took a strong `Rc` of their own for as long as `t`

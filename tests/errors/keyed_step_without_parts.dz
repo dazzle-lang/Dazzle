@@ -1,0 +1,14 @@
+// expect: DZ0562
+// A keyed step on a field that keeps no part per type: `[T]` names one type's part of a
+// type that declares `tie @[T]`, or one element of a value with elements (spec §22.8).
+
+struct Counter {
+    m_count: i32 = 0
+
+    tie @[T] = m_count[T]
+}
+
+fn main() {
+    let c = Counter{}
+    let _ = c
+}

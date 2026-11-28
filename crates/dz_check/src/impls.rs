@@ -58,7 +58,7 @@ impl Ctx<'_> {
         }
         for (def, p) in defs.iter_mut().zip(&i.generics.params) {
             let on = Ty::Param(def.param.clone());
-            def.bounds = p.bounds.iter().filter_map(|b| self.trait_bound(b, &on)).collect();
+            def.bounds = self.param_bounds(p, &on);
             self.table.param_bounds.insert(def.param.id, def.bounds.clone());
         }
         let trait_ref = i.trait_path.as_ref().and_then(|p| self.trait_bound(p, &self_ty));
@@ -646,6 +646,10 @@ impl TypeTable {
         // `Copy` is structural: every copyable type has it, declared or not (spec §8.2).
         if Some(r.trait_sym) == self.copy_trait {
             return self.copyable(t);
+        }
+        // So is `Reference`: every `&T` and `&mut T`, and nothing else (spec §22.8).
+        if Some(r.trait_sym) == self.reference_trait {
+            return matches!(t, Ty::Ref { .. });
         }
         // So are `Send` and `Share`, with `std`'s own implementations as exceptions (§22.2).
         match self.crossing_of(r.trait_sym) {

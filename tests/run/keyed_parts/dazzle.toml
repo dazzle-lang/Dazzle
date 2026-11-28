@@ -1,0 +1,9 @@
+[module]
+name    = "keyed_parts"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

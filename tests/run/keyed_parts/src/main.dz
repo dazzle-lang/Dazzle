@@ -1,0 +1,49 @@
+// Two types' parts of one `TypeMap` are apart (spec §22.8): its `get_mut<T>` is tied to
+// `self@[T]`, one tie per type, so a `parallel` block may write a `Position` and a
+// `Velocity` of the same map at once, and each call sees only its own. The same type twice
+// is refused (`tests/errors/parallel_one_type_part_twice.dz`). Run under ThreadSanitizer in
+// CI with the other threaded programs.
+
+struct Position {
+    pub x: i32
+}
+
+struct Velocity {
+    pub dx: i32
+}
+
+fn step(p: &mut Position, times: i32) {
+    let mut i = 0
+    while i < times {
+        p.x += 1
+        i += 1
+    }
+}
+
+fn slow(v: &mut Velocity, times: i32) {
+    let mut i = 0
+    while i < times {
+        v.dx -= 1
+        i += 1
+    }
+}
+
+fn main() {
+    let mut m = TypeMap()
+    m.insert(Position{ x: 0 })
+    m.insert(Velocity{ dx: 0 })
+    if let &mut p = m.get_mut<Position>() {
+        if let &mut v = m.get_mut<Velocity>() {
+            parallel {
+                step(&mut p, 100000)
+                slow(&mut v, 100000)
+            }
+        }
+    }
+    if let &p = m.get<Position>() {
+        println!("position {}", p.x)
+    }
+    if let &v = m.get<Velocity>() {
+        println!("velocity {}", v.dx)
+    }
+}

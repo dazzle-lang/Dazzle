@@ -165,6 +165,9 @@ pub struct Param {
     /// arguments — where it means "the pack's types, spliced in here", and it is solved to
     /// a [`Ty::Tuple`] of them, which [`substitute`] splices. Not part of the identity.
     pub pack: bool,
+    /// `ref A`: given only a `&T` or a `&mut T` (spec §22.8), so a `&mut A::Target` is an
+    /// `A` whichever it is. Not part of the identity.
+    pub reference: bool,
 }
 
 impl PartialEq for Param {
@@ -181,7 +184,13 @@ impl Param {
     /// The one type of a pack that a pattern repeated over it is checked with, `A` in
     /// `..Option<A>`: named as the pack, bounded as it is, and no pack itself (spec §8.7).
     pub fn element(&self) -> Param {
-        Param { id: self.id | ELEMENT, name: self.name.clone(), view: self.view, pack: false }
+        Param {
+            id: self.id | ELEMENT,
+            name: self.name.clone(),
+            view: self.view,
+            pack: false,
+            reference: self.reference,
+        }
     }
 
     /// The id whose declaration says what this parameter may do: its own, or for a pack's
@@ -1011,6 +1020,15 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
         (Ty::Float(_), Ty::IntLit) | (Ty::FloatLit, Ty::IntLit) => true,
         (Ty::IntLit, Ty::IntLit) | (Ty::FloatLit, Ty::FloatLit) => true,
 
+        // A `&mut A::Target` is an `A` of a `ref A`, whether `A` is `&T` or `&mut T`: the body
+        // hands out the writable one and each instance gets what it asked for (spec §22.8).
+        (Ty::Param(p), Ty::Ref { mutable: true, inner })
+            if p.reference
+                && matches!(&**inner, Ty::Assoc(proj)
+                    if &*proj.name == "Target" && matches!(&proj.on, Ty::Param(q) if q == p)) =>
+        {
+            true
+        }
         // A `&mut T` may be passed where `&T` is wanted, but never the reverse.
         (Ty::Ref { mutable: false, inner: a }, Ty::Ref { mutable: _, inner: b }) => {
             assignable(a, b)

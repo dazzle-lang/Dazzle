@@ -7,6 +7,10 @@
 
         tie @items = m_entries@items, m_slots@items, m_slots[*]
         tie @values = m_entries[*]@value
+        // Each type's value is in its own entry, which no other type's `get` reaches: `insert`
+        // keeps one entry per type id, and `get` checks the entry's type before casting to it
+        // (spec §22.8).
+        tie @[T] = m_entries[T]@value
 
         pub TypeMap() {}
 
@@ -17,7 +21,7 @@
 
         /// The value of type `T`, or `null` when it has none.
         #[inline]
-        pub fn get<T>(&self) -> ^T in self@values {
+        pub fn get<T>(&self) -> ^T in self@[T] {
             let id = typeid_of<T>()
             let slot: usize = m_slots.get(&id) or return null
             let entry = m_entries[slot] or unreachable
@@ -35,7 +39,7 @@
 
         /// The value of type `T`, to change in place, or `null` when it has none.
         #[inline]
-        pub fn get_mut<T>(&mut self) -> ^mut T in self@values {
+        pub fn get_mut<T>(&mut self) -> ^mut T in self@[T] {
             let id = typeid_of<T>()
             let slot: usize = m_slots.get(&id) or return null
             let entry = m_entries[slot] or unreachable

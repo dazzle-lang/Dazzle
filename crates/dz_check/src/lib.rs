@@ -236,6 +236,10 @@ pub struct FnSig {
     pub ret_home: Vec<dz_ast::TiePath>,
     /// The whole `in …` after the result, as written, so a fix can rewrite its homes.
     pub ret_in_span: Option<Span>,
+    /// The type each keyed step of its clauses names, `@[A::Target]`, by the step's span,
+    /// lowered where the function is declared and substituted with the rest of the signature
+    /// at a call, so a generic method's tie is keyed by what the call chose (spec §22.8).
+    pub tie_keys: Vec<(Span, Ty)>,
     /// A C or C++ function, whose header says nothing of what it kills: a call to it kills
     /// everything reachable through its `&mut` and `^mut` arguments, and `kills` is empty.
     pub kills_unknown: bool,
@@ -336,6 +340,9 @@ pub struct StructSig {
     /// `tie @items = m_data`, `tie [*] = m_data[*]`: the ties this type declares, in order,
     /// not counting a base's (spec §6.7). [`ties::check_struct`] says what is wrong with them.
     pub ties: Vec<TieSig>,
+    /// `tie @[T] = m_sets[T]`: one tie for each type, each apart from the others', kept
+    /// apart from [`Self::ties`] since it has no name and is not `[*]` (spec §22.8).
+    pub keyed_tie: Option<TieSig>,
 }
 
 /// A tie a struct declares and the paths, from its own fields, of the memory it stands for
@@ -343,9 +350,13 @@ pub struct StructSig {
 /// type's fields; [`ties`] resolves them.
 #[derive(Clone, Debug)]
 pub struct TieSig {
-    /// `None` for `tie [*]`.
+    /// `None` for `tie [*]` and `tie @[T]`.
     pub name: Option<String>,
     pub paths: Vec<dz_ast::TiePath>,
+    /// `tie @[T]`: the key's parameter, which its paths' keyed steps name, and the type each
+    /// of those steps names, by its span (spec §22.8).
+    pub key: Option<ty::Param>,
+    pub keys: Vec<(Span, Ty)>,
     /// The `@items` or `[*]` being declared.
     pub span: Span,
 }
@@ -475,6 +486,9 @@ pub struct TypeTable {
     /// The prelude's `Send` and `Share`, which a type has from its fields (spec §22.2).
     send_trait: Option<SymbolId>,
     share_trait: Option<SymbolId>,
+    /// The prelude's `Reference`, which `ref A` implies and every `&T` and `&mut T` has, with
+    /// `Target` their `T` (spec §22.8).
+    pub(crate) reference_trait: Option<SymbolId>,
     /// `std`'s private `Synchronises`: `Mutex` and `Atomic`, whose statics need no
     /// `#[main_thread]` (spec §22.5).
     synchronises_trait: Option<SymbolId>,
@@ -703,6 +717,14 @@ impl TypeTable {
         }
         if p.on.is_wildcard() {
             return Some(Ty::Error);
+        }
+        // `A::Target` of a `ref A` given `&T` or `&mut T` is the `T`; no `impl` says so
+        // (spec §22.8).
+        if Some(p.trait_sym) == self.reference_trait {
+            return Some(match &p.on {
+                Ty::Ref { inner, .. } => (**inner).clone(),
+                _ => Ty::Error,
+            });
         }
         // The machine's types implement the arithmetic traits with no `impl` to choose an
         // `Output`, and what they produce is themselves: `i32 + i32` is an `i32` (§11.2).
@@ -1540,6 +1562,7 @@ impl<'a> Ctx<'a> {
                 drop_trait: None,
                 send_trait: None,
                 share_trait: None,
+                reference_trait: None,
                 synchronises_trait: None,
                 handles: Vec::new(),
                 std_module: None,
@@ -1564,6 +1587,7 @@ impl<'a> Ctx<'a> {
         cx.table.drop_trait = cx.prelude_trait("Drop");
         cx.table.send_trait = cx.prelude_trait("Send");
         cx.table.share_trait = cx.prelude_trait("Share");
+        cx.table.reference_trait = cx.prelude_trait("Reference");
         cx.table.synchronises_trait = cx.prelude_trait("Synchronises");
         cx.table.std_module = Some(cx.res.prelude);
         cx.table.handles =
@@ -1664,6 +1688,7 @@ impl Ctx<'_> {
                 }
                 let sig = match &d.kind {
                     DeclKind::Fn { params, ret, ret_cast, .. } => ItemSig::Fn(FnSig {
+                        tie_keys: Vec::new(),
                         ret_cast: *ret_cast,
                         // A C++ class's own `virtual` is its business: Dazzle calls it
                         // through C++'s dispatch and never declares one (spec §15.2).
@@ -1788,6 +1813,7 @@ impl Ctx<'_> {
                 receives || foreign.header.takes_pointer(&m.params),
             );
             let f = FnSig {
+                tie_keys: Vec::new(),
                 dispatch: Dispatch::Static,
                 variadic: None,
                 params: m
@@ -2185,8 +2211,9 @@ impl<'a> Ctx<'a> {
                 param: ty::Param {
                     name: Rc::from(name.as_str()),
                     id,
-                    view: p.is_view,
+                    view: p.is_view || p.is_ref,
                     pack: p.is_pack,
+                    reference: p.is_ref,
                 },
                 bounds: Vec::new(),
                 default: None,
@@ -3208,7 +3235,13 @@ impl<'a> Ctx<'a> {
                 }))
             }
             0 => {
-                let help = if bounds.is_empty() {
+                let help = if n == "Target" && matches!(&on, Ty::Param(_)) {
+                    format!(
+                        "`Target` is the type a reference points at, which a `ref` parameter \
+                         has: write `ref {shown}`, which then takes only a `&T` or a `&mut T` \
+                         (spec §22.8)"
+                    )
+                } else if bounds.is_empty() {
                     format!(
                         "`{shown}` has no bounds, so it has no associated types — bound it by \
                          a trait that declares `type {n}` (spec §8.5)"
@@ -3505,6 +3538,7 @@ impl<'a> Ctx<'a> {
                         id,
                         view: *is_view,
                         pack: false,
+                        reference: false,
                     },
                 ));
             }
@@ -3896,13 +3930,25 @@ impl<'a> Ctx<'a> {
         out
     }
 
+    /// The bounds a parameter is declared with, applied to `on`. `ref A` is bound by
+    /// `Reference` without saying so, which gives it `A::Target` and makes every use check
+    /// that it was given a reference (spec §22.8).
+    pub(crate) fn param_bounds(&mut self, p: &dz_ast::GenericParam, on: &Ty) -> Vec<TraitRef> {
+        let mut bounds: Vec<TraitRef> =
+            p.bounds.iter().filter_map(|b| self.trait_bound(b, on)).collect();
+        if let (true, Some(trait_sym)) = (p.is_ref, self.table.reference_trait) {
+            bounds.insert(0, TraitRef { trait_sym, args: Vec::new(), span: p.name.span });
+        }
+        bounds
+    }
+
     /// Fill in the bounds and defaults of parameters pass 0 allocated.
     fn resolve_param_bounds(&mut self, sym: SymbolId, g: &Generics) {
         let mut defs = self.table.type_params.get(&sym).cloned().unwrap_or_default();
         for (def, p) in defs.iter_mut().zip(&g.params) {
             // A bound on `T` is applied to `T` itself, so `T: Mul` means `T: Mul<T>`.
             let self_ty = Ty::Param(def.param.clone());
-            def.bounds = p.bounds.iter().filter_map(|b| self.trait_bound(b, &self_ty)).collect();
+            def.bounds = self.param_bounds(p, &self_ty);
             def.default = p.default.as_ref().map(|t| self.lower_type(t));
             self.table.param_bounds.insert(def.param.id, def.bounds.clone());
         }
@@ -4313,17 +4359,65 @@ impl<'a> Ctx<'a> {
                     let s = self.fn_sig(f, &m.attrs, m.vis, None);
                     sig.ctors.push(s);
                 }
-                MemberKind::Tie(t) => sig.ties.push(TieSig {
-                    name: match &t.name {
-                        dz_ast::TieName::Named(n) => Some(n.name.clone()),
-                        dz_ast::TieName::Elements(_) => None,
-                    },
-                    paths: t.paths.clone(),
-                    span: match &t.name {
-                        dz_ast::TieName::Named(n) => n.span,
-                        dz_ast::TieName::Elements(s) => *s,
-                    },
-                }),
+                MemberKind::Tie(t) => {
+                    // `tie @[T]`: `T` is in scope while the paths' keys are lowered, as a
+                    // parameter of the tie alone (spec §22.8).
+                    let key = match &t.name {
+                        dz_ast::TieName::Keyed(k) => {
+                            let id = self.next_param;
+                            self.next_param += 1;
+                            Some(ParamDef {
+                                param: ty::Param {
+                                    id,
+                                    name: Rc::from(k.name.as_str()),
+                                    view: false,
+                                    pack: false,
+                                    reference: false,
+                                },
+                                bounds: Vec::new(),
+                                default: None,
+                                span: k.span,
+                            })
+                        }
+                        _ => None,
+                    };
+                    if let Some(def) = &key {
+                        self.push_params(std::slice::from_ref(def));
+                    }
+                    let keys = self.tie_keys(t.paths.iter());
+                    if key.is_some() {
+                        self.pop_params();
+                    }
+                    let tie = TieSig {
+                        name: match &t.name {
+                            dz_ast::TieName::Named(n) => Some(n.name.clone()),
+                            dz_ast::TieName::Elements(_) | dz_ast::TieName::Keyed(_) => None,
+                        },
+                        paths: t.paths.clone(),
+                        key: key.map(|d| d.param),
+                        keys,
+                        span: match &t.name {
+                            dz_ast::TieName::Named(n) | dz_ast::TieName::Keyed(n) => n.span,
+                            dz_ast::TieName::Elements(s) => *s,
+                        },
+                    };
+                    if tie.key.is_some() {
+                        if sig.keyed_tie.is_some() {
+                            self.error_help(
+                                codes::TIE_DECLARED_TWICE,
+                                tie.span,
+                                "a type declares `@[…]` twice".to_owned(),
+                                "declared again here",
+                                "a type keeps one part per type, named by one `tie @[T] = …`; \
+                                 list everything it stands for there (spec §22.8)",
+                            );
+                        } else {
+                            sig.keyed_tie = Some(tie);
+                        }
+                    } else {
+                        sig.ties.push(tie);
+                    }
+                }
                 // Already collected, in pass 1.
                 MemberKind::TypeAlias { .. } | MemberKind::Error => {}
             }
@@ -4409,8 +4503,7 @@ impl<'a> Ctx<'a> {
                 self.push_params(&defs);
                 for (def, p) in defs.iter_mut().zip(&f.generics.params) {
                     let self_ty = Ty::Param(def.param.clone());
-                    def.bounds =
-                        p.bounds.iter().filter_map(|b| self.trait_bound(b, &self_ty)).collect();
+                    def.bounds = self.param_bounds(p, &self_ty);
                     def.default = p.default.as_ref().map(|t| self.lower_type(t));
                     self.table.param_bounds.insert(def.param.id, def.bounds.clone());
                 }
@@ -4452,6 +4545,24 @@ impl<'a> Ctx<'a> {
         out
     }
 
+    /// The type each keyed step of `paths` names, `@[A::Target]`, by its span, lowered with
+    /// whatever parameters are in scope (spec §22.8).
+    pub(crate) fn tie_keys<'p>(
+        &mut self,
+        paths: impl Iterator<Item = &'p dz_ast::TiePath>,
+    ) -> Vec<(Span, Ty)> {
+        let mut keys = Vec::new();
+        for path in paths {
+            for step in &path.steps {
+                if let dz_ast::TieStep::Keyed(ty, span, _) = step {
+                    let lowered = self.lower_type(ty);
+                    keys.push((*span, lowered));
+                }
+            }
+        }
+        keys
+    }
+
     fn fn_sig_inner(&mut self, f: &FnDecl, vis: Vis, generics: Vec<ParamDef>) -> FnSig {
         let (params, variadic) = self.param_sigs(&f.params);
         let ret = f.ret.as_ref().map(|r| self.lower_type(r)).unwrap_or(Ty::Void);
@@ -4468,7 +4579,17 @@ impl<'a> Ctx<'a> {
             .chain(f.params.iter().flat_map(|p| &p.tie))
             .chain(sends);
         let statics = self.tie_statics(tie_paths, &names);
+        let sends = f.sends.iter().flat_map(|s| [&s.what, &s.to]);
+        let keyed = f
+            .kills
+            .iter()
+            .chain(&f.ret_ties)
+            .chain(&f.lends)
+            .chain(f.params.iter().flat_map(|p| &p.tie))
+            .chain(sends);
+        let tie_keys = self.tie_keys(keyed);
         FnSig {
+            tie_keys,
             // Only an imported function needs a cast at the boundary (spec §15.2).
             ret_cast: false,
             dispatch: f.dispatch,

@@ -2581,3 +2581,19 @@ error[DZ0504]: `Fresh::fresh` does not say which type's to call
      │                       ^^^^^^^^^^^^^^ no type
      │
      = help: a trait's function with no receiver is called on a type that implements it: `T::fresh()`, `Self::fresh()` or the type's own name (spec §7.6)
+
+error[DZ0531]: `A` is a `ref` parameter, and `i32` is not a reference
+     ┌─ typeerrors/src/errors.dz:2107:12
+     │
+2107 │     return ref_count(3)
+     │            ^^^^^^^^^^^^ `ref A` takes a `&T` or a `&mut T`
+     │
+     = help: give it `&i32` to read or `&mut i32` to write: the body is checked once for both, with `A::Target` the `i32` (spec §22.8)
+
+error[DZ0560]: `T` has no associated type `Target`
+     ┌─ typeerrors/src/errors.dz:2111:13
+     │
+2111 │     let _x: T::Target
+     │             ^^^^^^^^^ no bound declares it
+     │
+     = help: `Target` is the type a reference points at, which a `ref` parameter has: write `ref T`, which then takes only a `&T` or a `&mut T` (spec §22.8)

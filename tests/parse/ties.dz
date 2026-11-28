@@ -98,3 +98,13 @@ fn to(to: i32) -> i32 { return to }
 // parenthesised, and a comma after a bare pair begins the next parameter (T-0202).
 fn put_with(f: fn(xs: &mut List<String>, s: String) kills xs@items sends s to xs, n: i32) {}
 fn take_with(f: fn(xs: &mut List<String>) -> String in xs@home sends (xs[*] to KEPT, xs[*] to LOG) kills xs) {}
+
+// A tie per type, `tie @[T]`, and a keyed step naming one type's part: `@[X]` on a type that
+// declares one, `[X]` on its field (spec §22.8).
+struct World {
+    m_sets: TypeMap
+
+    tie @[T] = m_sets[T]
+
+    fn query<ref A>(&mut self) -> Query<A> in self@[A::Target] {}
+}

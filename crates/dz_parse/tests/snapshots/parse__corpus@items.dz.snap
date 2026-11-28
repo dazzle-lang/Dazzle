@@ -205,6 +205,8 @@ fn spawn<..A: Send>(entry: fn(..A), args: ..A) -> Thread
           path args
 fn drain<view T: Iterate>(mut it: T, mut left: i32)
   block
+fn hand_out<ref A, B>(v: &mut A::Target, ref: B) -> A in v
+  block
 fn note(fmt: str, args: ..&Format, level: i32 = ..., loc: SourceLocation = ...)
   param-default level
     int 0

@@ -3061,3 +3061,27 @@ fn trait_functions() -> i32 {
     let b: VacantSlot = blank_of<VacantSlot>()
     return a.n + b.n + VacantSlot::blank_twice().n
 }
+
+// §22.8: a `ref` parameter takes a `&T` or a `&mut T`, and `A::Target` is the `T`; a `&mut
+// A::Target` is an `A` whichever it is given, on a function, a struct and an implementation.
+struct Spot {
+    pub x: i32 = 0
+}
+
+fn hand_out<ref A>(v: &mut A::Target) -> A in v {
+    return v
+}
+
+view struct Viewing<ref A> {
+    pub item: A
+}
+
+fn ref_parameters() -> i32 {
+    let mut s = Spot{}
+    let w: &Spot = hand_out<&Spot>(&mut s)
+    let r = w.x
+    let m = hand_out<&mut Spot>(&mut s)
+    m.x = r + 1
+    let v = Viewing<&Spot>{ item: &s }
+    return v.item.x
+}
