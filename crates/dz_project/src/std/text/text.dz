@@ -232,7 +232,7 @@ pub trait Text {
             return out
         }
         let mut at: usize = 0
-        while true {
+        loop {
             let found = find_bytes(t, from, at) or {
                 out.push_str(sub(t, at, t.byte_len))
                 return out

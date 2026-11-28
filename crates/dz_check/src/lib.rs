@@ -234,6 +234,8 @@ pub struct FnSig {
     /// caller keeps results (D-0097). Kept apart from [`Self::ret_ties`], which say where a
     /// view points.
     pub ret_home: Vec<dz_ast::TiePath>,
+    /// The whole `in …` after the result, as written, so a fix can rewrite its homes.
+    pub ret_in_span: Option<Span>,
     /// A C or C++ function, whose header says nothing of what it kills: a call to it kills
     /// everything reachable through its `&mut` and `^mut` arguments, and `kills` is empty.
     pub kills_unknown: bool,
@@ -1702,6 +1704,7 @@ impl Ctx<'_> {
                         lends_span: None,
                         ret_span: None,
                         ret_home: Vec::new(),
+                        ret_in_span: None,
                     }),
                     DeclKind::Struct { fields, opaque, is_union, methods, move_only } => {
                         let mut sig = StructSig {
@@ -1824,6 +1827,7 @@ impl Ctx<'_> {
                 lends_span: None,
                 ret_span: None,
                 ret_home: Vec::new(),
+                ret_in_span: None,
             };
             if m.is_ctor {
                 sig.ctors.push(f);
@@ -4495,6 +4499,7 @@ impl<'a> Ctx<'a> {
             lends_span: f.lends_span,
             ret_span: f.ret.as_ref().map(|r| r.span),
             ret_home,
+            ret_in_span: f.ret_in_span,
         }
     }
 

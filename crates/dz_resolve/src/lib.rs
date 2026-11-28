@@ -233,12 +233,38 @@ pub struct Resolution {
     pub overloads: HashMap<SymbolId, Vec<SymbolId>>,
     /// The prelude (spec §3.2, §18.23), so an unqualified lookup can fall back to it.
     pub prelude: ModuleId,
+    /// Each `DZ0313` warning in [`Self::diagnostics`], with the module it is about and the
+    /// module its key names. Resolution sees only `::`; a dependency used solely through a
+    /// `.method()` is found by the checker, and the driver withdraws the warning then (T-0026).
+    pub unused_deps: Vec<UnusedDep>,
     pub diagnostics: Diagnostics,
+}
+
+/// A dependency nothing in its module names by `::`, as resolution reports it.
+#[derive(Clone, Debug)]
+pub struct UnusedDep {
+    pub module: ModuleId,
+    /// The module the key names.
+    pub target: ModuleId,
+    /// The warning's primary label: the key in the manifest.
+    pub manifest: FileId,
+    pub span: Span,
 }
 
 impl Resolution {
     pub fn symbol(&self, id: SymbolId) -> &Symbol {
         &self.symbols[id.0 as usize]
+    }
+
+    /// Does any trait in the program declare a function or method named `name`? Then
+    /// `Type::name` may be a trait's function with no receiver, which only the checker can
+    /// tell, by the type's implementations; resolution leaves such a path to it, and the
+    /// checker reports one that is not (spec §7.6, D-0123).
+    pub fn some_trait_declares(&self, name: &str) -> bool {
+        self.symbols.iter().any(|s| {
+            s.kind == SymbolKind::Trait
+                && s.members.iter().any(|m| m.name == name && m.sort == MemberSort::Method)
+        })
     }
 
     pub fn lookup(&self, module: ModuleId, name: &str) -> Option<SymbolId> {
@@ -485,6 +511,7 @@ pub fn resolve(ws: &Workspace, files: &HashMap<ModuleId, Vec<ParsedFile>>) -> Re
         names: HashMap::new(),
         used_deps: HashSet::new(),
         prelude: ws.prelude,
+        unused_deps: Vec::new(),
         diagnostics: Diagnostics::new(),
     };
 
@@ -569,6 +596,14 @@ fn report_unused_dependencies(
             }
         }
         for (key, span) in unused {
+            if let Some(&target) = r.names.get(&module.id).and_then(|n| n.deps.get(&key)) {
+                r.unused_deps.push(UnusedDep {
+                    module: module.id,
+                    target,
+                    manifest: module.manifest,
+                    span,
+                });
+            }
             r.diagnostics.push(
                 Diagnostic::warning(
                     codes::UNUSED_DEPENDENCY,

@@ -2,7 +2,7 @@
 id: T-0204
 title: "`dz fix` adds a home to an owned result's `in` clause already written"
 milestone: none
-status: open
+status: done
 kind: feature
 area: tooling
 ---
@@ -31,3 +31,9 @@ Dazzle leans on it.
 **What it would take.** `report_homes`' fix replaces the written `in` list with the one the
 body needs, parenthesised when there is more than one path, as `dump::in_str` writes it; a
 case in `crates/dz/tests/fix.rs`.
+
+**Done 2026-11-28.** The parser keeps the whole `in …` clause's span (`FnDecl::ret_in_span`,
+`FnSig::ret_in_span`), so `report_homes` replaces it with the list the body needs,
+parenthesised past one path, whether the author wrote `in a@home` or `in (a@home)`. An `in`
+that also names where a view points is still left to its author. Test:
+`an_in_clause_already_written_gains_the_home_it_lacks` in `crates/dz/tests/fix.rs`.

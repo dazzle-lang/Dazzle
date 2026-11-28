@@ -2054,7 +2054,7 @@ fn count_of_a_type() -> usize {
     return countof(i32)
 }
 
-// §9.2, §12.7: DZ0904 — `Error` and `SourceLocation` are the language's own, built by
+// §9.2, §12.7: DZ0905 — `Error` and `SourceLocation` are the language's own, built by
 // `error(…)` and `#location`, never with a literal.
 fn error_literal() -> u32 {
     let e = Error{ code: 3 }
@@ -2074,4 +2074,25 @@ struct Tick {
 fn method_value_receiver() {
     let f: fn(t: &Tick) = Tick::up
     let _ = f
+}
+
+// §7.6, D-0123: DZ0504 — a trait's function with no receiver is called on a type; the
+// trait alone does not say which implementation.
+trait Fresh {
+    fn fresh() -> Self
+}
+
+struct FreshBox {
+    pub n: i32 = 0
+}
+
+impl Fresh for FreshBox {
+    fn fresh() -> FreshBox {
+        return FreshBox{}
+    }
+}
+
+fn trait_function_without_a_type() -> i32 {
+    let c: FreshBox = Fresh::fresh()
+    return c.n
 }

@@ -266,7 +266,7 @@ view struct Parser {
 
     fn expr(&mut self) !-> Expr {
         let mut lhs = self.term() or return
-        while true {
+        loop {
             let op = self.peek_operator('+' as u8, '-' as u8, '-' as u8) or break
             m_at += 1
             let rhs = self.term() or return
@@ -281,7 +281,7 @@ view struct Parser {
 
     fn term(&mut self) !-> Expr {
         let mut lhs = self.unary() or return
-        while true {
+        loop {
             let op = self.peek_operator('*' as u8, '/' as u8, '%' as u8) or break
             m_at += 1
             let rhs = self.unary() or return

@@ -826,6 +826,28 @@ impl Worklist<'_> {
                         );
                     }
                 }
+                // `T::zero()`: the implementation for the type, as for a trait method.
+                ExprKind::Call {
+                    callee: Callee::TraitFn { trait_sym, self_ty, name, method_args },
+                    args,
+                } => {
+                    self.visit_ty(self_ty, here);
+                    let arg = args.first().map(|a| b.ty(*a).clone());
+                    self.want_impl(*trait_sym, self_ty, name, arg.as_ref(), Some(&e.ty), here);
+                    if !method_args.is_empty() {
+                        for t in method_args {
+                            self.visit_ty(t, here);
+                        }
+                        self.want_impl_method(
+                            *trait_sym,
+                            self_ty,
+                            name,
+                            method_args,
+                            (arg.as_ref(), &e.ty),
+                            here,
+                        );
+                    }
+                }
                 // A type's own generic method: the type's arguments come from the receiver,
                 // unless the method is a base's, which is never generic (DZ0541).
                 ExprKind::Call {

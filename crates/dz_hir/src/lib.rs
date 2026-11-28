@@ -707,6 +707,12 @@ fn map_node_types(e: &mut Expr, s: &dyn Fn(&Ty) -> Ty) {
                 *t = s(t);
             }
         }
+        ExprKind::Call { callee: Callee::TraitFn { self_ty, method_args, .. }, .. } => {
+            *self_ty = s(self_ty);
+            for t in method_args.iter_mut() {
+                *t = s(t);
+            }
+        }
         _ => {}
     }
 }
@@ -1033,6 +1039,11 @@ pub enum Callee {
     /// with no receiver (spec §7.3). `type_args` are the type's, empty unless it is generic;
     /// `method_args` the function's own, as for `Method`.
     Assoc { owner: SymbolId, type_args: Vec<Ty>, name: String, method_args: Vec<Ty> },
+    /// `T::zero()`, `Small::zero()`, `Self::zero()` — a trait's function with no receiver,
+    /// on the type `self_ty` (spec §7.6, D-0123). Which implementation it reaches is decided
+    /// once `self_ty` is concrete, as for a trait method: in a generic body that is each
+    /// instance. `method_args` are the function's own type parameters, as for `Method`.
+    TraitFn { trait_sym: SymbolId, self_ty: Ty, name: String, method_args: Vec<Ty> },
     /// A constructor, by position in the type's declaration order (spec §7.2).
     Ctor { owner: SymbolId, index: usize },
     /// Calling a value of function type.

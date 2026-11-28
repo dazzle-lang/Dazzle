@@ -45,7 +45,7 @@ impl Ord for Token {
 
 fn drain(heap: &mut BinaryHeap<i32>) -> String kills heap@items {
     let mut out = String()
-    while true {
+    loop {
         let v = heap.pop() or break
         out.push_str(format!("{} ", v))
     }
@@ -84,7 +84,7 @@ fn main() {
         least.push(Reverse<i32>{ value: v })
     }
     let mut ascending = String()
-    while true {
+    loop {
         let r = least.pop() or break
         ascending.push_str(format!("{} ", r.value))
     }
@@ -97,7 +97,7 @@ fn main() {
     jobs.push(Job{ priority: 2, name: String::from("lint") })
     jobs.push(Job{ priority: 9, name: String::from("deploy") })
     jobs.push(Job{ priority: 5, name: String::from("test") })
-    while true {
+    loop {
         let job = jobs.pop() or break
         println!("job {} {}", job.priority, job.name)
     }
@@ -108,7 +108,7 @@ fn main() {
         tokens.push(Reverse<Token>{ value: Token{ n: n } })
     }
     let mut order = String()
-    while true {
+    loop {
         let t = tokens.pop() or break
         order.push_str(format!("{} ", t.value.n))
     }

@@ -266,10 +266,10 @@ impl<'a> Parser<'a> {
 
     fn parse_while(&mut self, label: Option<Ident>) -> WhileStmt {
         let start = label.as_ref().map(|l| l.span.start).unwrap_or_else(|| self.start());
-        self.bump(); // `while`
+        let keyword = self.bump().span; // `while`
         let cond = self.parse_expr_no_struct();
         let body = self.parse_block();
-        WhileStmt { span: self.span_from(start), label, cond, body, is_loop: false }
+        WhileStmt { span: self.span_from(start), label, cond, body, is_loop: false, keyword }
     }
 
     /// `loop { … }` (spec §10.2, D-0102): a `while` whose condition is a `true` spanning
@@ -281,7 +281,7 @@ impl<'a> Parser<'a> {
         self.bump(); // `loop`
         let cond = Expr { span: keyword, kind: ExprKind::Bool(true) };
         let body = self.parse_block();
-        WhileStmt { span: self.span_from(start), label, cond, body, is_loop: true }
+        WhileStmt { span: self.span_from(start), label, cond, body, is_loop: true, keyword }
     }
 
     fn parse_for(&mut self, label: Option<Ident>) -> ForStmt {

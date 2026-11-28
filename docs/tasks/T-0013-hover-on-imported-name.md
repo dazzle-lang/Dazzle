@@ -2,7 +2,7 @@
 id: T-0013
 title: Hover on an imported name
 milestone: M7a
-status: open
+status: done
 kind: deferral
 area: editor
 where: `dz_lsp/src/ide.rs`, `hover`
@@ -38,3 +38,11 @@ beside the Dazzle one, so the mapping §15.2 performs is visible rather than inf
 Doxygen comments from the header would be better still, and libclang can supply them
 (`clang_Cursor_getParsedComment`) — worth checking whether the importer could keep them at
 no real cost.
+
+**Done; closed 2026-11-28.** Built earlier and never closed here: `Query::foreign_hover` and
+`foreign_decl` in `crates/dz_lsp/src/ide.rs` render an imported declaration in Dazzle's
+types from the type table, with its C++ path, header and Doxygen comment, and signature
+help shares them; tested by `hover_on_an_imported_function_shows_its_signature_and_the_header_s_docs`
+and `hover_on_an_imported_type_shows_its_fields`. Go-to-definition, untested until now, is
+`definition_of_an_imported_function_is_in_its_header` in `crates/dz_lsp/tests/ide.rs`.
+`dz api` (T-0061) can share `foreign_decl` when it is built.

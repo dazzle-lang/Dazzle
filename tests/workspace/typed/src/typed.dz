@@ -3030,3 +3030,34 @@ fn methods_as_values() -> usize {
     let weighed: fn(t: &Counted<i32>, x: bool) -> usize = Counted<i32>::weigh
     return seen(&t) + weighed(&t, true)
 }
+
+// §7.6, D-0123: a trait's function with no receiver, on a type that implements it, on a
+// bound and on `Self` in the trait's default.
+trait Vacant {
+    fn blank() -> Self
+
+    fn blank_twice() -> Self {
+        let first = Self::blank()
+        return first
+    }
+}
+
+struct VacantSlot {
+    pub n: i32 = 0
+}
+
+impl Vacant for VacantSlot {
+    fn blank() -> VacantSlot {
+        return VacantSlot{ n: 4 }
+    }
+}
+
+fn blank_of<T: Vacant>() -> T {
+    return T::blank()
+}
+
+fn trait_functions() -> i32 {
+    let a = VacantSlot::blank()
+    let b: VacantSlot = blank_of<VacantSlot>()
+    return a.n + b.n + VacantSlot::blank_twice().n
+}

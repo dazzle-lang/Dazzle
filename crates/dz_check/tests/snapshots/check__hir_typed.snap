@@ -184,7 +184,7 @@ body method BinaryHeap::sift_down -> void
           local _0 self: BinaryHeap<T>
     let _3 at: usize
       local _1 at: usize
-    while
+    while (forever)
       bool true: bool
       block
         let _4 left: usize
@@ -1960,7 +1960,7 @@ body method HashMap::find_by -> usize?
         local _4 mask: usize
     let _7 stride: usize
       int 0: usize
-    while
+    while (forever)
       bool true: bool
       block
         let _8 group: u64
@@ -2321,7 +2321,7 @@ body method HashMap::find -> usize?
         local _3 mask: usize
     let _6 stride: usize
       int 0: usize
-    while
+    while (forever)
       bool true: bool
       block
         let _7 group: u64
@@ -2402,7 +2402,7 @@ body method HashMap::free_slot -> usize
         local _2 mask: usize
     let _4 stride: usize
       int 0: usize
-    while
+    while (forever)
       bool true: bool
       block
         let _5 free: u64
@@ -5210,7 +5210,7 @@ body method List::sift_down -> void
   block
     let _5 at: usize
       local _2 root: usize
-    while
+    while (forever)
       bool true: bool
       block
         let _6 left: usize
@@ -18901,7 +18901,7 @@ body method Text::replace -> String
           local _4 out: String
     let _5 at: usize
       int 0: usize
-    while
+    while (forever)
       bool true: bool
       block
         let _6 found: usize
@@ -26829,3 +26829,37 @@ body fn methods_as_values -> usize
           ref: &Counted<i32>
             local _0 t: Counted<i32>
           bool true: bool
+body method Vacant::blank_twice -> Self
+  block
+    let _0 first: Vacant
+      call-trait-fn Vacant::blank for Vacant: Vacant
+    return: !
+      local _0 first: Vacant
+body field-default VacantSlot.0 -> void
+  block
+    int 0: i32
+body impl#235 method blank -> VacantSlot
+  block
+    return: !
+      struct-lit VacantSlot: VacantSlot
+        #0
+          int 4: i32
+body fn blank_of -> T
+  block
+    return: !
+      call-trait-fn Vacant::blank for T: T
+body fn trait_functions -> i32
+  block
+    let _0 a: VacantSlot
+      call-trait-fn Vacant::blank for VacantSlot: VacantSlot
+    let _1 b: VacantSlot
+      call blank_of: VacantSlot
+    return: !
+      binary +: i32
+        binary +: i32
+          field #0: i32
+            local _0 a: VacantSlot
+          field #0: i32
+            local _1 b: VacantSlot
+        field #0: i32
+          call-trait-fn Vacant::blank_twice for VacantSlot: VacantSlot

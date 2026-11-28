@@ -256,7 +256,7 @@ the result to a variable declared before the loop, then `break`.
 ```dz
 fn main() {
     let mut i = 0
-    while true {
+    loop {
         i += 1
         if i == 3 {
             break 3
@@ -269,7 +269,7 @@ fn main() {
 fn main() {
     let mut i = 0
     let mut found = 0
-    while true {
+    loop {
         i += 1
         if i == 3 {
             found = i

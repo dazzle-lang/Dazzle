@@ -138,6 +138,10 @@ pub fn callee_owner(res: &Resolution, callee: &Callee) -> Option<(SymbolId, Body
             };
             (*owner, o)
         }
+        // Like a trait method: the trait's signature, which every implementation keeps.
+        Callee::TraitFn { trait_sym, name, .. } => {
+            (*trait_sym, BodyOwner::TraitDefaults { owner: *trait_sym, name: name.clone() })
+        }
         Callee::Value(_) => return None,
     })
 }
@@ -1112,6 +1116,9 @@ fn callee_name(res: &Resolution, body: &Body, callee: &Callee, ty: &Ty) -> Strin
         Callee::Assoc { owner, type_args, name, .. } => {
             let owner = Ty::Named { sym: *owner, args: type_args.clone() };
             format!("{}::{name}", dz_check::type_name(res, &owner))
+        }
+        Callee::TraitFn { self_ty, name, .. } => {
+            format!("{}::{name}", dz_check::type_name(res, self_ty))
         }
         Callee::Method { recv, name, .. } | Callee::BaseMethod { recv, name, .. } => {
             format!("{}.{name}", place_name(res, body, None, *recv))

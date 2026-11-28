@@ -6,7 +6,7 @@ fn take(s: String) {}
 
 fn after_break(c: bool) -> usize {
     let s = String("a")
-    while true {
+    loop {
         if c {
             take(s)
             break

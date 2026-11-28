@@ -2,7 +2,7 @@
 id: T-0270
 title: A chain of fifteen additions overflows the checker's stack
 milestone: none
-status: open
+status: done
 kind: bug
 area: checker
 ---
@@ -31,3 +31,13 @@ chain of a hundred terms.
 | Piece | Location |
 |---|---|
 | Binary operators checked | `crates/dz_check/src/check.rs` (`binary`, `literal_shaped`, `probe`) |
+
+**Done 2026-11-28.** Not the checker alone: a debug `dz check` overflowed at twenty terms and
+a release one did not at forty, so every phase that walks an expression by recursion was at
+risk, on Windows' 1 MiB main thread. `dz` now runs every command, `dz lsp` included, on a
+thread with a 256 MiB stack (`main` in `crates/dz/src/main.rs`), and the driver's parse
+workers get the same (`on_every_core` in `crates/dz_driver/src/lib.rs`). It is address
+space reserved, committed only as it is touched. A program can still nest deeply enough to
+exhaust it, thousands of levels in a debug build; a limit with a diagnostic would be a
+language rule, not taken here. Test: `crates/dz/tests/deep.rs`, two hundred terms in a
+chain and nested two hundred deep, through `dz check` and `dz cpp`.

@@ -504,6 +504,31 @@ several right-hand sides (§11.2).
 method, the call names the one it means: `Describe::name(&v)`. `drop` and an `impl Clone`'s
 `clone` are never called by name (§6.1); `a.clone()` is the copy. `[DECIDED — §18.31]`
 
+**A trait's function with no receiver is called on a type** that implements the trait, and
+reaches that type's implementation:
+
+```dz
+pub trait Zeroed {
+    fn zero() -> Self
+
+    fn twice() -> Self {          // in a default, `Self` is the implementer
+        let first = Self::zero()
+        return first
+    }
+}
+
+fn make<T: Zeroed>() -> T { return T::zero() }    // through a bound
+
+let s = Small::zero()                             // on a type that implements it
+```
+
+In an implementation `Self::zero()` is that implementation's type. A function, method or
+variant the type itself declares with the name wins, as its own methods do. `Zeroed::zero()`
+is an error (DZ0504): the trait alone does not say which implementation is meant. Two traits
+that both give a type a function of one name are ambiguous at `Small::zero()` (DZ0538), and
+since there is no receiver to pass to `Trait::name(&v)`, one of them is renamed. A trait
+object cannot hold such a function (§7.6, below). `[DECIDED — D-0123]`
+
 **Static dispatch** happens whenever the trait is a generic bound (§8): the call is
 monomorphized and direct.
 

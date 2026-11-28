@@ -2,6 +2,53 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## A sweep of the backlog's bugs and holes (2026-11-28)
+
+The open tasks that needed no decision of the user's, simplest first.
+
+- **`while true` is a warning, `DZ0906`** (T-0226), with `loop` as a certain fix that keeps
+  a label. The parser now keeps the keyword's span (`WhileStmt::keyword`) so the edit is
+  exact. Only where both words are in the file: a `while` a macro wrote has its tokens at
+  the invocation. `std` had eleven of them, the benchmarks and `tests/run` more; all are
+  `loop` now, which `hir_typed` shows as `while (forever)`.
+- **`DZ0904` had been reused.** It was `TUPLE_TOO_LONG`, retired unreleased by T-0269, and
+  `BUILTIN_LITERAL` (r160) took the number again, against invariant 4. Both were after 0.2,
+  so `BUILTIN_LITERAL` moved to `DZ0905` and `DZ0904` stays retired.
+- **A hint, `DZ0319`** (T-0243): `imgui::ImGui::Begin` where the manifest lifts `ImGui`, with
+  `imgui::` dropped as the fix. A hint is `Severity::Help`, the editor's faint kind, made by
+  the new `Diagnostic::hint`; nothing else used that severity before. Not for a `[names]`
+  choice written in full, which says which of two ambiguous names is meant.
+- **`dz fix` rewrites an `in` clause already written** (T-0204): `FnDecl::ret_in_span` and
+  `FnSig::ret_in_span` hold the whole clause, parentheses included, so `in a@home` and
+  `in (a@home)` both become `in (a@home, b@home)`.
+- **The remaining quick fixes** (T-0073): `: Base()` where the base has a constructor taking
+  nothing it cannot default (certain), `override` for a method that redeclares a base's
+  `virtual` one and an `override` of nothing removed (suggestions: each changes dispatch),
+  and `&` before a binding that would copy what is not plain data (a suggestion).
+- **No stack overflow on a long expression** (T-0270). A debug `dz check` overflowed
+  Windows' 1 MiB main thread at twenty additions; a release one held forty. Every phase
+  recurses on expressions, so the fix is not in the checker: `dz` runs every command, the
+  language server included, on a thread with a 256 MiB stack, and the driver's parse
+  workers get the same. It is reserved address space, committed as touched. A spawn that
+  fails runs the work where it is, so no file goes unparsed.
+- **An unused-dependency warning withdrawn when a `.` call uses it** (T-0026). Resolution
+  sees only `::`; it now records each `DZ0313` with the module its key names
+  (`Resolution::unused_deps`), and the driver drops the warning when the checked tree calls
+  into that module (`withdraw_used_dependencies`).
+- **`impl<T> Describe<T> for Widget` is refused** (T-0271) with `DZ0801`, "not supported
+  yet", at the parameter its type does not mention. Its C++ did not compile: a call finds
+  an implementation by its receiver, so `T` was never solved. Supporting it is T-0280.
+- **A trait default that builds `Self` is tested** (T-0052), in `tests/run/default_bodies`.
+  The receiverless form could not be called at all, `T::zero()`, `Small::zero()` and
+  `Self::zero()` alike (T-0279). The user chose to make it callable, the same day (r163,
+  D-0123): a new callee, `hir::Callee::TraitFn`, names the trait and the type, and is
+  resolved to an implementation where the type is concrete, as a trait method is; in a
+  trait's default `Self` is spelled as the trait, and each implementer's copy substitutes
+  it. The resolver now leaves `Type::name` to the checker when some trait declares `name`,
+  and the checker reports it (DZ0305) when no implementation gives one. An implementation's
+  receiverless function had never been emitted: `impl_fn_head` took its first parameter for
+  a receiver.
+
 ## Git sources and `dazzle.lock`; ImGui off its submodule (r142; D-0110; T-0077; 2026-11-17)
 
 `crates/dz_project/src/fetch.rs` holds it all: a `Fetcher` per load reads `dazzle.lock`

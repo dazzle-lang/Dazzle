@@ -413,6 +413,52 @@ impl<'a, 'w> Walker<'a, 'w> {
         }
     }
 
+    /// `imgui::ImGui::Begin` where the manifest's `namespaces` names `ImGui` bare: a hint,
+    /// with the key dropped as its fix (spec §15.2, T-0243). Only where the bare name would
+    /// reach the same namespace from here, and only for a key from the manifest, not an
+    /// import's alias, which a file chose for itself.
+    fn hint_lifted_namespace(&mut self, key: &PathSegment, ns: &PathSegment, sym: SymbolId) {
+        let name = &ns.name.name;
+        if self.r.symbol(sym).kind != crate::SymbolKind::Namespace
+            || self.module_aliases.contains_key(&key.name.name)
+            || self.is_local(name)
+            || self.module_aliases.contains_key(name)
+            || self.unqualified.contains_key(name)
+            || self.r.lookup(self.module, name).is_some()
+        {
+            return;
+        }
+        let names = self.r.names.get(&self.module);
+        if names.and_then(|n| n.picks.get(name)) != Some(&sym)
+            || names.is_some_and(|n| n.deps.contains_key(name))
+        {
+            return;
+        }
+        // A path a macro wrote has its tokens at the invocation (§12), where no edit fits.
+        let (k, n) = (key.name.span, ns.name.span);
+        if k.end > n.start || !key.generics.is_empty() {
+            return;
+        }
+        let file = self.file;
+        let edit = dz_diag::Edit {
+            file,
+            span: Span::new(k.start as usize, n.start as usize),
+            text: String::new(),
+        };
+        self.error(
+            Diagnostic::hint(
+                codes::NAMESPACE_WRITTEN_IN_FULL,
+                format!("`{}::{name}` can be written `{name}`", key.name.name),
+            )
+            .at(file, k.to(n), format!("`{name}` is named bare by this module's `namespaces`"))
+            .with_help(format!(
+                "the manifest lifts the namespace, so `{name}::…` reaches the same declarations \
+                 (spec §15.2)"
+            ))
+            .with_fix(format!("drop `{}::`", key.name.name), vec![edit]),
+        );
+    }
+
     fn is_local(&self, name: &str) -> bool {
         self.scopes.iter().rev().any(|s| s.contains_key(name))
     }
@@ -1045,6 +1091,9 @@ impl<'a, 'w> Walker<'a, 'w> {
                 if !self.check_item_visible(sym, second.name.span) {
                     return;
                 }
+                if at == 1 {
+                    self.hint_lifted_namespace(first, second, sym);
+                }
                 if use_kind == PathUse::Type {
                     self.check_exported(sym, p.span);
                 }
@@ -1402,6 +1451,12 @@ impl<'a, 'w> Walker<'a, 'w> {
                 if is_type && crate::TYPE_QUERIES.contains(&seg.name.name.as_str()) {
                     return;
                 }
+                // `Small::zero()` may be a trait's function with no receiver, which only the
+                // checker can find, by the type's implementations (spec §7.6, D-0123). It
+                // reports the name when no trait gives the type one.
+                if is_type && self.some_trait_declares(&seg.name.name) {
+                    return;
+                }
                 let owner = symbol.name.clone();
                 let names: Vec<String> = symbol.members.iter().map(|m| m.name.clone()).collect();
                 let suggestion = closest(&seg.name.name, names.iter().map(String::as_str));
@@ -1457,6 +1512,10 @@ impl<'a, 'w> Walker<'a, 'w> {
             }
             current = sym;
         }
+    }
+
+    fn some_trait_declares(&self, name: &str) -> bool {
+        self.r.some_trait_declares(name)
     }
 
     fn unknown_member_of_module(&mut self, target: ModuleId, name: &str, span: Span) {

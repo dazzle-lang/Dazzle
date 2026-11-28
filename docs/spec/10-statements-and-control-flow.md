@@ -23,16 +23,12 @@ the first block (§9.4, §14.5).
 while running {
     ...
 }
-
-while true {
-    if done { break }
-}
 ```
 
 No `do`/`while`. `break` and `continue` accept an optional label:
 
 ```dz
-outer: while true {
+outer: loop {
     for &e in entities {
         if e.id == target { break outer }
     }
@@ -62,6 +58,9 @@ inside it — never ends but by `return`: nothing after it runs, and a function 
 a value may end with it, as `next_token` does. A `while` may always end, whatever its
 condition, so a function ending in `while true` still needs a `return` after it (`DZ0405`).
 `[DECIDED — D-0102]`
+
+`while true` is therefore a warning, `DZ0906`, with `loop` as its fix, which `dz fix` applies
+and keeps a label: `outer: while true {` becomes `outer: loop {`.
 
 `[PROPOSED]`
 

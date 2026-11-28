@@ -1415,6 +1415,14 @@ impl<'a> Emitter<'a> {
     /// `const` unless the method takes `&mut self`.
     fn impl_fn_head(&mut self, owner: &BodyOwner, name: &str) -> Option<String> {
         let body = self.find_body(owner)?;
+        // A function with no receiver, `fn zero() -> Self`, takes only its parameters
+        // (spec §7.6).
+        let takes_self = body.params.first().is_some_and(|p| body.local(*p).name == "self");
+        if !takes_self {
+            let ret = self.body_ret_ty(owner);
+            let params = self.decl_params(owner);
+            return Some(format!("{ret} {name}({params})"));
+        }
         let recv = body.params.first().map(|p| body.local(*p))?;
         let recv_ty = self.cpp_ty(&recv.ty);
         let recv_ty = if recv.mutable { recv_ty } else { const_of(&recv_ty) };
@@ -4538,40 +4546,59 @@ impl<'a> Emitter<'a> {
                     };
                     return of(self.method_body(*owner, &owner_args, name, method_args));
                 }
-                // A trait's defaults are the trait's (§7.6); an implementation that writes
-                // its own for a parameter has those instead.
-                let mut defaults = of(hir
-                    .find(&BodyOwner::TraitDefaults { owner: *owner, name: name.clone() })
-                    .or_else(|| {
-                        hir.find(&BodyOwner::Method { owner: *owner, name: name.clone() })
-                    }));
-                let arg = args.first().map(|a| self.cur().ty(*a).clone());
-                if let Some((idx, map)) =
-                    self.table.resolve_impl(*owner, &recv_ty, name, arg.as_ref(), Some(node_ty))
-                {
-                    let o = BodyOwner::ImplMethod { imp: idx as u32, name: name.clone() };
-                    let imp = &self.table.impls()[idx];
-                    let imp_args: Vec<Ty> = imp
-                        .generics
-                        .iter()
-                        .map(|g| map.get(&g.param.id).cloned().unwrap_or(Ty::Error))
-                        .collect();
-                    let body = self
-                        .mono
-                        .impl_instance(idx, &imp_args)
-                        .and_then(|i| i.find(&o))
-                        .or_else(|| hir.find(&o));
-                    for (i, own) in of(body).into_iter().enumerate() {
-                        match defaults.get_mut(i) {
-                            Some(slot) if own.is_some() => *slot = own,
-                            None => defaults.push(own),
-                            _ => {}
-                        }
-                    }
-                }
-                defaults
+                self.trait_call_defaults(*owner, &recv_ty, name, args, node_ty)
+            }
+            hir::Callee::TraitFn { trait_sym, self_ty, name, .. } => {
+                self.trait_call_defaults(*trait_sym, self_ty, name, args, node_ty)
             }
         }
+    }
+
+    /// A trait's defaults are the trait's (§7.6); an implementation that writes its own for
+    /// a parameter has those instead. For a trait method on `ty`, or a trait's function with
+    /// no receiver on it.
+    fn trait_call_defaults(
+        &self,
+        owner: SymbolId,
+        recv_ty: &Ty,
+        name: &str,
+        args: &[ExprId],
+        node_ty: &Ty,
+    ) -> Vec<Option<ParamDefault<'a>>> {
+        let hir = self.hir;
+        let of = |body: Option<&'a hir::Body>| -> Vec<Option<ParamDefault<'a>>> {
+            body.map(|b| b.param_defaults.iter().map(|d| d.map(|d| (b, d))).collect())
+                .unwrap_or_default()
+        };
+        let name = name.to_owned();
+        let mut defaults = of(hir
+            .find(&BodyOwner::TraitDefaults { owner, name: name.clone() })
+            .or_else(|| hir.find(&BodyOwner::Method { owner, name: name.clone() })));
+        let arg = args.first().map(|a| self.cur().ty(*a).clone());
+        if let Some((idx, map)) =
+            self.table.resolve_impl(owner, recv_ty, &name, arg.as_ref(), Some(node_ty))
+        {
+            let o = BodyOwner::ImplMethod { imp: idx as u32, name: name.clone() };
+            let imp = &self.table.impls()[idx];
+            let imp_args: Vec<Ty> = imp
+                .generics
+                .iter()
+                .map(|g| map.get(&g.param.id).cloned().unwrap_or(Ty::Error))
+                .collect();
+            let body = self
+                .mono
+                .impl_instance(idx, &imp_args)
+                .and_then(|i| i.find(&o))
+                .or_else(|| hir.find(&o));
+            for (i, own) in of(body).into_iter().enumerate() {
+                match defaults.get_mut(i) {
+                    Some(slot) if own.is_some() => *slot = own,
+                    None => defaults.push(own),
+                    _ => {}
+                }
+            }
+        }
+        defaults
     }
 
     /// Which of a call's arguments is its callee's pack parameter, if it has one (spec §8.7),
@@ -4604,6 +4631,9 @@ impl<'a> Emitter<'a> {
                     _ => Vec::new(),
                 };
                 self.method_body(*owner, &owner_args, name, method_args)
+            }
+            hir::Callee::TraitFn { trait_sym, name, method_args, .. } => {
+                self.method_body(*trait_sym, &[], name, method_args)
             }
         }?;
         let pack = body.pack_param?;
@@ -7692,6 +7722,26 @@ impl<'a> Emitter<'a> {
                     None => format!("::dz::rt::obj({r}).{}", sanitize(name)),
                 }
             }
+            // `T::zero()`: the implementation for the type, now concrete, which is a free
+            // function as an implementation's method is, with no receiver (spec §7.6).
+            hir::Callee::TraitFn { trait_sym, self_ty, name, method_args } => {
+                let arg = args.first().map(|a| self.cur().ty(*a).clone());
+                let (idx, map) = self
+                    .table
+                    .resolve_impl(*trait_sym, self_ty, name, arg.as_ref(), Some(&node_ty))
+                    .expect("a trait's function is called on a type that implements it");
+                if method_args.is_empty() {
+                    self.qualify_impl_fn(idx, &map, name)
+                } else {
+                    let fname = self.impl_method_instance_name(idx, &map, name, method_args);
+                    let home = self.table.impls()[idx].module;
+                    if home == self.module {
+                        fname
+                    } else {
+                        format!("{}::{fname}", qualified_namespace(&self.ws.module(home).name))
+                    }
+                }
+            }
             hir::Callee::Value(_) => format!("({})", recv_text()),
         };
         let rendered_receiver = recv_arg.is_some();
@@ -9528,7 +9578,8 @@ fn forced_inline(hir: &Hir, inline: &HashSet<(FileId, Span)>) -> HashSet<(FileId
                         .collect(),
                     hir::Callee::Method { owner, name, .. }
                     | hir::Callee::BaseMethod { owner, name, .. }
-                    | hir::Callee::Assoc { owner, name, .. } => marked
+                    | hir::Callee::Assoc { owner, name, .. }
+                    | hir::Callee::TraitFn { trait_sym: owner, name, .. } => marked
                         .iter()
                         .enumerate()
                         .filter(|(_, t)| match &t.owner {

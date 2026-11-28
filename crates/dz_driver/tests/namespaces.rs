@@ -148,6 +148,41 @@ fn a_name_already_taken_is_one_error_on_the_manifest() {
     }
 }
 
+/// T-0243: the full path `lib::gui::…` to a namespace the manifest lifts is a hint, never
+/// an error, whose fix drops `lib::`; and not where the bare name means something else
+/// here, nor where the namespace is not lifted.
+#[test]
+fn a_lifted_namespace_written_in_full_is_a_hint_with_a_fix() {
+    let dir =
+        workspace("hint", "lib = { cpp = \"lib\", namespaces = [\"gui\", \"gui::detail\"] }", USES);
+    let Some(a) = analyse(&dir) else { return };
+    let rendered = dz_diag::render_to_string(&a.map, &a.diags);
+    assert!(!a.diags.has_errors(), "{rendered}");
+    let hints: Vec<_> =
+        a.diags.iter().filter(|d| d.code == Some(codes::NAMESPACE_WRITTEN_IN_FULL)).collect();
+    // `lib::gui::draw` and `lib::gui::detail::inner`; `lib::global_fn` reaches no namespace.
+    assert_eq!(hints.len(), 2, "{rendered}");
+    let text = std::fs::read_to_string(dir.join("src/main.dz")).unwrap();
+    for h in &hints {
+        assert_eq!(h.severity, Severity::Help, "{rendered}");
+        let fix = h.fix.as_ref().expect("a fix");
+        assert!(fix.certain);
+        let e = &fix.edits[0];
+        assert_eq!(&text[e.span.start as usize..e.span.end as usize], "lib::");
+        assert_eq!(e.text, "");
+    }
+
+    // Lifting only `gui::detail` leaves `lib::gui::…` the one way to write `gui`.
+    let dir = workspace(
+        "nohint",
+        "lib = { cpp = \"lib\", namespaces = [\"gui::detail\"] }",
+        "fn main() {\n    println!(\"{}\", lib::gui::draw(1))\n}\n",
+    );
+    let Some(a) = analyse(&dir) else { return };
+    let rendered = dz_diag::render_to_string(&a.map, &a.diags);
+    assert!(a.diags.iter().all(|d| d.code != Some(codes::NAMESPACE_WRITTEN_IN_FULL)), "{rendered}");
+}
+
 /// `namespaces` on a dependency that is not a header: a Dazzle module has no C++
 /// namespaces, and its own dependencies are reached with `via`.
 #[test]

@@ -360,7 +360,7 @@ pub struct List<T> {
         self.exchange(lo, mid)
         let mut i = lo
         let mut j = hi
-        while true {
+        loop {
             i += 1
             // `last` holds an element not before the pivot, so this scan stops by `last`.
             while i < last && unsafe { before(&m_data[i], &m_data[lo]) } {
@@ -413,7 +413,7 @@ pub struct List<T> {
     /// Restore the heap below `root`, among the `len` elements from `base` on.
     fn sift_down(&mut self, base: usize, root: usize, len: usize, before: fn(&T, &T) -> bool) kills self@items {
         let mut at = root
-        while true {
+        loop {
             let left = at * 2 + 1
             if left >= len {
                 return

@@ -129,7 +129,7 @@ fn write_digits(f: &mut Formatter, value: u64, base: u64, negative: bool) {
     if base == 10 {
         // Its own loop, dividing by a constant: the C++ compiler turns that into a multiply,
         // where `n / base` is a hardware division, two of them a digit (T-0217).
-        while true {
+        loop {
             at -= 1
             buf[at] = '0' as u8 + (n % 10) as u8
             n = n / 10
@@ -139,7 +139,7 @@ fn write_digits(f: &mut Formatter, value: u64, base: u64, negative: bool) {
         }
     } else {
         let ten = if f.upper() { 'A' as u8 } else { 'a' as u8 }
-        while true {
+        loop {
             at -= 1
             let d = (n % base) as u8
             buf[at] = if d < 10 { '0' as u8 + d } else { ten + d - 10 }

@@ -217,7 +217,7 @@ move-only unless `T` is copyable; a copy's elements start at the front of its ow
 ```dz
 let mut frontier = Deque<Cell>()
 frontier.push_back(start)
-while true {                                       // a breadth-first search
+loop {                                             // a breadth-first search
     let c = frontier.pop_front() or break
     ...
 }

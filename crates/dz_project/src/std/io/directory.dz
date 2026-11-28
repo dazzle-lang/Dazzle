@@ -30,7 +30,7 @@ pub struct Directory {
             return error(io_last_error(), "cannot list the directory {}", path.as_str())
         }
         let mut entries = List<Path>()
-        while true {
+        loop {
             // C's memory, valid until the next call, so it is copied into a `Path` first.
             let name = unsafe { dir_next(handle) or break }
             entries.push(path.join(name))

@@ -352,3 +352,14 @@ bare in every file of the module: `ImGui::Begin` rather than `imgui::ImGui::Begi
 Rename the declaration or the dependency key, or leave the namespace written in full.
 
 No example: the mistake is in `dazzle.toml`, which every example here shares.
+
+## DZ0319
+
+`imgui::ImGui::Begin` is valid, and so is `ImGui::Begin` once the manifest names the
+namespace bare with `namespaces = ["ImGui"]` (spec §15.2). The short form is the one a
+project should converge on, so the long one is a hint, and `dz fix` drops the key. It is
+not given where the bare name means something else in the file, or for a module alias an
+`import` chose.
+
+No example: it needs a C++ header and a `dazzle.toml` naming its namespace, which a
+single-file example does not have.

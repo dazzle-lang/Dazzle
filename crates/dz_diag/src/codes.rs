@@ -159,6 +159,10 @@ pub const EXTERN_OUTSIDE_STD: &str = "DZ0317";
 /// uses: a dependency key, a declaration of its own, a `[names]` choice or another
 /// namespace named so (spec §15.2).
 pub const NAMESPACE_NAME_TAKEN: &str = "DZ0318";
+/// A hint: `imgui::ImGui::Begin` where the manifest's `namespaces` names `ImGui` bare, so
+/// `ImGui::Begin` says the same. The full path stays valid; `dz fix` drops the key (spec
+/// §15.2).
+pub const NAMESPACE_WRITTEN_IN_FULL: &str = "DZ0319";
 
 // --- DZ04xx: ownership and flow analysis (spec §6) -----------------------------
 
@@ -650,8 +654,13 @@ pub const BAD_PACK_USE: &str = "DZ0902";
 /// into fixed parameters; or a pattern `..e` that cannot be copied per element (spec §7.2,
 /// §8.7).
 pub const BAD_SPREAD: &str = "DZ0903";
+// DZ0904, a tuple longer than sixteen elements, was retired unreleased (T-0269): the
+// runtime's `Tuple` nests past sixteen, so a tuple of any length reaches C++. It is not
+// reused: `BUILTIN_LITERAL` took it for a while, before 0.3, and moved to DZ0905.
 /// A literal of `Error` or `SourceLocation`, which the language builds itself: an error with
 /// `error(…)`, a location with `#location` (spec §9.2, §12.7).
-pub const BUILTIN_LITERAL: &str = "DZ0904";
-// DZ0904, a tuple longer than sixteen elements, was retired unreleased (T-0269): the
-// runtime's `Tuple` nests past sixteen, so a tuple of any length reaches C++.
+pub const BUILTIN_LITERAL: &str = "DZ0905";
+/// A warning: `while true { … }`, which is `loop { … }` written so that the compiler cannot
+/// see it never ends, so a function ending in one needs a `return` after it that cannot run
+/// (spec §10.2, D-0102). `dz fix` rewrites it, a label kept.
+pub const WHILE_TRUE: &str = "DZ0906";

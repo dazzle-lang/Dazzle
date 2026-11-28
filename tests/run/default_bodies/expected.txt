@@ -1,2 +1,50 @@
+zero 7 7 15
+drop 
+drop 
+drop 
+drop zero
+drop 
+drop 
+drop 
+drop 
+drop zero
+drop 
+drop zero
+drop zero
+drop zero
+wide zero 304 608
+drop 
+drop 
+drop 
+drop 
+drop 
+drop 
+drop 
+drop 
+drop 
+drop 
+drop zero
+drop 
+drop zero
+drop zero
+drop zero
+holder 7 6085
 box 6 3
 ab 2 ab' 3
+small 4 15
+drop 
+drop 
+drop 
+drop w+
+wide 3 200 w++
+drop 
+drop 
+drop 
+drop w+
+drop 
+drop w+
+drop w++
+wide sum 318
+drop w++
+drop w
+drop zero

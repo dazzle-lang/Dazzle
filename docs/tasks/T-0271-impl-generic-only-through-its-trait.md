@@ -2,7 +2,7 @@
 id: T-0271
 title: An impl generic only through its trait's arguments generates broken C++
 milestone: none
-status: open
+status: done
 kind: bug
 area: codegen
 ---
@@ -47,3 +47,9 @@ checker refuses it with a diagnostic until it is.
 | Naming and emitting an implementation's functions | `crates/dz_cpp/src/lib.rs` (`impl_fn_name`, the loop that emits non-generic implementations with an empty map) |
 | Which implementation a call reaches | `TypeTable::resolve_impl` in `crates/dz_check/src/impls.rs` (`match_ty`) |
 | Implementation instances | `crates/dz_mono/src/lib.rs` (`impl_instance`) |
+
+**Done 2026-11-28, by refusal.** The checker now reports such an implementation at its
+parameter, `DZ0801` ("not supported yet"), so nothing reaches C++ that does not compile
+(`check_impl` in `crates/dz_check/src/check.rs`; test
+`tests/errors/impl_parameter_only_in_trait_arguments.dz`). Supporting it is
+[T-0280](T-0280-implementation-generic-only-through-its-trait.md).

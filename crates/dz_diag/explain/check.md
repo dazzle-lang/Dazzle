@@ -2223,7 +2223,7 @@ fn main() {
 }
 ```
 
-## DZ0904
+## DZ0905
 
 `Error` and `SourceLocation` are provided by the language, and it builds them itself: an
 error's message and location go into the static slots `error(…)` fills, and a location is
@@ -2248,5 +2248,45 @@ fn failed() !-> u32 {
 
 fn main() {
     let _ = failed() or 0
+}
+```
+
+## DZ0906
+
+A `while` may always end, whatever its condition, so definite return does not see that
+`while true` never does, and a function ending in one needs a `return` after it that cannot
+run. `loop` says the loop ends only by `break` or `return` (spec §10.2, D-0102). `dz fix`
+rewrites `while true` as `loop`, and keeps a label.
+
+```dz
+fn first_over(limit: i32) -> i32 {
+    let mut i = 0
+    while true {
+        i += 1
+        if i > limit {
+            return i
+        }
+    }
+    return 0
+}
+
+fn main() {
+    println!("{}", first_over(3))
+}
+```
+
+```dz
+fn first_over(limit: i32) -> i32 {
+    let mut i = 0
+    loop {
+        i += 1
+        if i > limit {
+            return i
+        }
+    }
+}
+
+fn main() {
+    println!("{}", first_over(3))
 }
 ```

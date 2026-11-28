@@ -687,6 +687,20 @@ fn hover_on_an_imported_type_shows_its_fields() {
     assert!(hover.contains("x: i32"), "{hover}");
 }
 
+/// T-0013: an imported name's definition is its declaration in the header it came from.
+#[test]
+fn definition_of_an_imported_function_is_in_its_header() {
+    let (a, f) = cppinterop();
+    if a.diags.has_errors() {
+        return;
+    }
+    let found = info(&a, f, "area_of(shp", 2);
+    let (file, span) = found.definition.expect("a definition");
+    let path = a.map.get(file).path().to_owned();
+    assert!(path.extension().is_some_and(|e| e == "hpp" || e == "h"), "{path:?}");
+    assert_eq!(&a.map.get(file).text()[span.range()], "area_of", "{path:?}");
+}
+
 #[test]
 fn a_module_alias_is_coloured_as_a_namespace_not_a_variable() {
     // `rl::SetTargetFPS(60)` — the head of a qualified path is a module, which has no
@@ -1109,5 +1123,66 @@ fn a_manifest_links_a_recipe_header_to_the_header() {
             .find(|(_, span, _, _)| &text[span.range()] == written)
             .unwrap_or_else(|| panic!("no link on {written}"));
         assert!(target.ends_with("mini.h") && target.is_file(), "{written} → {target:?}");
+    }
+}
+
+/// T-0024: two modules each declaring a `Vec2` and implementing a trait of their own for it.
+/// A value of one offers its own implementation's methods, not the other's, since the
+/// implementations are matched by the type the checker resolved, not by its name.
+#[test]
+fn same_named_types_in_two_modules_keep_their_methods_apart() {
+    let dir = std::env::temp_dir().join(format!("dz_ide_vec2_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let lib = |trait_name: &str, method: &str| {
+        format!(
+            "pub struct Vec2 {{\n    pub x: i32 = 0\n}}\n\npub trait {trait_name} {{\n    fn {method}(&self) -> i32\n}}\n\n\
+             impl {trait_name} for Vec2 {{\n    fn {method}(&self) -> i32 {{\n        return x\n    }}\n}}\n"
+        )
+    };
+    let app = "fn main() {\n    let v = engine::Vec2{}\n    let w = ui::Vec2{}\n    println!(\"{} {}\", v.spin(), w.paint())\n}\n";
+    for (sub, toml, src) in [
+        (
+            "app",
+            "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+             engine = { path = \"../engine\" }\nui = { path = \"../ui\" }\nstd = { open = true }\n\n\
+             [build]\noutput = \"executable\"\n",
+            app.to_owned(),
+        ),
+        (
+            "engine",
+            "[module]\nname = \"engine\"\nsources = [\"src/**/*.dz\"]\n\n[build]\noutput = \"static-lib\"\n",
+            lib("Spin", "spin"),
+        ),
+        (
+            "ui",
+            "[module]\nname = \"ui\"\nsources = [\"src/**/*.dz\"]\n\n[build]\noutput = \"static-lib\"\n",
+            lib("Paint", "paint"),
+        ),
+    ] {
+        std::fs::create_dir_all(dir.join(sub).join("src")).unwrap();
+        std::fs::write(dir.join(sub).join("dazzle.toml"), toml).unwrap();
+        std::fs::write(dir.join(sub).join("src/main.dz"), src).unwrap();
+    }
+    let root = dir.join("app");
+    let a = analyse(&root);
+    assert!(!a.diags.has_errors(), "{}", dz_diag::render_to_string(&a.map, &a.diags));
+
+    // `v.` and `w.` typed on a new last line of `main`.
+    for (typed, want, not) in [("v.", "spin", "paint"), ("w.", "paint", "spin")] {
+        let close = app.rfind('}').unwrap();
+        let text = format!("{}    {typed}\n{}", &app[..close], &app[close..]);
+        let offset = close + 4 + typed.len();
+        // Every module's file is `src/main.dz`: only the app's is being edited.
+        let main = Path::new("app").join("src").join("main.dz");
+        let overlay = |p: &Path| p.ends_with(&main).then(|| text.clone());
+        let a = analyse_with(&root, &overlay, Mode::Editor);
+        let file =
+            a.map.iter().find(|f| f.path().ends_with(&main)).expect("the app's main.dz").id();
+        let got: Vec<String> = ide::complete(Some((&a, file)), None, &text, offset)
+            .into_iter()
+            .map(|c| c.label)
+            .collect();
+        assert!(got.iter().any(|l| l == want), "{typed} offers no `{want}`: {got:?}");
+        assert!(!got.iter().any(|l| l == not), "{typed} offers the other Vec2's `{not}`: {got:?}");
     }
 }

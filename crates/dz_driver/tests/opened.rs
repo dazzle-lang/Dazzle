@@ -71,8 +71,8 @@ fn the_help_writes_the_fix() {
 }
 
 /// A dependency nothing names is a warning on its manifest line (spec §3.2) — and one that
-/// is used only through `[names]`, a `via`, a file's import or an opened name is used; a
-/// public one is part of the interface and never reported.
+/// is used only through `[names]`, a `via`, a file's import, an opened name or a `.` call is
+/// used; a public one is part of the interface and never reported.
 #[test]
 fn a_dependency_nothing_uses_is_reported_on_its_manifest_line() {
     let root = std::env::temp_dir().join("dz_driver_unused_dep");
@@ -100,6 +100,13 @@ fn a_dependency_nothing_uses_is_reported_on_its_manifest_line() {
     lib("imported", "pub fn chosen() -> i32 {\n    return 4\n}\n", "");
     lib("spare", "pub fn nobody() -> i32 {\n    return 5\n}\n", "");
     lib("shared", "pub fn interface() -> i32 {\n    return 6\n}\n", "");
+    // Used only by `.`: a trait method on a value whose type is not the library's (T-0026).
+    lib(
+        "pretty",
+        "pub trait Show {\n    fn show(&self) -> i32\n}\n\n\
+         impl Show for i32 {\n    fn show(&self) -> i32 {\n        return 7\n    }\n}\n",
+        "",
+    );
     std::fs::create_dir_all(root.join("src")).unwrap();
     std::fs::write(
         root.join("dazzle.toml"),
@@ -111,6 +118,7 @@ fn a_dependency_nothing_uses_is_reported_on_its_manifest_line() {
          bare     = { path = \"libs/bare\", open = true }\n\
          imported = { path = \"libs/imported\" }\n\
          spare    = { path = \"libs/spare\" }\n\
+         pretty   = { path = \"libs/pretty\" }\n\
          shared   = { path = \"libs/shared\", pub = true }\n\n\
          [names]\nPick = \"picked\"\n\n[build]\noutput = \"static-lib\"\n",
     )
@@ -118,7 +126,7 @@ fn a_dependency_nothing_uses_is_reported_on_its_manifest_line() {
     std::fs::write(
         root.join("src/app.dz"),
         "import imported::{ chosen }\n\n\
-         fn all() -> i32 {\n    return deeper::deep() + opened_fn() + chosen() + Pick{ a: 1 }.a\n}\n",
+         fn all() -> i32 {\n    let n: i32 = 2\n    return deeper::deep() + opened_fn() + chosen() + Pick{ a: 1 }.a + n.show()\n}\n",
     )
     .unwrap();
     let a = dz_driver::analyse(&root);

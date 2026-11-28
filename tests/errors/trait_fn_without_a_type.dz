@@ -1,0 +1,48 @@
+// expect: DZ0504, DZ0305, DZ0538, DZ0305
+//
+// A trait's function with no receiver is called on a type (spec §7.6, D-0123): through the
+// trait alone there is no type to choose an implementation by (DZ0504); a type that does
+// not implement the trait has no such function (DZ0305); and two traits that both give a
+// type one of the name cannot be told apart at the call (DZ0538). Nor is one a value
+// (DZ0305): resolution leaves `Plain::label` to the checker, which must still report it.
+
+trait Zeroed {
+    fn zero() -> Self
+}
+
+trait Origin {
+    fn zero() -> Self
+}
+
+trait Named {
+    fn label() -> i32
+}
+
+struct Small {
+    pub v: i32 = 0
+}
+
+impl Zeroed for Small {
+    fn zero() -> Small {
+        return Small{ v: 1 }
+    }
+}
+
+impl Origin for Small {
+    fn zero() -> Small {
+        return Small{ v: 2 }
+    }
+}
+
+struct Plain {
+    pub v: i32 = 0
+}
+
+fn main() {
+    let a: Small = Zeroed::zero()
+    let b = Plain::label()
+    let c = Small::zero()
+    let d = Plain::label
+    let _ = d
+    println!("{} {} {}", a.v, b, c.v)
+}

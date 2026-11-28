@@ -93,7 +93,7 @@ pub struct BinaryHeap<T: Ord> {
     fn sift_down(&mut self, at: usize) kills self@items {
         let n = m_items.len()
         let mut at = at
-        while true {
+        loop {
             let left = at * 2 + 1
             if left >= n {
                 return

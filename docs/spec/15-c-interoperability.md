@@ -260,6 +260,9 @@ name the header does not declare as a namespace is `DZ0301`, and `namespaces` on
 dependency that is not a header is refused: a Dazzle module's own dependencies are reached
 with `via`. `[DECIDED — D-0109]`
 
+The full path stays valid, and is a hint (`DZ0319`) whose fix, which `dz fix` applies, drops
+the key: `imgui::ImGui::Begin` becomes `ImGui::Begin`.
+
 The importer only teaches the compiler what exists. A call into a header is emitted as the
 call it names (`::InitWindow(1280, 720, "Dazzle")`). **Whether it is safe to call depends on
 what it can be handed, and on what its recipe vouches for** (§15.1). `[DECIDED — D-0094]`

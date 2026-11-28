@@ -69,10 +69,140 @@ impl Stamped for Label {
     }
 }
 
+// A default that builds and returns a `Self` (T-0052): it is instantiated once per
+// implementer, so each result has its implementer's layout, and one that owns memory is
+// dropped once per value built.
+trait Grown {
+    fn grow(&self, by: i32) -> Self
+    fn size(&self) -> i32
+
+    fn grown_twice(&self) -> Self {
+        let once = self.grow(1)
+        return once.grow(2)
+    }
+
+    fn sum_grown(&self) -> i32 {
+        let a = self.grown_twice()
+        let b = self.grow(10)
+        return a.size() + b.size()
+    }
+}
+
+struct Small {
+    pub v: u8 = 1
+}
+
+impl Grown for Small {
+    fn grow(&self, by: i32) -> Small {
+        return Small{ v: v + by as u8 }
+    }
+
+    fn size(&self) -> i32 {
+        return v as i32
+    }
+}
+
+struct Wide {
+    pub a: i64 = 0
+    pub b: i64 = 0
+    pub name: String
+}
+
+impl Grown for Wide {
+    fn grow(&self, by: i32) -> Wide {
+        let mut n = name.clone()
+        n.push_str("+")
+        return Wide{ a: a + by as i64, b: b + 100, name: n }
+    }
+
+    fn size(&self) -> i32 {
+        return (a + b) as i32 + name.byte_len() as i32
+    }
+}
+
+impl Drop for Wide {
+    fn drop(&mut self) {
+        println!("drop {}", name)
+    }
+}
+
+// A trait's function with no receiver (D-0123): called on a type that implements it,
+// `Small::zero()`, on a bound, `T::zero()`, and on `Self` in the trait's defaults and in an
+// implementation, each reaching the implementer's own.
+trait Zeroed {
+    fn zero() -> Self
+    fn level(&self) -> i32
+
+    fn twice() -> Self {
+        let first = Self::zero()
+        return first
+    }
+
+    fn total(extra: i32) -> i32 {
+        let a = Self::twice()
+        let b = Self::zero()
+        return a.level() + b.level() + extra
+    }
+}
+
+impl Zeroed for Small {
+    fn zero() -> Small {
+        return Small{ v: 7 }
+    }
+
+    fn level(&self) -> i32 {
+        return v as i32
+    }
+}
+
+impl Zeroed for Wide {
+    fn zero() -> Wide {
+        return Wide{ a: 1, b: 2, name: String("zero") }
+    }
+
+    // `Self` in an implementation is the type it is for.
+    fn level(&self) -> i32 {
+        let fresh = Self::zero()
+        return (a + b) as i32 * 100 + fresh.name.byte_len() as i32
+    }
+}
+
+struct Holder<T> {
+    pub value: T
+}
+
+impl<T: Zeroed> Zeroed for Holder<T> {
+    fn zero() -> Holder<T> {
+        return Holder<T>{ value: T::zero() }
+    }
+
+    fn level(&self) -> i32 {
+        return value.level() * 10
+    }
+}
+
+fn make<T: Zeroed>() -> T {
+    return T::zero()
+}
+
 fn main() {
+    let z = Small::zero()
+    let m = make<Small>()
+    println!("zero {} {} {}", z.v, m.v, Small::total(1))
+    let wz = make<Wide>()
+    println!("wide {} {} {}", wz.name, wz.level(), Wide::total(0))
+    let h = Holder<Small>::twice()
+    println!("holder {} {}", h.value.v, Holder<Wide>::total(5))
     let b = Box3{}
     println!("{} {} {}", b.name(), b.twice(), b.tally().n)
     let l = Label{ text: String("ab") }
     let d = l.duplicate()
     println!("{} {} {} {}", l.text, l.stamp(), d.text, d.stamp())
+    let s = Small{}
+    let s2 = s.grown_twice()
+    println!("small {} {}", s2.v, s.sum_grown())
+    let w = Wide{ name: String("w") }
+    let w2 = w.grown_twice()
+    println!("wide {} {} {}", w2.a, w2.b, w2.name)
+    println!("wide sum {}", w.sum_grown())
 }

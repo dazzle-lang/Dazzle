@@ -78,7 +78,7 @@ struct Grid {
 
     pub fn random_open(&self, rng: &mut Rng) -> Cell {
         let mut c = Cell{}
-        while true {
+        loop {
             c = Cell{ x: rng.below(width as u64) as i32, y: rng.below(height as u64) as i32 }
             if self.is_open(c) {
                 break
@@ -171,7 +171,7 @@ fn find_path(grid: &Grid, start: Cell, goal: Cell) -> Found {
 
     best.insert(start, 0)
     open.push(Reverse<Node>{ value: Node{ f: distance(start, goal), g: 0, cell: start } })
-    while true {
+    loop {
         let node = (open.pop() or break).value
         // A stale entry: this cell was reached more cheaply after it was pushed.
         let known = best.get(&node.cell) or unreachable

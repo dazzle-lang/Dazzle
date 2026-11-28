@@ -1113,6 +1113,7 @@ pub fn fn_type_sig(params: &[Ty], ret: &Ty, kills: &FnKills) -> FnSig {
         lends_span: None,
         ret_span: None,
         ret_home: homes.to_vec(),
+        ret_in_span: None,
     }
 }
 

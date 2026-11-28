@@ -2,7 +2,7 @@
 id: T-0024
 title: Editor ties `impl` methods to their type by name
 milestone: M9
-status: open
+status: done
 kind: deferral
 area: editor
 where: `dz_lsp/src/ide.rs`, the outline query
@@ -35,3 +35,10 @@ of mechanism.
 The test is a `tests/workspace` fixture with two modules each declaring a `Vec2` and each
 implementing a trait for it, asserted through the `ide.rs` query directly — those queries
 take an `Analysis` and an offset and are tested without a client, so no editor is involved.
+
+**Done 2026-11-28.** `Query::methods_of` and `Query::key` in `crates/dz_lsp/src/ide.rs`
+read `TypeTable::impls()`: an implementation is matched by the `SymbolId` its `self_ty`
+resolved to, its outline entry found by the trait path's span, and its trait by
+`trait_ref.trait_sym`. Name matching stays only for an analysis that never reached the
+checker. Test: `same_named_types_in_two_modules_keep_their_methods_apart` in
+`crates/dz_lsp/tests/ide.rs`, which fails without the change.

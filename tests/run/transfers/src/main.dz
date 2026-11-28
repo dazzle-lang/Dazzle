@@ -97,7 +97,7 @@ fn into_field(store: &mut Store) -> i32 kills store.maybe {
 fn consumed(store: &mut Store) -> i32 kills store.names@items {
     let mut names = List<String>()
     names.push(String::from("p7 drained, long enough to need memory"))
-    while true {
+    loop {
         let s = names.pop() or break
         store.names.push(s)
     }
@@ -194,7 +194,7 @@ fn queue() -> usize {
     q.push(String::from("k1 one"))
     q.push(String::from("k1 two"))
     let mut total: usize = 0
-    while true {
+    loop {
         let s = q.pop() or break
         total += s.byte_len()
     }

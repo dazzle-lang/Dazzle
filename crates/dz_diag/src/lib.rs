@@ -107,6 +107,12 @@ impl Diagnostic {
         }
     }
 
+    /// A hint: nothing is wrong, but there is a better way to write it, which the fix
+    /// says. Below a warning; an editor shows it faintly (spec §17.4).
+    pub fn hint(code: &'static str, message: impl Into<String>) -> Diagnostic {
+        Diagnostic { severity: Severity::Help, ..Diagnostic::warning(code, message) }
+    }
+
     pub fn with_label(mut self, label: Label) -> Diagnostic {
         self.labels.push(label);
         self
@@ -216,6 +222,12 @@ impl Diagnostics {
 
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
+    }
+
+    /// Keep only the diagnostics `keep` accepts: one a later phase found to be wrong is
+    /// withdrawn, as an unused-dependency warning is once the checker sees it used.
+    pub fn retain(&mut self, keep: impl FnMut(&Diagnostic) -> bool) {
+        self.items.retain(keep);
     }
 
     pub fn len(&self) -> usize {

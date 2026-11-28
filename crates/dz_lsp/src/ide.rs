@@ -999,7 +999,8 @@ impl<'a> Query<'a> {
                 // `UiElement::draw(self)` names the base's method, and that is the one
                 // hover, definition and references should all land on (spec §7.3).
                 | Callee::BaseMethod { owner, name, .. }
-                | Callee::Assoc { owner, name, .. } => {
+                | Callee::Assoc { owner, name, .. }
+                | Callee::TraitFn { trait_sym: owner, name, .. } => {
                     vec![Ref::Method(*owner, name.clone())]
                 }
                 // The constructor, or the type when it has none written.
@@ -1085,6 +1086,18 @@ impl<'a> Query<'a> {
         match (d.kind, parent) {
             (DeclKind::Ctor, Some(p)) => Some((file, p.name_span)),
             (DeclKind::Method, Some(p)) if p.kind == DeclKind::Impl => {
+                // The trait the checker resolved for this `impl`, not one of its name
+                // (T-0024).
+                let resolved = self.table.and_then(|t| {
+                    t.impls().iter().find(|i| i.file == file && i.span == p.name_span)
+                });
+                if let Some(imp) = resolved {
+                    let found = self.decl_of(imp.trait_ref.trait_sym).and_then(|(f, td)| {
+                        let m = td.children.iter().find(|c| c.name == d.name)?;
+                        Some((f, m.name_span))
+                    });
+                    return Some(found.unwrap_or((file, span)));
+                }
                 let Some(trait_name) = &p.impl_trait else { return Some((file, span)) };
                 for f in self.all_files() {
                     for td in self.decls(f).iter() {
@@ -1299,11 +1312,6 @@ impl<'a> Query<'a> {
         Some((head, decl.docs.clone(), cpp, module.name.clone()))
     }
 
-    /// The methods a value of this type can call, as declarations: those written in its own
-    /// body (or a trait's), those in its `impl`s, then defaults inherited from the traits
-    /// it implements (spec §7.6). Matched by name, which is exact within one program until
-    /// two modules declare types of the same name; using the checker's own record of each
-    /// implementation's target is owed by M9 (deferral register).
     /// `Allocators::Temp`: a constant declared in a type (spec §7.3), reached only through
     /// the type's name, so it is not among the members a value's `.` offers.
     fn assoc_const(&self, owner: SymbolId, name: &str) -> Option<(FileId, Decl)> {
@@ -1314,6 +1322,28 @@ impl<'a> Query<'a> {
         Some((sym.file, c.clone()))
     }
 
+    /// The outline's entry for one implementation: the `impl` in its file whose trait, as
+    /// written, is where the checker's record points.
+    fn impl_decl(&self, imp: &dz_check::ImplSig) -> Option<Decl> {
+        let decls = self.decls(imp.file);
+        flatten(&decls)
+            .into_iter()
+            .find(|d| d.kind == DeclKind::Impl && d.name_span == imp.span)
+            .cloned()
+    }
+
+    /// The outline's entry for a declared symbol: a type, a trait.
+    fn decl_of(&self, sym: SymbolId) -> Option<(FileId, Decl)> {
+        let s = self.res.symbol(sym);
+        let decls = self.decls(s.file);
+        let d = flatten(&decls).into_iter().find(|d| d.name_span == s.span)?.clone();
+        Some((s.file, d))
+    }
+
+    /// The methods a value of this type can call, as declarations: those written in its own
+    /// body (or a trait's), those in its `impl`s, then defaults inherited from the traits
+    /// it implements (spec §7.6). Implementations are the checker's, matched by the type
+    /// they resolved to; by name only when the program did not get as far as checking.
     fn methods_of(&self, owner: SymbolId) -> Vec<(FileId, Decl)> {
         let sym = self.res.symbol(owner);
         let mut out = Vec::new();
@@ -1325,6 +1355,39 @@ impl<'a> Query<'a> {
                     .filter(|c| c.kind == DeclKind::Method)
                     .map(|c| (sym.file, c.clone())),
             );
+        }
+        // The checker's record of each implementation's target and trait, so two types of
+        // one name in two modules keep their methods apart (T-0024).
+        if let Some(table) = self.table {
+            let mut traits: Vec<SymbolId> = Vec::new();
+            for imp in table.impls() {
+                if !matches!(imp.self_ty, Ty::Named { sym, .. } if sym == owner) {
+                    continue;
+                }
+                if let Some(d) = self.impl_decl(imp) {
+                    out.extend(
+                        d.children
+                            .iter()
+                            .filter(|c| c.kind == DeclKind::Method)
+                            .map(|c| (imp.file, c.clone())),
+                    );
+                }
+                let t = imp.trait_ref.trait_sym;
+                if !traits.contains(&t) {
+                    traits.push(t);
+                }
+            }
+            for t in traits {
+                if let Some((f, d)) = self.decl_of(t) {
+                    out.extend(
+                        d.children
+                            .iter()
+                            .filter(|c| c.kind == DeclKind::Method)
+                            .map(|c| (f, c.clone())),
+                    );
+                }
+            }
+            return out;
         }
         let files = self.all_files();
         let mut traits = Vec::new();

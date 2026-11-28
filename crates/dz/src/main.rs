@@ -96,7 +96,24 @@ Select MSVC explicitly with `--cxx cl`. A Developer Prompt is optional.
 generated code and links the program, after `dz`'s own: for example
 `DZ_CXXFLAGS=\"-fsanitize=address,undefined -g\"`. Vendored libraries do not get them.";
 
+/// The stack every command runs on, the language server's included (T-0270). Each phase
+/// walks an expression by recursion, and a debug build's frames are large: on Windows'
+/// 1 MiB main thread a chain of twenty additions overflowed it, which killed the editor's
+/// analysis along with the process. This is address space reserved, not memory used: the
+/// operating system commits a page only once something touches it.
+const STACK: usize = 256 << 20;
+
 fn main() -> ExitCode {
+    let ran = std::thread::Builder::new().name("dz".to_owned()).stack_size(STACK).spawn(dz_main);
+    match ran {
+        // A panic has already printed its message; 101 is the code Rust gives one on `main`.
+        Ok(thread) => thread.join().unwrap_or(ExitCode::from(101)),
+        // No thread to be had: run here, on whatever stack `main` has.
+        Err(_) => dz_main(),
+    }
+}
+
+fn dz_main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("check") => match build_args(&args) {

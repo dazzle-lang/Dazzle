@@ -243,6 +243,32 @@ fn check_impl(cx: &mut Ctx, it: &Item, i: &ImplDecl) {
         );
     }
 
+    // `impl<T> Describe<T> for Widget`: a call finds an implementation by its receiver, and
+    // instantiates it at what the receiver's type solves its parameters to. One that only
+    // the trait's arguments mention is left unsolved, and its C++ did not compile
+    // (invariant 7). Refused until a call can solve it from the trait's arguments (T-0271).
+    if !imp.self_ty.mentions_error() {
+        let unsolved = imp.generics.iter().find(|g| {
+            let map = HashMap::from([(g.param.id, Ty::Error)]);
+            !cx.table.subst(&imp.self_ty, &map).mentions_error()
+        });
+        if let Some(g) = unsolved {
+            let p = g.param.name.to_string();
+            cx.error_help(
+                codes::CODEGEN_UNSUPPORTED,
+                g.span,
+                format!("`{p}` is a parameter of this implementation that `{me}` does not mention"),
+                format!("`{me}` does not say what `{p}` is"),
+                format!(
+                    "an implementation is instantiated at what its type's arguments are, so each \
+                     of its parameters has to appear in the type it is for, as in `impl<{p}> \
+                     {trait_name}<{p}> for Wrapper<{p}>`; one written only in the trait's \
+                     arguments is not supported yet (spec §7.6, T-0271)"
+                ),
+            );
+        }
+    }
+
     // One implementation of a trait per type and arguments, or a call could not choose.
     // Reported at the later one. `Drop` and `Copy` have their own "declared twice".
     if !special {
@@ -513,17 +539,20 @@ fn check_overrides(cx: &mut Ctx, sym: SymbolId) {
 
         match (mine.dispatch, found) {
             (Dispatch::Override, None) => {
-                cx.error_help(
+                let mut d = dz_diag::Diagnostic::error(
                     codes::BAD_OVERRIDE,
-                    mine.span,
                     format!("`{me}::{name}` overrides nothing"),
-                    "no base declares this method",
-                    format!(
-                        "`override` replaces a base's `virtual fn {name}`; without one to \
-                         replace, drop the `override` and this is an ordinary method \
-                         (spec §7.3)"
-                    ),
-                );
+                )
+                .at(cx.file, mine.span, "no base declares this method")
+                .with_help(format!(
+                    "`override` replaces a base's `virtual fn {name}`; without one to replace, \
+                     drop the `override` and this is an ordinary method (spec §7.3)"
+                ));
+                // A guess: the name may be the mistake rather than the keyword (T-0073).
+                if let Some(edit) = dispatch_keyword_edit(cx, mine.span, "override", "") {
+                    d = d.with_suggestion("drop `override`", vec![edit]);
+                }
+                cx.diags.push(d);
             }
             (Dispatch::Static | Dispatch::Virtual, Some((b, theirs))) => {
                 let bname = cx.res.symbol(b).name.clone();
@@ -538,19 +567,32 @@ fn check_overrides(cx: &mut Ctx, sym: SymbolId) {
                          replace `{bname}`'s, or rename this one (spec §7.3)"
                     )
                 };
-                cx.diags.push(
-                    dz_diag::Diagnostic::error(
-                        codes::SHADOWS_BASE_MEMBER,
-                        format!("`{name}` is already inherited from `{bname}`"),
-                    )
-                    .at(cx.file, mine.span, "redeclared here")
-                    .with_label(dz_diag::Label::secondary(
-                        cx.res.symbol(b).file,
-                        theirs.span,
-                        "inherited from here",
-                    ))
-                    .with_help(what),
-                );
+                let mut d = dz_diag::Diagnostic::error(
+                    codes::SHADOWS_BASE_MEMBER,
+                    format!("`{name}` is already inherited from `{bname}`"),
+                )
+                .at(cx.file, mine.span, "redeclared here")
+                .with_label(dz_diag::Label::secondary(
+                    cx.res.symbol(b).file,
+                    theirs.span,
+                    "inherited from here",
+                ))
+                .with_help(what);
+                // `override` where the base's method is `virtual` (T-0073): offered, never
+                // applied by `dz fix`, since it changes which method a `&Base` calls and the
+                // help's other answer, a rename, may be the one meant.
+                if theirs.dispatch == Dispatch::Virtual {
+                    let edit = match mine.dispatch {
+                        Dispatch::Virtual => {
+                            dispatch_keyword_edit(cx, mine.span, "virtual", "override ")
+                        }
+                        _ => dispatch_keyword_edit(cx, mine.span, "", "override "),
+                    };
+                    if let Some(edit) = edit {
+                        d = d.with_suggestion(format!("override `{bname}::{name}`"), vec![edit]);
+                    }
+                }
+                cx.diags.push(d);
             }
             (Dispatch::Override, Some((b, theirs))) => {
                 if theirs.dispatch == Dispatch::Static {
@@ -579,6 +621,32 @@ fn check_overrides(cx: &mut Ctx, sym: SymbolId) {
             _ => {}
         }
     }
+}
+
+/// An edit to the dispatch keyword of the method named at `name`: `old` the keyword written
+/// before its `fn` (`""` for none), replaced by `new`, which ends in a space when not
+/// empty. `None` where the text is not as expected, a method a macro wrote among them,
+/// whose tokens are at the invocation (§12).
+fn dispatch_keyword_edit(cx: &Ctx, name: Span, old: &str, new: &str) -> Option<dz_diag::Edit> {
+    let text = cx.map.try_get(cx.file)?.text();
+    let before = text.get(..name.start as usize)?.trim_end();
+    let fn_at = before.strip_suffix("fn")?.len();
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    if text[..fn_at].chars().next_back().is_some_and(word) {
+        return None;
+    }
+    let lead = text[..fn_at].trim_end();
+    let span = if old.is_empty() {
+        Span::new(fn_at, fn_at)
+    } else {
+        let start = lead.strip_suffix(old)?.len();
+        // `old` as a whole word, and everything after it up to `fn`.
+        if lead[..start].chars().next_back().is_some_and(word) {
+            return None;
+        }
+        Span::new(start, fn_at)
+    };
+    Some(dz_diag::Edit { file: cx.file, span, text: new.to_owned() })
 }
 
 /// An `override` must have the base's signature exactly. A call through a `&Base` is
@@ -1060,6 +1128,7 @@ fn check_members(cx: &mut Ctx, sym: SymbolId, members: &[Member]) {
                     lends_span: None,
                     ret_span: None,
                     ret_home: Vec::new(),
+                    ret_in_span: None,
                 };
                 let owner = BodyOwner::Ctor { owner: sym, index: ctors };
                 ctors += 1;
@@ -2271,6 +2340,34 @@ impl<'a, 'c> Body<'a, 'c> {
         Some(dz_diag::Edit { file: self.cx.file, span: Span::new(start, end), text: String::new() })
     }
 
+    /// `while true { … }` is `loop { … }` that definite return cannot see never ends (spec
+    /// §10.2, D-0102): a warning, with `while true` rewritten as `loop` (T-0226). Only where
+    /// both are written as such in this file, since a `while` a macro wrote has its tokens
+    /// at the invocation (§12) and no edit could reach it.
+    fn warn_while_true(&mut self, w: &dz_ast::WhileStmt) {
+        if w.is_loop || !matches!(w.cond.kind, ExprKind::Bool(true)) {
+            return;
+        }
+        let Some(file) = self.cx.map.try_get(self.cx.file) else { return };
+        let text = file.text();
+        let (kw, cond) = (w.keyword, w.cond.span);
+        let at = |s: Span| text.get(s.start as usize..s.end as usize);
+        if at(kw) != Some("while") || at(cond) != Some("true") || kw.end > cond.start {
+            return;
+        }
+        let d = dz_diag::Diagnostic::warning(codes::WHILE_TRUE, "`while true` is `loop`")
+            .at(self.cx.file, kw.to(cond), "write `loop` here")
+            .with_help(
+                "`loop { … }` says the loop ends only by `break` or `return`, so nothing has \
+                 to follow it (spec §10.2)",
+            )
+            .with_fix(
+                "write `loop`",
+                vec![dz_diag::Edit { file: self.cx.file, span: kw.to(cond), text: "loop".into() }],
+            );
+        self.cx.diags.push(d);
+    }
+
     // --- functions --------------------------------------------------------
 
     fn function(&mut self, f: &FnDecl, sig: &FnSig) -> BlockId {
@@ -2539,6 +2636,31 @@ impl<'a, 'c> Body<'a, 'c> {
         );
     }
 
+    /// The byte just past a constructor's `)`, found from its last parameter or its name.
+    /// `None` where the text does not read as expected, as for a constructor a macro wrote,
+    /// whose tokens are at the invocation (§12).
+    fn after_params(&self, f: &FnDecl) -> Option<usize> {
+        let text = self.cx.map.try_get(self.cx.file)?.text();
+        let name = f.name.span;
+        if text.get(name.start as usize..name.end as usize) != Some(f.name.name.as_str()) {
+            return None;
+        }
+        let from = match f.params.last() {
+            Some(p) => p.span.end as usize,
+            None => {
+                let open = name.end as usize + text[name.end as usize..].find('(')?;
+                if !text[name.end as usize..open].trim().is_empty() {
+                    return None;
+                }
+                open + 1
+            }
+        };
+        let rest = &text[from..];
+        let skipped =
+            rest.len() - rest.trim_start_matches(|c: char| c.is_whitespace() || c == ',').len();
+        (rest[skipped..].starts_with(')')).then_some(from + skipped + 1)
+    }
+
     /// Check a constructor's base initialiser, and require one where the base needs it.
     ///
     /// A base with a constructor of its own has to be built through it: C++ would
@@ -2560,16 +2682,33 @@ impl<'a, 'c> Body<'a, 'c> {
             }
             let bname = self.cx.res.symbol(b).name.clone();
             let oname = self.cx.res.symbol(owner).name.clone();
-            self.cx.error_help(
+            let mut d = dz_diag::Diagnostic::error(
                 codes::MISSING_BASE_INIT,
-                f.name.span,
                 format!("`{oname}` must construct its base `{bname}`"),
-                "no base initialiser",
-                format!(
-                    "`{bname}` has a constructor, so it cannot be left to default — write \
-                     `{oname}(…) : {bname}(…) {{ … }}` (spec §7.3)"
-                ),
-            );
+            )
+            .at(self.cx.file, f.name.span, "no base initialiser")
+            .with_help(format!(
+                "`{bname}` has a constructor, so it cannot be left to default — write \
+                 `{oname}(…) : {bname}(…) {{ … }}` (spec §7.3)"
+            ));
+            // `: Base()` is certain only where the base has a constructor that takes
+            // nothing, or nothing it cannot default (T-0073); any other's arguments are
+            // the author's to choose.
+            let nullary =
+                self.cx.table.struct_sig(b).is_some_and(|s| {
+                    s.ctors.iter().any(|c| c.params.iter().all(|p| p.has_default))
+                });
+            if let Some(at) = nullary.then(|| self.after_params(f)).flatten() {
+                d = d.with_fix(
+                    format!("write `: {bname}()`"),
+                    vec![dz_diag::Edit {
+                        file: self.cx.file,
+                        span: Span::new(at, at),
+                        text: format!(" : {bname}()"),
+                    }],
+                );
+            }
+            self.cx.diags.push(d);
             return;
         };
 
@@ -2899,6 +3038,7 @@ impl<'a, 'c> Body<'a, 'c> {
             StmtKind::While(w) => {
                 let c = self.expr(&w.cond, Some(&Ty::Bool));
                 self.require_bool(&c.ty, w.cond.span, "while");
+                self.warn_while_true(w);
                 let (body, label, left) =
                     self.loop_body(w.label.as_ref(), |b| b.block(&w.body, None).id);
                 hir::StmtKind::While { cond: c.id, body, label, forever: w.is_loop && !left }
@@ -3281,6 +3421,29 @@ impl<'a, 'c> Body<'a, 'c> {
         }
     }
 
+    /// "refer to it with `&name`" as an edit on the diagnostic just reported (T-0073): a
+    /// suggestion, since `name.clone()` is the other answer the help gives. Only where the
+    /// name is written in this file, which a binding a macro wrote is not (§12).
+    fn suggest_reference(&mut self, name: &Ident) {
+        let Some(file) = self.cx.map.try_get(self.cx.file) else { return };
+        let s = name.span;
+        if file.text().get(s.start as usize..s.end as usize) != Some(name.name.as_str()) {
+            return;
+        }
+        let edit = dz_diag::Edit {
+            file: self.cx.file,
+            span: Span::new(s.start as usize, s.start as usize),
+            text: "&".to_owned(),
+        };
+        if let Some(d) = self.cx.diags.iter_mut().last() {
+            d.fix = Some(dz_diag::Fix {
+                title: format!("refer to it with `&{}`", name.name),
+                edits: vec![edit],
+                certain: false,
+            });
+        }
+    }
+
     /// One binding of a `for`: `e` copies what it names, `&e` refers to it, `&mut e` refers
     /// to it and may write (spec §10.4).
     fn bind_for(&mut self, b: &ForBinding, item: &ForItem) -> Option<LocalId> {
@@ -3318,6 +3481,9 @@ impl<'a, 'c> Body<'a, 'c> {
                              copy is wanted (spec §6.3, §10.4, D-0106)"
                         ),
                     );
+                    if let Some(i) = name {
+                        self.suggest_reference(i);
+                    }
                     Ty::Error
                 } else {
                     ty.clone()
@@ -6280,6 +6446,148 @@ impl<'a, 'c> Body<'a, 'c> {
         keys.iter().filter_map(|k| s.methods.get(k)).any(|m| m.takes_self.is_none())
     }
 
+    /// `T::zero()`, `Self::zero()` and `Small::zero()`: a function a trait declares with no
+    /// receiver, called on a type that implements the trait (spec §7.6, D-0123). On a type
+    /// parameter, or `Self` in a trait's default, through its bounds; on a concrete type,
+    /// through its implementations, where a function of the type's own of that name wins.
+    /// `None` when the path is not one of these, so the caller goes on as before; and for
+    /// a concrete type that has no such function, after reporting it (DZ0305), since the
+    /// resolver left the name for this to decide.
+    fn trait_fn_call(
+        &mut self,
+        prefix: &Path,
+        seg: &PathSegment,
+        args: &[Expr],
+        e: &Expr,
+    ) -> Option<Checked> {
+        let span = e.span;
+        let name = &seg.name;
+        let head = prefix.segments.last()?;
+        let single = prefix.segments.len() == 1;
+        let is_param = single
+            && (head.name.name == "Self" || self.cx.param_in_scope(&head.name.name).is_some());
+        let declared = if is_param { None } else { self.path_symbol(prefix) };
+        let builtin =
+            single && declared.is_none() && crate::builtin_type(&head.name.name).is_some();
+        let concrete_type = declared.filter(|s| {
+            matches!(
+                self.cx.res.symbol(*s).kind,
+                SymbolKind::Struct | SymbolKind::Union | SymbolKind::Enum
+            )
+        });
+        if !is_param && concrete_type.is_none() && !builtin {
+            return None;
+        }
+        // A type's own member of the name is the type's: its function, method or variant.
+        if let Some(sym) = concrete_type {
+            if self.cx.res.symbol(sym).member(&name.name).is_some()
+                || self
+                    .cx
+                    .table
+                    .methods_sig(sym)
+                    .is_some_and(|s| s.overloads.contains_key(&name.name))
+            {
+                return None;
+            }
+        }
+        // A builtin is named as itself: `str` alone is not a type a value has (§5.3).
+        let ty = match builtin.then(|| crate::builtin_type(&head.name.name)).flatten() {
+            Some(t) => t,
+            None => self
+                .cx
+                .lower_type(&Type { span: prefix.span, kind: TypeKind::Path(prefix.clone()) }),
+        };
+        let ty = self.subst(&ty);
+        if ty.is_wildcard() {
+            return None;
+        }
+        // In a trait's own default body `Self` is spelled as the trait, and each
+        // implementer's copy says itself (`replace_ty`): its functions are the trait's.
+        let own_trait = match &ty {
+            Ty::Named { sym, .. } if self.cx.res.symbol(*sym).kind == SymbolKind::Trait => {
+                Some(*sym)
+            }
+            _ => None,
+        };
+        let abstract_ty = ty::is_abstract(&ty) || own_trait.is_some();
+        let refs: Vec<TraitRef> = if let Some(t) = own_trait {
+            let args = self.cx.table.type_params(t).iter().map(ParamDef::as_arg).collect();
+            let root = TraitRef { trait_sym: t, args, span: prefix.span };
+            self.cx.table.trait_closure(&[root], &ty)
+        } else if ty::is_abstract(&ty) {
+            let bounds = self.cx.table.abstract_bounds(&ty);
+            self.cx.table.trait_closure(&bounds, &ty)
+        } else {
+            self.cx.table.traits_of(&ty)
+        };
+        let mut found: Vec<(SymbolId, FnSig)> = Vec::new();
+        for r in &refs {
+            let Some(declared) =
+                self.cx.table.struct_sig(r.trait_sym).and_then(|s| s.methods.get(&name.name))
+            else {
+                continue;
+            };
+            if declared.takes_self.is_some() || found.iter().any(|(t, _)| *t == r.trait_sym) {
+                continue;
+            }
+            // A concrete type's implementation writes it, or the trait gives a body.
+            if !abstract_ty && !declared.has_body {
+                let written = self.cx.table.impls_for(&ty).iter().any(|(idx, ir, _)| {
+                    ir.trait_sym == r.trait_sym
+                        && self.cx.table.impls()[*idx].methods.contains_key(&name.name)
+                });
+                if !written {
+                    continue;
+                }
+            }
+            if let Some(sig) = self.cx.table.trait_method(r, &ty, &name.name) {
+                found.push((r.trait_sym, sig));
+            }
+        }
+        let shown = self.cx.name_of(&ty);
+        if found.is_empty() {
+            // A builtin's own functions, `str::from_utf8`, are found where they always were.
+            if is_param || builtin {
+                return None;
+            }
+            self.cx.error(
+                codes::NO_SUCH_MEMBER,
+                name.span,
+                format!("`{shown}` has no member `{}`", name.name),
+                "not found",
+            );
+            for a in args {
+                self.expr(a, None);
+            }
+            return Some(self.mk(e, Ty::Error, hir::ExprKind::Error));
+        }
+        if found.len() > 1 {
+            let traits: Vec<String> =
+                found.iter().map(|(t, _)| self.cx.res.symbol(*t).name.clone()).collect();
+            self.cx.error_help(
+                codes::AMBIGUOUS_CALL,
+                name.span,
+                format!("`{}` is provided by both `{}`", name.name, traits.join("` and `")),
+                "ambiguous function",
+                format!(
+                    "the call names only the type, `{shown}`, so it cannot choose between them; \
+                     rename one of the functions (spec §7.6)"
+                ),
+            );
+        }
+        let (trait_sym, sig) = found.swap_remove(0);
+        if sig.is_unsafe {
+            self.require_unsafe_call(span, &sig, &name.name);
+        }
+        let shown = format!("{shown}::{}", name.name);
+        let (sig, method_args) = self.solve_method(sig, Some(seg), args, span, &shown);
+        let checked_args = self.check_args(&sig, args, span, &name.name);
+        let ret = fallible_result(&sig, self.subst(&sig.ret));
+        let callee =
+            hir::Callee::TraitFn { trait_sym, self_ty: ty, name: name.name.clone(), method_args };
+        Some(self.mk(e, ret, hir::ExprKind::Call { callee, args: checked_args }))
+    }
+
     /// `Quat::identity()`, `Buffer<f32>::with_capacity(8)` (spec §7.3).
     fn associated_call(
         &mut self,
@@ -6416,6 +6724,31 @@ impl<'a, 'c> Body<'a, 'c> {
             || Some(tsym) == self.cx.prelude_trait("Clone")
         {
             return self.special_member_called(method, args, e);
+        }
+        // A function with no receiver is the implementer's, named through the type, since
+        // the trait alone cannot say which implementation is meant (spec §7.6, D-0123).
+        let receiverless = self
+            .cx
+            .table
+            .struct_sig(tsym)
+            .and_then(|s| s.methods.get(&method.name))
+            .is_some_and(|m| m.takes_self.is_none());
+        if receiverless {
+            self.cx.error_help(
+                codes::WRONG_ARG_COUNT,
+                span,
+                format!("`{tname}::{}` does not say which type's to call", method.name),
+                "no type",
+                format!(
+                    "a trait's function with no receiver is called on a type that implements \
+                     it: `T::{0}()`, `Self::{0}()` or the type's own name (spec §7.6)",
+                    method.name
+                ),
+            );
+            for a in args {
+                self.expr(a, None);
+            }
+            return self.mk(e, Ty::Error, hir::ExprKind::Error);
         }
         let Some((first, rest)) = args.split_first() else {
             self.cx.error_help(
@@ -7061,6 +7394,12 @@ impl<'a, 'c> Body<'a, 'c> {
             if p.segments.len() >= 2 {
                 let prefix =
                     Path { span: p.span, segments: p.segments[..p.segments.len() - 1].to_vec() };
+                // `T::zero()`, `Self::zero()`, `Small::zero()`: a trait's function with no
+                // receiver (spec §7.6, D-0123).
+                let last = &p.segments[p.segments.len() - 1];
+                if let Some(c) = self.trait_fn_call(&prefix, last, args, e) {
+                    return c;
+                }
                 if let Some(tsym) = self.path_symbol(&prefix) {
                     if self.cx.res.symbol(tsym).kind == SymbolKind::Trait {
                         let method = &p.segments[p.segments.len() - 1];
@@ -8784,6 +9123,27 @@ impl<'a, 'c> Body<'a, 'c> {
         path: &Path,
         expected: Option<&Ty>,
     ) -> (Ty, hir::ExprKind) {
+        // Resolution left `Type::name` here because some trait declares `name` (D-0123).
+        // Called, it was a trait's function; as a value it is nothing the type has.
+        let symbol = self.cx.res.symbol(owner);
+        if symbol.member(&seg.name.name).is_none()
+            && !dz_resolve::TYPE_QUERIES.contains(&seg.name.name.as_str())
+            && self.cx.res.some_trait_declares(&seg.name.name)
+        {
+            let shown = symbol.name.clone();
+            self.cx.error_help(
+                codes::NO_SUCH_MEMBER,
+                seg.name.span,
+                format!("`{shown}` has no member `{}`", seg.name.name),
+                "not found",
+                format!(
+                    "a trait's function with no receiver is called on the type, \
+                     `{shown}::{}()`, and is not a value (spec §7.6)",
+                    seg.name.name
+                ),
+            );
+            return (Ty::Error, hir::ExprKind::Error);
+        }
         match self.cx.table.get(owner) {
             Some(ItemSig::Enum { variants, .. }) => {
                 match variants.iter().position(|v| v.name == seg.name.name) {
@@ -9856,6 +10216,7 @@ impl<'a, 'c> Body<'a, 'c> {
                         "a copy of the value",
                         format!("refer to it with `if let &{n}` or `&mut {n}` (spec §6.3, §9.4)"),
                     );
+                    self.suggest_reference(&b.name);
                     return Ty::Error;
                 }
                 payload.clone()
@@ -9920,6 +10281,9 @@ impl<'a, 'c> Body<'a, 'c> {
                                 pat.name.name
                             ),
                         );
+                        if let Some(b) = &pat.binding {
+                            self.suggest_reference(b);
+                        }
                     }
                 } else if payload.named().is_some() && !self.cx.table.plain(&payload) {
                     // A carried struct that is not plain data (spec §7.5, 18.45, D-0106).
@@ -9935,6 +10299,9 @@ impl<'a, 'c> Body<'a, 'c> {
                             pat.name.name
                         ),
                     );
+                    if let Some(b) = &pat.binding {
+                        self.suggest_reference(b);
+                    }
                 }
                 payload
             }

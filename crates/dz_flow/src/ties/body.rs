@@ -3148,7 +3148,8 @@ impl Analysis<'_> {
             | Callee::BaseMethod { owner, .. }
             | Callee::Assoc { owner, .. }
             | Callee::Ctor { owner, .. } => self.res.symbol(*owner).module != self.res.prelude,
-            Callee::Value(_) => true,
+            // Any implementation may be the program's, whatever module declares the trait.
+            Callee::TraitFn { .. } | Callee::Value(_) => true,
         };
         if program_callee {
             // Lent `&mut` directly, or through a local `&mut` reference to it.
@@ -5203,6 +5204,36 @@ fn call_signature(
             type_args.clone(),
             method_args.clone(),
         ),
+        // The implementation's own signature where the type is concrete, as for a trait
+        // method; the trait's, with `Self` the type, where it is not (spec §7.6).
+        Callee::TraitFn { trait_sym, self_ty, name, method_args } => {
+            let arg = args.first().map(|e| body.ty(*e));
+            if let Some((index, map)) =
+                table.resolve_impl(*trait_sym, self_ty, name, arg, Some(body.ty(expression)))
+            {
+                let imp = &table.impls()[index];
+                if let Some(sig) = imp.methods.get(name) {
+                    return Some(Signature {
+                        sig: substitute_signature(sig, &map, Some(self_ty)),
+                        module: imp.module,
+                        name: name.clone(),
+                        self_ty: Some(self_ty.clone()),
+                        owner: match self_ty {
+                            Ty::Named { sym, .. } => Some(*sym),
+                            _ => None,
+                        },
+                    });
+                }
+            }
+            (
+                table.methods_sig(*trait_sym)?.methods.get(name)?.clone(),
+                *trait_sym,
+                Some(self_ty.clone()),
+                name.clone(),
+                Vec::new(),
+                method_args.clone(),
+            )
+        }
         // A constructor's signature returns nothing, since it fills in `self`; called, it
         // makes the struct, which a view struct's constructor elides to its one view input,
         // as a function returning it would (spec §6.7).

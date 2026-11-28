@@ -251,9 +251,8 @@ the release workflow and installer (T-0076).
 **When asked what there is to work on**, answer from the 0.3 plan at the top of this
 section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' open tasks come after.
 
-## M7a — C interop: a vendored C library, built from source (2 open)
+## M7a — C interop: a vendored C library, built from source (1 open)
 
-- **[T-0013](tasks/T-0013-hover-on-imported-name.md)** Hover on an imported name · deferral, editor
 - **[T-0014](tasks/T-0014-import-cache-in-process-only.md)** The import cache is in-process only · deferral, interop
 
 ## M7b — Full C and C++ interop (6 open)
@@ -265,18 +264,15 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
 
-## M9 — LSP: diagnostics, hover, go-to-definition, completion (11 open)
+## M9 — LSP: diagnostics, hover, go-to-definition, completion (8 open)
 
 - **[T-0022](tasks/T-0022-more-code-actions-inlay-hints-for.md)** More code actions, and inlay hints for implicit `drop`s · deferral, editor
 - **[T-0023](tasks/T-0023-no-incremental-analysis.md)** No incremental analysis · deferral, editor
-- **[T-0024](tasks/T-0024-editor-ties-impl-methods-their-type.md)** Editor ties `impl` methods to their type by name · deferral, editor
 - **[T-0025](tasks/T-0025-std-type-checked-in-every-analysis.md)** `std` is type-checked in every analysis · deferral, editor
-- **[T-0026](tasks/T-0026-unused-dependency-warning-can-be-wrong.md)** An unused-dependency warning can be wrong for a dependency used only through `.` · deferral, resolve
 - **[T-0027](tasks/T-0027-dependency-pub-dependency-inside-names-value.md)** A dependency's `pub` dependency inside a `[names]` value · deferral, resolve
 - **[T-0028](tasks/T-0028-completion-from-macro-grammar.md)** Completion from a macro's grammar · deferral, editor
 - **[T-0071](tasks/T-0071-size-alignment-on-hover.md)** Size and alignment on hover · feature, editor
 - **[T-0072](tasks/T-0072-doxygen-comment-generation-in-vs-code.md)** Doxygen comment generation in the VS Code extension · feature, editor
-- **[T-0073](tasks/T-0073-remaining-quick-fixes.md)** The remaining quick fixes · feature, editor
 - **[T-0074](tasks/T-0074-debugging-next-steps.md)** Debugging, next steps · feature, editor
 
 ## M10 — Macros (5 open)
@@ -287,7 +283,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (13 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (12 open)
 
 - **[T-0003](tasks/T-0003-handle-or-with-value-fallback.md)** A handle's `or` with a value fallback · feature, ownership
 - **[T-0041](tasks/T-0041-union-variant-carrying-struct-with-constructor.md)** A union variant carrying a struct with a constructor cannot be built · deferral, checker
@@ -295,7 +291,6 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0046](tasks/T-0046-converting-mat4-raylib-matrix-copies-field.md)** Converting `Mat4` to raylib's `Matrix` is a transpose, not a cast · deferral, interop
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0051](tasks/T-0051-open-ended-range-held-in-variable.md)** An open-ended range held in a variable · deferral, codegen
-- **[T-0052](tasks/T-0052-test-trait-default-method-that-builds.md)** Test a trait default method that builds a `Self` · deferral, generics
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
 - **[T-0088](tasks/T-0088-explicit-as-t-trait-user-defined.md)** An explicit As<T> trait: user-defined conversions written with as · feature, language
 - **[T-0089](tasks/T-0089-show-where-implicit-conversions-happen-for.md)** Show where implicit conversions happen, for LLMs and debugging · feature, llm-tooling
@@ -357,7 +352,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0147](tasks/T-0147-skip-more-drops-value-lent-as.md)** Skip more drops: a value lent as &mut, built by a trait method, or in a generic body · feature, ownership
 - **[T-0201](tasks/T-0201-list-in-region-grows-in-place.md)** A list in a region grows in place beside what is built into its home · feature, ownership
 
-## none — not scheduled (17 open)
+## none — not scheduled (13 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -370,9 +365,5 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0148](tasks/T-0148-say-in-source-that-drop-only.md)** Say in the source that a drop only frees, checked by the compiler · design, ownership
 - **[T-0159](tasks/T-0159-delete-allocators-global-allocators-temp-temparena.md)** "Delete Allocators::Global, Allocators::Temp and TempArena: nothing outside std names an allocator" · feature, stdlib
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
-- **[T-0204](tasks/T-0204-dz-fix-adds-home-owned-result.md)** "`dz fix` adds a home to an owned result's `in` clause already written" · feature, tooling
 - **[T-0219](tasks/T-0219-loop-hints-what-loop-does-on.md)** "Loop hints: what a loop does on every pass that it could avoid" · feature, tooling
-- **[T-0226](tasks/T-0226-warn-on-while-true-suggest-loop.md)** Warn on while true and suggest loop, which dz fix rewrites · feature, tooling
-- **[T-0243](tasks/T-0243-hint-dz-fix-for-imgui-imgui.md)** A hint and a dz fix for imgui::ImGui::x where ImGui is named bare · feature, llm-tooling
-- **[T-0270](tasks/T-0270-chain-fifteen-additions-overflows-checker-stack.md)** A chain of fifteen additions overflows the checker's stack · bug, checker
-- **[T-0271](tasks/T-0271-impl-generic-only-through-its-trait.md)** An impl generic only through its trait's arguments generates broken C++ · bug, codegen
+- **[T-0280](tasks/T-0280-implementation-generic-only-through-its-trait.md)** An implementation generic only through its trait's arguments · deferral, generics

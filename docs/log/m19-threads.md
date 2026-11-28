@@ -52,7 +52,7 @@ was read after it was freed. It is `in (self, separator)` now.
 
 `Error{}` and `SourceLocation{}`, which the checker turned into an error node with no
 message and codegen then reported as "the compiler lost track of this expression"
-(DZ0804), are now a checker error, DZ0904, with the way to build each.
+(DZ0804), are now a checker error, DZ0905, with the way to build each.
 
 ## No give-up left in safe code (T-0275; 2026-11-28)
 

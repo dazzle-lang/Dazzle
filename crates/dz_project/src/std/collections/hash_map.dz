@@ -121,7 +121,7 @@ pub struct HashMap<K: Hash + Eq, V> {
         let tag = tag_of(h)
         let mut at = (h as usize) & mask
         let mut stride: usize = 0
-        while true {
+        loop {
             let group = unsafe { load_group(m_ctrl, at) }
             let mut hits = match_tag(group, tag)
             while hits != 0 {
@@ -245,7 +245,7 @@ pub struct HashMap<K: Hash + Eq, V> {
         let mut stride: usize = 0
         // An eighth of the slots are always empty, and the probe visits every group, so it
         // ends.
-        while true {
+        loop {
             let group = unsafe { load_group(m_ctrl, at) }
             let mut hits = match_tag(group, tag)
             while hits != 0 {
@@ -269,7 +269,7 @@ pub struct HashMap<K: Hash + Eq, V> {
         let mask = m_slots - 1
         let mut at = (h as usize) & mask
         let mut stride: usize = 0
-        while true {
+        loop {
             let free = unsafe { load_group(m_ctrl, at) } & CTRL_HIGH_BITS
             if free != 0 {
                 return (at + first_byte(free)) & mask

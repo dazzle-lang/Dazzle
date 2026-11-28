@@ -1,7 +1,8 @@
 // A `loop` a `break` leaves can end, and then the function has no value to return (spec
 // §10.2, D-0102), whether the `break` is its own or names it from a loop inside it. A `while`
-// may always end, even `while true`. Half of a pair with loop_never_ends.dz.
-// expect: DZ0405, DZ0405, DZ0405
+// may always end, even `while true`, which is also a warning (DZ0906, T-0226). Half of a
+// pair with loop_never_ends.dz.
+// expect: DZ0405, DZ0405, DZ0405, DZ0906
 
 fn plain_break(n: i32) -> i32 {
     let mut i = 0

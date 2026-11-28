@@ -350,6 +350,7 @@ pub fn analyse_selecting(
             let checked_cleanly = resolved_cleanly && !checked.diagnostics.has_errors();
             if parsed_cleanly {
                 diags.extend(checked.diagnostics);
+                withdraw_used_dependencies(&r, &checked.hir, &mut diags);
             }
             // Ownership runs on the typed tree (spec §17.2). Skipped when anything before
             // it failed: a body whose types are unknown moves values of unknown kinds, and
@@ -544,6 +545,52 @@ fn std_trees() -> HashMap<&'static str, dz_ast::SourceFileAst> {
     on_every_core(trees, |(path, ast)| Some((*path, ast.clone()))).into_iter().collect()
 }
 
+/// Resolution reports a dependency no `::` path names (DZ0313), but a call can reach one
+/// without a path: `value.show()`, where `show` is a trait the dependency declares, or a
+/// method of a type it declares whose value came from elsewhere. The checker resolved every
+/// call, so a module whose bodies call into the dependency's declarations uses it, and its
+/// warning is withdrawn (spec §3.2, T-0026). Read from the checked tree, so resolution and
+/// checking stay pure functions of their input (invariant 3).
+fn withdraw_used_dependencies(r: &Resolution, hir: &dz_hir::Hir, diags: &mut Diagnostics) {
+    if r.unused_deps.is_empty() {
+        return;
+    }
+    let mut used: HashSet<(ModuleId, ModuleId)> = HashSet::new();
+    for (_, body) in hir.bodies() {
+        let Some(&module) = r.file_module.get(&body.file) else { continue };
+        for e in &body.exprs {
+            let dz_hir::ExprKind::Call { callee, .. } = &e.kind else { continue };
+            let owner = match callee {
+                dz_hir::Callee::Fn { sym, .. } => *sym,
+                dz_hir::Callee::Method { owner, .. }
+                | dz_hir::Callee::BaseMethod { owner, .. }
+                | dz_hir::Callee::Assoc { owner, .. }
+                | dz_hir::Callee::Ctor { owner, .. }
+                | dz_hir::Callee::TraitFn { trait_sym: owner, .. } => *owner,
+                dz_hir::Callee::Value(_) => continue,
+            };
+            used.insert((module, r.symbol(owner).module));
+        }
+    }
+    let withdrawn: HashSet<(FileId, dz_span::Span)> = r
+        .unused_deps
+        .iter()
+        .filter(|u| used.contains(&(u.module, u.target)))
+        .map(|u| (u.manifest, u.span))
+        .collect();
+    if withdrawn.is_empty() {
+        return;
+    }
+    diags.retain(|d| {
+        d.code != Some(codes::UNUSED_DEPENDENCY)
+            || !d.primary_span().is_some_and(|at| withdrawn.contains(&at))
+    });
+}
+
+/// The stack of each thread [`on_every_core`] starts: as large as the one `dz` runs every
+/// command on (T-0270).
+const WORKER_STACK: usize = 256 << 20;
+
 /// `f` of each of `items` that gives something, on up to eight threads. Each takes every n-th
 /// item, so large ones spread out. The web build has no threads, and runs them in turn.
 fn on_every_core<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> Option<R> + Sync) -> Vec<R> {
@@ -559,11 +606,23 @@ fn on_every_core<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> Option<R> + Sy
     std::thread::scope(|scope| {
         let parts: Vec<_> = (0..threads)
             .map(|i| {
-                scope.spawn(move || {
-                    items.iter().skip(i).step_by(threads).filter_map(f).collect::<Vec<_>>()
-                })
+                let work =
+                    move || items.iter().skip(i).step_by(threads).filter_map(f).collect::<Vec<_>>();
+                // A parser recurses into parentheses, so a file's worker gets the stack the
+                // command itself runs on (T-0270), reserved and committed only as touched.
+                // Where no thread can be had, this part runs here instead.
+                std::thread::Builder::new()
+                    .stack_size(WORKER_STACK)
+                    .spawn_scoped(scope, work)
+                    .map_err(|_| work())
             })
             .collect();
-        parts.into_iter().flat_map(|p| p.join().unwrap_or_default()).collect()
+        parts
+            .into_iter()
+            .flat_map(|p| match p {
+                Ok(thread) => thread.join().unwrap_or_default(),
+                Err(done) => done,
+            })
+            .collect()
     })
 }

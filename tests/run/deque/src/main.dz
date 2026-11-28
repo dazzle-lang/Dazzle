@@ -99,7 +99,7 @@ fn main() {
     let mut frontier = Deque<i32>()
     dist[0] = 0
     frontier.push_back(0)
-    while true {
+    loop {
         let at = frontier.pop_front() or break
         let x = at % 5
         let y = at / 5

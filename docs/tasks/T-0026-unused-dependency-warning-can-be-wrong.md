@@ -2,7 +2,7 @@
 id: T-0026
 title: An unused-dependency warning can be wrong for a dependency used only through `.`
 milestone: M9
-status: open
+status: done
 kind: deferral
 area: resolve
 where: `dz_resolve`, the unused-dependency warning
@@ -46,3 +46,14 @@ the warning still wrong.
 A `tests/workspace/typed/` fixture per case: a dependency used only through `.`, only through
 an operator, and genuinely unused, asserting a warning on the third and none on the first
 two.
+
+**Done 2026-11-28.** Resolution still reports the warning, and records each one with the
+module it is about and the module its key names (`Resolution::unused_deps`). After
+checking, `withdraw_used_dependencies` in `crates/dz_driver/src/lib.rs` reads the checked
+tree: a module whose bodies call a function, method, trait method, associated function or
+constructor declared in that module uses it, and the warning is withdrawn. Read from the
+output, so each phase stays a pure function of its input. Operators reach a trait through
+the same calls (`Callee::Method` with the trait as owner); a dependency's `impl` for a type
+another module declares cannot exist (spec §7.6), so the trait's module is the one a call
+names. Test: `pretty` in `a_dependency_nothing_uses_is_reported_on_its_manifest_line`
+(`crates/dz_driver/tests/opened.rs`), which fails without the change.

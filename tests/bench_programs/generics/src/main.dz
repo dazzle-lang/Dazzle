@@ -484,7 +484,7 @@ const SYLLABLES: [24]&str = ["ka", "lo", "mi", "ra", "ten", "sho", "vu", "en", "
 fn word(r: u64) -> String {
     let mut text = String()
     let mut rest = r
-    while true {
+    loop {
         text.push_str(SYLLABLES[(rest % 24) as usize])
         rest /= 24
         if rest == 0 {

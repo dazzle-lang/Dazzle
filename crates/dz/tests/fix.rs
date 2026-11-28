@@ -180,6 +180,102 @@ fn renaming_an_unread_variable_renames_its_assignments() {
     assert_eq!(v["diagnostics"].as_array().map(Vec::len), Some(0), "{v}");
 }
 
+/// T-0204: a result whose `in` names one home, from a body that also returns what another
+/// parameter owns, has its `in` rewritten to name both, however the one was written.
+#[test]
+fn an_in_clause_already_written_gains_the_home_it_lacks() {
+    for (tag, written) in [("bare", "in a@home"), ("paren", "in (a@home)")] {
+        let dir = project(
+            &format!("homes_{tag}"),
+            &format!(
+                "fn pick(a: String, b: String, first: bool) -> String {written} {{\n    if first {{\n        return a\n    }}\n    return b\n}}\n\n\
+                 fn main() {{\n    println!(\"{{}}\", pick(String(\"x\"), String(\"y\"), true))\n}}\n"
+            ),
+        );
+        let v = json(&dir);
+        assert_eq!(v["errors"], 1, "{tag}: {v}");
+        assert_eq!(v["diagnostics"][0]["code"], "DZ0421", "{tag}: {v}");
+        let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+        let text = source(&dir);
+        assert!(text.contains("-> String in (a@home, b@home) {"), "{tag}: {text}");
+        assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{tag}: {text}");
+    }
+}
+
+/// T-0073: a constructor that leaves out `: Base()` where the base has one taking nothing
+/// gets it written; a method redeclaring a base's `virtual` one is offered `override`, and
+/// an `override` of nothing is offered its removal, neither applied by `dz fix`.
+#[test]
+fn base_initialiser_written_and_override_offered() {
+    let dir = project(
+        "base_init",
+        "struct Base {\n    pub n: i32 = 0\n\n    pub Base() {\n        n = 1\n    }\n\n    \
+         pub virtual fn speak(&self) -> i32 {\n        return n\n    }\n}\n\n\
+         struct Derived : Base {\n    pub m: i32 = 0\n\n    pub Derived(m0: i32) {\n        m = m0\n    }\n\n    \
+         pub fn speak(&self) -> i32 {\n        return m\n    }\n\n    \
+         pub override fn shout(&self) -> i32 {\n        return 3\n    }\n}\n\n\
+         fn main() {\n    let d = Derived(4)\n    println!(\"{} {}\", d.speak(), d.shout())\n}\n",
+    );
+    let v = json(&dir);
+    let fix_of = |code: &str| {
+        v["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["code"] == code)
+            .unwrap_or_else(|| panic!("no {code}: {v}"))["fix"]
+            .clone()
+    };
+    assert_eq!(fix_of("DZ0543")["certain"], true, "{v}");
+    let (over, drop) = (fix_of("DZ0542"), fix_of("DZ0544"));
+    assert_eq!((&over["certain"], &over["edits"][0]["text"]), (&false.into(), &"override ".into()));
+    assert_eq!((&drop["certain"], &drop["edits"][0]["text"]), (&false.into(), &"".into()));
+
+    // The two guesses stay errors, so `dz fix` reports them and fails.
+    Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    let text = source(&dir);
+    assert!(text.contains("pub Derived(m0: i32) : Base() {"), "{text}");
+    assert!(text.contains("pub fn speak") && text.contains("pub override fn shout"), "{text}");
+}
+
+/// T-0073: a binding that would copy what is not plain data is offered `&` before its name,
+/// as a guess, since `.clone()` is the help's other answer.
+#[test]
+fn a_copying_binding_is_offered_a_reference() {
+    let dir = project(
+        "copy_binding",
+        "fn main() {\n    let xs = List<String>()\n    for s in xs {\n        println!(\"{}\", s)\n    }\n}\n",
+    );
+    let v = json(&dir);
+    let d = &v["diagnostics"][0];
+    assert_eq!(d["code"], "DZ0403", "{v}");
+    assert_eq!(d["fix"]["certain"], false, "{v}");
+    let edit = &d["fix"]["edits"][0];
+    assert_eq!(
+        (edit["text"].as_str(), edit["line"].as_u64(), edit["column"].as_u64()),
+        (Some("&"), Some(3), Some(9))
+    );
+}
+
+/// T-0226: `while true` becomes `loop`, a label kept, and the program then checks clean.
+#[test]
+fn while_true_becomes_loop_with_its_label() {
+    let dir = project(
+        "while_true",
+        "fn spin() -> i32 {\n    let mut i = 0\n    outer: while true {\n        i += 1\n        if i > 3 {\n            return i\n        }\n    }\n    return 0\n}\n\nfn main() {\n    while true {\n        break\n    }\n    println!(\"{}\", spin())\n}\n",
+    );
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    let text = source(&dir);
+    assert!(
+        text.contains("    outer: loop {\n") && text.contains("    loop {\n        break"),
+        "{text}"
+    );
+    assert!(!text.contains("while"), "{text}");
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{text}");
+}
+
 /// T-0239: a clause through another module's type names it by the ties that type declares,
 /// `Box`'s `@value` and `List`'s `[*]`, never by their private `m_ptr` and `m_data`; the
 /// tie the fix offers then compiles.

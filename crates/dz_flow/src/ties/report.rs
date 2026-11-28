@@ -659,6 +659,9 @@ fn call_name(body: &Body, res: &Resolution, call: dz_hir::ExprId) -> String {
             res.symbol(*sym).name.clone()
         }
         dz_hir::Callee::Assoc { owner, name, .. } => format!("{}::{name}", res.symbol(*owner).name),
+        dz_hir::Callee::TraitFn { self_ty, name, .. } => {
+            format!("{}::{name}", dz_check::type_name(res, self_ty))
+        }
         dz_hir::Callee::Method { recv, name, .. }
         | dz_hir::Callee::BaseMethod { recv, name, .. } => match body.expr(*recv).kind {
             dz_hir::ExprKind::Local(l) => format!("{}.{name}", body.local(l).name),
@@ -1076,19 +1079,26 @@ pub fn report_homes(
         )
         .at(file, *at, format!("in `{n}`'s home"))
         .with_help(format!(
-            "a caller keeps the result where its signature says it lives: write `{clause}` after \
-             the result's type (D-0097)"
+            "a caller keeps the result where its signature says it lives: write `{clause}` {} \
+             (D-0097)",
+            if homes.is_empty() { "after the result's type" } else { "in place of its `in`" }
         ));
-        // Only where nothing follows the type yet; an `in` already written is the author's
-        // to extend.
-        if let (Some(ret), true, true, false) =
-            (sig.ret_span, homes.is_empty(), sig.ret_ties.is_empty(), written_by_macro)
+        // Written after the type where nothing follows it yet, or in place of an `in` of
+        // homes alone (T-0204). An `in` that also says where a view points is left to its
+        // author, since the two lists share one clause.
+        if let (Some(ret), true, false) = (sig.ret_span, sig.ret_ties.is_empty(), written_by_macro)
         {
-            let at = ret.end as usize;
-            d = d.with_fix(
-                format!("write `{clause}`"),
-                vec![Edit { file, span: Span::new(at, at), text: format!(" {clause}") }],
-            );
+            let edit = match (homes.is_empty(), sig.ret_in_span) {
+                (true, _) => {
+                    let at = ret.end as usize;
+                    Some(Edit { file, span: Span::new(at, at), text: format!(" {clause}") })
+                }
+                (false, Some(written)) => Some(Edit { file, span: written, text: clause.clone() }),
+                (false, None) => None,
+            };
+            if let Some(edit) = edit {
+                d = d.with_fix(format!("write `{clause}`"), vec![edit]);
+            }
         }
         diags.push(d);
     }

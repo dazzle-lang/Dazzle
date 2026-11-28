@@ -199,6 +199,8 @@ pub struct FnDecl {
     /// `-> ^T in self@items`, or `-> str in (a, b)`: where a returned view points (spec
     /// §6.7). Empty when no `in` is written.
     pub ret_ties: Vec<TiePath>,
+    /// The whole `in …` clause, parentheses included, so a fix can rewrite it (T-0204).
+    pub ret_in_span: Option<Span>,
     /// `!->` in place of `->`: this function may fail (spec §9). Fallibility lives on the
     /// signature and never on a type, so there is no `Fallible` in [`TypeKind`].
     pub fallible: bool,
@@ -842,6 +844,9 @@ pub struct WhileStmt {
     /// Written `loop { … }` (spec §10.2, D-0102): `cond` is then a `true` the parser made,
     /// spanning the keyword, and a `loop` nothing breaks out of never ends but by `return`.
     pub is_loop: bool,
+    /// The `while` or `loop` keyword, so a fix can rewrite `while true` as `loop` with a
+    /// label kept (T-0226).
+    pub keyword: Span,
 }
 
 #[derive(Clone, Debug)]

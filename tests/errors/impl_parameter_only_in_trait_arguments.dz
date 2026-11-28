@@ -1,0 +1,35 @@
+// expect: DZ0801
+//
+// An implementation is instantiated at what its type's arguments are, so a parameter only
+// the trait's arguments mention is unsolved; its C++ did not compile (spec §7.6, T-0271).
+// Refused at the `impl` until a call can solve it. `impl<T> Describe<T> for Holder<T>`,
+// which names `T` in the type, is fine.
+
+trait Describe<T> {
+    fn describe(&self) -> usize
+}
+
+struct Widget {
+    pub n: i32 = 0
+}
+
+impl<T> Describe<T> for Widget {
+    fn describe(&self) -> usize {
+        return sizeof(T)
+    }
+}
+
+struct Holder<T> {
+    pub value: T
+}
+
+impl<T> Describe<T> for Holder<T> {
+    fn describe(&self) -> usize {
+        return sizeof(T)
+    }
+}
+
+fn main() {
+    let h = Holder<i64>{ value: 3 }
+    println!("{}", h.describe())
+}

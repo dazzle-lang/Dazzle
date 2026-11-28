@@ -384,6 +384,12 @@ impl<'a> Dumper<'a> {
                         let m = self.type_list(method_args);
                         node!("call-assoc {o}::{name}{m}")
                     }
+                    Callee::TraitFn { trait_sym, self_ty, name, method_args } => {
+                        let t = self.names.name_of_symbol(*trait_sym);
+                        let s = self.names.name_of_type(self_ty);
+                        let m = self.type_list(method_args);
+                        node!("call-trait-fn {t}::{name}{m} for {s}")
+                    }
                     Callee::Ctor { owner, index } => {
                         let name = self.names.name_of_symbol(*owner);
                         node!("call-ctor {name}#{index}")

@@ -441,10 +441,12 @@ impl<'a> Parser<'a> {
             None
         };
         // `-> ^T in self@items`, `-> str in (a, b)` and `kills self@items` (spec §6.7).
-        let ret_ties = if ret.is_some() && self.eat(TokenKind::In) {
-            self.parse_in_list()
+        let in_start = self.start();
+        let (ret_ties, ret_in_span) = if ret.is_some() && self.eat(TokenKind::In) {
+            let paths = self.parse_in_list();
+            (paths, Some(self.span_from(in_start)))
         } else {
-            Vec::new()
+            (Vec::new(), None)
         };
         // `kills …`, `sends … to …` and `lends …`, each at most once and in any order; the
         // formatter writes them in that order (D-0097, spec §22.12).
@@ -479,6 +481,7 @@ impl<'a> Parser<'a> {
             params,
             ret,
             ret_ties,
+            ret_in_span,
             fallible,
             kills,
             kills_span,
@@ -1015,6 +1018,7 @@ impl<'a> Parser<'a> {
             params,
             ret: None,
             ret_ties: Vec::new(),
+            ret_in_span: None,
             fallible: false,
             kills,
             kills_span,

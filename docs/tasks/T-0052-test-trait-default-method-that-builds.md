@@ -2,7 +2,7 @@
 id: T-0052
 title: Test a trait default method that builds a `Self`
 milestone: M12
-status: open
+status: done
 kind: deferral
 area: generics
 ---
@@ -46,3 +46,9 @@ default that constructs a `Self`, two implementers with different sizes and one 
 `Drop`, and an `expected.txt` that distinguishes them. Small, and it either passes — in
 which case the gap closes for the cost of writing it — or it finds something, which is the
 point.
+
+**Done 2026-11-28.** `tests/run/default_bodies` has the case: a trait `Grown` whose
+defaults build and return `Self` through a method, for `Small` (one byte) and `Wide` (two
+`i64`s and a `String`, with a `Drop`); each instance has its own layout, and every value built
+is dropped once. The receiverless form, `fn zero() -> Self` with a default calling
+`Self::zero()`, cannot be called at all: that is [T-0279](T-0279-trait-function-with-no-receiver-can.md).
