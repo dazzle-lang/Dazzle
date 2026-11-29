@@ -2,11 +2,15 @@
 id: T-0250
 title: A guide for an agent asked to write a Dazzle program, and the README's line to it
 milestone: M20
-status: open
+status: done
 kind: feature
 area: llm-tooling
 where: `README.md` (the line at the top); a new `docs/agents/write-a-program.md`; `CLAUDE.md` (one line the other way)
 ---
+
+**Done, 2026-11-28**: `docs/agents/write-a-program.md`, the README's first lines and a line in
+`CLAUDE.md`. Until a release carries `dz doc`, the guide sends an agent to build from source.
+The `llms.txt` at the website's root is left to the website (T-0251).
 
 Asked by the user on 2026-11-18, with the request they want to work: "use this language
 https://github.com/dazzle-lang/Dazzle to create a simple game". An agent given a GitHub URL

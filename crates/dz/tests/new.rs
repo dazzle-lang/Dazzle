@@ -54,3 +54,47 @@ fn new_refuses_what_it_cannot_name_or_would_overwrite() {
     let out = dz(&["new", "game"], &dir);
     assert!(!out.status.success(), "a second `dz new game` should be refused");
 }
+
+#[test]
+fn agent_files_only_when_asked() {
+    let dir = scratch("agent");
+    assert!(dz(&["new", "plain"], &dir).status.success());
+    assert!(!dir.join("plain/AGENTS.md").exists() && !dir.join("plain/CLAUDE.md").exists());
+
+    let out = dz(&["new", "--agent", "helped"], &dir);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let read = |name: &str| std::fs::read_to_string(dir.join("helped").join(name)).unwrap();
+    assert!(read("AGENTS.md").starts_with("# Dazzle primer"));
+    assert_eq!(read("CLAUDE.md"), "@AGENTS.md\n");
+    assert!(read(".claude/skills/dazzle/SKILL.md").contains("dz explain"));
+    assert!(dz(&["check", "helped"], &dir).status.success());
+}
+
+#[test]
+fn agent_init_adds_and_never_overwrites() {
+    let dir = scratch("agent_init");
+    let out = dz(&["agent", "init"], &dir);
+    assert!(!out.status.success(), "there is no project here");
+
+    assert!(dz(&["new", "game"], &dir).status.success());
+    std::fs::write(dir.join("game/CLAUDE.md"), "mine\n").unwrap();
+    let out = dz(&["agent", "init", "game"], &dir);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(std::fs::read_to_string(dir.join("game/CLAUDE.md")).unwrap(), "mine\n");
+    assert!(dir.join("game/AGENTS.md").exists());
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("kept CLAUDE.md"), "{said}");
+}
+
+/// Every `dz` command the skill names is one `dz` has.
+#[test]
+fn the_agent_skill_names_real_commands() {
+    let dir = scratch("agent_skill");
+    assert!(dz(&["new", "--agent", "game"], &dir).status.success());
+    let skill = std::fs::read_to_string(dir.join("game/.claude/skills/dazzle/SKILL.md")).unwrap();
+    let usage = String::from_utf8_lossy(&dz(&["--help"], &dir).stdout).into_owned();
+    for after in skill.split("`dz ").skip(1) {
+        let command = after.split([' ', '`']).next().unwrap();
+        assert!(usage.contains(&format!("dz {command}")), "the skill says `dz {command}`");
+    }
+}

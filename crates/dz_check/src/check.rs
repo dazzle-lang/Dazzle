@@ -1856,6 +1856,19 @@ impl<'a, 'c> Body<'a, 'c> {
             );
             return;
         }
+        // Text for C ends in a zero byte, which a `&str` need not (spec §5.3, §15).
+        if matches!(expected, Ty::CStr | Ty::RawCStr) && matches!(actual, Ty::Str | Ty::ConstStr) {
+            let wanted = self.cx.name_of(&expected);
+            self.cx.error_help(
+                codes::TYPE_MISMATCH,
+                span,
+                format!("expected `{wanted}`, found `&str`"),
+                "this text need not end in a zero byte",
+                "C reads text up to a zero byte, which a `&str` may not have. Keep the text in a \
+                 `String` and pass `s.as_cstr()`; a literal may be passed as it is (spec §5.3)",
+            );
+            return;
+        }
         // Text that may die where text that cannot is wanted (spec §5.3).
         if expected == Ty::ConstStr && actual == Ty::Str {
             self.cx.error_help(

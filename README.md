@@ -1,3 +1,7 @@
+> **Asked to write a program in Dazzle?** Read
+> [docs/agents/write-a-program.md](docs/agents/write-a-program.md). **Working on the compiler?**
+> [CLAUDE.md](CLAUDE.md) applies, not that guide.
+
 <p align="center">
   <img src=".github/logo.png" alt="Dazzle" width="480">
 </p>
@@ -184,7 +188,9 @@ those programs—not a blanket performance guarantee.
 **Dazzle 0.2 was released on November 17, 2026.** The compiler runs programs
 on Linux, macOS, and Windows, but the language is young and continues to change.
 The standard library is growing, and parts of the editor tooling are unfinished.
-Safe multithreading and freestanding embedded targets are not implemented yet.
+0.2 has no threads. The development branch has most of safe multithreading, planned for
+0.3: `parallel for` loops, `parallel` blocks, threads, a mutex and atomics; channels and
+`Once` are still to come. Freestanding embedded targets are not implemented yet.
 
 Dazzle's defined-behavior guarantee applies to **single-threaded safe Dazzle
 code**. `unsafe` blocks and the C/C++ libraries you call carry their own safety

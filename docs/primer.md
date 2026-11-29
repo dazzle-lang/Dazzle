@@ -1,0 +1,522 @@
+# Dazzle primer
+
+Dazzle is a systems language that compiles to C++17, for the places C++ is used. It is close
+enough to C++ and Rust to mislead you, so read "What is not like C++ or Rust" before writing.
+Every `dz` block here is a whole program that compiles; a block marked as an error is refused
+with the code shown. `dz explain DZ0401` gives any code's rule with a wrong and a right
+program.
+
+## Commands
+
+```text
+dz new hello          a project: dazzle.toml, src/main.dz, a test
+dz run                build and run          dz test       run every #[test]
+dz check              errors only, no C++    dz check --format=json   for a tool
+dz fix                apply the fixes the compiler is sure of (--dry-run to see them)
+dz fmt                format                 dz explain DZ0401        a diagnostic
+dz doc §6.7           the specification      dz doc search <words>    find a section
+dz examples           programs to copy
+dz build --release    optimised
+```
+
+## A project
+
+A project is one module, named by `dazzle.toml`. Its files share one namespace: there are no
+imports between them, and folders mean nothing.
+
+```toml
+[module]
+name    = "hello"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }     # `open`: write `List`, not `std::List`
+
+[build]
+output = "executable"
+```
+
+## The basics
+
+```dz
+const LIMIT: i32 = 3
+
+fn add(a: i32, b: i32) -> i32 {
+    return a + b                     // `return` is required; no tail expressions
+}
+
+fn main() {
+    let x = 2                        // i32
+    let mut total: i64 = 0           // `mut` to change it
+    for i in 0..LIMIT {
+        total += add(i, x) as i64    // no implicit numeric conversions: write `as`
+    }
+    let mut n = 0
+    while n < 3 {
+        n += 1
+    }
+    let parity = if n % 2 == 0 {
+        "even"
+    } else {
+        "odd"
+    }
+    println!("{} {} {}", total, n, parity)
+}
+```
+
+Types: `i8` to `i64`, `u8` to `u64`, `isize`, `usize`, `f32`, `f64`, `bool`. A length or an
+index is a `usize`. Integer overflow wraps.
+
+## Structs and methods
+
+Everything is private unless `pub` or `pub(module)`. A method takes `&self` to read or
+`&mut self` to change, and names fields bare.
+
+```dz
+pub struct Counter {
+    pub name: String
+    m_hits:   u32 = 0                    // fields have defaults; nothing is uninitialised
+
+    pub Counter(name: &str) {            // a constructor is named after its struct
+        self.name = String(name)
+    }
+
+    pub fn hit(&mut self) {
+        m_hits += 1
+    }
+
+    pub fn hits(&self) -> u32 {
+        return m_hits
+    }
+}
+
+struct Point {
+    pub x: f32
+    pub y: f32
+}
+
+fn main() {
+    let mut c = Counter("door")
+    c.hit()
+    let p = Point{ x: 1.0, y: 2.0 }      // a literal, for a struct with no constructor
+    println!("{} {} {} {}", c.name, c.hits(), p.x, p.y)
+}
+```
+
+## Values move or copy
+
+Plain data (numbers, `bool`, structs of them) is copied. Anything that owns memory (a
+`String`, a `List`, a `Box`) **moves** when used by value. To keep both, `.clone()`.
+
+```dz
+fn consume(s: String) {
+    println!("{}", s)
+}
+
+fn main() {
+    let a = String("text")
+    consume(a.clone())       // a copy
+    consume(a)               // `a` is moved here and gone
+}
+```
+
+```dz error=DZ0401
+fn consume(s: String) {
+    println!("{}", s)
+}
+
+fn main() {
+    let a = String("text")
+    consume(a)
+    consume(a)
+}
+```
+
+## References
+
+`&T` reads and `&mut T` changes. They live only in locals, parameters, results and `view
+struct`s — never in an ordinary field or a container. There are **no lifetimes** and no
+borrow checker: a `&mut` and a `&` to one value may coexist. What is checked is that nothing
+is used after it may have been freed or moved.
+
+```dz
+fn bump(n: &mut i32) {
+    n += 1                         // a reference is used as the value; no `*`
+}
+
+fn first(xs: &List<i32>) -> &i32 {
+    return &xs[0]                  // the result points into the one input, `xs`
+}
+
+fn main() {
+    let mut x = 1
+    bump(&mut x)
+    let mut xs = List<i32>()
+    xs.push(x)
+    println!("{}", first(&xs))
+}
+```
+
+## Invalidation: `kills`
+
+A function that may move or free memory its caller can see says so after its signature, in a
+`kills` clause, and says exactly that. A reference into what was killed cannot be used.
+`dz fix` writes most clauses for you.
+
+```dz
+fn fill(xs: &mut List<i32>) kills xs@items {     // `push` may reallocate `xs`
+    xs.push(1)
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    fill(&mut xs)
+    println!("{}", xs.len())
+}
+```
+
+```dz error=DZ0413
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let first = &xs[0]
+    xs.push(2)                       // may move the array `first` points into
+    println!("{}", first)
+}
+```
+
+`@items` names the memory a type owns: `xs@items`, or `self.names@items` for a `pub` field, which
+`dz fix` does write. A struct gives the memory its private fields own a
+public name with a `tie`, and its methods name that. `dz fix` does not choose names, so a
+method that grows its own list needs the `tie` from you:
+
+```dz
+struct Log {
+    m_lines: List<String>
+
+    tie @lines = m_lines@items      // what callers may hold a view of
+
+    pub Log() {}                    // `m_lines` starts as an empty list
+
+    pub fn add(&mut self, line: &str) kills self@lines {
+        m_lines.push(String(line))
+    }
+
+    pub fn len(&self) -> usize {
+        return m_lines.len()
+    }
+}
+
+fn record(log: &mut Log) kills log@lines {     // passed on: the caller says it too
+    log.add("started")
+}
+
+fn main() {
+    let mut log = Log()
+    record(&mut log)
+    println!("{}", log.len())
+}
+```
+
+## Absence: `T?`
+
+There is no null reference. `T?` holds a `T` or `none`.
+
+```dz
+fn find(xs: &List<i32>, want: i32) -> usize? {
+    let mut i: usize = 0
+    while i < xs.len() {
+        if xs[i] == want {
+            return i
+        }
+        i += 1
+    }
+    return none
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(4)
+    xs.push(5)
+    if let i = find(&xs, 5) {
+        println!("at {}", i)
+    }
+    let i = find(&xs, 9) or 0              // a fallback
+    if (find(&xs, 4) or 0) == 0 {          // `or` binds loosest of all: parenthesise it
+        println!("first")
+    }
+    let j = find(&xs, 4) or return         // or leave
+    println!("{} {}", i, j)
+}
+```
+
+## Errors: `!-> T`
+
+A function that can fail writes `!->`. There is no `Result` type to store, no exceptions, and
+no `?` operator: every call is followed by an `or`.
+
+```dz
+fn half(n: i32) !-> i32 {
+    if n % 2 != 0 {
+        return error("{} is odd", n)
+    }
+    return n / 2
+}
+
+fn quarter(n: i32) !-> i32 {
+    let h = half(n) or return              // pass the failure on
+    return half(h) or return
+}
+
+fn main() {
+    let a = quarter(8) or 0
+    let b = quarter(6) or { e ->
+        println!("failed: {}", e.message)
+        -1
+    }
+    let c = half(4) or unreachable         // assert it cannot fail
+    println!("{} {} {}", a, b, c)
+}
+```
+
+`or` takes a value, a block `{ … }` or `{ e -> … }`, `return`, `continue`, `break`,
+`panic!(…)`, `unreachable` or `ignore`.
+
+## Enums, unions and `switch`
+
+`union` is a **tagged** sum type. `switch` is exhaustive and does not fall through.
+
+```dz
+enum Team {
+    Red
+    Blue
+}
+
+union Shape {
+    Circle { r: f32 }
+    Rect { w: f32, h: f32 }
+    Empty {}
+}
+
+fn area(s: &Shape) -> f32 {
+    switch s {
+        case Circle(&c) {
+            return 3.14 * c.r * c.r
+        }
+        case Rect(&r) {
+            return r.w * r.h
+        }
+        case Empty {
+            return 0.0
+        }
+    }
+}
+
+fn main() {
+    let team = Team::Blue
+    switch team {
+        case Red {
+            println!("red")
+        }
+        case Blue {
+            println!("blue")
+        }
+    }
+    let s = Shape::Rect{ w: 2.0, h: 3.0 }
+    println!("{}", area(&s))
+}
+```
+
+## Traits and generics
+
+A generic body is checked once against its bounds, so it can do only what they promise.
+
+```dz
+trait Area {
+    fn area(&self) -> f32
+}
+
+struct Square {
+    pub side: f32
+}
+
+impl Area for Square {
+    fn area(&self) -> f32 {
+        return side * side
+    }
+}
+
+fn total<T: Area>(xs: &List<T>) -> f32 {
+    let mut sum: f32 = 0.0
+    for &x in xs {
+        sum += x.area()
+    }
+    return sum
+}
+
+fn main() {
+    let mut xs = List<Square>()
+    xs.push(Square{ side: 2.0 })
+    println!("{}", total(&xs))
+}
+```
+
+## Text
+
+`&str` is a view of text; `String` owns it. A literal is a `&str`.
+
+```dz
+fn shout(name: &str) -> String {
+    return format!("{}!", name)
+}
+
+fn main() {
+    let mut s = String("Dazzle")
+    s.push_str(" primer")
+    if s.as_str() == "Dazzle primer" {     // `==` compares the text
+        println!("same")
+    }
+    let loud = shout(s.as_str())
+    println!("{} ({} bytes)", loud, loud.as_str().byte_len)
+}
+```
+
+## Collections
+
+```dz
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(3)
+    xs.push(1)
+    for &mut x in xs {              // change each element
+        x *= 10
+    }
+    for &x in xs {
+        println!("{}", x)
+    }
+
+    let mut ages = HashMap<String, i32>()
+    ages.insert(String("ada"), 36)
+    let age = ages.get(&String("ada")) or return    // a pointer, turned into a `&` by `or`
+    println!("{}", age)
+}
+```
+
+Also in `std`: `HashSet`, `Deque`, `BinaryHeap`, `BitSet`, `SlotMap` (stable keys, the
+usual way to hold entities that refer to each other).
+
+## Memory
+
+There is no garbage collector and no allocator to pass around: the compiler places each value
+in the scope's memory, the caller's, or the heap. A value is freed when it dies. `Box<T>`
+owns one value on the heap, for a recursive type; `Rc<T>` is shared ownership, `Weak<T>` its
+non-owning side. Both are empty when default-made, so reading one takes `or` or `if let`.
+
+```dz
+struct Texture {
+    pub id: i32
+}
+
+struct Sprite {
+    pub texture: Rc<Texture>
+}
+
+fn main() {
+    let shared = Rc<Texture>(Texture{ id: 7 })
+    let a = Sprite{ texture: shared.clone() }
+    if let &t = a.texture {
+        println!("{}", t.id)
+    }
+}
+```
+
+A type that must free something itself writes `impl Drop for T`; one that can be copied writes
+`impl Clone for T`. Most types need neither.
+
+## Running at once
+
+`parallel for` runs a loop's passes on every core, and `parallel { … }` runs calls side by
+side. The compiler refuses anything where one writes what another touches. There is no `Arc`:
+`Rc` crosses into both. `spawn` starts a thread; `Mutex<T>` and `Atomic<T>` share.
+
+```dz
+fn total(xs: &List<i32>, out: &mut i32) {
+    for &x in xs {
+        out += x
+    }
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    for i in 0..1000 {
+        xs.push(i)
+    }
+    parallel for &mut x in xs {
+        x += 1
+    }
+    let mut a = 0
+    let mut b = 0
+    parallel {
+        total(&xs, &mut a)       // both only read `xs`, and write their own result
+        total(&xs, &mut b)
+    }
+    println!("{} {}", a, b)
+}
+```
+
+## Tests
+
+```dz
+fn double(n: i32) -> i32 {
+    return n * 2
+}
+
+#[test]
+fn doubles() {
+    assert(double(2) == 4)
+}
+
+fn main() {}
+```
+
+## C and C++
+
+`dazzle.toml` describes a C or C++ library and `dz` builds it from source, with no CMake
+(spec §15):
+
+```text
+[dependencies]
+rl = { cpp = "raylib" }                  # the name code uses: rl::InitWindow(…)
+
+[cpp.libs.raylib]
+root         = "vendor/raylib/src"
+sources      = ["*.c"]
+include_dirs = ["."]
+import       = ["raylib.h"]
+```
+
+Text for C ends in a zero byte: pass a literal as it is, and a `String` as `name.as_cstr()`
+(a `&str` cannot be passed). A raw pointer is `^T` or `^mut T`; reading through one, or calling C that may keep a pointer,
+is inside `unsafe { … }`.
+
+A section cited as `§6.7`, here or by an error, is `dz doc §6.7`.
+
+## What is not like C++ or Rust
+
+| You might write | In Dazzle |
+|---|---|
+| `#include`, `use`, `import` | nothing: `dazzle.toml` names a module's files and dependencies |
+| `*p`, `&x` to take an address | `&x` makes a reference, `^x` a pointer; a reference is used bare |
+| `std::move(x)`, `move(x)` | nothing: a value that owns memory moves when used by value; `.clone()` copies |
+| `a = b` copying a vector | `a = b` moves it |
+| a `&` field in a struct, lifetimes `<'a>` | only a `view struct` holds references, and there are no lifetimes |
+| `T!`, `Result<T, E>`, `?`, `try`/`catch` | `!-> T` on the signature, `or` after every call |
+| `Option<T>`, `nullptr` as "none" | `T?`, `none` |
+| `match`, `case x:` with `break` | `switch` with `case X { … }`, no fallthrough |
+| `enum` with data | `union` |
+| `Foo::new()`, `__init__` | a constructor named after the struct: `Foo()` |
+| `interface`, inheritance first | `trait` and `impl`; a struct may inherit one struct |
+| `s.len` or `s.size()` on text | `s.byte_len` for bytes, `s.len()` counts characters |
+| `x++` | `x += 1` |
+| the last expression as the result | `return` |
+| `new`, `delete`, `malloc` | values and containers; `Box<T>` for one on the heap |

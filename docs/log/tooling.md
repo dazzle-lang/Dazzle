@@ -2,6 +2,45 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## `dz doc`, `dz examples` and the agent guide (M20, T-0249, T-0250; 2026-11-28)
+
+`crates/dz/build.rs` writes a table of `include_str!`s: the primer, the specification, the
+decisions and the examples' text sources, without `vendor/` or `build/`. What `dz` says is
+then what that `dz` does. Sections are cut at headings outside code fences, since `#if` and
+`#[test]` start lines too. A search counts each section's own text, not its subsections', so
+a chapter does not outrank the section that says it, and leaves out the changelog. The
+WebAssembly build carries no documents: the website's playground would download them for
+nothing.
+
+The guide (`docs/agents/write-a-program.md`) gives a raylib recipe that fetches with `git`,
+which was built and run from an empty folder: the examples' own recipes use submodules an
+agent does not have. Installing from source with `cargo install --path crates/dz` was run
+too, since release 0.2.0 has none of these commands.
+
+**Tried on fresh agents, once each.** One given only the primer wrote a small program that
+needed two things the primer did not say (`or` binds loosest; a method growing its own list
+needs a `tie`). One given only the guide and `dz` made a falling-squares game with three tests,
+check, test and build passing after two `dz check` failures. Its gaps: no help when a `&str`
+was given to C (DZ0501 now says `as_cstr()`), the guide silent on that, `assert` not shown by
+`dz new`'s own test, and bare `dz fmt` (T-0287). One trial of each is not a measurement; that
+is T-0252.
+
+
+## The primer and the agent files (M20, T-0064; 2026-11-28)
+
+`docs/primer.md` teaches Dazzle to someone who knows C++ or Rust: one page of whole
+programs, then what is not like either. Written from the language as it is, since the
+false-friends list the task carried was from before `move` went (r135). The compiler holds
+it: `crates/dz/tests/primer.rs` checks every block, so a language change that stales it
+fails the suite. Three snippets were wrong when first written (an array literal for a
+`List`, a bare `Empty` variant, `.len` on text), all caught there.
+
+`dz new --agent` and `dz agent init` add `AGENTS.md` (the primer, built into `dz`),
+`CLAUDE.md` (`@AGENTS.md`) and a Claude Code skill naming which command answers what; a
+plain `dz new` writes none, the user's call. They warn inside the compiler's own checkout,
+whose `CLAUDE.md` an agent there would load. The skill names only commands that exist:
+`dz doc`, `dz api` and `dz query` join it when built (T-0249, T-0061, T-0063).
+
 ## A sweep of the backlog's bugs and holes (2026-11-28)
 
 The open tasks that needed no decision of the user's, simplest first.

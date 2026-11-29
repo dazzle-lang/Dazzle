@@ -1,5 +1,8 @@
 # Dazzle — working notes for Claude Code
 
+`docs/agents/write-a-program.md` is for those *using* Dazzle to write a program; it is not
+for work on the compiler.
+
 Dazzle is a systems language that compiles to standard C++17, meant as a replacement for C++
 wherever it is used: games and engines, embedded systems, tools, real-time code. It is
 C++-grade in control, but with RAII reduced to three special members, enforced

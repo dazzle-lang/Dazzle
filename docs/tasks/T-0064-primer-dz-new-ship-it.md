@@ -2,10 +2,15 @@
 id: T-0064
 title: A primer, and `dz new` to ship it
 milestone: M20
-status: open
+status: done
 kind: feature
 area: llm-tooling
 ---
+
+**Done, 2026-11-28**: `docs/primer.md`, held by `crates/dz/tests/primer.rs`;
+`dz new --agent` and `dz agent init` (`crates/dz/src/agent.rs`). Left to the tasks that
+build them: naming `dz doc` (T-0249), `dz api` (T-0061) and `dz query` (T-0063) in the
+skill. The guide an agent reads from the repository is T-0250.
 
 **`dz new` is built (2026-11-04, with T-0076):** a manifest, a `main.dz` with a function, a
 call of it and one `#[test]`, and a `.gitignore` (`cmd_new` in `crates/dz/src/main.rs`,

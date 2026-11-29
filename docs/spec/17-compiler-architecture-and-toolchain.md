@@ -55,13 +55,17 @@ Two properties are load-bearing:
 
 ```
 dz new <name>          scaffold a project
+dz new --agent <name>  the same, with the files that tell an agent the language
+dz agent init [path]   add those files to a project, overwriting none
 dz build               generate C++ and compile
 dz run                 build and execute
 dz check               type-check only, no codegen (what the editor calls)
 dz test                run #[test] functions
 dz fmt                 format in place
 dz expand <file>       print post-macro-expansion source (§12.6)
-dz doc                 generate docs from /// comments
+dz doc [§N | words]    the primer, the specification and the decisions, built into dz
+dz doc search <words>  the sections and examples that say them
+dz examples            the example programs, built into dz, to read and copy
 dz lsp                 language server on stdio
 dz cpp                 emit C++ only, no compilation
 ```

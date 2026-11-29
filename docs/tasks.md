@@ -317,7 +317,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M19 — Threads (6 open)
+## M19 — Threads (7 open)
 
 - **[T-0011](tasks/T-0011-threads-mutex-atomics-job-system.md)** Threads, a mutex, atomics and a job system · feature, concurrency
 - **[T-0259](tasks/T-0259-closures-for-parallel-loop-bodies-first.md)** Closures (D-0112, spec §7.8) · feature, language
@@ -325,20 +325,19 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0278](tasks/T-0278-rc-counts-atomic-per-type-or.md)** Rc counts atomic per type or per field, not for the whole program · design, concurrency
 - **[T-0284](tasks/T-0284-kills-clause-naming-one-type-part.md)** A kills clause naming one type's part is not followed through a function value (DZ0436) · feature, checker
 - **[T-0285](tasks/T-0285-dz0424-on-type-part-does-not.md)** DZ0424 on a type's part does not say which type: it names m_entries[*] · feature, checker
+- **[T-0286](tasks/T-0286-system-cannot-grow-list-inside-component.md)** A system cannot grow a list inside a component its query is walking · feature, checker
 
-## M20 — Working with an agent (11 open)
+## M20 — Working with an agent (9 open)
 
 - **[T-0059](tasks/T-0059-diagnostics-for-habits-from-rust-c.md)** Diagnostics for habits from Rust and C++ · feature, llm-tooling
 - **[T-0061](tasks/T-0061-api-dump-dz-api-module.md)** An API dump: `dz api <module>` · feature, llm-tooling
 - **[T-0063](tasks/T-0063-editor-queries-from-command-line.md)** Editor queries from the command line · feature, llm-tooling
-- **[T-0064](tasks/T-0064-primer-dz-new-ship-it.md)** A primer, and `dz new` to ship it · feature, llm-tooling
 - **[T-0065](tasks/T-0065-checking-game-without-looking-at-it.md)** Checking a game without looking at it · feature, llm-tooling
 - **[T-0066](tasks/T-0066-parseable-test-bench-output.md)** Parseable test and bench output · feature, llm-tooling
 - **[T-0067](tasks/T-0067-doc-tests.md)** Doc tests · design, language
-- **[T-0249](tasks/T-0249-dz-doc-spec-primer-decisions-examples.md)** dz doc: the spec, the primer, the decisions and the examples inside dz, searchable offline · feature, llm-tooling
-- **[T-0250](tasks/T-0250-guide-for-agent-asked-write-dazzle.md)** A guide for an agent asked to write a Dazzle program, and the README's line to it · feature, llm-tooling
-- **[T-0251](tasks/T-0251-website-generated-from-this-repository-docs.md)** The website is generated from this repository's docs, not written by hand · feature, tooling
+- **[T-0251](tasks/T-0251-website-generated-from-this-repository-docs.md)** The website's hand-written pages fall behind the language · feature, tooling
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
+- **[T-0287](tasks/T-0287-dz-fmt-with-no-file-formats.md)** dz fmt with no file formats the project, as dz check checks it · feature, llm-tooling
 
 ## M21 — MSVC (2 open)
 

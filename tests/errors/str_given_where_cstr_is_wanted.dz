@@ -1,0 +1,11 @@
+// expect: DZ0501
+// A `&str` need not end in the zero byte C reads up to, so it is no `&cstr`; a `String`
+// gives one with `as_cstr()`, which the help says (spec §5.3).
+
+fn show(text: &cstr) {}
+
+fn main() {
+    let hud = format!("score {}", 3)
+    show(hud.as_cstr())
+    show(hud.as_str())
+}

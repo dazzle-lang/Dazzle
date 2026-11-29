@@ -5,7 +5,9 @@
 use std::path::Path;
 use std::process::ExitCode;
 
+mod agent;
 mod build;
+mod doc;
 mod fresh;
 mod native;
 mod reuse;
@@ -20,6 +22,8 @@ dz — the Dazzle compiler
 
 usage:
     dz new   <path>             create a project there: a manifest, a hello world, a test
+    dz new --agent <path>       the same, with the files that tell an agent the language
+    dz agent init [path]        add those files to a project, overwriting none
     dz run   [path]             build a project and execute it
     dz build [path]             generate C++ and compile it
     dz cpp   [path]             generate C++ only, no compilation
@@ -40,6 +44,9 @@ usage:
     dz fmt --stdout <file.dz>   print the formatted source without writing
     dz explain <code>           what a diagnostic means, with a wrong and a right program
     dz explain                  every diagnostic code, one line each
+    dz doc   [§N | words]       the primer, the specification and the decisions
+    dz doc search <words>       the sections and examples that say them
+    dz examples [show <name>]   the example programs, to read and copy
     dz lsp                      run the language server on stdin/stdout
     dz --version
     dz --help
@@ -144,7 +151,10 @@ fn dz_main() -> ExitCode {
         Some("fmt") => cmd_fmt(&args[1..]),
         Some("lsp") => cmd_lsp(),
         Some("explain") => cmd_explain(args.get(1).map(String::as_str)),
-        Some("new") => cmd_new(args.get(1).map(String::as_str)),
+        Some("new") => cmd_new(&args[1..]),
+        Some("doc") => doc::doc(&args[1..]),
+        Some("examples") => doc::examples_command(&args[1..]),
+        Some("agent") => cmd_agent(&args[1..]),
         Some("--version" | "-V") => {
             // A release build is named by its tag (`0.2.0`), set by the release workflow,
             // so a bug report says which build it came from; any other is the crate's version.
@@ -1067,8 +1077,13 @@ fn print_timings(timings: &dz_driver::Timings) {
 
 /// `dz new <path>`: a project that runs, so the first thing a newcomer writes is Dazzle
 /// rather than a manifest. The module is named after the folder, with `-` read as `_`.
-fn cmd_new(path: Option<&str>) -> ExitCode {
-    let Some(path) = path else {
+fn cmd_new(args: &[String]) -> ExitCode {
+    let with_agent = args.iter().any(|a| a == "--agent");
+    if let Some(unknown) = args.iter().find(|a| a.starts_with("--") && *a != "--agent") {
+        eprintln!("error: `dz new` has no `{unknown}`\n\n{USAGE}");
+        return ExitCode::FAILURE;
+    }
+    let Some(path) = args.iter().map(String::as_str).find(|a| !a.starts_with("--")) else {
         eprintln!("error: `dz new` needs the folder to create, as in `dz new hello`");
         return ExitCode::FAILURE;
     };
@@ -1118,21 +1133,62 @@ fn greeting(name: &str) -> String {
 // `dz test` runs every `#[test]`; `dz run` and `dz build` leave them out.
 #[test]
 fn greets_by_name() {
-    if greeting(\"Dazzle\").as_str() != \"Hello, Dazzle!\" {
-        panic!(\"the greeting should name who it greets\")
-    }
+    assert(greeting(\"Dazzle\").as_str() == \"Hello, Dazzle!\")
 }
 ";
     let written = std::fs::create_dir_all(dir.join("src"))
         .and_then(|()| std::fs::write(dir.join("dazzle.toml"), manifest))
         .and_then(|()| std::fs::write(dir.join("src").join("main.dz"), main))
-        .and_then(|()| std::fs::write(dir.join(".gitignore"), "build/\n"));
+        .and_then(|()| std::fs::write(dir.join(".gitignore"), "build/\n"))
+        .and_then(|()| if with_agent { agent::add(dir).map(|_| ()) } else { Ok(()) });
     if let Err(e) = written {
         eprintln!("error: cannot create `{path}`: {e}");
         return ExitCode::FAILURE;
     }
     println!("created `{name}` in {path}; run it, or its test, with:\n\n    cd {path}\n    dz run\n    dz test");
+    if with_agent {
+        warn_inside_the_compiler(dir);
+    }
     ExitCode::SUCCESS
+}
+
+/// `dz agent init [path]`: [`agent::add`] to the project at `path`, or here.
+fn cmd_agent(args: &[String]) -> ExitCode {
+    let (Some("init"), true) = (args.first().map(String::as_str), args.len() <= 2) else {
+        eprintln!("error: `dz agent` takes `init` and a project\n\n{USAGE}");
+        return ExitCode::FAILURE;
+    };
+    let path = args.get(1).map_or(".", String::as_str);
+    let dir = Path::new(path);
+    if !dir.join("dazzle.toml").is_file() {
+        eprintln!("error: `{path}` has no `dazzle.toml`; `dz new --agent <name>` makes a project");
+        return ExitCode::FAILURE;
+    }
+    match agent::add(dir) {
+        Ok((written, kept)) => {
+            for name in written {
+                println!("wrote {name}");
+            }
+            for name in kept {
+                println!("kept {name}, which is already there");
+            }
+            warn_inside_the_compiler(dir);
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("error: cannot write into `{path}`: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn warn_inside_the_compiler(dir: &Path) {
+    if agent::inside_the_compiler(dir) {
+        eprintln!(
+            "warning: this project is inside the Dazzle compiler's checkout, so an agent here \
+             also loads the compiler's `CLAUDE.md`; make it somewhere else"
+        );
+    }
 }
 
 /// `dz explain DZ0401` (or `0401`, `401`): the rule behind a diagnostic, why it exists, and
