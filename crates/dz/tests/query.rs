@@ -1,0 +1,163 @@
+//! `dz query` and `dz rename` (T-0063): a name followed to what it means, from a shell.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn dz(dir: &Path, args: &[&str]) -> (bool, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_dz")).args(args).current_dir(dir).output().unwrap();
+    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+    if !out.status.success() {
+        text.push_str(&String::from_utf8_lossy(&out.stderr));
+    }
+    (out.status.success(), text.replace("\r\n", "\n"))
+}
+
+fn prints(dir: &Path, args: &[&str]) -> String {
+    let (ok, text) = dz(dir, args);
+    assert!(ok, "`dz {}` failed:\n{text}", args.join(" "));
+    text
+}
+
+fn fails(dir: &Path, args: &[&str]) -> String {
+    let (ok, text) = dz(dir, args);
+    assert!(!ok, "`dz {}` was expected to fail:\n{text}", args.join(" "));
+    text
+}
+
+/// Two types with a `health` each, a trait with two implementations, and a dependency the
+/// rename has to reach into.
+const MAIN: &str = "struct Player {
+    pub health: i32 = 3
+
+    pub fn hit(&mut self) {
+        health -= 1
+    }
+}
+
+struct Enemy {
+    pub health: i32 = 9
+}
+
+trait Named {
+    fn name(&self) -> &str
+}
+
+impl Named for Player {
+    fn name(&self) -> &str {
+        return \"player\"
+    }
+}
+
+impl Named for Enemy {
+    fn name(&self) -> &str {
+        return \"enemy\"
+    }
+}
+
+fn main() {
+    let mut p = Player {}
+    let e = Enemy {}
+    p.hit()
+    let total = p.health + e.health
+    println!(\"{} {} {}\", p.name(), e.name(), twice(total))
+}
+";
+
+const LIB: &str = "/// Twice `n`.\npub fn twice(n: i32) -> i32 {\n    return n * 2\n}\n";
+
+fn project(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("dz-query-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    for (path, text) in [
+        (
+            "dazzle.toml",
+            "[module]\nname = \"game\"\nsources = [\"src/*.dz\"]\n\n[dependencies]\n\
+             math = { path = \"math\", open = true }\nstd = { open = true }\n\n\
+             [build]\noutput = \"executable\"\n",
+        ),
+        ("src/main.dz", MAIN),
+        ("math/dazzle.toml", "[module]\nname = \"math\"\nsources = [\"*.dz\"]\n"),
+        ("math/lib.dz", LIB),
+    ] {
+        let path = dir.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    dir
+}
+
+fn read(dir: &Path, path: &str) -> String {
+    std::fs::read_to_string(dir.join(path)).unwrap()
+}
+
+#[test]
+fn a_name_or_a_place_says_what_it_is_and_where_it_is_used() {
+    let dir = project("ask");
+    let what = prints(&dir, &["query", "twice"]);
+    assert!(what.starts_with("declared at math/lib.dz:2:8\n"), "{what}");
+    assert!(what.contains("pub fn twice(n: i32) -> i32") && what.contains("Twice `n`."));
+
+    // One `health`, not the other's: what a text search cannot do.
+    let uses = prints(&dir, &["query", "references", "Player::health"]);
+    assert!(uses.contains("src/main.dz:2:9  (declaration)\n"), "{uses}");
+    assert!(uses.contains("src/main.dz:5:9  in game::Player::hit\n    health -= 1\n"), "{uses}");
+    assert!(uses.contains("src/main.dz:33:19  in game::main\n"), "{uses}");
+    assert!(uses.ends_with("3 places\n"), "{uses}");
+
+    // A local has no path, only a place, by column or by what the line says.
+    let local = prints(&dir, &["query", "src/main.dz:33:total"]);
+    assert!(local.contains("let total: i32"), "{local}");
+    assert_eq!(prints(&dir, &["query", "src/main.dz:33:9"]), local);
+
+    let both = fails(&dir, &["query", "health"]);
+    assert!(both.contains("game::Player::health") && both.contains("game::Enemy::health"));
+    assert!(fails(&dir, &["query", "nothing"]).contains("dz api search nothing"));
+
+    let outline = prints(&dir, &["query", "outline", "src/main.dz"]);
+    assert!(
+        outline.starts_with("    1  struct Player\n    2      pub health: i32 = 3\n"),
+        "{outline}"
+    );
+
+    let json = prints(&dir, &["query", "--format=json", "references", "twice"]);
+    assert!(json.contains("\"in\":\"game::main\"") && json.contains("\"declaration\":true"));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn rename_changes_what_means_the_same_and_nothing_else() {
+    let dir = project("rename");
+    let would = prints(&dir, &["rename", "--dry-run", "Player::health", "hp"]);
+    assert!(would.ends_with("would change 3 places in 1 file\n"), "{would}");
+    assert_eq!(read(&dir, "src/main.dz"), MAIN, "a dry run writes nothing");
+
+    prints(&dir, &["rename", "Player::health", "hp"]);
+    let main = read(&dir, "src/main.dz");
+    assert!(main.contains("pub hp: i32 = 3") && main.contains("hp -= 1"), "{main}");
+    assert!(main.contains("p.hp + e.health"), "the enemy's is left alone: {main}");
+
+    // A trait's method with its implementations, and into the dependency.
+    prints(&dir, &["rename", "Named::name", "title"]);
+    let main = read(&dir, "src/main.dz");
+    assert_eq!(main.matches("fn title(&self)").count(), 3, "{main}");
+    assert!(main.contains("p.title(), e.title()"), "{main}");
+    let done = prints(&dir, &["rename", "twice", "doubled"]);
+    assert!(done.ends_with("changed 2 places in 2 files\n"), "{done}");
+    assert!(read(&dir, "math/lib.dz").contains("pub fn doubled("));
+    prints(&dir, &["check"]);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_rename_that_would_not_check_writes_nothing() {
+    let dir = project("refused");
+    let taken = fails(&dir, &["rename", "Player", "Enemy"]);
+    assert!(taken.contains("nothing changed"), "{taken}");
+    assert_eq!(read(&dir, "src/main.dz"), MAIN);
+    // `std`'s names are not the project's to change, and a keyword is no name.
+    let std = fails(&dir, &["rename", "List::len", "size"]);
+    assert!(std.contains("cannot be edited"), "{std}");
+    assert!(fails(&dir, &["rename", "twice", "struct"]).contains("is a keyword"));
+    assert_eq!(read(&dir, "math/lib.dz"), LIB);
+    std::fs::remove_dir_all(dir).unwrap();
+}

@@ -2,6 +2,30 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## `dz api`, `dz query`, `dz rename`, test output and the language server for agents (M20; 2026-11-28)
+
+T-0061, T-0063, T-0066 and T-0288. The point of each is that an agent stops guessing.
+
+**`dz api`** quotes what hover quotes, so the two cannot disagree: a Dazzle declaration is
+its source up to the body, an imported C one is rebuilt from the checker's types. A type's
+methods are the ones completion finds, `impl`s and trait defaults included, which is what
+makes `dz api str` list `split_whitespace`. `std` is the prelude module internally; its own
+C header is left out. 1003 raylib declarations take 0.2 s in a release build.
+
+**`dz query` and `dz rename`** are `dz_lsp::ide`'s `references` and `rename` with a name in
+front. Asking by name matters more than by position: an agent thinks `Player::health`, and
+the task's `file:line:col` alone would have made it search first. The project's own names win
+over a dependency's, and a dependency's over `std`'s; anything still ambiguous is listed, not
+guessed. A rename is analysed with the new texts as overlays and written only when it adds no
+error. The analysis is the editor's: nothing is fetched or built by a question.
+
+**`dz test`** exits 2 for a failed test, which was 1, the same as a compile error.
+
+**The language server** is a plugin in the skill's folder (`.claude-plugin/plugin.json` and
+`.lsp.json`). Tried against a stand-in for the API, which costs nothing: it answers the
+`LSP` tool and delivers an edit's errors. An empty home never loads it, since a project's
+plugin waits for the folder's trust dialog.
+
 ## The agent eval (M20, T-0252; 2026-11-28)
 
 `tools/agent_eval.py` gives each request of `tests/agent_eval/requests.toml` to Claude Code

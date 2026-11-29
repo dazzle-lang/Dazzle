@@ -67,6 +67,12 @@ fn agent_files_only_when_asked() {
     assert!(read("AGENTS.md").starts_with("# Dazzle primer"));
     assert_eq!(read("CLAUDE.md"), "@AGENTS.md\n");
     assert!(read(".claude/skills/dazzle/SKILL.md").contains("dz explain"));
+    // The skill's folder is a plugin whose language server is this compiler.
+    let json = |p: &str| serde_json::from_str::<serde_json::Value>(&read(p)).unwrap();
+    assert_eq!(json(".claude/skills/dazzle/.claude-plugin/plugin.json")["name"], "dazzle");
+    let server = &json(".claude/skills/dazzle/.lsp.json")["dazzle"];
+    assert_eq!((&server["command"], &server["args"][0]), (&"dz".into(), &"lsp".into()));
+    assert_eq!(server["extensionToLanguage"][".dz"], "dazzle");
     assert!(dz(&["check", "helped"], &dir).status.success());
 }
 

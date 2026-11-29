@@ -14,10 +14,15 @@ dz run                build and run          dz test       run every #[test]
 dz check              errors only, no C++    dz check --format=json   for a tool
 dz fix                apply the fixes the compiler is sure of (--dry-run to see them)
 dz fmt                format                 dz explain DZ0401        a diagnostic
+dz api File           signatures and docs    dz api search <words>    find a function
+dz query <name>       declared where, what   dz query references <name>
+dz rename <name> <new>                       rename it everywhere, checked first
 dz doc §6.7           the specification      dz doc search <words>    find a section
 dz examples           programs to copy
 dz build --release    optimised
 ```
+
+Do not guess what `std` or a library offers: `dz api` prints the signature.
 
 ## A project
 

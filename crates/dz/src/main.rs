@@ -6,10 +6,13 @@ use std::path::Path;
 use std::process::ExitCode;
 
 mod agent;
+mod api;
 mod build;
 mod doc;
 mod fresh;
 mod native;
+mod project;
+mod query;
 mod reuse;
 mod shared;
 mod toolchain;
@@ -44,6 +47,11 @@ usage:
     dz fmt --stdout <file.dz>   print the formatted source without writing
     dz explain <code>           what a diagnostic means, with a wrong and a right program
     dz explain                  every diagnostic code, one line each
+    dz api   [name]             the signatures and comments of std, the dependencies
+                                and the project; `dz api search <words>` finds one
+    dz query <name>             where a name is declared and what it is; `references`
+                                lists its uses, `outline <file>` a file's declarations
+    dz rename <name> <new>      rename it everywhere, checked first (`--dry-run`)
     dz doc   [§N | words]       the primer, the specification and the decisions
     dz doc search <words>       the sections and examples that say them
     dz examples [show <name>]   the example programs, to read and copy
@@ -54,6 +62,10 @@ usage:
 `path` is a dazzle.toml or a directory containing one; it defaults to the current
 directory. `expand` finds the project the file belongs to by looking for the
 nearest dazzle.toml above it, since a macro may come from a dependency.
+
+`test` and `bench` exit 1 when the project does not build and 2 when a test fails.
+With `--format=json` they print one document: `tests` (or `benchmarks`), `passed` and
+`failed`, or the diagnostics as `check --format=json` gives them.
 
 `test` and `bench` take a filter: `dz test . name` runs only the ones whose name
 contains `name`. Both are functions written beside the code they cover — a
@@ -152,6 +164,9 @@ fn dz_main() -> ExitCode {
         Some("lsp") => cmd_lsp(),
         Some("explain") => cmd_explain(args.get(1).map(String::as_str)),
         Some("new") => cmd_new(&args[1..]),
+        Some("api") => api::api(&args[1..]),
+        Some("query") => query::query(&args[1..]),
+        Some("rename") => query::rename(&args[1..]),
         Some("doc") => doc::doc(&args[1..]),
         Some("examples") => doc::examples_command(&args[1..]),
         Some("agent") => cmd_agent(&args[1..]),
@@ -476,6 +491,10 @@ fn cmd_placements(
     ExitCode::SUCCESS
 }
 
+/// The exit code of `dz test` and `dz bench` when what ran failed, apart from the 1 of a
+/// project that could not be built.
+const TESTS_FAILED: u8 = 2;
+
 /// `dz test` and `dz bench` — build a harness binary and drive it (spec §19 M14, M15).
 ///
 /// Each test runs in its own process. A failing test panics, a panic aborts (§9.8) and
@@ -494,6 +513,7 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
     let mut cxx: Option<String> = None;
     let mut build_flags = dz_driver::BuildOptions::default();
     let mut line_directives = true;
+    let mut json = false;
     let mut positional = 0;
     let mut rest = args[1..].iter();
     while let Some(a) = rest.next() {
@@ -511,6 +531,8 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
             "--shipping" => mode = Some(Optimize::Shipping),
             "--track-memory" => build_flags.track_memory = true,
             "--no-line-directives" => line_directives = false,
+            "--format=json" => json = true,
+            "--format=human" => json = false,
             "--flag" => match rest.next() {
                 Some(f) => build_flags.flags.push(f.clone()),
                 None => {
@@ -537,12 +559,29 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
 
     build_flags.optimize = mode;
     let analysis = analyse_for_build(path, &build_flags, cxx);
+    // With `--format=json` standard output is one document and nothing else: the results,
+    // or, for a project that does not compile, what `dz check --format=json` prints. Its
+    // exit code says which as well: 1 for that, 2 for tests that ran and failed.
+    let not_built = |diags: &dz_diag::Diagnostics| {
+        if json {
+            print!("{}", dz_diag::render_json(&analysis.map, diags));
+            ExitCode::FAILURE
+        } else {
+            dz_diag::emit_to_stderr(&analysis.map, diags);
+            failure(diags)
+        }
+    };
+    if analysis.diags.has_errors() {
+        return not_built(&analysis.diags);
+    }
     if !analysis.diags.is_empty() {
         dz_diag::emit_to_stderr(&analysis.map, &analysis.diags);
     }
-    if analysis.diags.has_errors() {
-        return failure(&analysis.diags);
-    }
+    let key = if benching { "benchmarks" } else { "tests" };
+    let report = |rows: Vec<serde_json::Value>, failed: usize| {
+        let passed = rows.len() - failed;
+        println!("{}", serde_json::json!({key: rows, "passed": passed, "failed": failed}));
+    };
 
     let count = analysis
         .table
@@ -551,7 +590,13 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
         .unwrap_or(0);
     if count == 0 {
         let attr = if benching { "bench" } else { "test" };
-        println!("no {what}s found; write `#[{attr}] fn name() {{ … }}` beside the code it covers");
+        if json {
+            report(Vec::new(), 0);
+        } else {
+            println!(
+                "no {what}s found; write `#[{attr}] fn name() {{ … }}` beside the code it covers"
+            );
+        }
         return ExitCode::SUCCESS;
     }
 
@@ -563,18 +608,12 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
     let emit = dz_cpp::Options { mode: kind, line_directives, ..Default::default() };
     let out = match build::emit_cpp(&analysis, &root, emit, None, &[], None) {
         Ok(o) => o,
-        Err(d) => {
-            dz_diag::emit_to_stderr(&analysis.map, &d);
-            return failure(&d);
-        }
+        Err(d) => return not_built(&d),
     };
     let exe = match build::compile(&analysis, &out, &root, cxx, &mut dz_driver::Timings::default())
     {
         Ok(e) => e,
-        Err(d) => {
-            dz_diag::emit_to_stderr(&analysis.map, &d);
-            return failure(&d);
-        }
+        Err(d) => return not_built(&d),
     };
 
     let listed = match std::process::Command::new(&exe).arg("--list").output() {
@@ -596,8 +635,46 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
         .filter(|l| filter.map_or(true, |f| l.contains(f)))
         .collect();
     if names.is_empty() {
-        println!("no {what} matches `{}`", filter.unwrap_or(""));
+        if json {
+            report(Vec::new(), 0);
+        } else {
+            println!("no {what} matches `{}`", filter.unwrap_or(""));
+        }
         return ExitCode::SUCCESS;
+    }
+
+    if json {
+        let mut rows = Vec::new();
+        let mut failed = 0;
+        for name in &names {
+            let started = std::time::Instant::now();
+            let ran = std::process::Command::new(&exe).arg(name).output();
+            let ms = started.elapsed().as_millis() as u64;
+            let ok = ran.as_ref().is_ok_and(|o| o.status.success());
+            failed += usize::from(!ok);
+            let (stdout, stderr) = match &ran {
+                Ok(o) => (
+                    String::from_utf8_lossy(&o.stdout).into_owned(),
+                    String::from_utf8_lossy(&o.stderr).into_owned(),
+                ),
+                Err(e) => (String::new(), e.to_string()),
+            };
+            let mut row = serde_json::json!({"name": name, "ok": ok, "stderr": stderr});
+            if benching {
+                // The harness prints "<ns per iteration> <iterations>".
+                let mut parts = stdout.split_whitespace();
+                let per = parts.next().and_then(|p| p.parse::<f64>().ok());
+                row["ns_per_iteration"] = serde_json::json!(per);
+                row["iterations"] =
+                    serde_json::json!(parts.next().and_then(|n| n.parse::<u64>().ok()));
+            } else {
+                row["stdout"] = serde_json::json!(stdout);
+                row["ms"] = serde_json::json!(ms);
+            }
+            rows.push(row);
+        }
+        report(rows, failed);
+        return if failed == 0 { ExitCode::SUCCESS } else { ExitCode::from(TESTS_FAILED) };
     }
 
     println!("running {} {what}{}", names.len(), if names.len() == 1 { "" } else { "s" });
@@ -650,7 +727,7 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
         for f in &failed {
             println!("  {f}");
         }
-        ExitCode::FAILURE
+        ExitCode::from(TESTS_FAILED)
     }
 }
 

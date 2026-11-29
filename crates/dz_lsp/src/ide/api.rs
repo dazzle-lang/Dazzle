@@ -1,0 +1,271 @@
+//! A module's declarations as signatures with their docs: what `dz api` prints (T-0061).
+//!
+//! It quotes what hover quotes. A Dazzle declaration is its source up to its body, and an
+//! imported C or C++ one is rebuilt from the types the checker gave it (spec §15.2). A
+//! type's methods are those [`Query::methods_of`] finds for completion and hover: its own,
+//! its `impl`s' and the traits' defaults, so `str` and `List` list what can be called on
+//! them wherever it was written.
+
+use super::*;
+
+/// One module as the project sees it.
+#[derive(Debug)]
+pub struct ApiModule {
+    /// What the project writes before `::`: its dependency key, or its own module's name.
+    pub key: String,
+    /// The project's own module, whose private declarations are listed too.
+    pub own: bool,
+    /// An imported C or C++ header.
+    pub foreign: bool,
+    pub items: Vec<ApiItem>,
+}
+
+#[derive(Debug)]
+pub struct ApiItem {
+    pub name: String,
+    /// `None` for an imported declaration, and for a type the language provides (`str`),
+    /// which only has methods.
+    pub kind: Option<DeclKind>,
+    /// The signature, without the body.
+    pub header: String,
+    pub docs: String,
+    /// Where it is declared, when it is declared in a file a person can open.
+    pub at: Option<(FileId, Span)>,
+    /// Fields, variants, constants, constructors and methods.
+    pub members: Vec<ApiItem>,
+    /// The traits it implements, by name.
+    pub traits: Vec<String>,
+}
+
+/// Every module of an analysed project, the project's own first. Empty when there is
+/// nothing to read them from.
+pub fn api_modules(a: &Analysis) -> Vec<ApiModule> {
+    let Some(q) = Query::new(a) else { return Vec::new() };
+    let Some(ws) = a.ws.as_ref() else { return Vec::new() };
+    let symbols: HashMap<(FileId, Span), SymbolId> = q
+        .res
+        .symbols
+        .iter()
+        .enumerate()
+        .map(|(i, s)| ((s.file, s.span), SymbolId(i as u32)))
+        .collect();
+    let root = ws.module(ws.root);
+    // The headers `std` imports are how it is written, not something a project calls,
+    // unless the project imports one itself.
+    let inside = &ws.module(ws.prelude).deps;
+    let mut out = Vec::new();
+    for m in ws.modules() {
+        let of_std = m.foreign.is_some() && inside.iter().any(|d| d.module == m.id);
+        if of_std && !root.deps.iter().any(|d| d.module == m.id) {
+            continue;
+        }
+        let key = match root.deps.iter().find(|d| d.module == m.id) {
+            Some(d) => d.alias.clone(),
+            None => m.name.clone(),
+        };
+        let own = m.id == ws.root;
+        let items = match &m.foreign {
+            Some(_) => q.foreign_items(m.id),
+            None => q.dazzle_items(m.id, own, &symbols),
+        };
+        if !items.is_empty() {
+            out.push(ApiModule { key, own, foreign: m.foreign.is_some(), items });
+        }
+    }
+    out.sort_by_key(|m| (!m.own, m.key.clone()));
+    out
+}
+
+/// Whether another module may name it. `with_vis` has put the visibility on every header.
+fn public(d: &Decl) -> bool {
+    d.header.starts_with("pub ")
+}
+
+fn item(file: FileId, d: &Decl) -> ApiItem {
+    ApiItem {
+        name: d.name.clone(),
+        kind: Some(d.kind),
+        header: d.header.clone(),
+        docs: d.docs.clone(),
+        at: Some((file, d.name_span)),
+        members: Vec::new(),
+        traits: Vec::new(),
+    }
+}
+
+impl Query<'_> {
+    fn dazzle_items(
+        &self,
+        module: ModuleId,
+        own: bool,
+        symbols: &HashMap<(FileId, Span), SymbolId>,
+    ) -> Vec<ApiItem> {
+        let mut files: Vec<FileId> =
+            self.a.files.get(&module).into_iter().flatten().map(|f| f.file).collect();
+        files.sort();
+        let mut out = Vec::new();
+        for &file in &files {
+            for d in self.decls(file).iter() {
+                if d.kind == DeclKind::Impl || !(own || public(d)) {
+                    continue;
+                }
+                let mut it = item(file, d);
+                // A trait's members and a type's variants are public as it is.
+                let all = own || d.kind == DeclKind::Trait;
+                for c in &d.children {
+                    let shown = all || public(c) || c.kind == DeclKind::Variant;
+                    if shown && c.kind != DeclKind::Method {
+                        it.members.push(item(file, c));
+                    }
+                }
+                match symbols.get(&(file, d.name_span)) {
+                    Some(&sym) if d.kind != DeclKind::Trait => {
+                        it.members.extend(self.callable(sym, own));
+                        it.traits = self.implemented(sym);
+                    }
+                    _ => it.members.extend(
+                        d.children
+                            .iter()
+                            .filter(|c| c.kind == DeclKind::Method && (all || public(c)))
+                            .map(|c| item(file, c)),
+                    ),
+                }
+                out.push(it);
+            }
+        }
+        out.extend(self.builtin_items(&files));
+        out
+    }
+
+    /// The methods of a type: [`Query::methods_of`], one entry to a name and signature, a
+    /// trait's declaration giving way to the implementation of the same name.
+    fn callable(&self, owner: SymbolId, own: bool) -> Vec<ApiItem> {
+        let mut out: Vec<ApiItem> = Vec::new();
+        let home = self.res.symbol(owner).file;
+        for (file, d) in self.methods_of(owner) {
+            let decls = self.decls(file);
+            let parent = named_with_parent(&decls, d.name_span).and_then(|(_, p)| p);
+            let in_trait = parent.is_some_and(|p| p.kind == DeclKind::Trait);
+            let in_impl = parent.is_some_and(|p| p.kind == DeclKind::Impl);
+            // Only what is written in the type itself says whether it is public.
+            if !own && !in_trait && !in_impl && file == home && !public(&d) {
+                continue;
+            }
+            // `drop` is run by the language and never written as a call (spec §6.6).
+            if d.name == "drop" {
+                continue;
+            }
+            let known = out.iter().any(|o| o.name == d.name && (in_trait || o.header == d.header));
+            if !known {
+                out.push(item(file, &d));
+            }
+        }
+        out
+    }
+
+    fn implemented(&self, owner: SymbolId) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for imp in self.table.map(|t| t.impls()).unwrap_or_default() {
+            if matches!(imp.self_ty, Ty::Named { sym, .. } if sym == owner) {
+                let name = self.res.symbol(imp.trait_ref.trait_sym).name.clone();
+                if !out.contains(&name) {
+                    out.push(name);
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    /// `str`, `i32`: types with no declaration, whose methods the `impl`s in `files` give.
+    fn builtin_items(&self, files: &[FileId]) -> Vec<ApiItem> {
+        let mut out: Vec<ApiItem> = Vec::new();
+        for imp in self.table.map(|t| t.impls()).unwrap_or_default() {
+            if !files.contains(&imp.file) || matches!(imp.self_ty, Ty::Named { .. } | Ty::Param(_))
+            {
+                continue;
+            }
+            // `impl Text for &str` is `str`'s.
+            let written = type_name(self.res, &imp.self_ty);
+            let name = written.trim_start_matches(['&', '^']).trim_start_matches("mut ").to_owned();
+            if !BUILTIN_TYPES.contains(&name.as_str()) {
+                continue;
+            }
+            let Some(block) = self.impl_decl(imp) else { continue };
+            let trait_sym = imp.trait_ref.trait_sym;
+            let trait_name = self.res.symbol(trait_sym).name.clone();
+            let at = match out.iter().position(|i| i.name == name) {
+                Some(at) => at,
+                None => {
+                    out.push(ApiItem {
+                        name: name.clone(),
+                        kind: None,
+                        header: format!("{name}  // built into the language"),
+                        docs: String::new(),
+                        at: None,
+                        members: Vec::new(),
+                        traits: Vec::new(),
+                    });
+                    out.len() - 1
+                }
+            };
+            let it = &mut out[at];
+            if !it.traits.contains(&trait_name) {
+                it.traits.push(trait_name);
+            }
+            let written = block.children.iter().map(|c| (imp.file, c.clone()));
+            let defaults = self
+                .decl_of(trait_sym)
+                .into_iter()
+                .flat_map(|(f, t)| t.children.into_iter().map(move |c| (f, c)).collect::<Vec<_>>());
+            for (file, d) in written.chain(defaults) {
+                if d.kind == DeclKind::Method
+                    && d.name != "drop"
+                    && !it.members.iter().any(|m| m.name == d.name)
+                {
+                    it.members.push(item(file, &d));
+                }
+            }
+        }
+        out
+    }
+
+    /// An imported header's declarations, as Dazzle names and types them (spec §15.2).
+    fn foreign_items(&self, module: ModuleId) -> Vec<ApiItem> {
+        let mut out = Vec::new();
+        for (i, symbol) in self.res.symbols.iter().enumerate() {
+            if symbol.module != module {
+                continue;
+            }
+            let id = SymbolId(i as u32);
+            let Some((head, docs, _, _)) = self.foreign_decl(id) else { continue };
+            let mut members = Vec::new();
+            if let Some(sig) = self.table.and_then(|t| t.methods_sig(id)) {
+                for key in &sig.method_keys {
+                    let Some(m) = sig.methods.get(key) else { continue };
+                    let name = ident_prefix(key);
+                    members.push(ApiItem {
+                        name: name.to_owned(),
+                        kind: Some(DeclKind::Method),
+                        header: self.signature(name, m),
+                        docs: String::new(),
+                        at: None,
+                        members: Vec::new(),
+                        traits: Vec::new(),
+                    });
+                }
+            }
+            out.push(ApiItem {
+                name: symbol.name.clone(),
+                kind: None,
+                // A C macro that is a number has no type until something gives it one.
+                header: head.replace(": {integer}", ""),
+                docs,
+                at: Some((symbol.file, symbol.span)),
+                members,
+                traits: Vec::new(),
+            });
+        }
+        out
+    }
+}

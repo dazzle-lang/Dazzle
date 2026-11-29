@@ -20,23 +20,60 @@ mislead you.
 
 | To find out | Run |
 |---|---|
+| a type's or a function's signature: `std`, a dependency, a C header | `dz api <name>`, `dz api search <words>` |
+| where a name is declared, and what it is | `dz query <name>`, `dz query <file>:<line>:<name>` |
+| every use of it, and which function each is in | `dz query references <name>` |
 | whether the code is right | `dz check --format=json` |
 | what a diagnostic code means | `dz explain DZ0401` |
 | what a section an error cites says | `dz doc §6.7` |
 | how something is done in Dazzle | `dz doc search <words>` |
 | what a working program looks like | `dz examples`, `dz examples show <name>` |
 | what the compiler can fix by itself | `dz fix --dry-run`, then `dz fix` |
-| whether it works | `dz test`, `dz run` |
+| whether it works | `dz test --format=json` (exit 1: did not build, 2: a test failed), `dz run` |
 | how it should be laid out | `dz fmt <file.dz>` |
 | what a macro expands to | `dz expand <file.dz>` |
 | where memory is placed | `dz placements --format=json` |
 
+Do not guess a name or its arguments: ask `dz api`. To rename something, use
+`dz rename <name> <new>` (`--dry-run` lists the places), which changes what means that name
+and nothing else spelled like it.
+
+The `LSP` tool, when you have it, answers definitions, references, hover and symbols in
+`.dz` files.
+
 After changing code: `dz check`, fix every error and warning, `dz test`, then `dz fmt`.
 ";
 
+/// The skill's folder is also a Claude Code plugin, `dazzle@skills-dir`, whose only part
+/// is the language server: definitions, references and hover for the agent, and each edit's
+/// errors without asking. It loads once the folder's trust dialog has been accepted, and
+/// needs `dz` on `PATH`.
+const PLUGIN: &str = "\
+{
+  \"name\": \"dazzle\",
+  \"version\": \"0.1.0\",
+  \"description\": \"Dazzle: the skill, and dz lsp as the language server for .dz files\"
+}
+";
+
+const LSP: &str = "\
+{
+  \"dazzle\": {
+    \"command\": \"dz\",
+    \"args\": [\"lsp\"],
+    \"extensionToLanguage\": { \".dz\": \"dazzle\" }
+  }
+}
+";
+
 /// The files and what goes in them, by path from the project's root.
-const FILES: [(&str, &str); 3] =
-    [("AGENTS.md", PRIMER), ("CLAUDE.md", CLAUDE), (".claude/skills/dazzle/SKILL.md", SKILL)];
+const FILES: [(&str, &str); 5] = [
+    ("AGENTS.md", PRIMER),
+    ("CLAUDE.md", CLAUDE),
+    (".claude/skills/dazzle/SKILL.md", SKILL),
+    (".claude/skills/dazzle/.claude-plugin/plugin.json", PLUGIN),
+    (".claude/skills/dazzle/.lsp.json", LSP),
+];
 
 /// Write each file that is not already there. What it wrote, and what it left alone.
 pub fn add(project: &Path) -> std::io::Result<(Vec<&'static str>, Vec<&'static str>)> {

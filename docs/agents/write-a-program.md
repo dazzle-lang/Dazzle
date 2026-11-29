@@ -41,7 +41,9 @@ cd mygame
 dz run
 ```
 
-`--agent` adds `AGENTS.md`, `CLAUDE.md` and a skill that tell you the language.
+`--agent` adds `AGENTS.md`, `CLAUDE.md` and a skill that tell you the language. In Claude
+Code the skill's folder also connects `dz lsp`, so definitions, references and each edit's
+errors come to you, once the project's folder is trusted and `dz` is on `PATH`.
 
 ## 3. Read the primer before writing
 
@@ -59,7 +61,10 @@ compile. The primer is one page of whole programs and a table of what differs.
 | check | `dz check`, or `dz check --format=json` |
 | understand an error | `dz explain DZ0415`, and `dz doc §6.7` for a section it cites |
 | apply the certain fixes | `dz fix` |
-| test, run | `dz test`, `dz run` |
+| find a function's signature | `dz api File`, `dz api search split`, `dz api rl::DrawText` |
+| find where a name is used | `dz query references Player::health` |
+| rename it | `dz rename Player::health hp` |
+| test, run | `dz test`, `dz run` (`dz test --format=json` for a tool) |
 | format | `dz fmt src/main.dz` |
 | look something up | `dz doc search hash map`, `dz doc §9.4` |
 | copy a working program | `dz examples`, `dz examples show ecs` |

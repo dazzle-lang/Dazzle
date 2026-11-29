@@ -35,6 +35,9 @@ use dz_resolve::{
 };
 use dz_span::{FileId, SourceMap, Span};
 
+mod api;
+pub use api::{api_modules, ApiItem, ApiModule};
+
 // ---------------------------------------------------------------------------
 // one file on its own
 // ---------------------------------------------------------------------------
@@ -254,7 +257,7 @@ fn item_decl(text: &str, item: &Item) -> Option<Decl> {
                 .variants
                 .iter()
                 .map(|v| {
-                    let header = self::header(text, v.span.start, v.span.end);
+                    let header = self::header(text, v.name.span.start, v.span.end);
                     let mut vd = Decl::new(
                         DeclKind::Variant,
                         &v.name,
@@ -276,7 +279,7 @@ fn item_decl(text: &str, item: &Item) -> Option<Decl> {
                 .variants
                 .iter()
                 .map(|v| {
-                    let header = self::header(text, v.span.start, v.span.end);
+                    let header = self::header(text, v.name.span.start, v.span.end);
                     Decl::new(DeclKind::Variant, &v.name, v.span, header, doc_text(text, &v.docs))
                 })
                 .collect();

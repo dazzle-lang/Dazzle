@@ -60,9 +60,15 @@ dz agent init [path]   add those files to a project, overwriting none
 dz build               generate C++ and compile
 dz run                 build and execute
 dz check               type-check only, no codegen (what the editor calls)
-dz test                run #[test] functions
+dz test                run #[test] functions (--format=json; exit 2 when one fails)
 dz fmt                 format in place
 dz expand <file>       print post-macro-expansion source (§12.6)
+dz api [name]          signatures and comments: std, dependencies, the project
+dz api search <words>  the declarations that say them
+dz query <name>        where it is declared and what it is
+dz query references <name>     every use, and the function each is in
+dz query outline <file>        a file's declarations
+dz rename <name> <new> rename everywhere, checked before anything is written
 dz doc [§N | words]    the primer, the specification and the decisions, built into dz
 dz doc search <words>  the sections and examples that say them
 dz examples            the example programs, built into dz, to read and copy

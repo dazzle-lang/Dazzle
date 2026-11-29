@@ -275,7 +275,7 @@ class Sandbox:
 
 COMMANDS = (
     "new agent run build cpp test bench check fix explain doc examples "
-    "placements hir lex parse expand fmt lsp"
+    "placements hir lex parse expand fmt lsp api query rename"
 ).split()
 COMPILES = {"run", "build", "cpp", "test", "bench", "check", "fix", "placements", "hir"}
 
