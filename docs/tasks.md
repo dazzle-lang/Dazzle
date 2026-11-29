@@ -35,9 +35,9 @@ hot reload (M13), the web (M18) and a voxel game as the release's proof.
    --agent` and `dz agent init` (a plain `dz new` writes no agent files); T-0249, `dz doc`,
    the documents inside `dz`; T-0061 (`dz api`), T-0063 (`dz query`, references and rename),
    T-0066 (parseable test output), T-0065 (checking a game headless), T-0059 (diagnostics for
-   Rust and C++ habits); T-0252, an eval that measures it. T-0251 makes the website come from
-   these same documents: until it is done, the website is separate and **every decision, new
-   feature and roadmap change must be copied to it by hand**.
+   Rust and C++ habits); T-0252, an eval that measures it. T-0251, done, makes the website's spec,
+   decisions and roadmap page (`docs/roadmap.md`, which this plan's changes go into too) come
+   from this repository.
 3. **MSVC (M21).** `dz build --cxx cl` uses Visual Studio from a regular shell. T-0253
    covers the driver, T-0254 the runtime, T-0255 arithmetic and loop semantics, and T-0256
    the Windows CI job. T-0260 tracks the remaining dependency on named return value optimisation.
@@ -333,12 +333,11 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0297](tasks/T-0297-indexed-in-parallel-for-over-iterator.md)** indexed() in a parallel for over an iterator that skips counts rows, not places · design, concurrency
 - **[T-0298](tasks/T-0298-mut-array-passed-function-that-returns.md)** &mut of an array passed to a function that returns a view of it is DZ0436 · deferral, checker
 
-## M20 — Working with an agent (6 open)
+## M20 — Working with an agent (5 open)
 
 - **[T-0059](tasks/T-0059-diagnostics-for-habits-from-rust-c.md)** Diagnostics for habits from Rust and C++ · feature, llm-tooling
 - **[T-0065](tasks/T-0065-checking-game-without-looking-at-it.md)** Checking a game without looking at it · feature, llm-tooling
 - **[T-0067](tasks/T-0067-doc-tests.md)** Doc tests · design, language
-- **[T-0251](tasks/T-0251-website-generated-from-this-repository-docs.md)** The website's hand-written pages fall behind the language · feature, tooling
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 - **[T-0287](tasks/T-0287-dz-fmt-with-no-file-formats.md)** dz fmt with no file formats the project, as dz check checks it · feature, llm-tooling
 

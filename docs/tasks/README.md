@@ -46,9 +46,9 @@ hot reload (M13), the web (M18) and a voxel game as the release's proof.
    --agent` and `dz agent init` (a plain `dz new` writes no agent files); T-0249, `dz doc`,
    the documents inside `dz`; T-0061 (`dz api`), T-0063 (`dz query`, references and rename),
    T-0066 (parseable test output), T-0065 (checking a game headless), T-0059 (diagnostics for
-   Rust and C++ habits); T-0252, an eval that measures it. T-0251 makes the website come from
-   these same documents: until it is done, the website is separate and **every decision, new
-   feature and roadmap change must be copied to it by hand**.
+   Rust and C++ habits); T-0252, an eval that measures it. T-0251, done, makes the website's spec,
+   decisions and roadmap page (`docs/roadmap.md`, which this plan's changes go into too) come
+   from this repository.
 3. **MSVC (M21).** `dz build --cxx cl` uses Visual Studio from a regular shell. T-0253
    covers the driver, T-0254 the runtime, T-0255 arithmetic and loop semantics, and T-0256
    the Windows CI job. T-0260 tracks the remaining dependency on named return value optimisation.

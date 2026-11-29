@@ -2,6 +2,16 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## The website's roadmap from `docs/roadmap.md` (T-0251; 2026-11-29)
+
+The site's roadmap page was written by hand and still described 0.2 while 0.3 was being
+built, and the threads tour listed three finished tasks as not built. `docs/roadmap.md` is
+now the plan as users read it: a section with a `| What | Tasks |` table is a part, and a
+row is done when its cell says so or every task it names is. The site's `sync.mjs` turns it
+into the page, with a badge per row and part, and writes each part's open rows for a page to
+import as its "not built yet" table. `track.py check` holds the format; CI does not run
+it, so a bad row that gets past it fails the site's next deploy.
+
 ## Rust halves for every benchmark (2026-11-28)
 
 Every program of `tests/bench_programs` now has an idiomatic, safe, std-only Rust half, not

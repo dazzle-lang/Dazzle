@@ -2,11 +2,23 @@
 id: T-0251
 title: The website's hand-written pages fall behind the language
 milestone: M20
-status: open
+status: done
 kind: feature
 area: tooling
-where: the repository `dazzle-lang/dazzle-lang.github.io`; `scripts/sync.mjs`, `.github/workflows/deploy.yml` and `src/content/docs/` there
+where: `docs/roadmap.md`, `check_roadmap` in `tools/track.py`; `writeRoadmap` in `scripts/sync.mjs` of `dazzle-lang/dazzle-lang.github.io`
 ---
+
+## Done (2026-11-29)
+
+The roadmap page is generated from `docs/roadmap.md`, its statuses from the task files its
+rows name, and the threads tour's "not built yet" table is that file's open Threads rows, so
+neither is edited when a task closes. Generating was chosen over failing the build on a stale
+row, since a failed deploy would hold back the spec too. The prose of the tour, the start
+pages, the comparisons, the status page and the benchmarks stays by hand, under the habit
+`CLAUDE.md` now names. The release list was not generated: the roadmap's opening, in the same
+file, names the latest release.
+
+## The task as written
 
 **Found 2026-11-28, reading the website's repository: most of what this task asked for is
 done.** `scripts/sync.mjs` there generates the specification and the decisions from this

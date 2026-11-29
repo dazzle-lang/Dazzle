@@ -23,9 +23,12 @@ editor speed.
 **`docs/tasks.md` is the backlog** — what is next, and every open task by milestone.
 Spec §19 is the roadmap.
 
-**The website lives outside this repository** and is updated by hand: a change to the spec,
-a decision, the roadmap or a release's features is not on the website until someone copies
-it there (T-0251 would end that). Say so in the wrap-up of any session that makes one.
+**The website lives in `dazzle-lang/dazzle-lang.github.io`** and builds from this
+repository's `master`, on each push there and once a day. The specification, the decisions
+and the roadmap page (`docs/roadmap.md`) are generated, so they are never copied by hand.
+Its tour, start pages, comparisons, status and benchmarks are written by hand: a session that
+finishes or changes a feature searches the site's `src/content/docs/` for it, and says in
+its wrap-up what there is now out of date.
 
 **Formatting is rustfmt's**, configured by `rustfmt.toml` (`use_small_heuristics = "Max"`,
 which is what keeps it close to how this repository was written by hand). Run `cargo fmt
@@ -55,6 +58,10 @@ Each is a folder of small files, so read the one you need rather than all of it.
   was built and decided, and why. Add what you built to the matching file when you finish;
   read one only when you need the history behind something.
 - **`docs/testing.md`** — the test map: which corpus covers what.
+- **`docs/roadmap.md`** — the release's plan as users read it; the website's roadmap page and
+  "not built yet" tables are made from it. A row names the tasks that build it, so closing
+  them marks it done: add a row when the plan grows, and split a task that covers more than
+  its row before closing it.
 
 Run `python tools/track.py check` after editing any of them: it checks every task's and
 decision's header, that ids are unique and exist where cited, that every `§N.M` in the
@@ -109,6 +116,7 @@ only the compiler's internals change, it is `docs/log/`.
 
 ```
 docs/spec/            the language specification, one file per section (the contract)
+docs/roadmap.md       the release's plan for users; the website's roadmap page comes from it
 docs/decisions/       D-NNNN: design decisions, spec §18
 docs/tasks.md         the backlog: open tasks by milestone, generated — read it first
 docs/tasks/           T-NNNN: open and done work, one file each
