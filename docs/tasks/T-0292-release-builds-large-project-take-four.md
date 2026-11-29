@@ -8,7 +8,8 @@ area: tooling
 ---
 
 **Decided by the user, 2026-11-29**: `--release` takes ThinLTO with clang, and `--shipping`
-keeps full LTO.
+keeps full LTO. The system linker, not `mold`: `mold` chose libraries before link-time
+optimisation, so programs loaded libstdc++ (2 MiB more), and linked no faster.
 
 `dz build --release` gives clang `-flto=auto`, which for clang is full LTO: the link runs on
 one core. At 100 modules (`tools/bench_scale.py`, 2026-11-29, one build each) a release build

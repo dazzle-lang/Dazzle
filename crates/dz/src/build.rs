@@ -540,7 +540,7 @@ pub fn compile(
     // What a CMake install's pkg-config file asks for besides libraries: `-pthread`.
     link_args.extend(link.flags.iter().cloned());
     if module.build.optimize == Optimize::Debug {
-        link_args.extend(fast_linker(&cxx, gcc, &args, &[], &out.shared));
+        link_args.extend(fast_linker(&cxx, gcc, &args, &out.shared));
     }
 
     // An optimised build is optimised across modules too (T-0154): each module is a
@@ -554,7 +554,7 @@ pub fn compile(
     // the edit reaches.
     let thin_link = if lto && lto_flag == crate::toolchain::THIN_LTO {
         let cache = root.join("obj").join("dz").join("thinlto");
-        thin_lto_link(&cxx, &args, &out.shared, &cache)
+        thin_lto_link(&args, &cache)
     } else {
         Vec::new()
     };
@@ -1431,7 +1431,6 @@ fn fast_linker(
     cxx: &str,
     gcc: bool,
     args: &[String],
-    also: &[String],
     shared: &crate::shared::Shared,
 ) -> Vec<String> {
     if !cfg!(unix)
@@ -1465,14 +1464,13 @@ fn fast_linker(
             };
             flags.push(format!("--ld-path={}", path.display()));
         }
-        let key = format!("{compiler}\0{linker}\0{}\0{}", flags.join("\0"), also.join("\0"));
+        let key = format!("{compiler}\0{linker}\0{}", flags.join("\0"));
         let answer =
             shared.obj_dir().join(format!("linker-{:016x}", crate::native::fnv1a(key.as_bytes())));
         let works = match std::fs::read_to_string(&answer) {
             Ok(known) => known.trim() == "yes",
             Err(_) => {
-                let tried: Vec<String> = flags.iter().chain(also).cloned().collect();
-                let works = links_with(cxx, &tried, &shared.obj_dir());
+                let works = links_with(cxx, &flags, &shared.obj_dir());
                 let _ = crate::shared::write(&answer, if works { b"yes\n" } else { b"no\n" });
                 works
             }
@@ -1484,15 +1482,13 @@ fn fast_linker(
     vec![]
 }
 
-/// The link flags of a ThinLTO build besides `-flto=thin`: `mold` or `lld` where one links
-/// it, and the cache, in `cache`, in the words of whichever linker that leaves. Nothing for
-/// a linker chosen in `DZ_CXXFLAGS`, whose words for it are not known, nor on Windows.
-fn thin_lto_link(
-    cxx: &str,
-    args: &[String],
-    shared: &crate::shared::Shared,
-    cache: &Path,
-) -> Vec<String> {
+/// The link flags of a ThinLTO build besides `-flto=thin`: the cache, in `cache`, where the
+/// linker keeps each module's optimised code, so a link after an edit optimises only what
+/// the edit reaches. The system's linker, not `mold`: `mold` decides which libraries are
+/// needed before link-time optimisation, so a program loaded libstdc++ for references the
+/// optimiser then removed, 2 MiB, and linked no faster (T-0292). Nothing for a linker
+/// chosen in `DZ_CXXFLAGS`, whose words for the cache are not known, nor on Windows.
+fn thin_lto_link(args: &[String], cache: &Path) -> Vec<String> {
     let chosen = args.iter().any(|a| a.starts_with("-fuse-ld") || a.starts_with("--ld-path="));
     if chosen || cfg!(windows) {
         return Vec::new();
@@ -1501,14 +1497,8 @@ fn thin_lto_link(
     if cfg!(target_os = "macos") {
         return vec![format!("-Wl,-cache_path_lto,{cache}")];
     }
-    let lto = [crate::toolchain::THIN_LTO.to_owned()];
-    let mut flags = fast_linker(cxx, false, args, &lto, shared);
-    flags.push(match flags.first().map(String::as_str) {
-        Some("-fuse-ld=lld") => format!("-Wl,--thinlto-cache-dir={cache}"),
-        // `mold`, and the system's `ld`, both through LLVM's plugin.
-        _ => format!("-Wl,-plugin-opt,cache-dir={cache}"),
-    });
-    flags
+    // GNU `ld` through LLVM's plugin, and `lld`, which takes the plugin's words too.
+    vec![format!("-Wl,-plugin-opt,cache-dir={cache}")]
 }
 
 /// Does `cxx` link an empty program with `flags`? Tried in a folder of its own under `dir`.

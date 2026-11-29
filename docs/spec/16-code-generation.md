@@ -135,8 +135,7 @@ An optimised build (`--release`, `--shipping`) adds link-time optimisation to Da
 code, so a call from one module into another can be inlined at link time; a vendored library
 keeps its recipe's flags. A shipping build takes `-flto=auto`, and so does a release build
 with g++. A release build with clang takes `-flto=thin`, which optimises module by module on
-every core and keeps what it did in `build/`, linked by `mold` or `lld` where one is
-installed: an edit to a large project then links in seconds, for a program that can run some
+every core and keeps what it did in `build/`: an edit to a large project then links in seconds, for a program that can run some
 percent slower than a shipping build's. A toolchain whose linker cannot do it (LLVM's clang targeting MSVC
 without `lld`, for one) gets the build without it and a note saying so. `#[inline]` (§12.8)
 inlines every call there too: its body is in the header, and written always-inline.
