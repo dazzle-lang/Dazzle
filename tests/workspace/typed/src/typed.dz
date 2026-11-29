@@ -1678,16 +1678,33 @@ fn hashing(name: &str) -> bool {
 }
 
 
-// §13: reflection is typed like any call — a static `&TypeInfo`, a `TypeId` that compares,
+// §13: reflection is typed like any call — a `Type` that compares, asked by its functions,
 // a tag looked up by key.
 fn reflect_on_a_type() -> bool {
-    let info = typeinfo_of<Vec3>()
-    let id = typeid_of<Vec3>()
-    let again = typeinfo(id)
-    for &f in info.fields {
-        let _ = f.tag_value("json") or f.name
+    let t = typeof<Vec3>()
+    for &f in t.fields() {
+        let _ = f.tag_value("json") or f.name()
     }
-    return id == typeid_of<Vec3>() && again.kind == TypeKind::Struct && info.size > 0
+    return t == typeof<Vec3>() && t.kind() == TypeKind::Struct && t.size() > 0
+}
+
+// §13.1: a generic named without arguments is the generic itself, a pack's types are each an
+// argument, and a value is read through its type in `unsafe`.
+struct Coffer<T, U> {
+    pub first: T
+    pub second: U
+}
+
+fn reflect_on_a_generic(value: ^u8) -> bool {
+    let list = typeof<List<i32>>()
+    let open = typeof<Coffer>()
+    let made = typeof<Coffer<f32, i32>>()
+    let mut elements: usize = 0
+    for i in 0..unsafe { list.count(value) } {
+        let _ = unsafe { list.element(value, i) }
+        elements += 1
+    }
+    return list.generic_type() == typeof<List>() && made.generic_type() == open && made.generic_argument_count() == 2 && made.generic_argument(1) == typeof<i32>() && list.element_type() == typeof<i32>() && elements > 0
 }
 
 // §7.5, 18.78: a union's methods — `self` is the union, a function without `self` is
@@ -2317,7 +2334,7 @@ fn slice_kinds() -> i32 {
     let mut a = [1, 2, 3]
     zero_first(a[..])
     let some = nonempty(a[..]) or return 0
-    let fields = typeinfo_of<Caption>().fields
+    let fields = typeof<Caption>().fields()
     return sum_of(some) + fields.len as i32
 }
 

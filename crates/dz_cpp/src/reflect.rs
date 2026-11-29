@@ -1,7 +1,7 @@
 //! Reflection's type table (spec §13).
 //!
-//! Every emitter interns the types the program reflects on as it meets them — `typeinfo_of`
-//! and `typeid_of` name one — and the table is written last, into
+//! Every emitter interns the types the program reflects on as it meets them — `typeof`
+//! names one — and the table is written last, into
 //! `dz_typeinfo.cpp`, once the closure over fields and element types is known. Ids are
 //! handed out in the order types are met, so an id written into one module's C++ stays
 //! right however many types are added after it.
@@ -24,10 +24,14 @@ use super::{namespace_close, namespace_open, quote_cpp, sanitize, Emitter};
 /// The types reflected on so far, by id.
 #[derive(Default)]
 pub(crate) struct Reflection {
-    types: Vec<Ty>,
-    /// Each type's C++ spelling, which names it uniquely, to its id.
+    /// Each entry's type, and whether it is a generic itself rather than a type: its name
+    /// with no arguments, `typeof<List>()` (spec §13.1).
+    types: Vec<(Ty, bool)>,
+    /// Each type's C++ spelling, which names it uniquely, to its id; a generic, which has
+    /// none, by its symbol. Ids count from one: zero is a `Type` nothing gave a type to.
     ids: HashMap<String, u32>,
-    /// Something reads the table by id (`typeinfo(id)`), so it must exist even if empty.
+    /// User code names `Type`, so the table's lookup must exist even if empty: a `Type`
+    /// nothing gave a type to still links, and panics when asked.
     needed: bool,
 }
 
@@ -40,21 +44,38 @@ impl Reflection {
     pub(crate) fn size(&self) -> (bool, usize) {
         (self.needed, self.types.len())
     }
+
+    fn intern(&mut self, key: String, ty: Ty, open: bool) -> u32 {
+        self.needed = true;
+        if let Some(id) = self.ids.get(&key) {
+            return *id;
+        }
+        self.types.push((ty, open));
+        let id = self.types.len() as u32;
+        self.ids.insert(key, id);
+        id
+    }
 }
 
 impl<'a> Emitter<'a> {
     /// The id of `ty` in the type table, adding it when it is new.
     pub(crate) fn reflect_id(&mut self, ty: &Ty) -> u32 {
         let key = self.table_spelling(ty);
-        let mut r = self.reflect.borrow_mut();
-        r.needed = true;
-        if let Some(id) = r.ids.get(&key) {
-            return *id;
+        self.reflect.borrow_mut().intern(key, ty.clone(), false)
+    }
+
+    /// The id of the generic `sym` itself.
+    fn reflect_generic_id(&mut self, sym: SymbolId) -> u32 {
+        let key = format!("generic {sym:?}");
+        self.reflect.borrow_mut().intern(key, Ty::plain(sym), true)
+    }
+
+    /// A type was spelled in user code: when it is `Type`, the program may ask it something.
+    pub(crate) fn names_reflect_type(&mut self, sym: SymbolId) {
+        if self.module != self.res.prelude && self.res.lookup(self.res.prelude, "Type") == Some(sym)
+        {
+            self.reflect.borrow_mut().needed = true;
         }
-        let id = r.types.len() as u32;
-        r.types.push(ty.clone());
-        r.ids.insert(key, id);
-        id
     }
 
     /// A type's C++ spelling as seen from the standard library's namespace, where the table
@@ -74,23 +95,20 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    /// `typeinfo_of<T>()` and `typeid_of<T>()` (spec §13.1).
-    pub(crate) fn reflect_expr(&mut self, ty: &Ty, info: bool) -> String {
-        let id = self.reflect_id(ty);
-        if info {
-            let t = self.std_cpp("TypeInfo");
-            format!("(*static_cast<const {t}*>(::dz::rt::reflect_entry({id}u)))")
-        } else {
-            let t = self.std_cpp("TypeId");
-            format!("([]() {{ {t} id_; id_.index = {id}u; return id_; }}())")
-        }
+    /// `typeof<T>()`, and `typeof<List>()` for a generic itself (spec §13.1).
+    pub(crate) fn reflect_expr(&mut self, ty: &Ty, open: bool) -> String {
+        let id = match ty {
+            Ty::Named { sym, .. } if open => self.reflect_generic_id(*sym),
+            _ => self.reflect_id(ty),
+        };
+        let t = self.std_cpp("Type");
+        format!("([]() {{ {t} id_; id_.m_index = {id}u; return id_; }}())")
     }
 
-    /// `typeinfo(id)`, reading the table by the id's index.
-    pub(crate) fn typeinfo_by_id(&mut self, id: &str) -> String {
-        self.reflect.borrow_mut().needed = true;
-        let t = self.std_cpp("TypeInfo");
-        format!("(*static_cast<const {t}*>(::dz::rt::reflect_entry(({id}).index)))")
+    /// `std`'s `dz_type_row(index)`, reading the table (spec §13.5).
+    pub(crate) fn type_row(&mut self, index: &str) -> String {
+        let t = self.std_cpp("TypeRow");
+        format!("(*static_cast<const {t}*>(::dz::rt::reflect_entry({index})))")
     }
 }
 
@@ -121,10 +139,20 @@ struct TypeRow {
     kind: &'static str,
     fields: Vec<FieldRow>,
     variants: Vec<VariantRow>,
-    elem: u32,
-    len: u64,
+    /// What it holds, when it holds one type.
+    element: Option<u32>,
+    length: u64,
     mutable: bool,
     tag_offset: String,
+    /// An instance of a generic, or a generic itself.
+    is_generic: bool,
+    /// The generic an instance is of; `None` for the entry itself.
+    generic: Option<u32>,
+    arguments: Vec<u32>,
+    /// A slice's or a `List`'s data and length, as offsets into a value.
+    sequence: Option<(String, String)>,
+    /// A `using` for a C++ spelling the row's expressions cannot write in place.
+    alias: Option<String>,
 }
 
 /// The types `type_info = "all"` puts in the table whether or not anything names them
@@ -162,13 +190,27 @@ pub(crate) fn table_file(e: &mut Emitter<'_>, headers: &[String]) -> String {
     let mut rows: Vec<TypeRow> = Vec::new();
     let mut i = 0;
     while i < e.reflect.borrow().types.len() {
-        let ty = e.reflect.borrow().types[i].clone();
-        let row = describe(e, &ty);
+        let (ty, open) = e.reflect.borrow().types[i].clone();
+        let row = match &ty {
+            Ty::Named { sym, .. } if open => describe_generic(e, *sym),
+            _ => describe(e, &ty, i),
+        };
         rows.push(row);
         i += 1;
     }
 
-    let info = e.std_cpp("TypeInfo");
+    // `Type` was named and no type ever given one: only the lookup is needed, to link.
+    if rows.is_empty() {
+        return "// Generated by the Dazzle compiler: the type table (spec §13). Do not edit.\n\
+             #include \"dz_runtime.h\"\n\nnamespace dz {\nnamespace rt {\n\
+             const void* reflect_entry(uint32_t) {\n    ::dz::rt::panic(\"a `Type` that names no type\", \
+             ::dz::rt::SourceLocation{\"<type table>\", \"Type\", 0, 0});\n}\n\
+             }  // namespace rt\n}  // namespace dz\n"
+            .to_owned();
+    }
+
+    let row_ty = e.std_cpp("TypeRow");
+    let type_ty = e.std_cpp("Type");
     let field = e.std_cpp("FieldInfo");
     let variant = e.std_cpp("VariantInfo");
     let kind = e.std_cpp("TypeKind");
@@ -186,10 +228,12 @@ pub(crate) fn table_file(e: &mut Emitter<'_>, headers: &[String]) -> String {
         .map(|r| r.fields.len() + r.variants.iter().map(|v| v.fields.len()).sum::<usize>())
         .sum();
     let variant_count: usize = rows.iter().map(|r| r.variants.len()).sum();
+    let argument_count: usize = rows.iter().map(|r| r.arguments.len()).sum();
 
     let mut fill = String::new();
     let mut next_field = 0usize;
     let mut next_variant = 0usize;
+    let mut next_argument = 0usize;
     let write_fields = |fields: &[FieldRow],
                         fill: &mut String,
                         strings: &mut Vec<String>,
@@ -202,8 +246,8 @@ pub(crate) fn table_file(e: &mut Emitter<'_>, headers: &[String]) -> String {
             let tag = intern(&f.tag, strings);
             let _ = writeln!(
                 fill,
-                "        f[{n}].name = {name}; f[{n}].type_id.index = {}u; f[{n}].offset = {}; \
-                 f[{n}].vis = {vis}::{}; f[{n}].owning = {}; f[{n}].tag = {tag};",
+                "        f[{n}].m_name = {name}; f[{n}].m_type.m_index = {}u; f[{n}].m_offset = {}; \
+                 f[{n}].m_visibility = {vis}::{}; f[{n}].m_owning = {}; f[{n}].m_tag = {tag};",
                 f.ty, f.offset, f.vis, f.owning
             );
             *next_field += 1;
@@ -228,26 +272,47 @@ pub(crate) fn table_file(e: &mut Emitter<'_>, headers: &[String]) -> String {
                 let vfields = write_fields(&v.fields, &mut fill, &mut strings, &mut next_field);
                 let _ = writeln!(
                     fill,
-                    "        v[{n}].name = {vname}; v[{n}].value = static_cast<int64_t>({}); v[{n}].fields = {vfields};",
+                    "        v[{n}].m_name = {vname}; v[{n}].m_value = static_cast<int64_t>({}); v[{n}].m_fields = {vfields};",
                     v.value
                 );
                 next_variant += 1;
             }
             format!("::dz::rt::Slice<const {variant}>(&v[{start}], {})", r.variants.len())
         };
+        let arguments = if r.arguments.is_empty() {
+            format!("::dz::rt::Slice<const {type_ty}>()")
+        } else {
+            let start = next_argument;
+            for a in &r.arguments {
+                let _ = writeln!(fill, "        g[{next_argument}].m_index = {a}u;");
+                next_argument += 1;
+            }
+            format!("::dz::rt::Slice<const {type_ty}>(&g[{start}], {})", r.arguments.len())
+        };
+        let (data_offset, count_offset) = match &r.sequence {
+            Some((data, count)) => (data.as_str(), count.as_str()),
+            None => ("0", "0"),
+        };
         let _ = writeln!(
             fill,
             "        t[{id}].name = {name}; t[{id}].module_name = {module}; t[{id}].size = {}; \
              t[{id}].align = {}; t[{id}].kind = {kind}::{};\n        t[{id}].fields = {fields}; \
-             t[{id}].variants = {variants}; t[{id}].elem.index = {}u; t[{id}].len = {}u; \
-             t[{id}].mutable_ = {}; t[{id}].tag_offset = {};",
+             t[{id}].variants = {variants}; t[{id}].has_element = {}; t[{id}].element.m_index = {}u; \
+             t[{id}].length = {}u;\n        t[{id}].mutable_ = {}; t[{id}].tag_offset = {}; \
+             t[{id}].is_generic = {}; t[{id}].generic.m_index = {}u; t[{id}].arguments = {arguments};\n        \
+             t[{id}].is_sequence = {}; t[{id}].data_offset = {data_offset}; \
+             t[{id}].count_offset = {count_offset};",
             r.size,
             r.align,
             r.kind,
-            r.elem,
-            r.len,
+            r.element.is_some(),
+            r.element.unwrap_or(0),
+            r.length,
             r.mutable,
             if r.tag_offset.is_empty() { "0" } else { &r.tag_offset },
+            r.is_generic,
+            r.generic.unwrap_or(id as u32 + 1),
+            r.sequence.is_some(),
         );
     }
 
@@ -267,16 +332,21 @@ pub(crate) fn table_file(e: &mut Emitter<'_>, headers: &[String]) -> String {
     for (n, s) in strings.iter().enumerate() {
         let _ = writeln!(out, "static const uint8_t dz_s{n}[] = {};", quote_cpp(s));
     }
+    for alias in rows.iter().filter_map(|r| r.alias.as_ref()) {
+        let _ = writeln!(out, "{alias}");
+    }
     let types = rows.len().max(1);
     let fields = field_count.max(1);
     let variants = variant_count.max(1);
+    let arguments = argument_count.max(1);
     let _ = write!(
         out,
-        "\nstruct DzTypeTable {{\n    {info} t[{types}];\n    {field} f[{fields}];\n    {variant} v[{variants}];\n\
+        "\nstruct DzTypeTable {{\n    {row_ty} t[{types}];\n    {field} f[{fields}];\n    {variant} v[{variants}];\n    \
+         {type_ty} g[{arguments}];\n\
          \n    DzTypeTable() {{\n{fill}    }}\n}};\n\n\
          const void* dz_type_table_entry(uint32_t id) {{\n    static DzTypeTable table;\n    \
-         if (id >= {count}u) {{\n        ::dz::rt::panic(\"typeinfo of an id the type table does not hold\", \
-         ::dz::rt::SourceLocation{{\"<type table>\", \"typeinfo\", 0, 0}});\n    }}\n    return &table.t[id];\n}}\n",
+         if (id - 1u >= {count}u) {{\n        ::dz::rt::panic(\"a `Type` that names no type\", \
+         ::dz::rt::SourceLocation{{\"<type table>\", \"Type\", 0, 0}});\n    }}\n    return &table.t[id - 1u];\n}}\n",
         count = rows.len()
     );
     out.push_str(&namespace_close("std"));
@@ -289,9 +359,17 @@ pub(crate) fn table_file(e: &mut Emitter<'_>, headers: &[String]) -> String {
 }
 
 /// One type's row, interning the types it is made of.
-fn describe(e: &mut Emitter<'_>, ty: &Ty) -> TypeRow {
-    let cpp = e.table_spelling(ty);
+fn describe(e: &mut Emitter<'_>, ty: &Ty, id: usize) -> TypeRow {
+    let mut cpp = e.table_spelling(ty);
+    // `offsetof` is a macro, so a tuple's commas would make its type two arguments.
+    let mut alias = None;
+    if cpp.contains(',') {
+        let name = format!("dz_t{id}");
+        alias = Some(format!("using {name} = {cpp};"));
+        cpp = name;
+    }
     let mut row = TypeRow {
+        alias,
         name: dz_check::type_name(e.res, ty),
         size: format!("sizeof({cpp})"),
         align: format!("alignof({cpp})"),
@@ -338,31 +416,36 @@ fn describe(e: &mut Emitter<'_>, ty: &Ty) -> TypeRow {
                     return TypeRow { kind: "TraitObject", ..row };
                 }
             }
-            row.elem = e.reflect_id(inner);
+            row.element = Some(e.reflect_id(inner));
             row.mutable = *mutable;
             "Pointer"
         }
-        Ty::Slice { mutable, elem } => {
-            row.elem = e.reflect_id(elem);
-            row.mutable = *mutable;
-            let p = e.reflect_id(&Ty::ptr(*mutable, (**elem).clone()));
+        Ty::Slice { .. } | Ty::ConstSlice(_) => {
+            let (mutable, elem) = match ty {
+                Ty::Slice { mutable, elem } => (*mutable, elem),
+                Ty::ConstSlice(elem) => (false, elem),
+                _ => unreachable!("matched above"),
+            };
+            row.element = Some(e.reflect_id(elem));
+            row.mutable = mutable;
+            let p = e.reflect_id(&Ty::ptr(mutable, (**elem).clone()));
             let n = e.reflect_id(&usize_ty);
-            row.fields = vec![
-                field("ptr", p, format!("offsetof({cpp}, ptr)")),
-                field("len", n, format!("offsetof({cpp}, len)")),
-            ];
+            let (data, len) = (format!("offsetof({cpp}, ptr)"), format!("offsetof({cpp}, len)"));
+            row.fields = vec![field("ptr", p, data.clone()), field("len", n, len.clone())];
+            row.sequence = Some((data, len));
             "Slice"
         }
         Ty::Array { len, elem } => {
-            row.elem = e.reflect_id(elem);
-            row.len = *len;
+            row.element = Some(e.reflect_id(elem));
+            row.length = *len;
             "Array"
         }
         Ty::Optional(inner) => {
-            row.elem = e.reflect_id(inner);
+            let element = e.reflect_id(inner);
+            row.element = Some(element);
             let b = e.reflect_id(&Ty::Bool);
             row.fields = vec![
-                field("value", row.elem, format!("offsetof({cpp}, value)")),
+                field("value", element, format!("offsetof({cpp}, value)")),
                 field("has", b, format!("offsetof({cpp}, has)")),
             ];
             "Optional"
@@ -428,6 +511,32 @@ fn describe_named(
     let foreign = e.ws.module(symbol.module).foreign.is_some();
     row.module = if foreign { String::new() } else { e.ws.module(symbol.module).name.clone() };
     let table: &TypeTable = e.table;
+    let params = table.type_params(sym);
+    if !params.is_empty() {
+        row.is_generic = true;
+        row.generic = Some(e.reflect_generic_id(sym));
+        // A pack is one argument in the compiler, a tuple of its types, and as many
+        // arguments as it holds to the program (spec §8.7).
+        let pack = params.last().is_some_and(|p| p.param.pack) && args.len() == params.len();
+        for (i, a) in args.iter().enumerate() {
+            match a {
+                Ty::Tuple(parts) if pack && i + 1 == args.len() => {
+                    for part in parts {
+                        row.arguments.push(e.reflect_id(part));
+                    }
+                }
+                _ => row.arguments.push(e.reflect_id(a)),
+            }
+        }
+    }
+    // `std`'s `List` is read with `count` and `element`, as a slice is (spec §13.1).
+    if e.res.lookup(e.res.prelude, "List") == Some(sym) {
+        if let [element] = args {
+            row.element = Some(e.reflect_id(element));
+            row.sequence =
+                Some((format!("offsetof({cpp}, m_data)"), format!("offsetof({cpp}, m_len)")));
+        }
+    }
     match table.get(sym).cloned() {
         Some(ItemSig::Struct(sig)) => {
             row.kind = "Struct";
@@ -450,7 +559,7 @@ fn describe_named(
         }
         Some(ItemSig::Enum { backing, variants, values }) => {
             row.kind = "Enum";
-            row.elem = e.reflect_id(&Ty::Int(backing));
+            row.element = Some(e.reflect_id(&Ty::Int(backing)));
             // A Dazzle enum's values are read off the C++ enum, so they are exactly what is
             // stored. An imported one's are the numbers libclang read from the header
             // (T-0048): `Type::Variant` is not a spelling every C enum has (a `typedef enum
@@ -465,7 +574,7 @@ fn describe_named(
         }
         Some(ItemSig::Union { variants, .. }) => {
             row.kind = "Union";
-            row.elem = e.reflect_id(&Ty::Int(IntTy::U32));
+            row.element = Some(e.reflect_id(&Ty::Int(IntTy::U32)));
             row.tag_offset = format!("offsetof({cpp}, kind)");
             for v in &variants {
                 let vname = sanitize(&v.name);
@@ -518,6 +627,21 @@ fn describe_named(
         }
     }
     row
+}
+
+/// The row of a generic itself, `typeof<List>()`: a name, a module and a kind, and nothing
+/// a value would have (spec §13.1).
+fn describe_generic(e: &mut Emitter<'_>, sym: SymbolId) -> TypeRow {
+    let symbol = e.res.symbol(sym);
+    TypeRow {
+        name: symbol.name.clone(),
+        module: e.ws.module(symbol.module).name.clone(),
+        size: "0".to_owned(),
+        align: "1".to_owned(),
+        kind: if symbol.kind == SymbolKind::Union { "Union" } else { "Struct" },
+        is_generic: true,
+        ..TypeRow::default()
+    }
 }
 
 /// A struct field's C++ member name: an imported one keeps the header's spelling.

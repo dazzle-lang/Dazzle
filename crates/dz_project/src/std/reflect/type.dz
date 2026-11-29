@@ -1,0 +1,182 @@
+// Reflection (spec §13): a type, and every question it answers.
+
+/// A type, as `typeof<T>()` names it: an index into the program's type table, which every
+/// function here reads (spec §13.1). Copied freely and compared by which type it names.
+///
+/// Every function that reads the table is `#[inline]`, so its body is in the header and a
+/// program that asks nothing links no table.
+pub struct Type {
+    m_index: u32
+
+    /// As Dazzle writes it: `Transform`, `List<i32>`, `&[]u8`.
+    #[inline]
+    pub fn name(&self) -> const &str {
+        return dz_type_row(m_index).name
+    }
+
+    /// The module that declares a named type; empty for the others.
+    #[inline]
+    pub fn module_name(&self) -> const &str {
+        return dz_type_row(m_index).module_name
+    }
+
+    #[inline]
+    pub fn kind(&self) -> TypeKind {
+        return dz_type_row(m_index).kind
+    }
+
+    #[inline]
+    pub fn size(&self) -> usize {
+        return dz_type_row(m_index).size
+    }
+
+    #[inline]
+    pub fn align(&self) -> usize {
+        return dz_type_row(m_index).align
+    }
+
+    /// What a value is made of: a struct's fields, bases first; a tuple's elements; a `str`'s,
+    /// slice's or optional's parts.
+    #[inline]
+    pub fn fields(&self) -> const &[]FieldInfo {
+        return dz_type_row(m_index).fields
+    }
+
+    /// An enum's variants and their values, or a union's with their payloads.
+    #[inline]
+    pub fn variants(&self) -> const &[]VariantInfo {
+        return dz_type_row(m_index).variants
+    }
+
+    /// What a pointer, slice, array, optional or `List` holds; an enum's backing integer type.
+    #[inline]
+    pub fn element_type(&self, loc: SourceLocation = #location) -> Type {
+        let row = dz_type_row(m_index)
+        if !row.has_element {
+            panic!("`element_type` of `{}`, which holds no element type", row.name, loc)
+        }
+        return row.element
+    }
+
+    /// An array's length, and zero for any other type.
+    #[inline]
+    pub fn length(&self) -> usize {
+        return dz_type_row(m_index).length
+    }
+
+    /// A `^mut`, `&mut` or `[]mut`.
+    #[inline]
+    pub fn is_mutable(&self) -> bool {
+        return dz_type_row(m_index).mutable
+    }
+
+    /// Where a union keeps the `u32` saying which variant it holds.
+    #[inline]
+    pub fn tag_offset(&self) -> usize {
+        return dz_type_row(m_index).tag_offset
+    }
+
+    /// Whether this is a generic, or an instance of one.
+    #[inline]
+    pub fn is_generic(&self) -> bool {
+        return dz_type_row(m_index).is_generic
+    }
+
+    /// The generic this type is an instance of, `typeof<List>()` for a `List<i32>`; the type
+    /// itself when it is no instance.
+    #[inline]
+    pub fn generic_type(&self) -> Type {
+        return dz_type_row(m_index).generic
+    }
+
+    /// How many types this instance was given; zero for a type that is no instance.
+    #[inline]
+    pub fn generic_argument_count(&self) -> usize {
+        return dz_type_row(m_index).arguments.len
+    }
+
+    /// The `i`th type this instance was given: the `K` of a `HashMap<K, V>` is its 0th.
+    #[inline]
+    pub fn generic_argument(&self, i: usize, loc: SourceLocation = #location) -> Type {
+        let row = dz_type_row(m_index)
+        if i >= row.arguments.len {
+            panic!("`{}` has no generic argument {}", row.name, i, loc)
+        }
+        return row.arguments[i]
+    }
+
+    /// How many elements the array, slice or `List` at `value` holds.
+    ///
+    /// `unsafe`: `value` must point at a value of this type.
+    #[inline]
+    pub unsafe fn count(&self, value: ^u8, loc: SourceLocation = #location) -> usize {
+        let row = dz_type_row(m_index)
+        if row.kind == TypeKind::Array {
+            return row.length
+        }
+        if !row.is_sequence {
+            panic!("`count` of `{}`, which is no array, slice or `List`", row.name, loc)
+        }
+        return reflect_word(value, row.count_offset)
+    }
+
+    /// Where element `i` of the array, slice or `List` at `value` is.
+    ///
+    /// `unsafe`: `value` must point at a value of this type.
+    #[inline]
+    pub unsafe fn element(&self, value: ^u8, i: usize, loc: SourceLocation = #location) -> ^u8 in value {
+        let n = self.count(value, loc)
+        if i >= n {
+            panic!("element {} of a value holding {}", i, n, loc)
+        }
+        let row = dz_type_row(m_index)
+        let start = if row.kind == TypeKind::Array {
+            value as usize
+        } else {
+            reflect_word(value, row.data_offset)
+        }
+        return (start + i * row.element.size()) as ^u8
+    }
+
+    /// Whether the optional at `value` holds a value.
+    ///
+    /// `unsafe`: `value` must point at a value of this type.
+    #[inline]
+    pub unsafe fn has_value(&self, value: ^u8, loc: SourceLocation = #location) -> bool {
+        let row = dz_type_row(m_index)
+        if row.kind != TypeKind::Optional {
+            panic!("`has_value` of `{}`, which is no optional", row.name, loc)
+        }
+        return ((value as usize + row.fields[1].offset()) as ^bool)^
+    }
+
+    /// Where the value inside the optional at `value` is, when it holds one.
+    ///
+    /// `unsafe`: `value` must point at a value of this type.
+    #[inline]
+    pub unsafe fn value_of(&self, value: ^u8, loc: SourceLocation = #location) -> ^u8 in value {
+        let row = dz_type_row(m_index)
+        if row.kind != TypeKind::Optional {
+            panic!("`value_of` of `{}`, which is no optional", row.name, loc)
+        }
+        return (value as usize + row.fields[0].offset()) as ^u8
+    }
+}
+
+impl Eq for Type {
+    fn eq(&self, rhs: &Type) -> bool {
+        return m_index == rhs.m_index
+    }
+}
+
+impl Hash for Type {
+    fn hash(&self) -> u64 {
+        return m_index.hash()
+    }
+}
+
+/// The `usize` `offset` bytes into `value`: a slice's or a `List`'s length or data.
+#[inline]
+unsafe fn reflect_word(value: ^u8, offset: usize) -> usize {
+    return ((value as usize + offset) as ^usize)^
+}

@@ -1602,6 +1602,10 @@ impl<'a, 'w> Walker<'a, 'w> {
                      `{}!(\"…\", …)` (spec §12.9)",
                     name.name
                 )),
+            // Reflection as it was spelled before r168.
+            _ if removed_reflection(&name.name).is_some() => {
+                d.with_help(removed_reflection(&name.name).unwrap_or_default())
+            }
             (Some((_, true)), _) => d.with_help(format!(
                 "`{}` is in the standard library, which this module's dazzle.toml does not \
                  list: add `std = {{ open = true }}` under `[dependencies]` (spec §14.4)",
@@ -1671,4 +1675,14 @@ fn path_text(p: &Path) -> String {
 
 fn last_segment(name: &str) -> &str {
     name.rsplit("::").next().unwrap_or(name)
+}
+
+/// What to write instead of a name reflection had before r168 (spec §13.1).
+fn removed_reflection(name: &str) -> Option<&'static str> {
+    match name {
+        "typeid_of" | "typeinfo_of" => Some("`typeof<T>()` gives `T`'s `Type` (spec §13.1)"),
+        "typeinfo" => Some("a `Type` answers for itself: `t.name()`, `t.fields()` (spec §13.1)"),
+        "TypeId" | "TypeInfo" => Some("`Type` replaced it, from `typeof<T>()` (spec §13.1)"),
+        _ => None,
+    }
 }

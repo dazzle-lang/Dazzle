@@ -801,7 +801,7 @@ fn main() {
 ## DZ0555
 
 A project can turn reflection off with `type_info = "none"` under `[build]`, which leaves no
-type table in the program; a call to `typeinfo_of` is then an error (spec §13.2).
+type table in the program; a call to `typeof` is then an error (spec §13.2).
 
 No example: it takes a `dazzle.toml` with reflection turned off.
 

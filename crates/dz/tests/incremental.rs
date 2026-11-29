@@ -217,7 +217,7 @@ const SCENARIOS: &[Scenario] = &[
             Replace(
                 M001,
                 M001_END,
-                "    acc = (acc + typeinfo_of<Tag0>().fields.len as i64) % 1000003\n    return acc\n}",
+                "    acc = (acc + typeof<Tag0>().fields().len as i64) % 1000003\n    return acc\n}",
             ),
         ],
         edit: &[Replace(M000, "    pub a: i64 = 1\n", "    pub a: i64 = 1\n    pub b: i64 = 2\n")],

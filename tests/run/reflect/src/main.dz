@@ -29,6 +29,27 @@ struct Player {
     m_session:   u64 = 99
 }
 
+struct Pair<A, B> {
+    pub first:  A
+    pub second: B
+}
+
+struct Bundle<..T> {
+    pub items: (..T)
+}
+
+/// What a type says about the generic it comes from.
+fn generic(t: Type) {
+    print!("{}: {}", t.name(), t.is_generic())
+    if t.is_generic() {
+        print!(", of {}", t.generic_type().name())
+    }
+    for i in 0..t.generic_argument_count() {
+        print!(" [{}]", t.generic_argument(i).name())
+    }
+    println!("")
+}
+
 fn main() {
     let mut p = Player{}
     p.stats.strength = 12
@@ -45,23 +66,37 @@ fn main() {
     let view: &[]u16 = levels[1..3]
     println!("{}", to_json(&view).as_str())
 
-    let info = typeinfo_of<Player>()
-    println!("{} in {}: {} fields, kind {}", info.name, info.module_name, info.fields.len, info.kind as u8)
-    for &f in info.fields {
-        println!("  {} tag `{}` json={}", f.name, f.tag, f.tag_value("json") or "-")
-    }
-    let class = typeinfo_of<Class>()
-    for &v in class.variants {
-        println!("  {} = {}", v.name, v.value)
-    }
-    println!("same id: {}", typeid_of<Player>() == typeid_of<Player>())
+    let mut scores = List<i32>()
+    scores.push(7)
+    scores.push(8)
+    println!("{}", to_json(&scores).as_str())
 
-    // An editor's component list: the program keeps the ids it wants, which is also what
-    // puts those types in the table (spec §13.2).
-    let components: [2]TypeId = [typeid_of<Stats>(), typeid_of<Item>()]
-    for &id in components {
-        let c = typeinfo(id)
-        println!("component {} ({} bytes, {} fields, {} variants)", c.name, c.size, c.fields.len, c.variants.len)
+    let info = typeof<Player>()
+    println!("{} in {}: {} fields, kind {}", info.name(), info.module_name(), info.fields().len, info.kind() as u8)
+    for &f in info.fields() {
+        println!("  {} tag `{}` json={}", f.name(), f.tag(), f.tag_value("json") or "-")
     }
-    println!("list: {}", typeinfo_of<List<i32>>().name)
+    let class = typeof<Class>()
+    for &v in class.variants() {
+        println!("  {} = {}", v.name(), v.value())
+    }
+    println!("same type: {}", typeof<Player>() == typeof<Player>())
+
+    // An editor's component list: the program keeps the types it wants, which is also what
+    // puts them in the table (spec §13.2).
+    let components: [2]Type = [typeof<Stats>(), typeof<Item>()]
+    for &c in components {
+        println!("component {} ({} bytes, {} fields, {} variants)", c.name(), c.size(), c.fields().len, c.variants().len)
+    }
+
+    // Generics: which one a type is an instance of, and what it was given (spec §13.1).
+    generic(typeof<List<Stats>>())
+    generic(typeof<List>())
+    generic(typeof<Pair<i32, bool>>())
+    generic(typeof<Pair>())
+    generic(typeof<Bundle<u8, f32, Class>>())
+    generic(typeof<Stats>())
+    println!("a list: {} {}", typeof<List<i32>>().generic_type() == typeof<List>(), typeof<Pair<i32, bool>>().generic_type() == typeof<List>())
+    println!("one generic: {}", typeof<Pair<i32, bool>>().generic_type() == typeof<Pair<u8, u8>>().generic_type())
+    println!("const slice is a slice: {}", typeof<const &[]u8>().kind() == TypeKind::Slice)
 }

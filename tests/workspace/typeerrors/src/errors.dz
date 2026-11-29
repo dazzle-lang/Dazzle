@@ -1209,10 +1209,13 @@ fn float_key() -> usize {
 }
 
 
-// §13.1: `typeinfo_of` names a type and takes nothing; `typeinfo` takes a `TypeId`.
-fn reflection_in_the_wrong_form() {
-    let a = typeinfo_of<i32>(1)
-    let b = typeinfo(3)
+// §13.1: `typeof` names one type and takes nothing; only it names a generic without its
+// arguments; and reading a value through a `Type` is `unsafe`.
+fn reflection_in_the_wrong_form(value: ^u8) {
+    let a = typeof<i32>(1)
+    let b = typeof(3)
+    let c = sizeof(List)
+    let d = typeof<List<i32>>().count(value)
 }
 
 // §7.5, 18.78: `kind` is every union's own, a union's method has nothing to dispatch to,

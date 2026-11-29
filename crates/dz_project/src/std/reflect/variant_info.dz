@@ -1,9 +1,24 @@
 /// An enum's or a union's variant (spec §13.1).
 pub struct VariantInfo {
-    pub name: const &str
+    m_name: const &str
+    m_value: i64
+    m_fields: const &[]FieldInfo
+
+    #[inline]
+    pub fn name(&self) -> const &str {
+        return m_name
+    }
+
     /// An enum variant's value, or the tag a union holds while this variant is active.
-    pub value: i64
+    #[inline]
+    pub fn value(&self) -> i64 {
+        return m_value
+    }
+
     /// A union variant's payload, with offsets from the start of the union. A variant that
     /// carries an existing struct has one field, named after that struct.
-    pub fields: const &[]FieldInfo
+    #[inline]
+    pub fn fields(&self) -> const &[]FieldInfo {
+        return m_fields
+    }
 }

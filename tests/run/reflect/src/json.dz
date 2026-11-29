@@ -23,82 +23,76 @@ fn integer(value: ^u8, kind: TypeKind) -> i64 {
     }
 }
 
+/// The elements of an array, a slice or a `List`.
+fn items(out: &mut String, value: ^u8, t: Type) kills out@text {
+    out.push('[')
+    for i in 0..unsafe { t.count(value) } {
+        if i > 0 {
+            out.push(',')
+        }
+        write_json(out, unsafe { t.element(value, i) }, t.element_type())
+    }
+    out.push(']')
+}
+
 /// Every public field, by its tag's name when it has one.
 fn fields(out: &mut String, value: ^u8, all: &[]FieldInfo) kills out@text {
     out.push('{')
     let mut first = true
     for &f in all {
-        if f.vis != Visibility::Public {
+        if !f.is_public() {
             continue
         }
         if !first {
             out.push(',')
         }
         first = false
-        out.push_str(format!("\"{}\":", f.tag_value("json") or f.name).as_str())
-        write_json(out, at(value, f.offset), f.type_id)
+        out.push_str(format!("\"{}\":", f.tag_value("json") or f.name()).as_str())
+        write_json(out, at(value, f.offset()), f.field_type())
     }
     out.push('}')
 }
 
-pub fn write_json(out: &mut String, value: ^u8, id: TypeId) kills out@text {
-    let info = typeinfo(id)
-    switch info.kind {
-        case Struct { fields(out, value, info.fields) }
+pub fn write_json(out: &mut String, value: ^u8, t: Type) kills out@text {
+    switch t.kind() {
+        case Struct {
+            if t.generic_type() == typeof<List>() {
+                items(out, value, t)
+            } else {
+                fields(out, value, t.fields())
+            }
+        }
         case Bool { out.push_str(if unsafe { (value as ^bool)^ } { "true" } else { "false" }) }
         case F32 { out.push_str(format!("{}", unsafe { (value as ^f32)^ }).as_str()) }
         case F64 { out.push_str(format!("{}", unsafe { (value as ^f64)^ }).as_str()) }
         case Str { out.push_str(format!("\"{}\"", unsafe { (value as ^const &str)^ }).as_str()) }
         case Enum {
-            let n = integer(value, typeinfo(info.elem).kind)
-            for &v in info.variants {
-                if v.value == n {
-                    out.push_str(format!("\"{}\"", v.name).as_str())
+            let n = integer(value, t.element_type().kind())
+            for &v in t.variants() {
+                if v.value() == n {
+                    out.push_str(format!("\"{}\"", v.name()).as_str())
                 }
             }
         }
         case Union {
-            let tag = unsafe { (at(value, info.tag_offset) as ^u32)^ } as i64
-            for &v in info.variants {
-                if v.value == tag {
-                    out.push_str(format!("{{\"{}\":", v.name).as_str())
-                    fields(out, value, v.fields)
+            let tag = unsafe { (at(value, t.tag_offset()) as ^u32)^ } as i64
+            for &v in t.variants() {
+                if v.value() == tag {
+                    out.push_str(format!("{{\"{}\":", v.name()).as_str())
+                    fields(out, value, v.fields())
                     out.push('}')
                 }
             }
         }
-        case Array {
-            let step = typeinfo(info.elem).size
-            out.push('[')
-            for i in 0..info.len {
-                if i > 0 {
-                    out.push(',')
-                }
-                write_json(out, at(value, i * step), info.elem)
-            }
-            out.push(']')
-        }
-        case Slice {
-            let ptr = unsafe { (at(value, info.fields[0].offset) as ^usize)^ } as usize
-            let len = unsafe { (at(value, info.fields[1].offset) as ^usize)^ }
-            let step = typeinfo(info.elem).size
-            out.push('[')
-            for i in 0..len {
-                if i > 0 {
-                    out.push(',')
-                }
-                write_json(out, unsafe { (ptr + i * step) as ^u8 }, info.elem)
-            }
-            out.push(']')
-        }
+        case Array, Slice { items(out, value, t) }
         case Optional {
-            if unsafe { (at(value, info.fields[1].offset) as ^bool)^ } {
-                write_json(out, at(value, info.fields[0].offset), info.elem)
+            if unsafe { t.has_value(value) } {
+                write_json(out, unsafe { t.value_of(value) }, t.element_type())
             } else {
                 out.push_str("null")
             }
         }
-        default { out.push_str(format!("{}", integer(value, info.kind)).as_str()) }
+        default { out.push_str(format!("{}", integer(value, t.kind())).as_str()) }
     }
 }
 
@@ -106,6 +100,6 @@ pub fn write_json(out: &mut String, value: ^u8, id: TypeId) kills out@text {
 pub fn to_json<view T>(value: &T) -> String {
     let mut out = String()
     let p: ^T = value
-    write_json(&mut out, unsafe { p as ^u8 }, typeid_of<T>())
+    write_json(&mut out, unsafe { p as ^u8 }, typeof<T>())
     return out
 }

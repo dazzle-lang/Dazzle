@@ -1,5 +1,4 @@
-/// What sort of type a `TypeInfo` describes, and so which of its fields mean something
-/// (spec §13.1).
+/// What sort of type a `Type` names, and so which of its functions answer (spec §13.1).
 pub enum TypeKind : u8 {
     Void
     Bool

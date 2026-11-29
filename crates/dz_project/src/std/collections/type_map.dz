@@ -1,14 +1,14 @@
 #if TYPE_INFO {
     /// Owns at most one value of each type, found again by that type (spec §22.8).
-    /// Available when the build has a type table (§13), since a type's key is its `TypeId`.
+    /// Available when the build has a type table (§13), since a type's key is its `Type`.
     pub struct TypeMap {
         m_entries: List<Box<TypeMapEntry>> = List<Box<TypeMapEntry>>()
-        m_slots:   HashMap<TypeId, usize> = HashMap<TypeId, usize>()
+        m_slots:   HashMap<Type, usize> = HashMap<Type, usize>()
 
         tie @items = m_entries@items, m_slots@items, m_slots[*]
         tie @values = m_entries[*]@value
         // Each type's value is in its own entry, which no other type's `get` reaches: `insert`
-        // keeps one entry per type id, and `get` checks the entry's type before casting to it
+        // keeps one entry per type, and `get` checks the entry's type before casting to it
         // (spec §22.8).
         tie @[T] = m_entries[T]@value
 
@@ -22,13 +22,13 @@
         /// The value of type `T`, or `null` when it has none.
         #[inline]
         pub fn get<T>(&self) -> ^T in self@[T] {
-            let id = typeid_of<T>()
+            let id = typeof<T>()
             let slot: usize = m_slots.get(&id) or return null
             let entry = m_entries[slot] or unreachable
-            // Every entry is a `TypeMapValue` boxed by `insert`, under its own type's id, and
+            // Every entry is a `TypeMapValue` boxed by `insert`, under its own type, and
             // the private base cannot be derived from outside this module. The check costs
             // one virtual call and keeps a corrupted slot from becoming a bad cast.
-            if entry.type_id() != id {
+            if entry.stored() != id {
                 return null
             }
             let p: ^TypeMapEntry = entry
@@ -40,10 +40,10 @@
         /// The value of type `T`, to change in place, or `null` when it has none.
         #[inline]
         pub fn get_mut<T>(&mut self) -> ^mut T in self@[T] {
-            let id = typeid_of<T>()
+            let id = typeof<T>()
             let slot: usize = m_slots.get(&id) or return null
             let entry = m_entries[slot] or unreachable
-            if entry.type_id() != id {
+            if entry.stored() != id {
                 return null
             }
             let p: ^mut TypeMapEntry = entry
@@ -63,7 +63,7 @@
                 existing = value
                 return
             }
-            m_slots.insert(typeid_of<T>(), m_entries.len(), loc)
+            m_slots.insert(typeof<T>(), m_entries.len(), loc)
             m_entries.push(Box<TypeMapValue<T>>(TypeMapValue<T>{ value: value }, loc), loc)
         }
     }
@@ -71,14 +71,14 @@
     /// What every entry is boxed as, so the map can hold values of different types in one
     /// list and check which one an entry holds before casting to it.
     struct TypeMapEntry {
-        pub virtual fn type_id(&self) -> TypeId
+        pub virtual fn stored(&self) -> Type
     }
 
     struct TypeMapValue<T> : TypeMapEntry {
         pub(module) value: T
 
-        pub override fn type_id(&self) -> TypeId {
-            return typeid_of<T>()
+        pub override fn stored(&self) -> Type {
+            return typeof<T>()
         }
     }
 }

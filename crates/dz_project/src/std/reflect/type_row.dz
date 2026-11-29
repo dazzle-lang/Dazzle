@@ -1,0 +1,25 @@
+/// One entry of the type table, which the compiler writes into `dz_typeinfo.cpp` (spec
+/// §13.5). A program reads it only through `Type`. Which fields mean something depends on
+/// `kind`; the rest are empty.
+struct TypeRow {
+    pub(module) name: const &str
+    pub(module) module_name: const &str
+    pub(module) size: usize
+    pub(module) align: usize
+    pub(module) kind: TypeKind
+    pub(module) fields: const &[]FieldInfo
+    pub(module) variants: const &[]VariantInfo
+    pub(module) has_element: bool
+    pub(module) element: Type
+    pub(module) length: usize
+    pub(module) mutable: bool
+    pub(module) tag_offset: usize
+    pub(module) is_generic: bool
+    /// The generic an instance is of; the entry itself otherwise.
+    pub(module) generic: Type
+    pub(module) arguments: const &[]Type
+    /// A slice or a `List`, whose length and data are words of the value.
+    pub(module) is_sequence: bool
+    pub(module) data_offset: usize
+    pub(module) count_offset: usize
+}

@@ -3612,7 +3612,7 @@ fn type_info_none_refuses_reflection_and_all_describes_everything() {
     let source = "struct Probe {\n    pub a: i32 = 0\n    pub bytes: List<u8>\n}\n\n\
                   struct Holder<T> {\n    pub item: T\n}\n\n\
                   union Shape {\n    Circle { radius: f32 }\n    Dot {}\n}\n\n\
-                  fn main() {\n    println!(\"{}\", typeinfo_of<Probe>().name)\n    \
+                  fn main() {\n    println!(\"{}\", typeof<Probe>().name())\n    \
                   let h = Holder<List<u8>>{ item: List<u8>() }\n    println!(\"{}\", h.item.len())\n    \
                   let s = Shape::Dot{}\n    let _ = s\n}\n";
     let none = scratch(
@@ -3641,7 +3641,7 @@ fn type_info_none_refuses_reflection_and_all_describes_everything() {
     let table = all.join("build/cpp/dz_typeinfo.cpp");
     let text = std::fs::read_to_string(&table).expect("the table is written");
     // Every declared type is in it, `Shape` included though nothing names it.
-    for name in ["\"Probe\"", "\"Shape\"", "\"List<u8>\"", "\"TypeInfo\""] {
+    for name in ["\"Probe\"", "\"Shape\"", "\"List<u8>\"", "\"TypeRow\""] {
         assert!(text.contains(name), "`{name}` missing from the table");
     }
     let out = Command::new(cxx)
@@ -3652,6 +3652,41 @@ fn type_info_none_refuses_reflection_and_all_describes_everything() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success() && stderr.trim().is_empty(), "{stderr}");
     let _ = std::fs::remove_dir_all(&all);
+}
+
+/// A program's own `List<T>` is not the generic `std`'s instances are of (spec §13.1, T-0299),
+/// and a `Type` nothing gave a type to links, with no table to read, and panics when asked.
+#[test]
+fn a_type_knows_its_generic_and_a_default_one_names_none() {
+    let manifest = "[module]\nname = \"g\"\nsources = [\"src/**/*.dz\"]\n\n\
+                    [dependencies]\nstd = { open = true }\n";
+    let own = scratch(
+        "dz_type_own_list",
+        manifest,
+        "struct List<T> {\n    pub top: T\n}\n\nfn main() {\n    \
+         let mine = typeof<List<i32>>()\n    \
+         println!(\"{} {}\", mine.generic_type() == typeof<std::List>(), \
+         mine.generic_type() == typeof<List>())\n}\n",
+    );
+    let unset = scratch(
+        "dz_type_unset",
+        manifest,
+        "fn main() {\n    let t: Type\n    println!(\"{}\", t.name())\n}\n",
+    );
+    if !["clang++", "g++"]
+        .iter()
+        .any(|c| matches!(Command::new(c).arg("--version").output(), Ok(o) if o.status.success()))
+    {
+        return;
+    }
+    let out = Command::new(dz()).args(["run", own.to_str().unwrap()]).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "false true");
+    let out = Command::new(dz()).args(["run", unset.to_str().unwrap()]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success() && stderr.contains("names no type"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&own);
+    let _ = std::fs::remove_dir_all(&unset);
 }
 
 fn scratch(name: &str, manifest: &str, source: &str) -> PathBuf {

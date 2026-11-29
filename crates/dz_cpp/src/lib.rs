@@ -445,7 +445,7 @@ pub fn emit_selected(
     // The type table, when anything reads it (spec §13). Written last, since every module's
     // code has by now named the types it reflects on.
     let type_info = ws.module(ws.root).build.type_info;
-    if reflection.borrow().is_needed() && type_info != dz_project::TypeInfo::None {
+    if reflection.borrow().is_needed() {
         let mut e = Emitter {
             ws,
             res,
@@ -5221,7 +5221,10 @@ impl<'a> Emitter<'a> {
             Ty::Builtin(b) => format!("::dz::rt::{}", b.name()),
             // An instance has a name of its own (spec §8.4); a plain declaration keeps its.
             Ty::Named { sym, args } if !args.is_empty() => self.qualify_instance(*sym, args),
-            Ty::Named { sym, .. } => self.qualify(*sym),
+            Ty::Named { sym, .. } => {
+                self.names_reflect_type(*sym);
+                self.qualify(*sym)
+            }
             Ty::Variant(sym, index, args) => {
                 let name = self.variant_name(*sym, *index);
                 let owner = self.cpp_ty(&Ty::Named { sym: *sym, args: args.clone() });
@@ -6938,7 +6941,7 @@ impl<'a> Emitter<'a> {
                 String::new()
             }
             hir::ExprKind::TypeQuery { ty, query } => self.type_query(ty, *query),
-            hir::ExprKind::Reflect { ty, info } => self.reflect_expr(ty, *info),
+            hir::ExprKind::Reflect { ty, open } => self.reflect_expr(ty, *open),
             hir::ExprKind::Len(base) => {
                 let b = self.expr(*base);
                 {
@@ -8999,8 +9002,8 @@ impl<'a> Emitter<'a> {
             "dyn_sizeof" => format!("::dz::rt::dyn_size({})", rendered[0]),
             "dyn_alignof" => format!("::dz::rt::dyn_align({})", rendered[0]),
             "str_from_utf8" => format!("::dz::rt::str_from_utf8({})", rendered[0]),
-            // `typeinfo(id)` reads the table codegen writes (spec §13.1).
-            "typeinfo" => self.typeinfo_by_id(&rendered[0]),
+            // `std`'s, for `Type`: the table codegen writes (spec §13.5).
+            "dz_type_row" => self.type_row(&rendered[0]),
             // Through `void*` (`bytes_of`): a relocation copies a type C++ does not call
             // trivially copyable (D-0105), which g++'s `-Wclass-memaccess` warns of otherwise.
             "memcpy" => format!(
@@ -9041,8 +9044,6 @@ impl<'a> Emitter<'a> {
                 format!("::dz::rt::make_error({code}, {loc}, {})", rest.join(", "))
             }
             _ => {
-                // What reaches here is reflection (`typeinfo_of` and friends, spec §13), which
-                // is M11's.
                 self.unsupported(span, &format!("the builtin `{name}`"), "owed by M11");
                 "0".to_owned()
             }

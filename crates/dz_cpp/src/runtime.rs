@@ -126,7 +126,7 @@ struct SourceLocation {
 [[noreturn]] void panic(const char* message, const SourceLocation& where);
 
 /// One entry of the type table (spec §13), which `dz_typeinfo.cpp` defines when the program
-/// reflects on anything. Untyped here: the entry is the standard library's `TypeInfo`,
+/// reflects on anything. Untyped here: the entry is the standard library's `TypeRow`,
 /// which this header comes before.
 const void* reflect_entry(uint32_t id);
 [[noreturn]] void panic_bounds(size_t index, size_t length, const SourceLocation& where);

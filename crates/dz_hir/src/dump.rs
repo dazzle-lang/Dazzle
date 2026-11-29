@@ -547,9 +547,9 @@ impl<'a> Dumper<'a> {
                 let t = self.names.name_of_type(&queried);
                 node!("type-query {t}::{}", query.name())
             }
-            ExprKind::Reflect { ty: reflected, info } => {
+            ExprKind::Reflect { ty: reflected, open } => {
                 let t = self.names.name_of_type(&reflected);
-                node!("{} {t}", if info { "typeinfo-of" } else { "typeid-of" })
+                node!("typeof {}{t}", if open { "the generic " } else { "" })
             }
             ExprKind::Builtin { name, args } => {
                 node!("builtin {name}");

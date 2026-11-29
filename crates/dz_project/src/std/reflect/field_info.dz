@@ -1,20 +1,56 @@
 /// A field of a struct, a tuple, a union variant's payload, or the parts of a `str`, slice
 /// or optional (spec §13.1).
 pub struct FieldInfo {
-    pub name: const &str
-    pub type_id: TypeId
+    m_name: const &str
+    m_type: Type
+    m_offset: usize
+    m_visibility: Visibility
+    m_owning: bool
+    m_tag: const &str
+
+    #[inline]
+    pub fn name(&self) -> const &str {
+        return m_name
+    }
+
+    #[inline]
+    pub fn field_type(&self) -> Type {
+        return m_type
+    }
+
     /// Bytes from the start of the value holding it.
-    pub offset: usize
-    pub vis: Visibility
-    pub owning: bool
+    #[inline]
+    pub fn offset(&self) -> usize {
+        return m_offset
+    }
+
+    #[inline]
+    pub fn visibility(&self) -> Visibility {
+        return m_visibility
+    }
+
+    #[inline]
+    pub fn is_public(&self) -> bool {
+        return m_visibility == Visibility::Public
+    }
+
+    /// An `own` field.
+    #[inline]
+    pub fn is_owning(&self) -> bool {
+        return m_owning
+    }
+
     /// The field's tag, without its backticks: `json:"hp" save:"-"`. Empty when it has none.
-    pub tag: const &str
+    #[inline]
+    pub fn tag(&self) -> const &str {
+        return m_tag
+    }
 
     /// The value `key` has in the tag, when the tag holds `key:"value"` — the convention
     /// Odin and Go use, pairs separated by spaces. `f.tag_value("json")` is `"hp"` above, and
     /// `none` for a key the tag does not mention.
     pub fn tag_value(&self, key: &str) -> ^str in self {
-        let bytes = tag as &[]u8
+        let bytes = m_tag as &[]u8
         let want = key as &[]u8
         let mut i: usize = 0
         while i < bytes.len {

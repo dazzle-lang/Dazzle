@@ -16388,6 +16388,50 @@ body static RANDOM -> void
     struct-lit RandomState: RandomState
       #0 (default)
       #1 (default)
+body method FieldInfo::name -> const &str
+  param _0 self: FieldInfo
+  block
+    return: !
+      field #0: const &str
+        local _0 self: FieldInfo
+body method FieldInfo::field_type -> Type
+  param _0 self: FieldInfo
+  block
+    return: !
+      field #1: Type
+        local _0 self: FieldInfo
+body method FieldInfo::offset -> usize
+  param _0 self: FieldInfo
+  block
+    return: !
+      field #2: usize
+        local _0 self: FieldInfo
+body method FieldInfo::visibility -> Visibility
+  param _0 self: FieldInfo
+  block
+    return: !
+      field #3: Visibility
+        local _0 self: FieldInfo
+body method FieldInfo::is_public -> bool
+  param _0 self: FieldInfo
+  block
+    return: !
+      binary ==: bool
+        field #3: Visibility
+          local _0 self: FieldInfo
+        enum-variant Visibility#3: Visibility
+body method FieldInfo::is_owning -> bool
+  param _0 self: FieldInfo
+  block
+    return: !
+      field #4: bool
+        local _0 self: FieldInfo
+body method FieldInfo::tag -> const &str
+  param _0 self: FieldInfo
+  block
+    return: !
+      field #5: const &str
+        local _0 self: FieldInfo
 body method FieldInfo::tag_value -> ^str
   param _0 self: FieldInfo
   param _1 key: &str
@@ -16520,23 +16564,509 @@ body method FieldInfo::tag_value -> ^str
           int 1: usize
     return: !
       none: ^str
+body method Type::name -> const &str
+  param _0 self: Type
+  block
+    return: !
+      field #0: const &str
+        builtin dz_type_row: &TypeRow
+          field #0: u32
+            local _0 self: Type
+body method Type::module_name -> const &str
+  param _0 self: Type
+  block
+    return: !
+      field #1: const &str
+        builtin dz_type_row: &TypeRow
+          field #0: u32
+            local _0 self: Type
+body method Type::kind -> TypeKind
+  param _0 self: Type
+  block
+    return: !
+      field #4: TypeKind
+        builtin dz_type_row: &TypeRow
+          field #0: u32
+            local _0 self: Type
+body method Type::size -> usize
+  param _0 self: Type
+  block
+    return: !
+      field #2: usize
+        builtin dz_type_row: &TypeRow
+          field #0: u32
+            local _0 self: Type
+body method Type::align -> usize
+  param _0 self: Type
+  block
+    return: !
+      field #3: usize
+        builtin dz_type_row: &TypeRow
+          field #0: u32
+            local _0 self: Type
+body method Type::fields -> const &[]FieldInfo
+  param _0 self: Type
+  block
+    return: !
+      field #5: const &[]FieldInfo
+        builtin dz_type_row: &TypeRow
+          field #0: u32
+            local _0 self: Type
+body method Type::variants -> const &[]VariantInfo
+  param _0 self: Type
+  block
+    return: !
+      field #6: const &[]VariantInfo
+        builtin dz_type_row: &TypeRow
+          field #0: u32
+            local _0 self: Type
+body method Type::element_type -> Type
+  param _0 self: Type
+  param _1 loc: SourceLocation
+  block
+    let _2 row: &TypeRow
+      builtin dz_type_row: &TypeRow
+        field #0: u32
+          local _0 self: Type
+    if: void
+      unary !: bool
+        field #7: bool
+          local _2 row: &TypeRow
+      block
+        block-value: !
+          block
+            formatted: !
+              bind _3 arg·
+                ref: &&str
+                  field #0: &str
+                    local _2 row: &TypeRow
+              bind _4 arg·
+                local _1 loc: SourceLocation
+              block
+                let _5 fmt·: Formatter
+                  call-assoc Formatter::message: Formatter
+                call-method Formatter::begin_arg: void
+                  local _5 fmt·: Formatter
+                  str "`element_type` of `": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: &str
+                    local _3 arg·: &&str
+                  ref mut: &mut Formatter
+                    local _5 fmt·: Formatter
+                call-method Formatter::finish: void
+                  local _5 fmt·: Formatter
+                  str "`, which holds no element type": &str
+                builtin panic: !
+                  call-method Formatter::message_text: &str
+                    local _5 fmt·: Formatter
+                  local _4 arg·: SourceLocation
+    return: !
+      field #8: Type
+        local _2 row: &TypeRow
+body method Type::length -> usize
+  param _0 self: Type
+  block
+    return: !
+      field #9: usize
+        builtin dz_type_row: &TypeRow
+          field #0: u32
+            local _0 self: Type
+body method Type::is_mutable -> bool
+  param _0 self: Type
+  block
+    return: !
+      field #10: bool
+        builtin dz_type_row: &TypeRow
+          field #0: u32
+            local _0 self: Type
+body method Type::tag_offset -> usize
+  param _0 self: Type
+  block
+    return: !
+      field #11: usize
+        builtin dz_type_row: &TypeRow
+          field #0: u32
+            local _0 self: Type
+body method Type::is_generic -> bool
+  param _0 self: Type
+  block
+    return: !
+      field #12: bool
+        builtin dz_type_row: &TypeRow
+          field #0: u32
+            local _0 self: Type
+body method Type::generic_type -> Type
+  param _0 self: Type
+  block
+    return: !
+      field #13: Type
+        builtin dz_type_row: &TypeRow
+          field #0: u32
+            local _0 self: Type
+body method Type::generic_argument_count -> usize
+  param _0 self: Type
+  block
+    return: !
+      len: usize
+        field #14: &[]Type
+          builtin dz_type_row: &TypeRow
+            field #0: u32
+              local _0 self: Type
+body method Type::generic_argument -> Type
+  param _0 self: Type
+  param _1 i: usize
+  param _2 loc: SourceLocation
+  block
+    let _3 row: &TypeRow
+      builtin dz_type_row: &TypeRow
+        field #0: u32
+          local _0 self: Type
+    if: void
+      binary >=: bool
+        local _1 i: usize
+        len: usize
+          field #14: &[]Type
+            local _3 row: &TypeRow
+      block
+        block-value: !
+          block
+            formatted: !
+              bind _4 arg·
+                ref: &&str
+                  field #0: &str
+                    local _3 row: &TypeRow
+              bind _5 arg·
+                ref: &usize
+                  local _1 i: usize
+              bind _6 arg·
+                local _2 loc: SourceLocation
+              block
+                let _7 fmt·: Formatter
+                  call-assoc Formatter::message: Formatter
+                call-method Formatter::begin_arg: void
+                  local _7 fmt·: Formatter
+                  str "`": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: &str
+                    local _4 arg·: &&str
+                  ref mut: &mut Formatter
+                    local _7 fmt·: Formatter
+                call-method Formatter::begin_arg: void
+                  local _7 fmt·: Formatter
+                  str "` has no generic argument ": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: usize
+                    local _5 arg·: &usize
+                  ref mut: &mut Formatter
+                    local _7 fmt·: Formatter
+                call-method Formatter::finish: void
+                  local _7 fmt·: Formatter
+                  str "": &str
+                builtin panic: !
+                  call-method Formatter::message_text: &str
+                    local _7 fmt·: Formatter
+                  local _6 arg·: SourceLocation
+    return: !
+      index: Type
+        field #14: &[]Type
+          local _3 row: &TypeRow
+        local _1 i: usize
+body method Type::count -> usize
+  param _0 self: Type
+  param _1 value: ^u8
+  param _2 loc: SourceLocation
+  block
+    let _3 row: &TypeRow
+      builtin dz_type_row: &TypeRow
+        field #0: u32
+          local _0 self: Type
+    if: void
+      binary ==: bool
+        field #4: TypeKind
+          local _3 row: &TypeRow
+        enum-variant TypeKind#19: TypeKind
+      block
+        return: !
+          field #9: usize
+            local _3 row: &TypeRow
+    if: void
+      unary !: bool
+        field #15: bool
+          local _3 row: &TypeRow
+      block
+        block-value: !
+          block
+            formatted: !
+              bind _4 arg·
+                ref: &&str
+                  field #0: &str
+                    local _3 row: &TypeRow
+              bind _5 arg·
+                local _2 loc: SourceLocation
+              block
+                let _6 fmt·: Formatter
+                  call-assoc Formatter::message: Formatter
+                call-method Formatter::begin_arg: void
+                  local _6 fmt·: Formatter
+                  str "`count` of `": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: &str
+                    local _4 arg·: &&str
+                  ref mut: &mut Formatter
+                    local _6 fmt·: Formatter
+                call-method Formatter::finish: void
+                  local _6 fmt·: Formatter
+                  str "`, which is no array, slice or `List`": &str
+                builtin panic: !
+                  call-method Formatter::message_text: &str
+                    local _6 fmt·: Formatter
+                  local _5 arg·: SourceLocation
+    return: !
+      call reflect_word: usize
+        local _1 value: ^u8
+        field #17: usize
+          local _3 row: &TypeRow
+body method Type::element -> ^u8
+  param _0 self: Type
+  param _1 value: ^u8
+  param _2 i: usize
+  param _3 loc: SourceLocation
+  block
+    let _4 n: usize
+      call-method Type::count: usize
+        local _0 self: Type
+        local _1 value: ^u8
+        local _3 loc: SourceLocation
+    if: void
+      binary >=: bool
+        local _2 i: usize
+        local _4 n: usize
+      block
+        block-value: !
+          block
+            formatted: !
+              bind _5 arg·
+                ref: &usize
+                  local _2 i: usize
+              bind _6 arg·
+                ref: &usize
+                  local _4 n: usize
+              bind _7 arg·
+                local _3 loc: SourceLocation
+              block
+                let _8 fmt·: Formatter
+                  call-assoc Formatter::message: Formatter
+                call-method Formatter::begin_arg: void
+                  local _8 fmt·: Formatter
+                  str "element ": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: usize
+                    local _5 arg·: &usize
+                  ref mut: &mut Formatter
+                    local _8 fmt·: Formatter
+                call-method Formatter::begin_arg: void
+                  local _8 fmt·: Formatter
+                  str " of a value holding ": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: usize
+                    local _6 arg·: &usize
+                  ref mut: &mut Formatter
+                    local _8 fmt·: Formatter
+                call-method Formatter::finish: void
+                  local _8 fmt·: Formatter
+                  str "": &str
+                builtin panic: !
+                  call-method Formatter::message_text: &str
+                    local _8 fmt·: Formatter
+                  local _7 arg·: SourceLocation
+    let _9 row: &TypeRow
+      builtin dz_type_row: &TypeRow
+        field #0: u32
+          local _0 self: Type
+    let _10 start: usize
+      if: usize
+        binary ==: bool
+          field #4: TypeKind
+            local _9 row: &TypeRow
+          enum-variant TypeKind#19: TypeKind
+        block
+          cast: usize
+            local _1 value: ^u8
+        block
+          block-value: usize
+            block
+              call reflect_word: usize
+                local _1 value: ^u8
+                field #16: usize
+                  local _9 row: &TypeRow
+    return: !
+      cast: ^u8
+        binary +: usize
+          local _10 start: usize
+          binary *: usize
+            local _2 i: usize
+            call-method Type::size: usize
+              field #8: Type
+                local _9 row: &TypeRow
+body method Type::has_value -> bool
+  param _0 self: Type
+  param _1 value: ^u8
+  param _2 loc: SourceLocation
+  block
+    let _3 row: &TypeRow
+      builtin dz_type_row: &TypeRow
+        field #0: u32
+          local _0 self: Type
+    if: void
+      binary !=: bool
+        field #4: TypeKind
+          local _3 row: &TypeRow
+        enum-variant TypeKind#20: TypeKind
+      block
+        block-value: !
+          block
+            formatted: !
+              bind _4 arg·
+                ref: &&str
+                  field #0: &str
+                    local _3 row: &TypeRow
+              bind _5 arg·
+                local _2 loc: SourceLocation
+              block
+                let _6 fmt·: Formatter
+                  call-assoc Formatter::message: Formatter
+                call-method Formatter::begin_arg: void
+                  local _6 fmt·: Formatter
+                  str "`has_value` of `": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: &str
+                    local _4 arg·: &&str
+                  ref mut: &mut Formatter
+                    local _6 fmt·: Formatter
+                call-method Formatter::finish: void
+                  local _6 fmt·: Formatter
+                  str "`, which is no optional": &str
+                builtin panic: !
+                  call-method Formatter::message_text: &str
+                    local _6 fmt·: Formatter
+                  local _5 arg·: SourceLocation
+    return: !
+      deref: bool
+        cast: ^bool
+          binary +: usize
+            cast: usize
+              local _1 value: ^u8
+            call-method FieldInfo::offset: usize
+              index: FieldInfo
+                field #5: &[]FieldInfo
+                  local _3 row: &TypeRow
+                int 1: usize
+body method Type::value_of -> ^u8
+  param _0 self: Type
+  param _1 value: ^u8
+  param _2 loc: SourceLocation
+  block
+    let _3 row: &TypeRow
+      builtin dz_type_row: &TypeRow
+        field #0: u32
+          local _0 self: Type
+    if: void
+      binary !=: bool
+        field #4: TypeKind
+          local _3 row: &TypeRow
+        enum-variant TypeKind#20: TypeKind
+      block
+        block-value: !
+          block
+            formatted: !
+              bind _4 arg·
+                ref: &&str
+                  field #0: &str
+                    local _3 row: &TypeRow
+              bind _5 arg·
+                local _2 loc: SourceLocation
+              block
+                let _6 fmt·: Formatter
+                  call-assoc Formatter::message: Formatter
+                call-method Formatter::begin_arg: void
+                  local _6 fmt·: Formatter
+                  str "`value_of` of `": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: &str
+                    local _4 arg·: &&str
+                  ref mut: &mut Formatter
+                    local _6 fmt·: Formatter
+                call-method Formatter::finish: void
+                  local _6 fmt·: Formatter
+                  str "`, which is no optional": &str
+                builtin panic: !
+                  call-method Formatter::message_text: &str
+                    local _6 fmt·: Formatter
+                  local _5 arg·: SourceLocation
+    return: !
+      cast: ^u8
+        binary +: usize
+          cast: usize
+            local _1 value: ^u8
+          call-method FieldInfo::offset: usize
+            index: FieldInfo
+              field #5: &[]FieldInfo
+                local _3 row: &TypeRow
+              int 0: usize
 body impl#132 method eq -> bool
-  param _0 self: TypeId
-  param _1 rhs: &TypeId
+  param _0 self: Type
+  param _1 rhs: &Type
   block
     return: !
       binary ==: bool
         field #0: u32
-          local _0 self: TypeId
+          local _0 self: Type
         field #0: u32
-          local _1 rhs: &TypeId
+          local _1 rhs: &Type
 body impl#133 method hash -> u64
-  param _0 self: TypeId
+  param _0 self: Type
   block
     return: !
       call-method Hash::hash: u64
         field #0: u32
-          local _0 self: TypeId
+          local _0 self: Type
+body fn reflect_word -> usize
+  param _0 value: ^u8
+  param _1 offset: usize
+  block
+    return: !
+      deref: usize
+        cast: ^usize
+          binary +: usize
+            cast: usize
+              local _0 value: ^u8
+            local _1 offset: usize
+body method VariantInfo::name -> const &str
+  param _0 self: VariantInfo
+  block
+    return: !
+      field #0: const &str
+        local _0 self: VariantInfo
+body method VariantInfo::value -> i64
+  param _0 self: VariantInfo
+  block
+    return: !
+      field #1: i64
+        local _0 self: VariantInfo
+body method VariantInfo::fields -> const &[]FieldInfo
+  param _0 self: VariantInfo
+  block
+    return: !
+      field #2: const &[]FieldInfo
+        local _0 self: VariantInfo
 body fn atomic_load -> void
   param _0 target: ^u8
   param _1 out: ^mut u8
@@ -24300,37 +24830,93 @@ body fn hashing -> bool
             local _0 name: &str
 body fn reflect_on_a_type -> bool
   block
-    let _0 info: &TypeInfo
-      typeinfo-of Vec3: &TypeInfo
-    let _1 id: TypeId
-      typeid-of Vec3: TypeId
-    let _2 again: &TypeInfo
-      builtin typeinfo: &TypeInfo
-        local _1 id: TypeId
-    for _3 f
-      field #5: &[]FieldInfo
-        local _0 info: &TypeInfo
+    let _0 t: Type
+      typeof Vec3: Type
+    for _1 f
+      call-method Type::fields: &[]FieldInfo
+        local _0 t: Type
       block
         let _: _
           or: &str
             call-method FieldInfo::tag_value: ^str
-              local _3 f: &FieldInfo
+              local _1 f: &FieldInfo
               str "json": &str
-            field #0: &str
-              local _3 f: &FieldInfo
+            call-method FieldInfo::name: &str
+              local _1 f: &FieldInfo
     return: !
       binary &&: bool
         binary &&: bool
           call-method Eq::eq: bool
-            local _1 id: TypeId
-            typeid-of Vec3: TypeId
+            local _0 t: Type
+            typeof Vec3: Type
           binary ==: bool
-            field #4: TypeKind
-              local _2 again: &TypeInfo
+            call-method Type::kind: TypeKind
+              local _0 t: Type
             enum-variant TypeKind#24: TypeKind
         binary >: bool
-          field #2: usize
-            local _0 info: &TypeInfo
+          call-method Type::size: usize
+            local _0 t: Type
+          int 0: usize
+body fn reflect_on_a_generic -> bool
+  param _0 value: ^u8
+  block
+    let _1 list: Type
+      typeof List<i32>: Type
+    let _2 open: Type
+      typeof the generic Coffer: Type
+    let _3 made: Type
+      typeof Coffer<f32, i32>: Type
+    let _4 elements: usize
+      int 0: usize
+    for _5 i
+      range: usize..usize
+        int 0: i32
+        block-value: usize
+          block
+            call-method Type::count: usize
+              local _1 list: Type
+              local _0 value: ^u8
+      block
+        let _: _
+          block-value: ^u8
+            block
+              call-method Type::element: ^u8
+                local _1 list: Type
+                local _0 value: ^u8
+                local _5 i: usize
+        assign +=
+          local _4 elements: usize
+          int 1: usize
+    return: !
+      binary &&: bool
+        binary &&: bool
+          binary &&: bool
+            binary &&: bool
+              binary &&: bool
+                call-method Eq::eq: bool
+                  call-method Type::generic_type: Type
+                    local _1 list: Type
+                  typeof the generic List: Type
+                call-method Eq::eq: bool
+                  call-method Type::generic_type: Type
+                    local _3 made: Type
+                  ref: &Type
+                    local _2 open: Type
+              binary ==: bool
+                call-method Type::generic_argument_count: usize
+                  local _3 made: Type
+                int 2: usize
+            call-method Eq::eq: bool
+              call-method Type::generic_argument: Type
+                local _3 made: Type
+                int 1: usize
+              typeof i32: Type
+          call-method Eq::eq: bool
+            call-method Type::element_type: Type
+              local _1 list: Type
+            typeof i32: Type
+        binary >: bool
+          local _4 elements: usize
           int 0: usize
 body method Lamp::dark -> Lamp
   block
@@ -25569,8 +26155,8 @@ body fn slice_kinds -> i32
         return: !
           int 0: i32
     let _2 fields: const &[]FieldInfo
-      field #5: const &[]FieldInfo
-        typeinfo-of Caption: &TypeInfo
+      call-method Type::fields: const &[]FieldInfo
+        typeof Caption: Type
     return: !
       binary +: i32
         call sum_of: i32

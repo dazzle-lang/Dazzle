@@ -41,9 +41,9 @@ fn main() {
     println!("square {} version {} half {}", square, mini::MINI_VERSION, mini::MINI_HALF)
     // Reflection lists an imported enum's variants and the values the header gave them
     // (T-0048), though this C one has no `MiniShape::MINI_CIRCLE` spelling in C.
-    let shape = typeinfo_of<mini::MiniShape>()
-    for &v in shape.variants {
-        println!("variant {} = {}", v.name, v.value)
+    let shape = typeof<mini::MiniShape>()
+    for &v in shape.variants() {
+        println!("variant {} = {}", v.name(), v.value())
     }
 
     // `int *` is a `^mut i32` and `const int *` a `^i32` (§18.37): a writable array's

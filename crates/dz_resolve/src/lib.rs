@@ -465,9 +465,8 @@ pub const BUILTIN_FNS: &[&str] = &[
     "destroy",
     "move_out",
     "error",
-    "typeinfo_of",
-    "typeid_of",
-    "typeinfo",
+    // `typeof<T>()`, `T`'s entry in the type table (spec §13.1).
+    "typeof",
     "memcpy",
     "memmove",
     // Stops the optimiser deleting work whose result nothing reads, which is every
@@ -478,8 +477,9 @@ pub const BUILTIN_FNS: &[&str] = &[
 /// Builtins only `std` may call: the size and alignment of what `p` points at, as the type
 /// it was made as, read through the vtable when that type has one, so a `Box<UiElement>`
 /// holding a `Button` frees a whole `Button` (spec §14.5, T-0229). Not the language's: a
-/// program asks `T::size`.
-pub const STD_BUILTIN_FNS: &[&str] = &["dyn_sizeof", "dyn_alignof"];
+/// program asks `T::size`. `dz_type_row` is the type table's entry for an index, which only
+/// `Type`'s own functions read (spec §13.5).
+pub const STD_BUILTIN_FNS: &[&str] = &["dyn_sizeof", "dyn_alignof", "dz_type_row"];
 
 /// The compile-time queries every type answers through `::` (spec §5.5), so resolution can
 /// accept `T::size` and `Vec3::is_copyable` without mistaking them for members.

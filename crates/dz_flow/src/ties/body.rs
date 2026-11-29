@@ -5246,7 +5246,7 @@ impl Analysis<'_> {
             | hir::ExprKind::Null
             | hir::ExprKind::NoneOpt
             | hir::ExprKind::Const(_)
-            // `typeinfo_of<T>()`: the compiler's static table (spec §13.1).
+            // `typeof<T>()`: an index into the compiler's static table (spec §13.1).
             | hir::ExprKind::Reflect { .. } => Value { exact: true, ..Value::default() },
             hir::ExprKind::Builtin { name, args } | hir::ExprKind::Intrinsic { name, args } => {
                 // In the homes walk, `construct(dst, value)` stores `value`'s memory under
@@ -5300,7 +5300,7 @@ impl Analysis<'_> {
                 }
                 // A type's description is static storage the compiler writes, for the whole
                 // run (spec §13.1): nothing a body does ends it.
-                if matches!(name.as_str(), "typeinfo_of" | "typeinfo") {
+                if name == "dz_type_row" {
                     return Value { exact: true, ..Value::default() };
                 }
                 Value { unknown: super::points(&node.ty), ..Value::default() }

@@ -153,7 +153,7 @@ be exactly what reload needs, and must stay that way:
 **What must be added later, and what it constrains now.**
 
 1. **State migration.** On reload, live objects were laid out by the *old* build. The type
-   table makes this tractable: walk old vs new `TypeInfo`, copy fields matched by name and
+   table makes this tractable: walk old vs new `Type`s, copy fields matched by name and
    type, default-initialise fields that are new, drop fields that disappeared. This requires
    the table to be complete for reloadable types, so `type_info = "all"` becomes implied by
    `--hot`.

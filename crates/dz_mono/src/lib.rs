@@ -775,7 +775,7 @@ impl Worklist<'_> {
                 self.refuse_no_default(b.ty(*recv), *owner, name, here);
             }
             match &e.kind {
-                ExprKind::TypeQuery { ty, .. } | ExprKind::Reflect { ty, .. } => {
+                ExprKind::TypeQuery { ty, .. } | ExprKind::Reflect { ty, open: false } => {
                     self.visit_ty(ty, here)
                 }
                 // Called, or taken as a value: either way the instance must exist (§8.4).

@@ -629,11 +629,12 @@ pub enum ExprKind {
         ty: Ty,
         query: TypeQuery,
     },
-    /// `typeinfo_of<T>()` or `typeid_of<T>()` (spec §13.1): answered from the type table
-    /// codegen writes, for a type monomorphization has made concrete.
+    /// `typeof<T>()` (spec §13.1): an entry of the type table codegen writes, for a type
+    /// monomorphization has made concrete. `open` is a generic itself, `typeof<List>()`:
+    /// `ty` is then its name with no arguments, which is no type to instantiate.
     Reflect {
         ty: Ty,
-        info: bool,
+        open: bool,
     },
 
     /// `println`, `sizeof`, `panic`, … — temporary builtins that become stdlib functions
