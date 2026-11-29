@@ -1,16 +1,18 @@
 ---
 id: T-0293
-title: A struct holding an optional Box is rejected by the C++ compiler
+title: An optional of a type that owns memory was taken for plain data
 milestone: none
-status: open
+status: done
 kind: bug
-area: codegen
+area: checker
 ---
 
-`struct Opt { pub value: i64  pub next: Box<i64>? }` checks, and the C++ compiler rejects it:
-the emitter writes `static_assert(__is_trivially_copyable(Opt), …)`, since Dazzle takes the
-struct for plain data, and C++ does not (`DZ0803`). Found 2026-11-29; it was so at `cebc50a`.
+Found 2026-11-29 as a struct holding `Box<i64>?` that the C++ compiler rejected. It was neither
+about `Box` nor about `Nullable`: `TypeTable::needs_drop` and `trivially_copyable` had no case
+for `T?`, so both answered for a `String?` as for an `i32`. In safe code:
 
-A `Box` can already be `null` (spec §14.5), so `Box<T>?` is two ways to be empty, and 16 bytes
-where `Box<T>` is 8. Whether to refuse it as `(^T)?` is refused (`DZ0576`) is the user's to
-decide, and would fix this for a written type.
+- a `List<String?>` on the heap never dropped its elements;
+- `extend` and `insert_slice` copied them byte by byte, and two lists freed one text;
+- any struct with such a field failed with `DZ0803`.
+
+In 0.1 and 0.2 as well. Fixed with both cases, held by `tests/run/optional_owned`.

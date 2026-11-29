@@ -1,0 +1,68 @@
+// An optional of a type that owns something owns it too (T-0293): a list of them drops each
+// one and copies each with `clone`, never byte by byte, and a struct can hold one.
+
+pub struct Noisy {
+    pub id: i32 = 0
+}
+
+impl Drop for Noisy {
+    fn drop(&mut self) {
+        // A moved-from one is left at its default, and has nothing to say.
+        if id != 0 {
+            println!("drop {}", id)
+        }
+    }
+}
+
+impl Clone for Noisy {
+    fn clone(&mut self, other: &Self) {
+        id = other.id + 100
+        println!("clone {}", other.id)
+    }
+}
+
+// Each was rejected by the C++ compiler.
+struct Holder {
+    pub name:  String?
+    pub list:  List<i32>?
+    pub share: (Rc<i32>, i32)
+}
+
+fn dropped() {
+    let mut list = List<Noisy?>()
+    list.push(Noisy{ id: 1 })
+    list.push(none)
+    list.push(Noisy{ id: 2 })
+    println!("holding {}", list.len())
+}
+
+fn copied() {
+    let mut source = List<Noisy?>()
+    source.push(Noisy{ id: 3 })
+    let mut copy = List<Noisy?>()
+    copy.extend(source.as_slice())
+    println!("copied {}", copy.len())
+}
+
+fn text() {
+    let mut source = List<String?>()
+    source.push(String::from("a string far too long to be kept inside the string itself"))
+    let mut copy = List<String?>()
+    copy.extend(source.as_slice())
+    let _ = source.pop()
+    for &item in &copy {
+        if let &s = item {
+            println!("{}", s)
+        }
+    }
+}
+
+fn main() {
+    dropped()
+    copied()
+    text()
+    let h = Holder{ name: String::from("held"), list: none, share: (Rc<i32>(7), 8) }
+    if let &name = h.name {
+        println!("{} {}", name, h.share.1)
+    }
+}

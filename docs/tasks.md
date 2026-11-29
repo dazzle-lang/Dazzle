@@ -352,7 +352,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0201](tasks/T-0201-list-in-region-grows-in-place.md)** A list in a region grows in place beside what is built into its home · feature, ownership
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
 
-## none — not scheduled (15 open)
+## none — not scheduled (14 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -368,4 +368,3 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0219](tasks/T-0219-loop-hints-what-loop-does-on.md)** "Loop hints: what a loop does on every pass that it could avoid" · feature, tooling
 - **[T-0280](tasks/T-0280-implementation-generic-only-through-its-trait.md)** An implementation generic only through its trait's arguments · deferral, generics
 - **[T-0290](tasks/T-0290-const-struct-holding-tagged-union-rejected.md)** A const struct holding a tagged union is rejected by the C++ compiler · bug, codegen
-- **[T-0293](tasks/T-0293-struct-holding-optional-box-rejected-by.md)** A struct holding an optional Box is rejected by the C++ compiler · bug, codegen

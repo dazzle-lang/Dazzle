@@ -1114,6 +1114,9 @@ impl TypeTable {
             // A fixed array's elements die with it. A slice is a view and owns nothing.
             Ty::Array { elem, .. } => self.needs_drop(elem),
             Ty::Tuple(parts) => parts.iter().any(|t| self.needs_drop(t)),
+            // A `T?` holds a `T`, and drops it. Answered `false`, a `List<String?>` never
+            // dropped its strings (T-0293).
+            Ty::Optional(inner) => self.needs_drop(inner),
             _ => false,
         }
     }
@@ -1368,6 +1371,9 @@ impl TypeTable {
             },
             Ty::Array { elem, .. } => self.trivially_copyable(elem),
             Ty::Tuple(parts) => parts.iter().all(|t| self.trivially_copyable(t)),
+            // As its `T` is: answered `true`, a `List<String?>` copied its strings' bytes
+            // and two lists freed one (T-0293).
+            Ty::Optional(inner) => self.trivially_copyable(inner),
             // Unknown until monomorphization, where the query is answered for real.
             Ty::Param(_) | Ty::Assoc(_) => false,
             _ => true,

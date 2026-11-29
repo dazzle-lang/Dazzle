@@ -1,0 +1,9 @@
+holding 3
+drop 1
+drop 2
+clone 3
+copied 1
+drop 103
+drop 3
+a string far too long to be kept inside the string itself
+held 8

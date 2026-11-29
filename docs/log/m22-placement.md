@@ -6,6 +6,15 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## An optional of an owning type was plain data (T-0293, 2026-11-29)
+
+`TypeTable::needs_drop` and `trivially_copyable` had no arm for `Ty::Optional`, so a `T?`
+answered as an integer whatever `T` was: a heap `List<String?>` never dropped its strings,
+`extend` copied them byte by byte into a double free, and a struct with such a field did not
+compile. Region placement hid the leak, freeing the region whole. In 0.1 and 0.2 as well. The
+other predicate that recurses through tuples and arrays and skips optionals,
+`holds_reference`, does so on purpose. `tests/run/optional_owned`.
+
 ## The parser benchmark's token as a tagged union (2026-11-29)
 
 The user: Dazzle has tagged unions as Rust has, so the benchmark uses one. `expr`'s `Token`
