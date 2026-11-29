@@ -6,6 +6,14 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## The parser benchmark's token as a tagged union (2026-11-29)
+
+The user: Dazzle has tagged unions as Rust has, so the benchmark uses one. `expr`'s `Token`
+is a union in Dazzle and a `std::variant` in C++, as Rust's is an enum, all 24 bytes where the
+Dazzle and C++ structs were 32. Output is the same. Peak memory: Dazzle 109 to 88 MiB
+(clang), C++ 150 to 122, Rust 84. Run time: Dazzle 115 ms, C++ 126, Rust 122. Not yet
+recorded in `RESULTS.md`, which waits for a full run.
+
 ## The front end at scale, the ECS's compare, and release builds (2026-11-29)
 
 **Front end, 100 modules: 2.29 to 1.80 s**, output byte for byte on 141 projects.

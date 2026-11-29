@@ -121,13 +121,19 @@ std::string generate(int64_t statements) {
 
 // --- tokens -------------------------------------------------------------------------------
 
-enum class Kind : uint8_t { Number, Name, Let, Assign, Operator, Open, Close, End };
+namespace tok {
+struct Number { int64_t value; };
+struct Name { std::string_view text; };
+struct Let {};
+struct Assign {};
+struct Operator { char op; };
+struct Open {};
+struct Close {};
+struct End {};
+}  // namespace tok
 
-struct Token {
-    Kind kind = Kind::End;
-    std::string_view text;
-    int64_t value = 0;
-};
+using Token = std::variant<tok::Number, tok::Name, tok::Let, tok::Assign, tok::Operator, tok::Open,
+                           tok::Close, tok::End>;
 
 bool is_digit(char c) { return c >= '0' && c <= '9'; }
 
@@ -149,7 +155,7 @@ Result<std::vector<Token>> tokenize(std::string_view text) {
                 value = value * 10 + (text[i] - '0');
                 ++i;
             }
-            tokens.push_back(Token{Kind::Number, text.substr(start, i - start), value});
+            tokens.push_back(tok::Number{value});
             continue;
         }
         if (is_letter(c)) {
@@ -157,20 +163,18 @@ Result<std::vector<Token>> tokenize(std::string_view text) {
                 ++i;
             }
             std::string_view word = text.substr(start, i - start);
-            tokens.push_back(Token{word == "let" ? Kind::Let : Kind::Name, word});
+            tokens.push_back(word == "let" ? Token{tok::Let{}} : Token{tok::Name{word}});
             continue;
         }
         ++i;
-        Kind kind;
         switch (c) {
-            case '\n': kind = Kind::End; break;
-            case '=': kind = Kind::Assign; break;
-            case '(': kind = Kind::Open; break;
-            case ')': kind = Kind::Close; break;
-            case '+': case '-': case '*': case '/': case '%': kind = Kind::Operator; break;
+            case '\n': tokens.push_back(tok::End{}); break;
+            case '=': tokens.push_back(tok::Assign{}); break;
+            case '(': tokens.push_back(tok::Open{}); break;
+            case ')': tokens.push_back(tok::Close{}); break;
+            case '+': case '-': case '*': case '/': case '%': tokens.push_back(tok::Operator{c}); break;
             default: return Error{Failure::Syntax, "unexpected character"};
         }
-        tokens.push_back(Token{kind, text.substr(start, 1)});
     }
     return tokens;
 }
@@ -215,29 +219,34 @@ public:
 
     // `let name = expr`, then the end of the line.
     Result<Statement> statement() {
-        if (!expect(Kind::Let)) return syntax("unexpected token");
-        if (!expect(Kind::Name)) return syntax("unexpected token");
-        std::string_view name = tokens_[at_ - 1].text;
-        if (!expect(Kind::Assign)) return syntax("unexpected token");
+        if (!expect<tok::Let>()) return syntax("unexpected token");
+        Token next = peek();
+        const tok::Name* named = std::get_if<tok::Name>(&next);
+        if (!named) return syntax("unexpected token");
+        std::string_view name = named->text;
+        ++at_;
+        if (!expect<tok::Assign>()) return syntax("unexpected token");
         auto value = expr();
         if (!value) return value.error();
-        if (!expect(Kind::End)) return syntax("unexpected token");
+        if (!expect<tok::End>()) return syntax("unexpected token");
         return Statement{name, std::move(value.value())};
     }
 
 private:
     static Error syntax(const char* message) { return Error{Failure::Syntax, message}; }
 
-    Kind peek() const { return at_ < count_ ? tokens_[at_].kind : Kind::End; }
+    Token peek() const { return at_ < count_ ? tokens_[at_] : Token{tok::End{}}; }
 
     char peek_operator(char a, char b, char c) const {
-        if (peek() != Kind::Operator) return 0;
-        char op = tokens_[at_].text[0];
-        return op == a || op == b || op == c ? op : 0;
+        Token next = peek();
+        const tok::Operator* o = std::get_if<tok::Operator>(&next);
+        if (!o) return 0;
+        return o->op == a || o->op == b || o->op == c ? o->op : 0;
     }
 
-    bool expect(Kind kind) {
-        if (peek() != kind) return false;
+    template <class T>
+    bool expect() {
+        if (!std::holds_alternative<T>(peek())) return false;
         ++at_;
         return true;
     }
@@ -279,23 +288,23 @@ private:
     }
 
     Result<ExprPtr> primary() {
-        switch (peek()) {
-            case Kind::Number:
-                ++at_;
-                return make(Number{tokens_[at_ - 1].value});
-            case Kind::Name:
-                ++at_;
-                return make(Name{tokens_[at_ - 1].text});
-            case Kind::Open: {
-                ++at_;
-                auto inner = expr();
-                if (!inner) return inner;
-                if (!expect(Kind::Close)) return syntax("unexpected token");
-                return inner;
-            }
-            default:
-                return syntax("expected a number, a name or `(`");
+        Token next = peek();
+        if (const auto* number = std::get_if<tok::Number>(&next)) {
+            ++at_;
+            return make(Number{number->value});
         }
+        if (const auto* name = std::get_if<tok::Name>(&next)) {
+            ++at_;
+            return make(Name{name->text});
+        }
+        if (std::holds_alternative<tok::Open>(next)) {
+            ++at_;
+            auto inner = expr();
+            if (!inner) return inner;
+            if (!expect<tok::Close>()) return syntax("unexpected token");
+            return inner;
+        }
+        return syntax("expected a number, a name or `(`");
     }
 
     const Token* tokens_;
@@ -375,7 +384,7 @@ int main(int argc, char** argv) {
     while (start < all.size()) {
         // One statement is the tokens up to and including the end of its line.
         size_t end = start;
-        while (end < all.size() && all[end].kind != Kind::End) ++end;
+        while (end < all.size() && !std::holds_alternative<tok::End>(all[end])) ++end;
         end = end < all.size() ? end + 1 : end;
         Parser parser(all.data() + start, end - start);
         start = end;

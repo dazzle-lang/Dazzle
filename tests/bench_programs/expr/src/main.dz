@@ -111,24 +111,47 @@ fn generate(statements: i64) -> String {
 
 // --- tokens ------------------------------------------------------------------------------
 
-enum Kind : u8 {
-    Number
-    Name
-    Let
-    Assign
-    Operator
-    Open
-    Close
-    End
+/// A name is where its text is in the program, never a copy of it: a container holds no
+/// view (spec 6.7).
+union Token {
+    Number { value: i64 }
+    Name { start: usize, end: usize }
+    Let {}
+    Assign {}
+    Operator { op: u8 }
+    Open {}
+    Close {}
+    End {}
 }
 
-struct Token {
-    pub kind: Kind = Kind::End
-    /// Where the token's text is in the program, never a copy of it: a container holds no
-    /// view (spec 6.7).
-    pub start: usize = 0
-    pub end:   usize = 0
-    pub value: i64 = 0
+/// Which variant `t` is, which is all the parser compares where it expects a token.
+fn variant(t: Token) -> u8 {
+    return switch t {
+        case Number {
+            0
+        }
+        case Name {
+            1
+        }
+        case Let {
+            2
+        }
+        case Assign {
+            3
+        }
+        case Operator {
+            4
+        }
+        case Open {
+            5
+        }
+        case Close {
+            6
+        }
+        case End {
+            7
+        }
+    }
 }
 
 pub enum Failure : u32 {
@@ -162,7 +185,7 @@ fn tokenize(source: &String) !-> List<Token> {
                 value = value * 10 + (bytes[i] - '0' as u8) as i64
                 i += 1
             }
-            tokens.push(Token{ kind: .Number, start: start, end: i, value: value })
+            tokens.push(Token::Number{ value: value })
             continue
         }
         if is_letter(c) {
@@ -170,36 +193,36 @@ fn tokenize(source: &String) !-> List<Token> {
                 i += 1
             }
             let word = source.cut_bytes(start, i)
-            let kind = if word == "let" {
-                Kind::Let
+            let token = if word == "let" {
+                Token::Let{}
             } else {
-                Kind::Name
+                Token::Name{ start: start, end: i }
             }
-            tokens.push(Token{ kind: kind, start: start, end: i })
+            tokens.push(token)
             continue
         }
         i += 1
-        let kind = switch c as char {
+        let token = switch c as char {
             case '\n' {
-                Kind::End
+                Token::End{}
             }
             case '=' {
-                Kind::Assign
+                Token::Assign{}
             }
             case '(' {
-                Kind::Open
+                Token::Open{}
             }
             case ')' {
-                Kind::Close
+                Token::Close{}
             }
             case '+', '-', '*', '/', '%' {
-                Kind::Operator
+                Token::Operator{ op: c }
             }
             default {
                 return error(Failure::Syntax, "unexpected character")
             }
         }
-        tokens.push(Token{ kind: kind, start: start, end: i })
+        tokens.push(token)
     }
     return tokens
 }
@@ -227,41 +250,53 @@ view struct Parser {
         m_tokens = tokens
     }
 
-    fn peek(&self) -> Kind {
+    fn peek(&self) -> Token {
         return if m_at < m_tokens.len {
-            m_tokens[m_at].kind
+            m_tokens[m_at]
         } else {
-            Kind::End
+            Token::End{}
         }
     }
 
     fn peek_operator(&self, a: u8, b: u8, c: u8) -> u8? {
-        if self.peek() != Kind::Operator {
-            return none
-        }
-        let op = (m_source.as_str() as &[]u8)[m_tokens[m_at].start]
-        if op == a || op == b || op == c {
-            return op
+        switch self.peek() {
+            case Operator(t) {
+                if t.op == a || t.op == b || t.op == c {
+                    return t.op
+                }
+            }
+            default {}
         }
         return none
     }
 
-    fn expect(&mut self, kind: Kind) !-> Token {
-        if self.peek() != kind {
+    fn expect(&mut self, token: Token) !-> () {
+        if variant(self.peek()) != variant(token) {
             return error(Failure::Syntax, "unexpected token")
         }
         m_at += 1
-        return m_tokens[m_at - 1]
+        return ()
     }
 
     /// `let name = expr`, then the end of the line.
     pub fn statement(&mut self) !-> (&str, Expr) in self@source {
-        let _ = self.expect(.Let) or return
-        let name = self.expect(.Name) or return
-        let _ = self.expect(.Assign) or return
+        self.expect(Token::Let{}) or return
+        let mut start: usize = 0
+        let mut end: usize = 0
+        switch self.peek() {
+            case Name(n) {
+                start = n.start
+                end = n.end
+            }
+            default {
+                return error(Failure::Syntax, "unexpected token")
+            }
+        }
+        m_at += 1
+        self.expect(Token::Assign{}) or return
         let value = self.expr() or return
-        let _ = self.expect(.End) or return
-        return (m_source.cut_bytes(name.start, name.end), value)
+        self.expect(Token::End{}) or return
+        return (m_source.cut_bytes(start, end), value)
     }
 
     fn expr(&mut self) !-> Expr {
@@ -305,19 +340,18 @@ view struct Parser {
 
     fn primary(&mut self) !-> Expr {
         switch self.peek() {
-            case Number {
+            case Number(n) {
                 m_at += 1
-                return Expr::Number{ value: m_tokens[m_at - 1].value }
+                return Expr::Number{ value: n.value }
             }
-            case Name {
+            case Name(n) {
                 m_at += 1
-                let t = m_tokens[m_at - 1]
-                return Expr::Name{ start: t.start, end: t.end }
+                return Expr::Name{ start: n.start, end: n.end }
             }
             case Open {
                 m_at += 1
                 let inner = self.expr() or return
-                let _ = self.expect(.Close) or return
+                self.expect(Token::Close{}) or return
                 return inner
             }
             default {
@@ -396,7 +430,7 @@ fn main() {
     while start < all.len {
         // One statement is the tokens up to and including the end of its line.
         let mut end = start
-        while end < all.len && all[end].kind != Kind::End {
+        while end < all.len && variant(all[end]) != variant(Token::End{}) {
             end += 1
         }
         end = if end < all.len {
