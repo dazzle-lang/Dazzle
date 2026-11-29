@@ -2124,3 +2124,6 @@ impl Gauged for &mut Reading {
         return 0
     }
 }
+
+// §5.6: DZ0907 — a `Nullable` type has no optional (D-0127).
+fn optional_handle(shared: Rc<i32>?) {}

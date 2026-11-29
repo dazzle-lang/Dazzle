@@ -22412,6 +22412,31 @@ body fn if_let_forms -> f32
               int 0: i32
     return: !
       local _5 got: f32
+body fn popped_handle -> f32
+  param _0 boxes: &mut List<Box<Vec3>>
+  block
+    let _1 maybe: Box<Vec3>?
+      call-method List::pop: Box<Vec3>?
+        local _0 boxes: &mut List<Box<Vec3>>
+    let _2 b: Box<Vec3>
+      or: Box<Vec3>
+        move: Box<Vec3>?
+          local _1 maybe: Box<Vec3>?
+        null: Box<Vec3>
+    if-let: void
+      guarded: ^Vec3
+        guard _3 _guard
+        call-method Nullable::guard: Unguarded<Vec3>
+          local _2 b: Box<Vec3>
+        call-method Nullable::ptr: ^mut Vec3
+          local _3 _guard: Unguarded<Vec3>
+      bind _4 v
+      block
+        return: !
+          field #0: f32
+            local _4 v: &Vec3
+    return: !
+      float 0: f32
 body fn handle_forms -> f32
   param _0 shared: &mut Rc<Vec3>
   param _1 o: &i32?

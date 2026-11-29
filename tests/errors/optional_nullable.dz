@@ -1,0 +1,12 @@
+// expect: DZ0907, DZ0907
+//
+// A `Nullable` type already says it may hold nothing, so `?` over one is refused (spec §5.6,
+// D-0127): a handle, and a parameter bounded by `Nullable`.
+
+struct Node {
+    pub next: Box<Node>?
+}
+
+fn first<T: Nullable>(x: T?) {}
+
+fn main() {}

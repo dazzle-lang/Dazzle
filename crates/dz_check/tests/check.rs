@@ -173,6 +173,8 @@ fn every_rule_has_a_failing_case() {
         NOT_FALLIBLE,
         DUPLICATE_METHOD,
         AMBIGUOUS_CALL,
+        // r167 — a `Nullable` type has no optional (D-0127).
+        OPTIONAL_NULLABLE,
         // r13 — implementations (spec §6.1, §7.6).
         ORPHAN_IMPL,
         OVERLAPPING_IMPL,

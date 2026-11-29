@@ -980,6 +980,17 @@ fn if_let_forms(o: i32?, p: ^mut Vec3) -> f32 {
 
 // §9.4, §14.5, 18.61–18.62: a handle is `null`, tested with `==`, and reached by `or` and by
 // each `if let` binding; `if let` takes a `Weak` directly, and reads through a `&T?`.
+// §5.6: a generic's own `T?` given a `Nullable` type is an optional like any other, and
+// `or null` makes it the handle (D-0127).
+fn popped_handle(boxes: &mut List<Box<Vec3>>) -> f32 kills boxes@items, boxes[*] {
+    let maybe = boxes.pop()
+    let b = maybe or null
+    if let &v = b {
+        return v.x
+    }
+    return 0.0
+}
+
 fn handle_forms(shared: &mut Rc<Vec3>, o: &i32?) -> f32 {
     let watch = Weak<Vec3>(shared)
     let mut spare: Box<Vec3> = null

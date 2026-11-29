@@ -453,4 +453,12 @@ would be, so `last(xs.iter()) or return` gives the `&i32` back. Inside the gener
 is an optional as for every other instance (D-0093). Written out, `(&T)?` is `DZ0576`,
 which `dz fix` respells as `^T`; text that may be absent is `^str` (§5.3).
 
+**A `Nullable` type has no optional either.** A type implementing `Nullable` (§14.5) — `Box`,
+`Rc`, `Weak`, or one of a program's own — already says that it may hold nothing, which is
+what lets `== null`, `if let` and `or` use it as it is. So `T?` written over one, or over a
+parameter bounded by `Nullable`, is `DZ0907`: write `T`. Only what is written is refused. A
+generic's own `T?` given such a type stays an optional, as for every other instance, so that
+a `List<Box<Node>>`'s `pop` still tells an empty list from a popped `null`; `pop() or null`
+is the box. `[DECIDED — D-0127]`
+
 Fallibility is not on this table because it is not a property of a value. See §9.

@@ -2290,3 +2290,31 @@ fn main() {
     println!("{}", first_over(3))
 }
 ```
+
+## DZ0907
+
+A `Nullable` type already says that it may hold nothing: that is what lets `== null`, `if
+let` and `or` use it as it is. `Box`, `Rc` and `Weak` are `Nullable`, as is any type that
+implements the trait, so an optional of one would have two ways to be empty, `null` and
+`none`. Write the type without `?`. A generic's optional that holds a handle, such as what
+`pop` on a `List<Box<T>>` returns, becomes the handle with `or null` (spec 5.6, D-0127).
+
+```dz
+struct Node {
+    pub next: Box<Node>?
+}
+
+fn main() {}
+```
+
+```dz
+struct Node {
+    pub next: Box<Node> = null
+}
+
+fn main() {
+    let n = Node{}
+    println!("{}", n.next == null)
+}
+```
+

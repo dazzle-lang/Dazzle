@@ -2605,3 +2605,11 @@ error[DZ0539]: `Gauged` cannot be implemented for a reference type
      │      ^^^^^^ `Gauged::measure` takes `self`
      │
      = help: a method call on `&mut Reading` reaches through to `Reading`, so `measure` could not be called; a reference implements only traits whose functions take no `self`, so implement `Gauged` for `Reading`, or wrap the reference in a `view struct` and implement it for that (spec §7.6)
+
+error[DZ0907]: `Rc<i32>` is `Nullable`, so it has no optional
+     ┌─ typeerrors/src/errors.dz:2129:28
+     │
+2129 │ fn optional_handle(shared: Rc<i32>?) {}
+     │                            ^^^^^^^^ write `Rc<i32>`
+     │
+     = help: a `Nullable` type already says it may hold nothing: write it without `?`, and test it with `== null`, `if let` or `or` (spec 5.6)

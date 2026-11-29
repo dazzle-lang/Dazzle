@@ -1552,6 +1552,7 @@ fn check_layered(
         None => cx.check_layer(files, true),
     }
     cx.check_layer(files, false);
+    cx.refuse_optional_nullables();
     cx.diags.sort_by_position();
     cx.table.elements.freeze();
     cx.table.kept.freeze();
@@ -1607,6 +1608,7 @@ impl<'a> Ctx<'a> {
             consts: HashMap::new(),
             impl_params: HashMap::new(),
             impl_at: HashMap::new(),
+            written_optionals: Vec::new(),
         };
         cx.table.copy_trait = cx.prelude_trait("Clone");
         cx.table.drop_trait = cx.prelude_trait("Drop");
@@ -1624,6 +1626,36 @@ impl<'a> Ctx<'a> {
             }
         }
         cx
+    }
+
+    /// A written `T?` whose `T` is `Nullable` (spec §5.6, D-0127): the type is already the one that
+    /// may hold nothing, which is what lets `if let` and `or` use it as it is. A generic's
+    /// own `T?` given such a type is not written, and stays an optional like every other
+    /// instance's.
+    fn refuse_optional_nullables(&mut self) {
+        let written = std::mem::take(&mut self.written_optionals);
+        let Some(nullable) = self.prelude_trait("Nullable") else { return };
+        let bound = TraitRef { trait_sym: nullable, args: Vec::new(), span: Span::DUMMY };
+        // A signature's types are lowered more than once: one mistake, one diagnostic.
+        let mut seen = HashSet::new();
+        for (file, span, inner) in written {
+            if !self.table.implements(&inner, &bound) || !seen.insert((file, span.start, span.end))
+            {
+                continue;
+            }
+            let shown = self.name_of(&inner);
+            self.diags.push(
+                Diagnostic::error(
+                    codes::OPTIONAL_NULLABLE,
+                    format!("`{shown}` is `Nullable`, so it has no optional"),
+                )
+                .at(file, span, format!("write `{shown}`"))
+                .with_help(
+                    "a `Nullable` type already says it may hold nothing: write it without `?`, \
+                     and test it with `== null`, `if let` or `or` (spec 5.6)",
+                ),
+            );
+        }
     }
 
     /// Check one layer of the workspace: the prelude's when `prelude` is true, which needs
@@ -1990,6 +2022,9 @@ pub(crate) struct Ctx<'a> {
     pub(crate) impl_params: HashMap<(FileId, u32), Vec<ParamDef>>,
     /// Where each `impl` landed in [`TypeTable::impls`], by the same key.
     pub(crate) impl_at: HashMap<(FileId, u32), usize>,
+    /// Each `T?` written over a named type or a parameter, checked once every `impl` is
+    /// known ([`Ctx::refuse_optional_nullables`]).
+    written_optionals: Vec<(FileId, Span, Ty)>,
 }
 
 impl<'a> Ctx<'a> {
@@ -2973,7 +3008,15 @@ impl<'a> Ctx<'a> {
             TypeKind::Ref { mutable, inner } => {
                 Ty::Ref { mutable: *mutable, inner: Rc::new(self.lower_type_inner(inner)) }
             }
-            TypeKind::Optional(i) => Ty::Optional(Rc::new(self.lower_type_inner(i))),
+            TypeKind::Optional(i) => {
+                let inner = self.lower_type_inner(i);
+                // Whether `inner` is `Nullable` waits for every `impl` to be collected
+                // ([`Ctx::refuse_optional_nullables`]).
+                if matches!(inner, Ty::Named { .. } | Ty::Param(_)) {
+                    self.written_optionals.push((self.file, t.span, inner.clone()));
+                }
+                Ty::Optional(Rc::new(inner))
+            }
             TypeKind::Array { size, elem } => {
                 let elem = Rc::new(self.lower_type_inner(elem));
                 match self.const_int(size).and_then(|v| u64::try_from(v).ok()) {

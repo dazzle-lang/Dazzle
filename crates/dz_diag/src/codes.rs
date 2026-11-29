@@ -665,3 +665,6 @@ pub const BUILTIN_LITERAL: &str = "DZ0905";
 /// see it never ends, so a function ending in one needs a `return` after it that cannot run
 /// (spec §10.2, D-0102). `dz fix` rewrites it, a label kept.
 pub const WHILE_TRUE: &str = "DZ0906";
+/// An optional written over a `Nullable` type, `Box<T>?`: the type already says it may hold
+/// nothing, so the optional would be a second way to say it (spec 5.6, D-0127).
+pub const OPTIONAL_NULLABLE: &str = "DZ0907";
