@@ -1,0 +1,12 @@
+seed 1: died on level 2 after 465 turns, 19 slain, level 3, 55 gold, 119 lines
+seed 2: died on level 1 after 142 turns, 2 slain, level 1, 24 gold, 32 lines
+seed 3: died on level 2 after 314 turns, 13 slain, level 2, 41 gold, 98 lines
+seed 4: died on level 1 after 45 turns, 3 slain, level 1, 0 gold, 22 lines
+seed 5: died on level 1 after 93 turns, 4 slain, level 1, 13 gold, 22 lines
+seed 6: won on level 6 after 1851 turns, 75 slain, level 10, 188 gold, 602 lines
+seed 7: won on level 6 after 1932 turns, 115 slain, level 12, 250 gold, 770 lines
+seed 8: died on level 1 after 55 turns, 2 slain, level 1, 0 gold, 23 lines
+seed 5: saved at turn 93, reads back the same true, plays on the same true to turn 93
+seed 6: saved at turn 120, reads back the same true, plays on the same true to turn 320
+seed 7: saved at turn 120, reads back the same true, plays on the same true to turn 320
+refused: nothing true, another version true, half a save true, a whole one false

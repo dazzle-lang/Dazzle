@@ -155,11 +155,6 @@ pub struct String {
         self.set_len(0)
     }
 
-    /// The characters, decoded from UTF-8: `for c in name.chars()`, or `for c in name`.
-    pub fn chars(&self) -> Chars {
-        return Chars(self.as_str())
-    }
-
     /// Remove the last character and hand it back, or `none` when the text is empty.
     pub fn pop(&mut self) -> char? kills self@text {
         let len = self.byte_len()

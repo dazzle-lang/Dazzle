@@ -1,0 +1,16 @@
+// expect: DZ0517
+//
+// A value whose type was refused is not reported a second time where it is written into an
+// error: `parts[0]` has no type only because `List<&str>` was refused (T-0302). It used to
+// add DZ0527 naming `&mut {unknown}`.
+
+fn f() !-> i32 {
+    let mut parts = List<&str>()
+    parts.push("a")
+    return error("bad {}", parts[0])
+}
+
+fn main() {
+    let n = f() or 0
+    println!("{}", n)
+}

@@ -1,0 +1,117 @@
+// The rules in `examples/roguelike/game`, played headless by the game's own autopilot.
+// After every turn the world is checked for what must hold whatever happens: nobody stands
+// in rock or on someone else, health stays within its bounds, and what is worn or wielded is
+// in the pack. Each seed prints how its game went, which is the same on every run: the game
+// keeps its own random numbers, and sight is the only arithmetic done in floats, each a
+// single division.
+
+/// What is wrong with the world, or an empty text.
+fn broken(world: &World) -> String {
+    let actors = world.actors.values()
+    for i, &a in actors.indexed() {
+        if !world.map.walkable(a.at) {
+            return format!("the {} stands in rock", a.name())
+        }
+        if a.hp > a.max_hp {
+            return format!("the {} has {} of {} health", a.name(), a.hp, a.max_hp)
+        }
+        if !a.is_player() && a.hp <= 0 {
+            return format!("a dead {} is still here", a.name())
+        }
+        for j in i + 1..actors.len {
+            if actors[j].at == a.at {
+                return format!("the {} and the {} share a cell", a.name(), actors[j].name())
+            }
+        }
+        if (a.wielded or 0) >= a.pack.len().max(1) || (a.worn or 0) >= a.pack.len().max(1) {
+            return format!("the {} holds what is not in its pack", a.name())
+        }
+    }
+    for &l in world.loot.values() {
+        if !world.map.walkable(l.at) {
+            return format!("the {} lies in rock", l.item.name)
+        }
+    }
+    if !world.actors.contains(world.player) {
+        return String("the player is gone")
+    }
+    return String()
+}
+
+fn play(seed: u64, turns: i32) {
+    let mut world = World(seed)
+    let mut fault = broken(&world)
+    while world.phase == Phase::Playing && world.turn < turns && fault.is_empty() {
+        let before = world.turn
+        world.act(autopilot(&world))
+        fault = broken(&world)
+        // An action that took no time would be chosen again for ever.
+        if world.turn == before && world.phase == Phase::Playing && fault.is_empty() {
+            fault = String("the autopilot chose what cannot be done")
+        }
+    }
+    let end = switch world.phase {
+        case Playing {
+            "still playing"
+        }
+        case Dead {
+            "died"
+        }
+        case Won {
+            "won"
+        }
+    }
+    let hero = world.hero()
+    println!("seed {}: {} on level {} after {} turns, {} slain, level {}, {} gold, {} lines", seed, end, world.depth, world.turn, world.slain, hero.level, hero.gold, world.log.total())
+    if !fault.is_empty() {
+        println!("  broken: {}", fault)
+    }
+}
+
+/// Up to `turns` more turns of the autopilot.
+fn advance(world: &mut World, turns: i32) kills world {
+    let until = world.turn + turns
+    while world.phase == Phase::Playing && world.turn < until {
+        let before = world.turn
+        world.act(autopilot(world))
+        if world.turn == before {
+            break
+        }
+    }
+}
+
+/// A game saved part of the way through reads back as the same text, and the game read
+/// back plays on exactly as the one that was never put down.
+fn saves(seed: u64) {
+    let mut first = World(seed)
+    advance(&mut first, 120)
+    let saved_at = first.turn
+    let text = save_text(&first)
+    let mut second = load_text(text.as_str()) or { e ->
+        println!("seed {}: the save does not read back: {}", seed, e.message)
+        return
+    }
+    let same_text = save_text(&second).as_str() == text.as_str()
+    advance(&mut first, 200)
+    advance(&mut second, 200)
+    let same_game = first.turn == second.turn && first.depth == second.depth && first.slain == second.slain && first.rng.state == second.rng.state && first.hero().hp == second.hero().hp && first.hero().gold == second.hero().gold && first.actors.len() == second.actors.len() && first.loot.len() == second.loot.len()
+    println!("seed {}: saved at turn {}, reads back the same {}, plays on the same {} to turn {}", seed, saved_at, same_text, same_game, first.turn)
+}
+
+fn refused(text: &str) -> bool {
+    let _ = load_text(text) or return true
+    return false
+}
+
+fn main() {
+    for seed in 1..9 {
+        play(seed as u64, 6000)
+    }
+    for seed in 5..8 {
+        saves(seed as u64)
+    }
+    let mut world = World(6)
+    advance(&mut world, 50)
+    let text = save_text(&world)
+    println!("refused: nothing {}, another version {}, half a save {}, a whole one {}", refused(""), refused("rogue 9"), refused(text.cut_chars(0, text.len() / 2)), refused(text.as_str()))
+}

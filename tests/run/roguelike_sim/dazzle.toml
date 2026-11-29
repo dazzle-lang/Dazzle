@@ -1,0 +1,10 @@
+[module]
+name    = "roguelike_sim"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std   = { open = true }
+rogue = { path = "../../../examples/roguelike/game", open = true }
+
+[build]
+output = "executable"

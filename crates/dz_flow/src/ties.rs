@@ -958,7 +958,18 @@ pub fn ties(scope: &Scope<'_>, place: &Place, root: &Ty) -> Vec<Place> {
                     return vec![canonical_place(scope.table, scope.res, root, &held)];
                 }
             },
-            (Some(t), Step::Elements | Step::Element(_)) => ties::elements(scope, &t).flatten(),
+            (Some(t), Step::Elements | Step::Element(_)) => match ties::elements(scope, &t) {
+                // Entries that can only be iterated are named whole, and a path stops at
+                // them (spec §6.7): a kill inside one, `slots.get_mut(k).items.push(…)`, is
+                // a kill of the entries, which is all a clause can write. Left as the
+                // longer place, no clause was exact for it: `[*]` was wider (DZ0417) and
+                // nothing narrower can be named (DZ0562). (T-0306)
+                Some(None) if i + 1 < place.steps.len() => {
+                    let held = Place { local: place.local, steps: place.steps[..=i].to_vec() };
+                    return vec![canonical_place(scope.table, scope.res, root, &held)];
+                }
+                found => found.flatten(),
+            },
             _ => None,
         };
     }

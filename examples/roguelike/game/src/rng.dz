@@ -1,0 +1,38 @@
+/// The game's own random numbers, kept in the world rather than taken from `std`'s
+/// `Random`, so a saved game continues exactly as it would have, and a seed replays a
+/// whole run. SplitMix64: one counter, each output a scrambled step of it.
+pub struct Rng {
+    pub state: u64 = 0
+
+    pub Rng(seed: u64) {
+        state = seed
+    }
+
+    pub fn next(&mut self) -> u64 {
+        state += 0x9E3779B97F4A7C15
+        let mut z = state
+        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
+        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        return z ^^ z >> 31
+    }
+
+    /// A number in `lo..hi`. `hi` must be above `lo`.
+    pub fn range(&mut self, lo: i32, hi: i32) -> i32 {
+        let span = (hi - lo) as u64
+        return lo + (self.next() % span) as i32
+    }
+
+    /// A die of `sides` faces, thrown `count` times and summed: `roll(2, 6)` is 2 to 12.
+    pub fn roll(&mut self, count: i32, sides: i32) -> i32 {
+        let mut total = 0
+        for _ in 0..count {
+            total += self.range(1, sides + 1)
+        }
+        return total
+    }
+
+    /// `true` about `percent` times in a hundred.
+    pub fn chance(&mut self, percent: i32) -> bool {
+        return self.range(0, 100) < percent
+    }
+}

@@ -304,6 +304,57 @@ fn cmd_fix(
     cxx: Option<&str>,
     dry_run: bool,
 ) -> ExitCode {
+    // A fix can uncover the next mistake: a `kills` clause written on a function is then
+    // missing from each of its callers, one call further up every pass. So the passes are
+    // run until one has nothing to apply, which a chain of calls six deep used to leave to
+    // six runs by hand (T-0308). The bound is for a fix that would undo another.
+    let mut total = 0;
+    let mut last = FixPass { applied: 0, left: 0, errors: false, failed: false };
+    for _ in 0..FIX_PASSES {
+        last = fix_pass(entry, options, cxx, dry_run);
+        total += last.applied;
+        if dry_run || last.applied == 0 || last.failed {
+            break;
+        }
+    }
+    println!(
+        "{} {total} fix{}; {} diagnostic{} not fixed{}",
+        if dry_run { "would apply" } else { "applied" },
+        if total == 1 { "" } else { "es" },
+        last.left,
+        if last.left == 1 { "" } else { "s" },
+        if last.applied > 0 && !dry_run {
+            " — run `dz fix` again: there was more to fix than its passes reached"
+        } else {
+            ""
+        }
+    );
+    if last.failed || (last.left > 0 && last.errors) {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+/// How many times `dz fix` analyses a project before it stops.
+const FIX_PASSES: usize = 32;
+
+/// What one pass of `dz fix` did: the fixes it applied, the diagnostics it left, whether
+/// any of those is an error, and whether a file could not be written.
+struct FixPass {
+    applied: usize,
+    left: usize,
+    errors: bool,
+    failed: bool,
+}
+
+/// One analysis, and every certain fix it offers applied.
+fn fix_pass(
+    entry: &str,
+    options: &dz_driver::BuildOptions,
+    cxx: Option<&str>,
+    dry_run: bool,
+) -> FixPass {
     let analysis = analyse_for_build(entry, options, cxx);
     let map = &analysis.map;
     let mut by_file: std::collections::BTreeMap<FileId, Vec<&dz_diag::Edit>> =
@@ -364,22 +415,12 @@ fn cmd_fix(
     }
 
     let n = applied.len();
-    let left = analysis.diags.len() - n;
-    println!(
-        "{} {n} fix{}; {left} diagnostic{} not fixed{}",
-        if dry_run { "would apply" } else { "applied" },
-        if n == 1 { "" } else { "es" },
-        if left == 1 { "" } else { "s" },
-        if n > 0 && !dry_run {
-            " — run `dz check` again, since a fix can uncover the next mistake"
-        } else {
-            ""
-        }
-    );
-    if failed || (left > 0 && analysis.diags.has_errors()) {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
+    // What is left is counted after the edits: a fix applied is a diagnostic gone.
+    FixPass {
+        applied: n,
+        left: analysis.diags.len() - n,
+        errors: analysis.diags.has_errors(),
+        failed,
     }
 }
 

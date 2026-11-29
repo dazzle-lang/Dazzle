@@ -1,0 +1,94 @@
+/// How one of the eight octants turns a row and a column into a step on the map.
+struct Octant {
+    pub xx: i32
+    pub xy: i32
+    pub yx: i32
+    pub yy: i32
+}
+
+const OCTANTS: [8]Octant = [Octant{ xx: 1, xy: 0, yx: 0, yy: 1 }, Octant{ xx: 0, xy: 1, yx: 1, yy: 0 }, Octant{ xx: 0, xy: -1, yx: 1, yy: 0 }, Octant{ xx: -1, xy: 0, yx: 0, yy: 1 }, Octant{ xx: -1, xy: 0, yx: 0, yy: -1 }, Octant{ xx: 0, xy: -1, yx: -1, yy: 0 }, Octant{ xx: 0, xy: 1, yx: -1, yy: 0 }, Octant{ xx: 1, xy: 0, yx: 0, yy: -1 }]
+
+/// Recursive shadow casting over one octant: walk outward row by row, between two slopes,
+/// and start a narrower scan past each run of walls.
+fn cast(map: &mut Map, origin: Point, radius: i32, row: i32, start: f32, end: f32, o: Octant) {
+    if start < end {
+        return
+    }
+    let mut start_slope = start
+    let mut next_start = start
+    for distance in row..radius + 1 {
+        let mut blocked = false
+        let dy = -distance
+        for dx in -distance..1 {
+            let left = (dx as f32 - 0.5) / (dy as f32 + 0.5)
+            let right = (dx as f32 + 0.5) / (dy as f32 - 0.5)
+            if start_slope < right {
+                continue
+            }
+            if end > left {
+                break
+            }
+            let p = origin + Point{ x: dx * o.xx + dy * o.xy, y: dx * o.yx + dy * o.yy }
+            if dx * dx + dy * dy <= radius * radius {
+                map.reveal(p)
+            }
+            if blocked {
+                if map.opaque(p) {
+                    next_start = right
+                } else {
+                    blocked = false
+                    start_slope = next_start
+                }
+            } else if map.opaque(p) && distance < radius {
+                blocked = true
+                cast(map, origin, radius, distance + 1, start_slope, left, o)
+                next_start = right
+            }
+        }
+        if blocked {
+            break
+        }
+    }
+}
+
+/// Mark what can be seen from `origin`, out to `radius`.
+pub fn field_of_view(map: &mut Map, origin: Point, radius: i32) {
+    map.hide_all()
+    map.reveal(origin)
+    for o in OCTANTS {
+        cast(map, origin, radius, 1, 1.0, 0.0, o)
+    }
+}
+
+/// Whether a straight line from `a` to `b` crosses nothing that stops sight. The two ends
+/// are not asked: a door one stands in does not hide one.
+pub fn clear_line(map: &Map, a: Point, b: Point) -> bool {
+    let dx = (b.x - a.x).abs()
+    let dy = -(b.y - a.y).abs()
+    let step = a.toward(b)
+    let mut err = dx + dy
+    let mut p = a
+    loop {
+        if p == b {
+            return true
+        }
+        if p != a && map.opaque(p) {
+            return false
+        }
+        let twice = 2 * err
+        if twice >= dy {
+            err += dy
+            p.x += step.x
+        }
+        if twice <= dx {
+            err += dx
+            p.y += step.y
+        }
+    }
+}
+
+/// What the player sees now.
+pub fn look(world: &mut World) {
+    let hero = world.hero()
+    field_of_view(&mut world.map, hero.at, breed(hero.kind).sight)
+}

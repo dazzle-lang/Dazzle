@@ -1,0 +1,198 @@
+/// Whether `held` is the place `slot`.
+fn holds(held: usize?, slot: usize) -> bool {
+    let h = held or return false
+    return h == slot
+}
+
+/// Take the item at `slot` out of the player's pack, keeping `wielded` and `worn` pointing
+/// at the items they did.
+fn take(
+    hero: &mut Actor,
+    slot: usize
+) -> Item in hero@home kills hero.wielded, hero.worn, hero.pack@items, hero.pack[*] {
+    if holds(hero.wielded, slot) {
+        hero.wielded = none
+    }
+    if holds(hero.worn, slot) {
+        hero.worn = none
+    }
+    if let w = hero.wielded {
+        if w > slot {
+            hero.wielded = w - 1
+        }
+    }
+    if let w = hero.worn {
+        if w > slot {
+            hero.worn = w - 1
+        }
+    }
+    return hero.pack.remove(slot)
+}
+
+/// Pick up what lies under the player.
+pub fn pick_up(
+    world: &mut World
+) -> bool kills world.log@lines, world.loot@items, world.loot[*], world.actors[*] {
+    let at = world.hero().at
+    let key = world.loot_at(at) or {
+        world.log.add(String("There is nothing here to pick up."))
+        return false
+    }
+    let found = world.loot.remove(key) or unreachable
+    let hero = world.hero_mut()
+    switch found.item.kind {
+        case Gold(g) {
+            hero.gold += g.amount
+            world.log.add(format!("You pick up {} gold.", g.amount))
+            return true
+        }
+        default {}
+    }
+    if hero.pack.len() >= PACK_SIZE {
+        world.log.add(format!("Your pack is too full for the {}.", found.item.name))
+        let _ = world.loot.insert(found)
+        return false
+    }
+    world.log.add(format!("You pick up the {}.", found.item.name))
+    hero.pack.push(found.item)
+    return true
+}
+
+/// Put the item at `slot` down where the player stands.
+pub fn discard(
+    world: &mut World,
+    slot: usize
+) -> bool kills world.actors[*], world.log@lines, world.loot@items {
+    let hero = world.hero_mut()
+    if slot >= hero.pack.len() {
+        return false
+    }
+    let item = take(hero, slot)
+    world.log.add(format!("You drop the {}.", item.name))
+    let _ = world.loot.insert(Loot{ at: hero.at, item: item })
+    return true
+}
+
+/// Drink, read, wield or wear the item at `slot`.
+pub fn use_item(
+    world: &mut World,
+    slot: usize
+) -> bool kills world.log@lines, world.actors@items, world.actors[*], world.loot@items {
+    let hero = world.hero_mut()
+    if slot >= hero.pack.len() {
+        return false
+    }
+    switch hero.pack[slot].kind {
+        case Potion(p) {
+            let item = take(hero, slot)
+            let healed = hero.heal(p.heal)
+            hero.poison = 0
+            world.log.add(format!("You drink the {} and recover {}.", item.name, healed))
+        }
+        case Scroll(s) {
+            let item = take(hero, slot)
+            world.log.add(format!("You read the {}.", item.name))
+            cast_spell(world, s.spell)
+        }
+        case Weapon {
+            if holds(hero.wielded, slot) {
+                hero.wielded = none
+                world.log.add(format!("You put away the {}.", hero.pack[slot].name))
+            } else {
+                hero.wielded = slot
+                world.log.add(format!("You wield the {}.", hero.pack[slot].name))
+            }
+        }
+        case Armor {
+            if holds(hero.worn, slot) {
+                hero.worn = none
+                world.log.add(format!("You take off the {}.", hero.pack[slot].name))
+            } else {
+                hero.worn = slot
+                world.log.add(format!("You put on the {}.", hero.pack[slot].name))
+            }
+        }
+        case Gold {}
+    }
+    return true
+}
+
+/// The keys of every monster the player can see, nearest first.
+pub fn monsters_in_sight(world: &World) -> List<Key<Actor>> {
+    let at = world.hero().at
+    let mut seen = List<Key<Actor>>()
+    for i, &a in world.actors.values().indexed() {
+        if !a.is_player() && world.map.is_visible(a.at) {
+            seen.push(world.actors.key_at(i))
+        }
+    }
+    // An insertion sort by distance: there are never many.
+    for i in 1..seen.len() {
+        let mut j = i
+        while j > 0 && distance_to(world, seen[j], at) < distance_to(world, seen[j - 1], at) {
+            seen.swap(j, j - 1)
+            j -= 1
+        }
+    }
+    return seen
+}
+
+fn distance_to(world: &World, who: Key<Actor>, from: Point) -> i32 {
+    let a = world.actors.get(who) or return 0
+    return a.at.distance(from)
+}
+
+fn cast_spell(
+    world: &mut World,
+    spell: Spell
+) kills world.log@lines, world.actors@items, world.actors[*], world.loot@items {
+    let at = world.hero().at
+    switch spell {
+        case Lightning {
+            let seen = monsters_in_sight(world)
+            if seen.is_empty() {
+                world.log.add(String("Lightning cracks against the wall."))
+                return
+            }
+            world.log.add(String("Lightning leaps from your hand."))
+            hurt(world, seen[0], 10 + world.rng.roll(2, 6), world.player)
+        }
+        case Fireball {
+            world.log.add(String("Fire bursts around you."))
+            for who in monsters_in_sight(world) {
+                if distance_to(world, who, at) <= 2 {
+                    hurt(world, who, world.rng.roll(3, 6), world.player)
+                }
+            }
+        }
+        case Teleport {
+            let to = world.random_free_cell()
+            world.hero_mut().at = to
+            world.log.add(String("The world lurches, and you are elsewhere."))
+        }
+        case Mapping {
+            for y in 0..world.map.height {
+                for x in 0..world.map.width {
+                    let p = Point{ x: x, y: y }
+                    if world.map.walkable(p) {
+                        world.map.remember(p)
+                        for n in NEIGHBOURS {
+                            world.map.remember(p + n)
+                        }
+                    }
+                }
+            }
+            world.log.add(String("The level's shape settles into your mind."))
+        }
+        case Slumber {
+            let mut count = 0
+            for who in monsters_in_sight(world) {
+                if let &mut a = world.actors.get_mut(who) {
+                    a.mind = Mind::Asleep{}
+                    count += 1
+                }
+            }
+            world.log.add(format!("{} of them slump to the floor.", count))
+        }
+    }
+}

@@ -1,0 +1,43 @@
+const LOG_KEPT: usize = 200
+
+/// What happened, newest last. The front end shows the last few lines; the test reads them
+/// all.
+pub struct Log {
+    m_lines: List<String>
+    /// Every line ever added, the ones dropped from the front included.
+    m_total: usize = 0
+
+    tie @lines = m_lines@items, m_lines[*]
+
+    pub Log() {}
+
+    pub fn add(&mut self, line: String) kills self@lines sends line to self {
+        if m_lines.len() == LOG_KEPT {
+            let _ = m_lines.remove(0)
+        }
+        m_lines.push(line)
+        m_total += 1
+    }
+
+    pub fn len(&self) -> usize {
+        return m_lines.len()
+    }
+
+    pub fn total(&self) -> usize {
+        return m_total
+    }
+
+    pub fn line(&self, i: usize) -> &str in self@lines {
+        return m_lines[i].as_str()
+    }
+
+    /// The last `count` lines, oldest first.
+    pub fn recent(&self, count: usize) -> &[]String in self@lines {
+        let from = if m_lines.len() > count {
+            m_lines.len() - count
+        } else {
+            0
+        }
+        return m_lines[from..m_lines.len()]
+    }
+}

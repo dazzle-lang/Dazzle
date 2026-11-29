@@ -1,0 +1,192 @@
+pub const MAP_WIDTH: i32 = 72
+
+pub const MAP_HEIGHT: i32 = 32
+
+/// The level whose stairs lead out.
+pub const LAST_DEPTH: i32 = 6
+
+pub const PACK_SIZE: usize = 16
+
+pub enum Phase {
+    Playing
+    Dead
+    Won
+}
+
+/// What the player does with a turn.
+pub union Action {
+    /// Walk one cell, or strike what stands there.
+    Step { dir: Point }
+    Wait {}
+    PickUp {}
+    /// Drink, read, wield or wear what is at `slot` of the pack.
+    Use { slot: usize }
+    Discard { slot: usize }
+    Descend {}
+}
+
+/// The whole game: one level, who is on it, and what has happened.
+pub struct World {
+    pub map:    Map
+    pub actors: SlotMap<Actor>
+    pub loot:   SlotMap<Loot>
+    pub player: Key<Actor>
+    pub log:    Log
+    pub rng:    Rng
+    pub depth:  i32 = 1
+    pub turn:   i32 = 0
+    pub phase:  Phase = Phase::Playing
+    pub slain:  i32 = 0
+    /// Steps to the player from each cell, `-1` where there is no way: what monsters walk
+    /// down, worked out once a turn.
+    pub scent: List<i32>
+
+    pub World(seed: u64) {
+        map = Map(1, 1)
+        rng = Rng(seed)
+        self.build_level(Actor(Kind::Player, Point{}))
+        log.add(String("You enter the dungeon."))
+        look(&mut self)
+    }
+
+    /// A new level at the current depth, with `hero` at its start.
+    fn build_level(
+        &mut self,
+        hero: Actor
+    ) kills self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.map, self.scent@items sends hero to self {
+        let level = generate(MAP_WIDTH, MAP_HEIGHT, &mut rng)
+        actors.clear()
+        loot.clear()
+        let mut arriving = hero
+        arriving.at = level.start
+        player = actors.insert(arriving)
+        for i, &room in level.rooms.indexed() {
+            // The first room is where the player arrives: nothing waits there.
+            if i == 0 {
+                continue
+            }
+            let monsters = rng.range(0, 3 + depth / 2)
+            for _ in 0..monsters {
+                let at = room.random_cell(&mut rng)
+                if at != level.stairs && self.actor_at(at) == none {
+                    let _ = actors.insert(Actor(random_kind(depth, &mut rng), at))
+                }
+            }
+            if rng.chance(55) {
+                let at = room.random_cell(&mut rng)
+                if at != level.stairs {
+                    let _ = loot.insert(Loot{ at: at, item: random_item(depth, &mut rng) })
+                }
+            }
+        }
+        map = level.map
+        scent.clear()
+        for _ in 0..(MAP_WIDTH * MAP_HEIGHT) as usize {
+            scent.push(-1)
+        }
+    }
+
+    pub fn hero(&self) -> &Actor in self.actors@items {
+        return actors.get(player) or unreachable
+    }
+
+    pub fn hero_mut(&mut self) -> &mut Actor in self.actors@items {
+        return actors.get_mut(player) or unreachable
+    }
+
+    pub fn actor_at(&self, p: Point) -> Key<Actor>? {
+        for i, &a in actors.values().indexed() {
+            if a.at == p {
+                return actors.key_at(i)
+            }
+        }
+        return none
+    }
+
+    pub fn loot_at(&self, p: Point) -> Key<Loot>? {
+        for i, &l in loot.values().indexed() {
+            if l.at == p {
+                return loot.key_at(i)
+            }
+        }
+        return none
+    }
+
+    /// Whether an actor could step onto `p`: floor, and nobody there.
+    pub fn is_free(&self, p: Point) -> bool {
+        return map.walkable(p) && self.actor_at(p) == none
+    }
+
+    /// A free cell somewhere on the level.
+    pub fn random_free_cell(&mut self) -> Point {
+        loop {
+            let p = Point{ x: rng.range(1, map.width - 1), y: rng.range(1, map.height - 1) }
+            if self.is_free(p) {
+                return p
+            }
+        }
+    }
+
+    /// The player's turn, then everyone else's. An action that cannot be done, such as
+    /// walking into a wall, takes no time.
+    pub fn act(
+        &mut self,
+        action: Action
+    ) kills self.log@lines, self.loot@items, self.loot[*], self.actors[*], self.actors@items, self.map, self.scent@items {
+        if phase != Phase::Playing {
+            return
+        }
+        let spent = switch action {
+            case Step(s) {
+                step(&mut self, player, s.dir)
+            }
+            case Wait {
+                true
+            }
+            case PickUp {
+                pick_up(&mut self)
+            }
+            case Use(u) {
+                use_item(&mut self, u.slot)
+            }
+            case Discard(d) {
+                discard(&mut self, d.slot)
+            }
+            case Descend {
+                self.descend()
+            }
+        }
+        if !spent || phase != Phase::Playing {
+            return
+        }
+        turn += 1
+        run_monsters(&mut self)
+        if phase == Phase::Playing {
+            wither(&mut self)
+        }
+        if phase == Phase::Playing && turn % 10 == 0 {
+            let _ = self.hero_mut().heal(1)
+        }
+        look(&mut self)
+    }
+
+    fn descend(
+        &mut self
+    ) -> bool kills self.log@lines, self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.map, self.scent@items {
+        if map.tile(self.hero().at) != Tile::Stairs {
+            log.add(String("There are no stairs here."))
+            return false
+        }
+        if depth == LAST_DEPTH {
+            log.add(String("You climb out into daylight, alive."))
+            phase = Phase::Won
+            return true
+        }
+        let hero = actors.remove(player) or unreachable
+        depth += 1
+        self.build_level(hero)
+        log.add(format!("You descend to level {}.", depth))
+        look(&mut self)
+        return true
+    }
+}

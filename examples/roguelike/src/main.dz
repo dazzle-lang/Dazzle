@@ -1,0 +1,235 @@
+// A roguelike, drawn with raylib. The rules are `rogue`, in `game/`, plain Dazzle over
+// `std`, which `tests/run/roguelike_sim` plays headless.
+//
+// Arrows or `hjkl yubn` walk and strike, `.` waits, `g` picks up, `1` to `9` use what is in
+// the pack, Shift with a number drops it, Enter takes the stairs, Tab lets the autopilot
+// take turns while it is held, F5 saves the game and F9 takes it up again, and `R` starts
+// again.
+
+const CELL: i32 = 16
+
+const LOG_LINES: usize = 5
+
+const PANEL: i32 = 230
+
+const WIDTH: i32 = MAP_WIDTH * CELL + PANEL
+
+const HEIGHT: i32 = MAP_HEIGHT * CELL + LOG_LINES as i32 * 18 + 12
+
+fn shade(c: rl::Color, lit: bool) -> rl::Color {
+    if lit {
+        return c
+    }
+    return rl::Color{ r: c.r / 3, g: c.g / 3, b: c.b / 3, a: 255 }
+}
+
+#[main_thread]
+fn glyph(ch: char, at: Point, color: rl::Color) {
+    let text = format!("{}", ch)
+    rl::DrawText(text.as_cstr(), at.x * CELL + 4, at.y * CELL, CELL, color)
+}
+
+#[main_thread]
+fn draw_map(world: &World) {
+    for y in 0..world.map.height {
+        for x in 0..world.map.width {
+            let p = Point{ x: x, y: y }
+            if !world.map.is_seen(p) {
+                continue
+            }
+            let lit = world.map.is_visible(p)
+            switch world.map.tile(p) {
+                case Wall {
+                    rl::DrawRectangle(x * CELL, y * CELL, CELL, CELL, shade(rl::Color{ r: 90, g: 84, b: 110, a: 255 }, lit))
+                }
+                case Floor {
+                    glyph('.', p, shade(rl::Color{ r: 120, g: 120, b: 120, a: 255 }, lit))
+                }
+                case Door {
+                    glyph('+', p, shade(rl::Color{ r: 190, g: 130, b: 60, a: 255 }, lit))
+                }
+                case Stairs {
+                    glyph('>', p, shade(rl::WHITE, lit))
+                }
+            }
+        }
+    }
+    for &l in world.loot.values() {
+        if world.map.is_visible(l.at) {
+            glyph(l.item.glyph(), l.at, rl::GOLD)
+        }
+    }
+    for &a in world.actors.values() {
+        if world.map.is_visible(a.at) {
+            let color = if a.is_player() {
+                rl::RAYWHITE
+            } else {
+                rl::Color{ r: 230, g: 90, b: 80, a: 255 }
+            }
+            rl::DrawRectangle(a.at.x * CELL, a.at.y * CELL, CELL, CELL, rl::Color{ r: 18, g: 18, b: 28, a: 255 })
+            glyph(breed(a.kind).glyph, a.at, color)
+        }
+    }
+}
+
+#[main_thread]
+fn draw_panel(world: &World) {
+    let x = MAP_WIDTH * CELL + 12
+    let hero = world.hero()
+    let lines = [format!("Level {} of {}", world.depth, LAST_DEPTH), format!("Health {} / {}", hero.hp, hero.max_hp), format!("Attack {}  Defense {}", hero.power(), hero.guard()), format!("Rank {}  ({} / {})", hero.level, hero.xp, hero.xp_for_next()), format!("Gold {}   Turn {}", hero.gold, world.turn), if hero.poison > 0 {
+        format!("Poisoned ({})", hero.poison)
+    } else {
+        String()
+    }]
+    for i, &line in lines.indexed() {
+        rl::DrawText(line.as_cstr(), x, 10 + i as i32 * 20, 18, rl::LIGHTGRAY)
+    }
+    for i, &item in hero.pack.indexed() {
+        let held = (hero.wielded or PACK_SIZE) == i || (hero.worn or PACK_SIZE) == i
+        let line = format!("{} {}{}", i + 1, item.name, if held {
+            " *"
+        } else {
+            ""
+        })
+        rl::DrawText(line.as_cstr(), x, 150 + i as i32 * 18, 16, if held {
+            rl::GOLD
+        } else {
+            rl::GRAY
+        })
+    }
+}
+
+#[main_thread]
+fn draw(world: &World) {
+    rl::BeginDrawing()
+    rl::ClearBackground(rl::Color{ r: 18, g: 18, b: 28, a: 255 })
+    draw_map(world)
+    draw_panel(world)
+    for i, &line in world.log.recent(LOG_LINES).indexed() {
+        rl::DrawText(line.as_cstr(), 8, MAP_HEIGHT * CELL + 6 + i as i32 * 18, 16, rl::LIGHTGRAY)
+    }
+    if world.phase == Phase::Won {
+        rl::DrawText("You escaped. R to play again", 200, 200, 36, rl::RAYWHITE)
+    }
+    if world.phase == Phase::Dead {
+        rl::DrawText("You died. R to play again", 200, 200, 36, rl::RAYWHITE)
+    }
+    rl::EndDrawing()
+}
+
+fn step_for(ch: char) -> Point? {
+    return switch ch {
+        case 'h' {
+            Point{ x: -1, y: 0 }
+        }
+        case 'l' {
+            Point{ x: 1, y: 0 }
+        }
+        case 'k' {
+            Point{ x: 0, y: -1 }
+        }
+        case 'j' {
+            Point{ x: 0, y: 1 }
+        }
+        case 'y' {
+            Point{ x: -1, y: -1 }
+        }
+        case 'u' {
+            Point{ x: 1, y: -1 }
+        }
+        case 'b' {
+            Point{ x: -1, y: 1 }
+        }
+        case 'n' {
+            Point{ x: 1, y: 1 }
+        }
+        default {
+            none
+        }
+    }
+}
+
+/// What the keys pressed this frame ask for, if anything.
+#[main_thread]
+fn read_action(world: &World) -> Action? {
+    if rl::IsKeyDown(rl::KEY_TAB) {
+        return autopilot(world)
+    }
+    if rl::IsKeyPressed(rl::KEY_LEFT) {
+        return Action::Step{ dir: Point{ x: -1, y: 0 } }
+    }
+    if rl::IsKeyPressed(rl::KEY_RIGHT) {
+        return Action::Step{ dir: Point{ x: 1, y: 0 } }
+    }
+    if rl::IsKeyPressed(rl::KEY_UP) {
+        return Action::Step{ dir: Point{ x: 0, y: -1 } }
+    }
+    if rl::IsKeyPressed(rl::KEY_DOWN) {
+        return Action::Step{ dir: Point{ x: 0, y: 1 } }
+    }
+    if rl::IsKeyPressed(rl::KEY_ENTER) {
+        return Action::Descend{}
+    }
+    let code = rl::GetCharPressed()
+    if code <= 0 || code > 126 {
+        return none
+    }
+    let ch = code as u8 as char
+    if let dir = step_for(ch) {
+        return Action::Step{ dir: dir }
+    }
+    if ch == '.' {
+        return Action::Wait{}
+    }
+    if ch == 'g' {
+        return Action::PickUp{}
+    }
+    if ch >= '1' && ch <= '9' {
+        return Action::Use{ slot: (ch as u8 - '1' as u8) as usize }
+    }
+    // Shift with a number, on the keyboards where that gives these.
+    let dropped = "!@#$%^&*(".find(format!("{}", ch).as_str()) or return none
+    return Action::Discard{ slot: dropped }
+}
+
+fn save_or_say(world: &mut World, path: &Path) kills world.log@lines {
+    save_game(world, path) or { e ->
+        world.log.add(format!("The game could not be saved: {}", e.message))
+        return
+    }
+    world.log.add(String("Saved."))
+}
+
+fn load_or_say(world: &mut World, path: &Path) kills world {
+    let loaded = load_game(path) or { e ->
+        world.log.add(format!("No saved game could be read: {}", e.message))
+        return
+    }
+    world = loaded
+}
+
+fn main() {
+    rl::InitWindow(WIDTH, HEIGHT, "Roguelike — Dazzle")
+    defer rl::CloseWindow()
+    rl::SetTargetFPS(60)
+
+    let save_path = Path("saves") / "roguelike.txt"
+    let mut seed = Random::next_u64()
+    let mut world = World(seed)
+    while !rl::WindowShouldClose() {
+        if world.phase != Phase::Playing && rl::IsKeyPressed(rl::KEY_R) {
+            seed += 1
+            world = World(seed)
+        }
+        if rl::IsKeyPressed(rl::KEY_F5) {
+            save_or_say(&mut world, &save_path)
+        }
+        if rl::IsKeyPressed(rl::KEY_F9) {
+            load_or_say(&mut world, &save_path)
+        }
+        if let action = read_action(&world) {
+            world.act(action)
+        }
+        draw(&world)
+    }
+}
