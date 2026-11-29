@@ -6,6 +6,18 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## Release gaps closed, and the run at 0c9e34a (2026-11-29)
+
+ThinLTO left `HashMap`'s `insert`, `get` and `get_or_insert`, `BinaryHeap`'s `pop` and
+`Formatter`'s `begin_arg` as calls that full LTO inlined: `astar` ran 15% more instructions
+and `frame` 10%. Marked `#[inline]`, `astar` goes 346 to 314 ms and `frame` 227 to 203.
+ThinLTO linked with `mold` loaded libstdc++, decided from the bitcode before optimisation;
+the system linker relinks as fast and does not.
+
+Not changed: `nbody` and the ray tracer run as many instructions as their C++ halves, so what
+is left there is layout; the ECS with clang against Rust's index loops is the checks on the
+references a query builds.
+
 ## An optional of an owning type was plain data (T-0293, 2026-11-29)
 
 `TypeTable::needs_drop` and `trivially_copyable` had no arm for `Ty::Optional`, so a `T?`
