@@ -28,6 +28,7 @@ mod build;
 mod check;
 mod impls;
 mod moves;
+mod sigs;
 mod threads;
 pub mod ties;
 
@@ -454,7 +455,9 @@ pub struct TypeTable {
     /// Every `#[bench] fn`, the same way (spec §19 M15). Separate from `tests` because
     /// the two are run by different commands and neither belongs in the other's binary.
     pub benches: Vec<SymbolId>,
-    sigs: HashMap<SymbolId, ItemSig>,
+    sigs: sigs::Sigs,
+    /// [`ties::elements_in`]'s answers, once checking is done.
+    pub(crate) elements: sigs::ElementsCache,
     /// An imported integer constant's value, by its symbol: it is untyped as a literal is,
     /// so a narrow context checks its range as a literal's (spec §5.1, §15.2, T-0021).
     pub foreign_ints: HashMap<SymbolId, i128>,
@@ -1535,6 +1538,7 @@ fn check_layered(
     }
     cx.check_layer(files, false);
     cx.diags.sort_by_position();
+    cx.table.elements.freeze();
     CheckResult { table: cx.table, hir: cx.hir, diagnostics: cx.diags }
 }
 
@@ -1553,7 +1557,8 @@ impl<'a> Ctx<'a> {
             table: TypeTable {
                 tests: Vec::new(),
                 benches: Vec::new(),
-                sigs: HashMap::new(),
+                sigs: Default::default(),
+                elements: Default::default(),
                 foreign_ints: HashMap::new(),
                 printf_fns: HashSet::new(),
                 type_params: HashMap::new(),

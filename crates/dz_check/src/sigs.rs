@@ -1,0 +1,126 @@
+//! Every declaration's signature by its symbol, with the inheritance read off them backwards.
+
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock, PoisonError};
+
+use dz_hir::ty::Ty;
+use dz_resolve::SymbolId;
+
+use crate::ItemSig;
+
+/// The map, and which structs inherit which.
+///
+/// `derived_from` is asked of every `virtual` struct each time `Send` or `Share` is (spec
+/// §22.2), which the ties check asks for nearly every type it looks at. Answering by reading
+/// every signature in the program made that 60% of `dz check` on a program with one abstract
+/// base. The index is built when first asked and dropped by any change, and the map is
+/// private so that a change cannot go round it.
+#[derive(Clone, Default)]
+pub(crate) struct Sigs {
+    map: HashMap<SymbolId, ItemSig>,
+    derived: OnceLock<HashMap<SymbolId, Vec<SymbolId>>>,
+}
+
+impl Sigs {
+    pub fn get(&self, id: &SymbolId) -> Option<&ItemSig> {
+        self.map.get(id)
+    }
+
+    pub fn get_mut(&mut self, id: &SymbolId) -> Option<&mut ItemSig> {
+        self.derived.take();
+        self.map.get_mut(id)
+    }
+
+    pub fn insert(&mut self, id: SymbolId, sig: ItemSig) {
+        self.derived.take();
+        self.map.insert(id, sig);
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&SymbolId, &ItemSig)> {
+        self.map.iter()
+    }
+
+    /// Every struct that inherits `base`, directly or through others, in one order however
+    /// the table hashes, so an error names the same struct each time.
+    pub fn derived(&self, base: SymbolId) -> &[SymbolId] {
+        self.derived.get_or_init(|| self.index()).get(&base).map_or(&[], Vec::as_slice)
+    }
+
+    fn base_of(&self, sym: SymbolId) -> Option<SymbolId> {
+        match self.map.get(&sym)? {
+            ItemSig::Struct(s) | ItemSig::Trait(s) => s.base,
+            _ => None,
+        }
+    }
+
+    fn index(&self) -> HashMap<SymbolId, Vec<SymbolId>> {
+        let mut out: HashMap<SymbolId, Vec<SymbolId>> = HashMap::new();
+        for &d in self.map.keys() {
+            // Up the chain, stopping at a cycle, which is reported elsewhere.
+            let mut seen = vec![d];
+            let mut at = self.base_of(d);
+            while let Some(b) = at {
+                if seen.contains(&b) {
+                    break;
+                }
+                seen.push(b);
+                out.entry(b).or_default().push(d);
+                at = self.base_of(b);
+            }
+        }
+        for list in out.values_mut() {
+            list.sort_by_cached_key(|d| format!("{d:?}"));
+        }
+        out
+    }
+}
+
+/// What `[*]` names in each struct or union asked about ([`crate::ties::elements_in`]),
+/// once the table is complete.
+///
+/// The ties check asks this for every path it normalises, and each answer runs every
+/// implementation of the type and their bounds. It is kept only after [`Self::freeze`],
+/// which the checker calls on the table it hands on: one still being built answers
+/// differently as declarations arrive. A clone starts empty and unfrozen, since what it is
+/// cloned for is to have more added.
+#[derive(Default)]
+pub(crate) struct ElementsCache {
+    frozen: bool,
+    known: Mutex<HashMap<SymbolId, Vec<Known>>>,
+}
+
+/// One instance's type arguments, and its answer.
+type Known = (Vec<Ty>, Option<Option<Ty>>);
+
+impl Clone for ElementsCache {
+    fn clone(&self) -> Self {
+        ElementsCache::default()
+    }
+}
+
+impl ElementsCache {
+    pub fn freeze(&mut self) {
+        self.frozen = true;
+    }
+
+    /// The answer for `sym<args>`, from `find` the first time.
+    pub fn get_or(
+        &self,
+        sym: SymbolId,
+        args: &[Ty],
+        find: impl FnOnce() -> Option<Option<Ty>>,
+    ) -> Option<Option<Ty>> {
+        if !self.frozen {
+            return find();
+        }
+        // Not held while finding, which may ask again.
+        let lock = || self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, answer)) = lock().get(&sym).and_then(|l| l.iter().find(|(a, _)| a == args))
+        {
+            return answer.clone();
+        }
+        let answer = find();
+        lock().entry(sym).or_default().push((args.to_vec(), answer.clone()));
+        answer
+    }
+}

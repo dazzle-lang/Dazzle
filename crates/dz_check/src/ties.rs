@@ -1400,9 +1400,12 @@ pub fn elements_in(table: &TypeTable, ty: &Ty) -> Option<Option<Ty>> {
         return Some(Some(e.clone()));
     }
     let t = ty.peeled();
-    if !matches!(t, Ty::Named { .. }) {
-        return None;
-    }
+    let Ty::Named { sym, args } = t else { return None };
+    table.elements.get_or(*sym, args, || named_elements(table, t))
+}
+
+/// [`elements_in`] for a struct or union, by its implementations of `Index` and `Iterable`.
+fn named_elements(table: &TypeTable, t: &Ty) -> Option<Option<Ty>> {
     if let Some(index) = prelude_trait(table, "Index") {
         let r = TraitRef { trait_sym: index, args: vec![Ty::Int(IntTy::Usize)], span: Span::DUMMY };
         if table.implements(t, &r) {

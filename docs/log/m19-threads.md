@@ -2,6 +2,20 @@
 
 The 0.3 milestone for threads (spec §19, §22). Newest first.
 
+## The ECS battle's ownership check, 360 ms to 46 (2026-11-28)
+
+The benchmark run that added Rust found the ECS's ownership check five times slower than at
+519eb50, and placement four. callgrind: `derived_from`, which `Send` and `Share` ask for each
+struct with a `virtual` method (§22.2), read every signature in the program each time, and the
+ECS's storages sit behind an abstract base since `TypeMap` (T-0246). The ties check reaches it
+through `elements_in`, which it asks for every path it normalises.
+
+Both are now answered once: `sigs::Sigs` keeps a base-to-derived index that any change drops
+(the map is private to it, so none can go round), and `ElementsCache` keeps `elements_in`'s
+answers once the checker has handed the table on. Ownership 46 ms and placement 14, below
+the 73 and 20 of before. All 147 test and benchmark projects check and generate C++ byte
+for byte as before.
+
 ## `kills` through views, and a rotted fuzzer (r166; 2026-11-28)
 
 Found teaching `tools/fuzz_ties.py` ties per type and attacking parts with placement. Both

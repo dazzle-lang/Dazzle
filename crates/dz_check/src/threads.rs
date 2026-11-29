@@ -268,18 +268,10 @@ impl TypeTable {
         if !self.struct_sig(sym).is_some_and(|s| s.polymorphic) {
             return Vec::new();
         }
-        let mut found: Vec<SymbolId> = self
-            .sigs
-            .keys()
-            .copied()
-            .filter(|&d| d != sym && self.struct_sig(d).is_some_and(|s| s.base.is_some()))
-            .filter(|&d| self.with_bases(d).contains(&sym))
-            .collect();
-        // One order however the table hashes, so an error names the same struct each time.
-        found.sort_unstable_by_key(|d| format!("{d:?}"));
-        found
-            .into_iter()
-            .map(|d| (d, self.type_params(d).iter().map(crate::ParamDef::as_arg).collect()))
+        self.sigs
+            .derived(sym)
+            .iter()
+            .map(|&d| (d, self.type_params(d).iter().map(crate::ParamDef::as_arg).collect()))
             .collect()
     }
 

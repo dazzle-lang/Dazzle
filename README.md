@@ -183,8 +183,8 @@ For platform requirements, release builds, and source installation, see the
 
 ## Benchmarks and project status
 
-Dazzle publishes [seven end-to-end benchmarks](https://dazzle-lang.github.io/project/benchmarks/)
-against C++, with methodology and results. They are useful measurements of
+Dazzle publishes [eight end-to-end benchmarks](https://dazzle-lang.github.io/project/benchmarks/)
+against C++ and Rust, with methodology and results. They are useful measurements of
 those programs—not a blanket performance guarantee.
 
 **Dazzle 0.2 was released on November 17, 2026.** The compiler runs programs
