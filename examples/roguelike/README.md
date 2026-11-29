@@ -3,8 +3,9 @@
 ![The dungeon, half explored](screenshot.png)
 
 A dungeon crawler: six generated levels, a field of view, monsters that sleep, hunt, flee
-and wander, a pack of potions, scrolls, weapons and armour, and stairs that lead down and
-at last out.
+and wander, some that poison, burn, slow or cast from afar, a pack of potions, elixirs,
+scrolls, wands, bows, weapons and armour, shops whose keeper buys and sells, hidden traps,
+and stairs that lead down and at last out.
 
 ```bash
 dz run examples/roguelike
@@ -14,19 +15,25 @@ dz run examples/roguelike
 |---|---|
 | Arrows, or `hjkl` and `yubn` | walk, or strike what stands there |
 | `.` | wait a turn |
-| `g` | pick up |
-| `1` to `9` | drink, read, wield or wear what is in the pack |
-| Shift with a number | drop it |
+| `g` | pick up, or buy in a shop |
+| `1` to `9` | drink, read, wield, wear or ready what is in the pack |
+| Shift with a number | drop it, or sell it in a shop |
 | Enter | take the stairs |
+| `i` | the pack, with what each thing is worth |
+| `x` | look about: the walking keys move a mark, and what is under it is described |
+| `f` | aim the readied bow; `z` and a number, the wand at that place in the pack. Tab moves to the next target, the walking keys move the mark, Enter shoots |
+| Escape | put the pack or the mark away |
 | Tab, held | let the autopilot play |
 | F5, F9 | save the game to `saves/roguelike.txt`, and take it up again |
 | `R` | start again, once the game is over |
 
 The rules are the module `rogue`, in [`game/`](game), plain Dazzle over `std` with no window:
-entities in a `SlotMap`, a monster's mind a `union`, the game's own random numbers so a seed
-replays a run. This folder draws them with raylib. `tests/run/roguelike_sim` plays whole
-games headless with the autopilot in [`game/src/pilot.dz`](game/src/pilot.dz) and checks the
-world after every turn.
+entities in a `SlotMap`, a monster's mind a `union`, effects that last a list on each actor,
+the game's own random numbers so a seed and the player's actions replay a whole run
+([`game/src/replay.dz`](game/src/replay.dz)). This folder draws them with raylib.
+`tests/run/roguelike_sim` plays whole games headless with the autopilot in
+[`game/src/pilot.dz`](game/src/pilot.dz), checks the world after every turn, and replays
+each game to the same end.
 
 It is also the project's large program (`docs/tasks/T-0138`): it is being grown to ten
 thousand lines to see what the safety rules cost at that size, and that task keeps what it

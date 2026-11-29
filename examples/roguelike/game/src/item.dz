@@ -13,10 +13,18 @@ pub enum Spell {
 
 pub union ItemKind {
     Potion { heal: i32 }
+    /// A potion whose good lasts: haste, might, stone skin, regeneration.
+    Elixir { effect: Effect }
     Scroll { spell: Spell }
     Weapon { attack: i32 }
     Armor { defense: i32 }
     Gold { amount: i32 }
+    /// A bow or a crossbow: readied, it shoots arrows.
+    Launcher { damage: i32, range: i32 }
+    /// A stack of arrows, one item however many.
+    Ammo { count: i32 }
+    /// Zapped at something, a bolt for each charge.
+    Wand { bolt: Bolt, charges: i32 }
 }
 
 /// Something that can lie on the floor or in a pack.
@@ -26,7 +34,7 @@ pub struct Item {
 
     pub fn glyph(&self) -> char {
         return switch kind {
-            case Potion {
+            case Potion, Elixir {
                 '!'
             }
             case Scroll {
@@ -41,13 +49,37 @@ pub struct Item {
             case Gold {
                 '$'
             }
+            case Launcher {
+                '}'
+            }
+            case Ammo {
+                '/'
+            }
+            case Wand {
+                '-'
+            }
         }
     }
 
-    /// Whether it is worn or wielded rather than used up.
+    /// What it is called in a list: a stack's count, a wand's charges.
+    pub fn label(&self) -> String {
+        return switch kind {
+            case Ammo(a) {
+                format!("{} {}", a.count, name)
+            }
+            case Wand(w) {
+                format!("{} ({})", name, w.charges)
+            }
+            default {
+                name.clone()
+            }
+        }
+    }
+
+    /// Whether it is worn, wielded or readied rather than used up.
     pub fn is_gear(&self) -> bool {
         return switch kind {
-            case Weapon, Armor {
+            case Weapon, Armor, Launcher {
                 true
             }
             default {
@@ -61,6 +93,8 @@ pub struct Item {
 pub struct Loot {
     pub at:   Point
     pub item: Item
+    /// What it costs, in a shop, and 0 anywhere else.
+    pub price: i32 = 0
 }
 
 pub fn spell_name(spell: Spell) -> const &str {
@@ -87,6 +121,51 @@ fn potion(heal: i32, name: &str) -> Item {
     return Item{ name: String(name), kind: ItemKind::Potion{ heal: heal } }
 }
 
+/// What drinking an elixir of `effect` does: how long it lasts, and how strong it is.
+pub fn elixir_effect(effect: Effect) -> Lasting {
+    return switch effect {
+        case Hasted {
+            Lasting{ effect: effect, turns: 10 }
+        }
+        case Mighty {
+            Lasting{ effect: effect, turns: 25, strength: 3 }
+        }
+        case Shielded {
+            Lasting{ effect: effect, turns: 25, strength: 3 }
+        }
+        case Regenerating {
+            Lasting{ effect: effect, turns: 20, strength: 1 }
+        }
+        default {
+            Lasting{ effect: effect, turns: 5 }
+        }
+    }
+}
+
+pub fn elixir_name(effect: Effect) -> const &str {
+    return switch effect {
+        case Hasted {
+            "potion of speed"
+        }
+        case Mighty {
+            "potion of might"
+        }
+        case Shielded {
+            "potion of stone skin"
+        }
+        case Regenerating {
+            "potion of regeneration"
+        }
+        default {
+            "murky potion"
+        }
+    }
+}
+
+fn elixir(effect: Effect) -> Item {
+    return Item{ name: String(elixir_name(effect)), kind: ItemKind::Elixir{ effect: effect } }
+}
+
 fn scroll(spell: Spell) -> Item {
     return Item{ name: format!("scroll of {}", spell_name(spell)), kind: ItemKind::Scroll{ spell: spell } }
 }
@@ -99,19 +178,46 @@ fn armor(defense: i32, name: &str) -> Item {
     return Item{ name: String(name), kind: ItemKind::Armor{ defense: defense } }
 }
 
+fn launcher(damage: i32, range: i32, name: &str) -> Item {
+    return Item{ name: String(name), kind: ItemKind::Launcher{ damage: damage, range: range } }
+}
+
+fn wand(bolt: Bolt, charges: i32) -> Item {
+    return Item{
+        name: format!("wand of {}", bolt_name(bolt)),
+        kind: ItemKind::Wand{ bolt: bolt, charges: charges },
+    }
+}
+
 /// Something to find at `depth`: better gear, and more gold, the deeper it lies.
 pub fn random_item(depth: i32, rng: &mut Rng) -> Item {
     let pick = rng.range(0, 100)
     if pick < 30 {
         return Item{ name: String("gold"), kind: ItemKind::Gold{ amount: rng.roll(depth + 1, 8) } }
     }
-    if pick < 55 {
+    if pick < 45 {
         if depth >= 3 && rng.chance(40) {
             return potion(20, "strong healing potion")
         }
         return potion(8, "healing potion")
     }
-    if pick < 80 {
+    if pick < 55 {
+        return elixir(switch rng.range(0, 4) {
+            case 0 {
+                Effect::Hasted
+            }
+            case 1 {
+                Effect::Mighty
+            }
+            case 2 {
+                Effect::Shielded
+            }
+            default {
+                Effect::Regenerating
+            }
+        })
+    }
+    if pick < 72 {
         let spell = switch rng.range(0, 5) {
             case 0 {
                 Spell::Lightning
@@ -131,8 +237,41 @@ pub fn random_item(depth: i32, rng: &mut Rng) -> Item {
         }
         return scroll(spell)
     }
+    if pick < 78 {
+        return arrows(rng.range(4, 12))
+    }
     let grade = (depth + rng.range(0, 3)) / 2
-    if pick < 90 {
+    if pick < 82 {
+        return switch grade {
+            case 0, 1 {
+                launcher(2, 6, "short bow")
+            }
+            case 2 {
+                launcher(4, 8, "long bow")
+            }
+            default {
+                launcher(6, 7, "crossbow")
+            }
+        }
+    }
+    if pick < 86 {
+        let bolt = switch rng.range(0, 4) {
+            case 0 {
+                Bolt::Fire
+            }
+            case 1 {
+                Bolt::Frost
+            }
+            case 2 {
+                Bolt::Confusion
+            }
+            default {
+                Bolt::Sleep
+            }
+        }
+        return wand(bolt, rng.range(3, 7))
+    }
+    if pick < 93 {
         return switch grade {
             case 0 {
                 weapon(1, "dagger")

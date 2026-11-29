@@ -1,9 +1,11 @@
 // The rules in `examples/roguelike/game`, played headless by the game's own autopilot.
 // After every turn the world is checked for what must hold whatever happens: nobody stands
-// in rock or on someone else, health stays within its bounds, and what is worn or wielded is
-// in the pack. Each seed prints how its game went, which is the same on every run: the game
-// keeps its own random numbers, and sight is the only arithmetic done in floats, each a
-// single division.
+// in rock or on someone else, health stays within its bounds, what is worn, wielded or
+// readied is in the pack, an effect has turns left and is on nobody twice, a shop's keeper is
+// in it, and traps are in the floor. Each seed prints how its game went, which is the same on
+// every run: the game keeps its own random numbers, and sight is the only arithmetic done in
+// floats, each a single division. Every game is then played again from its replay, and must
+// end in the same world.
 
 /// What is wrong with the world, or an empty text.
 fn broken(world: &World) -> String {
@@ -23,19 +25,63 @@ fn broken(world: &World) -> String {
                 return format!("the {} and the {} share a cell", a.name(), actors[j].name())
             }
         }
-        if (a.wielded or 0) >= a.pack.len().max(1) || (a.worn or 0) >= a.pack.len().max(1) {
+        if (a.wielded or 0) >= a.pack.len().max(1) || (a.worn or 0) >= a.pack.len().max(1) || (a.launcher or 0) >= a.pack.len().max(1) {
             return format!("the {} holds what is not in its pack", a.name())
+        }
+        if let l = a.launcher {
+            switch a.pack[l].kind {
+                case Launcher {}
+                default {
+                    return format!("the {} has readied a {}", a.name(), a.pack[l].name)
+                }
+            }
+        }
+        if a.gold < 0 {
+            return format!("the {} owes {} gold", a.name(), -a.gold)
+        }
+        for k, &e in a.effects.indexed() {
+            if e.turns <= 0 {
+                return format!("the {} is {} for {} turns", a.name(), effect_name(e.effect), e.turns)
+            }
+            for m in k + 1..a.effects.len() {
+                if a.effects[m].effect == e.effect {
+                    return format!("the {} is {} twice", a.name(), effect_name(e.effect))
+                }
+            }
+        }
+        if a.kind == Kind::Keeper && a.is_peaceful() {
+            let shop = world.shop or return String("a shopkeeper keeps no shop")
+            if !shop.room.contains(a.at) {
+                return String("the shopkeeper has left the shop")
+            }
         }
     }
     for &l in world.loot.values() {
         if !world.map.walkable(l.at) {
             return format!("the {} lies in rock", l.item.name)
         }
+        if l.price < 0 {
+            return format!("the {} has a price of {}", l.item.name, l.price)
+        }
+    }
+    for &t in world.traps {
+        if world.map.tile(t.at) != Tile::Floor {
+            return format!("a {} is not in the floor", trap_name(t.kind))
+        }
     }
     if !world.actors.contains(world.player) {
         return String("the player is gone")
     }
     return String()
+}
+
+/// Whether the game's replay plays it again to the same world.
+fn replays(world: &World) -> bool {
+    let again = replay(replay_text(world).as_str()) or { e ->
+        println!("  the replay does not play: {}", e.message)
+        return false
+    }
+    return save_text(&again).as_str() == save_text(world).as_str()
 }
 
 fn play(seed: u64, turns: i32) {
@@ -66,10 +112,16 @@ fn play(seed: u64, turns: i32) {
     if !fault.is_empty() {
         println!("  broken: {}", fault)
     }
+    if !replays(&world) {
+        println!("  the replay ends elsewhere")
+    }
 }
 
 /// Up to `turns` more turns of the autopilot.
-fn advance(world: &mut World, turns: i32) kills world {
+fn advance(
+    world: &mut World,
+    turns: i32
+) kills world.history@items, world.log@lines, world.actors@items, world.actors[*], world.loot@items, world.loot[*], world.shop, world.map, world.traps@items, world.scent@items {
     let until = world.turn + turns
     while world.phase == Phase::Playing && world.turn < until {
         let before = world.turn
@@ -80,26 +132,37 @@ fn advance(world: &mut World, turns: i32) kills world {
     }
 }
 
-/// A game saved part of the way through reads back as the same text, and the game read
-/// back plays on exactly as the one that was never put down.
-fn saves(seed: u64) {
+/// A game saved part of the way through, at `at`, reads back as the same text; the game read
+/// back plays on exactly as the one that was never put down, and its replay, which the save
+/// carries, plays from the start to where it was saved.
+fn saves(seed: u64, at: i32) {
     let mut first = World(seed)
-    advance(&mut first, 120)
+    advance(&mut first, at)
     let saved_at = first.turn
+    let level = first.depth
+    let effects = first.hero().effects.len()
+    let traps = first.traps.len()
+    let shop = first.shop != none
     let text = save_text(&first)
     let mut second = load_text(text.as_str()) or { e ->
         println!("seed {}: the save does not read back: {}", seed, e.message)
         return
     }
     let same_text = save_text(&second).as_str() == text.as_str()
+    let replayed = replays(&second)
     advance(&mut first, 200)
     advance(&mut second, 200)
-    let same_game = first.turn == second.turn && first.depth == second.depth && first.slain == second.slain && first.rng.state == second.rng.state && first.hero().hp == second.hero().hp && first.hero().gold == second.hero().gold && first.actors.len() == second.actors.len() && first.loot.len() == second.loot.len()
-    println!("seed {}: saved at turn {}, reads back the same {}, plays on the same {} to turn {}", seed, saved_at, same_text, same_game, first.turn)
+    let same_game = save_text(&first).as_str() == save_text(&second).as_str()
+    println!("seed {}: saved on level {} at turn {} with {} effects, {} traps, a shop {}: reads back the same {}, replays {}, plays on the same {} to turn {}", seed, level, saved_at, effects, traps, shop, same_text, replayed, same_game, first.turn)
 }
 
 fn refused(text: &str) -> bool {
     let _ = load_text(text) or return true
+    return false
+}
+
+fn replay_refused(text: &str) -> bool {
+    let _ = replay(text) or return true
     return false
 }
 
@@ -108,10 +171,20 @@ fn main() {
         play(seed as u64, 6000)
     }
     for seed in 5..8 {
-        saves(seed as u64)
+        saves(seed as u64, 120)
     }
+    // Deeper, where there are shops, traps and more on the go.
+    saves(1, 900)
+    saves(2, 1300)
+    saves(8, 1700)
     let mut world = World(6)
     advance(&mut world, 50)
     let text = save_text(&world)
     println!("refused: nothing {}, another version {}, half a save {}, a whole one {}", refused(""), refused("rogue 9"), refused(text.cut_chars(0, text.len() / 2)), refused(text.as_str()))
+    println!("replays refused: nothing {}, a wrong action {}, a short one {}", replay_refused(""), replay_refused("replay 1\nseed 1\nactions 1\nleap 1 1\n"), replay_refused("replay 1\nseed 1\nactions 1\nzap 1 1\n"))
+    // What the front end's look command says, where the player stands and around them.
+    let at = world.hero().at
+    for p in [at, at + Point{ x: 1, y: 0 }, at + Point{ x: 0, y: 1 }, Point{ x: 0, y: 0 }] {
+        println!("looked: {}", describe(&world, p))
+    }
 }

@@ -424,6 +424,9 @@ struct Regions {
     by_call: HashMap<ExprId, usize>,
     /// The region blocks being walked, each with its frame in `scopes`.
     active: HashMap<BlockId, usize>,
+    /// How many values were held (`Analysis::held`) as each of those blocks began. A jump
+    /// out of the block abandons what was held after that, an unfinished call's operands.
+    active_held: HashMap<BlockId, usize>,
     /// The frame each local was declared in. A parameter has none: it outlives them all.
     frames: HashMap<LocalId, usize>,
     /// The first refusal of each site.
@@ -3657,7 +3660,9 @@ impl Analysis<'_> {
     /// `block`'s region is released: anything outside it still holding the region — a
     /// local of an enclosing block, a value being evaluated, the block's own value — would
     /// be used or dropped after its memory is gone.
-    fn region_end(&mut self, block: BlockId, frame: usize, value: Option<&Value>) {
+    /// The region of `block` ends: refuse every site of it that a binding from outside the
+    /// block, one of the first `held` values being evaluated, or `value`, still owns.
+    fn region_end(&mut self, block: BlockId, frame: usize, value: Option<&Value>, held: usize) {
         let Some(regions) = &self.regions else { return };
         // A result placement is the caller's, and outlives every block of the body.
         let mine: Vec<usize> = (0..regions.sites.len())
@@ -3678,7 +3683,7 @@ impl Analysis<'_> {
             }
             take(v);
         }
-        for v in &self.held {
+        for v in self.held.iter().take(held) {
             take(v);
         }
         if let Some(v) = value {
@@ -4302,17 +4307,20 @@ impl Analysis<'_> {
 
     fn block_inner(&mut self, block: BlockId) -> Value {
         let frame = self.scopes.len();
+        let held = self.held.len();
         if let Some(regions) = &mut self.regions {
             if regions.sites.iter().any(|(_, b)| *b == block) {
                 regions.active.insert(block, frame);
+                regions.active_held.insert(block, held);
             }
         }
         let value = self.block_scope(block);
         // The region is released after everything in the block has dropped (spec §14.6).
         if self.regions.as_ref().is_some_and(|r| r.active.contains_key(&block)) {
-            self.region_end(block, frame, Some(&value));
+            self.region_end(block, frame, Some(&value), self.held.len());
             if let Some(regions) = &mut self.regions {
                 regions.active.remove(&block);
+                regions.active_held.remove(&block);
             }
         }
         value
@@ -4726,7 +4734,15 @@ impl Analysis<'_> {
                 .as_ref()
                 .and_then(|r| r.active.iter().find(|(_, f)| **f == index).map(|(b, _)| *b));
             if let Some(block) = released {
-                self.region_end(block, index, None);
+                // `n.push(x or return 0)`: the receiver held for the call the jump abandons
+                // dies with the jump, and is not something that outlives the region. What
+                // was held before the block began is still live (T-0138).
+                let held = self
+                    .regions
+                    .as_ref()
+                    .and_then(|r| r.active_held.get(&block).copied())
+                    .unwrap_or(self.held.len());
+                self.region_end(block, index, None, held);
             }
         }
     }

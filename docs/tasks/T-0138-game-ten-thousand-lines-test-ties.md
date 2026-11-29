@@ -9,16 +9,17 @@ area: language
 
 **In the 0.3 plan since 2026-11-29**, as its seventh part, ahead of M21 and M22
 (`docs/tasks/README.md`). **The program is a roguelike**, the user's choice that day:
-`examples/roguelike`, about 2,500 lines of the 10,000 so far.
+`examples/roguelike`, about 4,600 lines of the 10,000 so far.
 
 ## Where the code is
 
 | Piece | Location |
 |---|---|
-| The rules, over `std` only: module `rogue` | `examples/roguelike/game/src/` — `world.dz` (the `World`, a turn), `combat.dz` (blows and poison), `ai.dz`, `pack.dz` (items and spells), `save.dz` (a game as text, and read back), `fov.dz`, `dungeon.dz`, `map.dz`, `actor.dz`, `item.dz`, `log.dz`, `rng.dz`, `point.dz` |
+| The rules, over `std` only: module `rogue` | `examples/roguelike/game/src/` — `world.dz` (the `World`, a turn), `combat.dz` (blows), `effect.dz` (what lasts: poison, haste, …), `ranged.dz` (bows, arrows, wands, a missile's flight), `shop.dz`, `trap.dz`, `replay.dz` (a game as its seed and actions), `describe.dz` (a cell in words), `ai.dz`, `pack.dz` (items and spells), `save.dz` (a game as text, and read back), `fov.dz`, `dungeon.dz`, `map.dz`, `actor.dz`, `item.dz`, `log.dz`, `rng.dz`, `point.dz` |
 | An autopilot that knows only what the player has seen | `examples/roguelike/game/src/pilot.dz` |
-| The window, with raylib | `examples/roguelike/src/main.dz` |
-| Whole games played headless, the world checked after every turn; a game saved, read back and played on beside the one never put down | `tests/run/roguelike_sim/` |
+| The window, with raylib: a pack screen, a look command, aiming | `examples/roguelike/src/main.dz` |
+| Whole games played headless, the world checked after every turn and each game replayed to the same world; games saved on levels 1 to 5, read back, replayed, and played on beside the ones never put down | `tests/run/roguelike_sim/` |
+| The window's loop without the window, for `tools/bench_regions.py` | `tests/bench_programs/roguelike_frames/` |
 
 ## What it has found (2026-11-29, at 2,500 lines)
 
@@ -86,17 +87,65 @@ complaint. `for c in text` over a `&str` was refused against §10.4
 1. [T-0311](T-0311-land-roguelike-branch-one-commit-pull.md): the game and its fixes are on
    a local branch, pushed nowhere. Land it first.
 2. [T-0312](T-0312-roguelike-under-sanitizers-its-memory-over.md): the game under the
-   sanitizers, and its memory over a frame loop.
+   sanitizers, and its memory over a frame loop. Done 2026-11-29: clean under both; a
+   frame allocates nothing on the heap with regions, the peak is the same, and with g++ an
+   unused region costs what regions save ([T-0315](T-0315-scope-region-that-allocates-nothing-still.md)).
 3. Grow it from 2,500 lines to about 5,000, choosing what makes a function that kills
    nothing begin to: ranged attacks with a target, shops, effects that last. Count the
-   clauses before and after each (`tools/clause_count.py`).
+   clauses before and after each (`tools/clause_count.py`). **Done to 4,632 lines,
+   2026-11-29**: "Growing it" below.
 4. Then decide [T-0137](T-0137-kills-clause-must-be-exact-so.md) and
    [T-0314](T-0314-payload-kill-without-clause-tie-path.md) together, from that count.
 
-**Still to write, toward 10,000 lines:** more levels' worth of monsters and items with effects that last, ranged attacks
-and targeting for the player, shops, a pack screen and a look command in the window, and a
-replay of a game from its seed and its actions. Regions and peak memory over the frame loop
-(T-0117, T-0139) and the build time (T-0012) have not been measured yet.
+**Still to write, toward 10,000 lines:** what would make a function that kills nothing
+begin to, which none of the features below did: state a helper keeps and changes (a
+monster's memory of where it has been, a quest log, a container of containers that is read
+and rebuilt); a second level kept while the player is away, so a level is not the whole
+world; spells the player chooses targets for; the window's own menus and a game over screen
+with the replay. The build time (T-0012) has not been measured.
+
+## Growing it, 2,500 to 4,632 lines (2026-11-29)
+
+Written as before: bodies first, every clause left to `dz fix`. Six features, each counted
+with `tools/clause_count.py` before and after: effects that last (poison became one of eight,
+with elixirs and three new monsters), ranged attacks (bows, stacked arrows, wands of four
+bolts, a shaman that casts), shops (a peaceful keeper, buying and selling), traps, a replay
+of a game from its seed and actions (the save carries it too), and in the window a pack
+screen, a look command and aiming. Every game is now played again from its replay to the
+same world, and saves made on levels 4 and 5, with a shop and traps, read back, replay and
+play on the same. Clean under ASan and UBSan with regions on and off.
+
+**For T-0137, the clauses.** Functions 113 to 175; with a `kills` clause 18 to 35, every one
+written by `dz fix`; `in` 4 to 4, `sends` 2 to 3.
+
+- **No function that killed nothing began to.** Every body the features changed (`step`,
+  `hurt`, `pick_up`, `discard`, `use_item`, `run_monsters`, `think`) already killed most of
+  the world, so its clause had nothing to add. Changing `hurt`'s parameter from `Key<Actor>`
+  to `Key<Actor>?`, for a trap's blow, rippled into no caller.
+- **The signatures that changed were from types, not bodies.** `take` gained
+  `hero.launcher` (a new optional field it writes). `build_level`, `descend` and `act`
+  changed only because `World` gained `shop`, `traps` and `history`.
+- **A collapsed clause breaks when its type grows.** `dz fix` collapsed `act` and `descend`
+  to `kills self` once `world.shop` made them kill everything (T-0308's row). Then a field
+  they do not kill (`traps` before `lay_traps` had a clause, `history` for `descend`) made
+  each `kills self` "wider than what the body kills", DZ0417, a compile error in a body that
+  did not change, and the same in `tests/run/roguelike_sim`'s `advance`, another module.
+  `dz fix` answers DZ0417 with the exact list and does not collapse it again, so `act` went
+  from seven paths to `kills self` to ten paths. An exact clause naming `self` ties every
+  caller's clause to the type's field list.
+
+**Three compiler bugs, all fixed:** [T-0316](T-0316-reference-temporary-on-branch-or-or.md),
+a `&` of a temporary on a branch of an `or` or an `if` (`m.get(&k) or &0`) reached C++ as the
+address of an rvalue; [T-0317](T-0317-dz-fmt-dropped-parentheses-around-cast.md), `dz fmt`
+dropped the parentheses of `(n as i32) < m`, which then did not parse; and
+[T-0318](T-0318-return-inside-call-argument-made-region.md), `n.push(x or return …)` made the
+region check refuse the region the proposer gave `n`, the second disagreement inside
+placement after T-0309.
+
+**Smaller things:** indexing a `List<i64>` gives a `&i64` that a range will not take beside a
+literal (`0..a[7]` is DZ0501; `0..a[7] as i64` is how the save is written). A field with no
+`= …` must be written in a struct literal even when its type has defaults (`cursor: Point`,
+§6.2), which the window met with `Ui{}`.
 
 **What it is.** The largest Dazzle program is about 1,000 lines (`examples/sdl3`), and all
 the examples together are about 3,100 (2026-11-29). Ties and placement were designed against scenarios

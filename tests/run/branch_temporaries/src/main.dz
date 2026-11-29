@@ -1,0 +1,60 @@
+// A reference to a value that is not a place, on one branch of what yields a reference:
+// `m.get(&k) or &0`, `if c { &xs[0] } else { &7 }`. The value lives to the end of the
+// enclosing block, is built only when its branch runs, and is dropped once (T-0138).
+
+struct Noisy {
+    pub name: String
+
+    pub Noisy(name: &str) {
+        self.name = String(name)
+        println!("made {}", self.name)
+    }
+}
+
+// The unnamed ones are the empty values a container's free slots and an empty optional of
+// an owning type hold, which are not this test's business.
+impl Drop for Noisy {
+    fn drop(&mut self) {
+        if !name.is_empty() {
+            println!("dropped {}", name)
+        }
+    }
+}
+
+fn pick(xs: &List<i32>, first: bool) -> i32 {
+    let r = if first && !xs.is_empty() {
+        &xs[0]
+    } else {
+        &7
+    }
+    return r
+}
+
+fn main() {
+    let mut ages = HashMap<String, i32>()
+    ages.insert(String("ada"), 36)
+    let a = ages.get(&String("bob")) or &0
+    let b = (ages.get(&String("ada")) or &0) + 1
+    println!("{} {}", a, b)
+
+    let mut names = HashMap<i32, String>()
+    names.insert(1, String("one"))
+    let n = names.get(&2) or &String("none")
+    let o = names.get(&1) or &String("unused")
+    println!("{} {}", n, o)
+
+    let mut xs = List<i32>()
+    println!("{}", pick(&xs, true))
+    xs.push(3)
+    println!("{} {}", pick(&xs, true), pick(&xs, false))
+
+    let mut found = HashMap<i32, Noisy>()
+    found.insert(1, Noisy("kept"))
+    {
+        // Only the branch taken makes its value; it is dropped as the block ends.
+        let hit = found.get(&1) or &Noisy("fallback one")
+        let miss = found.get(&2) or &Noisy("fallback two")
+        println!("{} {}", hit.name, miss.name)
+    }
+    println!("block done")
+}

@@ -1060,6 +1060,12 @@ impl<'a> Printer<'a> {
                 ) {
                     l = r;
                 }
+                // `(n as i32) < m`: written bare, `i32 <` opens generic arguments, so a left
+                // operand whose last part is a cast keeps its parentheses before `<`. The
+                // other operators after a type do not read as anything else.
+                if *op == BinaryOp::Lt && ends_in_cast(lhs) {
+                    l = 16;
+                }
                 format!("{} {} {}", self.expr_prec(lhs, l), op.as_str(), self.expr_prec(rhs, r))
             }
             ExprKind::Cast { expr, ty } => {
@@ -1507,6 +1513,17 @@ fn expr_precedence(e: &Expr) -> u8 {
         ExprKind::Cast { .. } => 12,
         ExprKind::Unary { .. } | ExprKind::Ref { .. } => 13,
         _ => 15,
+    }
+}
+
+/// Whether `e`, printed without parentheses of its own, ends in a cast's type: a cast, or
+/// an operator whose right operand does. A cast binds tighter than every binary operator, so
+/// it is never parenthesised as a right operand, and nothing else lets it end the text.
+fn ends_in_cast(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Cast { .. } => true,
+        ExprKind::Binary { rhs, .. } => ends_in_cast(rhs),
+        _ => false,
     }
 }
 

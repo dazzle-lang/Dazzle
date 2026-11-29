@@ -1,12 +1,20 @@
-seed 1: died on level 2 after 465 turns, 19 slain, level 3, 55 gold, 119 lines
-seed 2: died on level 1 after 142 turns, 2 slain, level 1, 24 gold, 32 lines
-seed 3: died on level 2 after 314 turns, 13 slain, level 2, 41 gold, 98 lines
-seed 4: died on level 1 after 45 turns, 3 slain, level 1, 0 gold, 22 lines
-seed 5: died on level 1 after 93 turns, 4 slain, level 1, 13 gold, 22 lines
-seed 6: won on level 6 after 1851 turns, 75 slain, level 10, 188 gold, 602 lines
-seed 7: won on level 6 after 1932 turns, 115 slain, level 12, 250 gold, 770 lines
-seed 8: died on level 1 after 55 turns, 2 slain, level 1, 0 gold, 23 lines
-seed 5: saved at turn 93, reads back the same true, plays on the same true to turn 93
-seed 6: saved at turn 120, reads back the same true, plays on the same true to turn 320
-seed 7: saved at turn 120, reads back the same true, plays on the same true to turn 320
+seed 1: won on level 6 after 2242 turns, 115 slain, level 12, 3 gold, 900 lines
+seed 2: won on level 6 after 2408 turns, 119 slain, level 13, 124 gold, 914 lines
+seed 3: died on level 2 after 507 turns, 13 slain, level 3, 39 gold, 114 lines
+seed 4: died on level 1 after 111 turns, 5 slain, level 2, 0 gold, 42 lines
+seed 5: died on level 2 after 375 turns, 18 slain, level 3, 0 gold, 152 lines
+seed 6: died on level 2 after 491 turns, 25 slain, level 4, 4 gold, 194 lines
+seed 7: died on level 2 after 518 turns, 20 slain, level 3, 14 gold, 153 lines
+seed 8: won on level 6 after 2374 turns, 135 slain, level 13, 257 gold, 1008 lines
+seed 5: saved on level 1 at turn 120 with 1 effects, 0 traps, a shop false: reads back the same true, replays true, plays on the same true to turn 320
+seed 6: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false: reads back the same true, replays true, plays on the same true to turn 320
+seed 7: saved on level 1 at turn 120 with 0 effects, 1 traps, a shop false: reads back the same true, replays true, plays on the same true to turn 320
+seed 1: saved on level 4 at turn 900 with 0 effects, 3 traps, a shop true: reads back the same true, replays true, plays on the same true to turn 1100
+seed 2: saved on level 4 at turn 1300 with 0 effects, 2 traps, a shop false: reads back the same true, replays true, plays on the same true to turn 1500
+seed 8: saved on level 5 at turn 1700 with 0 effects, 2 traps, a shop false: reads back the same true, replays true, plays on the same true to turn 1900
 refused: nothing true, another version true, half a save true, a whole one false
+replays refused: nothing true, a wrong action true, a short one true
+looked: You. On a doorway.
+looked: You see rock.
+looked: You see floor.
+looked: You have not seen there.

@@ -1,0 +1,200 @@
+// What lasts: poison, fire, haste and the rest, each for a number of turns. An actor keeps a
+// list of them; the end of every turn runs each one on, and ends those that have run out.
+
+pub enum Effect {
+    /// One health a turn.
+    Poisoned
+    /// `strength` health a turn.
+    Burning
+    /// The player moves twice to every monster's once, a monster twice to the player's once.
+    Hasted
+    /// Half as often.
+    Slowed
+    /// `strength` more attack.
+    Mighty
+    /// `strength` more defense.
+    Shielded
+    /// `strength` health back a turn.
+    Regenerating
+    /// Half its steps go somewhere else.
+    Confused
+}
+
+/// An effect on someone, and how long it has left.
+pub struct Lasting {
+    pub effect:   Effect
+    pub turns:    i32
+    pub strength: i32 = 1
+}
+
+pub fn effect_name(effect: Effect) -> const &str {
+    return switch effect {
+        case Poisoned {
+            "poisoned"
+        }
+        case Burning {
+            "burning"
+        }
+        case Hasted {
+            "hasted"
+        }
+        case Slowed {
+            "slowed"
+        }
+        case Mighty {
+            "mighty"
+        }
+        case Shielded {
+            "shielded"
+        }
+        case Regenerating {
+            "regenerating"
+        }
+        case Confused {
+            "confused"
+        }
+    }
+}
+
+/// What the player is told when `effect` comes on.
+pub fn onset_text(effect: Effect) -> const &str {
+    return switch effect {
+        case Poisoned {
+            "You are poisoned."
+        }
+        case Burning {
+            "You catch fire!"
+        }
+        case Hasted {
+            "The world slows around you."
+        }
+        case Slowed {
+            "Your limbs turn to lead."
+        }
+        case Mighty {
+            "Strength floods your arms."
+        }
+        case Shielded {
+            "Your skin hardens like stone."
+        }
+        case Regenerating {
+            "Your wounds begin to close by themselves."
+        }
+        case Confused {
+            "Your head spins."
+        }
+    }
+}
+
+/// What the player is told when `effect` wears off.
+pub fn end_text(effect: Effect) -> const &str {
+    return switch effect {
+        case Poisoned {
+            "The poison has run its course."
+        }
+        case Burning {
+            "The flames go out."
+        }
+        case Hasted {
+            "The world speeds up again."
+        }
+        case Slowed {
+            "You can move freely again."
+        }
+        case Mighty {
+            "Your strength ebbs."
+        }
+        case Shielded {
+            "Your skin softens."
+        }
+        case Regenerating {
+            "Your wounds stop closing."
+        }
+        case Confused {
+            "Your head clears."
+        }
+    }
+}
+
+/// Whether `effect` is something nobody would want.
+pub fn is_harm(effect: Effect) -> bool {
+    return switch effect {
+        case Poisoned, Burning, Slowed, Confused {
+            true
+        }
+        default {
+            false
+        }
+    }
+}
+
+/// Put `effect` on `who`, and tell the player when it is them.
+pub fn afflict(
+    world: &mut World,
+    who: Key<Actor>,
+    lasting: Lasting
+) kills world.actors[*], world.log@lines {
+    let a = world.actors.get_mut(who) or return
+    a.afflict(lasting)
+    if who == world.player {
+        world.log.add(String(onset_text(lasting.effect)))
+    }
+}
+
+/// Every effect on everyone runs one turn on: poison and fire hurt, regeneration heals, and
+/// whatever has run out ends. At the end of every turn, after the monsters.
+pub fn tick_effects(
+    world: &mut World
+) kills world.log@lines, world.actors@items, world.actors[*], world.loot@items {
+    let mut affected = List<Key<Actor>>()
+    for i, &a in world.actors.values().indexed() {
+        if !a.effects.is_empty() {
+            affected.push(world.actors.key_at(i))
+        }
+    }
+    for who in affected {
+        let a = world.actors.get_mut(who) or continue
+        let mut harm = 0
+        let mut killer = "poison"
+        for &l in a.effects {
+            switch l.effect {
+                case Poisoned {
+                    harm += 1
+                }
+                case Burning {
+                    harm += l.strength
+                    killer = "fire"
+                }
+                case Regenerating {
+                    let _ = a.heal(l.strength)
+                }
+                default {}
+            }
+        }
+        let mut i: usize = 0
+        while i < a.effects.len() {
+            a.effects[i].turns -= 1
+            if a.effects[i].turns > 0 {
+                i += 1
+                continue
+            }
+            let ended = a.effects.remove(i)
+            if who == world.player {
+                world.log.add(String(end_text(ended.effect)))
+            }
+        }
+        if harm == 0 {
+            continue
+        }
+        a.hp -= harm
+        if a.hp > 0 {
+            continue
+        }
+        if who == world.player {
+            world.log.add(format!("The {} finishes you.", killer))
+            world.phase = Phase::Dead
+            return
+        }
+        slay(world, who)
+    }
+}

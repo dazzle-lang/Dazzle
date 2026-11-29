@@ -72,7 +72,20 @@ pub fn run_monsters(
         if world.phase != Phase::Playing {
             return
         }
-        think(world, who)
+        let me = world.actors.get(who) or continue
+        // A slowed monster moves every other turn, and a hasted one twice in each.
+        let times = if me.has(Effect::Hasted) {
+            2
+        } else if me.has(Effect::Slowed) && world.turn % 2 == 1 {
+            0
+        } else {
+            1
+        }
+        for _ in 0..times {
+            if world.phase == Phase::Playing {
+                think(world, who)
+            }
+        }
     }
 }
 
@@ -112,6 +125,9 @@ fn next_mind(me: &Actor, hero_at: Point, sees: bool, rng: &mut Rng) -> Mind {
             }
             return Mind::Fleeing{}
         }
+        case Keeping(k) {
+            return Mind::Keeping{ post: k.post }
+        }
     }
 }
 
@@ -129,6 +145,12 @@ fn think(
 
     switch me.mind {
         case Asleep {}
+        case Keeping(k) {
+            // Back to its post, if something moved it.
+            if me.at != k.post {
+                let _ = step(world, who, me.at.toward(k.post))
+            }
+        }
         case Wandering(w) {
             if me.at == w.goal || world.rng.chance(10) {
                 me.mind = Mind::Wandering{ goal: world.random_free_cell() }
@@ -140,6 +162,14 @@ fn think(
             if sees && apart <= b.reach && (apart == 1 || clear_line(&world.map, me.at, hero_at)) {
                 strike(world, who, world.player)
                 return
+            }
+            // A caster casts from afar when it has a clear shot, now and then.
+            if let bolt = b.bolt {
+                if sees && apart > 1 && apart <= WAND_RANGE && in_line_of_fire(world, me.at, hero_at, WAND_RANGE) && world.rng.chance(40) {
+                    world.log.add(format!("The {} casts a bolt of {}.", me.name(), bolt_name(bolt)))
+                    bolt_hits(world, world.player, bolt, who)
+                    return
+                }
             }
             let mut dir = follow_scent(world, me.at, true)
             if dir.is_zero() {

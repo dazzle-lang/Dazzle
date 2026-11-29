@@ -278,6 +278,7 @@ pub fn emit_selected(
             callees: Vec::new(),
             owners_made: 0,
             guards_made: 0,
+            ref_starts: Vec::new(),
             hold_args: false,
             header_ns: module.id,
             def_prefix: "",
@@ -480,6 +481,7 @@ pub fn emit_selected(
             callees: Vec::new(),
             owners_made: 0,
             guards_made: 0,
+            ref_starts: Vec::new(),
             hold_args: false,
             header_ns: res.prelude,
             def_prefix: "",
@@ -805,6 +807,10 @@ struct Emitter<'a> {
     /// whether it made one: an owner is scoped to its statement, a guard never is.
     owners_made: usize,
     guards_made: usize,
+    /// Where in `out`, and at what indent, the reference-valued `or`s and `if`s being
+    /// written began, innermost last: a `&` of a temporary on one of their branches holds
+    /// its value in a slot declared there (see [`Emitter::ptr_expr`]).
+    ref_starts: Vec<(usize, usize)>,
     /// Set by [`Emitter::parallel`] for the call it is about to render, and taken by
     /// [`Emitter::call`] for that call alone: every argument it evaluates is bound before it,
     /// so what is left to run on another thread is the call itself.
@@ -1026,7 +1032,10 @@ impl<'a> Emitter<'a> {
     fn capture<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> (String, R) {
         let saved = std::mem::take(&mut self.out);
         let saved_indent = std::mem::replace(&mut self.indent, 0);
+        // Places in the text set aside, which the captured text cannot reach.
+        let saved_starts = std::mem::take(&mut self.ref_starts);
         let value = f(self);
+        self.ref_starts = saved_starts;
         self.indent = saved_indent;
         let written = std::mem::replace(&mut self.out, saved);
         (written, value)
@@ -6514,6 +6523,24 @@ impl<'a> Emitter<'a> {
         }
         match &body.expr(e).kind {
             hir::ExprKind::Ref { place, .. } => {
+                // `m.get(&k) or &0`, `if c { &xs[0] } else { &7 }`: a reference to a value
+                // that is not a place, on one branch of what yields a reference. C++ will
+                // not take the address of a literal or a call's result, and a temporary
+                // declared on the branch would end with it. The value is held in a slot
+                // declared before the whole `or` or `if`, built only on the branch that
+                // needs it, and dropped with the enclosing block as a temporary of
+                // `Self::expr_node`'s `&` is (T-0138).
+                if !self.is_place(*place) {
+                    if let Some(&(at, indent)) = self.ref_starts.last() {
+                        let ty = self.cpp_ty(body.ty(*place));
+                        let slot = self.fresh("held");
+                        let pad = "    ".repeat(indent);
+                        self.out.insert_str(at, &format!("{pad}::dz::rt::Opt<{ty}> {slot}{{}};\n"));
+                        let v = self.expr(*place);
+                        self.line(&format!("{slot}.set({v});"));
+                        return format!("&({slot}.value)");
+                    }
+                }
                 let p = self.expr(*place);
                 format!("&({p})")
             }
@@ -7055,7 +7082,9 @@ impl<'a> Emitter<'a> {
                 if let Ty::Ref { mutable, inner } = &ty {
                     let ptr = self.ptr_ty(*mutable, inner);
                     self.line(&format!("{ptr} {tmp} = nullptr;"));
+                    self.ref_starts.push((self.out.len(), self.indent));
                     self.control_flow(e, Dest::Ptr(&tmp));
+                    self.ref_starts.pop();
                     return format!("(*{tmp})");
                 }
                 let cpp = self.cpp_ty(&ty);
@@ -7122,7 +7151,9 @@ impl<'a> Emitter<'a> {
                         _ => format!("{cpp}*"),
                     };
                     self.line(&format!("{ptr} {tmp} = nullptr;"));
+                    self.ref_starts.push((self.out.len(), self.indent));
                     self.or_expr(e, *operand, clause, Dest::Ptr(&tmp));
+                    self.ref_starts.pop();
                     format!("(*{tmp})")
                 } else {
                     self.line(&format!("{cpp} {tmp}{{}};"));

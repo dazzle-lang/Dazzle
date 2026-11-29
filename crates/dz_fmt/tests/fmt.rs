@@ -337,6 +337,25 @@ fn parentheses_are_reinserted_where_precedence_needs_them() {
     assert_eq!(fmt("fn f() { let x = 1 + (2 * 3) }"), "fn f() {\n    let x = 1 + 2 * 3\n}\n");
 }
 
+/// Invariant 10: the output re-parses. `n as i32 < m` reads `i32 <` as the start of generic
+/// arguments, so a cast that ends a left operand of `<` keeps its parentheses, alone or at the
+/// end of an operator's right operand; the operators after a type that read unambiguously
+/// lose them as before (T-0138's roguelike, 2026-11-29).
+#[test]
+fn a_cast_before_less_than_keeps_its_parentheses() {
+    unchanged("fn f(n: usize, m: i32) -> bool {\n    return (n as i32) < m\n}\n");
+    unchanged("fn f(n: usize, m: i32) -> bool {\n    return (1 + n as i32) < m\n}\n");
+    unchanged("fn f(n: usize, m: i32) -> bool {\n    return m < n as i32\n}\n");
+    assert_eq!(
+        fmt("fn f(n: usize, m: i32) -> bool {\n    return (n as i32) <= m\n}\n"),
+        "fn f(n: usize, m: i32) -> bool {\n    return n as i32 <= m\n}\n"
+    );
+    assert_eq!(
+        fmt("fn f(n: usize) -> i64 {\n    return (n as i64) << 2\n}\n"),
+        "fn f(n: usize) -> i64 {\n    return n as i64 << 2\n}\n"
+    );
+}
+
 #[test]
 fn consecutive_fields_get_their_types_aligned() {
     let out = fmt("struct S {\nab: i32\nlonger_name: f32\nc: u8\n}\n");

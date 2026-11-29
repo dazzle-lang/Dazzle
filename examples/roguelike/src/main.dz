@@ -4,7 +4,9 @@
 // Arrows or `hjkl yubn` walk and strike, `.` waits, `g` picks up, `1` to `9` use what is in
 // the pack, Shift with a number drops it, Enter takes the stairs, Tab lets the autopilot
 // take turns while it is held, F5 saves the game and F9 takes it up again, and `R` starts
-// again.
+// again. `i` shows the pack, `x` looks about, `f` aims the readied bow and `z` with a number
+// aims the wand at that place in the pack: Tab moves to the next target, the walking keys
+// move the mark, Enter shoots, and Escape puts it all away.
 
 const CELL: i32 = 16
 
@@ -14,7 +16,30 @@ const PANEL: i32 = 230
 
 const WIDTH: i32 = MAP_WIDTH * CELL + PANEL
 
-const HEIGHT: i32 = MAP_HEIGHT * CELL + LOG_LINES as i32 * 18 + 12
+const HEIGHT: i32 = MAP_HEIGHT * CELL + LOG_LINES as i32 * 18 + 30
+
+/// What the keys are doing.
+enum Mode {
+    Play
+    /// The pack, listed over the map.
+    Pack
+    /// A mark the walking keys move, and what is under it described.
+    Look
+    /// Waiting for the number of the wand to aim.
+    ChooseWand
+    /// A mark on what to shoot at.
+    Aim
+}
+
+/// What the window remembers between frames that is not the game's.
+struct Ui {
+    pub mode:   Mode = Mode::Play
+    pub cursor: Point = Point{}
+    /// The wand being aimed, or `none` for the readied bow.
+    pub wand: usize? = none
+    /// Which of the targets the mark is on, when cycling with Tab.
+    pub target: usize = 0
+}
 
 fn shade(c: rl::Color, lit: bool) -> rl::Color {
     if lit {
@@ -27,6 +52,13 @@ fn shade(c: rl::Color, lit: bool) -> rl::Color {
 fn glyph(ch: char, at: Point, color: rl::Color) {
     let text = format!("{}", ch)
     rl::DrawText(text.as_cstr(), at.x * CELL + 4, at.y * CELL, CELL, color)
+}
+
+fn effect_color(effect: Effect) -> rl::Color {
+    if is_harm(effect) {
+        return rl::Color{ r: 230, g: 120, b: 90, a: 255 }
+    }
+    return rl::Color{ r: 120, g: 200, b: 140, a: 255 }
 }
 
 #[main_thread]
@@ -43,7 +75,13 @@ fn draw_map(world: &World) {
                     rl::DrawRectangle(x * CELL, y * CELL, CELL, CELL, shade(rl::Color{ r: 90, g: 84, b: 110, a: 255 }, lit))
                 }
                 case Floor {
-                    glyph('.', p, shade(rl::Color{ r: 120, g: 120, b: 120, a: 255 }, lit))
+                    if known_trap(world, p) {
+                        glyph('^', p, shade(rl::Color{ r: 220, g: 80, b: 200, a: 255 }, lit))
+                    } else if in_shop(world, p) {
+                        glyph('.', p, shade(rl::Color{ r: 170, g: 150, b: 90, a: 255 }, lit))
+                    } else {
+                        glyph('.', p, shade(rl::Color{ r: 120, g: 120, b: 120, a: 255 }, lit))
+                    }
                 }
                 case Door {
                     glyph('+', p, shade(rl::Color{ r: 190, g: 130, b: 60, a: 255 }, lit))
@@ -56,13 +94,20 @@ fn draw_map(world: &World) {
     }
     for &l in world.loot.values() {
         if world.map.is_visible(l.at) {
-            glyph(l.item.glyph(), l.at, rl::GOLD)
+            rl::DrawRectangle(l.at.x * CELL, l.at.y * CELL, CELL, CELL, rl::Color{ r: 18, g: 18, b: 28, a: 255 })
+            glyph(l.item.glyph(), l.at, if l.price > 0 {
+                rl::ORANGE
+            } else {
+                rl::GOLD
+            })
         }
     }
     for &a in world.actors.values() {
         if world.map.is_visible(a.at) {
             let color = if a.is_player() {
                 rl::RAYWHITE
+            } else if a.is_peaceful() {
+                rl::Color{ r: 120, g: 170, b: 230, a: 255 }
             } else {
                 rl::Color{ r: 230, g: 90, b: 80, a: 255 }
             }
@@ -76,37 +121,126 @@ fn draw_map(world: &World) {
 fn draw_panel(world: &World) {
     let x = MAP_WIDTH * CELL + 12
     let hero = world.hero()
-    let lines = [format!("Level {} of {}", world.depth, LAST_DEPTH), format!("Health {} / {}", hero.hp, hero.max_hp), format!("Attack {}  Defense {}", hero.power(), hero.guard()), format!("Rank {}  ({} / {})", hero.level, hero.xp, hero.xp_for_next()), format!("Gold {}   Turn {}", hero.gold, world.turn), if hero.poison > 0 {
-        format!("Poisoned ({})", hero.poison)
-    } else {
-        String()
-    }]
+    let lines = [format!("Level {} of {}", world.depth, LAST_DEPTH), format!("Health {} / {}", hero.hp, hero.max_hp), format!("Attack {}  Defense {}", hero.power(), hero.guard()), format!("Rank {}  ({} / {})", hero.level, hero.xp, hero.xp_for_next()), format!("Gold {}   Turn {}", hero.gold, world.turn), format!("Arrows {}", ammo_count(hero))]
     for i, &line in lines.indexed() {
         rl::DrawText(line.as_cstr(), x, 10 + i as i32 * 20, 18, rl::LIGHTGRAY)
     }
+    let mut y = 10 + lines.len as i32 * 20 + 6
+    for &l in hero.effects {
+        let line = format!("{} ({})", effect_name(l.effect), l.turns)
+        rl::DrawText(line.as_cstr(), x, y, 16, effect_color(l.effect))
+        y += 18
+    }
+    y += 6
     for i, &item in hero.pack.indexed() {
-        let held = (hero.wielded or PACK_SIZE) == i || (hero.worn or PACK_SIZE) == i
-        let line = format!("{} {}{}", i + 1, item.name, if held {
+        let held = holds(hero.wielded, i) || holds(hero.worn, i) || holds(hero.launcher, i)
+        let line = format!("{} {}{}", i + 1, item.label(), if held {
             " *"
         } else {
             ""
         })
-        rl::DrawText(line.as_cstr(), x, 150 + i as i32 * 18, 16, if held {
+        rl::DrawText(line.as_cstr(), x, y, 16, if held {
             rl::GOLD
         } else {
             rl::GRAY
         })
+        y += 18
     }
 }
 
+/// Whether `held` is the place `slot`.
+fn holds(held: usize?, slot: usize) -> bool {
+    let h = held or return false
+    return h == slot
+}
+
+fn use_word(item: &Item) -> const &str {
+    return switch item.kind {
+        case Potion, Elixir {
+            "drink"
+        }
+        case Scroll {
+            "read"
+        }
+        case Weapon {
+            "wield"
+        }
+        case Armor {
+            "wear"
+        }
+        case Launcher {
+            "ready"
+        }
+        case Wand {
+            "zap with z"
+        }
+        case Ammo, Gold {
+            ""
+        }
+    }
+}
+
+/// The pack, over the map, with what each thing is worth.
 #[main_thread]
-fn draw(world: &World) {
+fn draw_pack(world: &World) {
+    let hero = world.hero()
+    rl::DrawRectangle(40, 30, 640, 60 + PACK_SIZE as i32 * 22, rl::Color{ r: 10, g: 10, b: 20, a: 235 })
+    rl::DrawRectangleLines(40, 30, 640, 60 + PACK_SIZE as i32 * 22, rl::GRAY)
+    rl::DrawText("Your pack: a number to use, Shift and a number to drop, Escape to close", 56, 42, 16, rl::RAYWHITE)
+    if hero.pack.is_empty() {
+        rl::DrawText("It is empty.", 56, 74, 18, rl::GRAY)
+    }
+    for i, &item in hero.pack.indexed() {
+        let mut state = ""
+        if holds(hero.wielded, i) {
+            state = "  (wielded)"
+        } else if holds(hero.worn, i) {
+            state = "  (worn)"
+        } else if holds(hero.launcher, i) {
+            state = "  (readied)"
+        }
+        let line = format!("{}  {}{}", i + 1, item.label(), state)
+        let y = 74 + i as i32 * 22
+        rl::DrawText(line.as_cstr(), 56, y, 18, rl::LIGHTGRAY)
+        let note = format!("{}   worth {}", use_word(item), value(item))
+        rl::DrawText(note.as_cstr(), 470, y, 16, rl::GRAY)
+    }
+}
+
+/// The mark, and for a shot the cells it would fly through.
+#[main_thread]
+fn draw_mark(world: &World, ui: &Ui) {
+    if ui.mode == Mode::Aim {
+        let range = aim_range(world, ui)
+        for p in path(&world.map, world.hero().at, ui.cursor, range) {
+            rl::DrawRectangle(p.x * CELL + 6, p.y * CELL + 6, 4, 4, rl::Color{ r: 240, g: 200, b: 80, a: 200 })
+        }
+    }
+    rl::DrawRectangleLines(ui.cursor.x * CELL, ui.cursor.y * CELL, CELL, CELL, rl::YELLOW)
+    let line = describe(world, ui.cursor)
+    rl::DrawText(line.as_cstr(), 8, MAP_HEIGHT * CELL + 6 + LOG_LINES as i32 * 18, 16, rl::YELLOW)
+}
+
+#[main_thread]
+fn draw(world: &World, ui: &Ui) {
     rl::BeginDrawing()
     rl::ClearBackground(rl::Color{ r: 18, g: 18, b: 28, a: 255 })
     draw_map(world)
     draw_panel(world)
     for i, &line in world.log.recent(LOG_LINES).indexed() {
         rl::DrawText(line.as_cstr(), 8, MAP_HEIGHT * CELL + 6 + i as i32 * 18, 16, rl::LIGHTGRAY)
+    }
+    switch ui.mode {
+        case Pack {
+            draw_pack(world)
+        }
+        case Look, Aim {
+            draw_mark(world, ui)
+        }
+        case ChooseWand {
+            rl::DrawText("Zap which wand? (a number, or Escape)", 8, MAP_HEIGHT * CELL + 6 + LOG_LINES as i32 * 18, 16, rl::YELLOW)
+        }
+        case Play {}
     }
     if world.phase == Phase::Won {
         rl::DrawText("You escaped. R to play again", 200, 200, 36, rl::RAYWHITE)
@@ -149,47 +283,200 @@ fn step_for(ch: char) -> Point? {
     }
 }
 
-/// What the keys pressed this frame ask for, if anything.
+/// The step an arrow key pressed this frame asks for.
 #[main_thread]
-fn read_action(world: &World) -> Action? {
-    if rl::IsKeyDown(rl::KEY_TAB) {
-        return autopilot(world)
-    }
+fn arrow_step() -> Point? {
     if rl::IsKeyPressed(rl::KEY_LEFT) {
-        return Action::Step{ dir: Point{ x: -1, y: 0 } }
+        return Point{ x: -1, y: 0 }
     }
     if rl::IsKeyPressed(rl::KEY_RIGHT) {
-        return Action::Step{ dir: Point{ x: 1, y: 0 } }
+        return Point{ x: 1, y: 0 }
     }
     if rl::IsKeyPressed(rl::KEY_UP) {
-        return Action::Step{ dir: Point{ x: 0, y: -1 } }
+        return Point{ x: 0, y: -1 }
     }
     if rl::IsKeyPressed(rl::KEY_DOWN) {
-        return Action::Step{ dir: Point{ x: 0, y: 1 } }
+        return Point{ x: 0, y: 1 }
     }
-    if rl::IsKeyPressed(rl::KEY_ENTER) {
-        return Action::Descend{}
-    }
+    return none
+}
+
+/// The character typed this frame, if it is a plain one.
+#[main_thread]
+fn typed() -> char? {
     let code = rl::GetCharPressed()
     if code <= 0 || code > 126 {
         return none
     }
-    let ch = code as u8 as char
-    if let dir = step_for(ch) {
-        return Action::Step{ dir: dir }
+    return code as u8 as char
+}
+
+/// How far what is being aimed reaches.
+fn aim_range(world: &World, ui: &Ui) -> i32 {
+    if ui.wand != none {
+        return WAND_RANGE
     }
-    if ch == '.' {
-        return Action::Wait{}
+    let aim = launcher_aim(world.hero()) or return 1
+    return aim.range
+}
+
+/// Start aiming: the mark on the nearest target, or on the player when there is none.
+fn begin_aim(world: &World, ui: &mut Ui, wand: usize?) kills ui.wand {
+    ui.mode = Mode::Aim
+    ui.wand = wand
+    ui.target = 0
+    let found = targets(world, aim_range(world, ui))
+    ui.cursor = if found.is_empty() {
+        world.hero().at
+    } else {
+        found[0]
     }
-    if ch == 'g' {
-        return Action::PickUp{}
+}
+
+/// Move the mark one cell, keeping it on the map.
+fn nudge(world: &World, ui: &mut Ui, dir: Point) {
+    let to = ui.cursor + dir
+    if world.map.contains(to) {
+        ui.cursor = to
     }
+}
+
+/// What the keys pressed this frame ask for, if anything: the window's own keys change `ui`
+/// and ask for nothing.
+#[main_thread]
+fn read_action(world: &World, ui: &mut Ui) -> Action? kills ui.wand {
+    switch ui.mode {
+        case Play {
+            return read_play(world, ui)
+        }
+        case Pack {
+            if rl::IsKeyPressed(rl::KEY_ESCAPE) {
+                ui.mode = Mode::Play
+                return none
+            }
+            let ch = typed() or return none
+            if ch == 'i' {
+                ui.mode = Mode::Play
+                return none
+            }
+            return pack_key(ch)
+        }
+        case ChooseWand {
+            if rl::IsKeyPressed(rl::KEY_ESCAPE) {
+                ui.mode = Mode::Play
+                return none
+            }
+            let ch = typed() or return none
+            if ch >= '1' && ch <= '9' {
+                begin_aim(world, ui, (ch as u8 - '1' as u8) as usize)
+            } else {
+                ui.mode = Mode::Play
+            }
+            return none
+        }
+        case Look {
+            if rl::IsKeyPressed(rl::KEY_ESCAPE) {
+                ui.mode = Mode::Play
+                return none
+            }
+            if let dir = arrow_step() {
+                nudge(world, ui, dir)
+                return none
+            }
+            let ch = typed() or return none
+            if let dir = step_for(ch) {
+                nudge(world, ui, dir)
+            } else if ch == 'x' {
+                ui.mode = Mode::Play
+            }
+            return none
+        }
+        case Aim {
+            if rl::IsKeyPressed(rl::KEY_ESCAPE) {
+                ui.mode = Mode::Play
+                return none
+            }
+            if rl::IsKeyPressed(rl::KEY_TAB) {
+                let found = targets(world, aim_range(world, ui))
+                if !found.is_empty() {
+                    ui.target = (ui.target + 1) % found.len()
+                    ui.cursor = found[ui.target]
+                }
+                return none
+            }
+            if rl::IsKeyPressed(rl::KEY_ENTER) {
+                ui.mode = Mode::Play
+                if let slot = ui.wand {
+                    return Action::Zap{ slot: slot, at: ui.cursor }
+                }
+                return Action::Fire{ at: ui.cursor }
+            }
+            if let dir = arrow_step() {
+                nudge(world, ui, dir)
+                return none
+            }
+            let ch = typed() or return none
+            if let dir = step_for(ch) {
+                nudge(world, ui, dir)
+            }
+            return none
+        }
+    }
+}
+
+/// A number uses what is at that place in the pack, and Shift with it drops it.
+fn pack_key(ch: char) -> Action? {
     if ch >= '1' && ch <= '9' {
         return Action::Use{ slot: (ch as u8 - '1' as u8) as usize }
     }
     // Shift with a number, on the keyboards where that gives these.
     let dropped = "!@#$%^&*(".find(format!("{}", ch).as_str()) or return none
     return Action::Discard{ slot: dropped }
+}
+
+#[main_thread]
+fn read_play(world: &World, ui: &mut Ui) -> Action? kills ui.wand {
+    if rl::IsKeyDown(rl::KEY_TAB) {
+        return autopilot(world)
+    }
+    if let dir = arrow_step() {
+        return Action::Step{ dir: dir }
+    }
+    if rl::IsKeyPressed(rl::KEY_ENTER) {
+        return Action::Descend{}
+    }
+    let ch = typed() or return none
+    if let dir = step_for(ch) {
+        return Action::Step{ dir: dir }
+    }
+    switch ch {
+        case '.' {
+            return Action::Wait{}
+        }
+        case 'g' {
+            return Action::PickUp{}
+        }
+        case 'i' {
+            ui.mode = Mode::Pack
+            return none
+        }
+        case 'x' {
+            ui.mode = Mode::Look
+            ui.cursor = world.hero().at
+            return none
+        }
+        case 'f' {
+            begin_aim(world, ui, none)
+            return none
+        }
+        case 'z' {
+            ui.mode = Mode::ChooseWand
+            return none
+        }
+        default {
+            return pack_key(ch)
+        }
+    }
 }
 
 fn save_or_say(world: &mut World, path: &Path) kills world.log@lines {
@@ -212,24 +499,29 @@ fn main() {
     rl::InitWindow(WIDTH, HEIGHT, "Roguelike — Dazzle")
     defer rl::CloseWindow()
     rl::SetTargetFPS(60)
+    // Escape puts away the pack and the mark; only closing the window ends the game.
+    rl::SetExitKey(0)
 
     let save_path = Path("saves") / "roguelike.txt"
     let mut seed = Random::next_u64()
     let mut world = World(seed)
+    let mut ui = Ui{}
     while !rl::WindowShouldClose() {
         if world.phase != Phase::Playing && rl::IsKeyPressed(rl::KEY_R) {
             seed += 1
             world = World(seed)
+            ui = Ui{}
         }
         if rl::IsKeyPressed(rl::KEY_F5) {
             save_or_say(&mut world, &save_path)
         }
         if rl::IsKeyPressed(rl::KEY_F9) {
             load_or_say(&mut world, &save_path)
+            ui = Ui{}
         }
-        if let action = read_action(&world) {
+        if let action = read_action(&world, &mut ui) {
             world.act(action)
         }
-        draw(&world)
+        draw(&world, &ui)
     }
 }

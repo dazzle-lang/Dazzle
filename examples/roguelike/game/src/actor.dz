@@ -7,6 +7,11 @@ pub enum Kind {
     Troll
     Wraith
     Spider
+    Bat
+    Beetle
+    Ghoul
+    Shaman
+    Keeper
 }
 
 /// What a monster is doing. The player has a mind too, and never reads it.
@@ -19,6 +24,8 @@ pub union Mind {
     Hunting { last_seen: Point, patience: i32 }
     /// Hurt, and keeping away.
     Fleeing {}
+    /// Minding a shop from `post`, at peace with everyone until someone hurts it.
+    Keeping { post: Point }
 }
 
 /// What makes one kind of creature differ from another.
@@ -35,8 +42,12 @@ pub struct Breed {
     /// Runs when its health falls below a quarter.
     pub coward: bool
     pub xp:     i32
-    /// How many turns its bite poisons for.
-    pub venom: i32 = 0
+    /// What its bite leaves on whoever it hurts.
+    pub bite: Lasting? = none
+    /// Flits about: half its steps go anywhere.
+    pub erratic: bool = false
+    /// What it casts at the player from afar, now and then.
+    pub bolt: Bolt? = none
 }
 
 pub fn breed(kind: Kind) -> Breed {
@@ -123,7 +134,76 @@ pub fn breed(kind: Kind) -> Breed {
                 reach: 1,
                 coward: false,
                 xp: 9,
-                venom: 6,
+                bite: Lasting{ effect: Effect::Poisoned, turns: 6 },
+            }
+        }
+        case Bat {
+            Breed{
+                name: "bat",
+                glyph: 'b',
+                hp: 5,
+                attack: 2,
+                defense: 2,
+                sight: 6,
+                reach: 1,
+                coward: false,
+                xp: 4,
+                erratic: true,
+            }
+        }
+        case Beetle {
+            Breed{
+                name: "fire beetle",
+                glyph: 'B',
+                hp: 12,
+                attack: 4,
+                defense: 3,
+                sight: 5,
+                reach: 1,
+                coward: false,
+                xp: 14,
+                bite: Lasting{ effect: Effect::Burning, turns: 3, strength: 2 },
+            }
+        }
+        case Ghoul {
+            Breed{
+                name: "ghoul",
+                glyph: 'z',
+                hp: 22,
+                attack: 6,
+                defense: 2,
+                sight: 7,
+                reach: 1,
+                coward: false,
+                xp: 28,
+                bite: Lasting{ effect: Effect::Slowed, turns: 5 },
+            }
+        }
+        case Shaman {
+            Breed{
+                name: "kobold shaman",
+                glyph: 'k',
+                hp: 9,
+                attack: 2,
+                defense: 1,
+                sight: 8,
+                reach: 1,
+                coward: true,
+                xp: 16,
+                bolt: Bolt::Frost,
+            }
+        }
+        case Keeper {
+            Breed{
+                name: "shopkeeper",
+                glyph: '&',
+                hp: 60,
+                attack: 9,
+                defense: 5,
+                sight: 8,
+                reach: 1,
+                coward: false,
+                xp: 80,
             }
         }
     }
@@ -131,9 +211,12 @@ pub fn breed(kind: Kind) -> Breed {
 
 /// A kind of monster fit for `depth`.
 pub fn random_kind(depth: i32, rng: &mut Rng) -> Kind {
-    let pick = rng.range(0, 10) + depth * 2
-    if pick < 6 {
+    let pick = rng.range(0, 12) + depth * 2
+    if pick < 5 {
         return Kind::Rat
+    }
+    if pick < 7 {
+        return Kind::Bat
     }
     if pick < 10 {
         return Kind::Goblin
@@ -144,10 +227,19 @@ pub fn random_kind(depth: i32, rng: &mut Rng) -> Kind {
     if pick < 14 {
         return Kind::Spider
     }
-    if pick < 17 {
+    if pick < 15 {
+        return Kind::Shaman
+    }
+    if pick < 16 {
         return Kind::Orc
     }
-    if pick < 21 {
+    if pick < 18 {
+        return Kind::Beetle
+    }
+    if pick < 20 {
+        return Kind::Ghoul
+    }
+    if pick < 22 {
         return Kind::Troll
     }
     return Kind::Wraith
@@ -167,11 +259,13 @@ pub struct Actor {
     /// Places in `pack`, or `none` for bare hands and bare skin.
     pub wielded: usize? = none
     pub worn:    usize? = none
-    /// Turns of poison left, each taking one health.
-    pub poison: i32 = 0
-    pub gold:   i32 = 0
-    pub xp:     i32 = 0
-    pub level:  i32 = 1
+    /// The bow it shoots with, readied beside what it wields.
+    pub launcher: usize? = none
+    /// What lasts on it: poison, haste, a shield of stone.
+    pub effects: List<Lasting>
+    pub gold:    i32 = 0
+    pub xp:      i32 = 0
+    pub level:   i32 = 1
 
     pub Actor(kind: Kind, at: Point) {
         let b = breed(kind)
@@ -192,13 +286,69 @@ pub struct Actor {
         return hp > 0
     }
 
+    /// Whether it is at peace with everyone: a shopkeeper nobody has hurt.
+    pub fn is_peaceful(&self) -> bool {
+        return switch mind {
+            case Keeping {
+                true
+            }
+            default {
+                false
+            }
+        }
+    }
+
     pub fn name(&self) -> const &str {
         return breed(kind).name
     }
 
+    /// Whether `effect` is on it.
+    pub fn has(&self, effect: Effect) -> bool {
+        for &l in effects {
+            if l.effect == effect {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// How strong `effect` is on it, and 0 when it is not.
+    pub fn strength_of(&self, effect: Effect) -> i32 {
+        for &l in effects {
+            if l.effect == effect {
+                return l.strength
+            }
+        }
+        return 0
+    }
+
+    /// Put an effect on it, or, if it has it already, keep the longer and the stronger of
+    /// the two.
+    pub fn afflict(&mut self, lasting: Lasting) kills self.effects@items {
+        for &mut l in effects {
+            if l.effect == lasting.effect {
+                l.turns = l.turns.max(lasting.turns)
+                l.strength = l.strength.max(lasting.strength)
+                return
+            }
+        }
+        effects.push(lasting)
+    }
+
+    /// Take `effect` off it; `true` when it was on.
+    pub fn cure(&mut self, effect: Effect) -> bool kills self.effects@items {
+        for i, &l in effects.indexed() {
+            if l.effect == effect {
+                let _ = effects.remove(i)
+                return true
+            }
+        }
+        return false
+    }
+
     /// Its attack with what it wields.
     pub fn power(&self) -> i32 {
-        let mut total = attack
+        let mut total = attack + self.strength_of(Effect::Mighty)
         if let i = wielded {
             switch pack[i].kind {
                 case Weapon(w) {
@@ -212,7 +362,7 @@ pub struct Actor {
 
     /// Its defense with what it wears.
     pub fn guard(&self) -> i32 {
-        let mut total = defense
+        let mut total = defense + self.strength_of(Effect::Shielded)
         if let i = worn {
             switch pack[i].kind {
                 case Armor(a) {

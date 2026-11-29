@@ -9,6 +9,9 @@ that need a stopwatch:
   source. Since r104 a program names no allocator, so with regions off every value is on
   the heap (T-0104's "heap"); the two builds differ only in `DZ_REGIONS`: `0` turns
   placement off in codegen, and `1` leaves it on, as it is by default (T-0152). Both must print the same checksum.
+* `roguelike_frames`, the same two builds of a real program's frame loop: the roguelike of
+  `examples/roguelike` played by its autopilot, each frame building the window's strings
+  without drawing them (T-0312). It is Dazzle only, so `bench_programs.py` leaves it out.
 * with `--hand-src` and `--hand-dz`, a third build: the program as it was before r104,
   when it put its scratch in `Allocators::Temp` by hand (T-0104's "hand"), from an older
   checkout's `tests/bench_programs`, built by that checkout's `dz`. Placement must not lose
@@ -30,6 +33,7 @@ measured.
 import argparse
 import json
 import os
+import re
 import shutil
 import statistics
 import subprocess
@@ -43,7 +47,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 import bench_programs as bp  # noqa: E402  (the shared helpers: machine(), timing, measure.cpp)
 
-PROGRAMS = ["astar", "words", "expr"]
+PROGRAMS = ["astar", "words", "expr", "roguelike_frames"]
 
 # The gate's thresholds, from T-0117.
 PEAK_SLACK = 0.10  # peak memory within 10% of the heap's
@@ -162,7 +166,14 @@ def copy_program(program, suite, work, tag):
     dst = work / f"{program}-{tag}"
     shutil.rmtree(dst, ignore_errors=True)
     (dst / "src").mkdir(parents=True)
-    shutil.copy2(src / "dazzle.toml", dst / "dazzle.toml")
+    # A dependency by `path` is relative to the manifest, which the copy moves: `rogue` in
+    # `roguelike_frames` is `examples/roguelike/game`. Made absolute, it is found from `work`.
+    manifest = re.sub(
+        r'path\s*=\s*"([^"]+)"',
+        lambda m: 'path = "{}"'.format((src / m.group(1)).resolve().as_posix()),
+        (src / "dazzle.toml").read_text(encoding="utf-8"),
+    )
+    (dst / "dazzle.toml").write_text(manifest, encoding="utf-8")
     shutil.copy2(src / "src" / "main.dz", dst / "src" / "main.dz")
     return dst
 
@@ -176,7 +187,8 @@ def bench(dz, program, cxx, mode, runs, args, work, measure, hand=None):
                     work / bp.exe(f"{program}-{side}-{cxx}"))
         for side in ("heap", "regions")
     }
-    if hand:
+    # A program newer than r104 has no hand-placed version to compare with.
+    if hand and (hand[0] / program).is_dir():
         old = copy_program(program, hand[0], work, "hand")
         binaries["hand"] = build(hand[1], old, program, cxx, mode, False,
                                  work / bp.exe(f"{program}-hand-{cxx}"))
@@ -209,7 +221,7 @@ def bench(dz, program, cxx, mode, runs, args, work, measure, hand=None):
         "peak_within": bool(peaks["heap"])
         and peaks["regions"] <= peaks["heap"] * (1 + PEAK_SLACK),
     }
-    if hand:
+    if "hand" in binaries:
         out["not_slower_than_hand"] = regions <= statistics.median(walls["hand"]) * (1 + NOISE)
     return out
 

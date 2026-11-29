@@ -6,10 +6,23 @@ pub fn step(
     dir: Point
 ) -> bool kills world.log@lines, world.actors@items, world.actors[*], world.loot@items {
     let me = world.actors.get_mut(who) or return false
+    // A confused or a flitting creature does not always go where it means to.
+    let mut dir = dir
+    if (me.has(Effect::Confused) || breed(me.kind).erratic) && world.rng.chance(50) {
+        dir = NEIGHBOURS[world.rng.range(0, 8) as usize]
+    }
     let to = me.at + dir
     if let other = world.actor_at(to) {
         // Monsters do not fight each other.
         if who != world.player && other != world.player {
+            return false
+        }
+        // Nor does anyone fight a shopkeeper by walking into it.
+        let them = world.actors.get(other) or return false
+        if them.is_peaceful() {
+            if who == world.player {
+                greet(world)
+            }
             return false
         }
         strike(world, who, other)
@@ -19,6 +32,9 @@ pub fn step(
         return false
     }
     me.at = to
+    if who == world.player {
+        spring(world, to)
+    }
     return true
 }
 
@@ -45,27 +61,31 @@ pub fn strike(
     hurt(world, target, damage, attacker)
 }
 
-/// Take `damage` off `target`, by `from`'s hand, and see whether it lives.
+/// Take `damage` off `target`, by `from`'s hand or by a trap's, and see whether it lives.
 pub fn hurt(
     world: &mut World,
     target: Key<Actor>,
     damage: i32,
-    from: Key<Actor>
+    from: Key<Actor>?
 ) kills world.log@lines, world.actors@items, world.actors[*], world.loot@items {
     let victim = world.actors.get_mut(target) or return
     victim.hp -= damage
     let name = victim.name()
     if target == world.player {
         let mut by = "trap"
-        let mut venom = 0
-        if let &striker = world.actors.get(from) {
-            by = striker.name()
-            venom = breed(striker.kind).venom
+        let mut bite: Lasting? = none
+        if let f = from {
+            if let &striker = world.actors.get(f) {
+                by = striker.name()
+                bite = breed(striker.kind).bite
+            }
         }
         world.log.add(format!("The {} hits you for {}.", by, damage))
-        if venom > 0 && victim.hp > 0 {
-            victim.poison += venom
-            world.log.add(String("Its bite burns: you are poisoned."))
+        if let b = bite {
+            if victim.hp > 0 {
+                victim.afflict(b)
+                world.log.add(String(onset_text(b.effect)))
+            }
         }
     } else {
         world.log.add(format!("You hit the {} for {}.", name, damage))
@@ -103,31 +123,5 @@ fn slay(
     hero.gold += dead.gold
     if hero.gain_xp(breed(dead.kind).xp) {
         world.log.add(format!("You feel stronger: level {}.", hero.level))
-    }
-}
-
-/// Poison takes one health from everyone who carries it, at the end of a turn.
-pub fn wither(
-    world: &mut World
-) kills world.log@lines, world.actors@items, world.actors[*], world.loot@items {
-    let mut ailing = List<Key<Actor>>()
-    for i, &a in world.actors.values().indexed() {
-        if a.poison > 0 {
-            ailing.push(world.actors.key_at(i))
-        }
-    }
-    for who in ailing {
-        let a = world.actors.get_mut(who) or continue
-        a.poison -= 1
-        a.hp -= 1
-        if a.hp > 0 {
-            continue
-        }
-        if who == world.player {
-            world.log.add(String("The poison finishes you."))
-            world.phase = Phase::Dead
-            return
-        }
-        slay(world, who)
     }
 }
