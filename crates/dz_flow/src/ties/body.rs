@@ -566,8 +566,6 @@ struct Analysis<'a> {
     /// The first guard local of each `Rc<T>` type in this body, which stands for every value
     /// an `Rc<T>` or `Weak<T>` shares: any two may hold one (D-0094 point 2, T-0124).
     shared: Vec<(Ty, LocalId)>,
-    /// Each type instance's tie rewrites, for [`Self::canonical`] (T-0207).
-    rewrites: super::Rewrites,
     /// The call of a `parallel` block being walked, and what its arguments reach, filled in
     /// by [`Self::call_inner`] for that call alone, not for calls inside its arguments.
     parallel: Option<(ExprId, Vec<Access>)>,
@@ -853,7 +851,6 @@ fn analyse(
         regions,
         homes,
         homes_result: Vec::new(),
-        rewrites: super::Rewrites::default(),
         parallel: None,
         moved_from: HashMap::new(),
         pointees: HashMap::new(),
@@ -1236,12 +1233,11 @@ impl Analysis<'_> {
     /// `@items`, as the first is.
     fn canonical(&self, mut origin: Origin) -> Origin {
         let canon = |p: &Place| {
-            super::canonical_place_with(
+            super::canonical_place(
                 self.table,
                 self.res,
                 &super::root_ty(self.body, self.table, p.local),
                 p,
-                &self.rewrites,
             )
         };
         origin.target = canon(&origin.target);

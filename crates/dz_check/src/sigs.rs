@@ -1,6 +1,9 @@
 //! Every declaration's signature by its symbol, with the inheritance read off them backwards.
 
+use std::any::{Any, TypeId};
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use dz_hir::ty::Ty;
@@ -122,5 +125,36 @@ impl ElementsCache {
         let answer = find();
         lock().entry(sym).or_default().push((args.to_vec(), answer.clone()));
         answer
+    }
+}
+
+/// What a later phase works out from the finished table and keeps with it, one value of each
+/// type asked for ([`crate::TypeTable::kept`]). Empty again in a clone, which is cloned to
+/// have more added.
+#[derive(Default)]
+pub(crate) struct Kept {
+    frozen: bool,
+    values: RefCell<HashMap<TypeId, Rc<dyn Any>>>,
+}
+
+impl Clone for Kept {
+    fn clone(&self) -> Self {
+        Kept::default()
+    }
+}
+
+impl Kept {
+    pub fn freeze(&mut self) {
+        self.frozen = true;
+    }
+
+    pub fn get<T: Any + Default>(&self) -> Option<Rc<T>> {
+        if !self.frozen {
+            return None;
+        }
+        let mut values = self.values.borrow_mut();
+        let value =
+            values.entry(TypeId::of::<T>()).or_insert_with(|| Rc::new(T::default())).clone();
+        value.downcast().ok()
     }
 }

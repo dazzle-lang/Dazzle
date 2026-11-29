@@ -458,6 +458,8 @@ pub struct TypeTable {
     sigs: sigs::Sigs,
     /// [`ties::elements_in`]'s answers, once checking is done.
     pub(crate) elements: sigs::ElementsCache,
+    /// [`TypeTable::kept`]'s values.
+    kept: sigs::Kept,
     /// An imported integer constant's value, by its symbol: it is untyped as a literal is,
     /// so a narrow context checks its range as a literal's (spec §5.1, §15.2, T-0021).
     pub foreign_ints: HashMap<SymbolId, i128>,
@@ -852,6 +854,13 @@ impl TypeTable {
             ret: self.subst_with(&sig.ret, &map, Some(self_ty)),
             ..sig.clone()
         })
+    }
+
+    /// A later phase's own `T`, kept with this table: for answers that are a function of the
+    /// finished table, which it works out once (T-0291). `None` while the table is still
+    /// being built, when an answer may change as declarations arrive.
+    pub fn kept<T: std::any::Any + Default>(&self) -> Option<std::rc::Rc<T>> {
+        self.kept.get()
     }
 
     pub fn struct_sig(&self, id: SymbolId) -> Option<&StructSig> {
@@ -1539,6 +1548,7 @@ fn check_layered(
     cx.check_layer(files, false);
     cx.diags.sort_by_position();
     cx.table.elements.freeze();
+    cx.table.kept.freeze();
     CheckResult { table: cx.table, hir: cx.hir, diagnostics: cx.diags }
 }
 
@@ -1559,6 +1569,7 @@ impl<'a> Ctx<'a> {
                 benches: Vec::new(),
                 sigs: Default::default(),
                 elements: Default::default(),
+                kept: Default::default(),
                 foreign_ints: HashMap::new(),
                 printf_fns: HashSet::new(),
                 type_params: HashMap::new(),

@@ -1710,11 +1710,14 @@ impl<'a> Emitter<'a> {
     /// member. The checker allows only a plain struct of the implementation's own module to
     /// implement one (`DZ0587`), so it is never generic and has no base or `virtual`.
     fn thin_impl(&self, sym: SymbolId) -> Option<SymbolId> {
+        // [`Self::thin_trait`]'s one trait, looked up once rather than for every
+        // implementation: by name, that was a tenth of a 100-module front end.
+        let thin = self.res.lookup(self.res.prelude, "Allocator")?;
         self.table
             .impls()
             .iter()
             .find(|imp| {
-                self.thin_trait(imp.trait_ref.trait_sym)
+                imp.trait_ref.trait_sym == thin
                     && matches!(&imp.self_ty, Ty::Named { sym: s, args } if *s == sym && args.is_empty())
             })
             .map(|imp| imp.trait_ref.trait_sym)
@@ -6838,6 +6841,11 @@ impl<'a> Emitter<'a> {
                 self.narrow_result(e, format!("{}({o})", unary_op(*op)))
             }
             hir::ExprKind::Binary { op, lhs, rhs } => {
+                if *op == BinaryOp::And {
+                    if let Some(whole) = self.compares_whole(e) {
+                        return whole;
+                    }
+                }
                 // A float divided by a literal zero is an infinity or NaN (IEEE 754, spec
                 // §5.1), which `cl.exe` refuses to fold (C2124) where the others do: the
                 // division goes through a function, which it does not look into (T-0253).
@@ -7181,6 +7189,73 @@ impl<'a> Emitter<'a> {
             }
             _ => None,
         }
+    }
+
+    /// `a.x == b.x && a.y == b.y`, where those are all of a struct's fields and they are of
+    /// one integer, `bool` or `char` type: one comparison of their bytes, which says the
+    /// same, since such fields have no padding between them and no two byte patterns of one
+    /// value. Written field by field, g++ compares them one at a time and clang packs two
+    /// `u32`s into a vector register first: seven instructions where one does, in the
+    /// probe `ecs` makes for every row of a query.
+    fn compares_whole(&mut self, e: ExprId) -> Option<String> {
+        let body = self.cur();
+        let mut leaves = Vec::new();
+        conjuncts(body, e, &mut leaves);
+        let mut bases: Option<(ExprId, ExprId)> = None;
+        let mut compared = Vec::new();
+        for leaf in leaves {
+            let hir::ExprKind::Binary { op: BinaryOp::Eq, lhs, rhs } = body.expr(leaf).kind else {
+                return None;
+            };
+            let hir::ExprKind::Field { base: a, index } = body.expr(lhs).kind else { return None };
+            let hir::ExprKind::Field { base: b, index: other } = body.expr(rhs).kind else {
+                return None;
+            };
+            if index != other || compared.contains(&index) {
+                return None;
+            }
+            compared.push(index);
+            match bases {
+                None => bases = Some((a, b)),
+                Some((x, y)) if same_place(body, a, x) && same_place(body, b, y) => {}
+                Some(_) => return None,
+            }
+        }
+        let (a, b) = bases?;
+        let ty = body.ty(a).peeled_refs();
+        let Ty::Named { sym, args } = ty else { return None };
+        if body.ty(b).peeled_refs() != ty {
+            return None;
+        }
+        let s = self.table.struct_sig(*sym)?;
+        // A plain struct of the program's own: nothing else is in it, before or between.
+        if s.is_union
+            || s.opaque
+            || s.cpp_owned
+            || s.polymorphic
+            || s.base.is_some()
+            || self.is_foreign(*sym)
+            || self.thin_impl(*sym).is_some()
+        {
+            return None;
+        }
+        let fields = self.table.field_types(*sym, args, &s.fields);
+        let first = fields.first()?.clone();
+        let bytes_are_values = matches!(first, Ty::Int(_) | Ty::Bool | Ty::Char);
+        if !bytes_are_values || fields.len() != compared.len() || fields.iter().any(|t| *t != first)
+        {
+            return None;
+        }
+        // Each is a place, so nothing is run twice or out of order.
+        if !is_place(body, a) || !is_place(body, b) {
+            return None;
+        }
+        let count = fields.len();
+        let field = self.cpp_ty(&first);
+        let (a, b) = (self.expr(a), self.expr(b));
+        Some(format!(
+            "(::memcmp(&::dz::rt::obj({a}), &::dz::rt::obj({b}), {count} * sizeof({field})) == 0)"
+        ))
     }
 
     fn binary(&mut self, op: BinaryOp, lhs: ExprId, rhs: ExprId) -> String {
@@ -10109,6 +10184,40 @@ fn int_name(i: IntTy) -> &'static str {
 }
 
 /// The value of an integer literal, negated or not, and `None` for anything else.
+/// The operands of a chain of `&&`, `e` itself when it is none.
+fn conjuncts(body: &hir::Body, e: ExprId, out: &mut Vec<ExprId>) {
+    match body.expr(e).kind {
+        hir::ExprKind::Binary { op: BinaryOp::And, lhs, rhs } => {
+            conjuncts(body, lhs, out);
+            conjuncts(body, rhs, out);
+        }
+        _ => out.push(e),
+    }
+}
+
+/// A local, or a field or the target of one: reading it runs nothing.
+fn is_place(body: &hir::Body, e: ExprId) -> bool {
+    match body.expr(e).kind {
+        hir::ExprKind::Local(_) => true,
+        hir::ExprKind::Deref(inner) => is_place(body, inner),
+        hir::ExprKind::Field { base, .. } => is_place(body, base),
+        _ => false,
+    }
+}
+
+/// Whether two places are written alike, so name the same memory.
+fn same_place(body: &hir::Body, a: ExprId, b: ExprId) -> bool {
+    match (&body.expr(a).kind, &body.expr(b).kind) {
+        (hir::ExprKind::Local(x), hir::ExprKind::Local(y)) => x == y,
+        (hir::ExprKind::Deref(x), hir::ExprKind::Deref(y)) => same_place(body, *x, *y),
+        (
+            hir::ExprKind::Field { base: x, index: i },
+            hir::ExprKind::Field { base: y, index: j },
+        ) => i == j && same_place(body, *x, *y),
+        _ => false,
+    }
+}
+
 fn literal_value(body: &hir::Body, e: ExprId) -> Option<i128> {
     match &body.expr(e).kind {
         hir::ExprKind::Int(v) => Some(*v),

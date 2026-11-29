@@ -14,7 +14,8 @@ Each module has a few structs with fields, a constructor and methods, `Eq` and `
 a generic container instantiated over every one of its structs, an enum with a `switch`, a
 `HashMap`, and calls into two earlier modules. A module is about 400 lines of Dazzle.
 
-For every size asked for, it times four builds of each, debug, as someone works:
+For every size asked for, in debug and in release, it times four builds of each, as someone
+works:
 
 - from clean: `build/` deleted (Dazzle's per-user cache is kept, as C++'s standard library
   is already built);
@@ -25,6 +26,7 @@ For every size asked for, it times four builds of each, debug, as someone works:
 
     python tools/bench_scale.py                          # sizes 10, 25, 50, 100
     python tools/bench_scale.py --sizes 50 --cxx g++
+    python tools/bench_scale.py --modes release --sizes 100 --cxx clang++
     python tools/bench_scale.py generate 50 target/scale/50   # just write the projects
     python tools/bench_scale.py --dz path/to/dz --markdown out.md
 
@@ -383,7 +385,22 @@ def write_cpp(n, root):
 
 # (folder, whether it is one crate)
 RUST_HALVES = [("rust", False), ("rust_one", True)]
-RUST_LABELS = [("rust", "Rust, a crate per module"), ("rust_one", "Rust, one crate")]
+
+# The release profile the program benchmarks' Rust has, matched to Dazzle's and C++'s
+# `-O2` with link-time optimisation. Cargo's own default (`-O3`, no LTO, 16 codegen units)
+# builds much faster and is measured beside it, since it is what a project gets unasked.
+MATCHED = {"CARGO_PROFILE_RELEASE_OPT_LEVEL": "2", "CARGO_PROFILE_RELEASE_LTO": "fat",
+           "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "1", "CARGO_PROFILE_RELEASE_PANIC": "abort"}
+
+# Each Rust build timed, by mode: (its name, the folder it builds, its label, its settings).
+RUST_BUILDS = {
+    "debug": [("rust", "rust", "Rust, a crate per module", {}),
+              ("rust_one", "rust_one", "Rust, one crate", {})],
+    "release": [("rust", "rust", "Rust, a crate per module, LTO", MATCHED),
+                ("rust_one", "rust_one", "Rust, one crate, LTO", MATCHED),
+                ("rust_default", "rust", "Rust, a crate per module, cargo's default", {}),
+                ("rust_one_default", "rust_one", "Rust, one crate, cargo's default", {})],
+}
 
 
 def rust_module(i, one, edit=0):
@@ -577,14 +594,17 @@ def write_rust(n, root, one):
     (app / "src" / "main.rs").write_text("\n".join(main))
 
 
-def rust_build(root):
-    """One `cargo build`: its wall time."""
+def rust_build(project, name, folder, settings, mode):
+    """One `cargo build` in `mode`, into a target folder of its own: its wall time."""
+    cmd = ["cargo", "build", "--offline", "--manifest-path", str(project / folder / "Cargo.toml"),
+           "--target-dir", str(project / f"target-{name}")]
+    if mode == "release":
+        cmd.append("--release")
     started = time.perf_counter()
-    out = subprocess.run(["cargo", "build", "--offline", "--manifest-path", str(root / "Cargo.toml"),
-                          "--target-dir", str(root / "target")], capture_output=True, text=True)
+    out = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **settings})
     wall = time.perf_counter() - started
     if out.returncode != 0:
-        sys.exit(f"cargo build failed in {root}:\n{out.stderr}")
+        sys.exit(f"cargo build failed in {project / folder}:\n{out.stderr}")
     return wall
 
 
@@ -606,16 +626,18 @@ def generate(n, root):
 # building and timing
 # ---------------------------------------------------------------------------
 
-CXX_FLAGS = ["-std=c++17", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra", "-O0", "-g"]
+CXX_FLAGS = ["-std=c++17", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra"]
+# What each mode adds, as `dz build` does.
+MODE_FLAGS = {"debug": ["-O0", "-g"], "release": ["-O2", "-flto=auto"]}
 
 # What `dz build --timings` reports that is not Dazzle's own work.
 NOT_DAZZLE = {"C and C++ headers", "C and C++ libraries", "C++ compiler", "link", "total"}
 
 
-def dz_build(dz, root, cxx):
+def dz_build(dz, root, cxx, mode):
     """One `dz build`: its wall time, and its phases in milliseconds."""
     started = time.perf_counter()
-    out = subprocess.run([str(dz), "build", "--timings", "--cxx", cxx, str(root)],
+    out = subprocess.run([str(dz), "build", f"--{mode}", "--timings", "--cxx", cxx, str(root)],
                          capture_output=True, text=True)
     wall = time.perf_counter() - started
     if out.returncode != 0:
@@ -628,7 +650,7 @@ def dz_build(dz, root, cxx):
     return wall, phases
 
 
-def cpp_build(root, cxx):
+def cpp_build(root, cxx, mode):
     """The C++ half, built as `make -j` builds a plain project: each .cpp compiled on its own
     when it or a header it includes is newer than its object, as many at once as there are
     cores, then one link. Returns the wall time."""
@@ -652,14 +674,14 @@ def cpp_build(root, cxx):
     for src in stale:
         while len(running) >= cores:
             wait_one(running)
-        cmd = [cxx, *CXX_FLAGS, "-c", str(src), "-o", str(obj / (src.stem + ".o")), "-MMD",
+        cmd = [cxx, *CXX_FLAGS, *MODE_FLAGS[mode], "-c", str(src), "-o", str(obj / (src.stem + ".o")), "-MMD",
                "-MF", str(obj / (src.stem + ".d"))]
         running.append((src, subprocess.Popen(cmd, stderr=subprocess.PIPE, text=True)))
     while running:
         wait_one(running)
     binary = obj / exe("app")
     if stale or not binary.exists():
-        link = [cxx, *CXX_FLAGS, *[str(obj / (s.stem + ".o")) for s in sources], "-o", str(binary)]
+        link = [cxx, *CXX_FLAGS, *MODE_FLAGS[mode], *[str(obj / (s.stem + ".o")) for s in sources], "-o", str(binary)]
         out = subprocess.run(link, capture_output=True, text=True)
         if out.returncode != 0:
             sys.exit(f"the C++ link failed:\n{out.stderr}")
@@ -693,30 +715,32 @@ def checksum(binary):
 SCENARIOS = ["from clean", "nothing changed", "leaf module changed", "root module changed"]
 
 
-def measure(dz, n, cxx, builds, rust):
+def measure(dz, n, cxx, builds, rust, mode):
     """Every scenario for one size and one compiler: the median of `builds` of each."""
     project = OUT / str(n)
     lines = generate(n, project)
     dzroot, cpproot = project / "dazzle", project / "cpp"
     results = {"modules": n, "lines": dict(zip(["dazzle", "cpp", "rust", "rust_one"], lines)),
-               "cxx": cxx}
+               "cxx": cxx, "mode": mode}
+    rust_builds = RUST_BUILDS[mode] if rust else []
     counter = [0]
 
     def scenario(name):
         dz_runs, cpp_runs = [], []
-        rust_runs = {half: [] for half, _ in RUST_HALVES} if rust else {}
+        rust_runs = {half: [] for half, *_ in rust_builds}
         for run in range(builds + 1):
             if name == "from clean":
                 shutil.rmtree(dzroot / "build", ignore_errors=True)
                 shutil.rmtree(cpproot / "build", ignore_errors=True)
                 for half in rust_runs:
-                    shutil.rmtree(project / half / "target", ignore_errors=True)
+                    shutil.rmtree(project / f"target-{half}", ignore_errors=True)
             elif name != "nothing changed":
                 counter[0] += 1
                 edit(project, n, n - 1 if name.startswith("leaf") else 0, counter[0])
-            d = dz_build(dz, dzroot, cxx)
-            c = cpp_build(cpproot, cxx)
-            r = {half: rust_build(project / half) for half in rust_runs}
+            d = dz_build(dz, dzroot, cxx, mode)
+            c = cpp_build(cpproot, cxx, mode)
+            r = {half: rust_build(project, half, folder, settings, mode)
+                 for half, folder, _, settings in rust_builds}
             # The first build of an edit scenario only brings the previous one up to date.
             if run > 0 or name == "from clean":
                 dz_runs.append(d)
@@ -738,47 +762,51 @@ def measure(dz, n, cxx, builds, rust):
             "phases": phases,
         }
 
-    if rust:
-        # The first build writes Cargo.lock, which no later one should be timed doing.
-        for half, _ in RUST_HALVES:
-            rust_build(project / half)
+    # The first build writes Cargo.lock, which no later one should be timed doing.
+    for half, folder, _, settings in rust_builds:
+        rust_build(project, half, folder, settings, mode)
     for name in SCENARIOS:
         results[name] = scenario(name)
     a = checksum(dzroot / "build" / "bin" / exe("app"))
     b = checksum(cpproot / "build" / exe("app"))
     if a != b:
         sys.exit(f"the halves disagree at {n} modules: Dazzle {a}, C++ {b}")
-    if rust:
-        for half, _ in RUST_HALVES:
-            c = checksum(project / half / "target" / "debug" / exe("app"))
-            if c != a:
-                sys.exit(f"the halves disagree at {n} modules: Dazzle {a}, {half} {c}")
+    for half, *_ in rust_builds:
+        c = checksum(project / f"target-{half}" / mode / exe("app"))
+        if c != a:
+            sys.exit(f"the halves disagree at {n} modules: Dazzle {a}, {half} {c}")
     results["checksum"] = a
     return results
 
 
 def report(results, info):
-    out = ["| Modules | Lines | Build | " + " | ".join(SCENARIOS) + " |",
-           "|---:|---:|---|" + "---:|" * len(SCENARIOS)]
-    for r in results:
-        rows = [(f"Dazzle, {r['cxx']}", "dazzle", r["lines"]["dazzle"]),
-                (f"C++, {r['cxx']}", "cpp", r["lines"]["cpp"])]
-        rows += [(label, half, r["lines"][half]) for half, label in RUST_LABELS
-                 if half in r[SCENARIOS[0]]]
-        for label, half, lines in rows:
-            cells = [f"{r[s][half]:.2f} s" for s in SCENARIOS]
-            out.append(f"| {r['modules']} | {lines} | {label} | " + " | ".join(cells) + " |")
-    out += ["", "Where Dazzle's time goes: its own phases / the C++ compiler and link.", "",
-            "| Modules | Compiler | " + " | ".join(SCENARIOS) + " |",
-            "|---:|---|" + "---:|" * len(SCENARIOS)]
-    for r in results:
-        cells = [f"{r[s]['dazzle_phases_ms'] / 1000:.2f} s / {r[s]['cxx_ms'] / 1000:.2f} s"
-                 for s in SCENARIOS]
-        out.append(f"| {r['modules']} | {r['cxx']} | " + " | ".join(cells) + " |")
+    out = []
+    for mode in dict.fromkeys(r["mode"] for r in results):
+        of_mode = [r for r in results if r["mode"] == mode]
+        out += [f"**{mode.capitalize()}:**", "",
+                "| Modules | Lines | Build | " + " | ".join(SCENARIOS) + " |",
+                "|---:|---:|---|" + "---:|" * len(SCENARIOS)]
+        for r in of_mode:
+            rows = [(f"Dazzle, {r['cxx']}", "dazzle", r["lines"]["dazzle"]),
+                    (f"C++, {r['cxx']}", "cpp", r["lines"]["cpp"])]
+            rows += [(label, half, r["lines"][folder])
+                     for half, folder, label, _ in RUST_BUILDS[mode] if half in r[SCENARIOS[0]]]
+            for label, half, lines in rows:
+                cells = [f"{r[s][half]:.2f} s" for s in SCENARIOS]
+                out.append(f"| {r['modules']} | {lines} | {label} | " + " | ".join(cells) + " |")
+        out += ["", "Where Dazzle's time goes: its own phases / the C++ compiler and link.", "",
+                "| Modules | Compiler | " + " | ".join(SCENARIOS) + " |",
+                "|---:|---|" + "---:|" * len(SCENARIOS)]
+        for r in of_mode:
+            cells = [f"{r[s]['dazzle_phases_ms'] / 1000:.2f} s / {r[s]['cxx_ms'] / 1000:.2f} s"
+                     for s in SCENARIOS]
+            out.append(f"| {r['modules']} | {r['cxx']} | " + " | ".join(cells) + " |")
+        out.append("")
     out += [
-        "",
-        "Each cell is the median of the builds asked for, in debug (`-O0 -g`, and `cargo build`'s "
-        "dev profile). Dazzle is `dz build`. C++ is the same program as one header and one source per "
+        "Each cell is the median of the builds asked for. Debug is `-O0 -g` and `cargo build`'s "
+        "dev profile; release is `-O2 -flto=auto` and `cargo build --release`, with Rust twice: "
+        "with LTO set to match (`opt-level = 2`, fat LTO, one codegen unit, `panic = \"abort\"`), "
+        "and as cargo's default profile has it (`-O3`, no LTO). Dazzle is `dz build`. C++ is the same program as one header and one source per "
         "module, built as `make -j` builds a plain project: each source compiled on its own "
         "when it or a header it includes is newer than its object, one per core at once, with "
         "no precompiled headers, then linked. Rust is `cargo build`, with a crate for each "
@@ -837,6 +865,7 @@ def main():
     p.add_argument("--cxx", default="clang++,g++", help="comma-separated compilers")
     p.add_argument("--dz", default=None, help="the dz binary (default: target/release/dz)")
     p.add_argument("--builds", type=int, default=3, help="builds per scenario (default 3)")
+    p.add_argument("--modes", default="debug,release", help="debug, release or both")
     p.add_argument("--markdown", help="also write the report here")
     p.add_argument("--json", help="also write every measurement here")
     args = p.parse_args()
@@ -848,10 +877,21 @@ def main():
     print(f"load average {before:.2f}", file=sys.stderr)
     cargo = shutil.which("cargo")
     results = []
-    for n in (int(s) for s in args.sizes.split(",")):
-        for i, cxx in enumerate(compilers):
-            print(f"{n} modules, {cxx} ...", file=sys.stderr)
-            results.append(measure(dz, n, cxx, args.builds, rust=bool(cargo) and i == 0))
+    for mode in args.modes.split(","):
+        for n in (int(s) for s in args.sizes.split(",")):
+            for i, cxx in enumerate(compilers):
+                print(f"{n} modules, {cxx}, {mode} ...", file=sys.stderr)
+                rust = bool(cargo) and i == 0
+                results.append(measure(dz, n, cxx, args.builds, rust, mode))
+                # Written as each size finishes, so a long run can be stopped and keep
+                # what it has.
+                if args.json:
+                    Path(args.json).write_text(json.dumps({"results": results}, indent=2))
+                for s in SCENARIOS:
+                    r = results[-1][s]
+                    built = ["dazzle", "cpp"] + [half for half, *_ in RUST_BUILDS[mode]]
+                    times = ", ".join(f"{h} {r[h]:.2f}" for h in built if h in r)
+                    print(f"  {s}: {times}", file=sys.stderr)
     info = {
         "cpu": cpu_name(),
         "cores": os.cpu_count(),

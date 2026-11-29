@@ -2,6 +2,67 @@
 
 Written by `python tools/bench_scale.py --markdown tests/bench_programs/SCALE.md`, which generates a project of N modules and the same program in C++ and Rust (`target/scale/<N>/`).
 
+## Release, and a faster front end (2026-11-29, clang++)
+
+Release had not been measured at scale. One build of each, not a median:
+
+| 100 modules, release, clang++ | From clean | One module changed |
+|---|---:|---:|
+| Dazzle, as `dz build --release` is | 37.8 s | 27.2 s |
+| Dazzle, ThinLTO with `mold` (tried, not built in) | 17.9 s | 1.4 s |
+| Rust, one crate, cargo's default | 3.9 s | 3.9 s |
+| Rust, a crate per module, cargo's default | 5.6 s | 0.3 s |
+| Rust, one crate, fat LTO | 64.6 s | 64.6 s |
+| Rust, a crate per module, fat LTO | 41.8 s | 36.9 s |
+
+`dz build --release` gives clang `-flto=auto`, which for clang is full LTO: the link
+optimises the whole program on one core, 25 of the 38 seconds, and again after any edit.
+ThinLTO takes the link apart, and with `mold` and its cache only what an edit reaches is done
+again; a run-time cost of up to 9% (`astar`, `frame`) comes with it, with the ray tracer and
+the ECS 3-4% faster. Rust builds release far faster than Dazzle unless it is asked for the
+same LTO. The release run with medians was stopped: four Rust variants, four scenarios and
+four builds of each took over half an hour a size.
+
+**Since the same day** `--release` with clang is ThinLTO (T-0292): 18.0 s from clean, and
+1.4 s after a one-module change, 6.1 s when the module is the one everything imports.
+
+Debug, after the front end kept answers it was working out again (placement 317 to 218 ms,
+ownership 478 to 332, C++ emission 920 to 690):
+
+| Modules | Lines | Build | from clean | nothing changed | leaf module changed | root module changed |
+|---:|---:|---|---:|---:|---:|---:|
+| 50 | 25552 | Dazzle, clang++ | 3.29 s | 0.01 s | 0.49 s | 0.49 s |
+| 50 | 17200 | C++, clang++ | 2.58 s | 0.01 s | 0.69 s | 0.64 s |
+| 50 | 24902 | Rust, a crate per module | 2.37 s | 0.03 s | 0.16 s | 1.37 s |
+| 50 | 24952 | Rust, one crate | 1.45 s | 0.01 s | 0.33 s | 0.33 s |
+| 50 | 25552 | Dazzle, g++ | 3.76 s | 0.00 s | 0.56 s | 0.51 s |
+| 50 | 17200 | C++, g++ | 2.89 s | 0.01 s | 0.73 s | 0.69 s |
+| 100 | 51102 | Dazzle, clang++ | 7.80 s | 0.01 s | 0.81 s | 0.80 s |
+| 100 | 34400 | C++, clang++ | 5.20 s | 0.05 s | 1.10 s | 1.00 s |
+| 100 | 49802 | Rust, a crate per module | 4.87 s | 0.07 s | 0.23 s | 2.90 s |
+| 100 | 49902 | Rust, one crate | 2.81 s | 0.01 s | 0.59 s | 0.60 s |
+| 100 | 51102 | Dazzle, g++ | 8.34 s | 0.01 s | 0.91 s | 0.82 s |
+| 100 | 34400 | C++, g++ | 5.68 s | 0.05 s | 1.14 s | 1.07 s |
+
+Where Dazzle's time goes: its own phases / the C++ compiler and link.
+
+| Modules | Compiler | from clean | nothing changed | leaf module changed | root module changed |
+|---:|---|---:|---:|---:|---:|
+| 50 | clang++ | 0.94 s / 2.31 s | 0.00 s / 0.00 s | 0.30 s / 0.17 s | 0.30 s / 0.16 s |
+| 50 | g++ | 0.94 s / 2.78 s | 0.00 s / 0.00 s | 0.30 s / 0.23 s | 0.30 s / 0.18 s |
+| 100 | clang++ | 1.87 s / 5.85 s | 0.01 s / 0.00 s | 0.56 s / 0.21 s | 0.56 s / 0.20 s |
+| 100 | g++ | 1.85 s / 6.42 s | 0.01 s / 0.00 s | 0.55 s / 0.31 s | 0.56 s / 0.22 s |
+
+Each cell is the median of the builds asked for, in debug (`-O0 -g`, and `cargo build`'s dev profile). Dazzle is `dz build`. C++ is the same program as one header and one source per module, built as `make -j` builds a plain project: each source compiled on its own when it or a header it includes is newer than its object, one per core at once, with no precompiled headers, then linked. Rust is `cargo build`, with a crate for each module and the dependencies Dazzle's have, or one crate with a `mod` for each; it links with its own `lld`. From clean deletes every `build/` and `target/` folder (Dazzle's per-user cache stays, as the C++ and Rust standard libraries stay built). A changed module has one function's body changed, which changes no header: the leaf is the last module, which no other calls, and the root is module 0, which every other depends on. Dazzle's own phases are everything `--timings` reports but the headers, the libraries, the C++ compiler and the link.
+
+- CPU: AMD Ryzen 7 H 255 w/ Radeon 780M Graphics (16 threads)
+- OS: Linux-6.12.118+deb13-amd64-x86_64-with-glibc2.41
+- `clang++`: Debian clang version 19.1.7 (3+b1)
+- `g++`: g++ (Debian 14.2.0-19) 14.2.0
+- `rustc`: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+- `dz`: commit 7ace0e3 with the front end's caches
+- Load average before / after: 8.83 / 6.99
+
 ## With Rust (2026-11-29, clang++ and g++)
 
 The same program twice in Rust: a crate for each module, as Dazzle's modules are each their

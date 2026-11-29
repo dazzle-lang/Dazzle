@@ -114,11 +114,18 @@ pub struct Mono {
     index: Index,
 }
 
+/// An instance of a function or type: its arguments, its module, whether it is a type, and
+/// its position there.
+type At = (Vec<Ty>, ModuleId, bool, usize);
+
 /// Positions in `by_module`, by the declaration (or implementation) each instance is of.
 #[derive(Default)]
 struct Index {
-    /// A generic function's or type's instances: (module, is it a type, position).
-    instances: HashMap<SymbolId, Vec<(ModuleId, bool, usize)>>,
+    /// A generic function's or type's instances, the first at each of its arguments:
+    /// (arguments, module, is it a type, position). The arguments are here so that finding
+    /// one looks no module up until it is found, which was a twentieth of a 100-module
+    /// front end.
+    instances: HashMap<SymbolId, Vec<At>>,
     impls: HashMap<usize, Vec<(ModuleId, usize)>>,
     methods: HashMap<SymbolId, Vec<(ModuleId, usize)>>,
 }
@@ -126,13 +133,21 @@ struct Index {
 impl Index {
     fn of(by_module: &HashMap<ModuleId, ModuleInstances>) -> Index {
         let mut ix = Index::default();
+        let mut add = |inst: &Instance, at: (ModuleId, bool, usize)| {
+            let list = ix.instances.entry(inst.sym).or_default();
+            if !list.iter().any(|(args, ..)| *args == inst.args) {
+                list.push((inst.args.clone(), at.0, at.1, at.2));
+            }
+        };
         for (&m, mi) in by_module {
             for (i, inst) in mi.fns.iter().enumerate() {
-                ix.instances.entry(inst.sym).or_default().push((m, false, i));
+                add(inst, (m, false, i));
             }
             for (i, inst) in mi.types.iter().enumerate() {
-                ix.instances.entry(inst.sym).or_default().push((m, true, i));
+                add(inst, (m, true, i));
             }
+        }
+        for (&m, mi) in by_module {
             for (i, inst) in mi.impls.iter().enumerate() {
                 ix.impls.entry(inst.imp).or_default().push((m, i));
             }
@@ -152,11 +167,10 @@ impl Mono {
     /// The instance of generic function or type `sym` at `args`, from whichever module asked
     /// for it.
     pub fn instance(&self, sym: SymbolId, args: &[Ty]) -> Option<&Instance> {
-        self.index.instances.get(&sym)?.iter().find_map(|&(m, is_type, i)| {
-            let mi = &self.by_module[&m];
-            let inst = if is_type { &mi.types[i] } else { &mi.fns[i] };
-            (inst.args == args).then_some(inst)
-        })
+        let (_, m, is_type, i) =
+            self.index.instances.get(&sym)?.iter().find(|(a, ..)| a == args)?;
+        let mi = &self.by_module[m];
+        Some(if *is_type { &mi.types[*i] } else { &mi.fns[*i] })
     }
 
     /// The instance of implementation `imp` at `args`.

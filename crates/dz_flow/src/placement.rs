@@ -53,6 +53,7 @@
 //! The reasons are what the editor and `dz placements` print after `region: ` and `heap: `,
 //! so they are worded here, short and naming the program's own code.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use dz_ast::Dispatch;
@@ -355,6 +356,27 @@ pub fn placed_copy_kind(table: &TypeTable, res: &Resolution, sym: SymbolId) -> O
 /// built field by field, every field that keeps an allocator is placed too, so the whole
 /// copy is where it is placed.
 pub fn placed_copy(table: &TypeTable, res: &Resolution, ty: &Ty) -> bool {
+    let Ty::Named { sym, args } = ty else { return false };
+    // Asked of every place a body reads, so once for each type (T-0291).
+    let Some(known) = table.kept::<KnownCopies>() else { return find_placed_copy(table, res, ty) };
+    if let Some((_, answer)) =
+        known.0.borrow().get(sym).and_then(|l| l.iter().find(|(a, _)| a == args))
+    {
+        return *answer;
+    }
+    let answer = find_placed_copy(table, res, ty);
+    known.0.borrow_mut().entry(*sym).or_default().push((args.clone(), answer));
+    answer
+}
+
+/// [`placed_copy`]'s answers, by symbol and type arguments.
+#[derive(Default)]
+struct KnownCopies(RefCell<HashMap<SymbolId, Vec<Answer>>>);
+
+/// One instance's type arguments, and its answer.
+type Answer = (Vec<Ty>, bool);
+
+fn find_placed_copy(table: &TypeTable, res: &Resolution, ty: &Ty) -> bool {
     fn go(table: &TypeTable, res: &Resolution, ty: &Ty, seen: &mut Vec<Ty>) -> bool {
         let Ty::Named { sym, args } = ty else { return false };
         if seen.contains(ty) || !table.copyable(ty) || !keeps_allocator(table, res, ty) {

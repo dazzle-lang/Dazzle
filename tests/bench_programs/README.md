@@ -71,7 +71,9 @@ Each program is a folder: `src/main.dz` and `dazzle.toml` are the Dazzle half,
   `whole_program_benchmarks_agree_with_their_cpp_halves` in `crates/dz/tests/run.rs`).
 - **Same compiler, same optimisation.** For each compiler, the Dazzle half is built by
   `dz build --release --cxx <compiler>`, and the C++ half by the same compiler with the same
-  flags: `-std=c++17 -O2 -fno-exceptions -fno-rtti`. Dazzle's generated code also gets
+  flags: `-std=c++17 -O2 -fno-exceptions -fno-rtti`. One flag differs since 2026-11-29: with
+  clang, Dazzle's release build links with ThinLTO (spec §16.5), while the C++ half keeps
+  `-flto=auto`, which is full LTO of its one file. Dazzle's generated code also gets
   `-fwrapv`, because integer arithmetic wraps in Dazzle (spec §5.1), and
   `-fno-finite-loops -fno-strict-aliasing`, which define two more things C++ leaves
   undefined (§16.5); those are Dazzle's cost to carry, so the C++ does not get them. A

@@ -20,6 +20,7 @@ pub(crate) use body::{analyse_regions, lend_keeps, sends_to_self, Refusal, Regio
 pub use report::{report, report_homes};
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use dz_check::ties::{self, Root, Scope};
@@ -500,40 +501,34 @@ fn rewrites(
     out
 }
 
-/// `steps` from a value of type `root`, with every path a tie stands for rewritten to the
-/// one place that names it ([`rewrites`]), so that two spellings of one tie compare equal.
-pub(crate) fn canonicalize(
+/// What each type instance's ties rewrite ([`rewrites`]), kept with the type table: every
+/// body's walk makes every call's places canonical (T-0207), every signature path is
+/// normalised at every call of it, and a `List`'s ties are asked about at nearly every one
+/// (T-0291). `Ty` has no hash, so a symbol's instances are a short list.
+#[derive(Default)]
+struct KnownRewrites(RefCell<HashMap<SymbolId, Vec<Instance>>>);
+
+/// One instance's type arguments, and what its ties rewrite.
+type Instance = (Vec<Ty>, Rc<[Rewrite]>);
+
+fn known_rewrites(
     table: &TypeTable,
     res: &dz_resolve::Resolution,
-    root: &Ty,
-    steps: &[Step],
-) -> Vec<Step> {
-    canonicalize_with(table, res, root, steps, &Rewrites::default())
-}
-
-/// What each type instance's ties rewrite ([`rewrites`]), worked out once and kept. A body's
-/// walk makes every call's places canonical (T-0207), and a `List`'s ties are asked about at
-/// nearly every one, so the walk keeps one of these for the whole body. `Ty` has no hash, and
-/// a body meets few types.
-#[derive(Default)]
-pub(crate) struct Rewrites(RefCell<Vec<(Ty, Rc<[Rewrite]>)>>);
-
-impl Rewrites {
-    fn of(
-        &self,
-        table: &TypeTable,
-        res: &dz_resolve::Resolution,
-        sym: dz_resolve::SymbolId,
-        args: &[Ty],
-    ) -> Rc<[Rewrite]> {
-        let key = Ty::Named { sym, args: args.to_vec() };
-        if let Some((_, known)) = self.0.borrow().iter().find(|(t, _)| *t == key) {
-            return known.clone();
-        }
-        let found: Rc<[_]> = rewrites(table, res, sym, args).into();
-        self.0.borrow_mut().push((key, found.clone()));
-        found
+    sym: SymbolId,
+    args: &[Ty],
+) -> Rc<[Rewrite]> {
+    let Some(known) = table.kept::<KnownRewrites>() else {
+        return rewrites(table, res, sym, args).into();
+    };
+    if let Some((_, found)) =
+        known.0.borrow().get(&sym).and_then(|l| l.iter().find(|(a, _)| a == args))
+    {
+        return found.clone();
     }
+    // Not borrowed while finding.
+    let found: Rc<[Rewrite]> = rewrites(table, res, sym, args).into();
+    known.0.borrow_mut().entry(sym).or_default().push((args.to_vec(), found.clone()));
+    found
 }
 
 /// The types' parts a tie's path names, in order.
@@ -547,13 +542,13 @@ fn keys_of(steps: &[Step]) -> Vec<Index> {
         .collect()
 }
 
-/// [`canonicalize`], reading each type's ties from `known`.
-pub(crate) fn canonicalize_with(
+/// `steps` from a value of type `root`, with every path a tie stands for rewritten to the
+/// one place that names it ([`rewrites`]), so that two spellings of one tie compare equal.
+pub(crate) fn canonicalize(
     table: &TypeTable,
     res: &dz_resolve::Resolution,
     root: &Ty,
     steps: &[Step],
-    known: &Rewrites,
 ) -> Vec<Step> {
     let mut out = Vec::with_capacity(steps.len());
     let mut ty = root.peeled().clone();
@@ -561,7 +556,7 @@ pub(crate) fn canonicalize_with(
     'outer: while i < steps.len() {
         if let Ty::Named { sym, args } = ty.peeled_refs() {
             if !ties::tie_decls(table, *sym).is_empty() {
-                for (pattern, replacement, after) in known.of(table, res, *sym, args).iter() {
+                for (pattern, replacement, after) in known_rewrites(table, res, *sym, args).iter() {
                     // A pattern names elements as `[*]`; an indexed element matches it, and
                     // its index is given up for the tie it is rewritten to.
                     let matches = steps.len() - i >= pattern.len()
@@ -618,18 +613,7 @@ pub(crate) fn canonical_place(
     root: &Ty,
     place: &Place,
 ) -> Place {
-    canonical_place_with(table, res, root, place, &Rewrites::default())
-}
-
-/// [`canonical_place`], reading each type's ties from `known`.
-pub(crate) fn canonical_place_with(
-    table: &TypeTable,
-    res: &dz_resolve::Resolution,
-    root: &Ty,
-    place: &Place,
-    known: &Rewrites,
-) -> Place {
-    Place { local: place.local, steps: canonicalize_with(table, res, root, &place.steps, known) }
+    Place { local: place.local, steps: canonicalize(table, res, root, &place.steps) }
 }
 
 /// The field standing for `name` in `sym`'s places. Fields tied together are one span of

@@ -540,20 +540,30 @@ pub fn compile(
     // What a CMake install's pkg-config file asks for besides libraries: `-pthread`.
     link_args.extend(link.flags.iter().cloned());
     if module.build.optimize == Optimize::Debug {
-        link_args.extend(fast_linker(&cxx, gcc, &args, &out.shared));
+        link_args.extend(fast_linker(&cxx, gcc, &args, &[], &out.shared));
     }
 
     // An optimised build is optimised across modules too (T-0154): each module is a
     // translation unit, and without this a call into `std` that is not `#[inline]` (spec
-    // §12.8) is never inlined. `=auto` runs the link-time work in parallel, and keeps g++
-    // from printing a note about running it serially. Only Dazzle's code: the vendored
-    // libraries above stay as their recipes build them.
+    // §12.8) is never inlined. Which kind is `toolchain::lto`'s. Only Dazzle's code: the
+    // vendored libraries above stay as their recipes build them.
     let mut lto = module.build.optimize != Optimize::Debug;
-    let lto_flag = crate::toolchain::lto(&cxx);
+    let lto_flag = crate::toolchain::lto(&cxx, module.build.optimize, gcc);
+    // What a ThinLTO link takes besides: a faster linker where there is one, and the folder
+    // it keeps each module's optimised code in, so a link after an edit optimises only what
+    // the edit reaches.
+    let thin_link = if lto && lto_flag == crate::toolchain::THIN_LTO {
+        let cache = root.join("obj").join("dz").join("thinlto");
+        thin_lto_link(&cxx, &args, &out.shared, &cache)
+    } else {
+        Vec::new()
+    };
     let build = |lto: bool, pch: bool, timings: &mut dz_driver::Timings| {
         let mut args = args.clone();
+        let mut link_args = link_args.clone();
         if lto {
             args.push(lto_flag.clone());
+            link_args.extend(thin_link.iter().cloned());
         }
         // `cl.exe` precompiles a header its own way (`/Yc`, `/Yu`), which `Pch` does not
         // speak yet: its files are compiled from the real headers.
@@ -568,7 +578,8 @@ pub fn compile(
     // fails the link without it too, and that says nothing about the toolchain.
     let no_lto = {
         let mut key = Vec::new();
-        for part in std::iter::once(cxx.as_str()).chain(args.iter().map(String::as_str)) {
+        let parts = [cxx.as_str(), lto_flag.as_str()];
+        for part in parts.into_iter().chain(args.iter().map(String::as_str)) {
             key.extend_from_slice(part.as_bytes());
             key.push(0);
         }
@@ -940,7 +951,7 @@ fn compile_and_link(
     }
     // Gone until the link succeeds, so a link cut short is never taken for a good one.
     let _ = std::fs::remove_file(&link_stamp);
-    let lto = args.iter().any(|a| *a == crate::toolchain::lto(cxx));
+    let lto = args.iter().any(|a| crate::toolchain::is_lto(a));
     let debug = args.iter().any(|a| a == "/Z7" || a == "-g");
     let output = crate::toolchain::link(cxx, args, &objects, link_args, exe, lto, debug)
         .output()
@@ -1420,6 +1431,7 @@ fn fast_linker(
     cxx: &str,
     gcc: bool,
     args: &[String],
+    also: &[String],
     shared: &crate::shared::Shared,
 ) -> Vec<String> {
     if !cfg!(unix)
@@ -1453,13 +1465,14 @@ fn fast_linker(
             };
             flags.push(format!("--ld-path={}", path.display()));
         }
-        let key = format!("{compiler}\0{linker}\0{}", flags.join("\0"));
+        let key = format!("{compiler}\0{linker}\0{}\0{}", flags.join("\0"), also.join("\0"));
         let answer =
             shared.obj_dir().join(format!("linker-{:016x}", crate::native::fnv1a(key.as_bytes())));
         let works = match std::fs::read_to_string(&answer) {
             Ok(known) => known.trim() == "yes",
             Err(_) => {
-                let works = links_with(cxx, &flags, &shared.obj_dir());
+                let tried: Vec<String> = flags.iter().chain(also).cloned().collect();
+                let works = links_with(cxx, &tried, &shared.obj_dir());
                 let _ = crate::shared::write(&answer, if works { b"yes\n" } else { b"no\n" });
                 works
             }
@@ -1469,6 +1482,33 @@ fn fast_linker(
         }
     }
     vec![]
+}
+
+/// The link flags of a ThinLTO build besides `-flto=thin`: `mold` or `lld` where one links
+/// it, and the cache, in `cache`, in the words of whichever linker that leaves. Nothing for
+/// a linker chosen in `DZ_CXXFLAGS`, whose words for it are not known, nor on Windows.
+fn thin_lto_link(
+    cxx: &str,
+    args: &[String],
+    shared: &crate::shared::Shared,
+    cache: &Path,
+) -> Vec<String> {
+    let chosen = args.iter().any(|a| a.starts_with("-fuse-ld") || a.starts_with("--ld-path="));
+    if chosen || cfg!(windows) {
+        return Vec::new();
+    }
+    let cache = cache.display();
+    if cfg!(target_os = "macos") {
+        return vec![format!("-Wl,-cache_path_lto,{cache}")];
+    }
+    let lto = [crate::toolchain::THIN_LTO.to_owned()];
+    let mut flags = fast_linker(cxx, false, args, &lto, shared);
+    flags.push(match flags.first().map(String::as_str) {
+        Some("-fuse-ld=lld") => format!("-Wl,--thinlto-cache-dir={cache}"),
+        // `mold`, and the system's `ld`, both through LLVM's plugin.
+        _ => format!("-Wl,-plugin-opt,cache-dir={cache}"),
+    });
+    flags
 }
 
 /// Does `cxx` link an empty program with `flags`? Tried in a folder of its own under `dir`.

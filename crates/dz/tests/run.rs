@@ -1452,7 +1452,7 @@ fn a_second_project_reuses_the_compiled_standard_library() {
     let _ = std::fs::remove_dir_all(&second);
 }
 
-/// Where a release build cannot link with `-flto=auto`, it is built again without, and that
+/// Where a release build cannot link with LTO, it is built again without, and that
 /// is remembered: the next build, even of a project built from clean, does not try (T-0183).
 /// A link that fails for want of a definition fails without it too, and is not remembered.
 /// The compiler is a script around the real one that fails a link with LTO, as clang++
@@ -1482,7 +1482,7 @@ fn a_toolchain_that_cannot_link_with_lto_is_remembered() {
         &script,
         format!(
             "#!/bin/sh\nlto=0; link=1\n\
-             for a in \"$@\"; do case \"$a\" in -flto=auto) lto=1;; -c|-x|--version) link=0;; esac; done\n\
+             for a in \"$@\"; do case \"$a\" in -flto=*) lto=1;; -c|-x|--version) link=0;; esac; done\n\
              [ $lto = 1 ] && echo lto >> \"{log}\"\n\
              if [ $link = 1 ] && [ -n \"$MISSING\" ]; then echo 'undefined reference to `f'\"'\" >&2; exit 1; fi\n\
              if [ $link = 1 ] && [ $lto = 1 ]; then echo 'error: LTO requires -fuse-ld=lld' >&2; exit 1; fi\n\
@@ -1514,12 +1514,42 @@ fn a_toolchain_that_cannot_link_with_lto_is_remembered() {
     let (ok, stderr, tried) = build(false);
     assert!(ok, "{stderr}");
     assert!(tried > 0, "LTO was not tried again after a missing definition");
-    assert!(stderr.contains("could not link with `-flto=auto`"), "{stderr}");
+    assert!(stderr.contains("could not link with `-flto="), "{stderr}");
     // Remembered: a build from clean compiles nothing with it.
     let (ok, stderr, tried) = build(false);
     assert!(ok, "{stderr}");
     assert_eq!(tried, 0, "LTO was tried again: {stderr}");
     assert!(stderr.contains("to try again"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A release build with clang links with ThinLTO, and a shipping one with full LTO
+/// (T-0292). g++ has no ThinLTO, and its `-flto=auto` runs in parallel already.
+#[cfg(unix)]
+#[test]
+fn release_takes_thin_lto_with_clang_and_shipping_full() {
+    let Some(cxx) = selected_compiler() else {
+        eprintln!("skipping: no C++ compiler available");
+        return;
+    };
+    let version = Command::new(&cxx).arg("--version").output().expect("failed to ask the compiler");
+    let clang = String::from_utf8_lossy(&version.stdout).contains("clang");
+    let dir = scratch(
+        "dz_thin_lto",
+        "[module]\nname = \"thin\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
+        "fn main() {\n    println!(\"linked\")\n}\n",
+    );
+    for (mode, thin) in [("--release", clang), ("--shipping", false)] {
+        let out = Command::new(dz())
+            .args(["run", mode, "--cxx", &cxx, dir.to_str().unwrap()])
+            .output()
+            .expect("failed to run dz");
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        // The link it ran, flag by flag.
+        let link = std::fs::read_to_string(dir.join("build/obj/dz/link-thin.stamp")).unwrap();
+        assert_eq!(link.contains("-flto=thin"), thin, "{mode} with {cxx}:\n{link}");
+        assert_eq!(link.contains("-flto=auto"), !thin, "{mode} with {cxx}:\n{link}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

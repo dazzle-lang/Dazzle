@@ -1,0 +1,107 @@
+// An `eq` that compares every field is one comparison of the struct's bytes in C++, where
+// the fields are of one integer, `bool` or `char` type. Every other shape is compared field
+// by field, and these say which answers that keeps.
+
+pub struct Id {
+    pub index:      u32
+    pub generation: u32
+}
+
+impl Eq for Id {
+    fn eq(&self, rhs: &Id) -> bool {
+        return index == rhs.index && generation == rhs.generation
+    }
+}
+
+// Three bytes, named in another order than declared.
+pub struct Rgb {
+    pub r: u8
+    pub g: u8
+    pub b: u8
+}
+
+impl Eq for Rgb {
+    fn eq(&self, rhs: &Rgb) -> bool {
+        return b == rhs.b && r == rhs.r && g == rhs.g
+    }
+}
+
+pub struct Flags {
+    pub on:  bool
+    pub off: bool
+}
+
+impl Eq for Flags {
+    fn eq(&self, rhs: &Flags) -> bool {
+        return on == rhs.on && off == rhs.off
+    }
+}
+
+// Floats: -0.0 equals 0.0 with other bytes, and a NaN equals nothing, itself included.
+pub struct Point {
+    pub x: f32
+    pub y: f32
+}
+
+impl Eq for Point {
+    fn eq(&self, rhs: &Point) -> bool {
+        return x == rhs.x && y == rhs.y
+    }
+}
+
+// Two widths, with bytes between them that are no field's.
+pub struct Mixed {
+    pub tag:   u8
+    pub value: u32
+}
+
+impl Eq for Mixed {
+    fn eq(&self, rhs: &Mixed) -> bool {
+        return tag == rhs.tag && value == rhs.value
+    }
+}
+
+// Two of three fields: the third does not count.
+pub struct Version {
+    pub major: u32
+    pub minor: u32
+    pub build: u32
+}
+
+impl Eq for Version {
+    fn eq(&self, rhs: &Version) -> bool {
+        return major == rhs.major && minor == rhs.minor
+    }
+}
+
+// Fields of two different values on the right.
+fn crossed(a: &Id, b: &Id, c: &Id) -> bool {
+    return a.index == b.index && a.generation == c.generation
+}
+
+fn main() {
+    let a = Id{ index: 1, generation: 2 }
+    println!("{} {} {}", a == Id{ index: 1, generation: 2 }, a == Id{ index: 9, generation: 2 }, a == Id{ index: 1, generation: 9 })
+
+    let red = Rgb{ r: 255, g: 0, b: 0 }
+    println!("{} {}", red == Rgb{ r: 255, g: 0, b: 0 }, red == Rgb{ r: 255, g: 0, b: 1 })
+
+    let f = Flags{ on: true, off: false }
+    println!("{} {}", f == Flags{ on: true, off: false }, f == Flags{ on: true, off: true })
+
+    let zero = Point{ x: 0.0, y: 0.0 }
+    let negative = Point{ x: -0.0, y: 0.0 }
+    let nothing = 0.0 as f32
+    let nan = Point{ x: nothing / nothing, y: 0.0 }
+    println!("{} {}", zero == negative, nan == nan)
+
+    let m = Mixed{ tag: 1, value: 2 }
+    println!("{} {}", m == Mixed{ tag: 1, value: 2 }, m != Mixed{ tag: 1, value: 3 })
+
+    let v = Version{ major: 1, minor: 2, build: 3 }
+    println!("{}", v == Version{ major: 1, minor: 2, build: 99 })
+
+    let b = Id{ index: 1, generation: 7 }
+    let c = Id{ index: 7, generation: 2 }
+    println!("{} {}", crossed(&a, &b, &c), crossed(&a, &c, &b))
+}

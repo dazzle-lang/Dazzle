@@ -21,3 +21,8 @@ It runs first because each body's decisions are part of what a build compares to
 modules to finish (T-0198), so a cache has to key on what a body's placement reads. Find where
 the time goes before caching: it may be a repeated answer, as the ownership check's was.
 Type checking (155 ms) and parsing (70 ms) are whole-program too.
+
+**2026-11-29:** what ties rewrite and whether a copy can be placed are now kept with the type
+table, and placement takes 218 ms. What is left is the region check (two thirds) and skipped
+drops. Running it only for the modules an edit reaches would replace the safety net of
+T-0198, which compares every body's placement: decide that first.

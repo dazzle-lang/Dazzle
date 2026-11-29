@@ -6,6 +6,37 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## The front end at scale, the ECS's compare, and release builds (2026-11-29)
+
+**Front end, 100 modules: 2.29 to 1.80 s**, output byte for byte on 141 projects.
+- What each type's ties rewrite, and whether its copy can be placed, are kept with the
+  finished type table (`TypeTable::kept`): placement 317 to 218 ms, ownership 478 to 332.
+- `thin_impl` looked `Allocator` up by name for every implementation, and `Mono::instance`
+  hashed a module for every candidate: C++ emission 920 to 690 ms.
+
+Placement still runs for the whole program after an edit (T-0291): limiting it to the
+modules an edit reaches would replace the comparison of every body's placement that the
+incremental build trusts.
+
+**The ECS.** Counted instruction by instruction, the inner loop of `separate` spent seven on
+comparing two `Entity`s, which clang packs into a vector register, six on the bounds checks
+of the references `get` builds, nine on the probe's, and six on `valid` and `advance`. An
+`eq` that compares every field of a struct of one integer, `bool` or `char` type is now one
+`memcmp` (`Emitter::compares_whole`, `tests/run/whole_compare`): 1,079 to 970 million
+instructions. With g++ the program ran 132 ms and now 110, under Rust's index loops (113);
+with clang it is 131 either way. The checks in `get` are 13% of the instructions and stay:
+nothing proves the row is inside the values. Moving `seek`'s `scan_first` test out of its loop
+by hand made it worse.
+
+**Release builds of large projects were slow** because clang's `-flto=auto` is full LTO
+(`tests/bench_programs/SCALE.md`). The user chose ThinLTO for `--release` with clang and full
+LTO for `--shipping` (T-0292). At 100 modules: from clean 37.8 to 18.0 s, a one-module change
+27.2 to 1.4 s (3.2 s the first time after a clean build, which precompiles the module's
+header; 6.1 s for the module everything imports). Run time against full LTO: `astar` 7% and
+`frame` 9% slower, the ray tracer 5% and the ECS 6% faster (the ECS with the compare above),
+the others within 2%. The cache is `build/obj/dz/thinlto`. An import limit above clang's 100
+narrowed the gap and lost the fast relink.
+
 ## libstdc++ gone from the last two programs, and build times against Rust (2026-11-29)
 
 The two places that still loaded libstdc++ no longer do, and every benchmark binary needs

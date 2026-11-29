@@ -331,13 +331,26 @@ pub fn object_ext(cxx: &str) -> &'static str {
 }
 
 /// Link-time optimisation: the flag each file is compiled with.
-pub fn lto(cxx: &str) -> String {
+///
+/// A release build with clang takes ThinLTO (T-0292). Its `-flto=auto` is full LTO, which
+/// optimises the whole program on one core at every link: 27 s after a one-line change to a
+/// 100-module project, against 1.4 s. A shipping build keeps full LTO, whose program runs up
+/// to 9% faster on some of the benchmarks. g++'s `-flto=auto` already runs in parallel.
+pub fn lto(cxx: &str, level: Optimize, gcc: bool) -> String {
     match family(cxx) {
+        Family::Gnu if level == Optimize::Release && !gcc => THIN_LTO.to_owned(),
         // `=auto` runs the link-time work in parallel, and keeps g++ from printing a note
         // about running it serially.
         Family::Gnu => "-flto=auto".to_owned(),
         Family::Msvc => "/GL".to_owned(),
     }
+}
+
+pub const THIN_LTO: &str = "-flto=thin";
+
+/// Whether `flag` is one [`lto`] gives.
+pub fn is_lto(flag: &str) -> bool {
+    flag.starts_with("-flto") || flag == "/GL"
 }
 
 /// Compiling one file: `source` to `object`, with the headers it read listed in `depfile`.
