@@ -2,6 +2,22 @@
 
 The 0.3 milestone for threads (spec §19, §22). Newest first.
 
+## A query that splits, and what stands between it and the proof (2026-11-29)
+
+The bench ECS's `Query` and `Query2` implement `ParallelIterate` (`libs/ecs/src/query.dz`):
+`passes` counts rows of the storage walked, and each part seeks within its own rows, under
+`unsafe`, as `SliceIterMut::part` does. A row is one entity, so two parts hand out no
+component in common. `Query` gained an `end` of its own for it. A part may hand out fewer
+items than its rows, which the emitted loop already allowed (it walks a part until `valid`
+is false); `tests/run/parallel_for` now has such an iterator.
+
+`main.dz` is unchanged, so the benchmark is still serial against C++ and Rust. A scratch copy
+with `movement` in a `parallel for`, called by name instead of registered, gave the serial
+checksum on clang++ and g++ and no ThreadSanitizer report, and ran no faster. What stands
+between this and the proof is the user's to decide: T-0294 (a registered system cannot
+`lends`), T-0295 (the quadratic systems write other units). Also found: `Once` and the
+channel the criterion names had no task (T-0296), T-0297 and T-0298.
+
 ## The ECS battle's ownership check, 360 ms to 46 (2026-11-28)
 
 The benchmark run that added Rust found the ECS's ownership check five times slower than at

@@ -30,6 +30,9 @@ And so is **the pool of workers** (r154): a block's calls and a loop's ranges ru
 that stay, one per core but the caller's, started on first use and joined at exit so their
 `#[thread_local]` statics drop before the memory report. A loop run 2000 times over 256
 elements took 1.2 s with a thread per range and 65–90 ms on the pool (20 cores, debug build).
+**The proof** has [T-0294](T-0294-system-that-splits-its-loop-cannot.md) and
+[T-0295](T-0295-ecs-battle-separate-fight-write-other.md) in its way (2026-11-29), and the
+criterion's `Once` and channel are [T-0296](T-0296-once-t-channel-in-std.md).
 **Left in the loop:** a consuming `parallel for` (refused, `// deferred: T-0011`); a pass's
 own region from the worker's pool, where it is on the heap now; a query keyed by type looped
 over in parallel, which waits on §22.8; per-pass output (D-0096's hole 4).

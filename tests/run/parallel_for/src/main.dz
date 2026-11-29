@@ -4,8 +4,8 @@
 static TICKS: Atomic<u64> = Atomic<u64>(0)
 
 struct Enemy {
-    pub hp: i32
-    pub x: f32
+    pub hp:   i32
+    pub x:    f32
     pub seen: List<i32>
 }
 
@@ -28,7 +28,7 @@ fn update(enemies: &mut List<Enemy>, dt: f32) kills enemies[*].seen@items lends 
 
 struct Swarm {
     pub speeds: List<f32>
-    pub scale: f32
+    pub scale:  f32
 
     /// A method's loop over its own field, reading another.
     pub fn speed_up(&mut self) lends self {
@@ -36,6 +36,63 @@ struct Swarm {
             s *= scale
         }
     }
+}
+
+/// The even numbers of a slice: a part hands out fewer items than the rows it was cut.
+view struct Evens {
+    pub(module) slice: &mut []i32
+    pub(module) at:    usize = 0
+    pub(module) end:   usize = 0
+
+    tie @items = slice
+
+    pub(module) fn seek(&mut self) {
+        while at < end && slice[at] % 2 != 0 {
+            at += 1
+        }
+    }
+}
+
+impl Iterate for Evens {
+    type Item = &mut i32
+
+    fn valid(&self) -> bool {
+        return at < end
+    }
+
+    fn get(&mut self) -> &mut i32 in self@items {
+        return &mut slice[at]
+    }
+
+    fn advance(&mut self) {
+        at += 1
+        self.seek()
+    }
+}
+
+/// Parts cut the slice's rows, which no two share, so they hand out no element in common.
+impl ParallelIterate for Evens {
+    fn passes(&self) -> usize {
+        return end - at
+    }
+
+    fn part(&self, start: usize, stop: usize) -> Evens {
+        let p = unsafe {
+            slice.ptr as ^mut i32
+        }
+        let all = unsafe {
+            p[0..slice.len]
+        }
+        unsafe {
+            return evens(all, at + start, at + stop)
+        }
+    }
+}
+
+fn evens(slice: &mut []i32, at: usize, end: usize) -> Evens in slice {
+    let mut found = Evens{ slice: slice, at: at, end: end }
+    found.seek()
+    return found
 }
 
 fn sum(xs: &List<i32>) -> i64 {
@@ -110,4 +167,18 @@ fn main() {
         TICKS.add(e.hp as u64)
     }
     println!("swarm {} {}", swarm.speeds[9], TICKS.load())
+
+    // A program's own iterator, which skips rows: each part seeks within its own.
+    let mut mixed = [1, 2, 4, 5, 7, 9, 10, 11, 13, 14, 16, 17, 19, 21, 23, 24]
+    let mut whole = mixed[..]
+    let count = whole.len
+    let mut found = evens(&mut whole, 0, count)
+    parallel for &mut x in found {
+        x *= 100
+    }
+    let mut total = 0
+    for x in mixed {
+        total += x
+    }
+    println!("evens {}", total)
 }

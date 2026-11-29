@@ -143,7 +143,9 @@ pub struct World {
 
     #[inline]
     pub fn query<A>(&mut self) -> Query<A> in self@components {
-        return Query<A>{ storage: self.storage<A>() }
+        let storage = self.storage<A>()
+        let end = storage.len()
+        return Query<A>{ storage: storage, end: end }
     }
 }
 

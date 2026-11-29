@@ -1,7 +1,9 @@
 /// Every entity that has an `A`, in the storage's order.
 pub view struct Query<A> {
     pub(module) storage: &mut Storage<A>
-    row:                 usize = 0
+    /// How many rows to walk: the storage cannot change while the query holds it.
+    pub(module) end: usize
+    row:             usize = 0
 
     tie @items = storage
 }
@@ -11,7 +13,7 @@ impl<A> Iterate for Query<A> {
 
     #[inline]
     fn valid(&self) -> bool {
-        return row < storage.len()
+        return row < end
     }
 
     #[inline]
@@ -22,6 +24,25 @@ impl<A> Iterate for Query<A> {
     #[inline]
     fn advance(&mut self) {
         row += 1
+    }
+}
+
+/// `parallel for` over a query (spec §22.3): each part walks rows no other part walks, and a
+/// row is one entity, so no two parts hand out one component. Built from `&self`, since the
+/// parts are made at once, one per thread, which is why this is `unsafe`.
+impl<A> ParallelIterate for Query<A> {
+    fn passes(&self) -> usize {
+        return end - row
+    }
+
+    fn part(&self, start: usize, stop: usize) -> Query<A> {
+        let shared: ^Storage<A> = storage
+        let all = unsafe {
+            shared as ^mut Storage<A>
+        }
+        return unsafe {
+            Query<A>{ storage: &mut all[0], end: row + stop, row: row + start }
+        }
     }
 }
 
@@ -85,5 +106,29 @@ impl<A, B> Iterate for Query2<A, B> {
     fn advance(&mut self) {
         row += 1
         self.seek()
+    }
+}
+
+/// As `Query`'s: the parts cut the rows of the storage walked. A part hands out an item for
+/// only those of its rows the other storage has too, so `passes` counts rows, not matches.
+impl<A, B> ParallelIterate for Query2<A, B> {
+    fn passes(&self) -> usize {
+        return end - row
+    }
+
+    fn part(&self, start: usize, stop: usize) -> Query2<A, B> {
+        let shared_a: ^Storage<A> = first
+        let shared_b: ^Storage<B> = second
+        let a = unsafe {
+            shared_a as ^mut Storage<A>
+        }
+        let b = unsafe {
+            shared_b as ^mut Storage<B>
+        }
+        unsafe {
+            let mut part = Query2<A, B>{ first: &mut a[0], second: &mut b[0], scan_first: scan_first, end: row + stop, row: row + start }
+            part.seek()
+            return part
+        }
     }
 }
