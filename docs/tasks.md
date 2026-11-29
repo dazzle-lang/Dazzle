@@ -342,7 +342,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0255](tasks/T-0255-what-fwrapv-fno-finite-loops-fno.md)** What -fwrapv, -fno-finite-loops and -fno-strict-aliasing promise, under cl.exe · design, codegen
 - **[T-0260](tasks/T-0260-program-drops-depend-on-whether-c.md)** A program's drops depend on whether the C++ compiler elides a copy · feature, codegen
 
-## M22 — Placement finished (6 open)
+## M22 — Placement finished (7 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0141](tasks/T-0141-virtual-override-methods-take-no-result.md)** `virtual` and `override` methods take no result placement · feature, ownership
@@ -350,8 +350,9 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0143](tasks/T-0143-placement-under-memory-budget-or-with.md)** Placement under a memory budget, or with no heap · design, ownership
 - **[T-0147](tasks/T-0147-skip-more-drops-value-lent-as.md)** Skip more drops: a value lent as &mut, built by a trait method, or in a generic body · feature, ownership
 - **[T-0201](tasks/T-0201-list-in-region-grows-in-place.md)** A list in a region grows in place beside what is built into its home · feature, ownership
+- **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
 
-## none — not scheduled (13 open)
+## none — not scheduled (14 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -366,3 +367,4 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
 - **[T-0219](tasks/T-0219-loop-hints-what-loop-does-on.md)** "Loop hints: what a loop does on every pass that it could avoid" · feature, tooling
 - **[T-0280](tasks/T-0280-implementation-generic-only-through-its-trait.md)** An implementation generic only through its trait's arguments · deferral, generics
+- **[T-0290](tasks/T-0290-const-struct-holding-tagged-union-rejected.md)** A const struct holding a tagged union is rejected by the C++ compiler · bug, codegen

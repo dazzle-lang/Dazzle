@@ -1,6 +1,50 @@
 # Build time at scale (T-0012)
 
-Written by `python tools/bench_scale.py --markdown tests/bench_programs/SCALE.md`, which generates a project of N modules and the same program in C++ (`target/scale/<N>/`).
+Written by `python tools/bench_scale.py --markdown tests/bench_programs/SCALE.md`, which generates a project of N modules and the same program in C++ and Rust (`target/scale/<N>/`).
+
+## With Rust (2026-11-29, clang++ and g++)
+
+The same program twice in Rust: a crate for each module, as Dazzle's modules are each their
+own, and one crate with a `mod` for each. In debug, Rust builds faster from clean and after an
+edit to a module nobody depends on. Dazzle is fastest with nothing changed, and after an edit
+to the module everything depends on it is well ahead of a crate per module, which compiles
+every dependent again. After a one-line change at 100 modules, 0.65 s of Dazzle's 0.90 s is
+its own front end, and placement alone is 316 ms: it is redone for the whole program, where
+ownership (18 ms) is not.
+
+| Modules | Lines | Build | from clean | nothing changed | leaf module changed | root module changed |
+|---:|---:|---|---:|---:|---:|---:|
+| 50 | 25552 | Dazzle, clang++ | 3.45 s | 0.01 s | 0.53 s | 0.53 s |
+| 50 | 17200 | C++, clang++ | 2.58 s | 0.01 s | 0.68 s | 0.63 s |
+| 50 | 24902 | Rust, a crate per module | 2.36 s | 0.03 s | 0.16 s | 1.37 s |
+| 50 | 24952 | Rust, one crate | 1.45 s | 0.01 s | 0.32 s | 0.33 s |
+| 50 | 25552 | Dazzle, g++ | 3.92 s | 0.01 s | 0.60 s | 0.56 s |
+| 50 | 17200 | C++, g++ | 2.86 s | 0.02 s | 0.73 s | 0.69 s |
+| 100 | 51102 | Dazzle, clang++ | 8.19 s | 0.01 s | 0.90 s | 0.89 s |
+| 100 | 34400 | C++, clang++ | 5.16 s | 0.05 s | 1.09 s | 0.98 s |
+| 100 | 49802 | Rust, a crate per module | 4.83 s | 0.06 s | 0.22 s | 2.86 s |
+| 100 | 49902 | Rust, one crate | 2.79 s | 0.01 s | 0.59 s | 0.60 s |
+| 100 | 51102 | Dazzle, g++ | 8.81 s | 0.01 s | 1.01 s | 0.91 s |
+| 100 | 34400 | C++, g++ | 5.67 s | 0.05 s | 1.13 s | 1.06 s |
+
+Where Dazzle's time goes: its own phases / the C++ compiler and link.
+
+| Modules | Compiler | from clean | nothing changed | leaf module changed | root module changed |
+|---:|---|---:|---:|---:|---:|
+| 50 | clang++ | 1.14 s / 2.27 s | 0.00 s / 0.00 s | 0.35 s / 0.16 s | 0.35 s / 0.16 s |
+| 50 | g++ | 1.12 s / 2.76 s | 0.00 s / 0.00 s | 0.35 s / 0.23 s | 0.35 s / 0.18 s |
+| 100 | clang++ | 2.34 s / 5.79 s | 0.01 s / 0.00 s | 0.65 s / 0.21 s | 0.66 s / 0.19 s |
+| 100 | g++ | 2.35 s / 6.41 s | 0.01 s / 0.00 s | 0.66 s / 0.31 s | 0.66 s / 0.22 s |
+
+Each cell is the median of the builds asked for, in debug (`-O0 -g`, and `cargo build`'s dev profile). Dazzle is `dz build`. C++ is the same program as one header and one source per module, built as `make -j` builds a plain project: each source compiled on its own when it or a header it includes is newer than its object, one per core at once, with no precompiled headers, then linked. Rust is `cargo build`, with a crate for each module and the dependencies Dazzle's have, or one crate with a `mod` for each; it links with its own `lld`. From clean deletes every `build/` and `target/` folder (Dazzle's per-user cache stays, as the C++ and Rust standard libraries stay built). A changed module has one function's body changed, which changes no header: the leaf is the last module, which no other calls, and the root is module 0, which every other depends on. Dazzle's own phases are everything `--timings` reports but the headers, the libraries, the C++ compiler and the link.
+
+- CPU: AMD Ryzen 7 H 255 w/ Radeon 780M Graphics (16 threads)
+- OS: Linux-6.12.118+deb13-amd64-x86_64-with-glibc2.41
+- `clang++`: Debian clang version 19.1.7 (3+b1)
+- `g++`: g++ (Debian 14.2.0-19) 14.2.0
+- `rustc`: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+- `dz`: commit cebc50a plus the changes of 2026-11-29
+- Load average before / after: 1.52 / 7.14
 
 ## After T-0214's regression was undone (2026-11-14, clang++)
 

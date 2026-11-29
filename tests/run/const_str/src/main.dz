@@ -48,7 +48,27 @@ fn heaviest(a: Crate, b: Crate) -> const &str {
     return b.describe()
 }
 
+// A `const` or a `static` holding text, in a struct, an array of structs and a tuple: C++
+// evaluates each while compiling, so none is built when the program starts.
+pub struct Wave {
+    pub kind: const &str
+    pub size: i32 = 1
+}
+
+const BOSS: Wave = Wave{ kind: "dragon" }
+
+const WAVES: [2]Wave = [Wave{ kind: "", size: 0 }, Wave{ kind: "imp\u{e9}" }]
+
+const NAMES: [2]const &str = ["a", "bb"]
+
+const SCORE: (const &str, i32) = ("score", 2)
+
+static GREETING: const &str = "hi"
+
 fn main() {
+    println!("{} {} [{}] {}", BOSS.kind, BOSS.size, WAVES[0].kind, WAVES[1].kind)
+    println!("{} {} {} {}", NAMES[1], SCORE.0, SCORE.1, GREETING)
+
     let mut e = Enemy{ kind: "goblin", state: State::Walking{} }
     let was = e.state.name()
     e.state = State::Attacking{}

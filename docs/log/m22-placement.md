@@ -6,6 +6,46 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## libstdc++ gone from the last two programs, and build times against Rust (2026-11-29)
+
+The two places that still loaded libstdc++ no longer do, and every benchmark binary needs
+only `libc`:
+
+- **`operator delete`.** A virtual destructor has a second form that also frees, through
+  `operator delete`. Nothing Dazzle writes calls it, so the first polymorphic struct of a
+  chain now declares an empty class-specific one. The ECS: 3.6 to 1.5 MiB.
+- **A guard on a `const`.** `str` is made from a `const char*` by a cast, which C++ cannot
+  evaluate while compiling, so clang built a `const [6]&str` when the program started, behind
+  `__cxa_guard_acquire`. A `str` literal in a `const` or a `static` now points at a
+  `constexpr uint8_t` array. The frame loop with clang: 4.5 to 2.6 MiB. This also fixed a
+  compiler bug: a `const` struct holding text was declared `constexpr` and rejected by C++
+  (`DZ0803`). One with a tagged union still is (T-0290).
+
+Peak memory is now at or under Rust's on every program but `expr`, whose difference is the
+program's design: its Rust token is an enum of 24 bytes, its Dazzle and C++ ones a struct of
+32.
+
+**The ECS with clang** is back to 131 ms from 145, so the 9% of the entry below went with
+libstdc++ or with the layout it changed; not separated.
+
+**The ECS against Rust's index loops** (`disjoint`) is all in `separate`: about 50
+instructions a pass of its inner loop against Rust's 34. Seen in the assembly: the query
+tests which storage it walks on every row; the lists' headers are reloaded each pass, since a
+write through `&mut` may alias anything; and clang compiles the program's two-field `Eq` to a
+SIMD compare where Rust's derive is one 64-bit compare. Building with `-fstrict-aliasing`, as
+an experiment, took 4% of the instructions, so aliasing is a small part. Left as it is.
+
+**Rust's build times** are measured as the other two are (`tools/bench_programs.py`): debug
+and release, from clean and after a one-line change. In release Dazzle is faster on every
+program (0.36-1.30 s from clean against 1.37-1.68 s), in debug Rust is (after a one-line
+change, 0.08 s against 0.15-0.35 s).
+
+**At scale** `tools/bench_scale.py` has two Rust versions, a crate per module and one crate.
+At 100 modules, debug, clang: from clean Dazzle 8.2 s, C++ 5.2, Rust 4.8 and 2.8; a leaf
+module changed 0.90, 1.09, 0.22 and 0.59; the root changed 0.89, 0.98, 2.86 and 0.60. What
+is left on Dazzle's side of an edit is mostly its front end, 0.65 s, with placement 316 ms
+of it.
+
 ## Memory against Rust: `realloc`, libstdc++, and a parallel benchmark (2026-11-28)
 
 With Rust halves for every program, Rust used less memory on six of eight. Two causes were

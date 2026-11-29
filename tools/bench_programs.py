@@ -8,10 +8,10 @@ halves print a `checksum` line, and the run fails if any two disagree: two progr
 computing different things measure nothing.
 
 Each program has a Rust half too, a `rust/` crate with one version per binary it declares
-(`ecs` has three, T-0172), built with cargo, timed the same way and held to the same
-checksum. It needs `cargo` on the path; `--quick` leaves it out where there is none.
+(`ecs` has three, T-0172), built with cargo, timed the same way, build time included, and
+held to the same checksum. It needs `cargo` on the path; `--quick` leaves it out where there is none.
 
-Build time is measured in debug and in the mode asked for, two ways: from clean, and after
+Build time is measured for all three languages, in debug and in the mode asked for, two ways: from clean, and after
 a one-line change to the program (EDIT), as someone working on it waits for. The programs
 are copied to target/bench_programs/ to be built, so the edit never reaches the suite.
 
@@ -60,6 +60,7 @@ BUILDS = ROOT / "target" / "bench_programs"
 EDIT = {
     "dazzle": "fn bench_edit() -> i64 {{ return {} }}",
     "cpp": "int bench_edit() {{ return {}; }}",
+    "rust": "fn bench_edit() -> i64 {{ {} }}",
 }
 
 
@@ -380,35 +381,57 @@ def rust_versions(crate):
     return re.findall(r'^\[\[bin\]\]\s*\r?\nname\s*=\s*"([^"]+)"', text, re.M)
 
 
-def build_rust(program, crate, mode, work, builds):
-    """Build the Rust half `builds` times from clean, outside the suite. Return each
-    version's binary and the median build time. Rust has no compiler to choose, so it is
-    built once whatever `--cxx` says; `--release` is its profile in `Cargo.toml`, written to
-    match the C++ half's flags."""
+def build_rust(program, crate, version, mode, work, builds):
+    """Build one version of the Rust half in `mode` or in debug, as `build_dazzle` builds:
+    `builds` times from clean, then `builds` times after the same one-line change, one more
+    first not counted. The crate is copied, so the edit never reaches the suite, and only
+    this version's binary is built, so `ecs`'s three are not timed as one. Return its
+    binary and the median of each kind. Rust has no compiler to choose, so it is built once
+    whatever `--cxx` says; `--release` is its profile in `Cargo.toml`, written to match the
+    C++ half's flags, and stands for both optimised modes."""
+    project = BUILDS / f"{program}-rust-src"
     target = BUILDS / f"{program}-rust"
-    cmd = ["cargo", "build", "--locked", "--manifest-path", str(crate / "Cargo.toml"),
-           "--target-dir", str(target)]
-    if mode == "release":
+    shutil.rmtree(project, ignore_errors=True)
+    shutil.copytree(crate, project, ignore=shutil.ignore_patterns("target"))
+    profile = "debug" if mode == "debug" else "release"
+    cmd = ["cargo", "build", "--locked", "--manifest-path", str(project / "Cargo.toml"),
+           "--target-dir", str(target), "--bin", version]
+    if profile == "release":
         cmd.append("--release")
-    walls = []
+
+    def build():
+        seconds, out = timed(cmd)
+        if out.returncode != 0:
+            sys.exit(f"cargo build failed for {program}/rust:\\n{out.stderr}")
+        return seconds
+
+    clean = []
     for _ in range(builds):
         shutil.rmtree(target, ignore_errors=True)
-        wall, out = timed(cmd)
-        if out.returncode != 0:
-            sys.exit(f"cargo build failed for {program}/rust:\n{out.stderr}")
-        walls.append(wall)
-    profile = "release" if mode == "release" else "debug"
-    binaries = {}
-    for version in rust_versions(crate):
-        binary = work / exe(f"{program}-rust-{version}-{mode}")
-        shutil.copy2(target / profile / exe(version), binary)
-        binaries[version] = binary
-    return binaries, statistics.median(walls)
+        clean.append(build())
+    binary = work / exe(f"{program}-rust-{version}-{mode}")
+    shutil.copy2(target / profile / exe(version), binary)
+
+    source = project / "src" / "bin" / f"{version}.rs"
+    original = source.read_text(encoding="utf-8")
+    rebuilt = []
+    for n in range(builds + 1):
+        source.write_text(edited(original, EDIT["rust"].format(n)), encoding="utf-8")
+        seconds = build()
+        if n:
+            rebuilt.append(seconds)
+    return binary, statistics.median(clean), statistics.median(rebuilt)
 
 
 def bench_rust(program, crate, mode, runs, args, work, measure, builds):
-    """Every version of the Rust half, run alternately, `runs` times each; they must agree."""
-    binaries, build = build_rust(program, crate, mode, work, builds)
+    """Every version of the Rust half, built as the other two halves are, then run
+    alternately, `runs` times each; they must agree."""
+    binaries, times = {}, {}
+    for v in rust_versions(crate):
+        binaries[v], build, rebuild = build_rust(program, crate, v, mode, work, builds)
+        _, debug_build, debug_rebuild = build_rust(program, crate, v, "debug", work, builds)
+        times[v] = {"build": build, "rebuild": rebuild, "debug_build": debug_build,
+                    "debug_rebuild": debug_rebuild}
     versions = list(binaries)
     walls = {v: [] for v in versions}
     rss = {v: 0 for v in versions}
@@ -425,8 +448,11 @@ def bench_rust(program, crate, mode, runs, args, work, measure, builds):
     return {
         "program": program,
         "checksum": next(iter(sums)),
-        "versions": {v: {**summarise(walls[v]), "peak_kib": rss[v] or None} for v in versions},
-        "build": build,
+        "versions": {
+            v: {**summarise(walls[v]), "peak_kib": rss[v] or None, **times[v]} for v in versions
+        },
+        # The program's build times: the median of its versions', which differ little.
+        **{k: statistics.median(times[v][k] for v in versions) for k in times[versions[0]]},
     }
 
 
@@ -490,19 +516,25 @@ def report(info, results, mode, runs, rust_results=()):
             f"| {b['dazzle']:.2f} s / {b['cpp']:.2f} s |"
         )
     kinds = build_kinds(mode)
+    rust_builds = {rr["program"]: rr for rr in rust_results}
     lines += [
         "",
-        "Build time, Dazzle / C++:",
+        "Build time, Dazzle / C++ / Rust:" if rust_results else "Build time, Dazzle / C++:",
         "",
         "| Program | Compiler | " + " | ".join(label for _, label in kinds) + " |",
         "|---|---|" + "---:|" * len(kinds),
     ]
     for r in results:
-        cells = [f"{r[k]['dazzle']:.2f} s / {r[k]['cpp']:.2f} s" for k, _ in kinds]
+        rr = rust_builds.get(r["program"])
+        cells = [
+            f"{r[k]['dazzle']:.2f} s / {r[k]['cpp']:.2f} s" + (f" / {rr[k]:.2f} s" if rr else "")
+            for k, _ in kinds
+        ]
         lines.append(f"| {r['program']} | {r['cxx']} | " + " | ".join(cells) + " |")
     lines += [
         "",
-        "Where Dazzle's build time goes, from `dz build --timings`:",
+        "<details>",
+        "<summary>Where Dazzle's build time goes, from `dz build --timings`</summary>",
         "",
         "| Program | Compiler | Build | Dazzle's own phases | C and C++ headers "
         "| C++ compiler and link | Other |",
@@ -519,6 +551,7 @@ def report(info, results, mode, runs, rust_results=()):
                 f"| {r['program']} | {r['cxx']} | {label} | {ms(b['dazzle_frontend'])} "
                 f"| {ms(headers)} | {ms(compiler)} | {ms(other)} |"
             )
+    lines += ["", "</details>"]
     lines += rust_report(rust_results, results)
     builds = results[0]["build"]["builds"] if results else 0
     lines += [
@@ -531,7 +564,10 @@ def report(info, results, mode, runs, rust_results=()):
         "one compiler invocation. After a one-line change, a function is "
         "appended to the program's source and its number changed before each build, one more "
         "build first not counted: Dazzle compiles the program's own generated C++ again and "
-        "links, and C++ compiles its one file again. Dazzle's own "
+        "links, and C++ compiles its one file again. Rust is built by `cargo build`, one "
+        "binary from an empty target folder, its standard library already built, and after the "
+        "same change to that binary's source; a program written several ways shows the median "
+        "of its versions' builds. Dazzle's own "
         "phases are reading the manifests, parsing, macros, resolving names, type checking, "
         "ownership, placement, instantiating generics and emitting the C++. Other is what no phase "
         "accounts for, mostly starting `dz` and linking the vendored libraries. Peak memory is "

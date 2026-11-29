@@ -304,6 +304,7 @@ pub fn emit_selected(
             placement: None,
             regions: Vec::new(),
             unsafe_depth: 0,
+            constant_text: None,
             celled_statics: Vec::new(),
             built_statics: Vec::new(),
             file_local: HashSet::new(),
@@ -505,6 +506,7 @@ pub fn emit_selected(
             placement: None,
             regions: Vec::new(),
             unsafe_depth: 0,
+            constant_text: None,
             celled_statics: Vec::new(),
             built_statics: Vec::new(),
             file_local: HashSet::new(),
@@ -880,6 +882,11 @@ struct Emitter<'a> {
     /// body as one. Only there may `or unreachable` hand the optimiser its assumption
     /// (spec §9.4, D-0094 point 4).
     unsafe_depth: u32,
+    /// While a `const`'s or a `static`'s value is written, the byte arrays its `str` literals
+    /// point at, and the name they are named after. A `str` made from a `const char*` is a
+    /// cast, which C++ does not evaluate while compiling: clang then built the value when
+    /// the program started, behind a guard from libstdc++.
+    constant_text: Option<(String, Vec<String>)>,
     /// Statics to drop in reverse declaration order, flagged if also dropped by workers.
     celled_statics: Vec<(String, bool)>,
     /// This module's statics that take code to build, in the order they were declared, for
@@ -2476,6 +2483,7 @@ impl<'a> Emitter<'a> {
             Some(ItemSig::Const(t)) => (self.cpp_ty(t), holds_str(t)),
             _ => ("auto".to_owned(), false),
         };
+        self.constant_text = Some((sanitize(&name).to_string(), Vec::new()));
         let (pre, value) = self.in_body(body, |e| {
             let root = body.block(body.root);
             match root.stmts.first().map(|s| body.stmt(*s)) {
@@ -2483,6 +2491,7 @@ impl<'a> Emitter<'a> {
                 _ => "0".to_owned(),
             }
         });
+        self.write_constant_text();
         // `constexpr` wherever C++ can evaluate the value while compiling, which is what
         // lets an integer constant size an array. A `str` cannot be — its constructor
         // casts a `const char*` — and neither can a value built by statements: an `or`
@@ -2496,6 +2505,13 @@ impl<'a> Emitter<'a> {
         let _ = writeln!(self.header, "inline {keyword} {ty} {} = {value};", sanitize(&name));
     }
 
+    /// The byte arrays the value just written points at, ahead of it in the header.
+    fn write_constant_text(&mut self) {
+        for array in self.constant_text.take().into_iter().flat_map(|(_, arrays)| arrays) {
+            let _ = writeln!(self.header, "{array}");
+        }
+    }
+
     /// `inline T NAME = value;` — one object for the whole program however many translation
     /// units include the header, and `thread_local` gives each thread its own (spec §7.7).
     fn static_decl(&mut self, sym: SymbolId, thread_local: bool) {
@@ -2505,6 +2521,7 @@ impl<'a> Emitter<'a> {
             Some(ItemSig::Static(t)) => self.cpp_ty(t),
             _ => "auto".to_owned(),
         };
+        self.constant_text = Some((sanitize(&name).to_string(), Vec::new()));
         let (pre, value) = self.in_body(body, |e| {
             let root = body.block(body.root);
             match root.stmts.first().map(|s| body.stmt(*s)) {
@@ -2512,6 +2529,7 @@ impl<'a> Emitter<'a> {
                 _ => "{}".to_owned(),
             }
         });
+        self.write_constant_text();
         // The checker allows only constants, which never hoist; a lambda keeps a struct
         // literal's C++17 spelling working all the same.
         let value =
@@ -2978,6 +2996,12 @@ impl<'a> Emitter<'a> {
             base.and_then(|b| self.table.struct_sig(b)).is_some_and(|b| b.polymorphic);
         if polymorphic && !has_drop && !base_polymorphic {
             let _ = writeln!(self.header, "    virtual ~{name}() = default;");
+        }
+        // A virtual destructor has a form that also frees, through `operator delete`, which
+        // is libstdc++'s. Nothing Dazzle writes uses `delete` (its allocators free), so the
+        // chain's first polymorphic type gives one of its own, and the library is not needed.
+        if polymorphic && !base_polymorphic {
+            let _ = writeln!(self.header, "    static void operator delete(void*) {{}}");
         }
         // What a `Box` of a base frees, as this type: its size and alignment, read through
         // the vtable by `std`'s `dyn_sizeof` and `dyn_alignof` (spec §14.5, D-0104).
@@ -6618,7 +6642,16 @@ impl<'a> Emitter<'a> {
             {
                 quote_cpp(s)
             }
-            hir::ExprKind::Str(s) => format!("::dz::rt::str({}, {})", quote_cpp(s), s.len()),
+            hir::ExprKind::Str(s) => match &mut self.constant_text {
+                Some((owner, arrays)) => {
+                    let var = format!("dz_text__{owner}_{}", arrays.len());
+                    // A final zero, as a literal has, which `as cstr` may rely on.
+                    let bytes: String = s.bytes().map(|b| format!("{b},")).collect();
+                    arrays.push(format!("inline constexpr uint8_t {var}[] = {{{bytes}0}};"));
+                    format!("::dz::rt::str({var}, {})", s.len())
+                }
+                None => format!("::dz::rt::str({}, {})", quote_cpp(s), s.len()),
+            },
             // `null` for an `Rc`, `Weak` or `Box` is the handle's default (spec §14.5).
             hir::ExprKind::Null => match body.ty(e).clone() {
                 t @ Ty::Named { .. } => format!("{}{{}}", self.cpp_ty(&t)),

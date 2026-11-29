@@ -97,8 +97,10 @@ Each program is a folder: `src/main.dz` and `dazzle.toml` are the Dazzle half,
 - **Timed from outside, as a user would.** Each run is a whole process, generation and
   teardown included, started by a small helper (`measure.cpp`) that also reads its peak
   resident memory. The two halves run alternately, ten times each, and the report gives the
-  median. Build time is the median of three builds from a clean `build/` folder, and
-  `dz build --timings` says where Dazzle's went, phase by phase.
+  median. Build time is measured for all three, in debug and release, as the median of three
+  builds: from clean (an empty `build/` or `target/` folder), and after a one-line change, a
+  function appended to the program's source. Rust is built by `cargo build`, one binary at a
+  time. `dz build --timings` says where Dazzle's time went, phase by phase.
 
 ## `ecs`: a library and a game, in three languages
 
@@ -167,6 +169,12 @@ machine is better not recorded. The history before 2026-11-17 is every version o
 Use a release build of `dz`: a debug one makes Dazzle's build time look worse than it is.
 Close everything else first; the report prints the load average before and after, and a
 busy machine shows up in the numbers.
+
+## At scale
+
+These programs are small. `tools/bench_scale.py` generates projects of up to 100 modules, in
+Dazzle, C++ and Rust, and times a build from clean, with nothing changed, and after a change
+to one module; [`SCALE.md`](SCALE.md) has every run.
 
 ## Results
 
