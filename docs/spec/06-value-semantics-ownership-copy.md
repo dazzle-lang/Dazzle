@@ -418,6 +418,12 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   clause a body needs while it is being written. Every function says it, private ones
   included, so a signature always tells what a call can invalidate, and a change to a body
   never breaks a caller somewhere else without the signature changing too.
+- **A view's memory is the caller's, however the view is held.** What a clause names through a
+  view struct's field is ended in what the field views: `kills w.items[*].points@items`
+  ends the caller's list, which its other views point into. Through a view taken by value no
+  clause can name anything (DZ0564), so a body may end nothing through one, not by a copy of
+  it or from an optional either (DZ0415): take it as `&mut`, `w: &mut Write`, and say what
+  dies. Moving or dropping the view itself, and its own fields, are the function's own. `[DECIDED — D-0126]`
 - **A constructor says it too**, after its parameters and any base initialiser, where a
   function's return type would be: `Registry(all: &mut List<i32>) kills all@items { … }`.
   What it builds is not yet anyone's, so it names only what its parameters reach.

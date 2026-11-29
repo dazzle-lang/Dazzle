@@ -1,0 +1,33 @@
+// expect: DZ0415, DZ0415
+// A copy of a view taken by value, or a view held in an optional, views the same memory:
+// what is ended through it is ended for the caller, and no clause can say so (spec §6.7).
+
+struct Trail {
+    pub points: List<i32>
+}
+
+view struct Write {
+    pub(module) items: &mut List<Trail>
+}
+
+fn fill(points: &mut List<i32>) kills points@items {
+    let mut i = 0
+    while i < 100 {
+        points.push(i)
+        i += 1
+    }
+}
+
+fn copied(w: Write) {
+    let x = w
+    fill(&mut x.items[0].points)
+}
+
+fn in_an_optional(w: Write?) {
+    let mut held = w
+    if let &mut x = held {
+        fill(&mut x.items[0].points)
+    }
+}
+
+fn main() {}

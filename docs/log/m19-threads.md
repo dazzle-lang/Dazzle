@@ -2,6 +2,26 @@
 
 The 0.3 milestone for threads (spec §19, §22). Newest first.
 
+## `kills` through views, and a rotted fuzzer (r166; 2026-11-28)
+
+Found teaching `tools/fuzz_ties.py` ties per type and attacking parts with placement. Both
+are older than threads and in no way about them.
+
+- **A view taken by value hid every kill.** A body's kills were reported only for `&mut`
+  and pointer parameters, so `fn grow(w: Write)` could free memory `w` viewed and declare
+  nothing (and no clause could have: DZ0564). Now a kill whose path goes through a pointing
+  field of a view parameter is the caller's (`ends_viewed`), which refuses it, since no
+  clause can say it.
+- **A clause through a view's field ended nothing the caller held**: `kills w.items[*]…`
+  was applied to `w`, not to what `w.items` views. `viewed_through` follows it, through
+  copies of the view, optionals and views of views. Through a `&`/`&mut` field the rest of
+  the path follows; through a slice the whole variable ends, since a slice is filed under
+  its list's storage and the elements elsewhere.
+- **`fuzz_ties.py` had rotted**: `move(x)`, a private `World()`, `let rb = ra` sharing an
+  `Rc`, and `iter()` without `mut` meant much of each batch never reached the ties check, and
+  CI passed. Both fuzzers now fail when more than one case in fifty is the generator's own
+  mistake. It writes a keyed store, a pack query and views over lists now.
+
 ## Attacking ties per type, the query and `Send` (r165; 2026-11-28)
 
 Asked by the user after r164. Hand-written programs that should be refused, each run where

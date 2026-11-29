@@ -695,6 +695,12 @@ def main():
     if failed_builds:
         print(f"builds that failed: {failed_builds}")
     print(f"findings: {findings}")
+    # A generator that falls behind the language has its cases refused before any check
+    # sees them, and finds nothing: half of one fuzzer's did, unnoticed (2026-11-28).
+    if len(tally["other"]) > args.cases // 50:
+        print(f"fuzz_parallel: {len(tally['other'])} of {args.cases} cases are the generator's "
+              "mistakes; see the `generator-*` findings")
+        return 1
     if holes:
         print("HOLES:")
         for h in holes:

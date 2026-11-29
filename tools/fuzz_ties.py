@@ -2,8 +2,9 @@
 """Fuzz the ties check against the sanitizers (T-0134, D-0094).
 
 Writes small programs out of what the ties check reasons about (spec §6.7): views into
-lists, strings, hash maps, a `Box`, two `Rc`s to one list, a union's payload and a struct's
-fields, taken directly, through a call that returns one, by `if let`, by `switch` and by a
+lists, strings, hash maps, a `Box`, two `Rc`s to one list, a union's payload, a struct's
+fields, and a store with one list per type, its ties per type and a query over a pack of
+them (§22.8), taken directly, through a call that returns one, by `if let`, by `switch` and by a
 `for` loop; then calls and writes that kill memory, directly, through a helper, through two
 arguments, or on something else; then uses of the views. Every program goes through
 `dz check`, and
@@ -76,7 +77,7 @@ pub struct World {
     pub items: List<i32>
     pub others: List<i32>
 
-    World() {
+    pub World() {
         items = List<i32>()
         others = List<i32>()
     }
@@ -150,6 +151,184 @@ fn grow_bag(m: &mut HashMap<String, List<i32>>) kills m@items, m[*] {
         m.insert(format!("key{}", i), List<i32>())
     }
 }
+
+// Views holding a list or a slice of it, whose clauses name what is ended through them
+// (spec §6.7).
+view struct Holds {
+    pub items: &mut List<String>
+}
+
+view struct Slices {
+    pub items: &mut []String
+}
+
+fn grow_held(w: &mut Holds) kills w.items@items {
+    grow_names(&mut w.items)
+}
+
+fn grow_sliced(w: &mut Slices) kills w.items[*]@text {
+    grow_text(&mut w.items[0])
+}
+
+// A store keyed by type (spec §22.8): one list for each of two types.
+pub struct A {
+    pub name: String
+}
+
+pub struct B {
+    pub name: String
+}
+
+pub struct Store {
+    m_sets: TypeMap
+
+    tie @[T] = m_sets[T]
+    tie @sets = m_sets@items, m_sets@values
+    tie @alphas = m_sets[List<A>]@items
+    tie @betas = m_sets[List<B>]@items
+
+    pub Store() {
+        m_sets = TypeMap()
+        m_sets.insert(List<A>())
+        m_sets.insert(List<B>())
+        for _i in 0..4 {
+            self.part<A>().push(A{ name: String::from(LONG) })
+            self.part<B>().push(B{ name: String::from(LONG) })
+        }
+    }
+
+    pub fn part<T>(&mut self) -> &mut List<T> in self@[List<T>] {
+        return m_sets.get_mut<List<T>>() or unreachable
+    }
+
+    pub fn wrapped<T>(&mut self) -> &mut List<T> in self@[List<T>] {
+        return self.part<T>()
+    }
+
+    pub fn first<T>(&mut self) -> ^T in self@[List<T>]@items {
+        return self.part<T>().first()
+    }
+
+    pub fn query<view ..Q: Access>(&mut self) -> Query<..Q> in self@[..List<Q::Component>] {
+        return Query<..Q>{ pools: (..Q::wrap(self.part<Q::Component>()),) }
+    }
+
+    pub fn grow_a(&mut self) kills self@alphas {
+        for _i in 0..64 {
+            self.part<A>().push(A{ name: String::from(LONG) })
+        }
+    }
+
+    pub fn grow_b(&mut self) kills self@betas {
+        for _i in 0..64 {
+            self.part<B>().push(B{ name: String::from(LONG) })
+        }
+    }
+
+    pub fn reset_a(&mut self) kills self@[List<A>] {
+        let p = m_sets.get_mut<List<A>>() or unreachable
+        p = List<A>()
+    }
+
+    pub fn replace_b(&mut self) kills self@sets {
+        m_sets.insert(List<B>())
+    }
+}
+
+trait Fetch {
+    view type Item
+    fn len(&self) -> usize
+    fn fetch(&mut self, i: usize) -> Item in self
+}
+
+view struct Read<T> {
+    pub(module) items: &List<T>
+    tie @items = items
+}
+
+view struct Write<T> {
+    pub(module) items: &mut List<T>
+    tie @items = items
+}
+
+impl<T> Fetch for Read<T> {
+    type Item = &T
+
+    fn len(&self) -> usize {
+        return items.len()
+    }
+
+    fn fetch(&mut self, i: usize) -> &T in self {
+        return &items[i]
+    }
+}
+
+impl<T> Fetch for Write<T> {
+    type Item = &mut T
+
+    fn len(&self) -> usize {
+        return items.len()
+    }
+
+    fn fetch(&mut self, i: usize) -> &mut T in self {
+        return &mut items[i]
+    }
+}
+
+trait Access {
+    type Component
+    view type Pool: Fetch
+    fn wrap(items: &mut List<Component>) -> Pool in items
+}
+
+impl<T> Access for &T {
+    type Component = T
+    type Pool = Read<T>
+
+    fn wrap(items: &mut List<T>) -> Read<T> in items {
+        return Read<T>{ items: items }
+    }
+}
+
+impl<T> Access for &mut T {
+    type Component = T
+    type Pool = Write<T>
+
+    fn wrap(items: &mut List<T>) -> Write<T> in items {
+        return Write<T>{ items: items }
+    }
+}
+
+view struct Query<view ..Q: Access> {
+    pub(module) pools: (..Q::Pool)
+    pub(module) row: usize = 0
+}
+
+impl<view ..Q: Access> Iterate for Query<..Q> {
+    type Item = (..Q::Pool::Item)
+
+    fn valid(&self) -> bool {
+        return row < shortest(..pools.len())
+    }
+
+    fn get(&mut self) -> Item in self {
+        return (..pools.fetch(row),)
+    }
+
+    fn advance(&mut self) {
+        row += 1
+    }
+}
+
+fn shortest(lengths: ..usize) -> usize {
+    let mut least: usize = 1000000
+    for n in lengths {
+        if n < least {
+            least = n
+        }
+    }
+    return least
+}
 """
 
 # How a view of each kind is used: read, so a freed one is seen.
@@ -184,7 +363,7 @@ CONTAINERS = {
             View("int", ["let {v} = xs.first() or return"]),
             View("int", ["let {v} = &xs[1]"]),
             View("mutint", ["let {v} = &mut xs[2]"]),
-            View("iter", ["let {v} = xs.iter()"]),
+            View("iter", ["let mut {v} = xs.iter()"]),
             View("int", ["let {v} = pick_int(&xs)"]),
             View("int", ["for &{v} in &xs {"], ["    break", "}"]),
         ],
@@ -216,6 +395,8 @@ CONTAINERS = {
         ],
         "kills": [
             ["grow_names(&mut names)"],
+            ["let mut h{n} = Holds{ items: &mut names }", "grow_held(&mut h{n})"],
+            ["let mut s{n} = Slices{ items: &mut names[0..2] }", "grow_sliced(&mut s{n})"],
             ["names.clear()"],
             ["names[0] = String::from(LONG)"],
             ["names[0].push_str(LONG)"],
@@ -306,7 +487,7 @@ CONTAINERS = {
             "if let &mut first = ra {",
             "    grow_names(&mut first)",
             "}",
-            "let mut rb = ra",
+            "let mut rb = ra.clone()",
         ],
         "views": [
             View("str", ["if let &r_{v} = ra {", "    let {v} = r_{v}.first() or return"], ["}"]),
@@ -359,7 +540,7 @@ CONTAINERS = {
             "for _i in 0..4 {",
             "    let mut inner = List<i32>()",
             "    grow_ints(&mut inner)",
-            "    nest.push(move(inner))",
+            "    nest.push(inner)",
             "}",
         ],
         "views": [
@@ -386,7 +567,7 @@ CONTAINERS = {
             "for i in 0..4 {",
             "    let mut inner = List<i32>()",
             "    grow_ints(&mut inner)",
-            "    bag.insert(format!(\"key{}\", i), move(inner))",
+            "    bag.insert(format!(\"key{}\", i), inner)",
             "}",
         ],
         "views": [
@@ -401,6 +582,47 @@ CONTAINERS = {
             ["let _gone{n} = bag.remove(&String::from(\"key1\"))"],
             ["grow_ints(bag.get_or_insert(String::from(\"key1\"), List<i32>()))"],
             ["bag.clear()"],
+        ],
+        "reads": {},
+    },
+    # One list per type in one `TypeMap`: growing or replacing one type's list must not
+    # end a view of the other's, and must end its own (spec §22.8).
+    "store": {
+        "setup": ["let mut store = Store()"],
+        "views": [
+            View("node", ["let {v} = &store.part<A>()[0]"]),
+            View("node", ["let {v} = &store.part<B>()[1]"]),
+            View("node", ["let {v} = &store.wrapped<A>()[0]"]),
+            View("node", ["let {v} = store.first<A>() or return"]),
+            View("node", ["let {v} = store.first<B>() or return"]),
+            View("node", ["let {v} = store.part<A>().first() or return"]),
+            View("node", ["for &{v} in store.part<B>() {"], ["    break", "}"]),
+        ],
+        "kills": [
+            ["store.grow_a()"],
+            ["store.grow_b()"],
+            ["store.reset_a()"],
+            ["store.replace_b()"],
+            ["store.part<A>().clear()"],
+            ["let _gone{n} = store.part<B>().swap_remove(0)"],
+            ["store = Store()"],
+        ],
+        "reads": {},
+    },
+    "q": {
+        "setup": ["let mut q = Store()"],
+        "views": [
+            View("node", ["for &{v}, &_o in q.query<&A, &B>() {"], ["    break", "}"]),
+            View("node", ["for &_o, &mut {v} in q.query<&A, &mut B>() {"], ["    break", "}"]),
+            View("node", ["for &mut {v}, &_o in q.query<&mut A, &B>() {"], ["    break", "}"]),
+        ],
+        "kills": [
+            ["q.grow_a()"],
+            ["q.grow_b()"],
+            ["q.reset_a()"],
+            ["q.replace_b()"],
+            ["q.part<A>().clear()"],
+            ["q = Store()"],
         ],
         "reads": {},
     },
@@ -682,6 +904,12 @@ def main():
     if failed_builds:
         print(f"builds that failed: {failed_builds}")
     print(f"findings: {findings}")
+    # A generator that falls behind the language has its cases refused before any check
+    # sees them, and finds nothing: half of one fuzzer's did, unnoticed (2026-11-28).
+    if len(tally["other"]) > args.cases // 50:
+        print(f"fuzz_ties: {len(tally['other'])} of {args.cases} cases are the generator's "
+              "mistakes; see the `generator-*` findings")
+        return 1
     if holes:
         print("HOLES:")
         for h in holes:

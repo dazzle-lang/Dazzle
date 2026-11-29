@@ -1,15 +1,16 @@
 # The Dazzle Language Specification
 
-**Version:** 0.2 (released 2026-11-17), revision 165
-**Status:** M0–M8, M10, M11, M14 and M15 implemented, and most of M9 and M12 — Dazzle
+**Version:** 0.2 (released 2026-11-17), revision 166
+**Status:** M0–M8, M10, M11, M14 and M15 implemented, and most of M9, M12 and M19 — Dazzle
 programs compile and run, own, move and drop their resources deterministically, have no
-undefined behaviour outside `unsafe` on one thread (§1.1; threads, §22, are specified and
-not built yet), get their memory where the
+undefined behaviour outside `unsafe` on one thread (§1.1), get their memory where the
 compiler places it (§14.6), have generics, traits, unions, macros and reflection, call C
 and C++ libraries that `dz` builds from vendored source, run about as fast as the same
 programs written in C++, and are edited with a language server. Still to come: the editor
 lacks some code actions and incremental analysis (M9), and the standard library, which has
-carried a game written without C++ (M12's criterion), is still growing.
+carried a game written without C++ (M12's criterion), is still growing. Threads (§22) are
+mostly built, after 0.2: `parallel for`, `parallel` blocks, `spawn`, `Mutex` and atomics
+work; `Once`, channels, closures and a block's results do not exist yet (M19).
 Open work is the backlog, `docs/tasks.md`; what was built, milestone by milestone, is in `docs/log/`.
 
 **0.1 was released on 2026-11-04**, at revision 117, by the author's decision: a language

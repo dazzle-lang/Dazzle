@@ -489,19 +489,24 @@ pub fn report(
                     format!("`{name}` kills `{shown}`, and its `kills` clause does not say so"),
                 )
                 .at(file, at.unwrap_or(body.span), format!("kills `{shown}`"))
-                .with_help(
-                    if a.declared.iter().any(|d| d.local == place.local && d.names_a_part()) {
-                        "the clause names one type's part, and this kill is not shown to be in \
+                .with_help(if taken_view(body, table, place.local) {
+                    let taken = body.local(place.local).name.clone();
+                    format!(
+                        "`{taken}` is a view taken by value: what it views is the caller's, \
+                             and no `kills` clause can name what is ended through it. Take it as \
+                             `&mut`, `{taken}: &mut …`, and name it in the clause (spec §6.7)"
+                    )
+                } else if a.declared.iter().any(|d| d.local == place.local && d.names_a_part()) {
+                    "the clause names one type's part, and this kill is not shown to be in \
                          that type's: kill that type's part itself, or name every part with a \
                          tie over them all (spec §22.8)"
-                            .to_owned()
-                    } else {
-                        format!(
-                            "a signature says what a call may kill, so a caller knows which of \
+                        .to_owned()
+                } else {
+                    format!(
+                        "a signature says what a call may kill, so a caller knows which of \
                              its references survive: {wanted} (spec §6.7)"
-                        )
-                    },
-                )
+                    )
+                })
             }
             Mismatch::Unused { declared } => {
                 let path = &sig.kills[*declared];
@@ -1154,4 +1159,14 @@ pub fn report_homes(
             ),
         );
     }
+}
+
+/// Whether `local` is a parameter holding a view by value, which no `kills` clause can be
+/// written through (spec §6.7).
+fn taken_view(body: &Body, table: &TypeTable, local: dz_hir::LocalId) -> bool {
+    super::static_of(local).is_none()
+        && body.params.contains(&local)
+        && body.local(local).name != "self"
+        && table.placed_as_view(&body.local(local).ty)
+        && !matches!(body.local(local).ty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::Slice { .. })
 }

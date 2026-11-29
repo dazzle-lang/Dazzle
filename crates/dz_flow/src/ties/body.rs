@@ -869,6 +869,9 @@ fn analyse(
         cx.unsafe_depth = 1;
     }
     let mut external = HashSet::new();
+    // Views taken by value: of what is ended through one, only what it views is the
+    // caller's; its own fields, and the view itself, are this body's.
+    let mut taken = HashSet::new();
     for local in &body.params {
         let l = body.local(*local);
         // A view taken by value is a view input too: what it views is the caller's
@@ -910,6 +913,10 @@ fn analyse(
         for (i, param) in signature.sig.params.iter().enumerate() {
             if super::mutable_input(&param.ty) {
                 external.extend(bindings.params.get(i).into_iter().flatten().map(|p| p.local));
+            } else if table.placed_as_view(&param.ty) {
+                // A view taken by value too: what it views is the caller's, and what is
+                // ended through it is ended for the caller.
+                taken.extend(bindings.params.get(i).into_iter().flatten().map(|p| p.local));
             }
         }
         let scope = signature.scope(table, res);
@@ -968,6 +975,7 @@ fn analyse(
             .iter()
             .filter(|k| {
                 external.contains(&k.place.local)
+                    || taken.contains(&k.place.local) && ends_viewed(body, table, k)
                     || !entry && super::static_of(k.place.local).is_some()
             })
             .map(|k| k.place.clone())
@@ -3981,6 +3989,11 @@ impl Analysis<'_> {
     /// [`Self::kill`], ending as well what `also` reaches: the same place spelt as this
     /// frame's ties name it (T-0207). The kill is recorded, and reported, as `place`.
     fn kill_spelt(&mut self, place: Place, also: Option<&Place>, span: Span, kind: KillKind) {
+        if kind == KillKind::Call {
+            for viewed in self.viewed_through(&place, 0) {
+                self.kill_spelt(viewed, None, span, kind);
+            }
+        }
         self.guards_meet(Some(&place), kind);
         if let Some(also) = also {
             self.guards_meet(Some(also), kind);
@@ -4002,6 +4015,83 @@ impl Analysis<'_> {
         if !vouched && !self.result.kills.contains(&killed) {
             self.result.kills.push(killed);
         }
+    }
+
+    /// Where a call ends memory when what it names goes through a view's field: a clause
+    /// says `w.items`, and the memory is the list `w` was given, which is what the caller's
+    /// other views point into (spec §6.7). Through a `&` or `&mut` field the rest of the
+    /// path follows into it; through a slice or a view held as a value, the whole variable
+    /// it views ends, since what the rest would name in it is not known.
+    fn viewed_through(&self, place: &Place, depth: usize) -> Vec<Place> {
+        let Some(held) = self.state.get(&place.local) else { return Vec::new() };
+        let mut ty = super::root_ty(self.body, self.table, place.local);
+        for (i, step) in place.steps.iter().enumerate() {
+            // A path into an optional's payload is filed straight under the optional.
+            while let Ty::Optional(inner) = ty.peeled_refs() {
+                ty = (**inner).clone();
+            }
+            ty = match step {
+                Step::Field(name) => {
+                    let view = match ty.peeled_refs() {
+                        Ty::Named { sym, .. } => self.table.is_view_struct(*sym),
+                        _ => false,
+                    };
+                    let Some(field) = super::field_of(self.table, &ty, name) else { break };
+                    let points = matches!(field, Ty::Ref { .. } | Ty::Ptr { .. })
+                        || matches!(field, Ty::Slice { .. } | Ty::Str)
+                        || self.table.placed_as_view(&field);
+                    if view && points {
+                        let rest = &place.steps[i + 1..];
+                        // What a reference field refers to; a slice is filed under its
+                        // list's storage and its elements elsewhere, so has no one type.
+                        let referent = match &field {
+                            Ty::Ref { inner, .. } => Some(inner.peeled_refs().clone()),
+                            _ => None,
+                        };
+                        let mut out = Vec::new();
+                        for origin in &held.views {
+                            if origin.target.local == place.local {
+                                continue;
+                            }
+                            let local = origin.target.local;
+                            let from = super::root_ty(self.body, self.table, local);
+                            let whole = origin.target.steps.is_empty();
+                            // `let x = w`, or `w` held in an optional or a tuple: `x` holds
+                            // what `w` views, so what ends through `x.items` ends through
+                            // `w.items`.
+                            let holds = whole && self.table.placed_as_view(from.peeled_refs());
+                            let mut found = Vec::new();
+                            if holds {
+                                found.push(Place { local, steps: place.steps.clone() });
+                            }
+                            // The memory itself, which the rest of the path goes on into.
+                            if !holds || referent.as_ref() == Some(from.peeled_refs()) {
+                                let mut viewed = origin.target.clone();
+                                match referent {
+                                    Some(_) => viewed.steps.extend_from_slice(rest),
+                                    None => viewed = Place::local(local),
+                                }
+                                found.push(viewed);
+                            }
+                            for viewed in found {
+                                if depth < 8 {
+                                    out.extend(self.viewed_through(&viewed, depth + 1));
+                                }
+                                out.push(viewed);
+                            }
+                        }
+                        return out;
+                    }
+                    field
+                }
+                Step::Elements | Step::Element(_) => match ty.peeled_refs() {
+                    Ty::Array { elem, .. } => (**elem).clone(),
+                    _ => break,
+                },
+                Step::Storage | Step::Part(_) => continue,
+            };
+        }
+        Vec::new()
     }
 
     fn bind(&mut self, local: LocalId, value: Value) {
@@ -5787,4 +5877,37 @@ fn index_signature(recv: &Ty, table: &TypeTable, res: &Resolution) -> Option<Sig
         self_ty: Some(recv.clone()),
         owner: Some(trait_sym),
     })
+}
+
+/// Whether a kill rooted at a view taken by value ends memory it views rather than its own:
+/// its path goes on through a field that points. The view moved, dropped or rebound whole
+/// does not. A type this cannot look into, a `view` parameter's or a tuple's, may.
+fn ends_viewed(body: &hir::Body, table: &TypeTable, kill: &BodyKill) -> bool {
+    if kill.place.steps.is_empty() {
+        return kill.kind == KillKind::Call;
+    }
+    let mut ty = super::root_ty(body, table, kill.place.local);
+    for step in &kill.place.steps {
+        ty = match step {
+            Step::Field(name) => match super::field_of(table, &ty, name) {
+                Some(field) => {
+                    let points = matches!(field, Ty::Ref { .. } | Ty::Ptr { .. })
+                        || matches!(field, Ty::Slice { .. } | Ty::Str)
+                        || table.placed_as_view(&field);
+                    if points {
+                        return true;
+                    }
+                    field
+                }
+                None => return true,
+            },
+            Step::Elements | Step::Element(_) => match &ty {
+                Ty::Array { elem, .. } => (**elem).clone(),
+                Ty::Named { .. } => return false,
+                _ => return true,
+            },
+            Step::Storage | Step::Part(_) => return false,
+        };
+    }
+    false
 }

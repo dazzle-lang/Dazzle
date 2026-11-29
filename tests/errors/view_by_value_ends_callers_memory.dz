@@ -1,0 +1,35 @@
+// expect: DZ0415
+// A view taken by value views the caller's memory, and no `kills` clause can name what is
+// ended through it, so ending anything through one is refused (spec §6.7): `fill` moves the
+// array `main`'s `held` points into. Taking `w: &mut Write` and saying so is
+// `view_by_reference_kill_held.dz`.
+
+struct Trail {
+    pub points: List<i32>
+}
+
+view struct Write {
+    pub(module) items: &mut List<Trail>
+}
+
+fn fill(points: &mut List<i32>) kills points@items {
+    let mut i = 0
+    while i < 100 {
+        points.push(i)
+        i += 1
+    }
+}
+
+fn grow(w: Write) {
+    fill(&mut w.items[0].points)
+}
+
+fn main() {
+    let mut first = List<i32>()
+    first.push(7)
+    let mut ts = List<Trail>()
+    ts.push(Trail{ points: first })
+    let held = &ts[0].points[0]
+    grow(Write{ items: &mut ts })
+    println!("{}", held)
+}

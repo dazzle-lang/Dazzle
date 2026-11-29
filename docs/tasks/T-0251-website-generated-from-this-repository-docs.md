@@ -1,21 +1,26 @@
 ---
 id: T-0251
-title: The website is generated from this repository's docs, not written by hand
+title: The website's hand-written pages fall behind the language
 milestone: M20
 status: open
 kind: feature
 area: tooling
-where: the website lives in a repository of its own, outside this one; `docs/spec/`, `docs/decisions/`, `docs/releases/`, `docs/spec/19-roadmap.md` here
+where: the repository `dazzle-lang/dazzle-lang.github.io`; `scripts/sync.mjs`, `.github/workflows/deploy.yml` and `src/content/docs/` there
 ---
 
-Said by the user on 2026-11-18: the website is separate from this repository, so every
-decision, new feature and roadmap change has to be written into it by hand. It falls behind,
-and once `dz doc` (T-0249) ships the same documents inside `dz`, the two would disagree.
+**Found 2026-11-28, reading the website's repository: most of what this task asked for is
+done.** `scripts/sync.mjs` there generates the specification and the decisions from this
+repository's `master`, and builds the playground's compiler from it; the deploy workflow runs
+on every push there and once a day. So a spec or decision change reaches the site by itself
+within a day, and need not be copied. The task as first written, "the website is written by
+hand", described an earlier site.
 
-**What it would take.** One source: this repository's `docs/` is what the website shows, built
-from it, by the website's build reading a checkout of this repository at a tag, or by a
-step here that exports the pages the website imports (`dz doc --export <dir>` would serve
-both). The pages written only for the website (the landing page, the pitch) stay hand-written
-there; the spec, the decisions, the roadmap, the release notes and the examples do not.
+**What can still fall behind** is hand-written in that repository's `src/content/docs/`: the
+landing page, Start, the Tour, the comparisons, the status page and the roadmap. That day,
+`tour/threads.md` still listed T-0266, T-0268, T-0248 and §22.8's query as not built, and
+`tour/safety.mdx` warned of the data race T-0268 had closed.
 
-Until it is done, a change to any of those is copied to the website by hand.
+**What it would take.** Either a habit (a change that finishes a listed feature edits the
+page), or generating what can be generated: a page's "not built yet" table from task ids,
+failing the build when one is `done`; the roadmap from `docs/spec/19-roadmap.md`; the
+release list from `docs/releases/`.

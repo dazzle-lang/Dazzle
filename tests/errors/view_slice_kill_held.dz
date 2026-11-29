@@ -1,0 +1,34 @@
+// expect: DZ0413
+// A clause naming what is ended through a view's slice reaches the list the slice was taken
+// from, so a caller's view into it is ended (spec §6.7).
+
+struct Trail {
+    pub points: List<i32>
+}
+
+view struct Writes {
+    pub(module) items: &mut []Trail
+}
+
+fn fill(points: &mut List<i32>) kills points@items {
+    let mut i = 0
+    while i < 100 {
+        points.push(i)
+        i += 1
+    }
+}
+
+fn grow(w: &mut Writes) kills w.items[*].points@items {
+    fill(&mut w.items[0].points)
+}
+
+fn main() {
+    let mut first = List<i32>()
+    first.push(7)
+    let mut ts = List<Trail>()
+    ts.push(Trail{ points: first })
+    let held = &ts[0].points[0]
+    let mut w = Writes{ items: &mut ts[0..1] }
+    grow(&mut w)
+    println!("{}", held)
+}

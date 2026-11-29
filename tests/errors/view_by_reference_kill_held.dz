@@ -1,0 +1,34 @@
+// expect: DZ0413
+// A view lent as `&mut` names what is ended through it in its `kills` clause, so a caller's
+// view of it is ended with it (spec §6.7).
+
+struct Trail {
+    pub points: List<i32>
+}
+
+view struct Write {
+    pub(module) items: &mut List<Trail>
+}
+
+fn fill(points: &mut List<i32>) kills points@items {
+    let mut i = 0
+    while i < 100 {
+        points.push(i)
+        i += 1
+    }
+}
+
+fn grow(w: &mut Write) kills w.items[*].points@items {
+    fill(&mut w.items[0].points)
+}
+
+fn main() {
+    let mut first = List<i32>()
+    first.push(7)
+    let mut ts = List<Trail>()
+    ts.push(Trail{ points: first })
+    let held = &ts[0].points[0]
+    let mut w = Write{ items: &mut ts }
+    grow(&mut w)
+    println!("{}", held)
+}
