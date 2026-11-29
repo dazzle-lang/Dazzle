@@ -8281,7 +8281,7 @@ impl<'a, 'c> Body<'a, 'c> {
         for (hole, (at, t)) in holes.iter().zip(&values) {
             let Some(spec) = &hole.spec else { continue };
             // An argument already reported has nothing more to say about itself.
-            if t.is_wildcard() {
+            if t.peeled().is_wildcard() {
                 continue;
             }
             // `{}` writes what a pointer points at, which takes its `Format`; an address
@@ -8741,7 +8741,7 @@ impl<'a, 'c> Body<'a, 'c> {
         let mut ok = holes.iter().all(|h| h.spec.is_some());
         for (i, (at, t)) in values.iter().enumerate() {
             // An argument already reported has nothing more to say about itself.
-            if t.is_wildcard() {
+            if t.peeled().is_wildcard() {
                 ok = false;
                 continue;
             }
@@ -10854,21 +10854,34 @@ impl<'a, 'c> Body<'a, 'c> {
                     // Said once, as the base initialiser's mistake (invariant 6).
                 } else if !carries {
                     let ret = self.cx.name_of(&self.ret.clone());
+                    // An absence in a function that can fail: its author wrote `or return`
+                    // because the signature carries failures, and needs to hear that `none`
+                    // is not one (spec §9.5; Rust's `?` on an `Option`, T-0303).
+                    let absent_in_fallible =
+                        self.fallible && !matches!(subject.ty, Ty::Fallible(_));
                     let help = if matches!(subject.ty, Ty::Fallible(_)) {
                         "mark this function `!->`, or handle the failure here with a fallback or a block (spec §9.5)"
+                            .to_owned()
+                    } else if absent_in_fallible {
+                        "this function is `!->`, which returns an `Error`, and an absence carries none: say what went wrong, `… or return error(\"…\")`, or supply a fallback (spec §9.5)"
                             .to_owned()
                     } else {
                         format!(
                             "this function returns `{ret}`, so a bare `return` has no value to give — supply a fallback instead (spec §9.5)"
                         )
                     };
-                    self.cx.error_help(
-                        codes::TRY_OUTSIDE_FALLIBLE,
-                        v.span,
-                        "the failure has nowhere to go",
-                        "`or return` propagates, and this signature cannot carry it",
-                        help,
-                    );
+                    let (message, label) = if absent_in_fallible {
+                        (
+                            "an absence is not a failure to pass on",
+                            "`or return` would return an `Error`, and there is none here",
+                        )
+                    } else {
+                        (
+                            "the failure has nowhere to go",
+                            "`or return` propagates, and this signature cannot carry it",
+                        )
+                    };
+                    self.cx.error_help(codes::TRY_OUTSIDE_FALLIBLE, v.span, message, label, help);
                 }
                 // Build the node without re-reporting: the propagation rule above has
                 // already said everything there is to say about this `return`.

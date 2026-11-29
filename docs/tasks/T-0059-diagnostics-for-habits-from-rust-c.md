@@ -13,3 +13,15 @@ area: llm-tooling
 recovers from these; it should name the habit and give the Dazzle spelling ("this is
 Rust's `?`; in Dazzle write `f() or return`", §9.5), with a fix where it is mechanical.
 One diagnostic per position (invariant 6). Each one gets a `tests/errors` file.
+
+**Met in a review on 2026-11-29**, by someone writing a first program from the primer:
+
+- `bump()` inside a method, for `self.bump()`, C++'s habit: `DZ0301` says "cannot find
+  value" and nothing about `self`, though a field is in scope bare
+  ([T-0305](T-0305-six-spellings-that-do-two-jobs.md), row 4).
+- `map.get("k")` on a `HashMap<String, V>`, Rust's habit: `DZ0501` wants a `&String` and
+  does not name `get_str`.
+- `x or return` on a `T?` in a `!->` function, Rust's `?` on an `Option`:
+  [T-0303](T-0303-dz0516-on-optional-or-return-in.md).
+- `default` spelt `else` in a `switch`, and a union's empty variant written bare: both
+  already answered well, by `DZ0201` and `DZ0551`.

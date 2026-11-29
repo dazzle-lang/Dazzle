@@ -93,10 +93,19 @@ Everything [spec §14.6](spec/14-memory-and-allocators.md) describes for [memory
 | More drops skipped, and a list in a region that grows in place | T-0147, T-0201 |
 | A memory budget, or no heap at all, still to be designed | T-0143 |
 
+## A large program
+
+The safety rules have been checked on programs of a few hundred lines. One of ten thousand shows what they cost to live with, before more is built on them.
+
+| What | Tasks |
+|---|---|
+| A program of ten thousand lines or more, written the way Dazzle means to be written, with what hurts recorded | T-0138 |
+| How exact a `kills` clause must be, decided from that program | T-0137 |
+| Spellings that do two jobs, settled while no program outside the repository would break | T-0305, T-0070 |
+
 ## After 0.3
 
 - **Packages:** a command that lists newer releases of a dependency pinned by `version`.
-- **Scale:** a game of ten thousand lines, to see how the safety rules hold in a large program.
 - **Hot reload:** a rebuilt module swapped into a running game, keeping its state.
 - **The editor:** the rest of the quick fixes.
 - **Microcontrollers:** builds with no heap and no operating system, for boards such as an Arduino Uno and an STM32.

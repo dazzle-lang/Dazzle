@@ -1,0 +1,416 @@
+// A game written out as text and read back, so that a game can be put down and taken up
+// again. One thing to a line, numbers apart by spaces. Read back, the game goes on exactly
+// as it would have: the random numbers' state is saved, and actors keep their order.
+//
+//     rogue 1
+//     world <random state> <depth> <turn> <phase> <slain>
+//     map <width> <height>
+//     <height rows of tiles>
+//     <height rows of 0 and 1: what has been seen>
+//     actors <count>
+//     actor <kind> <x> <y> <health> … <items in its pack>      then that many `item` lines
+//     loot <count>
+//     loot <x> <y>                                             then one `item` line
+//     item <what> <how much> <name>
+
+const SAVE_VERSION: i64 = 1
+
+fn tile_char(tile: Tile) -> char {
+    return switch tile {
+        case Wall {
+            '#'
+        }
+        case Floor {
+            '.'
+        }
+        case Door {
+            '+'
+        }
+        case Stairs {
+            '>'
+        }
+    }
+}
+
+fn tile_from(c: char) -> Tile? {
+    return switch c {
+        case '#' {
+            Tile::Wall
+        }
+        case '.' {
+            Tile::Floor
+        }
+        case '+' {
+            Tile::Door
+        }
+        case '>' {
+            Tile::Stairs
+        }
+        default {
+            none
+        }
+    }
+}
+
+fn kind_from(n: i64) -> Kind? {
+    return switch n {
+        case 0 {
+            Kind::Player
+        }
+        case 1 {
+            Kind::Rat
+        }
+        case 2 {
+            Kind::Goblin
+        }
+        case 3 {
+            Kind::Archer
+        }
+        case 4 {
+            Kind::Orc
+        }
+        case 5 {
+            Kind::Troll
+        }
+        case 6 {
+            Kind::Wraith
+        }
+        case 7 {
+            Kind::Spider
+        }
+        default {
+            none
+        }
+    }
+}
+
+fn spell_from(n: i64) -> Spell? {
+    return switch n {
+        case 0 {
+            Spell::Lightning
+        }
+        case 1 {
+            Spell::Fireball
+        }
+        case 2 {
+            Spell::Teleport
+        }
+        case 3 {
+            Spell::Mapping
+        }
+        case 4 {
+            Spell::Slumber
+        }
+        default {
+            none
+        }
+    }
+}
+
+fn phase_from(n: i64) -> Phase? {
+    return switch n {
+        case 0 {
+            Phase::Playing
+        }
+        case 1 {
+            Phase::Dead
+        }
+        case 2 {
+            Phase::Won
+        }
+        default {
+            none
+        }
+    }
+}
+
+fn write_item(out: &mut String, item: &Item) kills out@text {
+    let mut what = 0
+    let mut amount = 0
+    switch item.kind {
+        case Potion(p) {
+            what = 0
+            amount = p.heal
+        }
+        case Scroll(s) {
+            what = 1
+            amount = s.spell as i32
+        }
+        case Weapon(w) {
+            what = 2
+            amount = w.attack
+        }
+        case Armor(a) {
+            what = 3
+            amount = a.defense
+        }
+        case Gold(g) {
+            what = 4
+            amount = g.amount
+        }
+    }
+    out.push_str(format!("item {} {} {}\n", what, amount, item.name).as_str())
+}
+
+fn write_actor(out: &mut String, a: &Actor, is_player: bool) kills out@text {
+    let mut mind = 0
+    let mut goal = Point{}
+    let mut patience = 0
+    switch a.mind {
+        case Asleep {}
+        case Wandering(w) {
+            mind = 1
+            goal = w.goal
+        }
+        case Hunting(h) {
+            mind = 2
+            goal = h.last_seen
+            patience = h.patience
+        }
+        case Fleeing {
+            mind = 3
+        }
+    }
+    let wielded = if let i = a.wielded {
+        i as i64
+    } else {
+        -1
+    }
+    let player = if is_player {
+        1
+    } else {
+        0
+    }
+    let worn = if let i = a.worn {
+        i as i64
+    } else {
+        -1
+    }
+    out.push_str(format!("actor {} {} {} {} {} {} {} {} ", a.kind as i32, a.at.x, a.at.y, a.hp, a.max_hp, a.attack, a.defense, a.poison).as_str())
+    out.push_str(format!("{} {} {} {} {} ", a.gold, a.xp, a.level, wielded, worn).as_str())
+    out.push_str(format!("{} {} {} {} {} {}\n", mind, goal.x, goal.y, patience, player, a.pack.len()).as_str())
+    for &item in a.pack {
+        write_item(out, item)
+    }
+}
+
+/// The whole game as text.
+pub fn save_text(world: &World) -> String {
+    let mut out = String()
+    out.push_str(format!("rogue {}\n", SAVE_VERSION).as_str())
+    out.push_str(format!("world {} {} {} {} {}\n", world.rng.state as i64, world.depth, world.turn, world.phase as i32, world.slain).as_str())
+    out.push_str(format!("map {} {}\n", world.map.width, world.map.height).as_str())
+    for y in 0..world.map.height {
+        for x in 0..world.map.width {
+            out.push(tile_char(world.map.tile(Point{ x: x, y: y })))
+        }
+        out.push('\n')
+    }
+    for y in 0..world.map.height {
+        for x in 0..world.map.width {
+            out.push(if world.map.is_seen(Point{ x: x, y: y }) {
+                '1'
+            } else {
+                '0'
+            })
+        }
+        out.push('\n')
+    }
+    out.push_str(format!("actors {}\n", world.actors.len()).as_str())
+    for i, &a in world.actors.values().indexed() {
+        write_actor(&mut out, a, world.actors.key_at(i) == world.player)
+    }
+    out.push_str(format!("loot {}\n", world.loot.len()).as_str())
+    for &l in world.loot.values() {
+        out.push_str(format!("loot {} {}\n", l.at.x, l.at.y).as_str())
+        write_item(&mut out, &l.item)
+    }
+    return out
+}
+
+fn next_line(lines: &mut Lines) !-> &str {
+    if !lines.valid() {
+        return error("the save ends early")
+    }
+    let line = lines.get()
+    lines.advance()
+    return line
+}
+
+/// The numbers on a line that begins with the word `tag`, at least `count` of them.
+fn numbers(line: &str, tag: &str, count: usize) !-> List<i64> {
+    let mut words = line.split_whitespace()
+    if !words.valid() || words.get() != tag {
+        return error("a save's `{}` line is missing", tag)
+    }
+    words.advance()
+    let mut out = List<i64>()
+    for word in words {
+        out.push(word.parse_i64() or return error("`{}` is not a number, on a `{}` line", word, tag))
+    }
+    if out.len() < count {
+        return error("a save's `{}` line is short", tag)
+    }
+    return out
+}
+
+fn read_item(line: &str) !-> Item {
+    let rest = line.strip_prefix("item ") or return error("a save's `item` line is missing")
+    let (what, more) = rest.split_once(" ") or return error("an `item` line is short")
+    let (amount, name) = more.split_once(" ") or return error("an `item` line is short")
+    let n = amount.parse_i64() or return error("`{}` is not a number, on an `item` line", amount)
+    let kind = switch what {
+        case "0" {
+            ItemKind::Potion{ heal: n as i32 }
+        }
+        case "1" {
+            ItemKind::Scroll{ spell: spell_from(n) or return error("no spell is numbered {}", n) }
+        }
+        case "2" {
+            ItemKind::Weapon{ attack: n as i32 }
+        }
+        case "3" {
+            ItemKind::Armor{ defense: n as i32 }
+        }
+        case "4" {
+            ItemKind::Gold{ amount: n as i32 }
+        }
+        default {
+            return error("no item is of kind `{}`", what)
+        }
+    }
+    return Item{ name: String(name), kind: kind }
+}
+
+fn read_actor(line: &str, lines: &mut Lines) !-> Actor {
+    let a = numbers(line, "actor", 19) or return
+    let kind = kind_from(a[0]) or return error("no creature is numbered {}", a[0])
+    let mut actor = Actor(kind, Point{ x: a[1] as i32, y: a[2] as i32 })
+    actor.hp = a[3] as i32
+    actor.max_hp = a[4] as i32
+    actor.attack = a[5] as i32
+    actor.defense = a[6] as i32
+    actor.poison = a[7] as i32
+    actor.gold = a[8] as i32
+    actor.xp = a[9] as i32
+    actor.level = a[10] as i32
+    let goal = Point{ x: a[14] as i32, y: a[15] as i32 }
+    actor.mind = switch a[13] {
+        case 0 {
+            Mind::Asleep{}
+        }
+        case 1 {
+            Mind::Wandering{ goal: goal }
+        }
+        case 2 {
+            Mind::Hunting{ last_seen: goal, patience: a[16] as i32 }
+        }
+        default {
+            Mind::Fleeing{}
+        }
+    }
+    for _ in 0..a[18] as i64 {
+        let item_line = next_line(lines) or return
+        actor.pack.push(read_item(item_line) or return)
+    }
+    // After the pack, so that a place past its end is caught here and not at the first blow.
+    if a[11] >= 0 {
+        if a[11] as usize >= actor.pack.len() {
+            return error("a save wields what is not in the pack")
+        }
+        actor.wielded = a[11] as usize
+    }
+    if a[12] >= 0 {
+        if a[12] as usize >= actor.pack.len() {
+            return error("a save wears what is not in the pack")
+        }
+        actor.worn = a[12] as usize
+    }
+    return actor
+}
+
+/// A game from the text `save_text` wrote. Text that is not a save is an error that says
+/// what is wrong with it, never a panic.
+pub fn load_text(text: &str) !-> World {
+    let mut lines = text.lines()
+    let head = numbers(next_line(&mut lines) or return, "rogue", 1) or return
+    if head[0] != SAVE_VERSION {
+        return error("a save of version {}, where this game reads {}", head[0], SAVE_VERSION)
+    }
+    let w = numbers(next_line(&mut lines) or return, "world", 5) or return
+    let size = numbers(next_line(&mut lines) or return, "map", 2) or return
+    if size[0] != MAP_WIDTH as i64 || size[1] != MAP_HEIGHT as i64 {
+        return error("a save's map is {} by {}, and this game's are {} by {}", size[0], size[1], MAP_WIDTH, MAP_HEIGHT)
+    }
+
+    let mut world = World(1)
+    world.rng.state = w[0] as u64
+    world.depth = w[1] as i32
+    world.turn = w[2] as i32
+    world.phase = phase_from(w[3]) or return error("no phase is numbered {}", w[3])
+    world.slain = w[4] as i32
+
+    let mut map = Map(MAP_WIDTH, MAP_HEIGHT)
+    for y in 0..MAP_HEIGHT {
+        let row = next_line(&mut lines) or return
+        let mut x = 0
+        for c in row {
+            map.set(Point{ x: x, y: y }, tile_from(c) or return error("`{}` is no tile", c))
+            x += 1
+        }
+        if x != MAP_WIDTH {
+            return error("row {} of a save's map is {} wide", y, x)
+        }
+    }
+    for y in 0..MAP_HEIGHT {
+        let row = next_line(&mut lines) or return
+        let mut x = 0
+        for c in row {
+            if c == '1' {
+                map.remember(Point{ x: x, y: y })
+            }
+            x += 1
+        }
+    }
+    world.map = map
+
+    world.actors.clear()
+    world.loot.clear()
+    let mut has_player = false
+    let actors = numbers(next_line(&mut lines) or return, "actors", 1) or return
+    for _ in 0..actors[0] as i64 {
+        let line = next_line(&mut lines) or return
+        let is_player = (numbers(line, "actor", 19) or return)[17] == 1
+        let actor = read_actor(line, &mut lines) or return
+        if !world.map.walkable(actor.at) {
+            return error("a save has someone standing in rock")
+        }
+        let key = world.actors.insert(actor)
+        if is_player {
+            world.player = key
+            has_player = true
+        }
+    }
+    if !has_player {
+        return error("a save has no player in it")
+    }
+    let loot = numbers(next_line(&mut lines) or return, "loot", 1) or return
+    for _ in 0..loot[0] as i64 {
+        let at = numbers(next_line(&mut lines) or return, "loot", 2) or return
+        let item = read_item(next_line(&mut lines) or return) or return
+        let _ = world.loot.insert(Loot{ at: Point{ x: at[0] as i32, y: at[1] as i32 }, item: item })
+    }
+    world.log.add(String("You take up where you left off."))
+    look(&mut world)
+    return world
+}
+
+pub fn save_game(world: &World, path: &Path) !-> void {
+    Directory::create(&path.parent()) or return
+    File::write_text(path, save_text(world).as_str()) or return
+}
+
+pub fn load_game(path: &Path) !-> World {
+    let text = File::read_text(path) or return
+    return load_text(text.as_str()) or return
+}

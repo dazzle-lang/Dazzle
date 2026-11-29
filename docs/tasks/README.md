@@ -20,7 +20,8 @@ python tools/track.py check                      # headers, ids, milestones, §-
 
 ## Now
 
-**The 0.3 plan**, set by the user on 2026-11-18. Six parts; the first three and the last are
+**The 0.3 plan**, set by the user on 2026-11-18, with a seventh part added on 2026-11-29. Of
+the first six, the first three and the last are
 new roadmap milestones (§19), each with its criterion there. Not in 0.3, by the user's call the same day:
 hot reload (M13), the web (M18) and a voxel game as the release's proof.
 
@@ -65,8 +66,26 @@ hot reload (M13), the web (M18) and a voxel game as the release's proof.
    region grows in place), and T-0143 (a memory budget or no heap: a design task and a
    language change, the user's to decide, which M17 then builds on).
 
-Suggested order: continue T-0011 and its prerequisites, with the remaining M21 work beside
-it. Build M20 from T-0250 and T-0064 outward.
+7. **A large program (T-0138)**, added by the user on 2026-11-29, taking the suggestion of a
+   review of the project that day, and put ahead of M21 and M22. The largest Dazzle program
+   is a few hundred lines a file, and ties, `kills` clauses and placement have not met one
+   the size of a real game. Ten thousand lines or more, what hurts recorded as tasks. It
+   decides T-0137 (how exact a clause must be), and it is the program T-0120 waits for. The
+   voxel game stays out, and this is no release's proof; which program it is, is the user's
+   choice. With it, from the same review: T-0305, six spellings that do two jobs, to settle
+   with T-0070 before 0.3, each row the user's call; and the diagnostics the review met,
+   T-0302, T-0303 and T-0304, in M20.
+
+**Where 2026-11-29 stopped:** the roguelike and the fixes it led to are on a local branch,
+not on `master`. T-0311 says how to land it, and T-0138's "Next" what follows. Two
+proposals wait for the user: T-0313 (a local list of views) and T-0314 (a payload's kill
+without a clause).
+
+Suggested order, as of 2026-11-29: finish M19's open rows. Then T-0138, with M20 beside it,
+since the program is where an agent's diagnostics are tried; T-0252's hand run early, as the
+nearest thing to someone outside the project writing Dazzle. M21 and M22 after T-0138 has
+said what hurts, since both finish something it may change. After M19, no new language
+feature until T-0138 has run: the spec went from r143 to r169 in the twelve days after 0.2.
 
 **0.2 is released (2026-11-17, `v0.2.0`, at r143)**, the user's call once every part of the
 plan below was done; its notes are `docs/releases/v0.2.0.md`. The sections below are the

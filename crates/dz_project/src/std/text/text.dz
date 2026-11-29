@@ -223,6 +223,11 @@ pub trait Text {
         return Lines(self.text())
     }
 
+    /// The characters, decoded from UTF-8: `for c in name.chars()`, or `for c in name`.
+    fn chars(&self) -> Chars {
+        return Chars(self.text())
+    }
+
     /// A copy with every `from` replaced by `to`. An empty `from` replaces nothing.
     fn replace(&self, from: &str, to: &str) -> String {
         let t = self.text()
@@ -329,6 +334,15 @@ fn cut_bytes_failed(from: usize, to: usize, len: usize, loc: SourceLocation) -> 
 impl Text for &str {
     fn text(&self) -> &str {
         return self
+    }
+}
+
+/// `for c in line` steps through the characters of any text, a `&str` as a `String`
+/// (spec §10.4).
+impl Iterable for &str {
+    type Iter = Chars
+    fn iter(&self) -> Chars {
+        return Chars(self)
     }
 }
 

@@ -1,0 +1,53 @@
+// Spec §6.7, T-0306, T-0307: a type that can only be iterated, a `SlotMap` or a `HashMap`, has its
+// entries named whole at `[*]`, where a path stops. So a kill inside one entry, a push into a
+// list an entity holds, is exact under `kills slots[*]`. Before T-0306 no clause was: `[*]`
+// was wider than what died (DZ0417), and nothing narrower can be written (DZ0562). Still
+// refused: a reference into another entry's list read after that kill, since the clause can
+// only say every entry; and the clause left out.
+// expect: DZ0413, DZ0415, DZ0413
+
+struct Bag {
+    pub items: List<i32>
+    pub names: List<i32>
+}
+
+fn add(bags: &mut SlotMap<Bag>, k: Key<Bag>) kills bags[*] {
+    let b = bags.get_mut(k) or return
+    b.items.push(1)
+}
+
+fn other_entry(bags: &mut SlotMap<Bag>, a: Key<Bag>, b: Key<Bag>) kills bags[*] {
+    let first = bags.get(a) or return
+    let n = &first.items[0]
+    add(bags, b)
+    println!("{}", n)
+}
+
+fn no_clause(bags: &mut SlotMap<Bag>, k: Key<Bag>) {
+    let b = bags.get_mut(k) or return
+    b.items.push(1)
+}
+
+fn add_to_map(bags: &mut HashMap<i32, Bag>) kills bags[*] {
+    let b = bags.get_mut(&1) or return
+    b.names.push(1)
+}
+
+fn other_value(bags: &mut HashMap<i32, Bag>) kills bags[*] {
+    let first = bags.get(&2) or return
+    let n = &first.items[0]
+    add_to_map(bags)
+    println!("{}", n)
+}
+
+fn main() {
+    let mut bags = SlotMap<Bag>()
+    let a = bags.insert(Bag{ items: List<i32>(), names: List<i32>() })
+    let b = bags.insert(Bag{ items: List<i32>(), names: List<i32>() })
+    add(&mut bags, a)
+    other_entry(&mut bags, a, b)
+    no_clause(&mut bags, b)
+    let mut map = HashMap<i32, Bag>()
+    add_to_map(&mut map)
+    other_value(&mut map)
+}

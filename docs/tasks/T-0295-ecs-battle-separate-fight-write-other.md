@@ -34,6 +34,34 @@ The benchmark compares Dazzle with C++ and Rust. A Dazzle half on 16 cores besid
 halves is not that comparison, so the parallel run may want to be a flag or a program of its
 own.
 
+## Option 2 tried (2026-11-29), not committed
+
+A scratch copy, accepted by the checker with no language change: each pass writes only its own
+slot of a local `List`, and a serial loop applies the slots in the original order.
+
+- `separate`: a slot starts as the unit's velocity and adds its pushes in the order the pair
+  walk would have (row by row, and at the unit's own row its pairs with higher indices), so
+  the checksum is unchanged and **the C++ and Rust halves need not change**, which corrects
+  option 2 above.
+- `fight`: the search for the nearest enemy fills an `Aim` per unit in parallel; damage and
+  steering are applied serially.
+- The storages are fetched before the loop, since a pass cannot ask the world for a query
+  (DZ0430), and the library gained `Storage::at(row) -> &T`.
+- It assumed the storages share their row order, which holds in this program and nothing
+  guarantees: look units up by entity in a real version.
+
+Same checksums with clang++ and g++, no ThreadSanitizer report, 16 cores:
+
+| Case | Serial | Rewritten | CPU time |
+|---|---:|---:|---|
+| 600 units, 100 steps, clang++ | 116 ms | 20 ms | 116 → 185 ms |
+| 600 units, 100 steps, g++ | 105 ms | 22 ms | 105 → 211 ms |
+| 8000 units, 20 steps, clang++ | 3852 ms | 355 ms | 3.9 → 5.2 s |
+| 8000 units, 20 steps, g++ | 3403 ms | 439 ms | 3.4 → 6.1 s |
+
+**Proposed to the user, undecided:** keep it as an opt-in mode of the same program
+(`battle 8000 20 parallel`), the default staying serial for the comparison.
+
 ## Where the code is
 
 | Piece | Location |

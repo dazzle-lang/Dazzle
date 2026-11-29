@@ -1,0 +1,253 @@
+pub enum Kind {
+    Player
+    Rat
+    Goblin
+    Archer
+    Orc
+    Troll
+    Wraith
+    Spider
+}
+
+/// What a monster is doing. The player has a mind too, and never reads it.
+pub union Mind {
+    Asleep {}
+    /// Walking to a place with nothing better to do.
+    Wandering { goal: Point }
+    /// After the player, or after where the player was last seen, for as long as `patience`
+    /// lasts.
+    Hunting { last_seen: Point, patience: i32 }
+    /// Hurt, and keeping away.
+    Fleeing {}
+}
+
+/// What makes one kind of creature differ from another.
+pub struct Breed {
+    pub name:    const &str
+    pub glyph:   char
+    pub hp:      i32
+    pub attack:  i32
+    pub defense: i32
+    /// How far it sees.
+    pub sight: i32
+    /// Hits from this far away, where it has a clear line.
+    pub reach: i32
+    /// Runs when its health falls below a quarter.
+    pub coward: bool
+    pub xp:     i32
+    /// How many turns its bite poisons for.
+    pub venom: i32 = 0
+}
+
+pub fn breed(kind: Kind) -> Breed {
+    return switch kind {
+        case Player {
+            Breed{ name: "you", glyph: '@', hp: 30, attack: 3, defense: 1, sight: 9, reach: 1, coward: false, xp: 0 }
+        }
+        case Rat {
+            Breed{ name: "rat", glyph: 'r', hp: 4, attack: 2, defense: 0, sight: 5, reach: 1, coward: true, xp: 2 }
+        }
+        case Goblin {
+            Breed{
+                name: "goblin",
+                glyph: 'g',
+                hp: 8,
+                attack: 3,
+                defense: 1,
+                sight: 7,
+                reach: 1,
+                coward: true,
+                xp: 5,
+            }
+        }
+        case Archer {
+            Breed{
+                name: "goblin archer",
+                glyph: 'a',
+                hp: 6,
+                attack: 3,
+                defense: 0,
+                sight: 8,
+                reach: 5,
+                coward: true,
+                xp: 7,
+            }
+        }
+        case Orc {
+            Breed{
+                name: "orc",
+                glyph: 'o',
+                hp: 16,
+                attack: 5,
+                defense: 2,
+                sight: 7,
+                reach: 1,
+                coward: false,
+                xp: 12,
+            }
+        }
+        case Troll {
+            Breed{
+                name: "troll",
+                glyph: 'T',
+                hp: 32,
+                attack: 8,
+                defense: 3,
+                sight: 6,
+                reach: 1,
+                coward: false,
+                xp: 30,
+            }
+        }
+        case Wraith {
+            Breed{
+                name: "wraith",
+                glyph: 'W',
+                hp: 20,
+                attack: 7,
+                defense: 4,
+                sight: 10,
+                reach: 1,
+                coward: false,
+                xp: 40,
+            }
+        }
+        case Spider {
+            Breed{
+                name: "cave spider",
+                glyph: 's',
+                hp: 7,
+                attack: 2,
+                defense: 1,
+                sight: 6,
+                reach: 1,
+                coward: false,
+                xp: 9,
+                venom: 6,
+            }
+        }
+    }
+}
+
+/// A kind of monster fit for `depth`.
+pub fn random_kind(depth: i32, rng: &mut Rng) -> Kind {
+    let pick = rng.range(0, 10) + depth * 2
+    if pick < 6 {
+        return Kind::Rat
+    }
+    if pick < 10 {
+        return Kind::Goblin
+    }
+    if pick < 12 {
+        return Kind::Archer
+    }
+    if pick < 14 {
+        return Kind::Spider
+    }
+    if pick < 17 {
+        return Kind::Orc
+    }
+    if pick < 21 {
+        return Kind::Troll
+    }
+    return Kind::Wraith
+}
+
+/// The player or a monster.
+pub struct Actor {
+    pub kind:    Kind
+    pub at:      Point
+    pub hp:      i32
+    pub max_hp:  i32
+    pub attack:  i32
+    pub defense: i32
+    pub mind:    Mind
+    /// What it carries. Only the player picks things up; a monster's pack is what it drops.
+    pub pack: List<Item>
+    /// Places in `pack`, or `none` for bare hands and bare skin.
+    pub wielded: usize? = none
+    pub worn:    usize? = none
+    /// Turns of poison left, each taking one health.
+    pub poison: i32 = 0
+    pub gold:   i32 = 0
+    pub xp:     i32 = 0
+    pub level:  i32 = 1
+
+    pub Actor(kind: Kind, at: Point) {
+        let b = breed(kind)
+        self.kind = kind
+        self.at = at
+        hp = b.hp
+        max_hp = b.hp
+        attack = b.attack
+        defense = b.defense
+        mind = Mind::Asleep{}
+    }
+
+    pub fn is_player(&self) -> bool {
+        return kind == Kind::Player
+    }
+
+    pub fn is_alive(&self) -> bool {
+        return hp > 0
+    }
+
+    pub fn name(&self) -> const &str {
+        return breed(kind).name
+    }
+
+    /// Its attack with what it wields.
+    pub fn power(&self) -> i32 {
+        let mut total = attack
+        if let i = wielded {
+            switch pack[i].kind {
+                case Weapon(w) {
+                    total += w.attack
+                }
+                default {}
+            }
+        }
+        return total
+    }
+
+    /// Its defense with what it wears.
+    pub fn guard(&self) -> i32 {
+        let mut total = defense
+        if let i = worn {
+            switch pack[i].kind {
+                case Armor(a) {
+                    total += a.defense
+                }
+                default {}
+            }
+        }
+        return total
+    }
+
+    pub fn heal(&mut self, amount: i32) -> i32 {
+        let before = hp
+        hp = (hp + amount).min(max_hp)
+        return hp - before
+    }
+
+    /// The experience a level takes: 20, 60, 120, 200, …
+    pub fn xp_for_next(&self) -> i32 {
+        return 10 * level * (level + 1)
+    }
+
+    /// Take `amount` of experience; `true` when it was enough for a level.
+    pub fn gain_xp(&mut self, amount: i32) -> bool {
+        xp += amount
+        if xp < self.xp_for_next() {
+            return false
+        }
+        level += 1
+        max_hp += 6
+        hp = max_hp
+        attack += 1
+        if level % 2 == 0 {
+            defense += 1
+        }
+        return true
+    }
+}

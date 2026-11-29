@@ -394,6 +394,31 @@ pub fn report(
             .map(|p| canonical_place(table, res, &root(p), p))
             .collect::<Vec<_>>(),
     );
+    // Everything a parameter owns is named as the parameter, `kills world`, where four
+    // paths or more under it would say no more and say it at length (T-0308). Fewer are
+    // left as they are: `kills self@items, self[*]` tells a reader what `kills self` does not.
+    let needed: Vec<Place> = {
+        let mut out: Vec<Place> = Vec::new();
+        for p in &needed {
+            let whole = Place { local: p.local, steps: Vec::new() };
+            if out.contains(&whole) {
+                continue;
+            }
+            let under: Vec<&Place> = needed.iter().filter(|q| q.local == p.local).collect();
+            let ty = root(&whole);
+            let all = ties(&scope, &whole, &ty);
+            let named: Vec<Place> = under.iter().flat_map(|q| ties(&scope, q, &ty)).collect();
+            if under.len() >= 4
+                && !all.is_empty()
+                && all.iter().all(|t| named.iter().any(|n| n.covers(t)))
+            {
+                out.push(whole);
+            } else {
+                out.push(p.clone());
+            }
+        }
+        out
+    };
     let mut paths: Vec<String> = Vec::new();
     // A path through a field some caller cannot see is not a clause the function may write
     // (§6.7): the type must declare a tie for the field first. `ties` is that tie for each
@@ -478,18 +503,17 @@ pub fn report(
         ),
         (None, _, _) => "the body kills nothing a caller can see".to_owned(),
     };
+    // One clause was left out, however many ties it should have named, and one edit mends
+    // it: so one diagnostic for the kills that share a help, with a label at each place one
+    // happens (T-0304). Each is still "an error where it happens" (spec §6.7).
+    let mut missing: Vec<(String, Vec<(Span, String)>)> = Vec::new();
     for m in &a.mismatches {
         let d = match m {
             Mismatch::Missing { actual } => {
                 let place = &a.actual[*actual];
                 let at = a.kills.iter().find(|k| place.covers(&k.place)).map(|k| k.span);
                 let shown = show(&canonical_place(table, res, &root(place), place));
-                Diagnostic::error(
-                    codes::KILL_NOT_DECLARED,
-                    format!("`{name}` kills `{shown}`, and its `kills` clause does not say so"),
-                )
-                .at(file, at.unwrap_or(body.span), format!("kills `{shown}`"))
-                .with_help(if taken_view(body, table, place.local) {
+                let help = if taken_view(body, table, place.local) {
                     let taken = body.local(place.local).name.clone();
                     format!(
                         "`{taken}` is a view taken by value: what it views is the caller's, \
@@ -506,7 +530,13 @@ pub fn report(
                         "a signature says what a call may kill, so a caller knows which of \
                              its references survive: {wanted} (spec §6.7)"
                     )
-                })
+                };
+                let found = (at.unwrap_or(body.span), shown);
+                match missing.iter_mut().find(|(h, _)| *h == help) {
+                    Some((_, kills)) => kills.push(found),
+                    None => missing.push((help, vec![found])),
+                }
+                continue;
             }
             Mismatch::Unused { declared } => {
                 let path = &sig.kills[*declared];
@@ -536,6 +566,36 @@ pub fn report(
             }
         };
         diags.push(fix(d));
+    }
+    for (help, mut kills) in missing {
+        kills.sort_by_key(|(span, _)| span.start);
+        // Ties killed at one place share its label.
+        let mut places: Vec<(Span, Vec<String>)> = Vec::new();
+        for (span, shown) in kills {
+            match places.iter_mut().find(|(s, _)| *s == span) {
+                Some((_, names)) => names.push(shown),
+                None => places.push((span, vec![shown])),
+            }
+        }
+        let label = |names: &[String]| {
+            format!(
+                "kills {}",
+                names.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ")
+            )
+        };
+        let all: Vec<String> = places.iter().flat_map(|(_, names)| names.clone()).collect();
+        let mut d = Diagnostic::error(
+            codes::KILL_NOT_DECLARED,
+            format!(
+                "`{name}` kills {}, and its `kills` clause does not say so",
+                all.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ")
+            ),
+        )
+        .at(file, places[0].0, label(&places[0].1));
+        for (span, names) in &places[1..] {
+            d = d.with_label(dz_diag::Label::secondary(file, *span, label(names)));
+        }
+        diags.push(fix(d.with_help(help)));
     }
 }
 

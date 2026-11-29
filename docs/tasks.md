@@ -9,7 +9,8 @@ the detail (`python tools/track.py show T-NNNN` prints the same). How tasks work
 
 ## Now
 
-**The 0.3 plan**, set by the user on 2026-11-18. Six parts; the first three and the last are
+**The 0.3 plan**, set by the user on 2026-11-18, with a seventh part added on 2026-11-29. Of
+the first six, the first three and the last are
 new roadmap milestones (§19), each with its criterion there. Not in 0.3, by the user's call the same day:
 hot reload (M13), the web (M18) and a voxel game as the release's proof.
 
@@ -54,8 +55,26 @@ hot reload (M13), the web (M18) and a voxel game as the release's proof.
    region grows in place), and T-0143 (a memory budget or no heap: a design task and a
    language change, the user's to decide, which M17 then builds on).
 
-Suggested order: continue T-0011 and its prerequisites, with the remaining M21 work beside
-it. Build M20 from T-0250 and T-0064 outward.
+7. **A large program (T-0138)**, added by the user on 2026-11-29, taking the suggestion of a
+   review of the project that day, and put ahead of M21 and M22. The largest Dazzle program
+   is a few hundred lines a file, and ties, `kills` clauses and placement have not met one
+   the size of a real game. Ten thousand lines or more, what hurts recorded as tasks. It
+   decides T-0137 (how exact a clause must be), and it is the program T-0120 waits for. The
+   voxel game stays out, and this is no release's proof; which program it is, is the user's
+   choice. With it, from the same review: T-0305, six spellings that do two jobs, to settle
+   with T-0070 before 0.3, each row the user's call; and the diagnostics the review met,
+   T-0302, T-0303 and T-0304, in M20.
+
+**Where 2026-11-29 stopped:** the roguelike and the fixes it led to are on a local branch,
+not on `master`. T-0311 says how to land it, and T-0138's "Next" what follows. Two
+proposals wait for the user: T-0313 (a local list of views) and T-0314 (a payload's kill
+without a clause).
+
+Suggested order, as of 2026-11-29: finish M19's open rows. Then T-0138, with M20 beside it,
+since the program is where an agent's diagnostics are tried; T-0252's hand run early, as the
+nearest thing to someone outside the project writing Dazzle. M21 and M22 after T-0138 has
+said what hurts, since both finish something it may change. After M19, no new language
+feature until T-0138 has run: the spec went from r143 to r169 in the twelve days after 0.2.
 
 **0.2 is released (2026-11-17, `v0.2.0`, at r143)**, the user's call once every part of the
 plan below was done; its notes are `docs/releases/v0.2.0.md`. The sections below are the
@@ -318,7 +337,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M19 — Threads (11 open)
+## M19 — Threads (12 open)
 
 - **[T-0011](tasks/T-0011-threads-mutex-atomics-job-system.md)** Threads, a mutex, atomics and a job system · feature, concurrency
 - **[T-0259](tasks/T-0259-closures-for-parallel-loop-bodies-first.md)** Closures (D-0112, spec §7.8) · feature, language
@@ -331,14 +350,16 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0296](tasks/T-0296-once-t-channel-in-std.md)** Once<T> and a channel in std · feature, concurrency
 - **[T-0297](tasks/T-0297-indexed-in-parallel-for-over-iterator.md)** indexed() in a parallel for over an iterator that skips counts rows, not places · design, concurrency
 - **[T-0298](tasks/T-0298-mut-array-passed-function-that-returns.md)** &mut of an array passed to a function that returns a view of it is DZ0436 · deferral, checker
+- **[T-0301](tasks/T-0301-port-ecs-benchmark-library-from-query2.md)** Port the ECS benchmark's library from query2 to the one query over a pack · feature, concurrency
 
-## M20 — Working with an agent (5 open)
+## M20 — Working with an agent (6 open)
 
 - **[T-0059](tasks/T-0059-diagnostics-for-habits-from-rust-c.md)** Diagnostics for habits from Rust and C++ · feature, llm-tooling
 - **[T-0065](tasks/T-0065-checking-game-without-looking-at-it.md)** Checking a game without looking at it · feature, llm-tooling
 - **[T-0067](tasks/T-0067-doc-tests.md)** Doc tests · design, language
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 - **[T-0287](tasks/T-0287-dz-fmt-with-no-file-formats.md)** dz fmt with no file formats the project, as dz check checks it · feature, llm-tooling
+- **[T-0308](tasks/T-0308-dz-fix-writes-clauses-one-call.md)** dz fix writes clauses one call deep a pass, and a struct literal wants every field: what the roguelike met · feature, tooling
 
 ## M21 — MSVC (2 open)
 
@@ -355,7 +376,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0201](tasks/T-0201-list-in-region-grows-in-place.md)** A list in a region grows in place beside what is built into its home · feature, ownership
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
 
-## none — not scheduled (14 open)
+## none — not scheduled (18 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -371,3 +392,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0219](tasks/T-0219-loop-hints-what-loop-does-on.md)** "Loop hints: what a loop does on every pass that it could avoid" · feature, tooling
 - **[T-0280](tasks/T-0280-implementation-generic-only-through-its-trait.md)** An implementation generic only through its trait's arguments · deferral, generics
 - **[T-0290](tasks/T-0290-const-struct-holding-tagged-union-rejected.md)** A const struct holding a tagged union is rejected by the C++ compiler · bug, codegen
+- **[T-0305](tasks/T-0305-six-spellings-that-do-two-jobs.md)** Six spellings that do two jobs, to settle before 0.3 · design, language
+- **[T-0312](tasks/T-0312-roguelike-under-sanitizers-its-memory-over.md)** The roguelike under the sanitizers, and its memory over a frame loop · feature, ownership
+- **[T-0313](tasks/T-0313-local-list-views.md)** A local list of views · design, language
+- **[T-0314](tasks/T-0314-payload-kill-without-clause-tie-path.md)** A payload's kill without a clause, and a tie path past a map's entries · design, ownership

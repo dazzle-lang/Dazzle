@@ -1,0 +1,181 @@
+// A player that plays by itself, knowing only what the player has seen: the test plays
+// whole games with it, and the front end's `A` key hands it the turn.
+
+/// A seen, walkable cell beside one not yet seen: somewhere exploring can go on from.
+fn is_frontier(world: &World, p: Point) -> bool {
+    if !world.map.is_seen(p) || !world.map.walkable(p) {
+        return false
+    }
+    for n in NEIGHBOURS {
+        let q = p + n
+        if world.map.contains(q) && !world.map.is_seen(q) {
+            return true
+        }
+    }
+    return false
+}
+
+fn has_loot(world: &World, p: Point) -> bool {
+    return world.map.is_seen(p) && world.loot_at(p) != none
+}
+
+fn is_stairs(world: &World, p: Point) -> bool {
+    return world.map.is_seen(p) && world.map.tile(p) == Tile::Stairs
+}
+
+/// The first step of the shortest way, over cells the player has seen, to the nearest cell
+/// `wanted` says yes to; `none` when there is none to reach. Monsters are walked around.
+fn first_step_to(world: &World, wanted: fn(&World, Point) -> bool) -> Point? {
+    let width = world.map.width
+    let origin = world.hero().at
+    // For each cell, the cell it was reached from, as a place in this list; -1 not reached.
+    let mut from = List<i32>()
+    for _ in 0..(width * world.map.height) as usize {
+        from.push(-1)
+    }
+    let start = origin.y * width + origin.x
+    from[start as usize] = start
+    let mut frontier = Deque<Point>()
+    frontier.push_back(origin)
+    loop {
+        let p = frontier.pop_front() or break
+        if p != origin && wanted(world, p) {
+            // Walk back to the cell reached straight from the origin.
+            let mut at = p.y * width + p.x
+            while from[at as usize] != start {
+                at = from[at as usize]
+            }
+            return Point{ x: at % width, y: at / width } - origin
+        }
+        for n in NEIGHBOURS {
+            let q = p + n
+            if !world.map.is_seen(q) || !world.map.walkable(q) {
+                continue
+            }
+            let i = (q.y * width + q.x) as usize
+            if from[i] >= 0 {
+                continue
+            }
+            // Someone standing in the way is walked around, unless they stand on the goal.
+            if world.actor_at(q) != none && !wanted(world, q) {
+                continue
+            }
+            from[i] = p.y * width + p.x
+            frontier.push_back(q)
+        }
+    }
+    return none
+}
+
+fn potion_slot(hero: &Actor) -> usize? {
+    for i, &item in hero.pack.indexed() {
+        switch item.kind {
+            case Potion {
+                return i
+            }
+            default {}
+        }
+    }
+    return none
+}
+
+fn scroll_slot(hero: &Actor, spell: Spell) -> usize? {
+    for i, &item in hero.pack.indexed() {
+        switch item.kind {
+            case Scroll(s) {
+                if s.spell == spell {
+                    return i
+                }
+            }
+            default {}
+        }
+    }
+    return none
+}
+
+/// Gear in the pack better than what is in use, if any.
+fn better_gear(hero: &Actor) -> usize? {
+    let power = hero.power() - hero.attack
+    let guard = hero.guard() - hero.defense
+    for i, &item in hero.pack.indexed() {
+        switch item.kind {
+            case Weapon(w) {
+                if w.attack > power {
+                    return i
+                }
+            }
+            case Armor(a) {
+                if a.defense > guard {
+                    return i
+                }
+            }
+            default {}
+        }
+    }
+    return none
+}
+
+/// What the autopilot does with this turn.
+pub fn autopilot(world: &World) -> Action {
+    let hero = world.hero()
+    if hero.hp * 2 < hero.max_hp {
+        if let slot = potion_slot(hero) {
+            return Action::Use{ slot: slot }
+        }
+    }
+    if let slot = better_gear(hero) {
+        return Action::Use{ slot: slot }
+    }
+    if let slot = scroll_slot(hero, Spell::Mapping) {
+        return Action::Use{ slot: slot }
+    }
+    let foes = monsters_in_sight(world)
+    if foes.len() >= 2 {
+        if let slot = scroll_slot(hero, Spell::Slumber) {
+            return Action::Use{ slot: slot }
+        }
+        if let slot = scroll_slot(hero, Spell::Lightning) {
+            return Action::Use{ slot: slot }
+        }
+    }
+    let mut beside = 0
+    let mut toward = Point{}
+    for n in NEIGHBOURS {
+        if world.actor_at(hero.at + n) != none {
+            beside += 1
+            toward = n
+        }
+    }
+    if beside >= 2 {
+        if let slot = scroll_slot(hero, Spell::Fireball) {
+            return Action::Use{ slot: slot }
+        }
+    }
+    if beside >= 3 || beside > 0 && hero.hp * 4 < hero.max_hp {
+        if let slot = scroll_slot(hero, Spell::Teleport) {
+            return Action::Use{ slot: slot }
+        }
+    }
+    if beside > 0 {
+        return Action::Step{ dir: toward }
+    }
+    let room = hero.pack.len() < PACK_SIZE
+    if room && world.loot_at(hero.at) != none {
+        return Action::PickUp{}
+    }
+    if room {
+        if let dir = first_step_to(world, has_loot) {
+            return Action::Step{ dir: dir }
+        }
+    }
+    if let dir = first_step_to(world, is_frontier) {
+        return Action::Step{ dir: dir }
+    }
+    if world.map.tile(hero.at) == Tile::Stairs {
+        return Action::Descend{}
+    }
+    if let dir = first_step_to(world, is_stairs) {
+        return Action::Step{ dir: dir }
+    }
+    return Action::Wait{}
+}

@@ -22,6 +22,16 @@ fn main() {
         count += 1
     }
     println!("for over a String: {}", count)
+    // A `&str` is walked the same two ways (T-0310).
+    let view = s.as_str()
+    let mut in_view = 0
+    for _ in view {
+        in_view += 1
+    }
+    for _ in view.chars() {
+        in_view += 1
+    }
+    println!("for over a &str, twice: {}", in_view)
 
     // Printing a char directly, every width.
     println!("chars: {} {} {} {}", 'a', 'é', '✓', '🎮')

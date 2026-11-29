@@ -2997,6 +2997,42 @@ impl Analysis<'_> {
         self.local_root(*recv).is_some_and(|l| crate::storing::keeps(body, self.table, self.res, l))
     }
 
+    /// Whether the site `call` is the value of a `return`, or a part of that value: made
+    /// at most once however many passes its loop has run, since the `return` leaves the
+    /// loop, as `return format!(…)` does in a search for the first thing wrong (T-0309).
+    /// Not when the returned expression may leave another way, by a `break` or a `continue`
+    /// under it (`f() or continue`): that makes the value and stays in the loop.
+    fn returned_at_once(&self, call: ExprId) -> bool {
+        let body = self.body;
+        let mut parent: HashMap<ExprId, ExprId> = HashMap::new();
+        for i in 0..body.exprs.len() as u32 {
+            for c in crate::storing::children(body, ExprId(i)) {
+                parent.insert(c, ExprId(i));
+            }
+        }
+        let mut top = crate::placement::formatted_by(body, call).unwrap_or(call);
+        while let Some(&p) = parent.get(&top) {
+            if !crate::placement::holds_part(body, self.res, p, top) {
+                break;
+            }
+            top = p;
+        }
+        let returned = parent.get(&top).is_some_and(
+            |p| matches!(body.expr(*p).kind, hir::ExprKind::Return(Some(v)) if v == top),
+        );
+        if !returned {
+            return false;
+        }
+        let mut under = vec![top];
+        while let Some(e) = under.pop() {
+            if matches!(body.expr(e).kind, hir::ExprKind::Break(_) | hir::ExprKind::Continue(_)) {
+                return false;
+            }
+            under.extend(crate::storing::children(body, e));
+        }
+        true
+    }
+
     /// Whether the site `call`, in the region of the block at `frame`, may be made on every
     /// pass of the loops that region outlives (T-0146): its value is kept by a local that
     /// grows from itself ([`crate::storing::grown_by`]), declared outside each of those
@@ -3081,6 +3117,7 @@ impl Analysis<'_> {
                 if self.loops.last().is_some_and(|l| frame < l.scope_depth)
                     && !self.kept_each_pass(call)
                     && !self.grown_each_pass(call, frame)
+                    && !self.returned_at_once(call)
                 {
                     self.refuse(&[site], Refusal::EveryPass, span);
                 }
@@ -5837,10 +5874,26 @@ fn logical_result(
             }
             Step::Storage => {
                 if let Some((owner, parent)) = storage_owner.take() {
-                    if dz_check::ties::elements(scope, &owner)
+                    let elements = dz_check::ties::elements(scope, &owner);
+                    if elements
+                        .clone()
                         .flatten()
                         .is_some_and(|t| t.peeled() == signature.sig.ret.peeled())
                     {
+                        return parent.followed_by(&[Step::Elements]);
+                    }
+                    // A type that can only be iterated keeps nothing in its storage a
+                    // caller is handed but its entries, named whole at `[*]` (spec §6.7):
+                    // `HashMap::get_mut` points at one. Left in the storage, a write
+                    // through it was a kill no clause could name. (T-0307)
+                    let ret = &signature.sig.ret;
+                    let one = matches!(ret, Ty::Ptr { .. } | Ty::Ref { .. })
+                        && ret.peeled().element().is_none()
+                        && !matches!(
+                            ret.peeled(),
+                            Ty::Str | Ty::ConstStr | Ty::CStr | Ty::ConstCStr | Ty::RawCStr
+                        );
+                    if elements == Some(None) && one {
                         return parent.followed_by(&[Step::Elements]);
                     }
                 }

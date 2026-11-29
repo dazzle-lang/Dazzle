@@ -1,0 +1,165 @@
+pub enum Spell {
+    /// Strikes the nearest monster in sight.
+    Lightning
+    /// Burns everything within two cells of the reader, the reader spared.
+    Fireball
+    /// Moves the reader to a random open cell.
+    Teleport
+    /// Shows the whole level.
+    Mapping
+    /// Puts every monster in sight to sleep.
+    Slumber
+}
+
+pub union ItemKind {
+    Potion { heal: i32 }
+    Scroll { spell: Spell }
+    Weapon { attack: i32 }
+    Armor { defense: i32 }
+    Gold { amount: i32 }
+}
+
+/// Something that can lie on the floor or in a pack.
+pub struct Item {
+    pub name: String
+    pub kind: ItemKind
+
+    pub fn glyph(&self) -> char {
+        return switch kind {
+            case Potion {
+                '!'
+            }
+            case Scroll {
+                '?'
+            }
+            case Weapon {
+                ')'
+            }
+            case Armor {
+                '['
+            }
+            case Gold {
+                '$'
+            }
+        }
+    }
+
+    /// Whether it is worn or wielded rather than used up.
+    pub fn is_gear(&self) -> bool {
+        return switch kind {
+            case Weapon, Armor {
+                true
+            }
+            default {
+                false
+            }
+        }
+    }
+}
+
+/// An item on the floor.
+pub struct Loot {
+    pub at:   Point
+    pub item: Item
+}
+
+pub fn spell_name(spell: Spell) -> const &str {
+    return switch spell {
+        case Lightning {
+            "lightning"
+        }
+        case Fireball {
+            "fire"
+        }
+        case Teleport {
+            "teleportation"
+        }
+        case Mapping {
+            "mapping"
+        }
+        case Slumber {
+            "slumber"
+        }
+    }
+}
+
+fn potion(heal: i32, name: &str) -> Item {
+    return Item{ name: String(name), kind: ItemKind::Potion{ heal: heal } }
+}
+
+fn scroll(spell: Spell) -> Item {
+    return Item{ name: format!("scroll of {}", spell_name(spell)), kind: ItemKind::Scroll{ spell: spell } }
+}
+
+fn weapon(attack: i32, name: &str) -> Item {
+    return Item{ name: String(name), kind: ItemKind::Weapon{ attack: attack } }
+}
+
+fn armor(defense: i32, name: &str) -> Item {
+    return Item{ name: String(name), kind: ItemKind::Armor{ defense: defense } }
+}
+
+/// Something to find at `depth`: better gear, and more gold, the deeper it lies.
+pub fn random_item(depth: i32, rng: &mut Rng) -> Item {
+    let pick = rng.range(0, 100)
+    if pick < 30 {
+        return Item{ name: String("gold"), kind: ItemKind::Gold{ amount: rng.roll(depth + 1, 8) } }
+    }
+    if pick < 55 {
+        if depth >= 3 && rng.chance(40) {
+            return potion(20, "strong healing potion")
+        }
+        return potion(8, "healing potion")
+    }
+    if pick < 80 {
+        let spell = switch rng.range(0, 5) {
+            case 0 {
+                Spell::Lightning
+            }
+            case 1 {
+                Spell::Fireball
+            }
+            case 2 {
+                Spell::Teleport
+            }
+            case 3 {
+                Spell::Mapping
+            }
+            default {
+                Spell::Slumber
+            }
+        }
+        return scroll(spell)
+    }
+    let grade = (depth + rng.range(0, 3)) / 2
+    if pick < 90 {
+        return switch grade {
+            case 0 {
+                weapon(1, "dagger")
+            }
+            case 1 {
+                weapon(2, "short sword")
+            }
+            case 2 {
+                weapon(3, "long sword")
+            }
+            default {
+                weapon(5, "great axe")
+            }
+        }
+    }
+    return switch grade {
+        case 0 {
+            armor(1, "leather armour")
+        }
+        case 1 {
+            armor(2, "ring mail")
+        }
+        case 2 {
+            armor(3, "chain mail")
+        }
+        default {
+            armor(4, "plate armour")
+        }
+    }
+}

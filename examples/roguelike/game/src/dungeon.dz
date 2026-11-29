@@ -1,0 +1,132 @@
+/// A rectangle of floor, its walls outside it.
+pub struct Room {
+    pub x: i32 = 0
+    pub y: i32 = 0
+    pub w: i32 = 0
+    pub h: i32 = 0
+
+    pub fn center(&self) -> Point {
+        return Point{ x: x + w / 2, y: y + h / 2 }
+    }
+
+    /// Whether the two rooms, each with a cell of wall around it, share a cell.
+    pub fn crowds(&self, other: &Room) -> bool {
+        return x - 1 <= other.x + other.w && other.x - 1 <= x + w && y - 1 <= other.y + other.h && other.y - 1 <= y + h
+    }
+
+    pub fn contains(&self, p: Point) -> bool {
+        return p.x >= x && p.y >= y && p.x < x + w && p.y < y + h
+    }
+
+    /// A cell of the room's floor.
+    pub fn random_cell(&self, rng: &mut Rng) -> Point {
+        return Point{ x: rng.range(x, x + w), y: rng.range(y, y + h) }
+    }
+}
+
+/// A level as the generator leaves it: the map, its rooms in the order they were dug, where
+/// the player arrives and where the stairs are.
+pub struct Level {
+    pub map:    Map
+    pub rooms:  List<Room>
+    pub start:  Point
+    pub stairs: Point
+}
+
+const ROOM_ATTEMPTS: i32 = 60
+
+const ROOM_MIN: i32 = 4
+
+const ROOM_MAX: i32 = 10
+
+fn dig_room(map: &mut Map, room: &Room) {
+    for y in room.y..room.y + room.h {
+        for x in room.x..room.x + room.w {
+            map.set(Point{ x: x, y: y }, Tile::Floor)
+        }
+    }
+}
+
+fn dig_across(map: &mut Map, from: i32, to: i32, y: i32) {
+    for x in from.min(to)..from.max(to) + 1 {
+        map.set(Point{ x: x, y: y }, Tile::Floor)
+    }
+}
+
+fn dig_down(map: &mut Map, from: i32, to: i32, x: i32) {
+    for y in from.min(to)..from.max(to) + 1 {
+        map.set(Point{ x: x, y: y }, Tile::Floor)
+    }
+}
+
+/// A corridor from `a` to `b` with one corner, across first or down first by chance.
+fn dig_corridor(map: &mut Map, a: Point, b: Point, rng: &mut Rng) {
+    if rng.chance(50) {
+        dig_across(map, a.x, b.x, a.y)
+        dig_down(map, a.y, b.y, b.x)
+    } else {
+        dig_down(map, a.y, b.y, a.x)
+        dig_across(map, a.x, b.x, b.y)
+    }
+}
+
+/// A floor cell with rock on two opposite sides and floor on the other two is a doorway.
+fn is_doorway(map: &Map, p: Point) -> bool {
+    if map.tile(p) != Tile::Floor {
+        return false
+    }
+    let up = map.walkable(p + Point{ x: 0, y: -1 })
+    let down = map.walkable(p + Point{ x: 0, y: 1 })
+    let left = map.walkable(p + Point{ x: -1, y: 0 })
+    let right = map.walkable(p + Point{ x: 1, y: 0 })
+    return up && down && !left && !right || left && right && !up && !down
+}
+
+/// Doors where a corridor meets a room's wall, some of them: a level of nothing but doors
+/// reads badly.
+fn hang_doors(map: &mut Map, rooms: &List<Room>, rng: &mut Rng) {
+    for &room in rooms {
+        for x in room.x - 1..room.x + room.w + 1 {
+            for y in room.y - 1..room.y + room.h + 1 {
+                let p = Point{ x: x, y: y }
+                if !room.contains(p) && is_doorway(map, p) && rng.chance(60) {
+                    map.set(p, Tile::Door)
+                }
+            }
+        }
+    }
+}
+
+/// A level of rooms joined each to the one dug before it, so every room can be reached.
+pub fn generate(width: i32, height: i32, rng: &mut Rng) -> Level {
+    let mut level = Level{ map: Map(width, height), rooms: List<Room>(), start: Point{}, stairs: Point{} }
+    for _ in 0..ROOM_ATTEMPTS {
+        let w = rng.range(ROOM_MIN, ROOM_MAX + 1)
+        let h = rng.range(ROOM_MIN, ROOM_MAX - 2)
+        let room = Room{ x: rng.range(1, width - w - 1), y: rng.range(1, height - h - 1), w: w, h: h }
+        let mut fits = true
+        for &other in level.rooms {
+            if room.crowds(&other) {
+                fits = false
+                break
+            }
+        }
+        if !fits {
+            continue
+        }
+        dig_room(&mut level.map, &room)
+        if let &last = level.rooms.last() {
+            dig_corridor(&mut level.map, last.center(), room.center(), rng)
+        }
+        level.rooms.push(room)
+    }
+    hang_doors(&mut level.map, &level.rooms, rng)
+    if let &first = level.rooms.first() {
+        level.start = first.center()
+    }
+    if let &last = level.rooms.last() {
+        level.stairs = last.center()
+        level.map.set(level.stairs, Tile::Stairs)
+    }
+    return level
+}

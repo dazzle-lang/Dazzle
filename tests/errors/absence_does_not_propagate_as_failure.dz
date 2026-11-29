@@ -1,0 +1,14 @@
+// expect: DZ0516
+//
+// An absence is not a failure: `or return` on a `T?` in a `!->` function is refused (spec
+// §9.5), with a help that says so and offers `or return error(…)` (T-0303).
+
+fn parse(line: &str) !-> i32 {
+    let qty = line.parse_i64() or return
+    return qty as i32
+}
+
+fn main() {
+    let n = parse("3") or 0
+    println!("{}", n)
+}

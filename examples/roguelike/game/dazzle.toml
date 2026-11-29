@@ -1,0 +1,6 @@
+[module]
+name    = "rogue"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
