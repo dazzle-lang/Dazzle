@@ -13707,6 +13707,87 @@ body fn c_malloc -> ^mut u8
         block
           cast: ^mut u8
             local _2 p: ^mut void
+body fn c_realloc -> ^mut u8
+  param _0 p: ^mut u8
+  param _1 size: usize
+  param _2 loc: SourceLocation
+  block
+    let _3 q: ^mut void
+      call realloc: ^mut void
+        block-value: ^mut void
+          block
+            cast: ^mut void
+              local _0 p: ^mut u8
+        if: usize
+          binary ==: bool
+            local _1 size: usize
+            int 0: usize
+          block
+            int 1: usize
+          block
+            block-value: usize
+              block
+                local _1 size: usize
+    if: void
+      binary ==: bool
+        local _3 q: ^mut void
+        null: ^mut void
+      block
+        block-value: !
+          block
+            formatted: !
+              bind _4 arg·
+                ref: &usize
+                  local _1 size: usize
+              bind _5 arg·
+                ref: &&cstr
+                  field #0: &cstr
+                    local _2 loc: SourceLocation
+              bind _6 arg·
+                ref: &u32
+                  field #2: u32
+                    local _2 loc: SourceLocation
+              block
+                let _7 fmt·: Formatter
+                  call-assoc Formatter::message: Formatter
+                call-method Formatter::begin_arg: void
+                  local _7 fmt·: Formatter
+                  str "out of memory allocating ": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: usize
+                    local _4 arg·: &usize
+                  ref mut: &mut Formatter
+                    local _7 fmt·: Formatter
+                call-method Formatter::begin_arg: void
+                  local _7 fmt·: Formatter
+                  str " bytes at ": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: &cstr
+                    local _5 arg·: &&cstr
+                  ref mut: &mut Formatter
+                    local _7 fmt·: Formatter
+                call-method Formatter::begin_arg: void
+                  local _7 fmt·: Formatter
+                  str ":": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: u32
+                    local _6 arg·: &u32
+                  ref mut: &mut Formatter
+                    local _7 fmt·: Formatter
+                call-method Formatter::finish: void
+                  local _7 fmt·: Formatter
+                  str "": &str
+                builtin panic: !
+                  call-method Formatter::message_text: &str
+                    local _7 fmt·: Formatter
+    return: !
+      block-value: ^mut u8
+        block
+          cast: ^mut u8
+            local _3 q: ^mut void
 body fn c_free -> void
   param _0 p: ^mut u8
   block
@@ -13784,6 +13865,7 @@ body impl#118 method realloc -> ^mut u8
   param _4 align: usize
   param _5 loc: SourceLocation
   block
+    error
     let _6 q: ^mut u8
       call-method Allocator::alloc: ^mut u8
         local _0 self: Heap
@@ -15004,6 +15086,76 @@ body method ScopeArena::alloc_large -> ^mut u8
             index: u8
               local _2 block: ^mut u8
               const SCOPE_LARGE_HEADER: usize
+body method ScopeArena::realloc_large -> ^mut u8
+  param _0 self: ScopeArena
+  param _1 p: ^mut u8
+  param _2 size: usize
+  block
+    block-value: !
+      block
+        let _3 old: ^mut u8
+          cast: ^mut u8
+            binary -: usize
+              cast: usize
+                local _1 p: ^mut u8
+              const SCOPE_LARGE_HEADER: usize
+        let _4 block: ^mut u8
+          call c_realloc: ^mut u8
+            local _3 old: ^mut u8
+            binary +: usize
+              const SCOPE_LARGE_HEADER: usize
+              local _2 size: usize
+        let _5 links: ^mut ^mut u8
+          cast: ^mut ^mut u8
+            local _4 block: ^mut u8
+        let _6 prev: ^mut u8
+          index: ^mut u8
+            local _5 links: ^mut ^mut u8
+            int 0: usize
+        let _7 next: ^mut u8
+          index: ^mut u8
+            local _5 links: ^mut ^mut u8
+            int 1: usize
+        if: void
+          binary ==: bool
+            local _6 prev: ^mut u8
+            null: ^mut u8
+          block
+            assign =
+              field #3: ^mut u8
+                local _0 self: ScopeArena
+              local _4 block: ^mut u8
+          block
+            block-value: void
+              block
+                assign =
+                  index: ^mut u8
+                    cast: ^mut ^mut u8
+                      local _6 prev: ^mut u8
+                    int 1: usize
+                  local _4 block: ^mut u8
+        if: void
+          binary !=: bool
+            local _7 next: ^mut u8
+            null: ^mut u8
+          block
+            assign =
+              index: ^mut u8
+                cast: ^mut ^mut u8
+                  local _7 next: ^mut u8
+                int 0: usize
+              local _4 block: ^mut u8
+        assign =
+          index: usize
+            cast: ^mut usize
+              local _4 block: ^mut u8
+            int 2: usize
+          local _2 size: usize
+        return: !
+          ref mut: &mut u8
+            index: u8
+              local _4 block: ^mut u8
+              const SCOPE_LARGE_HEADER: usize
 body method ScopeArena::free_large -> void
   param _0 self: ScopeArena
   param _1 p: ^mut u8
@@ -15133,6 +15285,7 @@ body impl#123 method realloc -> ^mut u8
       block
         return: !
           local _1 p: ^mut u8
+    error
     let _6 q: ^mut u8
       call-method Allocator::alloc: ^mut u8
         local _0 self: ScopeArena

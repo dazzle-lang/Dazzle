@@ -1,0 +1,9 @@
+[module]
+name    = "large_growth"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

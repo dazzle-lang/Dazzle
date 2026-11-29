@@ -1,4 +1,5 @@
-// The C heap, `malloc` and `free` from `stdlib.h`, imported as `libc` (spec §14.2, §15.1).
+// The C heap, `malloc`, `realloc` and `free` from `stdlib.h`, imported as `libc` (spec §14.2,
+// §15.1).
 // The standard library's allocators are the only way to it: `Heap`, which is
 // `Allocators::Global`, and the memory `TempArena` and the tracker take for themselves.
 // Nothing outside `std` can name `libc`, so a program allocates through an `Allocator`.
@@ -11,6 +12,17 @@ fn c_malloc(size: usize, loc: SourceLocation = #location) -> ^mut u8 {
         panic!("out of memory allocating {} bytes at {}:{}", size, loc.file, loc.line)
     }
     return unsafe { p as ^mut u8 }
+}
+
+/// Resize what `c_malloc` returned, keeping its first bytes: the C library may grow the block
+/// where it is, and for a large one move its pages rather than copy them, so the old and the
+/// new are not both held. A panic when it cannot, as `c_malloc`'s.
+fn c_realloc(p: ^mut u8, size: usize, loc: SourceLocation = #location) -> ^mut u8 {
+    let q = libc::realloc(unsafe { p as ^mut void }, if size == 0 { 1 } else { size })
+    if q == null {
+        panic!("out of memory allocating {} bytes at {}:{}", size, loc.file, loc.line)
+    }
+    return unsafe { q as ^mut u8 }
 }
 
 /// Give back what `c_malloc` returned.

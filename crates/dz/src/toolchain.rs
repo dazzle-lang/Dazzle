@@ -409,6 +409,11 @@ pub fn link(
                 command.arg("-pthread");
             }
             command.arg("-o").arg(exe);
+            // Last, so it covers only the libraries the driver adds of itself: libstdc++
+            // and libm are then loaded only by a program that uses them.
+            if cfg!(target_os = "linux") {
+                command.arg("-Wl,--as-needed");
+            }
         }
         Family::Msvc => {
             let mut fe = std::ffi::OsString::from("/Fe");

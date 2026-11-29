@@ -3,7 +3,8 @@
 `tests/bench` compares Dazzle and C++ one construct at a time: an indexed load, a
 destructor, a virtual call. That shows the constructs compile to the same thing. It does not
 show what a *program* costs. These do: eight programs a C++ programmer would recognise as
-real work, each written in Dazzle, C++ and Rust, idiomatically, and timed end to end (T-0090). Every run
+real work, each written in Dazzle, C++ and Rust, idiomatically, and timed end to end (T-0090).
+`nbody` is the one that runs on every core. Every run
 recorded is kept in [`HISTORY.md`](HISTORY.md), so a change that makes Dazzle's side slower
 shows as a ratio that moved (T-0075).
 
@@ -15,6 +16,7 @@ shows as a ratio that moved (T-0075).
 | `frame` | a game's frame loop: 10,000 units wander a world a camera pans across, and for 600 frames a renderer rebuilds its draw list, one command per unit in view, each with a formatted label and a trail of two to eight points, then folds it into a checksum (T-0120) | a container that lives for the whole program, a private `List<Command>`, emptied and refilled every frame with values that own memory (a `String` and a `List<Point>` each), so about 6 million allocations that live one frame; `format!`; a type's own tie and `kills`/`sends` clauses |
 | `expr` | generates 100,000 `let` statements (8 MB of text), tokenizes them, parses each into a tree and evaluates it; about one in eight fails on purpose | `String` building, `str` views as tokens and map keys, a tagged union of `Box`es (a tree that frees itself), recursion, `!->` errors propagated with `or return` |
 | `json` | generates 100,000 records as a JSON document (17 MB), parses it into a tree, turns the tree into a `List<Record>`, and writes the records back out compactly (13 MB) | a parser over bytes reporting through `!->`, a recursive tagged union of `String`s and `List`s built and freed, `parse_f64` and float formatting, copying text out of the tree, and a writer written once against reflection's type table (the C++ half writes `to_json` by hand) |
+| `nbody` | gravity among 4,000 bodies for 60 steps: each step every body's acceleration is computed from all the others on every core, then the bodies move on one (2026-11-28) | `parallel for` over a list, each pass writing its own element and reading another list every pass shares (spec §22.3), started once a step. The C++ and Rust halves start a thread per core each step, `std::thread` and `std::thread::scope`, since neither standard library has a pool; both are built with `-ffp-contract=off`, as all three must agree on every bit |
 | `raytrace` | renders the ray tracer of `examples/stb`, without the PNG, at 960×540 with 16 rays a pixel: spheres, a checkered floor, soft shadows and mirrors | `f32` arithmetic through `std::math`'s `Vec3` and its operator traits, small structs passed and returned by value, `sqrt`, `pow`, `exp`, `sin` and `cos`, tagged unions switched on in the inner loop, `Hit?` returned from every intersection test, recursion |
 | `words` | generates 2,000,000 words of text (13 MB) and counts every distinct word, then sorts the counts | `split_whitespace`, a reused `String` buffer, hashing and comparing text, looking a `String` key up by `str`, copying `String`s, `sort_by` |
 
@@ -87,6 +89,11 @@ Each program is a folder: `src/main.dz` and `dazzle.toml` are the Dazzle half,
   checked-in `Cargo.lock`. Where idiomatic Rust differs in what it does, it does it:
   iterating a `Vec` checks no index where Dazzle indexes with a check, and `expr` keys its
   map with `&str` borrowed from the program, as the C++ does with `string_view`.
+- **Threads come from each language's standard library**, as everything else does. Dazzle's
+  `parallel for` runs on its pool of workers, kept from loop to loop; C++17 and Rust have no
+  pool in their standard libraries, so `nbody`'s halves start and join threads each step,
+  which a codebase with TBB or rayon would not. Each splits the work into one contiguous
+  range per core.
 - **Timed from outside, as a user would.** Each run is a whole process, generation and
   teardown included, started by a small helper (`measure.cpp`) that also reads its peak
   resident memory. The two halves run alternately, ten times each, and the report gives the

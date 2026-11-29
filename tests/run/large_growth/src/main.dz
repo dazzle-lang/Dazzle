@@ -1,0 +1,47 @@
+// A list past the size a region gives a block of its own grows by the C library's
+// `realloc`, in a region and on the heap (spec §14.6). Three in one region grow turn and
+// turn about, so a block moves while the region's list of large blocks holds others on
+// both sides of it, and one is dropped while the others go on growing. The values must
+// come through every move.
+
+fn sum(xs: &List<i64>) -> i64 {
+    let mut total: i64 = 0
+    for &x in xs {
+        total += x
+    }
+    return total
+}
+
+fn grow_beside(a: &mut List<i64>, b: &mut List<i64>) kills a@items, b@items {
+    let mut middle = List<i64>()
+    for i in 0..60000 {
+        a.push(i as i64)
+        middle.push(i as i64 * 5)
+        b.push(i as i64 * 2)
+    }
+    println!("middle {} {}", middle.len(), sum(&middle))
+}
+
+fn main() {
+    let mut a = List<i64>()
+    let mut b = List<i64>()
+    let mut c = List<i64>()
+    for i in 0..100000 {
+        a.push(i as i64)
+        if i % 2 == 0 {
+            b.push(i as i64 * 2)
+        }
+        if i % 3 == 0 {
+            c.push(i as i64 * 3)
+        }
+    }
+    println!("{} {} {}", a.len(), b.len(), c.len())
+    println!("{} {} {}", sum(&a), sum(&b), sum(&c))
+    grow_beside(&mut a, &mut c)
+    // `middle` went with its call; the ones around it keep growing.
+    for i in 0..100000 {
+        b.push(i as i64)
+    }
+    println!("{} {} {}", a.len(), b.len(), c.len())
+    println!("{} {} {}", sum(&a), sum(&b), sum(&c))
+}

@@ -22,6 +22,7 @@ const STDLIB_H: &str = "\
 // The part of the C library's `stdlib.h` the standard library calls (spec §14.2), as
 // carried by a build of the compiler that cannot read the real one.
 void* malloc(size_t size);
+void* realloc(void* ptr, size_t size);
 void free(void* ptr);
 ";
 
@@ -60,6 +61,11 @@ pub(crate) fn stdlib() -> Header {
         files: vec![STDLIB_PATH.into()],
         decls: vec![
             func("malloc", vec![param("size", CType::Size { signed: false })], void_ptr.clone()),
+            func(
+                "realloc",
+                vec![param("ptr", void_ptr.clone()), param("size", CType::Size { signed: false })],
+                void_ptr.clone(),
+            ),
             func("free", vec![param("ptr", void_ptr)], CType::Void),
         ],
         skipped: Vec::new(),

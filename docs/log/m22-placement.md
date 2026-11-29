@@ -6,6 +6,36 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## Memory against Rust: `realloc`, libstdc++, and a parallel benchmark (2026-11-28)
+
+With Rust halves for every program, Rust used less memory on six of eight. Two causes were
+Dazzle's:
+
+- **Large growth held both blocks.** Neither the heap nor a region's large blocks ever
+  called C's `realloc`: they allocated, copied and freed. `realloc` grows a large block by
+  moving its pages, so only one is resident. Both use it now, except under memory tracking,
+  which moves every block to poison the old one (T-0131). `expr`'s 2.95 million tokens:
+  140 to 110 MiB, and 126 to 118 ms. `tests/run/large_growth` grows three lists in one
+  region turn and turn about, so a block moves with neighbours in the region's list on both
+  sides.
+- **libstdc++ for one symbol.** Thread statics registered through `__cxa_thread_atexit`.
+  The runtime calls glibc's `__cxa_thread_atexit_impl` itself, which, unlike a pthread key,
+  runs on the main thread too, and the link ends with `-Wl,--as-needed` on Linux. A hello
+  world: 3.4 to 1.2 MiB, `libc` alone.
+
+What is left of `expr`'s gap is its Rust half's 24-byte token against 32 here and in C++.
+`nbody` joined the suite, the one that runs on every core.
+
+**ECS ran 9% slower with clang** (132 to 145 ms, measured alternately). It executes the
+same instructions, to 1 in 2.7 million, and makes almost no reallocations; the build without
+the `std` change is as fast as before, and limiting `realloc` to blocks past 128 KiB did not
+help. So it is where the code and data land, not more work; not broken down further, with
+`perf` locked on the measuring machine.
+
+**libstdc++ is still loaded** where a program needs it otherwise: `operator delete`, which a
+`virtual` struct's destructor names (the ECS), and a guard for a dynamically initialised
+static (`frame` with clang).
+
 ## 2026-11-18: `frame`, the program owner arenas need
 
 T-0120 had waited for a program with a container of owning values emptied every frame:
