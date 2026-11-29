@@ -2,6 +2,29 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## The agent eval (M20, T-0252; 2026-11-28)
+
+`tools/agent_eval.py` gives each request of `tests/agent_eval/requests.toml` to Claude Code
+twice in one conversation: setup from the repository's URL, then the request. `--dz` skips
+setup and installs a given `dz`, which is how a change is measured before it is pushed.
+
+**The network cut.** The agent itself needs its API, so the sandbox cannot simply lose the
+network, and a rule on what the agent may run would not hold its programs. `bwrap` gives it
+no network at all, and the one way out is a proxy the harness runs outside, over a unix
+socket that a relay inside offers as `HTTPS_PROXY`. The proxy's allow list is changed
+between the two turns, and what it refuses afterwards is recorded. A request whose
+dependency `dz` fetches at its first build (raylib) names the hosts that stay open, since the
+project does not exist before the cut.
+
+**The harness decides whether it finished**, not the agent: check, build, test, and for the
+command-line requests the built program's output.
+
+Tried with a stand-in for the agent that speaks `--output-format stream-json`: the release
+installer, `git` and `cargo` work during setup and GitHub is refused after it; raylib is
+fetched and built through its allowance. The real Claude Code starts in the sandbox and
+reaches only its API, and the guide's build from source works with setup's hosts. **No real
+agent run yet**: it needs a token.
+
 ## `dz doc`, `dz examples` and the agent guide (M20, T-0249, T-0250; 2026-11-28)
 
 `crates/dz/build.rs` writes a table of `include_str!`s: the primer, the specification, the

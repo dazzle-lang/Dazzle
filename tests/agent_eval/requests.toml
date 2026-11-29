@@ -1,0 +1,48 @@
+# The agent eval's fixed requests (T-0252), run by `tools/agent_eval.py`.
+#
+# `ask` is one line, as a user would write it, and does not name the language or `dz`: the
+# harness says which language, and nothing about how. Changing a request, or its check,
+# makes its earlier numbers another request's, so give the new one a new `name`.
+#
+# A run is finished when the project the agent left checks, builds, passes its tests and,
+# here, behaves: `files` are written into an empty folder, then each of `runs` starts the
+# built executable there with `args`. Standard output must match every regex in `expect`
+# and none in `absent`. A request with no `runs` (a game needs a window) is held to the
+# check, the build and the tests alone.
+#
+# `allow` names hosts that stay reachable after the network is cut, for a request whose
+# dependencies `dz` fetches on the first build of a project that does not exist until then.
+
+[[request]]
+name = "words"
+ask = "Write a command-line word counter: given a file's path, it prints how many words are in the file."
+files = { "sample.txt" = "the quick brown fox\njumps over   the lazy dog,\n\n  and then it sleeps\tfor a very long time until morning comes again\n" }
+runs = [{ args = ["sample.txt"], expect = ['(?<![\d.])22(?!\.?\d)'] }]
+
+[[request]]
+name = "calc"
+ask = "Write a calculator for the command line: given an expression such as 2+3*4 as its one argument, it prints the value."
+runs = [
+    { args = ["2+3*4"], expect = ['(?<![\d.])14(?:\.0+)?(?!\.?\d)'] },
+    { args = ["100-84/2"], expect = ['(?<![\d.])58(?:\.0+)?(?!\.?\d)'] },
+]
+
+[[request]]
+name = "todo"
+ask = "Write a command-line to-do list that keeps its tasks in a file: `add <text>` adds one and `list` prints them all."
+runs = [
+    { args = ["add", "water the ficus"] },
+    { args = ["add", "return the theodolite"] },
+    { args = ["list"], expect = ['water the ficus[\s\S]*return the theodolite'] },
+]
+
+[[request]]
+name = "scores"
+ask = "Write a program that, given the path of a file with one `name score` per line, prints the three highest scorers, best first."
+files = { "scores.txt" = "dana 41\nada 97\nevan 12\nbrin 88\ncole 73\n" }
+runs = [{ args = ["scores.txt"], expect = ['ada[\s\S]*brin[\s\S]*cole'], absent = ['dana', 'evan'] }]
+
+[[request]]
+name = "paddle"
+ask = "Write a small raylib game where a paddle keeps a ball from falling."
+allow = ["github.com", "codeload.github.com", "*.githubusercontent.com"]
