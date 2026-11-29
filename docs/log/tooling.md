@@ -2,6 +2,21 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## Rust halves for every benchmark (2026-11-28)
+
+Every program of `tests/bench_programs` now has an idiomatic, safe, std-only Rust half, not
+only the ECS, so a ratio can be read against two languages. Held to the same output as the
+C++ half, byte for byte. The default `HashMap` hasher is kept, as each language's library
+used the obvious way is the suite's rule; it weighs on `astar` and `words`.
+
+## CI runs the WebAssembly build (2026-11-28)
+
+CI only built it, so `dz api` outside a project shipped calling `env::temp_dir`, which
+compiles for WASI and panics, as the playground's own entry below had already found. It now
+says there is no project. `tools/wasm_smoke.mjs` runs the build under Node's WASI: what the
+playground asks (`fmt --stdout`, `cpp --no-line-directives`), a refused program, `check`,
+`explain`, `api`, `query`, `rename` and `api` with no project.
+
 ## `dz api`, `dz query`, `dz rename`, test output and the language server for agents (M20; 2026-11-28)
 
 T-0061, T-0063, T-0066 and T-0288. The point of each is that an agent stops guessing.

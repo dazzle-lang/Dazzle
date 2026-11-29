@@ -175,6 +175,8 @@ For platform requirements, release builds, and source installation, see the
   imports; Git dependencies can be pinned in `dazzle.lock`.
 - **Compiler and editor tools.** `dz fmt`, `dz test`, `dz check`, `dz explain`,
   `dz fix`, `dz cpp`, and a language server with a VS Code extension.
+- **Answers from the command line.** `dz doc` reads the specification offline, `dz api`
+  prints signatures, `dz query` follows a name to its uses, and `dz rename` renames it.
 
 [Walk through the language](https://dazzle-lang.github.io/tour/overview/)
 · [Explore tooling](https://dazzle-lang.github.io/tour/tooling/)

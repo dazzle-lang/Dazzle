@@ -37,7 +37,9 @@ impl Loaded {
     /// The project at `path`, or, for `.` with no project in it, an empty one: `std` is
     /// asked about from anywhere.
     pub fn here_or_std(path: &str) -> Result<Loaded, String> {
-        if path != "." || Path::new("dazzle.toml").is_file() {
+        // WASI has no temporary folder to stand one up in (`temp_dir` panics there), so the
+        // website's build asks about a project or not at all.
+        if path != "." || Path::new("dazzle.toml").is_file() || cfg!(target_family = "wasm") {
             return Loaded::at(path);
         }
         let dir = std::env::temp_dir().join(format!("dazzle-std-{}", std::process::id()));

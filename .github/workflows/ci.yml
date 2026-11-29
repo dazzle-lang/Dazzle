@@ -248,6 +248,11 @@ jobs:
         if: matrix.name == 'linux'
         run: cargo +stable build -p dz --target wasm32-wasip1
 
+      # And running it: parts of `std` compile for WASI and panic when called.
+      - name: Run the WebAssembly build
+        if: matrix.name == 'linux'
+        run: node tools/wasm_smoke.mjs target/wasm32-wasip1/debug/dz.wasm
+
       # One platform is enough for the lints: they read the source, which is the same
       # everywhere, and running them three times only triples the chance of a flake.
       - name: Clippy

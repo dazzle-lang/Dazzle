@@ -3,13 +3,13 @@
 `tests/bench` compares Dazzle and C++ one construct at a time: an indexed load, a
 destructor, a virtual call. That shows the constructs compile to the same thing. It does not
 show what a *program* costs. These do: eight programs a C++ programmer would recognise as
-real work, each written twice, idiomatically, and timed end to end (T-0090). Every run
+real work, each written in Dazzle, C++ and Rust, idiomatically, and timed end to end (T-0090). Every run
 recorded is kept in [`HISTORY.md`](HISTORY.md), so a change that makes Dazzle's side slower
 shows as a ratio that moved (T-0075).
 
 | Program | What it does | What it leans on |
 |---|---|---|
-| `ecs` | a battle of 600 units in two teams for 100 steps, on an entity-component-system library of its own: each step moves every unit, pushes apart those that overlap, lets each strike the nearest enemy in reach or close in on it, and replaces the dead. In Rust too, three ways (below) | a generic `World` holding any component type, found by `typeid_of`, in a `Box` of an abstract base; sparse sets; systems as function values; a query inside a query over the same storages, writing both entities; a write to another unit's component while walking positions; despawning and spawning after the loops |
+| `ecs` | a battle of 600 units in two teams for 100 steps, on an entity-component-system library of its own: each step moves every unit, pushes apart those that overlap, lets each strike the nearest enemy in reach or close in on it, and replaces the dead. In Rust three ways (below) | a generic `World` holding any component type, found by `typeid_of`, in a `Box` of an abstract base; sparse sets; systems as function values; a query inside a query over the same storages, writing both entities; a write to another unit's component while walking positions; despawning and spawning after the loops |
 | `astar` | 200 A* searches across a 400×400 grid with 30% walls | a generic binary heap bounded by `Ord`; `HashMap` keyed by a struct with its own `Hash`; two maps, a heap and a path allocated and dropped per search; bounds-checked grid reads; optionals |
 | `generics` | runs one generic driver for six key types, from `i64` to `Pair<String, u16>`: 200,000 keys added to an ordered map, 200,000 lookups, and 200,000 more keys sorted, counted and searched (T-0075) | the program's own generic code instantiated six times over: an AVL tree map in one `List`, bounded by `Ord` and two traits of the program's; a quicksort, a binary search and a count of distinct elements; a `Pair<A, B>` whose `Eq`, `Ord` and `Digest` come from its parts'; keys and values made through function values. The C++ half is the same code as templates |
 | `frame` | a game's frame loop: 10,000 units wander a world a camera pans across, and for 600 frames a renderer rebuilds its draw list, one command per unit in view, each with a formatted label and a trail of two to eight points, then folds it into a checksum (T-0120) | a container that lives for the whole program, a private `List<Command>`, emptied and refilled every frame with values that own memory (a `String` and a `List<Point>` each), so about 6 million allocations that live one frame; `format!`; a type's own tie and `kills`/`sends` clauses |
@@ -18,8 +18,8 @@ shows as a ratio that moved (T-0075).
 | `raytrace` | renders the ray tracer of `examples/stb`, without the PNG, at 960×540 with 16 rays a pixel: spheres, a checkered floor, soft shadows and mirrors | `f32` arithmetic through `std::math`'s `Vec3` and its operator traits, small structs passed and returned by value, `sqrt`, `pow`, `exp`, `sin` and `cos`, tagged unions switched on in the inner loop, `Hit?` returned from every intersection test, recursion |
 | `words` | generates 2,000,000 words of text (13 MB) and counts every distinct word, then sorts the counts | `split_whitespace`, a reused `String` buffer, hashing and comparing text, looking a `String` key up by `str`, copying `String`s, `sort_by` |
 
-Each program is a folder: `src/main.dz` and `dazzle.toml` are the Dazzle half, and
-`main.cpp` is the C++ half.
+Each program is a folder: `src/main.dz` and `dazzle.toml` are the Dazzle half,
+`main.cpp` is the C++ half, and `rust/` is the Rust half, a Cargo crate.
 
 ## The rules
 
@@ -77,6 +77,16 @@ Each program is a folder: `src/main.dz` and `dazzle.toml` are the Dazzle half, a
   `DZ_CXXFLAGS`: `raytrace`'s and `ecs`'s `-ffp-contract=off`. Without exceptions, C++ reports a failure as a value,
   as Dazzle does; `expr` has the small `Result` type a codebase built that way writes in place
   of C++23's `std::expected`.
+- **The Rust is what a reviewer would accept** (2026-11-28; `ecs`'s since T-0172). Safe
+  code, the standard library alone, used the obvious way: `Vec`, `String`, `Box`, enums and
+  `match`, `Result` and `?`, `BinaryHeap`, `sort_unstable_by` where the C++ uses
+  `std::sort`, and `HashMap` with its default hasher, SipHash, which resists crafted keys
+  and costs more per key than the others' hashes, so it weighs on `astar` and `words`. It is
+  built by `cargo build --release` at `opt-level = 2` with whole-program LTO and
+  `panic = "abort"`, as the C++ half is built without exceptions, with no dependencies and a
+  checked-in `Cargo.lock`. Where idiomatic Rust differs in what it does, it does it:
+  iterating a `Vec` checks no index where Dazzle indexes with a check, and `expr` keys its
+  map with `&str` borrowed from the program, as the C++ does with `string_view`.
 - **Timed from outside, as a user would.** Each run is a whole process, generation and
   teardown included, started by a small helper (`measure.cpp`) that also reads its peak
   resident memory. The two halves run alternately, ten times each, and the report gives the
@@ -117,9 +127,7 @@ report times all three:
 | `disjoint` | the storages a system needs are taken at once (`get_disjoint_mut` on the world's list of them), and the loops walk rows by index, taking two velocities at once with `get_disjoint_mut` where one unit writes another's |
 | `cell` | velocity and health are stored as `Cell`s, so every query borrows the world shared and nests as in Dazzle; a write is a `get` and a `set` |
 
-All five programs print the same checksum. The Rust half needs `cargo`; it has no
-dependencies, its `Cargo.lock` is checked in, and its release profile matches the C++
-flags: `opt-level = 2`, whole-program LTO, `panic = "abort"`. Both Dazzle and Rust check
+All five programs print the same checksum. Both Dazzle and Rust check
 every index; C++ checks none. `ecs` and `raytrace` both get `-ffp-contract=off`, so that the
 floating-point sums agree to the bit.
 

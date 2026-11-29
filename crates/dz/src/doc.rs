@@ -144,7 +144,8 @@ fn index() -> String {
          dz doc ownership           sections whose title has the word\n\
          dz doc search <words>      sections and examples that say them\n\
          dz examples                programs to copy\n\
-         dz explain DZ0401          a diagnostic\n\n\
+         dz explain DZ0401          a diagnostic\n\
+         dz api <name>              signatures of std, dependencies and the project, not prose\n\n\
          The specification:\n\n",
     );
     for s in spec() {

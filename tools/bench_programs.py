@@ -7,9 +7,9 @@ level, runs them alternately, and reports run time, peak memory and build time. 
 halves print a `checksum` line, and the run fails if any two disagree: two programs
 computing different things measure nothing.
 
-A program with a `rust/` crate (`ecs`, T-0172) has a Rust half too, one version per binary
-the crate declares, built with cargo, timed the same way and held to the same checksum. It
-needs `cargo` on the path; `--quick` leaves it out where there is none.
+Each program has a Rust half too, a `rust/` crate with one version per binary it declares
+(`ecs` has three, T-0172), built with cargo, timed the same way and held to the same
+checksum. It needs `cargo` on the path; `--quick` leaves it out where there is none.
 
 Build time is measured in debug and in the mode asked for, two ways: from clean, and after
 a one-line change to the program (EDIT), as someone working on it waits for. The programs
