@@ -1,0 +1,107 @@
+// What the player can learn by looking: a cell described in words, and the cells a shot
+// could be aimed at. The front end shows them; the rules never read them.
+
+fn health_word(a: &Actor) -> const &str {
+    if a.hp * 4 <= a.max_hp {
+        return "nearly dead"
+    }
+    if a.hp * 2 <= a.max_hp {
+        return "badly hurt"
+    }
+    if a.hp < a.max_hp {
+        return "hurt"
+    }
+    return "unhurt"
+}
+
+fn mind_word(a: &Actor) -> const &str {
+    return switch a.mind {
+        case Asleep {
+            "asleep"
+        }
+        case Wandering {
+            "wandering"
+        }
+        case Hunting {
+            "hunting you"
+        }
+        case Fleeing {
+            "fleeing"
+        }
+        case Keeping {
+            "minding the shop"
+        }
+    }
+}
+
+fn tile_word(tile: Tile) -> const &str {
+    return switch tile {
+        case Wall {
+            "rock"
+        }
+        case Floor {
+            "floor"
+        }
+        case Door {
+            "a doorway"
+        }
+        case Stairs {
+            "stairs leading down"
+        }
+    }
+}
+
+/// What the player knows of `p`, in a line.
+pub fn describe(world: &World, p: Point) -> String {
+    if !world.map.is_seen(p) {
+        return String("You have not seen there.")
+    }
+    let mut out = String()
+    if world.map.is_visible(p) {
+        if let who = world.actor_at(p) {
+            let a = world.actors.get(who) or unreachable
+            if a.is_player() {
+                out.push_str("You")
+            } else {
+                out.push_str(format!("A {}, {}, {}", a.name(), health_word(a), mind_word(a)).as_str())
+            }
+            for &l in a.effects {
+                out.push_str(format!(", {}", effect_name(l.effect)).as_str())
+            }
+            out.push_str(". ")
+        }
+        if let key = world.loot_at(p) {
+            let l = world.loot.get(key) or unreachable
+            if l.price > 0 && in_shop(world, p) {
+                out.push_str(format!("A {}, for {} gold. ", l.item.label(), l.price).as_str())
+            } else {
+                out.push_str(format!("A {} lies here. ", l.item.label()).as_str())
+            }
+        }
+    }
+    if let i = trap_at(world, p) {
+        if world.traps[i].found {
+            out.push_str(format!("A {}. ", trap_name(world.traps[i].kind)).as_str())
+        }
+    }
+    let ground = tile_word(world.map.tile(p))
+    if out.is_empty() {
+        return format!("You see {}.", ground)
+    }
+    out.push_str(format!("On {}.", ground).as_str())
+    return out
+}
+
+/// The cells of the monsters a shot from the player would reach, within `range`, nearest
+/// first: where aiming starts, and what cycling through targets visits.
+pub fn targets(world: &World, range: i32) -> List<Point> {
+    let at = world.hero().at
+    let mut out = List<Point>()
+    for who in monsters_in_sight(world) {
+        let a = world.actors.get(who) or continue
+        if in_line_of_fire(world, at, a.at, range) {
+            out.push(a.at)
+        }
+    }
+    return out
+}

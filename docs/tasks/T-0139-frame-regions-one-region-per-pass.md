@@ -89,3 +89,8 @@ was the pool's), the right trade for a game loop and the wrong one for any loop,
 comes it is (1)(b), `#[frame]` on the function, opt-in. It waits until
 [T-0138](T-0138-game-ten-thousand-lines-test-ties.md)'s game shows per-frame `malloc` of
 large blocks costs something.
+
+**Measured on the roguelike at 2,500 lines (2026-11-29, T-0312): it does not.** With regions
+on, a frame of its window, panel and map, makes no heap allocation at all, against 4.85 a
+frame on the heap only (`tests/bench_programs/roguelike_frames`). Look again when the game
+grows something a frame builds and drops that is larger than a line of text.

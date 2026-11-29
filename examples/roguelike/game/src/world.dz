@@ -23,6 +23,10 @@ pub union Action {
     Use { slot: usize }
     Discard { slot: usize }
     Descend {}
+    /// Shoot the readied launcher at a cell.
+    Fire { at: Point }
+    /// Zap the wand at `slot` of the pack at a cell.
+    Zap { slot: usize, at: Point }
 }
 
 /// The whole game: one level, who is on it, and what has happened.
@@ -40,10 +44,18 @@ pub struct World {
     /// Steps to the player from each cell, `-1` where there is no way: what monsters walk
     /// down, worked out once a turn.
     pub scent: List<i32>
+    /// The level's shop, if it has one.
+    pub shop: Shop? = none
+    /// The level's traps, found and not.
+    pub traps: List<Trap>
+    /// The seed the game began from, and every action since: enough to play it again.
+    pub seed:    u64 = 0
+    pub history: List<Action>
 
     pub World(seed: u64) {
         map = Map(1, 1)
         rng = Rng(seed)
+        self.seed = seed
         self.build_level(Actor(Kind::Player, Point{}))
         log.add(String("You enter the dungeon."))
         look(&mut self)
@@ -53,23 +65,29 @@ pub struct World {
     fn build_level(
         &mut self,
         hero: Actor
-    ) kills self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.map, self.scent@items sends hero to self {
+    ) kills self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.shop, self.map, self.traps@items, self.scent@items sends hero to self {
         let level = generate(MAP_WIDTH, MAP_HEIGHT, &mut rng)
         actors.clear()
         loot.clear()
         let mut arriving = hero
         arriving.at = level.start
         player = actors.insert(arriving)
+        let shop_room = maybe_shop(&mut self, &level.rooms)
         for i, &room in level.rooms.indexed() {
-            // The first room is where the player arrives: nothing waits there.
-            if i == 0 {
+            // The first room is where the player arrives: nothing waits there, nor in a shop.
+            if i == 0 || holds(shop_room, i) {
                 continue
             }
             let monsters = rng.range(0, 3 + depth / 2)
             for _ in 0..monsters {
                 let at = room.random_cell(&mut rng)
                 if at != level.stairs && self.actor_at(at) == none {
-                    let _ = actors.insert(Actor(random_kind(depth, &mut rng), at))
+                    let mut monster = Actor(random_kind(depth, &mut rng), at)
+                    // An archer's arrows are what it leaves when it dies.
+                    if monster.kind == Kind::Archer {
+                        monster.pack.push(arrows(rng.range(2, 7)))
+                    }
+                    let _ = actors.insert(monster)
                 }
             }
             if rng.chance(55) {
@@ -80,6 +98,7 @@ pub struct World {
             }
         }
         map = level.map
+        lay_traps(&mut self, level.start, level.stairs)
         scent.clear()
         for _ in 0..(MAP_WIDTH * MAP_HEIGHT) as usize {
             scent.push(-1)
@@ -132,10 +151,13 @@ pub struct World {
     pub fn act(
         &mut self,
         action: Action
-    ) kills self.log@lines, self.loot@items, self.loot[*], self.actors[*], self.actors@items, self.map, self.scent@items {
+    ) kills self.history@items, self.log@lines, self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.shop, self.map, self.traps@items, self.scent@items {
         if phase != Phase::Playing {
             return
         }
+        // Every action, those that take no time too: walking into a wall while confused
+        // still throws a die.
+        history.push(action)
         let spent = switch action {
             case Step(s) {
                 step(&mut self, player, s.dir)
@@ -155,24 +177,46 @@ pub struct World {
             case Descend {
                 self.descend()
             }
+            case Fire(f) {
+                shoot(&mut self, f.at)
+            }
+            case Zap(z) {
+                zap(&mut self, z.slot, z.at)
+            }
         }
         if !spent || phase != Phase::Playing {
             return
         }
         turn += 1
-        run_monsters(&mut self)
+        // A hasted player moves twice to the monsters' once, and a slowed one half as often.
+        let hero = self.hero()
+        let rounds = if hero.has(Effect::Hasted) && !hero.has(Effect::Slowed) {
+            turn % 2
+        } else if hero.has(Effect::Slowed) && !hero.has(Effect::Hasted) {
+            2
+        } else {
+            1
+        }
+        for _ in 0..rounds {
+            if phase == Phase::Playing {
+                run_monsters(&mut self)
+            }
+        }
         if phase == Phase::Playing {
-            wither(&mut self)
+            tick_effects(&mut self)
         }
         if phase == Phase::Playing && turn % 10 == 0 {
             let _ = self.hero_mut().heal(1)
+        }
+        if phase == Phase::Playing {
+            search(&mut self)
         }
         look(&mut self)
     }
 
     fn descend(
         &mut self
-    ) -> bool kills self.log@lines, self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.map, self.scent@items {
+    ) -> bool kills self.log@lines, self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.shop, self.map, self.traps@items, self.scent@items {
         if map.tile(self.hero().at) != Tile::Stairs {
             log.add(String("There are no stairs here."))
             return false

@@ -2959,6 +2959,7 @@ const WARNING_CLEAN: &[&str] = &[
     "packs",
     "pack_types",
     "pack_patterns",
+    "branch_temporaries",
 ];
 
 #[test]

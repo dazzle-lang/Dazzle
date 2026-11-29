@@ -23,6 +23,11 @@ shows as a ratio that moved (T-0075).
 Each program is a folder: `src/main.dz` and `dazzle.toml` are the Dazzle half,
 `main.cpp` is the C++ half, and `rust/` is the Rust half, a Cargo crate.
 
+`roguelike_frames` is the exception: Dazzle only, with no `main.cpp`, so these tables leave
+it out. It is the roguelike of `examples/roguelike` played by its autopilot, each turn
+building the strings its window draws, and it is here for `tools/bench_regions.py` to
+measure placement over a real program's frame loop (T-0312).
+
 ## The rules
 
 - **The C++ is what a reviewer would accept.** `std::vector`, `std::unordered_map`,

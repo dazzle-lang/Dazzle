@@ -16,7 +16,17 @@ fn is_frontier(world: &World, p: Point) -> bool {
 }
 
 fn has_loot(world: &World, p: Point) -> bool {
-    return world.map.is_seen(p) && world.loot_at(p) != none
+    if !world.map.is_seen(p) {
+        return false
+    }
+    let key = world.loot_at(p) or return false
+    return affordable(world, key)
+}
+
+/// Whether the player could take `key` now: free, or priced within their purse.
+fn affordable(world: &World, key: Key<Loot>) -> bool {
+    let l = world.loot.get(key) or return false
+    return l.price == 0 || !in_shop(world, l.at) || l.price <= world.hero().gold
 }
 
 fn is_stairs(world: &World, p: Point) -> bool {
@@ -57,7 +67,8 @@ fn first_step_to(world: &World, wanted: fn(&World, Point) -> bool) -> Point? {
                 continue
             }
             // Someone standing in the way is walked around, unless they stand on the goal.
-            if world.actor_at(q) != none && !wanted(world, q) {
+            // So is a trap it knows of, unless that is where it is going.
+            if (world.actor_at(q) != none || known_trap(world, q)) && !wanted(world, q) {
                 continue
             }
             from[i] = p.y * width + p.x
@@ -77,6 +88,38 @@ fn potion_slot(hero: &Actor) -> usize? {
         }
     }
     return none
+}
+
+/// An elixir of `effect` in the pack, unless it is on already.
+fn elixir_slot(hero: &Actor, effect: Effect) -> usize? {
+    if hero.has(effect) {
+        return none
+    }
+    for i, &item in hero.pack.indexed() {
+        switch item.kind {
+            case Elixir(e) {
+                if e.effect == effect {
+                    return i
+                }
+            }
+            default {}
+        }
+    }
+    return none
+}
+
+/// Whether a foe in `foes` is one the pilot should get ready for: strong, or many.
+fn hard_fight(world: &World, foes: &List<Key<Actor>>) -> bool {
+    if foes.len() >= 3 {
+        return true
+    }
+    for &who in foes {
+        let a = world.actors.get(who) or continue
+        if breed(a.kind).xp >= 25 {
+            return true
+        }
+    }
+    return false
 }
 
 fn scroll_slot(hero: &Actor, spell: Spell) -> usize? {
@@ -109,7 +152,42 @@ fn better_gear(hero: &Actor) -> usize? {
                     return i
                 }
             }
+            case Launcher(l) {
+                let ready = launcher_aim(hero) or Aim{ damage: 0, range: 0 }
+                if l.damage > ready.damage {
+                    return i
+                }
+            }
             default {}
+        }
+    }
+    return none
+}
+
+/// A wand with charges left, of the first kind in `bolts` the pilot has.
+fn wand_slot(hero: &Actor, bolts: &[]Bolt) -> usize? {
+    for &bolt in bolts {
+        for i, &item in hero.pack.indexed() {
+            switch item.kind {
+                case Wand(w) {
+                    if w.bolt == bolt && w.charges > 0 {
+                        return i
+                    }
+                }
+                default {}
+            }
+        }
+    }
+    return none
+}
+
+/// The nearest foe in `foes` a shot from the player would reach first, within `range`.
+fn target_in(world: &World, foes: &List<Key<Actor>>, range: i32) -> Point? {
+    let at = world.hero().at
+    for &who in foes {
+        let a = world.actors.get(who) or continue
+        if in_line_of_fire(world, at, a.at, range) {
+            return a.at
         }
     }
     return none
@@ -122,6 +200,9 @@ pub fn autopilot(world: &World) -> Action {
         if let slot = potion_slot(hero) {
             return Action::Use{ slot: slot }
         }
+        if let slot = elixir_slot(hero, Effect::Regenerating) {
+            return Action::Use{ slot: slot }
+        }
     }
     if let slot = better_gear(hero) {
         return Action::Use{ slot: slot }
@@ -130,6 +211,18 @@ pub fn autopilot(world: &World) -> Action {
         return Action::Use{ slot: slot }
     }
     let foes = monsters_in_sight(world)
+    if hard_fight(world, &foes) {
+        for effect in [Effect::Hasted, Effect::Mighty, Effect::Shielded] {
+            if let slot = elixir_slot(hero, effect) {
+                return Action::Use{ slot: slot }
+            }
+        }
+        if let slot = wand_slot(hero, [Bolt::Sleep, Bolt::Fire, Bolt::Frost, Bolt::Confusion]) {
+            if let at = target_in(world, &foes, WAND_RANGE) {
+                return Action::Zap{ slot: slot, at: at }
+            }
+        }
+    }
     if foes.len() >= 2 {
         if let slot = scroll_slot(hero, Spell::Slumber) {
             return Action::Use{ slot: slot }
@@ -141,7 +234,9 @@ pub fn autopilot(world: &World) -> Action {
     let mut beside = 0
     let mut toward = Point{}
     for n in NEIGHBOURS {
-        if world.actor_at(hero.at + n) != none {
+        let who = world.actor_at(hero.at + n) or continue
+        let a = world.actors.get(who) or continue
+        if !a.is_peaceful() {
             beside += 1
             toward = n
         }
@@ -159,8 +254,16 @@ pub fn autopilot(world: &World) -> Action {
     if beside > 0 {
         return Action::Step{ dir: toward }
     }
+    // Nobody close yet: shoot at whoever is coming.
+    if let aim = launcher_aim(hero) {
+        if ammo_slot(hero) != none {
+            if let at = target_in(world, &foes, aim.range) {
+                return Action::Fire{ at: at }
+            }
+        }
+    }
     let room = hero.pack.len() < PACK_SIZE
-    if room && world.loot_at(hero.at) != none {
+    if room && has_loot(world, hero.at) {
         return Action::PickUp{}
     }
     if room {

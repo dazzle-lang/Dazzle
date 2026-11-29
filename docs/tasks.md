@@ -366,7 +366,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0255](tasks/T-0255-what-fwrapv-fno-finite-loops-fno.md)** What -fwrapv, -fno-finite-loops and -fno-strict-aliasing promise, under cl.exe · design, codegen
 - **[T-0260](tasks/T-0260-program-drops-depend-on-whether-c.md)** A program's drops depend on whether the C++ compiler elides a copy · feature, codegen
 
-## M22 — Placement finished (7 open)
+## M22 — Placement finished (8 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0141](tasks/T-0141-virtual-override-methods-take-no-result.md)** `virtual` and `override` methods take no result placement · feature, ownership
@@ -375,8 +375,9 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0147](tasks/T-0147-skip-more-drops-value-lent-as.md)** Skip more drops: a value lent as &mut, built by a trait method, or in a generic body · feature, ownership
 - **[T-0201](tasks/T-0201-list-in-region-grows-in-place.md)** A list in a region grows in place beside what is built into its home · feature, ownership
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
+- **[T-0315](tasks/T-0315-scope-region-that-allocates-nothing-still.md)** A scope region that allocates nothing still costs its set-up and its test · feature, ownership
 
-## none — not scheduled (18 open)
+## none — not scheduled (17 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -393,6 +394,5 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0280](tasks/T-0280-implementation-generic-only-through-its-trait.md)** An implementation generic only through its trait's arguments · deferral, generics
 - **[T-0290](tasks/T-0290-const-struct-holding-tagged-union-rejected.md)** A const struct holding a tagged union is rejected by the C++ compiler · bug, codegen
 - **[T-0305](tasks/T-0305-six-spellings-that-do-two-jobs.md)** Six spellings that do two jobs, to settle before 0.3 · design, language
-- **[T-0312](tasks/T-0312-roguelike-under-sanitizers-its-memory-over.md)** The roguelike under the sanitizers, and its memory over a frame loop · feature, ownership
 - **[T-0313](tasks/T-0313-local-list-views.md)** A local list of views · design, language
 - **[T-0314](tasks/T-0314-payload-kill-without-clause-tie-path.md)** A payload's kill without a clause, and a tie path past a map's entries · design, ownership

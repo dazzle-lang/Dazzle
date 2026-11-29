@@ -185,3 +185,29 @@ left for when a program needs them (T-0120 lists them).
 One thing seen on the way, not changed: a struct local whose function returns one of its
 plain fields (`return r.drawn`) keeps the heap, "outlives `…`", at HEAD as now, where the
 same struct in `main` gets the region.
+
+## 2026-11-29: the roguelike's frame loop, measured (T-0312)
+
+The first real program's frame loop, as T-0139 and T-0138 asked. `tests/bench_programs/
+roguelike_frames` is the window of `examples/roguelike` without the window: the autopilot
+plays, and each turn the panel's and the map's strings are built `frames` times into a
+checksum. It is Dazzle only and `tools/bench_regions.py` measures it, which now makes a
+copied program's `path` dependencies absolute, so `rogue` is found from its work folder.
+
+With regions on, a frame makes **no heap allocation**, against 4.85 a frame on the heap
+only; the turns make 93% fewer (63,463 to 4,349 over 2,000). Peak memory is the same, under
+2 MiB. clang++ runs 9.5% fewer instructions; g++ runs 1.2% more, because every glyph opens a
+region that its one-character `String`, inline since T-0156, never uses, and setting it up
+and testing it at the end cost about 19 instructions a glyph where g++ inlines it. That is
+T-0315. Making the destructor's test `#[inline]` changed nothing: release builds link with
+LTO, so it was inlined already. T-0139's frame region has nothing to remove here. The game
+is also clean under ASan and UBSan, regions on and off. The numbers are in T-0312.
+
+## 2026-11-29: a jump out of a call abandons what the call held (T-0318)
+
+The region check refused a region the proposer gave: `n.push(x or return 0)` leaves the
+block while the receiver `&mut n` is held as an operand of the unfinished call, and
+`region_end` counted every held value as outliving the region. A region's block now records
+how many values were held as it began (`Regions::active_held`), and a jump out of it counts
+only those. Found by the roguelike's `replay.dz` through
+`the_region_check_refuses_nothing_the_proposer_places_in_the_corpus`.

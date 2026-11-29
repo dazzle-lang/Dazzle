@@ -1,0 +1,142 @@
+// A game as its seed and every action the player took. Played again from the seed, it ends
+// exactly where the first one did: the game's random numbers are its own, and each turn is
+// a function of the world and the action.
+//
+//     replay 1
+//     seed <seed>
+//     actions <count>
+//     <one action to a line: `step 1 0`, `wait`, `pickup`, `use 3`, `drop 3`, `descend`,
+//      `fire 12 7`, `zap 2 12 7`>
+
+const REPLAY_VERSION: i64 = 1
+
+pub fn action_text(action: &Action) -> String {
+    return switch action {
+        case Step(&s) {
+            format!("step {} {}", s.dir.x, s.dir.y)
+        }
+        case Wait {
+            String("wait")
+        }
+        case PickUp {
+            String("pickup")
+        }
+        case Use(&u) {
+            format!("use {}", u.slot)
+        }
+        case Discard(&d) {
+            format!("drop {}", d.slot)
+        }
+        case Descend {
+            String("descend")
+        }
+        case Fire(&f) {
+            format!("fire {} {}", f.at.x, f.at.y)
+        }
+        case Zap(&z) {
+            format!("zap {} {} {}", z.slot, z.at.x, z.at.y)
+        }
+    }
+}
+
+/// An action from a line `action_text` wrote.
+pub fn action_from(line: &str) !-> Action {
+    let mut words = line.split_whitespace()
+    if !words.valid() {
+        return error("an empty line where an action was wanted")
+    }
+    let verb = words.get()
+    words.advance()
+    let mut n = List<i64>()
+    for word in words {
+        n.push(word.parse_i64() or return error("`{}` is not a number, in `{}`", word, line))
+    }
+    let wanted: usize = switch verb {
+        case "step", "fire" {
+            2
+        }
+        case "use", "drop" {
+            1
+        }
+        case "zap" {
+            3
+        }
+        default {
+            0
+        }
+    }
+    if n.len() < wanted {
+        return error("`{}` is short", line)
+    }
+    return switch verb {
+        case "step" {
+            Action::Step{ dir: Point{ x: n[0] as i32, y: n[1] as i32 } }
+        }
+        case "wait" {
+            Action::Wait{}
+        }
+        case "pickup" {
+            Action::PickUp{}
+        }
+        case "use" {
+            Action::Use{ slot: n[0] as usize }
+        }
+        case "drop" {
+            Action::Discard{ slot: n[0] as usize }
+        }
+        case "descend" {
+            Action::Descend{}
+        }
+        case "fire" {
+            Action::Fire{ at: Point{ x: n[0] as i32, y: n[1] as i32 } }
+        }
+        case "zap" {
+            Action::Zap{ slot: n[0] as usize, at: Point{ x: n[1] as i32, y: n[2] as i32 } }
+        }
+        default {
+            return error("no action is called `{}`", verb)
+        }
+    }
+}
+
+/// Every action of `world`'s history, one to a line.
+fn write_actions(out: &mut String, world: &World) kills out@text {
+    for &a in world.history {
+        out.push_str(action_text(&a).as_str())
+        out.push('\n')
+    }
+}
+
+/// `count` actions, read from `lines`.
+fn read_actions(lines: &mut Lines, count: i64) !-> List<Action> {
+    let mut out = List<Action>()
+    for _ in 0..count {
+        out.push(action_from(next_line(lines) or return) or return)
+    }
+    return out
+}
+
+/// The game so far, as a replay.
+pub fn replay_text(world: &World) -> String {
+    let mut out = String()
+    out.push_str(format!("replay {}\nseed {}\nactions {}\n", REPLAY_VERSION, world.seed as i64, world.history.len()).as_str())
+    write_actions(&mut out, world)
+    return out
+}
+
+/// The game a replay describes, played again from its seed to where it ended.
+pub fn replay(text: &str) !-> World {
+    let mut lines = text.lines()
+    let head = numbers(next_line(&mut lines) or return, "replay", 1) or return
+    if head[0] != REPLAY_VERSION {
+        return error("a replay of version {}, where this game reads {}", head[0], REPLAY_VERSION)
+    }
+    let seed = numbers(next_line(&mut lines) or return, "seed", 1) or return
+    let count = numbers(next_line(&mut lines) or return, "actions", 1) or return
+    let actions = read_actions(&mut lines, count[0]) or return
+    let mut world = World(seed[0] as u64)
+    for &a in actions {
+        world.act(a)
+    }
+    return world
+}

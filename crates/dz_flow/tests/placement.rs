@@ -2883,3 +2883,56 @@ fn owner_module(owner: &BodyOwner, a: &Analysis) -> dz_project::ModuleId {
     };
     res.symbol(sym).module
 }
+
+/// A `return` or `break` inside a call's argument abandons the call, and what the call held
+/// (its receiver, the arguments before) dies with the jump: `n.push(x or return 0)` keeps `n`
+/// in its region. The check counted the held receiver as outliving the region, and refused
+/// what the proposer placed (T-0138's roguelike, `replay.dz`). A value stored into a binding
+/// from outside the block, as in `kept`, is not in the block's region at all.
+#[test]
+fn a_jump_out_of_a_call_abandons_what_the_call_held() {
+    let a = analyse(
+        "fn parsed(word: &str) -> i64 {
+    let mut n = List<i64>()
+    n.push(word.parse_i64() or return 0)
+    return n[0]
+}
+
+fn each(words: &List<String>) -> usize {
+    let mut total: usize = 0
+    for &w in words {
+        let mut n = List<i64>()
+        n.push(w.as_str().parse_i64() or break)
+        total += n.len()
+    }
+    return total
+}
+
+fn kept(words: &List<String>, out: &mut List<String>) kills out@items {
+    for &w in words {
+        let s = String::from(w.as_str())
+        out.push(s)
+        if w.is_empty() {
+            return
+        }
+    }
+}
+
+fn main() {
+    let mut ws = List<String>()
+    ws.push(String(\"4\"))
+    let mut out = List<String>()
+    kept(&ws, &mut out)
+    println!(\"{} {} {}\", parsed(\"4\"), each(&ws), out.len())
+}
+",
+    );
+    let p = place(&a, Proposer::Rules);
+    assert_eq!(decisions(&a, &p, "parsed"), ["List<i64>: region: `parsed`"]);
+    assert!(body(&a, &p, "parsed").demoted().is_empty());
+    assert_eq!(decisions(&a, &p, "each"), ["List<i64>: region: each pass of a loop in `each`"]);
+    assert!(body(&a, &p, "each").demoted().is_empty());
+    // Not the loop's region, which the `return` leaves: where the list it goes into lives.
+    assert_eq!(decisions(&a, &p, "kept"), ["String::from: home: where `out` lives"]);
+    assert!(body(&a, &p, "kept").demoted().is_empty());
+}

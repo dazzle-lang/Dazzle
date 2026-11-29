@@ -9,12 +9,15 @@ fn holds(held: usize?, slot: usize) -> bool {
 fn take(
     hero: &mut Actor,
     slot: usize
-) -> Item in hero@home kills hero.wielded, hero.worn, hero.pack@items, hero.pack[*] {
+) -> Item in hero@home kills hero.wielded, hero.worn, hero.launcher, hero.pack@items, hero.pack[*] {
     if holds(hero.wielded, slot) {
         hero.wielded = none
     }
     if holds(hero.worn, slot) {
         hero.worn = none
+    }
+    if holds(hero.launcher, slot) {
+        hero.launcher = none
     }
     if let w = hero.wielded {
         if w > slot {
@@ -24,6 +27,11 @@ fn take(
     if let w = hero.worn {
         if w > slot {
             hero.worn = w - 1
+        }
+    }
+    if let w = hero.launcher {
+        if w > slot {
+            hero.launcher = w - 1
         }
     }
     return hero.pack.remove(slot)
@@ -38,6 +46,10 @@ pub fn pick_up(
         world.log.add(String("There is nothing here to pick up."))
         return false
     }
+    let for_sale = world.loot.get(key) or unreachable
+    if for_sale.price > 0 && in_shop(world, at) && !buy(world, key) {
+        return false
+    }
     let found = world.loot.remove(key) or unreachable
     let hero = world.hero_mut()
     switch found.item.kind {
@@ -45,6 +57,19 @@ pub fn pick_up(
             hero.gold += g.amount
             world.log.add(format!("You pick up {} gold.", g.amount))
             return true
+        }
+        case Ammo(a) {
+            // Onto the stack already carried, taking no room of its own.
+            if let slot = ammo_slot(hero) {
+                switch hero.pack[slot].kind {
+                    case Ammo(have) {
+                        hero.pack[slot].kind = ItemKind::Ammo{ count: have.count + a.count }
+                    }
+                    default {}
+                }
+                world.log.add(format!("You pick up {} arrows.", a.count))
+                return true
+            }
         }
         default {}
     }
@@ -68,8 +93,13 @@ pub fn discard(
         return false
     }
     let item = take(hero, slot)
+    let at = hero.at
+    if in_shop(world, at) {
+        sell(world, item, at)
+        return true
+    }
     world.log.add(format!("You drop the {}.", item.name))
-    let _ = world.loot.insert(Loot{ at: hero.at, item: item })
+    let _ = world.loot.insert(Loot{ at: at, item: item })
     return true
 }
 
@@ -86,8 +116,13 @@ pub fn use_item(
         case Potion(p) {
             let item = take(hero, slot)
             let healed = hero.heal(p.heal)
-            hero.poison = 0
+            let _ = hero.cure(Effect::Poisoned)
             world.log.add(format!("You drink the {} and recover {}.", item.name, healed))
+        }
+        case Elixir(e) {
+            let item = take(hero, slot)
+            world.log.add(format!("You drink the {}.", item.name))
+            afflict(world, world.player, elixir_effect(e.effect))
         }
         case Scroll(s) {
             let item = take(hero, slot)
@@ -112,6 +147,23 @@ pub fn use_item(
                 world.log.add(format!("You put on the {}.", hero.pack[slot].name))
             }
         }
+        case Launcher {
+            if holds(hero.launcher, slot) {
+                hero.launcher = none
+                world.log.add(format!("You sling the {} over your back.", hero.pack[slot].name))
+            } else {
+                hero.launcher = slot
+                world.log.add(format!("You ready the {}.", hero.pack[slot].name))
+            }
+        }
+        case Ammo {
+            world.log.add(String("Arrows are shot from a bow: ready one, and fire."))
+            return false
+        }
+        case Wand {
+            world.log.add(String("A wand is zapped at something."))
+            return false
+        }
         case Gold {}
     }
     return true
@@ -122,7 +174,7 @@ pub fn monsters_in_sight(world: &World) -> List<Key<Actor>> {
     let at = world.hero().at
     let mut seen = List<Key<Actor>>()
     for i, &a in world.actors.values().indexed() {
-        if !a.is_player() && world.map.is_visible(a.at) {
+        if !a.is_player() && !a.is_peaceful() && world.map.is_visible(a.at) {
             seen.push(world.actors.key_at(i))
         }
     }
