@@ -108,3 +108,6 @@ struct World {
 
     fn query<ref A>(&mut self) -> Query<A> in self@[A::Target] {}
 }
+
+// A function type's `lends`, beside its other clauses (spec §22.12).
+fn scheduled(system: fn(w: &mut World) kills w lends w, pair: fn(a: &mut List<i32>, b: &mut List<i32>) lends (a, b)) {}

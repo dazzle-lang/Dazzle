@@ -467,6 +467,13 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   The clause is not part of the type's identity: two function types that differ only in it
   are one C++ type. A pointer to a C function has no clause, and fits only a type with no
   `&mut` or `^mut` parameter, which can kill nothing.
+- **What holds a function type does not drop its clauses.** A value fits a wider clause only
+  where it is copied or read. Inside a generic argument, behind a `&mut`, `^mut` or `[]mut`,
+  and in a trait method's or an override's parameters and result, the clauses must say the
+  same on both sides, `#[main_thread]` (§22.5) and `lends` (§22.12) included: a
+  `List<fn(l: &mut Ledger) kills l.lines>` is not a `List<fn(l: &mut Ledger)>`, whose
+  reader would call `spend` as killing nothing. Two branches, or two elements of an array
+  literal, take the type of the one the other fits. (r169, T-0300)
 - **A function type says where its result points**, as a declaration does: with `in` after
   the result, `fn(a: &Enemy, b: &Enemy) -> &Enemy in (a, b)`, or in its one view input when
   it writes none. Several view inputs and no `in` is `DZ0570`, and a view from none is

@@ -744,7 +744,7 @@ impl<'a> Printer<'a> {
             dump::in_str(&f.ret_ties),
             dump::kills_str(&f.kills, false),
             dump::sends_str(&f.sends),
-            dump::lends_str(&f.lends)
+            dump::lends_str(&f.lends, false)
         );
         let empty_body =
             f.body.as_ref().is_some_and(|b| b.stmts.is_empty() && !self.comment_inside(b.span));
@@ -943,9 +943,18 @@ impl<'a> Printer<'a> {
             TypeKind::Tuple(elems) => {
                 format!("({})", elems.iter().map(|e| self.ty(e)).collect::<Vec<_>>().join(", "))
             }
-            TypeKind::Fn { params, param_names, ret, ret_ties, kills, sends, main_thread } => {
+            TypeKind::Fn {
+                params,
+                param_names,
+                ret,
+                ret_ties,
+                kills,
+                sends,
+                lends,
+                main_thread,
+            } => {
                 format!(
-                    "{}fn({}){}{}{}{}",
+                    "{}fn({}){}{}{}{}{}",
                     if *main_thread { "#[main_thread] " } else { "" },
                     params
                         .iter()
@@ -959,7 +968,8 @@ impl<'a> Printer<'a> {
                     ret.as_ref().map(|r| format!(" -> {}", self.ty(r))).unwrap_or_default(),
                     dump::in_str(ret_ties),
                     dump::kills_str(kills, true),
-                    dump::sends_in(sends, true)
+                    dump::sends_in(sends, true),
+                    dump::lends_str(lends, true)
                 )
             }
             TypeKind::Path(p) => self.path(p),

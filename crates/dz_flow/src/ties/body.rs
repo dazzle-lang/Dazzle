@@ -1642,8 +1642,16 @@ impl Analysis<'_> {
                     self_ty: None,
                     owner: None,
                 };
+                // The type's `lends` is the call's, as a named function's is (§22.12).
+                if !signature.sig.lends.is_empty() {
+                    self.record_lends(&signature, None, args, &values);
+                }
                 let handles = self.handles_of(callee, args);
-                return self.invoke(&signature, None, &values, &arg_spans, &handles, span);
+                let result = self.invoke(&signature, None, &values, &arg_spans, &handles, span);
+                if !signature.sig.lends.is_empty() {
+                    self.lent_apart(&signature, None, None, args, &values, &handles, span);
+                }
+                return result;
             }
         }
         self.incomplete(span, "the callee's signature is unknown");

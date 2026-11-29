@@ -1,0 +1,86 @@
+// Systems kept as function values, some of which split their loop across cores (spec
+// §22.12, D-0129): a function type says `lends`, so a call through the value places and
+// keeps apart what it is given, as a call by name does.
+
+struct Body {
+    pub x:     f64
+    pub speed: f64
+    pub trail: List<f64>
+}
+
+struct World {
+    pub bodies: List<Body>                  = List<Body>()
+    pub names:  List<String>                = List<String>()
+    m_systems:  List<fn(w: &mut World) kills w lends w> = List<fn(w: &mut World) kills w lends w>()
+
+    tie @systems = m_systems@items
+
+    pub World() {}
+
+    pub fn add_system(&mut self, system: fn(w: &mut World) kills w lends w) kills self@systems {
+        m_systems.push(system)
+    }
+
+    pub fn step(&mut self) kills self lends self {
+        for i in 0..m_systems.len() {
+            let system: fn(w: &mut World) kills w lends w = m_systems[i]
+            system(&mut self)
+        }
+    }
+}
+
+/// Every body moves, each on whichever thread its pass runs, and grows its own trail.
+fn movement(w: &mut World) kills w.bodies[*].trail@items lends w {
+    parallel for &mut b in w.bodies {
+        b.x += b.speed
+        b.trail.push(b.x)
+    }
+}
+
+/// An ordinary system lends nothing, and fits the same list.
+fn naming(w: &mut World) kills w.names@items {
+    w.names.push(format!("step {}", w.names.len()))
+}
+
+/// Two calls side by side, from a function value too.
+fn both(w: &mut World) kills w.bodies@items, w.names@items lends w {
+    parallel {
+        grow(&mut w.bodies)
+        naming_list(&mut w.names)
+    }
+}
+
+fn grow(bodies: &mut List<Body>) kills bodies@items {
+    bodies.push(Body{ x: 0.0, speed: 1.0, trail: List<f64>() })
+}
+
+fn naming_list(names: &mut List<String>) kills names@items {
+    names.push(format!("grew"))
+}
+
+/// A value without a written type takes the function's own, `lends` included.
+fn drive(w: &mut World) kills w.bodies[*].trail@items lends w {
+    let f = movement
+    f(&mut w)
+}
+
+fn main() {
+    let mut world = World()
+    for i in 0..1000 {
+        world.bodies.push(Body{ x: 0.0, speed: (i % 7) as f64, trail: List<f64>() })
+    }
+    world.add_system(movement)
+    world.add_system(naming)
+    world.add_system(both)
+    for _ in 0..5 {
+        world.step()
+    }
+    drive(&mut world)
+    let mut total: f64 = 0.0
+    let mut steps: usize = 0
+    for &b in world.bodies {
+        total += b.x
+        steps += b.trail.len()
+    }
+    println!("{} bodies, {} moved, {} recorded, {} names", world.bodies.len(), total, steps, world.names.len())
+}

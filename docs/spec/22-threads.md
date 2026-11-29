@@ -414,7 +414,7 @@ hold is placed on the heap, never in a region of the code that started the threa
 
 ## 22.12 Lending to a block: `lends`
 
-`[DECIDED — D-0119, widened in r158]` Where memory lives is decided by the function that makes it, which puts
+`[DECIDED — D-0119, widened in r158 and r169]` Where memory lives is decided by the function that makes it, which puts
 it in its region, used by one thread at a time, unless it knows two threads may grow it at once
 (§14.6). A container made in a function with a `parallel` block, and given to its calls, is
 placed seeing the block. One made further up and handed down as a parameter is not, so the
@@ -457,9 +457,27 @@ fn main() {
   out is an error (DZ0425), and so is a clause naming one the body never lends (DZ0426); `dz
   fix` writes it. Whatever is written counts, an `i32` too, since the clause is also what keeps
   callers from giving it twice.
-- **A function that lends is called by name.** A function type has no `lends`, so such a
-  function is never a function value (DZ0428). An implementation of a trait method, or an
-  override, lends only what the method it implements says (DZ0429).
+- **A function type says it too**, `fn(w: &mut World) kills w lends w`, more than one name
+  parenthesised, as `kills` is there (§6.7). A function fits a type that lends at least what
+  it does, parameter by position, so one that lends nothing fits any; one that lends more
+  than the type says is refused (DZ0428). A call through a value reads the type's `lends`
+  as a call by name reads the function's: the same values go to the heap, the same arguments
+  are kept apart, and the caller's clause says so. A pointer to a C function lends nothing.
+  `[DECIDED — D-0129]`
+- An implementation of a trait method, or an override, lends only what the method it
+  implements says (DZ0429).
+
+So a list of systems can hold one that splits its loop:
+
+```dz
+fn movement(w: &mut World) kills w.bodies[*].trail@items lends w {
+    parallel for &mut b in w.bodies { … }
+}
+
+let mut systems = List<fn(w: &mut World) kills w lends w>()
+systems.push(movement)
+systems.push(naming)                // lends nothing, and fits
+```
 
 The clause changes where memory lives and which calls a program may write, never what a
 running program does (§14.6). It is what lets a region be grown by one thread only, and two

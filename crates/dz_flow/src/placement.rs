@@ -1043,7 +1043,7 @@ fn place_body(inputs: &Inputs, body: &Body, proposer: Proposer) -> Option<BodyPl
 }
 
 /// Whether `body` may lend memory to another thread: it has a `parallel` block, or calls a
-/// function whose signature `lends` (spec §22.12).
+/// function whose signature or function type `lends` (spec §22.12).
 fn lends_anything(table: &TypeTable, body: &Body) -> bool {
     if body.stmts.iter().any(|s| {
         matches!(s.kind, hir::StmtKind::Parallel { .. } | hir::StmtKind::For { parallel: true, .. })
@@ -1053,6 +1053,10 @@ fn lends_anything(table: &TypeTable, body: &Body) -> bool {
     body.exprs.iter().any(|e| {
         let hir::ExprKind::Call { callee, .. } = &e.kind else { return false };
         match callee {
+            Callee::Value(v) => matches!(
+                body.ty(*v).peeled(),
+                Ty::Fn { kills: dz_hir::ty::FnKills::Known { lends, .. }, .. } if !lends.is_empty()
+            ),
             Callee::Fn { sym, .. } => {
                 matches!(table.get(*sym), Some(ItemSig::Fn(sig)) if !sig.lends.is_empty())
             }

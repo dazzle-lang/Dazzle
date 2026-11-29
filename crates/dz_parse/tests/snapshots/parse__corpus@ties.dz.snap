@@ -111,6 +111,8 @@ struct World
   tie @[T] = m_sets[T]
   fn query<ref A>(&mut self) -> Query<A> in self@[A::Target]
     block
+fn scheduled(system: fn(w: &mut World) kills w lends w, pair: fn(a: &mut List<i32>, b: &mut List<i32>) lends (a, b))
+  block
 
 === DIAGNOSTICS ===
 (none)

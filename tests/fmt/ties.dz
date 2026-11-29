@@ -53,3 +53,9 @@ fn put(&mut self,v:T)  sends v to self kills self@items {}
 fn last(xs:&mut List<String>)->String in xs@home kills xs@items,xs[*] {}
 fn put_with(f: fn(xs:&mut List<String>,s:String)  sends s to   xs kills xs@items,n:i32) {}
 fn take_with(f: fn(xs:&mut List<String>)->String in xs@home sends ( xs[*] to KEPT ) kills xs) {}
+
+// A function type's `lends`, beside its other clauses (spec §22.12).
+struct Scheduler {
+    pub systems:    List<fn(w:  &mut World)  kills w   lends w>
+    pub pair:       fn(a: &mut List<i32>, b: &mut List<i32>) lends (a,b) kills (a@items, b@items)
+}

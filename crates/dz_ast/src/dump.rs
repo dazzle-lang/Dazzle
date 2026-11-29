@@ -270,7 +270,7 @@ impl<'a> Dumper<'a> {
             in_str(&f.ret_ties),
             kills_str(&f.kills, false),
             sends_str(&f.sends),
-            lends_str(&f.lends)
+            lends_str(&f.lends, false)
         );
         self.line(format_args!(
             "{vis}{}{}{}{} {}{}({}){}{ties}",
@@ -820,23 +820,26 @@ pub fn type_str(t: &Type) -> String {
             format!("({})", elems.iter().map(type_str).collect::<Vec<_>>().join(", "))
         }
         TypeKind::Expand(inner) => format!("..{}", type_str(inner)),
-        TypeKind::Fn { params, param_names, ret, ret_ties, kills, sends, main_thread } => format!(
-            "{}fn({}){}{}{}{}",
-            if *main_thread { "#[main_thread] " } else { "" },
-            params
-                .iter()
-                .zip(param_names)
-                .map(|(t, n)| match n {
-                    Some(n) => format!("{}: {}", n.name, type_str(t)),
-                    None => type_str(t),
-                })
-                .collect::<Vec<_>>()
-                .join(", "),
-            ret.as_ref().map(|r| format!(" -> {}", type_str(r))).unwrap_or_default(),
-            in_str(ret_ties),
-            kills_str(kills, true),
-            sends_in(sends, true)
-        ),
+        TypeKind::Fn { params, param_names, ret, ret_ties, kills, sends, lends, main_thread } => {
+            format!(
+                "{}fn({}){}{}{}{}{}",
+                if *main_thread { "#[main_thread] " } else { "" },
+                params
+                    .iter()
+                    .zip(param_names)
+                    .map(|(t, n)| match n {
+                        Some(n) => format!("{}: {}", n.name, type_str(t)),
+                        None => type_str(t),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                ret.as_ref().map(|r| format!(" -> {}", type_str(r))).unwrap_or_default(),
+                in_str(ret_ties),
+                kills_str(kills, true),
+                sends_in(sends, true),
+                lends_str(lends, true)
+            )
+        }
         TypeKind::Const(inner) => format!("const {}", type_str(inner)),
         TypeKind::SelfType => "Self".to_owned(),
         TypeKind::Error => "<error type>".to_owned(),
@@ -905,12 +908,13 @@ pub fn kills_str(kills: &[TiePath], in_type: bool) -> String {
 }
 
 /// ` lends w, self`, or nothing when there are none (spec §22.12).
-pub fn lends_str(lends: &[TiePath]) -> String {
+pub fn lends_str(lends: &[TiePath], in_type: bool) -> String {
     let names: Vec<String> = lends.iter().map(tie_path_str).collect();
-    if names.is_empty() {
-        String::new()
-    } else {
-        format!(" lends {}", names.join(", "))
+    match names.len() {
+        0 => String::new(),
+        1 => format!(" lends {}", names[0]),
+        _ if in_type => format!(" lends ({})", names.join(", ")),
+        _ => format!(" lends {}", names.join(", ")),
     }
 }
 

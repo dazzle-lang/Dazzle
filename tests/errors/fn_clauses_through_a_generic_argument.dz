@@ -1,0 +1,15 @@
+// expect: DZ0501
+// A function type's clauses are part of a generic argument: a list of functions that kill is
+// not a list of functions that kill nothing, whose reader would call them as such and keep a
+// reference the call frees (spec §6.7, T-0300).
+
+fn grow(xs: &mut List<i32>) kills xs@items {
+    xs.push(1)
+}
+
+fn main() {
+    let mut killing = List<fn(xs: &mut List<i32>) kills xs@items>()
+    killing.push(grow)
+    let quiet: List<fn(xs: &mut List<i32>)> = killing
+    let _ = quiet.len()
+}

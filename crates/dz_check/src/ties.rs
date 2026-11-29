@@ -1230,19 +1230,20 @@ impl Walker<'_> {
 pub fn fn_type_sig(params: &[Ty], ret: &Ty, kills: &FnKills) -> FnSig {
     type Statics = [(Vec<String>, SymbolId)];
     #[allow(clippy::type_complexity)]
-    let (names, results, paths, statics, sends, homes, unknown): (
+    let (names, results, paths, statics, sends, homes, lends, unknown): (
         &[String],
         &[TiePath],
         &[TiePath],
         &Statics,
         &[dz_ast::Send],
         &[TiePath],
+        &[TiePath],
         bool,
     ) = match kills {
-        FnKills::Known { names, results, paths, statics, sends, homes } => {
-            (names, results, paths, statics, sends, homes, false)
+        FnKills::Known { names, results, paths, statics, sends, homes, lends } => {
+            (names, results, paths, statics, sends, homes, lends, false)
         }
-        FnKills::Unknown => (&[], &[], &[], &[], &[], &[], true),
+        FnKills::Unknown => (&[], &[], &[], &[], &[], &[], &[], true),
     };
     FnSig {
         tie_keys: Vec::new(),
@@ -1285,7 +1286,8 @@ pub fn fn_type_sig(params: &[Ty], ret: &Ty, kills: &FnKills) -> FnSig {
         // call through the value places by these as by a declaration's (T-0202).
         sends: sends.to_vec(),
         sends_span: None,
-        lends: Vec::new(),
+        // What a call through the value places on the heap and keeps apart (§22.12).
+        lends: lends.to_vec(),
         lends_span: None,
         ret_span: None,
         ret_home: homes.to_vec(),
@@ -1354,6 +1356,12 @@ fn fn_types(
                 }
             }
             homes_and_sends(&scope, out);
+            for path in &sig.lends {
+                match resolve(&scope, path) {
+                    Ok(tie) => out.extend(lendable(&scope, &tie, path).err()),
+                    Err(e) => out.push(e),
+                }
+            }
             if let FnKills::Known { names, .. } = kills {
                 out.extend(untied_fn_type(&scope, names, span));
             }

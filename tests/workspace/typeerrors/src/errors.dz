@@ -1952,8 +1952,8 @@ fn parallel_for_mistakes(xs: &mut [4]i32) {
 }
 
 // §22.12: `lends` names a whole parameter the function can change its caller's memory
-// through; a function that lends is called by name, never through a value; and what
-// implements a trait method lends only what that method does.
+// through; a function that lends fits only a function type that says so (DZ0428); and
+// what implements a trait method lends only what that method does.
 fn lends_what_it_reads(xs: &List<i32>) lends xs {}
 
 fn grows(xs: &mut List<i32>) kills xs@items {
@@ -2130,3 +2130,65 @@ impl Gauged for &mut Reading {
 
 // §5.6: DZ0907 — a `Nullable` type has no optional (D-0127).
 fn optional_handle(shared: Rc<i32>?) {}
+
+// §6.7, T-0300: DZ0501 — a function type's clauses are not dropped by what holds it: a
+// generic argument, or a `&mut` the callee writes through. DZ0503 — nor by an array that
+// joins two of them. DZ0533 and DZ0544 — nor by a trait method or an override.
+fn clause_grow(xs: &mut List<i32>) kills xs@items {
+    xs.push(1)
+}
+
+fn clause_quiet(_xs: &mut List<i32>) {}
+
+fn clauses_in_a_generic_argument(killing: &List<fn(xs: &mut List<i32>) kills xs@items>) {
+    let _q: &List<fn(xs: &mut List<i32>)> = killing
+}
+
+fn put_killing(slot: &mut fn(xs: &mut List<i32>) kills xs@items) {
+    slot = clause_grow
+}
+
+fn clauses_through_a_mut_reference() {
+    let mut f: fn(xs: &mut List<i32>) = clause_quiet
+    put_killing(&mut f)
+}
+
+fn clauses_through_an_array() {
+    let a: fn(xs: &mut List<i32>) = clause_quiet
+    let b: fn(xs: &mut List<i32>) kills xs@items = clause_grow
+    let both = [a, b]
+    let _q: fn(xs: &mut List<i32>) = both[1]
+}
+
+trait ClauseRunner {
+    fn run(&self, f: fn(xs: &mut List<i32>) kills xs@items)
+}
+
+struct NarrowRunner {}
+
+impl ClauseRunner for NarrowRunner {
+    fn run(&self, _f: fn(xs: &mut List<i32>)) {}
+}
+
+struct ClauseBase {
+    pub virtual fn run(&self, _f: fn(xs: &mut List<i32>) kills xs@items) {}
+}
+
+struct ClauseDerived : ClauseBase {
+    pub override fn run(&self, _f: fn(xs: &mut List<i32>)) {}
+}
+
+// §22.12, D-0129: a function type's `lends` names what a function's may (DZ0427), and a
+// function that lends does not fit a list of ones that lend nothing (DZ0428).
+fn type_lends_a_value(_f: fn(n: i32) lends n) {}
+
+fn bump_seen(xs: &mut List<i32>, _seen: &List<i32>) lends xs {
+    parallel for &mut x in xs {
+        x += 1
+    }
+}
+
+fn lending_into_a_quiet_list() {
+    let mut fs = List<fn(a: &mut List<i32>, b: &List<i32>)>()
+    fs.push(bump_seen)
+}

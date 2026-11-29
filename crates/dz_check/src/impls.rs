@@ -793,7 +793,7 @@ pub(crate) fn subst_ref(r: &TraitRef, map: &HashMap<u32, Ty>, self_ty: &Ty) -> T
 fn match_ty(pat: &Ty, ty: &Ty, params: &[u32], map: &mut HashMap<u32, Ty>) -> bool {
     match (pat, ty) {
         (Ty::Param(p), _) if params.contains(&p.id) => match map.get(&p.id) {
-            Some(bound) => bound == ty,
+            Some(bound) => bound == ty && dz_hir::ty::same_clauses(bound, ty),
             None => {
                 map.insert(p.id, ty.clone());
                 true
@@ -817,7 +817,7 @@ fn match_ty(pat: &Ty, ty: &Ty, params: &[u32], map: &mut HashMap<u32, Ty>) -> bo
             ma == mb && match_ty(a, b, params, map)
         }
         (Ty::Tuple(a), Ty::Tuple(b)) => match_list(a, b, params, map),
-        _ => pat == ty,
+        _ => pat == ty && dz_hir::ty::same_clauses(pat, ty),
     }
 }
 
@@ -835,7 +835,7 @@ fn match_list(pat: &[Ty], ty: &[Ty], params: &[u32], map: &mut HashMap<u32, Ty>)
     let tail = ty.len() - after;
     let middle = Ty::Tuple(ty[at..tail].to_vec());
     let fits = match map.get(&pack.id) {
-        Some(bound) => *bound == middle,
+        Some(bound) => *bound == middle && dz_hir::ty::same_clauses(bound, &middle),
         None => {
             map.insert(pack.id, middle);
             true

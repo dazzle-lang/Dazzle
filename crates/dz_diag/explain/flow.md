@@ -907,9 +907,9 @@ fn main() {
 
 ## DZ0428
 
-A function type has no `lends`, so a caller through a function value could not know to put
-what it gives on the heap (spec §22.12). A function that lends a parameter is called by its
-name.
+A call through a function value puts what it gives on the heap, and keeps its arguments
+apart, by the `lends` of the value's type (spec §22.12). So a function that lends a parameter
+fits only a function type that says `lends` for it too. Name it in the type.
 
 ```dz
 fn fill(xs: &mut List<i32>) kills xs@items {
@@ -944,9 +944,10 @@ fn both(a: &mut List<i32>, b: &mut List<i32>) kills a@items, b@items lends a, b 
 }
 
 fn main() {
+    let f: fn(a: &mut List<i32>, b: &mut List<i32>) kills (a@items, b@items) lends (a, b) = both
     let mut a = List<i32>()
     let mut b = List<i32>()
-    both(&mut a, &mut b)
+    f(&mut a, &mut b)
 }
 ```
 

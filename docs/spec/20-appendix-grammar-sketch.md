@@ -71,10 +71,11 @@ access_type   = "^" type | "&" [ "mut" ] type
                 [ ( "->" | "!->" ) type [ "in" ( tie_path | "(" tie_path { "," tie_path } ")" ) ] ]
                 [ "kills" ( tie_path | "(" tie_path { "," tie_path } ")" ) ]
                 [ "sends" ( send | "(" send { "," send } ")" ) ]
+                [ "lends" ( ident | "(" ident { "," ident } ")" ) ]
                 (* names needed only by a clause, §6.7; a comma after a bare path or pair
                    begins the next parameter, so more than one is parenthesised here; an
                    `in` after the result, `@home` included, is the type's, not an enclosing
-                   parameter's; `kills` and `sends` come in either order, D-0097 *)
+                   parameter's; `kills`, `sends` and `lends` come in any order, D-0097, §22.12 *)
               | "(" type_list ")"
               | ".." ident    (* a pack's types, only as an element of a list, §8.7 *)
               | path [ "<" type_list ">" ] ;

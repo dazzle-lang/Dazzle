@@ -1,0 +1,17 @@
+// expect: DZ0434
+// A call through a function value keeps what its type `lends` apart from the other
+// arguments, as a call by name does: another thread writes it (spec §22.12, D-0129).
+
+fn bump(xs: &mut List<i32>, seen: &List<i32>) lends xs {
+    let n = seen.len() as i32
+    parallel for &mut x in xs {
+        x += n
+    }
+}
+
+fn main() {
+    let f: fn(xs: &mut List<i32>, seen: &List<i32>) lends xs = bump
+    let mut a = List<i32>()
+    a.push(1)
+    f(&mut a, &a)
+}

@@ -708,6 +708,9 @@ pub enum TypeKind {
         /// `sends s to xs`: the most a function stored in it may hand from one input to
         /// another (D-0097, T-0202). More than one pair is parenthesised, as `kills` is.
         sends: Vec<Send>,
+        /// `lends w`: the most a function stored in it may let another thread change
+        /// (spec §22.12).
+        lends: Vec<TiePath>,
         /// `#[main_thread] fn(…)`: may hold a function that runs on the main thread only
         /// (spec §22.5).
         main_thread: bool,

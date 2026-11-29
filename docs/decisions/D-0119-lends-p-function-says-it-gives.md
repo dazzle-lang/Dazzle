@@ -41,5 +41,5 @@ names every parameter parallel code writes, an `i32` too, since it is now what k
 from giving one twice; placement still puts on the heap only what the function's `kills` says
 it may grow.
 
-**Open.** `lends` on a function type, which would let a lending function be a value; until
-then it is called by name.
+**Answered in r169** by [D-0129](D-0129-function-type-says-lends.md): a function type says
+`lends`, so a lending function is a value of a type that says so.

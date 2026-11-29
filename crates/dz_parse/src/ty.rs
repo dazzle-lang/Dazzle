@@ -198,7 +198,7 @@ impl<'a> Parser<'a> {
         self.finish_type(start, kind)
     }
 
-    /// A function type after its `fn`: `(params) -> T in … kills … sends …`.
+    /// A function type after its `fn`: `(params) -> T in … kills … sends … lends …`.
     fn fn_type(&mut self, main_thread: bool) -> TypeKind {
         {
             {
@@ -243,14 +243,16 @@ impl<'a> Parser<'a> {
                 } else {
                     Vec::new()
                 };
-                // `kills …` and `sends … to …`, each at most once and in either order, as a
-                // declaration takes them (D-0097, T-0202).
-                let (mut kills, mut sends) = (None, None);
+                // `kills …`, `sends … to …` and `lends …`, each at most once and in any
+                // order, as a declaration takes them (D-0097, T-0202, spec §22.12).
+                let (mut kills, mut sends, mut lends) = (None, None, None);
                 loop {
                     if kills.is_none() && self.eat(TokenKind::Kills) {
                         kills = Some(self.parse_kills(true));
                     } else if sends.is_none() && self.eat(TokenKind::Sends) {
                         sends = Some(self.parse_sends(true));
+                    } else if lends.is_none() && self.eat(TokenKind::Lends) {
+                        lends = Some(self.parse_kills(true));
                     } else {
                         break;
                     }
@@ -262,6 +264,7 @@ impl<'a> Parser<'a> {
                     ret_ties,
                     kills: kills.unwrap_or_default(),
                     sends: sends.unwrap_or_default(),
+                    lends: lends.unwrap_or_default(),
                     main_thread,
                 }
             }

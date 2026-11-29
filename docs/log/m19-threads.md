@@ -2,6 +2,18 @@
 
 The 0.3 milestone for threads (spec §19, §22). Newest first.
 
+## A function type says `lends` (D-0129, r169), and clauses no longer dropped (T-0300; 2026-11-29)
+
+`fn(…) … lends w` is parsed, formatted and lowered into `FnKills::Known`, where `within`
+now asks `lends_within`. `fn_type_sig` carries it, so the ownership walk lends and keeps
+apart through a value as through a name, and placement walks a body that calls such a
+value. DZ0428 moved from making the value to storing it where the type allows less.
+
+Adding it showed that clauses were dropped wherever the checker compared types with `==`,
+which leaves them out. `same_clauses` now asks wherever two types must be the same one
+(T-0300 lists the places), and type names print a function type's clauses, so a mismatch
+no longer reads `expected X, found X`.
+
 ## A query that splits, and what stands between it and the proof (2026-11-29)
 
 The bench ECS's `Query` and `Query2` implement `ParallelIterate` (`libs/ecs/src/query.dz`):

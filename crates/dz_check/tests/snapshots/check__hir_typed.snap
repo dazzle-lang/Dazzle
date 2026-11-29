@@ -25668,17 +25668,17 @@ body fn leave_alone -> void
   block
     (empty)
 body fn apply_to -> void
-  param _0 f: fn(&mut Roster) -> void
+  param _0 f: fn(r: &mut Roster) -> void kills r@scores
   param _1 r: &mut Roster
   block
     call-value: void
-      local _0 f: fn(&mut Roster) -> void
+      local _0 f: fn(r: &mut Roster) -> void kills r@scores
       local _1 r: &mut Roster
 body fn applies -> void
   param _0 r: &mut Roster
   block
     call apply_to: void
-      fn-item score_once: fn(&mut Roster) -> void
+      fn-item score_once: fn(r: &mut Roster) -> void kills r@scores
       local _0 r: &mut Roster
     call apply_to: void
       fn-item leave_alone: fn(&mut Roster) -> void
@@ -25695,13 +25695,13 @@ body fn the_roster -> &Roster
     return: !
       local _0 r: &Roster
 body fn pick_with -> &Roster
-  param _0 f: fn(&Roster, &Roster) -> &Roster
+  param _0 f: fn(a: &Roster, b: &Roster) -> &Roster in (a, b)
   param _1 a: &Roster
   param _2 b: &Roster
   block
     return: !
       call-value: &Roster
-        local _0 f: fn(&Roster, &Roster) -> &Roster
+        local _0 f: fn(a: &Roster, b: &Roster) -> &Roster in (a, b)
         local _1 a: &Roster
         local _2 b: &Roster
 body fn picks -> usize
@@ -25710,7 +25710,7 @@ body fn picks -> usize
   block
     let _2 one: &Roster
       call pick_with: &Roster
-        fn-item first_of: fn(&Roster, &Roster) -> &Roster
+        fn-item first_of: fn(a: &Roster, b: &Roster) -> &Roster in a
         local _0 a: &Roster
         local _1 b: &Roster
     let _3 only: fn(&Roster) -> &Roster
@@ -26377,23 +26377,23 @@ body fn stash_letter -> void
       move: String
         local _1 letter: String
 body fn post_with -> void
-  param _0 f: fn(&mut List<String>, String) -> void
+  param _0 f: fn(xs: &mut List<String>, s: String) -> void kills xs@items sends s to xs
   param _1 letters: &mut List<String>
   block
     call-value: void
-      local _0 f: fn(&mut List<String>, String) -> void
+      local _0 f: fn(xs: &mut List<String>, s: String) -> void kills xs@items sends s to xs
       local _1 letters: &mut List<String>
       call-assoc String::from: String
         str "posted through a function type": &str
 body fn take_with -> void
-  param _0 f: fn(&mut List<String>) -> String
+  param _0 f: fn(xs: &mut List<String>) -> String in xs@home kills xs
   param _1 letters: &mut List<String>
   param _2 to: &mut List<String>
   block
     call-method List::push: void
       local _2 to: &mut List<String>
       call-value: String
-        local _0 f: fn(&mut List<String>) -> String
+        local _0 f: fn(xs: &mut List<String>) -> String in xs@home kills xs
         local _1 letters: &mut List<String>
 body fn pass_letters -> void
   block
@@ -26428,11 +26428,11 @@ body fn pass_letters -> void
     let _3 letters: List<String>
       call-ctor List#0: List<String>
     call post_with: void
-      fn-item stash_letter: fn(&mut List<String>, String) -> void
+      fn-item stash_letter: fn(letters: &mut List<String>, letter: String) -> void kills letters@items sends letter to letters
       ref mut: &mut List<String>
         local _3 letters: List<String>
     call take_with: void
-      fn-item oldest: fn(&mut List<String>) -> String
+      fn-item oldest: fn(letters: &mut List<String>) -> String in letters@home kills (letters@items, letters[*])
       ref mut: &mut List<String>
         local _3 letters: List<String>
       ref mut: &mut List<String>
@@ -26819,11 +26819,11 @@ body fn typed_tick -> void
       static TYPED_FRAMES: u64
       int 1: u64
 body fn typed_frame -> void
-  param _0 then: fn() -> void
+  param _0 then: #[main_thread] fn() -> void
   block
     call typed_tick: void
     call-value: void
-      local _0 then: fn() -> void
+      local _0 then: #[main_thread] fn() -> void
 body fn anywhere -> u32
   block
     let _0 vouched: u64
@@ -26849,10 +26849,10 @@ body fn main_thread_values -> u32
   block
     let _0 plain: fn() -> u32
       fn-item anywhere: fn() -> u32
-    let _1 either: fn() -> void
-      fn-item typed_tick: fn() -> void
+    let _1 either: #[main_thread] fn() -> void
+      fn-item typed_tick: #[main_thread] fn() -> void
     call typed_frame: void
-      local _1 either: fn() -> void
+      local _1 either: #[main_thread] fn() -> void
     return: !
       call-value: u32
         local _0 plain: fn() -> u32
@@ -27698,3 +27698,126 @@ body fn references_have_widths -> usize
   block
     return: !
       call widths_of: usize
+body fn clause_grow -> void
+  param _0 xs: &mut List<i32>
+  block
+    call-method List::push: void
+      local _0 xs: &mut List<i32>
+      int 1: i32
+body fn clause_quiet -> void
+  param _0 _xs: &mut List<i32>
+  block
+    (empty)
+body fn same_clauses_by_position -> usize
+  block
+    let _0 killing: List<fn(xs: &mut List<i32>) -> void kills xs@items>
+      call-ctor List#0: List<fn(xs: &mut List<i32>) -> void kills xs@items>
+    call-method List::push: void
+      local _0 killing: List<fn(xs: &mut List<i32>) -> void kills xs@items>
+      fn-item clause_grow: fn(xs: &mut List<i32>) -> void kills xs@items
+    call-method List::push: void
+      local _0 killing: List<fn(xs: &mut List<i32>) -> void kills xs@items>
+      fn-item clause_quiet: fn(&mut List<i32>) -> void
+    let _1 renamed: List<fn(ys: &mut List<i32>) -> void kills ys@items>
+      move: List<fn(xs: &mut List<i32>) -> void kills xs@items>
+        local _0 killing: List<fn(xs: &mut List<i32>) -> void kills xs@items>
+    return: !
+      call-method List::len: usize
+        local _1 renamed: List<fn(ys: &mut List<i32>) -> void kills ys@items>
+body fn joined_clauses -> void
+  param _0 pick: bool
+  block
+    let _1 a: fn(&mut List<i32>) -> void
+      fn-item clause_quiet: fn(&mut List<i32>) -> void
+    let _2 b: fn(xs: &mut List<i32>) -> void kills xs@items
+      fn-item clause_grow: fn(xs: &mut List<i32>) -> void kills xs@items
+    let _3 either: fn(xs: &mut List<i32>) -> void kills xs@items
+      if: fn(xs: &mut List<i32>) -> void kills xs@items
+        local _0 pick: bool
+        block
+          local _1 a: fn(&mut List<i32>) -> void
+        block
+          block-value: fn(xs: &mut List<i32>) -> void kills xs@items
+            block
+              local _2 b: fn(xs: &mut List<i32>) -> void kills xs@items
+    let _4 both: [2]fn(xs: &mut List<i32>) -> void kills xs@items
+      array: [2]fn(xs: &mut List<i32>) -> void kills xs@items
+        local _1 a: fn(&mut List<i32>) -> void
+        local _2 b: fn(xs: &mut List<i32>) -> void kills xs@items
+    let _5 _f: fn(xs: &mut List<i32>) -> void kills xs@items
+      local _3 either: fn(xs: &mut List<i32>) -> void kills xs@items
+    let _6 _g: fn(xs: &mut List<i32>) -> void kills xs@items
+      index: fn(xs: &mut List<i32>) -> void kills xs@items
+        local _4 both: [2]fn(xs: &mut List<i32>) -> void kills xs@items
+        int 0: usize
+body fn lend_bump -> void
+  param _0 xs: &mut List<i32>
+  block
+    parallel for _1 x
+      call-method IterableMut::iter_mut: SliceIterMut<i32>
+        local _0 xs: &mut List<i32>
+      block
+        assign +=
+          local _1 x: &mut i32
+          int 1: i32
+body fn lend_nothing -> void
+  param _0 _xs: &mut List<i32>
+  block
+    (empty)
+body fn run_lenders -> void
+  param _0 xs: &mut List<i32>
+  block
+    let _1 fs: List<fn(ys: &mut List<i32>) -> void lends ys>
+      call-ctor List#0: List<fn(ys: &mut List<i32>) -> void lends ys>
+    call-method List::push: void
+      local _1 fs: List<fn(ys: &mut List<i32>) -> void lends ys>
+      fn-item lend_bump: fn(xs: &mut List<i32>) -> void lends xs
+    call-method List::push: void
+      local _1 fs: List<fn(ys: &mut List<i32>) -> void lends ys>
+      fn-item lend_nothing: fn(&mut List<i32>) -> void
+    for _2 i
+      range: usize..usize
+        int 0: i32
+        call-method List::len: usize
+          local _1 fs: List<fn(ys: &mut List<i32>) -> void lends ys>
+      block
+        let _3 f: fn(ys: &mut List<i32>) -> void lends ys
+          deref: fn(ys: &mut List<i32>) -> void lends ys
+            call-method IndexMut::index_mut: &mut fn(ys: &mut List<i32>) -> void lends ys
+              local _1 fs: List<fn(ys: &mut List<i32>) -> void lends ys>
+              local _2 i: usize
+        call-value: void
+          local _3 f: fn(ys: &mut List<i32>) -> void lends ys
+          ref mut: &mut List<i32>
+            deref: List<i32>
+              local _0 xs: &mut List<i32>
+    let _4 inferred: fn(xs: &mut List<i32>) -> void lends xs
+      fn-item lend_bump: fn(xs: &mut List<i32>) -> void lends xs
+    call-value: void
+      local _4 inferred: fn(xs: &mut List<i32>) -> void lends xs
+      ref mut: &mut List<i32>
+        deref: List<i32>
+          local _0 xs: &mut List<i32>
+body fn lend_both -> void
+  param _0 a: &mut List<i32>
+  param _1 b: &mut List<i32>
+  block
+    parallel
+      call lend_bump: void
+        local _0 a: &mut List<i32>
+      call lend_bump: void
+        local _1 b: &mut List<i32>
+body fn two_lent_in_a_type -> void
+  block
+    let _0 f: fn(c: &mut List<i32>, d: &mut List<i32>) -> void lends (c, d)
+      fn-item lend_both: fn(a: &mut List<i32>, b: &mut List<i32>) -> void lends (a, b)
+    let _1 c: List<i32>
+      call-ctor List#0: List<i32>
+    let _2 d: List<i32>
+      call-ctor List#0: List<i32>
+    call-value: void
+      local _0 f: fn(c: &mut List<i32>, d: &mut List<i32>) -> void lends (c, d)
+      ref mut: &mut List<i32>
+        local _1 c: List<i32>
+      ref mut: &mut List<i32>
+        local _2 d: List<i32>

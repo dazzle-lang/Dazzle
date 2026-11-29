@@ -691,16 +691,17 @@ fn check_override_signature(
             mine.params.len(),
             theirs.params.len()
         ))
-    } else if let Some(i) =
-        (0..mine.params.len()).find(|&i| mine.params[i].ty != theirs.params[i].ty)
-    {
+    } else if let Some(i) = (0..mine.params.len()).find(|&i| {
+        let (m, t) = (&mine.params[i].ty, &theirs.params[i].ty);
+        m != t || !ty::same_clauses(m, t)
+    }) {
         Some(format!(
             "argument {} is `{}` where `{bname}::{name}` has `{}`",
             i + 1,
             cx.name_of(&mine.params[i].ty),
             cx.name_of(&theirs.params[i].ty)
         ))
-    } else if mine.ret != theirs.ret {
+    } else if mine.ret != theirs.ret || !ty::same_clauses(&mine.ret, &theirs.ret) {
         Some(format!(
             "it returns `{}` where `{bname}::{name}` returns `{}`",
             cx.name_of(&mine.ret),
@@ -776,6 +777,7 @@ fn clauses_within_trait(cx: &mut Ctx, method: &str, trait_name: &str, want: &FnS
         statics: s.statics.clone().into(),
         sends: s.sends.iter().cloned().collect(),
         homes: s.ret_home.iter().cloned().collect(),
+        lends: s.lends.iter().cloned().collect(),
     };
     let params: Vec<Ty> = got
         .takes_self
@@ -836,6 +838,7 @@ fn clauses_within_trait(cx: &mut Ctx, method: &str, trait_name: &str, want: &FnS
         statics: got.statics.clone().into(),
         sends: sends.into(),
         homes: homes.into(),
+        lends: Rc::from([]),
     };
     let shown = |p: &dz_ast::TiePath| dz_ast::dump::tie_path_str(p);
     if let Some(send) =
@@ -936,12 +939,12 @@ fn signature_differs(cx: &Ctx, want: &FnSig, got: &FnSig) -> Option<String> {
         return Some(format!("takes {g} {}, but the trait declares {w}", plural(g, "parameter")));
     }
     for (i, (w, g)) in want.params.iter().zip(&got.params).enumerate() {
-        if w.ty != g.ty {
+        if w.ty != g.ty || !ty::same_clauses(&w.ty, &g.ty) {
             let (wn, gn) = (type_name(cx.res, &w.ty), type_name(cx.res, &g.ty));
             return Some(format!("parameter {} is `{gn}`, but the trait declares `{wn}`", i + 1));
         }
     }
-    if want.ret != got.ret {
+    if want.ret != got.ret || !ty::same_clauses(&want.ret, &got.ret) {
         let (wn, gn) = (type_name(cx.res, &want.ret), type_name(cx.res, &got.ret));
         return Some(format!("returns `{gn}`, but the trait declares `{wn}`"));
     }
@@ -1905,6 +1908,44 @@ impl<'a, 'c> Body<'a, 'c> {
                      function that touches a plain static or C that needs the main thread cannot \
                      be one; write the type `#[main_thread] fn(…)`, or store a function that runs \
                      anywhere (spec §22.5)",
+                );
+                return;
+            }
+        }
+        // A function that would fit but for what it lends (spec §22.12). Asked first, since
+        // the probe below stands for any clauses at all, and no such type allows a `lends`.
+        if let (Ty::Fn { kills: wider, .. }, Ty::Fn { params, ret, kills: narrow, main_thread }) =
+            (&expected, &actual)
+        {
+            let mut unlent = narrow.clone();
+            if let FnKills::Known { lends, .. } = &mut unlent {
+                *lends = Rc::from([]);
+            }
+            let rest = Ty::Fn {
+                params: params.clone(),
+                ret: ret.clone(),
+                kills: unlent,
+                main_thread: *main_thread,
+            };
+            if !narrow.lends_within(wider) && assignable(&expected, &rest) {
+                let listed = |k: &FnKills| match k {
+                    FnKills::Known { lends, .. } if !lends.is_empty() => lends
+                        .iter()
+                        .map(|p| format!("`{}`", dz_ast::dump::tie_path_str(p)))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    _ => "nothing".to_owned(),
+                };
+                let (may, allowed) = (listed(narrow), listed(wider));
+                self.cx.error_help(
+                    codes::LENDING_FN_AS_VALUE,
+                    span,
+                    format!("this function lends {may}, and the function type allows {allowed}"),
+                    "lends more than the type allows",
+                    "a call through a function type puts what it gives on the heap, and keeps \
+                     its arguments apart, by the type's `lends`: name the parameter there, \
+                     `fn(w: &mut World) kills w lends w`, or store a function that lends no \
+                     more (spec §22.12)",
                 );
                 return;
             }
@@ -9076,20 +9117,6 @@ impl<'a, 'c> Body<'a, 'c> {
             SymbolKind::Fn => {
                 match self.cx.table.get(sym).cloned() {
                     Some(ItemSig::Fn(sig)) => {
-                        // A function type has no `lends`, so a call through the value could not
-                        // place what it gives on the heap (spec §22.12).
-                        if let Some(lent) = sig.lends.first() {
-                            let name = self.cx.res.symbol(sym).name.clone();
-                            self.cx.error_help(
-                            codes::LENDING_FN_AS_VALUE,
-                            e.span,
-                            format!("`{name}` lends `{}`, so it cannot be a function value", lent.root_spelling()),
-                            "used as a value",
-                            "a function type has no `lends`, so a caller through the value could \
-                             not know to place what it gives on the heap; call the function by \
-                             name (spec §22.12)",
-                        );
-                        }
                         let seg = &p.segments[used.clamp(1, p.segments.len()) - 1];
                         let type_args = self.fn_value_type_args(&sig, seg, expected, e.span);
                         let map: HashMap<u32, Ty> = sig
@@ -9119,6 +9146,7 @@ impl<'a, 'c> Body<'a, 'c> {
                                         statics: sig.statics.clone().into(),
                                         sends: sig.sends.iter().cloned().collect(),
                                         homes: sig.ret_home.iter().cloned().collect(),
+                                        lends: sig.lends.iter().cloned().collect(),
                                     }
                                 },
                                 // Where it may run, held to the type as its clauses are (§22.5).
@@ -9270,19 +9298,6 @@ impl<'a, 'c> Body<'a, 'c> {
             return (Ty::Error, hir::ExprKind::Error);
         };
         self.check_member_visible(owner, &name, sig.vis, sig.span, seg.name.span, "method");
-        if let Some(lent) = sig.lends.first() {
-            self.cx.error_help(
-                codes::LENDING_FN_AS_VALUE,
-                seg.span,
-                format!(
-                    "`{name}` lends `{}`, so it cannot be a function value",
-                    lent.root_spelling()
-                ),
-                "used as a value",
-                "a function type has no `lends`, so a caller through the value could not know \
-                 to place what it gives on the heap; call the method by name (spec §22.12)",
-            );
-        }
         // The receiver is the first parameter, by the reference the method takes it as.
         let mut value_sig = sig.clone();
         if let Some(mutable) = sig.takes_self {
@@ -9328,6 +9343,7 @@ impl<'a, 'c> Body<'a, 'c> {
                     statics: sig.statics.clone().into(),
                     sends: sig.sends.iter().cloned().collect(),
                     homes: sig.ret_home.iter().cloned().collect(),
+                    lends: sig.lends.iter().cloned().collect(),
                 }
             },
             main_thread: MainThread(sig.main_thread),

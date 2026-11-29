@@ -2197,11 +2197,38 @@ fn type_name_at(res: &Resolution, file: Option<FileId>, t: &Ty) -> String {
         Ty::Tuple(elems) => {
             format!("({})", elems.iter().map(&name_of).collect::<Vec<_>>().join(", "))
         }
-        Ty::Fn { params, ret, .. } => format!(
-            "fn({}) -> {}",
-            params.iter().map(&name_of).collect::<Vec<_>>().join(", "),
-            name_of(ret)
-        ),
+        // With its clauses, as written: two function types that differ only there must not
+        // read the same in a mismatch (T-0300).
+        Ty::Fn { params, ret, kills, main_thread } => {
+            let (names, clauses) = match kills {
+                FnKills::Known { names, results, paths, sends, homes, lends, .. } => {
+                    let tied: Vec<_> = results.iter().chain(homes.iter()).cloned().collect();
+                    let clauses = format!(
+                        "{}{}{}{}",
+                        dz_ast::dump::in_str(&tied),
+                        dz_ast::dump::kills_str(paths, true),
+                        dz_ast::dump::sends_in(sends, true),
+                        dz_ast::dump::lends_str(lends, true)
+                    );
+                    (&names[..], clauses)
+                }
+                FnKills::Unknown => (&[][..], String::new()),
+            };
+            let params: Vec<String> = params
+                .iter()
+                .enumerate()
+                .map(|(i, p)| match names.get(i).filter(|n| !n.is_empty()) {
+                    Some(n) if !clauses.is_empty() => format!("{n}: {}", name_of(p)),
+                    _ => name_of(p),
+                })
+                .collect();
+            format!(
+                "{}fn({}) -> {}{clauses}",
+                if main_thread.0 { "#[main_thread] " } else { "" },
+                params.join(", "),
+                name_of(ret)
+            )
+        }
         Ty::Builtin(b) => b.name().to_owned(),
         Ty::Named { sym: id, args } => {
             let name = match file {
@@ -3052,7 +3079,16 @@ impl<'a> Ctx<'a> {
                 );
                 Ty::Error
             }
-            TypeKind::Fn { params, param_names, ret, ret_ties, kills, sends, main_thread } => {
+            TypeKind::Fn {
+                params,
+                param_names,
+                ret,
+                ret_ties,
+                kills,
+                sends,
+                lends,
+                main_thread,
+            } => {
                 let names: Vec<String> = param_names
                     .iter()
                     .map(|n| n.as_ref().map(|n| n.name.clone()).unwrap_or_default())
@@ -3075,6 +3111,7 @@ impl<'a> Ctx<'a> {
                         statics: statics.into(),
                         sends: sends.iter().cloned().collect(),
                         homes: homes.into(),
+                        lends: lends.iter().cloned().collect(),
                     },
                     main_thread: ty::MainThread(*main_thread),
                 }

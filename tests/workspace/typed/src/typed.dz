@@ -3147,3 +3147,64 @@ fn widths_of<view ..A: Width>() -> usize {
 fn references_have_widths() -> usize {
     return widths_of<&i32, &mut i32>()
 }
+
+// §6.7, T-0300: clauses that say the same, whatever they call a parameter, are one type;
+// and an array or an `if` of two takes the one the other fits.
+fn clause_grow(xs: &mut List<i32>) kills xs@items {
+    xs.push(1)
+}
+
+fn clause_quiet(_xs: &mut List<i32>) {}
+
+fn same_clauses_by_position() -> usize {
+    let mut killing = List<fn(xs: &mut List<i32>) kills xs@items>()
+    killing.push(clause_grow)
+    killing.push(clause_quiet)
+    let renamed: List<fn(ys: &mut List<i32>) kills ys@items> = killing
+    return renamed.len()
+}
+
+fn joined_clauses(pick: bool) {
+    let a: fn(xs: &mut List<i32>) = clause_quiet
+    let b: fn(xs: &mut List<i32>) kills xs@items = clause_grow
+    let either = if pick { a } else { b }
+    let both = [a, b]
+    let _f: fn(xs: &mut List<i32>) kills xs@items = either
+    let _g: fn(xs: &mut List<i32>) kills xs@items = both[0]
+}
+
+// §22.12, D-0129: a function that lends is a value of a type that says so, one that lends
+// nothing fits it too, and a call through it says `lends` where it passes a parameter.
+fn lend_bump(xs: &mut List<i32>) lends xs {
+    parallel for &mut x in xs {
+        x += 1
+    }
+}
+
+fn lend_nothing(_xs: &mut List<i32>) {}
+
+fn run_lenders(xs: &mut List<i32>) lends xs {
+    let mut fs = List<fn(ys: &mut List<i32>) lends ys>()
+    fs.push(lend_bump)
+    fs.push(lend_nothing)
+    for i in 0..fs.len() {
+        let f: fn(ys: &mut List<i32>) lends ys = fs[i]
+        f(&mut xs)
+    }
+    let inferred = lend_bump
+    inferred(&mut xs)
+}
+
+fn lend_both(a: &mut List<i32>, b: &mut List<i32>) lends a, b {
+    parallel {
+        lend_bump(a)
+        lend_bump(b)
+    }
+}
+
+fn two_lent_in_a_type() {
+    let f: fn(c: &mut List<i32>, d: &mut List<i32>) lends (c, d) = lend_both
+    let mut c = List<i32>()
+    let mut d = List<i32>()
+    f(&mut c, &mut d)
+}

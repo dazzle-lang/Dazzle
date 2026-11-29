@@ -1498,7 +1498,7 @@ impl<'a> Query<'a> {
             "{}{}{}",
             dz_ast::dump::kills_str(&f.kills, false),
             dz_ast::dump::sends_str(&f.sends),
-            dz_ast::dump::lends_str(&f.lends)
+            dz_ast::dump::lends_str(&f.lends, false)
         );
         if f.ret == Ty::Void && !f.fallible {
             return format!("fn {name}({params}){kills}");

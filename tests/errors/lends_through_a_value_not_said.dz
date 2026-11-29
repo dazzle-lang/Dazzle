@@ -1,0 +1,18 @@
+// expect: DZ0425
+// A call through a function value whose type `lends` is a lend like any other: a function
+// that passes its own parameter to it says so (spec §22.12, D-0129).
+
+fn bump(xs: &mut List<i32>) lends xs {
+    parallel for &mut x in xs {
+        x += 1
+    }
+}
+
+fn run(f: fn(a: &mut List<i32>) lends a, xs: &mut List<i32>) {
+    f(&mut xs)
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    run(bump, &mut xs)
+}

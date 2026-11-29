@@ -255,6 +255,9 @@ pub enum FnKills {
         /// `-> String in xs@home`: whose home an owned result may be in. None is a promise
         /// that the result is built where its caller keeps it.
         homes: Rc<[dz_ast::TiePath]>,
+        /// `lends w`: the parameters a function stored in it may let another thread
+        /// change (spec §22.12). None is a promise to lend nothing.
+        lends: Rc<[dz_ast::TiePath]>,
     },
     /// A pointer to a C or C++ function, whose header says nothing: a call through it kills
     /// everything reachable through its `&mut` and `^mut` arguments.
@@ -271,18 +274,34 @@ impl FnKills {
             statics: Rc::from([]),
             sends: Rc::from([]),
             homes: Rc::from([]),
+            lends: Rc::from([]),
         }
     }
 
     /// Whether a function promising `self` fits where `wider` is promised, for parameters
     /// `params`: it kills no more ([`FnKills::kills_within`]), its result points into no
-    /// more ([`FnKills::results_within`]), it sends no more ([`FnKills::sends_within`]), and
-    /// its result is in no more homes ([`FnKills::homes_within`]).
+    /// more ([`FnKills::results_within`]), it sends no more ([`FnKills::sends_within`]),
+    /// its result is in no more homes ([`FnKills::homes_within`]), and it lends no more
+    /// ([`FnKills::lends_within`]).
     pub fn within(&self, wider: &FnKills, params: &[Ty]) -> bool {
         self.kills_within(wider, params)
             && self.results_within(wider, params)
             && self.sends_within(wider)
             && self.homes_within(wider)
+            && self.lends_within(wider)
+    }
+
+    /// Whether every parameter `self` lends is one `wider` lends, by position (spec
+    /// §22.12). A caller through `wider` places and keeps apart by its clause alone, and
+    /// a pointer to a C function has none, so only what lends nothing fits there.
+    pub fn lends_within(&self, wider: &FnKills) -> bool {
+        let FnKills::Known { names: mine, lends: narrow, .. } = self else { return true };
+        match wider {
+            FnKills::Unknown => narrow.is_empty(),
+            FnKills::Known { names: theirs, lends: broad, .. } => {
+                covered((mine, &[]), narrow, (theirs, &[]), broad)
+            }
+        }
     }
 
     /// Whether every pair `self` sends is one `wider` sends, or under one on both sides,
@@ -1056,7 +1075,7 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
             assignable(a, b)
         }
         (Ty::Ref { mutable: true, inner: a }, Ty::Ref { mutable: true, inner: b }) => {
-            assignable(a, b)
+            assignable(a, b) && same_clauses(a, b)
         }
 
         // Pointers follow references (spec §5.2, §18.37): a writable one satisfies a
@@ -1088,8 +1107,10 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
         // A `[]mut T` satisfies a `[]T`, exactly as `&mut T` satisfies `&T`; the reverse
         // would silently gain the right to write (spec §5.3, §18.22).
         (Ty::Slice { mutable: false, elem: a }, Ty::Slice { elem: b, .. }) => assignable(a, b),
+        // What is written through it is read back by the other side, so it covers no less
+        // and no more: the same function types, clauses and all (T-0300).
         (Ty::Slice { mutable: true, elem: a }, Ty::Slice { mutable: true, elem: b }) => {
-            assignable(a, b)
+            assignable(a, b) && same_clauses(a, b)
         }
         // A fixed array converts to a view of its elements. Producing a `[]mut T` this way
         // additionally needs the array's *place* to be writable, which is not a question a
@@ -1124,7 +1145,44 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
                 && k2.within(k1, p1)
                 && (m1.0 || !m2.0)
         }
-        _ => expected == actual,
+        // Anything else is invariant: `List<fn() kills x>` is not a `List<fn()>`, whose
+        // reader would call what it holds as killing nothing (T-0300).
+        _ => expected == actual && same_clauses(expected, actual),
+    }
+}
+
+/// Whether two types that compare equal also promise the same about every function type
+/// inside them. `==` leaves a function type's clauses out, since they change neither the C++
+/// type nor an instance, so wherever two types must be the same one, and not merely one
+/// assignable to the other, this is asked too (spec §6.7, T-0300).
+pub fn same_clauses(a: &Ty, b: &Ty) -> bool {
+    let all = |x: &[Ty], y: &[Ty]| x.iter().zip(y).all(|(x, y)| same_clauses(x, y));
+    match (a, b) {
+        (
+            Ty::Fn { params: p1, ret: r1, kills: k1, main_thread: m1 },
+            Ty::Fn { params: p2, ret: r2, kills: k2, main_thread: m2 },
+        ) => {
+            m1.0 == m2.0
+                && k1.within(k2, p1)
+                && k2.within(k1, p2)
+                && all(p1, p2)
+                && same_clauses(r1, r2)
+        }
+        (
+            Ty::Ptr { inner: a, .. } | Ty::OwnPtr { inner: a, .. },
+            Ty::Ptr { inner: b, .. } | Ty::OwnPtr { inner: b, .. },
+        )
+        | (Ty::Ref { inner: a, .. }, Ty::Ref { inner: b, .. }) => same_clauses(a, b),
+        (Ty::Optional(a), Ty::Optional(b))
+        | (Ty::Fallible(a), Ty::Fallible(b))
+        | (Ty::Range(a), Ty::Range(b))
+        | (Ty::ConstSlice(a), Ty::ConstSlice(b))
+        | (Ty::Array { elem: a, .. }, Ty::Array { elem: b, .. })
+        | (Ty::Slice { elem: a, .. }, Ty::Slice { elem: b, .. }) => same_clauses(a, b),
+        (Ty::Tuple(a), Ty::Tuple(b))
+        | (Ty::Named { args: a, .. }, Ty::Named { args: b, .. })
+        | (Ty::Variant(_, _, a), Ty::Variant(_, _, b)) => all(a, b),
+        _ => true,
     }
 }
 
@@ -1151,7 +1209,13 @@ pub fn join(a: &Ty, b: &Ty) -> Option<Ty> {
         return Some(Ty::Error);
     }
     if a == b {
-        return Some(a.clone());
+        // Equal but for their function types' clauses: the side that takes the other is the
+        // result, and with neither, the arms disagree (T-0300).
+        return if same_clauses(a, b) || assignable(a, b) {
+            Some(a.clone())
+        } else {
+            assignable(b, a).then(|| b.clone())
+        };
     }
     // A `none` arm still waiting for its type takes the other arm's (spec §9.1, 18.53).
     for (pending, other) in [(a, b), (b, a)] {

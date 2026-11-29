@@ -31,11 +31,12 @@ A program with no `unsafe` has no data race, checked at compile time, and single
 | ECS queries keyed by component type, so systems on different components run side by side | T-0282 |
 | Every threaded program run under ThreadSanitizer in CI | T-0248 |
 | `Once` and a channel in the standard library | T-0296 |
+| Function values that say `lends`, so systems kept in a list can split their loops | T-0294 |
 | Results handed back by a `parallel` block: today each call returns nothing, and writes its result through a `&mut` argument | T-0267 |
 | [Closures](spec/07-declarations.md) (D-0112) | T-0259 |
 | A way for a `parallel for` to collect, such as two units striking one target | T-0011 |
 | Jobs a program hands the pool of workers itself, with dependencies between them | T-0011 |
-| The proof: the ECS benchmark's systems splitting their loops across cores | T-0294, T-0295 |
+| The proof: the ECS benchmark's systems splitting their loops across cores | T-0295 |
 
 ## Working with a coding agent
 

@@ -236,8 +236,8 @@ pub const LENDS_NEVER_HAPPENS: &str = "DZ0426";
 /// A `lends` naming something other than a parameter the function can change: a static, a
 /// part of a parameter, `&self`, or a parameter taken by `&` or by value (spec §22.12).
 pub const LENDS_WHAT_IT_CANNOT_CHANGE: &str = "DZ0427";
-/// A function that `lends` a parameter, used as a function value: a function type has no
-/// `lends`, so a caller through the value could not place what it gives (spec §22.12).
+/// A function that `lends` a parameter, stored where the function type does not say so: a
+/// caller through the value could not place what it gives (spec §22.12, D-0129).
 pub const LENDING_FN_AS_VALUE: &str = "DZ0428";
 /// An implementation of a trait method, or an override, that `lends` a parameter the method
 /// it implements does not: a call through the trait or the base would not place it on the

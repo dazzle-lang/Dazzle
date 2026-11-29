@@ -2,10 +2,20 @@
 id: T-0294
 title: A system that splits its loop cannot be a function value: a function type has no lends
 milestone: M19
-status: open
+status: done
 kind: design
 area: concurrency
 ---
+
+## Done (2026-11-29)
+
+Function types say `lends` ([D-0129](../decisions/D-0129-function-type-says-lends.md), r169).
+`tests/run/parallel_systems` keeps a system that splits its loop in a list and steps it,
+clean under ThreadSanitizer. The bench's own `movement` stays serial: whether its halves
+should compare a parallel Dazzle with serial C++ and Rust is
+[T-0295](T-0295-ecs-battle-separate-fight-write-other.md)'s.
+
+## The task as written
 
 **Found on 2026-11-29**, building M19's proof. `tests/bench_programs/ecs` registers its
 systems as function values (`world.add_system(movement)`, a `List<fn(w: &mut World) kills
