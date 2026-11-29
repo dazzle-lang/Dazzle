@@ -155,6 +155,7 @@ pub struct Formatter {
 
     /// The text since the last placeholder, then this one's spec, which the argument's
     /// `Format` reads; under a width, the argument's characters are counted from here.
+    #[inline]
     fn begin_arg(&mut self, piece: &str, spec: &str) kills self@spec {
         self.write_str(piece)
         self.set_spec(spec)
@@ -333,6 +334,7 @@ pub struct Formatter {
     /// optional `0` and width, `N` or `0N`, then `x`, `X` or `.N` — or empty for `{}`. The
     /// formatting macros call this before each argument; an implementation may call it to
     /// write a part of itself differently.
+    #[inline]
     pub fn set_spec(&mut self, spec: &str) kills self@spec {
         m_width = none
         m_zero = false

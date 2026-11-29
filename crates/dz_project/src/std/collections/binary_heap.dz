@@ -62,6 +62,7 @@ pub struct BinaryHeap<T: Ord> {
     }
 
     /// Take the largest element out, or `none` when the heap is empty.
+    #[inline]
     pub fn pop(&mut self) -> T? in self@home kills self@items, self@values {
         if m_items.is_empty() {
             return none
@@ -90,6 +91,7 @@ pub struct BinaryHeap<T: Ord> {
     }
 
     /// Move the element at `at` down until neither child is larger.
+    #[inline]
     fn sift_down(&mut self, at: usize) kills self@items {
         let n = m_items.len()
         let mut at = at

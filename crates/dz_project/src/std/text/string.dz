@@ -338,6 +338,7 @@ impl Hash for String {
 
 /// `{}` writes the text.
 impl Format for String {
+    #[inline]
     fn format(&self, f: &mut Formatter) {
         f.write_str(self.as_str())
     }
