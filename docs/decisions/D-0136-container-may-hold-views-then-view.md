@@ -18,8 +18,8 @@ point 8 and r92's rule that a struct with a `view` parameter is a view struct.
    container: `List<&str>` is a view, `List<i32>` is not, and `Key<&str>`, which only
    names its `T`, is not either. A `view struct` stays a view whatever it is given.
 2. **An implementation for a plain parameter does not apply where the argument is a
-   view.** `impl<T: Eq> Eq for List<T>` makes `List<i32>` comparable and not `List<&str>`;
-   one that should apply writes `impl<view T>`, and its body is checked as if `T` were a
+   view.** `impl<T: Clone> Extend<T> for List<T>` gives `List<i32>` an `extend` and not
+   `List<&str>`; one that should apply writes `impl<view T>`, and its body is checked as if `T` were a
    view. So a container opts in by writing `view` on its declaration and on each
    implementation that holds for a view, and nothing else of it changes.
 3. **A container of views holds what it is given**, as an array of views does (T-0275):
@@ -43,8 +43,9 @@ in its first hour: words split from a line wanted in a list to index, or counted
 What the rule protects, no lifetime on any struct, is untouched by a container that never
 leaves its scope.
 
-**What it costs.** A list of views has no `Clone`, `Eq` or `Hash` yet: each would be an
-`impl<view T>` whose body holds for a view. A kill of what one element views ends the whole
+**What it costs.** A list of views has no `extend` (`Extend` copies a slice in without a
+`sends`), and, since text has no `Ord`, no `sort` either. `Eq`, `Hash`, `Clone`, `Search` and
+`Sort` became `impl<view T>` in r176 (T-0322). A kill of what one element views ends the whole
 container, never only that element. And a `view` parameter now says "may be a view" on a
 plain struct as on a function, where it used to make the struct a view.
 

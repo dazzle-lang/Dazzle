@@ -545,7 +545,7 @@ impl<view T> Drop for List<T> {
     }
 }
 
-impl<T: Clone> Clone for List<T> {
+impl<view T: Clone> Clone for List<T> {
     fn clone(&mut self, other: &Self) {
         // Wherever the compiler places the copy, never where the original is: the copy may
         // outlive the original's region. The heap unless it is placed (§14.6).
@@ -564,7 +564,7 @@ impl<T: Clone> Clone for List<T> {
 }
 
 /// The same length and equal elements in the same order.
-impl<T: Eq> Eq for List<T> {
+impl<view T: Eq> Eq for List<T> {
     fn eq(&self, rhs: &List<T>) -> bool {
         if m_len != rhs.m_len {
             return false
@@ -579,7 +579,7 @@ impl<T: Eq> Eq for List<T> {
 }
 
 /// The elements' hashes combined in order, so a list of grid cells can key a `HashMap`.
-impl<T: Hash> Hash for List<T> {
+impl<view T: Hash> Hash for List<T> {
     fn hash(&self) -> u64 {
         let mut h = m_len.hash()
         for i in 0..m_len {

@@ -6,6 +6,25 @@ T-0107. How it came about: the regions prototype (T-0104, T-0105, on the branch
 safety rested on rules a test had found. The user's own "ties" idea supplied the checker, and
 D-0091 was decided on 2026-10-27.
 
+## T-0321 and T-0322, r176: a nested `for`'s view, and what r175 left (2026-11-30)
+
+- **T-0321, a hole on `master`:** in `for row in line.split(",") { for c in row.split(" ")
+  { keep = c } }`, `keep` survived `line.push_str(…)`. A `for` over a view struct's
+  `Iterate` tied each element to the place the struct's view points at (`o.target`), not to
+  that view's tie (`o.tie`): `c` was in `line[*]`, which no kill of `line@text` names. One
+  line in the `For` arm; `tests/flow/nested_for_view.dz`.
+- **T-0322:** `Eq`, `Hash`, `Clone`, `Search` and `Sort` for `List`, `Clone` for `Deque`
+  and `HashMap`, as `impl<view T>` with their bodies as they were; `ord_before` takes
+  `view T`. A clone of a list of views already held the text's views, since `clone(&mut
+  self, other: &Self)` is a call like any other. `Extend` stays plain. The homes walk
+  counts a `view T` parameter as a source again (`analyse_homes`), so `std`'s `push` is held
+  to `sends v to self` once more, which r175 had let go; removing the clause is `DZ0421`.
+  A `view T` result `in x` answers for `x`'s home (`said_by_in` in `report_homes`), as
+  `fn passed_on<view T>(x: T) -> T in x` in `typed` needs. Tests: `container_of_views.dz`
+  gains a clone used after its text grew and one outliving the original's `clear`;
+  `views_in_containers` compares, hashes and keys a map with lists of words; `dz_check`'s
+  unit test pins the plain-implementation rule on `extend`.
+
 ## T-0313, r175: a container may hold views (2026-11-30)
 
 D-0136, the user's call after a prototype on the same day: `List<&str>`, one `List`, its

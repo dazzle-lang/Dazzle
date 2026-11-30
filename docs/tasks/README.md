@@ -80,7 +80,8 @@ hot reload (M13), the web (M18) and a voxel game as the release's proof.
 what follows. Two of the three proposals it led to are decided: T-0137 (r174, a `kills`
 clause is the most a function may kill) and T-0313 (r175, a container may hold views).
 T-0314 (a payload's kill without a clause) is still the user's, measured to spare little.
-T-0321, a hole in the ties check found on the way, is open.
+T-0321, a hole in the ties check found on the way, and T-0322, what r175 left, are done
+(r176).
 
 Suggested order, as of 2026-11-29: finish M19's open rows. Then T-0138, with M20 beside it,
 since the program is where an agent's diagnostics are tried; T-0252's hand run early, as the

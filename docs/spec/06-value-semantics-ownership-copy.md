@@ -607,9 +607,11 @@ struct Parsed {
 ```
 
 An implementation for a plain parameter does not apply where the argument is a view:
-`impl<T: Eq> Eq for List<T>` makes `List<i32>` comparable and not `List<&str>`. One that
-should apply is written `impl<view T>`, and its body is checked as if `T` were a view.
-`Key<&str>`, whose `T` no field holds, is no view. `[DECIDED — D-0136]`
+`Extend`, which copies a slice into a list without a `sends` to say so, is `impl<T: Clone>`,
+so a list of words has no `extend`. One that holds for a view is written `impl<view T>`, and
+its body is checked as if `T` were a view: `Eq`, `Hash`, `Clone`, `Search` and `Sort` are,
+so two lists of words compare, hash, key a map and clone, and the clone views the same text,
+not the original. `Key<&str>`, whose `T` no field holds, is no view. `[DECIDED — D-0136]`
 
 **A container of views holds what it is given**, as an array of views does: whatever
 `push`, `insert` or another `sends v to self` hands it, and a kill of what any of it views

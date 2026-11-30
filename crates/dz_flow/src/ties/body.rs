@@ -683,7 +683,10 @@ pub fn analyse_homes(body: &Body, table: &TypeTable, res: &Resolution) -> HomesF
             homes.dests.insert(*local);
             homes.source(*local);
         } else if !super::points(&l.ty)
-            && !table.placed_as_view(&l.ty)
+            // A `view T` may be given a view, and as much a `String`: its home is followed
+            // for the instance that owns memory, so `List<view T>::push` is still held to
+            // `sends v to self` (T-0322).
+            && (!table.placed_as_view(&l.ty) || matches!(l.ty, Ty::Param(_)))
             && dz_check::ties::owns_memory(table, &l.ty)
         {
             homes.source(*local);
@@ -4682,7 +4685,12 @@ impl Analysis<'_> {
                                     .iter()
                                     .map(|o| Origin {
                                         target: o.target.followed_by(&[Step::Elements]),
-                                        tie: o.target.clone(),
+                                        // In the memory the struct's view is tied to, not
+                                        // at the place it points: `c` from `row.split(" ")`,
+                                        // `row` itself taken from `line.split(",")`, is in
+                                        // `line`, and a kill of `line@text` must reach it as
+                                        // it reaches `row` (T-0321).
+                                        tie: o.tie.clone(),
                                         broad: true,
                                         payload: None,
                                         dead: o.dead.clone(),

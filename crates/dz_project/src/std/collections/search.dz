@@ -8,7 +8,7 @@ pub trait Search<T> {
     fn index_of(&self, v: &T) -> usize?
 }
 
-impl<T: Eq> Search<T> for List<T> {
+impl<view T: Eq> Search<T> for List<T> {
     fn contains(&self, v: &T) -> bool {
         return self.index_of(v) != none
     }

@@ -36,6 +36,15 @@ fn main() {
     keep(&mut parts, line.as_str())
     println!("kept [{}]", parts[0])
 
+    // Compared, hashed and copied as any list is (T-0322); the copy views the line, so it
+    // outlives the original's `clear`.
+    let again = words(line.as_str())
+    let copy = again.clone()
+    println!("equal {}, same hash {}", again == copy, again.hash() == copy.hash())
+    let mut lines_seen = HashMap<List<&str>, i32>()
+    lines_seen.insert(again, 1)
+    println!("seen {}", lines_seen.contains(&copy))
+
     // Lists of lists, one per comma-separated row.
     let table = String("a b,c d e")
     let mut rows = List<List<&str>>()

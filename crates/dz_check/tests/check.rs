@@ -650,11 +650,17 @@ fn a_container_with_a_view_parameter_is_a_view_when_given_one() {
         snippet("struct W<view T> {\n pub t: T\n}\nstruct S {\n w: W<&i32>\n}\n"),
         vec![dz_diag::codes::REF_IN_FIELD]
     );
-    // An implementation for a plain parameter does not apply to a view: no `==` on words.
+    // An implementation for a plain parameter does not apply to a view: `Extend` copies a
+    // slice in without a `sends`, so a list of words has no `extend`; `==`, `contains` and
+    // `clone`, written `impl<view T>`, it has (T-0322).
     assert_eq!(
-        snippet("fn f() {\n let a = List<&str>()\n let b = List<&str>()\n let _ = a == b\n}\n"),
-        vec![dz_diag::codes::UNSATISFIED_BOUND]
+        snippet("fn f() {\n let mut a = List<&str>()\n let b = List<&str>()\n a.extend(b.as_slice())\n}\n"),
+        vec![dz_diag::codes::NO_SUCH_METHOD]
     );
+    assert!(snippet(
+        "fn f() {\n let a = List<&str>()\n let b = a.clone()\n let _ = a == b && a.contains(&\"x\")\n}\n"
+    )
+    .is_empty());
 }
 
 #[test]

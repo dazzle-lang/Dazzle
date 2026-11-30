@@ -4,10 +4,12 @@
 // the text, not the container. Refused: the list used after its text grew; a word copied
 // out, or popped, used after the same; the list used after the text it views was dropped
 // at the end of a block; a map of words used after its text grew; a word taken by a `for`
-// over the list, kept after the same. Still legal: a popped word kept after the list is
-// cleared; a list declared before the text it holds, whose drop frees only its array; and
-// the words a `for` takes, counted in a map and then read out of the list again.
-// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// over the list, kept after the same; a clone of the list, which views the same text, used
+// after it grew. Still legal: a popped word kept after the list is cleared; a list declared
+// before the text it holds, whose drop frees only its array; the words a `for` takes,
+// counted in a map and then read out of the list again; and a clone kept after the
+// original is cleared, since it views the text and not the original.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
 
 fn list_after_growth() {
     let mut line = String("go north")
@@ -88,6 +90,28 @@ fn counted_then_read(line: &str) -> &str in line {
     return parts[0]
 }
 
+fn clone_after_growth() {
+    let mut line = String("go north")
+    let mut parts = List<&str>()
+    for part in line.split(" ") {
+        parts.push(part)
+    }
+    let copy = parts.clone()
+    line.push_str("!")
+    println!("{}", copy.len())
+}
+
+fn clone_outlives_clear() {
+    let line = String("go north")
+    let mut parts = List<&str>()
+    for part in line.split(" ") {
+        parts.push(part)
+    }
+    let copy = parts.clone()
+    parts.clear()
+    println!("{}", copy[0])
+}
+
 fn popped_outlives_clear() {
     let line = String("go north")
     let mut parts = List<&str>()
@@ -118,6 +142,8 @@ fn main() {
     map_after_growth()
     taken_by_a_for_after_growth()
     println!("{}", counted_then_read("a b"))
+    clone_after_growth()
+    clone_outlives_clear()
     popped_outlives_clear()
     declared_before_its_text()
 }

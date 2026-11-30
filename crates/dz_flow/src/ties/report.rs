@@ -1174,10 +1174,11 @@ pub fn report_homes(
         ));
         diags.push(with_fix(d));
     }
-    // A view sent to a list of views owns nothing: the ties walk holds that pair (T-0313).
+    // A parameter that owns nothing, `w: &str`, sends no memory: what it views, the ties walk
+    // holds to the clause (`view_sends`, T-0313).
     let only_views = |l: dz_hir::LocalId| {
         let ty = super::local_ty(body, table, l);
-        !dz_check::ties::owns_memory(table, &ty) || table.placed_as_view(&ty)
+        !dz_check::ties::owns_memory(table, &ty)
     };
     if let Some((w, t, at)) = declared.iter().find(|(w, t, _)| {
         !only_views(*w)
@@ -1196,8 +1197,17 @@ pub fn report_homes(
         ));
         diags.push(with_fix(d));
     }
-    let missing: Vec<&(dz_hir::LocalId, Span)> =
-        found.returned.iter().filter(|(f, _)| !homes.iter().any(|(h, _)| h == f)).collect();
+    // `-> T in x` for a `view T` says where the result is for either kind of `T`: in what `x`
+    // views, or, given memory, `x` itself, whose home it keeps (T-0322).
+    let said_by_in = |l: dz_hir::LocalId| {
+        matches!(super::local_ty(body, table, l), Ty::Param(p) if p.view)
+            && sig.ret_ties.iter().any(|t| t.root.name == name_of(l))
+    };
+    let missing: Vec<&(dz_hir::LocalId, Span)> = found
+        .returned
+        .iter()
+        .filter(|(f, _)| !homes.iter().any(|(h, _)| h == f) && !said_by_in(*f))
+        .collect();
     if let Some((f, at)) = missing.first() {
         let n = name_of(*f);
         // The whole `in` the result needs: what it says now, then what it leaves out.

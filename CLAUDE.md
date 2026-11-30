@@ -26,9 +26,12 @@ Spec §19 is the roadmap.
 **The website lives in `dazzle-lang/dazzle-lang.github.io`** and builds from this
 repository's `master`, on each push there and once a day. The specification, the decisions
 and the roadmap page (`docs/roadmap.md`) are generated, so they are never copied by hand.
-Its tour, start pages, comparisons, status and benchmarks are written by hand: a session that
-finishes or changes a feature searches the site's `src/content/docs/` for it, and says in
-its wrap-up what there is now out of date.
+Its tour, start pages, comparisons, status and benchmarks are written by hand, and **kept in
+step with the language by the session that changes it**: one that finishes or changes a
+feature searches the site's `src/content/docs/` for it (its checkout is beside this one,
+`../dazzle-lang.github.io`), fixes what is now wrong, runs `npm run build && npm run check`
+there, and commits and pushes it with the compiler change, by its own `CLAUDE.md`'s rules.
+The user should never have to ask for it, nor read a list of pages left out of date.
 
 **Formatting is rustfmt's**, configured by `rustfmt.toml` (`use_small_heuristics = "Max"`,
 which is what keeps it close to how this repository was written by hand). Run `cargo fmt

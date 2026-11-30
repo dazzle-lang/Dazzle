@@ -555,7 +555,7 @@ impl<view K, view V> Drop for HashMap<K, V> {
     }
 }
 
-impl<K: Hash + Eq + Clone, V: Clone> Clone for HashMap<K, V> {
+impl<view K: Hash + Eq + Clone, view V: Clone> Clone for HashMap<K, V> {
     fn clone(&mut self, other: &Self) {
         // Wherever the compiler places the copy, never where the original is: the copy may
         // outlive the original's region. The heap unless it is placed (§14.6).

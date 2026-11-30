@@ -246,7 +246,7 @@ impl<view T> Drop for Deque<T> {
     }
 }
 
-impl<T: Clone> Clone for Deque<T> {
+impl<view T: Clone> Clone for Deque<T> {
     fn clone(&mut self, other: &Self) {
         // Wherever the compiler places the copy, never where the original is, as a `List`'s
         // copy is (§14.6). The copy's elements start at the front of its buffer.

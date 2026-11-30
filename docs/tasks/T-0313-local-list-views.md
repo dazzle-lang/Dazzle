@@ -16,11 +16,10 @@ is below, and "What deciding B would take" is what was then done, but for the ro
 
 ## Left
 
-[T-0322](T-0322-containers-views-eq-clone-hash-push.md): `Eq`, `Clone` and `Hash` for a
-container of views, and `push`'s `sends` held to its body for an owned `T`. A kill of what one
-element views ends the whole container; finer would need it to know which element holds
-what. And [T-0321](T-0321-view-kept-from-for-over-iterator.md), on `master` before this: a
-view from a nested `for` is lost, in a list as anywhere.
+A kill of what one element views ends the whole container; finer would need it to know which
+element holds what. [T-0322](T-0322-containers-views-eq-clone-hash-push.md) (`Eq`, `Clone`,
+`Hash`, and `push`'s `sends` held again) and [T-0321](T-0321-view-kept-from-for-over-iterator.md)
+(a view from a nested `for`) are done, r176.
 
 A proposal from the review of 2026-11-29, for the user to decide.
 

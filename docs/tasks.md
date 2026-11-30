@@ -69,7 +69,8 @@ hot reload (M13), the web (M18) and a voxel game as the release's proof.
 what follows. Two of the three proposals it led to are decided: T-0137 (r174, a `kills`
 clause is the most a function may kill) and T-0313 (r175, a container may hold views).
 T-0314 (a payload's kill without a clause) is still the user's, measured to spare little.
-T-0321, a hole in the ties check found on the way, is open.
+T-0321, a hole in the ties check found on the way, and T-0322, what r175 left, are done
+(r176).
 
 Suggested order, as of 2026-11-29: finish M19's open rows. Then T-0138, with M20 beside it,
 since the program is where an agent's diagnostics are tried; T-0252's hand run early, as the
@@ -339,7 +340,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M19 — Threads (13 open)
+## M19 — Threads (12 open)
 
 - **[T-0011](tasks/T-0011-threads-mutex-atomics-job-system.md)** Threads, a mutex, atomics and a job system · feature, concurrency
 - **[T-0259](tasks/T-0259-closures-for-parallel-loop-bodies-first.md)** Closures (D-0112, spec §7.8) · feature, language
@@ -353,7 +354,6 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0297](tasks/T-0297-indexed-in-parallel-for-over-iterator.md)** indexed() in a parallel for over an iterator that skips counts rows, not places · design, concurrency
 - **[T-0298](tasks/T-0298-mut-array-passed-function-that-returns.md)** &mut of an array passed to a function that returns a view of it is DZ0436 · deferral, checker
 - **[T-0301](tasks/T-0301-port-ecs-benchmark-library-from-query2.md)** Port the ECS benchmark's library from query2 to the one query over a pack · feature, concurrency
-- **[T-0321](tasks/T-0321-view-kept-from-for-over-iterator.md)** A view kept from a for over an iterator of the outer loop's variable survives a kill · bug, ownership
 
 ## M20 — Working with an agent (6 open)
 
@@ -380,7 +380,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
 - **[T-0315](tasks/T-0315-scope-region-that-allocates-nothing-still.md)** A scope region that allocates nothing still costs its set-up and its test · feature, ownership
 
-## none — not scheduled (17 open)
+## none — not scheduled (16 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -398,4 +398,3 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0305](tasks/T-0305-six-spellings-that-do-two-jobs.md)** Six spellings that do two jobs, to settle before 0.3 · design, language
 - **[T-0314](tasks/T-0314-payload-kill-without-clause-tie-path.md)** A payload's kill without a clause, and a tie path past a map's entries · design, ownership
 - **[T-0319](tasks/T-0319-union-kind-its-kind-enum-which.md)** A union's `kind()` and its `Kind` enum, which §7.5 describes, are not built · feature, check
-- **[T-0322](tasks/T-0322-containers-views-eq-clone-hash-push.md)** "Containers of views: Eq, Clone and Hash, and push's sends held for an owned T" · feature, ownership

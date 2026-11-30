@@ -1,0 +1,49 @@
+// Spec §6.7, T-0321: a `for` over an iterator made from another `for`'s binding hands out
+// views in the same memory as the outer binding's, so a kill that ends `row` ends `c` too.
+// Before T-0321 `c` was tied to the place `row` pointed at, which no kill of `line` named,
+// and safe code read text after it moved. Refused: a word kept from the inner loop, and one
+// pushed into a list there, used after the line grew. Still legal: both with no kill between.
+// expect: DZ0413, DZ0413
+
+fn kept_after_growth() {
+    let mut line = String("a b,c d")
+    let mut keep = ""
+    for row in line.split(",") {
+        for c in row.split(" ") {
+            keep = c
+        }
+    }
+    line.push_str("x")
+    println!("{}", keep)
+}
+
+fn listed_after_growth() {
+    let mut line = String("a b,c d")
+    let mut words = List<&str>()
+    for row in line.split(",") {
+        for c in row.split(" ") {
+            words.push(c)
+        }
+    }
+    line.push_str("x")
+    println!("{}", words.len())
+}
+
+fn kept_while_the_line_lives() {
+    let line = String("a b,c d")
+    let mut keep = ""
+    let mut words = List<&str>()
+    for row in line.split(",") {
+        for c in row.split(" ") {
+            keep = c
+            words.push(c)
+        }
+    }
+    println!("{} {}", keep, words.len())
+}
+
+fn main() {
+    kept_after_growth()
+    listed_after_growth()
+    kept_while_the_line_lives()
+}

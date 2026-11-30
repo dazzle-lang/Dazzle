@@ -4,14 +4,14 @@ pub trait Sort {
     fn sort(&mut self) kills self
 }
 
-impl<T: Ord> Sort for List<T> {
+impl<view T: Ord> Sort for List<T> {
     fn sort(&mut self) kills self@items {
         self.sort_by(ord_before<T>)
     }
 }
 
 /// `a < b`, as a function a sort can take.
-fn ord_before<T: Ord>(a: &T, b: &T) -> bool {
+fn ord_before<view T: Ord>(a: &T, b: &T) -> bool {
     return a.cmp(b) == Ordering::Less
 }
 
