@@ -205,7 +205,7 @@ pub struct Store {
         return self.part<T>()
     }
 
-    pub fn first<T>(&mut self) -> ^T in self@[List<T>]@items {
+    pub fn first<T>(&mut self) -> (&T)? in self@[List<T>]@items {
         return self.part<T>().first()
     }
 
