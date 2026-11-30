@@ -136,67 +136,77 @@ fn write_actor(out: &mut String, a: &Actor, is_player: bool) kills out@text {
     }
     out += format!("actor {} {} {} {} {} {} {} {} ", a.kind as i32, a.at.x, a.at.y, a.hp, a.max_hp, a.attack, a.defense, a.effects.len())
     out += format!("{} {} {} {} {} ", a.gold, a.xp, a.level, wielded, worn)
-    out += format!("{} {} {} {} {} {} {}\n", mind, goal.x, goal.y, patience, player, a.pack.len(), launcher)
+    out += format!("{} {} {} {} {} {} {} {}\n", mind, goal.x, goal.y, patience, player, a.pack.len(), launcher, a.trail.len())
     for &item in a.pack {
         write_item(out, item)
     }
     for &l in a.effects {
         out += format!("effect {} {} {}\n", l.effect as i32, l.turns, l.strength)
     }
+    for &p in a.trail {
+        out += format!("trail {} {}\n", p.x, p.y)
+    }
 }
 
-/// The whole game as text.
-pub fn save_text(world: &World) -> String {
-    let mut out = String()
-    out += format!("rogue {}\n", SAVE_VERSION)
-    out += format!("world {} {} {} {} {}\n", world.rng.state as i64, world.depth, world.turn, world.phase as i32, world.slain)
-    out += format!("map {} {}\n", world.map.width, world.map.height)
-    for y in 0..world.map.height {
-        for x in 0..world.map.width {
-            out.push(tile_char(world.map.tile(Point{ x: x, y: y })))
-        }
-        out.push('\n')
-    }
-    for y in 0..world.map.height {
-        for x in 0..world.map.width {
-            out.push(if world.map.is_seen(Point{ x: x, y: y }) {
-                '1'
-            } else {
-                '0'
-            })
-        }
-        out.push('\n')
-    }
-    out += format!("actors {}\n", world.actors.len())
-    for i, &a in world.actors.values().indexed() {
-        write_actor(&mut out, a, world.actors.key_at(i) == world.player)
-    }
-    out += format!("loot {}\n", world.loot.len())
-    for &l in world.loot.values() {
-        out += format!("loot {} {} {}\n", l.at.x, l.at.y, l.price)
-        write_item(&mut out, &l.item)
-    }
-    // The keeper as its place among the actors, which keep their order when read back.
-    let mut keeper: i64 = -1
-    if let shop = world.shop {
-        for i in 0..world.actors.len() {
-            if world.actors.key_at(i) == shop.keeper {
-                keeper = i as i64
+impl World {
+    /// The whole game as text.
+    pub fn save_text(&self) -> String {
+        let mut out = String()
+        out += format!("rogue {}\n", SAVE_VERSION)
+        out += format!("world {} {} {} {} {}\n", self.rng.state as i64, self.depth, self.turn, self.phase as i32, self.slain)
+        out += format!("map {} {}\n", self.map.width, self.map.height)
+        for y in 0..self.map.height {
+            for x in 0..self.map.width {
+                out.push(tile_char(self.map.tile(Point{ x: x, y: y })))
             }
+            out.push('\n')
         }
-        let r = shop.room
-        out += format!("shop {} {} {} {} {}\n", keeper, r.x, r.y, r.w, r.h)
-    } else {
-        out.push_str("shop -1 0 0 0 0\n")
+        for y in 0..self.map.height {
+            for x in 0..self.map.width {
+                out.push(if self.map.is_seen(Point{ x: x, y: y }) {
+                    '1'
+                } else {
+                    '0'
+                })
+            }
+            out.push('\n')
+        }
+        out += format!("actors {}\n", self.actors.len())
+        for i, &a in self.actors.values().indexed() {
+            write_actor(&mut out, a, self.actors.key_at(i) == self.player)
+        }
+        out += format!("loot {}\n", self.loot.len())
+        for &l in self.loot.values() {
+            out += format!("loot {} {} {}\n", l.at.x, l.at.y, l.price)
+            write_item(&mut out, &l.item)
+        }
+        // The keeper as its place among the actors, which keep their order when read back.
+        let mut keeper: i64 = -1
+        if let shop = self.shop {
+            for i in 0..self.actors.len() {
+                if self.actors.key_at(i) == shop.keeper {
+                    keeper = i as i64
+                }
+            }
+            let r = shop.room
+            out += format!("shop {} {} {} {} {}\n", keeper, r.x, r.y, r.w, r.h)
+        } else {
+            out.push_str("shop -1 0 0 0 0\n")
+        }
+        out += format!("traps {}\n", self.traps.len())
+        for &t in self.traps {
+            out += format!("trap {} {} {} {}\n", t.at.x, t.at.y, t.kind as i32, t.found as i32)
+        }
+        // What the game was from its start, so a game taken up again can still be replayed.
+        out += format!("history {} {}\n", self.seed as i64, self.history.len())
+        write_actions(&mut out, &self)
+        return out
     }
-    out += format!("traps {}\n", world.traps.len())
-    for &t in world.traps {
-        out += format!("trap {} {} {} {}\n", t.at.x, t.at.y, t.kind as i32, t.found as i32)
+
+    pub fn save_game(&self, path: &Path) !-> void {
+        Directory::create(&path.parent()) or return
+        File::write_text(path, self.save_text().as_str()) or return
     }
-    // What the game was from its start, so a game taken up again can still be replayed.
-    out += format!("history {} {}\n", world.seed as i64, world.history.len())
-    write_actions(&mut out, world)
-    return out
 }
 
 fn next_line(lines: &mut Lines) !-> &str {
@@ -256,7 +266,7 @@ fn read_item(line: &str) !-> Item {
 }
 
 fn read_actor(line: &str, lines: &mut Lines) !-> Actor {
-    let a = numbers(line, "actor", 20) or return
+    let a = numbers(line, "actor", 21) or return
     let kind = Kind::from_value(a[0]) or return error("no creature is numbered {}", a[0])
     let mut actor = Actor(kind, Point{ x: a[1] as i32, y: a[2] as i32 })
     actor.hp = a[3] as i32
@@ -290,6 +300,13 @@ fn read_actor(line: &str, lines: &mut Lines) !-> Actor {
             return error("an effect with {} turns left", e[1])
         }
         actor.afflict(Lasting{ effect: effect, turns: e[1] as i32, strength: e[2] as i32 })
+    }
+    if a[20] < 0 || a[20] as usize > TRAIL {
+        return error("a trail of {} cells", a[20])
+    }
+    for _ in 0..a[20] {
+        let t = numbers(next_line(lines) or return, "trail", 2) or return
+        actor.remember(Point{ x: t[0] as i32, y: t[1] as i32 })
     }
     // After the pack, so that a place past its end is caught here and not at the first blow.
     if a[11] >= 0 {
@@ -406,13 +423,8 @@ pub fn load_text(text: &str) !-> World {
     world.seed = h[0] as u64
     world.history = read_actions(&mut lines, h[1]) or return
     world.log.add(String("You take up where you left off."))
-    look(&mut world)
+    world.look()
     return world
-}
-
-pub fn save_game(world: &World, path: &Path) !-> void {
-    Directory::create(&path.parent()) or return
-    File::write_text(path, save_text(world).as_str()) or return
 }
 
 pub fn load_game(path: &Path) !-> World {

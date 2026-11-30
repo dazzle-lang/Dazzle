@@ -20,62 +20,189 @@ fn has_loot(world: &World, p: Point) -> bool {
         return false
     }
     let key = world.loot_at(p) or return false
-    return affordable(world, key)
+    return world.affordable(key)
 }
 
-/// Whether the player could take `key` now: free, or priced within their purse.
-fn affordable(world: &World, key: Key<Loot>) -> bool {
-    let l = world.loot.get(key) or return false
-    return l.price == 0 || !in_shop(world, l.at) || l.price <= world.hero().gold
+impl World {
+    /// Whether the player could take `key` now: free, or priced within their purse.
+    pub(module) fn affordable(&self, key: Key<Loot>) -> bool {
+        let l = self.loot.get(key) or return false
+        return l.price == 0 || !self.in_shop(l.at) || l.price <= self.hero().gold
+    }
+
+    /// The first step of the shortest way, over cells the player has seen, to the nearest cell
+    /// `wanted` says yes to; `none` when there is none to reach. Monsters are walked around.
+    fn first_step_to(&self, wanted: fn(&World, Point) -> bool, over_traps: bool) -> Point? {
+        let width = self.map.width
+        let origin = self.hero().at
+        // For each cell, the cell it was reached from, as a place in this list; -1 not reached.
+        let mut from = List<i32>()
+        for _ in 0..(width * self.map.height) as usize {
+            from.push(-1)
+        }
+        let start = origin.y * width + origin.x
+        from[start as usize] = start
+        let mut frontier = Deque<Point>()
+        frontier.push_back(origin)
+        loop {
+            let p = frontier.pop_front() or break
+            if p != origin && wanted(&self, p) {
+                // Walk back to the cell reached straight from the origin.
+                let mut at = p.y * width + p.x
+                while from[at as usize] != start {
+                    at = from[at as usize]
+                }
+                return Point{ x: at % width, y: at / width } - origin
+            }
+            for n in NEIGHBOURS {
+                let q = p + n
+                if !self.map.is_seen(q) || !self.map.walkable(q) {
+                    continue
+                }
+                let i = (q.y * width + q.x) as usize
+                if from[i] >= 0 {
+                    continue
+                }
+                // Someone standing in the way is walked around, unless they stand on the goal.
+                // So is a trap it knows of, unless that is where it is going, or there is no
+                // other way on (`over_traps`).
+                let trap = !over_traps && self.known_trap(q)
+                if (self.actor_at(q) != none || trap) && !wanted(&self, q) {
+                    continue
+                }
+                from[i] = p.y * width + p.x
+                frontier.push_back(q)
+            }
+        }
+        return none
+    }
+
+    /// Whether a foe in `foes` is one the pilot should get ready for: strong, or many.
+    fn hard_fight(&self, foes: &List<Key<Actor>>) -> bool {
+        if foes.len() >= 3 {
+            return true
+        }
+        for &who in foes {
+            let a = self.actors.get(who) or continue
+            if breed(a.kind).xp >= 25 {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// The nearest foe in `foes` a shot from the player would reach first, within `range`.
+    fn target_in(&self, foes: &List<Key<Actor>>, range: i32) -> Point? {
+        let at = self.hero().at
+        for &who in foes {
+            let a = self.actors.get(who) or continue
+            if self.in_line_of_fire(at, a.at, range) {
+                return a.at
+            }
+        }
+        return none
+    }
+
+    /// What the autopilot does with this turn.
+    pub fn autopilot(&self) -> Action {
+        let hero = self.hero()
+        if hero.hp * 2 < hero.max_hp {
+            if let slot = potion_slot(hero) {
+                return Action::Use{ slot: slot }
+            }
+            if let slot = elixir_slot(hero, Effect::Regenerating) {
+                return Action::Use{ slot: slot }
+            }
+        }
+        if let slot = better_gear(hero) {
+            return Action::Use{ slot: slot }
+        }
+        if let slot = scroll_slot(hero, Spell::Mapping) {
+            return Action::Use{ slot: slot }
+        }
+        let foes = self.monsters_in_sight()
+        if self.hard_fight(&foes) {
+            for effect in [Effect::Hasted, Effect::Mighty, Effect::Shielded] {
+                if let slot = elixir_slot(hero, effect) {
+                    return Action::Use{ slot: slot }
+                }
+            }
+            if let slot = wand_slot(hero, [Bolt::Sleep, Bolt::Fire, Bolt::Frost, Bolt::Confusion]) {
+                if let at = self.target_in(&foes, WAND_RANGE) {
+                    return Action::Zap{ slot: slot, at: at }
+                }
+            }
+        }
+        if foes.len() >= 2 {
+            if let slot = scroll_slot(hero, Spell::Slumber) {
+                return Action::Use{ slot: slot }
+            }
+            if let slot = scroll_slot(hero, Spell::Lightning) {
+                return Action::Use{ slot: slot }
+            }
+        }
+        let mut beside = 0
+        let mut toward = Point{}
+        for n in NEIGHBOURS {
+            let who = self.actor_at(hero.at + n) or continue
+            let a = self.actors.get(who) or continue
+            if !a.is_peaceful() {
+                beside += 1
+                toward = n
+            }
+        }
+        if beside >= 2 {
+            if let slot = scroll_slot(hero, Spell::Fireball) {
+                return Action::Use{ slot: slot }
+            }
+        }
+        if beside >= 3 || beside > 0 && hero.hp * 4 < hero.max_hp {
+            if let slot = scroll_slot(hero, Spell::Teleport) {
+                return Action::Use{ slot: slot }
+            }
+        }
+        if beside > 0 {
+            return Action::Step{ dir: toward }
+        }
+        // Nobody close yet: shoot at whoever is coming.
+        if let aim = launcher_aim(hero) {
+            if ammo_slot(hero) != none {
+                if let at = self.target_in(&foes, aim.range) {
+                    return Action::Fire{ at: at }
+                }
+            }
+        }
+        let room = hero.pack.len() < PACK_SIZE
+        if room && has_loot(&self, hero.at) {
+            return Action::PickUp{}
+        }
+        if room {
+            if let dir = self.first_step_to(has_loot, false) {
+                return Action::Step{ dir: dir }
+            }
+        }
+        if let dir = self.first_step_to(is_frontier, false) {
+            return Action::Step{ dir: dir }
+        }
+        if self.map.tile(hero.at) == Tile::Stairs {
+            return Action::Descend{}
+        }
+        if let dir = self.first_step_to(is_stairs, false) {
+            return Action::Step{ dir: dir }
+        }
+        // A trap it knows of stands in the only way on: over it, rather than waiting for ever.
+        if let dir = self.first_step_to(is_frontier, true) {
+            return Action::Step{ dir: dir }
+        }
+        if let dir = self.first_step_to(is_stairs, true) {
+            return Action::Step{ dir: dir }
+        }
+        return Action::Wait{}
+    }
 }
 
 fn is_stairs(world: &World, p: Point) -> bool {
     return world.map.is_seen(p) && world.map.tile(p) == Tile::Stairs
-}
-
-/// The first step of the shortest way, over cells the player has seen, to the nearest cell
-/// `wanted` says yes to; `none` when there is none to reach. Monsters are walked around.
-fn first_step_to(world: &World, wanted: fn(&World, Point) -> bool) -> Point? {
-    let width = world.map.width
-    let origin = world.hero().at
-    // For each cell, the cell it was reached from, as a place in this list; -1 not reached.
-    let mut from = List<i32>()
-    for _ in 0..(width * world.map.height) as usize {
-        from.push(-1)
-    }
-    let start = origin.y * width + origin.x
-    from[start as usize] = start
-    let mut frontier = Deque<Point>()
-    frontier.push_back(origin)
-    loop {
-        let p = frontier.pop_front() or break
-        if p != origin && wanted(world, p) {
-            // Walk back to the cell reached straight from the origin.
-            let mut at = p.y * width + p.x
-            while from[at as usize] != start {
-                at = from[at as usize]
-            }
-            return Point{ x: at % width, y: at / width } - origin
-        }
-        for n in NEIGHBOURS {
-            let q = p + n
-            if !world.map.is_seen(q) || !world.map.walkable(q) {
-                continue
-            }
-            let i = (q.y * width + q.x) as usize
-            if from[i] >= 0 {
-                continue
-            }
-            // Someone standing in the way is walked around, unless they stand on the goal.
-            // So is a trap it knows of, unless that is where it is going.
-            if (world.actor_at(q) != none || known_trap(world, q)) && !wanted(world, q) {
-                continue
-            }
-            from[i] = p.y * width + p.x
-            frontier.push_back(q)
-        }
-    }
-    return none
 }
 
 fn potion_slot(hero: &Actor) -> usize? {
@@ -106,20 +233,6 @@ fn elixir_slot(hero: &Actor, effect: Effect) -> usize? {
         }
     }
     return none
-}
-
-/// Whether a foe in `foes` is one the pilot should get ready for: strong, or many.
-fn hard_fight(world: &World, foes: &List<Key<Actor>>) -> bool {
-    if foes.len() >= 3 {
-        return true
-    }
-    for &who in foes {
-        let a = world.actors.get(who) or continue
-        if breed(a.kind).xp >= 25 {
-            return true
-        }
-    }
-    return false
 }
 
 fn scroll_slot(hero: &Actor, spell: Spell) -> usize? {
@@ -181,104 +294,3 @@ fn wand_slot(hero: &Actor, bolts: &[]Bolt) -> usize? {
     return none
 }
 
-/// The nearest foe in `foes` a shot from the player would reach first, within `range`.
-fn target_in(world: &World, foes: &List<Key<Actor>>, range: i32) -> Point? {
-    let at = world.hero().at
-    for &who in foes {
-        let a = world.actors.get(who) or continue
-        if in_line_of_fire(world, at, a.at, range) {
-            return a.at
-        }
-    }
-    return none
-}
-
-/// What the autopilot does with this turn.
-pub fn autopilot(world: &World) -> Action {
-    let hero = world.hero()
-    if hero.hp * 2 < hero.max_hp {
-        if let slot = potion_slot(hero) {
-            return Action::Use{ slot: slot }
-        }
-        if let slot = elixir_slot(hero, Effect::Regenerating) {
-            return Action::Use{ slot: slot }
-        }
-    }
-    if let slot = better_gear(hero) {
-        return Action::Use{ slot: slot }
-    }
-    if let slot = scroll_slot(hero, Spell::Mapping) {
-        return Action::Use{ slot: slot }
-    }
-    let foes = monsters_in_sight(world)
-    if hard_fight(world, &foes) {
-        for effect in [Effect::Hasted, Effect::Mighty, Effect::Shielded] {
-            if let slot = elixir_slot(hero, effect) {
-                return Action::Use{ slot: slot }
-            }
-        }
-        if let slot = wand_slot(hero, [Bolt::Sleep, Bolt::Fire, Bolt::Frost, Bolt::Confusion]) {
-            if let at = target_in(world, &foes, WAND_RANGE) {
-                return Action::Zap{ slot: slot, at: at }
-            }
-        }
-    }
-    if foes.len() >= 2 {
-        if let slot = scroll_slot(hero, Spell::Slumber) {
-            return Action::Use{ slot: slot }
-        }
-        if let slot = scroll_slot(hero, Spell::Lightning) {
-            return Action::Use{ slot: slot }
-        }
-    }
-    let mut beside = 0
-    let mut toward = Point{}
-    for n in NEIGHBOURS {
-        let who = world.actor_at(hero.at + n) or continue
-        let a = world.actors.get(who) or continue
-        if !a.is_peaceful() {
-            beside += 1
-            toward = n
-        }
-    }
-    if beside >= 2 {
-        if let slot = scroll_slot(hero, Spell::Fireball) {
-            return Action::Use{ slot: slot }
-        }
-    }
-    if beside >= 3 || beside > 0 && hero.hp * 4 < hero.max_hp {
-        if let slot = scroll_slot(hero, Spell::Teleport) {
-            return Action::Use{ slot: slot }
-        }
-    }
-    if beside > 0 {
-        return Action::Step{ dir: toward }
-    }
-    // Nobody close yet: shoot at whoever is coming.
-    if let aim = launcher_aim(hero) {
-        if ammo_slot(hero) != none {
-            if let at = target_in(world, &foes, aim.range) {
-                return Action::Fire{ at: at }
-            }
-        }
-    }
-    let room = hero.pack.len() < PACK_SIZE
-    if room && has_loot(world, hero.at) {
-        return Action::PickUp{}
-    }
-    if room {
-        if let dir = first_step_to(world, has_loot) {
-            return Action::Step{ dir: dir }
-        }
-    }
-    if let dir = first_step_to(world, is_frontier) {
-        return Action::Step{ dir: dir }
-    }
-    if world.map.tile(hero.at) == Tile::Stairs {
-        return Action::Descend{}
-    }
-    if let dir = first_step_to(world, is_stairs) {
-        return Action::Step{ dir: dir }
-    }
-    return Action::Wait{}
-}

@@ -96,8 +96,10 @@ pub fn clear_line(map: &Map, a: Point, b: Point) -> bool {
     }
 }
 
-/// What the player sees now.
-pub fn look(world: &mut World) {
-    let hero = world.hero()
-    field_of_view(&mut world.map, hero.at, breed(hero.kind).sight)
+impl World {
+    /// What the player sees now.
+    pub fn look(&mut self) {
+        let hero = self.hero()
+        field_of_view(&mut self.map, hero.at, breed(hero.kind).sight)
+    }
 }

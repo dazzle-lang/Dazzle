@@ -28,100 +28,99 @@ pub fn value(item: &Item) -> i32 {
     }
 }
 
-/// The shop, while its keeper is alive and still keeping it.
-pub fn open_shop(world: &World) -> Shop? {
-    let shop = world.shop or return none
-    let keeper = world.actors.get(shop.keeper) or return none
-    if !keeper.is_peaceful() {
-        return none
-    }
-    return shop
-}
-
-/// Whether `p` is inside a shop that is open.
-pub fn in_shop(world: &World, p: Point) -> bool {
-    let shop = open_shop(world) or return false
-    return shop.room.contains(p)
-}
-
-/// Make `room` a shop at `depth`: its keeper by the way in, and goods on its floor.
-fn stock(world: &mut World, room: Room) kills world.actors@items, world.shop, world.loot@items {
-    let mut keeper = Actor(Kind::Keeper, room.center())
-    keeper.mind = Mind::Keeping{ post: room.center() }
-    let key = world.actors.insert(keeper)
-    world.shop = Shop{ room: room, keeper: key }
-    let goods = world.rng.range(4, 9)
-    for _ in 0..goods {
-        let at = room.random_cell(&mut world.rng)
-        if at == room.center() || world.loot_at(at) != none {
-            continue
+impl World {
+    /// The shop, while its keeper is alive and still keeping it.
+    pub fn open_shop(&self) -> Shop? {
+        let shop = self.shop or return none
+        let keeper = self.actors.get(shop.keeper) or return none
+        if !keeper.is_peaceful() {
+            return none
         }
-        let mut item = random_item(world.depth + 1, &mut world.rng)
-        // A shop sells no gold.
-        switch item.kind {
-            case Gold {
-                item = random_item(world.depth + 1, &mut world.rng)
+        return shop
+    }
+
+    /// Whether `p` is inside a shop that is open.
+    pub fn in_shop(&self, p: Point) -> bool {
+        let shop = self.open_shop() or return false
+        return shop.room.contains(p)
+    }
+
+    /// Make `room` a shop at `depth`: its keeper by the way in, and goods on its floor.
+    fn stock(&mut self, room: Room) kills self.actors@items, self.shop, self.loot@items {
+        let mut keeper = Actor(Kind::Keeper, room.center())
+        keeper.mind = Mind::Keeping{ post: room.center() }
+        let key = self.actors.insert(keeper)
+        self.shop = Shop{ room: room, keeper: key }
+        let goods = self.rng.range(4, 9)
+        for _ in 0..goods {
+            let at = room.random_cell(&mut self.rng)
+            if at == room.center() || self.loot_at(at) != none {
+                continue
             }
-            default {}
+            let mut item = random_item(self.depth + 1, &mut self.rng)
+            // A shop sells no gold.
+            switch item.kind {
+                case Gold {
+                    item = random_item(self.depth + 1, &mut self.rng)
+                }
+                default {}
+            }
+            let price = value(&item).max(5)
+            let _ = self.loot.insert(Loot{ at: at, item: item, price: price })
         }
-        let price = value(&item).max(5)
-        let _ = world.loot.insert(Loot{ at: at, item: item, price: price })
+    }
+
+    /// Perhaps a shop in one of the level's rooms: not the first, where the player arrives, nor
+    /// the last, which has the stairs.
+    pub fn maybe_shop(&mut self, rooms: &List<Room>
+    ) -> usize? kills self.shop, self.actors@items, self.loot@items {
+        self.shop = none
+        if self.depth < SHOP_FROM || self.depth >= LAST_DEPTH || rooms.len() < 3 || !self.rng.chance(SHOP_CHANCE) {
+            return none
+        }
+        let which = self.rng.range(1, rooms.len() as i32 - 1) as usize
+        self.stock(rooms[which])
+        return which
+    }
+
+    /// The player steps into the keeper: a word, and no turn spent.
+    pub fn greet(&mut self) kills self.log@lines {
+        let line = switch self.rng.range(0, 3) {
+            case 0 { "The shopkeeper bows: \"Take what you like, and pay as you go.\"" }
+            case 1 { "The shopkeeper says: \"I buy as well as sell, at half.\"" }
+            default { "The shopkeeper eyes your purse." }
+        }
+        self.log.add(String(line))
+    }
+
+    /// The player picks up something with a price: paid for if they can, left where it is if
+    /// they cannot. `true` when they have it.
+    pub fn buy(&mut self, key: Key<Loot>) -> bool kills self.log@lines {
+        let l = self.loot.get(key) or return false
+        let price = l.price
+        let name = l.item.label()
+        let hero = self.hero_mut()
+        if hero.gold < price {
+            self.log.add(format!("The {} costs {} gold, and you have {}.", name, price, hero.gold))
+            return false
+        }
+        hero.gold -= price
+        self.log.add(format!("You buy the {} for {} gold.", name, price))
+        let bought = self.loot.get_mut(key) or unreachable
+        bought.price = 0
+        return true
+    }
+
+    /// The player puts `item` down at `at` inside the shop: the keeper pays half its worth, and
+    /// it goes on sale.
+    pub fn sell(&mut self, item: Item,
+        at: Point
+    ) kills self.log@lines, self.loot@items sends item to self {
+        let worth = value(&item).max(2)
+        let paid = worth / 2
+        self.hero_mut().gold += paid
+        self.log.add(format!("The shopkeeper pays you {} gold for the {}.", paid, item.label()))
+        let _ = self.loot.insert(Loot{ at: at, item: item, price: worth })
     }
 }
 
-/// Perhaps a shop in one of the level's rooms: not the first, where the player arrives, nor
-/// the last, which has the stairs.
-pub fn maybe_shop(
-    world: &mut World,
-    rooms: &List<Room>
-) -> usize? kills world.shop, world.actors@items, world.loot@items {
-    world.shop = none
-    if world.depth < SHOP_FROM || world.depth >= LAST_DEPTH || rooms.len() < 3 || !world.rng.chance(SHOP_CHANCE) {
-        return none
-    }
-    let which = world.rng.range(1, rooms.len() as i32 - 1) as usize
-    stock(world, rooms[which])
-    return which
-}
-
-/// The player steps into the keeper: a word, and no turn spent.
-pub fn greet(world: &mut World) kills world.log@lines {
-    let line = switch world.rng.range(0, 3) {
-        case 0 { "The shopkeeper bows: \"Take what you like, and pay as you go.\"" }
-        case 1 { "The shopkeeper says: \"I buy as well as sell, at half.\"" }
-        default { "The shopkeeper eyes your purse." }
-    }
-    world.log.add(String(line))
-}
-
-/// The player picks up something with a price: paid for if they can, left where it is if
-/// they cannot. `true` when they have it.
-pub fn buy(world: &mut World, key: Key<Loot>) -> bool kills world.log@lines {
-    let l = world.loot.get(key) or return false
-    let price = l.price
-    let name = l.item.label()
-    let hero = world.hero_mut()
-    if hero.gold < price {
-        world.log.add(format!("The {} costs {} gold, and you have {}.", name, price, hero.gold))
-        return false
-    }
-    hero.gold -= price
-    world.log.add(format!("You buy the {} for {} gold.", name, price))
-    let bought = world.loot.get_mut(key) or unreachable
-    bought.price = 0
-    return true
-}
-
-/// The player puts `item` down at `at` inside the shop: the keeper pays half its worth, and
-/// it goes on sale.
-pub fn sell(
-    world: &mut World,
-    item: Item,
-    at: Point
-) kills world.log@lines, world.loot@items sends item to world {
-    let worth = value(&item).max(2)
-    let paid = worth / 2
-    world.hero_mut().gold += paid
-    world.log.add(format!("The shopkeeper pays you {} gold for the {}.", paid, item.label()))
-    let _ = world.loot.insert(Loot{ at: at, item: item, price: worth })
-}

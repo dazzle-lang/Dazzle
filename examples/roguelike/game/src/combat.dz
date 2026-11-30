@@ -1,127 +1,125 @@
-/// `who` walks one cell along `dir`, or strikes whoever stands there. `false` when there was
-/// nothing to do that way, which costs the player no turn.
-pub fn step(
-    world: &mut World,
-    who: Key<Actor>,
-    dir: Point
-) -> bool kills world.log@lines, world.actors@items, world.actors[*], world.loot@items {
-    let me = world.actors.get_mut(who) or return false
-    // A confused or a flitting creature does not always go where it means to.
-    let mut dir = dir
-    if (me.has(Effect::Confused) || breed(me.kind).erratic) && world.rng.chance(50) {
-        dir = NEIGHBOURS[world.rng.range(0, 8) as usize]
-    }
-    let to = me.at + dir
-    if let other = world.actor_at(to) {
-        // Monsters do not fight each other.
-        if who != world.player && other != world.player {
-            return false
+impl World {
+    /// `who` walks one cell along `dir`, or strikes whoever stands there. `false` when there was
+    /// nothing to do that way, which costs the player no turn.
+    pub fn step(&mut self, who: Key<Actor>,
+        dir: Point
+    ) -> bool kills self.log@lines, self.actors@items, self.actors[*], self.loot@items {
+        let me = self.actors.get_mut(who) or return false
+        // A confused or a flitting creature does not always go where it means to.
+        let mut dir = dir
+        if (me.has(Effect::Confused) || breed(me.kind).erratic) && self.rng.chance(50) {
+            dir = NEIGHBOURS[self.rng.range(0, 8) as usize]
         }
-        // Nor does anyone fight a shopkeeper by walking into it.
-        let them = world.actors.get(other) or return false
-        if them.is_peaceful() {
-            if who == world.player {
-                greet(world)
+        let to = me.at + dir
+        if let other = self.actor_at(to) {
+            // Monsters do not fight each other.
+            if who != self.player && other != self.player {
+                return false
             }
+            // Nor does anyone fight a shopkeeper by walking into it.
+            let them = self.actors.get(other) or return false
+            if them.is_peaceful() {
+                if who == self.player {
+                    self.greet()
+                }
+                return false
+            }
+            self.strike(who, other)
+            return true
+        }
+        if !self.map.walkable(to) {
             return false
         }
-        strike(world, who, other)
+        me.at = to
+        if who != self.player {
+            me.remember(to)
+        }
+        if who == self.player {
+            self.spring(to)
+        }
         return true
     }
-    if !world.map.walkable(to) {
-        return false
-    }
-    me.at = to
-    if who == world.player {
-        spring(world, to)
-    }
-    return true
-}
 
-/// One blow from `attacker` at `target`, which may miss, and may kill.
-pub fn strike(
-    world: &mut World,
-    attacker: Key<Actor>,
-    target: Key<Actor>
-) kills world.log@lines, world.actors@items, world.actors[*], world.loot@items {
-    let by = world.actors.get(attacker) or return
-    let power = by.power()
-    let by_name = by.name()
-    let victim = world.actors.get_mut(target) or return
-    let name = victim.name()
-    if !world.rng.chance(85) {
-        if attacker == world.player {
-            world.log.add(format!("You miss the {}.", name))
-        } else {
-            world.log.add(format!("The {} misses you.", by_name))
+    /// One blow from `attacker` at `target`, which may miss, and may kill.
+    pub fn strike(&mut self, attacker: Key<Actor>,
+        target: Key<Actor>
+    ) kills self.log@lines, self.actors@items, self.actors[*], self.loot@items {
+        let by = self.actors.get(attacker) or return
+        let power = by.power()
+        let by_name = by.name()
+        let victim = self.actors.get_mut(target) or return
+        let name = victim.name()
+        if !self.rng.chance(85) {
+            if attacker == self.player {
+                self.log.add(format!("You miss the {}.", name))
+            } else {
+                self.log.add(format!("The {} misses you.", by_name))
+            }
+            return
         }
-        return
+        let damage = (power + self.rng.roll(1, 4) - victim.guard()).max(1)
+        self.hurt(target, damage, attacker)
     }
-    let damage = (power + world.rng.roll(1, 4) - victim.guard()).max(1)
-    hurt(world, target, damage, attacker)
-}
 
-/// Take `damage` off `target`, by `from`'s hand or by a trap's, and see whether it lives.
-pub fn hurt(
-    world: &mut World,
-    target: Key<Actor>,
-    damage: i32,
-    from: Key<Actor>?
-) kills world.log@lines, world.actors@items, world.actors[*], world.loot@items {
-    let victim = world.actors.get_mut(target) or return
-    victim.hp -= damage
-    let name = victim.name()
-    if target == world.player {
-        let mut by = "trap"
-        let mut bite: Lasting? = none
-        if let f = from {
-            if let &striker = world.actors.get(f) {
-                by = striker.name()
-                bite = breed(striker.kind).bite
+    /// Take `damage` off `target`, by `from`'s hand or by a trap's, and see whether it lives.
+    pub fn hurt(&mut self, target: Key<Actor>,
+        damage: i32,
+        from: Key<Actor>?
+    ) kills self.log@lines, self.actors@items, self.actors[*], self.loot@items {
+        let victim = self.actors.get_mut(target) or return
+        victim.hp -= damage
+        let name = victim.name()
+        if target == self.player {
+            let mut by = "trap"
+            let mut bite: Lasting? = none
+            if let f = from {
+                if let &striker = self.actors.get(f) {
+                    by = striker.name()
+                    bite = breed(striker.kind).bite
+                }
+            }
+            self.log.add(format!("The {} hits you for {}.", by, damage))
+            if let b = bite {
+                if victim.hp > 0 {
+                    victim.afflict(b)
+                    self.log.add(String(onset_text(b.effect)))
+                }
+            }
+        } else {
+            self.log.add(format!("You hit the {} for {}.", name, damage))
+            // Whatever it was doing, it knows where its enemy is now.
+            if breed(victim.kind).coward && victim.hp * 4 < victim.max_hp {
+                victim.mind = Mind::Fleeing{}
+            } else {
+                victim.mind = Mind::Hunting{ last_seen: self.hero().at, patience: 12 }
             }
         }
-        world.log.add(format!("The {} hits you for {}.", by, damage))
-        if let b = bite {
-            if victim.hp > 0 {
-                victim.afflict(b)
-                world.log.add(String(onset_text(b.effect)))
-            }
+        if victim.hp > 0 {
+            return
         }
-    } else {
-        world.log.add(format!("You hit the {} for {}.", name, damage))
-        // Whatever it was doing, it knows where its enemy is now.
-        if breed(victim.kind).coward && victim.hp * 4 < victim.max_hp {
-            victim.mind = Mind::Fleeing{}
-        } else {
-            victim.mind = Mind::Hunting{ last_seen: world.hero().at, patience: 12 }
+        if target == self.player {
+            self.log.add(String("You die."))
+            self.phase = Phase::Dead
+            return
+        }
+        self.slay(target)
+    }
+
+    /// A monster dies: what it carried falls where it stood, and the player learns from it.
+    fn slay(&mut self, target: Key<Actor>
+    ) kills self.actors@items, self.actors[*], self.log@lines, self.loot@items {
+        let mut dead = self.actors.remove(target) or return
+        self.log.add(format!("The {} dies.", dead.name()))
+        self.slain += 1
+        loop {
+            let item = dead.pack.pop() or break
+            let _ = self.loot.insert(Loot{ at: dead.at, item: item })
+        }
+        let hero = self.hero_mut()
+        hero.gold += dead.gold
+        if hero.gain_xp(breed(dead.kind).xp) {
+            self.log.add(format!("You feel stronger: level {}.", hero.level))
         }
     }
-    if victim.hp > 0 {
-        return
-    }
-    if target == world.player {
-        world.log.add(String("You die."))
-        world.phase = Phase::Dead
-        return
-    }
-    slay(world, target)
 }
 
-/// A monster dies: what it carried falls where it stood, and the player learns from it.
-fn slay(
-    world: &mut World,
-    target: Key<Actor>
-) kills world.actors@items, world.actors[*], world.log@lines, world.loot@items {
-    let mut dead = world.actors.remove(target) or return
-    world.log.add(format!("The {} dies.", dead.name()))
-    world.slain += 1
-    loop {
-        let item = dead.pack.pop() or break
-        let _ = world.loot.insert(Loot{ at: dead.at, item: item })
-    }
-    let hero = world.hero_mut()
-    hero.gold += dead.gold
-    if hero.gain_xp(breed(dead.kind).xp) {
-        world.log.add(format!("You feel stronger: level {}.", hero.level))
-    }
-}

@@ -28,86 +28,87 @@ pub fn trap_name(kind: TrapKind) -> const &str {
     }
 }
 
-/// Where in `world.traps` the trap at `p` is.
-pub fn trap_at(world: &World, p: Point) -> usize? {
-    for i, &t in world.traps.indexed() {
-        if t.at == p {
-            return i
-        }
-    }
-    return none
-}
-
-/// Whether the player knows of a trap at `p`.
-pub fn known_trap(world: &World, p: Point) -> bool {
-    let i = trap_at(world, p) or return false
-    return world.traps[i].found
-}
-
-/// Traps for a new level: more the deeper it is, on floor away from `start`, `stairs`, and
-/// the shop.
-pub fn lay_traps(world: &mut World, start: Point, stairs: Point) kills world.traps@items {
-    world.traps.clear()
-    let count = world.rng.range(0, 2 + world.depth)
-    for _ in 0..count {
-        let at = Point{ x: world.rng.range(1, world.map.width - 1), y: world.rng.range(1, world.map.height - 1) }
-        if world.map.tile(at) != Tile::Floor || at.distance(start) < 3 || at == stairs || trap_at(world, at) != none || in_shop(world, at) {
-            continue
-        }
-        let kind = switch world.rng.range(0, 4) {
-            case 0 { TrapKind::Dart }
-            case 1 { TrapKind::Flame }
-            case 2 { TrapKind::Rune }
-            default { TrapKind::Bell }
-        }
-        world.traps.push(Trap{ at: at, kind: kind })
-    }
-}
-
-/// The player looks about: each hidden trap beside them may be noticed.
-pub fn search(world: &mut World) kills world.log@lines {
-    let at = world.hero().at
-    for &mut t in world.traps {
-        if !t.found && t.at.distance(at) == 1 && world.rng.chance(20) {
-            t.found = true
-            world.log.add(format!("You notice a {}.", trap_name(t.kind)))
-        }
-    }
-}
-
-/// The player has stepped onto `p`: whatever trap is there goes off.
-pub fn spring(
-    world: &mut World,
-    p: Point
-) kills world.log@lines, world.actors[*], world.actors@items, world.loot@items {
-    let i = trap_at(world, p) or return
-    let kind = world.traps[i].kind
-    world.traps[i].found = true
-    world.log.add(format!("You set off a {}!", trap_name(kind)))
-    switch kind {
-        case Dart {
-            afflict(world, world.player, Lasting{ effect: Effect::Poisoned, turns: 8 })
-            hurt(world, world.player, world.rng.roll(1, 4), none)
-        }
-        case Flame {
-            afflict(world, world.player, Lasting{ effect: Effect::Burning, turns: 2, strength: 2 })
-            hurt(world, world.player, world.rng.roll(2, 4), none)
-        }
-        case Rune {
-            let to = world.random_free_cell()
-            world.hero_mut().at = to
-            world.log.add(String("The rune flares, and you are elsewhere."))
-        }
-        case Bell {
-            let mut woken = 0
-            for &mut a in world.actors.values_mut() {
-                if a.is_player() || a.is_peaceful() {
-                    continue
-                }
-                a.mind = Mind::Hunting{ last_seen: p, patience: 30 }
-                woken += 1
+impl World {
+    /// Where in `world.traps` the trap at `p` is.
+    pub fn trap_at(&self, p: Point) -> usize? {
+        for i, &t in self.traps.indexed() {
+            if t.at == p {
+                return i
             }
-            world.log.add(format!("A bell clangs; {} things stir.", woken))
+        }
+        return none
+    }
+
+    /// Whether the player knows of a trap at `p`.
+    pub fn known_trap(&self, p: Point) -> bool {
+        let i = self.trap_at(p) or return false
+        return self.traps[i].found
+    }
+
+    /// Traps for a new level: more the deeper it is, on floor away from `start`, `stairs`, and
+    /// the shop.
+    pub fn lay_traps(&mut self, start: Point, stairs: Point) kills self.traps@items {
+        self.traps.clear()
+        let count = self.rng.range(0, 2 + self.depth)
+        for _ in 0..count {
+            let at = Point{ x: self.rng.range(1, self.map.width - 1), y: self.rng.range(1, self.map.height - 1) }
+            if self.map.tile(at) != Tile::Floor || at.distance(start) < 3 || at == stairs || self.trap_at(at) != none || self.in_shop(at) {
+                continue
+            }
+            let kind = switch self.rng.range(0, 4) {
+                case 0 { TrapKind::Dart }
+                case 1 { TrapKind::Flame }
+                case 2 { TrapKind::Rune }
+                default { TrapKind::Bell }
+            }
+            self.traps.push(Trap{ at: at, kind: kind })
+        }
+    }
+
+    /// The player looks about: each hidden trap beside them may be noticed.
+    pub fn search(&mut self) kills self.log@lines {
+        let at = self.hero().at
+        for &mut t in self.traps {
+            if !t.found && t.at.distance(at) == 1 && self.rng.chance(20) {
+                t.found = true
+                self.log.add(format!("You notice a {}.", trap_name(t.kind)))
+            }
+        }
+    }
+
+    /// The player has stepped onto `p`: whatever trap is there goes off.
+    pub fn spring(&mut self, p: Point
+    ) kills self.log@lines, self.actors[*], self.actors@items, self.loot@items {
+        let i = self.trap_at(p) or return
+        let kind = self.traps[i].kind
+        self.traps[i].found = true
+        self.log.add(format!("You set off a {}!", trap_name(kind)))
+        switch kind {
+            case Dart {
+                self.afflict(self.player, Lasting{ effect: Effect::Poisoned, turns: 8 })
+                self.hurt(self.player, self.rng.roll(1, 4), none)
+            }
+            case Flame {
+                self.afflict(self.player, Lasting{ effect: Effect::Burning, turns: 2, strength: 2 })
+                self.hurt(self.player, self.rng.roll(2, 4), none)
+            }
+            case Rune {
+                let to = self.random_free_cell()
+                self.hero_mut().at = to
+                self.log.add(String("The rune flares, and you are elsewhere."))
+            }
+            case Bell {
+                let mut woken = 0
+                for &mut a in self.actors.values_mut() {
+                    if a.is_player() || a.is_peaceful() {
+                        continue
+                    }
+                    a.mind = Mind::Hunting{ last_seen: p, patience: 30 }
+                    woken += 1
+                }
+                self.log.add(format!("A bell clangs; {} things stir.", woken))
+            }
         }
     }
 }
+

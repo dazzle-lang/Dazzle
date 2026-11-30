@@ -33,57 +33,60 @@ fn tile_word(tile: Tile) -> const &str {
     }
 }
 
-/// What the player knows of `p`, in a line.
-pub fn describe(world: &World, p: Point) -> String {
-    if !world.map.is_seen(p) {
-        return String("You have not seen there.")
-    }
-    let mut out = String()
-    if world.map.is_visible(p) {
-        if let who = world.actor_at(p) {
-            let a = world.actors.get(who) or unreachable
-            if a.is_player() {
-                out.push_str("You")
-            } else {
-                out += format!("A {}, {}, {}", a.name(), health_word(a), mind_word(a))
-            }
-            for &l in a.effects {
-                out += format!(", {}", effect_name(l.effect))
-            }
-            out.push_str(". ")
+impl World {
+    /// What the player knows of `p`, in a line.
+    pub fn describe(&self, p: Point) -> String {
+        if !self.map.is_seen(p) {
+            return String("You have not seen there.")
         }
-        if let key = world.loot_at(p) {
-            let l = world.loot.get(key) or unreachable
-            if l.price > 0 && in_shop(world, p) {
-                out += format!("A {}, for {} gold. ", l.item.label(), l.price)
-            } else {
-                out += format!("A {} lies here. ", l.item.label())
+        let mut out = String()
+        if self.map.is_visible(p) {
+            if let who = self.actor_at(p) {
+                let a = self.actors.get(who) or unreachable
+                if a.is_player() {
+                    out.push_str("You")
+                } else {
+                    out += format!("A {}, {}, {}", a.name(), health_word(a), mind_word(a))
+                }
+                for &l in a.effects {
+                    out += format!(", {}", effect_name(l.effect))
+                }
+                out.push_str(". ")
+            }
+            if let key = self.loot_at(p) {
+                let l = self.loot.get(key) or unreachable
+                if l.price > 0 && self.in_shop(p) {
+                    out += format!("A {}, for {} gold. ", l.item.label(), l.price)
+                } else {
+                    out += format!("A {} lies here. ", l.item.label())
+                }
             }
         }
-    }
-    if let i = trap_at(world, p) {
-        if world.traps[i].found {
-            out += format!("A {}. ", trap_name(world.traps[i].kind))
+        if let i = self.trap_at(p) {
+            if self.traps[i].found {
+                out += format!("A {}. ", trap_name(self.traps[i].kind))
+            }
         }
+        let ground = tile_word(self.map.tile(p))
+        if out.is_empty() {
+            return format!("You see {}.", ground)
+        }
+        out += format!("On {}.", ground)
+        return out
     }
-    let ground = tile_word(world.map.tile(p))
-    if out.is_empty() {
-        return format!("You see {}.", ground)
+
+    /// The cells of the monsters a shot from the player would reach, within `range`, nearest
+    /// first: where aiming starts, and what cycling through targets visits.
+    pub fn targets(&self, range: i32) -> List<Point> {
+        let at = self.hero().at
+        let mut out = List<Point>()
+        for who in self.monsters_in_sight() {
+            let a = self.actors.get(who) or continue
+            if self.in_line_of_fire(at, a.at, range) {
+                out.push(a.at)
+            }
+        }
+        return out
     }
-    out += format!("On {}.", ground)
-    return out
 }
 
-/// The cells of the monsters a shot from the player would reach, within `range`, nearest
-/// first: where aiming starts, and what cycling through targets visits.
-pub fn targets(world: &World, range: i32) -> List<Point> {
-    let at = world.hero().at
-    let mut out = List<Point>()
-    for who in monsters_in_sight(world) {
-        let a = world.actors.get(who) or continue
-        if in_line_of_fire(world, at, a.at, range) {
-            out.push(a.at)
-        }
-    }
-    return out
-}

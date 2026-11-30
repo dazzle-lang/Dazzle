@@ -69,30 +69,163 @@ pub fn path(map: &Map, from: Point, to: Point, range: i32) -> List<Point> {
     return cells
 }
 
-/// Where a missile from `from` aimed at `to` ends.
-pub fn fly(world: &World, from: Point, to: Point, range: i32) -> Flight {
-    let mut flight = Flight{ stop: from }
-    for p in path(&world.map, from, to, range) {
-        flight.stop = p
-        if let who = world.actor_at(p) {
-            flight.hit = who
-            return flight
+impl World {
+    /// Where a missile from `from` aimed at `to` ends.
+    pub fn fly(&self, from: Point, to: Point, range: i32) -> Flight {
+        let mut flight = Flight{ stop: from }
+        for p in path(&self.map, from, to, range) {
+            flight.stop = p
+            if let who = self.actor_at(p) {
+                flight.hit = who
+                return flight
+            }
         }
+        return flight
     }
-    return flight
-}
 
-/// Whether a shot from `from` at `to` would reach it first, before anyone else.
-pub fn in_line_of_fire(world: &World, from: Point, to: Point, range: i32) -> bool {
-    for p in path(&world.map, from, to, range) {
-        if p == to {
-            return true
+    /// Whether a shot from `from` at `to` would reach it first, before anyone else.
+    pub fn in_line_of_fire(&self, from: Point, to: Point, range: i32) -> bool {
+        for p in path(&self.map, from, to, range) {
+            if p == to {
+                return true
+            }
+            if self.actor_at(p) != none {
+                return false
+            }
         }
-        if world.actor_at(p) != none {
+        return false
+    }
+
+    /// An arrow comes to rest at `p`, on the pile of arrows there if there is one.
+    fn drop_arrow(&mut self, p: Point) kills self.loot[*], self.loot@items {
+        for &mut l in self.loot.values_mut() {
+            if l.at != p {
+                continue
+            }
+            switch l.item.kind {
+                case Ammo(a) {
+                    l.item.kind = ItemKind::Ammo{ count: a.count + 1 }
+                    return
+                }
+                default {}
+            }
+        }
+        let _ = self.loot.insert(Loot{ at: p, item: arrows(1) })
+    }
+
+    /// The player shoots their readied launcher at the cell `target`. `false`, costing no turn,
+    /// when there is nothing to shoot with or nothing to aim at.
+    pub fn shoot(&mut self, target: Point
+    ) -> bool kills self.log@lines, self.loot[*], self.loot@items, self.actors@items, self.actors[*] {
+        let hero = self.hero_mut()
+        let aim = launcher_aim(hero) or {
+            self.log.add(String("You have nothing ready to shoot with."))
             return false
         }
+        let slot = ammo_slot(hero) or {
+            self.log.add(String("You have no arrows."))
+            return false
+        }
+        let from = hero.at
+        if target == from {
+            return false
+        }
+        spend_ammo(hero, slot)
+        let flight = self.fly(from, target, aim.range)
+        let who = flight.hit or {
+            self.log.add(String("Your arrow clatters to the floor."))
+            self.drop_arrow(flight.stop)
+            return true
+        }
+        let victim = self.actors.get(who) or return true
+        let name = victim.name()
+        let at = victim.at
+        // Harder the further it flies.
+        if !self.rng.chance(95 - from.distance(at) * 5) {
+            self.log.add(format!("Your arrow misses the {}.", name))
+            self.drop_arrow(at)
+            return true
+        }
+        let damage = (aim.damage + self.rng.roll(1, 4) - victim.guard()).max(1)
+        // Half the arrows that hit can be used again.
+        if self.rng.chance(50) {
+            self.drop_arrow(at)
+        }
+        self.hurt(who, damage, self.player)
+        return true
     }
-    return false
+
+    /// The player zaps the wand at `slot` toward the cell `target`.
+    pub fn zap(&mut self, slot: usize,
+        target: Point
+    ) -> bool kills self.log@lines, self.actors[*], self.actors@items, self.loot@items {
+        let hero = self.hero_mut()
+        if slot >= hero.pack.len() || target == hero.at {
+            return false
+        }
+        let mut bolt = Bolt::Fire
+        let mut charges = 0
+        switch hero.pack[slot].kind {
+            case Wand(w) {
+                bolt = w.bolt
+                charges = w.charges
+            }
+            default {
+                self.log.add(format!("The {} is not a wand.", hero.pack[slot].name))
+                return false
+            }
+        }
+        if charges <= 0 {
+            self.log.add(String("The wand sputters: it is spent."))
+            return true
+        }
+        hero.pack[slot].kind = ItemKind::Wand{ bolt: bolt, charges: charges - 1 }
+        let flight = self.fly(hero.at, target, WAND_RANGE)
+        let who = flight.hit or {
+            self.log.add(format!("The bolt of {} fades away.", bolt_name(bolt)))
+            return true
+        }
+        self.bolt_hits(who, bolt, self.player)
+        return true
+    }
+
+    /// What a bolt of `bolt`, from `from`, does to whoever it reaches.
+    pub fn bolt_hits(&mut self, who: Key<Actor>,
+        bolt: Bolt,
+        from: Key<Actor>
+    ) kills self.log@lines, self.actors[*], self.actors@items, self.loot@items {
+        let target = self.actors.get(who) or return
+        let name = if who == self.player {
+            String("you")
+        } else {
+            format!("the {}", target.name())
+        }
+        switch bolt {
+            case Fire {
+                self.log.add(format!("Fire engulfs {}.", name))
+                self.afflict(who, Lasting{ effect: Effect::Burning, turns: 3, strength: 2 })
+                self.hurt(who, self.rng.roll(2, 6), from)
+            }
+            case Frost {
+                self.log.add(format!("Frost bites into {}.", name))
+                self.afflict(who, Lasting{ effect: Effect::Slowed, turns: 6 })
+                self.hurt(who, self.rng.roll(3, 4), from)
+            }
+            case Confusion {
+                self.log.add(format!("A shimmer washes over {}.", name))
+                self.afflict(who, Lasting{ effect: Effect::Confused, turns: 8 })
+            }
+            case Sleep {
+                let a = self.actors.get_mut(who) or return
+                if a.is_player() {
+                    self.log.add(String("You shake off a wave of drowsiness."))
+                    return
+                }
+                a.mind = Mind::Asleep{}
+                self.log.add(format!("{} falls asleep.", name))
+            }
+        }
+    }
 }
 
 pub fn arrows(count: i32) -> Item {
@@ -147,139 +280,3 @@ fn spend_ammo(
     let _ = take(hero, slot)
 }
 
-/// An arrow comes to rest at `p`, on the pile of arrows there if there is one.
-fn drop_arrow(world: &mut World, p: Point) kills world.loot[*], world.loot@items {
-    for &mut l in world.loot.values_mut() {
-        if l.at != p {
-            continue
-        }
-        switch l.item.kind {
-            case Ammo(a) {
-                l.item.kind = ItemKind::Ammo{ count: a.count + 1 }
-                return
-            }
-            default {}
-        }
-    }
-    let _ = world.loot.insert(Loot{ at: p, item: arrows(1) })
-}
-
-/// The player shoots their readied launcher at the cell `target`. `false`, costing no turn,
-/// when there is nothing to shoot with or nothing to aim at.
-pub fn shoot(
-    world: &mut World,
-    target: Point
-) -> bool kills world.log@lines, world.loot[*], world.loot@items, world.actors@items, world.actors[*] {
-    let hero = world.hero_mut()
-    let aim = launcher_aim(hero) or {
-        world.log.add(String("You have nothing ready to shoot with."))
-        return false
-    }
-    let slot = ammo_slot(hero) or {
-        world.log.add(String("You have no arrows."))
-        return false
-    }
-    let from = hero.at
-    if target == from {
-        return false
-    }
-    spend_ammo(hero, slot)
-    let flight = fly(world, from, target, aim.range)
-    let who = flight.hit or {
-        world.log.add(String("Your arrow clatters to the floor."))
-        drop_arrow(world, flight.stop)
-        return true
-    }
-    let victim = world.actors.get(who) or return true
-    let name = victim.name()
-    let at = victim.at
-    // Harder the further it flies.
-    if !world.rng.chance(95 - from.distance(at) * 5) {
-        world.log.add(format!("Your arrow misses the {}.", name))
-        drop_arrow(world, at)
-        return true
-    }
-    let damage = (aim.damage + world.rng.roll(1, 4) - victim.guard()).max(1)
-    // Half the arrows that hit can be used again.
-    if world.rng.chance(50) {
-        drop_arrow(world, at)
-    }
-    hurt(world, who, damage, world.player)
-    return true
-}
-
-/// The player zaps the wand at `slot` toward the cell `target`.
-pub fn zap(
-    world: &mut World,
-    slot: usize,
-    target: Point
-) -> bool kills world.log@lines, world.actors[*], world.actors@items, world.loot@items {
-    let hero = world.hero_mut()
-    if slot >= hero.pack.len() || target == hero.at {
-        return false
-    }
-    let mut bolt = Bolt::Fire
-    let mut charges = 0
-    switch hero.pack[slot].kind {
-        case Wand(w) {
-            bolt = w.bolt
-            charges = w.charges
-        }
-        default {
-            world.log.add(format!("The {} is not a wand.", hero.pack[slot].name))
-            return false
-        }
-    }
-    if charges <= 0 {
-        world.log.add(String("The wand sputters: it is spent."))
-        return true
-    }
-    hero.pack[slot].kind = ItemKind::Wand{ bolt: bolt, charges: charges - 1 }
-    let flight = fly(world, hero.at, target, WAND_RANGE)
-    let who = flight.hit or {
-        world.log.add(format!("The bolt of {} fades away.", bolt_name(bolt)))
-        return true
-    }
-    bolt_hits(world, who, bolt, world.player)
-    return true
-}
-
-/// What a bolt of `bolt`, from `from`, does to whoever it reaches.
-pub fn bolt_hits(
-    world: &mut World,
-    who: Key<Actor>,
-    bolt: Bolt,
-    from: Key<Actor>
-) kills world.log@lines, world.actors[*], world.actors@items, world.loot@items {
-    let target = world.actors.get(who) or return
-    let name = if who == world.player {
-        String("you")
-    } else {
-        format!("the {}", target.name())
-    }
-    switch bolt {
-        case Fire {
-            world.log.add(format!("Fire engulfs {}.", name))
-            afflict(world, who, Lasting{ effect: Effect::Burning, turns: 3, strength: 2 })
-            hurt(world, who, world.rng.roll(2, 6), from)
-        }
-        case Frost {
-            world.log.add(format!("Frost bites into {}.", name))
-            afflict(world, who, Lasting{ effect: Effect::Slowed, turns: 6 })
-            hurt(world, who, world.rng.roll(3, 4), from)
-        }
-        case Confusion {
-            world.log.add(format!("A shimmer washes over {}.", name))
-            afflict(world, who, Lasting{ effect: Effect::Confused, turns: 8 })
-        }
-        case Sleep {
-            let a = world.actors.get_mut(who) or return
-            if a.is_player() {
-                world.log.add(String("You shake off a wave of drowsiness."))
-                return
-            }
-            a.mind = Mind::Asleep{}
-            world.log.add(format!("{} falls asleep.", name))
-        }
-    }
-}

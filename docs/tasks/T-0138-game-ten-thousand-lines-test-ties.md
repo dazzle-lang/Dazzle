@@ -101,13 +101,45 @@ complaint. `for c in text` over a `&str` was refused against §10.4
    done 2026-11-30**: a clause may be wider than its body (D-0135, r174); T-0314 left open.
 
 **Still to write, toward 10,000 lines:** what would make a function that kills nothing
-begin to, which none of the features below did: state a helper keeps and changes (a
-monster's memory of where it has been, a quest log, a container of containers that is read
-and rebuilt); a second level kept while the player is away, so a level is not the whole
+begin to, which none of the features below did: state a helper keeps and changes (a quest
+log, a container of containers that is read and rebuilt; a monster's memory of where it has
+been is done, above, and changed no clause but its own); a second level kept while the player is away, so a level is not the whole
 world; spells the player chooses targets for; the window's own menus and a game over screen
 with the replay. The build time (T-0012) has not been measured.
 
-## Growing it, 2,500 to 4,632 lines (2026-11-29)
+## Its rules as methods, and a monster's memory (2026-11-30)
+
+**The rules moved into `impl World` blocks** (r180, D-0139). Every function whose first
+parameter was `world: &World` or `&mut World`, 46 of them in 12 files, is a method in an
+`impl World { … }` block in the file it was in, and every call `f(world, a)` is
+`world.f(a)`, the window's and the sim's included. Three stay free: the autopilot passes
+`has_loot`, `is_frontier` and `is_stairs` as `fn(&World, Point) -> bool` values, which a
+method cannot be. Done by a script, then `dz check`: two things needed a hand. A clause that
+named the world bare, `sends item to world`, and one function that was private to the
+module as a free function and private to `World` as a method, `affordable`, called from a
+free function: `pub(module)` now. Its `DZ0506` pointed "declared here" at `world.dz`, at
+the method's offset in `pilot.dz`: a compiler bug in T-0325, fixed the same day (the
+struct's `method_files` in each report that names a method's declaration, and a test). The
+clauses did not move: 167 functions, 38 with a clause, the same paths spelt `self.`; every
+game the sim plays ends exactly as before.
+
+**A monster remembers where it has been.** An `Actor` keeps the last twelve cells it stood
+on (`trail`), `step` records a monster's move, and a wandering monster, or a hunting one
+that has lost the scent, steps onto the open cell nearest its goal that it has not just been
+on (`fresh_step`). The save writes each trail, and a saved game still reads back, replays
+and plays on the same. State a helper keeps and changes, which the list below asked for, and
+**it rippled into no clause**: one new clause, `remember`'s own `kills self.trail@items`,
+since `step` and `think` already kill each actor's memory (`self.actors[*]`). The same
+finding as 2,500 to 4,632 lines below: a body that already kills most of the world has
+nothing to add.
+
+**A game bug it showed:** seed 1 ran out its 6,000 turns waiting at full health on level 6.
+The autopilot walks around a trap it knows of, and a teleport rune it had found stood in the
+only way on, so nothing was reachable and it waited for ever. It now steps over a known trap
+when there is no other way, and seed 1 wins. The games differ from before, as they should:
+monsters move differently.
+
+
 
 Written as before: bodies first, every clause left to `dz fix`. Six features, each counted
 with `tools/clause_count.py` before and after: effects that last (poison became one of eight,

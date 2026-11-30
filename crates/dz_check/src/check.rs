@@ -557,6 +557,13 @@ fn check_impl_conformance(cx: &mut Ctx, imp: &ImplSig, trait_name: &str, me: &st
 /// something to replace — so neither a silent shadow nor a signature that has drifted
 /// away from the base's can get through. The signature must match exactly: the whole
 /// point of a `virtual` is that a call through a `&Base` reaches this body.
+/// The file a struct's method `name` is declared in: its struct's, or the `impl World { … }`
+/// block's it was written in (spec §7.3, D-0139).
+fn method_file(cx: &Ctx, owner: SymbolId, name: &str) -> dz_span::FileId {
+    let block = cx.table.struct_sig(owner).and_then(|s| s.method_files.get(name).copied());
+    block.unwrap_or(cx.res.symbol(owner).file)
+}
+
 fn check_overrides(cx: &mut Ctx, sym: SymbolId) {
     let Some(sig) = cx.table.struct_sig(sym).cloned() else { return };
     let me = cx.res.symbol(sym).name.clone();
@@ -611,9 +618,9 @@ fn check_overrides(cx: &mut Ctx, sym: SymbolId) {
                     codes::SHADOWS_BASE_MEMBER,
                     format!("`{name}` is already inherited from `{bname}`"),
                 )
-                .at(cx.file, mine.span, "redeclared here")
+                .at(method_file(cx, sym, key), mine.span, "redeclared here")
                 .with_label(dz_diag::Label::secondary(
-                    cx.res.symbol(b).file,
+                    method_file(cx, b, name),
                     theirs.span,
                     "inherited from here",
                 ))
@@ -644,7 +651,7 @@ fn check_overrides(cx: &mut Ctx, sym: SymbolId) {
                         )
                         .at(cx.file, mine.span, "cannot be overridden")
                         .with_label(dz_diag::Label::secondary(
-                            cx.res.symbol(b).file,
+                            method_file(cx, b, name),
                             theirs.span,
                             "declared here, without `virtual`",
                         ))
@@ -741,7 +748,7 @@ fn check_override_signature(
         )
         .at(cx.file, mine.span, detail)
         .with_label(dz_diag::Label::secondary(
-            cx.res.symbol(base).file,
+            method_file(cx, base, name),
             theirs.span,
             "overriding this",
         ))
@@ -7398,7 +7405,10 @@ impl<'a, 'c> Body<'a, 'c> {
         let symbol = self.cx.res.symbol(owner);
         let owner_module = symbol.module;
         let owner_name = symbol.name.clone();
-        let decl_file = symbol.file;
+        // A method written in an `impl World { … }` block is declared in that block's file
+        // (spec §7.3, D-0139).
+        let block_file = self.cx.table.struct_sig(owner).and_then(|s| s.method_files.get(member));
+        let decl_file = block_file.copied().unwrap_or(symbol.file);
 
         // Inside the struct's own methods everything is reachable (spec §4). A trait's
         // methods are as visible as the trait: they are its whole interface, and seeing the

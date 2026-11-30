@@ -75,9 +75,9 @@ fn draw_map(world: &World) {
                     rl::DrawRectangle(x * CELL, y * CELL, CELL, CELL, shade(rl::Color{ r: 90, g: 84, b: 110, a: 255 }, lit))
                 }
                 case Floor {
-                    if known_trap(world, p) {
+                    if world.known_trap(p) {
                         glyph('^', p, shade(rl::Color{ r: 220, g: 80, b: 200, a: 255 }, lit))
-                    } else if in_shop(world, p) {
+                    } else if world.in_shop(p) {
                         glyph('.', p, shade(rl::Color{ r: 170, g: 150, b: 90, a: 255 }, lit))
                     } else {
                         glyph('.', p, shade(rl::Color{ r: 120, g: 120, b: 120, a: 255 }, lit))
@@ -204,7 +204,7 @@ fn draw_mark(world: &World, ui: &Ui) {
         }
     }
     rl::DrawRectangleLines(ui.cursor.x * CELL, ui.cursor.y * CELL, CELL, CELL, rl::YELLOW)
-    let line = describe(world, ui.cursor)
+    let line = world.describe(ui.cursor)
     rl::DrawText(line.as_cstr(), 8, MAP_HEIGHT * CELL + 6 + LOG_LINES as i32 * 18, 16, rl::YELLOW)
 }
 
@@ -294,7 +294,7 @@ fn begin_aim(world: &World, ui: &mut Ui, wand: usize?) kills ui.wand {
     ui.mode = Mode::Aim
     ui.wand = wand
     ui.target = 0
-    let found = targets(world, aim_range(world, ui))
+    let found = world.targets(aim_range(world, ui))
     ui.cursor = if found.is_empty() {
         world.hero().at
     } else {
@@ -366,7 +366,7 @@ fn read_action(world: &World, ui: &mut Ui) -> Action? kills ui.wand {
                 return none
             }
             if rl::IsKeyPressed(rl::KEY_TAB) {
-                let found = targets(world, aim_range(world, ui))
+                let found = world.targets(aim_range(world, ui))
                 if !found.is_empty() {
                     ui.target = (ui.target + 1) % found.len()
                     ui.cursor = found[ui.target]
@@ -406,7 +406,7 @@ fn pack_key(ch: char) -> Action? {
 #[main_thread]
 fn read_play(world: &World, ui: &mut Ui) -> Action? kills ui.wand {
     if rl::IsKeyDown(rl::KEY_TAB) {
-        return autopilot(world)
+        return world.autopilot()
     }
     if let dir = arrow_step() {
         return Action::Step{ dir: dir }
@@ -449,7 +449,7 @@ fn read_play(world: &World, ui: &mut Ui) -> Action? kills ui.wand {
 }
 
 fn save_or_say(world: &mut World, path: &Path) kills world.log@lines {
-    save_game(world, path) or { e ->
+    world.save_game(path) or { e ->
         world.log.add(format!("The game could not be saved: {}", e.message))
         return
     }

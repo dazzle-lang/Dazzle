@@ -14,6 +14,9 @@ pub enum Kind {
     Keeper
 }
 
+/// How many cells a monster remembers having stood on.
+pub const TRAIL: usize = 12
+
 /// What a monster is doing. The player has a mind too, and never reads it.
 pub union Mind {
     Asleep {}
@@ -263,7 +266,10 @@ pub struct Actor {
     pub launcher: usize? = none
     /// What lasts on it: poison, haste, a shield of stone.
     pub effects: List<Lasting>
-    pub gold:    i32 = 0
+    /// The cells a monster last stood on, newest last, at most `TRAIL`: a wandering one does
+    /// not go back over them, and one that has lost the scent looks where it has not been.
+    pub trail: List<Point>
+    pub gold:  i32 = 0
     pub xp:      i32 = 0
     pub level:   i32 = 1
 
@@ -280,6 +286,19 @@ pub struct Actor {
 
     pub fn is_player(&self) -> bool {
         return kind == Kind::Player
+    }
+
+    /// That it stood on `p`, forgetting the oldest cell it remembers past `TRAIL`.
+    pub fn remember(&mut self, p: Point) kills self.trail@items {
+        if trail.len() == TRAIL {
+            let _ = trail.remove(0)
+        }
+        trail.push(p)
+    }
+
+    /// Whether `p` is on its trail.
+    pub fn has_been(&self, p: Point) -> bool {
+        return trail.contains(&p)
     }
 
     pub fn is_alive(&self) -> bool {

@@ -58,7 +58,7 @@ pub struct World {
         self.seed = seed
         self.build_level(Actor(Kind::Player, Point{}))
         log.add(String("You enter the dungeon."))
-        look(&mut self)
+        self.look()
     }
 
     /// A new level at the current depth, with `hero` at its start.
@@ -72,7 +72,7 @@ pub struct World {
         let mut arriving = hero
         arriving.at = level.start
         player = actors.insert(arriving)
-        let shop_room = maybe_shop(&mut self, &level.rooms)
+        let shop_room = self.maybe_shop(&level.rooms)
         for i, &room in level.rooms.indexed() {
             // The first room is where the player arrives: nothing waits there, nor in a shop.
             if i == 0 || shop_room == i {
@@ -98,7 +98,7 @@ pub struct World {
             }
         }
         map = level.map
-        lay_traps(&mut self, level.start, level.stairs)
+        self.lay_traps(level.start, level.stairs)
         scent.clear()
         for _ in 0..(MAP_WIDTH * MAP_HEIGHT) as usize {
             scent.push(-1)
@@ -160,26 +160,26 @@ pub struct World {
         history.push(action)
         let spent = switch action {
             case Step(s) {
-                step(&mut self, player, s.dir)
+                self.step(player, s.dir)
             }
             case Wait { true }
             case PickUp {
-                pick_up(&mut self)
+                self.pick_up()
             }
             case Use(u) {
-                use_item(&mut self, u.slot)
+                self.use_item(u.slot)
             }
             case Discard(d) {
-                discard(&mut self, d.slot)
+                self.discard(d.slot)
             }
             case Descend {
                 self.descend()
             }
             case Fire(f) {
-                shoot(&mut self, f.at)
+                self.shoot(f.at)
             }
             case Zap(z) {
-                zap(&mut self, z.slot, z.at)
+                self.zap(z.slot, z.at)
             }
         }
         if !spent || phase != Phase::Playing {
@@ -197,19 +197,19 @@ pub struct World {
         }
         for _ in 0..rounds {
             if phase == Phase::Playing {
-                run_monsters(&mut self)
+                self.run_monsters()
             }
         }
         if phase == Phase::Playing {
-            tick_effects(&mut self)
+            self.tick_effects()
         }
         if phase == Phase::Playing && turn % 10 == 0 {
             let _ = self.hero_mut().heal(1)
         }
         if phase == Phase::Playing {
-            search(&mut self)
+            self.search()
         }
-        look(&mut self)
+        self.look()
     }
 
     fn descend(
@@ -228,7 +228,7 @@ pub struct World {
         depth += 1
         self.build_level(hero)
         log.add(format!("You descend to level {}.", depth))
-        look(&mut self)
+        self.look()
         return true
     }
 }

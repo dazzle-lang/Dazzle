@@ -77,11 +77,11 @@ fn broken(world: &World) -> String {
 
 /// Whether the game's replay plays it again to the same world.
 fn replays(world: &World) -> bool {
-    let again = replay(replay_text(world).as_str()) or { e ->
+    let again = replay(world.replay_text().as_str()) or { e ->
         println!("  the replay does not play: {}", e.message)
         return false
     }
-    return save_text(&again).as_str() == save_text(world).as_str()
+    return again.save_text().as_str() == world.save_text().as_str()
 }
 
 fn play(seed: u64, turns: i32) {
@@ -89,7 +89,7 @@ fn play(seed: u64, turns: i32) {
     let mut fault = broken(&world)
     while world.phase == Phase::Playing && world.turn < turns && fault.is_empty() {
         let before = world.turn
-        world.act(autopilot(&world))
+        world.act(world.autopilot())
         fault = broken(&world)
         // An action that took no time would be chosen again for ever.
         if world.turn == before && world.phase == Phase::Playing && fault.is_empty() {
@@ -125,7 +125,7 @@ fn advance(
     let until = world.turn + turns
     while world.phase == Phase::Playing && world.turn < until {
         let before = world.turn
-        world.act(autopilot(world))
+        world.act(world.autopilot())
         if world.turn == before {
             break
         }
@@ -143,16 +143,16 @@ fn saves(seed: u64, at: i32) {
     let effects = first.hero().effects.len()
     let traps = first.traps.len()
     let shop = first.shop != none
-    let text = save_text(&first)
+    let text = first.save_text()
     let mut second = load_text(text.as_str()) or { e ->
         println!("seed {}: the save does not read back: {}", seed, e.message)
         return
     }
-    let same_text = save_text(&second).as_str() == text.as_str()
+    let same_text = second.save_text().as_str() == text.as_str()
     let replayed = replays(&second)
     advance(&mut first, 200)
     advance(&mut second, 200)
-    let same_game = save_text(&first).as_str() == save_text(&second).as_str()
+    let same_game = first.save_text().as_str() == second.save_text().as_str()
     println!("seed {}: saved on level {} at turn {} with {} effects, {} traps, a shop {}: reads back the same {}, replays {}, plays on the same {} to turn {}", seed, level, saved_at, effects, traps, shop, same_text, replayed, same_game, first.turn)
 }
 
@@ -179,12 +179,12 @@ fn main() {
     saves(8, 1700)
     let mut world = World(6)
     advance(&mut world, 50)
-    let text = save_text(&world)
+    let text = world.save_text()
     println!("refused: nothing {}, another version {}, half a save {}, a whole one {}", refused(""), refused("rogue 9"), refused(text.cut_chars(0, text.len() / 2)), refused(text.as_str()))
     println!("replays refused: nothing {}, a wrong action {}, a short one {}", replay_refused(""), replay_refused("replay 1\nseed 1\nactions 1\nleap 1 1\n"), replay_refused("replay 1\nseed 1\nactions 1\nzap 1 1\n"))
     // What the front end's look command says, where the player stands and around them.
     let at = world.hero().at
     for p in [at, at + Point{ x: 1, y: 0 }, at + Point{ x: 0, y: 1 }, Point{ x: 0, y: 0 }] {
-        println!("looked: {}", describe(&world, p))
+        println!("looked: {}", world.describe(p))
     }
 }

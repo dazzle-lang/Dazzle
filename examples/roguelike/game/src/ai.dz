@@ -1,89 +1,168 @@
 const SCENT_REACH: i32 = 24
 
-fn scent_at(world: &World, p: Point) -> i32 {
-    if !world.map.contains(p) {
-        return -1
-    }
-    return world.scent[(p.y * world.map.width + p.x) as usize]
-}
-
-/// Work out how many steps each cell is from the player, as far as `SCENT_REACH`, by
-/// spreading outward from where they stand.
-pub fn spread_scent(world: &mut World) {
-    for &mut s in world.scent {
-        s = -1
-    }
-    let width = world.map.width
-    let origin = world.hero().at
-    let mut frontier = Deque<Point>()
-    world.scent[(origin.y * width + origin.x) as usize] = 0
-    frontier.push_back(origin)
-    loop {
-        let p = frontier.pop_front() or break
-        let here = scent_at(world, p)
-        if here >= SCENT_REACH {
-            continue
+impl World {
+    fn scent_at(&self, p: Point) -> i32 {
+        if !self.map.contains(p) {
+            return -1
         }
-        for n in NEIGHBOURS {
-            let q = p + n
-            if world.map.walkable(q) && scent_at(world, q) < 0 {
-                world.scent[(q.y * width + q.x) as usize] = here + 1
-                frontier.push_back(q)
+        return self.scent[(p.y * self.map.width + p.x) as usize]
+    }
+
+    /// Work out how many steps each cell is from the player, as far as `SCENT_REACH`, by
+    /// spreading outward from where they stand.
+    pub fn spread_scent(&mut self) {
+        for &mut s in self.scent {
+            s = -1
+        }
+        let width = self.map.width
+        let origin = self.hero().at
+        let mut frontier = Deque<Point>()
+        self.scent[(origin.y * width + origin.x) as usize] = 0
+        frontier.push_back(origin)
+        loop {
+            let p = frontier.pop_front() or break
+            let here = self.scent_at(p)
+            if here >= SCENT_REACH {
+                continue
+            }
+            for n in NEIGHBOURS {
+                let q = p + n
+                if self.map.walkable(q) && self.scent_at(q) < 0 {
+                    self.scent[(q.y * width + q.x) as usize] = here + 1
+                    frontier.push_back(q)
+                }
             }
         }
     }
-}
 
-/// The neighbouring step that best follows the scent: down it when `closer`, up it
-/// otherwise. A zero step when no free neighbour is any better than staying.
-fn follow_scent(world: &World, from: Point, closer: bool) -> Point {
-    let mut best = Point{}
-    let mut best_scent = scent_at(world, from)
-    if best_scent < 0 {
+    /// The neighbouring step that best follows the scent: down it when `closer`, up it
+    /// otherwise. A zero step when no free neighbour is any better than staying.
+    fn follow_scent(&self, from: Point, closer: bool) -> Point {
+        let mut best = Point{}
+        let mut best_scent = self.scent_at(from)
+        if best_scent < 0 {
+            return best
+        }
+        for n in NEIGHBOURS {
+            let q = from + n
+            let s = self.scent_at(q)
+            if s < 0 || !self.is_free(q) && s != 0 {
+                continue
+            }
+            if closer && s < best_scent || !closer && s > best_scent {
+                best = n
+                best_scent = s
+            }
+        }
         return best
     }
-    for n in NEIGHBOURS {
-        let q = from + n
-        let s = scent_at(world, q)
-        if s < 0 || !world.is_free(q) && s != 0 {
-            continue
-        }
-        if closer && s < best_scent || !closer && s > best_scent {
-            best = n
-            best_scent = s
-        }
-    }
-    return best
-}
 
-/// Every monster's turn, in the order they were made.
-pub fn run_monsters(
-    world: &mut World
-) kills world.log@lines, world.actors[*], world.actors@items, world.loot@items {
-    spread_scent(world)
-    let mut movers = List<Key<Actor>>()
-    for i in 0..world.actors.len() {
-        let key = world.actors.key_at(i)
-        if key != world.player {
-            movers.push(key)
+    /// Every monster's turn, in the order they were made.
+    pub fn run_monsters(&mut self) kills self.log@lines, self.actors[*], self.actors@items, self.loot@items {
+        self.spread_scent()
+        let mut movers = List<Key<Actor>>()
+        for i in 0..self.actors.len() {
+            let key = self.actors.key_at(i)
+            if key != self.player {
+                movers.push(key)
+            }
+        }
+        for who in movers {
+            if self.phase != Phase::Playing {
+                return
+            }
+            let me = self.actors.get(who) or continue
+            // A slowed monster moves every other turn, and a hasted one twice in each.
+            let times = if me.has(Effect::Hasted) {
+                2
+            } else if me.has(Effect::Slowed) && self.turn % 2 == 1 {
+                0
+            } else {
+                1
+            }
+            for _ in 0..times {
+                if self.phase == Phase::Playing {
+                    self.think(who)
+                }
+            }
         }
     }
-    for who in movers {
-        if world.phase != Phase::Playing {
-            return
+
+    /// The step from `me` towards `goal` onto a cell it can enter and has not just been on,
+    /// the one nearest the goal; straight at the goal where every open cell is on its trail.
+    fn fresh_step(&self, me: &Actor, goal: Point) -> Point {
+        let mut best: Point? = none
+        let mut nearest = 0
+        for &dir in NEIGHBOURS {
+            let to = me.at + dir
+            if !self.map.walkable(to) || me.has_been(to) || self.actor_at(to) != none {
+                continue
+            }
+            let apart = to.distance(goal)
+            if best == none || apart < nearest {
+                best = dir
+                nearest = apart
+            }
         }
-        let me = world.actors.get(who) or continue
-        // A slowed monster moves every other turn, and a hasted one twice in each.
-        let times = if me.has(Effect::Hasted) {
-            2
-        } else if me.has(Effect::Slowed) && world.turn % 2 == 1 {
-            0
-        } else {
-            1
-        }
-        for _ in 0..times {
-            if world.phase == Phase::Playing {
-                think(world, who)
+        return best or me.at.toward(goal)
+    }
+
+    fn think(&mut self, who: Key<Actor>
+    ) kills self.log@lines, self.actors[*], self.actors@items, self.loot@items {
+        // It may have died earlier this turn.
+        let me = self.actors.get_mut(who) or return
+        let hero_at = self.hero().at
+        let b = breed(me.kind)
+        let apart = me.at.distance(hero_at)
+        let sees = apart <= b.sight && self.map.is_visible(me.at)
+        me.mind = next_mind(me, hero_at, sees, &mut self.rng)
+
+        switch me.mind {
+            case Asleep {}
+            case Keeping(k) {
+                // Back to its post, if something moved it.
+                if me.at != k.post {
+                    let _ = self.step(who, me.at.toward(k.post))
+                }
+            }
+            case Wandering(w) {
+                if me.at == w.goal || self.rng.chance(10) {
+                    me.mind = Mind::Wandering{ goal: self.random_free_cell() }
+                    return
+                }
+                let _ = self.step(who, self.fresh_step(me, w.goal))
+            }
+            case Hunting(h) {
+                if sees && apart <= b.reach && (apart == 1 || clear_line(&self.map, me.at, hero_at)) {
+                    self.strike(who, self.player)
+                    return
+                }
+                // A caster casts from afar when it has a clear shot, now and then.
+                if let bolt = b.bolt {
+                    if sees && apart > 1 && apart <= WAND_RANGE && self.in_line_of_fire(me.at, hero_at, WAND_RANGE) && self.rng.chance(40) {
+                        self.log.add(format!("The {} casts a bolt of {}.", me.name(), bolt_name(bolt)))
+                        self.bolt_hits(self.player, bolt, who)
+                        return
+                    }
+                }
+                let mut dir = self.follow_scent(me.at, true)
+                if dir.is_zero() {
+                    // The scent is gone: towards where the player was last seen, and past
+                    // it, where this one has not been.
+                    dir = self.fresh_step(me, h.last_seen)
+                }
+                let _ = self.step(who, dir)
+            }
+            case Fleeing {
+                let dir = self.follow_scent(me.at, false)
+                if dir.is_zero() {
+                    // Cornered: it turns and bites.
+                    if apart == 1 {
+                        self.strike(who, self.player)
+                    }
+                    return
+                }
+                let _ = self.step(who, dir)
             }
         }
     }
@@ -131,62 +210,3 @@ fn next_mind(me: &Actor, hero_at: Point, sees: bool, rng: &mut Rng) -> Mind {
     }
 }
 
-fn think(
-    world: &mut World,
-    who: Key<Actor>
-) kills world.log@lines, world.actors[*], world.actors@items, world.loot@items {
-    // It may have died earlier this turn.
-    let me = world.actors.get_mut(who) or return
-    let hero_at = world.hero().at
-    let b = breed(me.kind)
-    let apart = me.at.distance(hero_at)
-    let sees = apart <= b.sight && world.map.is_visible(me.at)
-    me.mind = next_mind(me, hero_at, sees, &mut world.rng)
-
-    switch me.mind {
-        case Asleep {}
-        case Keeping(k) {
-            // Back to its post, if something moved it.
-            if me.at != k.post {
-                let _ = step(world, who, me.at.toward(k.post))
-            }
-        }
-        case Wandering(w) {
-            if me.at == w.goal || world.rng.chance(10) {
-                me.mind = Mind::Wandering{ goal: world.random_free_cell() }
-                return
-            }
-            let _ = step(world, who, me.at.toward(w.goal))
-        }
-        case Hunting(h) {
-            if sees && apart <= b.reach && (apart == 1 || clear_line(&world.map, me.at, hero_at)) {
-                strike(world, who, world.player)
-                return
-            }
-            // A caster casts from afar when it has a clear shot, now and then.
-            if let bolt = b.bolt {
-                if sees && apart > 1 && apart <= WAND_RANGE && in_line_of_fire(world, me.at, hero_at, WAND_RANGE) && world.rng.chance(40) {
-                    world.log.add(format!("The {} casts a bolt of {}.", me.name(), bolt_name(bolt)))
-                    bolt_hits(world, world.player, bolt, who)
-                    return
-                }
-            }
-            let mut dir = follow_scent(world, me.at, true)
-            if dir.is_zero() {
-                dir = me.at.toward(h.last_seen)
-            }
-            let _ = step(world, who, dir)
-        }
-        case Fleeing {
-            let dir = follow_scent(world, me.at, false)
-            if dir.is_zero() {
-                // Cornered: it turns and bites.
-                if apart == 1 {
-                    strike(world, who, world.player)
-                }
-                return
-            }
-            let _ = step(world, who, dir)
-        }
-    }
-}

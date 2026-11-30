@@ -486,3 +486,30 @@ fn a_value_where_a_reference_is_wanted_is_offered_one() {
     assert!(text.contains("        tick(&mut self)\n") && text.contains("show(&w)"), "{text}");
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(1), "{text}");
 }
+
+/// A method written in an `impl` block is declared in the block's file, and every report
+/// that points at its declaration says so (spec §7.3, D-0139): here a private one called
+/// from a free function, whose "declared here" once named the struct's file at the method's
+/// offset in the other.
+#[test]
+fn a_method_in_a_block_is_declared_in_the_blocks_file() {
+    let dir = project(
+        "block_file",
+        "fn main() {\n    let w = World{}\n    println!(\"{}\", peek(&w))\n}\n\nfn peek(w: &World) -> i32 {\n    return w.secret()\n}\n",
+    );
+    std::fs::write(dir.join("src/world.dz"), "pub struct World {\n    m_n: i32 = 7\n}\n").unwrap();
+    std::fs::write(
+        dir.join("src/rules.dz"),
+        "impl World {\n    fn secret(&self) -> i32 {\n        return m_n\n    }\n}\n",
+    )
+    .unwrap();
+    let v = json(&dir);
+    let d = &v["diagnostics"][0];
+    assert_eq!(d["code"], "DZ0506", "{v}");
+    let declared = d["labels"]
+        .as_array()
+        .and_then(|ls| ls.iter().find(|l| l["message"] == "declared here"))
+        .unwrap_or_else(|| panic!("a declared-here label: {d}"));
+    assert!(declared["file"].as_str().unwrap().ends_with("rules.dz"), "{declared}");
+    assert_eq!(declared["line"], 2, "{declared}");
+}

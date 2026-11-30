@@ -102,12 +102,14 @@ fn read_actions(lines: &mut Lines, count: i64) !-> List<Action> {
     return out
 }
 
-/// The game so far, as a replay.
-pub fn replay_text(world: &World) -> String {
-    let mut out = String()
-    out += format!("replay {}\nseed {}\nactions {}\n", REPLAY_VERSION, world.seed as i64, world.history.len())
-    write_actions(&mut out, world)
-    return out
+impl World {
+    /// The game so far, as a replay.
+    pub fn replay_text(&self) -> String {
+        let mut out = String()
+        out += format!("replay {}\nseed {}\nactions {}\n", REPLAY_VERSION, self.seed as i64, self.history.len())
+        write_actions(&mut out, &self)
+        return out
+    }
 }
 
 /// The game a replay describes, played again from its seed to where it ended.
