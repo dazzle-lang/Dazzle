@@ -252,6 +252,9 @@ fn main() {
     }
     let j = find(&xs, 4) or return         // or leave
     println!("{} {}", i, j)
+    if find(&xs, 5) == 1 {                 // equal when it holds that value, false when empty
+        println!("second")
+    }
 }
 ```
 
@@ -317,6 +320,13 @@ fn area(s: &Shape) -> f32 {
     }
 }
 
+fn color(t: Team) -> i32 {
+    return switch t {                      // a switch is a value; a one-value arm is one line
+        case Red { 0xff0000 }
+        case Blue { 0x0000ff }
+    }
+}
+
 fn main() {
     let team = Team::Blue
     switch team {
@@ -329,6 +339,9 @@ fn main() {
     }
     let s = Shape::Rect{ w: 2.0, h: 3.0 }
     println!("{}", area(&s))
+    // `as` turns an enum into a number; every enum has the way back, and its names.
+    let back = Team::from_value(1) or Team::Red        // `none` when no variant has it
+    println!("{} {}", back.name(), color(back))        // also Team::from_name, Team::variants()
 }
 ```
 
@@ -377,7 +390,7 @@ fn shout(name: &str) -> String {
 
 fn main() {
     let mut s = String("Dazzle")
-    s.push_str(" primer")
+    s += " primer"                         // appends: a `&str`, a `String` (`format!(…)`) or a `char`
     if s.as_str() == "Dazzle primer" {     // `==` compares the text
         println!("same")
     }
@@ -519,6 +532,7 @@ A section cited as `§6.7`, here or by an error, is `dz doc §6.7`.
 | `Option<T>`, `nullptr` as "none" | `T?`, `none` |
 | `match`, `case x:` with `break` | `switch` with `case X { … }`, no fallthrough |
 | `enum` with data | `union` |
+| `static_cast<E>(n)`, an `int` to an enum | `E::from_value(n)`, an `E?`; `as` goes only the other way |
 | `Foo::new()`, `__init__` | a constructor named after the struct: `Foo()` |
 | `interface`, inheritance first | `trait` and `impl`; a struct may inherit one struct |
 | `s.len` or `s.size()` on text | `s.byte_len` for bytes, `s.len()` counts characters |
