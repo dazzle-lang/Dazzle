@@ -75,6 +75,10 @@ Literals are *untyped* until they meet a context that types them, so `let x: u64
 `let y: f32 = 1` are both fine and neither is a cast. Overflow at the point of typing is a
 compile error: `let b: u8 = 300` does not compile.
 
+A method called on a literal, or on arithmetic of literals alone, has nothing else to type
+it, so it takes the default: `5.hash()` is an `i32`'s, `(3 - 3).sign()` too, and
+`(-2.5).abs()` an `f64`'s. `[DECIDED — D-0134]`
+
 **Characters.** `'a'`, `'\n'`, `'\u{1F600}'`. A `char` is a Unicode scalar value, 32 bits.
 
 **Strings.** `"hello"` with escapes `\n \r \t \\ \" \0 \xNN \u{...}`. A newline inside a

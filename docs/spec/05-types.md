@@ -313,6 +313,10 @@ for one that comes from input, where failure is a case to handle: `let part = xs
 or return`. An array has its slice's, a writable slice a read-only one's too.
 `[DECIDED — D-0100]`
 
+**A slice answers `len()` and `is_empty()`** as a `List` does, beside its `len` field, so
+"how many" has one spelling on every collection: `world.actors.values().len()`.
+`[DECIDED — D-0134]`
+
 **Text says its unit.** UTF-8 text is reached by byte or by character, and a position means
 nothing without saying which, so text has no brackets (`DZ0515`) and every way in names its
 unit, panicking where its `get_` or `slice_` twin gives `none` or `null`:

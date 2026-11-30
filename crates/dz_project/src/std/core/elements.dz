@@ -5,6 +5,10 @@ pub trait Elements {
     type Item
     fn get(&self, i: usize) -> ^Item in self
     fn slice(&self, from: usize, to: usize) -> ^[]Item in self
+    /// How many elements, as the `len` field says and as a `List`'s `len()` does, so "how
+    /// many" is one spelling on every collection (D-0134).
+    fn len(&self) -> usize
+    fn is_empty(&self) -> bool
 }
 
 /// `xs.get_mut(i)` and `xs.slice_mut(a, b)` on a slice that may be written.
@@ -31,6 +35,16 @@ impl<T> Elements for &[]T {
             return null
         }
         return self[from..to]
+    }
+
+    #[inline]
+    fn len(&self) -> usize {
+        return self.len
+    }
+
+    #[inline]
+    fn is_empty(&self) -> bool {
+        return self.len == 0
     }
 }
 

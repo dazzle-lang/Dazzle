@@ -3276,3 +3276,14 @@ fn small_conveniences(counts: &List<i64>) -> usize {
     }
     return n + p.rows.len()
 }
+
+// T-0308 rows 6 and 7, D-0134: a slice answers `len()` and `is_empty()`, and arithmetic on
+// literals alone has the type `let` would give it.
+fn slice_len_and_literal_sign(xs: &List<i32>) -> i32 {
+    let all = xs[0..xs.len()]
+    let n = all.len() as i32 + (3 - 3).sign()
+    if all.is_empty() {
+        return n
+    }
+    return n + (-2).sign()
+}

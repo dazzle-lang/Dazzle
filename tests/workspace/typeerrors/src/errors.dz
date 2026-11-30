@@ -2240,3 +2240,9 @@ struct HoldsNeeds {
 fn leaves_out_what_has_no_default() -> HoldsNeeds {
     return HoldsNeeds{ count: 1 }
 }
+
+// D-0134: a number has no fields, so a name it lacks is a method it lacks, and the nearest
+// it has is offered: `signum` is `sign` (DZ0505).
+fn a_number_has_no_signum(n: i32) -> i32 {
+    return n.signum()
+}

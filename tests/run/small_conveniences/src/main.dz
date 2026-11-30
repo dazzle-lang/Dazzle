@@ -4,6 +4,9 @@
 // - an optional equals a value of what it holds when it holds that value, where the payload
 //   compares as the machine does (§9.4);
 // - a range's bound that refers to a number is the number, as an operator's operand is (§5.2).
+// And two more (T-0308 rows 6 and 7; D-0134): a slice answers `len()` and `is_empty()` as a
+// `List` does, and arithmetic on literals alone takes the type `let` would give it, so
+// `(3 - 3).sign()` is an `i32`'s.
 
 struct Point {
     pub x: i32 = 0
@@ -52,4 +55,12 @@ fn main() {
         seen += i as i32
     }
     println!("{}", seen)
+
+    let mut names = List<String>()
+    names.push(String("ada"))
+    names.push(String("bob"))
+    let all = names[0..2]
+    let none_of = names[1..1]
+    println!("{} {} {} {}", all.len(), all.len, all.is_empty(), none_of.is_empty())
+    println!("{} {} {} {}", (3 - 3).sign(), (-7).sign(), (2 * 4).sign(), (-2.5).abs())
 }

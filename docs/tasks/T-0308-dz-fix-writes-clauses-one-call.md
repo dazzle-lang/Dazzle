@@ -33,8 +33,10 @@ and to be split when one is taken. The larger findings are in T-0138 itself.
 **Done 2026-11-30: rows 3, 5 and 11**, the user's call (D-0132, r172): a literal leaves out
 any field whose type has a default, an optional equals a value of what it holds, and a
 range's bound read from a list is the number (`tests/run/small_conveniences`). Row 8 is the
-formatter's, with the compact layout (D-0133). Left: rows 2, 4, 6, 7 and 9; the user asked
-what 6 and 7 are, and has not decided them.
+formatter's, with the compact layout (D-0133). **Rows 6 and 7 done the same
+day** (D-0134, r173): a slice answers `len()` and `is_empty()`; integers already had `sign()`,
+which `n.signum()` now points to, and `(3 - 3).sign()` takes `let`'s type. Left: rows 2, 4
+and 9.
 
 **The review's lean on the rows that are the user's** (2026-11-29): row 3, a literal leaves out any field whose type has a default; row 5, an optional compares with a value of its type; row 6, a slice has `len()` as a `List` does; row 7, integers have `signum`; row 11, an element read where a value is wanted is the value (T-0213); row 9, `impl World { … }` in another file of the same module only, the largest of them. Each is a §21 row.
 

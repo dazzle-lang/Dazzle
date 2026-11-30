@@ -8383,6 +8383,20 @@ body impl#69 method slice -> ^[]T
         local _0 self: &[]T
         local _1 from: usize
         local _2 to: usize
+body impl#69 method len -> usize
+  param _0 self: &[]T
+  block
+    return: !
+      len: usize
+        local _0 self: &[]T
+body impl#69 method is_empty -> bool
+  param _0 self: &[]T
+  block
+    return: !
+      binary ==: bool
+        len: usize
+          local _0 self: &[]T
+        int 0: usize
 body impl#70 method get_mut -> ^mut T
   param _0 self: &mut []T
   param _1 i: usize
@@ -28014,3 +28028,32 @@ body fn small_conveniences -> usize
         call-method List::len: usize
           field #1: List<String>
             local _1 p: PickPanel
+body fn slice_len_and_literal_sign -> i32
+  param _0 xs: &List<i32>
+  block
+    let _1 all: &[]i32
+      call-method Slice::cut: &[]i32
+        local _0 xs: &List<i32>
+        int 0: usize
+        call-method List::len: usize
+          local _0 xs: &List<i32>
+    let _2 n: i32
+      binary +: i32
+        cast: i32
+          call-method Elements::len: usize
+            local _1 all: &[]i32
+        call-method Integer::sign: i32
+          binary -: i32
+            int 3: i32
+            int 3: i32
+    if: void
+      call-method Elements::is_empty: bool
+        local _1 all: &[]i32
+      block
+        return: !
+          local _2 n: i32
+    return: !
+      binary +: i32
+        local _2 n: i32
+        call-method Integer::sign: i32
+          int -2: i32

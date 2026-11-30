@@ -5507,6 +5507,37 @@ impl<'a, 'c> Body<'a, 'c> {
         }
         let Some(sym) = peeled.named() else {
             let t = self.cx.name_of(&peeled);
+            // `n.signum()`: a number has no fields, so the name is a method it lacks, said as
+            // one, with the nearest it has (D-0134; `sign`).
+            if matches!(peeled, Ty::Int(_) | Ty::Float(_)) {
+                let mut names: Vec<String> = Vec::new();
+                for trait_name in ["Integer", "Float", "Number", "Hash", "Eq", "Ord", "Format"] {
+                    let Some(tr) = self.cx.table.prelude_trait_named(trait_name) else {
+                        continue;
+                    };
+                    if let Some(sig) = self.cx.table.struct_sig(tr) {
+                        if trait_name == "Format"
+                            || self.cx.table.builtin_implements(&peeled, trait_name, &[])
+                        {
+                            names.extend(sig.methods.keys().cloned());
+                        }
+                    }
+                }
+                let mut d = dz_diag::Diagnostic::error(
+                    codes::NO_SUCH_FIELD,
+                    format!("`{t}` has no field or method `{}`", name.name),
+                )
+                .at(self.cx.file, name.span, "not something a number has");
+                d = match dz_resolve::closest(&name.name, names.iter().map(String::as_str)) {
+                    Some(s) => d.did_you_mean(&s),
+                    None => d.with_help(
+                        "a number's methods are its `Integer` or `Float` and `Number`: \
+                         `dz api Integer` lists them (spec §14.4)",
+                    ),
+                };
+                self.cx.diags.push(d);
+                return (Ty::Error, None);
+            }
             self.cx.error(
                 codes::NO_SUCH_FIELD,
                 name.span,
@@ -7257,9 +7288,8 @@ impl<'a, 'c> Body<'a, 'c> {
             // `5.hash()`, `2.5.sqrt()`: a literal receiver has nothing else to give it a type,
             // so it takes the one `let` would — `i32` or `f64` (spec §2.5) — and is checked
             // again with it, leaving no untyped node behind for codegen.
-            if matches!(recv.ty, Ty::IntLit | Ty::FloatLit)
-                && matches!(base.kind, ExprKind::Int(_) | ExprKind::Float(_))
-            {
+            // So does arithmetic on literals alone, `(3 - 3).sign()` (D-0134).
+            if matches!(recv.ty, Ty::IntLit | Ty::FloatLit) && literals_only(base) {
                 let wanted = recv.ty.defaulted();
                 self.hir.rollback(mark);
                 recv = self.expr(base, Some(&wanted));
@@ -11168,7 +11198,19 @@ impl<'a, 'c> Body<'a, 'c> {
     }
 }
 
-/// `^str` or `^[]T`: text or a slice that may be absent, whose empty case is `null`. It is`n/// held as an optional (spec §5.3, §5.6).
+/// Whether `e` is made of number literals and operators alone, `(3 - 3)` or `-2.5`: what
+/// has no type but a literal's, and can be checked again with one at no cost (D-0134).
+fn literals_only(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Int(_) | ExprKind::Float(_) => true,
+        ExprKind::Unary { operand, .. } => literals_only(operand),
+        ExprKind::Binary { lhs, rhs, .. } => literals_only(lhs) && literals_only(rhs),
+        _ => false,
+    }
+}
+
+/// `^str` or `^[]T`: text or a slice that may be absent, whose empty case is `null`. It is
+/// held as an optional (spec §5.3, §5.6).
 fn view_pointer(t: &Ty) -> bool {
     matches!(t, Ty::Optional(i) if matches!(**i, Ty::Str | Ty::Slice { .. }))
 }
