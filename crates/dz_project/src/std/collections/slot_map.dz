@@ -70,14 +70,14 @@ pub struct SlotMap<view T> {
 
     /// The value `k` names, or `null` when it was removed, belongs to another map, or is
     /// null: `let e = enemies.get(target) or return`.
-    pub fn get(&self, k: Key<T>) -> ^T in self@items {
-        let place = self.place_of(k) or return null
+    pub fn get(&self, k: Key<T>) -> (&T)? in self@items {
+        let place = self.place_of(k) or return none
         return &m_values[place]
     }
 
     /// The value `k` names, to change in place, or `null` when there is none.
-    pub fn get_mut(&mut self, k: Key<T>) -> ^mut T in self@items {
-        let place = self.place_of(k) or return null
+    pub fn get_mut(&mut self, k: Key<T>) -> (&mut T)? in self@items {
+        let place = self.place_of(k) or return none
         return &mut m_values[place]
     }
 

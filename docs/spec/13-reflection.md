@@ -56,7 +56,7 @@ impl FieldInfo {
     pub fn is_public(&self) -> bool
     pub fn is_owning(&self) -> bool             // an `own` field
     pub fn tag(&self) -> const &str             // the field's tag, `json:"hp"`, or empty
-    pub fn tag_value(&self, key: &str) -> ^str  // `f.tag_value("json")` → `"hp"`
+    pub fn tag_value(&self, key: &str) -> (&str)?  // `f.tag_value("json")` → `"hp"`
 }
 
 impl VariantInfo {

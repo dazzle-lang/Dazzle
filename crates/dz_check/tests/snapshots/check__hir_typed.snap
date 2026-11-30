@@ -63,11 +63,11 @@ body method BinaryHeap::capacity -> usize
       call-method List::capacity: usize
         field #0: List<T>
           local _0 self: BinaryHeap<T>
-body method BinaryHeap::peek -> ^T
+body method BinaryHeap::peek -> (&T)?
   param _0 self: BinaryHeap<T>
   block
     return: !
-      call-method List::first: ^T
+      call-method List::first: (&T)?
         field #0: List<T>
           local _0 self: BinaryHeap<T>
 body method BinaryHeap::push -> void
@@ -821,7 +821,7 @@ body method Deque::is_empty -> bool
         field #2: usize
           local _0 self: Deque<T>
         int 0: usize
-body method Deque::front -> ^T
+body method Deque::front -> (&T)?
   param _0 self: Deque<T>
   block
     if: void
@@ -831,7 +831,7 @@ body method Deque::front -> ^T
         int 0: usize
       block
         return: !
-          null: ^T
+          none: (&T)?
     return: !
       block-value: &T
         block
@@ -841,7 +841,7 @@ body method Deque::front -> ^T
                 local _0 self: Deque<T>
               field #1: usize
                 local _0 self: Deque<T>
-body method Deque::front_mut -> ^mut T
+body method Deque::front_mut -> (&mut T)?
   param _0 self: Deque<T>
   block
     if: void
@@ -851,7 +851,7 @@ body method Deque::front_mut -> ^mut T
         int 0: usize
       block
         return: !
-          null: ^mut T
+          none: (&mut T)?
     return: !
       block-value: &mut T
         block
@@ -861,7 +861,7 @@ body method Deque::front_mut -> ^mut T
                 local _0 self: Deque<T>
               field #1: usize
                 local _0 self: Deque<T>
-body method Deque::back -> ^T
+body method Deque::back -> (&T)?
   param _0 self: Deque<T>
   block
     if: void
@@ -871,7 +871,7 @@ body method Deque::back -> ^T
         int 0: usize
       block
         return: !
-          null: ^T
+          none: (&T)?
     return: !
       block-value: &T
         block
@@ -885,7 +885,7 @@ body method Deque::back -> ^T
                   field #2: usize
                     local _0 self: Deque<T>
                   int 1: usize
-body method Deque::back_mut -> ^mut T
+body method Deque::back_mut -> (&mut T)?
   param _0 self: Deque<T>
   block
     if: void
@@ -895,7 +895,7 @@ body method Deque::back_mut -> ^mut T
         int 0: usize
       block
         return: !
-          null: ^mut T
+          none: (&mut T)?
     return: !
       block-value: &mut T
         block
@@ -1852,7 +1852,7 @@ body method HashMap::get_or_insert -> &mut V
               field #2: own ^mut V
                 local _0 self: HashMap<K, V>
               local _6 slot: usize
-body method HashMap::get -> ^V
+body method HashMap::get -> (&V)?
   param _0 self: HashMap<K, V>
   param _1 key: &K
   block
@@ -1864,7 +1864,7 @@ body method HashMap::get -> ^V
           call key_hash: u64
             local _1 key: &K
         return: !
-          null: ^V
+          none: (&V)?
     return: !
       block-value: &V
         block
@@ -1873,7 +1873,7 @@ body method HashMap::get -> ^V
               field #2: own ^mut V
                 local _0 self: HashMap<K, V>
               local _2 slot: usize
-body method HashMap::get_mut -> ^mut V
+body method HashMap::get_mut -> (&mut V)?
   param _0 self: HashMap<K, V>
   param _1 key: &K
   block
@@ -1885,7 +1885,7 @@ body method HashMap::get_mut -> ^mut V
           call key_hash: u64
             local _1 key: &K
         return: !
-          null: ^mut V
+          none: (&mut V)?
     return: !
       block-value: &mut V
         block
@@ -2168,7 +2168,7 @@ body method HashMap::slot_count -> usize
     return: !
       field #4: usize
         local _0 self: HashMap<K, V>
-body method HashMap::key_at -> ^K
+body method HashMap::key_at -> (&K)?
   param _0 self: HashMap<K, V>
   param _1 slot: usize
   block
@@ -2179,7 +2179,7 @@ body method HashMap::key_at -> ^K
           local _1 slot: usize
       block
         return: !
-          null: ^K
+          none: (&K)?
     return: !
       block-value: &K
         block
@@ -2188,7 +2188,7 @@ body method HashMap::key_at -> ^K
               field #1: own ^mut K
                 local _0 self: HashMap<K, V>
               local _1 slot: usize
-body method HashMap::value_at -> ^V
+body method HashMap::value_at -> (&V)?
   param _0 self: HashMap<K, V>
   param _1 slot: usize
   block
@@ -2199,7 +2199,7 @@ body method HashMap::value_at -> ^V
           local _1 slot: usize
       block
         return: !
-          null: ^V
+          none: (&V)?
     return: !
       block-value: &V
         block
@@ -2208,7 +2208,7 @@ body method HashMap::value_at -> ^V
               field #2: own ^mut V
                 local _0 self: HashMap<K, V>
               local _1 slot: usize
-body method HashMap::value_at_mut -> ^mut V
+body method HashMap::value_at_mut -> (&mut V)?
   param _0 self: HashMap<K, V>
   param _1 slot: usize
   block
@@ -2219,7 +2219,7 @@ body method HashMap::value_at_mut -> ^mut V
           local _1 slot: usize
       block
         return: !
-          null: ^mut V
+          none: (&mut V)?
     return: !
       block-value: &mut V
         block
@@ -3094,10 +3094,10 @@ body fn first_entry_from -> usize
           call-method HashMap::slot_count: usize
             local _0 map: &HashMap<K, V>
         binary ==: bool
-          call-method HashMap::key_at: ^K
+          call-method HashMap::key_at: (&K)?
             local _0 map: &HashMap<K, V>
             local _2 i: usize
-          null: ^K
+          none: (&K)?
       block
         assign +=
           local _2 i: usize
@@ -3385,14 +3385,14 @@ body impl#18 method get -> (&K, &V)
     return: !
       tuple: (&K, &V)
         or: &K
-          call-method HashMap::key_at: ^K
+          call-method HashMap::key_at: (&K)?
             field #0: &HashMap<K, V>
               local _0 self: HashMapIter<K, V>
             field #1: usize
               local _0 self: HashMapIter<K, V>
           unreachable
         or: &V
-          call-method HashMap::value_at: ^V
+          call-method HashMap::value_at: (&V)?
             field #0: &HashMap<K, V>
               local _0 self: HashMapIter<K, V>
             field #1: usize
@@ -3444,14 +3444,14 @@ body impl#19 method get -> (&K, &mut V)
     return: !
       tuple: (&K, &mut V)
         or: &K
-          call-method HashMap::key_at: ^K
+          call-method HashMap::key_at: (&K)?
             field #0: &mut HashMap<K, V>
               local _0 self: HashMapIterMut<K, V>
             field #1: usize
               local _0 self: HashMapIterMut<K, V>
           unreachable
         or: &mut V
-          call-method HashMap::value_at_mut: ^mut V
+          call-method HashMap::value_at_mut: (&mut V)?
             field #0: &mut HashMap<K, V>
               local _0 self: HashMapIterMut<K, V>
             field #1: usize
@@ -3502,7 +3502,7 @@ body impl#20 method get -> &K
   block
     return: !
       or: &K
-        call-method HashMap::key_at: ^K
+        call-method HashMap::key_at: (&K)?
           field #0: &HashMap<K, V>
             local _0 self: HashMapKeys<K, V>
           field #1: usize
@@ -3553,7 +3553,7 @@ body impl#21 method get -> &V
   block
     return: !
       or: &V
-        call-method HashMap::value_at: ^V
+        call-method HashMap::value_at: (&V)?
           field #0: &HashMap<K, V>
             local _0 self: HashMapValues<K, V>
           field #1: usize
@@ -3604,7 +3604,7 @@ body impl#22 method get -> &mut V
   block
     return: !
       or: &mut V
-        call-method HashMap::value_at_mut: ^mut V
+        call-method HashMap::value_at_mut: (&mut V)?
           field #0: &mut HashMap<K, V>
             local _0 self: HashMapValuesMut<K, V>
           field #1: usize
@@ -3941,7 +3941,7 @@ body method List::as_mut_slice -> &mut []T
             int 0: usize
             field #1: usize
               local _0 self: List<T>
-body method List::get -> ^T
+body method List::get -> (&T)?
   param _0 self: List<T>
   param _1 i: usize
   block
@@ -3952,7 +3952,7 @@ body method List::get -> ^T
           local _0 self: List<T>
       block
         return: !
-          null: ^T
+          none: (&T)?
     return: !
       block-value: &T
         block
@@ -3961,7 +3961,7 @@ body method List::get -> ^T
               field #0: own ^mut T
                 local _0 self: List<T>
               local _1 i: usize
-body method List::get_mut -> ^mut T
+body method List::get_mut -> (&mut T)?
   param _0 self: List<T>
   param _1 i: usize
   block
@@ -3972,7 +3972,7 @@ body method List::get_mut -> ^mut T
           local _0 self: List<T>
       block
         return: !
-          null: ^mut T
+          none: (&mut T)?
     return: !
       block-value: &mut T
         block
@@ -3981,7 +3981,7 @@ body method List::get_mut -> ^mut T
               field #0: own ^mut T
                 local _0 self: List<T>
               local _1 i: usize
-body method List::slice -> ^[]T
+body method List::slice -> (&[]T)?
   param _0 self: List<T>
   param _1 from: usize
   param _2 to: usize
@@ -3997,7 +3997,7 @@ body method List::slice -> ^[]T
             local _0 self: List<T>
       block
         return: !
-          none: ^[]T
+          none: (&[]T)?
     return: !
       block-value: &mut []T
         block
@@ -4006,7 +4006,7 @@ body method List::slice -> ^[]T
               local _0 self: List<T>
             local _1 from: usize
             local _2 to: usize
-body method List::slice_mut -> ^mut []T
+body method List::slice_mut -> (&mut []T)?
   param _0 self: List<T>
   param _1 from: usize
   param _2 to: usize
@@ -4022,7 +4022,7 @@ body method List::slice_mut -> ^mut []T
             local _0 self: List<T>
       block
         return: !
-          none: ^mut []T
+          none: (&mut []T)?
     return: !
       block-value: &mut []T
         block
@@ -4031,7 +4031,7 @@ body method List::slice_mut -> ^mut []T
               local _0 self: List<T>
             local _1 from: usize
             local _2 to: usize
-body method List::first -> ^T
+body method List::first -> (&T)?
   param _0 self: List<T>
   block
     if: void
@@ -4041,7 +4041,7 @@ body method List::first -> ^T
         int 0: usize
       block
         return: !
-          null: ^T
+          none: (&T)?
     return: !
       block-value: &T
         block
@@ -4050,7 +4050,7 @@ body method List::first -> ^T
               field #0: own ^mut T
                 local _0 self: List<T>
               int 0: usize
-body method List::first_mut -> ^mut T
+body method List::first_mut -> (&mut T)?
   param _0 self: List<T>
   block
     if: void
@@ -4060,7 +4060,7 @@ body method List::first_mut -> ^mut T
         int 0: usize
       block
         return: !
-          null: ^mut T
+          none: (&mut T)?
     return: !
       block-value: &mut T
         block
@@ -4069,7 +4069,7 @@ body method List::first_mut -> ^mut T
               field #0: own ^mut T
                 local _0 self: List<T>
               int 0: usize
-body method List::last -> ^T
+body method List::last -> (&T)?
   param _0 self: List<T>
   block
     if: void
@@ -4079,7 +4079,7 @@ body method List::last -> ^T
         int 0: usize
       block
         return: !
-          null: ^T
+          none: (&T)?
     return: !
       block-value: &T
         block
@@ -4091,7 +4091,7 @@ body method List::last -> ^T
                 field #1: usize
                   local _0 self: List<T>
                 int 1: usize
-body method List::last_mut -> ^mut T
+body method List::last_mut -> (&mut T)?
   param _0 self: List<T>
   block
     if: void
@@ -4101,7 +4101,7 @@ body method List::last_mut -> ^mut T
         int 0: usize
       block
         return: !
-          null: ^mut T
+          none: (&mut T)?
     return: !
       block-value: &mut T
         block
@@ -6276,7 +6276,7 @@ body method SlotMap::insert -> Key<T>
       call-ctor Key#0: Key<T>
         local _4 slot: u32
         local _8 version: u32
-body method SlotMap::get -> ^T
+body method SlotMap::get -> (&T)?
   param _0 self: SlotMap<T>
   param _1 k: Key<T>
   block
@@ -6286,15 +6286,14 @@ body method SlotMap::get -> ^T
           local _0 self: SlotMap<T>
           local _1 k: Key<T>
         return: !
-          null: ^T
+          none: (&T)?
     return: !
       ref: &T
-        deref: T
-          call-method Index::index: &T
-            field #0: List<T>
-              local _0 self: SlotMap<T>
-            local _2 place: usize
-body method SlotMap::get_mut -> ^mut T
+        call-method Index::index: &T
+          field #0: List<T>
+            local _0 self: SlotMap<T>
+          local _2 place: usize
+body method SlotMap::get_mut -> (&mut T)?
   param _0 self: SlotMap<T>
   param _1 k: Key<T>
   block
@@ -6304,14 +6303,13 @@ body method SlotMap::get_mut -> ^mut T
           local _0 self: SlotMap<T>
           local _1 k: Key<T>
         return: !
-          null: ^mut T
+          none: (&mut T)?
     return: !
       ref mut: &mut T
-        deref: T
-          call-method IndexMut::index_mut: &mut T
-            field #0: List<T>
-              local _0 self: SlotMap<T>
-            local _2 place: usize
+        call-method IndexMut::index_mut: &mut T
+          field #0: List<T>
+            local _0 self: SlotMap<T>
+          local _2 place: usize
 body method SlotMap::contains -> bool
   param _0 self: SlotMap<T>
   param _1 k: Key<T>
@@ -6822,7 +6820,7 @@ body impl#49 method part -> SliceIterMut<T>
                 field #1: usize
                   local _0 self: SliceIterMut<T>
                 local _2 end: usize
-body impl#50 method get_str -> ^V
+body impl#50 method get_str -> (&V)?
   param _0 self: HashMap<String, V>
   param _1 key: &str
   block
@@ -6836,7 +6834,7 @@ body impl#50 method get_str -> ^V
               local _1 key: &str
           fn-item string_is: fn(&String, &str) -> bool
         return: !
-          null: ^V
+          none: (&V)?
     return: !
       block-value: &V
         block
@@ -6845,7 +6843,7 @@ body impl#50 method get_str -> ^V
               field #2: own ^mut V
                 local _0 self: HashMap<String, V>
               local _2 slot: usize
-body impl#50 method get_mut_str -> ^mut V
+body impl#50 method get_mut_str -> (&mut V)?
   param _0 self: HashMap<String, V>
   param _1 key: &str
   block
@@ -6859,7 +6857,7 @@ body impl#50 method get_mut_str -> ^mut V
               local _1 key: &str
           fn-item string_is: fn(&String, &str) -> bool
         return: !
-          null: ^mut V
+          none: (&mut V)?
     return: !
       block-value: &mut V
         block
@@ -8345,7 +8343,7 @@ body fn slice_out_of_range -> void
               call-method Formatter::message_text: &str
                 local _8 fmt·: Formatter
               local _7 arg·: SourceLocation
-body impl#69 method get -> ^T
+body impl#69 method get -> (&T)?
   param _0 self: &[]T
   param _1 i: usize
   block
@@ -8356,13 +8354,13 @@ body impl#69 method get -> ^T
           local _0 self: &[]T
       block
         return: !
-          null: ^T
+          none: (&T)?
     return: !
       ref: &T
         index: T
           local _0 self: &[]T
           local _1 i: usize
-body impl#69 method slice -> ^[]T
+body impl#69 method slice -> (&[]T)?
   param _0 self: &[]T
   param _1 from: usize
   param _2 to: usize
@@ -8378,7 +8376,7 @@ body impl#69 method slice -> ^[]T
             local _0 self: &[]T
       block
         return: !
-          none: ^[]T
+          none: (&[]T)?
     return: !
       slice: &[]T
         local _0 self: &[]T
@@ -8398,7 +8396,7 @@ body impl#69 method is_empty -> bool
         len: usize
           local _0 self: &[]T
         int 0: usize
-body impl#70 method get_mut -> ^mut T
+body impl#70 method get_mut -> (&mut T)?
   param _0 self: &mut []T
   param _1 i: usize
   block
@@ -8409,13 +8407,13 @@ body impl#70 method get_mut -> ^mut T
           local _0 self: &mut []T
       block
         return: !
-          null: ^mut T
+          none: (&mut T)?
     return: !
       ref mut: &mut T
         index: T
           local _0 self: &mut []T
           local _1 i: usize
-body impl#70 method slice_mut -> ^mut []T
+body impl#70 method slice_mut -> (&mut []T)?
   param _0 self: &mut []T
   param _1 from: usize
   param _2 to: usize
@@ -8431,7 +8429,7 @@ body impl#70 method slice_mut -> ^mut []T
             local _0 self: &mut []T
       block
         return: !
-          none: ^mut []T
+          none: (&mut []T)?
     return: !
       slice: &mut []T
         local _0 self: &mut []T
@@ -8549,7 +8547,7 @@ body method Directory::list !-> List<Path>
           block-value: &str
             block
               or: &str
-                call dir_next: ^str
+                call dir_next: (&str)?
                   local _1 handle: usize
                 break: !
         call-method List::push: void
@@ -8760,7 +8758,7 @@ body method File::read_text !-> String
         return: !
     let _2 text: &str
       or: &str
-        builtin str_from_utf8: ^str
+        builtin str_from_utf8: (&str)?
           call-method List::as_slice: &[]u8
             local _1 bytes: List<u8>
         clause _
@@ -8901,7 +8899,7 @@ body fn dir_open -> usize
   param _0 path: &str
   block
     (empty)
-body fn dir_next -> ^str
+body fn dir_next -> (&str)?
   param _0 handle: usize
   block
     (empty)
@@ -9490,7 +9488,7 @@ body method Process::env -> String?
   block
     let _1 value: &str
       or: &str
-        call process_env: ^str
+        call process_env: (&str)?
           local _0 name: &str
         return: !
           none: String?
@@ -9509,7 +9507,7 @@ body fn process_arg -> const &str
   param _0 index: usize
   block
     (empty)
-body fn process_env -> ^str
+body fn process_env -> (&str)?
   param _0 name: &str
   block
     (empty)
@@ -16447,7 +16445,7 @@ body method FieldInfo::tag -> const &str
     return: !
       field #5: const &str
         local _0 self: FieldInfo
-body method FieldInfo::tag_value -> ^str
+body method FieldInfo::tag_value -> (&str)?
   param _0 self: FieldInfo
   param _1 key: &str
   block
@@ -16569,7 +16567,7 @@ body method FieldInfo::tag_value -> ^str
                       local _10 end: usize
                       int 1: usize
                 return: !
-                  builtin str_from_utf8: ^str
+                  builtin str_from_utf8: (&str)?
                     slice: &[]u8
                       local _2 bytes: &[]u8
                       local _9 start: usize
@@ -16578,7 +16576,7 @@ body method FieldInfo::tag_value -> ^str
           local _4 i: usize
           int 1: usize
     return: !
-      none: ^str
+      none: (&str)?
 body method Type::name -> const &str
   param _0 self: Type
   block
@@ -17943,7 +17941,7 @@ body method String::from_utf8 -> String?
   block
     let _2 text: &str
       or: &str
-        builtin str_from_utf8: ^str
+        builtin str_from_utf8: (&str)?
           local _0 bytes: &[]u8
         return: !
           none: String?
@@ -19137,7 +19135,7 @@ body method Text::cut_bytes -> &str
         local _0 self: Text
     return: !
       or: &str
-        call-method Text::slice_bytes: ^str
+        call-method Text::slice_bytes: (&str)?
           local _4 t: &str
           local _1 from: usize
           local _2 to: usize
@@ -19147,7 +19145,7 @@ body method Text::cut_bytes -> &str
           len: usize
             local _4 t: &str
           local _3 loc: SourceLocation
-body method Text::slice_bytes -> ^str
+body method Text::slice_bytes -> (&str)?
   param _0 self: Text
   param _1 from: usize
   param _2 to: usize
@@ -19177,7 +19175,7 @@ body method Text::slice_bytes -> ^str
             local _2 to: usize
       block
         return: !
-          none: ^str
+          none: (&str)?
     return: !
       block-value: &str
         block
@@ -19276,7 +19274,7 @@ body method Text::cut_chars -> &str
         local _0 self: Text
     return: !
       or: &str
-        call-method Text::slice_chars: ^str
+        call-method Text::slice_chars: (&str)?
           local _4 t: &str
           local _1 from: usize
           local _2 to: usize
@@ -19332,7 +19330,7 @@ body method Text::cut_chars -> &str
                   call-method Formatter::message_text: &str
                     local _9 fmt·: Formatter
                   local _8 arg·: SourceLocation
-body method Text::slice_chars -> ^str
+body method Text::slice_chars -> (&str)?
   param _0 self: Text
   param _1 from: usize
   param _2 to: usize
@@ -19343,7 +19341,7 @@ body method Text::slice_chars -> ^str
         local _2 to: usize
       block
         return: !
-          none: ^str
+          none: (&str)?
     let _3 bytes: &[]u8
       cast: &[]u8
         call-method Text::text: &str
@@ -19354,7 +19352,7 @@ body method Text::slice_chars -> ^str
           local _3 bytes: &[]u8
           local _1 from: usize
         return: !
-          none: ^str
+          none: (&str)?
     let _5 rest: &[]u8
       slice: &[]u8
         local _3 bytes: &[]u8
@@ -19369,7 +19367,7 @@ body method Text::slice_chars -> ^str
               local _2 to: usize
               local _1 from: usize
           return: !
-            none: ^str
+            none: (&str)?
     return: !
       block-value: &str
         block
@@ -19378,7 +19376,7 @@ body method Text::slice_chars -> ^str
               local _3 bytes: &[]u8
               local _4 start: usize
               local _6 end: usize
-body method Text::strip_prefix -> ^str
+body method Text::strip_prefix -> (&str)?
   param _0 self: Text
   param _1 prefix: &str
   block
@@ -19392,7 +19390,7 @@ body method Text::strip_prefix -> ^str
           local _1 prefix: &str
       block
         return: !
-          none: ^str
+          none: (&str)?
     return: !
       call sub: &str
         local _2 t: &str
@@ -19400,7 +19398,7 @@ body method Text::strip_prefix -> ^str
           local _1 prefix: &str
         len: usize
           local _2 t: &str
-body method Text::strip_suffix -> ^str
+body method Text::strip_suffix -> (&str)?
   param _0 self: Text
   param _1 suffix: &str
   block
@@ -19414,7 +19412,7 @@ body method Text::strip_suffix -> ^str
           local _1 suffix: &str
       block
         return: !
-          none: ^str
+          none: (&str)?
     return: !
       call sub: &str
         local _2 t: &str
@@ -23689,7 +23687,7 @@ body fn slices_and_text -> usize
         local _0 name: &str
     let _5 text: &str
       or: &str
-        builtin str_from_utf8: ^str
+        builtin str_from_utf8: (&str)?
           slice: &[]u8
             local _4 bytes: &[]u8
             int 0: usize
@@ -24580,7 +24578,7 @@ body fn text_by_character -> usize
           local _3 c: char
     let _4 head: &str
       or: &str
-        call-method Text::slice_bytes: ^str
+        call-method Text::slice_bytes: (&str)?
           local _0 name: &String
           int 0: usize
           int 1: usize
@@ -24853,11 +24851,11 @@ body fn hashing -> bool
             local _3 three: i32
             int 3: i32
         binary ==: bool
-          call-method HashMap::get: ^bool
+          call-method HashMap::get: (&bool)?
             local _4 counts: HashMap<u8, bool>
             ref: &u8
               int 7: u8
-          null: ^bool
+          none: (&bool)?
     return: !
       binary &&: bool
         binary &&: bool
@@ -24881,7 +24879,7 @@ body fn reflect_on_a_type -> bool
       block
         let _: _
           or: &str
-            call-method FieldInfo::tag_value: ^str
+            call-method FieldInfo::tag_value: (&str)?
               local _1 f: &FieldInfo
               str "json": &str
             call-method FieldInfo::name: &str
@@ -25092,7 +25090,7 @@ body fn collections_pass -> usize
         int 0: usize
     let _5 first: &i32
       or: &i32
-        call-method List::first: ^i32
+        call-method List::first: (&i32)?
           local _2 xs: List<i32>
         return: !
           int 0: usize
@@ -25104,7 +25102,7 @@ body fn collections_pass -> usize
       bool true: bool
     let _7 hero: &mut i32
       or: &mut i32
-        call-method StrKeys::get_mut_str: ^mut i32
+        call-method StrKeys::get_mut_str: (&mut i32)?
           local _0 names: &mut HashMap<String, i32>
           str "hero": &str
         return: !
@@ -25147,7 +25145,7 @@ body fn collections_pass -> usize
           str "": &str
     let _13 tail: &str
       or: &str
-        call-method Text::strip_prefix: ^str
+        call-method Text::strip_prefix: (&str)?
           local _11 line: String
           local _12 k: &str
         str "": &str
@@ -25346,7 +25344,7 @@ body fn slot_maps -> f32
           local _2 k: Key<Vec3>
     let _4 p: &mut Vec3
       or: &mut Vec3
-        call-method SlotMap::get_mut: ^mut Vec3
+        call-method SlotMap::get_mut: (&mut Vec3)?
           local _0 points: &mut SlotMap<Vec3>
           field #0: Key<Vec3>
             local _3 seeker: Seeker
@@ -25608,11 +25606,11 @@ body method Roster::add_score -> void
       field #1: List<i32>
         local _0 self: Roster
       local _1 s: i32
-body method Roster::first_member -> ^String
+body method Roster::first_member -> (&String)?
   param _0 self: Roster
   block
     return: !
-      call-method List::first: ^String
+      call-method List::first: (&String)?
         field #0: List<String>
           local _0 self: Roster
 body method Roster::rename_all -> void
@@ -25662,12 +25660,12 @@ body fn first_or -> &str
           block-value: &str
             block
               local _1 b: &str
-body fn after -> ^str
+body fn after -> (&str)?
   param _0 s: &str
   param _1 prefix: &str
   block
     return: !
-      call-method Text::strip_prefix: ^str
+      call-method Text::strip_prefix: (&str)?
         local _0 s: &str
         local _1 prefix: &str
 body fn halves -> (&str, &str)?
@@ -25861,7 +25859,7 @@ body fn shelved -> usize
         int 4: usize
     let _5 rest: &str
       or: &str
-        call-method Text::slice_chars: ^str
+        call-method Text::slice_chars: (&str)?
           local _1 line: &str
           int 5: usize
           call-method Text::len: usize
@@ -25870,7 +25868,7 @@ body fn shelved -> usize
           int 0: usize
     let _6 first: &i32
       or: &i32
-        call-method List::get: ^i32
+        call-method List::get: (&i32)?
           local _2 counts: &mut List<i32>
           int 0: usize
         return: !
@@ -25887,7 +25885,7 @@ body fn shelved -> usize
         int 3: i32
     let _9 two: &i32
       or: &i32
-        call-method Elements::get: ^i32
+        call-method Elements::get: (&i32)?
           slice: &[]i32
             local _8 numbers: [3]i32
           int 1: usize
@@ -25895,7 +25893,7 @@ body fn shelved -> usize
           int 0: usize
     let _10 pair: &[]i32
       or: &[]i32
-        call-method Elements::slice: ^[]i32
+        call-method Elements::slice: (&[]i32)?
           slice: &[]i32
             local _8 numbers: [3]i32
           int 0: usize
@@ -26067,13 +26065,13 @@ body fn final_of -> T::Item?
 body fn final_number -> i32
   param _0 xs: &List<i32>
   block
-    let _1 p: ^i32
-      call final_of: ^i32
+    let _1 p: (&i32)?
+      call final_of: (&i32)?
         call-method Iterable::iter: SliceIter<i32>
           local _0 xs: &List<i32>
     let _2 r: &i32
       or: &i32
-        local _1 p: ^i32
+        local _1 p: (&i32)?
         return: !
           int 0: i32
     return: !
@@ -26082,7 +26080,7 @@ body fn final_number -> i32
 body field-default Caption.0 -> void
   block
     str "none": const &str
-body fn initial_of -> ^str
+body fn initial_of -> (&str)?
   param _0 s: &str
   block
     if: void
@@ -26092,9 +26090,9 @@ body fn initial_of -> ^str
         int 0: usize
       block
         return: !
-          none: ^str
+          none: (&str)?
     return: !
-      call-method Text::strip_prefix: ^str
+      call-method Text::strip_prefix: (&str)?
         local _0 s: &str
         str "": &str
 body fn text_kinds -> usize
@@ -26114,16 +26112,16 @@ body fn text_kinds -> usize
               int 0: usize
     let _3 first: &str
       or: &str
-        call initial_of: ^str
+        call initial_of: (&str)?
           call-method ImplicitAs::convert: &str
             local _0 owner: &String
         return: !
           int 0: usize
     let _4 none_here: bool
       binary ==: bool
-        call initial_of: ^str
+        call initial_of: (&str)?
           str "": &str
-        none: ^str
+        none: (&str)?
     return: !
       binary +: usize
         binary +: usize
@@ -26167,7 +26165,7 @@ body fn zero_first -> void
             local _0 xs: &mut []i32
             int 0: usize
           int 0: i32
-body fn nonempty -> ^[]i32
+body fn nonempty -> (&[]i32)?
   param _0 xs: &[]i32
   block
     if: void
@@ -26177,7 +26175,7 @@ body fn nonempty -> ^[]i32
         int 0: usize
       block
         return: !
-          none: ^[]i32
+          none: (&[]i32)?
     return: !
       local _0 xs: &[]i32
 body fn slice_kinds -> i32
@@ -26192,7 +26190,7 @@ body fn slice_kinds -> i32
         local _0 a: [3]i32
     let _1 some: &[]i32
       or: &[]i32
-        call nonempty: ^[]i32
+        call nonempty: (&[]i32)?
           slice: &mut []i32
             local _0 a: [3]i32
         return: !
@@ -28120,7 +28118,7 @@ body fn soothe -> void
   block
     let _2 c: &mut Critter
       or: &mut Critter
-        call-method SlotMap::get_mut: ^mut Critter
+        call-method SlotMap::get_mut: (&mut Critter)?
           field #0: SlotMap<Critter>
             local _0 d: &mut Den
           local _1 k: Key<Critter>

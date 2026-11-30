@@ -21,15 +21,15 @@
 
         /// The value of type `T`, or `null` when it has none.
         #[inline]
-        pub fn get<T>(&self) -> ^T in self@[T] {
+        pub fn get<T>(&self) -> (&T)? in self@[T] {
             let id = typeof<T>()
-            let slot: usize = m_slots.get(&id) or return null
+            let slot: usize = m_slots.get(&id) or return none
             let entry = m_entries[slot] or unreachable
             // Every entry is a `TypeMapValue` boxed by `insert`, under its own type, and
             // the private base cannot be derived from outside this module. The check costs
             // one virtual call and keeps a corrupted slot from becoming a bad cast.
             if entry.stored() != id {
-                return null
+                return none
             }
             let p: ^TypeMapEntry = entry
             return unsafe {
@@ -39,12 +39,12 @@
 
         /// The value of type `T`, to change in place, or `null` when it has none.
         #[inline]
-        pub fn get_mut<T>(&mut self) -> ^mut T in self@[T] {
+        pub fn get_mut<T>(&mut self) -> (&mut T)? in self@[T] {
             let id = typeof<T>()
-            let slot: usize = m_slots.get(&id) or return null
+            let slot: usize = m_slots.get(&id) or return none
             let entry = m_entries[slot] or unreachable
             if entry.stored() != id {
-                return null
+                return none
             }
             let p: ^mut TypeMapEntry = entry
             return unsafe {
@@ -59,7 +59,7 @@
             value: T,
             loc: SourceLocation = #location
         ) kills self@items, self@values sends value to self {
-            if let &mut existing = self.get_mut<T>() {
+            if let existing = self.get_mut<T>() {
                 existing = value
                 return
             }

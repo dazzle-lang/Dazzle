@@ -11,8 +11,8 @@ pub struct Grid<T> {
     tie [*] = m_cells[*]
     tie @all = (m_names@items, m_names[*]@text)
 
-    pub fn first(&self) -> ^T in self@cells {
-        return null
+    pub fn first(&self) -> (&T)? in self@cells {
+        return none
     }
 
     pub fn push(&mut self, v: T) kills self@cells {}

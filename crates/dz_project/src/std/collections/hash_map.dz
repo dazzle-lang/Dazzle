@@ -88,14 +88,14 @@ pub struct HashMap<view K: Hash + Eq, view V> {
 
     /// The value for `key`, or `null` when there is none.
     #[inline]
-    pub fn get(&self, key: &K) -> ^V in self@items {
-        let slot = self.find(key, key_hash(key)) or return null
+    pub fn get(&self, key: &K) -> (&V)? in self@items {
+        let slot = self.find(key, key_hash(key)) or return none
         return unsafe { &m_values[slot] }
     }
 
     /// The value for `key`, to change in place, or `null` when there is none.
-    pub fn get_mut(&mut self, key: &K) -> ^mut V in self@items {
-        let slot = self.find(key, key_hash(key)) or return null
+    pub fn get_mut(&mut self, key: &K) -> (&mut V)? in self@items {
+        let slot = self.find(key, key_hash(key)) or return none
         return unsafe { &mut m_values[slot] }
     }
 
@@ -201,25 +201,25 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     }
 
     /// The key in `slot`, or `null` when the slot is empty.
-    pub fn key_at(&self, slot: usize) -> ^K in self@items {
+    pub fn key_at(&self, slot: usize) -> (&K)? in self@items {
         if !self.checked_full(slot) {
-            return null
+            return none
         }
         return unsafe { &m_keys[slot] }
     }
 
     /// The value in `slot`, or `null` when the slot is empty.
-    pub fn value_at(&self, slot: usize) -> ^V in self@items {
+    pub fn value_at(&self, slot: usize) -> (&V)? in self@items {
         if !self.checked_full(slot) {
-            return null
+            return none
         }
         return unsafe { &m_values[slot] }
     }
 
     /// The value in `slot`, to change in place, or `null` when the slot is empty.
-    pub fn value_at_mut(&mut self, slot: usize) -> ^mut V in self@items {
+    pub fn value_at_mut(&mut self, slot: usize) -> (&mut V)? in self@items {
         if !self.checked_full(slot) {
-            return null
+            return none
         }
         return unsafe { &mut m_values[slot] }
     }
@@ -496,7 +496,7 @@ fn first_byte(bits: u64) -> usize {
 /// The first slot from `slot` on that holds an entry, or the slot count when none does.
 fn first_entry_from<view K: Hash + Eq, view V>(map: &HashMap<K, V>, slot: usize) -> usize {
     let mut i = slot
-    while i < map.slot_count() && map.key_at(i) == null {
+    while i < map.slot_count() && map.key_at(i) == none {
         i += 1
     }
     return i

@@ -124,10 +124,11 @@ allocates nothing; `List<T>(capacity)` has room for `capacity` elements. It doub
 `capacity`, `is_empty`; `retain(keep)` keeps the elements a `fn(&T) -> bool` says yes to,
 in order, and drops the rest; `append(&mut other)` moves `other`'s elements onto the end;
 `reverse`; `b[i]` reads and writes, checked against the length, and `get(i)` and
-`get_mut(i)` are a `^T`, `null` past the end; `b[a..b]` views a part, checked, and
-`slice(a, b)` and `slice_mut(a, b)` are a `^[]T`, `null` where it would panic (§5.3);
+`get_mut(i)` are a `(&T)?` and a `(&mut T)?`, `none` past the end; `b[a..b]` views a part,
+checked, and `slice(a, b)` and `slice_mut(a, b)` are a `(&[]T)?`, `none` where it would
+panic (§5.3);
 `as_slice()` and `as_mut_slice()` view the elements; `first()`, `last()`, `first_mut()` and
-`last_mut()` are a `^T`, `null` when the list is empty, as a map's lookup is (§9.1). It is move-only
+`last_mut()` are a `(&T)?`, `none` when the list is empty, as a map's lookup is (§9.1). It is move-only
 unless `T` is copyable, and then a copy copies into a new allocation, wherever the copy is
 placed (§14.6).
 Every call that may allocate takes `loc = #location`, so tracking names the line that
@@ -155,8 +156,8 @@ holding it grows, sorts or swaps (§6.7). `[DECIDED — D-0095]`
 **`HashMap<K: Hash + Eq, V>`** maps keys to values, in `std`. `HashMap<K, V>()` is
 empty and allocates nothing; `HashMap<K, V>(capacity)` has room for `capacity` entries.
 `insert(k, v)` adds or replaces, dropping a replaced value; `replace(k, v)` returns it as a
-`V?` instead. A lookup takes the key by reference and follows §9.1 — `get(&k)` is a `^V`
-and `get_mut(&k)` a `^mut V`, `null` when the key is absent, so
+`V?` instead. A lookup takes the key by reference and follows §9.1 — `get(&k)` is a `(&V)?`
+and `get_mut(&k)` a `(&mut V)?`, `none` when the key is absent, so
 `let hp = health.get(&id) or return`.
 `remove(&k)` returns the value as a `V?`; `contains`, `len`, `is_empty`, `capacity`,
 `clear`, `reserve`. `get_or_insert(k, default)` is the value for `k` as a `&mut V`, after
@@ -191,7 +192,7 @@ move-only unless `T` is copyable. `[DECIDED — D-0081]`
 
 **`BinaryHeap<T: Ord>`** is a priority queue, in `std`: `pop()` takes out the **largest**
 element as a `T?`, as C++'s `priority_queue` and Rust's `BinaryHeap` do, and `peek()` is a
-`^T` to it, `null` when the heap is empty. `BinaryHeap<T>(capacity)`, or
+`(&T)?` to it, `none` when the heap is empty. `BinaryHeap<T>(capacity)`, or
 `BinaryHeap<T>(items)` to build one from a `List<T>` in place; `push(v)`, `len`,
 `is_empty`, `capacity`, `clear`, `reserve`, and `as_slice()`, the elements in the heap's
 own order. Equal elements come out in no particular order. It is move-only unless `T` is
@@ -209,8 +210,8 @@ let node = (open.pop() or return).value      // the smallest
 **`Deque<T>`** is a double-ended queue, in `std`: a growable ring buffer, so taking from
 the front costs what taking from the back does, where a `List` moves every element.
 `Deque<T>(capacity)`; `push_back(v)` and `push_front(v)`; `pop_back()` and `pop_front()`,
-each a `T?`; `front()` and `back()`, each a `^T`, and `front_mut()` and `back_mut()`, a `^mut
-T`, `null` when the queue is empty (§9.1); `d[i]`, the `i`th element from the front,
+each a `T?`; `front()` and `back()`, each a `(&T)?`, and `front_mut()` and `back_mut()`, a
+`(&mut T)?`, `none` when the queue is empty (§9.1); `d[i]`, the `i`th element from the front,
 checked against the length; `len`, `is_empty`, `capacity`, `clear`, `reserve`, and `for &v
 in d`, front to back. Its elements wrap round its buffer, which `tie [*] = m_data[*]`
 already covers, since `[*]` on a pointer field names the whole array (§6.7). It is
@@ -246,8 +247,8 @@ if !visited.contains(next) { ... }
 **`SlotMap<T>`** holds values that are added and removed in any order and named by a
 **`Key<T>`**, in `std`. It is what to use where a struct would keep a reference to
 something it does not own — an entity, a node, a connection — which a field cannot be
-(D-0003). `insert(v)` returns the value's key. `get(k)` is a `^T` and `get_mut(k)` a
-`^mut T`, `null` once the value is removed (§9.1), so `let e = enemies.get(target) or
+(D-0003). `insert(v)` returns the value's key. `get(k)` is a `(&T)?` and `get_mut(k)` a
+`(&mut T)?`, `none` once the value is removed (§9.1), so `let e = enemies.get(target) or
 return`; `remove(k)` returns the value as a `T?`; `contains`, `len`, `is_empty`,
 `capacity`, `clear`, `reserve`. `retain(keep)` drops the values a `fn(Key<T>, &mut T) ->
 bool` says no to, asking each once. `for k, &v in m` and `for k, &mut v in m` visit every
@@ -419,7 +420,7 @@ Like the math, these are associated functions and methods of types, not free fun
 **Reading text.** The `Text` trait, implemented for `&str` and `String`, gives both the same
 operations, literals included: `starts_with`, `ends_with`, `find` and `rfind` (a byte
 offset, `usize?`), `contains`, `trim`, `trim_start`, `trim_end`, `strip_prefix` and
-`strip_suffix` (a `^str`, `null` when the text does not start or end so), `split_once(sep)`
+`strip_suffix` (a `(&str)?`, `none` when the text does not start or end so), `split_once(sep)`
 (the text before and after the first `sep`, a `(&str, &str)?`), `split(separator)`,
 `split_whitespace()` and `lines()` (iterators of `&str` views), `eq_ignore_ascii_case`,
 `replace(from, to)`, `to_ascii_lowercase`, `to_ascii_uppercase`, `repeat(n)` (new
@@ -459,7 +460,7 @@ SplitMix64: fast and well distributed, and not for cryptography. `[DECIDED — �
 **Text is UTF-8.** A `&str` views UTF-8 bytes and a `String` owns them; a character outside
 ASCII takes two to four bytes, so every length and position says its unit (§5.3):
 `byte_len` and `len()`, `byte(i)` and `char(n)`, `cut_bytes(a, b)` and `cut_chars(a, b)`,
-each with a `get_` or `slice_` twin that gives `none` or `null` where it would panic.
+each with a `get_` or `slice_` twin that gives `none` where it would panic.
 Characters are decoded as they are read:
 
 - `s.chars()` — or `for c in s` on a `String`, or `Chars(text)` on any `&str` — steps

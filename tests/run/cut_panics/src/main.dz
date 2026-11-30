@@ -4,7 +4,7 @@
 fn main() {
     let word = "héllo"
     println!("ok: {}", word.cut_bytes(0, 3))
-    println!("{}", word.slice_bytes(0, 2) == null)
+    println!("{}", word.slice_bytes(0, 2) == none)
     let i: usize = 2
     println!("{}", word.cut_bytes(0, i))
     println!("unreachable")

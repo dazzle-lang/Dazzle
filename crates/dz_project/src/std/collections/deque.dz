@@ -44,18 +44,18 @@ pub struct Deque<view T> {
 
     /// The front element, or `null` when the queue is empty: `let next = queue.front() or
     /// return`.
-    pub fn front(&self) -> ^T in self@items {
+    pub fn front(&self) -> (&T)? in self@items {
         if m_len == 0 {
-            return null
+            return none
         }
         return unsafe {
             &m_data[m_head]
         }
     }
 
-    pub fn front_mut(&mut self) -> ^mut T in self@items {
+    pub fn front_mut(&mut self) -> (&mut T)? in self@items {
         if m_len == 0 {
-            return null
+            return none
         }
         return unsafe {
             &mut m_data[m_head]
@@ -63,18 +63,18 @@ pub struct Deque<view T> {
     }
 
     /// The back element, or `null` when the queue is empty.
-    pub fn back(&self) -> ^T in self@items {
+    pub fn back(&self) -> (&T)? in self@items {
         if m_len == 0 {
-            return null
+            return none
         }
         return unsafe {
             &m_data[self.slot(m_len - 1)]
         }
     }
 
-    pub fn back_mut(&mut self) -> ^mut T in self@items {
+    pub fn back_mut(&mut self) -> (&mut T)? in self@items {
         if m_len == 0 {
-            return null
+            return none
         }
         return unsafe {
             &mut m_data[self.slot(m_len - 1)]

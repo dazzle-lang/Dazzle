@@ -68,8 +68,8 @@ fn enemies() {
     // The freed slot comes back under a new version, and the old key does not reach it.
     let ghoul = enemies.insert(Enemy("ghoul", 7))
     println!("ghoul {} same slot as grunt: {}", ghoul, ghoul.index() == grunt.index())
-    println!("stale key reads: {}", enemies.get(grunt) == null)
-    println!("null key reads: {} is_null {}", enemies.get(Key<Enemy>()) == null, Key<Enemy>().is_null())
+    println!("stale key reads: {}", enemies.get(grunt) == none)
+    println!("null key reads: {} is_null {}", enemies.get(Key<Enemy>()) == none, Key<Enemy>().is_null())
 
     // Changing through a key and through a loop.
     if let &mut e = enemies.get_mut(imp) {
@@ -109,7 +109,7 @@ fn copying() {
     let b = ids.insert(2)
     let copy = ids.clone()
     let _ = ids.remove(a)
-    println!("copy has a: {} original has a: {} b in both: {}", copy.contains(a), ids.contains(a), copy.get(b) != null && ids.get(b) != null)
+    println!("copy has a: {} original has a: {} b in both: {}", copy.contains(a), ids.contains(a), copy.get(b) != none && ids.get(b) != none)
 
     // Clearing frees every slot: old keys read as absent and the slots are reused.
     ids.clear()

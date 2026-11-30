@@ -217,8 +217,8 @@ struct TreeMap<K: Ord + Digest, V: Tally + Digest> {
         return m_nodes.len()
     }
 
-    /// The value of `key`, or `null` when it is not in the map.
-    pub fn find(&self, key: &K) -> ^V in self@items {
+    /// The value of `key`, or `none` when it is not in the map.
+    pub fn find(&self, key: &K) -> (&V)? in self@items {
         let mut at = m_root
         while at >= 0 {
             let node = &m_nodes[at as usize]
@@ -230,11 +230,11 @@ struct TreeMap<K: Ord + Digest, V: Tally + Digest> {
                 return &node.value
             }
         }
-        return null
+        return none
     }
 
-    /// The value of `key`, to change, or `null` when it is not in the map.
-    pub fn find_mut(&mut self, key: &K) -> ^mut V in self@items {
+    /// The value of `key`, to change, or `none` when it is not in the map.
+    pub fn find_mut(&mut self, key: &K) -> (&mut V)? in self@items {
         let mut at = m_root
         while at >= 0 {
             let node = &mut m_nodes[at as usize]
@@ -246,7 +246,7 @@ struct TreeMap<K: Ord + Digest, V: Tally + Digest> {
                 return &mut node.value
             }
         }
-        return null
+        return none
     }
 
     /// `value` under `key`: a new entry, or tallied with the value already there.

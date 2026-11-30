@@ -237,7 +237,9 @@ fn main() {
 
 ## Absence: `T?`
 
-There is no null reference. `T?` holds a `T` or `none`.
+There is no null reference. `T?` holds a `T` or `none`. A lookup gives a reference or nothing,
+`(&T)?`: `xs.get(i)`, `map.get(&k)`, `xs.first()`, and text that may be absent is `(&str)?`.
+`^T` is C's pointer, which only C and `unsafe` code use.
 
 ```dz
 fn find(xs: &List<i32>, want: i32) -> usize? {
@@ -430,7 +432,7 @@ fn main() {
 
     let mut ages = HashMap<String, i32>()
     ages.insert(String("ada"), 36)
-    let age = ages.get(&String("ada")) or return    // a pointer, turned into a `&` by `or`
+    let age = ages.get(&String("ada")) or return    // a `(&i32)?`: the value, or `none`
     println!("{}", age)
 
     let line = String("go north")
@@ -552,7 +554,7 @@ A section cited as `§6.7`, here or by an error, is `dz doc §6.7`.
 | `a = b` copying a vector | `a = b` moves it |
 | a `&` field in a struct, lifetimes `<'a>` | only a `view struct` holds references, and there are no lifetimes; a `List<&str>` lives in a local |
 | `T!`, `Result<T, E>`, `?`, `try`/`catch` | `!-> T` on the signature, `or` after every call |
-| `Option<T>`, `nullptr` as "none" | `T?`, `none` |
+| `Option<T>`, `nullptr` as "none" | `T?`, `none`; a lookup's "this or nothing" is `(&T)?` |
 | `match`, `case x:` with `break` | `switch` with `case X { … }`, no fallthrough |
 | `enum` with data | `union` |
 | `static_cast<E>(n)`, an `int` to an enum | `E::from_value(n)`, an `E?`; `as` goes only the other way |

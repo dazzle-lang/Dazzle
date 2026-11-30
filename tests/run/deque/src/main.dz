@@ -12,7 +12,7 @@ fn main() {
     let mut d = Deque<i32>()
     println!("empty: {} {} {}", d.is_empty(), d.len(), d.capacity())
     println!("pops on empty: {} {}", d.pop_front() == none, d.pop_back() == none)
-    println!("ends on empty: {} {}", d.front() == null, d.back() == null)
+    println!("ends on empty: {} {}", d.front() == none, d.back() == none)
 
     d.push_back(2)
     d.push_back(3)

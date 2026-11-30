@@ -356,7 +356,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0298](tasks/T-0298-mut-array-passed-function-that-returns.md)** &mut of an array passed to a function that returns a view of it is DZ0436 · deferral, checker
 - **[T-0301](tasks/T-0301-port-ecs-benchmark-library-from-query2.md)** Port the ECS benchmark's library from query2 to the one query over a pack · feature, concurrency
 
-## M20 — Working with an agent (7 open)
+## M20 — Working with an agent (6 open)
 
 - **[T-0059](tasks/T-0059-diagnostics-for-habits-from-rust-c.md)** Diagnostics for habits from Rust and C++ · feature, llm-tooling
 - **[T-0065](tasks/T-0065-checking-game-without-looking-at-it.md)** Checking a game without looking at it · feature, llm-tooling
@@ -364,7 +364,6 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 - **[T-0287](tasks/T-0287-dz-fmt-with-no-file-formats.md)** dz fmt with no file formats the project, as dz check checks it · feature, llm-tooling
 - **[T-0308](tasks/T-0308-dz-fix-writes-clauses-one-call.md)** dz fix writes clauses one call deep a pass, and a struct literal wants every field: what the roguelike met · feature, tooling
-- **[T-0323](tasks/T-0323-safe-element-or-nothing-t-t.md)** The safe 'an element or nothing' is (&T)?, and ^T is left to C · feature, language
 
 ## M21 — MSVC (2 open)
 

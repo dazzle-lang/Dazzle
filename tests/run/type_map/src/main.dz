@@ -21,13 +21,13 @@ impl Drop for Owned {
 fn main() {
     let mut entries = TypeMap()
     assert(entries.len() == 0)
-    assert(entries.get<First>() == null)
+    assert(entries.get<First>() == none)
 
     entries.insert(First{ number: 3 })
     entries.insert(Second{ number: 7 })
     entries.insert(Owned{ text: String("original owned entry") })
     // A type is its own key: `Second` is not found as `First`, nor `i32` as `u32`.
-    assert(entries.get<i32>() == null)
+    assert(entries.get<i32>() == none)
     if let &mut first = entries.get_mut<First>() {
         first.number += 5
     }

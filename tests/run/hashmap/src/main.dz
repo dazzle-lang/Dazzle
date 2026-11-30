@@ -58,7 +58,7 @@ fn integers() {
     println!("replaced {} now {}", replaced, m.get(&k) or return)
     let missing = 1000
     println!("contains 12 {} contains 1000 {}", m.contains(&k), m.contains(&missing))
-    if m.get(&missing) == null {
+    if m.get(&missing) == none {
         println!("get 1000 is null")
     }
     let p = m.get_mut(&k) or return

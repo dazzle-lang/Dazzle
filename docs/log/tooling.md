@@ -2,6 +2,23 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## r179: a reference or nothing is `(&T)?` (T-0323, D-0138; 2026-11-30)
+
+T-0305 row 1, the user's call, with text and slices following. Smaller than it looked: the
+C++ runtime already had `Opt<T&>`, a pointer, and the checker, the ties walk and codegen
+already handled every optional, so `(&T)?` lowered as `Optional(Ref)` ran end to end at once.
+What had to change: the lowering that refused it (DZ0576, retired) and lowered it to `^T`;
+r97's `optional_reference_as_pointer`, removed; the name it is shown by; `if let &v` binding the
+reference it holds; the ties walk's T-0307 case reading a `(&mut T)?` result as `^mut T`
+(`view_result`), and an optional reference carrying its views (`unwrapped`). `^str` and `^[]T`
+were optionals inside already; they are refused spellings now, and the rule that made text
+empty as `null` is gone. Migration: `null` beside or for one of these is an error whose fix
+writes `none` (25 sites in the repository, applied from `--format=json`, since `dz fix` on
+the whole corpus would also apply fixes the `unused` and `cppinterop` fixtures keep on
+purpose); a mismatch with a written `^T` says what to write; `std`'s 28 lookups and its text
+and slice results respelled. A guard that skips an already-refused value in an error message
+now looks inside it (`mentions_error`), or `(&{unknown})?` was reported twice.
+
 ## r178: text is ordered; T-0305's rows settled, with their hints (2026-11-30)
 
 - **Text `Ord`** (r178, the user's call): `primitive_implements` gives `Str` and `ConstStr`

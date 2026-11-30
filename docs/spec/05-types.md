@@ -213,7 +213,7 @@ can modify the argument. `[PROPOSED]`
 &[]f32          slice: { ptr: ^f32, len: usize }; a read-only view, never owns
 &mut []f32      the same view, through which elements may be written
 const &[]f32    a slice of elements in static storage, such as reflection's tables
-^[]f32          a slice that may be absent: the same view, which may be null
+(&[]f32)?       a slice that may be absent: the same view, or `none`
 [N]T            N may be any compile-time constant expression
 ```
 
@@ -282,7 +282,7 @@ says. `[DECIDED — §18.24]`
 &str            UTF-8 text borrowed from what owns it: { ptr: ^u8, byte_len: usize }. Never
                 owns. Not null-terminated. Immutable.
 const &str      text whose bytes are in static storage: a literal's, a constant's.
-^str            text that may be absent: the same { ptr, byte_len }, which may be null.
+(&str)?         text that may be absent: the same { ptr, byte_len }, or `none`.
 String          stdlib: owning, growable. Written in Dazzle, not builtin.
 &cstr           a null-terminated C string borrowed from what owns it, for C interop.
 const &cstr     a literal's C string, in static storage.
@@ -293,10 +293,10 @@ const &cstr     a literal's C string, in static storage.
 is written as a reference, `&str`, and lives only where a reference does — a local, a
 parameter, a result — never in a field or a plain type argument (`DZ0517`), except inside a
 `view struct` (§6.7). A container with a `view` parameter takes it, `List<&str>`, and is
-then a view itself (§6.7, D-0136). A bare `str`, `str?` for `^str`, `const str` for `const
-&str` and `&mut str` are `DZ0575`, which `dz fix` respells. Text to keep is a `String`, or
-`const &str` when it is static. `^str`'s empty case is `null`, and `or` gives the `&str`
-back. A `String` passed where a `&str` is wanted is its text, borrowed for the call (§7.2).
+then a view itself (§6.7, D-0136). A bare `str`, `str?` or `^str` for `(&str)?`, `const str`
+for `const &str` and `&mut str` are `DZ0575`, which `dz fix` respells. Text to keep is a
+`String`, or `const &str` when it is static. Text that may be absent, `(&str)?`, is an
+optional like any other: empty when it is `none`, and `or` gives the `&str` back. A `String` passed where a `&str` is wanted is its text, borrowed for the call (§7.2).
 An implementation for text is written for `&str`: `impl Format for &str`.
 
 **A slice of part of a sequence** is written with a range: `xs[a..b]`, `xs[a..]`, `xs[..b]`,
@@ -307,8 +307,8 @@ since a pointer carries no length. The slice is as writable as what it views —
 `^mut T`, or an array or `List` that may be written gives a `[]mut T`.
 `[DECIDED — §18.50, D-0100]`
 
-**Each has a way that does not panic.** `xs.get(i)` is a `^T` and `xs.slice(a, b)` a `^[]T`,
-`null` exactly where `xs[i]` and `xs[a..b]` would panic; `get_mut` and `slice_mut` give
+**Each has a way that does not panic.** `xs.get(i)` is a `(&T)?` and `xs.slice(a, b)` a
+`(&[]T)?`, `none` exactly where `xs[i]` and `xs[a..b]` would panic; `get_mut` and `slice_mut` give
 writable ones. `xs[a..b]` is for a range the program computed and knows is valid; `slice` is
 for one that comes from input, where failure is a case to handle: `let part = xs.slice(a, b)
 or return`. An array has its slice's, a writable slice a read-only one's too.
@@ -320,9 +320,9 @@ or return`. An array has its slice's, a writable slice a read-only one's too.
 
 **Text says its unit.** UTF-8 text is reached by byte or by character, and a position means
 nothing without saying which, so text has no brackets (`DZ0515`) and every way in names its
-unit, panicking where its `get_` or `slice_` twin gives `none` or `null`:
+unit, panicking where its `get_` or `slice_` twin gives `none`:
 
-| | panics | `none` / `null` instead |
+| | panics | `none` instead |
 |---|---|---|
 | one byte, `u8` | `s.byte(i)` | `s.get_byte(i)` |
 | bytes `a..b`, as text | `s.cut_bytes(a, b)` | `s.slice_bytes(a, b)` |
@@ -331,12 +331,12 @@ unit, panicking where its `get_` or `slice_` twin gives `none` or `null`:
 
 `s.byte_len` is the length in bytes, and `s.len()` in characters (`s.len` is `DZ0586`). By
 bytes is a step: positions from `find` and `split` are bytes, and a cut by bytes also panics,
-or gives `null`, when an end falls inside a character, so a piece is always text. By
+or gives `none`, when an end falls inside a character, so a piece is always text. By
 characters the text is read from the start, so it costs time in proportion to the position,
 which is why it is a method and never `s[i]`. `[DECIDED — D-0100]`
 
 **A `&str` is `{ ptr, byte_len }`**, and `s.byte_len` and `s.ptr` read them. Its bytes are
-`s as []u8`. The way back is `str::from_utf8(bytes)`, a `^str` that is `null` when the bytes are
+`s as []u8`. The way back is `str::from_utf8(bytes)`, a `(&str)?` that is `none` when the bytes are
 not well-formed UTF-8; `bytes as &str` skips the check and is `unsafe`, as is `p as &cstr`
 for a `^u8`. `[DECIDED — §18.50]`
 
@@ -386,8 +386,8 @@ enemy.state = State::Idle{}         // `was` is still valid: it points into noth
 Only `&str` may follow `const`: `const i32` is `DZ0569`. `[DECIDED — D-0092, D-0093]`
 
 Because `?` binds to the type name, `&[]T?` is a slice **of optionals**. A slice that may
-be absent is the slice pointer, `^[]T`, which may be null, as text that may be absent is
-`^str` (D-0093, T-0110).
+be absent is `(&[]T)?`, a reference or nothing, as text that may be absent is `(&str)?`
+(D-0093, T-0110, T-0323).
 
 ## 5.4 Compound types
 
@@ -440,24 +440,28 @@ Access is prefix, modality is postfix, and they never compete for the same posit
 
 ```dz
 T?              an optional T
-^T              a pointer, which may be null
+(&T)?           a reference or nothing: what a lookup hands back
+^T              C's pointer, which may be null
 ^T?             a pointer to an optional T
 &T?             a reference to an optional T; dereferences to T?
 []T?            a slice of optionals
 own ^T?         an owning pointer to an optional T
 ```
 
-**`?` applies to value types only.** There is no `(&T)?` and no `(^T)?`, because a pointer
-already encodes absence — `^T` *is* the optional pointer, and layering `?` on it would give
-you two spellings for one type. This is why the niche optimisation that earlier drafts
-promised for `?^T` no longer appears anywhere: it has nothing to optimise. `[DECIDED]`
+**A reference or nothing is `(&T)?`** (`(&mut T)?`), an optional like any other: empty when it
+is `none`, taken apart with `or` and `if let`, compared with `none`. It is what a safe lookup
+hands back, tied as the reference is: `xs.get(i)`, `map.get(&k)`, `xs.first()` are
+`(&T)? in self@items`. `if let &v = xs.get(i)` and `if let v = xs.get(i)` both bind the
+`&T` it holds, and `&mut v` the `&mut T` of a `(&mut T)?`. Only safe code makes one, so turning
+it back into a reference needs no `unsafe`. `^T` is C's pointer, read only in `unsafe` or
+turned into a reference where its tie is known; `null` is its empty case, and comparing a
+`(&T)?` with `null`, or returning `null` for one, is an error whose fix writes `none`. A
+generic result `T::Item?` whose instance is a reference is the same `(&T)?`. `(^T)?` is not a
+type: a pointer already says it may be absent. `[DECIDED — D-0138]`
 
-A generic result may still be an optional of a projection, `T::Item?`, whose instance is a
-reference: a list's iterator has `Item = &i32`. Such a result is the pointer an optional
-reference would be, `^i32` (`^mut i32` for `&mut i32`), at the call, tied as the reference
-would be, so `last(xs.iter()) or return` gives the `&i32` back. Inside the generic body it
-is an optional as for every other instance (D-0093). Written out, `(&T)?` is `DZ0576`,
-which `dz fix` respells as `^T`; text that may be absent is `^str` (§5.3).
+Text that may be absent is `(&str)?`, and a slice that may be absent `(&[]T)?`: views that
+may be absent are references or nothing too (§5.3). `^str` and `^[]T`, their spellings until
+r179, are `DZ0575` and `DZ0577`, which `dz fix` respells.
 
 **A `Nullable` type has no optional either.** A type implementing `Nullable` (§14.5) — `Box`,
 `Rc`, `Weak`, or one of a program's own — already says that it may hold nothing, which is

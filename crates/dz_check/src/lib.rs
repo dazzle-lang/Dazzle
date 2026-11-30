@@ -2193,15 +2193,17 @@ fn type_name_at(res: &Resolution, file: Option<FileId>, t: &Ty) -> String {
         Ty::Ref { mutable, inner } => {
             format!("&{}{}", if *mutable { "mut " } else { "" }, name_of(inner))
         }
-        // Text that may be absent is the text pointer (spec §5.6).
-        Ty::Optional(i) if matches!(**i, Ty::Str) => "^str".to_owned(),
-        // So is a slice that may be absent (§5.3, T-0110).
+        // Text and a slice that may be absent are a reference or nothing, as written (T-0323).
+        Ty::Optional(i) if matches!(**i, Ty::Str) => "(&str)?".to_owned(),
         Ty::Optional(i) if matches!(**i, Ty::Slice { .. }) => match &**i {
             Ty::Slice { mutable, elem } => {
-                format!("^{}[]{}", if *mutable { "mut " } else { "" }, name_of(elem))
+                format!("(&{}[]{})?", if *mutable { "mut " } else { "" }, name_of(elem))
             }
             _ => unreachable!(),
         },
+        // A reference or nothing, parenthesised as it is written: `&i32?` would read as a
+        // reference to an optional (T-0323).
+        Ty::Optional(i) if matches!(**i, Ty::Ref { .. }) => format!("({})?", name_of(i)),
         Ty::Optional(i) => format!("{}?", name_of(i)),
         // Not writable in source: the type of a `!->` call before its `or` (spec §9).
         Ty::Fallible(i) => format!("!-> {}", name_of(i)),
@@ -2529,7 +2531,7 @@ impl<'a> Ctx<'a> {
                     tie: p.tie.clone(),
                 })
                 .collect(),
-            ret: ty::optional_reference_as_pointer(&sig.ret, self.instantiate(sym, args, &sig.ret)),
+            ret: self.instantiate(sym, args, &sig.ret),
             ..sig.clone()
         }
     }
@@ -2903,17 +2905,17 @@ impl<'a> Ctx<'a> {
                 );
                 Ty::Str
             }
-            // `^str` is text that may be absent: the text pointer itself, which may be
-            // null. It is the optional reference `str?` would have been (spec §5.6).
+            // Text that may be absent is `(&str)?`, a reference or nothing, as every safe view
+            // that may be absent is; `^` is C's pointer, and C's text is `^cstr` (T-0323).
             TypeKind::Ptr { mutable, inner } if is_bare_str_type(inner) => {
-                if *mutable {
-                    self.str_spelling(
-                        t.span,
-                        "^mut str",
-                        "^str",
-                        "text is only read through, so it has no writable pointer",
-                    );
-                }
+                let wrote = if *mutable { "^mut str" } else { "^str" };
+                self.str_spelling(
+                    t.span,
+                    wrote,
+                    "(&str)?",
+                    "text that may be absent is a reference or nothing, empty when it is \
+                     `none`; `^` is C's pointer",
+                );
                 Ty::Optional(Rc::new(Ty::Str))
             }
             TypeKind::Ref { mutable, inner } if is_bare_str_type(inner) => {
@@ -2928,47 +2930,27 @@ impl<'a> Ctx<'a> {
                 }
                 Ty::Str
             }
+            // `(&str)?` is text that may be absent; `str?` is that, misspelt (T-0323).
             TypeKind::Optional(i) if is_bare_str_type(grouped(i)) || is_str_ref(grouped(i)) => {
-                self.str_spelling(
-                    t.span,
-                    if is_bare_str_type(grouped(i)) { "str?" } else { "(&str)?" },
-                    "^str",
-                    "text that may be absent is a text pointer, which may be null",
-                );
+                if is_bare_str_type(grouped(i)) {
+                    self.str_spelling(
+                        t.span,
+                        "str?",
+                        "(&str)?",
+                        "text is borrowed, so text that may be absent is a reference or nothing",
+                    );
+                }
                 Ty::Optional(Rc::new(Ty::Str))
             }
+            // `(&T)?`, a reference or nothing: the safe optional a lookup hands back, tied as a
+            // reference is, where `^T` is C's pointer, read only in `unsafe` (T-0305 row 1,
+            // T-0323). `(&[]T)?` is the slice's, as it always was.
             TypeKind::Optional(i) if matches!(grouped(i).kind, TypeKind::Ref { .. }) => {
                 let inner = self.lower_type_inner(grouped(i));
-                // `(&[]T)?` is the slice pointer, `^[]T` (T-0110).
-                let pointer = match inner {
-                    Ty::Ref { mutable, inner } => Ty::Ptr { mutable, inner },
-                    slice @ Ty::Slice { .. } => Ty::Optional(Rc::new(slice)),
-                    _ => return Ty::Error,
-                };
-                let shown = self.name_of(&pointer);
-                let d = Diagnostic::error(
-                    codes::OPTIONAL_REFERENCE,
-                    "an optional of a reference is not a type",
-                )
-                .at(self.file, t.span, format!("write `{shown}`"))
-                .with_help(
-                    "a pointer already says a reference may be absent, and `or` turns it back \
-                     into one (spec §5.6)",
-                );
-                // Only where the type is written in this file, not in a macro's expansion.
-                let written = self
-                    .map
-                    .try_get(self.file)
-                    .and_then(|f| f.text().get(t.span.start as usize..t.span.end as usize))
-                    .is_some_and(|s| s.starts_with('(') && s.ends_with('?'));
-                let d = if written {
-                    let edit = Edit { file: self.file, span: t.span, text: shown.clone() };
-                    d.with_fix(format!("write `{shown}`"), vec![edit])
-                } else {
-                    d
-                };
-                self.diags.push(d);
-                pointer
+                match inner {
+                    Ty::Ref { .. } | Ty::Slice { .. } => Ty::Optional(Rc::new(inner)),
+                    _ => Ty::Error,
+                }
             }
             // A slice is borrowed, as text is: `&[]T`, `&mut []T`, never a bare `[]T`
             // (spec §5.3, D-0093, T-0110).
@@ -2992,10 +2974,35 @@ impl<'a> Ctx<'a> {
                 Ty::Slice { mutable: *mutable || *inner_mut, elem }
             }
             // A slice that may be absent is the slice pointer, which may be null (§5.6).
+            // A slice that may be absent is `(&[]T)?`, as every safe view that may be absent is
+            // a reference or nothing; `^` is C's pointer (T-0323).
             TypeKind::Ptr { mutable, inner } if matches!(inner.kind, TypeKind::Slice { .. }) => {
                 let TypeKind::Slice { elem, .. } = &inner.kind else { return Ty::Error };
                 let elem = Rc::new(self.lower_type_inner(elem));
-                Ty::Optional(Rc::new(Ty::Slice { mutable: *mutable, elem }))
+                let ty = Ty::Optional(Rc::new(Ty::Slice { mutable: *mutable, elem }));
+                let wanted = self.name_of(&ty);
+                let d = Diagnostic::error(
+                    codes::SLICE_NOT_BORROWED,
+                    format!("a slice that may be absent is `{wanted}`"),
+                )
+                .at(self.file, t.span, format!("write `{wanted}`"))
+                .with_help(
+                    "a slice that may be absent is a reference or nothing, empty when it is \
+                     `none`; `^` is C's pointer (spec §5.6)",
+                );
+                let written = self
+                    .map
+                    .try_get(self.file)
+                    .and_then(|f| f.text().get(t.span.start as usize..t.span.end as usize))
+                    .is_some_and(|s| s.starts_with('^'));
+                let d = if written {
+                    let edit = Edit { file: self.file, span: t.span, text: wanted.clone() };
+                    d.with_fix(format!("write `{wanted}`"), vec![edit])
+                } else {
+                    d
+                };
+                self.diags.push(d);
+                ty
             }
             // `const &[]T`, a table in static storage.
             TypeKind::Const(inner)

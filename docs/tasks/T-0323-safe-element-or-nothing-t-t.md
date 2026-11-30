@@ -2,10 +2,13 @@
 id: T-0323
 title: The safe 'an element or nothing' is (&T)?, and ^T is left to C
 milestone: M20
-status: open
+status: done
 kind: feature
 area: language
 ---
+
+**Done 2026-11-30, r179** ([D-0138](../decisions/D-0138-reference-or-nothing-t-t-c.md)). Text and
+slices followed, the user's call the same day: `(&str)?` and `(&[]T)?`.
 
 Row 1 of [T-0305](T-0305-six-spellings-that-do-two-jobs.md), decided by the user on
 2026-11-30: **change**, and the spelling is **`(&T)?`**, chosen over `?&T`.
@@ -40,4 +43,12 @@ pointer"), so nothing changes meaning. `&T?`, a reference to an optional, stays 
 
 ## Where the code is
 
-To be filled in as it is found.
+| Piece | Where |
+|---|---|
+| `(&T)?`, `(&str)?`, `(&[]T)?` lowered as optionals; `^str`, `str?`, `^[]T` refused with fixes; shown as written | `lower_type_inner` and `type_name` in `crates/dz_check/src/lib.rs` |
+| r97's `T::Item?` as `^T` (`optional_reference_as_pointer`), removed | `crates/dz_hir/src/ty.rs`, its two callers |
+| `null` where one is wanted, or compared with one: the fix to `none`; the old "text is empty as `null`" rule removed; the help on a mismatch with `^T` | `ExprKind::Null` and the comparison arm in `crates/dz_check/src/check.rs`; `coerce`'s mismatch report |
+| `if let &v` / `&mut v` binding the reference an optional holds | `if_let_binding`, `crates/dz_check/src/check.rs` |
+| The ties walk: a lookup's `(&mut T)?` mapped to the container's entry as `^mut T` was (`view_result`); an optional reference carrying its views (`unwrapped`); never an untied pointer (`or_pointer`) | `crates/dz_flow/src/ties/body.rs`, `crates/dz_flow/src/ties.rs` |
+| C++: `Opt<T&>`, a pointer, already in the runtime | `crates/dz_cpp/src/runtime.rs` |
+| `std`'s 28 lookups and its text and slice results | `List`, `Deque`, `HashMap`, `SlotMap`, `BinaryHeap`, `TypeMap`, `Elements`, `StrKeys`, `Text`, `FieldInfo`, `process` |

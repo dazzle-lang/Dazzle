@@ -46,8 +46,9 @@ fn read_header(f: &mut File) !-> Header {
 - `none` is a keyword literal, valid only where a `T?` is expected.
 - `error(...)` builds an `Error`, and is valid only in a `!->` function. It takes an
   optional code, a format string, and arguments (§12.9). **It never allocates.**
-- A lookup that returns "the thing or nothing" returns `^T`, not `T?`. `T?` is for optional
-  *values*; `^T` is for optional *access*, and it is one pointer.
+- A lookup that returns "the thing or nothing" returns `(&T)?`, a reference or nothing, tied
+  to what it looked in: an optional like any other, and one pointer underneath (§5.6,
+  D-0138). `^T` is C's pointer.
 
 ## 9.2 The `Error` type
 
@@ -104,12 +105,12 @@ return error(ErrorCode::NotFound, "no such asset: {}", path)
 |---|---|---|
 | `T?` | `sizeof(T)` + 1, padded | `{ T value; bool has; }` |
 | `!-> T` | `max(sizeof(T), 32)` + tag | `{ u8 tag; union { T value; Error error; } }`, returned by value |
-| `^T` | one pointer | absence is the null bit pattern; nothing added |
+| `(&T)?` | one pointer | absence is the null bit pattern; nothing added |
+| `^T` | one pointer | C's pointer: absence is the null bit pattern |
 
-Note what is *not* here. Earlier drafts niche-optimised `?^T` and `?&T` down to one pointer;
-those types no longer exist, so a "might be there" lookup returns `^T` and the check is a
-null check — the same code you would have written by hand, with the compiler enforcing that
-you write it (§9.4).
+A "might be there" lookup returns `(&T)?`, which is one pointer, so the check is a null
+check — the same code you would have written by hand, with the compiler enforcing that you
+write it (§9.4).
 
 ## 9.4 The `or` clause
 

@@ -84,10 +84,10 @@ pub trait Text {
 
     /// Bytes `from..to`, or `null` where `cut_bytes` would panic.
     #[inline]
-    fn slice_bytes(&self, from: usize, to: usize) -> ^str in self {
+    fn slice_bytes(&self, from: usize, to: usize) -> (&str)? in self {
         let bytes = self.text() as &[]u8
         if from > to || to > bytes.len || !is_utf8_boundary(bytes, from) || !is_utf8_boundary(bytes, to) {
-            return null
+            return none
         }
         return unsafe { bytes[from..to] as &str }
     }
@@ -121,32 +121,32 @@ pub trait Text {
     }
 
     /// Characters `from..to`, or `null` where `cut_chars` would panic.
-    fn slice_chars(&self, from: usize, to: usize) -> ^str in self {
+    fn slice_chars(&self, from: usize, to: usize) -> (&str)? in self {
         if from > to {
-            return null
+            return none
         }
         let bytes = self.text() as &[]u8
-        let start = char_offset(bytes, from) or return null
+        let start = char_offset(bytes, from) or return none
         let rest = bytes[start..]
-        let end = start + (char_offset(rest, to - from) or return null)
+        let end = start + (char_offset(rest, to - from) or return none)
         return unsafe { bytes[start..end] as &str }
     }
 
     /// The text after `prefix`, or `none` when it does not start with it:
     /// `line.strip_prefix("name=") or continue`.
-    fn strip_prefix(&self, prefix: &str) -> ^str in self {
+    fn strip_prefix(&self, prefix: &str) -> (&str)? in self {
         let t = self.text()
         if !t.starts_with(prefix) {
-            return null
+            return none
         }
         return sub(t, prefix.byte_len, t.byte_len)
     }
 
     /// The text before `suffix`, or `none` when it does not end with it.
-    fn strip_suffix(&self, suffix: &str) -> ^str in self {
+    fn strip_suffix(&self, suffix: &str) -> (&str)? in self {
         let t = self.text()
         if !t.ends_with(suffix) {
-            return null
+            return none
         }
         return sub(t, 0, t.byte_len - suffix.byte_len)
     }

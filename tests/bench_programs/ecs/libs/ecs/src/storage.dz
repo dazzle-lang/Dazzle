@@ -52,14 +52,14 @@ pub struct Storage<T> {
     }
 
     #[inline]
-    pub fn get(&self, entity: Entity) -> ^T in self@items {
-        let row = self.row_of(entity) or return null
+    pub fn get(&self, entity: Entity) -> (&T)? in self@items {
+        let row = self.row_of(entity) or return none
         return &m_values[row]
     }
 
     #[inline]
-    pub fn get_mut(&mut self, entity: Entity) -> ^mut T in self@items {
-        let row = self.row_of(entity) or return null
+    pub fn get_mut(&mut self, entity: Entity) -> (&mut T)? in self@items {
+        let row = self.row_of(entity) or return none
         return &mut m_values[row]
     }
 

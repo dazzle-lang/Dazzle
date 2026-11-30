@@ -365,7 +365,7 @@ points into static storage that nothing kills (§5.3): `&mut world.enemies[i]` i
 inside the function: `e: &mut Enemy in world`.
 
 **So does every reference a function returns.** The signature says where it points with
-`in`: `pub fn first(&self) -> ^T in self@items`. A result that may be in any of several
+`in`: `pub fn first(&self) -> (&T)? in self@items`. A result that may be in any of several
 places names them in parentheses, and a kill of any one ends it:
 
 ```dz
@@ -378,7 +378,7 @@ With no `in`, a result is in its **one view input** — a reference, a pointer, 
 see die (`DZ0571`), and text that never dies is a `const &str` instead.
 
 ```dz
-fn strip_prefix(&self, prefix: &str) -> ^str in self      // `prefix` is an input too
+fn strip_prefix(&self, prefix: &str) -> (&str)? in self   // `prefix` is an input too
 fn title() -> const &str                                   // `-> str` is DZ0571
 ```
 
@@ -703,7 +703,7 @@ the field in `in` ties it to the struct instead (`DZ0414` otherwise). A result o
 parameter's type, or of a projection of a `view type` (`T::Item`), holds a view by the same
 rule, and is tied as one. `view` is a keyword only before `struct`, `type` and a type
 parameter, so `let view = camera.view_matrix()` still means what it did. Text is a view
-by this rule, `&str` and `^str` (§5.3); slices become views with T-0110, and until then are
+by this rule, `&str` and `(&str)?` (§5.3); slices become views with T-0110, and until then are
 values.
 
 **What stays allowed** is aliasing. `&mut xs[i]` beside `&xs[j]`, a write through a `&mut`

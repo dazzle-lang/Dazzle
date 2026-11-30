@@ -1673,7 +1673,7 @@ fn hashing(name: &str) -> bool {
     let at = Tile{ x: 1, y: 2 }
     assert(three == 3)
     assert(name.byte_len > 0, "a name")
-    let found = by_tile.contains(&at) && three == 3 && counts.get(&7) == null
+    let found = by_tile.contains(&at) && three == 3 && counts.get(&7) == none
     return found && 'c'.hash() != true.hash() && name.eq(&name)
 }
 
@@ -2013,7 +2013,7 @@ pub struct Roster {
         m_scores.push(s)
     }
 
-    pub fn first_member(&self) -> ^String in self.members {
+    pub fn first_member(&self) -> (&String)? in self.members {
         return members.first()
     }
 
@@ -2046,7 +2046,7 @@ fn first_or(a: &str, b: &str) -> &str in (a, b) {
     return if a.byte_len > 0 { a } else { b }
 }
 
-fn after(s: &str, prefix: &str) -> ^str in s {
+fn after(s: &str, prefix: &str) -> (&str)? in s {
     return s.strip_prefix(prefix)
 }
 
@@ -2278,21 +2278,21 @@ fn final_of<view T: Iterate>(it: T) -> T::Item? {
 }
 
 fn final_number(xs: &List<i32>) -> i32 {
-    let p: ^i32 = final_of(xs.iter())
+    let p: (&i32)? = final_of(xs.iter())
     let r = p or return 0
     return r
 }
 
-// Text is borrowed (spec 5.3, D-0093): `&str` in a signature, `const &str` stored, `^str`
-// for text that may be absent, empty as `null`, and a `String` passed where a `&str` is
+// Text is borrowed (spec 5.3, D-0093): `&str` in a signature, `const &str` stored, `(&str)?`
+// for text that may be absent, empty as `none`, and a `String` passed where a `&str` is
 // wanted.
 pub struct Caption {
     pub text: const &str = "none"
 }
 
-fn initial_of(s: &str) -> ^str in s {
+fn initial_of(s: &str) -> (&str)? in s {
     if s.byte_len == 0 {
-        return null
+        return none
     }
     return s.strip_prefix("")
 }
@@ -2302,12 +2302,12 @@ fn text_kinds(owner: &String) -> usize {
     names.push("ada")
     let l = Caption{ text: names[0] }
     let first = initial_of(owner) or return 0
-    let none_here = initial_of("") == null
+    let none_here = initial_of("") == none
     return first.byte_len + l.text.byte_len + (if none_here { 1 } else { 0 })
 }
 
 // A slice is borrowed (spec 5.3, D-0093, T-0110): `&[]T` and `&mut []T` in signatures,
-// `^[]T` for a slice that may be absent, empty as `null`, and reflection's static tables,
+// `(&[]T)?` for a slice that may be absent, empty as `none`, and reflection's static tables,
 // `const &[]FieldInfo`, read as slices.
 fn sum_of(xs: &[]i32) -> i32 {
     let mut t = 0
@@ -2323,9 +2323,9 @@ fn zero_first(xs: &mut []i32) {
     }
 }
 
-fn nonempty(xs: &[]i32) -> ^[]i32 in xs {
+fn nonempty(xs: &[]i32) -> (&[]i32)? in xs {
     if xs.len == 0 {
-        return null
+        return none
     }
     return xs
 }

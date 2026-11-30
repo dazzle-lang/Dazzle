@@ -44,11 +44,11 @@ struct Store {
 
     tie @sets = m_sets@items, m_sets@values
 
-    pub fn part<T>(&mut self) -> ^mut T in self@[T] {
+    pub fn part<T>(&mut self) -> (&mut T)? in self@[T] {
         return m_sets.get_mut<T>()
     }
 
-    pub fn wrapped<T>(&mut self) -> ^mut T in self@[T] {
+    pub fn wrapped<T>(&mut self) -> (&mut T)? in self@[T] {
         return self.part<T>()
     }
 

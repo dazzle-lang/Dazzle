@@ -2116,6 +2116,33 @@ impl<'a, 'c> Body<'a, 'c> {
                 return;
             }
         }
+        // A lookup's result where its old `^T` is written, or the other way: `(&T)?` is the
+        // reference or nothing, `^T` C's pointer (T-0323).
+        let opt_ref_of = |o: &Ty, p: &Ty| match (o, p) {
+            (Ty::Optional(r), Ty::Ptr { inner, .. }) => {
+                matches!(&**r, Ty::Ref { inner: i, .. } if assignable(i, inner) || assignable(inner, i))
+            }
+            _ => false,
+        };
+        if opt_ref_of(&actual, &expected) || opt_ref_of(&expected, &actual) {
+            let (written, wanted) = if opt_ref_of(&actual, &expected) {
+                (e.clone(), a.clone())
+            } else {
+                (a.clone(), e.clone())
+            };
+            self.cx.error_help(
+                codes::TYPE_MISMATCH,
+                span,
+                format!("expected `{e}`, found `{a}`"),
+                format!("this is `{a}`"),
+                format!(
+                    "a lookup gives a reference or nothing, `{wanted}`, which is not C's pointer \
+                     `{written}`: write `{wanted}` where `{written}` is written, and `none` where \
+                     `null` is (spec §5.6, T-0323)"
+                ),
+            );
+            return;
+        }
         // A numeric mismatch is almost always someone expecting an implicit widening.
         if expected.is_numeric() && actual.is_numeric() {
             self.cx.error_help(
@@ -4258,6 +4285,26 @@ impl<'a, 'c> Body<'a, 'c> {
                 self.mk(e, Ty::Char, hir::ExprKind::Char(c))
             }
             ExprKind::Bool(b) => self.mk(e, Ty::Bool, hir::ExprKind::Bool(*b)),
+            // `null` where a reference or nothing is wanted: that is `none` now, as for every
+            // optional (T-0323). Said with a fix, as every lookup written for `^T` meets it.
+            ExprKind::Null if matches!(expected, Some(Ty::Optional(r)) if matches!(**r, Ty::Ref { .. } | Ty::Str | Ty::Slice { .. })) =>
+            {
+                let x = self.cx.name_of(expected.unwrap_or(&Ty::Error));
+                let edit =
+                    dz_diag::Edit { file: self.cx.file, span: e.span, text: "none".to_owned() };
+                let d = Diagnostic::error(
+                    codes::TYPE_MISMATCH,
+                    format!("`{x}` is empty when it is `none`, not `null`"),
+                )
+                .at(self.cx.file, e.span, "`none` for an optional")
+                .with_help(
+                    "a reference or nothing is an optional like any other, `none` when there is \
+                     nothing; `null` is a C pointer's, `^T` (spec §9.4, T-0323)",
+                )
+                .with_fix("write `none`", vec![edit]);
+                self.cx.diags.push(d);
+                self.mk(e, expected.cloned().unwrap_or(Ty::Error), hir::ExprKind::NoneOpt)
+            }
             ExprKind::Null => {
                 // Text that may be absent is the text pointer, so `null` is its empty case
                 // (spec §5.6): the same value as an empty optional.
@@ -4292,24 +4339,8 @@ impl<'a, 'c> Body<'a, 'c> {
                         }
                     },
                 };
-                // `^str` is a pointer, whose empty case is `null` (spec §5.6).
-                if view_pointer(&ty) {
-                    let d = Diagnostic::error(
-                        codes::STR_NOT_BORROWED,
-                        "a text or slice pointer is empty as `null`",
-                    )
-                    .at(self.cx.file, e.span, "write `null`")
-                    .with_help(
-                        "text that may be absent is a text pointer, and a pointer's empty \
-                             case is `null` (spec §5.6)",
-                    );
-                    // Not in a macro's expansion, whose tokens are at its invocation.
-                    let d = match self.cx.written_fix(e.span, "none", "null") {
-                        Some(edit) => d.with_fix("write `null`", vec![edit]),
-                        None => d,
-                    };
-                    self.cx.diags.push(d);
-                }
+                // Text and a slice that may be absent are `(&str)?` and `(&[]T)?`, empty when they
+                // are `none` as every optional is; `null` was their pointer spelling's (T-0323).
                 self.mk(e, ty, hir::ExprKind::NoneOpt)
             }
             ExprKind::Path(p) => self.path_expr(p, e, expected),
@@ -5033,6 +5064,30 @@ impl<'a, 'c> Body<'a, 'c> {
                     Ty::Ptr { inner, .. } => Ty::Ptr { mutable: false, inner: inner.clone() },
                     other => other.clone(),
                 };
+                // `xs.get(i) == null`: a lookup gives `(&T)?` now, which is empty when it is
+                // `none`, as every optional is (T-0323). Said with a fix, since every program that
+                // compared the old `^T` with `null` meets it.
+                let opt_ref = |t: &Ty| matches!(t, Ty::Optional(p) if matches!(**p, Ty::Ref { .. } | Ty::Str | Ty::Slice { .. }));
+                let null_side = [rhs, lhs].into_iter().find(|x| matches!(x.kind, ExprKind::Null));
+                if let (Some(n), true) =
+                    (null_side, matches!(op, Eq | Ne) && (opt_ref(&a.ty) || opt_ref(&b.ty)))
+                {
+                    let x = self.cx.name_of(if opt_ref(&a.ty) { &a.ty } else { &b.ty });
+                    let edit =
+                        dz_diag::Edit { file: self.cx.file, span: n.span, text: "none".to_owned() };
+                    let d = Diagnostic::error(
+                        codes::INVALID_OPERANDS,
+                        format!("`{x}` is empty when it is `none`, not `null`"),
+                    )
+                    .at(self.cx.file, n.span, "`none` for an optional")
+                    .with_help(
+                        "a reference or nothing is an optional like any other, `none` when there \
+                         is nothing; `null` is a C pointer's, `^T` (spec §9.4, T-0323)",
+                    )
+                    .with_fix("write `none`", vec![edit]);
+                    self.cx.diags.push(d);
+                    return self.mk(e, Ty::Bool, hir::ExprKind::Error);
+                }
                 if join(&a.ty, &b.ty).is_none()
                     && join(&read_only(&a.ty), &read_only(&b.ty)).is_none()
                 {
@@ -5546,6 +5601,19 @@ impl<'a, 'c> Body<'a, 'c> {
                     ),
                 };
                 self.cx.diags.push(d);
+                return (Ty::Error, None);
+            }
+            // `p.health` where `p` is `find(…)`'s `(&Player)?`, or any optional: what it holds is
+            // reached once the nothing is handled (spec §9.4).
+            if matches!(peeled, Ty::Optional(_)) {
+                self.cx.error_help(
+                    codes::NO_SUCH_FIELD,
+                    name.span,
+                    format!("`{t}` has no field `{}`", name.name),
+                    "this may be `none`",
+                    "take out what it holds first, and say what happens when there is nothing: \
+                     `let v = p or return`, or `if let v = p { … }` (spec §9.4)",
+                );
                 return (Ty::Error, None);
             }
             self.cx.error(
@@ -6226,7 +6294,7 @@ impl<'a, 'c> Body<'a, 'c> {
                     tie: p.tie.clone(),
                 })
                 .collect(),
-            ret: ty::optional_reference_as_pointer(&sig.ret, self.cx.table.subst(&sig.ret, &map)),
+            ret: self.cx.table.subst(&sig.ret, &map),
             generics: Vec::new(),
             ..sig.clone()
         };
@@ -8479,7 +8547,7 @@ impl<'a, 'c> Body<'a, 'c> {
         for (hole, (at, t)) in holes.iter().zip(&values) {
             let Some(spec) = &hole.spec else { continue };
             // An argument already reported has nothing more to say about itself.
-            if t.peeled().is_wildcard() {
+            if t.peeled().is_wildcard() || t.mentions_error() {
                 continue;
             }
             // `{}` writes what a pointer points at, which takes its `Format`; an address
@@ -10497,6 +10565,24 @@ impl<'a, 'c> Body<'a, 'c> {
         borrowed: bool,
     ) -> Ty {
         let n = &b.name.name;
+        // `if let &v = xs.get(i)`: a reference or nothing holds the reference already, and
+        // `&v` or `&mut v` binds it, as it did when a lookup gave `^T` (T-0323).
+        if let (Ty::Ref { mutable, inner }, BindMode::Ref | BindMode::RefMut) = (payload, b.mode) {
+            if b.mode == BindMode::Ref {
+                return Ty::Ref { mutable: false, inner: inner.clone() };
+            }
+            if !*mutable {
+                self.cx.error_help(
+                    codes::NOT_MUTABLE,
+                    b.name.span,
+                    format!("cannot refer to this value with `&mut {n}`"),
+                    "it is a read-only reference",
+                    "a lookup that may change what it finds is the `_mut` one, `get_mut(…)`, \
+                     whose result is a `(&mut T)?`; or read it with `&` (spec §9.4)",
+                );
+            }
+            return Ty::Ref { mutable: true, inner: inner.clone() };
+        }
         match b.mode {
             BindMode::Value => {
                 if borrowed && !payload.is_wildcard() && !self.cx.table.plain(payload) {

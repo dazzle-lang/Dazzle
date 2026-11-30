@@ -1624,7 +1624,7 @@ fn wants_optional(xs: &List<i32>) {
 }
 
 // Text is borrowed (spec 5.3, 5.6, D-0093): a bare `str`, `const str`, `str?`, `&mut str`,
-// `none` for a `^str`, an optional of a reference written out, and borrowed text stored in
+// `^str` for text that may be absent, which is `(&str)?` (T-0323), and borrowed text stored in
 // a field or a container.
 fn bare_text(s: str) -> usize {
     return s.byte_len
@@ -1642,7 +1642,11 @@ fn empty_text(s: &str) -> ^str in s {
     return none
 }
 
-fn optional_ref(xs: &List<i32>) -> (&i32)? in xs {
+// A reference or nothing is `(&T)?`, empty when it is `none`: `null` is C's pointer's (T-0323).
+fn optional_ref(xs: &List<i32>) -> (&i32)? in xs@items {
+    if xs.is_empty() {
+        return null
+    }
     return xs.first()
 }
 

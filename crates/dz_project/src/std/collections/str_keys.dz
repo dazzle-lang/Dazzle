@@ -3,10 +3,10 @@
 /// the entry its `String` would.
 pub trait StrKeys<V> {
     /// The value for `key`, or `null` when there is none.
-    fn get_str(&self, key: &str) -> ^V in self
+    fn get_str(&self, key: &str) -> (&V)? in self
 
     /// The value for `key`, to change in place, or `null` when there is none.
-    fn get_mut_str(&mut self, key: &str) -> ^mut V in self
+    fn get_mut_str(&mut self, key: &str) -> (&mut V)? in self
 
     fn contains_str(&self, key: &str) -> bool
 
@@ -15,13 +15,13 @@ pub trait StrKeys<V> {
 }
 
 impl<V> StrKeys<V> for HashMap<String, V> {
-    fn get_str(&self, key: &str) -> ^V in self@items {
-        let slot = self.find_by(key, key_hash(&key), string_is) or return null
+    fn get_str(&self, key: &str) -> (&V)? in self@items {
+        let slot = self.find_by(key, key_hash(&key), string_is) or return none
         return unsafe { &m_values[slot] }
     }
 
-    fn get_mut_str(&mut self, key: &str) -> ^mut V in self@items {
-        let slot = self.find_by(key, key_hash(&key), string_is) or return null
+    fn get_mut_str(&mut self, key: &str) -> (&mut V)? in self@items {
+        let slot = self.find_by(key, key_hash(&key), string_is) or return none
         return unsafe { &mut m_values[slot] }
     }
 

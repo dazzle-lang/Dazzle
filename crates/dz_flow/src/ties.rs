@@ -843,6 +843,8 @@ fn points(ty: &Ty) -> bool {
 fn or_pointer(ty: &Ty) -> bool {
     match ty {
         Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::RawCStr => true,
+        // Not `(&T)?`, a reference or nothing: it is never untied, since only safe code makes
+        // one (T-0323).
         Ty::Optional(i) => matches!(**i, Ty::Str | Ty::Slice { .. }),
         _ => false,
     }

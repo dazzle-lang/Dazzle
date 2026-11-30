@@ -899,13 +899,13 @@ pub struct Party {
     pub members: List<String>
 }
 
-fn leader(party: &Party) -> ^String in party.members {
+fn leader(party: &Party) -> (&String)? in party.members {
     return party.members.first()
 }
 
 fn main() {
     let p = Party{ members: List<String>() }
-    println!("{}", leader(&p) == null)
+    println!("{}", leader(&p) == none)
 }
 ```
 
@@ -1267,14 +1267,15 @@ fn main() {
 
 Text is borrowed from what owns it, a `String` or a literal's static memory, so it is
 written as a reference (spec 5.3, D-0093): `&str`, never a bare `str`. Static text is
-`const &str`, since the constness is the reference's. Text that may be absent is the text
-pointer `^str`, whose empty case is `null`, where it was `str?`. There is no `&mut str`:
+`const &str`, since the constness is the reference's. Text that may be absent is `(&str)?`,
+a reference or nothing whose empty case is `none`, where it was `str?` and then `^str`.
+There is no `&mut str`:
 text is changed through the `String` that owns it. `dz fix` respells each of these.
 
 ```dz
-fn greet(name: str) -> ^str in name {
+fn greet(name: str) -> (&str)? in name {
     if name.byte_len == 0 {
-        return null
+        return none
     }
     return name
 }
@@ -1286,9 +1287,9 @@ fn main() {
 ```
 
 ```dz
-fn greet(name: &str) -> ^str in name {
+fn greet(name: &str) -> (&str)? in name {
     if name.byte_len == 0 {
-        return null
+        return none
     }
     return name
 }
@@ -1296,38 +1297,6 @@ fn greet(name: &str) -> ^str in name {
 fn main() {
     let n = greet("ada") or return
     println!("{}", n)
-}
-```
-
-## DZ0576
-
-`?` applies to values, and a reference is not one: an optional of a reference, `(&T)?`, is
-no type (spec 5.6). A pointer already says that a reference may be absent, so write `^T`,
-and turn it back into the reference with `or` where it is used. `dz fix` respells it.
-
-```dz
-fn first(xs: &List<i32>) -> (&i32)? in xs {
-    return xs.first()
-}
-
-fn main() {
-    let mut xs = List<i32>()
-    xs.push(3)
-    let x = first(&xs) or return
-    println!("{}", x)
-}
-```
-
-```dz
-fn first(xs: &List<i32>) -> ^i32 in xs {
-    return xs.first()
-}
-
-fn main() {
-    let mut xs = List<i32>()
-    xs.push(3)
-    let x = first(&xs) or return
-    println!("{}", x)
 }
 ```
 
@@ -1337,7 +1306,7 @@ A slice is a view of elements something else owns, so it is borrowed as text is 
 as a reference (spec 5.3, D-0093): `&[]T`, and `&mut []T` when its elements may be written,
 never a bare `[]T` or `[]mut T`. The writability is the reference's, so `&[]mut T` is
 written `&mut []T`. A table in static storage is `const &[]T`, and a slice that may be
-absent is the slice pointer `^[]T`, empty as `null`. `dz fix` respells each of these.
+absent is `(&[]T)?`, empty as `none`, where it was `^[]T`. `dz fix` respells each of these.
 
 ```dz
 fn total(xs: []i32) -> i32 {

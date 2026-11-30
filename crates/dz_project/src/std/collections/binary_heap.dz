@@ -43,7 +43,7 @@ pub struct BinaryHeap<T: Ord> {
 
     /// The largest element, or `null` when the heap is empty: `let top = heap.peek() or
     /// return`.
-    pub fn peek(&self) -> ^T in self@items {
+    pub fn peek(&self) -> (&T)? in self@items {
         return m_items.first()
     }
 

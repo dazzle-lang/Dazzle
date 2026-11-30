@@ -482,14 +482,15 @@ pub const IMPL_CLAUSE_WIDER: &str = "DZ0573";
 /// not bind it in its opening statements, a default written on it, or a value of the type
 /// left to its defaults. A reference has no zero value (spec 6.2, 6.7).
 pub const REF_FIELD_UNBOUND: &str = "DZ0574";
-/// Text spelled as a value: `str` for `&str`, `const str` for `const &str`, `str?` for
-/// `^str`, or `&mut str`, which nothing can write through. Text is borrowed (spec 5.3).
+/// Text spelled as a value or a pointer: `str` for `&str`, `const str` for `const &str`,
+/// `str?` or `^str` for `(&str)?`, or `&mut str`, which nothing can write through. Text is
+/// borrowed (spec 5.3, 5.6).
 pub const STR_NOT_BORROWED: &str = "DZ0575";
-/// An optional of a reference written out, `(&T)?`, which is no type: a pointer is the
-/// optional reference, `^T` (spec 5.6).
-pub const OPTIONAL_REFERENCE: &str = "DZ0576";
-/// A slice spelled as a value: `[]T` for `&[]T`, `[]mut T` for `&mut []T`, `const []T` for
-/// `const &[]T`. A slice is borrowed, as text is (spec 5.3).
+// DZ0576 was an optional of a reference written out, `(&T)?`, refused for `^T`. T-0323 made
+// `(&T)?` the safe reference or nothing, so it can no longer occur; codes are not reused, so
+// the number is retired rather than reassigned.
+/// A slice spelled as a value or a pointer: `[]T` for `&[]T`, `[]mut T` for `&mut []T`, `const
+/// []T` for `const &[]T`, `^[]T` for `(&[]T)?`. A slice is borrowed, as text is (spec 5.3, 5.6).
 pub const SLICE_NOT_BORROWED: &str = "DZ0577";
 /// A C string spelled as a value: `cstr` for `&cstr`, a borrowed C string; `const &cstr` is
 /// a literal's, `^cstr` C's own pointer (spec 5.3, 15.2).

@@ -4,6 +4,10 @@ title: Views are borrowed: no bare str, slices or cstr, and no view outside a re
 status: decided
 ---
 
+**Revised by D-0138 (r179, 2026-11-30):** a view that may be absent is no longer a pointer.
+A lookup's result is `(&T)?`, text and slices that may be absent `(&str)?` and `(&[]T)?`, and
+`^T` is C's pointer only; r90's rule and r97's `T::Item?` as `^T` below are superseded.
+
 **Decided: every point below, as proposed** (r89, 2026-10-30, by the user). Not yet
 implemented: [T-0109](../tasks/T-0109-text-only-borrowed-str-const-str.md) lists the tasks,
 in the order r90 set. Refines D-0091 and D-0003; supersedes the value-view parts of D-0039,

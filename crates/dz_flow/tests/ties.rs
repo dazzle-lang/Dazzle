@@ -252,7 +252,7 @@ fn every_returned_view_says_where_it_points() {
     // The checker holds signatures to it: none or several inputs and no `in` (§6.7).
     let rejected = [
         ("fn two(x: &Text, y: &Text) -> &Text { return x }", "DZ0570"),
-        ("fn two_aggregate(x: &str, y: &str) -> ^str { return x }", "DZ0570"),
+        ("fn two_aggregate(x: &str, y: &str) -> (&str)? { return x }", "DZ0570"),
         ("fn nothing() -> &str { return \"x\" }", "DZ0571"),
         ("fn nothing_held() -> (i32, &str) { return (1, \"x\") }", "DZ0571"),
     ];
@@ -1130,7 +1130,7 @@ fn plain(xs: &mut List<i32>) kills xs@items {
 fn a_tie_standing_for_another_types_tie_ends_views_at_the_callers() {
     let fixture = Fixture::with_source(
         r#"
-fn look(p: ^String) {}
+fn look(p: (&String)?) {}
 fn after_insert(m: &mut SlotMap<String>, k: Key<String>, s: String) kills m@items {
     let v = m.get(k)
     m.insert(s)

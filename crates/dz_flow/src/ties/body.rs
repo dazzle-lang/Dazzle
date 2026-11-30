@@ -2855,8 +2855,11 @@ impl Analysis<'_> {
     /// has unknown provenance.
     fn unwrapped(&mut self, operand: ExprId, value: Value, span: Span) -> Value {
         if let Ty::Optional(inner) = self.body.ty(operand).peeled_refs() {
-            // A plain `T?` holds no view (D-0093), and an exact one, `none`, holds none.
+            // A plain `T?` holds no view (D-0093), and an exact one, `none`, holds none. A
+            // reference or nothing, `(&T)?`, carries its views as the reference does, as the
+            // `^T` it replaced did (T-0323).
             if self.holds_views(inner)
+                && !matches!(**inner, Ty::Ref { .. })
                 && !value.exact
                 && value.views.is_empty()
                 && value.parts.is_empty()
@@ -6045,6 +6048,15 @@ fn result_roots(
     }
 }
 
+/// What a lookup's result points at as, `(&T)?` read as the `&T` it holds (T-0323), so it is
+/// followed as the `^T` it replaced was.
+fn view_result(ret: &Ty) -> &Ty {
+    match ret {
+        Ty::Optional(i) if matches!(**i, Ty::Ref { .. }) => i,
+        other => other,
+    }
+}
+
 /// Returned pointers into an indexed container get the same logical [*] target as
 /// indexing, while retaining the allocation tie for address validity. This also works
 /// through wrappers such as World::first. `path` is the `in` path `place` came from, none
@@ -6083,7 +6095,7 @@ fn logical_result(
                     if elements
                         .clone()
                         .flatten()
-                        .is_some_and(|t| t.peeled() == signature.sig.ret.peeled())
+                        .is_some_and(|t| t.peeled() == view_result(&signature.sig.ret).peeled())
                     {
                         return parent.followed_by(&[Step::Elements]);
                     }
@@ -6091,7 +6103,7 @@ fn logical_result(
                     // caller is handed but its entries, named whole at `[*]` (spec §6.7):
                     // `HashMap::get_mut` points at one. Left in the storage, a write
                     // through it was a kill no clause could name. (T-0307)
-                    let ret = &signature.sig.ret;
+                    let ret = view_result(&signature.sig.ret);
                     let one = matches!(ret, Ty::Ptr { .. } | Ty::Ref { .. })
                         && ret.peeled().element().is_none()
                         && !matches!(

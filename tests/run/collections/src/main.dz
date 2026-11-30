@@ -93,7 +93,7 @@ fn lists() {
     xs.reverse()
     println!("{}", ints(&xs))
     let empty = List<i32>()
-    println!("empty first is null: {}", empty.first() == null)
+    println!("empty first is null: {}", empty.first() == none)
 
     // A `drop`: the element-by-element path, and every element dropped exactly once.
     let mut tokens = List<Token>()

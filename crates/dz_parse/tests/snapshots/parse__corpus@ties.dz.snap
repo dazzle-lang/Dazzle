@@ -1,5 +1,6 @@
 ---
 source: crates/dz_parse/tests/parse.rs
+assertion_line: 34
 expression: "parse_report(&name, &source)"
 input_file: tests/parse/ties.dz
 ---
@@ -16,10 +17,10 @@ pub struct Grid<T>
   tie @names = m_names
   tie [*] = m_cells[*]
   tie @all = m_names@items, m_names[*]@text
-  pub fn first(&self) -> ^T in self@cells
+  pub fn first(&self) -> (&T)? in self@cells
     block
       return
-        null
+        none
   pub fn push(&mut self, v: T) kills self@cells
     block
   pub fn clear(&mut self) kills self@cells, self[*]

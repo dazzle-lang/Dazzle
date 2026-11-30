@@ -85,7 +85,7 @@ fn one_hash() {
     for i in 0..300 {
         let found = m.get(&Clash{ id: i })
         if i % 3 == 0 {
-            if found == null {
+            if found == none {
                 right += 1
             }
         } else {

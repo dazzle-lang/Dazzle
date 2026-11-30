@@ -30,13 +30,13 @@ struct SparseSet<T> {
         return self.row_of(entity) != none
     }
 
-    pub fn get(&self, entity: Key<Entity>) -> ^T in self@items {
-        let row = self.row_of(entity) or return null
+    pub fn get(&self, entity: Key<Entity>) -> (&T)? in self@items {
+        let row = self.row_of(entity) or return none
         return &m_values[row]
     }
 
-    pub fn get_mut(&mut self, entity: Key<Entity>) -> ^mut T in self@items {
-        let row = self.row_of(entity) or return null
+    pub fn get_mut(&mut self, entity: Key<Entity>) -> (&mut T)? in self@items {
+        let row = self.row_of(entity) or return none
         return &mut m_values[row]
     }
 

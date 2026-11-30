@@ -167,9 +167,9 @@ fn main() {
     let top = first(&mut counting)
     println!("first token {}", top.id)
 
-    let tail: ^i32 = last(xs.iter())
+    let tail: (&i32)? = last(xs.iter())
     let empty = List<i32>()
-    println!("last {} {}", tail or return, last(empty.iter()) == null)
+    println!("last {} {}", tail or return, last(empty.iter()) == none)
     let final_token = last(Countdown{ left: 2 }) or return
     println!("last token {}", final_token.id)
 
