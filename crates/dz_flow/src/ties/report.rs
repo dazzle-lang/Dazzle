@@ -908,7 +908,7 @@ fn tie_path_held(
                 out.push(TieStep::Elements(Span::DUMMY));
                 ty = match &ty {
                     Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => (**inner).clone(),
-                    _ => dz_check::ties::elements_in(table, &ty).flatten().unwrap_or(Ty::Error),
+                    _ => dz_check::ties::path_element(table, &ty).unwrap_or(Ty::Error),
                 };
             }
             // The memory behind a pointer no tie names: only private code reaches it. A type's

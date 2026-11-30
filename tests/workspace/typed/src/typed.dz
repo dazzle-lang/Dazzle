@@ -3314,3 +3314,19 @@ fn first_word(line: &str) -> &str in line {
     let both = Twin<&str>{ a: line, b: line }
     return if words.is_empty() { both.a } else { words[0] }
 }
+
+// §6.7, T-0314: a path goes on past a map's entries into the part of one that changes, as
+// past a `List`'s, so a clause names one field of an entity kept in a `SlotMap`.
+struct Critter {
+    pub name: String = String()
+    pub moods: List<i32> = List<i32>()
+}
+
+struct Den {
+    pub critters: SlotMap<Critter> = SlotMap<Critter>()
+}
+
+fn soothe(d: &mut Den, k: Key<Critter>) kills d.critters[*].moods@items {
+    let c = d.critters.get_mut(k) or return
+    c.moods.push(0)
+}

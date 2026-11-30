@@ -2242,3 +2242,12 @@ fn leaves_out_what_has_no_default() -> HoldsNeeds {
 fn a_number_has_no_signum(n: i32) -> i32 {
     return n.signum()
 }
+
+// A `HashSet`'s entries are keys, which nothing changes in place: a path ends there (T-0314).
+struct Flock {
+    pub seen: HashSet<i32>
+}
+
+fn scatter(f: &mut Flock) kills f.seen[*].x {
+    f.seen.clear()
+}

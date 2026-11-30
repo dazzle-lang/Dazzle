@@ -28105,3 +28105,27 @@ body fn first_word -> &str
                 call-method IndexMut::index_mut: &mut &str
                   local _1 words: List<&str>
                   int 0: usize
+body field-default Critter.0 -> void
+  block
+    call-ctor String#0: String
+body field-default Critter.1 -> void
+  block
+    call-ctor List#0: List<i32>
+body field-default Den.0 -> void
+  block
+    call-ctor SlotMap#0: SlotMap<Critter>
+body fn soothe -> void
+  param _0 d: &mut Den
+  param _1 k: Key<Critter>
+  block
+    let _2 c: &mut Critter
+      or: &mut Critter
+        call-method SlotMap::get_mut: ^mut Critter
+          field #0: SlotMap<Critter>
+            local _0 d: &mut Den
+          local _1 k: Key<Critter>
+        return: !
+    call-method List::push: void
+      field #1: List<i32>
+        local _2 c: &mut Critter
+      int 0: i32

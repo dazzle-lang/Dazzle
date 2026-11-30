@@ -350,9 +350,14 @@ What an element owns behind a pointer stays where it is: a view into one inner l
 
 `[*]` names the elements of what a `for` can walk: an array, a slice, or a type with an
 `Index<usize>` or an `Iterable` implementation. Through `Index` the elements have a type, so a
-path can go on into them (`list[*]@text`); a type that can only be iterated — a `HashMap`,
-whose elements are its entries — is named whole at `[*]`, and the path stops there. So does
-a path at a tie standing for a pointer field, which names that memory as a whole.
+path can go on into them (`list[*]@text`). A type that can only be iterated, a `SlotMap` or a
+`HashMap`, is named whole at `[*]`, keys and all; a path that goes on past it goes into the
+part of an entry that can change, the type of the last place its `tie [*]` lists, which for
+a map is its values: `world.actors[*].mind`, `by_id[*].effects@items`. So a call that changes
+one part of an entity leaves a caller's view into another alive, whichever container holds
+the entities. A `HashSet`'s entries are keys, which nothing changes in place, and a path
+stops at them, as it does at a tie standing for a pointer field, which names that memory as
+a whole. `[DECIDED — D-0137]`
 
 **Every reference carries a tie**, known where it is made, except a `const &str`, which
 points into static storage that nothing kills (§5.3): `&mut world.enemies[i]` is in

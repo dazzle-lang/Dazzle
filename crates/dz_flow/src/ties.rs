@@ -349,8 +349,8 @@ fn canonical_steps(
                     {
                         (**inner).clone()
                     }
-                    // An Iterable-only path ends here; there is no element type to follow.
-                    _ => ties::elements_in(table, &ty).flatten().unwrap_or(Ty::Error),
+                    // Past a map's entries, into the part of one that can change (T-0314).
+                    _ => ties::path_element(table, &ty).unwrap_or(Ty::Error),
                 };
                 out.push(Step::Elements);
             }
@@ -597,7 +597,7 @@ pub(crate) fn canonicalize(
             Step::Storage | Step::Part(_) => ty,
             Step::Elements | Step::Element(_) => match &ty {
                 Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => (**inner).clone(),
-                _ => ties::elements_in(table, &ty).flatten().unwrap_or(Ty::Error),
+                _ => ties::path_element(table, &ty).unwrap_or(Ty::Error),
             },
         };
         out.push(step.clone());
@@ -927,14 +927,20 @@ pub fn ties(scope: &Scope<'_>, place: &Place, root: &Ty) -> Vec<Place> {
                 }
             },
             (Some(t), Step::Elements | Step::Element(_)) => match ties::elements(scope, &t) {
-                // Entries that can only be iterated are named whole, and a path stops at
-                // them (spec §6.7): a kill inside one, `slots.get_mut(k).items.push(…)`, is
-                // a kill of the entries, which is all a clause can write. Left as the
-                // longer place, no clause was exact for it: `[*]` was wider (DZ0417) and
-                // nothing narrower can be named (DZ0562). (T-0306)
+                // Entries that can only be iterated are named whole where a path ends at
+                // them (spec §6.7). A path that goes on, a kill inside one,
+                // `slots.get_mut(k).items.push(…)`, goes into the part of an entry a map
+                // lets change, as a `List`'s does (T-0314); where the type says no such part,
+                // it is a kill of the entries, which is all a clause can write (T-0306).
                 Some(None) if i + 1 < place.steps.len() => {
-                    let held = Place { local: place.local, steps: place.steps[..=i].to_vec() };
-                    return vec![canonical_place(scope.table, scope.res, root, &held)];
+                    match ties::entry_type(scope.table, &t) {
+                        Some(entry) => Some(entry),
+                        None => {
+                            let held =
+                                Place { local: place.local, steps: place.steps[..=i].to_vec() };
+                            return vec![canonical_place(scope.table, scope.res, root, &held)];
+                        }
+                    }
                 }
                 found => found.flatten(),
             },

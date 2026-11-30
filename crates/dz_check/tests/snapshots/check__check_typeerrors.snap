@@ -1,5 +1,6 @@
 ---
 source: crates/dz_check/tests/check.rs
+assertion_line: 301
 expression: body
 ---
 error[DZ0502]: `300` does not fit in `u8`
@@ -2702,3 +2703,11 @@ error[DZ0505]: `i32` has no field or method `signum`
      │              ^^^^^^ not something a number has
      │
      = help: did you mean `sign`?
+
+error[DZ0562]: a tie path ends at the entries of `HashSet<i32>`
+     ┌─ typeerrors/src/errors.dz:2251:43
+     │
+2251 │ fn scatter(f: &mut Flock) kills f.seen[*].x {
+     │                                           ^ nothing further to name
+     │
+     = help: end the path where it is; it already names all of that memory (spec §6.7)

@@ -6074,7 +6074,7 @@ fn logical_result(
                 ty = next;
             }
             Step::Elements | Step::Element(_) => {
-                ty = dz_check::ties::elements(scope, &ty).flatten().unwrap_or(Ty::Error);
+                ty = dz_check::ties::path_element(scope.table, &ty).unwrap_or(Ty::Error);
                 storage_owner = None;
             }
             Step::Storage => {

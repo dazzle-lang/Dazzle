@@ -6,6 +6,30 @@ T-0107. How it came about: the regions prototype (T-0104, T-0105, on the branch
 safety rested on rules a test had found. The user's own "ties" idea supplied the checker, and
 D-0091 was decided on 2026-10-27.
 
+## T-0314, r177: a tie path goes on past a map's entries (2026-11-30)
+
+D-0137, the user's call, after a check beyond the roguelike found the same program accepted
+over a `List` of entities and refused over a `SlotMap` or a `HashMap`.
+
+- **The type past `[*]`** (`dz_check/src/ties.rs`): `entry_type` reads it from the type's
+  `tie [*]`, the last place listed (a `HashMap`'s `m_values[*]`), typed from the struct's
+  fields with nothing but the table, as `elements_in` is. `elements_in` itself is unchanged,
+  so `[*]` ending a path still names every entry whole, keys included: a `HashMap`'s `remove`
+  still ends a view into a key. `path_element` is an element's type or that, for walks that
+  go on past `[*]`.
+- **Where a path was cut**: the checker's `Walker` set `ended` at a map's entries
+  (`DZ0562`); the ties walk's `ties()` cut a longer place back to `[*]` (T-0306's fix). Both
+  go on into `entry_type` now, and stop only where there is none (a `HashSet`, whose entries
+  are keys). Four step walks that typed past `[*]` with `elements_in(…).flatten()` use
+  `path_element`.
+- **Measured on the roguelike**, its clauses stripped and rewritten by `dz fix`: five got
+  narrower (`afflict` to `world.actors[*].effects@items`, `drop_arrow` to
+  `world.loot[*].item.kind`, `pick_up`, `discard`, `shoot`), and it checks as before.
+- **Tests:** `tests/flow/path_past_map_entries.dz` (a name's view refused after a rename and
+  an entry's text after a removal; kept across an effects push through a `SlotMap` and a
+  `HashMap` and across a mind change); `typed` gains a `SlotMap` clause naming one field,
+  `typeerrors` a path past a `HashSet`'s entries.
+
 ## T-0321 and T-0322, r176: a nested `for`'s view, and what r175 left (2026-11-30)
 
 - **T-0321, a hole on `master`:** in `for row in line.split(",") { for c in row.split(" ")

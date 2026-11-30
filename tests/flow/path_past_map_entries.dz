@@ -1,0 +1,86 @@
+// Spec §6.7, T-0314: a tie path goes on past a `SlotMap`'s or a `HashMap`'s entries into the
+// part of one that changes, as it does past a `List`'s, so a call that changes one part of an
+// entity leaves a caller's view into another part alive, whichever container holds the
+// entities. Before, the path stopped at `actors[*]`, every actor's memory, and the view of a
+// name was ended by a push to an actor's effects. Refused: a view of the name used after the
+// call that changes the name, and a view of an entry's text after the entry is removed,
+// since `[*]` alone still names every entry whole. Still legal: the name's view across a
+// call that pushes to the effects, through a `SlotMap` and a `HashMap`, and across one that
+// changes the actor's mind, a union.
+// expect: DZ0413, DZ0413
+
+pub union Mind {
+    Asleep {}
+    Hunting { target: String }
+}
+
+pub struct Actor {
+    pub name:    String = String()
+    pub effects: List<i32> = List<i32>()
+    pub mind:    Mind = Mind::Asleep{}
+}
+
+pub struct World {
+    pub actors: SlotMap<Actor> = SlotMap<Actor>()
+    pub by_id:  HashMap<i32, Actor> = HashMap<i32, Actor>()
+    pub names:  SlotMap<String> = SlotMap<String>()
+}
+
+fn poison(w: &mut World, k: Key<Actor>) kills w.actors[*].effects@items {
+    let a = w.actors.get_mut(k) or return
+    a.effects.push(3)
+}
+
+fn poison_by_id(w: &mut World, id: i32) kills w.by_id[*].effects@items {
+    let a = w.by_id.get_mut(&id) or return
+    a.effects.push(3)
+}
+
+fn wake(w: &mut World, k: Key<Actor>) kills w.actors[*].mind {
+    let a = w.actors.get_mut(k) or return
+    a.mind = Mind::Hunting{ target: String("you") }
+}
+
+fn rename(w: &mut World, k: Key<Actor>) kills w.actors[*].name@text {
+    let a = w.actors.get_mut(k) or return
+    a.name.push_str("!")
+}
+
+fn forget(w: &mut World, k: Key<String>) kills w.names@items, w.names[*] {
+    let _ = w.names.remove(k)
+}
+
+fn name_after_rename(w: &mut World, k: Key<Actor>) kills w.actors[*].name@text {
+    let name = (w.actors.get(k) or return).name.as_str()
+    rename(w, k)
+    println!("{}", name)
+}
+
+fn text_after_remove(w: &mut World, k: Key<String>) kills w.names@items, w.names[*] {
+    let name = (w.names.get(k) or return).as_str()
+    forget(w, k)
+    println!("{}", name)
+}
+
+fn name_across_other_parts(
+    w: &mut World,
+    k: Key<Actor>
+) kills w.actors[*].effects@items, w.actors[*].mind, w.by_id[*].effects@items {
+    let name = (w.actors.get(k) or return).name.as_str()
+    poison(w, k)
+    wake(w, k)
+    println!("{} is poisoned and awake", name)
+    let by_id = (w.by_id.get(&1) or return).name.as_str()
+    poison_by_id(w, 1)
+    println!("{} is poisoned", by_id)
+}
+
+fn main() {
+    let mut w = World{}
+    let k = w.actors.insert(Actor{ name: String("orc") })
+    w.by_id.insert(1, Actor{ name: String("imp") })
+    let n = w.names.insert(String("rat"))
+    name_after_rename(&mut w, k)
+    text_after_remove(&mut w, n)
+    name_across_other_parts(&mut w, k)
+}

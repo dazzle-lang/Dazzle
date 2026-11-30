@@ -79,7 +79,8 @@ hot reload (M13), the web (M18) and a voxel game as the release's proof.
 **Where 2026-11-30 stopped:** the roguelike is on `master` (T-0311), and T-0138's "Next" says
 what follows. Two of the three proposals it led to are decided: T-0137 (r174, a `kills`
 clause is the most a function may kill) and T-0313 (r175, a container may hold views).
-T-0314 (a payload's kill without a clause) is still the user's, measured to spare little.
+T-0314 is decided too (r177): a tie path goes on past a map's entries, and a payload's kill
+is still written.
 T-0321, a hole in the ties check found on the way, and T-0322, what r175 left, are done
 (r176).
 

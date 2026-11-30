@@ -68,7 +68,8 @@ hot reload (M13), the web (M18) and a voxel game as the release's proof.
 **Where 2026-11-30 stopped:** the roguelike is on `master` (T-0311), and T-0138's "Next" says
 what follows. Two of the three proposals it led to are decided: T-0137 (r174, a `kills`
 clause is the most a function may kill) and T-0313 (r175, a container may hold views).
-T-0314 (a payload's kill without a clause) is still the user's, measured to spare little.
+T-0314 is decided too (r177): a tie path goes on past a map's entries, and a payload's kill
+is still written.
 T-0321, a hole in the ties check found on the way, and T-0322, what r175 left, are done
 (r176).
 
@@ -380,7 +381,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
 - **[T-0315](tasks/T-0315-scope-region-that-allocates-nothing-still.md)** A scope region that allocates nothing still costs its set-up and its test · feature, ownership
 
-## none — not scheduled (16 open)
+## none — not scheduled (15 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -396,5 +397,4 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0280](tasks/T-0280-implementation-generic-only-through-its-trait.md)** An implementation generic only through its trait's arguments · deferral, generics
 - **[T-0290](tasks/T-0290-const-struct-holding-tagged-union-rejected.md)** A const struct holding a tagged union is rejected by the C++ compiler · bug, codegen
 - **[T-0305](tasks/T-0305-six-spellings-that-do-two-jobs.md)** Six spellings that do two jobs, to settle before 0.3 · design, language
-- **[T-0314](tasks/T-0314-payload-kill-without-clause-tie-path.md)** A payload's kill without a clause, and a tie path past a map's entries · design, ownership
 - **[T-0319](tasks/T-0319-union-kind-its-kind-enum-which.md)** A union's `kind()` and its `Kind` enum, which §7.5 describes, are not built · feature, check

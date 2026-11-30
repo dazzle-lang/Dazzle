@@ -1088,10 +1088,15 @@ impl Walker<'_> {
                         }
                         _ => match elements_in(self.table, &ty) {
                             Some(Some(elem)) => ty = elem,
-                            Some(None) => {
-                                let n = crate::type_name(self.res, ty.peeled());
-                                ended = Some(format!("the entries of `{n}`"));
-                            }
+                            // Past a map's entries, into the part of one that can change:
+                            // `actors[*].mind` (T-0314). `[*]` alone still names them whole.
+                            Some(None) => match entry_type(self.table, &ty) {
+                                Some(entry) => ty = entry,
+                                None => {
+                                    let n = crate::type_name(self.res, ty.peeled());
+                                    ended = Some(format!("the entries of `{n}`"));
+                                }
+                            },
                             None => {
                                 let n = crate::type_name(self.res, ty.peeled());
                                 return Err(error(
@@ -1421,6 +1426,46 @@ pub fn elements_in(table: &TypeTable, ty: &Ty) -> Option<Option<Ty>> {
     let t = ty.peeled();
     let Ty::Named { sym, args } = t else { return None };
     table.elements.get_or(*sym, args, || named_elements(table, t))
+}
+
+/// What a path reaches past `[*]` of a type that can only be iterated, a `SlotMap` or a
+/// `HashMap`: the type of the last place its `tie [*]` lists, `m_values[*]`, which for a map
+/// is its values, the part of an entry that can be changed in place (T-0314). `[*]` on its own
+/// still names every entry whole, keys included; only a path that goes on past it, `[*].mind`,
+/// reaches into one. `None` where the type declares no `tie [*]`, or its place is not a field
+/// followed by `[*]` and fields.
+pub fn entry_type(table: &TypeTable, ty: &Ty) -> Option<Ty> {
+    let Ty::Named { sym, args } = ty.peeled() else { return None };
+    if !matches!(elements_in(table, ty), Some(None)) {
+        return None;
+    }
+    let s = table.struct_sig(*sym)?;
+    let path = s.ties.iter().find(|t| t.name.is_none())?.paths.last()?;
+    let fields = table.field_types(*sym, args, &s.fields);
+    let at = s.fields.iter().position(|f| f.name == path.root.name)?;
+    let mut t = fields[at].clone();
+    for step in &path.steps {
+        t = match step {
+            TieStep::Elements(_) => match &t {
+                Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => (**inner).clone(),
+                _ => elements_in(table, &t)??,
+            },
+            TieStep::Field(f) => {
+                let Ty::Named { sym, args } = t.peeled() else { return None };
+                let s = table.struct_sig(*sym)?;
+                let i = s.fields.iter().position(|x| x.name == f.name)?;
+                table.field_types(*sym, args, &s.fields)[i].clone()
+            }
+            _ => return None,
+        };
+    }
+    Some(t)
+}
+
+/// The type a path is at after `[*]`, where it goes on: an element's, or past a map's
+/// entries, [`entry_type`]'s (T-0314).
+pub fn path_element(table: &TypeTable, ty: &Ty) -> Option<Ty> {
+    elements_in(table, ty).flatten().or_else(|| entry_type(table, ty))
 }
 
 /// [`elements_in`] for a struct or union, by its implementations of `Index` and `Iterable`.
