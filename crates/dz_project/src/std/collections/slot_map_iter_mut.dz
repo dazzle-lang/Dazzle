@@ -1,6 +1,6 @@
 /// Steps through a slot map's values, handing out `(Key<T>, &mut T)`: `for k, &mut v in
 /// map` changes them in place.
-pub view struct SlotMapIterMut<T> {
+pub view struct SlotMapIterMut<view T> {
     m_map:   &mut SlotMap<T>
     m_index: usize = 0
 
@@ -12,7 +12,7 @@ pub view struct SlotMapIterMut<T> {
     }
 }
 
-impl<T> Iterate for SlotMapIterMut<T> {
+impl<view T> Iterate for SlotMapIterMut<T> {
     type Item = (Key<T>, &mut T)
 
     fn valid(&self) -> bool {

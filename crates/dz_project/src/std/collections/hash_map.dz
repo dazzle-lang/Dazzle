@@ -10,7 +10,7 @@
 ///
 /// A lookup returns a pointer, `null` when the key is absent (§9.1), so it is handled with
 /// `or`: `let hp = health.get(&id) or return`.
-pub struct HashMap<K: Hash + Eq, V> {
+pub struct HashMap<view K: Hash + Eq, view V> {
     /// A control byte per slot, then the first group's bytes again, so a group read
     /// starting at any slot stays inside the array.
     m_ctrl: own ^mut u8 = null
@@ -494,7 +494,7 @@ fn first_byte(bits: u64) -> usize {
 }
 
 /// The first slot from `slot` on that holds an entry, or the slot count when none does.
-fn first_entry_from<K: Hash + Eq, V>(map: &HashMap<K, V>, slot: usize) -> usize {
+fn first_entry_from<view K: Hash + Eq, view V>(map: &HashMap<K, V>, slot: usize) -> usize {
     let mut i = slot
     while i < map.slot_count() && map.key_at(i) == null {
         i += 1
@@ -502,7 +502,7 @@ fn first_entry_from<K: Hash + Eq, V>(map: &HashMap<K, V>, slot: usize) -> usize 
     return i
 }
 
-impl<K: Hash + Eq, V> Iterable for HashMap<K, V> {
+impl<view K: Hash + Eq, view V> Iterable for HashMap<K, V> {
     type Iter = HashMapIter<K, V>
 
     fn iter(&self) -> HashMapIter<K, V> {
@@ -510,7 +510,7 @@ impl<K: Hash + Eq, V> Iterable for HashMap<K, V> {
     }
 }
 
-impl<K: Hash + Eq, V> IterableMut for HashMap<K, V> {
+impl<view K: Hash + Eq, view V> IterableMut for HashMap<K, V> {
     type IterMut = HashMapIterMut<K, V>
 
     fn iter_mut(&mut self) -> HashMapIterMut<K, V> {
@@ -519,7 +519,7 @@ impl<K: Hash + Eq, V> IterableMut for HashMap<K, V> {
 }
 
 /// `HashMap::retain`'s question, in the shape `retain_with` asks it.
-fn ask_entry<K, V>(keep: &fn(&K, &mut V) -> bool, key: &K, value: &mut V) -> bool {
+fn ask_entry<view K, view V>(keep: &fn(&K, &mut V) -> bool, key: &K, value: &mut V) -> bool {
     let f: fn(&K, &mut V) -> bool = keep
     return f(key, value)
 }
@@ -531,7 +531,7 @@ fn key_hash<view K: Hash>(key: &K) -> u64 {
     return key.hash()
 }
 
-impl<K, V> Drop for HashMap<K, V> {
+impl<view K, view V> Drop for HashMap<K, V> {
     fn drop(&mut self) {
         if m_ctrl == null {
             return

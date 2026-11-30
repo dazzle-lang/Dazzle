@@ -266,12 +266,16 @@ fn homes_and_sends(scope: &Scope<'_>, out: &mut Vec<Error>) {
     for path in &scope.sig.ret_home {
         match resolve(scope, path) {
             // A type parameter may be given an owned value, so only a result that is a view
-            // whatever it is given is refused.
-            Ok(_) if holds_view(scope.table, &scope.sig.ret, false) => out.push(home_misplaced(
-                path,
-                "a view says where it points with `in` and a path without `@home`; `@home` is \
+            // whatever it is given is refused. A `view` parameter's value counts as owned here:
+            // given a view, `@home` says its views point wherever they did in the input, as an
+            // element popped from a `List<&str>` points into the text and not the list (T-0313).
+            Ok(_) if holds(scope.table, &scope.sig.ret, false, points, false, 0) => {
+                out.push(home_misplaced(
+                    path,
+                    "a view says where it points with `in` and a path without `@home`; `@home` is \
                  for an owned result",
-            )),
+                ))
+            }
             Ok(_) if !owns_memory(scope.table, &scope.sig.ret) => {
                 let n = crate::type_name(scope.res, &scope.sig.ret);
                 out.push(home_misplaced(
@@ -432,6 +436,8 @@ fn holds(
         Ty::Tuple(parts) => parts.iter().any(inner),
         Ty::Each(e) => inner(&e.ty),
         Ty::Optional(t) | Ty::Array { elem: t, .. } => inner(t),
+        // A list of views holds them behind its pointer, as no field shows (T-0313).
+        Ty::Named { sym, args } if table.view_by_args(*sym, args) => args.iter().any(inner),
         Ty::Named { sym, args } => table.struct_sig(*sym).is_some_and(|s| {
             table
                 .field_types(*sym, args, &s.fields)
@@ -461,7 +467,12 @@ pub struct UntiedResult {
 /// `extern fn` with no input, whose result is C's memory, outside what the checker sees.
 pub fn untied_result(scope: &Scope<'_>, f: &dz_ast::FnDecl) -> Option<UntiedResult> {
     let ret = &scope.sig.ret;
-    if !scope.sig.ret_ties.is_empty() || !holds_view(scope.table, ret, false) {
+    // `in self@home` says where too: a view taken out of a list of views points where it did
+    // in `self` (T-0313).
+    if !scope.sig.ret_ties.is_empty()
+        || !scope.sig.ret_home.is_empty()
+        || !holds_view(scope.table, ret, false)
+    {
         return None;
     }
     let ret_span = f.ret.as_ref().map_or(f.name.span, |r| r.span);

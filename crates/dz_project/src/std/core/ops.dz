@@ -39,7 +39,7 @@ pub trait Neg {
 
 /// `container[i]`, read. Returns a reference, so the element is not copied to be looked at.
 pub trait Index<I> {
-    type Output
+    view type Output
     fn index(&self, i: I) -> &Output
 }
 
@@ -47,7 +47,7 @@ pub trait Index<I> {
 /// through the reference this returns. Chosen over `Index` whenever the container is a
 /// writable place.
 pub trait IndexMut<I> {
-    type Output
+    view type Output
     fn index_mut(&mut self, i: I) -> &mut Output
 }
 

@@ -562,9 +562,9 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   `drop`, such as an iterator, is not.
 
 **A view lives only where a reference does** (D-0093): in a local, a parameter, a result
-or a temporary, never in a field, a container or a type argument. A struct that must hold
-one, such as an iterator, is declared `view struct`, and is then a view itself, placed by
-the same rule; std's iterators are view structs. A generic that may be given a view says so
+or a temporary, never in a field or a plain type argument. A struct that must hold one,
+such as an iterator, is declared `view struct`, and is then a view itself, placed by the
+same rule; std's iterators are view structs. A generic that may be given a view says so
 with `view` on the type parameter, and its body treats a value of it as one; a trait's
 associated type that an implementation may choose a view for is a `view type`, as
 `Iterate::Item` and `Iterable::Iter` are. A plain type parameter is never a view.
@@ -580,13 +580,47 @@ fn count<view T: Iterate>(it: T) -> usize { … }
 count(xs.iter())                    // fine: `T` may be a view
 fn keep<T>(x: T) -> T { … }
 keep(xs.iter())                     // error: `SliceIter<i32>` is a view, and `T` is not `view`
-let its = List<SliceIter<i32>>()    // error: a container's element is no place for a view
+let its = Box<SliceIter<i32>>(xs.iter())   // error: `Box`'s `T` is not `view`
 ```
 
-A struct with a `view` parameter must be a view struct, and an implementation whose type's
-`view` parameter it reaches takes that parameter as `view` too. Neither a union's payload nor
-a static holds a view. All of these are `DZ0517`, the same as a `&T` field of a struct that
-is not a view struct.
+An implementation whose type is a `view struct` takes the struct's `view` parameters as
+`view` too. Neither a union's payload nor a static holds a view. All of these are `DZ0517`,
+the same as a `&T` field of a struct that is not a view struct.
+
+**A container may hold views, and is then a view itself.** A plain struct may take a
+`view` parameter: it is a view exactly where that argument is one and a field holds the
+parameter, through a pointer or another container, and otherwise what it always was. std's
+`List`, `Deque`, `HashMap`, `HashSet` and `SlotMap` do, so words split from a line are kept
+in a list or counted in a map, in a local:
+
+```dz
+let mut words = List<&str>()          // a view: it lives where a reference does
+for w in line.split(" ") {
+    words.push(w)
+}
+switch words[0] { … }
+let mut counts = HashMap<&str, i32>() // counted without a copy of a word
+struct Parsed {
+    words: List<&str>                 // error: a field holds no view (DZ0517)
+    sizes: List<i32>                  // fine: `List<i32>` is no view
+}
+```
+
+An implementation for a plain parameter does not apply where the argument is a view:
+`impl<T: Eq> Eq for List<T>` makes `List<i32>` comparable and not `List<&str>`. One that
+should apply is written `impl<view T>`, and its body is checked as if `T` were a view.
+`Key<&str>`, whose `T` no field holds, is no view. `[DECIDED — D-0136]`
+
+**A container of views holds what it is given**, as an array of views does: whatever
+`push`, `insert` or another `sends v to self` hands it, and a kill of what any of it views
+ends the whole container (`DZ0413` at a use after). What is read or taken back out points
+where it did, into the text and not the container, so a word popped from a list outlives
+the list's `clear`: `in self@home` on a result that is a view only through a `view`
+parameter says so (D-0097's `@home`, read for a view). A function that hands a view to a
+container it was lent says it with `sends w to xs` (`DZ0421` without), since the caller's
+container views it from then on; a view of the function's own local handed there is
+`DZ0413`. A container of views frees only its array when dropped and reads nothing it holds,
+so it may be made before the text it views. `[DECIDED — D-0136]`
 
 **A view struct's tie on a view field names what the field views**, not the field: a method
 returning through it gives a result that outlives the view struct, in whatever the struct

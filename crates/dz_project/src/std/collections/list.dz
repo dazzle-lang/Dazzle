@@ -5,7 +5,7 @@
 /// new allocation, wherever the compiler places the copy (the heap unless it is placed).
 /// `b[i]` reads and writes an element, checked against the length; `as_slice()` views them
 /// all.
-pub struct List<T> {
+pub struct List<view T> {
     m_data: own ^mut T = null
     m_len: usize = 0
     m_cap: usize = 0
@@ -530,7 +530,7 @@ pub struct List<T> {
     }
 }
 
-impl<T> Drop for List<T> {
+impl<view T> Drop for List<T> {
     fn drop(&mut self) {
         if m_data == null {
             return
@@ -608,7 +608,7 @@ fn list_swap_out_of_bounds(i: usize, j: usize, len: usize) {
 // bodies are otherwise compiled in one file of the program, apart from the loop calling
 // them, and link-time optimisation inlines them too late for clang++ to vectorize the loop.
 // `for &x in xs` over a `List<i32>` ran eight times slower than over a slice (T-0214).
-impl<T> Index<usize> for List<T> {
+impl<view T> Index<usize> for List<T> {
     type Output = T
 
     #[inline]
@@ -621,7 +621,7 @@ impl<T> Index<usize> for List<T> {
 }
 
 /// `list[a..b]` (spec §5.3).
-impl<T> Slice for List<T> {
+impl<view T> Slice for List<T> {
     type Output = &[]T
 
     #[inline]
@@ -635,7 +635,7 @@ impl<T> Slice for List<T> {
 }
 
 /// `list[a..b]` on a list that may be written.
-impl<T> SliceMut for List<T> {
+impl<view T> SliceMut for List<T> {
     type Output = &mut []T
 
     #[inline]
@@ -649,26 +649,26 @@ impl<T> SliceMut for List<T> {
 }
 
 /// `for &e in list`, in order.
-impl<T> Iterable for List<T> {
+impl<view T> Iterable for List<T> {
     type Iter = SliceIter<T>
 
     #[inline]
-    fn iter(&self) -> SliceIter<T> {
+    fn iter(&self) -> SliceIter<T> in self@items {
         return SliceIter<T>(self.as_slice())
     }
 }
 
 /// `for &mut e in list`, in order.
-impl<T> IterableMut for List<T> {
+impl<view T> IterableMut for List<T> {
     type IterMut = SliceIterMut<T>
 
     #[inline]
-    fn iter_mut(&mut self) -> SliceIterMut<T> {
+    fn iter_mut(&mut self) -> SliceIterMut<T> in self@items {
         return SliceIterMut<T>(self.as_mut_slice())
     }
 }
 
-impl<T> IndexMut<usize> for List<T> {
+impl<view T> IndexMut<usize> for List<T> {
     type Output = T
 
     #[inline]

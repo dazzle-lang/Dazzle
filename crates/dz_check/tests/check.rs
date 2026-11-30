@@ -635,15 +635,39 @@ fn a_reference_cannot_be_stored_in_a_field() {
 }
 
 #[test]
+fn a_container_with_a_view_parameter_is_a_view_when_given_one() {
+    // spec §6.7, D-0136: `List<view T>` takes a reference or a view, and is then a view
+    // itself, kept only where a reference is; given a plain type it is what it always was.
+    assert!(
+        snippet("fn f() {\n let a = 1\n let mut xs = List<&i32>()\n xs.push(&a)\n}\n").is_empty()
+    );
+    assert!(snippet("fn f() {\n let _xs = HashMap<&str, i32>()\n}\n").is_empty());
+    assert!(snippet("struct S {\n xs: List<i32>\n}\n").is_empty());
+    assert_eq!(snippet("struct S {\n xs: List<&str>\n}\n"), vec![dz_diag::codes::REF_IN_FIELD]);
+    // A plain struct may take a `view` parameter, and is a view where it is given one.
+    assert!(snippet("struct W<view T> {\n pub t: T\n}\nstruct S {\n w: W<i32>\n}\n").is_empty());
+    assert_eq!(
+        snippet("struct W<view T> {\n pub t: T\n}\nstruct S {\n w: W<&i32>\n}\n"),
+        vec![dz_diag::codes::REF_IN_FIELD]
+    );
+    // An implementation for a plain parameter does not apply to a view: no `==` on words.
+    assert_eq!(
+        snippet("fn f() {\n let a = List<&str>()\n let b = List<&str>()\n let _ = a == b\n}\n"),
+        vec![dz_diag::codes::UNSATISFIED_BOUND]
+    );
+}
+
+#[test]
 fn a_reference_cannot_be_a_plain_type_argument() {
-    // spec §5.2, §6.7, T-0212: a container's element, a `Box`'s contents and a plain
-    // generic's argument may be stored, so none may be a reference, as none may be a view.
+    // spec §5.2, §6.7, T-0212: a plain parameter's argument may be stored, so none may be a
+    // reference, as none may be a view: a `Box`'s contents, a heap's elements, a plain
+    // generic's argument. A `List` takes one through its `view` parameter (D-0136).
     let only = |src: &str| {
         let codes = snippet(src);
         assert_eq!(codes, vec![dz_diag::codes::REF_IN_FIELD], "{src}");
     };
-    only("fn f() {\n let a = 1\n let mut xs = List<&i32>()\n xs.push(&a)\n}\n");
-    only("fn f() {\n let _xs = List<(i32, &i32)>()\n}\n");
+    only("fn f() {\n let a = 1\n let mut xs = BinaryHeap<&i32>()\n xs.push(&a)\n}\n");
+    only("fn f() {\n let _xs = BinaryHeap<(i32, &i32)>()\n}\n");
     only("fn f() {\n let a = 1\n let _b = Box<&i32>(&a)\n}\n");
     only("fn keep<T>(x: T) -> T {\n return x\n}\nfn f() {\n let a = 1\n let _k = keep(&a)\n}\n");
     only("struct S {\n r: &i32?\n}\n");

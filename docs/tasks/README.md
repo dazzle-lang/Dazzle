@@ -76,10 +76,11 @@ hot reload (M13), the web (M18) and a voxel game as the release's proof.
    with T-0070 before 0.3, each row the user's call; and the diagnostics the review met,
    T-0302, T-0303 and T-0304, in M20.
 
-**Where 2026-11-29 stopped:** the roguelike and the fixes it led to are on a local branch,
-not on `master`. T-0311 says how to land it, and T-0138's "Next" what follows. Two
-proposals wait for the user: T-0313 (a local list of views) and T-0314 (a payload's kill
-without a clause).
+**Where 2026-11-30 stopped:** the roguelike is on `master` (T-0311), and T-0138's "Next" says
+what follows. Two of the three proposals it led to are decided: T-0137 (r174, a `kills`
+clause is the most a function may kill) and T-0313 (r175, a container may hold views).
+T-0314 (a payload's kill without a clause) is still the user's, measured to spare little.
+T-0321, a hole in the ties check found on the way, is open.
 
 Suggested order, as of 2026-11-29: finish M19's open rows. Then T-0138, with M20 beside it,
 since the program is where an agent's diagnostics are tried; T-0252's hand run early, as the

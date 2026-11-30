@@ -1,6 +1,6 @@
 /// Steps through a deque front to back, handing out a reference to each element: `for &v
 /// in d`.
-pub view struct DequeIter<T> {
+pub view struct DequeIter<view T> {
     m_deque: &Deque<T>
     m_index: usize = 0
 
@@ -12,7 +12,7 @@ pub view struct DequeIter<T> {
     }
 }
 
-impl<T> Iterate for DequeIter<T> {
+impl<view T> Iterate for DequeIter<T> {
     type Item = &T
 
     fn valid(&self) -> bool {

@@ -1,5 +1,5 @@
 /// Steps through a map's entries in slot order, handing out `(&K, &V)`: `for k, &v in map`.
-pub view struct HashMapIter<K: Hash + Eq, V> {
+pub view struct HashMapIter<view K: Hash + Eq, view V> {
     m_map:  &HashMap<K, V>
     m_slot: usize = 0
 
@@ -12,7 +12,7 @@ pub view struct HashMapIter<K: Hash + Eq, V> {
     }
 }
 
-impl<K: Hash + Eq, V> Iterate for HashMapIter<K, V> {
+impl<view K: Hash + Eq, view V> Iterate for HashMapIter<K, V> {
     type Item = (&K, &V)
 
     fn valid(&self) -> bool {

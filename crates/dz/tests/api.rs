@@ -63,7 +63,7 @@ fn std_is_answered_from_anywhere() {
     assert!(found.contains("std::str::split_whitespace\n"), "{found}");
 
     let list = prints(&dir, &["api", "std"]);
-    assert!(list.contains("\npub struct List<T>  // "), "{list}");
+    assert!(list.contains("\npub struct List<view T>  // "), "{list}");
 
     let search = prints(&dir, &["api", "search", "read", "text"]);
     assert!(search.starts_with("std::File::read_text\n"), "a name first: {search}");

@@ -1,0 +1,71 @@
+// A container of views, kept in a local (T-0313, D-0136): `List<&str>` and the rest take a
+// `view` parameter, so words split from a line are kept in a list to index, or counted in a
+// map, without a copy of each. The container is a view itself: it holds what it is given,
+// and lives only where a reference does.
+
+/// The words of `line`, pointing into it: `in line`, the one input they could be in.
+fn words(line: &str) -> List<&str> {
+    let mut out = List<&str>()
+    for w in line.split(" ") {
+        out.push(w)
+    }
+    return out
+}
+
+/// Hands `w` to a list the caller lent, which views it from then on.
+fn keep(into: &mut List<&str>, w: &str) kills into@items sends w to into {
+    into.push(w)
+}
+
+fn main() {
+    let line = String("go north then go east")
+    let mut parts = words(line.as_str())
+    println!("{} words, first {}, last {}", parts.len(), parts[0], parts[parts.len() - 1])
+    for p in parts {
+        println!("[{}]", p)
+    }
+    if parts[0] == "go" {
+        println!("going {}", parts[1])
+    }
+
+    // What is taken out points into the line, not the list, so it outlives a `clear`.
+    let last = parts.pop() or return
+    parts.clear()
+    println!("popped {}, left {}", last, parts.len())
+
+    keep(&mut parts, line.as_str())
+    println!("kept [{}]", parts[0])
+
+    // Lists of lists, one per comma-separated row.
+    let table = String("a b,c d e")
+    let mut rows = List<List<&str>>()
+    for row in table.split(",") {
+        rows.push(words(row))
+    }
+    println!("{} rows, {} in the second, {}", rows.len(), rows[1].len(), rows[1][2])
+
+    // Counting words without copying one.
+    let mut counts = HashMap<&str, i32>()
+    for w in line.split(" ") {
+        let n = counts.get_or_insert(w, 0)
+        n += 1
+    }
+    println!("go {} times, east {}", counts.get(&"go") or &0, counts.get(&"east") or &0)
+
+    let mut seen = HashSet<&str>()
+    for w in line.split(" ") {
+        seen.insert(w)
+    }
+    println!("{} different words", seen.len())
+
+    let mut queue = Deque<&str>()
+    for w in line.split(" ") {
+        queue.push_back(w)
+    }
+    let front = queue.pop_front() or return
+    println!("front {}, {} queued", front, queue.len())
+
+    let mut names = SlotMap<&str>()
+    let k = names.insert(line.as_str())
+    println!("named [{}]", names.get(k) or &"")
+}

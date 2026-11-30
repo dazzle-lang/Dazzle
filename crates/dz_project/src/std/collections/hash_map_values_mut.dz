@@ -1,6 +1,6 @@
 /// Steps through a map's values in slot order, handing out `&mut V`: `for &mut v in
 /// map.values_mut()` changes them in place.
-pub view struct HashMapValuesMut<K: Hash + Eq, V> {
+pub view struct HashMapValuesMut<view K: Hash + Eq, view V> {
     m_map:  &mut HashMap<K, V>
     m_slot: usize = 0
 
@@ -13,7 +13,7 @@ pub view struct HashMapValuesMut<K: Hash + Eq, V> {
     }
 }
 
-impl<K: Hash + Eq, V> Iterate for HashMapValuesMut<K, V> {
+impl<view K: Hash + Eq, view V> Iterate for HashMapValuesMut<K, V> {
     type Item = &mut V
 
     fn valid(&self) -> bool {

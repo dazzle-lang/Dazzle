@@ -218,8 +218,8 @@ const &[]f32    a slice of elements in static storage, such as reflection's tabl
 ```
 
 **A slice is borrowed** (D-0093, T-0110): it views elements something else owns, so it is
-written as a reference and lives only where one does, as text does (`DZ0517` in a field, a
-container or a type argument, outside a `view struct`). A bare `[]T`, `[]mut T`, `const
+written as a reference and lives only where one does, as text does (`DZ0517` in a field or
+a plain type argument, outside a `view struct`; a `List<&[]T>` is a view itself, §6.7). A bare `[]T`, `[]mut T`, `const
 []T` and `&[]mut T` are `DZ0577`, which `dz fix` respells. A `const &[]T` is no view and may
 be stored; for now only the compiler makes one, for reflection's tables.
 
@@ -291,8 +291,9 @@ const &cstr     a literal's C string, in static storage.
 
 **Text is borrowed** (D-0093): it points into memory a `String` or a literal owns, so it
 is written as a reference, `&str`, and lives only where a reference does — a local, a
-parameter, a result — never in a field, a container or a type argument (`DZ0517`), except
-inside a `view struct` (§6.7). A bare `str`, `str?` for `^str`, `const str` for `const
+parameter, a result — never in a field or a plain type argument (`DZ0517`), except inside a
+`view struct` (§6.7). A container with a `view` parameter takes it, `List<&str>`, and is
+then a view itself (§6.7, D-0136). A bare `str`, `str?` for `^str`, `const str` for `const
 &str` and `&mut str` are `DZ0575`, which `dz fix` respells. Text to keep is a `String`, or
 `const &str` when it is static. `^str`'s empty case is `null`, and `or` gives the `&str`
 back. A `String` passed where a `&str` is wanted is its text, borrowed for the call (§7.2).

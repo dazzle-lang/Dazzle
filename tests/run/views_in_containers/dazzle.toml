@@ -1,0 +1,9 @@
+[module]
+name    = "views_in_containers"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

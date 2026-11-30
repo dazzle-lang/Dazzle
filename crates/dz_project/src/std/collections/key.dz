@@ -8,7 +8,7 @@
 ///
 /// `Key<T>()` is the null key, which no map ever holds. `Key<T>(index, version)` rebuilds
 /// one from the parts `index()` and `version()` read, as when loading a save.
-pub struct Key<T> {
+pub struct Key<view T> {
     m_index: u32 = 0
     m_version: u32 = 0
 
@@ -31,20 +31,20 @@ pub struct Key<T> {
     }
 }
 
-impl<T> Eq for Key<T> {
+impl<view T> Eq for Key<T> {
     fn eq(&self, rhs: &Key<T>) -> bool {
         return m_index == rhs.m_index && m_version == rhs.m_version
     }
 }
 
-impl<T> Hash for Key<T> {
+impl<view T> Hash for Key<T> {
     fn hash(&self) -> u64 {
         return hash_combine(m_index.hash(), m_version.hash())
     }
 }
 
 /// `3v1` for slot 3 at version 1, and `null` for the null key.
-impl<T> Format for Key<T> {
+impl<view T> Format for Key<T> {
     fn format(&self, f: &mut Formatter) {
         if m_version == 0 {
             f.write_str("null")

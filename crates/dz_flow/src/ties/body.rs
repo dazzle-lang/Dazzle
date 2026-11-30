@@ -178,6 +178,12 @@ pub struct Incomplete {
 #[derive(Clone, Debug, Default)]
 pub struct BodyAnalysis {
     pub kills: Vec<BodyKill>,
+    /// Views the body hands a list of views it was lent, by the parameter they view and the
+    /// parameter holding the list, which its `sends` must say (T-0313).
+    pub view_sends: Vec<(LocalId, LocalId, Span)>,
+    /// Views of the body's own locals handed to a container of views it was lent, by the
+    /// local, the parameter and where: each would dangle once the call returns (T-0313).
+    pub view_escapes: Vec<(LocalId, LocalId, Span)>,
     pub invalid_uses: Vec<InvalidUse>,
     pub aliased_kills: Vec<AliasedKill>,
     pub invalid_returns: Vec<InvalidReturn>,
@@ -1582,9 +1588,40 @@ impl Analysis<'_> {
             // A default left out is the callee's own expression, which cannot name the
             // caller's places: it kills nothing here, and its provenance is unknown, which
             // `invoke` reports only where a clause or tie depends on that parameter.
+            // A container of views holds what it is given (T-0313): every `sends v to x`
+            // whose `x` is one, `self` or a parameter, hands it what `v` views. Before the
+            // call's kills, which reach what it hands over as much as the rest.
+            let param_at = |name: &str| signature.sig.params.iter().position(|p| p.name == name);
+            for s in &signature.sig.sends {
+                let Some(from) = param_at(&s.what.root.name) else { continue };
+                let Some(value) = values.get(from) else { continue };
+                let to = if s.to.root.name == "self" {
+                    recv.as_ref()
+                } else {
+                    param_at(&s.to.root.name).and_then(|i| values.get(i))
+                };
+                let Some(to) = to else { continue };
+                for h in self.view_holders(to) {
+                    self.hold(h, &value.views, span);
+                }
+            }
             let handles = self.handles_of(callee, args);
             let mut result =
                 self.invoke(&signature, recv.as_ref(), &values, &arg_spans, &handles, span);
+            // What an `in self@home` result takes out of a container of views points where
+            // it did, not into the container.
+            let holders = recv.as_ref().map(|r| self.view_holders(r)).unwrap_or_default();
+            if !holders.is_empty() {
+                let ret = self.body.ty(expression);
+                let ret_views = super::points(ret)
+                    || self.table.stored_as_view(ret)
+                    || matches!(ret, Ty::Optional(inner) if super::points(inner)
+                        || self.table.stored_as_view(inner));
+                if !signature.sig.ret_home.is_empty() && ret_views {
+                    let views = self.held_views(&holders);
+                    result = Value { views, unknown: result.unknown, ..Value::default() };
+                }
+            }
             if !signature.sig.lends.is_empty() {
                 let recv_at = match callee {
                     Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => {
@@ -3855,6 +3892,11 @@ impl Analysis<'_> {
         if !self.table.needs_drop(ty) || !super::contains_views(ty, self.table) {
             return;
         }
+        // A list of views frees only its array: it reads what it holds only through their
+        // own drops, and a `&str` has none (T-0313, Rust's `may_dangle`).
+        if !drop_reads_views(self.table, ty) {
+            return;
+        }
         let Some(value) = self.state.get(&local).cloned() else { return };
         let before = self.result.invalid_uses.len();
         self.read(&value, span);
@@ -4138,6 +4180,109 @@ impl Analysis<'_> {
             };
         }
         Vec::new()
+    }
+
+    /// Whether `local` is a struct that is a view only through its arguments, a
+    /// `List<&str>`, which holds the views it is given (T-0313).
+    fn is_view_holder(&self, local: LocalId) -> bool {
+        // A static or a loop's iterator stands under a made-up local, which is no holder.
+        if local.index() >= self.body.locals.len() {
+            return false;
+        }
+        match self.body.local(local).ty.peeled_refs() {
+            Ty::Named { sym, args } => self.table.view_by_args(*sym, args),
+            _ => false,
+        }
+    }
+
+    /// The view holders a receiver's value is, by the locals its places start at.
+    fn view_holders(&self, value: &Value) -> Vec<LocalId> {
+        let mut out = Vec::new();
+        for origin in value.places.iter().chain(&value.views) {
+            let l = origin.target.local;
+            if self.is_view_holder(l) && !out.contains(&l) {
+                out.push(l);
+            }
+        }
+        out
+    }
+
+    /// `holder`, a list of views, holds `views` from now on. Into a parameter's list, from
+    /// another parameter, that is the body's to say with `sends` (T-0313): a caller follows
+    /// what its list holds by that clause alone.
+    fn hold(&mut self, holder: LocalId, views: &[Origin], span: Span) {
+        // A parameter's container is the caller's: what it holds is the caller's to follow,
+        // by this body's `sends`, which is all that is recorded here. A view of the body's
+        // own memory could not outlive the call, so it is refused at once.
+        if self.body.params.contains(&holder) {
+            for origin in views {
+                let from = origin.target.local;
+                if from == holder || from.index() >= self.body.locals.len() {
+                    continue;
+                }
+                if !self.body.params.contains(&from) {
+                    if !self.result.view_escapes.iter().any(|(f, _, s)| *f == from && *s == span) {
+                        self.result.view_escapes.push((from, holder, span));
+                    }
+                } else if !self.result.view_sends.iter().any(|(f, t, _)| *f == from && *t == holder)
+                {
+                    self.result.view_sends.push((from, holder, span));
+                }
+            }
+            return;
+        }
+        // Held broad: what `sends s to xs` hands over may point anywhere under `s`, so a kill
+        // of `s@text` ends it as much as one of `s`.
+        let held = self.state.entry(holder).or_default();
+        for origin in views {
+            let origin = Origin { broad: true, ..origin.clone() };
+            if !held.views.contains(&origin) {
+                held.views.push(origin);
+            }
+        }
+    }
+
+    /// Whether `place` is an element read through a container's indexing, `xs[i]`: a
+    /// reference to it points into the container, and what the element views is the
+    /// container's to answer for, not the reference's (T-0313).
+    fn element_of_container(&self, place: ExprId) -> bool {
+        match &self.body.expr(place).kind {
+            hir::ExprKind::Deref(inner) => {
+                matches!(self.body.expr(*inner).kind, hir::ExprKind::Call { .. })
+            }
+            _ => false,
+        }
+    }
+
+    /// The containers of views whose elements `element` names, where a binding of `ty` is a
+    /// copy of one: `ty` is what the container was given, `&str` from a `List<&str>`.
+    fn copied_from_holders(&self, element: &[Origin], ty: &Ty) -> Vec<LocalId> {
+        let mut out = Vec::new();
+        for origin in element {
+            let l = origin.target.local;
+            if !self.is_view_holder(l) || out.contains(&l) {
+                continue;
+            }
+            if let Ty::Named { args, .. } = self.body.local(l).ty.peeled_refs() {
+                if args.iter().any(|a| a == ty) {
+                    out.push(l);
+                }
+            }
+        }
+        out
+    }
+
+    /// What `holders` hold: every view handed to them.
+    fn held_views(&self, holders: &[LocalId]) -> Vec<Origin> {
+        let mut views: Vec<Origin> = Vec::new();
+        for h in holders {
+            for origin in self.state.get(h).map_or(&[][..], |v| &v.views[..]) {
+                if !views.contains(origin) {
+                    views.push(origin.clone());
+                }
+            }
+        }
+        views
     }
 
     fn bind(&mut self, local: LocalId, value: Value) {
@@ -4600,7 +4745,16 @@ impl Analysis<'_> {
                             // text's words: nothing that dies. Not a temporary container's,
                             // which dies with the loop.
                             let exact = static_subject && element.is_empty();
-                            Value { views: element.clone(), exact, ..Value::default() }
+                            // An element copied out of a container of views, `for w in words`
+                            // binding a `&str`: it points where the container's views do, not
+                            // into its array (T-0313).
+                            let copied = self.copied_from_holders(&element, ty);
+                            if !copied.is_empty() {
+                                let views = self.held_views(&copied);
+                                Value { views, ..Value::default() }
+                            } else {
+                                Value { views: element.clone(), exact, ..Value::default() }
+                            }
                         } else {
                             Value::default()
                         };
@@ -4787,7 +4941,10 @@ impl Analysis<'_> {
                 }
                 let views = if value.places.is_empty() && self.table.placed_as_view(place_ty) {
                     value.views
-                } else if !mutable && self.table.placed_as_view(place_ty) {
+                } else if !mutable
+                    && self.table.placed_as_view(place_ty)
+                    && !self.element_of_container(place)
+                {
                     // `&look`, a view struct or a slice in a local: whoever is given it reaches
                     // what it views, as well as the local itself, so a call killing `xs`
                     // cannot be given `&look` of `Look(&xs)` beside `&mut xs` (§6.7, T-0276).
@@ -4812,7 +4969,18 @@ impl Analysis<'_> {
                 // `*&x` is `x`, and when `x` is itself a view, what it views is what the
                 // result views: `f(&mut xs, &xs[0..1])` gives `f` a slice into `xs@items`
                 // (spec §6.7, T-0276).
-                let views = self.pointees.remove(&inner).unwrap_or_default();
+                let mut views = self.pointees.remove(&inner).unwrap_or_default();
+                // A view read out of a list of views points where what the list holds does
+                // (T-0313): `parts[0]` of a `List<&str>` into the text, not the list.
+                if views.is_empty() {
+                    let holders: Vec<LocalId> = value
+                        .views
+                        .iter()
+                        .map(|o| o.target.local)
+                        .filter(|l| self.is_view_holder(*l))
+                        .collect();
+                    views = self.held_views(&holders);
+                }
                 Value { places: value.views, views, unknown: value.unknown, ..Value::default() }
             }
             hir::ExprKind::Field { base, index } => self.field(base, index),
@@ -5504,6 +5672,19 @@ fn bound(value: &mut Value) -> bool {
 fn merge_held(to: &mut [Value], from: &[Value]) {
     for (to, from) in to.iter_mut().zip(from) {
         merge_value(to, from);
+    }
+}
+
+/// Whether dropping a value of `ty` may read the views it holds: a view struct's own
+/// `drop` may. A list of views frees only its array, and reads what it holds only through
+/// their drops: none for a `&str`, and for a `List<&str>` again only its array (T-0313,
+/// Rust's `may_dangle`).
+fn drop_reads_views(table: &TypeTable, ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { sym, args } if table.view_by_args(*sym, args) => {
+            args.iter().any(|a| table.needs_drop(a) && drop_reads_views(table, a))
+        }
+        _ => table.needs_drop(ty),
     }
 }
 

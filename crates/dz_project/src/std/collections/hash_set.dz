@@ -4,7 +4,7 @@
 /// A `HashMap` whose values say nothing, so it has the map's table and costs: one byte a
 /// slot beside the hashes and the elements. `for &v in set` visits them in no particular
 /// order. Move-only unless `T` is copyable.
-pub struct HashSet<T: Hash + Eq> {
+pub struct HashSet<view T: Hash + Eq> {
     m_map: HashMap<T, bool>
 
     /// The map's arrays, and its keys, which are the elements.
@@ -61,7 +61,7 @@ pub struct HashSet<T: Hash + Eq> {
 }
 
 /// `for &v in set`.
-impl<T: Hash + Eq> Iterable for HashSet<T> {
+impl<view T: Hash + Eq> Iterable for HashSet<T> {
     type Iter = HashMapKeys<T, bool>
 
     fn iter(&self) -> HashMapKeys<T, bool> {
@@ -70,7 +70,7 @@ impl<T: Hash + Eq> Iterable for HashSet<T> {
 }
 
 /// `HashSet::retain`'s question, in the shape `HashMap::retain_with` asks it.
-fn ask_element<T>(keep: &fn(&T) -> bool, v: &T, _present: &mut bool) -> bool {
+fn ask_element<view T>(keep: &fn(&T) -> bool, v: &T, _present: &mut bool) -> bool {
     let f: fn(&T) -> bool = keep
     return f(v)
 }

@@ -6,6 +6,43 @@ T-0107. How it came about: the regions prototype (T-0104, T-0105, on the branch
 safety rested on rules a test had found. The user's own "ties" idea supplied the checker, and
 D-0091 was decided on 2026-10-27.
 
+## T-0313, r175: a container may hold views (2026-11-30)
+
+D-0136, the user's call after a prototype on the same day: `List<&str>`, one `List`, its
+parameter `view T`. What the prototype met, and the answer to each, is in T-0313.
+
+- **The checker** (`dz_check`): `view_by_args` makes a plain struct a view where a `view`
+  parameter that some field holds is given a view, and `placed_as_view` asks it; the error
+  that a struct with a `view` parameter must be a `view struct` is gone for structs (still
+  there for a union or a trait). `impl_applies` refuses a view for a plain parameter, so
+  `impl<T: Eq> Eq for List<T>` does not reach `List<&str>`, and `impl_header` asks `view`
+  of an implementation's parameters only for a `view struct`. `holds` counts what a list
+  of views holds behind its pointer. `@home` is allowed on a result that is a view only
+  through a `view` parameter, and answers DZ0570 as an `in` does. `Ty::mentions_param` is new.
+- **The ties walk** (`dz_flow/src/ties/body.rs`): `hold` gives a local container of views
+  what a call's `sends v to x` hands it, broad, before the call's kills; for a parameter's
+  container it only records the pair (`view_sends`, held to the `sends` clause, `DZ0421`)
+  or refuses a view of a local (`view_escapes`, `DZ0413`). An `in self@home` result taken
+  from one, and a view read out of one by `Deref`, carry what it holds (`held_views`). A
+  `&` of an element read through indexing does not add what the element views
+  (`element_of_container`): that is the container's to answer for, and it made `std`'s
+  `get` look as if it pointed outside `self@items`. `drop_reads_views` lets a container of
+  views drop after its text, recursively for a list of lists.
+- **The homes check** (`report_homes`): `DZ0422` is not asked of a parameter that owns
+  nothing or may be a view, nor of a pair the ties walk saw sent. What that costs `std` is
+  in T-0322.
+- **`std`**: `List`, `Deque`, `HashMap` (both), `HashSet`, `SlotMap` and `Key` take `view`;
+  so do their iterators, `SliceIter`, `SliceIterMut`, and the implementations that hold for
+  a view (`Drop`, indexing, slicing, iteration, `Key`'s `Eq`, `Hash` and `Format`), and
+  three free helpers in `hash_map.dz` and `hash_set.dz`. `Index::Output` and
+  `IndexMut::Output` are `view type`s. `List::iter` and `iter_mut` say `in self@items`, which
+  the elided `in self` no longer meant once `self` could be a view.
+- **Tests:** `tests/run/views_in_containers`; `tests/flow/container_of_views.dz` and
+  `view_sent_to_lent_list.dz`; a `typed`/`typeerrors` pair; `dz_check`'s
+  `a_container_with_a_view_parameter_is_a_view_when_given_one`. Four tests that pinned
+  `List<&T>` as refused now pin the rule on `Box` and `BinaryHeap`, which still refuse it.
+- **Found:** T-0321, a hole on `master` before this.
+
 ## T-0137, r174: a clause is the most a function may kill (2026-11-30)
 
 D-0135, the user's call, from a measurement on the roguelike (4,600 lines, 35 clauses).

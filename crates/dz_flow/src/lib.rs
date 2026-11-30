@@ -125,7 +125,7 @@ fn check_body(
     ties::report(body, table, res, map, &analysis, diags);
     // What the body does with its inputs' memory, against `sends` and `in x@home` (D-0097).
     let homes = ties::analyse_homes(body, table, res);
-    ties::report_homes(body, table, res, &homes, diags);
+    ties::report_homes(body, table, res, &homes, &analysis.view_sends, diags);
 }
 
 /// Unread bindings, gathered over every body before any is reported.

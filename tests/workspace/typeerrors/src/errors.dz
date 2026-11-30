@@ -1449,23 +1449,20 @@ fn keep<T>(x: T) -> T {
 
 fn stores_views(xs: &List<i32>) {
     let _kept = keep(xs.iter())
-    let _many = List<SliceIter<i32>>()
+    let _many = Box<SliceIter<i32>>(xs.iter())
 }
 
-// A reference is refused where a view is, as an element or a plain parameter's argument
-// (spec §5.2, T-0212): the list would outlive `local`.
+// A reference is refused where a view is, as a plain parameter's argument (spec §5.2,
+// T-0212): the box could outlive `local`. A `List` takes one, being a view itself then
+// (D-0136); a struct of its own holding one is refused, `List<&str>` in a field.
 fn stores_references() {
-    let mut refs = List<&i32>()
-    {
-        let local = 42
-        refs.push(&local)
-    }
     let a = 1
+    let _boxed = Box<&i32>(&a)
     let _kept = keep(&a)
 }
 
-struct Wrapper<view I: Iterate> {
-    pub inner: I
+struct HoldsWords {
+    pub words: List<&str>
 }
 
 trait Takes<view T> {
@@ -1653,9 +1650,9 @@ struct Note {
     pub text: &str
 }
 
+// A `List` of text is a view itself, kept in a local (D-0136); a `Box` of it is not.
 fn stored_text(s: &str) {
-    let mut all = List<&str>()
-    all.push(s)
+    let _kept = Box<&str>(s)
 }
 
 // A slice is borrowed (spec 5.3, T-0110): a bare `[]T`, `[]mut T`, `&[]mut T`, and a slice
@@ -1673,8 +1670,7 @@ struct Window {
 }
 
 fn stored_slice(xs: &[]i32) {
-    let mut all = List<&[]i32>()
-    all.push(xs)
+    let _kept = Box<&[]i32>(xs)
 }
 
 // A C string is borrowed (spec 5.3, 15.2, T-0112): a bare `cstr`, `&mut cstr`, a `&cstr`

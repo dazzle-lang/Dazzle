@@ -3287,3 +3287,30 @@ fn slice_len_and_literal_sign(xs: &List<i32>) -> i32 {
     }
     return n + (-2).sign()
 }
+
+// §6.7, D-0136: a container with a `view` parameter takes a view and is then a view itself,
+// kept in a local: words split from a line kept in a list to index, counted in a map. A
+// plain struct may take a `view` parameter too, and is a view only where it is given one, so
+// `Twin<i32>` is a field like any other.
+struct Twin<view T> {
+    pub a: T
+    pub b: T
+}
+
+struct HoldsPair {
+    pub p: Twin<i32>
+}
+
+fn first_word(line: &str) -> &str in line {
+    let mut words = List<&str>()
+    for w in line.split(" ") {
+        words.push(w)
+    }
+    let mut counts = HashMap<&str, i32>()
+    for w in words {
+        let n = counts.get_or_insert(w, 0)
+        n += 1
+    }
+    let both = Twin<&str>{ a: line, b: line }
+    return if words.is_empty() { both.a } else { words[0] }
+}

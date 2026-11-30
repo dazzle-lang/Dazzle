@@ -115,8 +115,10 @@ again, unless the clause kills `[*]`. Each allocation is numbered, so a block fr
 reused at the same address is not taken for the same one. It walks every element on every
 call and turns tracking on, so it is for tests, not for builds a person plays.
 
-**`List<T>`** is the growable array, in `std`. `List<i32>()` is empty and allocates
-nothing; `List<T>(capacity)` has room for `capacity` elements. It doubles when it grows;
+**`List<T>`** is the growable array, in `std`. Its parameter is `view T`, so a list of
+words split from a line, `List<&str>`, is a list too, and a view itself, kept in a local
+(§6.7); so are `Deque`, `HashMap`, `HashSet` and `SlotMap`. `List<i32>()` is empty and
+allocates nothing; `List<T>(capacity)` has room for `capacity` elements. It doubles when it grows;
 `push`, `pop` (a `T?`), `insert`, `remove`, `swap_remove`, `remove_range(from, to)`, `clear`,
 `truncate`, `resize` (new elements at their defaults), `reserve`, `shrink_to_fit`, `len`,
 `capacity`, `is_empty`; `retain(keep)` keeps the elements a `fn(&T) -> bool` says yes to,

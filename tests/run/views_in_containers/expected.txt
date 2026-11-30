@@ -1,0 +1,14 @@
+5 words, first go, last east
+[go]
+[north]
+[then]
+[go]
+[east]
+going north
+popped east, left 0
+kept [go north then go east]
+2 rows, 3 in the second, e
+go 2 times, east 1
+4 different words
+front go, 4 queued
+named [go north then go east]

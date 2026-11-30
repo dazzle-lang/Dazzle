@@ -34,10 +34,14 @@ impl Ctx<'_> {
         let self_ty = self.lower_type(&i.self_ty);
         // A parameter that reaches the type's `view` parameter may be given a view, so the
         // implementation must treat it as one (spec §6.7): `impl<view I: Iterate> Iterate
-        // for Numbered<I>`. Otherwise its body could store an `I` anywhere.
+        // for Numbered<I>`. Otherwise its body could store an `I` anywhere. A struct that is a
+        // view only through its arguments may also be implemented for a plain parameter,
+        // which then applies only where that argument is no view: `impl<T: Eq> Eq for
+        // List<T>` makes `List<i32>` comparable and not `List<&str>` (T-0313).
         if let Ty::Named { sym, args } = &self_ty {
+            let view_struct = self.table.is_view_struct(*sym);
             let wanted: Vec<bool> =
-                self.table.type_params(*sym).iter().map(|p| p.param.view).collect();
+                self.table.type_params(*sym).iter().map(|p| p.param.view && view_struct).collect();
             for (arg, view) in args.iter().zip(wanted) {
                 let Ty::Param(p) = arg else { continue };
                 let Some(def) = defs.iter().find(|d| d.param.id == p.id) else { continue };
@@ -541,6 +545,11 @@ impl TypeTable {
         }
         for g in &imp.generics {
             let Some(arg) = map.get(&g.param.id).cloned() else { continue };
+            // A plain parameter is never a view, so an implementation for one does not
+            // apply where its argument is (T-0313).
+            if !g.param.view && self.stored_as_view(&arg) {
+                return None;
+            }
             for one in bounded(g, &arg) {
                 for b in &g.bounds {
                     if !self.implements(&one, &subst_ref(b, &map, ty)) {

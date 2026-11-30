@@ -1,5 +1,5 @@
 /// Steps through a writable slice, handing out a writable reference to each element.
-pub view struct SliceIterMut<T> {
+pub view struct SliceIterMut<view T> {
     m_slice: &mut []T
     m_index: usize = 0
 
@@ -11,7 +11,7 @@ pub view struct SliceIterMut<T> {
     }
 }
 
-impl<T> Iterate for SliceIterMut<T> {
+impl<view T> Iterate for SliceIterMut<T> {
     type Item = &mut T
 
     #[inline]
@@ -33,7 +33,7 @@ impl<T> Iterate for SliceIterMut<T> {
 /// `parallel for &mut e in list`: each part writes a range of the slice no other part has
 /// (spec §22.3). Built from `&self`, since the parts are made at once, one per thread; two
 /// ranges that do not overlap are two places, which is why this is `unsafe`.
-impl<T> ParallelIterate for SliceIterMut<T> {
+impl<view T> ParallelIterate for SliceIterMut<T> {
     fn passes(&self) -> usize {
         return m_slice.len - m_index
     }

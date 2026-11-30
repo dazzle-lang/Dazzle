@@ -5,7 +5,7 @@
 /// the pushes, where a `List` moves every element to take one off the front. `d[i]` reads
 /// and writes the `i`th element from the front, checked against the length, and `for &v in
 /// d` visits them front to back. Move-only unless `T` is copyable.
-pub struct Deque<T> {
+pub struct Deque<view T> {
     m_data: own ^mut T = null
     /// Where the front element is: the elements run from here, round the end of the buffer
     /// and back to its start.
@@ -225,7 +225,7 @@ pub struct Deque<T> {
     }
 }
 
-impl<T> Drop for Deque<T> {
+impl<view T> Drop for Deque<T> {
     fn drop(&mut self) {
         if m_data == null {
             return
@@ -278,7 +278,7 @@ fn deque_index_out_of_bounds(i: usize, len: usize) {
 }
 
 /// `d[i]`, the `i`th element from the front.
-impl<T> Index<usize> for Deque<T> {
+impl<view T> Index<usize> for Deque<T> {
     type Output = T
 
     fn index(&self, i: usize) -> &T in self@items {
@@ -291,7 +291,7 @@ impl<T> Index<usize> for Deque<T> {
     }
 }
 
-impl<T> IndexMut<usize> for Deque<T> {
+impl<view T> IndexMut<usize> for Deque<T> {
     type Output = T
 
     fn index_mut(&mut self, i: usize) -> &mut T in self@items {
@@ -305,7 +305,7 @@ impl<T> IndexMut<usize> for Deque<T> {
 }
 
 /// `for &v in d`, front to back.
-impl<T> Iterable for Deque<T> {
+impl<view T> Iterable for Deque<T> {
     type Iter = DequeIter<T>
 
     fn iter(&self) -> DequeIter<T> {

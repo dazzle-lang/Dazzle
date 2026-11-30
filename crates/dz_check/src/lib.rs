@@ -549,6 +549,20 @@ impl TypeTable {
         self.view_structs.contains(&sym)
     }
 
+    /// Whether a struct that is no `view struct` is a view through its arguments: one given a
+    /// view for a `view` parameter, `List<&str>`, is placed as a reference is, while
+    /// `List<i32>` is not (T-0313).
+    pub fn view_by_args(&self, sym: SymbolId, args: &[Ty]) -> bool {
+        // Only a parameter some field holds, through a pointer or a container: `Key<T>`,
+        // which only names its `T`, is no view whatever it names.
+        let Some(s) = self.struct_sig(sym) else { return false };
+        self.type_params(sym).iter().zip(args).any(|(p, a)| {
+            p.param.view
+                && self.stored_as_view(a)
+                && s.fields.iter().any(|f| f.ty.mentions_param(p.param.id))
+        })
+    }
+
     /// Whether a value of `t` is a view only a view may hold, as D-0093 places one: a `view
     /// struct`, a `view` type parameter, an associated type a trait declares `view`, or a
     /// tuple, optional or array of one (spec §6.7). Text is one too, `&str` and `^str`, since
@@ -560,7 +574,7 @@ impl TypeTable {
             // A C string is borrowed too, `&cstr` (T-0112); C's `^cstr` is untied, and a
             // literal's `const &cstr` never dies, so neither is a view.
             Ty::Str | Ty::Slice { .. } | Ty::CStr => true,
-            Ty::Named { sym, .. } => self.is_view_struct(*sym),
+            Ty::Named { sym, args } => self.is_view_struct(*sym) || self.view_by_args(*sym, args),
             Ty::Param(p) => p.view,
             Ty::Assoc(p) => {
                 self.assoc_params(p.trait_sym).iter().any(|(n, q)| *n == *p.name && q.view)
@@ -3525,9 +3539,9 @@ impl<'a> Ctx<'a> {
                 "a reference given where it could be stored"
             },
             format!(
-                "a view lives only where a reference does, never in a container or another \
-                 value's field; keep it in a local, or declare the parameter `view {p}` where \
-                 `{name}` only passes it on (spec §6.7)"
+                "a view lives only where a reference does, never in another value's field or \
+                 a plain type argument; keep it in a local, or declare the parameter `view {p}` \
+                 where `{name}` only passes it on or holds it as `List` does (spec §6.7)"
             ),
         );
     }
@@ -3594,10 +3608,10 @@ impl<'a> Ctx<'a> {
             }
         }
         // A `view` parameter may be given a view, so only something placed as a reference
-        // may hold one: a `view struct`, or a function, whose parameters are references'
-        // places already (spec §6.7).
+        // may hold one: a `view struct`, a function, whose parameters are references'
+        // places already, or a struct that is a view exactly when its `view` parameter is
+        // given one, `List<view T>` (spec §6.7, T-0313).
         let holder = match &item.kind {
-            ItemKind::Struct(s) if !s.is_view => Some(("struct", s.name.name.as_str())),
             ItemKind::Trait(t) => Some(("trait", t.name.name.as_str())),
             ItemKind::Union(u) => Some(("union", u.name.name.as_str())),
             _ => None,

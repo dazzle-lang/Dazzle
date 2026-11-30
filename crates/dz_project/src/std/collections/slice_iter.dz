@@ -1,5 +1,5 @@
 /// Steps through a slice, handing out a reference to each element.
-pub view struct SliceIter<T> {
+pub view struct SliceIter<view T> {
     m_slice: &[]T
     m_index: usize = 0
 
@@ -11,7 +11,7 @@ pub view struct SliceIter<T> {
     }
 }
 
-impl<T> Iterate for SliceIter<T> {
+impl<view T> Iterate for SliceIter<T> {
     type Item = &T
 
     #[inline]
@@ -31,7 +31,7 @@ impl<T> Iterate for SliceIter<T> {
 }
 
 /// `parallel for &e in list`: each part reads a range of the slice (spec §22.3).
-impl<T> ParallelIterate for SliceIter<T> {
+impl<view T> ParallelIterate for SliceIter<T> {
     fn passes(&self) -> usize {
         return m_slice.len - m_index
     }

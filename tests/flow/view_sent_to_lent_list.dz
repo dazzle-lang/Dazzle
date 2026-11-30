@@ -1,0 +1,59 @@
+// Spec §6.7, D-0136: a function that hands a view to a container of views it was lent says
+// so with `sends`, since the caller's container views it from then on, and the caller
+// learns that only from the signature. Refused: the clause left out; a caller using its
+// list after the text it was handed died; a view of the function's own local handed over,
+// which dies as it returns; and a call that hands over a view of `s` and then changes `s`,
+// so the caller's list is ended at the call. Still legal: the clause written, with the text
+// alive while the list is used.
+// expect: DZ0421, DZ0413, DZ0413, DZ0413
+
+fn silent(into: &mut List<&str>, w: &str) kills into@items {
+    into.push(w)
+}
+
+fn keep(into: &mut List<&str>, w: &str) kills into@items sends w to into {
+    into.push(w)
+}
+
+fn own_local(into: &mut List<&str>) kills into@items {
+    let s = String("x")
+    into.push(s.as_str())
+}
+
+fn both(into: &mut List<&str>, s: &mut String) kills into@items, s@text sends s to into {
+    into.push(s.as_str())
+    s.push_str("!")
+}
+
+fn handed_and_changed() {
+    let mut s = String("x")
+    let mut parts = List<&str>()
+    both(&mut parts, &mut s)
+    println!("{}", parts.len())
+}
+
+fn after_the_text_died() {
+    let mut parts = List<&str>()
+    {
+        let line = String("go")
+        keep(&mut parts, line.as_str())
+    }
+    println!("{}", parts[0])
+}
+
+fn while_the_text_lives() {
+    let line = String("go")
+    let mut parts = List<&str>()
+    keep(&mut parts, line.as_str())
+    println!("{}", parts[0])
+}
+
+fn main() {
+    let line = String("go")
+    let mut parts = List<&str>()
+    silent(&mut parts, line.as_str())
+    own_local(&mut parts)
+    handed_and_changed()
+    after_the_text_died()
+    while_the_text_lives()
+}

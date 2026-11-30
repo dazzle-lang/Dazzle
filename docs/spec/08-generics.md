@@ -24,7 +24,8 @@ This is the whole reason for the choice: **the LSP can complete inside a generic
 because it knows exactly what `T` can do.
 
 Two more kinds of parameter say what they take: **`view T`**, which may be given a view
-(§6.7), and **`ref A`**, which takes only a `&T` or a `&mut T`, and names the type it points
+(§6.7; on a plain struct, the struct is then a view where it is given one, as `List<&str>`
+is), and **`ref A`**, which takes only a `&T` or a `&mut T`, and names the type it points
 at as `A::Target` (§22.8). The bounds `Send` and `Share` say a `T` may cross to another
 thread (§22.2).
 

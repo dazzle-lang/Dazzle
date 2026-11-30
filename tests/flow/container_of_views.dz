@@ -1,0 +1,123 @@
+// Spec §6.7, D-0136: a container given views holds them, as an array of views does (T-0275):
+// what `push`, `insert` or any `sends v to self` hands it, and a kill of what any of them
+// views ends the whole container. What is read or taken back out points where it did, into
+// the text, not the container. Refused: the list used after its text grew; a word copied
+// out, or popped, used after the same; the list used after the text it views was dropped
+// at the end of a block; a map of words used after its text grew; a word taken by a `for`
+// over the list, kept after the same. Still legal: a popped word kept after the list is
+// cleared; a list declared before the text it holds, whose drop frees only its array; and
+// the words a `for` takes, counted in a map and then read out of the list again.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+fn list_after_growth() {
+    let mut line = String("go north")
+    let mut parts = List<&str>()
+    for part in line.split(" ") {
+        parts.push(part)
+    }
+    line.push_str("!")
+    println!("{}", parts.len())
+}
+
+fn copied_out_after_growth() {
+    let mut line = String("go north")
+    let mut parts = List<&str>()
+    for part in line.split(" ") {
+        parts.push(part)
+    }
+    let first = parts[0]
+    line.push_str("!")
+    println!("{}", first)
+}
+
+fn popped_after_growth() {
+    let mut line = String("go north")
+    let mut parts = List<&str>()
+    for part in line.split(" ") {
+        parts.push(part)
+    }
+    let last = parts.pop() or return
+    line.push_str("!")
+    println!("{}", last)
+}
+
+fn list_after_its_text_dropped() {
+    let mut parts = List<&str>()
+    {
+        let line = String("go north")
+        for part in line.split(" ") {
+            parts.push(part)
+        }
+    }
+    println!("{}", parts.len())
+}
+
+fn map_after_growth() {
+    let mut text = String("a b a")
+    let mut counts = HashMap<&str, i32>()
+    for w in text.split(" ") {
+        counts.insert(w, 1)
+    }
+    text.push_str("x")
+    println!("{}", counts.len())
+}
+
+fn taken_by_a_for_after_growth() {
+    let mut line = String("go north")
+    let mut parts = List<&str>()
+    for part in line.split(" ") {
+        parts.push(part)
+    }
+    let mut kept = ""
+    for p in parts {
+        kept = p
+    }
+    line.push_str("!")
+    println!("{}", kept)
+}
+
+fn counted_then_read(line: &str) -> &str in line {
+    let mut parts = List<&str>()
+    for part in line.split(" ") {
+        parts.push(part)
+    }
+    let mut counts = HashMap<&str, i32>()
+    for p in parts {
+        counts.insert(p, 1)
+    }
+    return parts[0]
+}
+
+fn popped_outlives_clear() {
+    let line = String("go north")
+    let mut parts = List<&str>()
+    for part in line.split(" ") {
+        parts.push(part)
+    }
+    let last = parts.pop() or return
+    parts.clear()
+    println!("{}", last)
+}
+
+fn declared_before_its_text() {
+    let mut parts = List<&str>()
+    {
+        let line = String("go north")
+        for part in line.split(" ") {
+            parts.push(part)
+        }
+        println!("{}", parts.len())
+    }
+}
+
+fn main() {
+    list_after_growth()
+    copied_out_after_growth()
+    popped_after_growth()
+    list_after_its_text_dropped()
+    map_after_growth()
+    taken_by_a_for_after_growth()
+    println!("{}", counted_then_read("a b"))
+    popped_outlives_clear()
+    declared_before_its_text()
+}

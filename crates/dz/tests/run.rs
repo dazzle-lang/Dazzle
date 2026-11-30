@@ -2963,6 +2963,7 @@ const WARNING_CLEAN: &[&str] = &[
     "enum_values",
     "compound_assign",
     "small_conveniences",
+    "views_in_containers",
 ];
 
 #[test]

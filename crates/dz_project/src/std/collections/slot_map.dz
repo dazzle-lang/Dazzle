@@ -10,7 +10,7 @@
 /// keys are unaffected, since each names a slot that knows where its value is. A slot's
 /// version is odd while it holds a value and even while it is free, and a key always
 /// carries an odd one. Move-only unless `T` is copyable.
-pub struct SlotMap<T> {
+pub struct SlotMap<view T> {
     m_values: List<T>
     /// The slot each value is in, in the order of `m_values`.
     m_slot_of: List<u32>
@@ -171,7 +171,7 @@ pub struct SlotMap<T> {
 }
 
 /// `for k, &v in map`, in the order of `values()`.
-impl<T> Iterable for SlotMap<T> {
+impl<view T> Iterable for SlotMap<T> {
     type Iter = SlotMapIter<T>
 
     fn iter(&self) -> SlotMapIter<T> {
@@ -180,7 +180,7 @@ impl<T> Iterable for SlotMap<T> {
 }
 
 /// `for k, &mut v in map`, in the order of `values()`.
-impl<T> IterableMut for SlotMap<T> {
+impl<view T> IterableMut for SlotMap<T> {
     type IterMut = SlotMapIterMut<T>
 
     fn iter_mut(&mut self) -> SlotMapIterMut<T> {

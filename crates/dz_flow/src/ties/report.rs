@@ -377,6 +377,52 @@ pub fn report(
                 .with_help(help),
         );
     }
+    // A view handed to a list of views the body was lent: the caller's list views it from
+    // then on, which the caller learns only from `sends` (T-0313).
+    for (from, to, at) in &a.view_escapes {
+        let (f, t) = (&body.local(*from).name, &body.local(*to).name);
+        diags.push(
+            Diagnostic::error(
+                codes::USE_AFTER_KILL,
+                format!("`{t}` is handed a view of `{f}`, which dies as the function returns"),
+            )
+            .at(file, *at, format!("`{t}` views `{f}` from here, and the caller keeps it"))
+            .with_help(format!(
+                "a container the caller lent outlives this call, and `{f}` does not: hand it a                  view of something the caller passed in, and say so with `sends` (T-0313)"
+            )),
+        );
+    }
+    if !a.view_sends.is_empty() {
+        if let Some(signature) = body_signature(body, table, res) {
+            for (from, to, at) in &a.view_sends {
+                let (f, t) = (&body.local(*from).name, &body.local(*to).name);
+                let declared = signature
+                    .sig
+                    .sends
+                    .iter()
+                    .any(|s| s.what.root.name == *f && s.to.root.name == *t);
+                if declared {
+                    continue;
+                }
+                let c = format!("sends {f} to {t}");
+                diags.push(
+                    Diagnostic::error(
+                        codes::SEND_NOT_DECLARED,
+                        format!(
+                            "`{}` hands what `{f}` views to `{t}`, and its `sends` clause does \
+                             not say so",
+                            signature.name
+                        ),
+                    )
+                    .at(file, *at, format!("`{t}` views what `{f}` does from here"))
+                    .with_help(format!(
+                        "a caller's list of views holds what this hands it only if the \
+                         signature says so: write `{c}` (T-0313)"
+                    )),
+                );
+            }
+        }
+    }
     if a.mismatches.is_empty() {
         return;
     }
@@ -1029,6 +1075,7 @@ pub fn report_homes(
     table: &TypeTable,
     res: &Resolution,
     found: &super::HomesFound,
+    view_sends: &[(dz_hir::LocalId, dz_hir::LocalId, Span)],
     diags: &mut Diagnostics,
 ) {
     let Some(signature) = body_signature(body, table, res) else { return };
@@ -1127,9 +1174,16 @@ pub fn report_homes(
         ));
         diags.push(with_fix(d));
     }
-    if let Some((w, t, at)) =
-        declared.iter().find(|(w, t, _)| !found.sent.iter().any(|(f, d, _)| f == w && d == t))
-    {
+    // A view sent to a list of views owns nothing: the ties walk holds that pair (T-0313).
+    let only_views = |l: dz_hir::LocalId| {
+        let ty = super::local_ty(body, table, l);
+        !dz_check::ties::owns_memory(table, &ty) || table.placed_as_view(&ty)
+    };
+    if let Some((w, t, at)) = declared.iter().find(|(w, t, _)| {
+        !only_views(*w)
+            && !found.sent.iter().any(|(f, d, _)| f == w && d == t)
+            && !view_sends.iter().any(|(f, d, _)| f == w && d == t)
+    }) {
         let (from, to) = (name_of(*w), name_of(*t));
         let d = Diagnostic::error(
             codes::SEND_NEVER_HAPPENS,

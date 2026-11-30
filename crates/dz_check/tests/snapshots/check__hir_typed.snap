@@ -1,5 +1,6 @@
 ---
 source: crates/dz_check/tests/check.rs
+assertion_line: 313
 expression: r.hir
 ---
 body ctor BinaryHeap#0 -> void
@@ -28057,3 +28058,50 @@ body fn slice_len_and_literal_sign -> i32
         local _2 n: i32
         call-method Integer::sign: i32
           int -2: i32
+body fn first_word -> &str
+  param _0 line: &str
+  block
+    let _1 words: List<&str>
+      call-ctor List#0: List<&str>
+    for _2 w
+      call-method Text::split: Split
+        local _0 line: &str
+        str " ": &str
+      block
+        call-method List::push: void
+          local _1 words: List<&str>
+          local _2 w: &str
+    let _3 counts: HashMap<&str, i32>
+      call-ctor HashMap#0: HashMap<&str, i32>
+    for _4 w
+      call-method Iterable::iter: SliceIter<&str>
+        local _1 words: List<&str>
+      block
+        let _5 n: &mut i32
+          call-method HashMap::get_or_insert: &mut i32
+            local _3 counts: HashMap<&str, i32>
+            local _4 w: &str
+            int 0: i32
+        assign +=
+          local _5 n: &mut i32
+          int 1: i32
+    let _6 both: Twin<&str>
+      struct-lit Twin: Twin<&str>
+        #0
+          local _0 line: &str
+        #1
+          local _0 line: &str
+    return: !
+      if: &str
+        call-method List::is_empty: bool
+          local _1 words: List<&str>
+        block
+          field #0: &str
+            local _6 both: Twin<&str>
+        block
+          block-value: &str
+            block
+              deref: &str
+                call-method IndexMut::index_mut: &mut &str
+                  local _1 words: List<&str>
+                  int 0: usize

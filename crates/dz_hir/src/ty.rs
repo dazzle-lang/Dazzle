@@ -752,6 +752,22 @@ impl Ty {
         }
     }
 
+    /// Does this type have the generic parameter `id` anywhere inside it?
+    pub fn mentions_param(&self, id: u32) -> bool {
+        let m = |t: &Ty| t.mentions_param(id);
+        match self {
+            Ty::Param(p) => p.id == id,
+            Ty::Assoc(p) => m(&p.on) || p.trait_args.iter().any(m),
+            Ty::Optional(i) | Ty::Fallible(i) | Ty::Range(i) => m(i),
+            Ty::Ref { inner, .. } | Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => m(inner),
+            Ty::Array { elem, .. } | Ty::Slice { elem, .. } | Ty::ConstSlice(elem) => m(elem),
+            Ty::Tuple(parts) => parts.iter().any(m),
+            Ty::Named { args, .. } | Ty::Variant(_, _, args) => args.iter().any(m),
+            Ty::Fn { params, ret, .. } => params.iter().any(m) || m(ret),
+            _ => false,
+        }
+    }
+
     /// Does this type have the error type anywhere inside it — `Indexed<{unknown}>` from a
     /// type argument that failed its bound? Such a type was reported where it was made, so a
     /// question asked of it later answers quietly (invariant 6).
