@@ -286,7 +286,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
 
-## M9 — LSP: diagnostics, hover, go-to-definition, completion (9 open)
+## M9 — LSP: diagnostics, hover, go-to-definition, completion (10 open)
 
 - **[T-0022](tasks/T-0022-more-code-actions-inlay-hints-for.md)** More code actions, and inlay hints for implicit `drop`s · deferral, editor
 - **[T-0023](tasks/T-0023-no-incremental-analysis.md)** No incremental analysis · deferral, editor
@@ -297,6 +297,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0072](tasks/T-0072-doxygen-comment-generation-in-vs-code.md)** Doxygen comment generation in the VS Code extension · feature, editor
 - **[T-0074](tasks/T-0074-debugging-next-steps.md)** Debugging, next steps · feature, editor
 - **[T-0289](tasks/T-0289-dz-lsp-answers-no-find-implementations.md)** dz lsp answers no find-implementations or call hierarchy · deferral, editor
+- **[T-0320](tasks/T-0320-show-what-body-kills-where-its.md)** Show what a body kills where its kills clause promises more · feature, editor
 
 ## M10 — Macros (5 open)
 
@@ -377,7 +378,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
 - **[T-0315](tasks/T-0315-scope-region-that-allocates-nothing-still.md)** A scope region that allocates nothing still costs its set-up and its test · feature, ownership
 
-## none — not scheduled (18 open)
+## none — not scheduled (17 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -385,7 +386,6 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
 - **[T-0091](tasks/T-0091-static-cannot-hold-struct-with-array.md)** A static cannot hold a struct with an array field that has no default · design, language
 - **[T-0093](tasks/T-0093-recipe-for-library-several-single-headers.md)** A recipe for a library of several single headers is not documented · feature, llm-tooling
-- **[T-0137](tasks/T-0137-kills-clause-must-be-exact-so.md)** A `kills` clause must be exact, so a change in a body ripples up every caller · design, ownership
 - **[T-0138](tasks/T-0138-game-ten-thousand-lines-test-ties.md)** A game of ten thousand lines, to test ties and placement at scale · feature, language
 - **[T-0148](tasks/T-0148-say-in-source-that-drop-only.md)** Say in the source that a drop only frees, checked by the compiler · design, ownership
 - **[T-0159](tasks/T-0159-delete-allocators-global-allocators-temp-temparena.md)** "Delete Allocators::Global, Allocators::Temp and TempArena: nothing outside std names an allocator" · feature, stdlib

@@ -198,7 +198,7 @@ pub fn report(
             diags.push(parallel_handle_conflict(file, res, c, rc, &writer, &other));
             continue;
         }
-        let place = c.place.as_ref().map(&show);
+        let place = c.place.as_ref().map(show);
         // Every argument is evaluated before any call starts, so a value moved into one call
         // is gone before the other runs.
         let writes = if c.writer_moves { "is given" } else { "writes" };
@@ -386,12 +386,24 @@ pub fn report(
     let scope = signature.scope(table, res);
     let root = |p: &Place| super::local_ty(body, table, p.local);
     // The clause the body needs: what it kills that a caller can see, each spelt as the
-    // ties that name it, and nothing that names no memory.
+    // ties that name it, and nothing that names no memory. What the clause already says
+    // stays, however wide: it is the most the function may kill (D-0135), a promise the fix
+    // adds to and never takes back.
+    let promised: Vec<Place> = a.declared.iter().flat_map(|d| ties(&scope, d, &root(d))).collect();
     let needed: Vec<Place> = minimal(
-        &a.actual
+        &a.declared
             .iter()
-            .filter(|p| !ties(&scope, p, &root(p)).is_empty())
-            .map(|p| canonical_place(table, res, &root(p), p))
+            .cloned()
+            .chain(
+                a.actual
+                    .iter()
+                    .filter(|p| {
+                        let leaves = ties(&scope, p, &root(p));
+                        !leaves.is_empty()
+                            && !leaves.iter().all(|l| promised.iter().any(|d| d.contains(l)))
+                    })
+                    .map(|p| canonical_place(table, res, &root(p), p)),
+            )
             .collect::<Vec<_>>(),
     );
     // Everything a parameter owns is named as the parameter, `kills world`, where four
@@ -507,65 +519,33 @@ pub fn report(
     // it: so one diagnostic for the kills that share a help, with a label at each place one
     // happens (T-0304). Each is still "an error where it happens" (spec §6.7).
     let mut missing: Vec<(String, Vec<(Span, String)>)> = Vec::new();
-    for m in &a.mismatches {
-        let d = match m {
-            Mismatch::Missing { actual } => {
-                let place = &a.actual[*actual];
-                let at = a.kills.iter().find(|k| place.covers(&k.place)).map(|k| k.span);
-                let shown = show(&canonical_place(table, res, &root(place), place));
-                let help = if taken_view(body, table, place.local) {
-                    let taken = body.local(place.local).name.clone();
-                    format!(
-                        "`{taken}` is a view taken by value: what it views is the caller's, \
-                             and no `kills` clause can name what is ended through it. Take it as \
-                             `&mut`, `{taken}: &mut …`, and name it in the clause (spec §6.7)"
-                    )
-                } else if a.declared.iter().any(|d| d.local == place.local && d.names_a_part()) {
-                    "the clause names one type's part, and this kill is not shown to be in \
-                         that type's: kill that type's part itself, or name every part with a \
-                         tie over them all (spec §22.8)"
-                        .to_owned()
-                } else {
-                    format!(
-                        "a signature says what a call may kill, so a caller knows which of \
-                             its references survive: {wanted} (spec §6.7)"
-                    )
-                };
-                let found = (at.unwrap_or(body.span), shown);
-                match missing.iter_mut().find(|(h, _)| *h == help) {
-                    Some((_, kills)) => kills.push(found),
-                    None => missing.push((help, vec![found])),
-                }
-                continue;
-            }
-            Mismatch::Unused { declared } => {
-                let path = &sig.kills[*declared];
-                let shown = dz_ast::dump::tie_path_str(path);
-                Diagnostic::error(
-                    codes::KILL_NEVER_HAPPENS,
-                    format!("`{name}` never kills `{shown}`"),
-                )
-                .at(file, path.span, "nothing here dies in the body")
-                .with_help(format!(
-                    "a `kills` clause says exactly what the body kills, so a caller's \
-                     references are not ended for nothing: {wanted} (spec §6.7)"
-                ))
-            }
-            Mismatch::TooBroad { declared, .. } => {
-                let path = &sig.kills[*declared];
-                let shown = dz_ast::dump::tie_path_str(path);
-                Diagnostic::error(
-                    codes::KILL_TOO_BROAD,
-                    format!("`{shown}` is wider than what `{name}` kills"),
-                )
-                .at(file, path.span, "more than the body kills")
-                .with_help(format!(
-                    "a `kills` clause names exactly what dies, so a caller's other \
-                     references survive the call: {wanted} (spec §6.7)"
-                ))
-            }
+    for Mismatch::Missing { actual } in &a.mismatches {
+        let place = &a.actual[*actual];
+        let at = a.kills.iter().find(|k| place.covers(&k.place)).map(|k| k.span);
+        let shown = show(&canonical_place(table, res, &root(place), place));
+        let help = if taken_view(body, table, place.local) {
+            let taken = body.local(place.local).name.clone();
+            format!(
+                "`{taken}` is a view taken by value: what it views is the caller's, \
+                     and no `kills` clause can name what is ended through it. Take it as \
+                     `&mut`, `{taken}: &mut …`, and name it in the clause (spec §6.7)"
+            )
+        } else if a.declared.iter().any(|d| d.local == place.local && d.names_a_part()) {
+            "the clause names one type's part, and this kill is not shown to be in \
+                 that type's: kill that type's part itself, or name every part with a \
+                 tie over them all (spec §22.8)"
+                .to_owned()
+        } else {
+            format!(
+                "a signature says what a call may kill, so a caller knows which of \
+                     its references survive: {wanted} (spec §6.7)"
+            )
         };
-        diags.push(fix(d));
+        let found = (at.unwrap_or(body.span), shown);
+        match missing.iter_mut().find(|(h, _)| *h == help) {
+            Some((_, kills)) => kills.push(found),
+            None => missing.push((help, vec![found])),
+        }
     }
     for (help, mut kills) in missing {
         kills.sort_by_key(|(span, _)| span.start);

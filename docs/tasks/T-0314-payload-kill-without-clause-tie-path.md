@@ -7,6 +7,8 @@ kind: design
 area: ownership
 ---
 
+**Measured 2026-11-30, and left open when T-0137 was decided ([D-0135](../decisions/D-0135-how-exact-kills-clause-must-be.md), r174).** Not writing a payload's kill removed none of the roguelike's 35 clauses; eight lost one to three paths. Since r174 a clause may be wider than its body, so a long clause is no longer forced on anyone: `kills world` will do.
+
 A proposal from the roguelike ([T-0138](T-0138-game-ten-thousand-lines-test-ties.md)),
 2026-11-29, for the user to decide. To be decided with
 [T-0137](T-0137-kills-clause-must-be-exact-so.md), since both change what a clause says.

@@ -6,6 +6,30 @@ T-0107. How it came about: the regions prototype (T-0104, T-0105, on the branch
 safety rested on rules a test had found. The user's own "ties" idea supplied the checker, and
 D-0091 was decided on 2026-10-27.
 
+## T-0137, r174: a clause is the most a function may kill (2026-11-30)
+
+D-0135, the user's call, from a measurement on the roguelike (4,600 lines, 35 clauses).
+With `DZ0417` switched off behind an environment variable, every clause was widened to the
+parameters it starts at (`kills world`, `kills self`), and the game, its sim and its window
+then checked with no error: no caller held a reference across a call that the exact clause
+had kept alive. The sim's output was byte for byte the same. A second run, writing a union's
+or optional's payload no longer counted as a kill (T-0314's A), left all 35 clauses in place,
+so that one stays open.
+
+- **The check** (`dz_flow/src/ties.rs`): `compare_ties` reports only a kill the clause leaves
+  out; `Mismatch` has the one variant. `Unused` and `TooBroad`, `DZ0416` and `DZ0417`, are
+  gone, and the two codes retired in `codes.rs` with their `dz explain` sections.
+- **The fix** (`ties/report.rs`): the clause `DZ0415` offers now starts from what is written
+  and adds what is left out, so a promise is never taken back: `kills w.a` over a body that
+  also pushes to `w.b` becomes `kills w.a, w.b@items`, not the exact `kills w.a@items,
+  w.b@items`. Where nothing is written it is the shortest exact clause, as before.
+- **Tests:** `tests/flow/kill_too_broad.dz` and `kill_never_happens.dz` became
+  `kills_is_the_most.dz` (a wide clause accepted, a caller held to it, a kill left out);
+  `static_kills.dz` lost its `DZ0416`. The unit tests that used `TooBroad` to show a body's
+  summary is narrower than its clause now say so directly (`narrower_than_its_clause`).
+  `dz fix` keeping a wider clause: `fix_for_a_missing_kill_keeps_a_wider_clause`.
+- **Not built:** the editor showing what a body kills where its clause says more (T-0320).
+
 ## T-0147's `format!` row: the macro's text is a site built whole (2026-11-14)
 
 Compiler work; no language change. `skipped_drops` took only a call or a struct literal as a

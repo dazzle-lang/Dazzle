@@ -318,7 +318,7 @@ and values in three arrays that grow as one, so `tie @items = m_hashes, m_keys, 
 a `SlotMap`, three lists that change together, has `tie @items = m_values@items,
 m_slot_of@items, m_slots@items`. A path naming the tie names all of them, and they live and
 die together: a kill through any one ends a view into another, and a clause naming the tie
-is exact for a body that kills only one of them. A path goes on past such a tie only where
+says no more than a body that kills only one of them. A path goes on past such a tie only where
 every place under it has the same type.
 
 **`tie [*]` says where the elements are**: the memory `[*]` names (below) for a type with
@@ -396,28 +396,33 @@ pub fn spawn(world: &mut World, e: Enemy) kills world.spawned@items
 fn rebuild(world: &mut World) kills world               // anything reachable from `world`
 ```
 
-- **No clause means the function kills nothing, and a clause says exactly what the body
-  kills.** The compiler works out what each body kills — through what it assigns, moves and
-  drops, and the clauses of what it calls — and holds the clause to it, both ways:
+- **No clause means the function kills nothing, and a clause is the most the body may
+  kill.** The compiler works out what each body kills — through what it assigns, moves and
+  drops, and the clauses of what it calls — and holds the clause to it: a kill the clause
+  leaves out is an error where it happens. The clause may say more than the body does, a
+  path the body never kills or one wider than what dies, and a caller is held to what it
+  says. `[DECIDED — D-0135]`
 
   ```dz
   fn fill(xs: &mut List<i32>) {
       xs.push(1)             // error: `push` kills `xs@items`, and `fill` has no `kills xs@items`
   }
   fn look(xs: &mut List<i32>) kills xs@items {
-      println!("{}", xs.len())   // error: `look` kills nothing, but declares `kills xs@items`
+      println!("{}", xs.len())   // fine: a caller's references into `xs` end at the call
   }
   fn reset(w: &mut World) kills w {
-      w.enemies.clear()      // error: `w` is wider than what dies, `w.enemies@items, w.enemies[*]`
+      w.enemies.clear()      // fine: `w` covers `w.enemies@items, w.enemies[*]`
   }
   ```
 
-  A kill the clause leaves out is an error where it happens; a path the body never kills, or
-  one wider than what it kills, is an error on the clause. Every one comes with the clause the
-  body needs, which `dz fix` writes and the editor offers as a fix, and the editor shows the
-  clause a body needs while it is being written. Every function says it, private ones
-  included, so a signature always tells what a call can invalidate, and a change to a body
-  never breaks a caller somewhere else without the signature changing too.
+  So a `pub` function may promise room to grow, `kills world`, and a change inside it that
+  stays within the promise changes no signature, its own or a caller's. A kill left out comes
+  with the clause the body needs, what is written kept and the kill added, which `dz fix`
+  writes and the editor offers as a fix, and the editor shows the clause a body needs while
+  it is being written. Every function says it, private ones included, so a signature always
+  tells what a call can invalidate, and a change to a body never breaks a caller somewhere
+  else without the signature changing too. Where no clause is written, `dz fix` writes the
+  shortest that says exactly what dies, so a caller keeps every reference it can.
 - **A view's memory is the caller's, however the view is held.** What a clause names through a
   view struct's field is ended in what the field views: `kills w.items[*].points@items`
   ends the caller's list, which its other views point into. Through a view taken by value no
@@ -427,9 +432,9 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
 - **A constructor says it too**, after its parameters and any base initialiser, where a
   function's return type would be: `Registry(all: &mut List<i32>) kills all@items { … }`.
   What it builds is not yet anyone's, so it names only what its parameters reach.
-- **Where there is no body to hold it to**, the clause is a promise instead: a trait method
+- **Where there is no body to hold it to**, the clause is a promise only: a trait method
   without a default, an `extern fn`, a function type. An implementation's own clause is
-  exact for its body, as anywhere, and may name no more than the trait's; so may its
+  held to its body, as anywhere, and may name no more than the trait's; so may its
   result's `in`, which with none written is in its one view input (`DZ0573` otherwise). A
   call through the trait reads only the trait's, so `kills self@items` under a trait's
   `kills self`, or `in self@items` under a trait's elided `self`, is fine, and the reverse is
@@ -784,9 +789,9 @@ on `HashMap`'s `insert`, `replace` and `get_or_insert`, and on `HashSet`'s and `
 value holds what it is given.
 
 The checker reports a use after a kill (`DZ0413`), a return outside its `in`
-(`DZ0414`), and a clause that leaves a kill out, names one that never happens, or names
-more than dies (`DZ0415`–`DZ0417`), each clause error with the clause the body needs,
-which `dz fix` writes; a returned view that does not say where it points (`DZ0570`,
+(`DZ0414`), and a clause that leaves a kill out (`DZ0415`), with the clause the body needs,
+which `dz fix` writes (`DZ0416` and `DZ0417`, a clause naming more than dies, were retired
+by D-0135); a returned view that does not say where it points (`DZ0570`,
 `DZ0571`); and a function stored where its function type's clauses promise less than its
 own (`DZ0568` for `kills`, `DZ0572` for `in`, `DZ0584` for `sends`). A debug build also
 checks `std`'s trusted clauses at run time (T-0116, r102).

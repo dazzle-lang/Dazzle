@@ -406,9 +406,10 @@ fn main() {
 ## DZ0415
 
 Every function says in its signature what it may kill, so a caller knows which of its
-references survive the call without reading the body (spec §6.7). A body that kills what
-its `kills` clause leaves out is an error where it kills; `dz fix` writes the clause the
-body needs.
+references survive the call without reading the body (spec §6.7). The clause is the most
+the function may kill: it may say more than the body does, a promise a `pub` function keeps
+room in, but never less. A body that kills what its `kills` clause leaves out is an error
+where it kills; `dz fix` writes the clause the body needs, keeping any path already written.
 
 ```dz
 fn fill(xs: &mut List<i32>) {
@@ -430,64 +431,6 @@ fn fill(xs: &mut List<i32>) kills xs@items {
 fn main() {
     let mut xs = List<i32>()
     fill(&mut xs)
-    println!("{}", xs.len())
-}
-```
-
-## DZ0416
-
-A `kills` clause says exactly what the body kills (spec §6.7). A path the body never kills
-would end a caller's references for nothing, so it is an error; `dz fix` removes it.
-
-```dz
-fn count(xs: &mut List<i32>) -> usize kills xs@items {
-    return xs.len()
-}
-
-fn main() {
-    let mut xs = List<i32>()
-    println!("{}", count(&mut xs))
-}
-```
-
-```dz
-fn count(xs: &mut List<i32>) -> usize {
-    return xs.len()
-}
-
-fn main() {
-    let mut xs = List<i32>()
-    println!("{}", count(&mut xs))
-}
-```
-
-## DZ0417
-
-A `kills` clause names exactly what dies, no wider (spec §6.7). `kills xs` says everything
-the list owns may move, its array and each element's own memory; `push` only moves the
-array, so a caller's view into an element's text survives it, and the clause has to say
-`kills xs@items` for the caller to keep it. `dz fix` narrows the clause.
-
-```dz
-fn add(xs: &mut List<String>) kills xs {
-    xs.push(String("x"))
-}
-
-fn main() {
-    let mut xs = List<String>()
-    add(&mut xs)
-    println!("{}", xs.len())
-}
-```
-
-```dz
-fn add(xs: &mut List<String>) kills xs@items {
-    xs.push(String("x"))
-}
-
-fn main() {
-    let mut xs = List<String>()
-    add(&mut xs)
     println!("{}", xs.len())
 }
 ```

@@ -1,0 +1,29 @@
+// Spec §6.7, D-0135: a `kills` clause is the most a function may kill. It may say more
+// than the body does, a path the body never kills or one wider than what dies, and a
+// caller is held to what it says: a reference into anything the clause names ends at the
+// call. It may never say less: a kill it leaves out is an error where it happens.
+// expect: DZ0413, DZ0415
+
+fn add(xs: &mut List<String>) kills xs {
+    xs.push(String("x"))
+}
+
+fn count(xs: &mut List<i32>) -> usize kills xs@items {
+    return xs.len()
+}
+
+fn fill(xs: &mut List<i32>, ys: &mut List<i32>) kills xs {
+    xs.push(1)
+    ys.push(2)
+}
+
+fn main() {
+    let mut names = List<String>()
+    names.push(String("a"))
+    let first = &names[0]
+    add(&mut names)
+    println!("{}", first)
+
+    let mut xs = List<i32>()
+    println!("{}", count(&mut xs))
+}

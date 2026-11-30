@@ -95,7 +95,8 @@ complaint. `for c in text` over a `&str` was refused against §10.4
    clauses before and after each (`tools/clause_count.py`). **Done to 4,632 lines,
    2026-11-29**: "Growing it" below.
 4. Then decide [T-0137](T-0137-kills-clause-must-be-exact-so.md) and
-   [T-0314](T-0314-payload-kill-without-clause-tie-path.md) together, from that count.
+   [T-0314](T-0314-payload-kill-without-clause-tie-path.md) together, from that count. **T-0137
+   done 2026-11-30**: a clause may be wider than its body (D-0135, r174); T-0314 left open.
 
 **Still to write, toward 10,000 lines:** what would make a function that kills nothing
 begin to, which none of the features below did: state a helper keeps and changes (a

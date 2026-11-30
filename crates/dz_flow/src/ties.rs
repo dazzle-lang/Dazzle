@@ -870,19 +870,19 @@ pub fn minimal(places: &[Place]) -> Vec<Place> {
     out
 }
 
-/// Clause disagreements, with indices into the supplied declarations/effects so the
-/// body walker can retain the original spans and offer one complete replacement clause.
+/// Clause disagreements, with indices into the supplied effects so the body walker can
+/// retain the original spans and offer one complete replacement clause.
+///
+/// A clause is the most a body may kill (spec §6.7, D-0135), so the one disagreement is a
+/// kill it leaves out. A path the body never kills, or one wider than what dies, is a
+/// promise the body keeps: DZ0416 and DZ0417 said otherwise until r174.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mismatch {
     Missing { actual: usize },
-    Unused { declared: usize },
-    TooBroad { declared: usize, actual: Vec<usize> },
 }
 
 /// Compare an exact body summary with its clause (spec §6.7). Call only once the body
-/// analysis is complete; unknown provenance must not become a spurious "unused" clause.
-/// Trait requirements, extern declarations and function types use an upper bound instead
-/// and must not be checked for unused/broad declarations.
+/// analysis is complete, so a kill the walk could not follow is not taken for none.
 pub fn compare(declared: &[Place], actual: &[Place]) -> Vec<Mismatch> {
     let one = |places: &[Place]| places.iter().map(|p| vec![p.clone()]).collect::<Vec<_>>();
     compare_ties(&one(declared), &one(actual))
@@ -896,38 +896,6 @@ pub fn compare_ties(declared: &[Vec<Place>], actual: &[Vec<Place>]) -> Vec<Misma
     for (i, leaves) in actual.iter().enumerate() {
         if leaves.iter().any(|leaf| !declared.iter().flatten().any(|d| d.contains(leaf))) {
             out.push(Mismatch::Missing { actual: i });
-        }
-    }
-    // Which type's part a kill was in is more than a clause need say to be no broader:
-    // `@sets` covering every part is no broader than killing each of them.
-    let whole = |places: &[Vec<Place>]| -> Vec<Vec<Place>> {
-        let one = |p: &Place| {
-            let mut p = p.clone();
-            p.steps.retain(|s| !matches!(s, Step::Part(_)));
-            p
-        };
-        places.iter().map(|ps| ps.iter().map(one).collect()).collect()
-    };
-    let (declared, actual) = (&whole(declared), &whole(actual));
-    for (i, declared) in declared.iter().enumerate() {
-        // A broader actual kill already produces Missing at the operation. The narrow
-        // declaration does describe memory that dies; reporting Unused as well cascades.
-        if !declared.is_empty()
-            && declared.iter().all(|d| actual.iter().flatten().any(|a| a.covers(d)))
-        {
-            continue;
-        }
-        let under: Vec<usize> = actual
-            .iter()
-            .enumerate()
-            .filter_map(|(i, a)| {
-                a.iter().any(|a| declared.iter().any(|d| d.covers(a))).then_some(i)
-            })
-            .collect();
-        if under.is_empty() {
-            out.push(Mismatch::Unused { declared: i });
-        } else {
-            out.push(Mismatch::TooBroad { declared: i, actual: under });
         }
     }
     out

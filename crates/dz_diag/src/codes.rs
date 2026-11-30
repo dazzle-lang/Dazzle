@@ -197,11 +197,10 @@ pub const RETURN_OUTSIDE_TIE: &str = "DZ0414";
 /// A body that kills what its `kills` clause leaves out, at the kill: `xs.push(1)` in a
 /// function with no `kills xs@items` (spec §6.7).
 pub const KILL_NOT_DECLARED: &str = "DZ0415";
-/// A `kills` path the body never kills (spec §6.7).
-pub const KILL_NEVER_HAPPENS: &str = "DZ0416";
-/// A `kills` path wider than what the body kills: `kills w` where only `w.enemies@items`
-/// dies (spec §6.7).
-pub const KILL_TOO_BROAD: &str = "DZ0417";
+// DZ0416 was a `kills` path the body never kills, and DZ0417 one wider than what the body
+// kills. r174 (D-0135) made a clause the most a function may kill, as a trait method's
+// already was, so neither can occur; codes are not reused, so the numbers are retired
+// rather than reassigned.
 /// `p or …` turning a pointer with no tie into a reference outside `unsafe`: a pointer
 /// parameter, a field with no tie, a cast or C's (spec 5.2, 6.7).
 pub const UNTIED_POINTER_CONVERTED: &str = "DZ0418";

@@ -315,3 +315,20 @@ fn a_clause_through_a_box_names_its_tie_not_its_private_field() {
     std::fs::write(dir.join("src/main.dz"), &text).unwrap();
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{text}");
 }
+
+/// A clause is the most a function may kill (spec §6.7, D-0135), so the fix for a kill it
+/// leaves out adds that kill and keeps what the author wrote, however much wider: `w.a` stays,
+/// though the body kills only `w.a@items` through it.
+#[test]
+fn fix_for_a_missing_kill_keeps_a_wider_clause() {
+    let dir = project(
+        "wider",
+        "pub struct W {\n    pub a: List<String> = List<String>()\n    pub b: List<i32> = List<i32>()\n}\n\n\
+         fn f(w: &mut W) kills w.a {\n    w.a.push(String(\"x\"))\n    w.b.push(2)\n}\n\n\
+         fn main() {\n    let mut w = W{}\n    f(&mut w)\n}\n",
+    );
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    assert!(source(&dir).contains("fn f(w: &mut W) kills w.a, w.b@items {"), "{}", source(&dir));
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0));
+}

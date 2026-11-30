@@ -2,10 +2,12 @@
 id: T-0137
 title: A `kills` clause must be exact, so a change in a body ripples up every caller
 milestone: none
-status: open
+status: done
 kind: design
 area: ownership
 ---
+
+**Done 2026-11-30, r174: option A′, every clause may be wider than its body** ([D-0135](../decisions/D-0135-how-exact-kills-clause-must-be.md), the user's call). Measured first on the roguelike: widening every clause to `kills world` / `kills self` cost no caller anything, and not writing a payload's kill removed no clause. `DZ0416` and `DZ0417` are retired; a kill left out is still `DZ0415`, and its fix keeps what the clause already says. Left: the editor hint for a clause wider than its body, [T-0320](T-0320-show-what-body-kills-where-its.md).
 
 Not part of [D-0094](../decisions/D-0094-safe-code-has-no-undefined-behaviour.md). This is
 about keeping Dazzle freer than Rust once it is as safe, and it needs a decision file of

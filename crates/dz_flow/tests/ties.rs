@@ -442,7 +442,7 @@ fn malformed_incremental_signatures_return_the_checkers_error() {
 }
 
 #[test]
-fn exact_clauses_have_missing_unused_and_broad_cases_with_clean_counterparts() {
+fn a_clause_is_the_most_a_body_may_kill() {
     let world = Place::local(LocalId(0));
     let items = world.followed(&[field("items")]);
     let other = world.followed(&[field("other")]);
@@ -452,14 +452,9 @@ fn exact_clauses_have_missing_unused_and_broad_cases_with_clean_counterparts() {
         ties::compare(&[], std::slice::from_ref(&items)),
         vec![Mismatch::Missing { actual: 0 }]
     );
-    assert_eq!(
-        ties::compare(std::slice::from_ref(&items), &[]),
-        vec![Mismatch::Unused { declared: 0 }]
-    );
-    assert_eq!(
-        ties::compare(std::slice::from_ref(&world), &[items.clone(), other.clone()]),
-        vec![Mismatch::TooBroad { declared: 0, actual: vec![0, 1] }]
-    );
+    // A path the body never kills, or one wider than what dies, is a promise (D-0135).
+    assert!(ties::compare(std::slice::from_ref(&items), &[]).is_empty());
+    assert!(ties::compare(std::slice::from_ref(&world), &[items.clone(), other.clone()]).is_empty());
     assert_eq!(
         ties::compare(std::slice::from_ref(&items), std::slice::from_ref(&world)),
         vec![Mismatch::Missing { actual: 0 }]
@@ -483,6 +478,14 @@ fn minimal_effects_do_not_merge_siblings_or_confuse_different_locals() {
 
 trait Followed {
     fn followed(&self, steps: &[Step]) -> Self;
+}
+
+/// A clause wider than its body, which is a promise and no mismatch (D-0135): the body's
+/// own kills are each strictly under what the clause names, so the summary stayed exact.
+fn narrower_than_its_clause(a: &ties::BodyAnalysis) {
+    assert!(a.mismatches.is_empty(), "{a:#?}");
+    assert!(!a.actual.is_empty(), "{a:#?}");
+    assert!(a.actual.iter().all(|p| a.declared.iter().any(|d| d.covers(p) && d != p)), "{a:#?}");
 }
 
 fn clean(analysis: &ties::BodyAnalysis) {
@@ -653,15 +656,12 @@ fn own_local() { let mut w = World{ bag: Bag<Text>{ values: [Text{}, Text{}] } }
     let missing = fixture.analysis("missing");
     assert_eq!(missing.mismatches, vec![Mismatch::Missing { actual: 0 }], "{missing:#?}");
     let unused = fixture.analysis("unused");
-    assert_eq!(unused.mismatches, vec![Mismatch::Unused { declared: 0 }], "{unused:#?}");
+    assert!(unused.mismatches.is_empty() && unused.actual.is_empty(), "{unused:#?}");
     let wide = fixture.analysis("wide");
-    assert_eq!(
-        wide.mismatches,
-        vec![Mismatch::TooBroad { declared: 0, actual: vec![0] }],
-        "{wide:#?}"
-    );
+    narrower_than_its_clause(&wide);
     let exact = fixture.analysis("exact");
     assert!(exact.mismatches.is_empty(), "{exact:#?}");
+    assert_eq!(wide.actual, exact.actual);
     let local = fixture.analysis("own_local");
     assert!(local.actual.is_empty(), "{local:#?}");
     assert!(local.mismatches.is_empty(), "{local:#?}");
@@ -783,7 +783,7 @@ fn reads_with_clause(f: fn(&World) -> i32, w: &mut World) kills w { f(w) }
     clean(&fixture.analysis("reads"));
     let a = fixture.analysis("reads_with_clause");
     assert!(a.incomplete.is_empty(), "{a:#?}");
-    assert!(matches!(a.mismatches[..], [Mismatch::Unused { declared: 0 }]), "{a:#?}");
+    assert!(a.mismatches.is_empty() && a.actual.is_empty(), "{a:#?}");
 }
 
 #[test]
@@ -1304,8 +1304,7 @@ fn outside(b: &mut Body) kills b {
     assert!(a.invalid_uses.is_empty(), "{a:#?}");
     assert!(a.mismatches.is_empty(), "{a:#?}");
     // `coarse` itself only kills the payload, so its own clause is wider than that.
-    let a = fixture.analysis("coarse");
-    assert!(matches!(a.mismatches[..], [Mismatch::TooBroad { .. }]), "{a:#?}");
+    narrower_than_its_clause(&fixture.analysis("coarse"));
 }
 
 #[test]
@@ -1376,10 +1375,9 @@ fn plain(n: &mut Name) kills n.length { n.length = 1 }
         let a = fixture.analysis(name);
         assert!(a.mismatches.is_empty() && a.incomplete.is_empty(), "{name}: {a:#?}");
     }
-    let a = fixture.analysis("wider");
-    assert!(matches!(a.mismatches[..], [Mismatch::TooBroad { declared: 0, .. }]), "{a:#?}");
+    narrower_than_its_clause(&fixture.analysis("wider"));
     let a = fixture.analysis("plain");
-    assert!(matches!(a.mismatches[..], [Mismatch::Unused { declared: 0 }]), "{a:#?}");
+    assert!(a.mismatches.is_empty() && a.actual.is_empty(), "{a:#?}");
 }
 
 #[test]
@@ -1496,21 +1494,20 @@ fn annotated_replace(e: &mut Text in w, w: &mut World) kills e { e = Text{} }
         assert!(!a.incomplete.is_empty(), "{name}: {a:#?}");
         assert!(a.mismatches.is_empty(), "{name}: {a:#?}");
     }
-    // A reference carried through a tuple is followed, so the kill through it is exact
-    // and the clause is held to it: `w` is wider than `w.bag@items`.
+    // A reference carried through a tuple is followed, so the kill through it is exact:
+    // `w.bag@items`, under the clause's `w`.
     let a = fixture.analysis("tuple_boundary");
     assert!(a.incomplete.is_empty() && a.unchecked.is_empty(), "{a:#?}");
-    assert!(matches!(a.mismatches[..], [Mismatch::TooBroad { declared: 0, .. }]), "{a:#?}");
+    narrower_than_its_clause(&a);
     // A call through a pointer field acts on the pointee, never the local holding it,
     // so its kill is not dropped from the summary as that local's; here it is unknown.
     let a = fixture.analysis("field_pointer");
     assert!(!a.incomplete.is_empty(), "{a:#?}");
     assert!(a.mismatches.is_empty(), "{a:#?}");
-    // A view in a tuple keeps its tie: its use is checked, and the body kills nothing,
-    // which its clause is held to.
+    // A view in a tuple keeps its tie: its use is checked, and the body kills nothing.
     let a = fixture.analysis("tuple_view");
     assert!(a.incomplete.is_empty() && a.unchecked.is_empty(), "{a:#?}");
-    assert!(matches!(a.mismatches[..], [Mismatch::Unused { declared: 0 }]), "{a:#?}");
+    assert!(a.mismatches.is_empty() && a.actual.is_empty(), "{a:#?}");
     let a = fixture.analysis("annotated_replace");
     clean(&a);
     assert!(a.mismatches.is_empty(), "{a:#?}");
