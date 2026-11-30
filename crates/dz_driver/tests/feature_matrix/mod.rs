@@ -50,6 +50,19 @@ pub struct Pt {
     pub y: i32
 }
 
+pub struct Tag {
+    pub id: i32
+
+    pub Tag(id: i32) {
+        self.id = id
+    }
+}
+
+pub struct Tagged {
+    pub tag: Tag
+    pub n: i32
+}
+
 pub const LIMIT = 10
 pub const NAME: &str = \"go\"
 
@@ -133,7 +146,7 @@ pub fn add3(a: i32, b: i32, c: i32) -> i32 {
 /// The names `DECLS` exports, for a selective import from the other module.
 pub const EXPORTS: &str = "Step, Ctx, Shape, Choice, Res, Pt, LIMIT, NAME, none_i32, some_i32, \
                            fails, take, keep, sum, add_to, pair, first_of, count_of, Counter, \
-                           apply, add3";
+                           apply, add3, Tag, Tagged";
 
 /// `(name, body, value left in r)`.
 pub const CONSTRUCTS: &[(&str, &str, i32)] = &[
@@ -300,7 +313,9 @@ pub const MISTAKES: &[(&str, &str, &str)] = &[
     ("condition_not_bool", "if r {\n    r = 1\n}", "DZ0508"),
     ("assign_to_immutable", "let q = 1\nq = 2\nr = q", "DZ0507"),
     ("assign_through_shared_reference", "let q = 1\nlet p = &q\np = 2\nr = q", "DZ0507"),
-    ("missing_field", "let p = Pt{ x: 1 }\nr = p.x", "DZ0512"),
+    // `Pt{ x: 1 }` builds `y` as 0 (D-0132); a field whose type has no default to build
+    // must be given.
+    ("missing_field", "let t = Tagged{ n: 1 }\nr = t.n", "DZ0512"),
     ("unknown_method", "let p = Pt{ x: 1, y: 2 }\np.nope()", "DZ0520"),
     ("wrong_argument_count", "r = take()", "DZ0504"),
     ("mutating_method_on_copy_binding", "let cs = [Counter{ n: 1 }]\nfor c in cs {\n    c.bump()\n}", "DZ0507"),

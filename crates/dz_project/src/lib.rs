@@ -1211,6 +1211,7 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/collections/str_set.dz", include_str!("std/collections/str_set.dz")),
     ("<std>/collections/type_map.dz", include_str!("std/collections/type_map.dz")),
     ("<std>/core/assert.dz", include_str!("std/core/assert.dz")),
+    ("<std>/core/assign_ops.dz", include_str!("std/core/assign_ops.dz")),
     ("<std>/core/format.dz", include_str!("std/core/format.dz")),
     ("<std>/core/formatter.dz", include_str!("std/core/formatter.dz")),
     ("<std>/core/hash.dz", include_str!("std/core/hash.dz")),
@@ -1218,6 +1219,7 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/core/implicit_as.dz", include_str!("std/core/implicit_as.dz")),
     ("<std>/core/ops.dz", include_str!("std/core/ops.dz")),
     ("<std>/core/elements.dz", include_str!("std/core/elements.dz")),
+    ("<std>/core/enum.dz", include_str!("std/core/enum.dz")),
     ("<std>/core/ordering.dz", include_str!("std/core/ordering.dz")),
     ("<std>/core/ownership.dz", include_str!("std/core/ownership.dz")),
     ("<std>/core/reference.dz", include_str!("std/core/reference.dz")),
@@ -2351,6 +2353,9 @@ impl<'a> Loader<'a> {
     }
 
     fn build_config(&mut self, file: FileId, doc: &Document) -> BuildConfig {
+        // `[fmt]` is `dz fmt`'s, read there; checked here, so a wrong key is a project's
+        // error and not a setting quietly ignored (D-0133).
+        let _ = fmt_config(file, doc, self.diags);
         let mut cfg = BuildConfig::default();
         let Some(table) = doc.table("build") else { return cfg };
 
@@ -3050,6 +3055,76 @@ struct Lists {
     /// The keys that say how to compile a library from source, which a CMake build says
     /// instead: refused alongside `cmake` (spec §15.1).
     compile_keys: Vec<(String, Span)>,
+}
+
+/// `[fmt]`: what a project says of `dz fmt`'s layout (spec §3.1, §17.3; D-0133).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FmtConfig {
+    /// Where parameter lists, literals and arrays break, and short arms stop fitting.
+    pub max_width: usize,
+    /// A `switch` arm whose body is one value on its `case` line.
+    pub compact_arms: bool,
+}
+
+impl Default for FmtConfig {
+    fn default() -> Self {
+        FmtConfig { max_width: 100, compact_arms: true }
+    }
+}
+
+/// The narrowest and widest `max_width` taken: below 40 every list breaks, and past 400 a
+/// line is no longer read.
+const FMT_WIDTH: std::ops::RangeInclusive<i64> = 40..=400;
+
+/// A manifest's `[fmt]`, or the defaults where it says nothing; a wrong key or value is
+/// reported, and its default kept.
+pub fn fmt_config(file: FileId, doc: &Document, diags: &mut Diagnostics) -> FmtConfig {
+    let mut cfg = FmtConfig::default();
+    let Some(table) = doc.table("fmt") else { return cfg };
+    for entry in &table.entries {
+        let bad = |what: &str| {
+            Diagnostic::error(
+                codes::MANIFEST_BAD_VALUE,
+                format!("`fmt.{}` must be {what}", entry.key),
+            )
+            .at(
+                file,
+                entry.value.span(),
+                format!("this is {}", entry.value.type_name()),
+            )
+        };
+        match (entry.key.as_str(), &entry.value) {
+            ("max_width", Value::Int(n, _)) if FMT_WIDTH.contains(n) => cfg.max_width = *n as usize,
+            ("max_width", _) => diags.push(bad("an integer from 40 to 400")),
+            ("compact_arms", Value::Bool(b, _)) => cfg.compact_arms = *b,
+            ("compact_arms", _) => diags.push(bad("`true` or `false`")),
+            (key, _) => diags.push(
+                Diagnostic::error(
+                    codes::MANIFEST_BAD_VALUE,
+                    format!("unknown key `{key}` in `[fmt]`"),
+                )
+                .at(file, entry.key_span, "not a key of this table")
+                .with_help("the keys here are `max_width` and `compact_arms` (spec §17.3)"),
+            ),
+        }
+    }
+    cfg
+}
+
+/// The `[fmt]` of the project `file` is in: the nearest `dazzle.toml` in its folder or above,
+/// read into `map`, its mistakes into `diags`. The defaults for a file in no project, or one
+/// that cannot be read.
+pub fn fmt_config_near(file: &Path, map: &mut SourceMap, diags: &mut Diagnostics) -> FmtConfig {
+    let start = file.canonicalize().unwrap_or_else(|_| file.to_path_buf());
+    let Some(manifest) =
+        start.ancestors().skip(1).map(|d| d.join("dazzle.toml")).find(|m| m.is_file())
+    else {
+        return FmtConfig::default();
+    };
+    let Ok(text) = std::fs::read_to_string(&manifest) else { return FmtConfig::default() };
+    let id = map.add(manifest, text.clone());
+    let doc = toml::parse(id, &text, diags);
+    fmt_config(id, &doc, diags)
 }
 
 fn as_str(v: &Value) -> Option<&str> {

@@ -358,6 +358,15 @@ struct Opt : OptStore<T> {
     static Opt none() { return Opt(); }
 };
 
+// `wielded == slot`: an optional equals a value when it holds that value (spec §9.4,
+// D-0132). The payload is a number, a `bool`, a `char`, an enum or text, which `==` compares;
+// the value is cast to it, so a literal compares as the payload's type. Two names, for the
+// optional on either side, since the operands keep the order they were written in.
+template <class T, class U>
+DZ_INLINE bool opt_eq(const Opt<T>& a, const U& b) { return a.has && a.value == static_cast<T>(b); }
+template <class U, class T>
+DZ_INLINE bool eq_opt(const U& b, const Opt<T>& a) { return a.has && a.value == static_cast<T>(b); }
+
 template <class T>
 struct Res {
     T value;

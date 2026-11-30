@@ -34,7 +34,7 @@ enum Mode {
 /// What the window remembers between frames that is not the game's.
 struct Ui {
     pub mode:   Mode = Mode::Play
-    pub cursor: Point = Point{}
+    pub cursor: Point
     /// The wand being aimed, or `none` for the readied bow.
     pub wand: usize? = none
     /// Which of the targets the mark is on, when cycling with Tab.
@@ -121,7 +121,14 @@ fn draw_map(world: &World) {
 fn draw_panel(world: &World) {
     let x = MAP_WIDTH * CELL + 12
     let hero = world.hero()
-    let lines = [format!("Level {} of {}", world.depth, LAST_DEPTH), format!("Health {} / {}", hero.hp, hero.max_hp), format!("Attack {}  Defense {}", hero.power(), hero.guard()), format!("Rank {}  ({} / {})", hero.level, hero.xp, hero.xp_for_next()), format!("Gold {}   Turn {}", hero.gold, world.turn), format!("Arrows {}", ammo_count(hero))]
+    let lines = [
+        format!("Level {} of {}", world.depth, LAST_DEPTH),
+        format!("Health {} / {}", hero.hp, hero.max_hp),
+        format!("Attack {}  Defense {}", hero.power(), hero.guard()),
+        format!("Rank {}  ({} / {})", hero.level, hero.xp, hero.xp_for_next()),
+        format!("Gold {}   Turn {}", hero.gold, world.turn),
+        format!("Arrows {}", ammo_count(hero)),
+    ]
     for i, &line in lines.indexed() {
         rl::DrawText(line.as_cstr(), x, 10 + i as i32 * 20, 18, rl::LIGHTGRAY)
     }
@@ -133,7 +140,7 @@ fn draw_panel(world: &World) {
     }
     y += 6
     for i, &item in hero.pack.indexed() {
-        let held = holds(hero.wielded, i) || holds(hero.worn, i) || holds(hero.launcher, i)
+        let held = hero.wielded == i || hero.worn == i || hero.launcher == i
         let line = format!("{} {}{}", i + 1, item.label(), if held {
             " *"
         } else {
@@ -148,35 +155,15 @@ fn draw_panel(world: &World) {
     }
 }
 
-/// Whether `held` is the place `slot`.
-fn holds(held: usize?, slot: usize) -> bool {
-    let h = held or return false
-    return h == slot
-}
-
 fn use_word(item: &Item) -> const &str {
     return switch item.kind {
-        case Potion, Elixir {
-            "drink"
-        }
-        case Scroll {
-            "read"
-        }
-        case Weapon {
-            "wield"
-        }
-        case Armor {
-            "wear"
-        }
-        case Launcher {
-            "ready"
-        }
-        case Wand {
-            "zap with z"
-        }
-        case Ammo, Gold {
-            ""
-        }
+        case Potion, Elixir { "drink" }
+        case Scroll { "read" }
+        case Weapon { "wield" }
+        case Armor { "wear" }
+        case Launcher { "ready" }
+        case Wand { "zap with z" }
+        case Ammo, Gold { "" }
     }
 }
 
@@ -192,11 +179,11 @@ fn draw_pack(world: &World) {
     }
     for i, &item in hero.pack.indexed() {
         let mut state = ""
-        if holds(hero.wielded, i) {
+        if hero.wielded == i {
             state = "  (wielded)"
-        } else if holds(hero.worn, i) {
+        } else if hero.worn == i {
             state = "  (worn)"
-        } else if holds(hero.launcher, i) {
+        } else if hero.launcher == i {
             state = "  (readied)"
         }
         let line = format!("{}  {}{}", i + 1, item.label(), state)
@@ -253,33 +240,15 @@ fn draw(world: &World, ui: &Ui) {
 
 fn step_for(ch: char) -> Point? {
     return switch ch {
-        case 'h' {
-            Point{ x: -1, y: 0 }
-        }
-        case 'l' {
-            Point{ x: 1, y: 0 }
-        }
-        case 'k' {
-            Point{ x: 0, y: -1 }
-        }
-        case 'j' {
-            Point{ x: 0, y: 1 }
-        }
-        case 'y' {
-            Point{ x: -1, y: -1 }
-        }
-        case 'u' {
-            Point{ x: 1, y: -1 }
-        }
-        case 'b' {
-            Point{ x: -1, y: 1 }
-        }
-        case 'n' {
-            Point{ x: 1, y: 1 }
-        }
-        default {
-            none
-        }
+        case 'h' { Point{ x: -1, y: 0 } }
+        case 'l' { Point{ x: 1, y: 0 } }
+        case 'k' { Point{ x: 0, y: -1 } }
+        case 'j' { Point{ x: 0, y: 1 } }
+        case 'y' { Point{ x: -1, y: -1 } }
+        case 'u' { Point{ x: 1, y: -1 } }
+        case 'b' { Point{ x: -1, y: 1 } }
+        case 'n' { Point{ x: 1, y: 1 } }
+        default { none }
     }
 }
 

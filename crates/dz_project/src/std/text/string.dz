@@ -324,6 +324,27 @@ impl ImplicitAs<&str> for String {
     }
 }
 
+/// `out += "text"` appends, in place (spec §11.2, D-0131).
+impl AddAssign<&str> for String {
+    fn add_assign(&mut self, rhs: &str) kills self@text {
+        self.push_str(rhs)
+    }
+}
+
+/// `out += format!(…)` appends what the other string holds, which is dropped after.
+impl AddAssign<String> for String {
+    fn add_assign(&mut self, rhs: String) kills self@text {
+        self.push_str(rhs.as_str())
+    }
+}
+
+/// `out += '\n'` appends one character.
+impl AddAssign<char> for String {
+    fn add_assign(&mut self, rhs: char) kills self@text {
+        self.push(rhs)
+    }
+}
+
 /// The same hash as the text as a `&str`.
 impl Hash for String {
     fn hash(&self) -> u64 {

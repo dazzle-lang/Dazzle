@@ -463,6 +463,11 @@ impl TypeTable {
         self.prelude_names.iter().find(|(_, n)| n.as_str() == name).map(|(s, _)| *s)
     }
 
+    /// The name of `sym`, if it is one of the prelude's traits.
+    pub fn prelude_names_of(&self, sym: SymbolId) -> Option<&str> {
+        self.prelude_names.get(&sym).map(String::as_str)
+    }
+
     /// The struct's `impl Drop`, if it has one (spec §6.1).
     pub fn drop_impl(&self, sym: SymbolId) -> Option<usize> {
         self.drop_impls.get(&sym).copied()
@@ -635,10 +640,17 @@ impl TypeTable {
 
     /// A prelude trait `t` has without an `impl`: the machine's own types' operator traits
     /// (spec §11.2), and `Eq`, `Hash` and `Ord` for an enum, which is a named integer
-    /// (spec §7.4, 18.54).
+    /// (spec §7.4, 18.54), and `Enum`, its variants and their names (D-0130).
     pub fn builtin_implements(&self, t: &Ty, trait_name: &str, args: &[Ty]) -> bool {
         primitive_implements(t, trait_name, args)
             || (matches!(trait_name, "Eq" | "Hash" | "Ord") && self.is_enum(t))
+            || (trait_name == "Enum" && self.is_dazzle_enum(t))
+    }
+
+    /// Whether `t` is an enum declared in Dazzle, not by a C or C++ header.
+    pub fn is_dazzle_enum(&self, t: &Ty) -> bool {
+        matches!(t, Ty::Named { sym, .. }
+            if matches!(self.get(*sym), Some(ItemSig::Enum { foreign: false, .. })))
     }
 
     /// Whether `t` is an enum (not a union: a union's payload is not an integer).

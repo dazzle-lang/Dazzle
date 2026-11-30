@@ -16,38 +16,20 @@ fn health_word(a: &Actor) -> const &str {
 
 fn mind_word(a: &Actor) -> const &str {
     return switch a.mind {
-        case Asleep {
-            "asleep"
-        }
-        case Wandering {
-            "wandering"
-        }
-        case Hunting {
-            "hunting you"
-        }
-        case Fleeing {
-            "fleeing"
-        }
-        case Keeping {
-            "minding the shop"
-        }
+        case Asleep { "asleep" }
+        case Wandering { "wandering" }
+        case Hunting { "hunting you" }
+        case Fleeing { "fleeing" }
+        case Keeping { "minding the shop" }
     }
 }
 
 fn tile_word(tile: Tile) -> const &str {
     return switch tile {
-        case Wall {
-            "rock"
-        }
-        case Floor {
-            "floor"
-        }
-        case Door {
-            "a doorway"
-        }
-        case Stairs {
-            "stairs leading down"
-        }
+        case Wall { "rock" }
+        case Floor { "floor" }
+        case Door { "a doorway" }
+        case Stairs { "stairs leading down" }
     }
 }
 
@@ -63,32 +45,32 @@ pub fn describe(world: &World, p: Point) -> String {
             if a.is_player() {
                 out.push_str("You")
             } else {
-                out.push_str(format!("A {}, {}, {}", a.name(), health_word(a), mind_word(a)).as_str())
+                out += format!("A {}, {}, {}", a.name(), health_word(a), mind_word(a))
             }
             for &l in a.effects {
-                out.push_str(format!(", {}", effect_name(l.effect)).as_str())
+                out += format!(", {}", effect_name(l.effect))
             }
             out.push_str(". ")
         }
         if let key = world.loot_at(p) {
             let l = world.loot.get(key) or unreachable
             if l.price > 0 && in_shop(world, p) {
-                out.push_str(format!("A {}, for {} gold. ", l.item.label(), l.price).as_str())
+                out += format!("A {}, for {} gold. ", l.item.label(), l.price)
             } else {
-                out.push_str(format!("A {} lies here. ", l.item.label()).as_str())
+                out += format!("A {} lies here. ", l.item.label())
             }
         }
     }
     if let i = trap_at(world, p) {
         if world.traps[i].found {
-            out.push_str(format!("A {}. ", trap_name(world.traps[i].kind)).as_str())
+            out += format!("A {}. ", trap_name(world.traps[i].kind))
         }
     }
     let ground = tile_word(world.map.tile(p))
     if out.is_empty() {
         return format!("You see {}.", ground)
     }
-    out.push_str(format!("On {}.", ground).as_str())
+    out += format!("On {}.", ground)
     return out
 }
 

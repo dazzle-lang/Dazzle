@@ -3208,3 +3208,71 @@ fn two_lent_in_a_type() {
     let mut d = List<i32>()
     f(&mut c, &mut d)
 }
+
+// §7.4, D-0130: every enum is `Enum` with nothing written: back from a value or a name,
+// its variants in order, a variant's name, and in a generic body through `E: Enum`.
+enum Gate : u8 {
+    Shut = 1
+    Ajar
+    Open = 9
+}
+
+fn gate_from<E: Enum>(n: i64) -> E? {
+    return E::from_value(n)
+}
+
+fn enum_both_ways() -> usize {
+    let g = Gate::from_value(2) or Gate::Shut
+    let h = Gate::from_name("Open") or g
+    let mut total: usize = h.name().byte_len
+    for &v in Gate::variants() {
+        total += v as usize
+    }
+    let found: Gate? = gate_from<Gate>(9)
+    if let f = found {
+        total += f.name().byte_len
+    }
+    return total
+}
+
+// §11.2, D-0131: `+=` on a type that is not a number is its `AddAssign`, in place; a
+// `String` appends a `&str`, a `String` or a `char`.
+struct Meters {
+    pub n: i32
+}
+
+impl AddAssign for Meters {
+    fn add_assign(&mut self, rhs: Meters) {
+        n += rhs.n
+    }
+}
+
+fn appends_and_adds() -> usize {
+    let mut s = String("a")
+    s += "b"
+    s += format!("{}", 1)
+    s += 'c'
+    let mut m = Meters{ n: 1 }
+    m += Meters{ n: 2 }
+    return s.len() + m.n as usize
+}
+
+// §6.2, §9.4, §5.2, D-0132: a literal leaves out fields whose type has a default, an
+// optional equals a value it holds, and a range's bound read from a list is a number.
+struct PickPanel {
+    pub origin: Vec2i
+    pub rows: List<String>
+    pub picked: usize? = none
+}
+
+fn small_conveniences(counts: &List<i64>) -> usize {
+    let p = PickPanel{}
+    let mut n: usize = 0
+    if p.picked == 3 {
+        n += 1
+    }
+    for _ in 0..counts[0] {
+        n += 1
+    }
+    return n + p.rows.len()
+}

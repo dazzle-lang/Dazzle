@@ -1,0 +1,9 @@
+[module]
+name    = "compound_assign"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

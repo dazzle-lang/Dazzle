@@ -30,6 +30,12 @@ and to be split when one is taken. The larger findings are in T-0138 itself.
 
 **Done 2026-11-29: rows 1 and 10.** `dz fix` runs its pass until one applies nothing (at most 32), so a chain of calls is settled in one run: every clause stripped from the roguelike, nineteen of them, came back from one `dz fix`. And the clause the help and the fix offer names a parameter whole, `kills world`, where four or more paths under it cover everything it owns. Rows 2, 4, 6, 7 and 8 are still to do, each a help line or the formatter's width; rows 3, 5, 9 and 11 are the user's.
 
+**Done 2026-11-30: rows 3, 5 and 11**, the user's call (D-0132, r172): a literal leaves out
+any field whose type has a default, an optional equals a value of what it holds, and a
+range's bound read from a list is the number (`tests/run/small_conveniences`). Row 8 is the
+formatter's, with the compact layout (D-0133). Left: rows 2, 4, 6, 7 and 9; the user asked
+what 6 and 7 are, and has not decided them.
+
 **The review's lean on the rows that are the user's** (2026-11-29): row 3, a literal leaves out any field whose type has a default; row 5, an optional compares with a value of its type; row 6, a slice has `len()` as a `List` does; row 7, integers have `signum`; row 11, an element read where a value is wanted is the value (T-0213); row 9, `impl World { … }` in another file of the same module only, the largest of them. Each is a §21 row.
 
 **Why it matters.** None stops a program. Together they were most of the errors met once

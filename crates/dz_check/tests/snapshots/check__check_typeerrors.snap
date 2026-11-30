@@ -107,14 +107,6 @@ error[DZ0507]: cannot assign to `total`
    │
    = help: declare it as `let mut total` to allow assignment
 
-error[DZ0512]: missing field in `Vec3`
-   ┌─ typeerrors/src/errors.dz:84:12
-   │
-84 │     return Vec3{ x: 1, y: 2 }
-   │            ^^^^^^^^^^^^^^^^^^ `z` not initialised
-   │
-   = help: a field with a declared default may be omitted (spec §6.2)
-
 error[DZ0505]: `Vec3` has no field `w`
    ┌─ typeerrors/src/errors.dz:88:36
    │
@@ -248,14 +240,6 @@ error[DZ0505]: `Shape::Circle` has no field `diameter`
     │
 207 │             return c.diameter
     │                      ^^^^^^^^ unknown field
-
-error[DZ0512]: missing field in `Shape::Circle`
-    ┌─ typeerrors/src/errors.dz:216:12
-    │
-216 │     return Shape::Circle{ w: 1 }
-    │            ^^^^^^^^^^^^^^^^^^^^^ `radius` not initialised
-    │
-    = help: a field with a declared default may be omitted (spec §6.2)
 
 error[DZ0505]: `Shape::Circle` has no field `w`
     ┌─ typeerrors/src/errors.dz:216:27
@@ -744,7 +728,7 @@ error[DZ0514]: cannot compare `i32?` with `i32?`
 681 │     return a == b
     │            ^^^^^^ an optional is compared only with `none`
     │
-    = help: `x == none` asks whether it is empty; to use the value, take it out with `or` first (spec §9.4)
+    = help: `x == none` asks whether it is empty, and `x == v` whether it holds `v` where `v` is a number, `bool`, `char`, enum or text; to use the value, take it out with `or` first (spec §9.4)
 
 error[DZ0529]: `if let` cannot take a fallible call
     ┌─ typeerrors/src/errors.dz:687:16
@@ -2686,3 +2670,27 @@ error[DZ0428]: this function lends `xs`, and the function type allows nothing
      │             ^^^^^^^^^ lends more than the type allows
      │
      = help: a call through a function type puts what it gives on the heap, and keeps its arguments apart, by the type's `lends`: name the parameter there, `fn(w: &mut World) kills w lends w`, or store a function that lends no more (spec §22.12)
+
+error[DZ0908]: `Enum` cannot be implemented
+     ┌─ typeerrors/src/errors.dz:2200:6
+     │
+2200 │ impl Enum for NotAnEnum {
+     │      ^^^^ every enum has `Enum` already, and nothing else can
+     │
+     = help: an enum's `from_value`, `from_name`, `variants` and `name` come with it; for another type, write those functions in its body (spec §7.4)
+
+error[DZ0514]: `+=` cannot be applied to `String` with a `bool`
+     ┌─ typeerrors/src/errors.dz:2222:5
+     │
+2222 │     s += true
+     │     ^ `String` does not implement `AddAssign<bool>`
+     │
+     = help: `String` takes `char`, `String`, `&str` on the right of `+=` (spec §11.2)
+
+error[DZ0512]: missing field in `HoldsNeeds`
+     ┌─ typeerrors/src/errors.dz:2241:12
+     │
+2241 │     return HoldsNeeds{ count: 1 }
+     │            ^^^^^^^^^^^^^^^^^^^^^^ `inner` not initialised
+     │
+     = help: a field may be left out when it has a default: its own `= …`, or its type's, which a reference and a type whose constructors all take arguments do not have (spec §6.2)

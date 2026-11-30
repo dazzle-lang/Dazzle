@@ -289,12 +289,8 @@ pub struct Actor {
     /// Whether it is at peace with everyone: a shopkeeper nobody has hurt.
     pub fn is_peaceful(&self) -> bool {
         return switch mind {
-            case Keeping {
-                true
-            }
-            default {
-                false
-            }
+            case Keeping { true }
+            default { false }
         }
     }
 

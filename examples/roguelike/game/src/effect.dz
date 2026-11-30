@@ -29,102 +29,50 @@ pub struct Lasting {
 
 pub fn effect_name(effect: Effect) -> const &str {
     return switch effect {
-        case Poisoned {
-            "poisoned"
-        }
-        case Burning {
-            "burning"
-        }
-        case Hasted {
-            "hasted"
-        }
-        case Slowed {
-            "slowed"
-        }
-        case Mighty {
-            "mighty"
-        }
-        case Shielded {
-            "shielded"
-        }
-        case Regenerating {
-            "regenerating"
-        }
-        case Confused {
-            "confused"
-        }
+        case Poisoned { "poisoned" }
+        case Burning { "burning" }
+        case Hasted { "hasted" }
+        case Slowed { "slowed" }
+        case Mighty { "mighty" }
+        case Shielded { "shielded" }
+        case Regenerating { "regenerating" }
+        case Confused { "confused" }
     }
 }
 
 /// What the player is told when `effect` comes on.
 pub fn onset_text(effect: Effect) -> const &str {
     return switch effect {
-        case Poisoned {
-            "You are poisoned."
-        }
-        case Burning {
-            "You catch fire!"
-        }
-        case Hasted {
-            "The world slows around you."
-        }
-        case Slowed {
-            "Your limbs turn to lead."
-        }
-        case Mighty {
-            "Strength floods your arms."
-        }
-        case Shielded {
-            "Your skin hardens like stone."
-        }
-        case Regenerating {
-            "Your wounds begin to close by themselves."
-        }
-        case Confused {
-            "Your head spins."
-        }
+        case Poisoned { "You are poisoned." }
+        case Burning { "You catch fire!" }
+        case Hasted { "The world slows around you." }
+        case Slowed { "Your limbs turn to lead." }
+        case Mighty { "Strength floods your arms." }
+        case Shielded { "Your skin hardens like stone." }
+        case Regenerating { "Your wounds begin to close by themselves." }
+        case Confused { "Your head spins." }
     }
 }
 
 /// What the player is told when `effect` wears off.
 pub fn end_text(effect: Effect) -> const &str {
     return switch effect {
-        case Poisoned {
-            "The poison has run its course."
-        }
-        case Burning {
-            "The flames go out."
-        }
-        case Hasted {
-            "The world speeds up again."
-        }
-        case Slowed {
-            "You can move freely again."
-        }
-        case Mighty {
-            "Your strength ebbs."
-        }
-        case Shielded {
-            "Your skin softens."
-        }
-        case Regenerating {
-            "Your wounds stop closing."
-        }
-        case Confused {
-            "Your head clears."
-        }
+        case Poisoned { "The poison has run its course." }
+        case Burning { "The flames go out." }
+        case Hasted { "The world speeds up again." }
+        case Slowed { "You can move freely again." }
+        case Mighty { "Your strength ebbs." }
+        case Shielded { "Your skin softens." }
+        case Regenerating { "Your wounds stop closing." }
+        case Confused { "Your head clears." }
     }
 }
 
 /// Whether `effect` is something nobody would want.
 pub fn is_harm(effect: Effect) -> bool {
     return switch effect {
-        case Poisoned, Burning, Slowed, Confused {
-            true
-        }
-        default {
-            false
-        }
+        case Poisoned, Burning, Slowed, Confused { true }
+        default { false }
     }
 }
 

@@ -1,0 +1,55 @@
+// Three rules the roguelike met (T-0308 rows 3, 5 and 11; D-0132):
+// - a struct literal leaves out any field whose type has a default where it is written, as
+//   `let x: T` does, not only fields with an `= …` of their own (§6.2);
+// - an optional equals a value of what it holds when it holds that value, where the payload
+//   compares as the machine does (§9.4);
+// - a range's bound that refers to a number is the number, as an operator's operand is (§5.2).
+
+struct Point {
+    pub x: i32 = 0
+    pub y: i32 = 0
+}
+
+enum Mode {
+    Play
+    Look
+}
+
+struct Ui {
+    pub mode:   Mode
+    pub cursor: Point
+    pub name:   String
+    pub marks:  List<Point>
+    pub wand:   usize? = none
+}
+
+fn holds(slot: usize?, i: usize) -> bool {
+    return slot == i
+}
+
+fn main() {
+    let ui = Ui{}
+    println!("{} {} {} {} {}", ui.cursor.x, ui.mode == Mode::Play, ui.name.len(), ui.marks.len(), ui.wand == none)
+    let partly = Ui{ name: String("look"), mode: .Look }
+    println!("{} {}", partly.name, partly.mode == Mode::Look)
+
+    let wielded: usize? = 2
+    let worn: usize? = none
+    println!("{} {} {} {}", wielded == 2, 2 == wielded, wielded != 3, worn == 2)
+    println!("{} {}", holds(wielded, 2), holds(worn, 0))
+    let mode: Mode? = Mode::Look
+    let letter: char? = 'r'
+    println!("{} {} {}", mode == Mode::Look, letter == 'r', letter != 'b')
+
+    let counts = List<i64>()
+    let mut more = List<i64>()
+    more.push(3)
+    let mut seen = 0
+    for _ in 0..more[0] {
+        seen += 1
+    }
+    for i in counts.len()..2 {
+        seen += i as i32
+    }
+    println!("{}", seen)
+}

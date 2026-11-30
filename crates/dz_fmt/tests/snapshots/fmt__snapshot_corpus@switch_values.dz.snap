@@ -1,6 +1,5 @@
 ---
 source: crates/dz_fmt/tests/fmt.rs
-assertion_line: 96
 expression: fmt(&source)
 input_file: tests/fmt/switch_values.dz
 ---
@@ -28,17 +27,9 @@ fn labels(n: i32, s: str) -> i32 {
         }
     }
     return switch s {
-        case "idle", `raw` {
-            1
-        }
-        case 'c' {
-            2
-        }
-        case true {
-            3
-        }
-        default {
-            4
-        }
+        case "idle", `raw` { 1 }
+        case 'c' { 2 }
+        case true { 3 }
+        default { 4 }
     }
 }

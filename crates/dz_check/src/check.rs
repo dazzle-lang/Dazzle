@@ -243,6 +243,19 @@ fn check_impl(cx: &mut Ctx, it: &Item, i: &ImplDecl) {
         );
     }
 
+    // `Enum` is every Dazzle enum's, with no `impl`, and nothing else's: a struct or a union is
+    // not a set of named numbers, and an enum's own functions are written by codegen (D-0130).
+    if cx.prelude_trait("Enum") == Some(trait_sym) {
+        cx.error_help(
+            codes::ENUM_IMPL,
+            imp.span,
+            "`Enum` cannot be implemented",
+            "every enum has `Enum` already, and nothing else can",
+            "an enum's `from_value`, `from_name`, `variants` and `name` come with it; for \
+             another type, write those functions in its body (spec §7.4)",
+        );
+    }
+
     // `impl<T> Describe<T> for Widget`: a call finds an implementation by its receiver, and
     // instantiates it at what the receiver's type solves its parameters to. One that only
     // the trait's arguments mention is left unsolved, and its C++ did not compile
@@ -3083,6 +3096,11 @@ impl<'a, 'c> Body<'a, 'c> {
                 {
                     t.ty = (**inner).clone();
                 }
+                // `out += format!(…)` on a type that is not a number: its `AddAssign`, in
+                // place (spec §11.2, D-0131).
+                if *op != AssignOp::Assign && !t.ty.is_wildcard() && !t.ty.is_numeric() {
+                    break 'assign self.assign_through_trait(*op, &t, target, value, s.span);
+                }
                 let v = self.expr(value, Some(&t.ty));
                 self.require_mutable(target);
                 if *op == AssignOp::Assign {
@@ -4506,8 +4524,16 @@ impl<'a, 'c> Body<'a, 'c> {
                 self.mk(e, target, hir::ExprKind::Cast { operand: from.id, explicit: true })
             }
             ExprKind::Range { start, end, inclusive } => {
-                let start = start.as_ref().map(|x| self.expr(x, None));
-                let end = end.as_ref().map(|x| self.expr(x, None));
+                // `0..counts[0]`, a bound read from a list: a reference to a number is the
+                // number, as an operator's operand is (spec §5.2, D-0132).
+                let start = start.as_ref().map(|x| {
+                    let c = self.expr(x, None);
+                    self.read_operand(c, x)
+                });
+                let end = end.as_ref().map(|x| {
+                    let c = self.expr(x, None);
+                    self.read_operand(c, x)
+                });
                 let (s, en) =
                     (start.as_ref().map(|c| c.ty.clone()), end.as_ref().map(|c| c.ty.clone()));
                 let elem = match (s, en) {
@@ -5029,14 +5055,30 @@ impl<'a, 'c> Body<'a, 'c> {
                     matches!(x.kind, ExprKind::None) || (text && matches!(x.kind, ExprKind::Null))
                 };
                 let optional = matches!(a.ty, Ty::Optional(_)) || matches!(b.ty, Ty::Optional(_));
-                if optional && !(matches!(op, Eq | Ne) && (is_none(lhs) || is_none(rhs))) {
+                // `wielded == slot`: an optional against a value of what it holds, equal
+                // when it holds that value (spec §9.4, D-0132). Where the payload compares as
+                // the machine does; a struct's `Eq` takes its value out first, with `or`.
+                let against_value = matches!(op, Eq | Ne)
+                    && match (&a.ty, &b.ty) {
+                        (Ty::Optional(p), other) | (other, Ty::Optional(p))
+                            if !matches!(other, Ty::Optional(_)) =>
+                        {
+                            self.machine_comparable(p) && assignable(p, other)
+                        }
+                        _ => false,
+                    };
+                if optional
+                    && !against_value
+                    && !(matches!(op, Eq | Ne) && (is_none(lhs) || is_none(rhs)))
+                {
                     let (x, y) = (self.cx.name_of(&a.ty), self.cx.name_of(&b.ty));
                     self.cx.error_help(
                         codes::INVALID_OPERANDS,
                         span,
                         format!("cannot compare `{x}` with `{y}`"),
                         "an optional is compared only with `none`",
-                        "`x == none` asks whether it is empty; to use the value, take it out \
+                        "`x == none` asks whether it is empty, and `x == v` whether it holds `v` \
+                         where `v` is a number, `bool`, `char`, enum or text; to use the value, take it out \
                          with `or` first (spec §9.4)",
                     );
                     return self.mk(e, Ty::Bool, hir::ExprKind::Error);
@@ -5916,6 +5958,109 @@ impl<'a, 'c> Body<'a, 'c> {
     }
 
     /// An operator its operand's type does not provide (spec §11.2).
+    /// `a += b` where `a` is not a number: `a.add_assign(b)`, through the trait the operator
+    /// names, which changes `a` in place (spec §11.2, D-0131). The value is evaluated first,
+    /// as for every assignment (§18.49), into a local no source can name, then the call is
+    /// made on the place: `{ let rhs·assign = b; a.add_assign(rhs·assign) }`.
+    fn assign_through_trait(
+        &mut self,
+        op: AssignOp,
+        target: &Checked,
+        target_ast: &Expr,
+        value: &Expr,
+        span: Span,
+    ) -> hir::StmtKind {
+        let (trait_name, method) = match op {
+            AssignOp::Sub => ("SubAssign", "sub_assign"),
+            AssignOp::Mul => ("MulAssign", "mul_assign"),
+            AssignOp::Div => ("DivAssign", "div_assign"),
+            AssignOp::Rem => ("RemAssign", "rem_assign"),
+            _ => ("AddAssign", "add_assign"),
+        };
+        self.push();
+        let v = self.expr(value, None);
+        self.require_mutable(target_ast);
+        let rhs = self.bind("rhs·assign", v.ty.clone(), false, LocalKind::Let, value.span);
+        let held = hir::StmtKind::Let { local: Some(rhs), init: Some(v.id) };
+        let held = self.hir.stmt(value.span, held);
+        let read = self.hir.expr(value.span, v.ty.clone(), hir::ExprKind::Local(rhs)).id;
+        let arg = Checked { ty: v.ty.clone(), id: read };
+        // What the type takes on the right, so a value none of them accepts is named as
+        // such, not as a mismatch with whichever implementation was nearest.
+        let accepted = self.assign_operands(trait_name, method, &target.ty);
+        let fits = v.ty.is_wildcard() || accepted.iter().any(|t| assignable(t, &v.ty));
+        let call = if fits {
+            self.operator_call(trait_name, method, target, Some(&arg), Some(value), span)
+        } else {
+            None
+        };
+        self.pop();
+        let Some(call) = call else {
+            if !v.ty.is_wildcard() {
+                let shown = self.cx.name_of(target.ty.peeled());
+                let rhs_ty = self.cx.name_of(&v.ty);
+                let o = op.as_str();
+                let takes: Vec<String> =
+                    accepted.iter().map(|t| format!("`{}`", self.cx.name_of(t))).collect();
+                let help = if takes.is_empty() {
+                    format!(
+                        "on a type that is not a number, `{o}` is its `{trait_name}` (spec \
+                         §11.2): implement `impl {trait_name}<{rhs_ty}> for {shown} {{ … }}`"
+                    )
+                } else {
+                    format!(
+                        "`{shown}` takes {} on the right of `{o}` (spec §11.2)",
+                        takes.join(", ")
+                    )
+                };
+                self.cx.error_help(
+                    codes::INVALID_OPERANDS,
+                    target_ast.span,
+                    format!("`{o}` cannot be applied to `{shown}` with a `{rhs_ty}`"),
+                    format!("`{shown}` does not implement `{trait_name}<{rhs_ty}>`"),
+                    help,
+                );
+            }
+            return hir::StmtKind::Error;
+        };
+        let call = self.hir.stmt(span, hir::StmtKind::Expr(call.id));
+        let block = self.hir.block(span, vec![held, call]);
+        let block = self.hir.expr(span, Ty::Void, hir::ExprKind::Block(block)).id;
+        hir::StmtKind::Expr(block)
+    }
+
+    /// The right-hand types `recv`'s implementations of the operator trait `trait_name` take,
+    /// found as `select_operator_impl` finds them, and reporting nothing.
+    fn assign_operands(&mut self, trait_name: &str, method: &str, recv: &Ty) -> Vec<Ty> {
+        let Some(trait_sym) = self.cx.prelude_trait(trait_name) else { return Vec::new() };
+        let self_ty = recv.peeled().clone();
+        let declared = self.declared_traits_of(&self_ty);
+        self.cx
+            .table
+            .trait_closure(&declared, &self_ty)
+            .into_iter()
+            .filter(|r| r.trait_sym == trait_sym)
+            .filter_map(|r| self.cx.table.trait_method(&r, &self_ty, method))
+            .filter_map(|sig| sig.params.first().map(|p| p.ty.clone()))
+            .collect()
+    }
+
+    /// Whether `==` on `t` is the machine's own: a number, `bool`, `char`, an enum or text,
+    /// so an optional of it compares with a value of it directly (D-0132).
+    fn machine_comparable(&self, t: &Ty) -> bool {
+        matches!(
+            t,
+            Ty::Int(_)
+                | Ty::Float(_)
+                | Ty::Bool
+                | Ty::Char
+                | Ty::Str
+                | Ty::ConstStr
+                | Ty::IntLit
+                | Ty::FloatLit
+        ) || self.cx.table.is_enum(t)
+    }
+
     fn operator_needs_trait(&mut self, op: &str, t: &Ty, trait_name: &str, span: Span) {
         let shown = self.cx.name_of(t);
         self.cx.error_help(
@@ -6612,7 +6757,14 @@ impl<'a, 'c> Body<'a, 'c> {
             let bounds = self.cx.table.abstract_bounds(&ty);
             self.cx.table.trait_closure(&bounds, &ty)
         } else {
-            self.cx.table.traits_of(&ty)
+            let mut refs = self.cx.table.traits_of(&ty);
+            // `Kind::from_value(n)`: an enum has `Enum` with no `impl` to find (D-0130).
+            if let Some(t) = self.cx.table.prelude_trait_named("Enum") {
+                if self.cx.table.is_dazzle_enum(&ty) {
+                    refs.push(TraitRef { trait_sym: t, args: Vec::new(), span: prefix.span });
+                }
+            }
+            refs
         };
         let mut found: Vec<(SymbolId, FnSig)> = Vec::new();
         for r in &refs {
@@ -6624,8 +6776,14 @@ impl<'a, 'c> Body<'a, 'c> {
             if declared.takes_self.is_some() || found.iter().any(|(t, _)| *t == r.trait_sym) {
                 continue;
             }
-            // A concrete type's implementation writes it, or the trait gives a body.
-            if !abstract_ty && !declared.has_body {
+            // A concrete type's implementation writes it, or the trait gives a body, or the
+            // type has the trait with no `impl` at all, as an enum has `Enum`.
+            let built_in = self
+                .cx
+                .table
+                .prelude_names_of(r.trait_sym)
+                .is_some_and(|n| self.cx.table.builtin_implements(&ty, n, &r.args));
+            if !abstract_ty && !declared.has_body && !built_in {
                 let written = self.cx.table.impls_for(&ty).iter().any(|(idx, ir, _)| {
                     ir.trait_sym == r.trait_sym
                         && self.cx.table.impls()[*idx].methods.contains_key(&name.name)
@@ -7183,7 +7341,7 @@ impl<'a, 'c> Body<'a, 'c> {
                 matches!(peeled, Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Str)
                     || self.cx.table.is_enum(&peeled);
             if builtin_receiver {
-                for trait_name in ["Hash", "Eq", "Ord", "Float", "Integer", "Number"] {
+                for trait_name in ["Hash", "Eq", "Ord", "Float", "Integer", "Number", "Enum"] {
                     let Some(trait_sym) = self.cx.table.prelude_trait_named(trait_name) else {
                         continue;
                     };
@@ -9559,10 +9717,27 @@ impl<'a, 'c> Body<'a, 'c> {
             }
         }
 
-        // Anything omitted must have a default (spec §6.2, §7.3).
-        let missing: Vec<String> = decl
+        // Anything omitted must have a default: its declared one, or its type's where the
+        // literal is written, as `let x: T` asks of a type (spec §6.2, §7.3, D-0132). A
+        // reference has none, nor a type whose only constructors take arguments.
+        let omitted: Vec<crate::FieldSig> = decl
             .iter()
             .filter(|d| !d.has_default && !seen.contains(&d.name.as_str()))
+            .cloned()
+            .collect();
+        let missing: Vec<String> = omitted
+            .iter()
+            .filter(|d| {
+                let ty = self.subst(&d.ty);
+                ty.is_wildcard()
+                    || self.cx.table.holds_reference(&ty)
+                    || matches!(ty, Ty::Ref { .. })
+                    || self
+                        .cx
+                        .table
+                        .missing_default(self.cx.res, &ty, self.cx.module, self.self_ty)
+                        .is_some()
+            })
             .map(|d| format!("`{}`", d.name))
             .collect();
         if !missing.is_empty() {
@@ -9575,7 +9750,9 @@ impl<'a, 'c> Body<'a, 'c> {
                     if missing.len() == 1 { "field" } else { "fields" }
                 ),
                 format!("{list} not initialised"),
-                "a field with a declared default may be omitted (spec §6.2)",
+                "a field may be left out when it has a default: its own `= …`, or its \
+                 type's, which a reference and a type whose constructors all take \
+                 arguments do not have (spec §6.2)",
             );
         }
         values

@@ -104,8 +104,9 @@ wanted, a reference stays a reference: `let r2 = r` is another `&T`. `[DECIDED �
 An operand of a comparison, an arithmetic or a bitwise operator is read the same way when
 it refers to a number, `bool`, `char`, `&str` or an enum: `x > 2`, `x * 2` and `x & 1` on a
 `&i32` work on the `i32`, whether or not a type is wanted of the result, so a predicate
-taking `&T` reads as one taking `T`. A reference to a struct is compared through `Eq` and
-`Ord` as before (§11.2).
+taking `&T` reads as one taking `T`. So is a bound of a range: `0..counts[0]`, where
+`counts[0]` is a `List<i64>`'s `&i64`, runs to the number (D-0132). A reference to a struct is
+compared through `Eq` and `Ord` as before (§11.2).
 
 A comparison only reads, so a writable reference or pointer compares with a read-only one
 to the same type: a `&mut String` with a `&String`, either way round, and a `^mut T` with a

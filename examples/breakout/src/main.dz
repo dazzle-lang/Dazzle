@@ -17,15 +17,9 @@ fn brick_color(points: i32, hits: i32) -> rl::Color {
         200
     }
     return switch points {
-        case 60, 50 {
-            rl::Color{ r: shade, g: 70, b: 60, a: 255 }
-        }
-        case 40, 30 {
-            rl::Color{ r: shade, g: 170, b: 50, a: 255 }
-        }
-        default {
-            rl::Color{ r: 70, g: 140, b: shade, a: 255 }
-        }
+        case 60, 50 { rl::Color{ r: shade, g: 70, b: 60, a: 255 } }
+        case 40, 30 { rl::Color{ r: shade, g: 170, b: 50, a: 255 } }
+        default { rl::Color{ r: 70, g: 140, b: shade, a: 255 } }
     }
 }
 

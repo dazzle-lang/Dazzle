@@ -254,32 +254,48 @@ fn main() {
 
 ## DZ0512
 
-A struct literal gives every field that has no default (spec §6.2). Give the missing ones,
-or give the field a default in the declaration.
+A struct literal may leave a field out when it has a default: its own `= …`, or its type's
+where the literal is written, as `let x: T` would build it, so a number is 0 and a `List` is
+empty (spec §6.2, D-0132). A reference has no default, and nor has a type whose constructors
+all take arguments. Give those fields, or give the field a default in the declaration.
 
 ```dz
-struct Vec3 {
-    pub x: f32
-    pub y: f32
-    pub z: f32
+struct Name {
+    pub text: String
+
+    pub Name(text: &str) {
+        self.text = String(text)
+    }
+}
+
+struct Player {
+    pub name: Name
+    pub hp:   i32
 }
 
 fn main() {
-    let v = Vec3{ x: 1.0, y: 2.0 }
-    println!("{}", v.x)
+    let p = Player{ hp: 10 }
+    println!("{}", p.hp)
 }
 ```
 
 ```dz
-struct Vec3 {
-    pub x: f32
-    pub y: f32
-    pub z: f32 = 0.0
+struct Name {
+    pub text: String
+
+    pub Name(text: &str) {
+        self.text = String(text)
+    }
+}
+
+struct Player {
+    pub name: Name
+    pub hp:   i32
 }
 
 fn main() {
-    let v = Vec3{ x: 1.0, y: 2.0 }
-    println!("{}", v.x)
+    let p = Player{ name: Name("ada") }
+    println!("{} {}", p.name.text, p.hp)
 }
 ```
 
@@ -2315,6 +2331,52 @@ struct Node {
 fn main() {
     let n = Node{}
     println!("{}", n.next == null)
+}
+```
+
+## DZ0908
+
+Every enum has `std`'s `Enum` with nothing written: `Kind::from_value(n)`, `Kind::from_name(s)`,
+`Kind::variants()` and `k.name()` come with the declaration, and codegen writes them from its
+variants. A struct or a union is not a set of named numbers, so no `impl` of `Enum` is
+accepted, an enum's included. Write such functions in the type's own body instead (spec 7.4,
+D-0130).
+
+```dz
+struct Grid {
+    pub w: i32
+}
+
+impl Enum for Grid {
+    fn from_value(value: i64) -> Grid? {
+        return Grid{ w: value as i32 }
+    }
+
+    fn from_name(name: &str) -> Grid? {
+        return none
+    }
+
+    fn variants() -> const &[]Grid {
+        panic!("a grid has no variants")
+    }
+
+    fn name(&self) -> const &str {
+        return "grid"
+    }
+}
+
+fn main() {}
+```
+
+```dz
+enum Size {
+    Small
+    Large
+}
+
+fn main() {
+    let s = Size::from_value(1) or Size::Small
+    println!("{}", s.name())
 }
 ```
 

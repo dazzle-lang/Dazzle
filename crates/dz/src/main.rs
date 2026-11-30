@@ -1429,6 +1429,21 @@ fn cmd_expand(path: &str) -> ExitCode {
     }
 }
 
+/// The layout `path` is formatted in: its project's `[fmt]`, from the nearest `dazzle.toml`
+/// in its folder or above, or the defaults for a file in no project (D-0133). `None`, after
+/// saying why, when that table is wrong.
+fn fmt_style(path: &str) -> Option<dz_fmt::Style> {
+    let mut map = SourceMap::new();
+    let mut diags = dz_diag::Diagnostics::default();
+    let cfg = dz_project::fmt_config_near(std::path::Path::new(path), &mut map, &mut diags);
+    if diags.has_errors() {
+        eprintln!("error: {path} was not formatted: its project's `[fmt]` is wrong");
+        dz_diag::emit_to_stderr(&map, &diags);
+        return None;
+    }
+    Some(dz_fmt::Style { max_width: cfg.max_width, compact_arms: cfg.compact_arms })
+}
+
 fn cmd_fmt(args: &[String]) -> ExitCode {
     let mut check = false;
     let mut to_stdout = false;
@@ -1473,7 +1488,12 @@ fn cmd_fmt(args: &[String]) -> ExitCode {
             continue;
         }
 
-        let formatted = dz_fmt::format(file, &parsed.ast, &lexed.comments);
+        let Some(style) = fmt_style(path) else {
+            failed = true;
+            continue;
+        };
+        let file = map.get(id);
+        let formatted = dz_fmt::format_with(file, &parsed.ast, &lexed.comments, style);
 
         if to_stdout {
             print!("{formatted}");

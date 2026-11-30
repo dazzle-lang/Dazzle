@@ -1,0 +1,36 @@
+// Compound assignment on a type of its own (spec §11.2, D-0131). On numbers, `a += b` is the
+// machine's own; on any other type it is `a.add_assign(b)`, changing `a` in place, and
+// compiles only where the type implements the trait for the right-hand side's type. `String`
+// implements `AddAssign` for `&str`, `String` and `char`, so `out += format!(…)` appends.
+//
+// The value is still evaluated before the place, as for every assignment (§18.49), so
+// `xs[next()] += compute()` runs `compute()` first whichever kind of type `xs` holds.
+//
+// `kills self`: the most an implementation may kill (§6.7), since appending may move what a
+// container owns. An implementation names what its own body kills, `kills self@text` for a
+// `String`'s, and a numeric type's kills nothing.
+
+/// `a += b`, in place.
+pub trait AddAssign<Rhs = Self> {
+    fn add_assign(&mut self, rhs: Rhs) kills self
+}
+
+/// `a -= b`, in place.
+pub trait SubAssign<Rhs = Self> {
+    fn sub_assign(&mut self, rhs: Rhs) kills self
+}
+
+/// `a *= b`, in place.
+pub trait MulAssign<Rhs = Self> {
+    fn mul_assign(&mut self, rhs: Rhs) kills self
+}
+
+/// `a /= b`, in place.
+pub trait DivAssign<Rhs = Self> {
+    fn div_assign(&mut self, rhs: Rhs) kills self
+}
+
+/// `a %= b`, in place.
+pub trait RemAssign<Rhs = Self> {
+    fn rem_assign(&mut self, rhs: Rhs) kills self
+}

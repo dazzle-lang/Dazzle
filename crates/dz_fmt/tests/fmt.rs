@@ -417,3 +417,67 @@ fn an_array_literal_keeps_its_comments_beside_its_elements() {
         "const T: [3]i32 = [1, 2, 3]\n"
     );
 }
+
+/// Formatting in a project's own `[fmt]` (D-0133).
+fn fmt_style(source: &str, style: dz_fmt::Style) -> String {
+    let mut map = SourceMap::new();
+    let id = map.add("t.dz", source.to_owned());
+    let text = map.get(id).text().to_owned();
+    let lexed = dz_lex::lex(id, &text);
+    let parsed = dz_parse::parse(id, &text, &lexed.tokens);
+    dz_fmt::format_with(map.get(id), &parsed.ast, &lexed.comments, style)
+}
+
+/// D-0133: an arm whose body is one value stays on its `case` line when it fits; a call, a
+/// `return`, a comment inside, or a line too long keeps the block's lines.
+#[test]
+fn a_short_arm_of_one_value_stays_on_its_case_line() {
+    unchanged(
+        "fn f(n: i32) -> char {\n    return switch n {\n        case 0 { 'a' }\n        case 1 { Kind::Rat }\n        case 2 { Point{ x: 1, y: n + 1 } }\n        case 3 { .Big }\n        default { 'z' }\n    }\n}\n",
+    );
+    // Written on three lines, a value comes up onto one.
+    assert_eq!(
+        fmt("fn f(n: i32) -> i32 {\n    return switch n {\n        case 0 {\n            10\n        }\n        default {\n            n as i32\n        }\n    }\n}\n"),
+        "fn f(n: i32) -> i32 {\n    return switch n {\n        case 0 { 10 }\n        default { n as i32 }\n    }\n}\n"
+    );
+    // A call or a `return` has an effect, and keeps its own line; so does a commented body.
+    unchanged(
+        "fn f(n: i32) {\n    switch n {\n        case 0 {\n            println!(\"zero\")\n        }\n        case 1 {\n            return\n        }\n        case 2 {\n            // why\n            3\n        }\n        default {}\n    }\n}\n",
+    );
+    // Too long for the line: the block's lines.
+    let long = format!(
+        "fn f(n: i32) -> &str {{\n    return switch n {{\n        case 0 {{\n            \"{}\"\n        }}\n        default {{ \"b\" }}\n    }}\n}}\n",
+        "a".repeat(90)
+    );
+    unchanged(&long);
+}
+
+/// D-0133: `[fmt]`'s `compact_arms = false` keeps every arm on its lines, and `max_width`
+/// moves where lists break.
+#[test]
+fn a_project_says_its_width_and_whether_arms_are_compact() {
+    let src = "fn f(n: i32) -> i32 {\n    return switch n {\n        case 0 { 1 }\n        default { 2 }\n    }\n}\n";
+    let spread = dz_fmt::Style { compact_arms: false, ..dz_fmt::Style::default() };
+    assert_eq!(
+        fmt_style(src, spread),
+        "fn f(n: i32) -> i32 {\n    return switch n {\n        case 0 {\n            1\n        }\n        default {\n            2\n        }\n    }\n}\n"
+    );
+    let narrow = dz_fmt::Style { max_width: 20, ..dz_fmt::Style::default() };
+    assert_eq!(
+        fmt_style("const T: [4]i32 = [1000, 2000, 3000, 4000]\n", narrow),
+        "const T: [4]i32 = [\n    1000,\n    2000,\n    3000,\n    4000,\n]\n"
+    );
+}
+
+/// T-0308 row 8: an array past the width breaks one element to a line, as a struct literal
+/// does, and comes back onto one line when it fits.
+#[test]
+fn a_long_array_breaks_one_element_to_a_line() {
+    let points: Vec<String> = (0..8).map(|i| format!("Point{{ x: {i}, y: -{i} }}")).collect();
+    let src = format!("const N: [8]Point = [{}]\n", points.join(", "));
+    let out = fmt(&src);
+    assert!(out.lines().all(|l| l.chars().count() <= 100), "{out}");
+    assert_eq!(out.lines().count(), 10, "{out}");
+    assert_eq!(fmt(&out), out, "not idempotent");
+    unchanged("const T: [3]i32 = [1, 2, 3]\n");
+}

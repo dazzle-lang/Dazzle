@@ -75,7 +75,7 @@ pub struct World {
         let shop_room = maybe_shop(&mut self, &level.rooms)
         for i, &room in level.rooms.indexed() {
             // The first room is where the player arrives: nothing waits there, nor in a shop.
-            if i == 0 || holds(shop_room, i) {
+            if i == 0 || shop_room == i {
                 continue
             }
             let monsters = rng.range(0, 3 + depth / 2)
@@ -162,9 +162,7 @@ pub struct World {
             case Step(s) {
                 step(&mut self, player, s.dir)
             }
-            case Wait {
-                true
-            }
+            case Wait { true }
             case PickUp {
                 pick_up(&mut self)
             }

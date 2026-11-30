@@ -436,6 +436,9 @@ pub enum ItemSig {
         /// The `= n` a variant was given, by position. `None` means "one more than the
         /// previous", which C++ spells the same way, so codegen prints nothing for it.
         values: Vec<Option<i128>>,
+        /// Declared by a C or C++ header (spec §15), whose C++ is the header's own: it has
+        /// none of the functions codegen writes after a Dazzle enum, so no `Enum` (D-0130).
+        foreign: bool,
     },
     Trait(StructSig),
     Fn(FnSig),
@@ -1825,6 +1828,7 @@ impl Ctx<'_> {
                             })
                             .collect(),
                         values: variants.iter().map(|v| Some(v.value)).collect(),
+                        foreign: true,
                     },
                     DeclKind::Const { value, .. } => ItemSig::Const(match value {
                         ConstValue::Int(v) => {
@@ -4198,7 +4202,9 @@ impl<'a> Ctx<'a> {
                     .iter()
                     .map(|v| v.value.as_ref().and_then(const_int_literal))
                     .collect();
-                self.table.sigs.insert(sym, ItemSig::Enum { backing, variants, values });
+                self.table
+                    .sigs
+                    .insert(sym, ItemSig::Enum { backing, variants, values, foreign: false });
             }
             ItemKind::Fn(f) => {
                 let sig = self.fn_sig(f, &item.attrs, item.vis, Some(sym));

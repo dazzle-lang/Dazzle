@@ -18,18 +18,10 @@ pub enum Bolt {
 
 pub fn bolt_name(bolt: Bolt) -> const &str {
     return switch bolt {
-        case Fire {
-            "fire"
-        }
-        case Frost {
-            "frost"
-        }
-        case Confusion {
-            "confusion"
-        }
-        case Sleep {
-            "sleep"
-        }
+        case Fire { "fire" }
+        case Frost { "frost" }
+        case Confusion { "confusion" }
+        case Sleep { "sleep" }
     }
 }
 
@@ -124,12 +116,8 @@ pub fn ammo_slot(hero: &Actor) -> usize? {
 pub fn ammo_count(hero: &Actor) -> i32 {
     let slot = ammo_slot(hero) or return 0
     return switch hero.pack[slot].kind {
-        case Ammo(a) {
-            a.count
-        }
-        default {
-            0
-        }
+        case Ammo(a) { a.count }
+        default { 0 }
     }
 }
 
@@ -137,12 +125,8 @@ pub fn ammo_count(hero: &Actor) -> i32 {
 pub fn launcher_aim(hero: &Actor) -> Aim? {
     let i = hero.launcher or return none
     return switch hero.pack[i].kind {
-        case Launcher(l) {
-            Aim{ damage: l.damage, range: l.range }
-        }
-        default {
-            none
-        }
+        case Launcher(l) { Aim{ damage: l.damage, range: l.range } }
+        default { none }
     }
 }
 

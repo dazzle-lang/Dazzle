@@ -27,177 +27,20 @@ const SAVE_VERSION: i64 = 2
 
 fn tile_char(tile: Tile) -> char {
     return switch tile {
-        case Wall {
-            '#'
-        }
-        case Floor {
-            '.'
-        }
-        case Door {
-            '+'
-        }
-        case Stairs {
-            '>'
-        }
+        case Wall { '#' }
+        case Floor { '.' }
+        case Door { '+' }
+        case Stairs { '>' }
     }
 }
 
 fn tile_from(c: char) -> Tile? {
     return switch c {
-        case '#' {
-            Tile::Wall
-        }
-        case '.' {
-            Tile::Floor
-        }
-        case '+' {
-            Tile::Door
-        }
-        case '>' {
-            Tile::Stairs
-        }
-        default {
-            none
-        }
-    }
-}
-
-fn kind_from(n: i64) -> Kind? {
-    return switch n {
-        case 0 {
-            Kind::Player
-        }
-        case 1 {
-            Kind::Rat
-        }
-        case 2 {
-            Kind::Goblin
-        }
-        case 3 {
-            Kind::Archer
-        }
-        case 4 {
-            Kind::Orc
-        }
-        case 5 {
-            Kind::Troll
-        }
-        case 6 {
-            Kind::Wraith
-        }
-        case 7 {
-            Kind::Spider
-        }
-        case 8 {
-            Kind::Bat
-        }
-        case 9 {
-            Kind::Beetle
-        }
-        case 10 {
-            Kind::Ghoul
-        }
-        case 11 {
-            Kind::Shaman
-        }
-        case 12 {
-            Kind::Keeper
-        }
-        default {
-            none
-        }
-    }
-}
-
-fn bolt_from(n: i64) -> Bolt? {
-    return switch n {
-        case 0 {
-            Bolt::Fire
-        }
-        case 1 {
-            Bolt::Frost
-        }
-        case 2 {
-            Bolt::Confusion
-        }
-        case 3 {
-            Bolt::Sleep
-        }
-        default {
-            none
-        }
-    }
-}
-
-fn effect_from(n: i64) -> Effect? {
-    return switch n {
-        case 0 {
-            Effect::Poisoned
-        }
-        case 1 {
-            Effect::Burning
-        }
-        case 2 {
-            Effect::Hasted
-        }
-        case 3 {
-            Effect::Slowed
-        }
-        case 4 {
-            Effect::Mighty
-        }
-        case 5 {
-            Effect::Shielded
-        }
-        case 6 {
-            Effect::Regenerating
-        }
-        case 7 {
-            Effect::Confused
-        }
-        default {
-            none
-        }
-    }
-}
-
-fn spell_from(n: i64) -> Spell? {
-    return switch n {
-        case 0 {
-            Spell::Lightning
-        }
-        case 1 {
-            Spell::Fireball
-        }
-        case 2 {
-            Spell::Teleport
-        }
-        case 3 {
-            Spell::Mapping
-        }
-        case 4 {
-            Spell::Slumber
-        }
-        default {
-            none
-        }
-    }
-}
-
-fn phase_from(n: i64) -> Phase? {
-    return switch n {
-        case 0 {
-            Phase::Playing
-        }
-        case 1 {
-            Phase::Dead
-        }
-        case 2 {
-            Phase::Won
-        }
-        default {
-            none
-        }
+        case '#' { Tile::Wall }
+        case '.' { Tile::Floor }
+        case '+' { Tile::Door }
+        case '>' { Tile::Stairs }
+        default { none }
     }
 }
 
@@ -245,7 +88,7 @@ fn write_item(out: &mut String, item: &Item) kills out@text {
             more = w.charges
         }
     }
-    out.push_str(format!("item {} {} {} {}\n", what, amount, more, item.name).as_str())
+    out += format!("item {} {} {} {}\n", what, amount, more, item.name)
 }
 
 fn write_actor(out: &mut String, a: &Actor, is_player: bool) kills out@text {
@@ -291,23 +134,23 @@ fn write_actor(out: &mut String, a: &Actor, is_player: bool) kills out@text {
     } else {
         -1
     }
-    out.push_str(format!("actor {} {} {} {} {} {} {} {} ", a.kind as i32, a.at.x, a.at.y, a.hp, a.max_hp, a.attack, a.defense, a.effects.len()).as_str())
-    out.push_str(format!("{} {} {} {} {} ", a.gold, a.xp, a.level, wielded, worn).as_str())
-    out.push_str(format!("{} {} {} {} {} {} {}\n", mind, goal.x, goal.y, patience, player, a.pack.len(), launcher).as_str())
+    out += format!("actor {} {} {} {} {} {} {} {} ", a.kind as i32, a.at.x, a.at.y, a.hp, a.max_hp, a.attack, a.defense, a.effects.len())
+    out += format!("{} {} {} {} {} ", a.gold, a.xp, a.level, wielded, worn)
+    out += format!("{} {} {} {} {} {} {}\n", mind, goal.x, goal.y, patience, player, a.pack.len(), launcher)
     for &item in a.pack {
         write_item(out, item)
     }
     for &l in a.effects {
-        out.push_str(format!("effect {} {} {}\n", l.effect as i32, l.turns, l.strength).as_str())
+        out += format!("effect {} {} {}\n", l.effect as i32, l.turns, l.strength)
     }
 }
 
 /// The whole game as text.
 pub fn save_text(world: &World) -> String {
     let mut out = String()
-    out.push_str(format!("rogue {}\n", SAVE_VERSION).as_str())
-    out.push_str(format!("world {} {} {} {} {}\n", world.rng.state as i64, world.depth, world.turn, world.phase as i32, world.slain).as_str())
-    out.push_str(format!("map {} {}\n", world.map.width, world.map.height).as_str())
+    out += format!("rogue {}\n", SAVE_VERSION)
+    out += format!("world {} {} {} {} {}\n", world.rng.state as i64, world.depth, world.turn, world.phase as i32, world.slain)
+    out += format!("map {} {}\n", world.map.width, world.map.height)
     for y in 0..world.map.height {
         for x in 0..world.map.width {
             out.push(tile_char(world.map.tile(Point{ x: x, y: y })))
@@ -324,13 +167,13 @@ pub fn save_text(world: &World) -> String {
         }
         out.push('\n')
     }
-    out.push_str(format!("actors {}\n", world.actors.len()).as_str())
+    out += format!("actors {}\n", world.actors.len())
     for i, &a in world.actors.values().indexed() {
         write_actor(&mut out, a, world.actors.key_at(i) == world.player)
     }
-    out.push_str(format!("loot {}\n", world.loot.len()).as_str())
+    out += format!("loot {}\n", world.loot.len())
     for &l in world.loot.values() {
-        out.push_str(format!("loot {} {} {}\n", l.at.x, l.at.y, l.price).as_str())
+        out += format!("loot {} {} {}\n", l.at.x, l.at.y, l.price)
         write_item(&mut out, &l.item)
     }
     // The keeper as its place among the actors, which keep their order when read back.
@@ -342,38 +185,18 @@ pub fn save_text(world: &World) -> String {
             }
         }
         let r = shop.room
-        out.push_str(format!("shop {} {} {} {} {}\n", keeper, r.x, r.y, r.w, r.h).as_str())
+        out += format!("shop {} {} {} {} {}\n", keeper, r.x, r.y, r.w, r.h)
     } else {
         out.push_str("shop -1 0 0 0 0\n")
     }
-    out.push_str(format!("traps {}\n", world.traps.len()).as_str())
+    out += format!("traps {}\n", world.traps.len())
     for &t in world.traps {
-        out.push_str(format!("trap {} {} {} {}\n", t.at.x, t.at.y, t.kind as i32, t.found as i32).as_str())
+        out += format!("trap {} {} {} {}\n", t.at.x, t.at.y, t.kind as i32, t.found as i32)
     }
     // What the game was from its start, so a game taken up again can still be replayed.
-    out.push_str(format!("history {} {}\n", world.seed as i64, world.history.len()).as_str())
+    out += format!("history {} {}\n", world.seed as i64, world.history.len())
     write_actions(&mut out, world)
     return out
-}
-
-fn trap_from(n: i64) -> TrapKind? {
-    return switch n {
-        case 0 {
-            TrapKind::Dart
-        }
-        case 1 {
-            TrapKind::Flame
-        }
-        case 2 {
-            TrapKind::Rune
-        }
-        case 3 {
-            TrapKind::Bell
-        }
-        default {
-            none
-        }
-    }
 }
 
 fn next_line(lines: &mut Lines) !-> &str {
@@ -410,32 +233,20 @@ fn read_item(line: &str) !-> Item {
     let n = amount.parse_i64() or return error("`{}` is not a number, on an `item` line", amount)
     let m = second.parse_i64() or return error("`{}` is not a number, on an `item` line", second)
     let kind = switch what {
-        case "0" {
-            ItemKind::Potion{ heal: n as i32 }
-        }
+        case "0" { ItemKind::Potion{ heal: n as i32 } }
         case "1" {
-            ItemKind::Scroll{ spell: spell_from(n) or return error("no spell is numbered {}", n) }
+            ItemKind::Scroll{ spell: Spell::from_value(n) or return error("no spell is numbered {}", n) }
         }
-        case "2" {
-            ItemKind::Weapon{ attack: n as i32 }
-        }
-        case "3" {
-            ItemKind::Armor{ defense: n as i32 }
-        }
-        case "4" {
-            ItemKind::Gold{ amount: n as i32 }
-        }
+        case "2" { ItemKind::Weapon{ attack: n as i32 } }
+        case "3" { ItemKind::Armor{ defense: n as i32 } }
+        case "4" { ItemKind::Gold{ amount: n as i32 } }
         case "5" {
-            ItemKind::Elixir{ effect: effect_from(n) or return error("no effect is numbered {}", n) }
+            ItemKind::Elixir{ effect: Effect::from_value(n) or return error("no effect is numbered {}", n) }
         }
-        case "6" {
-            ItemKind::Launcher{ damage: n as i32, range: m as i32 }
-        }
-        case "7" {
-            ItemKind::Ammo{ count: n as i32 }
-        }
+        case "6" { ItemKind::Launcher{ damage: n as i32, range: m as i32 } }
+        case "7" { ItemKind::Ammo{ count: n as i32 } }
         case "8" {
-            ItemKind::Wand{ bolt: bolt_from(n) or return error("no bolt is numbered {}", n), charges: m as i32 }
+            ItemKind::Wand{ bolt: Bolt::from_value(n) or return error("no bolt is numbered {}", n), charges: m as i32 }
         }
         default {
             return error("no item is of kind `{}`", what)
@@ -446,7 +257,7 @@ fn read_item(line: &str) !-> Item {
 
 fn read_actor(line: &str, lines: &mut Lines) !-> Actor {
     let a = numbers(line, "actor", 20) or return
-    let kind = kind_from(a[0]) or return error("no creature is numbered {}", a[0])
+    let kind = Kind::from_value(a[0]) or return error("no creature is numbered {}", a[0])
     let mut actor = Actor(kind, Point{ x: a[1] as i32, y: a[2] as i32 })
     actor.hp = a[3] as i32
     actor.max_hp = a[4] as i32
@@ -457,32 +268,24 @@ fn read_actor(line: &str, lines: &mut Lines) !-> Actor {
     actor.level = a[10] as i32
     let goal = Point{ x: a[14] as i32, y: a[15] as i32 }
     actor.mind = switch a[13] {
-        case 0 {
-            Mind::Asleep{}
-        }
-        case 1 {
-            Mind::Wandering{ goal: goal }
-        }
+        case 0 { Mind::Asleep{} }
+        case 1 { Mind::Wandering{ goal: goal } }
         case 2 {
             Mind::Hunting{ last_seen: goal, patience: a[16] as i32 }
         }
-        case 3 {
-            Mind::Fleeing{}
-        }
-        case 4 {
-            Mind::Keeping{ post: goal }
-        }
+        case 3 { Mind::Fleeing{} }
+        case 4 { Mind::Keeping{ post: goal } }
         default {
             return error("no mind is numbered {}", a[13])
         }
     }
-    for _ in 0..a[18] as i64 {
+    for _ in 0..a[18] {
         let item_line = next_line(lines) or return
         actor.pack.push(read_item(item_line) or return)
     }
-    for _ in 0..a[7] as i64 {
+    for _ in 0..a[7] {
         let e = numbers(next_line(lines) or return, "effect", 3) or return
-        let effect = effect_from(e[0]) or return error("no effect is numbered {}", e[0])
+        let effect = Effect::from_value(e[0]) or return error("no effect is numbered {}", e[0])
         if e[1] <= 0 {
             return error("an effect with {} turns left", e[1])
         }
@@ -528,7 +331,7 @@ pub fn load_text(text: &str) !-> World {
     world.rng.state = w[0] as u64
     world.depth = w[1] as i32
     world.turn = w[2] as i32
-    world.phase = phase_from(w[3]) or return error("no phase is numbered {}", w[3])
+    world.phase = Phase::from_value(w[3]) or return error("no phase is numbered {}", w[3])
     world.slain = w[4] as i32
 
     let mut map = Map(MAP_WIDTH, MAP_HEIGHT)
@@ -560,7 +363,7 @@ pub fn load_text(text: &str) !-> World {
     let mut keys = List<Key<Actor>>()
     let mut has_player = false
     let actors = numbers(next_line(&mut lines) or return, "actors", 1) or return
-    for _ in 0..actors[0] as i64 {
+    for _ in 0..actors[0] {
         let line = next_line(&mut lines) or return
         let is_player = (numbers(line, "actor", 20) or return)[17] == 1
         let actor = read_actor(line, &mut lines) or return
@@ -578,7 +381,7 @@ pub fn load_text(text: &str) !-> World {
         return error("a save has no player in it")
     }
     let loot = numbers(next_line(&mut lines) or return, "loot", 1) or return
-    for _ in 0..loot[0] as i64 {
+    for _ in 0..loot[0] {
         let at = numbers(next_line(&mut lines) or return, "loot", 3) or return
         let item = read_item(next_line(&mut lines) or return) or return
         let _ = world.loot.insert(Loot{ at: Point{ x: at[0] as i32, y: at[1] as i32 }, item: item, price: at[2] as i32 })
@@ -594,9 +397,9 @@ pub fn load_text(text: &str) !-> World {
     }
     world.traps.clear()
     let traps = numbers(next_line(&mut lines) or return, "traps", 1) or return
-    for _ in 0..traps[0] as i64 {
+    for _ in 0..traps[0] {
         let t = numbers(next_line(&mut lines) or return, "trap", 4) or return
-        let kind = trap_from(t[2]) or return error("no trap is numbered {}", t[2])
+        let kind = TrapKind::from_value(t[2]) or return error("no trap is numbered {}", t[2])
         world.traps.push(Trap{ at: Point{ x: t[0] as i32, y: t[1] as i32 }, kind: kind, found: t[3] != 0 })
     }
     let h = numbers(next_line(&mut lines) or return, "history", 2) or return

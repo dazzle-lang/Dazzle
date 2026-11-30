@@ -6,7 +6,16 @@ struct Octant {
     pub yy: i32
 }
 
-const OCTANTS: [8]Octant = [Octant{ xx: 1, xy: 0, yx: 0, yy: 1 }, Octant{ xx: 0, xy: 1, yx: 1, yy: 0 }, Octant{ xx: 0, xy: -1, yx: 1, yy: 0 }, Octant{ xx: -1, xy: 0, yx: 0, yy: 1 }, Octant{ xx: -1, xy: 0, yx: 0, yy: -1 }, Octant{ xx: 0, xy: -1, yx: -1, yy: 0 }, Octant{ xx: 0, xy: 1, yx: -1, yy: 0 }, Octant{ xx: 1, xy: 0, yx: 0, yy: -1 }]
+const OCTANTS: [8]Octant = [
+    Octant{ xx: 1, xy: 0, yx: 0, yy: 1 },
+    Octant{ xx: 0, xy: 1, yx: 1, yy: 0 },
+    Octant{ xx: 0, xy: -1, yx: 1, yy: 0 },
+    Octant{ xx: -1, xy: 0, yx: 0, yy: 1 },
+    Octant{ xx: -1, xy: 0, yx: 0, yy: -1 },
+    Octant{ xx: 0, xy: -1, yx: -1, yy: 0 },
+    Octant{ xx: 0, xy: 1, yx: -1, yy: 0 },
+    Octant{ xx: 1, xy: 0, yx: 0, yy: -1 },
+]
 
 /// Recursive shadow casting over one octant: walk outward row by row, between two slopes,
 /// and start a narrower scan past each run of walls.

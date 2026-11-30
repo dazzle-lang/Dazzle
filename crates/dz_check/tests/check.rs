@@ -175,6 +175,8 @@ fn every_rule_has_a_failing_case() {
         AMBIGUOUS_CALL,
         // r167 — a `Nullable` type has no optional (D-0127).
         OPTIONAL_NULLABLE,
+        // r170 — `Enum` is every enum's, with no `impl` (D-0130).
+        ENUM_IMPL,
         // r13 — implementations (spec §6.1, §7.6).
         ORPHAN_IMPL,
         OVERLAPPING_IMPL,
@@ -430,9 +432,14 @@ fn a_bare_variant_carries_the_struct_it_names() {
     assert_eq!(snippet(not_a_struct), vec![BAD_VARIANT]);
     let generic = "struct Idle<T> {\n pub v: T\n}\nunion S {\n Idle\n}\n";
     assert_eq!(snippet(generic), vec![BAD_VARIANT]);
-    // Built as the struct is, so a field without a default must be given.
-    let no_default =
+    // Built as the struct is, so a field whose type has no default must be given; a number's
+    // is its zero (D-0132), and a type whose only constructor takes an argument has none.
+    let zero =
         "struct Idle {\n pub t: i32\n}\nunion S {\n Idle\n}\nfn f() {\n let a: S = .Idle{}\n}\n";
+    assert!(snippet(zero).is_empty(), "{:?}", snippet(zero));
+    let no_default = "struct N {\n pub n: i32\n pub N(n: i32) {\n  self.n = n\n }\n}\n\
+                      struct Idle {\n pub t: N\n}\nunion S {\n Idle\n}\n\
+                      fn f() {\n let a: S = .Idle{}\n}\n";
     assert_eq!(snippet(no_default), vec![MISSING_FIELD]);
 }
 

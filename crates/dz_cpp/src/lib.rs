@@ -2747,6 +2747,73 @@ impl<'a> Emitter<'a> {
             }
         }
         self.header.push_str("};\n\n");
+        self.enum_functions(e);
+    }
+
+    /// What every enum has as `std`'s `Enum`, with no `impl` (D-0130): the way back from a
+    /// value and from a name, its variants, and a variant's name. A C++ `enum class` holds no
+    /// functions, so each is a free function after it, found by argument-dependent lookup:
+    /// the type functions by a null pointer to the enum, which picks the overload and costs
+    /// nothing. Each tests the variants in order, so where two share a value the first wins,
+    /// and a `switch` could not have both.
+    fn enum_functions(&mut self, e: &EnumDecl) {
+        let name = sanitize(&e.name.name);
+        let variants: Vec<(String, String)> =
+            e.variants.iter().map(|v| (sanitize(&v.name.name), v.name.name.clone())).collect();
+        let h = &mut self.header;
+        let _ = writeln!(
+            h,
+            "[[maybe_unused]] inline ::dz::rt::Opt<{name}> dz_enum_from_value(const {name}*, [[maybe_unused]] \
+             int64_t v) {{"
+        );
+        for (v, _) in &variants {
+            let _ = writeln!(
+                h,
+                "    if (v == static_cast<int64_t>({name}::{v})) {{ return {name}::{v}; }}"
+            );
+        }
+        h.push_str("    return {};\n}\n");
+        let _ = writeln!(
+            h,
+            "[[maybe_unused]] inline ::dz::rt::Opt<{name}> dz_enum_from_name(const {name}*, [[maybe_unused]] \
+             ::dz::rt::str s) {{"
+        );
+        for (v, text) in &variants {
+            let _ = writeln!(
+                h,
+                "    if (s == ::dz::rt::str({}, {})) {{ return {name}::{v}; }}",
+                quote_cpp(text),
+                text.len()
+            );
+        }
+        h.push_str("    return {};\n}\n");
+        let all: Vec<String> = variants.iter().map(|(v, _)| format!("{name}::{v}")).collect();
+        let _ = writeln!(
+            h,
+            "[[maybe_unused]] inline ::dz::rt::Slice<const {name}> dz_enum_variants(const \
+             {name}*) {{"
+        );
+        // C++ has no array of no elements.
+        if all.is_empty() {
+            let _ = writeln!(h, "    return ::dz::rt::Slice<const {name}>();");
+        } else {
+            let _ = writeln!(h, "    static const {name} all[] = {{{}}};", all.join(", "));
+            let _ = writeln!(h, "    return ::dz::rt::Slice<const {name}>(all, {});", all.len());
+        }
+        h.push_str("}\n");
+        let _ = writeln!(
+            h,
+            "[[maybe_unused]] inline ::dz::rt::str dz_enum_name([[maybe_unused]] {name} k) {{"
+        );
+        for (v, text) in &variants {
+            let _ = writeln!(
+                h,
+                "    if (k == {name}::{v}) {{ return ::dz::rt::str({}, {}); }}",
+                quote_cpp(text),
+                text.len()
+            );
+        }
+        h.push_str("    return ::dz::rt::str();\n}\n\n");
     }
 
     /// The declared value of one enum variant, read back out of the AST-free signature.
@@ -7311,6 +7378,16 @@ impl<'a> Emitter<'a> {
                 let not = if matches!(op, BinaryOp::Eq) { "!" } else { "" };
                 return format!("({not}({v}).has)");
             }
+            // `wielded == slot`, an optional against a value of what it holds: equal when it
+            // holds that value (spec §9.4, D-0132). The checker allows it where the payload
+            // compares as the machine does, so C++'s `==` is the comparison.
+            let optional = |x: ExprId| matches!(body.ty(x), Ty::Optional(_));
+            if optional(lhs) != optional(rhs) {
+                let v = self.ordered_operands(&[lhs, rhs], &[false, false]);
+                let f = if optional(lhs) { "opt_eq" } else { "eq_opt" };
+                let not = if matches!(op, BinaryOp::Ne) { "!" } else { "" };
+                return format!("({not}::dz::rt::{f}({}, {}))", v[0], v[1]);
+            }
         }
         let sym = match op {
             // `^^` is Dazzle's xor; C++ spells it `^` (spec §2.6).
@@ -7890,6 +7967,16 @@ impl<'a> Emitter<'a> {
                     }
                     None => format!("::dz::rt::obj({r}).{}", sanitize(name)),
                 }
+            }
+            // `Kind::from_value(n)`: an enum's `Enum` has no implementation, only the
+            // functions written after the enum, chosen by a null pointer to it (D-0130).
+            hir::Callee::TraitFn { trait_sym, self_ty, name, .. }
+                if self.table.is_dazzle_enum(self_ty)
+                    && self.table.prelude_names_of(*trait_sym) == Some("Enum") =>
+            {
+                let ty = self.cpp_ty(self_ty);
+                recv_arg = Some(format!("static_cast<const {ty}*>(nullptr)"));
+                format!("dz_enum_{name}")
             }
             // `T::zero()`: the implementation for the type, now concrete, which is a free
             // function as an implementation's method is, with no receiver (spec §7.6).
@@ -9095,6 +9182,14 @@ impl<'a> Emitter<'a> {
         args: &[ExprId],
     ) -> Option<String> {
         let recv_ty = self.cur().ty(recv).peeled().clone();
+        // `k.name()`: the function written after the enum (D-0130).
+        if self.table.is_dazzle_enum(&recv_ty)
+            && self.table.prelude_names_of(owner) == Some("Enum")
+            && name == "name"
+        {
+            let k = self.expr(recv);
+            return Some(format!("dz_enum_name({k})"));
+        }
         // An enum is a named integer, and has `Eq`, `Hash` and `Ord` as one (spec §7.4).
         let builtin = matches!(
             recv_ty,

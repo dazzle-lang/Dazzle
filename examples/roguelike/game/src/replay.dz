@@ -52,18 +52,10 @@ pub fn action_from(line: &str) !-> Action {
         n.push(word.parse_i64() or return error("`{}` is not a number, in `{}`", word, line))
     }
     let wanted: usize = switch verb {
-        case "step", "fire" {
-            2
-        }
-        case "use", "drop" {
-            1
-        }
-        case "zap" {
-            3
-        }
-        default {
-            0
-        }
+        case "step", "fire" { 2 }
+        case "use", "drop" { 1 }
+        case "zap" { 3 }
+        default { 0 }
     }
     if n.len() < wanted {
         return error("`{}` is short", line)
@@ -72,21 +64,15 @@ pub fn action_from(line: &str) !-> Action {
         case "step" {
             Action::Step{ dir: Point{ x: n[0] as i32, y: n[1] as i32 } }
         }
-        case "wait" {
-            Action::Wait{}
-        }
-        case "pickup" {
-            Action::PickUp{}
-        }
+        case "wait" { Action::Wait{} }
+        case "pickup" { Action::PickUp{} }
         case "use" {
             Action::Use{ slot: n[0] as usize }
         }
         case "drop" {
             Action::Discard{ slot: n[0] as usize }
         }
-        case "descend" {
-            Action::Descend{}
-        }
+        case "descend" { Action::Descend{} }
         case "fire" {
             Action::Fire{ at: Point{ x: n[0] as i32, y: n[1] as i32 } }
         }
@@ -102,7 +88,7 @@ pub fn action_from(line: &str) !-> Action {
 /// Every action of `world`'s history, one to a line.
 fn write_actions(out: &mut String, world: &World) kills out@text {
     for &a in world.history {
-        out.push_str(action_text(&a).as_str())
+        out += action_text(&a)
         out.push('\n')
     }
 }
@@ -119,7 +105,7 @@ fn read_actions(lines: &mut Lines, count: i64) !-> List<Action> {
 /// The game so far, as a replay.
 pub fn replay_text(world: &World) -> String {
     let mut out = String()
-    out.push_str(format!("replay {}\nseed {}\nactions {}\n", REPLAY_VERSION, world.seed as i64, world.history.len()).as_str())
+    out += format!("replay {}\nseed {}\nactions {}\n", REPLAY_VERSION, world.seed as i64, world.history.len())
     write_actions(&mut out, world)
     return out
 }

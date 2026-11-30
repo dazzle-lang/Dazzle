@@ -1,22 +1,16 @@
-/// Whether `held` is the place `slot`.
-fn holds(held: usize?, slot: usize) -> bool {
-    let h = held or return false
-    return h == slot
-}
-
 /// Take the item at `slot` out of the player's pack, keeping `wielded` and `worn` pointing
 /// at the items they did.
 fn take(
     hero: &mut Actor,
     slot: usize
 ) -> Item in hero@home kills hero.wielded, hero.worn, hero.launcher, hero.pack@items, hero.pack[*] {
-    if holds(hero.wielded, slot) {
+    if hero.wielded == slot {
         hero.wielded = none
     }
-    if holds(hero.worn, slot) {
+    if hero.worn == slot {
         hero.worn = none
     }
-    if holds(hero.launcher, slot) {
+    if hero.launcher == slot {
         hero.launcher = none
     }
     if let w = hero.wielded {
@@ -130,7 +124,7 @@ pub fn use_item(
             cast_spell(world, s.spell)
         }
         case Weapon {
-            if holds(hero.wielded, slot) {
+            if hero.wielded == slot {
                 hero.wielded = none
                 world.log.add(format!("You put away the {}.", hero.pack[slot].name))
             } else {
@@ -139,7 +133,7 @@ pub fn use_item(
             }
         }
         case Armor {
-            if holds(hero.worn, slot) {
+            if hero.worn == slot {
                 hero.worn = none
                 world.log.add(format!("You take off the {}.", hero.pack[slot].name))
             } else {
@@ -148,7 +142,7 @@ pub fn use_item(
             }
         }
         case Launcher {
-            if holds(hero.launcher, slot) {
+            if hero.launcher == slot {
                 hero.launcher = none
                 world.log.add(format!("You sling the {} over your back.", hero.pack[slot].name))
             } else {

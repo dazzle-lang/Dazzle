@@ -69,7 +69,18 @@ pub fn format(parsed: &Parsed) -> Option<String> {
     if parsed.diagnostics.has_errors() {
         return None;
     }
-    Some(dz_fmt::format(parsed.map.get(parsed.file), &parsed.ast, &parsed.comments))
+    // In the project's own `[fmt]`, as `dz fmt` lays it out, so saving in the editor and
+    // running `dz fmt` agree; a wrong table is `dz check`'s to report (D-0133).
+    let file = parsed.map.get(parsed.file);
+    let mut map = dz_span::SourceMap::new();
+    let mut diags = dz_diag::Diagnostics::default();
+    let cfg = dz_project::fmt_config_near(file.path(), &mut map, &mut diags);
+    let style = if diags.has_errors() {
+        dz_fmt::Style::default()
+    } else {
+        dz_fmt::Style { max_width: cfg.max_width, compact_arms: cfg.compact_arms }
+    };
+    Some(dz_fmt::format_with(file, &parsed.ast, &parsed.comments, style))
 }
 
 /// A standard-library pseudo-path (`<std>/text/string.dz`) names nothing an editor can open or

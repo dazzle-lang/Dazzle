@@ -377,7 +377,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
 - **[T-0315](tasks/T-0315-scope-region-that-allocates-nothing-still.md)** A scope region that allocates nothing still costs its set-up and its test · feature, ownership
 
-## none — not scheduled (17 open)
+## none — not scheduled (18 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -396,3 +396,4 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0305](tasks/T-0305-six-spellings-that-do-two-jobs.md)** Six spellings that do two jobs, to settle before 0.3 · design, language
 - **[T-0313](tasks/T-0313-local-list-views.md)** A local list of views · design, language
 - **[T-0314](tasks/T-0314-payload-kill-without-clause-tie-path.md)** A payload's kill without a clause, and a tie path past a map's entries · design, ownership
+- **[T-0319](tasks/T-0319-union-kind-its-kind-enum-which.md)** A union's `kind()` and its `Kind` enum, which §7.5 describes, are not built · feature, check

@@ -147,6 +147,14 @@ literal (`0..a[7]` is DZ0501; `0..a[7] as i64` is how the save is written). A fi
 `= …` must be written in a struct literal even when its type has defaults (`cursor: Point`,
 §6.2), which the window met with `Ui{}`.
 
+**What the language did about it (2026-11-30).** From this review the user chose four
+changes: every enum is `Enum` (D-0130), `+=` appends to a `String` (D-0131), the three small
+rules above (D-0132), and `dz fmt` keeps a one-value arm on its line (D-0133). Rewritten with
+them, the game is 4,194 lines from 4,632, a tenth less, with the sim's output byte for byte
+the same: `save.dz` went from 618 lines to 421, losing its six tables from a number back to
+an enum, its thirty `push_str(format!(…).as_str())` and its `as i64` on range bounds, and the
+`holds` helper went from the pack and the window.
+
 **What it is.** The largest Dazzle program is about 1,000 lines (`examples/sdl3`), and all
 the examples together are about 3,100 (2026-11-29). Ties and placement were designed against scenarios
 (T-0107) and checked on that corpus. Neither has met a program the size of a real game,

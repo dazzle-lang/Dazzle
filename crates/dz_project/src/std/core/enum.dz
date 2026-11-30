@@ -1,0 +1,27 @@
+/// What every enum is, without an `impl` (§7.4, D-0130): its variants, its names, and the way
+/// back from a number or a name, which `as` does not give, since a number may name no variant.
+///
+/// ```dz
+/// let kind = Kind::from_value(n) or return error("no creature is numbered {}", n)
+/// let kind = Kind::from_name("Orc") or Kind::Rat
+/// for &k in Kind::variants() {
+///     println!("{} = {}", k.name(), k as i32)
+/// }
+/// ```
+///
+/// Only an enum implements it, and nothing can write an `impl` of it: a struct or a union is
+/// not a set of named numbers.
+pub trait Enum {
+    /// The variant whose value is `value`, and `none` when no variant has it. Where two
+    /// variants share a value, the first declared.
+    fn from_value(value: i64) -> Self?
+
+    /// The variant named `name`, exactly as it is declared; `none` for any other text.
+    fn from_name(name: &str) -> Self?
+
+    /// Every variant, in the order they are declared.
+    fn variants() -> const &[]Self
+
+    /// This variant's name, as it is declared: `Kind::Orc.name()` is `"Orc"`.
+    fn name(&self) -> const &str
+}

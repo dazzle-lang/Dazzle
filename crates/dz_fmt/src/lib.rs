@@ -18,12 +18,37 @@ use dz_ast::*;
 use dz_lex::{Comment, CommentKind};
 use dz_span::{SourceFile, Span};
 
-/// Soft limit before argument lists and parameter lists break one-per-line.
-const MAX_WIDTH: usize = 100;
 const INDENT: &str = "    ";
 
+/// What a project may say of its layout, in `dazzle.toml`'s `[fmt]` (spec §17.3, D-0133).
+/// Everything else is the one style every project shares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Style {
+    /// Soft limit past which parameter lists, struct literals and arrays break one to a
+    /// line, and a short arm no longer stays on its `case` line.
+    pub max_width: usize,
+    /// A `switch` arm whose body is one value — `case 0 { Kind::Rat }` — on one line.
+    pub compact_arms: bool,
+}
+
+impl Default for Style {
+    fn default() -> Self {
+        Style { max_width: 100, compact_arms: true }
+    }
+}
+
 pub fn format(file: &SourceFile, ast: &SourceFileAst, comments: &[Comment]) -> String {
-    format_expanded(file, ast, comments, &HashSet::new())
+    format_with(file, ast, comments, Style::default())
+}
+
+/// [`format`], in a project's own [`Style`].
+pub fn format_with(
+    file: &SourceFile,
+    ast: &SourceFileAst,
+    comments: &[Comment],
+    style: Style,
+) -> String {
+    format_expanded_with(file, ast, comments, &HashSet::new(), style)
 }
 
 /// [`format`], for a tree in which macro invocations have been expanded (`dz expand`,
@@ -35,6 +60,16 @@ pub fn format_expanded(
     ast: &SourceFileAst,
     comments: &[Comment],
     synthetic: &HashSet<u32>,
+) -> String {
+    format_expanded_with(file, ast, comments, synthetic, Style::default())
+}
+
+fn format_expanded_with(
+    file: &SourceFile,
+    ast: &SourceFileAst,
+    comments: &[Comment],
+    synthetic: &HashSet<u32>,
+    style: Style,
 ) -> String {
     let cursor = Cell::new(0);
     let consumed = RefCell::new(HashSet::new());
@@ -55,6 +90,7 @@ pub fn format_expanded(
         pending_blank: false,
         comment_end: usize::MAX,
         opened_end: usize::MAX,
+        style,
     };
     p.file_ast(ast);
     let out = p.finish();
@@ -88,6 +124,8 @@ struct Printer<'a> {
     /// `out.len()` just after a trailing comment went on a line ending in `{`, which still
     /// opens a scope: no blank line follows it.
     opened_end: usize,
+    /// The project's `[fmt]`: the width lines break at, and whether short arms stay on one line.
+    style: Style,
 }
 
 impl<'a> Printer<'a> {
@@ -755,7 +793,9 @@ impl<'a> Printer<'a> {
         };
 
         let inline = format!("{head}({}){ret}{open}", params.join(", "));
-        if self.indent * INDENT.len() + inline.chars().count() <= MAX_WIDTH || params.is_empty() {
+        if self.indent * INDENT.len() + inline.chars().count() <= self.style.max_width
+            || params.is_empty()
+        {
             self.line(&inline);
         } else {
             self.line(&format!("{head}("));
@@ -1133,15 +1173,18 @@ impl<'a> Printer<'a> {
                             CasePat::Value(v) => self.expr(v),
                         })
                         .collect();
-                    s.push_str(&indent_lines(&format!(
-                        "case {} {}",
-                        pats.join(", "),
-                        self.render_block(&arm.body)
-                    )));
+                    let head = format!("case {}", pats.join(", "));
+                    let body = self
+                        .compact_arm(&arm.body, head.chars().count())
+                        .unwrap_or_else(|| self.render_block(&arm.body));
+                    s.push_str(&indent_lines(&format!("{head} {body}")));
                     s.push('\n');
                 }
                 if let Some(def) = &sw.default {
-                    s.push_str(&indent_lines(&format!("default {}", self.render_block(def))));
+                    let body = self
+                        .compact_arm(def, "default".len())
+                        .unwrap_or_else(|| self.render_block(def));
+                    s.push_str(&indent_lines(&format!("default {body}")));
                     s.push('\n');
                 }
                 s.push('}');
@@ -1209,7 +1252,22 @@ impl<'a> Printer<'a> {
     fn array_lit(&self, span: Span, elems: &[Expr]) -> String {
         if !self.comment_inside(span) {
             let rendered: Vec<String> = elems.iter().map(|x| self.expr(x)).collect();
-            return format!("[{}]", rendered.join(", "));
+            let inline = format!("[{}]", rendered.join(", "));
+            // Past the width, one element to a line, as a struct literal breaks (T-0308 row
+            // 8): eight `Point`s on one line were 280 columns.
+            if inline.chars().count() + self.indent * INDENT.len() <= self.style.max_width
+                || inline.contains('\n')
+                || elems.len() < 2
+            {
+                return inline;
+            }
+            let mut s = "[\n".to_owned();
+            for r in &rendered {
+                s.push_str(&indent_lines(&format!("{r},")));
+                s.push('\n');
+            }
+            s.push(']');
+            return s;
         }
         let mut s = "[".to_owned();
         // A comment after the `[` itself stays on its line; one after a first element on
@@ -1269,7 +1327,7 @@ impl<'a> Printer<'a> {
             })
             .collect();
         let inline = format!("{{ {} }}", rendered.join(", "));
-        if inline.chars().count() + self.indent * INDENT.len() <= MAX_WIDTH
+        if inline.chars().count() + self.indent * INDENT.len() <= self.style.max_width
             && !inline.contains('\n')
         {
             inline
@@ -1282,6 +1340,27 @@ impl<'a> Printer<'a> {
             s.push('}');
             s
         }
+    }
+
+    /// An arm's block on its `case` line, `{ Kind::Rat }`, when the project keeps short arms
+    /// compact (D-0133): its one statement is a value — a literal, a name, a variant, a
+    /// struct literal, a field, or an operator or cast of those — with no comment inside, and
+    /// the line fits. A call or a `return` keeps its lines, so what has an effect, or leaves,
+    /// stands on a line of its own. `head` is the `case …` before it.
+    fn compact_arm(&self, b: &Block, head: usize) -> Option<String> {
+        if !self.style.compact_arms || b.stmts.len() != 1 || self.comment_inside(b.span) {
+            return None;
+        }
+        let stmt = &b.stmts[0];
+        let StmtKind::Expr(e) = &stmt.kind else { return None };
+        if !stmt.docs.is_empty() || !is_plain_value(e) {
+            return None;
+        }
+        let v = self.expr(e);
+        let body = format!("{{ {v} }}");
+        // The arm sits one indent in from the `switch`.
+        let width = (self.indent + 1) * INDENT.len() + head + 1 + body.chars().count();
+        (width <= self.style.max_width && !body.contains('\n')).then_some(body)
     }
 
     fn render_block(&self, b: &Block) -> String {
@@ -1305,6 +1384,7 @@ impl<'a> Printer<'a> {
             pending_blank: false,
             comment_end: usize::MAX,
             opened_end: usize::MAX,
+            style: self.style,
         };
         sub.block_body(b);
         let (open, body) = sub.out.split_once('\n').unwrap_or_default();
@@ -1519,6 +1599,31 @@ fn expr_precedence(e: &Expr) -> u8 {
 /// Whether `e`, printed without parentheses of its own, ends in a cast's type: a cast, or
 /// an operator whose right operand does. A cast binds tighter than every binary operator, so
 /// it is never parenthesised as a right operand, and nothing else lets it end the text.
+/// Whether `e` is a plain value, which a compact arm may hold: nothing in it is called,
+/// returns or jumps (D-0133).
+fn is_plain_value(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Int(_)
+        | ExprKind::Float(_)
+        | ExprKind::Str(_)
+        | ExprKind::RawStr(_)
+        | ExprKind::Char(_)
+        | ExprKind::Bool(_)
+        | ExprKind::Null
+        | ExprKind::None
+        | ExprKind::Path(_) => true,
+        ExprKind::DotInfer { init, .. } => {
+            init.as_ref().map_or(true, |fields| fields.iter().all(|f| is_plain_value(&f.value)))
+        }
+        ExprKind::StructLit { fields, .. } => fields.iter().all(|f| is_plain_value(&f.value)),
+        ExprKind::Field { base, .. } => is_plain_value(base),
+        ExprKind::Unary { operand, .. } => is_plain_value(operand),
+        ExprKind::Binary { lhs, rhs, .. } => is_plain_value(lhs) && is_plain_value(rhs),
+        ExprKind::Cast { expr, .. } => is_plain_value(expr),
+        _ => false,
+    }
+}
+
 fn ends_in_cast(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Cast { .. } => true,

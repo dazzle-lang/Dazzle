@@ -34,30 +34,14 @@ pub struct Item {
 
     pub fn glyph(&self) -> char {
         return switch kind {
-            case Potion, Elixir {
-                '!'
-            }
-            case Scroll {
-                '?'
-            }
-            case Weapon {
-                ')'
-            }
-            case Armor {
-                '['
-            }
-            case Gold {
-                '$'
-            }
-            case Launcher {
-                '}'
-            }
-            case Ammo {
-                '/'
-            }
-            case Wand {
-                '-'
-            }
+            case Potion, Elixir { '!' }
+            case Scroll { '?' }
+            case Weapon { ')' }
+            case Armor { '[' }
+            case Gold { '$' }
+            case Launcher { '}' }
+            case Ammo { '/' }
+            case Wand { '-' }
         }
     }
 
@@ -79,12 +63,8 @@ pub struct Item {
     /// Whether it is worn, wielded or readied rather than used up.
     pub fn is_gear(&self) -> bool {
         return switch kind {
-            case Weapon, Armor, Launcher {
-                true
-            }
-            default {
-                false
-            }
+            case Weapon, Armor, Launcher { true }
+            default { false }
         }
     }
 }
@@ -99,21 +79,11 @@ pub struct Loot {
 
 pub fn spell_name(spell: Spell) -> const &str {
     return switch spell {
-        case Lightning {
-            "lightning"
-        }
-        case Fireball {
-            "fire"
-        }
-        case Teleport {
-            "teleportation"
-        }
-        case Mapping {
-            "mapping"
-        }
-        case Slumber {
-            "slumber"
-        }
+        case Lightning { "lightning" }
+        case Fireball { "fire" }
+        case Teleport { "teleportation" }
+        case Mapping { "mapping" }
+        case Slumber { "slumber" }
     }
 }
 
@@ -124,41 +94,21 @@ fn potion(heal: i32, name: &str) -> Item {
 /// What drinking an elixir of `effect` does: how long it lasts, and how strong it is.
 pub fn elixir_effect(effect: Effect) -> Lasting {
     return switch effect {
-        case Hasted {
-            Lasting{ effect: effect, turns: 10 }
-        }
-        case Mighty {
-            Lasting{ effect: effect, turns: 25, strength: 3 }
-        }
-        case Shielded {
-            Lasting{ effect: effect, turns: 25, strength: 3 }
-        }
-        case Regenerating {
-            Lasting{ effect: effect, turns: 20, strength: 1 }
-        }
-        default {
-            Lasting{ effect: effect, turns: 5 }
-        }
+        case Hasted { Lasting{ effect: effect, turns: 10 } }
+        case Mighty { Lasting{ effect: effect, turns: 25, strength: 3 } }
+        case Shielded { Lasting{ effect: effect, turns: 25, strength: 3 } }
+        case Regenerating { Lasting{ effect: effect, turns: 20, strength: 1 } }
+        default { Lasting{ effect: effect, turns: 5 } }
     }
 }
 
 pub fn elixir_name(effect: Effect) -> const &str {
     return switch effect {
-        case Hasted {
-            "potion of speed"
-        }
-        case Mighty {
-            "potion of might"
-        }
-        case Shielded {
-            "potion of stone skin"
-        }
-        case Regenerating {
-            "potion of regeneration"
-        }
-        default {
-            "murky potion"
-        }
+        case Hasted { "potion of speed" }
+        case Mighty { "potion of might" }
+        case Shielded { "potion of stone skin" }
+        case Regenerating { "potion of regeneration" }
+        default { "murky potion" }
     }
 }
 
@@ -203,37 +153,19 @@ pub fn random_item(depth: i32, rng: &mut Rng) -> Item {
     }
     if pick < 55 {
         return elixir(switch rng.range(0, 4) {
-            case 0 {
-                Effect::Hasted
-            }
-            case 1 {
-                Effect::Mighty
-            }
-            case 2 {
-                Effect::Shielded
-            }
-            default {
-                Effect::Regenerating
-            }
+            case 0 { Effect::Hasted }
+            case 1 { Effect::Mighty }
+            case 2 { Effect::Shielded }
+            default { Effect::Regenerating }
         })
     }
     if pick < 72 {
         let spell = switch rng.range(0, 5) {
-            case 0 {
-                Spell::Lightning
-            }
-            case 1 {
-                Spell::Fireball
-            }
-            case 2 {
-                Spell::Teleport
-            }
-            case 3 {
-                Spell::Mapping
-            }
-            default {
-                Spell::Slumber
-            }
+            case 0 { Spell::Lightning }
+            case 1 { Spell::Fireball }
+            case 2 { Spell::Teleport }
+            case 3 { Spell::Mapping }
+            default { Spell::Slumber }
         }
         return scroll(spell)
     }
@@ -256,18 +188,10 @@ pub fn random_item(depth: i32, rng: &mut Rng) -> Item {
     }
     if pick < 86 {
         let bolt = switch rng.range(0, 4) {
-            case 0 {
-                Bolt::Fire
-            }
-            case 1 {
-                Bolt::Frost
-            }
-            case 2 {
-                Bolt::Confusion
-            }
-            default {
-                Bolt::Sleep
-            }
+            case 0 { Bolt::Fire }
+            case 1 { Bolt::Frost }
+            case 2 { Bolt::Confusion }
+            default { Bolt::Sleep }
         }
         return wand(bolt, rng.range(3, 7))
     }

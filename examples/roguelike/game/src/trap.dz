@@ -21,18 +21,10 @@ pub struct Trap {
 
 pub fn trap_name(kind: TrapKind) -> const &str {
     return switch kind {
-        case Dart {
-            "dart trap"
-        }
-        case Flame {
-            "flame trap"
-        }
-        case Rune {
-            "teleport rune"
-        }
-        case Bell {
-            "alarm bell"
-        }
+        case Dart { "dart trap" }
+        case Flame { "flame trap" }
+        case Rune { "teleport rune" }
+        case Bell { "alarm bell" }
     }
 }
 
@@ -63,18 +55,10 @@ pub fn lay_traps(world: &mut World, start: Point, stairs: Point) kills world.tra
             continue
         }
         let kind = switch world.rng.range(0, 4) {
-            case 0 {
-                TrapKind::Dart
-            }
-            case 1 {
-                TrapKind::Flame
-            }
-            case 2 {
-                TrapKind::Rune
-            }
-            default {
-                TrapKind::Bell
-            }
+            case 0 { TrapKind::Dart }
+            case 1 { TrapKind::Flame }
+            case 2 { TrapKind::Rune }
+            default { TrapKind::Bell }
         }
         world.traps.push(Trap{ at: at, kind: kind })
     }

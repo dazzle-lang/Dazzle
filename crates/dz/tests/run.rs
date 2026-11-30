@@ -2960,6 +2960,9 @@ const WARNING_CLEAN: &[&str] = &[
     "pack_types",
     "pack_patterns",
     "branch_temporaries",
+    "enum_values",
+    "compound_assign",
+    "small_conveniences",
 ];
 
 #[test]

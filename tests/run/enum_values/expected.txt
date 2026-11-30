@@ -1,0 +1,11 @@
+Troll 6
+4 names nothing: true
+Orc; `orc` names nothing: true
+Rat = 0
+Orc = 5
+Troll = 6
+3 is A, 4 is C
+generic Rat
+Troll of 3
+double 0
+nothing has 0 variants, and 0 is true

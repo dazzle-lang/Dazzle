@@ -113,6 +113,27 @@ an inconsistency; the two cases want opposite things.
 `[DECIDED — §18.25]`
 
 **Not overloadable:** `&&`, `||`, `!` (short-circuiting must stay predictable), `=`
-(assignment is defined by §6), `.` and `::`, and there is no `operator()`. Compound
-assignment `a += b` desugars to `a = a + b` and is not separately overloadable.
-`[PROPOSED]`
+(assignment is defined by §6), `.` and `::`, and there is no `operator()`.
+
+**Compound assignment is overloaded on its own.** On numbers `a += b` is the machine's own,
+as it always was. On any other type it is that type's `AddAssign`, which changes `a` in
+place, and so `-=`, `*=`, `/=` and `%=` with `SubAssign`, `MulAssign`, `DivAssign` and
+`RemAssign`:
+
+```dz
+pub trait AddAssign<Rhs = Self> {
+    fn add_assign(&mut self, rhs: Rhs) kills self
+}
+
+let mut out = String()
+out += "rogue "                       // AddAssign<&str>
+out += format!("{}\n", version)       // AddAssign<String>
+out += '!'                            // AddAssign<char>
+```
+
+`std`'s `String` implements `AddAssign` for `&str`, `String` and `char`. A type with an `Add`
+does not get `+=` from it: building a new value and assigning it is not what `+=` says, and
+a type that wants both writes both. The value is still evaluated before the place, as for
+every assignment (§18.49), so `xs[next()] += compute()` runs `compute()` first. An
+implementation's `kills` names what its body kills, no more than the trait's `kills self`;
+`String`'s is `kills self@text`. `[DECIDED — D-0131]`

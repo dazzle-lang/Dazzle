@@ -106,9 +106,7 @@ struct Scene {
                 let bounce = Ray{ origin: hit.point, dir: ray.dir.reflect(hit.normal) }
                 return self.trace(&bounce, depth + 1) * m.tint
             }
-            case Matte(m) {
-                m.color
-            }
+            case Matte(m) { m.color }
             case Checker(c) {
                 let odd = (hit.point.x.floor() + hit.point.z.floor()) as i32 % 2 != 0
                 if odd {

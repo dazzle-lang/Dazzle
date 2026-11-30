@@ -81,6 +81,14 @@ on standard error: reading the manifests, importing C and C++ headers, each of D
 phases, emitting the C++, building the vendored libraries, and the C++ compiler. Principle 6
 is "compile fast", and this is how a build shows where its time went.
 
+**`dz fmt` has one style, and a project may say two things about it** in `[fmt]` (§3.1):
+`max_width`, where parameter lists, struct literals and arrays break one to a line, and
+`compact_arms`, whether a `switch` arm whose body is one value stays on its `case` line,
+`case 0 { Kind::Rat }`. A value there is a literal, a name, a variant, a struct literal, a
+field, or an operator or cast of those; an arm that calls something or leaves keeps its
+lines. The editor formats in the same project's style. Nothing else is configurable, so every
+project reads alike. `[DECIDED — D-0133]`
+
 ## 17.4 Language server
 
 Sharing every crate above — the server is not a reimplementation, it is the compiler with a

@@ -1,0 +1,84 @@
+// `a += b` on a type that is not a number is its `AddAssign`, in place (§11.2, D-0131), and
+// so for `-=`, `*=`, `/=` and `%=`. `String` appends a `&str`, a `String` or a `char`. The
+// value is evaluated before the place, as for every assignment (§18.49).
+
+struct Vec2 {
+    pub x: i32
+    pub y: i32
+}
+
+impl AddAssign for Vec2 {
+    fn add_assign(&mut self, rhs: Vec2) {
+        x += rhs.x
+        y += rhs.y
+    }
+}
+
+impl SubAssign for Vec2 {
+    fn sub_assign(&mut self, rhs: Vec2) {
+        x -= rhs.x
+        y -= rhs.y
+    }
+}
+
+impl MulAssign<i32> for Vec2 {
+    fn mul_assign(&mut self, rhs: i32) {
+        x *= rhs
+        y *= rhs
+    }
+}
+
+struct Report {
+    pub text: String
+}
+
+fn add_line(r: &mut Report, line: &str) kills r.text@text {
+    r.text += line
+    r.text += '\n'
+}
+
+fn place(n: &mut i32) -> usize {
+    n += 1
+    println!("place after {} steps", n)
+    return 0
+}
+
+fn value(n: &mut i32) -> &str {
+    n += 10
+    println!("value after {} steps", n)
+    return "v"
+}
+
+fn main() {
+    let mut out = String("a")
+    out += "b"
+    out += format!("{}", 3)
+    out += 'c'
+    let s = String("d")
+    out += s
+    println!("{}", out)
+
+    // Grown on every pass of a loop, as a save file is written.
+    let mut lines = String()
+    for i in 0..4 {
+        lines += format!("line {}\n", i)
+    }
+    print!("{}", lines)
+
+    let mut r = Report{ text: String() }
+    add_line(&mut r, "first")
+    add_line(&mut r, "second")
+    print!("{}", r.text)
+
+    let mut v = Vec2{ x: 1, y: 2 }
+    v += Vec2{ x: 10, y: 20 }
+    v -= Vec2{ x: 1, y: 1 }
+    v *= 3
+    println!("{} {}", v.x, v.y)
+
+    let mut xs = List<String>()
+    xs.push(String("x"))
+    let mut n = 0
+    xs[place(&mut n)] += value(&mut n)
+    println!("{}", xs[0])
+}

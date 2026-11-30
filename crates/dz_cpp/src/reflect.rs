@@ -557,7 +557,7 @@ fn describe_named(
                 });
             }
         }
-        Some(ItemSig::Enum { backing, variants, values }) => {
+        Some(ItemSig::Enum { backing, variants, values, .. }) => {
             row.kind = "Enum";
             row.element = Some(e.reflect_id(&Ty::Int(backing)));
             // A Dazzle enum's values are read off the C++ enum, so they are exactly what is

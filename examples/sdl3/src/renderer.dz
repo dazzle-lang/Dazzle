@@ -150,18 +150,10 @@ pub struct Renderer {
 
     fn mesh(&self, shape: Shape) -> Mesh {
         return switch shape {
-            case Floor {
-                m_floor
-            }
-            case Cube {
-                m_cube
-            }
-            case Sphere {
-                m_sphere
-            }
-            case Knot {
-                m_knot
-            }
+            case Floor { m_floor }
+            case Cube { m_cube }
+            case Sphere { m_sphere }
+            case Knot { m_knot }
         }
     }
 

@@ -16,33 +16,15 @@ pub struct Shop {
 /// What `item` sells for.
 pub fn value(item: &Item) -> i32 {
     return switch item.kind {
-        case Potion(p) {
-            p.heal * 3
-        }
-        case Elixir {
-            45
-        }
-        case Scroll {
-            30
-        }
-        case Weapon(w) {
-            w.attack * 25
-        }
-        case Armor(a) {
-            a.defense * 30
-        }
-        case Launcher(l) {
-            l.damage * 20 + l.range * 2
-        }
-        case Ammo(a) {
-            a.count * 2
-        }
-        case Wand(w) {
-            20 + w.charges * 10
-        }
-        case Gold(g) {
-            g.amount
-        }
+        case Potion(p) { p.heal * 3 }
+        case Elixir { 45 }
+        case Scroll { 30 }
+        case Weapon(w) { w.attack * 25 }
+        case Armor(a) { a.defense * 30 }
+        case Launcher(l) { l.damage * 20 + l.range * 2 }
+        case Ammo(a) { a.count * 2 }
+        case Wand(w) { 20 + w.charges * 10 }
+        case Gold(g) { g.amount }
     }
 }
 
@@ -105,15 +87,9 @@ pub fn maybe_shop(
 /// The player steps into the keeper: a word, and no turn spent.
 pub fn greet(world: &mut World) kills world.log@lines {
     let line = switch world.rng.range(0, 3) {
-        case 0 {
-            "The shopkeeper bows: \"Take what you like, and pay as you go.\""
-        }
-        case 1 {
-            "The shopkeeper says: \"I buy as well as sell, at half.\""
-        }
-        default {
-            "The shopkeeper eyes your purse."
-        }
+        case 0 { "The shopkeeper bows: \"Take what you like, and pay as you go.\"" }
+        case 1 { "The shopkeeper says: \"I buy as well as sell, at half.\"" }
+        default { "The shopkeeper eyes your purse." }
     }
     world.log.add(String(line))
 }

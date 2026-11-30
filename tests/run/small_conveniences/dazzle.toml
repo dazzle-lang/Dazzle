@@ -1,0 +1,9 @@
+[module]
+name    = "small_conveniences"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

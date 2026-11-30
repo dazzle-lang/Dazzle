@@ -206,6 +206,12 @@ let v = Vec3{1, 2, 3}                          // positional, allowed when all f
 let s: ButtonState = .Transition{}             // leading-dot inference from expected type
 ```
 
+**An unlisted field takes its default**: its own `= …`, or its type's where the literal is
+written, as `let x: T` would build it (§6.2) — a number is 0, a `List` empty, a `Point`
+its own defaults. A field whose type has no default there must be listed (`DZ0512`): a
+reference, a view struct, and a type whose constructors all take arguments.
+`[DECIDED — D-0132]`
+
 ### Inheritance
 
 **`: Base` after a struct's name names the one struct it inherits from** — `struct Button :
@@ -297,6 +303,25 @@ exhaustive or carry a `default` arm.
 Like the integers they are, enums implement **`Eq`, `Hash` and `Ord`** without an `impl`:
 `==` and `<` compare values, so an enum is a `HashMap` key and satisfies `T: Ord`.
 `[DECIDED — §18.54]`
+
+**Every enum is also `std`'s `Enum`**, with nothing written: the way back from a number or
+a name, its variants, and a variant's name.
+
+```dz
+let s = Sprite::from_value(n) or return error("no sprite is numbered {}", n)   // Sprite?
+let t = Sprite::from_name("Pressed") or Sprite::None                            // as declared
+for &v in Sprite::variants() {                                                  // in order
+    println!("{} = {}", v.name(), v as u16)                                     // "Selected = 2"
+}
+fn parse<E: Enum>(n: i64) -> E? { return E::from_value(n) }
+```
+
+`as` still refuses to turn an integer into an enum, since a number may name no variant
+(D-0094); `from_value` says so with `none`. Where two variants share a value it gives the
+first declared. `from_name` matches the declared name exactly. `Kind::name`, without a call,
+is still the type's name (§5.5); `k.name()` is the variant's. No `impl Enum` may be written,
+for an enum or anything else (`DZ0908`), and an enum declared by a C or C++ header (§15) has
+none of these functions. `[DECIDED — D-0130]`
 
 **A variant may be written `.Selected` wherever the enum is already known**, which is most
 places worth writing one:

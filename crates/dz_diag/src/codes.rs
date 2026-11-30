@@ -290,7 +290,8 @@ pub const CONDITION_NOT_BOOL: &str = "DZ0508";
 pub const UNUSED_RESULT: &str = "DZ0510";
 /// An `as` conversion between types that cannot convert.
 pub const INVALID_CAST: &str = "DZ0511";
-/// A struct literal missing a field that has no default.
+/// A struct literal leaving out a field that has no default: neither its own `= …` nor its
+/// type's where the literal is written (spec §6.2, D-0132).
 pub const MISSING_FIELD: &str = "DZ0512";
 /// A `switch` that does not cover every variant and has no `default` (spec §10.3).
 pub const NON_EXHAUSTIVE_SWITCH: &str = "DZ0513";
@@ -668,3 +669,6 @@ pub const WHILE_TRUE: &str = "DZ0906";
 /// An optional written over a `Nullable` type, `Box<T>?`: the type already says it may hold
 /// nothing, so the optional would be a second way to say it (spec 5.6, D-0127).
 pub const OPTIONAL_NULLABLE: &str = "DZ0907";
+/// An `impl` of `std`'s `Enum`, which every enum has with nothing written and nothing else
+/// may have (spec §7.4, D-0130).
+pub const ENUM_IMPL: &str = "DZ0908";

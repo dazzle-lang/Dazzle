@@ -2192,3 +2192,51 @@ fn lending_into_a_quiet_list() {
     let mut fs = List<fn(a: &mut List<i32>, b: &List<i32>)>()
     fs.push(bump_seen)
 }
+
+// §7.4, D-0130: every enum has `Enum` with nothing written, and nothing may write it
+// (DZ0908); an enum from a C header has none of its functions (DZ0305).
+struct NotAnEnum {}
+
+impl Enum for NotAnEnum {
+    fn from_value(value: i64) -> NotAnEnum? {
+        return none
+    }
+
+    fn from_name(name: &str) -> NotAnEnum? {
+        return none
+    }
+
+    fn variants() -> const &[]NotAnEnum {
+        panic!("none")
+    }
+
+    fn name(&self) -> const &str {
+        return "not"
+    }
+}
+
+// §11.2, D-0131: `+=` on a type that is not a number needs its `AddAssign` for the value's
+// type (DZ0514).
+fn appends_a_bool() {
+    let mut s = String()
+    s += true
+}
+
+// §6.2, D-0132: a literal leaves out a field only when its type has a default where the
+// literal is written; one whose constructors all take arguments has none (DZ0512).
+struct Needs {
+    pub n: i32
+
+    pub Needs(n: i32) {
+        self.n = n
+    }
+}
+
+struct HoldsNeeds {
+    pub inner: Needs
+    pub count: i32
+}
+
+fn leaves_out_what_has_no_default() -> HoldsNeeds {
+    return HoldsNeeds{ count: 1 }
+}

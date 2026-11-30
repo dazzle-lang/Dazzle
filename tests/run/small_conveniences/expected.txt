@@ -1,0 +1,6 @@
+0 true 0 0 true
+look true
+true true true false
+true false
+true true true
+4

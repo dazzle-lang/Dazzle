@@ -18765,14 +18765,36 @@ body impl#174 method convert -> &str
     return: !
       call-method String::as_str: &str
         local _0 self: String
-body impl#175 method hash -> u64
+body impl#175 method add_assign -> void
+  param _0 self: String
+  param _1 rhs: &str
+  block
+    call-method String::push_str: void
+      local _0 self: String
+      local _1 rhs: &str
+body impl#176 method add_assign -> void
+  param _0 self: String
+  param _1 rhs: String
+  block
+    call-method String::push_str: void
+      local _0 self: String
+      call-method String::as_str: &str
+        local _1 rhs: String
+body impl#177 method add_assign -> void
+  param _0 self: String
+  param _1 rhs: char
+  block
+    call-method String::push: void
+      local _0 self: String
+      local _1 rhs: char
+body impl#178 method hash -> u64
   param _0 self: String
   block
     return: !
       call-method Hash::hash: u64
         call-method String::as_str: &str
           local _0 self: String
-body impl#176 method format -> void
+body impl#179 method format -> void
   param _0 self: String
   param _1 f: &mut Formatter
   block
@@ -19882,18 +19904,18 @@ body fn cut_bytes_failed -> const &str
               local _7 arg·: SourceLocation
     return: !
       str "": const &str
-body impl#179 method text -> &str
+body impl#182 method text -> &str
   param _0 self: &str
   block
     return: !
       local _0 self: &str
-body impl#180 method iter -> Chars
+body impl#183 method iter -> Chars
   param _0 self: &str
   block
     return: !
       call-ctor Chars#0: Chars
         local _0 self: &str
-body impl#181 method text -> &str
+body impl#184 method text -> &str
   param _0 self: String
   block
     return: !
@@ -20010,14 +20032,14 @@ body method Split::find_end -> void
               len: usize
                 field #0: &str
                   local _0 self: Split
-body impl#182 method valid -> bool
+body impl#185 method valid -> bool
   param _0 self: Split
   block
     return: !
       unary !: bool
         field #4: bool
           local _0 self: Split
-body impl#182 method get -> &str
+body impl#185 method get -> &str
   param _0 self: Split
   block
     return: !
@@ -20028,7 +20050,7 @@ body impl#182 method get -> &str
           local _0 self: Split
         field #3: usize
           local _0 self: Split
-body impl#182 method advance -> void
+body impl#185 method advance -> void
   param _0 self: Split
   block
     if: void
@@ -20102,7 +20124,7 @@ body method Lines::find_end -> void
               len: usize
                 field #0: &str
                   local _0 self: Lines
-body impl#183 method valid -> bool
+body impl#186 method valid -> bool
   param _0 self: Lines
   block
     return: !
@@ -20112,7 +20134,7 @@ body impl#183 method valid -> bool
         len: usize
           field #0: &str
             local _0 self: Lines
-body impl#183 method get -> &str
+body impl#186 method get -> &str
   param _0 self: Lines
   block
     let _1 end: usize
@@ -20145,7 +20167,7 @@ body impl#183 method get -> &str
         field #1: usize
           local _0 self: Lines
         local _1 end: usize
-body impl#183 method advance -> void
+body impl#186 method advance -> void
   param _0 self: Lines
   block
     assign =
@@ -20221,7 +20243,7 @@ body method SplitWhitespace::find_word -> void
       field #2: usize
         local _0 self: SplitWhitespace
       local _3 i: usize
-body impl#184 method valid -> bool
+body impl#187 method valid -> bool
   param _0 self: SplitWhitespace
   block
     return: !
@@ -20231,7 +20253,7 @@ body impl#184 method valid -> bool
         len: usize
           field #0: &str
             local _0 self: SplitWhitespace
-body impl#184 method get -> &str
+body impl#187 method get -> &str
   param _0 self: SplitWhitespace
   block
     return: !
@@ -20242,7 +20264,7 @@ body impl#184 method get -> &str
           local _0 self: SplitWhitespace
         field #2: usize
           local _0 self: SplitWhitespace
-body impl#184 method advance -> void
+body impl#187 method advance -> void
   param _0 self: SplitWhitespace
   block
     call-method SplitWhitespace::find_word: void
@@ -20878,7 +20900,7 @@ body method Duration::is_zero -> bool
         field #0: u64
           local _0 self: Duration
         int 0: u64
-body impl#185 method add -> Duration
+body impl#188 method add -> Duration
   param _0 self: Duration
   param _1 rhs: Duration
   block
@@ -20890,7 +20912,7 @@ body impl#185 method add -> Duration
               local _0 self: Duration
             field #0: u64
               local _1 rhs: Duration
-body impl#186 method sub -> Duration
+body impl#189 method sub -> Duration
   param _0 self: Duration
   param _1 rhs: Duration
   block
@@ -20902,7 +20924,7 @@ body impl#186 method sub -> Duration
               local _0 self: Duration
             field #0: u64
               local _1 rhs: Duration
-body impl#187 method eq -> bool
+body impl#190 method eq -> bool
   param _0 self: Duration
   param _1 rhs: &Duration
   block
@@ -20912,7 +20934,7 @@ body impl#187 method eq -> bool
           local _0 self: Duration
         field #0: u64
           local _1 rhs: &Duration
-body impl#188 method cmp -> Ordering
+body impl#191 method cmp -> Ordering
   param _0 self: Duration
   param _1 rhs: &Duration
   block
@@ -20923,7 +20945,7 @@ body impl#188 method cmp -> Ordering
         ref: &u64
           field #0: u64
             local _1 rhs: &Duration
-body impl#189 method hash -> u64
+body impl#192 method hash -> u64
   param _0 self: Duration
   block
     return: !
@@ -20959,7 +20981,7 @@ body method Instant::since -> Duration
             local _0 self: Instant
           field #0: u64
             local _1 earlier: Instant
-body impl#190 method sub -> Duration
+body impl#193 method sub -> Duration
   param _0 self: Instant
   param _1 rhs: Instant
   block
@@ -20967,7 +20989,7 @@ body impl#190 method sub -> Duration
       call-method Instant::since: Duration
         local _0 self: Instant
         local _1 rhs: Instant
-body impl#191 method add -> Instant
+body impl#194 method add -> Instant
   param _0 self: Instant
   param _1 rhs: Duration
   block
@@ -20979,7 +21001,7 @@ body impl#191 method add -> Instant
               local _0 self: Instant
             call-method Duration::as_nanos: u64
               local _1 rhs: Duration
-body impl#192 method eq -> bool
+body impl#195 method eq -> bool
   param _0 self: Instant
   param _1 rhs: &Instant
   block
@@ -20989,7 +21011,7 @@ body impl#192 method eq -> bool
           local _0 self: Instant
         field #0: u64
           local _1 rhs: &Instant
-body impl#193 method cmp -> Ordering
+body impl#196 method cmp -> Ordering
   param _0 self: Instant
   param _1 rhs: &Instant
   block
@@ -21850,12 +21872,12 @@ body ctor Crate#0 -> void
       field #0: i32
         local _0 self: Crate
       local _1 w: i32
-body impl#197 method describe -> const &str
+body impl#200 method describe -> const &str
   param _0 self: Crate
   block
     return: !
       str "crate": const &str
-body impl#198 method weight -> i32
+body impl#201 method weight -> i32
   param _0 self: Crate
   block
     return: !
@@ -21999,7 +22021,7 @@ body fn enum_variants_without_naming_the_type -> bool
         binary ==: bool
           local _0 l: Layer
           local _2 b: Layer
-body impl#199 method eq -> bool
+body impl#202 method eq -> bool
   param _0 self: Score
   param _1 rhs: &Score
   block
@@ -22009,7 +22031,7 @@ body impl#199 method eq -> bool
           local _0 self: Score
         field #0: i32
           local _1 rhs: &Score
-body impl#200 method cmp -> Ordering
+body impl#203 method cmp -> Ordering
   param _0 self: Score
   param _1 rhs: &Score
   block
@@ -22127,7 +22149,7 @@ body fn comparing_writable_with_read_only -> bool
         binary ==: bool
           local _5 w: ^mut i32
           local _6 r: ^i32
-body impl#201 method add -> Vec2
+body impl#204 method add -> Vec2
   param _0 self: Vec2
   param _1 rhs: Vec2
   block
@@ -22145,7 +22167,7 @@ body impl#201 method add -> Vec2
               local _0 self: Vec2
             field #1: f32
               local _1 rhs: Vec2
-body impl#202 method mul -> Vec2
+body impl#205 method mul -> Vec2
   param _0 self: Vec2
   param _1 rhs: f32
   block
@@ -22469,7 +22491,7 @@ body fn widths -> void
         call-method Formatter::finish: void
           local _15 fmt·: Formatter
           str "\n": &str
-body impl#203 method valid -> bool
+body impl#206 method valid -> bool
   param _0 self: Upto
   block
     return: !
@@ -22478,13 +22500,13 @@ body impl#203 method valid -> bool
           local _0 self: Upto
         field #1: i32
           local _0 self: Upto
-body impl#203 method get -> i32
+body impl#206 method get -> i32
   param _0 self: Upto
   block
     return: !
       field #0: i32
         local _0 self: Upto
-body impl#203 method advance -> void
+body impl#206 method advance -> void
   param _0 self: Upto
   block
     assign +=
@@ -22737,7 +22759,7 @@ body fn copies -> i32
           local _0 t: (i32, i32)
         tuple-index #1: i32
           local _0 t: (i32, i32)
-body impl#205 method mul -> Scale
+body impl#208 method mul -> Scale
   param _0 self: Scale
   param _1 rhs: f32
   block
@@ -22748,7 +22770,7 @@ body impl#205 method mul -> Scale
             field #0: f32
               local _0 self: Scale
             local _1 rhs: f32
-body impl#206 method mul -> f32
+body impl#209 method mul -> f32
   param _0 self: Scale
   param _1 rhs: Scale
   block
@@ -22790,7 +22812,7 @@ body method Label::shout -> const &str
     return: !
       call-method Label::label: const &str
         local _0 self: Label
-body impl#207 method label -> const &str
+body impl#210 method label -> const &str
   param _0 self: f32
   block
     return: !
@@ -22801,7 +22823,7 @@ body fn labels -> const &str
     return: !
       call-method Label::shout: const &str
         local _0 x: f32
-body impl#208 method label -> const &str
+body impl#211 method label -> const &str
   param _0 self: Wrap<T>
   block
     return: !
@@ -22814,7 +22836,7 @@ body fn wrapped -> const &str
     return: !
       call-method Label::label: const &str
         local _0 w: Wrap<f32>
-body impl#209 method shout -> const &str
+body impl#212 method shout -> const &str
   param _0 self: f32
   block
     return: !
@@ -23365,7 +23387,7 @@ body fn shares_an_abstract -> usize
         cast: usize
           call-method Nullable::is_null: bool
             local _2 watch: Weak<Drawable>
-body impl#212 method measure -> i32
+body impl#215 method measure -> i32
   param _0 self: Drawable
   block
     return: !
@@ -23383,7 +23405,7 @@ body method Square::area -> i32
           local _0 self: Square
         field #2: i32
           local _0 self: Square
-body impl#213 method measure -> i32
+body impl#216 method measure -> i32
   param _0 self: Square
   block
     return: !
@@ -23725,7 +23747,7 @@ body field-default Tile.0 -> void
 body field-default Tile.1 -> void
   block
     int 0: i32
-body impl#214 method eq -> bool
+body impl#217 method eq -> bool
   param _0 self: Tile
   param _1 rhs: &Tile
   block
@@ -23741,7 +23763,7 @@ body impl#214 method eq -> bool
             local _0 self: Tile
           field #1: i32
             local _1 rhs: &Tile
-body impl#215 method hash -> u64
+body impl#218 method hash -> u64
   param _0 self: Tile
   block
     return: !
@@ -23752,7 +23774,7 @@ body impl#215 method hash -> u64
         call-method Hash::hash: u64
           field #1: i32
             local _0 self: Tile
-body impl#216 method eq -> bool
+body impl#219 method eq -> bool
   param _0 self: TileRef
   param _1 rhs: &TileRef
   block
@@ -23762,7 +23784,7 @@ body impl#216 method eq -> bool
           local _0 self: TileRef
         field #0: ^Tile
           local _1 rhs: &TileRef
-body impl#217 method hash -> u64
+body impl#220 method hash -> u64
   param _0 self: TileRef
   block
     return: !
@@ -23844,7 +23866,7 @@ body fn optionals -> i32
 body field-default Heading.0 -> void
   block
     int 0: i32
-body impl#218 method neg -> Heading
+body impl#221 method neg -> Heading
   param _0 self: Heading
   block
     return: !
@@ -23853,7 +23875,7 @@ body impl#218 method neg -> Heading
           unary -: i32
             field #0: i32
               local _0 self: Heading
-body impl#219 method eq -> bool
+body impl#222 method eq -> bool
   param _0 self: Heading
   param _1 rhs: &Heading
   block
@@ -23897,7 +23919,7 @@ body fn total_of -> i32
           local _3 x: i32
     return: !
       local _2 t: i32
-body impl#220 method named -> &str
+body impl#223 method named -> &str
   param _0 self: Heading
   block
     return: !
@@ -24001,7 +24023,7 @@ body fn named_calls -> i32
           int 3: i32
           int 2: i32
           str "d": &str
-body impl#221 method format -> void
+body impl#224 method format -> void
   param _0 self: Heading
   param _1 f: &mut Formatter
   block
@@ -25408,14 +25430,14 @@ body fn count_items -> i32
           int 1: i32
     return: !
       local _2 n: i32
-body impl#222 method valid -> bool
+body impl#225 method valid -> bool
   param _0 self: Flagged<I>
   block
     return: !
       call-method Iterate::valid: bool
         field #0: I
           local _0 self: Flagged<I>
-body impl#222 method get -> (I::Item, bool)
+body impl#225 method get -> (I::Item, bool)
   param _0 self: Flagged<I>
   block
     return: !
@@ -25424,7 +25446,7 @@ body impl#222 method get -> (I::Item, bool)
           field #0: I
             local _0 self: Flagged<I>
         bool true: bool
-body impl#222 method advance -> void
+body impl#225 method advance -> void
   param _0 self: Flagged<I>
   block
     call-method Iterate::advance: void
@@ -25455,7 +25477,7 @@ body fn seen_all -> i32
     return: !
       field #1: i32
         local _0 c: &mut Cursor<I>
-body impl#223 method steps -> SliceIter<String>
+body impl#226 method steps -> SliceIter<String>
   param _0 self: Roster
   block
     return: !
@@ -25505,13 +25527,13 @@ body fn projections -> i32
         call count_items: i32
           local _0 xs: &List<i32>
           fn-item ignore_int: fn(&i32) -> void
-body impl#224 method mul -> Scale
+body impl#227 method mul -> Scale
   param _0 self: f32
   param _1 rhs: Scale
   block
     return: !
       local _1 rhs: Scale
-body impl#225 method convert -> Grams
+body impl#228 method convert -> Grams
   param _0 self: f32
   block
     return: !
@@ -25783,7 +25805,7 @@ body drop Bookshelf -> void
   param _0 self: Bookshelf
   block
     (empty)
-body impl#227 method index -> &String
+body impl#230 method index -> &String
   param _0 self: Bookshelf
   param _1 i: usize
   block
@@ -25794,7 +25816,7 @@ body impl#227 method index -> &String
             field #0: List<String>
               local _0 self: Bookshelf
             local _1 i: usize
-body impl#228 method cut -> &[]String
+body impl#231 method cut -> &[]String
   param _0 self: Bookshelf
   param _1 from: usize
   param _2 to: usize?
@@ -25893,7 +25915,7 @@ body drop Rack -> void
   param _0 self: Rack
   block
     (empty)
-body impl#230 method iter -> SliceIter<i32>
+body impl#233 method iter -> SliceIter<i32>
   param _0 self: Rack
   block
     return: !
@@ -26316,7 +26338,7 @@ body fn dispatch -> void
           local _2 out: &mut List<String>
           move: String
             local _1 v: String
-body impl#231 method lay -> void
+body impl#234 method lay -> void
   param _0 self: Mailbox
   param _1 letter: String
   block
@@ -26324,7 +26346,7 @@ body impl#231 method lay -> void
       local _0 self: Mailbox
       move: String
         local _1 letter: String
-body impl#231 method lift -> String?
+body impl#234 method lift -> String?
   param _0 self: Mailbox
   block
     return: !
@@ -26333,7 +26355,7 @@ body impl#231 method lift -> String?
 body field-default Blank.0 -> void
   block
     int 0: i32
-body impl#232 method lay -> void
+body impl#235 method lay -> void
   param _0 self: Blank
   param _1 letter: String
   block
@@ -26343,7 +26365,7 @@ body impl#232 method lay -> void
       cast: i32
         call-method String::byte_len: usize
           local _1 letter: String
-body impl#232 method lift -> String?
+body impl#235 method lift -> String?
   param _0 self: Blank
   block
     assign -=
@@ -26446,7 +26468,7 @@ body fn pass_letters -> void
 body field-default Counting.0 -> void
   block
     int 0: usize
-body impl#233 method alloc -> ^mut u8
+body impl#236 method alloc -> ^mut u8
   param _0 self: Counting
   param _1 size: usize
   param _2 align: usize
@@ -26464,7 +26486,7 @@ body impl#233 method alloc -> ^mut u8
             local _1 size: usize
             local _2 align: usize
             local _3 loc: SourceLocation
-body impl#233 method realloc -> ^mut u8
+body impl#236 method realloc -> ^mut u8
   param _0 self: Counting
   param _1 p: ^mut u8
   param _2 old_size: usize
@@ -26482,7 +26504,7 @@ body impl#233 method realloc -> ^mut u8
             local _3 new_size: usize
             local _4 align: usize
             local _5 loc: SourceLocation
-body impl#233 method free -> void
+body impl#236 method free -> void
   param _0 self: Counting
   param _1 p: ^mut u8
   param _2 size: usize
@@ -26604,7 +26626,7 @@ body method Recorder::record_twice -> void
 body field-default Tape.0 -> void
   block
     int 0: i32
-body impl#234 method record -> void
+body impl#237 method record -> void
   param _0 self: Tape
   param _1 value: V
   block
@@ -26612,7 +26634,7 @@ body impl#234 method record -> void
       field #0: i32
         local _0 self: Tape
       int 1: i32
-body impl#234 method total -> i32
+body impl#237 method total -> i32
   param _0 self: Tape
   block
     return: !
@@ -27448,7 +27470,7 @@ body fn add_pair -> i32
 body field-default PackPair.0 -> void
   block
     int 0: i32
-body impl#235 method length -> usize
+body impl#238 method length -> usize
   param _0 self: PackPair<..A>
   block
     return: !
@@ -27608,7 +27630,7 @@ body method Vacant::blank_twice -> Self
 body field-default VacantSlot.0 -> void
   block
     int 0: i32
-body impl#236 method blank -> VacantSlot
+body impl#239 method blank -> VacantSlot
   block
     return: !
       struct-lit VacantSlot: VacantSlot
@@ -27672,11 +27694,11 @@ body fn ref_parameters -> i32
       field #0: i32
         field #0: &Spot
           local _4 v: Viewing<&Spot>
-body impl#237 method width -> usize
+body impl#240 method width -> usize
   block
     return: !
       int 1: usize
-body impl#238 method width -> usize
+body impl#241 method width -> usize
   block
     return: !
       int 2: usize
@@ -27827,3 +27849,168 @@ body fn two_lent_in_a_type -> void
         local _1 c: List<i32>
       ref mut: &mut List<i32>
         local _2 d: List<i32>
+body fn gate_from -> E?
+  param _0 n: i64
+  block
+    return: !
+      call-trait-fn Enum::from_value for E: E?
+        local _0 n: i64
+body fn enum_both_ways -> usize
+  block
+    let _0 g: Gate
+      or: Gate
+        call-trait-fn Enum::from_value for Gate: Gate?
+          int 2: i64
+        enum-variant Gate#0: Gate
+    let _1 h: Gate
+      or: Gate
+        call-trait-fn Enum::from_name for Gate: Gate?
+          str "Open": &str
+        local _0 g: Gate
+    let _2 total: usize
+      len: usize
+        call-method Enum::name: &str
+          local _1 h: Gate
+    for _3 v
+      call-trait-fn Enum::variants for Gate: &[]Gate
+      block
+        assign +=
+          local _2 total: usize
+          cast: usize
+            local _3 v: &Gate
+    let _4 found: Gate?
+      call gate_from: Gate?
+        int 9: i64
+    if-let: void
+      local _4 found: Gate?
+      bind _5 f
+      block
+        assign +=
+          local _2 total: usize
+          len: usize
+            call-method Enum::name: &str
+              local _5 f: Gate
+    return: !
+      local _2 total: usize
+body impl#242 method add_assign -> void
+  param _0 self: Meters
+  param _1 rhs: Meters
+  block
+    assign +=
+      field #0: i32
+        local _0 self: Meters
+      field #0: i32
+        local _1 rhs: Meters
+body fn appends_and_adds -> usize
+  block
+    let _0 s: String
+      call-ctor String#0: String
+        str "a": &str
+    block-value: void
+      block
+        let _1 rhs·assign: &str
+          str "b": &str
+        call-method AddAssign::add_assign: void
+          local _0 s: String
+          local _1 rhs·assign: &str
+    block-value: void
+      block
+        let _5 rhs·assign: String
+          formatted: String
+            bind _2 arg·
+              ref: &i32
+                int 1: i32
+            block
+              let _4 text·: String
+                call-ctor String#0: String
+                  str "": &str
+              block-value: void
+                block
+                  let _3 fmt·: Formatter
+                    call-assoc Formatter::string: Formatter
+                      ref mut: &mut String
+                        local _4 text·: String
+                  call-method Formatter::begin_arg: void
+                    local _3 fmt·: Formatter
+                    str "": &str
+                    str "": &str
+                  call-method Format::format: void
+                    deref: i32
+                      local _2 arg·: &i32
+                    ref mut: &mut Formatter
+                      local _3 fmt·: Formatter
+                  call-method Formatter::finish: void
+                    local _3 fmt·: Formatter
+                    str "": &str
+              move: String
+                local _4 text·: String
+        call-method AddAssign::add_assign: void
+          local _0 s: String
+          move: String
+            local _5 rhs·assign: String
+    block-value: void
+      block
+        let _6 rhs·assign: char
+          char 'c': char
+        call-method AddAssign::add_assign: void
+          local _0 s: String
+          local _6 rhs·assign: char
+    let _7 m: Meters
+      struct-lit Meters: Meters
+        #0
+          int 1: i32
+    block-value: void
+      block
+        let _8 rhs·assign: Meters
+          struct-lit Meters: Meters
+            #0
+              int 2: i32
+        call-method AddAssign::add_assign: void
+          local _7 m: Meters
+          local _8 rhs·assign: Meters
+    return: !
+      binary +: usize
+        call-method Text::len: usize
+          local _0 s: String
+        cast: usize
+          field #0: i32
+            local _7 m: Meters
+body field-default PickPanel.2 -> void
+  block
+    none: usize?
+body fn small_conveniences -> usize
+  param _0 counts: &List<i64>
+  block
+    let _1 p: PickPanel
+      struct-lit PickPanel: PickPanel
+        #0 (default)
+        #1 (default)
+        #2 (default)
+    let _2 n: usize
+      int 0: usize
+    if: void
+      binary ==: bool
+        field #2: usize?
+          local _1 p: PickPanel
+        int 3: i32
+      block
+        assign +=
+          local _2 n: usize
+          int 1: usize
+    for _
+      range: i64..i64
+        int 0: i32
+        deref: i64
+          call-method Index::index: &i64
+            local _0 counts: &List<i64>
+            int 0: usize
+      block
+        assign +=
+          local _2 n: usize
+          int 1: usize
+    return: !
+      binary +: usize
+        local _2 n: usize
+        call-method List::len: usize
+          field #1: List<String>
+            local _1 p: PickPanel

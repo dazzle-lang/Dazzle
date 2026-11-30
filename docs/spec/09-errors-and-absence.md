@@ -225,7 +225,11 @@ has no `Error` to hand over, so the failure would be dropped unseen, which §9.5
 prevent — that is `or`'s job (`DZ0529`). `[DECIDED — §18.36, §18.61]`
 
 An optional can also be tested without taking the value out: `m == none` and `m != none`.
-Nothing else compares a `T?` — two optionals have no `==` (§18.36).
+And **an optional equals a value of what it holds** when it holds that value: `wielded ==
+slot`, for a `usize?` and a `usize`, is `false` when `wielded` is empty, and `!=` is its
+opposite. That is for a payload compared as the machine does — a number, `bool`, `char`, an
+enum or text; a struct's `Eq` is reached by taking the value out first, with `or`. Nothing
+else compares a `T?`, and two optionals have no `==` (§18.36). `[DECIDED — D-0132]`
 
 ## 9.5 Propagation: `or return`
 

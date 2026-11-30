@@ -39,6 +39,10 @@ type_info    = "used"         # "none" | "used" | "all"   (§13)
 track_memory = false          # the allocators' tracking (§14.2); the root's counts
 check_trusted = false         # test runs: check std's trusted clauses (§14.2); the root's counts
 
+[fmt]                              # how `dz fmt` lays this project out (§17.3)
+max_width    = 100                 # where lists, literals and arrays break: 40 to 400
+compact_arms = true                # `case 0 { Kind::Rat }` on one line when it fits
+
 [cpp.libs.raylib]                  # a C or C++ library, vendored as source (§15.1)
 root         = "vendor/raylib/src"
 sources      = ["rcore.c", "rshapes.c"]

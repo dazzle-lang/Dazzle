@@ -1,0 +1,53 @@
+// Every enum is `Enum` with nothing written (§7.4, D-0130): back from a number or a name,
+// which `as` will not do since a number may name no variant, its variants in the order they
+// are declared, and a variant's name. Where two variants share a value, the first declared
+// answers for it; an enum with no variants has none to list.
+
+enum Kind {
+    Rat
+    Orc = 5
+    Troll
+}
+
+enum Tiny : u8 {
+    A = 3
+    B = 3
+    C
+}
+
+/// Named after C++ keywords: the generated functions write the escaped names, and `name()`
+/// says the declared one.
+enum Words {
+    class
+    double
+}
+
+enum Nothing {}
+
+fn parse<E: Enum>(n: i64) -> E? {
+    return E::from_value(n)
+}
+
+fn describe<E: Enum>(e: E) -> String {
+    return format!("{} of {}", e.name(), E::variants().len)
+}
+
+fn main() {
+    let k = Kind::from_value(6) or Kind::Rat
+    println!("{} {}", k.name(), k as i32)
+    println!("4 names nothing: {}", Kind::from_value(4) == none)
+    let o = Kind::from_name("Orc") or Kind::Rat
+    println!("{}; `orc` names nothing: {}", o.name(), Kind::from_name("orc") == none)
+    for &v in Kind::variants() {
+        println!("{} = {}", v.name(), v as i32)
+    }
+    let t = Tiny::from_value(3) or Tiny::C
+    println!("3 is {}, 4 is {}", t.name(), (Tiny::from_value(4) or Tiny::A).name())
+    let g: Kind? = parse<Kind>(0)
+    if let x = g {
+        println!("generic {}", x.name())
+    }
+    println!("{}", describe(Kind::Troll))
+    println!("{} {}", Words::double.name(), (Words::from_name("class") or Words::double) as i32)
+    println!("nothing has {} variants, and 0 is {}", Nothing::variants().len, Nothing::from_value(0) == none)
+}
