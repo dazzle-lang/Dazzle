@@ -199,6 +199,18 @@ inline bool operator==(str a, str b) {
     return true;
 }
 inline bool operator!=(str a, str b) { return !(a == b); }
+// `Ord` on text (spec §11.2): byte by byte, then the shorter first, as `String`'s `cmp` is,
+// which for UTF-8 is the order of the code points, not a language's alphabetical order.
+inline bool operator<(str a, str b) {
+    size_t n = a.len < b.len ? a.len : b.len;
+    for (size_t i = 0; i < n; ++i) {
+        if (a.ptr[i] != b.ptr[i]) { return a.ptr[i] < b.ptr[i]; }
+    }
+    return a.len < b.len;
+}
+inline bool operator>(str a, str b) { return b < a; }
+inline bool operator<=(str a, str b) { return !(b < a); }
+inline bool operator>=(str a, str b) { return !(a < b); }
 
 /// `panic!("…")`. The message is a `str` — a pointer and a length, not NUL-terminated —
 /// so it cannot go through `panic` above.

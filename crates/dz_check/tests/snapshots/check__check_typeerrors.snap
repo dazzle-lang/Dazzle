@@ -2711,3 +2711,11 @@ error[DZ0562]: a tie path ends at the entries of `HashSet<i32>`
      │                                           ^ nothing further to name
      │
      = help: end the path where it is; it already names all of that memory (spec §6.7)
+
+error[DZ0531]: `<` cannot be applied to `&[]i32`
+     ┌─ typeerrors/src/errors.dz:2257:12
+     │
+2257 │     return a < b
+     │            ^^^^^ `&[]i32` does not implement `Ord`
+     │
+     = help: operators are traits (spec §11.2) — implement it: `impl Ord for &[]i32 { … }`

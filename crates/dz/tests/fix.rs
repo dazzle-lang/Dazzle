@@ -332,3 +332,35 @@ fn fix_for_a_missing_kill_keeps_a_wider_clause() {
     assert!(source(&dir).contains("fn f(w: &mut W) kills w.a, w.b@items {"), "{}", source(&dir));
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0));
 }
+
+/// A bare call of a method of `self`'s type: fields are in scope bare, methods are not
+/// (spec §7.3), and the fix writes `self.` (T-0305, row 4).
+#[test]
+fn fix_calls_a_bare_method_on_self() {
+    let dir = project(
+        "bare_method",
+        "struct Counter {\n    m_n: i32 = 0\n\n    pub fn bump(&mut self) {\n        m_n += 1\n    }\n\n    pub fn twice(&mut self) {\n        bump()\n    }\n}\n\nfn main() {\n    let mut c = Counter{}\n    c.twice()\n}\n",
+    );
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    assert!(source(&dir).contains("        self.bump()\n"), "{}", source(&dir));
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0));
+}
+
+/// `assert!` and `error!` are functions written as macros: the fix removes the `!` (spec
+/// §12.5, T-0305, row 6).
+#[test]
+fn fix_removes_the_bang_from_a_builtin() {
+    let dir = project(
+        "builtin_bang",
+        "fn f() !-> i32 {\n    assert!(1 == 1)\n    return error!(\"bad\")\n}\n\nfn main() {\n    let _ = f() or 0\n}\n",
+    );
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    let text = source(&dir);
+    assert!(
+        text.contains("    assert(1 == 1)\n") && text.contains("return error(\"bad\")"),
+        "{text}"
+    );
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0));
+}

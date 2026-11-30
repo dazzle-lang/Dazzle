@@ -47,7 +47,7 @@ output = "executable"
 const LIMIT: i32 = 3
 
 fn add(a: i32, b: i32) -> i32 {
-    return a + b                     // `return` is required; no tail expressions
+    return a + b                     // a function's result is always `return`ed
 }
 
 fn main() {
@@ -72,10 +72,18 @@ fn main() {
 Types: `i8` to `i64`, `u8` to `u64`, `isize`, `usize`, `f32`, `f64`, `bool`. A length or an
 index is a `usize`. Integer overflow wraps.
 
+A function's result is never its last line: it is `return`ed. A block used as a value does
+give its last expression, as the `if` that makes `parity` does, and an `or { … }` block.
+
+A `!` after a name marks a macro, code written for you where it is called: `println!`,
+`print!`, `eprintln!`, `eprint!`, `format!`, `panic!`. `assert(…)`, `error(…)` and
+`sizeof(T)` are the compiler's own functions and take no `!`.
+
 ## Structs and methods
 
 Everything is private unless `pub` or `pub(module)`. A method takes `&self` to read or
-`&mut self` to change, and names fields bare.
+`&mut self` to change, and names fields bare, but calls the type's other methods on `self`:
+`self.hit()`, never a bare `hit()`.
 
 ```dz
 pub struct Counter {
@@ -140,7 +148,8 @@ fn main() {
 ## References
 
 `&T` reads and `&mut T` changes. They live only in locals, parameters, results and `view
-struct`s — never in an ordinary field or a container. There are **no lifetimes** and no
+struct`s — never in an ordinary field. A container given them, `List<&str>`, is a view itself
+and lives where they do. There are **no lifetimes** and no
 borrow checker: a `&mut` and a `&` to one value may coexist. What is checked is that nothing
 is used after it may have been freed or moved.
 
@@ -150,7 +159,7 @@ fn bump(n: &mut i32) {
 }
 
 fn first(xs: &List<i32>) -> &i32 {
-    return &xs[0]                  // the result points into the one input, `xs`
+    return &xs[0]                  // the result is in the one input, `xs`
 }
 
 fn main() {
@@ -161,6 +170,9 @@ fn main() {
     println!("{}", first(&xs))
 }
 ```
+
+`in` after a result says which input it is in, `-> &i32 in xs`, where there is more than
+one. `std`'s `pop` says `-> T? in self@home`: what it takes out was in the list's memory.
 
 ## Invalidation: `kills`
 
@@ -320,6 +332,8 @@ fn area(s: &Shape) -> f32 {
     }
 }
 
+// An empty variant has braces, `Empty {}`: a bare name in a union, `Circle`, would mean the
+// variant carries the struct named `Circle`.
 fn color(t: Team) -> i32 {
     return switch t {                      // a switch is a value; a one-value arm is one line
         case Red { 0xff0000 }
@@ -381,7 +395,8 @@ fn main() {
 
 ## Text
 
-`&str` is a view of text; `String` owns it. A literal is a `&str`.
+`&str` is a view of text; `String` owns it. A literal is a `&str`. `==` compares text, and
+`<` and `sort()` order it by its bytes.
 
 ```dz
 fn shout(name: &str) -> String {
@@ -417,6 +432,14 @@ fn main() {
     ages.insert(String("ada"), 36)
     let age = ages.get(&String("ada")) or return    // a pointer, turned into a `&` by `or`
     println!("{}", age)
+
+    let line = String("go north")
+    let mut words = List<&str>()    // views of `line`, kept in a local
+    for w in line.split(" ") {
+        words.push(w)
+    }
+    words.sort()
+    println!("{} {}", words[0], words.len())
 }
 ```
 
@@ -527,7 +550,7 @@ A section cited as `§6.7`, here or by an error, is `dz doc §6.7`.
 | `*p`, `&x` to take an address | `&x` makes a reference, `^x` a pointer; a reference is used bare |
 | `std::move(x)`, `move(x)` | nothing: a value that owns memory moves when used by value; `.clone()` copies |
 | `a = b` copying a vector | `a = b` moves it |
-| a `&` field in a struct, lifetimes `<'a>` | only a `view struct` holds references, and there are no lifetimes |
+| a `&` field in a struct, lifetimes `<'a>` | only a `view struct` holds references, and there are no lifetimes; a `List<&str>` lives in a local |
 | `T!`, `Result<T, E>`, `?`, `try`/`catch` | `!-> T` on the signature, `or` after every call |
 | `Option<T>`, `nullptr` as "none" | `T?`, `none` |
 | `match`, `case x:` with `break` | `switch` with `case X { … }`, no fallthrough |
@@ -537,5 +560,7 @@ A section cited as `§6.7`, here or by an error, is `dz doc §6.7`.
 | `interface`, inheritance first | `trait` and `impl`; a struct may inherit one struct |
 | `s.len` or `s.size()` on text | `s.byte_len` for bytes, `s.len()` counts characters |
 | `x++` | `x += 1` |
-| the last expression as the result | `return` |
+| the last expression as a function's result | `return`; a block used as a value, an `if`, does give its last expression |
+| `bump()` for a method of the same type | `self.bump()`; fields are bare, methods are not |
+| `assert!(…)`, `error!(…)` | `assert(…)`, `error(…)`: only macros take `!` |
 | `new`, `delete`, `malloc` | values and containers; `Box<T>` for one on the heap |

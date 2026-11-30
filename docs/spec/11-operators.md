@@ -67,7 +67,8 @@ is not optional. `[DECIDED]`
 **The primitives implement them**, so a bound is satisfied by a number exactly as by a user
 type — `fn largest<T: Ord>` accepts an `i32`. Every integer and float is `Eq`, `Ord`, `Add`,
 `Sub`, `Mul` and `Div`; integers are also `Rem`; signed integers and floats are `Neg`;
-`bool` is `Eq` and `char` is `Eq` and `Ord`. Each arithmetic implementation has `Rhs =
+`bool` is `Eq`, `char` is `Eq` and `Ord`, and text, `&str`, is `Eq`, `Hash` and `Ord`, by its
+bytes as `String` is: `"app" < "apple"`, and a `List<&str>` sorts. Each arithmetic implementation has `Rhs =
 Self` and nothing else, since there are no implicit numeric conversions (§5.1). The
 operators on these types are still the machine's own — the implementations exist to satisfy
 bounds, not to put a call where an `add` instruction was.

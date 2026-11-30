@@ -9,6 +9,8 @@ popped east, left 0
 kept [go north then go east]
 equal true, same hash true
 seen true
+sorted apple apple banana fig pear
+app < apple true, b > abc true, by cmp true
 2 rows, 3 in the second, e
 go 2 times, east 1
 4 different words

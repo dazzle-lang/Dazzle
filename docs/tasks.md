@@ -356,7 +356,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0298](tasks/T-0298-mut-array-passed-function-that-returns.md)** &mut of an array passed to a function that returns a view of it is DZ0436 · deferral, checker
 - **[T-0301](tasks/T-0301-port-ecs-benchmark-library-from-query2.md)** Port the ECS benchmark's library from query2 to the one query over a pack · feature, concurrency
 
-## M20 — Working with an agent (6 open)
+## M20 — Working with an agent (7 open)
 
 - **[T-0059](tasks/T-0059-diagnostics-for-habits-from-rust-c.md)** Diagnostics for habits from Rust and C++ · feature, llm-tooling
 - **[T-0065](tasks/T-0065-checking-game-without-looking-at-it.md)** Checking a game without looking at it · feature, llm-tooling
@@ -364,6 +364,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 - **[T-0287](tasks/T-0287-dz-fmt-with-no-file-formats.md)** dz fmt with no file formats the project, as dz check checks it · feature, llm-tooling
 - **[T-0308](tasks/T-0308-dz-fix-writes-clauses-one-call.md)** dz fix writes clauses one call deep a pass, and a struct literal wants every field: what the roguelike met · feature, tooling
+- **[T-0323](tasks/T-0323-safe-element-or-nothing-t-t.md)** The safe 'an element or nothing' is (&T)?, and ^T is left to C · feature, language
 
 ## M21 — MSVC (2 open)
 
@@ -381,11 +382,10 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
 - **[T-0315](tasks/T-0315-scope-region-that-allocates-nothing-still.md)** A scope region that allocates nothing still costs its set-up and its test · feature, ownership
 
-## none — not scheduled (15 open)
+## none — not scheduled (13 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
-- **[T-0070](tasks/T-0070-one-word-one-job.md)** One word, one job · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
 - **[T-0091](tasks/T-0091-static-cannot-hold-struct-with-array.md)** A static cannot hold a struct with an array field that has no default · design, language
 - **[T-0093](tasks/T-0093-recipe-for-library-several-single-headers.md)** A recipe for a library of several single headers is not documented · feature, llm-tooling
@@ -396,5 +396,4 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0219](tasks/T-0219-loop-hints-what-loop-does-on.md)** "Loop hints: what a loop does on every pass that it could avoid" · feature, tooling
 - **[T-0280](tasks/T-0280-implementation-generic-only-through-its-trait.md)** An implementation generic only through its trait's arguments · deferral, generics
 - **[T-0290](tasks/T-0290-const-struct-holding-tagged-union-rejected.md)** A const struct holding a tagged union is rejected by the C++ compiler · bug, codegen
-- **[T-0305](tasks/T-0305-six-spellings-that-do-two-jobs.md)** Six spellings that do two jobs, to settle before 0.3 · design, language
 - **[T-0319](tasks/T-0319-union-kind-its-kind-enum-which.md)** A union's `kind()` and its `Kind` enum, which §7.5 describes, are not built · feature, check

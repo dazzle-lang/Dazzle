@@ -923,7 +923,8 @@ pub(crate) fn primitive_implements(t: &Ty, trait_name: &str, args: &[Ty]) -> boo
         "Float" => matches!(t, Ty::Float(_)),
         "Integer" => matches!(t, Ty::Int(_)),
         "Number" => numeric,
-        "Ord" => numeric || matches!(t, Ty::Char),
+        // Text by its bytes, as `String` is: UTF-8's byte order is its code points'.
+        "Ord" => numeric || matches!(t, Ty::Char | Ty::Str | Ty::ConstStr),
         "Add" | "Sub" | "Mul" | "Div" => numeric && rhs_is_self,
         "Rem" => matches!(t, Ty::Int(_)) && rhs_is_self,
         "Neg" => matches!(t, Ty::Float(_)) || matches!(t, Ty::Int(i) if i.is_signed()),

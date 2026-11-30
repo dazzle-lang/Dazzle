@@ -3330,3 +3330,19 @@ fn soothe(d: &mut Den, k: Key<Critter>) kills d.critters[*].moods@items {
     let c = d.critters.get_mut(k) or return
     c.moods.push(0)
 }
+
+// §11.2, r178: text is `Ord` by its bytes, as `String` is, so it compares, meets an `Ord`
+// bound and sorts.
+fn larger<view T: Ord>(a: T, b: T) -> T in (a, b) {
+    return if a < b { b } else { a }
+}
+
+fn last_word(line: &str) -> &str in line {
+    let mut words = List<&str>()
+    for w in line.split(" ") {
+        words.push(w)
+    }
+    words.sort()
+    let first: &str = words[0]
+    return if first < "m" && first <= first { larger(first, line) } else { words[words.len() - 1] }
+}

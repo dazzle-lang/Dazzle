@@ -2251,3 +2251,8 @@ struct Flock {
 fn scatter(f: &mut Flock) kills f.seen[*].x {
     f.seen.clear()
 }
+
+// Slices are not `Ord`: text is, by its bytes (r178), and a slice of anything else is not.
+fn slices_ordered(a: &[]i32, b: &[]i32) -> bool {
+    return a < b
+}

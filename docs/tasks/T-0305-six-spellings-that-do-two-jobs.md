@@ -2,10 +2,24 @@
 id: T-0305
 title: Six spellings that do two jobs, to settle before 0.3
 milestone: none
-status: open
+status: done
 kind: design
 area: language
 ---
+
+**Done 2026-11-30, every row decided by the user.**
+
+| # | Decision | What was done |
+|---|---|---|
+| 1 | **Change**: the safe "an element or nothing" is spelt `(&T)?`, and `^T` is left to C and `unsafe` | Its own task, [T-0323](T-0323-safe-element-or-nothing-t-t.md) |
+| 2 | Keep D-0045: a bare name carries the struct of that name; an empty variant is `Empty {}` | A comment in the primer's union example |
+| 3 | Keep `in`: after a result it says where the result is, a tie or, with `@home`, the memory it was in | A paragraph in the primer's References |
+| 4 | Keep: fields bare, methods on `self` | `DZ0301` on a bare call of a method of `self`'s type says `self.bump()`, with a fix; a primer line |
+| 5 | Keep: a function `return`s; a block used as a value gives its last expression | The primer's comment fixed, and a paragraph |
+| 6 | Keep: `!` marks a macro | The primer lists the macros; `DZ0601` on `assert!`, `error!` or another built-in function says it takes no `!`, with a fix |
+
+And [T-0070](T-0070-one-word-one-job.md)'s `ignore` (D-0019): kept in both positions, the
+user's call. Also from that day, not a row here: text became `Ord` (r178).
 
 From a review of the project on 2026-11-29, in which a first program was written with only
 the primer and `dz api` to hand. Each row below was met in that program or in reading

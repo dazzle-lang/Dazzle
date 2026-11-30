@@ -5107,6 +5107,16 @@ impl<'a, 'c> Body<'a, 'c> {
                 if self.needs_operator_trait(a.ty.peeled_refs()) {
                     return self.comparison_through_trait(op, &a, &b, rhs, e);
                 }
+                // A slice, an array or a tuple has no `Eq` or `Ord` (spec §11.2). Left to the
+                // machine as a number is, it reached C++, which has no operator for it.
+                if matches!(
+                    a.ty.peeled_refs(),
+                    Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Array { .. } | Ty::Tuple(_)
+                ) {
+                    let trait_name = if matches!(op, Eq | Ne) { "Eq" } else { "Ord" };
+                    self.operator_needs_trait(op.as_str(), a.ty.peeled_refs(), trait_name, e.span);
+                    return self.mk(e, Ty::Bool, hir::ExprKind::Error);
+                }
                 (Ty::Bool, a, b)
             }
             BitAnd | BitOr | BitXor | Shl | Shr => {

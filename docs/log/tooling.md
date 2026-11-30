@@ -2,6 +2,26 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## r178: text is ordered; T-0305's rows settled, with their hints (2026-11-30)
+
+- **Text `Ord`** (r178, the user's call): `primitive_implements` gives `Str` and `ConstStr`
+  `Ord`, and the runtime's `str` gains `<`, `<=`, `>` and `>=`, byte by byte and then the
+  shorter first, the order `String`'s `cmp` already had. A primitive's `cmp` already went to
+  the runtime's `compare`, which needed only `<`. `tests/run/views_in_containers` sorts and
+  compares words; `typed` passes text to an `Ord` bound.
+- **A comparison C++ could not build** (found while pairing the above): `<` or `==` on two
+  slices, arrays or tuples was taken for a machine comparison, as a number's is, and failed
+  in the C++ compiler (`DZ0803`, invariant 7). They have no `Eq` or `Ord`, so the checker now
+  says so, `DZ0531`, as for a struct without them. `tests/errors/compare_slices_arrays_tuples.dz`.
+- **T-0305**, every row the user's call: row 1 changes (T-0323); rows 2 to 6 stay as they
+  are, said in the primer. Two hints come with them. Row 4: `DZ0301` on a bare call of a
+  method of the type whose method is being walked says `self.bump()`, with a fix; the
+  resolver now keeps that type's method names (`self_methods`) beside its fields. Row 6:
+  `DZ0601` on `assert!`, `error!` or another of the compiler's own functions says it is a
+  function, with a fix that removes the `!` (`name_span` ends at it). Both are `dz fix`
+  tests. The primer also lost "never in a container", untrue since r175.
+- **D-0019** (`ignore` in two positions): kept, the user's call.
+
 ## The website's roadmap from `docs/roadmap.md` (T-0251; 2026-11-29)
 
 The site's roadmap page was written by hand and still described 0.2 while 0.3 was being

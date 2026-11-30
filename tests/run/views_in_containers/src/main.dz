@@ -45,6 +45,12 @@ fn main() {
     lines_seen.insert(again, 1)
     println!("seen {}", lines_seen.contains(&copy))
 
+    // Text is ordered by its bytes, as `String` is, so a list of words sorts (r178).
+    let mut sorted = words("pear apple fig apple banana")
+    sorted.sort()
+    println!("sorted {} {} {} {} {}", sorted[0], sorted[1], sorted[2], sorted[3], sorted[4])
+    println!("app < apple {}, b > abc {}, by cmp {}", "app" < "apple", "b" > "abc", "a".cmp(&"b") == Ordering::Less)
+
     // Lists of lists, one per comma-separated row.
     let table = String("a b,c d e")
     let mut rows = List<List<&str>>()

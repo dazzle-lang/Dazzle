@@ -1,0 +1,17 @@
+// expect: DZ0531, DZ0531, DZ0531, DZ0531
+//
+// A slice, an array and a tuple have no `Eq` or `Ord` (spec §11.2), so comparing two is
+// refused where it is written. They used to be left to the machine, as a number is, and the
+// C++ build failed instead (DZ0803). Text is ordered (r178); a slice of anything else is not.
+
+fn slices(a: &[]i32, b: &[]i32) -> bool {
+    return a < b || a == b
+}
+
+fn main() {
+    let xs = [1, 2]
+    println!("{}", slices(&xs[0..1], &xs[0..2]))
+    println!("{}", [1, 2] < [1, 3])
+    println!("{}", (1, 2) == (1, 2))
+    println!("{}", "a" < "b")
+}

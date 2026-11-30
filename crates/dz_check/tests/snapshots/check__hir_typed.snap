@@ -28129,3 +28129,66 @@ body fn soothe -> void
       field #1: List<i32>
         local _2 c: &mut Critter
       int 0: i32
+body fn larger -> T
+  param _0 a: T
+  param _1 b: T
+  block
+    return: !
+      if: T
+        binary ==: bool
+          call-method Ord::cmp: Ordering
+            local _0 a: T
+            ref: &T
+              local _1 b: T
+          enum-variant Ordering#0: Ordering
+        block
+          move: T
+            local _1 b: T
+        block
+          block-value: T
+            block
+              move: T
+                local _0 a: T
+body fn last_word -> &str
+  param _0 line: &str
+  block
+    let _1 words: List<&str>
+      call-ctor List#0: List<&str>
+    for _2 w
+      call-method Text::split: Split
+        local _0 line: &str
+        str " ": &str
+      block
+        call-method List::push: void
+          local _1 words: List<&str>
+          local _2 w: &str
+    call-method Sort::sort: void
+      local _1 words: List<&str>
+    let _3 first: &str
+      deref: &str
+        call-method IndexMut::index_mut: &mut &str
+          local _1 words: List<&str>
+          int 0: usize
+    return: !
+      if: &str
+        binary &&: bool
+          binary <: bool
+            local _3 first: &str
+            str "m": &str
+          binary <=: bool
+            local _3 first: &str
+            local _3 first: &str
+        block
+          call larger: &str
+            local _3 first: &str
+            local _0 line: &str
+        block
+          block-value: &str
+            block
+              deref: &str
+                call-method IndexMut::index_mut: &mut &str
+                  local _1 words: List<&str>
+                  binary -: usize
+                    call-method List::len: usize
+                      local _1 words: List<&str>
+                    int 1: usize

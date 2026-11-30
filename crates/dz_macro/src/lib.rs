@@ -478,7 +478,27 @@ impl<'a> Expander<'a> {
                 format!("there is no macro `{name}`"),
             )
             .at(self.file, call.name_span, "no macro by this name");
-            if INTRINSICS.contains(&name) && pos != Position::Expr {
+            // `assert!(…)`, `error!(…)`, `sizeof!(T)`: the compiler's own functions, which take
+            // no `!`, since a `!` marks code a macro wrote (spec §12.5, T-0305).
+            if call.bang
+                && (dz_resolve::BUILTIN_FNS.contains(&name) || name == "assert")
+                && call.name_span.end > call.name_span.start
+            {
+                let at = call.name_span.end as usize - 1;
+                d = d
+                    .with_help(format!(
+                        "`{name}` is a function, not a macro: write `{name}(…)`. A `!` marks code a \
+                         macro writes, as `println!` and `format!` do (spec §12.5)"
+                    ))
+                    .with_fix(
+                        "remove the `!`",
+                        vec![dz_diag::Edit {
+                            file: self.file,
+                            span: dz_span::Span::new(at, at + 1),
+                            text: String::new(),
+                        }],
+                    );
+            } else if INTRINSICS.contains(&name) && pos != Position::Expr {
                 let written = macro_spelling(FORMAT_MACROS.contains(&name), name);
                 d = d.with_help(format!(
                     "`{written}` is an intrinsic, which is an expression (spec §12.7)"

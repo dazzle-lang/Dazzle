@@ -55,6 +55,7 @@ pub(crate) fn link_bases(r: &mut Resolution, ws: &Workspace, module: ModuleId, p
         used_imports: Vec::new(),
         imports: Vec::new(),
         exported: None,
+        self_methods: Vec::new(),
     };
     w.imports(&pf.ast);
     let links: Vec<(SymbolId, SymbolId)> = pf
@@ -94,6 +95,7 @@ pub(crate) fn resolve_file(r: &mut Resolution, ws: &Workspace, module: ModuleId,
         used_imports: Vec::new(),
         imports: Vec::new(),
         exported: None,
+        self_methods: Vec::new(),
     };
     w.imports(&pf.ast);
     for item in &pf.ast.items {
@@ -127,6 +129,9 @@ struct Walker<'a, 'w> {
     /// Set while walking the signature of a declaration other modules can use, to its name:
     /// a type named there must be one they can name too (spec §3.2, DZ0311).
     exported: Option<String>,
+    /// The methods of the type whose method is being walked, which are not in scope bare as
+    /// its fields are (spec §7.3): a bare call of one gets a hint that says `self.` (T-0305).
+    self_methods: Vec<String>,
 }
 
 impl<'a, 'w> Walker<'a, 'w> {
@@ -677,6 +682,16 @@ impl<'a, 'w> Walker<'a, 'w> {
     ) {
         // A trait's items are as public as the trait (spec §4); a struct's are their own.
         let is_trait = fields_in_scope.is_some_and(|f| f.is_empty());
+        let outer_methods = std::mem::replace(
+            &mut self.self_methods,
+            members
+                .iter()
+                .filter_map(|m| match &m.kind {
+                    MemberKind::Fn(f) if f.self_param.is_some() => Some(f.name.name.clone()),
+                    _ => None,
+                })
+                .collect(),
+        );
         for m in members {
             let target = match &m.kind {
                 MemberKind::Field(_) => AttrTarget::Other("a field"),
@@ -728,6 +743,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                 MemberKind::Tie(_) | MemberKind::Error => {}
             }
         }
+        self.self_methods = outer_methods;
     }
 
     /// Bring a declaration's generic parameters into scope as type names.
@@ -1622,6 +1638,29 @@ impl<'a, 'w> Walker<'a, 'w> {
                 hidden_in.unwrap_or_default(),
                 name.name
             )),
+            // A method of the type whose method this is: fields are in scope bare, methods are
+            // not (spec §7.3), so `bump()` is `self.bump()` (T-0305).
+            _ if use_kind == PathUse::Value
+                && self.self_methods.contains(&name.name)
+                && self.scopes.iter().any(|s| s.contains_key("self")) =>
+            {
+                d.with_help(format!(
+                    "`{}` is a method of this type: a method is called on `self`, \
+                     `self.{}(…)`, though its fields are in scope bare (spec §7.3)",
+                    name.name, name.name
+                ))
+                .with_fix(
+                    format!("write `self.{}`", name.name),
+                    vec![dz_diag::Edit {
+                        file,
+                        span: dz_span::Span::new(
+                            name.span.start as usize,
+                            name.span.start as usize,
+                        ),
+                        text: "self.".to_owned(),
+                    }],
+                )
+            }
             (None, Some(s)) => d.did_you_mean(&s),
             (None, None) => d.with_help(
                 "declare it in this module, or list the module that exports it in dazzle.toml \
