@@ -2,6 +2,7 @@
 id: D-0091
 title: Ties: checked reference invalidation, and memory placed by the compiler
 status: decided
+revises: D-0010, D-0080
 ---
 
 **Decided: option A, all of it** (r81, 2026-10-27, by the user). References are checked

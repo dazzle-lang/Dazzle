@@ -2,7 +2,10 @@
 id: D-0097
 title: Homes: ownership that travels with its memory
 status: decided
+revised: r135 (D-0106)
 ---
+
+**Revised since, by r135 (D-0106):** `move(x)` is not written any more (`DZ0423`); a value that is not plain data moves when it is used by value (§6.4). The rest is the decision as it was made; the spec is what the language is now.
 
 **Decided: variant A, homes with `sends` clauses** (r119, 2026-11-11, by the user), after
 the programs below were written and tried. The spellings are in **Decided** at the end.

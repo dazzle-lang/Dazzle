@@ -163,6 +163,19 @@ pub const NAMESPACE_NAME_TAKEN: &str = "DZ0318";
 /// `ImGui::Begin` says the same. The full path stays valid; `dz fix` drops the key (spec
 /// §15.2).
 pub const NAMESPACE_WRITTEN_IN_FULL: &str = "DZ0319";
+/// `impl World { … }` naming no struct its module declares: another module's type, or one
+/// not declared anywhere. Another module adds methods through a trait (spec §7.3, D-0139).
+pub const IMPL_BLOCK_OTHER_MODULE: &str = "DZ0320";
+/// `impl Shape { … }` naming the module's union, enum or trait: only a struct's methods are
+/// written outside its body (spec §7.3, D-0139).
+pub const IMPL_BLOCK_NOT_A_STRUCT: &str = "DZ0321";
+/// A field, tie, constructor, constant, associated type, or `virtual` or `override`
+/// method in an `impl World { … }` block, which holds plain methods only (spec §7.3,
+/// D-0139).
+pub const IMPL_BLOCK_MEMBER: &str = "DZ0322";
+/// `impl<U> Grid<U> { … }` for `struct Grid<T>`: the block repeats the struct's type
+/// parameters, by name and in order, with no bounds of its own (spec §7.3, D-0139).
+pub const IMPL_BLOCK_PARAMETERS: &str = "DZ0323";
 
 // --- DZ04xx: ownership and flow analysis (spec §6) -----------------------------
 

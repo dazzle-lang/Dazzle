@@ -2,7 +2,10 @@
 id: D-0118
 title: "parallel { … }: a block keyword runs calls at the same time, in place of join!"
 status: decided
+revised: r153 (D-0120)
 ---
+
+**Revised since, by r153 (D-0120):** the loop is the language's own too, `parallel for`; only `spawn` is the library's (§22.3). The rest is the decision as it was made; the spec is what the language is now.
 
 **Decided, 2026-11-24, r151: spec §22.3**, with §2.7, §12.8 and §20. The user's choice.
 

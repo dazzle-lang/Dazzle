@@ -88,6 +88,7 @@ fn analyse_with(
         dz_diag::render_to_string(&map, &diags)
     );
 
+    dz_resolve::join_methods(&mut files, &mut diags);
     let resolution = dz_resolve::resolve(&ws, &files);
     diags.extend(resolution.diagnostics.clone());
     let checked = dz_check::check(&ws, &resolution, &files, &map);

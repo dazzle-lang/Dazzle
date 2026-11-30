@@ -71,7 +71,9 @@ clause is the most a function may kill) and T-0313 (r175, a container may hold v
 T-0314 is decided too (r177): a tie path goes on past a map's entries, and a payload's kill
 is still written.
 T-0321, a hole in the ties check found on the way, and T-0322, what r175 left, are done
-(r176).
+(r176). T-0308, the small things the roguelike met, is done but for its one question, which
+is T-0325 (a type's methods in more than one file); its last help found T-0324, a second
+hole in the ties check, open: a view taken through a result with no `in` survives a kill.
 
 Suggested order, as of 2026-11-29: finish M19's open rows. Then T-0138, with M20 beside it,
 since the program is where an agent's diagnostics are tried; T-0252's hand run early, as the
@@ -356,14 +358,13 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0298](tasks/T-0298-mut-array-passed-function-that-returns.md)** &mut of an array passed to a function that returns a view of it is DZ0436 · deferral, checker
 - **[T-0301](tasks/T-0301-port-ecs-benchmark-library-from-query2.md)** Port the ECS benchmark's library from query2 to the one query over a pack · feature, concurrency
 
-## M20 — Working with an agent (6 open)
+## M20 — Working with an agent (5 open)
 
 - **[T-0059](tasks/T-0059-diagnostics-for-habits-from-rust-c.md)** Diagnostics for habits from Rust and C++ · feature, llm-tooling
 - **[T-0065](tasks/T-0065-checking-game-without-looking-at-it.md)** Checking a game without looking at it · feature, llm-tooling
 - **[T-0067](tasks/T-0067-doc-tests.md)** Doc tests · design, language
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 - **[T-0287](tasks/T-0287-dz-fmt-with-no-file-formats.md)** dz fmt with no file formats the project, as dz check checks it · feature, llm-tooling
-- **[T-0308](tasks/T-0308-dz-fix-writes-clauses-one-call.md)** dz fix writes clauses one call deep a pass, and a struct literal wants every field: what the roguelike met · feature, tooling
 
 ## M21 — MSVC (2 open)
 

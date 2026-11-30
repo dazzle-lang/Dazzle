@@ -808,15 +808,49 @@ impl<'a> Parser<'a> {
                 span,
                 format!("expected the trait being implemented, found {found}"),
                 "expected a trait",
-                "an implementation is written `impl Trait for Type { … }` (spec §7.6)",
+                "an implementation is written `impl Trait for Type { … }`, and a struct's \
+                 methods outside its body `impl Type { … }` (spec §7.6, §7.3)",
             );
+        }
+        // `impl World { … }`: what was read is the type, and its methods are its own
+        // (spec §7.3, D-0139).
+        if let Some(path) = trait_path.clone().filter(|_| self.at(TokenKind::LBrace)) {
+            let self_ty = Type { span: path.span, kind: TypeKind::Path(path) };
+            let name = self_ty_name(&self_ty);
+            let items = self.parse_members(&name);
+            return ImplDecl {
+                span: self.span_from(start),
+                generics,
+                trait_path: None,
+                inherent: true,
+                self_ty,
+                items,
+            };
         }
         self.expect_in(TokenKind::For, "between the trait and the type it is implemented for");
         let self_ty = self.parse_type();
         let items = self.parse_members("");
-        ImplDecl { span: self.span_from(start), generics, trait_path, self_ty, items }
+        ImplDecl {
+            span: self.span_from(start),
+            generics,
+            trait_path,
+            inherent: false,
+            self_ty,
+            items,
+        }
     }
+}
 
+/// The name an `impl World { … }` block's type is spelt with, `World` in `Grid<T>`'s place
+/// too: a member of that name is a constructor, which the block may not hold (spec §7.3).
+fn self_ty_name(ty: &Type) -> String {
+    match &ty.kind {
+        TypeKind::Path(p) => p.segments.last().map(|s| s.name.name.clone()).unwrap_or_default(),
+        _ => String::new(),
+    }
+}
+
+impl Parser<'_> {
     /// `: Allocator + Drawable`, `: Mul<f32> + Mul<Vec2>` — a type position, so `<` is
     /// always generic arguments. The expression-style path used to be read here, and it
     /// accepts `>` only before `::`, `(` or `{`, which made `Mul<f32> + …` a syntax error.
@@ -864,6 +898,7 @@ impl<'a> Parser<'a> {
                 attrs: Vec::new(),
                 vis: Vis::Private,
                 kind: MemberKind::CfgIf(c),
+                file: None,
             };
         }
         let docs = self.eat_docs();
@@ -986,7 +1021,7 @@ impl<'a> Parser<'a> {
             }
         };
 
-        Member { span: self.span_from(start), docs, attrs, vis, kind }
+        Member { span: self.span_from(start), docs, attrs, vis, kind, file: None }
     }
 
     fn parse_ctor(&mut self) -> FnDecl {

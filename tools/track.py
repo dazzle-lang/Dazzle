@@ -5,7 +5,7 @@ those headers, so listing every task costs one line per task rather than every f
 
     python tools/track.py tasks [--milestone M12] [--status open|done|all] [--area A] [--kind K]
     python tools/track.py milestones
-    python tools/track.py decisions [--status decided|open|all]
+    python tools/track.py decisions [--status decided|open|revised|all]
     python tools/track.py show T-0050
     python tools/track.py new task "Title" --milestone M12 --area stdlib [--kind feature]
     python tools/track.py new decision "Question"
@@ -165,9 +165,15 @@ def cmd_milestones(a):
 
 
 def cmd_decisions(a):
-    rows = [d for d in items("D") if a.status == "all" or d.get("status") == a.status]
+    # `revised` is not a status: a decision changed since is still decided, and says in its
+    # header what changed it, so the ones to read with the spec beside them can be listed.
+    if a.status == "revised":
+        rows = [d for d in items("D") if d.get("revised")]
+    else:
+        rows = [d for d in items("D") if a.status == "all" or d.get("status") == a.status]
     for d in rows:
-        print(f"{d['id']}  {d.get('status', '?'):7} {d.get('title', '?')}")
+        changed = f"  [revised: {d['revised']}]" if d.get("revised") else ""
+        print(f"{d['id']}  {d.get('status', '?'):7} {d.get('title', '?')}{changed}")
     print(f"({len(rows)} decisions)")
 
 
@@ -274,6 +280,35 @@ def cmd_check(a):
                     problems.append(f"{name}: unknown milestone `{it['milestone']}`")
                 if it.get("kind") and it["kind"] not in TASK_KIND:
                     problems.append(f"{name}: kind `{it['kind']}` is not one of {sorted(TASK_KIND)}")
+
+    # A decision changed since it was made says what changed it, `revised: r179 (D-0138)`,
+    # and one that changes another names it, `revises: D-0015`: the earlier one must then
+    # say so in turn, which is what a reader of it alone needs (docs/decisions/README.md).
+    with open(os.path.join(DOCS, "spec", "README.md"), encoding="utf-8") as f:
+        latest = re.search(r"revision (\d+)", f.read())
+    latest = int(latest.group(1)) if latest else 0
+    decisions = {d.get("id"): d for d in items("D")}
+    for d in decisions.values():
+        name = os.path.basename(d["_file"])
+        by = d.get("revised")
+        if by is not None:
+            cited = re.findall(r"\bD-\d{4}\b", by)
+            revisions = [int(r) for r in re.findall(r"\br(\d+)\b", by)]
+            if not cited and not revisions:
+                problems.append(f"{name}: `revised` names no revision (`r179`) and no decision (`D-0138`)")
+            for c in cited:
+                if c not in decisions:
+                    problems.append(f"{name}: `revised` names {c}, which does not exist")
+            for r in revisions:
+                if r > latest:
+                    problems.append(f"{name}: `revised` names r{r}, and the spec is at r{latest}")
+        for target in re.findall(r"\bD-\d{4}\b", d.get("revises", "")):
+            if target not in decisions:
+                problems.append(f"{name}: `revises` names {target}, which does not exist")
+            elif d["id"] not in decisions[target].get("revised", ""):
+                problems.append(
+                    f"{name}: revises {target}, whose header does not say `revised: … ({d['id']})`"
+                )
 
     # §N.M cross-references in the spec must name a heading, or a decision for §18.N.
     spec = os.path.join(DOCS, "spec")

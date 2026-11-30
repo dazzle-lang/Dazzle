@@ -75,6 +75,7 @@ fn check(entry: &Path) -> Checked {
     }
     assert!(!diags.has_errors(), "fixture should lex and parse cleanly");
 
+    dz_resolve::join_methods(&mut files, &mut diags);
     let resolution = dz_resolve::resolve(&ws, &files);
     let resolve_failed = resolution.diagnostics.has_errors();
     diags.extend(resolution.diagnostics.clone());

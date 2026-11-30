@@ -2,6 +2,30 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## The docs by version, and decisions that say when they were changed (2026-11-30)
+
+The user saw D-0015 on the website saying `?` may not wrap a reference, the day r179 made
+`(&T)?` a type. The page was a faithful copy: r179 had recorded its change in D-0093 and
+not in D-0015. Three things came of it, each the user's call.
+
+- **The decisions left the website.** A log of what was settled on its day reads as the
+  language when it is published beside the spec. The spec's `D-NNNN` cites link to the
+  files here.
+- **The website is two versions of the docs**, as other languages keep theirs: the latest
+  release's at the root, frozen and built from its tag (spec, playground compiler and all),
+  and `master`'s under `/next/` with a notice that it is not released. Until then the site
+  showed `master` to someone who had installed 0.2, which is the same mistake as D-0015's,
+  larger. Each page says when it last changed, and "What's new" is made from
+  `docs/releases/`, with the changelog's rows since the last release on the `/next/` copy.
+  The site's `CLAUDE.md` has the mechanics; its `release` branch is 0.2's pages on today's
+  site code.
+- **A decision changed since says so in its header**, `revised: r179 (D-0138)`, and the one
+  that changed it says `revises: D-0015`; `track.py check` fails while the second is
+  written and the first is not, which is the step r179 missed. An audit of all 135 decided
+  decisions against the spec found 36 stale in part with no note, nearly all respellings
+  (r98 to r100's views, r135's `clone`, r179's `(&T)?`); with the ones that had notes, 43
+  carry the header. `docs/decisions/README.md` says what the audit did not reach.
+
 ## r179: a reference or nothing is `(&T)?` (T-0323, D-0138; 2026-11-30)
 
 T-0305 row 1, the user's call, with text and slices following. Smaller than it looked: the

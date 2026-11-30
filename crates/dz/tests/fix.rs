@@ -364,3 +364,125 @@ fn fix_removes_the_bang_from_a_builtin() {
     );
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0));
 }
+
+/// Take a diagnostic's offered fix, as an editor would: its edits written into the file.
+fn take(dir: &Path, fix: &serde_json::Value) {
+    // Last first, so each edit's offsets still hold.
+    let mut edits: Vec<(usize, usize, String)> = fix["edits"]
+        .as_array()
+        .unwrap_or_else(|| panic!("a fix with edits: {fix}"))
+        .iter()
+        .map(|e| {
+            let at = |k: &str| e[k].as_u64().unwrap() as usize;
+            (at("start"), at("end"), e["text"].as_str().unwrap().to_owned())
+        })
+        .collect();
+    edits.sort_by_key(|e| std::cmp::Reverse(e.0));
+    let mut text = std::fs::read_to_string(dir.join("src/main.dz")).unwrap();
+    for (start, end, new) in edits {
+        text.replace_range(start..end, &new);
+    }
+    std::fs::write(dir.join("src/main.dz"), text).unwrap();
+}
+
+/// A result with no `in` is tied to its whole input, so a kill of anything in the world
+/// ends the hero (spec §6.7). Where the function returns a view of less and saying so would
+/// mend the use, the help names the clause and the editor offers it (T-0308, row 2); where
+/// it would not, the hero's own list growing, nothing is offered. The clause is a promise
+/// its author makes, so `dz fix` leaves it.
+#[test]
+fn an_unsaid_in_is_offered_where_it_mends_the_use() {
+    let dir = project(
+        "unsaid_in",
+        "struct Actor {\n    pub hp: i32\n    pub pack: List<i32>\n}\n\n\
+         struct Log {\n    pub lines: List<String>\n\n    \
+         pub fn add(&mut self, s: String) kills self.lines@items sends s to self {\n        \
+         lines.push(s)\n    }\n}\n\n\
+         struct World {\n    pub actors: List<Actor>\n    pub boss: Actor\n    pub log: Log\n\n    \
+         pub fn hero_mut(&mut self) -> &mut Actor {\n        return &mut actors[0]\n    }\n\n    \
+         pub fn boss_mut(&mut self) -> &mut Actor {\n        return &mut boss\n    }\n}\n\n\
+         fn hit(world: &mut World) kills world.log.lines@items {\n    \
+         let hero = world.hero_mut()\n    world.log.add(String(\"ouch\"))\n    hero.hp -= 1\n}\n\n\
+         fn recruit(world: &mut World) kills world.actors@items {\n    \
+         let hero = world.hero_mut()\n    \
+         world.actors.push(Actor{ hp: 1, pack: List<i32>() })\n    hero.hp -= 1\n}\n\n\
+         fn arm(world: &mut World) kills world {\n    \
+         let boss = world.boss_mut()\n    boss.pack.push(1)\n    boss.hp -= 1\n}\n\n\
+         fn main() {\n    \
+         let mut w = World{ actors: List<Actor>(), boss: Actor{ hp: 9, pack: List<i32>() }, \
+         log: Log{ lines: List<String>() } }\n    \
+         w.actors.push(Actor{ hp: 3, pack: List<i32>() })\n    \
+         hit(&mut w)\n    recruit(&mut w)\n    arm(&mut w)\n}\n",
+    );
+    let uses = |v: &serde_json::Value| -> Vec<(u64, serde_json::Value)> {
+        let all = v["diagnostics"].as_array().unwrap();
+        let after = all.iter().filter(|d| d["code"] == "DZ0413");
+        after.map(|d| (d["line"].as_u64().unwrap(), d.clone())).collect()
+    };
+    let before = source(&dir);
+    let line = |text: &str| before.lines().position(|l| l.contains(text)).unwrap() as u64 + 1;
+    let v = json(&dir);
+    let found = uses(&v);
+    let lines: Vec<u64> = found.iter().map(|(l, _)| *l).collect();
+    // The use after the log grew, the one after the hero's own list did, and the boss
+    // after its own pack did.
+    let hit = line("world.log.add") + 1;
+    assert_eq!(lines, [hit, line("world.actors.push(Actor{ hp: 1") + 1, line("boss.hp -= 1")]);
+    let (_, mended) = &found[0];
+    assert!(
+        mended["help"][0].as_str().unwrap().contains("write `in self.actors@items`"),
+        "{mended}"
+    );
+    assert_eq!(mended["fix"]["title"], "write `in self.actors@items` on `hero_mut`");
+    assert_eq!(mended["fix"]["certain"], false);
+    // The list the hero is in moved, and a view of the boss dies with a kill made through
+    // it: no clause on either function would keep them.
+    for (_, d) in &found[1..] {
+        assert!(d["fix"].is_null(), "{d}");
+        assert!(!d["help"][0].as_str().unwrap().contains("says no `in`"), "{d}");
+    }
+
+    Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert_eq!(source(&dir), before, "a clause its author promises is never written unasked");
+
+    take(&dir, &mended["fix"]);
+    let text = source(&dir);
+    assert!(
+        text.contains("pub fn hero_mut(&mut self) -> &mut Actor in self.actors@items {"),
+        "{text}"
+    );
+    let lines: Vec<u64> = uses(&json(&dir)).iter().map(|(l, _)| *l).collect();
+    assert!(!lines.contains(&hit) && lines.len() == 2, "the clause mends the use: {lines:?}");
+}
+
+/// The value where a reference to it is wanted: `tick(self)` in a `&mut self` method, where
+/// `self` is the value and not the reference its receiver is written as (T-0308, row 4).
+/// The help says what to write and the editor offers it; a temporary has no place to name.
+#[test]
+fn a_value_where_a_reference_is_wanted_is_offered_one() {
+    let dir = project(
+        "reference_wanted",
+        "struct World {\n    pub turns: i32\n\n    \
+         pub fn turn(&mut self) {\n        tick(self)\n    }\n}\n\n\
+         fn tick(world: &mut World) {\n    world.turns += 1\n}\n\n\
+         fn show(world: &World) -> i32 {\n    return world.turns\n}\n\n\
+         fn main() {\n    let mut w = World{ turns: 0 }\n    w.turn()\n    \
+         println!(\"{}\", show(w))\n    tick(World{ turns: 0 })\n}\n",
+    );
+    let v = json(&dir);
+    let found = v["diagnostics"].as_array().unwrap();
+    assert!(found.iter().all(|d| d["code"] == "DZ0501") && found.len() == 3, "{v}");
+    let offered: Vec<Option<&str>> = found.iter().map(|d| d["fix"]["title"].as_str()).collect();
+    assert_eq!(offered, [Some("write `&mut self`"), Some("write `&w`"), None]);
+    assert!(found[0]["help"][0].as_str().unwrap().contains("`&mut self`"), "{v}");
+    assert_eq!(found[0]["fix"]["certain"], false);
+
+    // One offer at a time: each edit's offsets are into the file as it was checked.
+    for _ in 0..2 {
+        let v = json(&dir);
+        take(&dir, &v["diagnostics"][0]["fix"]);
+    }
+    let text = source(&dir);
+    assert!(text.contains("        tick(&mut self)\n") && text.contains("show(&w)"), "{text}");
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(1), "{text}");
+}

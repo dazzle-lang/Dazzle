@@ -2,6 +2,7 @@
 id: D-0033
 title: `move` on a copyable value
 status: decided
+revised: r135 (D-0106)
 ---
 
 **Superseded by D-0106 (2026-11-15, by the user), built by T-0235 (r135):** values move by

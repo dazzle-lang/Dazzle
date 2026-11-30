@@ -322,6 +322,13 @@ pub fn analyse_selecting(
     let mut finished = None;
     let mut flow_diags = Diagnostics::new();
     if parsed_cleanly || tolerant {
+        // A struct's methods written in `impl World { … }` blocks join its body before any
+        // name is resolved (spec §7.3, D-0139).
+        let mut joined = Diagnostics::new();
+        dz_resolve::join_methods(&mut files, &mut joined);
+        if parsed_cleanly {
+            diags.extend(joined);
+        }
         let r = dz_resolve::resolve(&ws, &files);
         lap = timings.lap("resolve names", lap);
         let resolved_cleanly = parsed_cleanly && !r.diagnostics.has_errors();

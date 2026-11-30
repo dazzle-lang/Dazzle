@@ -82,7 +82,9 @@ clause is the most a function may kill) and T-0313 (r175, a container may hold v
 T-0314 is decided too (r177): a tie path goes on past a map's entries, and a payload's kill
 is still written.
 T-0321, a hole in the ties check found on the way, and T-0322, what r175 left, are done
-(r176).
+(r176). T-0308, the small things the roguelike met, is done but for its one question, which
+is T-0325 (a type's methods in more than one file); its last help found T-0324, a second
+hole in the ties check, open: a view taken through a result with no `in` survives a kill.
 
 Suggested order, as of 2026-11-29: finish M19's open rows. Then T-0138, with M20 beside it,
 since the program is where an agent's diagnostics are tried; T-0252's hand run early, as the

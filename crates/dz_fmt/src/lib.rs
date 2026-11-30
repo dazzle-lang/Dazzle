@@ -566,11 +566,12 @@ impl<'a> Printer<'a> {
             }
             ItemKind::Impl(i) => {
                 let tr = i.trait_path.as_ref().map(|p| self.path(p)).unwrap_or_default();
-                let head = format!(
-                    "impl{} {tr} for {} {{",
-                    generics_str(&i.generics),
-                    self.ty(&i.self_ty)
-                );
+                // `impl World { … }`, a struct's own methods, names no trait (spec §7.3).
+                let head = if i.inherent {
+                    format!("impl{} {} {{", generics_str(&i.generics), self.ty(&i.self_ty))
+                } else {
+                    format!("impl{} {tr} for {} {{", generics_str(&i.generics), self.ty(&i.self_ty))
+                };
                 self.line(&head);
                 self.indent += 1;
                 self.members(&i.items);

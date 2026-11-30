@@ -1,0 +1,24 @@
+// A struct declares its fields, ties and constructors in its body, and may write more of its
+// methods in `impl` blocks in any file of its module: rules.dz holds these types' rules
+// (spec §7.3, D-0139).
+
+pub struct World {
+    m_turn: i32
+    m_log: List<String>
+
+    tie @log = m_log@items
+
+    pub fn turn(&self) -> i32 {
+        return m_turn
+    }
+}
+
+pub struct Grid<T: Clone> {
+    m_cells: List<T>
+
+    tie @cells = m_cells@items
+
+    pub fn len(&self) -> usize {
+        return m_cells.len()
+    }
+}

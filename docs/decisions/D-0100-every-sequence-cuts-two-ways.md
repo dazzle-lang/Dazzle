@@ -2,7 +2,11 @@
 id: D-0100
 title: Every sequence cuts two ways, and text says its unit, byte or character
 status: decided
+revised: r179 (D-0138)
+revises: D-0069
 ---
+
+**Revised since, by r179 (D-0138):** where it says `null`, the answer is `none`: `xs.get(i)` is a `(&T)?` and `xs.slice(a, b)` a `(&[]T)?` (§5.3). The rest is the decision as it was made; the spec is what the language is now.
 
 **Arrays, slices and `List` all cut with `xs[a..b]`, `xs[a..]` and `xs[..b]`, which panic
 when the range does not fit, and have `xs.slice(a, b)`, which gives `null` there instead,

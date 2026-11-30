@@ -1,0 +1,8 @@
+fn main() {
+    let mut w = World::new_game()
+    w.tick()
+    w.tick()
+    println!("{} {}", w.turn(), w.last() or "")
+    let g = Grid<i32>::with(7, 3)
+    println!("{} {}", g.len(), g.first() or &0)
+}

@@ -140,6 +140,18 @@ impl<'a> Dumper<'a> {
                     }
                 });
             }
+            ItemKind::Impl(i) if i.inherent => {
+                self.line(format_args!(
+                    "impl{} {}",
+                    generics_str(&i.generics),
+                    type_str(&i.self_ty)
+                ));
+                self.nest(|d| {
+                    for m in &i.items {
+                        d.member(m);
+                    }
+                });
+            }
             ItemKind::Impl(i) => {
                 self.line(format_args!(
                     "impl{} {} for {}",

@@ -2,6 +2,7 @@
 id: D-0137
 title: A tie path goes on past a map's entries
 status: decided
+revises: D-0135
 ---
 
 **Decided: T-0314's B, and not its A** (r177, 2026-11-30, by the user). A tie path goes on

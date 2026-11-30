@@ -1,0 +1,84 @@
+// Spec §6.5, §10.5: a `defer` runs when its scope is left, on every way out. A value moved
+// between the `defer` and there is gone when it runs, so the read in it is a read after the
+// move (§6.4), reported once however many ways out there are. One written again before
+// the scope ends, returned, or deferred in a scope that ended before the move, is fine.
+// expect: DZ0401, DZ0401, DZ0401
+
+fn take(s: String) {
+    println!("took {}", s)
+}
+
+// The bug: the defer runs after the move.
+fn moved_before_it_runs() {
+    let name = String("Ada")
+    defer println!("bye {}", name)
+    take(name)
+}
+
+// Two ways out, one mistake: reported once.
+fn two_ways_out(early: bool) {
+    let name = String("Ada")
+    defer println!("bye {}", name)
+    take(name)
+    if early {
+        return
+    }
+    println!("late")
+}
+
+// Left by a break after the move.
+fn in_a_loop() {
+    for i in 0..3 {
+        let name = String("Ada")
+        defer println!("bye {}", name)
+        if i == 1 {
+            take(name)
+            break
+        }
+    }
+}
+
+// Valid: written again before the scope ends.
+fn written_again() {
+    let mut name = String("Ada")
+    defer println!("bye {}", name)
+    take(name)
+    name = String("Bob")
+}
+
+// Valid: the early way out is before the move, and the late one after a new value.
+fn early_is_before(early: bool) {
+    let mut name = String("Ada")
+    defer println!("bye {}", name)
+    if early {
+        return
+    }
+    take(name)
+    name = String("Bob")
+}
+
+// Valid: the value returned is made before the defer runs, and is still there.
+fn returned() -> String {
+    let name = String("Ada")
+    defer println!("bye {}", name)
+    return name
+}
+
+// Valid: the inner scope ended, and its defer ran, before the move.
+fn inner_scope() {
+    let name = String("Ada")
+    {
+        defer println!("bye {}", name)
+    }
+    take(name)
+}
+
+fn main() {
+    moved_before_it_runs()
+    two_ways_out(false)
+    in_a_loop()
+    written_again()
+    early_is_before(true)
+    println!("{}", returned())
+    inner_scope()
+}

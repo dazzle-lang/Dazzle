@@ -560,7 +560,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                     }
                 }
                 let owner = (item.vis == Vis::Public).then_some(&s.name.name);
-                self.members(&s.members, Some(&fields), owner);
+                self.members(&s.members, Some(&fields), owner, &[]);
                 self.pop_scope();
             }
             ItemKind::Trait(t) => {
@@ -573,7 +573,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                 // A trait has no fields, but its default methods do have a `self` (spec
                 // §7.6) — the same scope that binds a struct's fields binds that.
                 let owner = (item.vis == Vis::Public).then_some(&t.name.name);
-                self.members(&t.items, Some(&[]), owner);
+                self.members(&t.items, Some(&[]), owner, &[]);
                 self.pop_scope();
             }
             ItemKind::Impl(i) => {
@@ -588,7 +588,33 @@ impl<'a, 'w> Walker<'a, 'w> {
                 // type's own do (spec §7.3) — all of them in the type's own module, and
                 // only the `pub` ones from anywhere else (spec §4, §7.6).
                 let fields = self.fields_of_type(&i.self_ty);
-                self.members(&i.items, Some(&fields), None);
+                // A struct's own methods, written in an `impl World { … }` block: a bare call
+                // to any of the struct's methods means it on `self`, as in its body, and
+                // each is as public as it says (spec §7.3, D-0139).
+                let (also, owner) = if i.inherent {
+                    let named = match &i.self_ty.kind {
+                        TypeKind::Path(p) if p.segments.len() == 1 => {
+                            self.r.lookup(self.module, &p.segments[0].name.name)
+                        }
+                        _ => None,
+                    };
+                    let also: Vec<String> = named
+                        .map(|sym| {
+                            self.r
+                                .symbol(sym)
+                                .members
+                                .iter()
+                                .filter(|m| m.takes_self)
+                                .map(|m| m.name.clone())
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let public = named.filter(|s| self.r.symbol(*s).vis == Vis::Public);
+                    (also, public.map(|s| self.r.symbol(s).name.clone()))
+                } else {
+                    (Vec::new(), None)
+                };
+                self.members(&i.items, Some(&fields), owner.as_ref(), &also);
                 self.pop_scope();
             }
             ItemKind::Union(u) => {
@@ -601,7 +627,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                 }
                 // A union's methods have a `self` and no fields to see bare (spec §7.5).
                 let owner = (item.vis == Vis::Public).then_some(&u.name.name);
-                self.members(&u.methods, Some(&[]), owner);
+                self.members(&u.methods, Some(&[]), owner, &[]);
                 self.pop_scope();
             }
             ItemKind::Enum(e) => {
@@ -679,6 +705,7 @@ impl<'a, 'w> Walker<'a, 'w> {
         members: &[Member],
         fields_in_scope: Option<&[String]>,
         owner: Option<&String>,
+        also: &[String],
     ) {
         // A trait's items are as public as the trait (spec §4); a struct's are their own.
         let is_trait = fields_in_scope.is_some_and(|f| f.is_empty());
@@ -690,9 +717,15 @@ impl<'a, 'w> Walker<'a, 'w> {
                     MemberKind::Fn(f) if f.self_param.is_some() => Some(f.name.name.clone()),
                     _ => None,
                 })
+                .chain(also.iter().cloned())
                 .collect(),
         );
         for m in members {
+            // A method copied in from an `impl World { … }` block is walked there, in its
+            // own file and through that file's imports (spec §7.3, D-0139).
+            if m.file.is_some() {
+                continue;
+            }
             let target = match &m.kind {
                 MemberKind::Field(_) => AttrTarget::Other("a field"),
                 MemberKind::Fn(f) => {

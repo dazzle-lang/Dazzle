@@ -66,8 +66,10 @@ inside a loop, which the proposer places and the region check refuses. Fixed.
 
 **An elided `in` is the widest one.** `hero_mut(&mut self) -> &mut Actor` tied the hero to
 the whole world, so adding a line to the log ended it: seven `DZ0413`s, gone with `in
-self.actors@items`. The default is safe and the message does not point at the cure
-([T-0308](T-0308-dz-fix-writes-clauses-one-call.md), row 2).
+self.actors@items`. The message did not point at the cure; since 2026-11-30 it names the
+clause ([T-0308](T-0308-dz-fix-writes-clauses-one-call.md), row 2). The default is not as
+safe as it was taken to be: a view taken through such a result survives a real kill
+([T-0324](T-0324-view-taken-through-result-with-no.md)).
 
 **T-0123's rule, one argument per kill, refused nothing** in these 2,000 lines.
 

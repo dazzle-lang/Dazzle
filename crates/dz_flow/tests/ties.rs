@@ -71,6 +71,7 @@ impl Fixture {
             }
             files.insert(module.id, parsed);
         }
+        dz_resolve::join_methods(&mut files, &mut diags);
         let res = dz_resolve::resolve(&ws, &files);
         diags.extend(res.diagnostics.clone());
         let checked = dz_check::check(&ws, &res, &files, &map);

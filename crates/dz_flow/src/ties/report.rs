@@ -9,16 +9,18 @@ use dz_ast::{Ident, TiePath, TieStep};
 use dz_check::TypeTable;
 use dz_diag::{codes, Diagnostic, Diagnostics, Edit};
 use dz_hir::ty::Ty;
-use dz_hir::Body;
+use dz_hir::{Body, BodyOwner, Hir};
 use dz_resolve::{Resolution, SymbolId};
 use dz_span::{SourceMap, Span};
 
-use super::body::{body_signature, BodyAnalysis, KillKind};
+use super::body::{analyse_body_assuming, body_signature, BodyAnalysis, KillKind, Unsaid};
 use super::{canonical_place, export_steps, minimal, ties, Mismatch, Place, Step};
 
 /// Report what [`super::analyse_body`] found in `body`. `map` is only for laying out the
-/// tie a fix declares.
+/// tie a fix declares, and `hir` only for what a help says of a function `body` calls: the
+/// findings themselves come from `body` and signatures alone.
 pub fn report(
+    hir: &Hir,
     body: &Body,
     table: &TypeTable,
     res: &Resolution,
@@ -108,6 +110,7 @@ pub fn report(
              something `{through}` does not own, or a copy of it (spec §6.7)"
         )));
     }
+    let mut tried: Vec<(Unsaid, Option<NarrowerIn>)> = Vec::new();
     for u in &a.invalid_uses {
         let tie = show(&u.tie);
         let killed = show(&u.killed.place);
@@ -169,19 +172,45 @@ pub fn report(
             );
             continue;
         }
-        diags.push(
-            Diagnostic::error(
-                codes::USE_AFTER_KILL,
-                format!("used after the memory it points into was killed: `{tie}`"),
-            )
-            .at(file, u.span, format!("points into `{tie}`"))
-            .with_secondary(file, u.killed.span, format!("{how} `{killed}`"))
-            .with_help(
+        let d = Diagnostic::error(
+            codes::USE_AFTER_KILL,
+            format!("used after the memory it points into was killed: `{tie}`"),
+        )
+        .at(file, u.span, format!("points into `{tie}`"))
+        .with_secondary(file, u.killed.span, format!("{how} `{killed}`"));
+        // Tied to all of `tie` only because the function it came from says no `in`: where
+        // an `in` there would mend this use, that is the cure, and the one a reader of
+        // "points into `world`" would not think of (T-0308). Tried once for each function.
+        let narrower = u.unsaid.as_ref().and_then(|unsaid| {
+            if !tried.iter().any(|(who, _)| who == unsaid) {
+                tried.push((unsaid.clone(), narrower_in(hir, table, res, map, body, unsaid)));
+            }
+            let (_, found) = tried.iter().find(|(who, _)| who == unsaid)?;
+            found.as_ref().filter(|n| !n.still.contains(&u.span))
+        });
+        diags.push(match narrower {
+            Some(n) => {
+                let (name, clause) = (&n.name, &n.clause);
+                let d = d.with_help(format!(
+                    "`{name}` says no `in`, so its result is tied to all of `{tie}`, and a \
+                     kill of any part of it ends the result. Its body returns a view of less, \
+                     which this kill does not end: write `{clause}` after its result's type, \
+                     or use this before the kill (spec §6.7)"
+                ));
+                match &n.edit {
+                    Some(edit) => d.with_suggestion(
+                        format!("write `{clause}` on `{name}`"),
+                        vec![edit.clone()],
+                    ),
+                    None => d,
+                }
+            }
+            None => d.with_help(
                 "a call, write, move or drop that can move or free memory ends every \
                  reference into it: use this before that happens, or get it again after \
                  (spec §6.7)",
             ),
-        );
+        });
     }
     // One diagnostic each, in order: the aliased kills, then the uses.
     let places =
@@ -798,6 +827,94 @@ fn call_name(body: &Body, res: &Resolution, call: dz_hir::ExprId) -> String {
         },
         dz_hir::Callee::Value(_) => "the function value".to_owned(),
     }
+}
+
+/// The `in` a function could write, for [`narrower_in`].
+struct NarrowerIn {
+    /// The function, as the call names it.
+    name: String,
+    /// `in self.actors@items`.
+    clause: String,
+    /// The clause written after the result's type; `None` where a macro wrote the function.
+    edit: Option<Edit>,
+    /// The uses in the calling body that are still after a kill with the clause written:
+    /// every other use it is offered for, it mends.
+    still: Vec<Span>,
+}
+
+/// The `in` that `unsaid` could say, and what it would mend in `body`. A function that says
+/// no `in` has its result tied to its whole input, and its body may return a view of less:
+/// `hero_mut(&mut self) -> &mut Actor` ties the hero to the whole world, so a line added to
+/// the world's log ends it, and `in self.actors@items` is what `hero_mut` returns (T-0308).
+///
+/// What the clause would mend is found by walking `body` again as if it were written, not
+/// by reasoning about the kill, so a help never sends anyone to write a clause that changes
+/// nothing. `None` where the function returns its input whole or the clause is not one it
+/// may write. This reads another function's body, which no finding does: it is only what a
+/// help says.
+fn narrower_in(
+    hir: &Hir,
+    table: &TypeTable,
+    res: &Resolution,
+    map: &SourceMap,
+    body: &Body,
+    unsaid: &Unsaid,
+) -> Option<NarrowerIn> {
+    let callee = hir.bodies().map(|(_, b)| b).find(|b| match &b.owner {
+        BodyOwner::Fn(sym) => *sym == unsaid.home,
+        BodyOwner::Method { owner, name } => *owner == unsaid.home && *name == unsaid.name,
+        _ => false,
+    })?;
+    // `std`'s signatures are not the reader's to change.
+    if map.try_get(callee.file).is_some_and(|f| f.path().starts_with("<std>")) {
+        return None;
+    }
+    let signature = body_signature(callee, table, res)?;
+    let sig = &signature.sig;
+    if !sig.ret_ties.is_empty() || !sig.ret_home.is_empty() {
+        return None;
+    }
+    let found = super::analyse_body(callee, table, res);
+    // Every return followed, and each a view of some part of the one input.
+    if !found.unchecked.is_empty() || !found.invalid_returns.is_empty() {
+        return None;
+    }
+    let returned = minimal(&found.returned);
+    let input = returned.first()?.local;
+    if !callee.params.contains(&input)
+        || returned.iter().any(|p| p.local != input || p.steps.is_empty())
+    {
+        return None;
+    }
+    let scope = signature.scope(table, res);
+    let mut paths: Vec<TiePath> = Vec::new();
+    let mut shown: Vec<String> = Vec::new();
+    for p in &returned {
+        let path = tie_path(table, res, callee, p);
+        // Through a field its callers cannot see, the type would have to declare a tie
+        // first: more than a help line should start.
+        dz_check::ties::resolve(&scope, &path).ok()?;
+        let text = dz_ast::dump::tie_path_str(&path);
+        if !shown.contains(&text) {
+            shown.push(text);
+            paths.push(path);
+        }
+    }
+    let clause = match shown.as_slice() {
+        [one] => format!("in {one}"),
+        many => format!("in ({})", many.join(", ")),
+    };
+    let still = analyse_body_assuming(body, table, res, unsaid, &paths)
+        .invalid_uses
+        .iter()
+        .map(|u| u.span)
+        .collect();
+    let written_by_macro = callee.block(callee.root).span.start <= callee.span.end;
+    let edit = sig.ret_span.filter(|_| !written_by_macro).map(|ret| {
+        let at = ret.end as usize;
+        Edit { file: callee.file, span: Span::new(at, at), text: format!(" {clause}") }
+    });
+    Some(NarrowerIn { name: signature.name.clone(), clause, edit, still })
 }
 
 /// `place` as a tie path, shown.

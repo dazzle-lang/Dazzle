@@ -1,0 +1,89 @@
+// Spec §6.7: a result with no `in` is in its one view input whole, and one `in` a value may
+// point into any tie beneath it. So may anything reached through it: a field, an element,
+// what a call returns through it. A real kill anywhere under the value ends a view taken
+// through it, and a kill made through it is a kill of the value whole, which `kills world`
+// says (T-0324). A type's part is a value of its type, and stays exact (§22.8).
+// expect: DZ0413, DZ0413
+
+struct Minion {
+    pub pack: List<i32>
+}
+
+struct Boss {
+    pub pack: List<i32>
+    pub minion: Minion
+}
+
+struct Actor {
+    pub hp: i32
+    pub pack: List<i32>
+}
+
+struct World {
+    pub actors: List<Actor>
+    pub boss: Boss
+
+    pub fn hero_mut(&mut self) -> &mut Actor {
+        return &mut actors[0]
+    }
+
+    pub fn hero_in(&mut self) -> &mut Actor in self.actors@items {
+        return &mut actors[0]
+    }
+
+    // In the boss, which holds a minion: the result may be either.
+    pub fn minion_mut(&mut self) -> &mut Minion in self.boss {
+        return &mut boss.minion
+    }
+}
+
+// The hero may be any actor, so its pack may be any actor's: the push ends `p`.
+fn through_elided(world: &mut World) -> i32 kills world.actors[*].pack@items {
+    let hero = world.hero_mut()
+    let p = &hero.pack[0]
+    world.actors[0].pack.push(1)
+    return p
+}
+
+// The same through a result `in` a value.
+fn through_a_value(world: &mut World) -> i32 kills world.boss.minion.pack@items {
+    let m = world.minion_mut()
+    let p = &m.pack[0]
+    world.boss.minion.pack.push(1)
+    return p
+}
+
+// Valid: a kill made through the hero is of the world whole, which the clause says.
+fn kill_through(world: &mut World) kills world {
+    let hero = world.hero_mut()
+    hero.pack.push(1)
+}
+
+// Valid: and through the minion, of the boss whole.
+fn kill_through_a_value(world: &mut World) kills world.boss {
+    let m = world.minion_mut()
+    m.pack.push(1)
+}
+
+// Valid: with the `in` written, the hero survives a kill elsewhere in the world.
+fn said(world: &mut World) kills world.actors[*].pack@items, world.boss.pack@items {
+    let hero = world.hero_in()
+    world.boss.pack.push(1)
+    hero.pack.push(1)
+    hero.hp -= 1
+}
+
+fn main() {
+    let mut w = World{
+        actors: List<Actor>(),
+        boss: Boss{ pack: List<i32>(), minion: Minion{ pack: List<i32>() } }
+    }
+    w.actors.push(Actor{ hp: 3, pack: List<i32>() })
+    w.actors[0].pack.push(7)
+    w.boss.minion.pack.push(7)
+    println!("{}", through_elided(&mut w))
+    println!("{}", through_a_value(&mut w))
+    kill_through(&mut w)
+    kill_through_a_value(&mut w)
+    said(&mut w)
+}

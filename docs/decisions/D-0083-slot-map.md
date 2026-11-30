@@ -2,7 +2,10 @@
 id: D-0083
 title: SlotMap and Key in std
 status: decided
+revised: r179 (D-0138)
 ---
+
+**Revised since, by r179 (D-0138):** a lookup is a reference or nothing: `get(k)` is a `(&T)?` and `get_mut(k)` a `(&mut T)?` (§14.4). The rest is the decision as it was made; the spec is what the language is now.
 
 **A general-purpose `SlotMap<T>` with typed `Key<T>`s in `std`, and no ECS; chosen by the
 user on 2026-10-22.**

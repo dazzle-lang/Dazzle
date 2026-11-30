@@ -2,7 +2,10 @@
 id: D-0081
 title: The collections pass
 status: decided
+revised: r179 (D-0138), r135 (D-0106)
 ---
+
+**Revised since, by r179 (D-0138), r135 (D-0106):** absence is `none`: `first()` and `last()` are a `(&T)?`; and `Extend<T>` is for a `Clone` element (§14.2). The rest is the decision as it was made; the spec is what the language is now.
 
 **`List`, `HashMap` and `String` rounded out together, a `HashSet` added, and `memmove` beside `memcpy`; chosen by the user on 2026-10-21.**
 

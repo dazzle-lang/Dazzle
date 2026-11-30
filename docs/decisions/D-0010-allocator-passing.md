@@ -2,6 +2,7 @@
 id: D-0010
 title: Allocator passing
 status: decided
+revised: r81 (D-0091)
 ---
 
 **Explicit parameter with a default argument.** It is the user's and the library's concern, not the language's (§14)

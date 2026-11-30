@@ -2,6 +2,7 @@
 id: D-0120
 title: "parallel for: the parallel loop is a keyword in front of for"
 status: decided
+revises: D-0118
 ---
 
 **Decided, 2026-11-25, r153: spec §22.3**, with §10.4 and §20. The user's choice of spelling.

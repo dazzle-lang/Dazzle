@@ -532,7 +532,9 @@ impl Interface<'_> {
     fn members(&mut self, outer: dz_span::Span, members: &[dz_ast::Member]) {
         use dz_ast::MemberKind;
         let mut cursor = outer.start;
-        for m in members {
+        // A method copied into a struct from an `impl World { … }` block is counted with the
+        // block, in its own file (spec §7.3, D-0139).
+        for m in members.iter().filter(|m| m.file.is_none()) {
             if m.span.start < cursor || m.span.end > outer.end {
                 return self.whole(outer, true);
             }

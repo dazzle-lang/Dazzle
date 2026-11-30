@@ -179,6 +179,37 @@ and required when a local shadows a field. So a field and a method (or an associ
 function) of one type may not share a name, which a bare `position` would leave ambiguous
 (DZ0585); a getter is `get_position()`, or the field `m_position`.
 
+**A struct's methods may also be written in `impl` blocks**, in any file of the module that
+declares it, so the rules of a large type can be split across files:
+
+```dz
+// world.dz
+pub struct World {
+    m_turn: i32
+    m_log: List<String>
+
+    tie @log = m_log@items
+}
+
+// combat.dz
+impl World {
+    pub fn attack(&mut self) kills self@log {
+        m_log.push(format!("turn {}: an attack", m_turn))
+    }
+}
+```
+
+A method there is the struct's own in every way: it sees the private fields bare, calls the
+other methods, is called `world.attack()`, and is as public as it says. Its names are
+resolved through its own file's imports. A generic struct's block repeats its parameters by
+the same names and in the same order, with no bounds of its own, which are the struct's:
+`impl<T> Grid<T> { … }` (DZ0323). A block holds plain methods and associated functions only;
+fields, ties, constructors, constants, associated types and `virtual` and `override` methods
+are written in the body, which still says what the type is (DZ0322). A struct may have any
+number of blocks. A type of another module, a dependency's or `std`'s, gains methods through
+a trait instead (DZ0320, §7.6), and a union's or an enum's methods stay in its body (DZ0321).
+`[DECIDED — D-0139]`
+
 **A function with no receiver is an associated function**: it belongs to the type, not to a
 value of it, and is called through the type — `Quat::identity()`, `Buffer<f32>::with_capacity(8)`.
 It has no `self`, so the type's fields are not in scope in it, and calling one on a value

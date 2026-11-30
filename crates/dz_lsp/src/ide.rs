@@ -338,7 +338,9 @@ fn item_decl(text: &str, item: &Item) -> Option<Decl> {
 
 fn members(text: &str, members: &[Member]) -> Vec<Decl> {
     let mut all = Vec::new();
-    for m in members {
+    // A method copied in from an `impl World { … }` block is in that block's outline, in its
+    // own file, and not in the struct's (spec §7.3, D-0139).
+    for m in members.iter().filter(|m| m.file.is_none()) {
         every_branch(
             m,
             &|x: &Member| match &x.kind {
@@ -1369,6 +1371,24 @@ impl<'a> Query<'a> {
                     .filter(|c| c.kind == DeclKind::Method)
                     .map(|c| (sym.file, c.clone())),
             );
+        }
+        // The struct's methods written in `impl World { … }` blocks, each in its own file of
+        // the struct's module (spec §7.3, D-0139).
+        for f in self.all_files() {
+            if self.res.module_of_file(f) != Some(sym.module) {
+                continue;
+            }
+            for d in self.decls(f).iter() {
+                let block = d.kind == DeclKind::Impl && d.impl_trait.is_none();
+                if block && d.impl_for.as_deref() == Some(sym.name.as_str()) {
+                    out.extend(
+                        d.children
+                            .iter()
+                            .filter(|c| c.kind == DeclKind::Method)
+                            .map(|c| (f, c.clone())),
+                    );
+                }
+            }
         }
         // The checker's record of each implementation's target and trait, so two types of
         // one name in two modules keep their methods apart (T-0024).

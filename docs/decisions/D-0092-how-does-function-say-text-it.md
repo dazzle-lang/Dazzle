@@ -2,7 +2,10 @@
 id: D-0092
 title: How does a function say the text it returns points into nothing that dies?
 status: decided
+revised: r98, r99 and r100 (D-0093)
 ---
+
+**Revised since, by r98, r99 and r100 (D-0093):** the type is `const &str`, and `const &[]T` and `const &cstr` exist too; `const str` is `DZ0575` (§5.3). The rest is the decision as it was made; the spec is what the language is now.
 
 **Decided: `const str`, a type** (r87, 2026-10-29, by the user). Text in static storage — a
 literal's, a constant's — is a `const str`. It is the same `{ ptr, len }` as a `str` and

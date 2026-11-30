@@ -284,6 +284,10 @@ impl FnSig {
 
 #[derive(Clone, Debug, Default)]
 pub struct StructSig {
+    /// The file of each method written in an `impl World { … }` block, by key: its spans
+    /// are offsets into that file. The type's other methods are in its own file (spec §7.3,
+    /// D-0139).
+    pub method_files: HashMap<String, FileId>,
     /// The base's fields first, then this type's own — so a `&Derived` is already a
     /// `&Base` at offset zero, and the C++ output can be real single inheritance
     /// (spec §7.3, 18.32). `inherited` says where the type's own begin, and every field
@@ -3588,6 +3592,11 @@ impl<'a> Ctx<'a> {
     /// bound checking, substitution and diagnostics built for parameters all apply to it
     /// unchanged.
     fn collect_type_params(&mut self, item: &Item) {
+        // `impl World { … }`: its methods were joined to the struct, whose parameters they
+        // use (spec §7.3, D-0139).
+        if matches!(&item.kind, ItemKind::Impl(i) if i.inherent) {
+            return;
+        }
         if let ItemKind::Impl(i) = &item.kind {
             let defs = self.declare_params(&i.generics);
             self.impl_params.insert((self.file, item.span.start), defs);
@@ -3915,21 +3924,26 @@ impl<'a> Ctx<'a> {
         }
         // In declaration order, so the diagnostics are too; a second method of one name is
         // keyed `name#1` and was told already, by its first.
-        let own_methods: Vec<(String, Span)> = match self.table.get(sym) {
+        let own_methods: Vec<(String, Span, Option<FileId>)> = match self.table.get(sym) {
             Some(ItemSig::Struct(s)) => s
                 .method_keys
                 .iter()
                 .filter(|k| !k.contains('#'))
-                .filter_map(|k| Some((k.clone(), s.methods.get(k)?.span)))
+                .filter_map(|k| {
+                    Some((k.clone(), s.methods.get(k)?.span, s.method_files.get(k).copied()))
+                })
                 .collect(),
             _ => Vec::new(),
         };
         let base_name = self.res.symbol(base).name.clone();
         let saved_file = std::mem::replace(&mut self.file, self.res.symbol(sym).file);
-        for (name, span) in &own_methods {
+        for (name, span, file) in &own_methods {
             if base_fields.iter().any(|f| &f.name == name) {
                 let other = format!("a field inherited from `{base_name}`");
+                let written = file.unwrap_or(self.file);
+                let here = std::mem::replace(&mut self.file, written);
                 self.field_method_clash(name, *span, "method", &other);
+                self.file = here;
             }
         }
         for (name, span) in &own {
@@ -3955,6 +3969,9 @@ impl<'a> Ctx<'a> {
     /// Separate from pass 0 because `struct Vec3 : Mul<f32>` has to check its argument
     /// count against `Mul`'s parameter list, and `Mul` may be declared afterwards.
     fn collect_trait_refs(&mut self, item: &Item) {
+        if matches!(&item.kind, ItemKind::Impl(i) if i.inherent) {
+            return;
+        }
         if let ItemKind::Impl(i) = &item.kind {
             self.impl_header(item, i);
             return;
@@ -4138,6 +4155,9 @@ impl<'a> Ctx<'a> {
     }
 
     fn collect_item(&mut self, item: &Item) {
+        if matches!(&item.kind, ItemKind::Impl(i) if i.inherent) {
+            return;
+        }
         if let ItemKind::Impl(i) = &item.kind {
             self.impl_methods(item, i);
             return;
@@ -4363,6 +4383,28 @@ impl<'a> Ctx<'a> {
             ..StructSig::default()
         };
         for m in members {
+            // A method from an `impl World { … }` block is read in the file it is written in,
+            // through that file's imports (spec §7.3, D-0139).
+            let saved_file = m.file.map(|f| std::mem::replace(&mut self.file, f));
+            if let (Some(f), MemberKind::Fn(decl)) = (m.file, &m.kind) {
+                let taken = sig.overloads.get(&decl.name.name).map_or(0, Vec::len);
+                let key = if taken == 0 {
+                    decl.name.name.clone()
+                } else {
+                    format!("{}#{taken}", decl.name.name)
+                };
+                sig.method_files.insert(key, f);
+            }
+            self.collect_struct_member(sym, m, &mut sig);
+            if let Some(f) = saved_file {
+                self.file = f;
+            }
+        }
+        self.finish_struct_sig(sym, sig)
+    }
+
+    fn collect_struct_member(&mut self, sym: SymbolId, m: &Member, sig: &mut StructSig) {
+        {
             match &m.kind {
                 // Removed by the driver before this phase (spec §12.10).
                 MemberKind::CfgIf(_) => {}
@@ -4554,6 +4596,9 @@ impl<'a> Ctx<'a> {
                 MemberKind::TypeAlias { .. } | MemberKind::Error => {}
             }
         }
+    }
+
+    fn finish_struct_sig(&mut self, _sym: SymbolId, mut sig: StructSig) -> StructSig {
         // A tie standing for a whole field is the field's own, as fields tied together are
         // one span of validity; everything that reads a field reads this (spec §6.7).
         for t in &sig.ties {

@@ -69,6 +69,9 @@ pub(crate) fn item(cx: &mut Ctx, it: &Item) {
             check_overrides(cx, sym);
             cx.pop_params();
         }
+        // `impl World { … }`: its methods were joined to the struct, and are checked as
+        // its members, each in its own file (spec §7.3, D-0139).
+        ItemKind::Impl(i) if i.inherent => {}
         ItemKind::Impl(i) => check_impl(cx, it, i),
         ItemKind::Enum(e) => check_enum(cx, it, e),
         ItemKind::Const(c) => {
@@ -759,14 +762,19 @@ fn report_duplicate_methods(cx: &mut Ctx, sym: SymbolId) {
         }
         let base = key.split('#').next().unwrap_or(key);
         let Some(m) = sig.methods.get(key) else { continue };
+        // Where it is written: an `impl World { … }` block's own file (spec §7.3).
+        let written = sig.method_files.get(key).copied().unwrap_or(cx.file);
+        let here = std::mem::replace(&mut cx.file, written);
         cx.error_help(
             codes::DUPLICATE_METHOD,
             m.span,
             format!("`{me}` has more than one method named `{base}`"),
             "declared again here",
-            "a struct declares each method once; to implement one trait at several arguments, \
-             like `Mul<f32>` and `Mul<Vec2>`, write one `impl` for each (spec §18.27)",
+            "a struct declares each method once, in its body or in an `impl` block of its \
+             module; to implement one trait at several arguments, like `Mul<f32>` and \
+             `Mul<Vec2>`, write one `impl` for each (spec §7.3, §18.27)",
         );
+        cx.file = here;
     }
 }
 
@@ -1048,6 +1056,26 @@ fn check_members(cx: &mut Ctx, sym: SymbolId, members: &[Member]) {
     let keys = cx.table.methods_sig(sym).map(|s| s.method_keys.clone()).unwrap_or_default();
     let mut fns = 0usize;
     for m in members {
+        // A method from an `impl World { … }` block is checked in the file it is written
+        // in: its body's file, its diagnostics, its imports (spec §7.3, D-0139).
+        let saved_file = m.file.map(|f| std::mem::replace(&mut cx.file, f));
+        check_member(cx, sym, m, &keys, &mut ctors, &mut fns);
+        if let Some(f) = saved_file {
+            cx.file = f;
+        }
+    }
+    check_members_end(cx, sym, members);
+}
+
+fn check_member(
+    cx: &mut Ctx,
+    sym: SymbolId,
+    m: &Member,
+    keys: &[String],
+    ctors: &mut usize,
+    fns: &mut usize,
+) {
+    {
         match &m.kind {
             // Removed by the driver before this phase (spec §12.10).
             MemberKind::CfgIf(_) => {}
@@ -1111,8 +1139,8 @@ fn check_members(cx: &mut Ctx, sym: SymbolId, members: &[Member]) {
                 }
             }
             MemberKind::Fn(f) => {
-                let key = keys.get(fns).cloned().unwrap_or_else(|| f.name.name.clone());
-                fns += 1;
+                let key = keys.get(*fns).cloned().unwrap_or_else(|| f.name.name.clone());
+                *fns += 1;
                 if f.dispatch != Dispatch::Static {
                     refuse_generic_method(
                         cx,
@@ -1171,8 +1199,8 @@ fn check_members(cx: &mut Ctx, sym: SymbolId, members: &[Member]) {
                     ret_home: Vec::new(),
                     ret_in_span: None,
                 };
-                let owner = BodyOwner::Ctor { owner: sym, index: ctors };
-                ctors += 1;
+                let owner = BodyOwner::Ctor { owner: sym, index: *ctors };
+                *ctors += 1;
                 let mut body = Body::new(cx, Some(sym), Ty::Void, owner, f.name.span);
                 let root = body.function(f, &sig);
                 body.finish(root);
@@ -1181,6 +1209,10 @@ fn check_members(cx: &mut Ctx, sym: SymbolId, members: &[Member]) {
             MemberKind::Tie(_) | MemberKind::TypeAlias { .. } | MemberKind::Error => {}
         }
     }
+}
+
+/// What is checked of a struct once each member has been: its ties (spec §6.7).
+fn check_members_end(cx: &mut Ctx, sym: SymbolId, _members: &[Member]) {
     for e in crate::ties::check_struct(&cx.table, cx.res, sym) {
         cx.error_help(e.code, e.span, e.message, e.label, e.help);
     }
@@ -2142,6 +2174,55 @@ impl<'a, 'c> Body<'a, 'c> {
                 ),
             );
             return;
+        }
+        // The value itself where a reference to it is wanted: `look(self)` in a `&mut self`
+        // method, for a `world: &mut World` (T-0308). A reference is never taken silently.
+        if let Ty::Ref { inner, mutable } = &expected {
+            if !matches!(actual, Ty::Ref { .. }) && assignable(inner, &actual) {
+                let amp = if *mutable { "&mut " } else { "&" };
+                // Named in the help, and offered as an edit, only where it is a place: `&`
+                // before `a + b` would bind to `a`.
+                let place = self.cx.map.try_get(self.cx.file).and_then(|f| {
+                    let text = f.text().get(span.start as usize..span.end as usize)?;
+                    let named = |part: &str| {
+                        part.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_')
+                            && part.chars().all(|c| c.is_alphanumeric() || c == '_')
+                    };
+                    text.split('.').all(named).then(|| text.to_owned())
+                });
+                let shown = place.as_deref().unwrap_or("…");
+                let help = if place.as_deref() == Some("self") {
+                    format!(
+                        "in a method `self` is the value, whether the receiver is written \
+                         `&self`, `&mut self` or `self`: pass a reference to it, `{amp}self` \
+                         (spec §7.3)"
+                    )
+                } else if place.is_some() {
+                    format!(
+                        "a reference is written where it is made, never taken silently: \
+                         `{amp}{shown}` (spec §5.2)"
+                    )
+                } else {
+                    format!(
+                        "a reference is written where it is made, never taken silently: \
+                         write `{}` before this (spec §5.2)",
+                        amp.trim_end()
+                    )
+                };
+                let mut d =
+                    Diagnostic::error(codes::TYPE_MISMATCH, format!("expected `{e}`, found `{a}`"))
+                        .at(self.cx.file, span, format!("this is `{a}`"))
+                        .with_help(help);
+                // Offered, not applied by `dz fix`: where the value is a local being
+                // returned, a reference to it is the wrong answer.
+                if place.is_some() {
+                    let at = Span { start: span.start, end: span.start };
+                    let edit = dz_diag::Edit { file: self.cx.file, span: at, text: amp.to_owned() };
+                    d = d.with_suggestion(format!("write `{amp}{shown}`"), vec![edit]);
+                }
+                self.cx.diags.push(d);
+                return;
+            }
         }
         // A numeric mismatch is almost always someone expecting an implicit widening.
         if expected.is_numeric() && actual.is_numeric() {

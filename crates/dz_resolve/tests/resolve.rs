@@ -105,6 +105,7 @@ fn check(entry: &Path) -> Checked {
     }
 
     if !diags.has_errors() {
+        dz_resolve::join_methods(&mut files, &mut diags);
         diags.extend(dz_resolve::resolve(&ws, &files).diagnostics);
     }
     diags.sort_by_position();

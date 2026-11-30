@@ -18,7 +18,10 @@ use dz_diag::{codes, Diagnostic, Diagnostics};
 use dz_project::{Foreign, ModuleId, Workspace};
 use dz_span::{FileId, Span};
 
+mod methods;
 mod walk;
+
+pub use methods::join_methods;
 
 /// A parsed source file belonging to some module.
 pub struct ParsedFile {
@@ -115,6 +118,9 @@ pub struct MemberSymbol {
     pub sort: MemberSort,
     pub vis: Vis,
     pub span: Span,
+    /// A method with a receiver, which a bare call in another method means on `self`
+    /// (T-0305): kept here so a method in an `impl World { … }` block knows its struct's.
+    pub takes_self: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -888,6 +894,7 @@ fn collect_foreign(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId
                                 sort: MemberSort::AssocType,
                                 vis: Vis::Public,
                                 span,
+                                takes_self: false,
                             });
                         }
                         None => {
@@ -907,6 +914,7 @@ fn collect_foreign(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId
             sort,
             vis: Vis::Public,
             span: at(loc).1,
+            takes_self: false,
         };
         let (kind, members) = match &d.kind {
             DeclKind::Fn { .. } => (SymbolKind::Fn, Vec::new()),
@@ -961,6 +969,7 @@ fn collect_foreign(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId
                     sort: member_sort(kind),
                     vis: Vis::Public,
                     span,
+                    takes_self: false,
                 });
             }
             None => {
@@ -1068,6 +1077,7 @@ fn describe_item(item: &Item) -> Option<(&Ident, SymbolKind, Vec<MemberSymbol>)>
                     // Variants are always as visible as their type (spec §4).
                     vis: Vis::Public,
                     span: v.name.span,
+                    takes_self: false,
                 })
                 // A union's methods are named through it too, `State::initial()` (§7.5).
                 .chain(struct_members(&u.methods))
@@ -1083,6 +1093,7 @@ fn describe_item(item: &Item) -> Option<(&Ident, SymbolKind, Vec<MemberSymbol>)>
                     sort: MemberSort::Variant,
                     vis: Vis::Public,
                     span: v.name.span,
+                    takes_self: false,
                 })
                 .collect(),
         ),
@@ -1105,7 +1116,14 @@ fn struct_members(members: &[Member]) -> Vec<MemberSymbol> {
                 // A tie is named only in tie paths, never as a member.
                 MemberKind::Tie(_) | MemberKind::Error => return None,
             };
-            Some(MemberSymbol { name: name.name.clone(), sort, vis: m.vis, span: name.span })
+            let takes_self = matches!(&m.kind, MemberKind::Fn(f) if f.self_param.is_some());
+            Some(MemberSymbol {
+                name: name.name.clone(),
+                sort,
+                vis: m.vis,
+                span: name.span,
+                takes_self,
+            })
         })
         .collect()
 }

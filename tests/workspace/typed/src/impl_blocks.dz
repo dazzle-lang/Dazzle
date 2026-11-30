@@ -1,0 +1,47 @@
+// A struct's methods written in `impl` blocks, in a file of their own (spec §7.3, D-0139):
+// they see its private fields bare, call its other methods, name its ties in their clauses,
+// and a generic struct's block repeats its parameters. Everything here must type-check.
+
+pub struct Docket<T: Clone> {
+    m_entries: List<T>
+    m_total: i64
+
+    tie @entries = m_entries@items
+
+    pub fn count(&self) -> usize {
+        return m_entries.len()
+    }
+}
+
+impl<T> Docket<T> {
+    pub fn empty() -> Docket<T> {
+        return Docket<T>{}
+    }
+
+    pub fn record(&mut self, entry: T, amount: i64) kills self@entries sends entry to self {
+        m_entries.push(entry)
+        m_total += amount
+    }
+
+    pub fn latest(&self) -> (&T)? in self@entries {
+        return m_entries.last()
+    }
+
+    pub fn summary(&self) -> String {
+        return format!("{} entries, {} in all", self.count(), m_total)
+    }
+}
+
+impl<T> Docket<T> {
+    // A second block adds to the same struct.
+    pub fn is_empty(&self) -> bool {
+        return self.count() == 0
+    }
+}
+
+fn use_docket() -> String {
+    let mut l = Docket<String>::empty()
+    l.record(String("rent"), -800)
+    let first = l.latest() or return String("none")
+    return format!("{} {} {}", first, l.is_empty(), l.summary())
+}

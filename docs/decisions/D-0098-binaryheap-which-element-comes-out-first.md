@@ -2,7 +2,10 @@
 id: D-0098
 title: BinaryHeap: which element comes out first
 status: decided
+revised: r179 (D-0138), r135 (D-0106)
 ---
+
+**Revised since, by r179 (D-0138), r135 (D-0106):** `peek()` is a `(&T)?`, `none` when the heap is empty, and the heap is cloned where its element is `Clone` (§14.4). The rest is the decision as it was made; the spec is what the language is now.
 
 **`BinaryHeap<T: Ord>` gives the largest element first, and `Reverse<T>` gives the
 smallest; chosen by the user on 2026-11-14 (T-0175).**

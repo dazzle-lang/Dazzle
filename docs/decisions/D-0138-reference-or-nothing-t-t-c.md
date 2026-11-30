@@ -2,6 +2,7 @@
 id: D-0138
 title: A reference or nothing is (&T)?, and ^T is C's
 status: decided
+revises: D-0015, D-0050, D-0081, D-0083, D-0093, D-0098, D-0100
 ---
 
 **Decided: row 1 of [T-0305](../tasks/T-0305-six-spellings-that-do-two-jobs.md), changed**

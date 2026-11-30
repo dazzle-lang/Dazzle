@@ -2,6 +2,7 @@
 id: D-0121
 title: "Type parameter packs: <..T>, as C++ has them, and no spawn! macro"
 status: decided
+revises: D-0056
 ---
 
 **Decided, 2026-11-26, r155 and r156: spec §8.7**, with §5.4, §7.2, §22.3 and §22.11. The user's

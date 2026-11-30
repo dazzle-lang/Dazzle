@@ -2,6 +2,7 @@
 id: D-0113
 title: "Atomic<T>: one generic type, sequentially consistent for now"
 status: decided
+revises: D-0046
 ---
 
 **Decided by the user on 2026-11-23**, when T-0011 reached atomics, which §22 required

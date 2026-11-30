@@ -363,3 +363,170 @@ not given where the bare name means something else in the file, or for a module 
 
 No example: it needs a C++ header and a `dazzle.toml` naming its namespace, which a
 single-file example does not have.
+
+## DZ0320
+
+A struct's methods are written in its body, or in `impl World { … }` blocks in any file of
+the module that declares it, so a type is read in one module and its privacy means what it
+says (spec §7.3). A type of another module, a dependency's or `std`'s, gains methods through
+a trait instead: declare one, and `impl` it for the type.
+
+```dz
+impl String {
+    pub fn shout(&self) -> String {
+        return format!("{}!", self)
+    }
+}
+
+fn main() {
+    println!("{}", String("hi"))
+}
+```
+
+```dz
+trait Shout {
+    fn shout(&self) -> String
+}
+
+impl Shout for String {
+    fn shout(&self) -> String {
+        return format!("{}!", self)
+    }
+}
+
+fn main() {
+    println!("{}", String("hi").shout())
+}
+```
+
+## DZ0321
+
+Only a struct's methods may be written outside its body (spec §7.3). A union's and an enum's
+methods are few, and stay in the body with the variants they switch on.
+
+```dz
+enum Dir {
+    North
+    South
+}
+
+impl Dir {
+    pub fn flipped(&self) -> Dir {
+        switch self {
+            case North { Dir::South }
+            case South { Dir::North }
+        }
+    }
+}
+
+fn main() {
+    println!("{}", Dir::North == Dir::South)
+}
+```
+
+```dz
+struct Compass {
+    pub north: bool
+
+    pub fn flipped(&self) -> Compass {
+        return Compass{ north: !north }
+    }
+}
+
+impl Compass {
+    pub fn is_north(&self) -> bool {
+        return north
+    }
+}
+
+fn main() {
+    println!("{}", Compass{ north: true }.flipped().is_north())
+}
+```
+
+## DZ0322
+
+An `impl` block holds a struct's plain methods and associated functions (spec §7.3). What
+shapes the type, its fields, ties, constructors and constants, and the `virtual` and
+`override` methods that give it a table of methods, is written in its body, where a reader
+of the type looks for it.
+
+```dz
+struct Counter {
+    m_n: i32
+}
+
+impl Counter {
+    m_step: i32
+
+    pub fn bump(&mut self) {
+        m_n += 1
+    }
+}
+
+fn main() {
+    let mut c = Counter{}
+    c.bump()
+}
+```
+
+```dz
+struct Counter {
+    m_n: i32
+    m_step: i32 = 1
+}
+
+impl Counter {
+    pub fn bump(&mut self) {
+        m_n += m_step
+    }
+}
+
+fn main() {
+    let mut c = Counter{}
+    c.bump()
+}
+```
+
+## DZ0323
+
+A block's methods are the struct's own, generic over its parameters: it repeats them, by the
+same names and in the same order, `impl<T> Grid<T> { … }` (spec §7.3). Their bounds are the
+ones the struct declares, so the block writes none of its own; a method generic over more
+types says so itself, `fn map<U>(…)`.
+
+```dz
+struct Pair<T> {
+    pub a: T
+    pub b: T
+}
+
+impl<U> Pair<U> {
+    pub fn first(&self) -> &U in self.a {
+        return &a
+    }
+}
+
+fn main() {
+    let p = Pair<i32>{ a: 1, b: 2 }
+    println!("{}", p.a)
+}
+```
+
+```dz
+struct Pair<T> {
+    pub a: T
+    pub b: T
+}
+
+impl<T> Pair<T> {
+    pub fn first(&self) -> &T in self.a {
+        return &a
+    }
+}
+
+fn main() {
+    let p = Pair<i32>{ a: 1, b: 2 }
+    println!("{}", p.first())
+}
+```

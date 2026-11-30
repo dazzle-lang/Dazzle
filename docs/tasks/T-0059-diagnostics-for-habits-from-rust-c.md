@@ -9,7 +9,8 @@ area: llm-tooling
 
 **Diagnostics for habits from Rust and C++.** A model will keep writing
 `Result<T, E>`, `Option<T>`, `x?`, `try`/`catch`, `use std::…`, `#include`, `nullptr`,
-`auto`, `impl Foo { … }` without a trait, `Foo::new()`, `p->x`. The parser already
+`auto`, `Foo::new()`, `p->x`. (`impl Foo { … }` without a trait was on this list until
+r180 made it the way to write a struct's methods outside its body, D-0139.) The parser already
 recovers from these; it should name the habit and give the Dazzle spelling ("this is
 Rust's `?`; in Dazzle write `f() or return`", §9.5), with a fix where it is mechanical.
 One diagnostic per position (invariant 6). Each one gets a `tests/errors` file.

@@ -2,6 +2,7 @@
 id: D-0096
 title: Threads: safe multithreading built on ties
 status: decided
+revises: D-0011, D-0046, D-0062
 ---
 
 **Decided, 2026-11-18, r144: spec §22**, with §1.1, §5.2, §7.7, §10.4, §12.8, §14.5, §14.6

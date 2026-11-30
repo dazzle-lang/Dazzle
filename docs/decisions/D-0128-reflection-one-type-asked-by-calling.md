@@ -2,6 +2,7 @@
 id: D-0128
 title: Reflection is one Type, asked by calling functions
 status: decided
+revises: D-0059
 ---
 
 **Decided, 2026-11-29, r168: spec §13.** The user's call. It amends

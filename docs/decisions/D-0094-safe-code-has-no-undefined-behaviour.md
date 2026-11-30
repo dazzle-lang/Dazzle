@@ -2,6 +2,7 @@
 id: D-0094
 title: Safe code has no undefined behaviour: closing the holes ties leave
 status: decided
+revises: D-0016, D-0020, D-0046
 ---
 
 **Decided: option A, all of it.** Points 1, 2 and 3 were decided as proposed on 2026-11-02,

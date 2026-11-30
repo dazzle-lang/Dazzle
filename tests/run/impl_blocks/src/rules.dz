@@ -1,0 +1,37 @@
+// The rules of `World` and `Grid`, outside their bodies: each method sees the private
+// fields and calls the others as one written in the body does, and reads this file's own
+// imports (spec §7.3, D-0139).
+
+import std as s
+
+impl World {
+    pub fn new_game() -> World {
+        return World{}
+    }
+
+    pub fn tick(&mut self) kills self@log {
+        m_turn += 1
+        m_log.push(format!("turn {}", self.turn()))
+        let _ = s::Instant::now()
+    }
+
+    pub fn last(&self) -> (&str)? in self@log {
+        let line = m_log.last() or return none
+        return line.as_str()
+    }
+}
+
+impl<T> Grid<T> {
+    pub fn with(value: T, n: usize) -> Grid<T> {
+        let mut g = Grid<T>{}
+        for _ in 0..n {
+            g.m_cells.push(value.clone())
+        }
+        return g
+    }
+
+    #[inline]
+    pub fn first(&self) -> (&T)? in self@cells {
+        return m_cells.first()
+    }
+}

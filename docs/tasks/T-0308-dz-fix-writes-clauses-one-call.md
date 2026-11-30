@@ -2,7 +2,7 @@
 id: T-0308
 title: dz fix writes clauses one call deep a pass, and a struct literal wants every field: what the roguelike met
 milestone: M20
-status: open
+status: done
 kind: feature
 area: tooling
 ---
@@ -35,8 +35,38 @@ any field whose type has a default, an optional equals a value of what it holds,
 range's bound read from a list is the number (`tests/run/small_conveniences`). Row 8 is the
 formatter's, with the compact layout (D-0133). **Rows 6 and 7 done the same
 day** (D-0134, r173): a slice answers `len()` and `is_empty()`; integers already had `sign()`,
-which `n.signum()` now points to, and `(3 - 3).sign()` takes `let`'s type. Left: rows 2, 4
-and 9.
+which `n.signum()` now points to, and `(3 - 3).sign()` takes `let`'s type.
+
+**Done 2026-11-30: rows 2 and 4**, a help each, and the task with them. Row 9 is a question
+for the user and is [T-0325](T-0325-large-type-methods-cannot-be-written.md) now.
+
+- **Row 2.** A `DZ0413` on a view that came from a function with no `in` says so, and names
+  the clause: "`hero_mut` says no `in`, so its result is tied to all of `world` … write `in
+  self.actors@items` after its result's type". The clause is what the function's body
+  returns, and it is offered only where the calling function, checked again as if the
+  clause were written, no longer has this error: so not where the hero's own list grew, nor
+  through a private field, nor where the function hands on another's result with no `in`.
+  The editor offers the edit; `dz fix` does not write it, since an `in` is a promise its
+  author makes. With `hero_mut`'s clause taken out of the roguelike, all eleven `DZ0413`s
+  name it.
+- **Row 4.** `DZ0501` for a value where a reference to it is wanted says what to write,
+  `&mut self`, `&w`, and the editor offers it; for `self`, that it is the value whatever the
+  receiver is written as.
+
+Writing row 2 found [T-0324](T-0324-view-taken-through-result-with-no.md): a view taken
+*through* such a result is named as a field of the input, so a real kill misses it, and a
+kill made through it fits no clause.
+
+## Where the code is
+
+| Piece | Where |
+|---|---|
+| Row 2: the call a view came from, when its signature says no `in` (`Unsaid`, on `Origin` and `InvalidUse`) | `invoke`, the `ReturnTie::Elided` arm, `crates/dz_flow/src/ties/body.rs` |
+| Row 2: what a body's returns point into (`BodyAnalysis::returned`), and a body walked as if a callee said an `in` (`analyse_body_assuming`, `Analysis::assumed`) | `crates/dz_flow/src/ties/body.rs` |
+| Row 2: the help and the offered edit (`narrower_in`) | `crates/dz_flow/src/ties/report.rs` |
+| Row 4: a value where `&T` or `&mut T` is wanted | `expect`, before the numeric mismatch, `crates/dz_check/src/check.rs` |
+| Both, tested | `an_unsaid_in_is_offered_where_it_mends_the_use`, `a_value_where_a_reference_is_wanted_is_offered_one`, `crates/dz/tests/fix.rs` |
+| Rows 1 and 10: `dz fix`'s passes, and `kills world` for four paths or more | `crates/dz/src/` `fix`; `report`'s `needed`, `crates/dz_flow/src/ties/report.rs` |
 
 **The review's lean on the rows that are the user's** (2026-11-29): row 3, a literal leaves out any field whose type has a default; row 5, an optional compares with a value of its type; row 6, a slice has `len()` as a `List` does; row 7, integers have `signum`; row 11, an element read where a value is wanted is the value (T-0213); row 9, `impl World { … }` in another file of the same module only, the largest of them. Each is a §21 row.
 

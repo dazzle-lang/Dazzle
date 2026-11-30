@@ -345,6 +345,10 @@ loop that grows the container it walks: each element, and the loop's own next pa
 into memory the call moved; `break` right after the call, or make the change once the loop
 is over.
 
+A function's result with no `in` is tied to its whole input: `hero_mut(&mut self) -> &mut
+Actor` gives a hero that a kill of anything in the world ends. Where that is the reason,
+the help names the clause to write on that function, `in self.actors@items`.
+
 ```dz
 fn main() {
     let mut scores = List<i32>()

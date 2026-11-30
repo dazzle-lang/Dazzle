@@ -2,6 +2,7 @@
 id: D-0106
 title: "Values move by default; `clone` replaces `copy`, and `move` is gone"
 status: decided
+revises: D-0026, D-0031, D-0033, D-0035, D-0042, D-0052, D-0078, D-0081, D-0097, D-0098
 ---
 
 **A by-value use of a value that owns something moves it, with nothing written. Plain data

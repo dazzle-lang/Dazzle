@@ -45,6 +45,18 @@ pub struct InvalidUse {
     /// The implicit `drop` of a value that holds views, at the end of its scope or when it
     /// is assigned over: its `drop` may read them (spec §6.7, T-0127).
     pub by_drop: bool,
+    /// The call the view came from, when its signature says no `in` and so tied it to
+    /// everything under `tie`: an `in` there may be all this use needs (T-0308).
+    pub unsaid: Option<Unsaid>,
+}
+
+/// A function whose result is a view and whose signature says no `in`, so the result is in
+/// its one view input whole (spec §6.7): the function a call names, not the body it runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unsaid {
+    /// The function's symbol, or for a method the type it is written in.
+    pub home: SymbolId,
+    pub name: String,
 }
 
 /// A call that may kill memory through one argument while another reaches it (spec §6.7,
@@ -187,6 +199,9 @@ pub struct BodyAnalysis {
     pub invalid_uses: Vec<InvalidUse>,
     pub aliased_kills: Vec<AliasedKill>,
     pub invalid_returns: Vec<InvalidReturn>,
+    /// Where each view the body returns points, spelt as the ties that name it: what an
+    /// `in` on its signature could say, when every return was followed (T-0308).
+    pub returned: Vec<Place>,
     /// Only effects visible to callers, reduced to the narrowest set of paths.
     pub actual: Vec<Place>,
     /// In source-clause order, in the same coordinates as `actual`.
@@ -249,6 +264,9 @@ struct Origin {
     /// it, since the variant may change, though a payload is inline (spec §6.7).
     payload: Option<Place>,
     dead: Option<BodyKill>,
+    /// The function whose call made it, when its signature says no `in`: an index into
+    /// [`Analysis::unsaid`] (T-0308).
+    unsaid: Option<u32>,
 }
 
 /// How far a kill reaches. Dropping or moving a place ends every view into it. Writing it,
@@ -271,7 +289,14 @@ impl KillKind {
 
 impl Origin {
     fn at(place: Place) -> Self {
-        Self { target: place.clone(), tie: place, broad: false, payload: None, dead: None }
+        Self {
+            target: place.clone(),
+            tie: place,
+            broad: false,
+            payload: None,
+            dead: None,
+            unsaid: None,
+        }
     }
 
     fn ended_by(&self, kill: &Place, reach: Reach) -> bool {
@@ -291,7 +316,25 @@ impl Origin {
             || self.tie.steps[kill.steps.len()..].contains(&Step::Storage)
     }
 
+    /// A view that may be anywhere under `target`, and not at it: a call's result with no
+    /// `in`, which is in its one view input whole, or one `in` a value rather than a tie
+    /// (spec §6.7). Its own place is not known, so neither is any place under it: a field,
+    /// an element, or what a call reaches through it is anywhere under `target` too, and a
+    /// kill made through it is a kill of `target` whole (T-0324). Every other broad view
+    /// names where it is, `xs[*]` tied to `xs`, so its target and tie differ.
+    ///
+    /// Not one `in` a type's part, `get_mut<T>() -> (&mut T)? in self@[T]`: a part is a value
+    /// of its type, a path goes on into it (`self@[List<T>]@items`), and a body that names
+    /// one is held to returning that part's own memory (spec §22.8, D-0124).
+    fn anywhere(&self) -> bool {
+        self.broad && self.target == self.tie && !self.tie.names_a_part()
+    }
+
     fn field(&self, step: Step) -> Self {
+        // `hero.pack`, where `hero` may be any actor in the world: still anywhere in it.
+        if self.anywhere() {
+            return self.clone();
+        }
         let target = self.target.followed_by(std::slice::from_ref(&step));
         // A field inside an array element still lives in the array's storage. For an
         // inline value, a sibling field must remain independent.
@@ -569,6 +612,12 @@ struct Analysis<'a> {
     homes_result: Vec<usize>,
     /// The by-value parameters that stay in the call; set only by [`analyse_regions`].
     staying: Option<&'a Staying>,
+    /// A function taken to say `in` these paths, though it says none: see
+    /// [`analyse_body_assuming`].
+    assumed: Option<(Unsaid, Vec<TiePath>)>,
+    /// The functions this body calls whose results say no `in`, each once, so a view
+    /// remembers its own by a number ([`Origin::unsaid`]).
+    unsaid: Vec<Unsaid>,
     /// The regions a `Box` call's contents hold, from `call` to the `Call` node that adds
     /// them to the box's own value. Empty between calls.
     contents: Vec<usize>,
@@ -646,6 +695,19 @@ pub struct PassReadsHandle {
 /// available independently of enforcement so std and editor support can land together.
 pub fn analyse_body(body: &Body, table: &TypeTable, res: &Resolution) -> BodyAnalysis {
     analyse(body, table, res, None, None, None).0
+}
+
+/// [`analyse_body`] as it would be had `who`, whose signature says no `in`, said `in`
+/// `paths`. Nothing is checked this way: it is how a help finds out whether writing that
+/// clause would mend the use it is about, rather than guessing (T-0308).
+pub(super) fn analyse_body_assuming(
+    body: &Body,
+    table: &TypeTable,
+    res: &Resolution,
+    who: &Unsaid,
+    paths: &[TiePath],
+) -> BodyAnalysis {
+    analyse_assuming(body, table, res, None, None, None, Some((who.clone(), paths.to_vec()))).0
 }
 
 /// The homes walk (D-0097, T-0200 stage 2): what the body does with the memory its inputs
@@ -844,8 +906,22 @@ fn analyse(
     homes: Option<Homes>,
     staying: Option<&Staying>,
 ) -> (BodyAnalysis, Option<Regions>, Option<Homes>) {
+    analyse_assuming(body, table, res, regions, homes, staying, None)
+}
+
+fn analyse_assuming(
+    body: &Body,
+    table: &TypeTable,
+    res: &Resolution,
+    regions: Option<Regions>,
+    homes: Option<Homes>,
+    staying: Option<&Staying>,
+    assumed: Option<(Unsaid, Vec<TiePath>)>,
+) -> (BodyAnalysis, Option<Regions>, Option<Homes>) {
     let mut cx = Analysis {
         staying,
+        assumed,
+        unsaid: Vec::new(),
         body,
         table,
         res,
@@ -1094,6 +1170,9 @@ impl Analysis<'_> {
                 views = places
                     .iter()
                     .map(|o| {
+                        if o.anywhere() {
+                            return o.clone();
+                        }
                         let place = o.target.followed_by(&[Step::Storage]);
                         Origin {
                             target: place.clone(),
@@ -1103,6 +1182,7 @@ impl Analysis<'_> {
                             // the payload ends it as owned memory instead.
                             payload: None,
                             dead: o.dead.clone(),
+                            unsaid: None,
                         }
                     })
                     .collect();
@@ -1316,6 +1396,10 @@ impl Analysis<'_> {
                 // Each possible receiver has its own result provenance. Keep its
                 // logical element path even when the returned address is @items.
                 for parent in &targets {
+                    if parent.anywhere() {
+                        elements.push(parent.clone());
+                        continue;
+                    }
                     for origin in &result.views {
                         if parent.target.covers(&origin.target) {
                             let mut origin = origin.clone();
@@ -1418,12 +1502,18 @@ impl Analysis<'_> {
         }
         self.targets(base, value)
             .iter()
-            .map(|o| Origin {
-                target: o.target.followed_by(&[Step::Elements]),
-                tie: o.target.clone(),
-                broad: true,
-                payload: None,
-                dead: o.dead.clone(),
+            .map(|o| {
+                if o.anywhere() {
+                    return o.clone();
+                }
+                Origin {
+                    target: o.target.followed_by(&[Step::Elements]),
+                    tie: o.target.clone(),
+                    broad: true,
+                    payload: None,
+                    dead: o.dead.clone(),
+                    unsaid: None,
+                }
             })
             .collect()
     }
@@ -1652,6 +1742,10 @@ impl Analysis<'_> {
                             // `self.m_books@items` is `self@items` where a struct declares
                             // `tie @items = m_books@items` (T-0207).
                             let canonical = self.canonical(parent.clone()).target;
+                            if parent.anywhere() {
+                                elements.push(parent.clone());
+                                continue;
+                            }
                             for origin in &result.views {
                                 if parent.target.covers(&origin.target)
                                     || canonical.covers(&origin.target)
@@ -2280,6 +2374,18 @@ impl Analysis<'_> {
         handles: &Handles,
         span: Span,
     ) -> Value {
+        // The `in` a help is trying out on this callee ([`analyse_body_assuming`]).
+        let assumed = self.assumed.as_ref().and_then(|(who, paths)| {
+            let named = signature.owner == Some(who.home)
+                && signature.name == who.name
+                && signature.sig.ret_ties.is_empty();
+            named.then(|| {
+                let mut s = signature.clone();
+                s.sig.ret_ties = paths.clone();
+                s
+            })
+        });
+        let signature = assumed.as_ref().unwrap_or(signature);
         let outer_foreign = self.foreign;
         self.foreign |= signature.sig.kills_unknown;
         let scope = signature.scope(self.table, self.res);
@@ -2365,6 +2471,40 @@ impl Analysis<'_> {
                                 _ => vec![None],
                             };
                             for (place, path) in effects.result.places().iter().zip(paths) {
+                                // Bound through an input that may be anywhere under a value,
+                                // `hero.pack.first()` with `hero` from a result with no `in`:
+                                // anywhere under it too, whatever the signature says it is
+                                // in relative to that input (T-0324).
+                                let root = match path {
+                                    Some(p) => super::normalize(&scope, p).ok().map(|n| n.root),
+                                    None if bindings.receiver.as_ref() == Some(place) => {
+                                        Some(dz_check::ties::Root::SelfValue)
+                                    }
+                                    None => bindings
+                                        .params
+                                        .iter()
+                                        .position(|b| b.as_ref() == Some(place))
+                                        .map(dz_check::ties::Root::Param),
+                                };
+                                let (bound, inputs): (Option<&Place>, &[Origin]) = match root {
+                                    Some(dz_check::ties::Root::SelfValue) => {
+                                        (bindings.receiver.as_ref(), &receiver)
+                                    }
+                                    Some(dz_check::ties::Root::Param(i)) => (
+                                        bindings.params.get(i).and_then(Option::as_ref),
+                                        params.get(i).map_or(&[][..], Vec::as_slice),
+                                    ),
+                                    _ => (None, &[]),
+                                };
+                                if let Some(input) =
+                                    inputs.iter().find(|o| Some(&o.target) == bound && o.anywhere())
+                                {
+                                    let origin = Origin { dead: None, ..input.clone() };
+                                    if !value.views.contains(&origin) {
+                                        value.views.push(origin);
+                                    }
+                                    continue;
+                                }
                                 // Through a view struct's view field: in what the input
                                 // holds, not in the local holding it (spec §6.7).
                                 if let Some(held) = path.and_then(|p| {
@@ -2425,17 +2565,41 @@ impl Analysis<'_> {
                                         broad: false,
                                         payload: None,
                                         dead: None,
+                                        unsaid: None,
                                     };
                                     if !value.views.contains(&inside) {
                                         value.views.push(inside);
                                     }
                                 }
+                                // Tied to the input whole only because the signature says
+                                // no more: remembered, so a use a kill ends can say that an
+                                // `in` there may be the cure (T-0308). A `virtual` method's
+                                // `in` is its overriders' too, so it is not one to narrow.
+                                let unsaid = signature
+                                    .owner
+                                    .filter(|_| {
+                                        broad
+                                            && matches!(effects.result, ReturnTie::Elided(_))
+                                            && signature.sig.has_body
+                                            && signature.sig.dispatch == dz_ast::Dispatch::Static
+                                    })
+                                    .map(|home| {
+                                        let known = self.unsaid.iter().position(|u| {
+                                            u.home == home && u.name == signature.name
+                                        });
+                                        known.unwrap_or_else(|| {
+                                            let name = signature.name.clone();
+                                            self.unsaid.push(Unsaid { home, name });
+                                            self.unsaid.len() - 1
+                                        }) as u32
+                                    });
                                 let origin = Origin {
                                     target,
                                     tie: place.clone(),
                                     broad,
                                     payload: None,
                                     dead: None,
+                                    unsaid,
                                 };
                                 if !value.views.contains(&origin) {
                                     value.views.push(origin);
@@ -2585,7 +2749,30 @@ impl Analysis<'_> {
             }
             views
         };
-        for kill in kills {
+        for exact in kills {
+            // The input the clause names this kill through. Where that input may be anywhere
+            // under a value, so may what the call kills, and the kill is of that value whole:
+            // `hero.pack.push(1)`, `hero` from a result with no `in`, kills `world` (T-0324).
+            // Which input it was is still `exact`'s, so the call is not refused for it.
+            let owner = |root: dz_check::ties::Root, origins: &[Origin]| {
+                signature.sig.kills.iter().find_map(|path| {
+                    let p = super::normalize(&scope, path).ok()?;
+                    if p.root != root {
+                        return None;
+                    }
+                    origins.iter().find(|o| o.target.followed_by(&p.steps) == exact).cloned()
+                })
+            };
+            let wide = std::iter::once(owner(dz_check::ties::Root::SelfValue, &receiver))
+                .chain(
+                    params
+                        .iter()
+                        .enumerate()
+                        .map(|(i, o)| owner(dz_check::ties::Root::Param(i), o)),
+                )
+                .flatten()
+                .find(Origin::anywhere);
+            let kill = wide.map_or_else(|| exact.clone(), |o| o.target);
             let canonical = self.canonical(Origin::at(kill.clone())).target;
             // Independent argument aliases that the call can invalidate cannot safely
             // be given to it. The argument through which this kill happens is allowed:
@@ -2593,11 +2780,11 @@ impl Analysis<'_> {
             let receiver_owns_kill = signature.sig.kills.iter().any(|path| {
                 super::normalize(&scope, path).ok().is_some_and(|p| {
                     p.root == dz_check::ties::Root::SelfValue
-                        && receiver.iter().any(|o| o.target.followed_by(&p.steps) == kill)
+                        && receiver.iter().any(|o| o.target.followed_by(&p.steps) == exact)
                 })
             }) || (signature.sig.kills_unknown
                 && signature.sig.takes_self == Some(true)
-                && receiver.iter().any(|o| o.target == kill));
+                && receiver.iter().any(|o| o.target == exact));
             // The inputs the clause kills this through, and the others that reach it, by
             // name and argument: the receiver first, then the parameters in order.
             let mut naming: Vec<(String, Option<Span>)> = Vec::new();
@@ -2626,6 +2813,7 @@ impl Analysis<'_> {
                             tie: origin.tie.clone(),
                             next_pass: false,
                             by_drop: false,
+                            unsaid: None,
                             killed: BodyKill { place: kill.clone(), span, kind: KillKind::Call },
                         });
                     }
@@ -2635,11 +2823,11 @@ impl Analysis<'_> {
                 let owns_kill = signature.sig.kills.iter().any(|path| {
                     super::normalize(&scope, path).ok().is_some_and(|p| {
                         p.root == dz_check::ties::Root::Param(i)
-                            && origins.iter().any(|o| o.target.followed_by(&p.steps) == kill)
+                            && origins.iter().any(|o| o.target.followed_by(&p.steps) == exact)
                     })
                 }) || (signature.sig.kills_unknown
                     && super::mutable_input(&signature.sig.params[i].ty)
-                    && origins.iter().any(|o| o.target == kill));
+                    && origins.iter().any(|o| o.target == exact));
                 // A value parameter is a copy made before the callee runs, so where it was
                 // read from cannot dangle inside the call: `counts.insert(*n, 0)`.
                 let holds = super::points(&signature.sig.params[i].ty);
@@ -2660,6 +2848,7 @@ impl Analysis<'_> {
                                 tie: origin.tie.clone(),
                                 next_pass: false,
                                 by_drop: false,
+                                unsaid: None,
                                 killed: BodyKill {
                                     place: kill.clone(),
                                     span,
@@ -3883,6 +4072,7 @@ impl Analysis<'_> {
                 tie: origin.tie.clone(),
                 next_pass: false,
                 by_drop: false,
+                unsaid: origin.unsaid.map(|i| self.unsaid[i as usize].clone()),
                 killed: origin.dead.clone().unwrap(),
             });
             self.reported.insert(span);
@@ -4024,6 +4214,9 @@ impl Analysis<'_> {
             .targets(recv, &value)
             .into_iter()
             .map(|o| {
+                if o.anywhere() {
+                    return o;
+                }
                 // As `&xs[i]` is: the value, `@value`, kept valid by the allocation, which
                 // a write, `null` or a move of the box ends (spec §6.7).
                 let origin = Origin {
@@ -4032,6 +4225,7 @@ impl Analysis<'_> {
                     broad: false,
                     payload: None,
                     dead: o.dead,
+                    unsaid: None,
                 };
                 self.canonical(origin)
             })
@@ -4686,17 +4880,24 @@ impl Analysis<'_> {
                                 followed = true;
                                 let element: Vec<Origin> = viewed
                                     .iter()
-                                    .map(|o| Origin {
-                                        target: o.target.followed_by(&[Step::Elements]),
-                                        // In the memory the struct's view is tied to, not
-                                        // at the place it points: `c` from `row.split(" ")`,
-                                        // `row` itself taken from `line.split(",")`, is in
-                                        // `line`, and a kill of `line@text` must reach it as
-                                        // it reaches `row` (T-0321).
-                                        tie: o.tie.clone(),
-                                        broad: true,
-                                        payload: None,
-                                        dead: o.dead.clone(),
+                                    .map(|o| {
+                                        if o.anywhere() {
+                                            o.clone()
+                                        } else {
+                                            Origin {
+                                                target: o.target.followed_by(&[Step::Elements]),
+                                                // In the memory the struct's view is tied to, not
+                                                // at the place it points: `c` from `row.split(" ")`,
+                                                // `row` itself taken from `line.split(",")`, is in
+                                                // `line`, and a kill of `line@text` must reach it as
+                                                // it reaches `row` (T-0321).
+                                                tie: o.tie.clone(),
+                                                broad: true,
+                                                payload: None,
+                                                dead: o.dead.clone(),
+                                                unsaid: None,
+                                            }
+                                        }
                                     })
                                     .collect();
                                 let iterator = Value { views: element.clone(), ..Value::default() };
@@ -5244,6 +5445,7 @@ impl Analysis<'_> {
                                     tie: origin.tie.clone(),
                                     next_pass: false,
                                     by_drop: false,
+                                    unsaid: None,
                                     killed,
                                 });
                             }
@@ -5278,6 +5480,11 @@ impl Analysis<'_> {
                                         actual: origin.tie.clone(),
                                     });
                                     self.reported.insert(node.span);
+                                }
+                                for o in &views {
+                                    if !self.result.returned.contains(&o.tie) {
+                                        self.result.returned.push(o.tie.clone());
+                                    }
                                 }
                                 if value.unknown {
                                     // A pointer whose tie is unknown, returned under one,
@@ -5705,6 +5912,7 @@ fn merge_state(to: &mut State, from: &State) {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct Signature {
     pub(super) sig: FnSig,
     module: ModuleId,

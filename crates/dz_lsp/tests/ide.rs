@@ -1186,3 +1186,33 @@ fn same_named_types_in_two_modules_keep_their_methods_apart() {
         assert!(!got.iter().any(|l| l == not), "{typed} offers the other Vec2's `{not}`: {got:?}");
     }
 }
+
+/// A struct's methods written in an `impl` block in another file of its module (spec §7.3,
+/// D-0139): a call leads to the method in that file, and each file's outline has what is
+/// written in it, the struct's body in one and the block in the other.
+#[test]
+fn a_method_in_an_impl_block_is_found_in_its_own_file() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/impl_blocks");
+    let a = analyse(&root);
+    assert!(!a.diags.has_errors(), "the fixture must check cleanly");
+    let file = |name: &str| a.map.iter().find(|f| f.path().ends_with(name)).expect(name).id();
+    let (main, world, rules) = (file("main.dz"), file("world.dz"), file("rules.dz"));
+
+    let found = info(&a, main, "w.tick()", 3);
+    let (at_file, span) = found.definition.expect("a definition");
+    assert_eq!(at_file, rules, "`tick` is written in rules.dz");
+    assert_eq!(&a.map.get(rules).text()[span.range()], "tick");
+    // A method of the struct's body still leads there.
+    let (at_file, _) = info(&a, main, "w.turn()", 3).definition.expect("a definition");
+    assert_eq!(at_file, world);
+
+    let outline = |f: FileId| {
+        let ast = &a.files.values().flatten().find(|p| p.file == f).unwrap().ast;
+        ide::decls(a.map.get(f).text(), ast)
+    };
+    let names = |d: &ide::Decl| d.children.iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+    let body = outline(world).into_iter().find(|d| d.name == "World").unwrap();
+    assert_eq!(names(&body), ["m_turn", "m_log", "turn"], "the body, without the block's copies");
+    let block = outline(rules).into_iter().find(|d| d.kind == DeclKind::Impl).unwrap();
+    assert_eq!(names(&block), ["new_game", "tick", "last"]);
+}

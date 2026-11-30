@@ -2,7 +2,11 @@
 id: D-0136
 title: A container may hold views, and is then a view itself
 status: decided
+revised: r178
+revises: D-0093
 ---
+
+**Revised since, by r178:** text is ordered, so a `List<&str>` sorts (§11.2). The rest is the decision as it was made; the spec is what the language is now.
 
 **Decided: B of [T-0313](../tasks/T-0313-local-list-views.md), one `List` with a `view`
 parameter** (r175, 2026-11-30, by the user, after a prototype). `List<&str>` is legal and

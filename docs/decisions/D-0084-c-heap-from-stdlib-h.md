@@ -2,6 +2,7 @@
 id: D-0084
 title: The C heap through an import of stdlib.h, and no alloc or free builtins
 status: decided
+revises: D-0016
 ---
 
 **`std` reaches `malloc` and `free` by importing `stdlib.h` like any C library, and the

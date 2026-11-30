@@ -2,6 +2,7 @@
 id: D-0111
 title: "C variadics of printf's kind take one text; imported enums stay closed"
 status: decided
+revises: D-0056
 ---
 
 **A C or C++ variadic function of `printf`'s kind, declared `format(printf, N, N+1)` with its

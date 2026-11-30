@@ -2,7 +2,10 @@
 id: D-0135
 title: How exact a kills clause must be, and whether a payload's kill is written
 status: decided
+revised: r177 (D-0137)
 ---
+
+**Revised since, by r177 (D-0137):** T-0314 is decided: a tie path goes on past a map's entries (§6.7). The rest is the decision as it was made; the spec is what the language is now.
 
 **Decided: A′, every clause may be wider than its body** (r174, 2026-11-30, by the user). A
 `kills` clause is the most a function may kill, held one way: a kill it leaves out is still

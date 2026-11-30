@@ -6,7 +6,7 @@
 
 pub mod dump;
 
-use dz_span::Span;
+use dz_span::{FileId, Span};
 
 // ---------------------------------------------------------------------------
 // names and paths
@@ -132,7 +132,8 @@ pub enum ItemKind {
     Union(UnionDecl),
     Enum(EnumDecl),
     Trait(TraitDecl),
-    /// `impl Trait for Type { … }` — the only way a trait is implemented (spec §7.6).
+    /// `impl Trait for Type { … }` — the only way a trait is implemented (spec §7.6) — or
+    /// `impl World { … }`, more of a struct's own methods, in a file of its module (§7.3).
     Impl(ImplDecl),
     Const(ConstDecl),
     /// `static HEAP: Heap = Heap{}` — one variable for the whole program, or one per thread
@@ -339,13 +340,20 @@ pub struct StructDecl {
     pub members: Vec<Member>,
 }
 
-/// `impl<T: Copy> Copy for Buffer<T> { … }` (spec §7.6).
+/// `impl<T: Clone> Clone for Buffer<T> { … }` (spec §7.6), or `impl World { … }`, a
+/// struct's methods written outside its body (spec §7.3).
 #[derive(Clone, Debug)]
 pub struct ImplDecl {
     pub span: Span,
     pub generics: Generics,
-    /// `None` only when the parser could not read one, having already reported it.
+    /// `None` for a struct's own methods (`inherent`), or when the parser could not read a
+    /// trait, having already reported it.
     pub trait_path: Option<Path>,
+    /// `impl World { … }`: no trait, and its methods are the struct's own. Before name
+    /// resolution they are copied into the struct's body, each marked with the file it was
+    /// written in ([`Member::file`]), and this block stays where it was for the formatter
+    /// and the editor (spec §7.3, D-0139).
+    pub inherent: bool,
     pub self_ty: Type,
     /// Methods and associated-type choices; anything else is a checker error.
     pub items: Vec<Member>,
@@ -358,6 +366,12 @@ pub struct Member {
     pub attrs: Vec<Attr>,
     pub vis: Vis,
     pub kind: MemberKind,
+    /// The file of the `impl World { … }` block a method was copied into its struct from,
+    /// that file or another (spec §7.3, D-0139). Its spans are offsets into that file, and
+    /// its names are resolved through that file's imports, where the block itself is walked:
+    /// a phase walking the struct's body skips such a copy where the file matters. `None`
+    /// for everything the parser builds.
+    pub file: Option<FileId>,
 }
 
 #[derive(Clone, Debug)]

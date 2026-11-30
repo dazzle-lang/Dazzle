@@ -67,7 +67,7 @@ pub fn check_files(
         if prelude.contains(&body.file) || only.is_some_and(|only| !only.contains(&body.file)) {
             continue;
         }
-        check_body(body, table, res, map, &mut diags);
+        check_body(hir, body, table, res, map, &mut diags);
         // A trait method's parameters are declarations, not bindings anything could read:
         // its body exists only to hold their defaults (spec §7.6).
         if !matches!(body.owner, dz_hir::BodyOwner::TraitDefaults { .. }) {
@@ -87,7 +87,7 @@ pub fn check_std(hir: &Hir, table: &TypeTable, res: &Resolution, map: &SourceMap
     let mut diags = Diagnostics::new();
     for (_, body) in hir.bodies() {
         if prelude.contains(&body.file) {
-            check_body(body, table, res, map, &mut diags);
+            check_body(hir, body, table, res, map, &mut diags);
         }
     }
     diags.sort_by_position();
@@ -100,7 +100,9 @@ fn prelude_files(res: &Resolution) -> std::collections::HashSet<FileId> {
 }
 
 /// Every check of one body but the unread bindings, which are gathered over all of them.
+/// `hir` is read only for a help line: a body is still checked against signatures alone.
 fn check_body(
+    hir: &Hir,
     body: &hir::Body,
     table: &TypeTable,
     res: &Resolution,
@@ -117,12 +119,15 @@ fn check_body(
         cloneable: std::collections::HashSet::new(),
         quiet: false,
         loops: Vec::new(),
+        defers: Vec::new(),
+        in_defer: false,
+        deferred: std::collections::HashSet::new(),
     };
     cx.body();
     // References used after their memory was killed, and clauses that do not say what
     // the body kills (spec §6.7).
     let analysis = ties::analyse_body(body, table, res);
-    ties::report(body, table, res, map, &analysis, diags);
+    ties::report(hir, body, table, res, map, &analysis, diags);
     // What the body does with its inputs' memory, against `sends` and `in x@home` (D-0097).
     let homes = ties::analyse_homes(body, table, res);
     ties::report_homes(body, table, res, &homes, &analysis.view_sends, diags);
@@ -278,6 +283,15 @@ struct Flow<'a> {
     /// The loops being walked, innermost last, each with what was moved at every `break`
     /// and `continue` that leaves or restarts it (T-0227).
     loops: Vec<LoopFrame>,
+    /// The `defer`s of each block being walked, innermost last, in the order declared. A
+    /// deferred statement runs when its scope is left, on every path out (spec §6.5, §10.5),
+    /// so it is walked there, with what has been moved by then, and not where it is written.
+    defers: Vec<Vec<StmtId>>,
+    /// Set while a deferred statement is walked at a way out of its scope.
+    in_defer: bool,
+    /// What a deferred statement was already refused for, by where: it is walked at every
+    /// way out of its scope, and one mistake in it is one error.
+    deferred: std::collections::HashSet<(&'static str, Span)>,
 }
 
 /// One loop being walked: its label's id, when a nested loop names it, and the moved set at
@@ -285,15 +299,44 @@ struct Flow<'a> {
 /// the loop instead, at the next pass or after the loop.
 struct LoopFrame {
     id: Option<u32>,
+    /// How many blocks were open when the loop began: a jump to it leaves the rest.
+    scopes: usize,
     breaks: Vec<HashMap<Place, Span>>,
     continues: Vec<HashMap<Place, Span>>,
 }
 
 impl<'a> Flow<'a> {
     fn error(&mut self, d: Diagnostic) {
-        if !self.quiet {
-            self.diags.push(d);
+        if self.quiet {
+            return;
         }
+        if self.in_defer {
+            let at = d.primary_span().map_or(Span::DUMMY, |(_, span)| span);
+            if !self.deferred.insert((d.code.unwrap_or(""), at)) {
+                return;
+            }
+        }
+        self.diags.push(d);
+    }
+
+    /// Run the `defer`s of every block opened since the first `from`, innermost block first
+    /// and each block's last one first, as a way out of those blocks does (spec §6.5). They
+    /// stay where they are: another path out runs them again.
+    fn run_defers(&mut self, from: usize) {
+        // A `return` inside a deferred statement leaves that statement, not the scope again.
+        if self.in_defer {
+            return;
+        }
+        let pending: Vec<StmtId> = self.defers[from..]
+            .iter()
+            .rev()
+            .flat_map(|scope| scope.iter().rev().copied())
+            .collect();
+        self.in_defer = true;
+        for stmt in pending {
+            self.stmt(stmt);
+        }
+        self.in_defer = false;
     }
 
     fn type_name(&self, t: &Ty) -> String {
@@ -425,11 +468,18 @@ impl<'a> Flow<'a> {
     fn block(&mut self, id: BlockId) -> bool {
         let stmts = self.body.block(id).stmts.clone();
         let mut diverges = false;
+        self.defers.push(Vec::new());
         for s in stmts {
             if self.stmt(s) {
                 diverges = true;
             }
         }
+        // Falling off the end is a way out too. A block that never gets there was left by
+        // a `return` or a jump, which ran them, or by a panic, which runs none.
+        if !diverges {
+            self.run_defers(self.defers.len() - 1);
+        }
+        self.defers.pop();
         diverges
     }
 
@@ -503,10 +553,16 @@ impl<'a> Flow<'a> {
                 false
             }
             // A deferred statement runs at scope exit, among the drops in reverse order of
-            // declaration (spec §6.5). What it reads is read; when it reads is not
-            // something this analysis models.
+            // declaration (spec §6.5), so it is walked at each way out of its block
+            // ([`Self::run_defers`]): a value moved between here and there is gone when it
+            // runs, and `defer println!("{}", name)` before `take(name)` reads nothing.
+            // One walked at a way out stays walked as a statement there.
             hir::StmtKind::Defer(inner) => {
-                self.stmt(*inner);
+                if self.in_defer {
+                    return self.stmt(*inner);
+                }
+                let inner = *inner;
+                self.defers.last_mut().expect("a statement is in a block").push(inner);
                 false
             }
             // Followed one call after another: whatever two calls would make of the same
@@ -542,7 +598,8 @@ impl<'a> Flow<'a> {
                 into.entry(place).or_insert(span);
             }
         };
-        let frame = || LoopFrame { id, breaks: Vec::new(), continues: Vec::new() };
+        let scopes = self.defers.len();
+        let frame = || LoopFrame { id, scopes, breaks: Vec::new(), continues: Vec::new() };
         revive_fresh(self);
         let entry = self.moved.clone();
         let was_quiet = std::mem::replace(&mut self.quiet, true);
@@ -941,6 +998,8 @@ impl<'a> Flow<'a> {
                     }
                     self.kept_view(v);
                 }
+                // The value is made first; then every scope of the function is left.
+                self.run_defers(0);
                 true
             }
             // A jump diverges: what it moved goes to the loop it names, the innermost or the
@@ -951,6 +1010,9 @@ impl<'a> Flow<'a> {
                     Some(id) => self.loops.iter().rposition(|f| f.id == Some(id)),
                 };
                 if let Some(i) = at {
+                    // The blocks opened inside the loop are left, and what their `defer`s
+                    // move goes with the jump.
+                    self.run_defers(self.loops[i].scopes);
                     let state = self.moved.clone();
                     let frame = &mut self.loops[i];
                     if matches!(self.body.expr(e).kind, hir::ExprKind::Break(_)) {
@@ -1044,6 +1106,8 @@ impl<'a> Flow<'a> {
                 span,
                 if looped {
                     "this runs more than once, and the second time it finds nothing here"
+                } else if self.in_defer {
+                    "a `defer` runs when its scope ends, which is after the move"
                 } else {
                     "used here after the move"
                 },

@@ -9789,7 +9789,9 @@ fn inline_fns<'f>(files: impl IntoIterator<Item = &'f ParsedFile>) -> HashSet<(F
                 ItemKind::Impl(i) => &i.items,
                 _ => continue,
             };
-            for m in members {
+            // A method copied into a struct from an `impl World { … }` block is found in the
+            // block, in its own file (spec §7.3, D-0139).
+            for m in members.iter().filter(|m| m.file.is_none()) {
                 if let MemberKind::Fn(f) = &m.kind {
                     if marked(&m.attrs) {
                         found.insert((pf.file, f.name.span));

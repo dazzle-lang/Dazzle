@@ -23,9 +23,16 @@ editor speed.
 **`docs/tasks.md` is the backlog** — what is next, and every open task by milestone.
 Spec §19 is the roadmap.
 
-**The website lives in `dazzle-lang/dazzle-lang.github.io`** and builds from this
-repository's `master`, on each push there and once a day. The specification, the decisions
-and the roadmap page (`docs/roadmap.md`) are generated, so they are never copied by hand.
+**The website lives in `dazzle-lang/dazzle-lang.github.io`** and is two versions of the
+docs (2026-11-30, the user's call): the latest release's at the root, built from that
+release's tag and frozen, and the language as it is being built under `/next/`, built from
+this repository's `master` on each push there and once a day. A session that changes the
+language edits the site's `master` branch only; its `CLAUDE.md` says how the two differ and
+what happens at a release. The specification and
+the roadmap page (`docs/roadmap.md`) are generated, so they are never copied by hand. The
+decisions are not on the site (2026-11-30, the user's call): each is the record of a
+question as it was settled, some changed since, and a reader of the site wants the language
+as it is, which is the spec. A `D-NNNN` the spec cites links to its file here.
 Its tour, start pages, comparisons, status and benchmarks are written by hand, and **kept in
 step with the language by the session that changes it**: one that finishes or changes a
 feature searches the site's `src/content/docs/` for it (its checkout is beside this one,

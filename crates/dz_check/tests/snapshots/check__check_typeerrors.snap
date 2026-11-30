@@ -1,6 +1,6 @@
 ---
 source: crates/dz_check/tests/check.rs
-assertion_line: 301
+assertion_line: 302
 expression: body
 ---
 error[DZ0502]: `300` does not fit in `u8`
@@ -646,7 +646,7 @@ error[DZ0537]: `Twice` has more than one method named `go`
 559 │     pub fn go(&self) {}
     │            ^^ declared again here
     │
-    = help: a struct declares each method once; to implement one trait at several arguments, like `Mul<f32>` and `Mul<Vec2>`, write one `impl` for each (spec §18.27)
+    = help: a struct declares each method once, in its body or in an `impl` block of its module; to implement one trait at several arguments, like `Mul<f32>` and `Mul<Vec2>`, write one `impl` for each (spec §7.3, §18.27)
 
 error[DZ0538]: more than one `mul` accepts `{integer}`
     ┌─ typeerrors/src/errors.dz:583:12
