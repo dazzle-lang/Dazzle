@@ -207,9 +207,10 @@ pub fn generated_code(cxx: &str) -> Vec<String> {
         // `/utf-8`: the generated code and its string literals are UTF-8, where `cl.exe` would
         // read them in the system's code page. `/permissive-`: the standard's rules, two-phase
         // lookup among them, as the other compilers apply them. `/Zc:nrvo`: a named value
-        // returned is built in place even at `/Od`, as clang++ and g++ always do; without it,
-        // the moved-from copy's `drop` runs where theirs does not (T-0260). `/bigobj`: `std`'s
-        // instances are more sections than an object holds by default.
+        // returned is built in place even at `/Od`, as clang++ and g++ do. The generated code
+        // no longer returns a named value of its own making, but a program's `return l`
+        // still drops a moved-from `l` only where the copy is not elided (T-0260).
+        // `/bigobj`: `std`'s instances are more sections than an object holds by default.
         //
         // `/W4`, with the warnings that are about a correct program turned off (T-0256), each
         // for its reason. C4723, "potential divide by 0": the optimiser saw a float divided by

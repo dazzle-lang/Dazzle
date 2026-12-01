@@ -82,3 +82,29 @@ With compiler and SDK paths cleared, automatic discovery built and ran hello-wor
 debug, release and shipping modes. A CMake project in a directory containing spaces also
 ran with Visual Studio's bundled CMake and Ninja. The Windows CI job runs the program
 suite, feature matrix and incremental checks with MSVC. Its first hosted run is pending.
+
+## 2026-12-01: drops that depended on copy elision (T-0260)
+
+`/Zc:nrvo` hid it, and so does `/permissive-` alone on MSVC 17.4 and later, which turns NRVO
+on; `/Zc:nrvo-` brought back the five programs' extra `drop`s. Each came from a value the
+generated C++ made and the program did not have, returned by name and so moved from unless
+the compiler elided the copy.
+
+- A literal that sets its fields one at a time is built where it goes, through a
+  `build_tag` constructor every non-aggregate struct and every union now declares:
+  `T{::dz::rt::build_tag{}, [&](T& t) { t.id = 3; }}`. It builds `T` from the arguments that
+  follow (none: its defaults; `no_payload` and a tag: a variant whose payload is built in
+  place) and runs the function on it. An aggregate cannot have one without stopping being an
+  aggregate, so one with a field left out and something to drop spells that field's default
+  and is built by position. That also took two drops clang++ printed anyway: the field's
+  default, destroyed by the assignment over it, and the value assigned, moved from.
+- The runtime's `take`, a move of a copyable value and how `drop_static` takes a static, was
+  `T v = move(x); leave_empty(x); return v;`. It now returns `static_cast<T&&>(x)` and
+  resets `x` in `empty_after`'s destructor, which runs once the result is built.
+
+Every `tests/run` program then printed its `expected.txt` under `cl /Zc:nrvo-` (14.51) but
+`cmake`, whose CMake 3.23 cannot parse the path to VS 18's `cl.exe`. The new test
+`drops_do_not_depend_on_copy_elision` builds a program with elision on and off, off being
+`-fno-elide-constructors` on clang++ and g++ (in C++17 it leaves the elision C++ requires
+alone) and `/Zc:nrvo-` on `cl.exe`. What is left is a language question, written in T-0260:
+whether a program's own `return l` drops a moved-from `l`.

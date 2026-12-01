@@ -3148,7 +3148,16 @@ impl<'a> Emitter<'a> {
                 let _ = write!(self.header, "    void empty_fields__() {{\n{lines}    }}\n");
             }
         }
-        if self.literal_ctor(sym, args) {
+        let literal_ctor = self.literal_ctor(sym, args);
+        let self_ty = Ty::Named { sym, args: args.to_vec() };
+        if !self.literal_is_aggregate(sym, &self_ty) {
+            // Declaring it takes away the default constructor C++ would otherwise give.
+            if !needs_special && !literal_ctor {
+                let _ = writeln!(self.header, "    {name}() = default;");
+            }
+            let _ = writeln!(self.header, "{}", build_ctor(&name));
+        }
+        if literal_ctor {
             let mut params = Vec::new();
             let mut list = Vec::new();
             let mut inits = Vec::new();
@@ -3556,7 +3565,12 @@ impl<'a> Emitter<'a> {
         let s = self.table.struct_sig(sym)?;
         let tys = self.table.field_types(sym, args, &s.fields);
         let has_default: Vec<bool> = s.fields.iter().map(|f| f.has_default).collect();
-        if !values.iter().any(|(i, _)| self.default_is_seen(sym, *i, &tys[*i])) {
+        // Also any aggregate with something to drop: the lambda it is built in otherwise
+        // assigns a field over its default and returns a named value, each a `drop` on a
+        // value the program never had, the second only where the C++ compiler does not elide
+        // the copy (T-0260).
+        let drops = self.table.needs_drop(&Ty::Named { sym, args: args.to_vec() });
+        if !drops && !values.iter().any(|(i, _)| self.default_is_seen(sym, *i, &tys[*i])) {
             return None;
         }
         let last = values.iter().map(|v| v.0).max()?;
@@ -3998,6 +4012,7 @@ impl<'a> Emitter<'a> {
             self.header.push_str(&empty);
         }
         self.union_method_decls(u, sym);
+        let _ = writeln!(self.header, "{}", build_ctor(&name));
         if trivial {
             // The tag alone, for a literal to build a payload whose defaults run code.
             if self.union_builds_in_place(sym, args) {
@@ -7573,7 +7588,16 @@ impl<'a> Emitter<'a> {
             && !self.is_foreign(sym)
             && self.thin_impl(sym).is_none();
         let tmp = self.fresh("lit");
-        let mut out = format!("[&] {{ {ty} {tmp}{{}}; ");
+        // Built where it goes, through the type's `build_tag` constructor, so no named value
+        // is moved out and dropped (T-0260). An aggregate has none, since declaring it would
+        // end its being one, and the types C++ declares are not this compiler's to give one;
+        // neither has a `drop` of its own to run on the value moved from.
+        let in_place = !aggregate && !self.is_foreign(sym);
+        let mut out = if in_place {
+            format!("{ty}{{::dz::rt::build_tag{{}}, [&]({ty}& {tmp}) {{ ")
+        } else {
+            format!("[&] {{ {ty} {tmp}{{}}; ")
+        };
         for (i, v) in &values {
             let (name, field) = &order[*i];
             let rebuild = rebuilds
@@ -7592,7 +7616,11 @@ impl<'a> Emitter<'a> {
                 let _ = write!(out, "{tmp}.{name} = {v}; ");
             }
         }
-        let _ = write!(out, "return {tmp}; }}()");
+        if in_place {
+            out.push_str("}}");
+        } else {
+            let _ = write!(out, "return {tmp}; }}()");
+        }
         out
     }
 
@@ -7635,7 +7663,15 @@ impl<'a> Emitter<'a> {
         } else {
             format!("{tmp}.become({ty}::Kind::{name});")
         };
-        let mut out = format!("[&] {{ {ty} {tmp}{{}}; {switch_to} ");
+        // Built where it goes, through the union's `build_tag` constructor, and not returned
+        // from a lambda as a named value, which C++ need not elide: the moved-from value's
+        // `drop` then ran (T-0260). The statements of `body` run on the union `tmp` once it is
+        // built from `from`, its first variant at its defaults when that is empty.
+        let build = |from: &str, body: &str| {
+            format!("{ty}{{::dz::rt::build_tag{{}}, [&]({ty}& {tmp}) {{ {body}}}{from}}}")
+        };
+        let no_payload = format!(", ::dz::rt::no_payload{{}}, {ty}::Kind::{name}");
+        let mut out = format!("{switch_to} ");
         let carries = match self.table.get(owner) {
             Some(ItemSig::Union { variants, .. }) => variants.get(index).and_then(|v| v.carries),
             _ => None,
@@ -7646,14 +7682,15 @@ impl<'a> Emitter<'a> {
         if let Some(carried) = carries {
             let value = self.struct_literal(carried, payload, Ty::plain(carried));
             if in_place {
-                return format!(
-                    "[&] {{ {ty} {tmp}(::dz::rt::no_payload{{}}, {ty}::Kind::{name}); \
-                     ::new (static_cast<void*>(&{tmp}.{name})) decltype({tmp}.{name})({value}); \
-                     return {tmp}; }}()"
+                return build(
+                    &no_payload,
+                    &format!(
+                        "::new (static_cast<void*>(&{tmp}.{name})) decltype({tmp}.{name})({value}); "
+                    ),
                 );
             }
-            let _ = write!(out, "{tmp}.{name} = {value}; return {tmp}; }}()");
-            return out;
+            let _ = write!(out, "{tmp}.{name} = {value}; ");
+            return build("", &out);
         }
         let fields = match self.table.get(owner) {
             Some(ItemSig::Union { variants, .. }) => variants
@@ -7708,11 +7745,12 @@ impl<'a> Emitter<'a> {
                 }
                 parts.sort_by_key(|p| p.0);
                 let parts: Vec<String> = parts.into_iter().map(|p| p.1).collect();
-                return format!(
-                    "[&] {{ {ty} {tmp}(::dz::rt::no_payload{{}}, {ty}::Kind::{name}); \
-                     ::new (static_cast<void*>(&{tmp}.{name})) {ty}::{name}_t{{{}}}; \
-                     return {tmp}; }}()",
-                    parts.join(", ")
+                return build(
+                    &no_payload,
+                    &format!(
+                        "::new (static_cast<void*>(&{tmp}.{name})) {ty}::{name}_t{{{}}}; ",
+                        parts.join(", ")
+                    ),
                 );
             }
         }
@@ -7720,8 +7758,7 @@ impl<'a> Emitter<'a> {
             let Some(f) = fields.get(i) else { continue };
             let _ = write!(out, "{tmp}.{name}.{f} = {text}; ");
         }
-        let _ = write!(out, "return {tmp}; }}()");
-        out
+        build("", &out)
     }
 
     /// A literal's field values, in declaration order, each with its field's index — but
@@ -9377,6 +9414,17 @@ impl<'a> Emitter<'a> {
 // ---------------------------------------------------------------------------
 // helpers
 // ---------------------------------------------------------------------------
+
+/// The constructor a literal that sets its fields one by one is built with, in place
+/// (`::dz::rt::build_tag`, T-0260): `T` built from `a`, at its defaults when `a` is empty,
+/// then `f` run on it. Every type whose literal can take that form has one: a struct that
+/// is not an aggregate, and every union.
+fn build_ctor(name: &str) -> String {
+    format!(
+        "    template <class _dz_F, class... _dz_A>\n    \
+         {name}(::dz::rt::build_tag, _dz_F _dz_f, _dz_A... _dz_a) : {name}(_dz_a...) {{ _dz_f(*this); }}"
+    )
+}
 
 /// The constructor `let v: T` runs: the first that can be called with no arguments
 /// (spec §6.2), or `None` when the type has none and C++'s default constructor is used.

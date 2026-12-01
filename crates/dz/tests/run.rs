@@ -686,6 +686,42 @@ fn arithmetic_wraps_and_empty_loops_are_kept_without_compiler_flags() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A program's drops are its own, not the C++ compiler's (T-0260): the same lines whether
+/// or not it elides a copy, which C++17 allows and does not require. Built twice, as it
+/// comes and with that elision off (`-fno-elide-constructors`, which in C++17 leaves the
+/// elision C++ requires alone; `/Zc:nrvo-` for `cl.exe`). A literal of a type with a
+/// `drop`, a variant literal, an aggregate literal with a field left out, a move of a
+/// copyable value and a static each built a named value and returned it, and each printed
+/// a `drop 0` more with elision off. The `drop 0` expected is `a`'s, moved from (§6.5).
+#[test]
+fn drops_do_not_depend_on_copy_elision() {
+    let Some(cxx) = selected_compiler() else {
+        eprintln!("skipping: no C++ compiler available");
+        return;
+    };
+    let source = "struct Loud {\n    pub id: i32 = 0\n}\n\nimpl Drop for Loud {\n    fn drop(&mut self) {\n        println!(\"drop {}\", id)\n    }\n}\n\nimpl Clone for Loud {\n    fn clone(&mut self, other: &Self) {\n        id = other.id\n    }\n}\n\nstruct Pair {\n    pub n:    i32 = 5\n    pub loud: Loud\n}\n\nunion Shape {\n    Empty {}\n    Holds { loud: Loud }\n}\n\nstatic KEPT: Loud = Loud{ id: 9 }\n\nfn main() {\n    let a = Loud{ id: 1 }\n    let b = a\n    let p = Pair{ loud: Loud{ id: 2 } }\n    let s = Shape::Holds{ loud: Loud{ id: 3 } }\n    let c = Loud{ id: 4 }\n    switch s {\n        case Empty { println!(\"empty\") }\n        case Holds(&h) { println!(\"{} {} {} {} {} {}\", b.id, p.n, p.loud.id, h.loud.id, c.id, KEPT.id) }\n    }\n}\n";
+    let no_elision = if is_cl(&cxx) { "/Zc:nrvo-" } else { "-fno-elide-constructors" };
+    for (name, flags) in [("dz_elided", ""), ("dz_not_elided", no_elision)] {
+        let dir = scratch(
+            name,
+            "[module]\nname = \"elision\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
+            source,
+        );
+        let out = Command::new(dz())
+            .args(["run", dir.to_str().unwrap()])
+            .env("DZ_CXXFLAGS", flags)
+            .output()
+            .expect("failed to run dz");
+        assert!(out.status.success(), "{flags}: {}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(
+            normalise(&String::from_utf8_lossy(&out.stdout)),
+            "1 5 2 3 4 9\ndrop 4\ndrop 3\ndrop 2\ndrop 1\ndrop 0\ndrop 9",
+            "{flags:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// What C++ leaves undefined is defined, in every build (spec §5.1, §10.6, §11; D-0094 point
 /// 5, T-0129): `MIN / -1` wraps and `MIN % -1` is 0, a shift count is taken modulo the width
 /// and a negative value shifted left wraps, a float converted to an integer saturates and

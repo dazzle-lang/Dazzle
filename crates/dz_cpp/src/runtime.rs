@@ -67,6 +67,14 @@ struct copy_tag {};
 // for a variant literal to build its payload in place, every field at once (T-0231).
 struct no_payload {};
 
+// `T{build_tag{}, [&](T& t) { t.x = …; }}`: a literal that sets its fields one by one, built
+// where it goes (T-0260). The constructor builds `T` from the arguments after the function,
+// its defaults when there are none, then runs the function on it. It was a lambda returning
+// a named local, which is moved out unless the C++ compiler elides the copy: C++17 allows
+// that but does not require it, and a moved-from value's `drop` then ran where clang++'s
+// and g++'s did not.
+struct build_tag {};
+
 // --- owner arenas (spec §14.6, T-0120) ------------------------------------
 //
 // The arena a struct keeps, out of sight, for a field emptied only all at once: `A` is
@@ -720,11 +728,21 @@ inline void leave_empty(Res<void>& x) {
 // does not reset its source, so this does, like any other moved-from value. One with a move
 // constructor of its own has reset it already, and assigning it a fresh default too would
 // run its `drop` twice more, on the moved-from value and on the temporary.
+//
+// The result is built from `x` where the caller wants it, and `x` emptied after, by
+// `empty_after`'s destructor, which runs once the returned value is built. Moving `x` into a
+// named local and returning that relied on the C++ compiler eliding the copy, which C++17
+// allows but does not require; where it did not, the local's `drop` ran on a value the
+// program never had (T-0260).
+template <class T>
+struct empty_after {
+    T& x;
+    ~empty_after() { leave_empty(x); }
+};
 template <class T>
 DZ_INLINE T take(T& x) {
-    T v = static_cast<T&&>(x);
-    leave_empty(x);
-    return v;
+    empty_after<T> after{x};
+    return static_cast<T&&>(x);
 }
 
 // The storage of a static with something to drop (spec §7.7). C++ never destroys it: C++
