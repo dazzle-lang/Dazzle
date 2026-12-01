@@ -98,8 +98,10 @@ pub fn clear_line(map: &Map, a: Point, b: Point) -> bool {
 
 impl World {
     /// What the player sees now.
-    pub fn look(&mut self) {
+    pub fn look(&mut self) kills self.log@lines {
+        let before = map.seen_count()
         let hero = self.hero()
         field_of_view(&mut self.map, hero.at, breed(hero.kind).sight)
+        self.note_seen(map.seen_count() - before)
     }
 }

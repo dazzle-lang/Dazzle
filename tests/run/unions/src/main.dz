@@ -35,7 +35,9 @@ union Asset {
 
 fn describe(c: &Command) -> &str {
     return switch c {
-        case Say(&s) { s.text.as_str() }
+        case Say(&s) {
+            s.text.as_str()
+        }
         case Move { "move" }
     }
 }
@@ -71,6 +73,33 @@ fn load(n: i32) -> Asset {
     return Asset::Sound{ id: n }
 }
 
+/// A type of the program's own named `Kind`, in a payload: inside the union's C++, `Kind` is
+/// its tag, so the field's type is written with its namespace (T-0138's quests).
+enum Kind {
+    Small
+    Large
+}
+
+union Order {
+    Nothing {}
+    Some { kind: Kind, count: i32 }
+}
+
+fn order_text(o: &Order) -> String {
+    return switch o {
+        case Nothing {
+            String("nothing")
+        }
+        case Some(s) {
+            if s.kind == Kind::Large {
+                format!("{} large", s.count)
+            } else {
+                format!("{} small", s.count)
+            }
+        }
+    }
+}
+
 fn main() {
     let mut c = Command::Say{ text: String("hello") }
     let copy = c
@@ -79,8 +108,12 @@ fn main() {
 
     let mut a = load(1)
     switch a {
-        case Samples(&s) { println!("samples {} first {}", s.data.len(), s.data[0]) }
-        default { println!("not samples") }
+        case Samples(&s) {
+            println!("samples {} first {}", s.data.len(), s.data[0])
+        }
+        default {
+            println!("not samples")
+        }
     }
     println!("assigning a sound over the samples")
     a = load(5)
@@ -88,8 +121,12 @@ fn main() {
     a = load(6)
     let b = a
     switch b {
-        case Sound(&s) { println!("moved sound {}", s.id) }
-        default { println!("not a sound") }
+        case Sound(&s) {
+            println!("moved sound {}", s.id)
+        }
+        default {
+            println!("not a sound")
+        }
     }
     {
         let _scoped = load(8)
@@ -112,4 +149,12 @@ fn main() {
     let whole = shelf.slot
     shelf.slot = Slot{ asset: load(0) }
     println!("whole {}, left {}", kind_of(&whole.asset), kind_of(&shelf.slot.asset))
+    let orders = [
+        Order::Some{ kind: Kind::Large, count: 3 },
+        Order::Nothing{},
+        Order::Some{ kind: Kind::Small, count: 2 },
+    ]
+    for &o in orders {
+        println!("order: {}", order_text(o))
+    }
 }

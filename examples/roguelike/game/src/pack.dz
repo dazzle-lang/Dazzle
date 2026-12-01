@@ -69,7 +69,9 @@ impl World {
             return false
         }
         self.log.add(format!("You pick up the {}.", found.item.name))
+        let name = found.item.name.clone()
         hero.pack.push(found.item)
+        self.note_found(name.as_str())
         return true
     }
 

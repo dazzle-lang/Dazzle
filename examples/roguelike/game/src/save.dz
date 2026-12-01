@@ -17,13 +17,17 @@
 //     shop <keeper's place among the actors, or -1> <x> <y> <width> <height>
 //     traps <count>
 //     trap <x> <y> <what> <found>
+//     quests <count>
+//     quest <what> <a> <b> <progress> <done> <reward>          a `name <text>` line follows
+//                                                              one that asks for a thing
 //     history <seed> <count>                                   then that many actions, as
 //                                                              a replay writes them
 //
 // Version 2 (effects, ranged attacks, shops and traps) put the number of an actor's
-// effects where version 1 had its turns of poison, and added the rest.
+// effects where version 1 had its turns of poison, and added the rest. Version 4 added the
+// quests.
 
-const SAVE_VERSION: i64 = 3
+const SAVE_VERSION: i64 = 4
 
 fn tile_char(tile: Tile) -> char {
     return switch tile {
@@ -182,6 +186,30 @@ fn write_traps(out: &mut String, traps: &List<Trap>) kills out@text {
     }
 }
 
+fn write_quest(out: &mut String, q: &Quest) kills out@text {
+    let (what, a, b) = switch q.goal {
+        case Slay(s) {
+            (0, s.kind as i32, s.wanted)
+        }
+        case Reach(r) {
+            (1, r.depth, 0)
+        }
+        case Explore(e) {
+            (2, e.cells, 0)
+        }
+        case Find {
+            (3, 0, 0)
+        }
+    }
+    out += format!("quest {} {} {} {} {} {}\n", what, a, b, q.progress, q.done as i32, q.reward)
+    switch q.goal {
+        case Find(&f) {
+            out += format!("name {}\n", f.name)
+        }
+        default {}
+    }
+}
+
 impl World {
     /// The whole game as text.
     pub fn save_text(&self) -> String {
@@ -238,6 +266,10 @@ impl World {
                 }
                 write_traps(&mut out, &level.traps)
             }
+        }
+        out += format!("quests {}\n", self.quests.len())
+        for &q in self.quests {
+            write_quest(&mut out, q)
         }
         // What the game was from its start, so a game taken up again can still be replayed.
         out += format!("history {} {}\n", self.seed as i64, self.history.len())
@@ -421,6 +453,33 @@ fn read_traps(lines: &mut Lines) !-> List<Trap> {
     return traps
 }
 
+fn read_quest(lines: &mut Lines) !-> Quest {
+    let q = numbers(next_line(lines) or return, "quest", 6) or return
+    let goal = switch q[0] {
+        case 0 {
+            Goal::Slay{
+                kind: Kind::from_value(q[1]) or return error("no creature is numbered {}", q[1]),
+                wanted: q[2] as i32,
+            }
+        }
+        case 1 {
+            Goal::Reach{ depth: q[1] as i32 }
+        }
+        case 2 {
+            Goal::Explore{ cells: q[1] as i32 }
+        }
+        case 3 {
+            let line = next_line(lines) or return
+            let name = line.strip_prefix("name ") or return error("a quest for a thing names none")
+            Goal::Find{ name: String(name) }
+        }
+        default {
+            return error("no quest is of kind {}", q[0])
+        }
+    }
+    return Quest{ goal: goal, progress: q[3] as i32, done: q[4] != 0, reward: q[5] as i32 }
+}
+
 pub fn load_text(text: &str) !-> World {
     let mut lines = text.lines()
     let head = numbers(next_line(&mut lines) or return, "rogue", 1) or return
@@ -506,6 +565,11 @@ pub fn load_text(text: &str) !-> World {
         level.traps = read_traps(&mut lines) or return
         let _ = world.kept.remove((h[0] - 1) as usize)
         world.kept.insert((h[0] - 1) as usize, level)
+    }
+    let quests = numbers(next_line(&mut lines) or return, "quests", 1) or return
+    world.quests.clear()
+    for _ in 0..quests[0] {
+        world.quests.push(read_quest(&mut lines) or return)
     }
     let h = numbers(next_line(&mut lines) or return, "history", 2) or return
     world.seed = h[0] as u64

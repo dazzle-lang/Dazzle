@@ -9,14 +9,14 @@ area: language
 
 **In the 0.3 plan since 2026-11-29**, as its seventh part, ahead of M21 and M22
 (`docs/tasks/README.md`). **The program is a roguelike**, the user's choice that day:
-`examples/roguelike`, about 4,500 lines of the 10,000 so far. **What to build next, in order
+`examples/roguelike`, about 4,900 lines of the 10,000 so far (with its sim). **What to build next, in order
 and with nothing left to ask, is "Next, from 2026-11-30" below.**
 
 ## Where the code is
 
 | Piece | Location |
 |---|---|
-| The rules, over `std` only: module `rogue` | `examples/roguelike/game/src/` — `world.dz` (the `World`, a turn), `combat.dz` (blows), `effect.dz` (what lasts: poison, haste, …), `ranged.dz` (bows, arrows, wands, a missile's flight), `shop.dz`, `trap.dz`, `replay.dz` (a game as its seed and actions), `describe.dz` (a cell in words), `ai.dz`, `pack.dz` (items and spells), `save.dz` (a game as text, and read back), `fov.dz`, `dungeon.dz`, `map.dz`, `actor.dz`, `item.dz`, `log.dz`, `rng.dz`, `point.dz` |
+| The rules, over `std` only: module `rogue` | `examples/roguelike/game/src/` — `world.dz` (the `World`, a turn), `combat.dz` (blows), `effect.dz` (what lasts: poison, haste, …), `ranged.dz` (bows, arrows, wands, a missile's flight), `shop.dz`, `trap.dz`, `replay.dz` (a game as its seed and actions), `describe.dz` (a cell, and the quests, in words), `quest.dz` (goals, their progress noted where things happen, rewards), `ai.dz`, `pack.dz` (items and spells), `save.dz` (a game as text, and read back), `fov.dz`, `dungeon.dz`, `map.dz`, `actor.dz`, `item.dz`, `log.dz`, `rng.dz`, `point.dz` |
 | An autopilot that knows only what the player has seen | `examples/roguelike/game/src/pilot.dz` |
 | The window, with raylib: a pack screen, a look command, aiming | `examples/roguelike/src/main.dz` |
 | Whole games played headless, the world checked after every turn and each game replayed to the same world; games saved on levels 1 to 5, read back, replayed, and played on beside the ones never put down | `tests/run/roguelike_sim/` |
@@ -141,7 +141,7 @@ language, and the rule for that is the last item under "How".
    as T-0308 and T-0327 were, go round it in the game, and carry on. Proposals wait for the
    user; the game does not.
 
-**Feature 1: quests.** State a helper keeps and changes, reached from functions that kill
+**Feature 1: quests. Done 2026-12-01**, "Quests" below. State a helper keeps and changes, reached from functions that kill
 nothing today, which is what no feature so far has done.
 
 - A new `game/src/quest.dz`: `pub union Goal { Slay { kind: Kind, wanted: i32 }, Reach {
@@ -198,6 +198,51 @@ warm, and one edit to a body then a rebuild, with the numbers beside
 that, toward 10,000, is chosen from what those three found: write it as the next "Next".
 If a feature finds that D-0142 hurts (a caller that wanted the list, an offer that was
 wrong), stop growing and write that up first, since the user decided it from 4,500 lines.
+
+## Quests (2026-12-01)
+
+`game/src/quest.dz`: `Goal` (slay so many of a kind, reach a depth, see so many places, find a
+thing by name) and `Quest` (its progress, whether done, its reward). `World` gains `quests`,
+four of them made in its constructor from a stream of numbers of their own, `Rng(seed ^^ …)`,
+so the same seed makes the same dungeon. Progress is noted where the thing happens:
+`note_slain` from `slay`, `note_depth` from `descend`, `note_found` from `pick_up`, and
+`note_seen` from `look`, the places `map.seen_count()` grew. A quest done pays its gold and
+says so in the log. `describe.dz`'s `quest_lines` lists them in words, and the window shows
+them on `q`. The save is version 4, the quests before the history; version 3 is refused as
+other old versions are. The sim checks after every turn that no quest's progress goes down,
+none done is undone, and no `Slay` quest counts more than `world.slain`, prints the quests
+each game finished, and each save line says how many were begun; the saves read back, replay
+and play on the same, quests and all.
+
+**For the clauses.** In the game, functions 181 to 193, with a clause 46 to 53; the window 21
+to 22 and the sim 11 to 14, with no clause changed in either. Every clause written is one path:
+`look` gains `kills self.log@lines`, from `note_seen` paying a quest and saying so, and the
+five quest methods have the same; `write_quest` has `kills out@text`. **Nothing above `look`
+changed**: its callers, `act`, `descend`, `ascend` and `World`'s constructor, already said
+`kills self`, and `load_text` is a function whose world is its own local. That is what
+D-0142's measurement said a function that killed nothing would do. The three questions since
+r183: `dz fix` wrote no `kills self` a reader would have wanted listed (it wrote no four-path
+clause at all); no `DZ0413` came, so no narrower clause was offered; and `World`'s new field
+changed no signature.
+
+**The games end differently**, and only because of the gold: with every reward set to 0,
+each of the eight games is turn for turn the old one, its log longer by its "Quest done"
+lines. The rewards buy other things in shops. `expected.txt` was taken after reading that.
+
+**What it met.**
+
+- **A compiler bug**, [T-0331](T-0331-union-payload-field-type-named-kind.md), fixed: `Slay {
+  kind: Kind }` did not compile to C++, since inside a union's C++ `Kind` is its tag. The
+  payload's types are written with their namespaces now; `tests/run/unions` has the case.
+- `seed ^ x` for xor, C's and Rust's habit, got only "expected `)`": written in
+  [T-0059](T-0059-diagnostics-for-habits-from-rust-c.md). In Dazzle it is `^^`.
+- `case Find(f)` on a payload holding a `String` is `DZ0403`, whose help, `Find(&f)`, is
+  right; `dz fix` does not apply it, as it applies no guess. And `for line in
+  world.quest_lines()` is `DZ0403` too: a `List<String>` a call returned is not an array the
+  function owns, so its elements are not moved into the loop (§6.4), and `&line` is the help.
+  Both are the rules working; neither is a task.
+- The game under ASan and UBSan, with regions and without, prints its `expected.txt` with no
+  report, and `--track-memory` finds no leak.
 
 ## Its long clauses collapsed (2026-11-30)
 

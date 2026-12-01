@@ -5,7 +5,7 @@
 // the pack, Shift with a number drops it, Enter or `>` takes the stairs down and `<` back
 // up, to a level as it was left, Tab lets the autopilot
 // take turns while it is held, F5 saves the game and F9 takes it up again, and `R` starts
-// again. `i` shows the pack, `x` looks about, `f` aims the readied bow and `z` with a number
+// again. `i` shows the pack, `q` the quests, `x` looks about, `f` aims the readied bow and `z` with a number
 // aims the wand at that place in the pack: Tab moves to the next target, the walking keys
 // move the mark, Enter shoots, and Escape puts it all away.
 
@@ -24,6 +24,8 @@ enum Mode {
     Play
     /// The pack, listed over the map.
     Pack
+    /// The quests, listed over the map.
+    Quests
     /// A mark the walking keys move, and what is under it described.
     Look
     /// Waiting for the number of the wand to aim.
@@ -198,6 +200,19 @@ fn draw_pack(world: &World) {
     }
 }
 
+/// The quests, over the map: those still to do, then those done.
+#[main_thread]
+fn draw_quests(world: &World) {
+    let lines = world.quest_lines()
+    let height = 60 + lines.len() as i32 * 22
+    rl::DrawRectangle(40, 30, 640, height, rl::Color{ r: 10, g: 10, b: 20, a: 235 })
+    rl::DrawRectangleLines(40, 30, 640, height, rl::GRAY)
+    rl::DrawText("Your quests: q or Escape to close", 56, 42, 16, rl::RAYWHITE)
+    for i, &line in lines.indexed() {
+        rl::DrawText(line.as_cstr(), 56, 74 + i as i32 * 22, 18, rl::LIGHTGRAY)
+    }
+}
+
 /// The mark, and for a shot the cells it would fly through.
 #[main_thread]
 fn draw_mark(world: &World, ui: &Ui) {
@@ -224,6 +239,9 @@ fn draw(world: &World, ui: &Ui) {
     switch ui.mode {
         case Pack {
             draw_pack(world)
+        }
+        case Quests {
+            draw_quests(world)
         }
         case Look, Aim {
             draw_mark(world, ui)
@@ -334,6 +352,17 @@ fn read_action(world: &World, ui: &mut Ui) -> Action? kills ui.wand {
             }
             return pack_key(ch)
         }
+        case Quests {
+            if rl::IsKeyPressed(rl::KEY_ESCAPE) {
+                ui.mode = Mode::Play
+                return none
+            }
+            let ch = typed() or return none
+            if ch == 'q' {
+                ui.mode = Mode::Play
+            }
+            return none
+        }
         case ChooseWand {
             if rl::IsKeyPressed(rl::KEY_ESCAPE) {
                 ui.mode = Mode::Play
@@ -437,6 +466,10 @@ fn read_play(world: &World, ui: &mut Ui) -> Action? kills ui.wand {
         }
         case 'i' {
             ui.mode = Mode::Pack
+            return none
+        }
+        case 'q' {
+            ui.mode = Mode::Quests
             return none
         }
         case 'x' {

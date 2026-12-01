@@ -73,6 +73,8 @@ pub struct World {
     /// Each level by its depth less one, as the player left it; `none` for the one they are
     /// on and those they have not reached.
     pub kept: List<KeptLevel?>
+    /// What the player has been asked to do, done and not.
+    pub quests: List<Quest>
 
     pub World(seed: u64) {
         map = Map(1, 1)
@@ -81,6 +83,7 @@ pub struct World {
             kept.push(none)
         }
         self.seed = seed
+        quests = quests_for(seed)
         self.build_level(Actor(Kind::Player, Point{}))
         log.add(String("You enter the dungeon."))
         self.look()
@@ -258,6 +261,7 @@ pub struct World {
             self.build_level(hero)
             log.add(format!("You descend to level {}.", depth))
         }
+        self.note_depth()
         self.look()
         return true
     }

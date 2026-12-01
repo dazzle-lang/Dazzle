@@ -3936,6 +3936,10 @@ impl<'a> Emitter<'a> {
         }
         self.header.push_str("    };\n\n");
 
+        // A payload's types by their namespaces too: inside the union, `Kind` is the tag
+        // above, so a field whose type is the program's own `Kind` would be the tag (T-0138's
+        // quests, `Slay { kind: Kind }`), and a variant's struct hides a type of its name.
+        self.qualify_all = true;
         for (vi, v) in variants.iter().enumerate().filter(|(_, v)| v.carries.is_none()) {
             let _ = writeln!(self.header, "    struct {}_t {{", sanitize(&v.name));
             for (fi, f) in v.fields.iter().enumerate() {
@@ -3955,6 +3959,7 @@ impl<'a> Emitter<'a> {
             }
             self.header.push_str("    };\n");
         }
+        self.qualify_all = false;
 
         let first = variants.first().map(|v| sanitize(&v.name)).unwrap_or_default();
         let _ = writeln!(self.header, "\n    Kind kind{{Kind::{first}}};");

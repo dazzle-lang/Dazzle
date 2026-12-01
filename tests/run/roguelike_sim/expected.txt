@@ -1,23 +1,35 @@
-seed 1: won on level 6 after 2616 turns, 116 slain, level 12, 3 gold, 949 lines
-seed 2: won on level 6 after 2268 turns, 111 slain, level 12, 153 gold, 818 lines
-seed 3: died on level 3 after 745 turns, 25 slain, level 4, 3 gold, 227 lines
+seed 1: won on level 6 after 2068 turns, 105 slain, level 12, 114 gold, 801 lines
+  quests done: slay 4 of the goblin; reach level 5; see 2900 places
+seed 2: won on level 6 after 2566 turns, 129 slain, level 13, 124 gold, 1057 lines
+  quests done: reach level 3; see 2400 places; find a potion of speed
+seed 3: died on level 3 after 863 turns, 38 slain, level 5, 56 gold, 273 lines
+  quests done: slay 5 of the cave spider; see 2400 places; find a healing potion
 seed 4: died on level 1 after 111 turns, 5 slain, level 2, 0 gold, 42 lines
+  quests done: none
 seed 5: died on level 1 after 110 turns, 2 slain, level 1, 22 gold, 21 lines
-seed 6: died on level 2 after 491 turns, 25 slain, level 4, 4 gold, 194 lines
-seed 7: died on level 2 after 518 turns, 18 slain, level 3, 14 gold, 153 lines
-seed 8: won on level 6 after 2386 turns, 137 slain, level 14, 77 gold, 1011 lines
-seed 5: saved on level 1 at turn 110 with 1 effects, 0 traps, a shop false: reads back the same true, replays true, plays on the same true to turn 110
-seed 6: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false: reads back the same true, replays true, plays on the same true to turn 320
-seed 7: saved on level 1 at turn 120 with 0 effects, 1 traps, a shop false: reads back the same true, replays true, plays on the same true to turn 320
+  quests done: none
+seed 6: died on level 2 after 490 turns, 25 slain, level 4, 6 gold, 192 lines
+  quests done: slay 4 of the goblin
+seed 7: died on level 2 after 520 turns, 18 slain, level 3, 46 gold, 156 lines
+  quests done: slay 4 of the goblin
+seed 8: won on level 6 after 2495 turns, 143 slain, level 14, 63 gold, 987 lines
+  quests done: slay 4 of the goblin; reach level 3; see 2500 places; find a healing potion
+seed 5: saved on level 1 at turn 110 with 1 effects, 0 traps, a shop false, 3 quests begun: reads back the same true, replays true, plays on the same true to turn 110
+seed 6: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false, 3 quests begun: reads back the same true, replays true, plays on the same true to turn 320
+seed 7: saved on level 1 at turn 120 with 0 effects, 1 traps, a shop false, 3 quests begun: reads back the same true, replays true, plays on the same true to turn 320
 seed 1: up again true, as it was true, reads back true, down again true, as it was true, replays true
 seed 2: up again true, as it was true, reads back true, down again true, as it was true, replays true
 seed 8: up again true, as it was true, reads back true, down again true, as it was true, replays true
-seed 1: saved on level 4 at turn 900 with 0 effects, 3 traps, a shop true: reads back the same true, replays true, plays on the same true to turn 1100
-seed 2: saved on level 4 at turn 1300 with 0 effects, 2 traps, a shop false: reads back the same true, replays true, plays on the same true to turn 1500
-seed 8: saved on level 5 at turn 1700 with 0 effects, 0 traps, a shop true: reads back the same true, replays true, plays on the same true to turn 1900
+seed 1: saved on level 4 at turn 900 with 0 effects, 0 traps, a shop true, 3 quests begun: reads back the same true, replays true, plays on the same true to turn 1100
+seed 2: saved on level 4 at turn 1300 with 0 effects, 0 traps, a shop true, 4 quests begun: reads back the same true, replays true, plays on the same true to turn 1500
+seed 8: saved on level 5 at turn 1700 with 0 effects, 0 traps, a shop true, 4 quests begun: reads back the same true, replays true, plays on the same true to turn 1900
 refused: nothing true, another version true, half a save true, a whole one false
 replays refused: nothing true, a wrong action true, a short one true
 looked: You. On a doorway.
 looked: You see rock.
 looked: You see floor.
 looked: You have not seen there.
+quest: slay 4 of the goblin: 0 of 4, for 32 gold
+quest: reach level 6: 1 of 6, for 60 gold
+quest: see 2800 places: 399 of 2800, for 56 gold
+quest: find a scroll of fire: 0 of 1, for 30 gold

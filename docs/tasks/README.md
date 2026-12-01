@@ -97,9 +97,10 @@ Three things are written down ready to build, none needing a decision, in this o
 
 1. ~~**T-0329**~~, done 2026-12-01: an untyped method value follows its clauses, and a call
    through any function value now hands a container of views what its `sends` gives it.
-2. **T-0138**, the roguelike toward 10,000 lines: quests, spells the player aims, then the
-   window's menus and a game over screen with the replay, each counted as its "Next, from
-   2026-11-30" says. It is also the first real test of D-0142.
+2. **T-0138**, the roguelike toward 10,000 lines: quests (done 2026-12-01: `look` gained
+   one path and nothing above it changed, as D-0142 said), then spells the player aims, then
+   the window's menus and a game over screen with the replay, each counted as its "Next,
+   from 2026-11-30" says.
 3. **T-0330**, what D-0142 and the hint leave: rows 1–4 and 6 done 2026-12-01. Row 5 is
    left, on a machine with VS Code: the hint has only been read over the protocol.
 

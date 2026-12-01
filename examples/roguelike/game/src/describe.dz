@@ -76,6 +76,22 @@ impl World {
         return out
     }
 
+    /// The player's quests in words, one to a line, those not done first.
+    pub fn quest_lines(&self) -> List<String> {
+        let mut out = List<String>()
+        for &q in self.quests {
+            if !q.done {
+                out.push(quest_text(q))
+            }
+        }
+        for &q in self.quests {
+            if q.done {
+                out.push(quest_text(q))
+            }
+        }
+        return out
+    }
+
     /// The cells of the monsters a shot from the player would reach, within `range`, nearest
     /// first: where aiming starts, and what cycling through targets visits.
     pub fn targets(&self, range: i32) -> List<Point> {

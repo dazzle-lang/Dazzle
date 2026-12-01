@@ -11,6 +11,9 @@ list of 3
 drops so far 3
 taken sound, refilled sound
 whole sound, left empty
+order: 3 large
+order: nothing
+order: 2 small
   drop sound 5
   drop sound 4
   drop sound 6

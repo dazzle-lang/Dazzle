@@ -1,0 +1,163 @@
+// Quests: a few goals set when the game begins, each noted where the thing it asks for
+// happens, and paid in gold when it is done. The log of them is state the world keeps and
+// changes from places that had nothing to do with it before (T-0138).
+
+/// What a quest asks for.
+pub union Goal {
+    /// Kill `wanted` of one kind of creature.
+    Slay { kind: Kind, wanted: i32 }
+    /// Get down to `depth`.
+    Reach { depth: i32 }
+    /// See `cells` cells, over every level.
+    Explore { cells: i32 }
+    /// Pick up a thing of this name.
+    Find { name: String }
+}
+
+pub struct Quest {
+    pub goal: Goal
+    /// How far along it is: creatures slain, deepest level, cells seen, or 1 once found.
+    pub progress: i32 = 0
+    pub done:     bool = false
+    /// The gold it pays.
+    pub reward: i32 = 0
+}
+
+/// What a `Find` quest may ask for: things every game has a fair chance of meeting.
+const FINDABLE: [4]const &str = ["healing potion", "potion of might", "scroll of fire", "potion of speed"]
+
+/// What a `Slay` quest may ask for: creatures of the first levels.
+const QUARRY: [4]Kind = [Kind::Rat, Kind::Goblin, Kind::Bat, Kind::Spider]
+
+/// The quests a game begins with. From a stream of numbers of their own, so they do not
+/// change the dungeon the same seed makes.
+pub fn quests_for(seed: u64) -> List<Quest> {
+    let mut rng = Rng(seed ^^ 0x9e3779b97f4a7c15)
+    let mut out = List<Quest>()
+    let kind = QUARRY[rng.range(0, 4) as usize]
+    let wanted = rng.range(3, 7)
+    out.push(Quest{ goal: Goal::Slay{ kind: kind, wanted: wanted }, reward: wanted * 8 })
+    let depth = rng.range(3, LAST_DEPTH + 1)
+    // The player begins on level 1, so that far is done already.
+    out.push(Quest{ goal: Goal::Reach{ depth: depth }, progress: 1, reward: depth * 10 })
+    let cells = rng.range(15, 31) * 100
+    out.push(Quest{ goal: Goal::Explore{ cells: cells }, reward: cells / 50 })
+    let name = FINDABLE[rng.range(0, 4) as usize]
+    out.push(Quest{ goal: Goal::Find{ name: String(name) }, reward: 30 })
+    return out
+}
+
+/// How far a quest must go: the count, depth or cells it asks for, and 1 for a thing found.
+pub fn quest_target(q: &Quest) -> i32 {
+    return switch q.goal {
+        case Slay(s) { s.wanted }
+        case Reach(r) { r.depth }
+        case Explore(e) { e.cells }
+        case Find { 1 }
+    }
+}
+
+/// What a quest asks, in words.
+pub fn goal_text(goal: &Goal) -> String {
+    return switch goal {
+        case Slay(s) {
+            format!("slay {} of the {}", s.wanted, breed(s.kind).name)
+        }
+        case Reach(r) {
+            format!("reach level {}", r.depth)
+        }
+        case Explore(e) {
+            format!("see {} places", e.cells)
+        }
+        case Find(&f) {
+            format!("find a {}", f.name)
+        }
+    }
+}
+
+/// A quest in words, with how far along it is.
+pub fn quest_text(q: &Quest) -> String {
+    let what = goal_text(&q.goal)
+    if q.done {
+        return format!("{}: done", what)
+    }
+    return format!("{}: {} of {}, for {} gold", what, q.progress.min(quest_target(q)), quest_target(q), q.reward)
+}
+
+impl World {
+    /// A creature of `kind` has died.
+    fn note_slain(&mut self, kind: Kind) kills self.log@lines {
+        for i in 0..quests.len() {
+            if quests[i].done {
+                continue
+            }
+            switch quests[i].goal {
+                case Slay(s) {
+                    if s.kind == kind {
+                        quests[i].progress += 1
+                    }
+                }
+                default {}
+            }
+        }
+        self.pay_quests()
+    }
+
+    /// The player has arrived on a level.
+    fn note_depth(&mut self) kills self.log@lines {
+        for i in 0..quests.len() {
+            switch quests[i].goal {
+                case Reach {
+                    quests[i].progress = quests[i].progress.max(depth)
+                }
+                default {}
+            }
+        }
+        self.pay_quests()
+    }
+
+    /// The player has seen `cells` places for the first time.
+    fn note_seen(&mut self, cells: i32) kills self.log@lines {
+        if cells <= 0 {
+            return
+        }
+        for i in 0..quests.len() {
+            switch quests[i].goal {
+                case Explore {
+                    quests[i].progress += cells
+                }
+                default {}
+            }
+        }
+        self.pay_quests()
+    }
+
+    /// The player has picked up a thing called `name`.
+    fn note_found(&mut self, name: &str) kills self.log@lines {
+        for i in 0..quests.len() {
+            switch quests[i].goal {
+                case Find(&f) {
+                    if f.name.as_str() == name {
+                        quests[i].progress = 1
+                    }
+                }
+                default {}
+            }
+        }
+        self.pay_quests()
+    }
+
+    /// Every quest that has gone far enough, and was not done, is done now: the player is
+    /// paid, and the log says so.
+    fn pay_quests(&mut self) kills self.log@lines {
+        for i in 0..quests.len() {
+            if quests[i].done || quests[i].progress < quest_target(&quests[i]) {
+                continue
+            }
+            quests[i].done = true
+            let reward = quests[i].reward
+            self.hero_mut().gold += reward
+            log.add(format!("Quest done: {}. You are paid {} gold.", goal_text(&quests[i].goal), reward))
+        }
+    }
+}

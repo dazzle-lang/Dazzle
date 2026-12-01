@@ -75,6 +75,55 @@ fn broken(world: &World) -> String {
     return String()
 }
 
+/// Each quest's progress, and whether it is done.
+fn quest_state(world: &World) -> List<(i32, bool)> {
+    let mut out = List<(i32, bool)>()
+    for &q in world.quests {
+        out.push((q.progress, q.done))
+    }
+    return out
+}
+
+/// What is wrong with the quests since `before`, or an empty text: progress never goes down,
+/// a quest done stays done, and no `Slay` quest counts more than have been slain.
+fn quests_broken(before: &List<(i32, bool)>, world: &World) -> String {
+    for i, &q in world.quests.indexed() {
+        let (progress, done) = before[i]
+        if q.progress < progress {
+            return format!("the quest to {} went back", goal_text(&q.goal))
+        }
+        if done && !q.done {
+            return format!("the quest to {} is no longer done", goal_text(&q.goal))
+        }
+        switch q.goal {
+            case Slay {
+                if q.progress > world.slain {
+                    return format!("the quest to {} counts {} of {} slain", goal_text(&q.goal), q.progress, world.slain)
+                }
+            }
+            default {}
+        }
+    }
+    return String()
+}
+
+/// The quests done, in words.
+fn quests_done(world: &World) -> String {
+    let mut out = String()
+    for &q in world.quests {
+        if q.done {
+            if !out.is_empty() {
+                out.push_str("; ")
+            }
+            out += goal_text(&q.goal)
+        }
+    }
+    if out.is_empty() {
+        return String("none")
+    }
+    return out
+}
+
 /// Whether the game's replay plays it again to the same world.
 fn replays(world: &World) -> bool {
     let again = replay(world.replay_text().as_str()) or { e ->
@@ -89,8 +138,12 @@ fn play(seed: u64, turns: i32) {
     let mut fault = broken(&world)
     while world.phase == Phase::Playing && world.turn < turns && fault.is_empty() {
         let before = world.turn
+        let quests = quest_state(&world)
         world.act(world.autopilot())
         fault = broken(&world)
+        if fault.is_empty() {
+            fault = quests_broken(&quests, &world)
+        }
         // An action that took no time would be chosen again for ever.
         if world.turn == before && world.phase == Phase::Playing && fault.is_empty() {
             fault = String("the autopilot chose what cannot be done")
@@ -103,6 +156,7 @@ fn play(seed: u64, turns: i32) {
     }
     let hero = world.hero()
     println!("seed {}: {} on level {} after {} turns, {} slain, level {}, {} gold, {} lines", seed, end, world.depth, world.turn, world.slain, hero.level, hero.gold, world.log.total())
+    println!("  quests done: {}", quests_done(&world))
     if !fault.is_empty() {
         println!("  broken: {}", fault)
     }
@@ -134,6 +188,12 @@ fn saves(seed: u64, at: i32) {
     let effects = first.hero().effects.len()
     let traps = first.traps.len()
     let shop = first.shop != none
+    let mut quests = 0
+    for &q in first.quests {
+        if q.progress > 0 {
+            quests += 1
+        }
+    }
     let text = first.save_text()
     let mut second = load_text(text.as_str()) or { e ->
         println!("seed {}: the save does not read back: {}", seed, e.message)
@@ -144,7 +204,7 @@ fn saves(seed: u64, at: i32) {
     advance(&mut first, 200)
     advance(&mut second, 200)
     let same_game = first.save_text().as_str() == second.save_text().as_str()
-    println!("seed {}: saved on level {} at turn {} with {} effects, {} traps, a shop {}: reads back the same {}, replays {}, plays on the same {} to turn {}", seed, level, saved_at, effects, traps, shop, same_text, replayed, same_game, first.turn)
+    println!("seed {}: saved on level {} at turn {} with {} effects, {} traps, a shop {}, {} quests begun: reads back the same {}, replays {}, plays on the same {} to turn {}", seed, level, saved_at, effects, traps, shop, quests, same_text, replayed, same_game, first.turn)
 }
 
 /// What lies on the level the player is on, in order: where, and what.
@@ -235,5 +295,9 @@ fn main() {
     let at = world.hero().at
     for p in [at, at + Point{ x: 1, y: 0 }, at + Point{ x: 0, y: 1 }, Point{ x: 0, y: 0 }] {
         println!("looked: {}", world.describe(p))
+    }
+    // And what its quests screen lists.
+    for &line in world.quest_lines() {
+        println!("quest: {}", line)
     }
 }

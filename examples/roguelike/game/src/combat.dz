@@ -103,6 +103,7 @@ impl World {
         let mut dead = self.actors.remove(target) or return
         self.log.add(format!("The {} dies.", dead.name()))
         self.slain += 1
+        self.note_slain(dead.kind)
         loop {
             let item = dead.pack.pop() or break
             let _ = self.loot.insert(Loot{ at: dead.at, item: item })

@@ -26,3 +26,11 @@ One diagnostic per position (invariant 6). Each one gets a `tests/errors` file.
   [T-0303](T-0303-dz0516-on-optional-or-return-in.md).
 - `default` spelt `else` in a `switch`, and a union's empty variant written bare: both
   already answered well, by `DZ0201` and `DZ0551`.
+
+**Met growing the roguelike on 2026-12-01** (T-0138's quests):
+
+- `a ^ b` for xor, C's, C++'s and Rust's spelling. In Dazzle `^` is a pointer's (§2.4)
+  and xor is `^^`, but `Rng(seed ^ 0x9e3779b97f4a7c15)` says only `DZ0201` "expected `)`
+  to close the argument list, found `0x9e3779b97f4a7c15`". It should name the habit: "this is
+  xor in C and Rust; in Dazzle write `^^`", with the fix, where `^` is followed by an
+  operand on the same line.
