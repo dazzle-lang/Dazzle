@@ -257,6 +257,8 @@ pub fn monomorphize_only(
             called: (m != res.prelude).then_some(&called),
             out: ModuleInstances::default(),
             requested: Vec::new(),
+            requested_at: Vec::new(),
+            asked_at: None,
             requested_impls: Vec::new(),
             requested_methods: Vec::new(),
             requested_impl_methods: Vec::new(),
@@ -518,6 +520,12 @@ struct Worklist<'a> {
     /// Everything ever asked for, so each instance is produced once. `Ty` has no `Hash`,
     /// and a module has few instances, so a list is the simple answer.
     requested: Vec<(bool, SymbolId, Vec<Ty>)>,
+    /// Where each function instance in `requested` was first asked for, by its place there:
+    /// what a mistake inside `std`'s body is reported at, since the program wrote that call
+    /// and not the body (invariant 5, D-0141).
+    requested_at: Vec<(FileId, Span)>,
+    /// The call the function instance being made was first asked for at.
+    asked_at: Option<(FileId, Span)>,
     requested_impls: Vec<(usize, Vec<Ty>)>,
     requested_methods: Vec<(SymbolId, Vec<Ty>, String, Vec<Ty>)>,
     requested_impl_methods: Vec<(usize, Vec<Ty>, String, Vec<Ty>)>,
@@ -732,7 +740,10 @@ impl Worklist<'_> {
         let Some(body) = self.hir.find(&BodyOwner::Fn(sym)) else { return };
         let map = self.params_map(sym, &args);
         let concrete = table_body(self.table, body, &map, None);
+        let at = self.requested.iter().position(|(t, s, a)| !*t && *s == sym && *a == args);
+        self.asked_at = at.and_then(|i| self.requested_at.get(i).copied());
         self.visit_body(&concrete);
+        self.asked_at = None;
         self.out.fns.push(Instance { sym, args, bodies: vec![concrete] });
     }
 
@@ -983,6 +994,7 @@ impl Worklist<'_> {
             return;
         }
         self.requested.push((is_type, sym, args.clone()));
+        self.requested_at.push(at);
         self.queue.push(if is_type { Pending::Type(sym, args) } else { Pending::Fn(sym, args) });
     }
 
@@ -1056,6 +1068,29 @@ impl Worklist<'_> {
             return;
         };
         let shown = dz_check::type_name(self.res, &local.ty);
+        // In `std`'s body, `take(&mut s)` say: the call the program wrote is where it learns
+        // it, since the body is the same for every program (invariant 5, D-0141).
+        let in_std = match &b.owner {
+            BodyOwner::Fn(sym) => self.res.symbol(*sym).module == self.res.prelude,
+            _ => false,
+        };
+        if let (true, Some((file, span)), BodyOwner::Fn(sym)) = (in_std, self.asked_at, &b.owner) {
+            let name = self.res.symbol(*sym).name.clone();
+            self.diags.push(
+                Diagnostic::error(
+                    codes::NO_DEFAULT_TO_BUILD,
+                    format!("`{name}` builds a `{shown}` at its default, and it has none here"),
+                )
+                .at(file, span, format!("`{shown}` has no default `{name}` can build"))
+                .with_help(
+                    "a type with constructors is default-built only through one that takes no \
+                     arguments and is visible where it is built; give it one, or use a \
+                     function that takes the value to put in its place, such as \
+                     `replace(&mut x, value)` for `take(&mut x)` (spec §6.2, D-0141)",
+                ),
+            );
+            return;
+        }
         self.diags.push(
             Diagnostic::error(
                 codes::NO_DEFAULT_TO_BUILD,

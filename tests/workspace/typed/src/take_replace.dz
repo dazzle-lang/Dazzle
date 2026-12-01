@@ -1,0 +1,24 @@
+// Spec §6.4, §9.4, D-0141: `take` and `replace` on places behind `&mut`, and an element of a
+// list of optionals compared with `none`. Everything here must type-check.
+
+struct Bookcase {
+    pub books: List<String>
+    pub label: String
+
+    pub fn clear_out(&mut self) -> List<String> in self@home kills self.books {
+        return take(&mut books)
+    }
+}
+
+fn relabel(s: &mut Bookcase, label: String) -> String in s@home kills s.label sends label to s {
+    return replace(&mut s.label, label)
+}
+
+fn any_left(slots: &List<String?>) -> bool {
+    for i in 0..slots.len() {
+        if slots[i] != none {
+            return true
+        }
+    }
+    return none == slots[0]
+}

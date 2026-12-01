@@ -225,7 +225,9 @@ expression when both blocks produce a value. It does not take a fallible call: i
 has no `Error` to hand over, so the failure would be dropped unseen, which §9.5 exists to
 prevent — that is `or`'s job (`DZ0529`). `[DECIDED — §18.36, §18.61]`
 
-An optional can also be tested without taking the value out: `m == none` and `m != none`.
+An optional can also be tested without taking the value out: `m == none` and `m != none`,
+through a reference to it too: `kept[i] != none` on a `List<Level?>`, whose `kept[i]` is a
+reference to the optional, asks whether that element holds one (D-0141).
 And **an optional equals a value of what it holds** when it holds that value: `wielded ==
 slot`, for a `usize?` and a `usize`, is `false` when `wielded` is empty, and `!=` is its
 opposite. That is for a payload compared as the machine does — a number, `bool`, `char`, an

@@ -1,0 +1,7 @@
+/// The value `x` holds, handed back, and `x` left at its defaults, as a moved-from local is:
+/// `level.map = take(&mut map)` puts a field away without a copy. `T` must have defaults
+/// where it is called, as `let x: T` asks (spec §6.2, §6.4, D-0141). Rust's `mem::take`.
+pub fn take<T>(x: &mut T) -> T in x@home kills x {
+    let fresh: T
+    return replace(x, fresh)
+}

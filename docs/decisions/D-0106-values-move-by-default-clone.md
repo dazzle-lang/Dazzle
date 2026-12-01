@@ -3,7 +3,10 @@ id: D-0106
 title: "Values move by default; `clone` replaces `copy`, and `move` is gone"
 status: decided
 revises: D-0026, D-0031, D-0033, D-0035, D-0042, D-0052, D-0078, D-0081, D-0097, D-0098
+revised: r182 (D-0141)
 ---
+
+**Revised since, by r182 (D-0141):** `take`, proposed below as `take(self.name)`, is `std`'s `take(&mut x)`, beside `replace(&mut x, v)` (§6.4). The rest is the decision as it was made; the spec is what the language is now.
 
 **A by-value use of a value that owns something moves it, with nothing written. Plain data
 copies, as Rust's `Copy` types do. Every other copy is written `a.clone()`. `move(x)` is

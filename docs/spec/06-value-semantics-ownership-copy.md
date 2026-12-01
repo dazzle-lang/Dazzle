@@ -179,6 +179,14 @@ reading a `String` by value through `p^`, through a reference's field, or out of
 error (`DZ0402`), whose fix writes `.clone()`. A local, a by-value parameter, and a field of
 either are fine, and a field moved out of a local is tracked per field. `[DECIDED]`
 
+**`take` and `replace` move out of a place behind `&mut`.** `std`'s `take(&mut x)` hands back
+the value `x` holds and leaves `x` at its defaults, as a moved-from local is left, and
+`replace(&mut x, v)` hands it back and puts `v` in its place: a level put away is
+`kept.push(take(&mut level))`, not a copy of it. Each says `kills x` in its signature, so a
+reference into the old value ends with the call (§6.7). `take` needs `x`'s type to have
+defaults where it is called (§6.2, `DZ0590` at the call); `replace` does not. They are Rust's
+`mem::take` and `mem::replace`. `[DECIDED — D-0141]`
+
 **`move(x)` is not written any more** (`DZ0423`, whose fix removes it). It was how a value was
 moved before values moved by default; `move` stays a reserved word, so old code gets that
 error rather than an unknown name. `[DECIDED — D-0106]`

@@ -1,0 +1,41 @@
+// Spec §6.4, §9.4, D-0141: `take` and `replace` move a value out of a place behind `&mut`,
+// leaving its defaults or the value given; an element read from a list of optionals compares
+// with `none` through the reference it is.
+
+struct Level {
+    pub cells: List<i32>
+    pub name:  String
+}
+
+struct World {
+    pub level: Level
+    pub kept:  List<Level?>
+
+    pub fn leave(&mut self) kills self.level, self.kept@items, self.kept[*] {
+        self.kept.push(take(&mut level))
+    }
+
+    pub fn rename(&mut self, name: String) -> String in self@home kills self.level.name sends name to self {
+        return replace(&mut level.name, name)
+    }
+}
+
+fn main() {
+    let mut w = World{}
+    w.level.cells.push(1)
+    w.level.cells.push(2)
+    let was = w.rename(String("first"))
+    println!("renamed from `{}` to `{}`", was, w.level.name)
+    w.leave()
+    println!("left: {} cells here, {} kept", w.level.cells.len(), w.kept.len())
+    w.kept.push(none)
+    println!("kept[0] holds one {}, kept[1] holds one {}", w.kept[0] != none, w.kept[1] != none)
+    let mut ns = List<i32?>()
+    ns.push(3)
+    ns.push(none)
+    println!("{} {} {}", ns[0] == none, ns[1] == none, none == ns[0])
+    let mut words = List<String>()
+    words.push(String("old"))
+    let gone = replace(&mut words[0], String("new"))
+    println!("{} {}", gone, words[0])
+}

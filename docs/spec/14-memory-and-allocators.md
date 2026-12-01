@@ -355,6 +355,10 @@ program nothing it does not call.
 The name `std` is reserved: a project named `std`, or a dependency key `std` with a `path`,
 is an error. `[DECIDED — §18.57, superseding §18.23 and §18.55]`
 
+**`take(&mut x)` and `replace(&mut x, v)`** move a value out of a place the caller lends,
+leaving its defaults or `v` (§6.4, D-0141). A module's own declaration of either name is
+the one its bare name means, as for any opened dependency; `std::take` names `std`'s.
+
 **The math** holds:
 
 - **Constants** `PI`, `TAU`, `E` (`f32`) and `PI_F64`.

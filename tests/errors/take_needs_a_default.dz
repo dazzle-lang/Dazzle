@@ -1,0 +1,19 @@
+// expect: DZ0590
+//
+// `take` leaves the place at its defaults, so its type must have some (spec §6.2, D-0141).
+// `Sized` has only a constructor that takes a size: reported at the call the program wrote,
+// not in `std`'s body, and `replace` is the way to give the value to put in its place.
+
+struct Sized {
+    pub n: i32
+
+    pub Sized(n: i32) {
+        self.n = n
+    }
+}
+
+fn main() {
+    let mut s = Sized(3)
+    let old = take(&mut s)
+    println!("{}", old.n)
+}

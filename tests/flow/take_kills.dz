@@ -1,0 +1,27 @@
+// Spec §6.4, D-0141: `take` and `replace` move a value out of a place behind `&mut`, and say
+// `kills x` in their signature, so a reference into the old value ends with the call. One
+// taken after the call is into the new value, and valid.
+// expect: DZ0413
+
+struct Pack {
+    pub items: List<i32>
+}
+
+fn taken_under(p: &mut Pack) -> i32 kills p.items {
+    let first = &p.items[0]
+    let old = take(&mut p.items)
+    return first + old.len() as i32
+}
+
+fn taken_before(p: &mut Pack) -> i32 kills p.items {
+    let old = replace(&mut p.items, List<i32>())
+    p.items.push(2)
+    let first = &p.items[0]
+    return first + old.len() as i32
+}
+
+fn main() {
+    let mut p = Pack{}
+    p.items.push(1)
+    println!("{} {}", taken_before(&mut p), taken_under(&mut p))
+}

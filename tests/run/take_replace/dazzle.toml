@@ -1,0 +1,9 @@
+[module]
+name    = "take_replace"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

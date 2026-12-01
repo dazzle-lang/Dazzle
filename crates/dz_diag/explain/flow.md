@@ -35,6 +35,8 @@ A move resets its source to its defaults, so it needs a place the function owns.
 `&` or a `^`, in a `static` or in an element of a container, the value belongs to someone
 else, who would find it reset. Reading a value that is not plain data there by value is
 such a move; write `.clone()` for a copy, which the fix does, or take ownership by value.
+Behind a `&mut`, `take(&mut x)` moves the value out and leaves `x` at its defaults, and
+`replace(&mut x, v)` puts `v` in its place (D-0141).
 
 ```dz
 struct Named {

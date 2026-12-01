@@ -2,10 +2,30 @@
 id: T-0327
 title: "What growing the roguelike met: no take out of &mut, list[i] != none, &T == T's help"
 milestone: M20
-status: open
+status: done
 kind: feature
 area: llm-tooling
 ---
+
+**Done 2026-11-30.** Row 1: `take` and `replace` in `std` (D-0141, r182), and the
+roguelike's `leave_level` uses them instead of copying its map; `DZ0402`'s help names them
+where the place is behind `&mut`, and `take` of a type with no defaults is `DZ0590` at the
+call, not in `std`'s body. Writing them found a compiler bug: `move_out(x)` on an `x: &mut T`
+was typed as the reference, and its C++ took the address of a temporary; it is the `T` now.
+Row 2: comparing a reference to an optional with `none` is valid (D-0141, r182). Row 3:
+`&T == T`'s help says to compare like with like, not to cast.
+
+## Where the code is
+
+| Piece | Where |
+|---|---|
+| `take`, `replace` | `crates/dz_project/src/std/core/take.dz`, `replace.dz`, listed in `STD_SOURCES` |
+| `move_out` through a reference | `crates/dz_check/src/check.rs`, the placement primitives' type |
+| `DZ0590` at the call for a `std` function's instance | `refuse_default_binding`, `crates/dz_mono/src/lib.rs` (`requested_at`, `asked_at`) |
+| `DZ0402`'s help | `writable_place`, `crates/dz_flow/src/lib.rs` |
+| `xs[i] != none` | the comparison operators, `crates/dz_check/src/check.rs` (`for_none`) |
+| `&T == T`'s help | the same, `cannot compare` |
+| Tests | `tests/run/take_replace`, `tests/flow/take_kills.dz`, `tests/errors/take_needs_a_default.dz`, `typed/`'s `take_replace.dz` |
 
 Met 2026-11-30 writing levels kept while the player is away
 ([T-0138](T-0138-game-ten-thousand-lines-test-ties.md)), as

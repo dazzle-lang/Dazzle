@@ -5179,19 +5179,42 @@ impl<'a, 'c> Body<'a, 'c> {
                 // well as `s == .Left` (spec §7.4) — a comparison has no reason to prefer
                 // one side, and without this the left operand of every comparison would be
                 // the one place a variant could not be written with a leading dot.
+                // `kept[i] != none`: an element read from a list of optionals is a reference to
+                // one, and `none` takes the optional's type, so asking whether it is empty reads
+                // through the reference as a comparison with a value does (spec §9.4, D-0141).
+                let for_none = |other: &Expr, t: &Ty| match t {
+                    Ty::Ref { inner, .. }
+                        if matches!(other.kind, ExprKind::None)
+                            && matches!(**inner, Ty::Optional(_)) =>
+                    {
+                        (**inner).clone()
+                    }
+                    t => t.clone(),
+                };
                 let (a, b) = if let Some(pair) = self.literal_on_left(lhs, rhs, None) {
                     pair
                 } else if needs_context(lhs) && !needs_context(rhs) {
                     let b = self.expr(rhs, None);
                     let b = self.read_operand(b, rhs);
-                    let a = self.expr(lhs, Some(&b.ty));
+                    let a = self.expr(lhs, Some(&for_none(lhs, &b.ty)));
                     (self.read_operand(a, lhs), b)
                 } else {
                     let a = self.expr(lhs, None);
                     let a = self.read_operand(a, lhs);
-                    let b = self.expr(rhs, Some(&a.ty));
+                    let b = self.expr(rhs, Some(&for_none(rhs, &a.ty)));
                     (a, self.read_operand(b, rhs))
                 };
+                let behind_ref = |t: &Ty| matches!(t, Ty::Ref { inner, .. } if matches!(**inner, Ty::Optional(_)));
+                if matches!(op, Eq | Ne)
+                    && ((matches!(rhs.kind, ExprKind::None) && behind_ref(&a.ty))
+                        || (matches!(lhs.kind, ExprKind::None) && behind_ref(&b.ty)))
+                {
+                    return self.mk(
+                        e,
+                        Ty::Bool,
+                        hir::ExprKind::Binary { op, lhs: a.id, rhs: b.id },
+                    );
+                }
                 // A comparison only reads, so a writable reference or pointer is compared as
                 // its read-only form: `xs[i] == name`, where `xs[i]` is `index_mut`'s
                 // `&mut String` and `name` a `&String` (spec §5.2, §11.2).
@@ -5228,12 +5251,23 @@ impl<'a, 'c> Body<'a, 'c> {
                     && join(&read_only(&a.ty), &read_only(&b.ty)).is_none()
                 {
                     let (x, y) = (self.cx.name_of(&a.ty), self.cx.name_of(&b.ty));
+                    // `key == player` with `key` bound `for &key in keys`: a reference to a
+                    // value against a value of its type, where no cast helps (T-0327).
+                    let referent = |r: &Ty, v: &Ty| matches!(r, Ty::Ref { inner, .. } if assignable(inner, v) && !matches!(v, Ty::Ref { .. }));
+                    let help = if referent(&a.ty, &b.ty) || referent(&b.ty, &a.ty) {
+                        "one side refers to a value and the other is one: compare like with like, \
+                         by binding the value itself where it is plain data (`for key in keys`, \
+                         not `for &key`), or by referring to the other, `&player` (spec §5.2, \
+                         §10.4)"
+                    } else {
+                        "Dazzle has no implicit conversions (spec §5.1) — cast one side"
+                    };
                     self.cx.error_help(
                         codes::INVALID_OPERANDS,
                         span,
                         format!("cannot compare `{x}` with `{y}`"),
                         "operands have different types",
-                        "Dazzle has no implicit conversions (spec §5.1) — cast one side",
+                        help,
                     );
                     return self.mk(e, Ty::Bool, hir::ExprKind::Error);
                 }
@@ -8122,9 +8156,17 @@ impl<'a, 'c> Body<'a, 'c> {
                 // `blackbox` hands back exactly what it was given (spec §19 M15). Its type
                 // cannot come from the fixed table: the whole point is that the value
                 // survives, and a benchmark passes whatever it is measuring.
-                // `move_out(p[i])` hands back the value that was in the storage (spec §14.3).
-                let ty = if name == "blackbox" || name == "move_out" {
+                // `move_out(p[i])` hands back the value that was in the storage (spec §14.3):
+                // through a reference, `move_out(x)` on an `x: &mut T`, the `T` it refers to,
+                // as the storage a reference names is its referent's (D-0141).
+                let ty = if name == "blackbox" {
                     checked.first().map(|c| c.ty.clone()).unwrap_or(Ty::Void)
+                } else if name == "move_out" {
+                    match checked.first().map(|c| &c.ty) {
+                        Some(Ty::Ref { inner, .. }) => (**inner).clone(),
+                        Some(t) => t.clone(),
+                        None => Ty::Void,
+                    }
                 } else {
                     builtin_call_type(&name)
                 };

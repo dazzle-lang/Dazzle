@@ -1,0 +1,11 @@
+/// The value `x` holds, handed back, with `v` put in its place: a move out of a place the
+/// caller lends, which reading it by value may not make, since a move resets its source and
+/// the source is not the caller's to reset (spec §6.4, D-0141). Rust's `mem::replace`.
+pub fn replace<T>(x: &mut T, v: T) -> T in x@home kills x sends v to x {
+    // Through a pointer, as a container moves its elements: between the two the storage is
+    // raw, which only code in `unsafe` may see (spec §14.3).
+    let at: ^mut T = x
+    let old = unsafe { move_out(at[0]) }
+    unsafe { construct(at[0], v) }
+    return old
+}

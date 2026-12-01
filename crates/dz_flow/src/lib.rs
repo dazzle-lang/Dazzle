@@ -696,9 +696,19 @@ impl<'a> Flow<'a> {
                         format!("`{name}` cannot be moved out of {from}"),
                     )
                     .at(self.file, span, label);
-                    let why = "a value is moved only out of something the function owns, since \
-                               the source is reset to its defaults (spec §6.4)"
-                        .to_owned();
+                    // Behind a `&mut`, `take` and `replace` move it out and leave the place
+                    // valid (D-0141): named beside the copy, which is not always what is meant.
+                    let writable = self.writable_place(e);
+                    let why = if writable {
+                        "a value is moved only out of something the function owns, since the \
+                         source is reset to its defaults (spec §6.4); to move it out of a place \
+                         behind `&mut` all the same, write `take(&mut …)`, which leaves its \
+                         defaults, or `replace(&mut …, value)`"
+                    } else {
+                        "a value is moved only out of something the function owns, since the \
+                         source is reset to its defaults (spec §6.4)"
+                    }
+                    .to_owned();
                     let d = self.clone_fix(d, &ty, span, why);
                     self.error(d);
                 }
@@ -1217,6 +1227,33 @@ impl<'a> Flow<'a> {
 
     /// Is this place part of a `static`, reached without going through a pointer? Only for
     /// wording: the rules are a borrow's.
+    /// Whether `e` is a place this body may write though it does not own it: through a
+    /// `&mut` or a `^mut`, or `self` in a `&mut self` method, where `take` and `replace`
+    /// can move its value out (D-0141).
+    fn writable_place(&self, e: ExprId) -> bool {
+        match self.body.expr(e).kind {
+            hir::ExprKind::Field { base, .. } | hir::ExprKind::TupleIndex { base, .. } => {
+                match self.body.ty(base) {
+                    Ty::Ref { mutable, .. } | Ty::Ptr { mutable, .. } => *mutable,
+                    _ => self.writable_place(base),
+                }
+            }
+            hir::ExprKind::Local(l) => match &self.body.local(l).ty {
+                Ty::Ref { mutable, .. } | Ty::Ptr { mutable, .. } => *mutable,
+                _ if self.body.local(l).name == "self" => match &self.body.owner {
+                    hir::BodyOwner::Method { owner, name } => self
+                        .table
+                        .methods_sig(*owner)
+                        .and_then(|s| s.methods.get(name))
+                        .is_some_and(|m| m.takes_self == Some(true)),
+                    _ => false,
+                },
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
     fn in_static(&self, e: ExprId) -> bool {
         match self.body.expr(e).kind {
             hir::ExprKind::Static(_) => true,

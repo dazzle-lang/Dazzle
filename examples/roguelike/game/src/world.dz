@@ -334,10 +334,10 @@ pub struct World {
         for key in lying {
             level.loot.push(loot.remove(key) or unreachable)
         }
-        level.traps = traps.clone()
-        traps.clear()
-        level.map = map.clone()
-        map = Map(1, 1)
+        // Moved out, not copied: the world keeps an empty list and a map of one cell until
+        // the next level comes in (D-0141).
+        level.traps = std::take(&mut traps)
+        level.map = replace(&mut map, Map(1, 1))
         shop = none
         let _ = kept.remove((depth - 1) as usize)
         kept.insert((depth - 1) as usize, level)

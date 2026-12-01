@@ -8434,6 +8434,29 @@ body impl#70 method slice_mut -> (&mut []T)?
         local _0 self: &mut []T
         local _1 from: usize
         local _2 to: usize
+body fn replace -> T
+  param _0 x: &mut T
+  param _1 v: T
+  block
+    let _2 at: ^mut T
+      local _0 x: &mut T
+    let _3 old: T
+      block-value: T
+        block
+          builtin move_out: T
+            index: T
+              local _2 at: ^mut T
+              int 0: usize
+    block-value: void
+      block
+        builtin construct: void
+          index: T
+            local _2 at: ^mut T
+            int 0: usize
+          move: T
+            local _1 v: T
+    return: !
+      local _3 old: T
 body impl#71 method eq -> bool
   param _0 self: Reverse<T>
   param _1 rhs: &Reverse<T>
@@ -8456,6 +8479,16 @@ body impl#72 method cmp -> Ordering
         ref: &T
           field #0: T
             local _0 self: Reverse<T>
+body fn take -> T
+  param _0 x: &mut T
+  block
+    let _1 fresh: T
+      (uninitialised)
+    return: !
+      call replace: T
+        local _0 x: &mut T
+        move: T
+          local _1 fresh: T
 body method Directory::create !-> void
   param _0 path: &Path
   block
@@ -21261,6 +21294,49 @@ body fn use_docket -> String
                 str "": &str
           move: String
             local _6 text·: String
+body method Bookcase::clear_out -> List<String>
+  param _0 self: Bookcase
+  block
+    return: !
+      call take: List<String>
+        ref mut: &mut List<String>
+          field #0: List<String>
+            local _0 self: Bookcase
+body fn relabel -> String
+  param _0 s: &mut Bookcase
+  param _1 label: String
+  block
+    return: !
+      call replace: String
+        ref mut: &mut String
+          field #1: String
+            local _0 s: &mut Bookcase
+        move: String
+          local _1 label: String
+body fn any_left -> bool
+  param _0 slots: &List<String?>
+  block
+    for _1 i
+      range: usize..usize
+        int 0: i32
+        call-method List::len: usize
+          local _0 slots: &List<String?>
+      block
+        if: void
+          binary !=: bool
+            call-method Index::index: &String?
+              local _0 slots: &List<String?>
+              local _1 i: usize
+            none: String?
+          block
+            return: !
+              bool true: bool
+    return: !
+      binary ==: bool
+        none: String?
+        call-method Index::index: &String?
+          local _0 slots: &List<String?>
+          int 0: usize
 body const MAX -> void
   block
     int 4096: i32
