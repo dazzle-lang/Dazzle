@@ -2,10 +2,18 @@
 id: T-0213
 title: let x = list[i] binds a reference to the element, where let x = arr[i] copies it
 milestone: M12
-status: open
+status: done
 kind: design
 area: language
 ---
+
+**Done 2026-11-30**: the user chose option 1, with an element that is not plain data an
+error (D-0140, r181). `let x = xs[i]` copies a plain-data element; `&xs[i]` and `&mut xs[i]`
+refer to it; `let s = names[i]` of a `String` is `DZ0403`, offering `&`. The checker's
+`element_read`, in `crates/dz_check/src/check.rs`, gives the `let` the element's type where
+its value is an `index` or `index_mut` call written as `xs[i]`; the C++ was already right
+for a typed `let`, which it now is. `tests/run/element_copy`, `typed/`'s `element_reads.dz`
+and a line of `typeerrors/`.
 
 Found writing `BitSet` (T-0177), 2026-11-14. **A decision for the user.**
 

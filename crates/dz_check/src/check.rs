@@ -3171,7 +3171,7 @@ impl<'a, 'c> Body<'a, 'c> {
                                  `let v = f() or <fallback>` (spec §9.7)",
                             );
                         }
-                        (c.ty.defaulted(), Some(c.id))
+                        (self.element_read(init, &l.pat, &c), Some(c.id))
                     }
                     // The parser already reported `let` with neither.
                     (None, None) => (Ty::Error, None),
@@ -3636,6 +3636,54 @@ impl<'a, 'c> Body<'a, 'c> {
     /// "refer to it with `&name`" as an edit on the diagnostic just reported (T-0073): a
     /// suggestion, since `name.clone()` is the other answer the help gives. Only where the
     /// name is written in this file, which a binding a macro wrote is not (§12).
+    /// The type a `let` with no type of its own takes from `init`, checked as `c`. An
+    /// element read by indexing a type with `Index`, `let x = xs[i]`, is the element's value,
+    /// as an array's is: plain data is copied, as `let x: T = xs[i]` copies it, and anything
+    /// else is refused, as a `for` binding is (DZ0403), with `&xs[i]` offered (spec §6.3,
+    /// §11.2, D-0140). Everything else takes its own type.
+    fn element_read(&mut self, init: &Expr, pat: &Pat, c: &Checked) -> Ty {
+        let indexed = matches!(&init.kind, ExprKind::Index { index, .. }
+            if !matches!(index.kind, ExprKind::Range { .. }));
+        let through_index = matches!(self.hir.kind(c.id),
+            hir::ExprKind::Call { callee: hir::Callee::Method { name, .. }, .. }
+                if name == "index" || name == "index_mut");
+        let Ty::Ref { inner, .. } = &c.ty else { return c.ty.defaulted() };
+        if !indexed || !through_index {
+            return c.ty.defaulted();
+        }
+        let element = (**inner).clone();
+        if element.is_wildcard() || self.cx.table.plain(&element) {
+            return element;
+        }
+        let t = self.cx.name_of(&element);
+        let n = match &pat.kind {
+            PatKind::Ident(i) => i.name.clone(),
+            _ => "x".to_owned(),
+        };
+        let mut d = Diagnostic::error(
+            codes::IMPLICIT_COPY,
+            format!("`{n}` would be a copy of a `{t}`, which is not plain data"),
+        )
+        .at(self.cx.file, init.span, "a copy of the element")
+        .with_help(
+            "refer to the element with `&`, or `&mut` to change it, and write `.clone()` \
+             where a copy is wanted (spec §6.3, §11.2)",
+        );
+        if let Some(file) = self.cx.map.try_get(self.cx.file) {
+            let s = init.span;
+            if file.text().get(s.start as usize..s.end as usize).is_some() {
+                let edit = dz_diag::Edit {
+                    file: self.cx.file,
+                    span: Span::new(s.start as usize, s.start as usize),
+                    text: "&".to_owned(),
+                };
+                d = d.with_suggestion("refer to it with `&`", vec![edit]);
+            }
+        }
+        self.cx.diags.push(d);
+        c.ty.defaulted()
+    }
+
     fn suggest_reference(&mut self, name: &Ident) {
         let Some(file) = self.cx.map.try_get(self.cx.file) else { return };
         let s = name.span;

@@ -1,0 +1,6 @@
+copied: 1 5
+as over an array: 1 5
+a mut copy: 6 5
+through &mut: 9
+a struct copied: 7 1
+a String referred to: ada! ada

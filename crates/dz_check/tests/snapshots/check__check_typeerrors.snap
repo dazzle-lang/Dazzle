@@ -2719,3 +2719,11 @@ error[DZ0531]: `<` cannot be applied to `&[]i32`
      │            ^^^^^ `&[]i32` does not implement `Ord`
      │
      = help: operators are traits (spec §11.2) — implement it: `impl Ord for &[]i32 { … }`
+
+error[DZ0403]: `s` would be a copy of a `String`, which is not plain data
+     ┌─ typeerrors/src/errors.dz:2266:13
+     │
+2266 │     let s = names[0]
+     │             ^^^^^^^^ a copy of the element
+     │
+     = help: refer to the element with `&`, or `&mut` to change it, and write `.clone()` where a copy is wanted (spec §6.3, §11.2)

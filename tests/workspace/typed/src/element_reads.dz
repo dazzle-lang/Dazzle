@@ -1,0 +1,15 @@
+// Spec §11.2, D-0140: an element read by indexing, bound with no type, is its value; a
+// reference to it is written. Everything here must type-check.
+
+fn element_reads() -> u64 {
+    let mut xs = List<u64>()
+    xs.push(1)
+    let was = xs[0]
+    xs[0] = was + 1
+    let r = &mut xs[0]
+    r += 1
+    let mut names = List<String>()
+    names.push(String("a"))
+    let s = &names[0]
+    return was + xs[0] + s.byte_len() as u64
+}

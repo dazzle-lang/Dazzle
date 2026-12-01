@@ -6352,7 +6352,7 @@ body method SlotMap::remove -> T?
           field #1: List<u32>
             local _0 self: SlotMap<T>
       block
-        let _4 moved: &mut u32
+        let _4 moved: u32
           call-method IndexMut::index_mut: &mut u32
             field #1: List<u32>
               local _0 self: SlotMap<T>
@@ -6363,7 +6363,7 @@ body method SlotMap::remove -> T?
               field #2: List<SlotMapSlot>
                 local _0 self: SlotMap<T>
               cast: usize
-                local _4 moved: &mut u32
+                local _4 moved: u32
           cast: u32
             local _2 place: usize
     return: !
@@ -6467,21 +6467,20 @@ body method SlotMap::key_at -> Key<T>
   param _0 self: SlotMap<T>
   param _1 i: usize
   block
-    let _2 slot: &u32
+    let _2 slot: u32
       call-method Index::index: &u32
         field #1: List<u32>
           local _0 self: SlotMap<T>
         local _1 i: usize
     return: !
       call-ctor Key#0: Key<T>
-        deref: u32
-          local _2 slot: &u32
+        local _2 slot: u32
         field #0: u32
           call-method Index::index: &SlotMapSlot
             field #2: List<SlotMapSlot>
               local _0 self: SlotMap<T>
             cast: usize
-              local _2 slot: &u32
+              local _2 slot: u32
 body method SlotMap::place_of -> usize?
   param _0 self: SlotMap<T>
   param _1 k: Key<T>
@@ -6506,7 +6505,7 @@ body method SlotMap::place_of -> usize?
       block
         return: !
           none: usize?
-    let _3 s: &SlotMapSlot
+    let _3 s: SlotMapSlot
       call-method Index::index: &SlotMapSlot
         field #2: List<SlotMapSlot>
           local _0 self: SlotMap<T>
@@ -6514,7 +6513,7 @@ body method SlotMap::place_of -> usize?
     if: void
       binary !=: bool
         field #0: u32
-          local _3 s: &SlotMapSlot
+          local _3 s: SlotMapSlot
         call-method Key::version: u32
           local _1 k: Key<T>
       block
@@ -6523,7 +6522,7 @@ body method SlotMap::place_of -> usize?
     return: !
       cast: usize
         field #1: u32
-          local _3 s: &SlotMapSlot
+          local _3 s: SlotMapSlot
 body method SlotMap::free_slot -> void
   param _0 self: SlotMap<T>
   param _1 slot: u32
@@ -21056,6 +21055,54 @@ body method Time::unix -> Duration
     return: !
       call-assoc Duration::from_nanos: Duration
         call unix_nanos: u64
+body fn element_reads -> u64
+  block
+    let _0 xs: List<u64>
+      call-ctor List#0: List<u64>
+    call-method List::push: void
+      local _0 xs: List<u64>
+      int 1: u64
+    let _1 was: u64
+      call-method IndexMut::index_mut: &mut u64
+        local _0 xs: List<u64>
+        int 0: usize
+    assign =
+      call-method IndexMut::index_mut: &mut u64
+        local _0 xs: List<u64>
+        int 0: usize
+      binary +: u64
+        local _1 was: u64
+        int 1: u64
+    let _2 r: &mut u64
+      ref mut: &mut u64
+        call-method IndexMut::index_mut: &mut u64
+          local _0 xs: List<u64>
+          int 0: usize
+    assign +=
+      local _2 r: &mut u64
+      int 1: u64
+    let _3 names: List<String>
+      call-ctor List#0: List<String>
+    call-method List::push: void
+      local _3 names: List<String>
+      call-ctor String#0: String
+        str "a": &str
+    let _4 s: &String
+      ref: &String
+        call-method IndexMut::index_mut: &mut String
+          local _3 names: List<String>
+          int 0: usize
+    return: !
+      binary +: u64
+        binary +: u64
+          local _1 was: u64
+          deref: u64
+            call-method IndexMut::index_mut: &mut u64
+              local _0 xs: List<u64>
+              int 0: usize
+        cast: u64
+          call-method String::byte_len: usize
+            local _4 s: &String
 body method Docket::count -> usize
   param _0 self: Docket<T>
   block

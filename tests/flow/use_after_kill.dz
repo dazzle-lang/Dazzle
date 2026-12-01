@@ -95,7 +95,7 @@ fn held_across_a_kill() kills BOARD.cells@items {
 fn cast_after_kill() -> usize {
     let mut xs = List<i32>()
     xs.push(1)
-    let r = xs[0]
+    let r = &xs[0]
     xs.push(2)
     return r as usize
 }

@@ -2260,3 +2260,9 @@ fn scatter(f: &mut Flock) kills f.seen[*].x {
 fn slices_ordered(a: &[]i32, b: &[]i32) -> bool {
     return a < b
 }
+
+// D-0140: an element that is not plain data is not copied by a binding (DZ0403).
+fn element_not_plain(names: &List<String>) -> usize {
+    let s = names[0]
+    return s.byte_len()
+}

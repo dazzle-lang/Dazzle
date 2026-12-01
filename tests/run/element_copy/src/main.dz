@@ -1,0 +1,42 @@
+// Spec §11.2, D-0140: `let x = xs[i]` with no type takes the element's value, as over an
+// array: plain data is copied, and a later write to the list does not show through it. A
+// reference is written `&xs[i]`, or `&mut xs[i]` to change the element.
+
+struct Point {
+    pub x: i32
+    pub y: i32
+}
+
+fn main() {
+    let mut words = List<u64>()
+    words.push(1)
+    let was = words[0]
+    words[0] = 5
+    println!("copied: {} {}", was, words[0])
+
+    let mut arr: [2]u64 = [1, 2]
+    let a = arr[0]
+    arr[0] = 5
+    println!("as over an array: {} {}", a, arr[0])
+
+    let mut grown = words[0]
+    grown += 1
+    println!("a mut copy: {} {}", grown, words[0])
+
+    let r = &mut words[0]
+    r = 9
+    println!("through &mut: {}", words[0])
+
+    let mut points = List<Point>()
+    points.push(Point{ x: 1, y: 2 })
+    let mut p = points[0]
+    p.x = 7
+    println!("a struct copied: {} {}", p.x, points[0].x)
+
+    let mut names = List<String>()
+    names.push(String("ada"))
+    let n = &names[0]
+    let copy = names[0].clone()
+    names[0].push_str("!")
+    println!("a String referred to: {} {}", n, copy)
+}

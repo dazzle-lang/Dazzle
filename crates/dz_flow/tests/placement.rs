@@ -2488,7 +2488,7 @@ fn part_handed_on() -> usize {
 fn held_in_a_let() -> usize {
     let mut xs = List<String>()
     xs.push(String::from("x"))
-    let r = xs[0]
+    let r = &mut xs[0]
     r.push_str("y")
     let m = &mut xs[0]
     println!("{}", m)
@@ -2507,7 +2507,7 @@ fn walked() -> usize {
 fn replaced_through_a_let(s: String) -> usize {
     let mut xs = List<String>()
     xs.push(String::from("x"))
-    let r = xs[0]
+    let r = &mut xs[0]
     r = s
     return xs.len()
 }
