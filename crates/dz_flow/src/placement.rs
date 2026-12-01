@@ -1538,8 +1538,13 @@ impl<'a> Cx<'a> {
             return Ok(Target::Block(block));
         }
         // What holds the site's value — `make() or …`, `Store{ names: List() }`,
-        // `Box(Node{ … })` — places it: a value's owned parts live where it lives.
-        let top = self.holder(e);
+        // `Box(Node{ … })` — places it: a value's owned parts live where it lives. So does
+        // the `switch` or `if` it is the value of (T-0334).
+        let held = self.holder(e);
+        let (top, block) = self.valued_by(held, block);
+        // An arm's value is made on that arm's path only, so it is never stored as surely
+        // as an argument is.
+        let arm = top != held;
         match self.up.get(&top) {
             Some(Up::Stmt(s)) => match &self.body.stmt(*s).kind {
                 hir::StmtKind::Let { local: Some(x), init: Some(init) } if *init == top => {
@@ -1593,9 +1598,9 @@ impl<'a> Cx<'a> {
                     };
                     Err((why, Some(self.body.stmt(*s).span)))
                 }
-                _ => self.temporary(top, block),
+                _ => self.temporary(top, block, arm),
             },
-            _ => self.temporary(top, block),
+            _ => self.temporary(top, block, arm),
         }
     }
 
@@ -1604,6 +1609,13 @@ impl<'a> Cx<'a> {
     /// or union literal, a tuple or an array, what is returned (a local returned is moved,
     /// never copied), or, in a `copy`, what is assigned to a field of `self`.
     fn copied_by_value(&self, e: ExprId) -> bool {
+        // The value of a block, `default { name.clone() }`, is taken where the `switch` or
+        // `if` it is the value of is (T-0334).
+        let (top, _) =
+            self.valued_by(e, self.expr_block.get(&e).copied().unwrap_or(self.body.root));
+        if top != e {
+            return self.copied_by_value(top);
+        }
         match self.up.get(&e) {
             Some(Up::Stmt(s)) => match self.body.stmt(*s).kind {
                 hir::StmtKind::Let { init: Some(init), .. } => init == e,
@@ -1636,22 +1648,71 @@ impl<'a> Cx<'a> {
         (formatted_by(self.body, e)? == by).then_some((by, *self.expr_block.get(&by)?))
     }
 
+    /// The block value `top`, made in `block`, is: the `switch`, `if`, `or` or plain block
+    /// whose last statement it is, and the block that one is in, followed out through as
+    /// many as are nested and through what holds each ([`Self::holder`]). The value is
+    /// moved out of its block whole, so it lives where the expression it is the value of
+    /// does (T-0334). A formatting macro's body is not followed: [`Self::formatted_text`]
+    /// places its text.
+    fn valued_by(&self, mut top: ExprId, mut block: BlockId) -> (ExprId, BlockId) {
+        while let Some(Up::Stmt(s)) = self.up.get(&top) {
+            if !matches!(self.body.stmt(*s).kind, hir::StmtKind::Expr(x) if x == top)
+                || !self.is_tail_value(*s)
+            {
+                break;
+            }
+            let Some(b) = self.stmt_block.get(s) else { break };
+            let Some(&(kind, _, Some(by))) = self.blocks.get(b) else { break };
+            let Some(&outer) = self.expr_block.get(&by) else { break };
+            if kind == Kind::Lambda {
+                break;
+            }
+            (top, block) = (self.holder(by), outer);
+        }
+        (top, block)
+    }
+
     /// A value no `let` keeps: placed when it is what the body returns, or what a method
     /// stores into a container (T-0145). `block` is where it is made. `format!`'s text
     /// comes here as the macro's value, which is the text itself, moved out of the macro:
     /// stored at once, it is stored directly (T-0149).
-    fn temporary(&self, e: ExprId, block: BlockId) -> Proposal {
+    ///
+    /// One that only stays — a receiver, an argument a callee does not keep, a value the
+    /// statement drops — goes in the region of `block`, which holds it until the block ends
+    /// rather than the statement (T-0334): in a loop, that is a pass's region, so a pass's
+    /// temporaries die with it. A `while` condition runs on every pass but outside the
+    /// pass's block, so what it makes keeps the heap. `arm` when `e` is the value of a
+    /// `switch` or `if` that an arm's value was followed out to ([`Self::valued_by`]).
+    fn temporary(&self, e: ExprId, block: BlockId, arm: bool) -> Proposal {
         // The value `e` makes, a copy site's included.
         match self.fate_as(e, 0, false) {
             Escape::Returned => Ok(Target::Result),
             Escape::Into { container, direct, kept, call, arg } => {
                 let arena = self.arena_target(container, call, arg, block, e);
-                self.or_arena(arena, self.stored_target(container, block, direct, kept))
+                self.or_arena(arena, self.stored_target(container, block, direct && !arm, kept))
             }
-            Escape::IntoHome { recv, input, direct } => self.home_target(recv, input, direct),
+            Escape::IntoHome { recv, input, direct } => {
+                self.home_target(recv, input, direct && !arm)
+            }
             Escape::Held(y) => self.held_target(y, block, e),
             Escape::Leaves(found) => Err(found),
-            Escape::Stays => Err(("a temporary".to_owned(), None)),
+            Escape::Stays => match self.statement_of(e) {
+                Some(s) if matches!(self.body.stmt(s).kind, hir::StmtKind::While { .. }) => {
+                    let at = Some(self.body.stmt(s).span);
+                    Err(("made by a `while` condition, on every pass".to_owned(), at))
+                }
+                _ => Ok(Target::Block(block)),
+            },
+        }
+    }
+
+    /// The statement `e` is part of, within its own block.
+    fn statement_of(&self, mut e: ExprId) -> Option<StmtId> {
+        loop {
+            match self.up.get(&e)? {
+                Up::Expr(p) => e = *p,
+                Up::Stmt(s) => return Some(*s),
+            }
         }
     }
 

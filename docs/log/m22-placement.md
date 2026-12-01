@@ -6,6 +6,43 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## Temporaries and block values in their scope's region (T-0334; 2026-12-01)
+
+The roguelike's frame allocated on the heap again, 2.2 a frame over 6,000 turns, where
+T-0312 had measured none: `Item::label`'s `name.clone()`, called in `draw_panel`'s
+`format!`. Three rules of the proposer sent it there, none a wrong placement.
+
+- **A temporary**, a value no `let` keeps and its statement drops (`t.label()` read by
+  `format!`), kept the heap. It now goes in the region of the block it is made in, which
+  holds it until the block ends rather than the statement; in a loop that is the pass's
+  region, so a pass's temporaries die with it. A `while` condition runs on every pass but
+  outside the pass's block, so what it makes still keeps the heap, and says so.
+- **A block's value**, the last statement of a `switch`, `if`, `or` or plain block whose
+  value is used, counted as leaving its block. `valued_by` now follows it out to the
+  expression it is the value of, as `holder` follows a struct literal's field, so
+  `let line = switch k { … }` places each arm's value where the `let` would have. An arm's
+  value is made on that arm's path only, so it never counts as stored as surely as an
+  argument: one pushed on every pass of a loop keeps the heap.
+- **A copy as a block's value** (`default { name.clone() }`, `label`'s case) was not a site
+  at all, since a copy is one only where it is taken by value. It is now, where the
+  `switch` it is the value of is taken by value; the region check's walk passes an
+  expression statement's value as a copy, which it is wherever it stands.
+
+`roguelike_frames`, clang++ `--release`, valgrind's total heap allocations over 6,000 turns:
+
+| Frames a turn | Before | After |
+|---|---|---|
+| 0 | 14,735 | 13,136 |
+| 4 | 67,672 | 13,136 |
+
+So a frame, the title and game-over replay included, allocates nothing on the heap again,
+and the turns themselves 11% fewer times. Instructions, 2,000 turns of 4 frames: 1,964 M
+before, 1,962 M after.
+The checksum is the same with `DZ_REGIONS=0`. The loop rule holds (`bench_regions.py`).
+`a_temporary_and_a_block_value_go_where_their_scope_puts_them` in `dz_flow`'s placement
+tests pins each rule, and `tests/run/region_temporaries` runs them, with regions on and
+off, tracked and under the sanitizers as every `tests/run` program is.
+
 ## A `let` returned from its own block in a loop is made once (T-0138; 2026-11-30)
 
 The roguelike's sim met a disagreement of T-0309's kind: `let mut out = format!(…)` inside

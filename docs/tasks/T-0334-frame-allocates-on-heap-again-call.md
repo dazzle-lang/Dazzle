@@ -2,7 +2,7 @@
 id: T-0334
 title: "A frame allocates on the heap again: a call's String passed to format!, and a let given a switch's value"
 milestone: M22
-status: open
+status: done
 kind: feature
 area: ownership
 ---
@@ -77,8 +77,24 @@ with `name` longer than 15 bytes, so the copy cannot be inline.
 
 | Piece | Where |
 |---|---|
-| A value no `let` keeps, and why it goes to the heap | `temporary`, `crates/dz_flow/src/placement.rs` |
-| What becomes of a value, a block's tail value included | `escape_of`, the same file |
+| A value no `let` keeps, and where it goes | `temporary`, `crates/dz_flow/src/placement.rs` |
+| A block's value followed out to the `switch` or `if` it is the value of | `valued_by`, the same file, called by `propose` and `copied_by_value` |
+| What becomes of a value, a block's tail value included | `fate_as` (`is_tail_value`), the same file |
+| The region check's walk, which passes a block's value as a copy | `stmt`'s `StmtKind::Expr` arm, `crates/dz_flow/src/ties/body.rs` |
 | What each site was given, as the hover says it | `dz placements <dir>` |
 | The frame loop, with the title and the game-over replay | `tests/bench_programs/roguelike_frames` |
 | T-0312's measurement, which this undoes | `docs/tasks/T-0312-roguelike-under-sanitizers-its-memory-over.md` |
+| The tests | `a_temporary_and_a_block_value_go_where_their_scope_puts_them`, `crates/dz_flow/tests/placement.rs`; `tests/run/region_temporaries` |
+
+## Done (2026-12-01)
+
+Both placed in the region of the scope they are used in, and a third rule found on the
+way: `label`'s `default { name.clone() }` was not a site at all, since a copy was one only
+where it is taken by value and a block's value did not count. A `while` condition's
+temporaries keep the heap (it runs on every pass, outside the pass's block), and an arm's
+value pushed on every pass of a loop keeps it too, since it is made on that arm's path only.
+
+`roguelike_frames`, clang++ `--release`, valgrind's total heap allocations over 6,000 turns:
+0 frames a turn 14,735 before, 13,136 after; 4 frames a turn 67,672 before, 13,136 after (the frame loop with its title and game-over replay, as committed in 42d1017).
+No heap allocation a frame, and the same checksum with `DZ_REGIONS=0`. The loop rule in
+`tools/bench_regions.py` holds. `docs/log/m22-placement.md` has the rest.

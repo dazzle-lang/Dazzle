@@ -316,10 +316,10 @@ fn values_that_leave_their_scope_keep_the_heap_and_say_why() {
     assert_eq!(decisions(&a, &p, "tag"), ["String::from: home: where `names` lives"]);
     // The lists `main` builds are a struct literal's fields, placed where the struct is:
     // `store` is only lent, so in `main`'s region (round 3). `evens().len()` reads a
-    // temporary, which no block keeps yet.
+    // temporary, which `main`'s region holds until `main` ends (T-0334).
     assert_eq!(
         decisions(&a, &p, "main"),
-        ["List<i32>: region: `main`", "List<String>: region: `main`", "evens: heap: a temporary"]
+        ["List<i32>: region: `main`", "List<String>: region: `main`", "evens: region: `main`"]
     );
 }
 
@@ -869,6 +869,124 @@ fn main() {
     );
 }
 
+/// A temporary goes in the region of the block it is made in, and the value of a `switch` or
+/// `if` where the `let` or call it goes to puts it (T-0334). A pass's temporaries are in the
+/// pass's region, a `while` condition's keep the heap, and an arm's value is never stored as
+/// surely as an argument is, so one pushed on every pass keeps the heap too.
+#[test]
+fn a_temporary_and_a_block_value_go_where_their_scope_puts_them() {
+    let a = analyse(
+        r#"
+struct Thing {
+    pub name: String
+}
+fn label(t: &Thing) -> String {
+    return switch t.name.byte_len() {
+        case 0 { format!("({})", t.name) }
+        default { t.name.clone() }
+    }
+}
+fn by_call(t: &Thing) -> usize {
+    let line = format!("1 {}", label(t))
+    return line.len() + label(t).len()
+}
+fn by_switch(t: &Thing, k: i32) -> usize {
+    let line = switch k {
+        case 0 { format!("1 {}", t.name) }
+        default { label(t) }
+    }
+    return line.len()
+}
+fn by_if(t: &Thing, k: i32) -> usize {
+    let line = if k > 0 {
+        if k > 1 {
+            label(t)
+        } else {
+            format!("{}", k)
+        }
+    } else {
+        t.name.clone()
+    }
+    return line.len()
+}
+fn per_pass(t: &Thing, n: i32) -> usize {
+    let mut total: usize = 0
+    for i in 0..n {
+        total += label(t).len()
+    }
+    return total
+}
+fn condition(t: &Thing) -> usize {
+    let mut n: usize = 0
+    while label(t).len() > n {
+        n += 1
+    }
+    return n
+}
+fn pushed(t: &Thing, n: i32) -> usize {
+    let mut names = List<String>()
+    for i in 0..n {
+        names.push(if i > 0 {
+            label(t)
+        } else {
+            String()
+        })
+    }
+    return names.len()
+}
+fn main() {
+    let t = Thing{ name: String("strong healing potion") }
+    let n = by_call(&t) + by_switch(&t, 1) + by_if(&t, 2) + per_pass(&t, 3) + condition(&t)
+    println!("{}", n + pushed(&t, 2))
+}
+"#,
+    );
+    let p = place(&a, Proposer::Rules);
+    assert_eq!(
+        decisions(&a, &p, "label"),
+        [
+            "String: result: where `label`'s caller keeps it",
+            "a copy of `t.name`: result: where `label`'s caller keeps it",
+        ]
+    );
+    assert_eq!(
+        decisions(&a, &p, "by_call"),
+        ["String: region: `by_call`", "label: region: `by_call`", "label: region: `by_call`"]
+    );
+    assert_eq!(
+        decisions(&a, &p, "by_switch"),
+        ["String: region: `by_switch`", "label: region: `by_switch`"]
+    );
+    assert_eq!(
+        decisions(&a, &p, "by_if"),
+        [
+            "label: region: `by_if`",
+            "String: region: `by_if`",
+            "a copy of `t.name`: region: `by_if`"
+        ]
+    );
+    assert_eq!(decisions(&a, &p, "per_pass"), ["label: region: each pass of a loop in `per_pass`"]);
+    assert_eq!(
+        decisions(&a, &p, "condition"),
+        ["label: heap: made by a `while` condition, on every pass"]
+    );
+    assert_eq!(
+        decisions(&a, &p, "pushed")[1..],
+        [
+            "label: heap: stored in `names` on every pass of a loop",
+            "String: heap: stored in `names` on every pass of a loop"
+        ]
+    );
+    for f in ["label", "by_call", "by_switch", "by_if", "per_pass", "pushed"] {
+        assert!(body(&a, &p, f).demoted().is_empty(), "the check refused a placement in `{f}`");
+    }
+
+    // With every site proposed in its own block, the check alone sends the condition's to
+    // the heap: it runs on every pass, outside the pass's region.
+    let p = place(&a, Proposer::Everything);
+    assert_eq!(decisions(&a, &p, "condition"), ["label: heap: made on every pass of a loop"]);
+}
+
 /// `format!`'s text is the macro's value, so it is placed by where that value goes, although
 /// C++ builds it inside a lambda; and the check alone refuses each wrong placement of it.
 #[test]
@@ -935,8 +1053,9 @@ fn main() {
         decisions(&a, &p, "reassigned")[1],
         "String: heap: assigned to `s` on every pass of a loop"
     );
-    assert_eq!(decisions(&a, &p, "lent"), ["String: heap: a temporary"]);
-    for f in ["kept", "per_pass", "made"] {
+    // Read and dropped by its statement: a temporary, in the region of its scope (T-0334).
+    assert_eq!(decisions(&a, &p, "lent"), ["String: region: `lent`"]);
+    for f in ["kept", "per_pass", "made", "lent"] {
         assert!(body(&a, &p, f).demoted().is_empty(), "the check refused a placement in `{f}`");
     }
 
@@ -1052,7 +1171,8 @@ fn main() {
             "List<i32>: heap: passed to `relay`",
             "List<List<i32>>: region: `caller`",
             "List<i32>: home: where `h` lives",
-            "List<i32>: heap: a temporary",
+            // Lent to `total`, which keeps nothing: a temporary of `caller`'s (T-0334).
+            "List<i32>: region: `caller`",
         ]
     );
     assert!(body(&a, &p, "caller").demoted().is_empty(), "the check refused a placement");

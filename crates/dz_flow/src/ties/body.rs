@@ -4952,7 +4952,12 @@ impl Analysis<'_> {
                     }
                 }
             }
-            hir::StmtKind::Expr(e) => return self.expr(e),
+            // A block's value, `default { name.clone() }`, is taken by value as a `let`'s
+            // is: a copy there builds in its own placement (T-0334).
+            hir::StmtKind::Expr(e) => {
+                let value = self.expr(e);
+                return self.passed(e, value);
+            }
             hir::StmtKind::While { cond, body, label, .. } => {
                 self.loop_body(Some(cond), body, label.map(|l| l.id), &[], None);
             }

@@ -1,0 +1,127 @@
+// Temporaries and block values in the region of their scope (spec §14.6, T-0334). A value no
+// `let` keeps and its statement drops, such as the `String` a call returns into `format!`,
+// goes in the region of the block it is made in; in a loop, that is the pass's, so a pass's
+// temporaries die with it. A `switch` or `if` whose value a `let` keeps puts each arm's
+// value where the `let` would have put it. The names are past a `String`'s inline bytes, so
+// every copy allocates. With regions off (`regions_change_nothing`) every value is on the
+// heap and the output is the same.
+
+struct Item {
+    pub name: String
+    pub count: i32
+
+    // The arms' values are this function's result, a copy among them.
+    pub fn label(&self) -> String {
+        return switch count {
+            case 0 { format!("no {}", name) }
+            case 1 { name.clone() }
+            default { format!("{} {}", count, name) }
+        }
+    }
+}
+
+fn items() -> List<Item> {
+    let mut xs = List<Item>()
+    xs.push(Item{ name: String("strong healing potion"), count: 1 })
+    xs.push(Item{ name: String("arrows of the north wind"), count: 12 })
+    xs.push(Item{ name: String("potion of regeneration"), count: 0 })
+    return xs
+}
+
+// The label is a temporary, read by `format!` and dropped.
+fn by_call(item: &Item) -> String {
+    let line = format!("[{}]", item.label())
+    return line
+}
+
+// Each arm's text goes where `line` is.
+fn by_switch(item: &Item, k: i32) -> usize {
+    let line = switch k {
+        case 0 { format!("first {}", item.name) }
+        case 1 { item.label() }
+        default { item.name.clone() }
+    }
+    return line.len()
+}
+
+// Nested: an `if` inside an `if`, and a block.
+fn by_if(item: &Item, k: i32) -> String {
+    let line = if k > 0 {
+        if k > 1 {
+            item.label()
+        } else {
+            let prefix = String("one of ")
+            format!("{}{}", prefix, item.name)
+        }
+    } else {
+        {
+            item.name.clone()
+        }
+    }
+    return format!("<{}>", line)
+}
+
+// A temporary on every pass, and a `let` kept by the pass: the pass's region holds both.
+fn per_pass(xs: &List<Item>, n: i32) -> usize {
+    let mut total: usize = 0
+    for i in 0..n {
+        let item = &xs[(i as usize) % xs.len()]
+        total += item.label().len()
+        let line = format!("{} {}", i, item.label())
+        total += line.len()
+    }
+    return total
+}
+
+// A `while` condition runs on every pass outside the pass's block: what it makes keeps the
+// heap.
+fn condition(item: &Item) -> usize {
+    let mut n: usize = 0
+    while item.label().len() > n {
+        n += 4
+    }
+    return n
+}
+
+// A block value stored into a list on every pass, and one assigned to a local declared
+// outside the loop, which the next pass replaces.
+fn kept_by_pass(xs: &List<Item>) -> usize {
+    let mut names = List<String>()
+    let mut last = String()
+    for i, &item in xs.indexed() {
+        names.push(switch i {
+            case 0 { item.label() }
+            default { item.name.clone() }
+        })
+        last = if i % 2 == 0 {
+            item.label()
+        } else {
+            format!("odd {}", item.name)
+        }
+    }
+    let mut total = last.len()
+    for &n in names {
+        total += n.len()
+    }
+    return total
+}
+
+// A temporary passed by value to a function that only reads it.
+fn measure(s: String) -> usize {
+    return s.len()
+}
+
+fn by_value(item: &Item) -> usize {
+    return measure(item.label()) + measure(format!("{}!", item.name))
+}
+
+fn main() {
+    let xs = items()
+    for i, &item in xs.indexed() {
+        println!("{} {}", by_call(&item), by_switch(&item, i as i32))
+        println!("{} {}", by_if(&item, i as i32), by_value(&item))
+    }
+    println!("per pass {}", per_pass(&xs, 100000))
+    println!("condition {}", condition(&xs[0]))
+    println!("kept {}", kept_by_pass(&xs))
+}

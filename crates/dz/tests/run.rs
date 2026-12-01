@@ -498,7 +498,7 @@ fn dz_placements_prints_each_site() {
     );
     assert_eq!(
         lines.last().copied(),
-        Some("105 allocations, 73 in a region, 4 in a lent container's home"),
+        Some("105 allocations, 76 in a region, 4 in a lent container's home"),
         "{text}"
     );
 
