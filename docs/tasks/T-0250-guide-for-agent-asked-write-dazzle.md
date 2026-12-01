@@ -12,6 +12,13 @@ where: `README.md` (the line at the top); a new `docs/agents/write-a-program.md`
 `CLAUDE.md`. Until a release carries `dz doc`, the guide sends an agent to build from source.
 The `llms.txt` at the website's root is left to the website (T-0251).
 
+**Changed, 2026-12-01** (the user's call): the pointer is no longer the README's first
+visible lines, since a person opening the repository read a line for agents before the
+language's own. It is now an HTML comment at the top, which an agent reading the file from a
+clone or the raw URL still meets first, and a visible paragraph at the end of "Quick start",
+which is what an agent reading GitHub's rendered page finds (GitHub drops comments from it).
+The "very first lines" below is how it was built.
+
 Asked by the user on 2026-11-18, with the request they want to work: "use this language
 https://github.com/dazzle-lang/Dazzle to create a simple game". An agent given a GitHub URL
 reads the README first, so the README must send it somewhere.

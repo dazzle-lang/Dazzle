@@ -1,6 +1,9 @@
-> **Asked to write a program in Dazzle?** Read
-> [docs/agents/write-a-program.md](docs/agents/write-a-program.md). **Working on the compiler?**
-> [CLAUDE.md](CLAUDE.md) applies, not that guide.
+<!--
+Asked to write a program in Dazzle? Read docs/agents/write-a-program.md.
+Working on the compiler? CLAUDE.md applies, not that guide.
+(A comment, so that the rendered page opens with the language; the same pointer is under
+"Quick start", where a reader of the rendered page finds it.)
+-->
 
 <p align="center">
   <img src=".github/logo.png" alt="Dazzle" width="480">
@@ -162,6 +165,11 @@ You need a C++17 compiler such as `clang++` or `g++`. No installation is needed
 to try the [browser playground](https://dazzle-lang.github.io/playground/).
 For platform requirements, release builds, and source installation, see the
 [installation guide](https://dazzle-lang.github.io/start/install/).
+
+**Asked to write a program in Dazzle, or handing that to a coding agent?** Start from
+[docs/agents/write-a-program.md](docs/agents/write-a-program.md): getting `dz`, making a
+project, and looking things up offline. Work on the compiler follows [CLAUDE.md](CLAUDE.md)
+instead, not that guide.
 
 ## More of the language
 
