@@ -2019,6 +2019,28 @@ pub fn complete(
     completion(current, fallback, text, offset).items
 }
 
+/// Whether completing at `offset` needs an analysis of exactly `text`: only after a `.`,
+/// where the receiver's type may exist only in what was just typed (`completion` reads it
+/// from `current` alone, and only when its text is `text`). A path, a `#` or a bare name is
+/// looked up by name and position, which an analysis a few keystrokes old answers as well,
+/// so the server need not analyse the whole project again before answering: on a large
+/// project that was every keystroke's cost.
+pub fn completion_needs_current(text: &str, offset: usize) -> bool {
+    let mut offset = offset.min(text.len());
+    while !text.is_char_boundary(offset) {
+        offset -= 1;
+    }
+    let before = &text[..offset];
+    let line = before.rsplit(['\n', '\r']).next().unwrap_or("");
+    if line.contains("//") || line.matches('"').count() % 2 == 1 {
+        return false;
+    }
+    let lead = &before[..before.len() - trailing_ident(before).len()];
+    lead.strip_suffix('.').is_some_and(|rest| {
+        !rest.ends_with('.') && !trailing_ident(rest).starts_with(|c: char| c.is_ascii_digit())
+    })
+}
+
 /// [`complete`], saying also whether the editor must ask again as more is typed.
 pub fn completion(
     current: Option<(&Analysis, FileId)>,

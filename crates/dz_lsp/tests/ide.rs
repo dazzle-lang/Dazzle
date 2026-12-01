@@ -358,6 +358,41 @@ fn completion_by_name_works_from_an_older_analysis() {
     assert!(labels(&got).contains(&"first"), "{:?}", labels(&got));
 }
 
+/// The server analyses the project before completing only after a `.`, where the receiver
+/// may exist only in what was just typed. A path, a `#` or a name is answered from the
+/// latest analysis, a few keystrokes old: analysing first was a whole project's analysis
+/// for every keystroke of a name.
+#[test]
+fn completion_needs_an_analysis_of_the_text_only_after_a_dot() {
+    for (text, needs) in [
+        ("p.", true),
+        ("p.fir", true),
+        ("make().", true),
+        ("let x = se", false),
+        ("i32::", false),
+        ("i32::is_", false),
+        ("#", false),
+        ("0..", false),
+        ("1.", false),
+        ("// p.", false),
+        ("println!(\"p.", false),
+    ] {
+        assert_eq!(ide::completion_needs_current(text, text.len()), needs, "{text:?}");
+    }
+}
+
+/// What the server now does for a name: the analysis it passes as current has not seen the
+/// letters just typed, and the locals in scope are still offered.
+#[test]
+fn completion_of_a_name_works_from_an_analysis_keystrokes_old() {
+    let (a, f) = generics();
+    let text = a.map.get(f).text();
+    let i = text.find("println!(\"done\")").unwrap();
+    let edit = format!("{}se{}", &text[..i], &text[i..]);
+    let got = ide::complete(Some((&a, f)), None, &edit, i + 2);
+    assert!(labels(&got).contains(&"seen"), "{:?}", labels(&got));
+}
+
 #[test]
 fn completion_after_type_colons_offers_type_queries() {
     let got = complete_after("println!(\"done", "i32::");

@@ -412,6 +412,18 @@ impl Server {
         }
     }
 
+    /// The latest analysis of the document's project, however old, and the document's file
+    /// in it; an analysis is made only where there is none yet, or the file is not in it.
+    fn latest_analysis(&mut self, uri: &Url) -> Option<(Rc<Analysis>, FileId)> {
+        let key = key_of(uri)?;
+        if let Some(analysis) = self.project_of(&key).and_then(|p| p.current.clone()) {
+            if let Some(file) = file_in(&analysis, &key) {
+                return Some((analysis, file));
+            }
+        }
+        self.analysis_for(uri)
+    }
+
     fn project_of(&self, key: &str) -> Option<&Project> {
         let manifest = self.docs.get(key)?.manifest.as_ref()?;
         self.projects.get(&path_key(manifest))
@@ -690,9 +702,16 @@ impl Server {
         let id = map.add(path.clone(), text.clone());
         let offset = convert::offset(map.get(id), at.position) as usize;
 
-        // Checked now rather than at the next pause: the receiver of the `.` just typed
-        // exists only in this text.
-        let current = self.analysis_for(&at.text_document.uri);
+        // After a `.`, checked now rather than at the next pause: the receiver of the `.`
+        // just typed exists only in this text. Anywhere else the latest analysis answers,
+        // however many keystrokes old, and the pause re-checks the project as it always does.
+        // Analysing first made every keystroke of a name cost a whole project's analysis,
+        // which the editor asks for completions on.
+        let current = if ide::completion_needs_current(&text, offset) {
+            self.analysis_for(&at.text_document.uri)
+        } else {
+            self.latest_analysis(&at.text_document.uri)
+        };
         let clean = self.project_of(&key).and_then(|p| p.clean.clone());
         let current = current.as_ref().map(|(a, f)| (a.as_ref(), *f));
         let fallback = clean.as_ref().and_then(|a| Some((a.as_ref(), file_in(a, &key)?)));

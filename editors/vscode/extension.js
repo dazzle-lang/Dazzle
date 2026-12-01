@@ -18,7 +18,12 @@ let client;
 let output;
 let rebuildWatcher;
 
-/** The `dz` to run: the setting, then a build in a workspace folder, then `PATH`. */
+/**
+ * The `dz` to run: the setting, then a build in a workspace folder, then `PATH`. Of a debug
+ * and a release build, the one built last: the debug one was taken first, so a release
+ * build made to speed the editor up was never run while any debug build existed, and a
+ * debug `dz` analyses many times slower.
+ */
 function locateServer() {
   const configured = vscode.workspace.getConfiguration('dazzle').get('server.path');
   if (configured) {
@@ -26,10 +31,18 @@ function locateServer() {
     return configured.replace('${workspaceFolder}', folder);
   }
   for (const folder of vscode.workspace.workspaceFolders ?? []) {
-    for (const profile of ['debug', 'release']) {
+    let newest;
+    for (const profile of ['release', 'debug']) {
       const candidate = path.join(folder.uri.fsPath, 'target', profile, EXE);
-      if (fs.existsSync(candidate)) return candidate;
+      let built;
+      try {
+        built = fs.statSync(candidate).mtimeMs;
+      } catch {
+        continue;
+      }
+      if (!newest || built > newest.built) newest = { candidate, built };
     }
+    if (newest) return newest.candidate;
   }
   return 'dz';
 }
@@ -110,20 +123,34 @@ function watchForRebuild(context, source) {
   rebuildWatcher = undefined;
   if (!vscode.workspace.getConfiguration('dazzle').get('server.restartOnRebuild')) return;
   if (!path.isAbsolute(source) || !fs.existsSync(source)) return;
-  let timer;
-  try {
-    rebuildWatcher = fs.watch(path.dirname(source), (_event, name) => {
-      if (name !== path.basename(source)) return;
-      clearTimeout(timer);
-      // The linker writes the binary in several steps; wait for it to settle.
-      timer = setTimeout(() => {
-        output.appendLine(`${source} changed; restarting`);
-        restart(context);
-      }, 1000);
-    });
-  } catch (e) {
-    output.appendLine(`not watching ${source} for rebuilds: ${e.message}`);
+  // A build of the other profile is watched too, since the newer of the two is the one run:
+  // a release build made while the debug one runs takes its place.
+  const dirs = [path.dirname(source)];
+  const target = path.dirname(dirs[0]);
+  if (path.basename(target) === 'target' && ['debug', 'release'].includes(path.basename(dirs[0]))) {
+    const other = path.join(target, path.basename(dirs[0]) === 'debug' ? 'release' : 'debug');
+    if (fs.existsSync(other)) dirs.push(other);
   }
+  let timer;
+  const watchers = [];
+  for (const dir of dirs) {
+    try {
+      watchers.push(
+        fs.watch(dir, (_event, name) => {
+          if (name !== path.basename(source)) return;
+          clearTimeout(timer);
+          // The linker writes the binary in several steps; wait for it to settle.
+          timer = setTimeout(() => {
+            output.appendLine(`${path.join(dir, name)} changed; restarting`);
+            restart(context);
+          }, 1000);
+        }),
+      );
+    } catch (e) {
+      output.appendLine(`not watching ${dir} for rebuilds: ${e.message}`);
+    }
+  }
+  rebuildWatcher = { close: () => watchers.forEach((w) => w.close()) };
 }
 
 /**

@@ -91,11 +91,15 @@ Window**.
 The extension looks for `dz` in this order:
 
 1. the `dazzle.server.path` setting (`${workspaceFolder}` is expanded),
-2. `target/debug/dz` or `target/release/dz` inside an open workspace folder,
+2. `target/debug/dz` or `target/release/dz` inside an open workspace folder, whichever was
+   built last,
 3. `dz` on `PATH`.
 
+A release build analyses several times faster than a debug one, which the editor feels on a
+large project: `cargo build --release -p dz` and the server switches to it.
+
 When you work on a Dazzle project outside this repository, point `dazzle.server.path` at the
-compiler build, for example `C:/path/to/dazzle/target/debug/dz.exe`.
+compiler build, for example `C:/path/to/dazzle/target/release/dz.exe`.
 
 The extension runs a copy of `dz`, so `cargo build` can replace the binary while the editor is
 open. When the binary changes, the server restarts on its own (turn this off with
