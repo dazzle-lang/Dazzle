@@ -159,9 +159,19 @@ fn kept_bodies_are_what_checking_afresh_makes() {
         broken.replace("    let k = m + 3", "    let k = m + 3\n    let _maybe: Res? = none");
     same_as_afresh(&dir, &optional);
 
-    // A blank line between functions changes the interface's text: everything is checked.
-    let spaced = optional.replace("fn middle", "\nfn middle");
+    // A blank line, a comment and a doc comment between functions declare nothing: every
+    // body is put back, the ones below them moved down.
+    let spaced = optional.replace(
+        "fn middle",
+        "\n// a note between functions\n\n/// what `middle` is for\nfn middle",
+    );
     let (checked, owned, _) = same_as_afresh(&dir, &spaced);
+    assert_eq!((checked.1, owned.1), (0, 0), "{checked:?} {owned:?}");
+    assert!(checked.0 > 0 && owned.0 > 0, "{checked:?} {owned:?}");
+
+    // A signature's text changed is the interface changed: everything is checked.
+    let resigned = spaced.replace("fn middle(n: i32)", "fn middle(n: i32, _unused: i32 = 0)");
+    let (checked, owned, _) = same_as_afresh(&dir, &resigned);
     assert_eq!((checked.0, owned.0), (0, 0), "{checked:?} {owned:?}");
 
     // A declaration added: every body is checked again.

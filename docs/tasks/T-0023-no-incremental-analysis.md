@@ -69,14 +69,27 @@ invocation also says what its signature is, so cutting it out of the interface w
 a change to the signature. Only a block written in the file (its text starts with `{`) is
 cut now, in both stages (`dz_check::reuse::hash_cut`).
 
+**Stage 3, done (2026-12-01): the interface as tokens, and `std`'s instances left out.**
+
+- **The interface is hashed as tokens** (`hash_cut`), so a blank line, a comment, a doc
+  comment or indentation between functions changes nothing, and every body is still put
+  back. A newline is a token, since it ends a statement, so a run of them counts as one.
+  Nothing kept depends on where the interface's text lies, since a kept body points only
+  inside its own text. `std`'s files never change and are hashed as text.
+- **Instantiation leaves out `std`'s own instances in the editor.** The editor reads it only
+  for its two diagnostics (`DZ0536`, a runaway instantiation; `DZ0590`, a value built at a
+  default its type does not have). `std`'s module's instances start from its own bodies
+  alone, so they are the same in every analysis: 9 of instantiation's 33 ms on the
+  roguelike. A `std` generic at one of the program's types is the program's module's
+  instance, and is still found.
+
 **What is left.**
 
-- **Instantiation, ~35 ms**, now the biggest phase of a keystroke, then the signature
-  passes (~17 ms), parsing (~12 ms) and resolution (~8 ms). Instantiation runs in the
-  editor only for its one diagnostic, a runaway instantiation (`DZ0536`).
-- **A blank line or a comment between functions** changes the interface as text, so every
-  body is checked again. Hashing the interface's tokens rather than its text would fix
-  that.
+- **Instantiation of the program's own modules, ~24 ms**, now the biggest phase of a
+  keystroke, then the signature passes (~17 ms), parsing (~12 ms) and resolution (~8 ms).
+  For its diagnostics the editor needs only which instances are reached and whether each
+  builds a default it cannot, not the concrete copy of every body it makes for codegen: a
+  walk that substitutes as it reads, without copying, is the next step.
 - **Placement** is still whole-program when hover asks; it reads callees' bodies, so it
   cannot be kept by body the way ownership is.
 - **The per-module cache** §17.2 describes is still how a module that did not change at all
@@ -90,9 +103,10 @@ cut now, in both stages (`dz_check::reuse::hash_cut`).
 |---|---|
 | The per-body cache: `BodyCache`, `key` (file, owner, body text), `interface` (every file with function bodies cut out), moving findings (`moved`, `kept`) | `dz_flow/src/cache.rs` |
 | Checking through it: `check_files_cached`, `check_files_with` | `dz_flow/src/lib.rs` |
-| Type checking by body: `BodyReuse`, `Session` (`reuse`, `keep`), `key` (file, owner, the function's text), `interface` and `hash_cut` (every file with written function blocks cut out) | `dz_check/src/reuse.rs` |
+| Type checking by body: `BodyReuse`, `Session` (`reuse`, `keep`), `key` (file, owner, the function's text), `interface` and `hash_cut` (every file's tokens, with written function blocks, doc comments and repeated newlines left out) | `dz_check/src/reuse.rs` |
+| `std`'s own instances left out of the editor's instantiation: `instantiate` in `analyse_selecting` | `dz_driver/src/lib.rs` |
 | Every function body checked through one place, `function_body`; `check_from_reusing`, `Ctx::reuse` | `dz_check/src/check.rs`, `dz_check/src/lib.rs` |
 | Moving a kept body and its findings: `Body::spans`, `Body::relocate`, `Hir::last`; `Diagnostic::places`, `Diagnostic::relocated` | `dz_hir/src/lib.rs`, `dz_diag/src/lib.rs` |
 | The editor's use: `check` (type checking) and `ownership_kept`, both salted by `editor_salt` (flags, headers, `type_info`) and kept per project in the thread-local `KEPT`; `editor_reuse` and `forget_editor_caches` for tests | `dz_driver/src/lib.rs` |
 | Placement when asked: `Analysis::placements`, `placed_later`, `placeable`; read by hover's `sites_of` | `dz_driver/src/lib.rs`, `dz_lsp/src/ide.rs` |
-| Tests: `kept_bodies_are_what_checking_afresh_makes` (nothing changed, a body grown above another's error, an ownership error and a type error typed, a `T?` in a body, a blank line between functions, a declaration added): every diagnostic and every body's tree against an analysis with nothing kept | `dz_driver/tests/editor_caches.rs` |
+| Tests: `kept_bodies_are_what_checking_afresh_makes` (nothing changed, a body grown above another's error, an ownership error and a type error typed, a `T?` in a body, a blank line, comment and doc comment between functions (all kept), a signature changed and a declaration added (none kept)): every diagnostic and every body's tree against an analysis with nothing kept | `dz_driver/tests/editor_caches.rs` |

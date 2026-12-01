@@ -88,6 +88,8 @@ pub struct Analysis {
     pub table: Option<dz_check::TypeTable>,
     /// Which generic instantiations each module needs, with a concrete copy of every body
     /// (spec §8.4). `None` when checking failed, since there is nothing sound to instantiate.
+    /// In [`Mode::Editor`], the standard library's own instances are left out: the editor
+    /// reads only the diagnostics, and those instances have none to give.
     pub mono: Option<dz_mono::Mono>,
     /// Where each allocation goes, region or heap, and why (spec §14.6): the one answer
     /// `dz placements` and codegen read. `None` when ownership did not run, and in
@@ -439,6 +441,16 @@ pub fn analyse_selecting(
                     let mut chosen = chosen.clone();
                     chosen.insert(ws.prelude);
                     chosen
+                });
+                // The editor reads instantiation only for its diagnostics, and the standard
+                // library's own instances start from its own bodies alone, so they are the
+                // same in every analysis and say nothing: about a quarter of what
+                // instantiation took on each keystroke (T-0023). A `std` generic at one of
+                // the program's types is the program's module's instance, found there.
+                let instantiate = instantiate.or_else(|| {
+                    (mode == Mode::Editor).then(|| {
+                        ws.modules().map(|m| m.id).filter(|m| !ws.in_prelude_layer(*m)).collect()
+                    })
                 });
                 let m = dz_mono::monomorphize_only(
                     &r,

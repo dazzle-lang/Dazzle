@@ -309,7 +309,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
 
-## M9 — LSP: diagnostics, hover, go-to-definition, completion (9 open)
+## M9 — LSP: diagnostics, hover, go-to-definition, completion (8 open)
 
 - **[T-0022](tasks/T-0022-more-code-actions-inlay-hints-for.md)** More code actions, and inlay hints for implicit `drop`s · deferral, editor
 - **[T-0023](tasks/T-0023-no-incremental-analysis.md)** No incremental analysis · deferral, editor
@@ -319,7 +319,6 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0071](tasks/T-0071-size-alignment-on-hover.md)** Size and alignment on hover · feature, editor
 - **[T-0072](tasks/T-0072-doxygen-comment-generation-in-vs-code.md)** Doxygen comment generation in the VS Code extension · feature, editor
 - **[T-0074](tasks/T-0074-debugging-next-steps.md)** Debugging, next steps · feature, editor
-- **[T-0289](tasks/T-0289-dz-lsp-answers-no-find-implementations.md)** dz lsp answers no find-implementations or call hierarchy · deferral, editor
 
 ## M10 — Macros (5 open)
 

@@ -24,25 +24,27 @@ use lsp_server::{Connection, ErrorCode, Message, Notification, Request, Response
 use lsp_types::notification::{self as notif, Notification as _};
 use lsp_types::request::{self as req, Request as _};
 use lsp_types::{
-    CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams,
-    CodeActionProviderCapability, CodeActionResponse, CompletionItem, CompletionItemKind,
-    CompletionOptions, CompletionParams, CompletionResponse, DiagnosticRelatedInformation,
-    DiagnosticSeverity, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
-    DidOpenTextDocumentParams, DidSaveTextDocumentParams, DocumentFormattingParams,
-    DocumentHighlight, DocumentHighlightParams, DocumentSymbol, DocumentSymbolParams,
-    DocumentSymbolResponse, Documentation, GotoDefinitionParams, GotoDefinitionResponse, Hover,
-    HoverContents, HoverParams, HoverProviderCapability, InlayHint, InlayHintKind, InlayHintLabel,
-    InlayHintParams, InlayHintTooltip, Location, LogMessageParams, MarkupContent, MarkupKind,
-    MessageType, NumberOrString, OneOf, ParameterInformation, ParameterLabel, Position,
-    PrepareRenameResponse, PublishDiagnosticsParams, Range, ReferenceParams, RenameOptions,
-    RenameParams, SaveOptions, SemanticToken, SemanticTokenModifier, SemanticTokenType,
-    SemanticTokens, SemanticTokensFullOptions, SemanticTokensLegend, SemanticTokensOptions,
-    SemanticTokensParams, SemanticTokensResult, SemanticTokensServerCapabilities,
-    ServerCapabilities, SignatureHelp, SignatureHelpOptions, SignatureHelpParams,
-    SignatureInformation, SymbolInformation, TextDocumentPositionParams,
-    TextDocumentSyncCapability, TextDocumentSyncKind, TextDocumentSyncOptions,
-    TextDocumentSyncSaveOptions, TextEdit, Url, WorkspaceEdit, WorkspaceSymbolParams,
-    WorkspaceSymbolResponse,
+    CallHierarchyIncomingCall, CallHierarchyIncomingCallsParams, CallHierarchyItem,
+    CallHierarchyOutgoingCall, CallHierarchyOutgoingCallsParams, CallHierarchyPrepareParams,
+    CallHierarchyServerCapability, CodeAction, CodeActionKind, CodeActionOrCommand,
+    CodeActionParams, CodeActionProviderCapability, CodeActionResponse, CompletionItem,
+    CompletionItemKind, CompletionOptions, CompletionParams, CompletionResponse,
+    DiagnosticRelatedInformation, DiagnosticSeverity, DidChangeTextDocumentParams,
+    DidCloseTextDocumentParams, DidOpenTextDocumentParams, DidSaveTextDocumentParams,
+    DocumentFormattingParams, DocumentHighlight, DocumentHighlightParams, DocumentSymbol,
+    DocumentSymbolParams, DocumentSymbolResponse, Documentation, GotoDefinitionParams,
+    GotoDefinitionResponse, Hover, HoverContents, HoverParams, HoverProviderCapability,
+    ImplementationProviderCapability, InlayHint, InlayHintKind, InlayHintLabel, InlayHintParams,
+    InlayHintTooltip, Location, LogMessageParams, MarkupContent, MarkupKind, MessageType,
+    NumberOrString, OneOf, ParameterInformation, ParameterLabel, Position, PrepareRenameResponse,
+    PublishDiagnosticsParams, Range, ReferenceParams, RenameOptions, RenameParams, SaveOptions,
+    SemanticToken, SemanticTokenModifier, SemanticTokenType, SemanticTokens,
+    SemanticTokensFullOptions, SemanticTokensLegend, SemanticTokensOptions, SemanticTokensParams,
+    SemanticTokensResult, SemanticTokensServerCapabilities, ServerCapabilities, SignatureHelp,
+    SignatureHelpOptions, SignatureHelpParams, SignatureInformation, SymbolInformation, SymbolKind,
+    TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind,
+    TextDocumentSyncOptions, TextDocumentSyncSaveOptions, TextEdit, Url, WorkspaceEdit,
+    WorkspaceSymbolParams, WorkspaceSymbolResponse,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
@@ -112,6 +114,8 @@ fn capabilities() -> ServerCapabilities {
         // so this needs no options beyond being on (spec §17.4).
         code_action_provider: Some(CodeActionProviderCapability::Simple(true)),
         inlay_hint_provider: Some(OneOf::Left(true)),
+        implementation_provider: Some(ImplementationProviderCapability::Simple(true)),
+        call_hierarchy_provider: Some(CallHierarchyServerCapability::Simple(true)),
         semantic_tokens_provider: Some(SemanticTokensServerCapabilities::SemanticTokensOptions(
             SemanticTokensOptions {
                 work_done_progress_options: Default::default(),
@@ -554,6 +558,12 @@ impl Server {
             req::HoverRequest::METHOD => call(params, |p| Ok(self.hover(p))),
             req::GotoDefinition::METHOD => call(params, |p| Ok(self.definition(p))),
             req::References::METHOD => call(params, |p| Ok(self.references(p))),
+            req::GotoImplementation::METHOD => call(params, |p| Ok(self.implementation(p))),
+            req::CallHierarchyPrepare::METHOD => {
+                call(params, |p| Ok(self.prepare_call_hierarchy(p)))
+            }
+            req::CallHierarchyIncomingCalls::METHOD => call(params, |p| Ok(self.incoming_calls(p))),
+            req::CallHierarchyOutgoingCalls::METHOD => call(params, |p| Ok(self.outgoing_calls(p))),
             req::DocumentHighlightRequest::METHOD => call(params, |p| Ok(self.highlight(p))),
             req::PrepareRenameRequest::METHOD => call(params, |p| self.prepare_rename(p)),
             req::Rename::METHOD => call(params, |p| self.rename(p)),
@@ -599,6 +609,97 @@ impl Server {
         let offset = convert::offset(analysis.map.get(file), at.position);
         let spans = ide::references(&analysis, file, offset, p.context.include_declaration);
         Some(self.locations(&analysis, spans))
+    }
+
+    /// A trait's `impl`s, a trait function's implementations, a struct's derived structs, a
+    /// method's overrides (T-0289).
+    fn implementation(&mut self, p: GotoDefinitionParams) -> Option<GotoDefinitionResponse> {
+        let at = p.text_document_position_params;
+        let (analysis, file) = self.analysis_for(&at.text_document.uri)?;
+        let offset = convert::offset(analysis.map.get(file), at.position);
+        let spans = ide::implementations(&analysis, file, offset);
+        Some(GotoDefinitionResponse::Array(self.locations(&analysis, spans)))
+    }
+
+    fn call_item(&self, a: &Analysis, item: &ide::CallItem) -> Option<CallHierarchyItem> {
+        let source = a.map.get(item.file);
+        Some(CallHierarchyItem {
+            name: item.name.clone(),
+            kind: match item.kind {
+                ide::CallKind::Function => SymbolKind::FUNCTION,
+                ide::CallKind::Method => SymbolKind::METHOD,
+                ide::CallKind::Constructor => SymbolKind::CONSTRUCTOR,
+            },
+            tags: None,
+            detail: None,
+            uri: self.uri_for(source.path())?,
+            range: convert::range(source, item.span),
+            selection_range: convert::range(source, item.name_span),
+            data: None,
+        })
+    }
+
+    /// The function at the cursor, which the incoming and outgoing calls start from: they
+    /// are asked with this item, and find the function again by its name's place.
+    fn prepare_call_hierarchy(
+        &mut self,
+        p: CallHierarchyPrepareParams,
+    ) -> Option<Vec<CallHierarchyItem>> {
+        let at = p.text_document_position_params;
+        let (analysis, file) = self.analysis_for(&at.text_document.uri)?;
+        let offset = convert::offset(analysis.map.get(file), at.position);
+        let item = ide::call_item_at(&analysis, file, offset)?;
+        Some(vec![self.call_item(&analysis, &item)?])
+    }
+
+    /// Which analysis and offset a call hierarchy item names.
+    fn item_at(&mut self, item: &CallHierarchyItem) -> Option<(Rc<Analysis>, FileId, u32)> {
+        let (analysis, file) = self.analysis_for(&item.uri)?;
+        let offset = convert::offset(analysis.map.get(file), item.selection_range.start);
+        Some((analysis, file, offset))
+    }
+
+    fn incoming_calls(
+        &mut self,
+        p: CallHierarchyIncomingCallsParams,
+    ) -> Option<Vec<CallHierarchyIncomingCall>> {
+        let (analysis, file, offset) = self.item_at(&p.item)?;
+        let calls = ide::incoming_calls(&analysis, file, offset);
+        Some(
+            calls
+                .into_iter()
+                .filter_map(|(from, spans)| {
+                    let source = analysis.map.get(from.file);
+                    let from_ranges = spans.iter().map(|s| convert::range(source, *s)).collect();
+                    Some(CallHierarchyIncomingCall {
+                        from: self.call_item(&analysis, &from)?,
+                        from_ranges,
+                    })
+                })
+                .collect(),
+        )
+    }
+
+    fn outgoing_calls(
+        &mut self,
+        p: CallHierarchyOutgoingCallsParams,
+    ) -> Option<Vec<CallHierarchyOutgoingCall>> {
+        let (analysis, file, offset) = self.item_at(&p.item)?;
+        let source = analysis.map.get(file);
+        let calls = ide::outgoing_calls(&analysis, file, offset);
+        Some(
+            calls
+                .into_iter()
+                .filter_map(|(to, spans)| {
+                    // Ranges in the calling function's own file, as the protocol asks.
+                    let from_ranges = spans.iter().map(|s| convert::range(source, *s)).collect();
+                    Some(CallHierarchyOutgoingCall {
+                        to: self.call_item(&analysis, &to)?,
+                        from_ranges,
+                    })
+                })
+                .collect(),
+        )
     }
 
     fn highlight(&mut self, p: DocumentHighlightParams) -> Option<Vec<DocumentHighlight>> {

@@ -173,25 +173,48 @@ pub(crate) fn interface(
 }
 
 /// `map`'s files, each with `cuts` left out where the cut is a written block, and `salt`.
+///
+/// Hashed as tokens, not text, so what changes no declaration changes nothing: a blank
+/// line, a comment, a doc comment, indentation (T-0023). A newline is a token, since it
+/// ends a statement, so a run of them counts as one. Nothing kept depends on where the
+/// interface's text lies: a kept body points only inside its own text, and is moved with
+/// it. `std`'s files are the compiler's and never change, so they are hashed as text.
 pub fn hash_cut(map: &SourceMap, mut cuts: HashMap<FileId, Vec<Span>>, salt: u64) -> u64 {
+    use dz_lex::TokenKind;
     let mut h = DefaultHasher::new();
     salt.hash(&mut h);
     for file in map.iter() {
         file.name().hash(&mut h);
         let text = file.text();
-        let mut spans = cuts.remove(&file.id()).unwrap_or_default();
+        if file.name().starts_with("<std>") {
+            text.hash(&mut h);
+            continue;
+        }
+        let mut spans: Vec<Span> = cuts
+            .remove(&file.id())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|s| text.get(s.range()).is_some_and(|t| t.starts_with('{')))
+            .collect();
         spans.sort_by_key(|s| s.start);
-        let mut at = 0usize;
-        for s in spans {
-            let (start, end) = (s.start as usize, s.end as usize);
-            let written = text.get(start..end).is_some_and(|t| t.starts_with('{'));
-            if start < at || !written {
+        let mut cut = spans.iter().peekable();
+        let mut ended = false;
+        for token in dz_lex::lex(file.id(), text).tokens {
+            while cut.peek().is_some_and(|c| c.end <= token.span.start) {
+                cut.next();
+            }
+            if cut.peek().is_some_and(|c| c.start <= token.span.start) {
                 continue;
             }
-            text[at..start].hash(&mut h);
-            at = end;
+            match token.kind {
+                TokenKind::DocComment => continue,
+                TokenKind::Terminator if ended => continue,
+                _ => {}
+            }
+            ended = token.kind == TokenKind::Terminator;
+            token.kind.hash(&mut h);
+            text.get(token.span.range()).hash(&mut h);
         }
-        text[at..].hash(&mut h);
     }
     h.finish()
 }

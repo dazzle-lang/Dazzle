@@ -29,7 +29,7 @@ use dz_driver::Analysis;
 use dz_flow::placement::{Decision, Site};
 use dz_flow::ties::BodyKillsCache;
 use dz_hir::ty::Ty;
-use dz_hir::{Body, Callee, ExprId, ExprKind, Hir, LocalId, LocalKind};
+use dz_hir::{Body, BodyOwner, Callee, ExprId, ExprKind, Hir, LocalId, LocalKind};
 use dz_lex::{Comment, Token, TokenKind};
 use dz_project::ModuleId;
 use dz_resolve::{
@@ -925,6 +925,298 @@ pub fn references(
         return Vec::new();
     };
     q.occurrences(key, tokens[i].text(text), include_declaration)
+}
+
+// ---------------------------------------------------------------------------
+// implementations and the call hierarchy (T-0289)
+// ---------------------------------------------------------------------------
+
+/// What a call can reach, so a call and a declaration can be matched: a free function, a
+/// type's or a trait's function by its name without an overload's `#n`, a constructor.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+enum Callable {
+    Fn(SymbolId),
+    Member(SymbolId, String),
+    Ctor(SymbolId, usize),
+}
+
+fn base_name(key: &str) -> &str {
+    key.split('#').next().unwrap_or(key)
+}
+
+/// What calls to a body's function name. An implementation's method is called through its
+/// trait, so it is the trait's function.
+fn callable_of(table: &TypeTable, owner: &BodyOwner) -> Option<Callable> {
+    Some(match owner {
+        BodyOwner::Fn(s) => Callable::Fn(*s),
+        BodyOwner::Method { owner, name } | BodyOwner::TraitDefaults { owner, name } => {
+            Callable::Member(*owner, base_name(name).to_owned())
+        }
+        BodyOwner::Ctor { owner, index } => Callable::Ctor(*owner, *index),
+        BodyOwner::ImplMethod { imp, name } => {
+            let trait_sym = table.impls().get(*imp as usize)?.trait_ref.trait_sym;
+            Callable::Member(trait_sym, base_name(name).to_owned())
+        }
+        _ => return None,
+    })
+}
+
+/// What a call reaches, as declared. `None` for a call through a function value.
+fn callable_called(callee: &Callee) -> Option<Callable> {
+    Some(match callee {
+        Callee::Fn { sym, .. } => Callable::Fn(*sym),
+        Callee::Method { owner, name, .. }
+        | Callee::BaseMethod { owner, name, .. }
+        | Callee::Assoc { owner, name, .. } => Callable::Member(*owner, base_name(name).to_owned()),
+        Callee::TraitFn { trait_sym, name, .. } => {
+            Callable::Member(*trait_sym, base_name(name).to_owned())
+        }
+        Callee::Ctor { owner, index } => Callable::Ctor(*owner, *index),
+        Callee::Value(_) => return None,
+    })
+}
+
+/// A function as the call hierarchy shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CallItem {
+    /// `update`, `World::spawn`, `Actor` for a constructor.
+    pub name: String,
+    pub kind: CallKind,
+    pub file: FileId,
+    /// The whole declaration, and its name.
+    pub span: Span,
+    pub name_span: Span,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallKind {
+    Function,
+    Method,
+    Constructor,
+}
+
+/// A body's declaration as a [`CallItem`].
+fn call_item(res: &Resolution, table: &TypeTable, body: &Body) -> CallItem {
+    let named = |s: &SymbolId| res.symbol(*s).name.clone();
+    let (name, kind) = match &body.owner {
+        BodyOwner::Fn(s) => (named(s), CallKind::Function),
+        BodyOwner::Method { owner, name } | BodyOwner::TraitDefaults { owner, name } => {
+            (format!("{}::{}", named(owner), base_name(name)), CallKind::Method)
+        }
+        BodyOwner::Ctor { owner, .. } => (named(owner), CallKind::Constructor),
+        BodyOwner::ImplMethod { imp, name } => {
+            let on = table
+                .impls()
+                .get(*imp as usize)
+                .map_or_else(|| "impl".to_owned(), |i| type_name(res, &i.self_ty));
+            (format!("{on}::{}", base_name(name)), CallKind::Method)
+        }
+        BodyOwner::Drop(s) => (format!("{}::drop", named(s)), CallKind::Method),
+        BodyOwner::Copy(s) => (format!("{}::clone", named(s)), CallKind::Method),
+        other => (format!("{other:?}"), CallKind::Function),
+    };
+    let root = body.block(body.root).span;
+    let span =
+        Span::new(body.span.start.min(root.start) as usize, root.end.max(body.span.end) as usize);
+    CallItem { name, kind, file: body.file, span, name_span: body.span }
+}
+
+/// The function whose name is at `offset`, declared or called, with its body: what the call
+/// hierarchy starts from.
+fn function_at<'a>(q: &Query<'a>, file: FileId, offset: u32) -> Option<&'a Body> {
+    let text = q.a.map.get(file).text();
+    let tokens = dz_lex::lex(file, text).tokens;
+    let i = name_token_at(&tokens, offset)?;
+    let (def_file, def_span) =
+        q.target_at(file, &tokens, text, i).and_then(|t| q.target_definition(&t))?;
+    q.hir?.bodies().map(|(_, b)| b).find(|b| {
+        b.file == def_file
+            && b.span == def_span
+            && matches!(
+                b.owner,
+                BodyOwner::Fn(_)
+                    | BodyOwner::Method { .. }
+                    | BodyOwner::Ctor { .. }
+                    | BodyOwner::ImplMethod { .. }
+                    | BodyOwner::TraitDefaults { .. }
+                    | BodyOwner::Drop(_)
+                    | BodyOwner::Copy(_)
+            )
+    })
+}
+
+/// The function at `offset`, as the call hierarchy's first item.
+pub fn call_item_at(a: &Analysis, file: FileId, offset: u32) -> Option<CallItem> {
+    let q = Query::new(a)?;
+    Some(call_item(q.res, q.table?, function_at(&q, file, offset)?))
+}
+
+/// Every function with a call to the one at `offset`, and where in it each call is.
+pub fn incoming_calls(a: &Analysis, file: FileId, offset: u32) -> Vec<(CallItem, Vec<Span>)> {
+    let Some(q) = Query::new(a) else { return Vec::new() };
+    let (Some(table), Some(hir)) = (q.table, q.hir) else { return Vec::new() };
+    let Some(target) = function_at(&q, file, offset).and_then(|b| callable_of(table, &b.owner))
+    else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (_, body) in hir.bodies() {
+        let calls: Vec<Span> = body
+            .exprs
+            .iter()
+            .filter_map(|e| match &e.kind {
+                ExprKind::Call { callee, .. } => {
+                    (callable_called(callee).as_ref() == Some(&target)).then_some(e.span)
+                }
+                _ => None,
+            })
+            .collect();
+        if !calls.is_empty() {
+            out.push((call_item(q.res, table, body), calls));
+        }
+    }
+    out
+}
+
+/// Every function the one at `offset` calls, and where in it each call is. A trait's
+/// function with no body of its own goes to the trait's declaration of it.
+pub fn outgoing_calls(a: &Analysis, file: FileId, offset: u32) -> Vec<(CallItem, Vec<Span>)> {
+    let Some(q) = Query::new(a) else { return Vec::new() };
+    let (Some(table), Some(hir)) = (q.table, q.hir) else { return Vec::new() };
+    let Some(body) = function_at(&q, file, offset) else { return Vec::new() };
+    let mut order: Vec<Callable> = Vec::new();
+    let mut spans: HashMap<Callable, Vec<Span>> = HashMap::new();
+    for e in &body.exprs {
+        let ExprKind::Call { callee, .. } = &e.kind else { continue };
+        let Some(c) = callable_called(callee) else { continue };
+        if !spans.contains_key(&c) {
+            order.push(c.clone());
+        }
+        spans.entry(c).or_default().push(e.span);
+    }
+    let mut out = Vec::new();
+    for c in order {
+        // Its own body where it has one. A trait's function is the trait's declaration of
+        // it, not one of the implementations a call through the trait may reach.
+        let declared = hir.bodies().map(|(_, b)| b).find(|b| {
+            !matches!(b.owner, BodyOwner::ImplMethod { .. })
+                && callable_of(table, &b.owner).as_ref() == Some(&c)
+        });
+        let item = match declared {
+            Some(b) => call_item(q.res, table, b),
+            None => {
+                let Callable::Member(owner, name) = &c else { continue };
+                let Some(sig) = table.struct_sig(*owner).and_then(|s| s.methods.get(name)) else {
+                    continue;
+                };
+                let file = q.res.symbol(*owner).file;
+                CallItem {
+                    name: format!("{}::{name}", q.res.symbol(*owner).name),
+                    kind: CallKind::Method,
+                    file,
+                    span: sig.span,
+                    name_span: sig.span,
+                }
+            }
+        };
+        out.push((item, spans.remove(&c).unwrap_or_default()));
+    }
+    out
+}
+
+/// Where what is named at `offset` is implemented: a trait's `impl`s, a trait function's
+/// implementations, the structs that inherit a struct, a method's overrides.
+pub fn implementations(a: &Analysis, file: FileId, offset: u32) -> Vec<(FileId, Span)> {
+    let Some(q) = Query::new(a) else { return Vec::new() };
+    let (Some(table), Some(hir)) = (q.table, q.hir) else { return Vec::new() };
+    let text = a.map.get(file).text();
+    let tokens = dz_lex::lex(file, text).tokens;
+    let Some(i) = name_token_at(&tokens, offset) else { return Vec::new() };
+    let Some(target) = q.target_at(file, &tokens, text, i) else { return Vec::new() };
+
+    // Every struct that inherits `base`, through any number of others.
+    let derived = |base: SymbolId| -> Vec<SymbolId> {
+        (0..q.res.symbols.len() as u32)
+            .map(SymbolId)
+            .filter(|s| {
+                let mut at = table.struct_sig(*s).and_then(|sig| sig.base);
+                let mut seen = 0;
+                while let Some(b) = at {
+                    if b == base {
+                        return true;
+                    }
+                    seen += 1;
+                    if seen > 64 {
+                        return false; // a cycle, reported elsewhere
+                    }
+                    at = table.struct_sig(b).and_then(|sig| sig.base);
+                }
+                false
+            })
+            .collect()
+    };
+    let named = |s: SymbolId| {
+        let sym = q.res.symbol(s);
+        (sym.file, q.name_span(sym.file, sym.span, &sym.name))
+    };
+
+    // A type: a trait's implementations, or the structs inheriting a struct.
+    let symbol = match &target {
+        Target::Ref(Ref::Symbol(s)) => Some(*s),
+        Target::Decl(f, d) => (0..q.res.symbols.len() as u32)
+            .map(SymbolId)
+            .find(|s| named(*s) == (*f, d.name_span) && q.res.symbol(*s).name == d.name),
+        _ => None,
+    };
+    if let Some(s) = symbol {
+        match q.res.symbol(s).kind {
+            SymbolKind::Trait => {
+                return table
+                    .impls()
+                    .iter()
+                    .filter(|imp| imp.trait_ref.trait_sym == s)
+                    .map(|imp| (imp.file, imp.span))
+                    .collect();
+            }
+            SymbolKind::Struct => return derived(s).into_iter().map(named).collect(),
+            _ => {}
+        }
+    }
+
+    // A function: a trait's, implemented in each `impl`; a struct's, overridden below it.
+    let Some(def) = q.target_definition(&target) else { return Vec::new() };
+    let member = hir
+        .bodies()
+        .map(|(_, b)| b)
+        .find(|b| (b.file, b.span) == def)
+        .and_then(|b| callable_of(table, &b.owner))
+        .or_else(|| {
+            // A trait's function with no body: found by its declaration.
+            let (owner, name) = q.res.symbols.iter().enumerate().find_map(|(i, s)| {
+                (s.kind == SymbolKind::Trait && s.file == def.0).then_some(())?;
+                let sig = table.struct_sig(SymbolId(i as u32))?;
+                let (name, _) = sig.methods.iter().find(|(_, m)| m.span == def.1)?;
+                Some((SymbolId(i as u32), base_name(name).to_owned()))
+            })?;
+            Some(Callable::Member(owner, name))
+        });
+    let Some(Callable::Member(owner, name)) = member else { return Vec::new() };
+    let below = derived(owner);
+    hir.bodies()
+        .map(|(_, b)| b)
+        .filter(|b| match &b.owner {
+            BodyOwner::ImplMethod { imp, name: n } => {
+                base_name(n) == name
+                    && table
+                        .impls()
+                        .get(*imp as usize)
+                        .is_some_and(|i| i.trait_ref.trait_sym == owner)
+            }
+            BodyOwner::Method { owner: o, name: n } => base_name(n) == name && below.contains(o),
+            _ => false,
+        })
+        .map(|b| (b.file, b.span))
+        .collect()
 }
 
 /// Why a rename cannot start here, or the name it would change.

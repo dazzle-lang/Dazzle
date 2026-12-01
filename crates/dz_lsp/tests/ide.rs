@@ -690,6 +690,84 @@ fn hover_shows_where_each_allocation_goes() {
     );
 }
 
+/// The line each place is on, 1-based, and its text there: what a reader of the result sees.
+fn lines_of(a: &Analysis, places: &[(FileId, Span)]) -> Vec<(usize, String)> {
+    let mut out: Vec<(usize, String)> = places
+        .iter()
+        .map(|(f, s)| {
+            let text = a.map.get(*f).text();
+            (text[..s.start as usize].lines().count().max(1), text[s.range()].to_owned())
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+#[test]
+fn implementations_of_a_trait_and_of_its_functions() {
+    let (a, f) = generics();
+    // A trait: its `impl`s.
+    let impls = ide::implementations(&a, f, at(&a, f, "trait Describe {", 7));
+    assert_eq!(lines_of(&a, &impls), [(188, "Describe".to_owned())], "{impls:?}");
+    // A trait function with no default: each implementation of it.
+    let weigh = ide::implementations(&a, f, at(&a, f, "fn weigh(&self, by: By)", 4));
+    assert_eq!(
+        lines_of(&a, &weigh),
+        [(225, "weigh".to_owned()), (231, "weigh".to_owned())],
+        "{weigh:?}"
+    );
+    // A use of a trait's function finds the same.
+    let used = ide::implementations(&a, f, at(&a, f, "a.weigh(2.5)", 2));
+    assert_eq!(lines_of(&a, &used), lines_of(&a, &weigh));
+    // A plain function has none.
+    assert!(ide::implementations(&a, f, at(&a, f, "fn largest", 4)).is_empty());
+}
+
+#[test]
+fn implementations_of_a_base_and_of_its_virtual_methods() {
+    let a = analyse(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/inherit"));
+    assert!(!a.diags.has_errors(), "the fixture must check cleanly");
+    let f = main_file(&a);
+    // A struct: everything that inherits it, however far down.
+    let below = ide::implementations(&a, f, at(&a, f, "pub struct Widget {", 11));
+    let names: Vec<String> = lines_of(&a, &below).into_iter().map(|(_, n)| n).collect();
+    assert_eq!(names, ["Panel", "Dialog"], "{below:?}");
+    // A `virtual` method, with no body or with one: its overrides.
+    let area = ide::implementations(&a, f, at(&a, f, "pub virtual fn area", 15));
+    assert_eq!(lines_of(&a, &area), [(134, "area".to_owned()), (148, "area".to_owned())]);
+    let label = ide::implementations(&a, f, at(&a, f, "pub virtual fn label", 15));
+    assert_eq!(lines_of(&a, &label), [(139, "label".to_owned())]);
+}
+
+#[test]
+fn call_hierarchy_in_and_out() {
+    let (a, f) = generics();
+    let item = ide::call_item_at(&a, f, at(&a, f, "fn largest", 4)).expect("an item");
+    assert_eq!((item.name.as_str(), item.kind), ("largest", ide::CallKind::Function));
+
+    // `main` calls it twice; asked from a call, it is the same function.
+    let incoming = ide::incoming_calls(&a, f, at(&a, f, "fn largest", 4));
+    let callers: Vec<(&str, usize)> =
+        incoming.iter().map(|(c, spans)| (c.name.as_str(), spans.len())).collect();
+    assert_eq!(callers, [("main", 2)], "{incoming:?}");
+    assert_eq!(ide::call_item_at(&a, f, at(&a, f, "largest(3, 9)", 1)), Some(item));
+
+    // An implementation is called through its trait: `shout`'s default calls `name`.
+    let incoming = ide::incoming_calls(&a, f, at(&a, f, "fn name(&self) -> &str {", 4));
+    let callers: Vec<&str> = incoming.iter().map(|(c, _)| c.name.as_str()).collect();
+    assert_eq!(callers, ["Describe::shout"], "{incoming:?}");
+
+    // `weigh_both` calls the trait's function twice: its declaration, not an `impl`'s.
+    let outgoing = ide::outgoing_calls(&a, f, at(&a, f, "fn weigh_both", 4));
+    let callees: Vec<(&str, usize, usize)> = outgoing
+        .iter()
+        .map(|(c, spans)| {
+            (c.name.as_str(), lines_of(&a, &[(c.file, c.name_span)])[0].0, spans.len())
+        })
+        .collect();
+    assert_eq!(callees, [("Weigh::weigh", 221, 2)], "{outgoing:?}");
+}
+
 #[test]
 fn hover_says_nothing_of_memory_when_the_project_has_no_regions() {
     // A copy of the fixture whose manifest turns regions off.
