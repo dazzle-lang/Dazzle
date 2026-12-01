@@ -633,48 +633,89 @@ fn inlay_hints_show_what_a_body_kills_after_a_wider_clause() {
 
 /// Each allocation shows where its memory goes, after the call: the label `dz placements`
 /// prints, from the one analysis codegen reads (spec §14.6).
+fn regions_fixture() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/regions")
+}
+
+/// What hovering `within` bytes into the `nth` (from 0) `needle` of `text` says.
+fn hover_nth(
+    a: &Analysis,
+    f: FileId,
+    text: &str,
+    needle: &str,
+    nth: usize,
+    within: usize,
+) -> String {
+    let mut from = 0;
+    for _ in 0..nth {
+        from += text[from..].find(needle).unwrap() + needle.len();
+    }
+    let at = (from + text[from..].find(needle).unwrap() + within) as u32;
+    ide::info_at(a, f, at).and_then(|i| i.hover).unwrap_or_default()
+}
+
 #[test]
-fn inlay_hints_show_where_each_allocation_goes() {
-    let a = analyse(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/regions"));
+fn hover_shows_where_each_allocation_goes() {
+    let a = analyse(&regions_fixture());
     assert!(!a.diags.has_errors(), "the fixture must check cleanly");
     let f = main_file(&a);
     let text = a.map.get(f).text();
-    let hints = ide::inlay_hints(&a, f, dz_span::Span::new(0, text.len()));
-    let placed = |needle: &str, nth: usize| {
-        let mut from = 0;
-        for _ in 0..nth {
-            from += text[from..].find(needle).unwrap() + needle.len();
-        }
-        let end = (from + text[from..].find(needle).unwrap() + needle.len()) as u32;
-        hints
-            .iter()
-            .find(|h| h.offset == end && h.kind == ide::HintKind::Placement)
-            .map(|h| h.label.clone())
-    };
-    let all: Vec<_> = hints.iter().filter(|h| h.kind == ide::HintKind::Placement).collect();
-    // A drop the region's release makes unnecessary is said to be skipped (T-0118).
-    assert_eq!(
-        placed("List<i32>()", 0).as_deref(),
-        Some("region: `sum_squares`; drop skipped"),
-        "{all:?}"
-    );
+    // No inline hint says it: the code reads as it is written (T-0117).
+    let hints = ide::inlay_hints(&a, f, Span::new(0, text.len()));
+    assert!(hints.iter().all(|h| !h.label.starts_with("region:")), "{hints:?}");
+
+    // On the variable an allocation initialises, and on the call's own name.
+    let region = "**Memory:** region: `sum_squares` — freed all at once when that scope ends.";
+    let skipped = "Its drop does not run: the region's release frees it.";
+    for hover in [
+        hover_nth(&a, f, text, "xs = List<i32>()", 0, 0),
+        hover_nth(&a, f, text, "List<i32>()", 0, 1),
+    ] {
+        assert!(hover.contains(region), "{hover}");
+        assert!(hover.contains(skipped), "{hover}");
+    }
+    // A type argument is not the allocation.
+    let arg = hover_nth(&a, f, text, "List<i32>()", 0, 6);
+    assert!(!arg.contains("**Memory:**"), "{arg}");
+
     // Its keys are copies, built on the heap, so the map's drop still runs.
-    assert_eq!(
-        placed("HashMap<String, i32>()", 0).as_deref(),
-        Some("region: `distinct`"),
-        "{all:?}"
+    let counts = hover_nth(&a, f, text, "counts = HashMap", 0, 0);
+    assert!(counts.contains("**Memory:** region: `distinct`"), "{counts}");
+    assert!(!counts.contains(skipped), "{counts}");
+
+    let returned = hover_nth(&a, f, text, "xs = List<i32>()", 1, 0);
+    assert!(
+        returned.contains("**Memory:** result: where `evens`'s caller keeps it — built in"),
+        "{returned}"
     );
-    assert_eq!(
-        placed("List<i32>()", 1).as_deref(),
-        Some("result: where `evens`'s caller keeps it"),
-        "{all:?}"
-    );
-    assert_eq!(
-        placed("List<String>()", 5).as_deref(),
-        // Its strings are pushed into its region too, so it skips its drop (T-0145).
-        Some("region: each pass of a loop in `main`; drop skipped"),
-        "{all:?}"
-    );
+}
+
+#[test]
+fn hover_says_nothing_of_memory_when_the_project_has_no_regions() {
+    // A copy of the fixture whose manifest turns regions off.
+    let dir = std::env::temp_dir().join(format!("dz_lsp_no_regions_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    let manifest = std::fs::read_to_string(regions_fixture().join("dazzle.toml")).unwrap();
+    std::fs::write(
+        dir.join("dazzle.toml"),
+        manifest.replace(
+            "[build]",
+            "[build]
+regions = false",
+        ),
+    )
+    .unwrap();
+    std::fs::copy(regions_fixture().join("src/main.dz"), dir.join("src/main.dz")).unwrap();
+
+    let a = analyse(&dir);
+    assert!(!a.diags.has_errors(), "the copy must check cleanly");
+    let f = main_file(&a);
+    let text = a.map.get(f).text().to_owned();
+    let hover = hover_nth(&a, f, &text, "xs = List<i32>()", 0, 0);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(hover.contains("let mut xs: List<i32>"), "{hover}");
+    assert!(!hover.contains("**Memory:**"), "{hover}");
 }
 
 #[test]

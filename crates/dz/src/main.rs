@@ -498,6 +498,15 @@ fn cmd_placements(
         dz_diag::emit_to_stderr(&analysis.map, &analysis.diags);
         return failure(&analysis.diags);
     }
+    // A project that turned regions off places nothing: every value is on the heap.
+    if analysis.ws.as_ref().is_some_and(|ws| !ws.module(ws.root).build.regions) {
+        if json {
+            println!("{}", serde_json::json!({ "regions": false, "sites": [] }));
+        } else {
+            println!("regions are off (`[build] regions = false`): every value is on the heap");
+        }
+        return ExitCode::SUCCESS;
+    }
     let map = &analysis.map;
     let mut sites: Vec<(&dz_span::SourceFile, &dz_flow::placement::Site)> = Vec::new();
     if let Some(placements) = &analysis.placements {

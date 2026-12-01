@@ -721,8 +721,9 @@ explicit allocator parameter (D-0010, §14.1) and `Allocators::Temp` in user cod
   `List<i32>`, `List<String>`; not `File`, which closes a handle, nor `Rc`), the value was
   built whole in the region, everything put into it since was too, and nothing has replaced
   a part of it. No program can tell. `[DECIDED — D-0091, T-0118]`
-- **The choice is shown, not written**: an editor hint on each allocation names where it
-  went and why ("heap: popped elements leave `queue`"), and says when its drop is skipped.
+- **The choice is shown, not written**: hovering an allocation, or the variable it
+  initialises, names where it went and why ("heap: popped elements leave `queue`"), and
+  says when its drop is skipped; `dz placements` lists every one.
 - **A memory budget or a program with no heap** is not expressible yet.
 
 **A container reads where it was placed as `#placement`** (§12.7), in `unsafe`: in a
@@ -764,9 +765,10 @@ in `unsafe` code. A container may also take raw memory from C, importing `stdlib
 (§14, D-0084), as `examples/ownership` does; that memory is C's heap, wherever the
 container is placed.
 
-Regions and result placement are on in every build; `DZ_REGIONS=0` builds the same
-program with every value on the heap, which prints the same and is there to compare
-against. Owner arenas cover so far a private `List` of owning values that its struct only
+Regions and result placement are on in every build unless the root manifest says
+`[build] regions = false` (§3.1), which builds the same program with every value on the
+heap: it prints the same, and is there to compare against. `DZ_REGIONS=0` in the
+environment does the same for one build, for test suites and benchmarks. Owner arenas cover so far a private `List` of owning values that its struct only
 reads, pushes to and clears, filled by a caller in the struct's own module through a local
 (T-0120). Not yet implemented: a `virtual` method's result (T-0141) is still to come, as
 are skipped drops for a value lent as `&mut` or built in a generic body (T-0147).

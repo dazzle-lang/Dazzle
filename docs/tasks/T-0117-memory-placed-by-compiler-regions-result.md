@@ -22,7 +22,7 @@ below, built it).
 | The ties check: `analyse_regions`; `Value::owned`, `Regions`, `Refusal`; `region_site` (the loop rule), `region_assign`, `region_end`, `sink`, `passed` (a copy carries none of its original's regions, only its own when placed) | `dz_flow/src/ties/body.rs` |
 | One answer for every reader: `Analysis::placements`, computed after ownership and timed as `placement` | `dz_driver/src/lib.rs` |
 | Codegen, on by default since T-0152: `Options::regions`; `emit` takes `Option<&Placements>`; `Emitter::placement` and `regions`, set in `in_body` by the body's owner; the region declared in `block_into`, passed in `call` (`region`), named by `region_name` | `dz_cpp/src/lib.rs` |
-| The off switch: `DZ_REGIONS=0` (T-0152; before it, any value but `0` turned regions on), for every command that emits C++ | `emit_cpp`, `crates/dz/src/build.rs` |
+| The off switch: `[build] regions = false` in the root manifest (`BuildConfig::regions`, `build_config`), or `DZ_REGIONS=0` for one build (T-0152; before it, any value but `0` turned regions on), for every command that emits C++ | `dz_project/src/lib.rs`; `for_build`, `crates/dz/src/build.rs` |
 | One wording for every reader: `Decision::label` | `dz_flow/src/placement.rs` |
 | Stage 2, result placement: `result_functions` (which take one; `holds_allocator`, `allocator_param`), `Placements::takes_result`, `callee_owner`, `Decision::Result`, `Placed`, `BodyPlacement::placed`; the proposer's `Target::Result`, `Escape`, `returned` | `dz_flow/src/placement.rs` |
 | Stage 2 in the check: `Regions::results`, exempt from `region_end` and from the `return` refusal | `dz_flow/src/ties/body.rs` |
@@ -34,9 +34,9 @@ below, built it).
 | Stage 2, round 3 in codegen: a constructor's heap overload, declared and delegating (`heap_ctor`, in `struct_decl` and `struct_bodies`) | `dz_cpp/src/lib.rs` |
 | `format!`'s text placed where the macro's value goes (`formatted_text`, in `propose`) | `dz_flow/src/placement.rs` |
 | A by-value parameter that stays in the call (`Staying`, `staying_params`, `owner_module`; `fate` on a call's argument); the check's side (`analyse_regions`' `params`, `Regions::params`, `stays_in_call`) | `dz_flow/src/placement.rs`, `dz_flow/src/ties/body.rs` |
-| The inlay hint: `HintKind::Placement`, `placement_hints`; sent, with its tooltip, by `inlay_hints` | `dz_lsp/src/ide.rs`, `dz_lsp/src/lib.rs` |
-| `dz placements [path] [--format=json]`: `cmd_placements` | `crates/dz/src/main.rs` |
-| Tests | `dz_flow/tests/placement.rs` (stage 2: `a_returned_value_is_built_where_the_caller_keeps_it`; `a_formatted_string_goes_where_the_macro_value_goes`, `a_parameter_that_stays_in_the_call_takes_the_callers_region`); `tests/run/region_arena` (the arena by hand and the copy guard, also under `--track-memory` and `-Wall -Wextra`); `tests/run/regions` and `regions_change_nothing` (every run program with regions on, warning-clean on clang++ and g++) and `dz_placements_prints_each_site` in `dz/tests/run.rs`; `inlay_hints_show_where_each_allocation_goes` in `dz_lsp/tests/ide.rs` |
+| On hover, not inline (2026-12-01, the user's call: an inline label after every call was noise): `with_memory`, `local_site` (the variable a `let` initialises with it), `callee_site` (the call's own name), `sites_of` (nothing when the project has no regions), all in `info_at` | `dz_lsp/src/ide.rs` |
+| `dz placements [path] [--format=json]`: `cmd_placements`; says regions are off when the manifest turns them off | `crates/dz/src/main.rs` |
+| Tests | `dz_flow/tests/placement.rs` (stage 2: `a_returned_value_is_built_where_the_caller_keeps_it`; `a_formatted_string_goes_where_the_macro_value_goes`, `a_parameter_that_stays_in_the_call_takes_the_callers_region`); `tests/run/region_arena` (the arena by hand and the copy guard, also under `--track-memory` and `-Wall -Wextra`); `tests/run/regions` and `regions_change_nothing` (every run program with regions on, warning-clean on clang++ and g++) and `dz_placements_prints_each_site` in `dz/tests/run.rs`; `hover_shows_where_each_allocation_goes` and `hover_says_nothing_of_memory_when_the_project_has_no_regions` in `dz_lsp/tests/ide.rs` |
 | The gate's stopwatch | `tools/bench_regions.py` |
 
 **What it is.** No allocator appears in ordinary code: the compiler puts each value in the

@@ -26,6 +26,7 @@ use dz_ast::{
 use dz_check::{type_name, type_name_in_file, FieldSig, FnSig, ItemSig, TypeTable, VariantSig};
 use dz_diag::Diagnostics;
 use dz_driver::Analysis;
+use dz_flow::placement::{Decision, Site};
 use dz_flow::ties::BodyKillsCache;
 use dz_hir::ty::Ty;
 use dz_hir::{Body, Callee, ExprId, ExprKind, Hir, LocalId, LocalKind};
@@ -724,10 +725,11 @@ pub fn info_at(a: &Analysis, file: FileId, offset: u32) -> Option<Info> {
         // Not on a name: say what type the expression here has.
         let (body, e) = q.exprs_at(file, offset).into_iter().next()?;
         let expr = body.expr(e);
+        let site = sites_of(a, body).and_then(|sites| sites.iter().find(|s| s.call == e));
         return Some(Info {
             span: expr.span,
             definition: None,
-            hover: Some(code(&type_name_in_file(q.res, file, &expr.ty))),
+            hover: with_memory(Some(code(&type_name_in_file(q.res, file, &expr.ty))), site),
         });
     };
     if let Some(info) = module_info(&q, file, &tokens, text, i) {
@@ -744,10 +746,98 @@ pub fn info_at(a: &Analysis, file: FileId, offset: u32) -> Option<Info> {
             hover: Some(code(&format!("{name}: {}", type_name_in_file(q.res, file, &ty)))),
         });
     };
+    // Where the memory goes, for the variable an allocation initialises and for the call
+    // that allocates (spec §14.6): shown on hover, not inline, so the code reads as written.
+    let site = match &target {
+        Target::Ref(Ref::Local(body, l)) => local_site(a, body, *l),
+        _ => None,
+    }
+    .or_else(|| callee_site(a, file, text, tokens[i].span));
     Some(Info {
         span: tokens[i].span,
         definition: q.target_definition(&target),
-        hover: q.target_hover(&target),
+        hover: with_memory(q.target_hover(&target), site),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// where memory goes, on hover
+// ---------------------------------------------------------------------------
+
+/// The allocations `body` makes and where each goes, when the project places memory at all:
+/// `[build] regions = false` puts every value on the heap, so there is nothing to say.
+fn sites_of<'a>(a: &'a Analysis, body: &Body) -> Option<&'a [Site]> {
+    let ws = a.ws.as_ref()?;
+    if !ws.module(ws.root).build.regions {
+        return None;
+    }
+    Some(&a.placements.as_ref()?.body(&body.owner)?.sites)
+}
+
+/// The allocation a `let` binds `local` to, when its initialiser is one.
+fn local_site<'a>(a: &'a Analysis, body: &Body, local: LocalId) -> Option<&'a Site> {
+    let sites = sites_of(a, body)?;
+    body.stmts.iter().find_map(|stmt| match stmt.kind {
+        dz_hir::StmtKind::Let { local: Some(l), init: Some(init) } if l == local => {
+            sites.iter().find(|s| s.call == init)
+        }
+        _ => None,
+    })
+}
+
+/// The allocation whose callee's own name is `name`: `List` in `List<i32>()`, `from` in
+/// `String::from(s)`, `push_new` in `xs.push_new()` — not an argument, nor a type argument.
+fn callee_site<'a>(a: &'a Analysis, file: FileId, text: &str, name: Span) -> Option<&'a Site> {
+    let hir = a.hir.as_ref()?;
+    for (_, body) in hir.bodies().filter(|(_, b)| b.file == file) {
+        let Some(sites) = sites_of(a, body) else { continue };
+        for site in sites {
+            if !(site.span.start <= name.start && name.end <= site.span.end) {
+                continue;
+            }
+            let Some(written) = text.get(site.span.range()) else { continue };
+            let head = &written[..written.find(['(', '{', '<']).unwrap_or(written.len())];
+            let head = head.trim_end();
+            let ident = head.len()
+                - head
+                    .chars()
+                    .rev()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .map(char::len_utf8)
+                    .sum::<usize>();
+            let start = site.span.start + ident as u32;
+            if name.start == start && name.end == site.span.start + head.len() as u32 {
+                return Some(site);
+            }
+        }
+    }
+    None
+}
+
+/// `hover`, with where the memory of `site` goes after it, and what that means.
+fn with_memory(hover: Option<String>, site: Option<&Site>) -> Option<String> {
+    let Some(site) = site else { return hover };
+    let meaning = match &site.decision {
+        Decision::Region { .. } => " — freed all at once when that scope ends",
+        Decision::Result { .. } => {
+            " — built in the caller's memory, so returning it copies nothing"
+        }
+        Decision::Home { .. } => " — allocated from the container it is stored into",
+        Decision::Arena { .. } | Decision::Heap { .. } => "",
+    };
+    let mut note = format!("**Memory:** {}{meaning}.", site.decision.label());
+    if site.drop_skipped {
+        note.push_str(" Its drop does not run: the region's release frees it.");
+    }
+    Some(match hover {
+        Some(h) => format!(
+            "{h}
+
+---
+
+{note}"
+        ),
+        None => note,
     })
 }
 
@@ -2176,9 +2266,6 @@ pub enum HintKind {
     /// is the most a function may kill, so `kills self` alone does not say what does die
     /// (spec §6.7, T-0320).
     BodyKills,
-    /// `region: …`, `result: …` or `heap: …` after a call that allocates: where the compiler
-    /// places that memory, and why (spec §14.6, T-0117).
-    Placement,
 }
 
 /// `: T` after every `let`, `for` and `case` binding in `range` that leaves its type to
@@ -2241,29 +2328,8 @@ pub fn inlay_hints_with(
     if let Some(table) = a.table.as_ref() {
         body_kills_hints(cache, hir, table, res, &a.map, file, range, &mut out);
     }
-    placement_hints(a, file, range, &mut out);
     out.sort_by_key(|h| h.offset);
     out
-}
-
-/// Where each allocation in `range` goes, after its call: read off `Analysis::placements`,
-/// the one answer codegen and `dz placements` read too (spec §14.6).
-fn placement_hints(a: &Analysis, file: FileId, range: Span, out: &mut Vec<Hint>) {
-    let Some(placements) = a.placements.as_ref() else { return };
-    for (_, body) in placements.iter().filter(|(_, b)| b.file == file) {
-        for site in &body.sites {
-            let at = site.span.end;
-            if at < range.start || at > range.end {
-                continue;
-            }
-            out.push(Hint {
-                offset: at,
-                label: site.label(),
-                kind: HintKind::Placement,
-                tip: None,
-            });
-        }
-    }
 }
 
 /// The clause a body needs, before its `{`, when the function writes none.

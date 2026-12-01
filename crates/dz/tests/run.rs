@@ -470,7 +470,7 @@ fn sanitized_run(what: &str, dir: &Path, regions: &str) -> std::process::Output 
     out
 }
 
-/// `dz placements` prints every site in the project's own files with the editor hint's
+/// `dz placements` prints every site in the project's own files with the editor hover's
 /// label, and none of `std`'s; `--format=json` says the same for a program to read
 /// (spec §14.6, T-0117). It only analyses, so it needs no C++ compiler.
 #[test]
@@ -527,6 +527,42 @@ fn dz_placements_prints_each_site() {
     assert_eq!(heap["placement"], "heap");
     assert_eq!(heap["label"], format!("heap: {why}"));
     assert!(heap["at"]["line"].is_u64(), "a heap decision says where: {heap}");
+}
+
+/// `[build] regions = false` puts every value on the heap: `dz placements` says so rather
+/// than listing decisions the build ignores, and the C++ has no region in it (spec §14.6).
+#[test]
+fn a_manifest_turns_regions_off() {
+    let dir = copy_fixture("regions", "dz_regions_off");
+    let manifest = dir.join("dazzle.toml");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(
+        &manifest,
+        text.replacen(
+            "[build]",
+            "[build]
+regions = false",
+            1,
+        ),
+    )
+    .unwrap();
+
+    let out = Command::new(dz())
+        .args(["placements", dir.to_str().unwrap()])
+        .output()
+        .expect("failed to run dz");
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("regions are off"), "{text}");
+
+    let out = Command::new(dz())
+        .args(["cpp", dir.to_str().unwrap()])
+        .env_remove("DZ_REGIONS")
+        .output()
+        .expect("failed to run dz");
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let cpp = std::fs::read_to_string(dir.join("build/cpp/regions.cpp")).unwrap();
+    assert!(!cpp.contains("ScopeArena"), "regions are off, but the C++ places memory");
 }
 
 /// The examples, guarded. Most open a window or an audio device, so none can carry an

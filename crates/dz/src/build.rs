@@ -177,15 +177,18 @@ pub fn emit_cpp(
 
 /// `options` as this build emits with them, from what the workspace and the environment say.
 ///
-/// Regions are on (T-0117 kept them); `DZ_REGIONS=0` builds the heap-only program, so
-/// `tools/bench_regions.py` builds one source both ways without a flag of its own, and a
-/// wrong result can be checked against the heap. Any other value, or none, leaves them on.
+/// Regions are on unless the root manifest says `[build] regions = false` (spec §14.6).
+/// `DZ_REGIONS=0` also builds the heap-only program, for the test suite and
+/// `tools/bench_regions.py`, which build one source both ways without editing its manifest;
+/// any other value, or none, leaves the manifest's choice.
 ///
 /// A debug build keeps instances' `#[inline]` bodies out of headers: at `-O0` nothing is
 /// inlined, and every module above parsed them again (`dz_cpp::Options::inline_instances`).
 pub(crate) fn for_build(options: dz_cpp::Options, ws: &Workspace) -> dz_cpp::Options {
     dz_cpp::Options {
-        regions: options.regions && !std::env::var_os("DZ_REGIONS").is_some_and(|v| v == "0"),
+        regions: options.regions
+            && ws.module(ws.root).build.regions
+            && !std::env::var_os("DZ_REGIONS").is_some_and(|v| v == "0"),
         inline_instances: options.inline_instances
             && ws.module(ws.root).build.optimize != Optimize::Debug,
         ..options

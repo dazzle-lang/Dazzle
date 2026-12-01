@@ -20,7 +20,7 @@ after [T-0117](T-0117-memory-placed-by-compiler-regions-result.md).
 | Which locals skip: `skipped_drops` (`built_in_region`, `replaced`), run at the end of `place_with` | `dz_flow/src/release.rs`, `dz_flow/src/placement.rs` |
 | What is recorded: `BodyPlacement::skips_drop`, `Site::drop_skipped`, `Site::label` ("…; drop skipped"), `Placements::mark_skipped` | `dz_flow/src/placement.rs` |
 | Codegen: the local built in storage C++ never destroys, `_dz_keptN`, the name a reference to it | `stmt_inner`'s `Let`, `dz_cpp/src/lib.rs` |
-| Shown: the inlay hint and `dz placements` read `Site::label`; `--format=json` has `drop_skipped` | `dz_lsp/src/ide.rs`, `crates/dz/src/main.rs` |
+| Shown: hover (`with_memory`, from `Site::drop_skipped`) and `dz placements` (`Site::label`); `--format=json` has `drop_skipped` | `dz_lsp/src/ide.rs`, `crates/dz/src/main.rs` |
 | `HashMap`'s drop visits its slots only when a key or value owns something, so it only frees | `dz_project/src/std/collections/hash_map.dz` |
 | Tests | `a_drop_only_frees_when_its_body_does_nothing_but_free` and `a_drop_is_skipped_only_when_its_region_frees_everything` in `dz_flow/tests/placement.rs`; `inlay_hints_show_where_each_allocation_goes` in `dz_lsp/tests/ide.rs`; `dz_placements_prints_each_site` and `regions_change_nothing` in `dz/tests/run.rs` |
 

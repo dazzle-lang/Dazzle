@@ -157,7 +157,8 @@ struct Project {
     /// The latest analysis in which everything parsed. Completion falls back on it when the
     /// line being typed has broken the code around it.
     clean: Option<Rc<Analysis>>,
-    /// Every document diagnostics were last published for, so they can be cleared.
+    /// Every document whose last published diagnostics were not empty, so they can be
+    /// cleared; the rest already show none, and are not told so again (T-0289).
     published: HashSet<Url>,
 }
 
@@ -372,12 +373,6 @@ impl Server {
         };
 
         let mut by_uri: HashMap<Url, Vec<lsp_types::Diagnostic>> = HashMap::new();
-        // Every file gets an entry, even an empty one, so that fixing an error clears it.
-        for f in analysis.files.values().flatten() {
-            if let Some(uri) = self.uri_for(analysis.map.get(f.file).path()) {
-                by_uri.entry(uri).or_default();
-            }
-        }
         let fallback = self.uri_for(&manifest);
         for d in analysis.diags.iter() {
             let converted = to_lsp(&analysis.map, d, &|p| self.uri_for(p), fallback.as_ref());
@@ -394,6 +389,10 @@ impl Server {
             }
         }
 
+        // Only what changed is sent: a file that had diagnostics and has none now is cleared,
+        // and a file that had none and still has none — most of them, `std`'s editor copies
+        // among them — is not told so again on every keystroke (T-0289).
+        by_uri.retain(|_, diags| !diags.is_empty());
         let Some(project) = self.projects.get_mut(key) else { return };
         let stale: Vec<Url> =
             project.published.iter().filter(|u| !by_uri.contains_key(*u)).cloned().collect();
@@ -845,9 +844,8 @@ impl Server {
                 .into_iter()
                 .map(|h| {
                     let position = convert::position(source, h.offset);
-                    // `List<i32>() region: …`, apart from the `)` it follows.
-                    let after_call =
-                        matches!(h.kind, ide::HintKind::Placement | ide::HintKind::BodyKills);
+                    // `kills self  body kills …`, apart from the clause it follows.
+                    let after_call = h.kind == ide::HintKind::BodyKills;
                     let tip = h.tip.map(InlayHintTooltip::String);
                     let (kind, before, tooltip, text_edits) = match h.kind {
                         // `id: 1`, not `id:1`: the hint sits before the value it names.
@@ -870,17 +868,6 @@ impl Server {
                         // is only valid with those of the functions it calls, which is the
                         // fix `DZ0413` offers where a caller needs it.
                         ide::HintKind::BodyKills => (None, false, tip, None),
-                        // After the call, and nothing to accept: it is not source.
-                        ide::HintKind::Placement => (
-                            None,
-                            false,
-                            Some(InlayHintTooltip::String(
-                                "where the compiler places this memory (spec §14.6); \
-                                 DZ_REGIONS=0 builds with everything on the heap"
-                                    .to_owned(),
-                            )),
-                            None,
-                        ),
                     };
                     InlayHint {
                         position,
@@ -1162,5 +1149,115 @@ fn completion_item(c: ide::Completion) -> CompletionItem {
         insert_text: c.insert,
         label: c.label,
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    /// The server on one end of an in-memory connection, as an editor would see it.
+    struct Client {
+        conn: Connection,
+        server: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl Client {
+        fn start() -> Client {
+            let (server, client) = Connection::memory();
+            let handle = std::thread::spawn(move || {
+                Server::new(server).main_loop().unwrap();
+            });
+            Client { conn: client, server: Some(handle) }
+        }
+
+        fn notify(&self, method: &str, params: Value) {
+            let n = Notification::new(method.to_owned(), params);
+            self.conn.sender.send(Message::Notification(n)).unwrap();
+        }
+
+        /// The next diagnostics published, or `None` if none come within `wait`.
+        fn diagnostics(&self, wait: Duration) -> Option<PublishDiagnosticsParams> {
+            loop {
+                match self.conn.receiver.recv_timeout(wait).ok()? {
+                    Message::Notification(n) if n.method == notif::PublishDiagnostics::METHOD => {
+                        return serde_json::from_value(n.params).ok();
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    impl Drop for Client {
+        fn drop(&mut self) {
+            let shutdown = Request::new(0.into(), "shutdown".to_owned(), Value::Null);
+            let _ = self.conn.sender.send(Message::Request(shutdown));
+            while let Ok(m) = self.conn.receiver.recv_timeout(Duration::from_secs(30)) {
+                if matches!(m, Message::Response(_)) {
+                    break;
+                }
+            }
+            self.notify("exit", Value::Null);
+            if let Some(h) = self.server.take() {
+                let _ = h.join();
+            }
+        }
+    }
+
+    /// Diagnostics go only to a file that has some, or has just lost them: not an empty list
+    /// to every file of the project, `std`'s editor copies among them, on every keystroke
+    /// (T-0289).
+    #[test]
+    fn only_changed_diagnostics_are_published() {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/hello");
+        let dir = std::env::temp_dir().join(format!("dz_lsp_publish_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::copy(fixture.join("dazzle.toml"), dir.join("dazzle.toml")).unwrap();
+        let main = dir.join("src").join("main.dz");
+        let clean = std::fs::read_to_string(fixture.join("src").join("main.dz")).unwrap();
+        std::fs::write(&main, &clean).unwrap();
+        let uri = Url::from_file_path(&main).unwrap();
+        let wait = Duration::from_secs(20);
+        let quiet = Duration::from_millis(1500);
+
+        let client = Client::start();
+        let change = |version: i32, text: &str| {
+            client.notify(
+                notif::DidChangeTextDocument::METHOD,
+                serde_json::json!({
+                    "textDocument": { "uri": uri, "version": version },
+                    "contentChanges": [{ "text": text }],
+                }),
+            );
+        };
+        client.notify(
+            notif::DidOpenTextDocument::METHOD,
+            serde_json::json!({
+                "textDocument": { "uri": uri, "languageId": "dazzle", "version": 1, "text": clean },
+            }),
+        );
+        // A clean project says nothing.
+        assert!(client.diagnostics(quiet).is_none(), "a clean file was sent diagnostics");
+
+        let broken = format!("{clean}\nfn broken() -> i32 {{\n    return \"x\"\n}}\n");
+        change(2, &broken);
+        let got = client.diagnostics(wait).expect("the error is published");
+        assert_eq!(got.uri, uri);
+        assert!(!got.diagnostics.is_empty());
+        assert!(client.diagnostics(quiet).is_none(), "only the broken file is told");
+
+        change(3, &clean);
+        let got = client.diagnostics(wait).expect("the error is cleared");
+        assert_eq!((got.uri, got.diagnostics.len()), (uri.clone(), 0));
+        assert!(client.diagnostics(quiet).is_none(), "only the fixed file is told");
+
+        // Still clean: nothing to say.
+        change(4, &format!("{clean}\n"));
+        assert!(client.diagnostics(quiet).is_none(), "an unchanged clean file was told again");
+        drop(client);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

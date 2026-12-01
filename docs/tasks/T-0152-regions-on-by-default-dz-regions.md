@@ -19,7 +19,7 @@ for telling a region bug from any other.
 |---|---|
 | The default: `Options::regions`, `true` in `Options::default` | `crates/dz_cpp/src/lib.rs` |
 | The off switch: `DZ_REGIONS=0` (any other value, or none, leaves regions on), for every command that emits C++ | `emit_cpp`, `crates/dz/src/build.rs` |
-| The editor's placement hint tooltip, which names the switch | `InlayHint` for `ide::HintKind::Placement`, `crates/dz_lsp/src/lib.rs` |
+| The project's own switch, `[build] regions = false` (2026-12-01; the editor no longer names `DZ_REGIONS`, and its placement hint became a hover) | `BuildConfig::regions`, `dz_project/src/lib.rs`; `for_build`, `crates/dz/src/build.rs`; `sites_of`, `dz_lsp/src/ide.rs` |
 | Every run program on the default build (`every_program_produces_its_expected_output`, which clears `DZ_REGIONS`); each again on the heap, warning-clean on clang++ and g++ (`regions_change_nothing`); the default build's C++ warning-clean on every compiler present (`the_generated_code_builds_clean_under_wall_wextra`, `check_warning_clean`) | `crates/dz/tests/run.rs` |
 | The A/B: heap against regions, `DZ_REGIONS` set to `0` or `1` either way, so an older `dz` (`--hand-dz`) still builds its heap side | `build`, `tools/bench_regions.py` |
 | Dazzle against C++: the Dazzle half is the default build | `tools/bench_programs.py` |

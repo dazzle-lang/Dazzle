@@ -38,6 +38,7 @@ optimize     = "debug"        # "debug" | "release" | "shipping"
 type_info    = "used"         # "none" | "used" | "all"   (§13)
 track_memory = false          # the allocators' tracking (§14.2); the root's counts
 check_trusted = false         # test runs: check std's trusted clauses (§14.2); the root's counts
+regions      = true           # false: every value on the heap (§14.6); the root's counts
 
 [fmt]                              # how `dz fmt` lays this project out (§17.3)
 max_width    = 100                 # where lists, literals and arrays break: 40 to 400

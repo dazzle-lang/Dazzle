@@ -46,6 +46,9 @@ pub struct BuildConfig {
     /// its elements own when its `kills` clause says it does (spec §6.7, T-0116). It walks
     /// every element on each call, so it is for test runs; it turns `track_memory` on.
     pub check_trusted: bool,
+    /// `regions = false`: every value goes on the heap, and the compiler places no memory
+    /// (spec §14.6). On by default; only the root manifest's counts.
+    pub regions: bool,
 }
 
 /// The flags the compiler defines in every package, set from the build mode and the host
@@ -72,6 +75,7 @@ impl Default for BuildConfig {
             type_info: TypeInfo::Used,
             track_memory: false,
             check_trusted: false,
+            regions: true,
         }
     }
 }
@@ -2419,6 +2423,12 @@ impl<'a> Loader<'a> {
             match v {
                 Value::Bool(b, _) => cfg.check_trusted = *b,
                 other => self.type_error(file, other, "build.check_trusted", "true or false"),
+            }
+        }
+        if let Some(v) = table.get("regions") {
+            match v {
+                Value::Bool(b, _) => cfg.regions = *b,
+                other => self.type_error(file, other, "build.regions", "true or false"),
             }
         }
         if let Some(v) = table.get("type_info") {

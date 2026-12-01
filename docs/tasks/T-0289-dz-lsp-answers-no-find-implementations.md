@@ -13,5 +13,10 @@ where: `crates/dz_lsp/src/lib.rs`, the capabilities and `publish`
 or who calls who, gets no answer there. `dz query references` lists every use with the
 function it is in, which covers callers one level deep.
 
-**Also seen there:** the server publishes an empty set of diagnostics for each file of `std`'s
-editor copy, a dozen and more notifications a client must discard.
+**Also seen there, and fixed (2026-12-01):** the server published an empty set of
+diagnostics for every file of the project, each of `std`'s editor copies among them, after
+every analysis: a dozen and more notifications a client had to discard on each keystroke.
+`Server::analyse` now sends a file's diagnostics only when it has some or has just lost them
+(`Project::published` holds the files whose last list was not empty);
+`only_changed_diagnostics_are_published`, in `dz_lsp/src/lib.rs`, drives the server over an
+in-memory connection to check it.
