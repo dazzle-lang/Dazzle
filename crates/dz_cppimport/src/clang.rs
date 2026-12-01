@@ -34,6 +34,45 @@ impl Stamp {
     }
 }
 
+/// Whether every file is as it was stamped.
+///
+/// On Windows, asking a file for its size and time opens it, about 60 µs each, and an
+/// import of SDL3 reads 259 files, most of them the toolchain's own: 15 ms of every analysis
+/// the editor made (T-0023). Listing a folder gives every file's size and time in one call,
+/// without opening any, and the files are in a handful of folders. A file the listing does
+/// not settle (a link, a name spelt another way) is asked directly, as everywhere else.
+fn unchanged(stamps: &[Stamp]) -> bool {
+    if !cfg!(windows) {
+        return stamps.iter().all(|s| *s == Stamp::of(&s.path));
+    }
+    let mut by_dir: HashMap<&Path, Vec<&Stamp>> = HashMap::new();
+    for s in stamps {
+        by_dir.entry(s.path.parent().unwrap_or(Path::new(""))).or_default().push(s);
+    }
+    for (dir, wanted) in by_dir {
+        let mut listed: HashMap<std::ffi::OsString, (u64, Option<SystemTime>)> = HashMap::new();
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            for e in entries.flatten() {
+                let Ok(meta) = e.metadata() else { continue };
+                if meta.is_file() {
+                    listed.insert(e.file_name(), (meta.len(), meta.modified().ok()));
+                }
+            }
+        }
+        for s in wanted {
+            let seen = s.path.file_name().and_then(|n| listed.get(n));
+            let same = match seen {
+                Some(&(len, modified)) => len == s.len && modified == s.modified,
+                None => *s == Stamp::of(&s.path),
+            };
+            if !same {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 type Cache = Mutex<HashMap<String, (Arc<Header>, Vec<Stamp>)>>;
 
 /// One process, one cache: the language server re-analyses on every keystroke, and a
@@ -71,7 +110,7 @@ pub fn import(req: &Request<'_>) -> Result<Arc<Header>, ImportError> {
     );
     if let Ok(map) = cache().lock() {
         if let Some((header, stamps)) = map.get(&key) {
-            if stamps.iter().all(|s| *s == Stamp::of(&s.path)) {
+            if unchanged(stamps) {
                 return Ok(header.clone());
             }
         }

@@ -1481,16 +1481,17 @@ pub fn check(
     check_from(ws, res, files, map, None)
 }
 
-/// The checker's state once the prelude's layer — the standard library and the headers it
-/// imports — is checked, and nothing else yet.
+/// The checker's state once the modules below some layer end are checked, and nothing else
+/// yet: the standard library and its headers, then a project's imported headers, then every
+/// module but its root ([`Workspace::layer_ends`], T-0023).
 ///
-/// That layer sees nothing past itself, and `dz_project` gives its modules, files and so
-/// its symbols the first ids in every workspace, so this state is the same for every
-/// project the standard library is loaded into. Computed once, it stands in for checking
-/// the standard library again in each analysis — most of what checking a small program
-/// costs, paid by the editor on every pause in typing (spec §17.2).
+/// A layer sees nothing past itself, and `dz_project` numbers its modules, files and so its
+/// symbols first, so this state is the same in every analysis where what the layer holds is
+/// the same. Kept, it stands in for checking those modules again: the standard library for
+/// every project it is loaded into, a project's headers and dependencies while only its
+/// root is edited (spec §17.2).
 #[derive(Clone)]
-pub struct PreludeLayer {
+pub struct Layer {
     table: TypeTable,
     hir: Hir,
     diags: Diagnostics,
@@ -1498,9 +1499,29 @@ pub struct PreludeLayer {
     consts: HashMap<SymbolId, (ConstDecl, ModuleId, FileId)>,
     impl_params: HashMap<(FileId, u32), Vec<ParamDef>>,
     impl_at: HashMap<(FileId, u32), usize>,
+    /// The `T?`s the layer's modules wrote, checked once every `impl` is known.
+    written_optionals: Vec<(FileId, Span, Ty)>,
+    /// How many modules are below it.
+    end: u32,
     /// How many symbols the layer's resolution had: the cheap check that a layer is being
     /// reused against the resolution it was made from.
     symbols: usize,
+}
+
+/// The first layer's name before there were others.
+pub type PreludeLayer = Layer;
+
+impl Layer {
+    /// How many modules are below it.
+    pub fn end(&self) -> u32 {
+        self.end
+    }
+
+    /// Whether it can stand for its modules in `ws`: it ends where one of `ws`'s layers
+    /// does, and its resolution numbered as many symbols below it as `res` does.
+    fn fits(&self, ws: &Workspace, res: &Resolution) -> bool {
+        ws.layer_ends().contains(&self.end) && self.symbols == symbols_below(res, self.end)
+    }
 }
 
 /// Check the prelude's layer alone, for [`check_from`] to start from.
@@ -1509,35 +1530,44 @@ pub fn check_prelude(
     res: &Resolution,
     files: &HashMap<ModuleId, Vec<ParsedFile>>,
     map: &SourceMap,
-) -> PreludeLayer {
+) -> Layer {
     let mut cx = Ctx::new(ws, res, map);
-    cx.check_layer(files, true);
-    PreludeLayer {
-        table: cx.table,
-        hir: cx.hir,
-        diags: cx.diags,
-        next_param: cx.next_param,
-        consts: cx.consts,
-        impl_params: cx.impl_params,
-        impl_at: cx.impl_at,
-        symbols: prelude_symbols(ws, res),
-    }
+    let end = ws.layer_ends().first().copied().unwrap_or(ws.len() as u32);
+    cx.check_layer(files, 0..end);
+    cx.snapshot(end)
 }
 
-/// [`check`], starting from the prelude's layer already checked when `prelude` is given.
+/// [`check`], starting from a layer already checked when `start` is given.
 ///
-/// The caller vouches that `prelude` was made from the same standard library: the same
-/// `#if` flags and the same imported headers. Every other input is the workspace's own and
-/// cannot reach into the layer. A layer whose symbol count does not match is not used.
+/// The caller vouches that `start` was made from the same modules below its end: the same
+/// text, `#if` flags and imported headers. Every other input is the workspace's own and
+/// cannot reach into the layer. A layer that does not fit the workspace is not used.
 pub fn check_from(
     ws: &Workspace,
     res: &Resolution,
     files: &HashMap<ModuleId, Vec<ParsedFile>>,
     map: &SourceMap,
-    prelude: Option<&PreludeLayer>,
+    start: Option<&Layer>,
 ) -> CheckResult {
-    let prelude = prelude.filter(|p| p.symbols == prelude_symbols(ws, res));
-    check_layered(ws, res, files, map, prelude.cloned(), None)
+    check_layered(ws, res, files, map, start.cloned(), None, None)
+}
+
+/// What a check asks before it copies out a layer it has made, and is then handed it: the
+/// layer's end, whether it is wanted, and the layer. Copying one costs about what checking
+/// the standard library does, so a layer the caller would only throw away is not made.
+pub type Keep<'a> = (&'a dyn Fn(u32) -> bool, &'a mut dyn FnMut(Layer));
+
+/// [`check_from`], handing each layer this check makes past `start` that `keep` wants to it,
+/// for the next check of a program sharing it to start from.
+pub fn check_keeping(
+    ws: &Workspace,
+    res: &Resolution,
+    files: &HashMap<ModuleId, Vec<ParsedFile>>,
+    map: &SourceMap,
+    start: Option<&Layer>,
+    keep: Keep<'_>,
+) -> CheckResult {
+    check_layered(ws, res, files, map, start.cloned(), Some(keep), None)
 }
 
 /// [`check_from`], handing over a layer nothing else will use, so it is not copied: about
@@ -1547,63 +1577,77 @@ pub fn check_with(
     res: &Resolution,
     files: &HashMap<ModuleId, Vec<ParsedFile>>,
     map: &SourceMap,
-    prelude: PreludeLayer,
+    start: Layer,
 ) -> CheckResult {
-    let prelude = (prelude.symbols == prelude_symbols(ws, res)).then_some(prelude);
-    check_layered(ws, res, files, map, prelude, None)
+    check_layered(ws, res, files, map, Some(start), None, None)
 }
 
-/// [`check_from`], putting back each of the program's function bodies whose text and the
-/// program's interface are what they were when `reuse` kept it, rather than checking it
-/// again, and leaving in `reuse` what this check made (T-0023, [`reuse`]). `salt` is
-/// whatever else decides what the program's text means: the `#if` flags, the headers
-/// imported. For the editor, which checks the same program on every pause in typing.
+/// [`check_from`], putting back each function body whose text and the program's interface
+/// are what they were when `reuse` kept it, rather than checking it again, and leaving in
+/// `reuse` what this check made (T-0023, [`reuse`]). `salt` is whatever else decides what
+/// the program's text means: the `#if` flags, the headers imported. Each layer this check
+/// makes, past `start`, is handed to `keep`. For the editor, which checks the same program
+/// on every pause in typing.
+#[allow(clippy::too_many_arguments)]
 pub fn check_from_reusing(
     ws: &Workspace,
     res: &Resolution,
     files: &HashMap<ModuleId, Vec<ParsedFile>>,
     map: &SourceMap,
-    prelude: Option<&PreludeLayer>,
+    start: Option<&Layer>,
+    keep: Keep<'_>,
     reuse: &mut reuse::BodyReuse,
     salt: u64,
 ) -> CheckResult {
-    let prelude = prelude.filter(|p| p.symbols == prelude_symbols(ws, res));
     let session = reuse.begin(reuse::interface(files, map, salt));
     let mut session = Some(session);
-    let result = check_layered(ws, res, files, map, prelude.cloned(), Some(&mut session));
+    let result = check_layered(ws, res, files, map, start.cloned(), Some(keep), Some(&mut session));
     if let Some(s) = session {
         reuse.end(s);
     }
     result
 }
 
+/// Check in the workspace's layers, one after another, from `start` when it fits: each
+/// layer's four passes over its own modules before the next layer's begin. Every check
+/// makes the same layers whether or not it starts from one kept, so what a kept layer
+/// stands for is exactly what checking its modules would make here.
 fn check_layered(
     ws: &Workspace,
     res: &Resolution,
     files: &HashMap<ModuleId, Vec<ParsedFile>>,
     map: &SourceMap,
-    prelude: Option<PreludeLayer>,
+    start: Option<Layer>,
+    mut keep: Option<Keep<'_>>,
     reuse: Option<&mut Option<reuse::Session>>,
 ) -> CheckResult {
     let mut cx = Ctx::new(ws, res, map);
-    match prelude {
-        Some(p) => {
-            cx.table = p.table;
-            cx.hir = p.hir;
-            cx.diags = p.diags;
-            cx.next_param = p.next_param;
-            cx.consts = p.consts;
-            cx.impl_params = p.impl_params;
-            cx.impl_at = p.impl_at;
-        }
-        None => cx.check_layer(files, true),
+    let mut at = 0;
+    if let Some(layer) = start.filter(|l| l.fits(ws, res)) {
+        at = layer.end;
+        cx.restore(layer);
     }
-    // Only the program's own layer: the standard library's is kept whole, by the driver.
+    // Every body this check makes goes through the kept ones; a kept layer's bodies are
+    // in the layer already.
     let reuse = reuse.map(|r| {
         cx.reuse = r.take();
         r
     });
-    cx.check_layer(files, false);
+    let n = ws.len() as u32;
+    for end in ws.layer_ends().iter().copied().chain([n]) {
+        if end <= at {
+            continue;
+        }
+        cx.check_layer(files, at..end);
+        at = end;
+        if end < n {
+            if let Some((wanted, keep)) = keep.as_mut() {
+                if wanted(end) {
+                    keep(cx.snapshot(end));
+                }
+            }
+        }
+    }
     if let Some(r) = reuse {
         *r = cx.reuse.take();
     }
@@ -1614,9 +1658,9 @@ fn check_layered(
     CheckResult { table: cx.table, hir: cx.hir, diagnostics: cx.diags }
 }
 
-/// The prelude's layer's symbols, which resolution numbers first.
-fn prelude_symbols(ws: &Workspace, res: &Resolution) -> usize {
-    res.symbols.iter().take_while(|s| ws.in_prelude_layer(s.module)).count()
+/// How many symbols are in the modules below `end`, which resolution numbers first.
+fn symbols_below(res: &Resolution, end: u32) -> usize {
+    res.symbols.iter().take_while(|s| s.module.0 < end).count()
 }
 
 impl<'a> Ctx<'a> {
@@ -1717,9 +1761,42 @@ impl<'a> Ctx<'a> {
     /// Check one layer of the workspace: the prelude's when `prelude` is true, which needs
     /// nothing from outside it, and otherwise everything else, which needs it done first.
     /// Each pass below runs over a whole layer before the next starts.
-    fn check_layer(&mut self, files: &HashMap<ModuleId, Vec<ParsedFile>>, prelude: bool) {
+    /// The state the modules below `end` left, to stand for checking them again.
+    fn snapshot(&self, end: u32) -> Layer {
+        Layer {
+            table: self.table.clone(),
+            hir: self.hir.clone(),
+            diags: self.diags.clone(),
+            next_param: self.next_param,
+            consts: self.consts.clone(),
+            impl_params: self.impl_params.clone(),
+            impl_at: self.impl_at.clone(),
+            written_optionals: self.written_optionals.clone(),
+            end,
+            symbols: symbols_below(self.res, end),
+        }
+    }
+
+    /// Start from `layer`, as if its modules had just been checked here.
+    fn restore(&mut self, layer: Layer) {
+        self.table = layer.table;
+        self.hir = layer.hir;
+        self.diags = layer.diags;
+        self.next_param = layer.next_param;
+        self.consts = layer.consts;
+        self.impl_params = layer.impl_params;
+        self.impl_at = layer.impl_at;
+        self.written_optionals = layer.written_optionals;
+    }
+
+    /// Check the modules numbered in `layer`, every pass over all of them before the next.
+    fn check_layer(
+        &mut self,
+        files: &HashMap<ModuleId, Vec<ParsedFile>>,
+        layer: std::ops::Range<u32>,
+    ) {
         let ws = self.ws;
-        let in_layer = |m: ModuleId| ws.in_prelude_layer(m) == prelude;
+        let in_layer = |m: ModuleId| layer.contains(&m.0);
 
         // Imported headers first: their signatures come from libclang, and a Dazzle signature
         // may name one of their types (spec §15.2).

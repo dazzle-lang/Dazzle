@@ -638,6 +638,8 @@ pub struct Workspace {
     /// They are always the first ids, and their files the first in the source map, so a
     /// result computed for them is the same whatever project they are loaded into.
     prelude_layer: u32,
+    /// See [`Workspace::layer_ends`].
+    layer_ends: Vec<u32>,
     /// How long loading spent outside reading manifests, for `--timings`.
     pub load_times: LoadTimes,
     /// Every source pattern loading expanded, from where `dz` ran, with what it matched:
@@ -660,6 +662,15 @@ impl Workspace {
     /// past it, so it can be analysed before, and without, everything else.
     pub fn in_prelude_layer(&self, id: ModuleId) -> bool {
         id.0 < self.prelude_layer
+    }
+
+    /// Where the layers the checker checks one after another end, in order, each the
+    /// number of modules below it: the prelude's layer, then the imported headers, then
+    /// every module but the root (T-0023). Each is closed under dependency, so nothing in
+    /// a layer sees past it, and each can be checked once and kept while what it holds is
+    /// unchanged. The root's is the last, and not listed.
+    pub fn layer_ends(&self) -> &[u32] {
+        &self.layer_ends
     }
 
     pub fn module(&self, id: ModuleId) -> &Module {
@@ -744,6 +755,7 @@ pub fn load_for(
         root: prelude,
         prelude,
         prelude_layer: 1,
+        layer_ends: Vec::new(),
         load_times: LoadTimes::default(),
         globs: Vec::new(),
     };
@@ -809,7 +821,15 @@ pub fn load_for(
     }
     let rest: Vec<ModuleId> =
         modules.iter().map(|m| m.id).filter(|id| id.0 >= prelude_layer).collect();
-    let mut ws = Workspace { modules, root, prelude, prelude_layer, load_times, globs };
+    let mut ws = Workspace {
+        modules,
+        root,
+        prelude,
+        prelude_layer,
+        layer_ends: Vec::new(),
+        load_times,
+        globs,
+    };
     // Every module, not just the root: a dependency compiled at a different optimisation
     // level is the classic way to get a binary that behaves differently from either.
     if let Some(m) = optimize {
@@ -833,7 +853,74 @@ pub fn load_for(
     let started = std::time::Instant::now();
     import_headers(&mut ws, &rest, &mut added, map, diags);
     ws.load_times.headers += started.elapsed();
+    order_in_layers(&mut ws);
     Some(ws)
+}
+
+/// Number the modules so that each layer the checker can keep is a prefix (T-0023): the
+/// prelude's layer first, as before; then every imported header, which is C declarations
+/// and depends on nothing; then the project's own modules, each after every module it
+/// depends on, and the root last.
+///
+/// A layer is a set of modules nothing of which can see past it. Checked once, it stands for
+/// checking those modules again, and its symbols, files and modules must be numbered the
+/// same in the next analysis for that: a prefix is, while what is in it is unchanged. Before
+/// this, a project's headers were numbered after its own modules, so a declaration added to
+/// the root renumbered every one of SDL3's thousands of names.
+fn order_in_layers(ws: &mut Workspace) {
+    let n = ws.modules.len();
+    let first = ws.prelude_layer as usize;
+    let mut order: Vec<usize> = (0..first).collect();
+    order.extend((first..n).filter(|&i| ws.modules[i].foreign.is_some()));
+    let headers_end = order.len();
+
+    fn visit(i: usize, ws: &Workspace, seen: &mut [bool], order: &mut Vec<usize>) {
+        if seen[i] {
+            return;
+        }
+        seen[i] = true;
+        for d in &ws.modules[i].deps {
+            visit(d.module.0 as usize, ws, seen, order);
+        }
+        order.push(i);
+    }
+    let mut seen = vec![false; n];
+    for &i in &order {
+        seen[i] = true;
+    }
+    let root = ws.root.0 as usize;
+    // Placed last whatever reaches it: a cycle back to it is an error reported elsewhere.
+    seen[root] = true;
+    for d in ws.modules[root].deps.clone() {
+        visit(d.module.0 as usize, ws, &mut seen, &mut order);
+    }
+    // Anything the root does not reach still comes before it.
+    for i in first..n {
+        if i != root && !seen[i] {
+            visit(i, ws, &mut seen, &mut order);
+        }
+    }
+    order.push(root);
+
+    let mut new_of = vec![0u32; n];
+    for (new, &old) in order.iter().enumerate() {
+        new_of[old] = new as u32;
+    }
+    let mut old: Vec<Option<Module>> =
+        std::mem::take(&mut ws.modules).into_iter().map(Some).collect();
+    ws.modules = order.iter().map(|&i| old[i].take().expect("each module once")).collect();
+    for m in &mut ws.modules {
+        m.id = ModuleId(new_of[m.id.0 as usize]);
+        for d in &mut m.deps {
+            d.module = ModuleId(new_of[d.module.0 as usize]);
+        }
+    }
+    ws.root = ModuleId(new_of[root]);
+    ws.prelude = ModuleId(new_of[ws.prelude.0 as usize]);
+    let mut ends = vec![ws.prelude_layer, headers_end as u32, ws.root.0];
+    ends.dedup();
+    ends.retain(|&e| e > 0 && (e as usize) < n);
+    ws.layer_ends = ends;
 }
 
 /// Give every CMake recipe its build tree: `build/cmake/<lib>/<config>/` under the **root**
@@ -929,6 +1016,32 @@ fn unknown_names(
             .at(file, *span, "no function or method by this name")
             .with_help(help),
         );
+    }
+}
+
+/// Each imported header file's text as this process last added it to a source map, with the
+/// import it came from (T-0023). The import gives back the very same `Header` only while
+/// none of the files it read has changed on disk, so while it does, the file's text is
+/// still what was read: the editor, which loads the workspace on every pause in typing,
+/// then neither reads nor indexes SDL3's 3 MB of headers again.
+type KeptTexts =
+    std::sync::Mutex<HashMap<PathBuf, (std::sync::Arc<dz_cppimport::Header>, dz_span::Shared)>>;
+
+fn kept_texts() -> &'static KeptTexts {
+    static KEPT: std::sync::OnceLock<KeptTexts> = std::sync::OnceLock::new();
+    KEPT.get_or_init(Default::default)
+}
+
+/// `path`'s text, if it was read for this same import.
+fn kept_text(path: &Path, from: &std::sync::Arc<dz_cppimport::Header>) -> Option<dz_span::Shared> {
+    let kept = kept_texts().lock().ok()?;
+    let (header, shared) = kept.get(path)?;
+    std::sync::Arc::ptr_eq(header, from).then(|| shared.clone())
+}
+
+fn keep_text(path: &Path, from: &std::sync::Arc<dz_cppimport::Header>, shared: dz_span::Shared) {
+    if let Ok(mut kept) = kept_texts().lock() {
+        kept.insert(path.to_owned(), (from.clone(), shared));
     }
 }
 
@@ -1056,12 +1169,19 @@ fn import_headers(
                     instantiate: &instantiate,
                     cache: cache.as_deref(),
                 };
-                match import(&req) {
+                let imported = import(&req);
+                match imported {
                     Ok(h) => {
                         let mut ids = Vec::new();
                         for p in &h.files {
                             if let Some(f) = added.get(p) {
                                 ids.push(*f);
+                                continue;
+                            }
+                            if let Some(shared) = kept_text(p, &h) {
+                                let f = map.add_shared(p, shared);
+                                added.insert(p.clone(), f);
+                                ids.push(f);
                                 continue;
                             }
                             match crate::cppimport::read_file(p)
@@ -1071,6 +1191,7 @@ fn import_headers(
                                 Some(f) => {
                                     added.insert(p.clone(), f);
                                     ids.push(f);
+                                    keep_text(p, &h, map.get(f).shared());
                                 }
                                 None => break,
                             }
@@ -1308,6 +1429,14 @@ pub fn std_source(pseudo: &Path) -> Option<&'static str> {
 /// Every path `pattern` matches, folders too, sorted: how a manifest's `sources` are
 /// expanded, and how a build stamp expands them again to compare.
 pub fn glob_entries(pattern: &str) -> Result<Vec<PathBuf>, glob::PatternError> {
+    // A pattern with nothing to match is a path, and matches itself if it exists. Asked
+    // as a pattern, an absolute one is walked a folder at a time from the drive's root,
+    // listing each: 2 ms a file on Windows, for every file a recipe names, on every load
+    // the editor makes (T-0023).
+    if !pattern.contains(['*', '?', '[']) {
+        let path = PathBuf::from(pattern);
+        return Ok(if path.exists() { vec![path] } else { Vec::new() });
+    }
     let mut out: Vec<PathBuf> = glob::glob(pattern)?.flatten().collect();
     out.sort();
     Ok(out)

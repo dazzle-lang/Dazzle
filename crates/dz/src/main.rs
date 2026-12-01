@@ -134,6 +134,23 @@ fn main() -> ExitCode {
 
 fn dz_main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // A command that analyses the program once and exits hands the checked standard library
+    // to that analysis rather than copying it out of a cache no later analysis will read:
+    // 8 of the ~45 ms `dz check` spent on `std` (T-0025). `fix` and `rename` analyse again
+    // after their edit, and the server for as long as it runs, so they keep it.
+    if matches!(
+        args.first().map(String::as_str),
+        Some("check" | "placements" | "hir" | "test" | "bench" | "api" | "query")
+    ) {
+        dz_driver::analyse_once();
+    }
+    // These make no C++, so memory is placed only where something reads it.
+    if matches!(
+        args.first().map(String::as_str),
+        Some("check" | "placements" | "hir" | "api" | "query")
+    ) {
+        dz_driver::generates_no_code();
+    }
     match args.first().map(String::as_str) {
         Some("check") => match build_args(&args) {
             Ok(b) if b.json => cmd_check_json(&b.path, &b.options, b.cxx.as_deref()),
@@ -509,7 +526,7 @@ fn cmd_placements(
     }
     let map = &analysis.map;
     let mut sites: Vec<(&dz_span::SourceFile, &dz_flow::placement::Site)> = Vec::new();
-    if let Some(placements) = &analysis.placements {
+    if let Some(placements) = analysis.placements() {
         for (_, body) in placements.iter() {
             let Some(file) = map.try_get(body.file).filter(|f| f.path().is_file()) else {
                 continue;

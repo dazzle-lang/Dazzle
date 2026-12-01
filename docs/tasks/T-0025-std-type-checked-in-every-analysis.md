@@ -38,19 +38,51 @@ three times, 15 ms each (now kept per compiler file in the per-user cache); and 
 had to hash an input was never written again, since its text was unchanged, so every build
 re-hashed the shared `std`'s objects' inputs, 20 ms (`native::refreshed`).
 
-**What is left**: type check ~11 ms and placement ~7 ms, nearly all `std`. Placement over
-`std` is still needed, since what a program's bodies place depends on what `std`'s callees do.
-The type check would need `std`'s checked layer kept on disk between processes: the type
-table and the HIR serialised, which they are not built for (`Rc`-shared types). That is a
-design of its own; until then, the editor checks `std` once per thread, and a build once.
+**Measured again (2026-12-01), release, `tests/run/hello`.** `std` has grown since: checking
+its layer is ~38 ms a process now, of which its body pass is ~34 ms and its signatures
+~5 ms. `dz check` spent ~95 ms in all: type check ~46 ms (the layer, then copied out of a
+cache no second analysis would read), parsing ~13 ms, placement ~11 ms, instantiation
+~9 ms, nearly all of it `std`'s.
+
+**Done then:**
+
+- **Every command that analyses once hands the layer over** (`analyse_once`): `check`,
+  `placements`, `hir`, `test`, `bench`, `api` and `query`, as `build`, `cpp` and `run`
+  already did. `fix` and `rename` analyse again after their edit, and keep it. ~8 ms.
+- **A command that makes no C++ places memory only if it reads it** (`generates_no_code`:
+  `check`, `placements`, `hir`, `api`, `query`), through `Analysis::placements`, as the
+  editor does. ~11 ms on hello, ~180 ms on the roguelike.
+- **…and instantiates for its diagnostics only, leaving `std`'s own instances out**
+  (`dz_mono::diagnose_only`), as the editor does (T-0023): those start from `std`'s bodies
+  alone and say nothing. ~9 ms.
+
+`dz check` on hello went from ~95 ms to ~80 ms; the roguelike's from ~750 ms to ~600 ms.
+
+**What is left: `std`'s body pass, ~34 ms a process.** Two ways were looked at and neither
+built:
+
+- **The checked layer on disk.** Copying a checked layer in memory, which shares its
+  `Rc` types, already takes ~8 ms; loading one from disk would allocate every one of them
+  afresh, after reading and decoding the file, so it would save perhaps 10–25 ms of the 38,
+  for serialisation across some forty types in seven crates (the AST's included, through
+  the layer's constants). Not worth it at this size.
+- **Not checking `std`'s bodies where nothing reads them** (`dz check`: ownership leaves
+  `std` out, placement is not asked, `std`'s instances are left out). One reader remains:
+  `dz_mono::called_methods` reads every body, `std`'s included, to decide which methods an
+  instance has, and that decides what instantiation walks and so which `DZ0590` it can
+  give. Without `std`'s bodies, `dz check` could say less than `dz build` does. Doing it
+  needs that set worked out without them (for instance, kept per process from `std`'s own
+  calls, which never change): a design of its own.
 
 ## Where the code is
 
 | What | Where |
 |---|---|
 | the analysis pipeline | `crates/dz_driver/src/lib.rs`, `analyse_selecting` |
-| `std`'s checked layer, reused per thread | `crates/dz_driver/src/lib.rs`, `check`; `crates/dz_check/src/lib.rs`, `PreludeLayer` |
+| `std`'s checked layer, reused per thread: since T-0023's stage 5 the first of a project's layers (`Layer`), kept with the others | `crates/dz_driver/src/lib.rs`, `check`, `layer_keys`; `crates/dz_check/src/lib.rs`, `Layer`, `check_layered` |
 | `std`'s parsed trees, per process, on every core | `crates/dz_driver/src/lib.rs`, `std_trees`, `on_every_core` |
 | the layer handed over in a one-shot build | `crates/dz_driver/src/lib.rs`, `analyse_once`; `crates/dz_check/src/lib.rs`, `check_with` |
+| which commands analyse once, and which make no code | `crates/dz/src/main.rs`, `dz_main` |
+| placement and `std`'s instances skipped where no code is made | `crates/dz_driver/src/lib.rs`, `generates_no_code`, `NO_CODE` in `analyse_selecting`; `crates/dz_mono/src/lib.rs`, `diagnose_only` |
 | ownership leaving `std` out | `crates/dz_flow/src/lib.rs`, `check_files` and `check_std` |
 | `std`'s C++ kept between builds | `crates/dz/src/reuse.rs`, `select`, `kept_shared`; `crates/dz/src/shared.rs`, `Shared::kept` |

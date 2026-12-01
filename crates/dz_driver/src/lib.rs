@@ -393,8 +393,9 @@ pub fn analyse_selecting(
             // every answer this pass gave would be a guess.
             placeable = checked_cleanly;
             // The editor places memory only when hover asks (`Analysis::placements`), and
-            // never chooses which modules to finish.
-            if checked_cleanly && mode != Mode::Editor {
+            // never chooses which modules to finish; nor does a command that makes no code.
+            let no_code = NO_CODE.load(std::sync::atomic::Ordering::Relaxed);
+            if checked_cleanly && mode != Mode::Editor && !no_code {
                 // Placement reads the same bodies, one at a time, as the editor can (§14.6).
                 // Before the choice: what each body's placement decided is part of what a
                 // build compares to choose (T-0198).
@@ -442,22 +443,27 @@ pub fn analyse_selecting(
                     chosen.insert(ws.prelude);
                     chosen
                 });
-                // The editor reads instantiation only for its diagnostics, and the standard
-                // library's own instances start from its own bodies alone, so they are the
-                // same in every analysis and say nothing: about a quarter of what
-                // instantiation took on each keystroke (T-0023). A `std` generic at one of
-                // the program's types is the program's module's instance, found there.
+                // The editor, and a command that makes no code, read instantiation only for
+                // its diagnostics, and the standard library's own instances start from its
+                // own bodies alone, so they are the same in every analysis and say nothing:
+                // about a quarter of what instantiation took (T-0023, T-0025). A `std`
+                // generic at one of the program's types is the program's module's instance,
+                // found there.
+                let diagnostics_only = mode == Mode::Editor || no_code;
                 let instantiate = instantiate.or_else(|| {
-                    (mode == Mode::Editor).then(|| {
+                    diagnostics_only.then(|| {
                         ws.modules().map(|m| m.id).filter(|m| !ws.in_prelude_layer(*m)).collect()
                     })
                 });
-                let m = dz_mono::monomorphize_only(
-                    &r,
-                    &checked.table,
-                    &checked.hir,
-                    instantiate.as_ref(),
-                );
+                let (table, hir) = (&checked.table, &checked.hir);
+                let m = if mode == Mode::Editor {
+                    instantiation_kept(entry, &r, table, hir, instantiate.as_ref())
+                } else if no_code {
+                    let mut memo = dz_mono::Memo::default();
+                    dz_mono::diagnose_only(&r, table, hir, instantiate.as_ref(), &mut memo)
+                } else {
+                    dz_mono::monomorphize_only(&r, table, hir, instantiate.as_ref())
+                };
                 timings.lap("instantiate generics", lap);
                 flow_diags.extend(m.diagnostics.iter().cloned());
                 diags.extend(m.diagnostics.clone());
@@ -500,6 +506,37 @@ struct Kept {
     headers: Vec<std::sync::Arc<dz_project::cppimport::Header>>,
     bodies: dz_check::reuse::BodyReuse,
     ownership: dz_flow::cache::BodyCache,
+    instances: dz_mono::Memo,
+}
+
+/// How many walks of `std`'s templates the last editor instantiation of `entry` asked again
+/// from what an earlier one kept, and how many it made (T-0023).
+#[doc(hidden)]
+pub fn editor_instantiation_reuse(entry: &Path) -> (usize, usize) {
+    KEPT.with_borrow(|projects| {
+        projects.get(entry).map_or((0, 0), |k| (k.instances.replayed, k.instances.walked))
+    })
+}
+
+/// Instantiation, for the editor: only its diagnostics, with what walks of `std`'s templates
+/// asked for kept under the interface type checking found (`dz_mono::Memo`).
+fn instantiation_kept(
+    entry: &Path,
+    r: &Resolution,
+    table: &dz_check::TypeTable,
+    hir: &dz_hir::Hir,
+    only: Option<&HashSet<ModuleId>>,
+) -> dz_mono::Mono {
+    // Type checking keeps nothing for a process that analyses once, so there is no
+    // interface to key on: nothing is kept here either.
+    if ONCE.load(std::sync::atomic::Ordering::Relaxed) {
+        return dz_mono::diagnose_only(r, table, hir, only, &mut dz_mono::Memo::default());
+    }
+    KEPT.with_borrow_mut(|projects| {
+        let kept = projects.entry(entry.to_owned()).or_default();
+        kept.instances.begin(kept.bodies.interface());
+        dz_mono::diagnose_only(r, table, hir, only, &mut kept.instances)
+    })
 }
 
 thread_local! {
@@ -526,6 +563,8 @@ pub fn editor_reuse(entry: &Path) -> ((usize, usize), (usize, usize)) {
 #[doc(hidden)]
 pub fn forget_editor_caches() {
     KEPT.with_borrow_mut(HashMap::clear);
+    LAYERS.with_borrow_mut(Vec::clear);
+    SEEN.with_borrow_mut(HashMap::clear);
 }
 
 /// What decides what a program's text means, besides the text: every module's `#if`
@@ -579,6 +618,15 @@ pub fn prelude_reuses() -> usize {
 
 static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+static NO_CODE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Say that this process generates no code, as `dz check` does: memory is placed only if
+/// something asks ([`Analysis::placements`]), and no build chooses what to rebuild. Placement
+/// reads every body, `std`'s included: 11 of a small program's ~90 ms (T-0025).
+pub fn generates_no_code() {
+    NO_CODE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Say that this process analyses one program and exits, as `dz build` does. The standard
 /// library's checked layer is then handed to that analysis rather than kept for a next one
 /// on the thread, which never comes, and copied out of the cache: 5 ms of a small program's
@@ -587,23 +635,97 @@ pub fn analyse_once() {
     ONCE.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Type check, starting from the standard library already checked when this thread has
-/// checked one like it before (see [`dz_check::PreludeLayer`]).
-///
-/// What can make one checked standard library differ from another is all in the key: which
-/// of its `#if` branches exist (`None` when a parse error left every `#if` in place), the
-/// headers it imports — the same `Arc` for as long as none of their files changes on disk,
-/// and held here so its address cannot be reused by another — and the one root setting the
-/// checker reads. Its modules, files and symbols are numbered the same in every workspace,
-/// which `dz_project::load` sees to.
+/// A layer the checker made on this thread, kept for the next analysis whose modules below
+/// its end are the same (T-0023): the key says what they were made of, and the headers are
+/// held so that an address in the key cannot be reused by another while the layer lives.
+struct KeptLayer {
+    end: u32,
+    key: u64,
+    layer: std::rc::Rc<dz_check::Layer>,
+    _headers: Vec<std::sync::Arc<dz_project::cppimport::Header>>,
+}
+
+/// How many layers a thread keeps: a project's three and the standard library's alone, for
+/// the editor; a test thread analysing many programs keeps those last made.
+const KEPT_LAYERS: usize = 8;
+
+thread_local! {
+    static LAYERS: std::cell::RefCell<Vec<KeptLayer>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The key each project's layer ends had in the last analysis of it on this thread, by
+    /// its root manifest's path: what tells a layer being edited from one editing has left.
+    static SEEN: std::cell::RefCell<HashMap<(u64, u32), u64>> =
+        std::cell::RefCell::new(HashMap::new());
+}
+
+/// Where each layer kept on this thread ends, oldest first: for the tests that hold the
+/// editor to keeping only layers editing has left (T-0023).
+#[doc(hidden)]
+pub fn kept_layer_ends() -> Vec<u32> {
+    LAYERS.with_borrow(|kept| kept.iter().map(|k| k.end).collect())
+}
+
+/// How many layer ends [`SEEN`] remembers before it starts again: a test thread analyses
+/// thousands of projects, the editor a handful.
+const SEEN_ENDS: usize = 1024;
+
+/// For each of `ws`'s layer ends, what the modules below it are made of, hashed, and the
+/// headers among them: every module's name, manifest and dependencies, its `#if` flags, each
+/// of its files (number, path and text), and for an imported header which import it is and
+/// what its recipe vouches for. The same key means the same modules, files and symbols,
+/// numbered the same, so a layer kept under it stands for checking them again.
+fn layer_keys(
+    ws: &Workspace,
+    files: &HashMap<ModuleId, Vec<ParsedFile>>,
+    map: &SourceMap,
+    flags: Option<&cfg::Flags>,
+) -> Vec<(u32, u64, Vec<std::sync::Arc<dz_project::cppimport::Header>>)> {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    format!("{:?}", ws.module(ws.root).build.type_info).hash(&mut h);
+    let mut headers = Vec::new();
+    let mut out = Vec::new();
+    let ends = ws.layer_ends();
+    for m in ws.modules() {
+        m.name.hash(&mut h);
+        m.manifest.0.hash(&mut h);
+        map.try_get(m.manifest).map(|f| f.text()).hash(&mut h);
+        flags.map(|f| f.on_for(m.id)).hash(&mut h);
+        for d in &m.deps {
+            (d.module.0, &d.alias, d.open, d.public, d.implicit).hash(&mut h);
+        }
+        if let Some(f) = &m.foreign {
+            std::sync::Arc::as_ptr(&f.header).hash(&mut h);
+            f.files.iter().map(|f| f.0).collect::<Vec<_>>().hash(&mut h);
+            format!("{:?}", f.trust).hash(&mut h);
+            headers.push(f.header.clone());
+        }
+        for pf in files.get(&m.id).into_iter().flatten() {
+            pf.file.0.hash(&mut h);
+            if let Some(source) = map.try_get(pf.file) {
+                source.path().hash(&mut h);
+                source.text().hash(&mut h);
+            }
+        }
+        if ends.contains(&(m.id.0 + 1)) {
+            out.push((m.id.0 + 1, h.clone().finish(), headers.clone()));
+        }
+    }
+    out
+}
+
+/// Type check in the workspace's layers, starting from the deepest one this thread checked
+/// before for modules made of the same things (see [`dz_check::Layer`], [`layer_keys`]):
+/// the standard library for every project, a project's imported headers until one of their
+/// files changes on disk, and every module but the root while only the root is edited.
+/// Each layer this check makes past where it started is kept for the next.
 ///
 /// Per thread, not per process, because the checker's types share names through `Rc`; an
 /// editor analyses on one thread, and a test running thousands of analyses on every core
 /// pays for one standard library per core.
 ///
-/// For the editor (`editor` is the project's entry), each of the program's function bodies
-/// whose text is unchanged is put back as the last analysis on this thread checked it,
-/// while the program's interface is unchanged too (`dz_check::reuse`, T-0023).
+/// For the editor (`editor` is the project's entry), each function body whose text is
+/// unchanged is also put back as the last analysis on this thread checked it, while the
+/// program's interface is unchanged too (`dz_check::reuse`, T-0023).
 fn check(
     ws: &Workspace,
     r: &Resolution,
@@ -612,61 +734,86 @@ fn check(
     flags: Option<&cfg::Flags>,
     editor: Option<&Path>,
 ) -> dz_check::CheckResult {
-    use std::cell::RefCell;
-    use std::rc::Rc;
-    use std::sync::Arc;
-
-    struct Key {
-        flags: Option<Vec<String>>,
-        headers: Vec<Arc<dz_project::cppimport::Header>>,
-        type_info: dz_project::TypeInfo,
-    }
-    impl PartialEq for Key {
-        fn eq(&self, other: &Key) -> bool {
-            self.flags == other.flags
-                && self.type_info == other.type_info
-                && self.headers.len() == other.headers.len()
-                && self.headers.iter().zip(&other.headers).all(|(a, b)| Arc::ptr_eq(a, b))
-        }
-    }
-    thread_local! {
-        static PRELUDE: RefCell<Option<(Key, Rc<dz_check::PreludeLayer>)>> =
-            const { RefCell::new(None) };
-    }
-
+    // One analysis and out: nothing is kept, and nothing is copied to be.
     if ONCE.load(std::sync::atomic::Ordering::Relaxed) {
-        let layer = dz_check::check_prelude(ws, r, files, map);
-        return dz_check::check_with(ws, r, files, map, layer);
+        return dz_check::check_from(ws, r, files, map, None);
     }
-    let key = Key {
-        flags: flags.map(|f| f.on_for(ws.prelude)),
-        headers: ws
-            .modules()
-            .filter(|m| ws.in_prelude_layer(m.id))
-            .filter_map(|m| m.foreign.as_ref().map(|f| f.header.clone()))
-            .collect(),
-        type_info: ws.module(ws.root).build.type_info,
-    };
-    let cached = PRELUDE.with_borrow(|cell| {
-        cell.as_ref().filter(|(k, _)| *k == key).map(|(_, layer)| layer.clone())
+    let keys = layer_keys(ws, files, map, flags);
+    let start = LAYERS.with_borrow(|kept| {
+        keys.iter().rev().find_map(|(end, key, _)| {
+            kept.iter().find(|k| k.end == *end && k.key == *key).map(|k| k.layer.clone())
+        })
     });
-    if cached.is_some() {
+    if start.is_some() {
         REUSED.set(REUSED.get() + 1);
     }
-    let layer = cached.unwrap_or_else(|| {
-        let layer = Rc::new(dz_check::check_prelude(ws, r, files, map));
-        PRELUDE.set(Some((key, layer.clone())));
-        layer
-    });
-    let Some(entry) = editor else {
-        return dz_check::check_from(ws, r, files, map, Some(&layer));
+    // A layer whose modules changed since the last analysis of this project is being
+    // edited: the next keystroke would change it again, and copying one out costs about
+    // what checking `std` does, so the one made now is not kept, and one kept at that end
+    // is dropped. It is kept again once an analysis finds it as the last one left it,
+    // which is when editing has moved on. (Telling "being edited" by a layer that is
+    // missing instead kept it on every other keystroke, since dropping one makes it so.)
+    let project = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        map.try_get(ws.module(ws.root).manifest).map(|f| f.path().to_owned()).hash(&mut h);
+        h.finish()
     };
-    let (salt, headers) = editor_salt(ws, flags);
-    KEPT.with_borrow_mut(|projects| {
-        let kept = projects.entry(entry.to_owned()).or_default();
-        kept.headers = headers;
-        dz_check::check_from_reusing(ws, r, files, map, Some(&layer), &mut kept.bodies, salt)
-    })
+    let edited: Vec<u32> = SEEN.with_borrow_mut(|seen| {
+        if seen.len() > SEEN_ENDS {
+            seen.clear();
+        }
+        keys.iter()
+            .filter(|(end, key, _)| seen.insert((project, *end), *key).is_some_and(|k| k != *key))
+            .map(|(end, _, _)| *end)
+            .collect()
+    });
+    LAYERS.with_borrow_mut(|kept| {
+        kept.retain(|k| {
+            !edited.contains(&k.end) || keys.iter().any(|(e, key, _)| *e == k.end && *key == k.key)
+        })
+    });
+    let wanted = |end: u32| !edited.contains(&end);
+    let mut made: Vec<dz_check::Layer> = Vec::new();
+    let mut push = |layer: dz_check::Layer| made.push(layer);
+    let keep: dz_check::Keep<'_> = (&wanted, &mut push);
+    let result = match editor {
+        Some(entry) => {
+            let (salt, headers) = editor_salt(ws, flags);
+            KEPT.with_borrow_mut(|projects| {
+                let kept = projects.entry(entry.to_owned()).or_default();
+                kept.headers = headers;
+                dz_check::check_from_reusing(
+                    ws,
+                    r,
+                    files,
+                    map,
+                    start.as_deref(),
+                    keep,
+                    &mut kept.bodies,
+                    salt,
+                )
+            })
+        }
+        None => dz_check::check_keeping(ws, r, files, map, start.as_deref(), keep),
+    };
+    LAYERS.with_borrow_mut(|kept| {
+        for layer in made {
+            let Some((end, key, headers)) = keys.iter().find(|(e, _, _)| *e == layer.end()) else {
+                continue;
+            };
+            kept.retain(|k| !(k.end == *end && k.key == *key));
+            kept.push(KeptLayer {
+                end: *end,
+                key: *key,
+                layer: std::rc::Rc::new(layer),
+                _headers: headers.clone(),
+            });
+        }
+        let over = kept.len().saturating_sub(KEPT_LAYERS);
+        kept.drain(..over);
+    });
+    result
 }
 
 /// The parsed tree of every standard-library file, by pseudo-path, from a process-wide cache,

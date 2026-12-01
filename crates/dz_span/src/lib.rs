@@ -100,9 +100,12 @@ impl std::fmt::Display for EncodingError {
 pub struct SourceFile {
     id: FileId,
     path: PathBuf,
-    text: String,
+    /// Shared, so a file that is the same in the next analysis (an imported header the
+    /// editor reads on every keystroke) is added to that one's map without being read,
+    /// copied or indexed again ([`SourceMap::add_shared`]).
+    text: std::sync::Arc<str>,
     /// Byte offset of the first character of each line. Always starts with 0.
-    line_starts: Vec<u32>,
+    line_starts: std::sync::Arc<[u32]>,
 }
 
 impl SourceFile {
@@ -163,6 +166,12 @@ impl SourceFile {
         Some(self.text[range].trim_end_matches(['\n', '\r']))
     }
 
+    /// The file's text and line index, to add to another map unchanged
+    /// ([`SourceMap::add_shared`]).
+    pub fn shared(&self) -> Shared {
+        Shared { text: self.text.clone(), line_starts: self.line_starts.clone() }
+    }
+
     /// 1-based line and character column for a byte offset.
     pub fn location(&self, offset: usize) -> Location {
         let line = self.line_index(offset);
@@ -172,6 +181,13 @@ impl SourceFile {
         let column = self.text[line_start..offset].chars().count() + 1;
         Location { line: line as u32 + 1, column: column as u32 }
     }
+}
+
+/// A file's text and line index, as one map holds them and another can share them.
+#[derive(Clone)]
+pub struct Shared {
+    text: std::sync::Arc<str>,
+    line_starts: std::sync::Arc<[u32]>,
 }
 
 /// Every file in one compilation.
@@ -207,8 +223,15 @@ impl SourceMap {
     }
 
     pub fn add(&mut self, path: impl Into<PathBuf>, text: String) -> FileId {
-        let id = FileId(self.files.len() as u32);
         let line_starts = compute_line_starts(&text);
+        self.add_shared(path, Shared { text: text.into(), line_starts: line_starts.into() })
+    }
+
+    /// Add a file whose text another map already holds, unchanged: nothing is read,
+    /// copied or indexed again.
+    pub fn add_shared(&mut self, path: impl Into<PathBuf>, shared: Shared) -> FileId {
+        let id = FileId(self.files.len() as u32);
+        let Shared { text, line_starts } = shared;
         self.files.push(SourceFile { id, path: path.into(), text, line_starts });
         id
     }

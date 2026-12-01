@@ -74,6 +74,12 @@ impl BodyReuse {
         Session { old, new: HashMap::new(), reused: 0, checked: 0 }
     }
 
+    /// The interface the last check found, salt included: what any other cache of the
+    /// program's analysis that reads only the interface and `std` can be keyed on.
+    pub fn interface(&self) -> u64 {
+        self.interface
+    }
+
     pub(crate) fn end(&mut self, s: Session) {
         self.entries = s.new;
         self.reused = s.reused;
@@ -178,15 +184,24 @@ pub(crate) fn interface(
 /// line, a comment, a doc comment, indentation (T-0023). A newline is a token, since it
 /// ends a statement, so a run of them counts as one. Nothing kept depends on where the
 /// interface's text lies: a kept body points only inside its own text, and is moved with
-/// it. `std`'s files are the compiler's and never change, so they are hashed as text.
+/// it. `std`'s files are the compiler's and never change, and manifests are short, so they
+/// are hashed as text; imported headers are left to the salt, which names each one.
 pub fn hash_cut(map: &SourceMap, mut cuts: HashMap<FileId, Vec<Span>>, salt: u64) -> u64 {
     use dz_lex::TokenKind;
     let mut h = DefaultHasher::new();
     salt.hash(&mut h);
     for file in map.iter() {
-        file.name().hash(&mut h);
+        let name = file.name();
+        name.hash(&mut h);
         let text = file.text();
-        if file.name().starts_with("<std>") {
+        // An imported C or C++ header is in the key already, through the salt: each
+        // `Header` is made anew when one of its files changes on disk. Hashing its text too
+        // would read megabytes on every keystroke (SDL3's are 3 MB), and lexing it as Dazzle
+        // would cost tens of milliseconds.
+        if !name.ends_with(".dz") && !name.ends_with(".toml") && !name.ends_with(".lock") {
+            continue;
+        }
+        if name.starts_with("<std>") || !name.ends_with(".dz") {
             text.hash(&mut h);
             continue;
         }

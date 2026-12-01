@@ -120,6 +120,106 @@ fn same_as_afresh(dir: &Path, text: &str) -> ((usize, usize), (usize, usize), Ve
     (counts.0, counts.1, diags)
 }
 
+/// The editor's analysis of `dir` with `edited` standing for its file `file`, against one
+/// with nothing kept; returns how many kept layers the first started from, in all.
+fn layered_same_as_afresh(dir: &Path, file: &Path, edited: &str) -> usize {
+    let overlay = |p: &Path| p.ends_with(file).then(|| edited.to_owned());
+    let before = dz_driver::prelude_reuses();
+    let kept = analyse_with(dir, &overlay, Mode::Editor);
+    let reused = dz_driver::prelude_reuses() - before;
+    let (diags, bodies) = snapshot(&kept);
+    forget_editor_caches();
+    let fresh = analyse_with(dir, &overlay, Mode::Editor);
+    let (fresh_diags, fresh_bodies) = snapshot(&fresh);
+    assert_eq!(diags, fresh_diags, "diagnostics differ from a fresh analysis");
+    assert_eq!(bodies.len(), fresh_bodies.len());
+    for (k, f) in bodies.iter().zip(&fresh_bodies) {
+        assert_eq!(k, f, "a body differs from a fresh check");
+    }
+    let _ = analyse_with(dir, &overlay, Mode::Editor);
+    reused
+}
+
+/// A project's imported headers, and every module but its root, are layers the editor
+/// keeps; what it says starting from them is what checking everything afresh says, after
+/// an edit to the root and after an edit to a dependency (T-0023).
+#[test]
+fn kept_layers_are_what_checking_afresh_makes() {
+    let run = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/run");
+    let rogue = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/roguelike/game");
+    let cases: [(PathBuf, PathBuf, &str); 3] = [
+        // An edit to the root: every module below it is a kept layer.
+        (
+            run.join("roguelike_sim"),
+            run.join("roguelike_sim/src/main.dz"),
+            "    let actors = world.actors.values()",
+        ),
+        // An edit to a dependency: only the layers below it are kept.
+        (
+            run.join("roguelike_sim"),
+            rogue.join("src/combat.dz"),
+            "        let me = self.actors.get_mut(who) or return false",
+        ),
+        // A project importing a C++ header: the header is a layer of its own.
+        (
+            run.join("cppinterop"),
+            run.join("cppinterop/src/main.dz"),
+            "    let a = shp::shapes::Point{ x: 1, y: 2 }",
+        ),
+    ];
+    for (dir, file, line) in cases {
+        forget_editor_caches();
+        let original = std::fs::read_to_string(&file).unwrap();
+        assert!(original.contains(line), "{} has no `{line}`", file.display());
+        let name = file.file_name().unwrap().to_owned();
+        let at = Path::new(&name);
+        // What was there first, then three edits on top of it.
+        layered_same_as_afresh(&dir, at, &original);
+        for i in 0..3 {
+            let edited =
+                original.replacen(line, &format!("{line}\n        let _typed{i} = {i}"), 1);
+            let reused = layered_same_as_afresh(&dir, at, &edited);
+            assert!(reused > 0, "{}: no kept layer was started from", file.display());
+        }
+    }
+}
+
+/// A layer is not kept while it is being edited: copying one out costs about what checking
+/// `std` does, and the next keystroke would change it again. Once editing moves on, it is
+/// kept again (T-0023). Until this test, a layer dropped for being edited counted as
+/// missing on the next keystroke, and was kept on every other one.
+#[test]
+fn a_layer_being_edited_is_not_kept() {
+    let run = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/run");
+    let dir = run.join("roguelike_sim");
+    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/roguelike/game/src/combat.dz");
+    let line = "        let me = self.actors.get_mut(who) or return false";
+    let original = std::fs::read_to_string(&file).unwrap();
+    assert!(original.contains(line), "{} has no `{line}`", file.display());
+    let at = Path::new("combat.dz");
+    let analyse = |text: &str| {
+        let overlay = |p: &Path| p.ends_with(at).then(|| text.to_owned());
+        analyse_with(&dir, &overlay, Mode::Editor)
+    };
+    forget_editor_caches();
+    let first = analyse(&original);
+    let deps = *first.ws.as_ref().unwrap().layer_ends().last().unwrap();
+    assert!(dz_driver::kept_layer_ends().contains(&deps), "the first analysis keeps every layer");
+    let mut edited = original.clone();
+    for i in 0..4 {
+        edited = original.replacen(line, &format!("{line}\n        let _typed{i} = {i}"), 1);
+        let _ = analyse(&edited);
+        assert!(
+            !dz_driver::kept_layer_ends().contains(&deps),
+            "edit {i} to a dependency kept the layer it is in"
+        );
+    }
+    // Editing moves on: the dependency is as the last analysis left it.
+    let _ = analyse(&edited);
+    assert!(dz_driver::kept_layer_ends().contains(&deps), "a layer editing has left is kept");
+}
+
 #[test]
 fn kept_bodies_are_what_checking_afresh_makes() {
     let dir = project();

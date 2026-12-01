@@ -21,7 +21,8 @@
 //! methods are free functions of their own in the output — and methods with type parameters
 //! of their own (`fn fold<A>(&self, …)`, §8.1), one per call's arguments.
 
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 
 use dz_check::{NoDefault, TraitRef, TypeTable};
 use dz_diag::{codes, Diagnostic, Diagnostics};
@@ -212,6 +213,35 @@ pub fn monomorphize_only(
     hir: &Hir,
     only: Option<&std::collections::HashSet<ModuleId>>,
 ) -> Mono {
+    monomorphize_with(res, table, hir, only, None)
+}
+
+/// [`monomorphize_only`], for the editor: what instantiation says, without the concrete
+/// copies it makes for codegen, which are not kept, and asking again for what walks of
+/// `std`'s templates kept in `memo` asked for rather than making them (T-0023). The caller
+/// has started `memo` with [`Memo::begin`].
+pub fn diagnose_only(
+    res: &Resolution,
+    table: &TypeTable,
+    hir: &Hir,
+    only: Option<&std::collections::HashSet<ModuleId>>,
+    memo: &mut Memo,
+) -> Mono {
+    let cell = RefCell::new(std::mem::take(memo));
+    let mono = monomorphize_with(res, table, hir, only, Some(&cell));
+    *memo = cell.into_inner();
+    mono
+}
+
+fn monomorphize_with(
+    res: &Resolution,
+    table: &TypeTable,
+    hir: &Hir,
+    only: Option<&std::collections::HashSet<ModuleId>>,
+    memo: Option<&RefCell<Memo>>,
+) -> Mono {
+    let std_files: HashSet<FileId> =
+        res.symbols.iter().filter(|s| s.module == res.prelude).map(|s| s.file).collect();
     // A type's member bodies, by type, and an implementation's, by implementation, so an
     // instance can find all of them at once.
     let mut members: HashMap<SymbolId, Vec<&Body>> = HashMap::new();
@@ -257,6 +287,10 @@ pub fn monomorphize_only(
             called: (m != res.prelude).then_some(&called),
             out: ModuleInstances::default(),
             requested: Vec::new(),
+            requested_by: HashMap::new(),
+            memo,
+            recording: None,
+            std_files: &std_files,
             requested_at: Vec::new(),
             asked_at: None,
             requested_impls: Vec::new(),
@@ -508,6 +542,57 @@ enum Pending {
     ImplMethod { imp: usize, impl_args: Vec<Ty>, name: String, args: Vec<Ty> },
 }
 
+/// A trait's generic method on a concrete receiver, resolved: the implementation, its
+/// arguments, the method and the method's own arguments.
+type WantedImplMethod = (usize, Vec<Ty>, String, Vec<Ty>);
+
+/// One thing a walk of a concrete body asked for, as [`Worklist::ask`] asks it again.
+#[derive(Clone)]
+enum Asked {
+    Want(bool, SymbolId, Vec<Ty>, (FileId, Span)),
+    Method(SymbolId, Vec<Ty>, String, Vec<Ty>, (FileId, Span)),
+    Impl(usize, Vec<Ty>, SymbolId, (FileId, Span)),
+    ImplMethod(WantedImplMethod, SymbolId, (FileId, Span)),
+}
+
+/// One walk a [`Memo`] keeps: the template's arguments, by parameter, and what it asked for.
+type Walk = (Vec<(u32, Ty)>, Vec<Asked>);
+
+/// What the editor keeps of instantiation between analyses (T-0023): for each concrete
+/// copy of a `std` template walked without a word to say, what the walk asked for, in order.
+///
+/// The editor instantiates only for the two diagnostics instantiation gives, and most of
+/// its time went on copying `std`'s templates at the program's types and walking the
+/// copies, the same ones on every keystroke. A walk reads the template, its arguments and
+/// the type table; `std`'s templates never change, and the table does not while the
+/// program's interface does not, which is the key the caller gives [`Memo::begin`]. So the
+/// walk asks for the same instances again, and asking again is all it is replaced by.
+#[derive(Default)]
+pub struct Memo {
+    interface: u64,
+    walks: HashMap<BodyOwner, Vec<Walk>>,
+    /// Walks the last instantiation asked again from the memo, and walks it made.
+    pub replayed: usize,
+    pub walked: usize,
+}
+
+impl Memo {
+    /// Start an instantiation under `interface`: what was kept under another is dropped.
+    pub fn begin(&mut self, interface: u64) {
+        if self.interface != interface {
+            self.walks.clear();
+            self.interface = interface;
+        }
+        self.replayed = 0;
+        self.walked = 0;
+    }
+
+    fn find(&self, owner: &BodyOwner, args: &[(u32, Ty)]) -> Option<&[Asked]> {
+        let kept = self.walks.get(owner)?;
+        kept.iter().find(|(a, _)| a == args).map(|(_, asked)| asked.as_slice())
+    }
+}
+
 struct Worklist<'a> {
     table: &'a TypeTable,
     hir: &'a Hir,
@@ -520,6 +605,15 @@ struct Worklist<'a> {
     /// Everything ever asked for, so each instance is produced once. `Ty` has no `Hash`,
     /// and a module has few instances, so a list is the simple answer.
     requested: Vec<(bool, SymbolId, Vec<Ty>)>,
+    /// Where in `requested` each symbol's instances are, by whether it is a type.
+    requested_by: HashMap<(bool, SymbolId), Vec<usize>>,
+    /// The editor's: what walks of `std`'s templates asked for before. With it, no
+    /// concrete copy is kept ([`Worklist::walk`]).
+    memo: Option<&'a RefCell<Memo>>,
+    /// What the walk under way has asked for, while it is one the memo will keep.
+    recording: Option<Vec<Asked>>,
+    /// The files of `std`, whose templates never change within a process.
+    std_files: &'a HashSet<FileId>,
     /// Where each function instance in `requested` was first asked for, by its place there:
     /// what a mistake inside `std`'s body is reported at, since the program wrote that call
     /// and not the body (invariant 5, D-0141).
@@ -566,9 +660,9 @@ impl Worklist<'_> {
         };
         let mut map = self.params_map(owner, &owner_args);
         map.extend(sig.generics.iter().map(|g| g.param.id).zip(args.iter().cloned()));
-        let body = table_body(self.table, template, &map, None);
-        self.visit_body(&body);
-        self.out.methods.push(MethodInstance { owner, owner_args, name, args, body });
+        if let Some(body) = self.walk(template, &map) {
+            self.out.methods.push(MethodInstance { owner, owner_args, name, args, body });
+        }
     }
 
     /// A call of a trait's generic method on a concrete receiver: the implementation it
@@ -596,10 +690,24 @@ impl Worklist<'_> {
             .map(|g| map.get(&g.param.id).cloned().unwrap_or(Ty::Error))
             .collect();
         let wanted = (idx, impl_args, name.to_owned(), args.to_vec());
+        self.impl_method_wanted(wanted, trait_sym, at);
+    }
+
+    /// A trait's generic method, once its call has been resolved to an implementation.
+    fn impl_method_wanted(
+        &mut self,
+        wanted: WantedImplMethod,
+        trait_sym: SymbolId,
+        at: (FileId, Span),
+    ) {
+        if let Some(r) = &mut self.recording {
+            r.push(Asked::ImplMethod(wanted.clone(), trait_sym, at));
+        }
         if self.requested_impl_methods.contains(&wanted) {
             return;
         }
-        if wanted.1.iter().chain(args).map(depth).max().unwrap_or(0) >= MAX_DEPTH {
+        let name = &wanted.2;
+        if wanted.1.iter().chain(&wanted.3).map(depth).max().unwrap_or(0) >= MAX_DEPTH {
             self.too_deep(format!("{}::{name}", self.res.symbol(trait_sym).name), at);
             return;
         }
@@ -623,17 +731,25 @@ impl Worklist<'_> {
                 let key = BodyOwner::ImplMethod { imp: idx as u32, name: name.clone() };
                 let Some(template) = self.hir.find(&key) else { return };
                 map.extend(sig.generics.iter().map(|g| g.param.id).zip(args.iter().cloned()));
-                table_body(self.table, template, &map, None)
+                self.walk(template, &map)
             }
             None => {
                 let Some(b) = impl_default(self.table, self.hir, idx, &map, &name, &args) else {
                     return;
                 };
-                b
+                self.visit_body(&b);
+                self.memo.is_none().then_some(b)
             }
         };
-        self.visit_body(&body);
-        self.out.impl_methods.push(ImplMethodInstance { imp: idx, impl_args, name, args, body });
+        if let Some(body) = body {
+            self.out.impl_methods.push(ImplMethodInstance {
+                imp: idx,
+                impl_args,
+                name,
+                args,
+                body,
+            });
+        }
     }
 
     /// A call of a generic method with concrete arguments (spec §8.4).
@@ -645,6 +761,9 @@ impl Worklist<'_> {
         args: &[Ty],
         at: (FileId, Span),
     ) {
+        if let Some(r) = &mut self.recording {
+            r.push(Asked::Method(owner, owner_args.clone(), name.to_owned(), args.to_vec(), at));
+        }
         if owner_args.iter().chain(args).any(Ty::has_params) {
             return; // reached again, concretely, through each instance
         }
@@ -695,30 +814,32 @@ impl Worklist<'_> {
                 BodyOwner::Copy(_) => Some(self.table.copy_impl(sym)),
                 _ => None,
             };
-            let concrete = match special {
+            let special_map;
+            let m = match special {
                 Some(Some(idx)) => {
                     let imp = &self.table.impls()[idx];
-                    let m = self.table.impl_applies(imp, &self_ty).unwrap_or_default();
-                    table_body(self.table, b, &m, None)
+                    special_map = self.table.impl_applies(imp, &self_ty).unwrap_or_default();
+                    &special_map
                 }
-                _ => table_body(self.table, b, &map, None),
+                _ => &map,
             };
             // A constructor taking an abstract value can never be called, since no such
             // value exists (spec §7.3): `Rc<Shape>`'s `Rc(value: Shape)`. Codegen leaves it
             // out of the instance, so what only it uses is not instantiated either:
             // `RcBlock<Shape>` would hold a `Shape` (T-0232).
             let abstract_param = |p: &dz_hir::LocalId| {
-                matches!(&concrete.local(*p).ty, Ty::Named { sym, .. }
-                    if self.table.abstract_method(*sym).is_some())
+                matches!(self.table.subst_with(&b.local(*p).ty, m, None), Ty::Named { sym, .. }
+                    if self.table.abstract_method(sym).is_some())
             };
-            if matches!(b.owner, BodyOwner::Ctor { .. })
-                && concrete.params.iter().any(abstract_param)
-            {
-                bodies.push(concrete);
+            if matches!(b.owner, BodyOwner::Ctor { .. }) && b.params.iter().any(abstract_param) {
+                if self.memo.is_none() {
+                    bodies.push(table_body(self.table, b, m, None));
+                }
                 continue;
             }
-            self.visit_body(&concrete);
-            bodies.push(concrete);
+            if let Some(concrete) = self.walk(b, m) {
+                bodies.push(concrete);
+            }
         }
         // Fields matter even with no body: `Pair<Buffer<f32>>` needs `Buffer<f32>`.
         let s = self.res.symbol(sym);
@@ -739,12 +860,13 @@ impl Worklist<'_> {
     fn instantiate_fn(&mut self, sym: SymbolId, args: Vec<Ty>) {
         let Some(body) = self.hir.find(&BodyOwner::Fn(sym)) else { return };
         let map = self.params_map(sym, &args);
-        let concrete = table_body(self.table, body, &map, None);
-        let at = self.requested.iter().position(|(t, s, a)| !*t && *s == sym && *a == args);
+        let at = self.requested_at_args(false, sym, &args);
         self.asked_at = at.and_then(|i| self.requested_at.get(i).copied());
-        self.visit_body(&concrete);
+        let concrete = self.walk(body, &map);
         self.asked_at = None;
-        self.out.fns.push(Instance { sym, args, bodies: vec![concrete] });
+        if let Some(concrete) = concrete {
+            self.out.fns.push(Instance { sym, args, bodies: vec![concrete] });
+        }
     }
 
     fn instantiate_impl(&mut self, idx: usize, args: Vec<Ty>) {
@@ -759,15 +881,17 @@ impl Worklist<'_> {
                     continue;
                 }
             }
-            let concrete = table_body(self.table, b, &map, None);
-            self.visit_body(&concrete);
-            bodies.push(concrete);
+            if let Some(concrete) = self.walk(b, &map) {
+                bodies.push(concrete);
+            }
         }
         for b in impl_defaults(self.table, self.hir, idx, &map) {
             self.visit_body(&b);
             bodies.push(b);
         }
-        self.out.impls.push(ImplInstance { imp: idx, args, bodies });
+        if self.memo.is_none() {
+            self.out.impls.push(ImplInstance { imp: idx, args, bodies });
+        }
     }
 
     /// Everything a concrete body mentions: the types of its locals and expressions, the
@@ -798,7 +922,7 @@ impl Worklist<'_> {
                         self.visit_ty(t, here);
                     }
                     if type_args.iter().all(|t| !t.has_params()) {
-                        self.want(false, *sym, type_args.clone(), here);
+                        self.want(false, *sym, type_args, here);
                     }
                 }
                 // `Buffer<f32>::with_capacity(8)` needs the instance whose function it is,
@@ -939,6 +1063,14 @@ impl Worklist<'_> {
             .iter()
             .map(|g| map.get(&g.param.id).cloned().unwrap_or(Ty::Error))
             .collect();
+        self.impl_wanted(idx, args, trait_sym, at);
+    }
+
+    /// The generic implementation `idx` at `args`, once its call has been resolved to it.
+    fn impl_wanted(&mut self, idx: usize, args: Vec<Ty>, trait_sym: SymbolId, at: (FileId, Span)) {
+        if let Some(r) = &mut self.recording {
+            r.push(Asked::Impl(idx, args.clone(), trait_sym, at));
+        }
         if self.requested_impls.iter().any(|(i, a)| *i == idx && *a == args) {
             return;
         }
@@ -962,7 +1094,7 @@ impl Worklist<'_> {
                 // A body reached only through a template still mentions its parameters;
                 // it will be visited again, concretely, through each instance.
                 if args.iter().all(|a| !a.has_params()) {
-                    self.want(true, *sym, args.clone(), at);
+                    self.want(true, *sym, args, at);
                 }
             }
             Ty::Optional(i) | Ty::Fallible(i) | Ty::Range(i) => self.visit_ty(i, at),
@@ -985,17 +1117,86 @@ impl Worklist<'_> {
         }
     }
 
-    fn want(&mut self, is_type: bool, sym: SymbolId, args: Vec<Ty>, at: (FileId, Span)) {
-        if self.requested.iter().any(|(t, s, a)| *t == is_type && *s == sym && *a == args) {
+    /// Where in `requested` the instance of `sym` at `args` is, if it was asked for.
+    fn requested_at_args(&self, is_type: bool, sym: SymbolId, args: &[Ty]) -> Option<usize> {
+        let found = self.requested_by.get(&(is_type, sym))?;
+        found.iter().copied().find(|i| self.requested[*i].2 == args)
+    }
+
+    /// Ask for the instance of `sym` at `args`, once. Every expression's type comes through
+    /// here, so what was asked for is found by its symbol before any type is compared, and
+    /// the arguments are copied only when they are new.
+    fn want(&mut self, is_type: bool, sym: SymbolId, args: &[Ty], at: (FileId, Span)) {
+        if let Some(r) = &mut self.recording {
+            r.push(Asked::Want(is_type, sym, args.to_vec(), at));
+        }
+        if self.requested_at_args(is_type, sym, args).is_some() {
             return;
         }
         if args.iter().map(depth).max().unwrap_or(0) >= MAX_DEPTH {
             self.too_deep(self.res.symbol(sym).name.clone(), at);
             return;
         }
-        self.requested.push((is_type, sym, args.clone()));
+        self.requested_by.entry((is_type, sym)).or_default().push(self.requested.len());
+        self.requested.push((is_type, sym, args.to_vec()));
         self.requested_at.push(at);
+        let args = args.to_vec();
         self.queue.push(if is_type { Pending::Type(sym, args) } else { Pending::Fn(sym, args) });
+    }
+
+    /// The concrete copy of `template` at `map`, walked for what it needs, and kept for
+    /// codegen. In the editor, which needs only what it asks for and what it says, no copy
+    /// is kept, and a copy of a `std` template walked before is not made at all: what its
+    /// walk asked for is asked again ([`Memo`], T-0023).
+    fn walk(&mut self, template: &Body, map: &HashMap<u32, Ty>) -> Option<Body> {
+        let Some(memo) = self.memo else {
+            let concrete = table_body(self.table, template, map, None);
+            self.visit_body(&concrete);
+            return Some(concrete);
+        };
+        let kept = self.std_files.contains(&template.file);
+        let key: Vec<(u32, Ty)> = {
+            let mut k: Vec<(u32, Ty)> = map.iter().map(|(p, t)| (*p, t.clone())).collect();
+            k.sort_by_key(|(p, _)| *p);
+            k
+        };
+        if kept {
+            let asked = memo.borrow().find(&template.owner, &key).map(<[Asked]>::to_vec);
+            if let Some(asked) = asked {
+                memo.borrow_mut().replayed += 1;
+                for a in asked {
+                    self.ask(a);
+                }
+                return None;
+            }
+        }
+        let concrete = table_body(self.table, template, map, None);
+        let said = self.diags.len();
+        self.recording = kept.then(Vec::new);
+        self.visit_body(&concrete);
+        let asked = self.recording.take();
+        let mut memo = memo.borrow_mut();
+        memo.walked += 1;
+        // A walk that said something is walked again next time, so that what it says is
+        // placed where the program now is.
+        if let (Some(asked), true) = (asked, self.diags.len() == said) {
+            memo.walks.entry(template.owner.clone()).or_default().push((key, asked));
+        }
+        None
+    }
+
+    /// Ask again for what a walk asked for.
+    fn ask(&mut self, a: Asked) {
+        match a {
+            Asked::Want(is_type, sym, args, at) => self.want(is_type, sym, &args, at),
+            Asked::Method(owner, owner_args, name, args, at) => {
+                self.want_method(owner, owner_args, &name, &args, at)
+            }
+            Asked::Impl(idx, args, trait_sym, at) => self.impl_wanted(idx, args, trait_sym, at),
+            Asked::ImplMethod(wanted, trait_sym, at) => {
+                self.impl_method_wanted(wanted, trait_sym, at)
+            }
+        }
     }
 
     /// A call of `owner`'s method `name` on a `recv` whose type arguments include an
