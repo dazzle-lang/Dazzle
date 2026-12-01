@@ -1,9 +1,6 @@
 /// Take the item at `slot` out of the player's pack, keeping `wielded` and `worn` pointing
 /// at the items they did.
-fn take(
-    hero: &mut Actor,
-    slot: usize
-) -> Item in hero@home kills hero.wielded, hero.worn, hero.launcher, hero.pack@items, hero.pack[*] {
+fn take(hero: &mut Actor, slot: usize) -> Item in hero@home kills hero {
     if hero.wielded == slot {
         hero.wielded = none
     }
@@ -33,9 +30,7 @@ fn take(
 
 impl World {
     /// Pick up what lies under the player.
-    pub fn pick_up(
-        &mut self
-    ) -> bool kills self.log@lines, self.loot@items, self.loot[*], self.actors[*] {
+    pub fn pick_up(&mut self) -> bool kills self {
         let at = self.hero().at
         let key = self.loot_at(at) or {
             self.log.add(String("There is nothing here to pick up."))
@@ -99,10 +94,7 @@ impl World {
     }
 
     /// Drink, read, wield or wear the item at `slot`.
-    pub fn use_item(
-        &mut self,
-        slot: usize
-    ) -> bool kills self.log@lines, self.actors@items, self.actors[*], self.loot@items {
+    pub fn use_item(&mut self, slot: usize) -> bool kills self {
         let hero = self.hero_mut()
         if slot >= hero.pack.len() {
             return false
@@ -189,10 +181,7 @@ impl World {
         return a.at.distance(from)
     }
 
-    fn cast_spell(
-        &mut self,
-        spell: Spell
-    ) kills self.log@lines, self.actors@items, self.actors[*], self.loot@items {
+    fn cast_spell(&mut self, spell: Spell) kills self {
         let at = self.hero().at
         switch spell {
             case Lightning {

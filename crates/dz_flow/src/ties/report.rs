@@ -7,13 +7,14 @@
 
 use dz_ast::{Ident, TiePath, TieStep};
 use dz_check::TypeTable;
-use dz_diag::{codes, Diagnostic, Diagnostics, Edit};
+use dz_diag::{codes, Diagnostic, Diagnostics, Edit, Fix};
 use dz_hir::ty::Ty;
 use dz_hir::{Body, BodyOwner, Hir};
 use dz_resolve::{Resolution, SymbolId};
 use dz_span::{SourceMap, Span};
 
-use super::body::{analyse_body_assuming, body_signature, BodyAnalysis, KillKind, Unsaid};
+use super::body::{analyse_body_assuming, body_signature, BodyAnalysis, Called, KillKind};
+use super::narrow::{Narrower, NarrowerKills};
 use super::{canonical_place, export_steps, minimal, ties, Mismatch, Place, Step};
 
 /// Report what [`super::analyse_body`] found in `body`. `map` is only for laying out the
@@ -110,7 +111,62 @@ pub fn report(
              something `{through}` does not own, or a copy of it (spec §6.7)"
         )));
     }
-    let mut tried: Vec<(Unsaid, Option<NarrowerIn>)> = Vec::new();
+    let mut tried: Vec<(Called, Option<NarrowerIn>)> = Vec::new();
+    // The call that killed says more than its body kills, and what its body kills leaves
+    // this use alone: the narrower clause is the cure, and one a reader of `kills self`
+    // cannot see from here (D-0142). Tried once for each function called.
+    let mut narrower: Option<Narrower> = None;
+    let mut tried_kills: Vec<(Called, Option<NarrowerKills>)> = Vec::new();
+    let mut narrower_kills = |u: &super::InvalidUse| -> Option<(String, Fix)> {
+        if u.killed.kind != KillKind::Call {
+            return None;
+        }
+        // Every body is listed for it, so it is made at the first use that asks.
+        let narrower = narrower.get_or_insert_with(|| Narrower::new(hir, table, res, map));
+        let who = narrower.called_at(body, u.killed.span)?;
+        if !tried_kills.iter().any(|(w, _)| *w == who) {
+            let found = narrower.offer(body, &who);
+            tried_kills.push((who.clone(), found));
+        }
+        let (_, found) = tried_kills.iter().find(|(w, _)| *w == who)?;
+        let n = found.as_ref().filter(|n| !n.still.contains(&u.span))?;
+        let (name, written) = (&n.name, &n.written);
+        let narrow = match &n.clause {
+            Some(c) => format!("write `{c}`"),
+            None => "write no `kills` clause".to_owned(),
+        };
+        let (too, title) = match n.others {
+            0 => (String::new(), format!("{narrow} on `{name}`")),
+            1 => (
+                ", and what its body kills on the function it calls that says more than it \
+                 kills too"
+                    .to_owned(),
+                format!("write what their bodies kill on `{name}` and the function it calls"),
+            ),
+            others => (
+                format!(
+                    ", and what their bodies kill on the {others} functions it calls that say \
+                     more than they kill too"
+                ),
+                format!("write what their bodies kill on `{name}` and {others} functions it calls"),
+            ),
+        };
+        let help = format!(
+            "`{name}` says `{written}`, which is the most it may kill, and its body kills \
+             less, leaving this memory alone: {narrow} on `{name}`{too}, or keep no reference \
+             across the call (spec §6.7)"
+        );
+        let fix = Fix { title, edits: n.edits.clone(), certain: false, revises_fix: true };
+        Some((help, fix))
+    };
+    let narrowed = |d: Diagnostic, found: Option<(String, Fix)>, otherwise: &str| match found {
+        Some((help, fix)) => {
+            let mut d = d.with_help(help);
+            d.fix = Some(fix);
+            d
+        }
+        None => d.with_help(otherwise),
+    };
     for u in &a.invalid_uses {
         let tie = show(&u.tie);
         let killed = show(&u.killed.place);
@@ -140,36 +196,36 @@ pub fn report(
         };
         // The loop itself, going on over what its body moved: no use is written there.
         if u.next_pass {
-            diags.push(
-                Diagnostic::error(
-                    codes::USE_AFTER_KILL,
-                    format!("the loop goes on over memory its body killed: `{tie}`"),
-                )
-                .at(file, u.span, format!("the next pass reads `{tie}`"))
-                .with_secondary(file, u.killed.span, format!("{how} `{killed}`"))
-                .with_help(
-                    "a loop walks its container's memory, so moving that memory ends the \
-                     loop: `break` right after the call, or collect what to do and do it \
-                     once the loop is over (spec §6.7)",
-                ),
-            );
+            let d = Diagnostic::error(
+                codes::USE_AFTER_KILL,
+                format!("the loop goes on over memory its body killed: `{tie}`"),
+            )
+            .at(file, u.span, format!("the next pass reads `{tie}`"))
+            .with_secondary(file, u.killed.span, format!("{how} `{killed}`"));
+            diags.push(narrowed(
+                d,
+                narrower_kills(u),
+                "a loop walks its container's memory, so moving that memory ends the \
+                 loop: `break` right after the call, or collect what to do and do it \
+                 once the loop is over (spec §6.7)",
+            ));
             continue;
         }
         // A value dropped where no line shows a use: its `drop` may read its views.
         if u.by_drop {
-            diags.push(
-                Diagnostic::error(
-                    codes::USE_AFTER_KILL,
-                    format!("dropped after the memory its views point into was killed: `{tie}`"),
-                )
-                .at(file, u.span, format!("its `drop` reads `{tie}` when this value is dropped"))
-                .with_secondary(file, u.killed.span, format!("{how} `{killed}`"))
-                .with_help(
-                    "a value whose type has a `drop` uses its views when it is dropped, at the \
-                     end of its scope or when it is assigned over: end it before the kill, in \
-                     a block of its own or by moving it out, or make it after (spec §6.7)",
-                ),
-            );
+            let d = Diagnostic::error(
+                codes::USE_AFTER_KILL,
+                format!("dropped after the memory its views point into was killed: `{tie}`"),
+            )
+            .at(file, u.span, format!("its `drop` reads `{tie}` when this value is dropped"))
+            .with_secondary(file, u.killed.span, format!("{how} `{killed}`"));
+            diags.push(narrowed(
+                d,
+                narrower_kills(u),
+                "a value whose type has a `drop` uses its views when it is dropped, at the \
+                 end of its scope or when it is assigned over: end it before the kill, in \
+                 a block of its own or by moving it out, or make it after (spec §6.7)",
+            ));
             continue;
         }
         let d = Diagnostic::error(
@@ -205,7 +261,9 @@ pub fn report(
                     None => d,
                 }
             }
-            None => d.with_help(
+            None => narrowed(
+                d,
+                narrower_kills(u),
                 "a call, write, move or drop that can move or free memory ends every \
                  reference into it: use this before that happens, or get it again after \
                  (spec §6.7)",
@@ -481,23 +539,30 @@ pub fn report(
             )
             .collect::<Vec<_>>(),
     );
-    // Everything a parameter owns is named as the parameter, `kills world`, where four
-    // paths or more under it would say no more and say it at length (T-0308). Fewer are
-    // left as they are: `kills self@items, self[*]` tells a reader what `kills self` does not.
+    // Four paths or more under one parameter are written as the parameter, `kills world`,
+    // whether or not they are everything it owns (D-0142): a clause is the most a function
+    // may kill, a long one says "most of the world" at length, and every field the type
+    // gains would change it, here and in each caller that lists the same paths. Fewer are
+    // left as they are: `kills self@items, self[*]` tells a reader what `kills self` does
+    // not. A function used as a value keeps its exact clause, since the function type it
+    // is stored in may allow no more (`DZ0568`); a caller that needs less than the
+    // parameter is offered the narrower clause where its reference dies
+    // ([`super::narrow`]). A clause that already lists four paths under it was written
+    // that way, by its author or for such a caller, and is added to as it stands.
     let needed: Vec<Place> = {
+        let as_value = needed.len() >= COLLAPSE_AT && used_as_value(hir, body);
         let mut out: Vec<Place> = Vec::new();
         for p in &needed {
             let whole = Place { local: p.local, steps: Vec::new() };
             if out.contains(&whole) {
                 continue;
             }
-            let under: Vec<&Place> = needed.iter().filter(|q| q.local == p.local).collect();
-            let ty = root(&whole);
-            let all = ties(&scope, &whole, &ty);
-            let named: Vec<Place> = under.iter().flat_map(|q| ties(&scope, q, &ty)).collect();
-            if under.len() >= 4
-                && !all.is_empty()
-                && all.iter().all(|t| named.iter().any(|n| n.covers(t)))
+            let under = needed.iter().filter(|q| q.local == p.local).count();
+            let said = a.declared.iter().filter(|q| q.local == p.local).count();
+            if under >= COLLAPSE_AT
+                && said < COLLAPSE_AT
+                && !as_value
+                && !ties(&scope, &whole, &root(&whole)).is_empty()
             {
                 out.push(whole);
             } else {
@@ -652,6 +717,28 @@ pub fn report(
         }
         diags.push(fix(d.with_help(help)));
     }
+}
+
+/// How many paths under one parameter the clause a fix writes names before it names the
+/// parameter instead (D-0142). Measured on the examples: the clauses of four paths or more
+/// held three quarters of all the paths written, and no caller kept a reference across one
+/// of those calls that the parameter named whole would have ended (T-0328).
+const COLLAPSE_AT: usize = 4;
+
+/// Whether the function `body` is written for is used as a value anywhere in the program:
+/// `let f: fn(l: &mut Ledger) kills l.lines = spend`, `Shelf::add`. The type it is stored
+/// in says the most it may kill (spec §6.7), so its clause is written exact.
+fn used_as_value(hir: &Hir, body: &Body) -> bool {
+    hir.bodies().any(|(_, b)| {
+        b.exprs.iter().any(|e| match (&e.kind, &body.owner) {
+            (dz_hir::ExprKind::FnItem { sym, .. }, BodyOwner::Fn(own)) => sym == own,
+            (
+                dz_hir::ExprKind::MethodItem { owner, name, .. },
+                BodyOwner::Method { owner: own, name: own_name },
+            ) => owner == own && name == own_name,
+            _ => false,
+        })
+    })
 }
 
 /// Hold a function's `lends` to its body (spec §22.12): every parameter the body lets another
@@ -858,7 +945,7 @@ fn narrower_in(
     res: &Resolution,
     map: &SourceMap,
     body: &Body,
-    unsaid: &Unsaid,
+    unsaid: &Called,
 ) -> Option<NarrowerIn> {
     let callee = hir.bodies().map(|(_, b)| b).find(|b| match &b.owner {
         BodyOwner::Fn(sym) => *sym == unsaid.home,
@@ -924,7 +1011,7 @@ fn render(table: &TypeTable, res: &Resolution, body: &Body, place: &Place) -> St
 
 /// `place` as a tie path: its local, then each type's declared ties where the steps are
 /// what a tie stands for, and fields, `[*]` otherwise.
-fn tie_path(table: &TypeTable, res: &Resolution, body: &Body, place: &Place) -> TiePath {
+pub(super) fn tie_path(table: &TypeTable, res: &Resolution, body: &Body, place: &Place) -> TiePath {
     tie_path_held(table, res, body, place).0
 }
 

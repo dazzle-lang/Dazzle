@@ -92,9 +92,7 @@ impl World {
 
     /// Every effect on everyone runs one turn on: poison and fire hurt, regeneration heals, and
     /// whatever has run out ends. At the end of every turn, after the monsters.
-    pub fn tick_effects(
-        &mut self
-    ) kills self.log@lines, self.actors@items, self.actors[*], self.loot@items {
+    pub fn tick_effects(&mut self) kills self {
         let mut affected = List<Key<Actor>>()
         for i, &a in self.actors.values().indexed() {
             if !a.effects.is_empty() {

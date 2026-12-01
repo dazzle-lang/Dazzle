@@ -9,7 +9,8 @@ area: language
 
 **In the 0.3 plan since 2026-11-29**, as its seventh part, ahead of M21 and M22
 (`docs/tasks/README.md`). **The program is a roguelike**, the user's choice that day:
-`examples/roguelike`, about 4,600 lines of the 10,000 so far.
+`examples/roguelike`, about 4,500 lines of the 10,000 so far. **What to build next, in order
+and with nothing left to ask, is "Next, from 2026-11-30" below.**
 
 ## Where the code is
 
@@ -107,6 +108,104 @@ been is done, above, and changed no clause but its own); a second level kept whi
 player is away (done, above), so a level is not the whole
 world; spells the player chooses targets for; the window's own menus and a game over screen
 with the replay. The build time (T-0012) has not been measured.
+
+## Next, from 2026-11-30: three features, in order
+
+Written so a session can start without asking. The game is a test program: what it should
+do is the session's to choose, within what is below. What is the user's to decide is the
+language, and the rule for that is the last item under "How".
+
+**How, for each feature.**
+
+1. Before: `python3 tools/clause_count.py examples/roguelike/game/src > before.tsv`, and the
+   same for `examples/roguelike/src` and `tests/run/roguelike_sim/src`, into the scratchpad.
+2. Write the bodies with no `kills`, `sends` or `in` clause, as someone with the primer and
+   `dz api` would, then `dz fix tests/run/roguelike_sim` and `dz fix examples/roguelike`.
+   Never write a clause by hand to get past an error: the error is the finding.
+3. After: the counts again, and `diff`. Record under a heading of the feature's own, as the
+   sections below do: functions and clauses before and after, each signature that changed
+   and why (a body, or a type gaining a field), and in how many modules.
+4. Since r183 (D-0142) three more things to record each time: whether `dz fix` wrote `kills
+   self` anywhere a reader would have wanted the list; whether any `DZ0413` came with the
+   offer of a narrower clause, and whether taking it was right; and whether a new field on
+   `World` changed any signature at all.
+5. The sim covers the feature: the world is checked after every turn (`broken`), every game
+   replays to the same world, and a save made with the feature in play reads back, replays
+   and plays on the same. Update `expected.txt` only after reading its diff.
+6. `cargo test -p dz --test run roguelike` and `every_example_builds`; then the game under
+   the sanitizers as [T-0312](T-0312-roguelike-under-sanitizers-its-memory-over.md) ran it
+   (`docs/testing.md`, "Checking under the sanitizers").
+7. A compiler bug met is fixed in the same session if it is small, with a test, and is a
+   task of its own either way. A rule of the language that is in the way is **not** worked
+   around silently and **not** changed: write it as a task with the program that met it,
+   as T-0308 and T-0327 were, go round it in the game, and carry on. Proposals wait for the
+   user; the game does not.
+
+**Feature 1: quests.** State a helper keeps and changes, reached from functions that kill
+nothing today, which is what no feature so far has done.
+
+- A new `game/src/quest.dz`: `pub union Goal { Slay { kind: Kind, wanted: i32 }, Reach {
+  depth: i32 }, Explore { cells: i32 }, Find { name: String } }` and `pub struct Quest {
+  goal, progress: i32, done: bool, reward: i32 }`. `World` gains `pub quests: List<Quest>`,
+  three or four of them made in its constructor from the seed.
+- Progress is noted where the thing happens, in an `impl World` block in `quest.dz`:
+  `note_slain(kind)` from `slay`, `note_depth()` from `descend`, `note_found(&item)` from
+  `pick_up`, and **`note_seen(cells)` from `look`**, in `fov.dz`. `look` kills nothing today
+  and is called after every move, so this is the case to watch: D-0142's measurement says
+  `look` gains a clause of its own and nothing above it changes. Check that against what
+  happens.
+- A quest done gives its reward in gold and a line in the log. `describe.dz` lists the
+  quests in words; the window shows them on a screen of their own, on `q`.
+- The save goes to version 4 and carries each quest; version 3 saves are refused as other
+  old versions are. The sim checks that no quest's progress goes down, that a `Slay`
+  quest's count is never more than `world.slain`, and that one done stays done.
+- The autopilot does not chase quests. It finishes some by playing, which is enough.
+
+**Feature 2: spells the player aims.** Every scroll today acts around the reader. Two that
+take a target, as a wand's bolt does:
+
+- `Spell::Blink`, to an open cell in sight within six, and `Spell::Firestorm`, the fire of
+  `Fireball` centred on a cell in sight. `Action::Cast { slot: usize, at: Point }` beside
+  `Action::Zap`; the replay and the save's history carry it.
+- In the window, reading such a scroll begins aiming as zapping a wand does (`begin_aim`,
+  `Ui`). The `Ui` gains what it aims with. This is the one place so far where a body change
+  gave a function with no clause one (`read_action`, `ui.wand`): watch what it does now.
+- The autopilot reads `Firestorm` at the nearest group of two or more in sight, and
+  `Blink` away when hurt and cornered. The sim's games change, as they should; read the
+  diff of `expected.txt` for a game that ends differently for a reason that is not this.
+
+**Feature 3: the window's menus, and a game over screen with the replay.** Only
+`examples/roguelike/src`, and the first feature with state outside `World`.
+
+- A `Screen` union in the window: `Title`, `Playing`, `Pack`, `Quests`, `Over { replay:
+  World, step: usize }`. The title offers a new game, the saved one if there is one, and
+  quitting. When the game ends, the screen shows how (won, or what killed the player), the
+  turns, the depth, the quests done, and plays the game back from its seed and `history`,
+  a few actions a frame, with space to pause and the arrows to step.
+- The replay is a second `World` alive beside the first, each with its own references:
+  what the tie check says of two worlds in one function is the thing to record.
+- It is a window, so it is checked by eye: build it, run it on display `:0`, press through
+  every screen, and take a screenshot of each (`maim`). `tests/bench_programs/
+  roguelike_frames` keeps the loop without the window: add the menu's and the replay's
+  frames to it, and run `tools/bench_regions.py` to see a frame still allocates nothing on
+  the heap with regions.
+
+**Then measure the build.** Not done at any size so far: `dz build` of the game cold and
+warm, and one edit to a body then a rebuild, with the numbers beside
+[T-0012](T-0012-measure-compile-time-at-scale.md)'s. Write them in a section here.
+
+**Where to stop.** After feature 3 the game should be near 6,500 lines. What comes after
+that, toward 10,000, is chosen from what those three found: write it as the next "Next".
+If a feature finds that D-0142 hurts (a caller that wanted the list, an offer that was
+wrong), stop growing and write that up first, since the user decided it from 4,500 lines.
+
+## Its long clauses collapsed (2026-11-30)
+
+D-0142 (r183), from [T-0328](T-0328-lighter-kills-clauses-analyse-why-they.md)'s analysis of
+what the sections below counted: `dz fix` writes the parameter, `kills self`, once a clause
+would list four paths. The game's 22 clauses of four paths or more, and the sim's `advance`,
+are written that way now, and most of those signatures fit on one line. A new field on
+`World`, which changed 4 or 13 signatures in two modules before, changes none.
 
 ## Levels kept while the player is away (2026-11-30)
 

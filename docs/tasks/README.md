@@ -89,6 +89,20 @@ T-0326, a `defer` that read a variable moved after it. The website is two versio
 docs now, 0.2 at the root and `master` under `/next/`, and decisions changed since they were
 made say so (`revised:`). CI on `master` is green on every job (548f259).
 
+**Where the evening of 2026-11-30 stopped, and what is next.** `kills` clauses were
+analysed and made lighter: `dz fix` writes `kills self` from four paths, a caller that needs
+less is offered the narrower clause (T-0328, D-0142, r183), and the editor shows what a body
+kills beside a clause that says more (T-0320). The roguelike's 23 long clauses are collapsed.
+Three things are written down ready to build, none needing a decision, in this order:
+
+1. **T-0329**, a bug in valid code: `let f = Shelf::add` then `f(&mut s)` is `DZ0436` when
+   the method has a `kills` clause. The cause, the fix and its tests are in the task.
+2. **T-0138**, the roguelike toward 10,000 lines: quests, spells the player aims, then the
+   window's menus and a game over screen with the replay, each counted as its "Next, from
+   2026-11-30" says. It is also the first real test of D-0142.
+3. **T-0330**, what D-0142 and the hint leave, each row small. Row 5 first where there is a
+   VS Code: the hint has only been read over the protocol.
+
 Suggested order, as of 2026-11-29: finish M19's open rows. Then T-0138, with M20 beside it,
 since the program is where an agent's diagnostics are tried; T-0252's hand run early, as the
 nearest thing to someone outside the project writing Dazzle. M21 and M22 after T-0138 has

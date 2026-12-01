@@ -2135,6 +2135,9 @@ pub struct Hint {
     pub offset: u32,
     pub label: String,
     pub kind: HintKind,
+    /// What hovering the hint says, where that is more than its kind does: the whole of a
+    /// list the label only counts.
+    pub tip: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -2146,6 +2149,10 @@ pub enum HintKind {
     /// `kills …` where a function that writes no clause needs one: what its body kills, the
     /// clause `DZ0415`'s fix would insert, shown where it goes (spec §6.7).
     Clause,
+    /// `body kills …` after a `kills` clause that says more than its body kills: a clause
+    /// is the most a function may kill, so `kills self` alone does not say what does die
+    /// (spec §6.7, T-0320).
+    BodyKills,
     /// `region: …`, `result: …` or `heap: …` after a call that allocates: where the compiler
     /// places that memory, and why (spec §14.6, T-0117).
     Placement,
@@ -2188,6 +2195,7 @@ pub fn inlay_hints(a: &Analysis, file: FileId, range: Span) -> Vec<Hint> {
                     offset: l.span.end,
                     label: format!(": {ty}"),
                     kind: HintKind::Type,
+                    tip: None,
                 });
             }
         }
@@ -2196,6 +2204,9 @@ pub fn inlay_hints(a: &Analysis, file: FileId, range: Span) -> Vec<Hint> {
         }
     }
     clause_hints(a, file, range, &mut seen, &mut out);
+    if let Some(table) = a.table.as_ref() {
+        body_kills_hints(hir, table, res, &a.map, file, range, &mut out);
+    }
     placement_hints(a, file, range, &mut out);
     out.sort_by_key(|h| h.offset);
     out
@@ -2211,7 +2222,12 @@ fn placement_hints(a: &Analysis, file: FileId, range: Span, out: &mut Vec<Hint>)
             if at < range.start || at > range.end {
                 continue;
             }
-            out.push(Hint { offset: at, label: site.label(), kind: HintKind::Placement });
+            out.push(Hint {
+                offset: at,
+                label: site.label(),
+                kind: HintKind::Placement,
+                tip: None,
+            });
         }
     }
 }
@@ -2242,8 +2258,48 @@ fn clause_hints(
                 offset: at,
                 label: edit.text.trim_end().to_owned(),
                 kind: HintKind::Clause,
+                tip: None,
             });
         }
+    }
+}
+
+/// How many paths a `body kills …` hint spells out before it counts them instead: an editor
+/// cuts a long hint short, and a long list beside `kills self` is the list `kills self` was
+/// written to spare. The whole of it is in the hint's tip.
+const BODY_KILLS_SHOWN: usize = 3;
+
+/// What a body kills, after a `kills` clause that says more (spec §6.7, T-0320).
+///
+/// A clause is the most a function may kill, and `dz fix` writes the parameter whole once it
+/// would list four paths (D-0142), so a signature often says what may die and not what
+/// does. This shows what does, taking each function the body calls at what its own body
+/// kills. It is a hint and never a warning: a wide clause is allowed, and often meant.
+fn body_kills_hints(
+    hir: &Hir,
+    table: &TypeTable,
+    res: &Resolution,
+    map: &SourceMap,
+    file: FileId,
+    range: Span,
+    out: &mut Vec<Hint>,
+) {
+    for k in dz_flow::ties::body_kills(hir, table, res, map, file, range) {
+        let all = k.paths.join(", ");
+        let label = match k.paths.len() {
+            0 => "body kills nothing".to_owned(),
+            n if n <= BODY_KILLS_SHOWN => format!("body kills {all}"),
+            n => format!("body kills {n} paths"),
+        };
+        let does = match k.paths.is_empty() {
+            true => "This body kills nothing a caller can see".to_owned(),
+            false => format!("This body kills `{all}`"),
+        };
+        let tip = format!(
+            "{does}, counting what the functions it calls kill. The clause is the most the \
+             function may kill, and it is what callers are held to (spec §6.7)."
+        );
+        out.push(Hint { offset: k.at, label, kind: HintKind::BodyKills, tip: Some(tip) });
     }
 }
 
@@ -2284,6 +2340,7 @@ fn field_hints(body: &Body, table: &TypeTable, text: &str, range: Span, out: &mu
                 offset: span.start,
                 label: format!("{}:", field.name),
                 kind: HintKind::Field,
+                tip: None,
             });
         }
     }

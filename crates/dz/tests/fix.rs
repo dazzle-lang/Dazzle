@@ -513,3 +513,192 @@ fn a_method_in_a_block_is_declared_in_the_blocks_file() {
     assert!(declared["file"].as_str().unwrap().ends_with("rules.dz"), "{declared}");
     assert_eq!(declared["line"], 2, "{declared}");
 }
+
+/// A world of six lists, for the clause tests below: `tally` grows four of them, `turn`
+/// calls it and grows a fifth, and nothing but a caller ever touches `map`.
+const WORLD: &str =
+    "pub struct World {\n    pub names: List<String>\n    pub scores: List<i32>\n    \
+     pub log: List<i32>\n    pub seen: List<i32>\n    pub marks: List<i32>\n    \
+     pub map: List<i32>\n}\n\n";
+
+/// The clause a function is written is the parameter, `kills self`, once it would list four
+/// paths under it, whether or not they are everything the parameter owns (spec §6.7,
+/// D-0142): here `map` is never killed. Three paths are written as they are. A function
+/// stored as a value keeps its exact clause, since the function type may allow no more
+/// (`DZ0568`), and a clause that already lists four paths is added to as it stands.
+#[test]
+fn a_clause_of_four_paths_is_written_as_its_parameter() {
+    let dir = project(
+        "four_paths",
+        &format!(
+            "{WORLD}impl World {{\n    \
+             pub fn four(&mut self) {{\n        scores.push(1)\n        log.push(1)\n        \
+             seen.push(1)\n        marks.push(1)\n    }}\n\n    \
+             pub fn three(&mut self) {{\n        scores.push(1)\n        log.push(1)\n        \
+             seen.push(1)\n    }}\n\n    \
+             pub fn stored(&mut self) {{\n        scores.push(1)\n        log.push(1)\n        \
+             seen.push(1)\n        marks.push(1)\n    }}\n\n    \
+             pub fn listed(&mut self) kills self.scores@items, self.log@items, self.seen@items, \
+             self.marks@items {{\n        scores.push(1)\n        log.push(1)\n        \
+             seen.push(1)\n        marks.push(1)\n        names.push(String(\"x\"))\n    }}\n}}\n\n\
+             fn main() {{\n    let mut w = World{{}}\n    w.four()\n    w.three()\n    w.listed()\n    \
+             let f: fn(w: &mut World) kills w = World::stored\n    f(&mut w)\n}}\n"
+        ),
+    );
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    let text = source(&dir);
+    assert!(text.contains("pub fn four(&mut self) kills self {"), "{text}");
+    assert!(
+        text.contains(
+            "pub fn three(&mut self) kills self.scores@items, self.log@items, self.seen@items {"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "pub fn stored(&mut self) kills self.scores@items, self.log@items, self.seen@items, \
+             self.marks@items {"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "pub fn listed(&mut self) kills self.scores@items, self.log@items, self.seen@items, \
+             self.marks@items, self.names@items {"
+        ),
+        "{text}"
+    );
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0));
+}
+
+/// Callers for the next two tests: one keeps a reference into `map` across `turn`, and one
+/// walks `map` and calls it on every pass.
+const PLAY_WALK: &str = "fn play(world: &mut World) kills world {\n    \
+     let cell = &world.map[0]\n    world.turn()\n    println!(\"{}\", cell)\n}\n\n\
+     fn walk(world: &mut World) kills world {\n    \
+     for m in world.map {\n        world.turn()\n        println!(\"{}\", m)\n    }\n}\n\n";
+
+/// A clause is the most a function may kill, so a reference can die at a call whose body
+/// leaves its memory alone (spec §6.7). Where narrower clauses would keep it, the help says
+/// which and the editor offers them, on the function and on what it calls that says more
+/// than it kills too, since `turn`'s body kills what `tally`'s clause says (D-0142). A loop
+/// that goes on over such memory is offered the same; a reference into what the body does
+/// kill, `count`'s into `scores`, is not. The clauses here are their author's, so `dz fix` leaves them.
+#[test]
+fn a_clause_wider_than_its_body_is_offered_narrower_where_a_use_needs_it() {
+    let dir = project(
+        "wider_clause",
+        &format!(
+            "{WORLD}impl World {{\n    \
+             fn tally(&mut self) kills self {{\n        scores.push(1)\n        log.push(1)\n        \
+             seen.push(1)\n        marks.push(1)\n    }}\n\n    \
+             pub fn turn(&mut self) kills self {{\n        self.tally()\n        \
+             names.push(String(\"x\"))\n    }}\n}}\n\n{PLAY_WALK}\
+             fn count(world: &mut World) kills world {{\n    \
+             let score = &world.scores[0]\n    world.turn()\n    println!(\"{{}}\", score)\n}}\n\n\
+             fn main() {{\n    let mut w = World{{}}\n    w.map.push(7)\n    w.scores.push(1)\n    \
+             play(&mut w)\n    walk(&mut w)\n    count(&mut w)\n}}\n"
+        ),
+    );
+    let before = source(&dir);
+    let line = |text: &str| before.lines().position(|l| l.contains(text)).unwrap() as u64 + 1;
+    let v = json(&dir);
+    let found: Vec<&serde_json::Value> =
+        v["diagnostics"].as_array().unwrap().iter().filter(|d| d["code"] == "DZ0413").collect();
+    let lines: Vec<u64> = found.iter().map(|d| d["line"].as_u64().unwrap()).collect();
+    assert_eq!(
+        lines,
+        [
+            line("println!(\"{}\", cell)"),
+            line("for m in world.map"),
+            line("println!(\"{}\", score)")
+        ],
+        "{v}"
+    );
+    for d in &found[..2] {
+        let help = d["help"][0].as_str().unwrap();
+        assert!(
+            help.contains("`turn` says `kills self`")
+                && help.contains(
+                    "write `kills self.scores@items, self.log@items, self.seen@items, \
+                     self.marks@items, self.names@items` on `turn`"
+                )
+                && help.contains("the function it calls"),
+            "{d}"
+        );
+        assert_eq!(
+            d["fix"]["title"],
+            "write what their bodies kill on `turn` and the function it calls"
+        );
+        assert_eq!(d["fix"]["certain"], false);
+        assert_eq!(d["fix"]["edits"].as_array().map(Vec::len), Some(2), "{d}");
+    }
+    // `turn` does grow `scores`: no clause keeps a reference into it.
+    assert!(found[2]["fix"].is_null(), "{}", found[2]);
+    assert!(!found[2]["help"][0].as_str().unwrap().contains("says `kills self`"), "{}", found[2]);
+
+    Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert_eq!(source(&dir), before, "a clause its author wrote is never narrowed unasked");
+
+    take(&dir, &found[0]["fix"]);
+    let text = source(&dir);
+    assert!(
+        text.contains(
+            "fn tally(&mut self) kills self.scores@items, self.log@items, self.seen@items, \
+             self.marks@items {"
+        ) && text.contains(
+            "pub fn turn(&mut self) kills self.scores@items, self.log@items, self.seen@items, \
+             self.marks@items, self.names@items {"
+        ),
+        "{text}"
+    );
+    let v = json(&dir);
+    let left: Vec<u64> = v["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|d| d["code"] == "DZ0413")
+        .map(|d| d["line"].as_u64().unwrap())
+        .collect();
+    assert_eq!(left, [line("println!(\"{}\", score)")], "the clauses mend both uses: {v}");
+}
+
+/// `dz fix` writes `kills self` for four paths, and takes that back where it would refuse
+/// code it can see: a caller that keeps a reference across the call, into memory the body
+/// leaves alone, gets the narrower clauses in the same run (D-0142). Only clauses `dz fix`
+/// wrote itself in that run are narrowed this way.
+#[test]
+fn dz_fix_narrows_the_clauses_it_wrote_where_a_caller_needs_them_narrower() {
+    let dir = project(
+        "own_clauses",
+        &format!(
+            "{WORLD}impl World {{\n    \
+             fn tally(&mut self) {{\n        scores.push(1)\n        log.push(1)\n        \
+             seen.push(1)\n        marks.push(1)\n    }}\n\n    \
+             pub fn turn(&mut self) {{\n        self.tally()\n        \
+             names.push(String(\"x\"))\n    }}\n}}\n\n{}\
+             fn main() {{\n    let mut w = World{{}}\n    w.map.push(7)\n    play(&mut w)\n    \
+             walk(&mut w)\n}}\n",
+            PLAY_WALK.replace(" kills world", "")
+        ),
+    );
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{said}\n{}", source(&dir));
+    let text = source(&dir);
+    assert!(
+        text.contains(
+            "fn tally(&mut self) kills self.scores@items, self.log@items, self.seen@items, \
+             self.marks@items {"
+        ) && text.contains(
+            "pub fn turn(&mut self) kills self.scores@items, self.log@items, self.seen@items, \
+             self.marks@items, self.names@items {"
+        ),
+        "{text}"
+    );
+    // The callers themselves keep nothing across a call to them: the parameter, whole.
+    assert!(text.contains("fn play(world: &mut World) kills world {"), "{text}");
+    assert!(text.contains("fn walk(world: &mut World) kills world {"), "{text}");
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{said}");
+}

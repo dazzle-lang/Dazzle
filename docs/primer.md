@@ -177,8 +177,11 @@ one. `std`'s `pop` says `-> T? in self@home`: what it takes out was in the list'
 ## Invalidation: `kills`
 
 A function that may move or free memory its caller can see says so after its signature, in a
-`kills` clause, and says exactly that. A reference into what was killed cannot be used.
-`dz fix` writes most clauses for you.
+`kills` clause: the most it may kill, never less than its body does. A reference into what
+was killed cannot be used. `dz fix` writes most clauses for you: the paths that die, or the
+whole parameter, `kills world`, once there would be four of them. If a reference of yours
+then dies at a call that does not really touch its memory, the error names the narrower
+clause to write on the function called.
 
 ```dz
 fn fill(xs: &mut List<i32>) kills xs@items {     // `push` may reallocate `xs`

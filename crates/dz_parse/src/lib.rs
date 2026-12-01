@@ -482,8 +482,12 @@ impl<'a> Parser<'a> {
         let edit = dz_diag::Edit { file: self.file, span, text: text.to_owned() };
         if let Some(d) = self.diags.iter_mut().last() {
             if d.fix.is_none() {
-                d.fix =
-                    Some(dz_diag::Fix { title: title.into(), edits: vec![edit], certain: true });
+                d.fix = Some(dz_diag::Fix {
+                    title: title.into(),
+                    edits: vec![edit],
+                    certain: true,
+                    revises_fix: false,
+                });
             }
         }
     }

@@ -101,6 +101,7 @@ The safety rules have been checked on programs of a few hundred lines. One of te
 |---|---|
 | A program of ten thousand lines or more, written the way Dazzle means to be written, with what hurts recorded | T-0138 |
 | How exact a `kills` clause must be, decided from that program | T-0137 |
+| Long `kills` clauses made short: `dz fix` writes `kills self` from four paths, and a caller that needs less is offered the narrower clause | T-0328 |
 | Spellings that do two jobs, settled while no program outside the repository would break | T-0305, T-0070 |
 
 ## After 0.3

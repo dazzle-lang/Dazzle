@@ -351,6 +351,12 @@ A function's result with no `in` is tied to its whole input: `hero_mut(&mut self
 Actor` gives a hero that a kill of anything in the world ends. Where that is the reason,
 the help names the clause to write on that function, `in self.actors@items`.
 
+A `kills` clause is the most a function may kill, and a long one is written as the whole
+parameter, `kills self`. So a reference can die at a call whose body never touches its
+memory. Where that is the reason, the help names the narrower clause to write on that
+function, and on the functions it calls that say more than they kill too; the editor offers
+the edit.
+
 ```dz
 fn main() {
     let mut scores = List<i32>()
@@ -416,6 +422,8 @@ references survive the call without reading the body (spec §6.7). The clause is
 the function may kill: it may say more than the body does, a promise a `pub` function keeps
 room in, but never less. A body that kills what its `kills` clause leaves out is an error
 where it kills; `dz fix` writes the clause the body needs, keeping any path already written.
+Once that clause would list four paths under one parameter, it names the parameter instead,
+`kills self`: shorter to read, and unchanged when the type gains a field.
 
 ```dz
 fn fill(xs: &mut List<i32>) {

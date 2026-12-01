@@ -77,10 +77,7 @@ impl World {
     }
 
     /// The player has stepped onto `p`: whatever trap is there goes off.
-    pub fn spring(
-        &mut self,
-        p: Point
-    ) kills self.log@lines, self.actors[*], self.actors@items, self.loot@items {
+    pub fn spring(&mut self, p: Point) kills self {
         let i = self.trap_at(p) or return
         let kind = self.traps[i].kind
         self.traps[i].found = true

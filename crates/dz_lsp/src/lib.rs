@@ -809,7 +809,9 @@ impl Server {
                 .map(|h| {
                     let position = convert::position(source, h.offset);
                     // `List<i32>() region: …`, apart from the `)` it follows.
-                    let after_call = h.kind == ide::HintKind::Placement;
+                    let after_call =
+                        matches!(h.kind, ide::HintKind::Placement | ide::HintKind::BodyKills);
+                    let tip = h.tip.map(InlayHintTooltip::String);
                     let (kind, before, tooltip, text_edits) = match h.kind {
                         // `id: 1`, not `id:1`: the hint sits before the value it names.
                         ide::HintKind::Field => (Some(InlayHintKind::PARAMETER), true, None, None),
@@ -827,6 +829,10 @@ impl Server {
                                 new_text: format!("{} ", h.label),
                             }]),
                         ),
+                        // After the clause, and nothing to accept: narrowing one clause
+                        // is only valid with those of the functions it calls, which is the
+                        // fix `DZ0413` offers where a caller needs it.
+                        ide::HintKind::BodyKills => (None, false, tip, None),
                         // After the call, and nothing to accept: it is not source.
                         ide::HintKind::Placement => (
                             None,

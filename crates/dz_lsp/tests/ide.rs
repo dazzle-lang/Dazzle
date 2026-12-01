@@ -512,6 +512,66 @@ fn inlay_hints_show_the_clause_a_body_needs() {
     assert_eq!(clauses, [(brace, "kills ys@items")], "one hint, before `grow`'s body: {hints:?}");
 }
 
+/// A `kills` clause is the most a function may kill, and `dz fix` writes the parameter
+/// whole from four paths (spec §6.7, D-0142), so the editor shows what the body does kill
+/// after a clause that says more (T-0320). It follows the calls the body makes: `two` kills
+/// what `one`'s body does, not what `one`'s clause says. Up to three paths are spelt out,
+/// more are counted with the list in the tip, and a clause that says exactly what dies has
+/// no hint. Nothing here is a diagnostic: a wide clause is allowed.
+#[test]
+fn inlay_hints_show_what_a_body_kills_after_a_wider_clause() {
+    let (a, f, text) = edited(|t: &str| {
+        format!(
+            "{t}\nstruct Pile {{\n    pub a: List<i32>\n    pub b: List<i32>\n    \
+             pub c: List<i32>\n    pub d: List<i32>\n    pub e: List<i32>\n\n    \
+             pub fn four(&mut self) kills self {{\n        a.push(1)\n        b.push(1)\n        \
+             c.push(1)\n        d.push(1)\n    }}\n\n    \
+             pub fn one(&mut self) kills self {{\n        a.push(1)\n    }}\n\n    \
+             pub fn two(&mut self) kills self {{\n        self.one()\n        b.push(1)\n    }}\n\n    \
+             pub fn idle(&mut self) -> usize kills self {{\n        return a.len()\n    }}\n\n    \
+             pub fn exact(&mut self) kills self.a@items {{\n        a.push(1)\n    }}\n}}\n"
+        )
+    });
+    assert!(!a.diags.has_errors(), "the program must check cleanly");
+    let before = a.diags.len();
+    let hints = ide::inlay_hints(&a, f, dz_span::Span::new(0, text.len()));
+    let shown: Vec<(u32, &str)> = hints
+        .iter()
+        .filter(|h| h.kind == ide::HintKind::BodyKills)
+        .map(|h| (h.offset, h.label.as_str()))
+        .collect();
+    let after = |name: &str| {
+        let sig = format!("fn {name}(&mut self)");
+        let start = text.find(&sig).unwrap_or_else(|| panic!("`{sig}` is not in the text"));
+        (start + text[start..].find("kills self").unwrap() + "kills self".len()) as u32
+    };
+    assert_eq!(
+        shown,
+        [
+            (after("four"), "body kills 4 paths"),
+            (after("one"), "body kills self.a@items"),
+            (after("two"), "body kills self.a@items, self.b@items"),
+            (after("idle"), "body kills nothing"),
+        ],
+        "{hints:?}"
+    );
+    let tip = |label: &str| {
+        let h = hints.iter().find(|h| h.label == label).unwrap();
+        h.tip.clone().unwrap_or_default()
+    };
+    assert!(
+        tip("body kills 4 paths")
+            .contains("`self.a@items, self.b@items, self.c@items, self.d@items`"),
+        "the tip has the whole list: {hints:?}"
+    );
+    assert!(tip("body kills nothing").contains("kills nothing a caller can see"), "{hints:?}");
+    assert_eq!(a.diags.len(), before, "a hint is not a finding");
+    assert!(
+        !a.diags.iter().any(|d| d.message.contains("Pile") || d.message.contains("kills")),
+        "a clause wider than its body is no diagnostic"
+    );
+}
+
 /// Each allocation shows where its memory goes, after the call: the label `dz placements`
 /// prints, from the one analysis codegen reads (spec §14.6).
 #[test]

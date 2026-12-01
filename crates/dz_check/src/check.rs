@@ -3700,6 +3700,7 @@ impl<'a, 'c> Body<'a, 'c> {
                 title: format!("refer to it with `&{}`", name.name),
                 edits: vec![edit],
                 certain: false,
+                revises_fix: false,
             });
         }
     }

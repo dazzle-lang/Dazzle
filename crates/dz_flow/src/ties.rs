@@ -11,12 +11,14 @@
 
 mod access;
 mod body;
+mod narrow;
 mod report;
 pub use body::{
-    analyse_body, analyse_homes, unguarded, BodyAnalysis, BodyKill, HomesFound, Incomplete,
-    InvalidReturn, InvalidUse, KillKind, Unsaid,
+    analyse_body, analyse_homes, unguarded, BodyAnalysis, BodyKill, Called, HomesFound, Incomplete,
+    InvalidReturn, InvalidUse, KillKind,
 };
 pub(crate) use body::{analyse_regions, lend_keeps, sends_to_self, Refusal, RegionRefusal};
+pub use narrow::{body_kills, BodyKills};
 pub use report::{report, report_homes};
 
 use std::cell::RefCell;

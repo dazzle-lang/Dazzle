@@ -112,10 +112,7 @@ fn play(seed: u64, turns: i32) {
 }
 
 /// Up to `turns` more turns of the autopilot.
-fn advance(
-    world: &mut World,
-    turns: i32
-) kills world.history@items, world.log@lines, world.actors@items, world.actors[*], world.loot@items, world.loot[*], world.shop, world.map, world.traps@items, world.scent@items, world.kept@items, world.kept[*] {
+fn advance(world: &mut World, turns: i32) kills world {
     let until = world.turn + turns
     while world.phase == Phase::Playing && world.turn < until {
         let before = world.turn

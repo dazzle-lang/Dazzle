@@ -115,10 +115,7 @@ impl World {
 
     /// The player shoots their readied launcher at the cell `target`. `false`, costing no turn,
     /// when there is nothing to shoot with or nothing to aim at.
-    pub fn shoot(
-        &mut self,
-        target: Point
-    ) -> bool kills self.log@lines, self.loot[*], self.loot@items, self.actors@items, self.actors[*] {
+    pub fn shoot(&mut self, target: Point) -> bool kills self {
         let hero = self.hero_mut()
         let aim = launcher_aim(hero) or {
             self.log.add(String("You have nothing ready to shoot with."))
@@ -158,11 +155,7 @@ impl World {
     }
 
     /// The player zaps the wand at `slot` toward the cell `target`.
-    pub fn zap(
-        &mut self,
-        slot: usize,
-        target: Point
-    ) -> bool kills self.log@lines, self.actors[*], self.actors@items, self.loot@items {
+    pub fn zap(&mut self, slot: usize, target: Point) -> bool kills self {
         let hero = self.hero_mut()
         if slot >= hero.pack.len() || target == hero.at {
             return false
@@ -194,12 +187,7 @@ impl World {
     }
 
     /// What a bolt of `bolt`, from `from`, does to whoever it reaches.
-    pub fn bolt_hits(
-        &mut self,
-        who: Key<Actor>,
-        bolt: Bolt,
-        from: Key<Actor>
-    ) kills self.log@lines, self.actors[*], self.actors@items, self.loot@items {
+    pub fn bolt_hits(&mut self, who: Key<Actor>, bolt: Bolt, from: Key<Actor>) kills self {
         let target = self.actors.get(who) or return
         let name = if who == self.player {
             String("you")
@@ -270,10 +258,7 @@ pub fn launcher_aim(hero: &Actor) -> Aim? {
 }
 
 /// One arrow from the stack at `slot`, the stack gone with its last.
-fn spend_ammo(
-    hero: &mut Actor,
-    slot: usize
-) kills hero.wielded, hero.worn, hero.launcher, hero.pack@items, hero.pack[*] {
+fn spend_ammo(hero: &mut Actor, slot: usize) kills hero {
     switch hero.pack[slot].kind {
         case Ammo(a) {
             if a.count > 1 {

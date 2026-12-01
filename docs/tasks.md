@@ -78,6 +78,20 @@ T-0326, a `defer` that read a variable moved after it. The website is two versio
 docs now, 0.2 at the root and `master` under `/next/`, and decisions changed since they were
 made say so (`revised:`). CI on `master` is green on every job (548f259).
 
+**Where the evening of 2026-11-30 stopped, and what is next.** `kills` clauses were
+analysed and made lighter: `dz fix` writes `kills self` from four paths, a caller that needs
+less is offered the narrower clause (T-0328, D-0142, r183), and the editor shows what a body
+kills beside a clause that says more (T-0320). The roguelike's 23 long clauses are collapsed.
+Three things are written down ready to build, none needing a decision, in this order:
+
+1. **T-0329**, a bug in valid code: `let f = Shelf::add` then `f(&mut s)` is `DZ0436` when
+   the method has a `kills` clause. The cause, the fix and its tests are in the task.
+2. **T-0138**, the roguelike toward 10,000 lines: quests, spells the player aims, then the
+   window's menus and a game over screen with the replay, each counted as its "Next, from
+   2026-11-30" says. It is also the first real test of D-0142.
+3. **T-0330**, what D-0142 and the hint leave, each row small. Row 5 first where there is a
+   VS Code: the hint has only been read over the protocol.
+
 Suggested order, as of 2026-11-29: finish M19's open rows. Then T-0138, with M20 beside it,
 since the program is where an agent's diagnostics are tried; T-0252's hand run early, as the
 nearest thing to someone outside the project writing Dazzle. M21 and M22 after T-0138 has
@@ -294,7 +308,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
 
-## M9 — LSP: diagnostics, hover, go-to-definition, completion (10 open)
+## M9 — LSP: diagnostics, hover, go-to-definition, completion (9 open)
 
 - **[T-0022](tasks/T-0022-more-code-actions-inlay-hints-for.md)** More code actions, and inlay hints for implicit `drop`s · deferral, editor
 - **[T-0023](tasks/T-0023-no-incremental-analysis.md)** No incremental analysis · deferral, editor
@@ -305,7 +319,6 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0072](tasks/T-0072-doxygen-comment-generation-in-vs-code.md)** Doxygen comment generation in the VS Code extension · feature, editor
 - **[T-0074](tasks/T-0074-debugging-next-steps.md)** Debugging, next steps · feature, editor
 - **[T-0289](tasks/T-0289-dz-lsp-answers-no-find-implementations.md)** dz lsp answers no find-implementations or call hierarchy · deferral, editor
-- **[T-0320](tasks/T-0320-show-what-body-kills-where-its.md)** Show what a body kills where its kills clause promises more · feature, editor
 
 ## M10 — Macros (5 open)
 
@@ -360,14 +373,15 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0298](tasks/T-0298-mut-array-passed-function-that-returns.md)** &mut of an array passed to a function that returns a view of it is DZ0436 · deferral, checker
 - **[T-0301](tasks/T-0301-port-ecs-benchmark-library-from-query2.md)** Port the ECS benchmark's library from query2 to the one query over a pack · feature, concurrency
 
-## M20 — Working with an agent (6 open)
+## M20 — Working with an agent (7 open)
 
 - **[T-0059](tasks/T-0059-diagnostics-for-habits-from-rust-c.md)** Diagnostics for habits from Rust and C++ · feature, llm-tooling
 - **[T-0065](tasks/T-0065-checking-game-without-looking-at-it.md)** Checking a game without looking at it · feature, llm-tooling
 - **[T-0067](tasks/T-0067-doc-tests.md)** Doc tests · design, language
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 - **[T-0287](tasks/T-0287-dz-fmt-with-no-file-formats.md)** dz fmt with no file formats the project, as dz check checks it · feature, llm-tooling
-- **[T-0328](tasks/T-0328-lighter-kills-clauses-analyse-why-they.md)** "Lighter kills clauses: analyse why they grow and ripple, and propose what would make them lighter" · design, ownership
+- **[T-0329](tasks/T-0329-method-bound-by-let-with-no.md)** A method bound by let with no type, then called, is DZ0436 when it has a kills clause · bug, ownership
+- **[T-0330](tasks/T-0330-what-d-0142-narrower-clauses-body.md)** "What D-0142's narrower clauses and the body-kills hint leave: recursion, the fewest edits, the walk kept, clause order" · deferral, ownership
 
 ## M21 — MSVC (2 open)
 

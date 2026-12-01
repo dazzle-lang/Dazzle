@@ -2,7 +2,7 @@
 //!
 //! `lex`, `parse` and `fmt` exist at M1. The full subcommand set is in spec §17.3.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 mod agent;
@@ -310,8 +310,9 @@ fn cmd_fix(
     // six runs by hand (T-0308). The bound is for a fix that would undo another.
     let mut total = 0;
     let mut last = FixPass { applied: 0, left: 0, errors: false, failed: false };
+    let mut written = Written::default();
     for _ in 0..FIX_PASSES {
-        last = fix_pass(entry, options, cxx, dry_run);
+        last = fix_pass(entry, options, cxx, dry_run, &mut written);
         total += last.applied;
         if dry_run || last.applied == 0 || last.failed {
             break;
@@ -348,12 +349,58 @@ struct FixPass {
     failed: bool,
 }
 
+/// The text `dz fix` has inserted in this run, as byte ranges in each file as it now is on
+/// disk. A suggestion that revises a fix (`dz_diag::Fix::revises_fix`) is applied only
+/// where every edit lands inside one: a `kills` clause `dz fix` wrote as `kills self` and a
+/// caller turns out to need narrower is `dz fix`'s to write again, and one its author wrote
+/// is a promise it leaves alone (D-0142).
+#[derive(Default)]
+struct Written {
+    ranges: std::collections::HashMap<PathBuf, Vec<(usize, usize)>>,
+}
+
+impl Written {
+    fn holds(&self, path: &Path, span: dz_span::Span) -> bool {
+        let (start, end) = (span.start as usize, span.end as usize);
+        self.ranges
+            .get(path)
+            .is_some_and(|ranges| ranges.iter().any(|(a, b)| *a <= start && end <= *b))
+    }
+
+    /// Follow one edit to `path`, of `start..end` to `len` bytes of new text. Edits are
+    /// given last first, so every range after one has already been through its own.
+    fn follow(&mut self, path: &Path, start: usize, end: usize, len: usize) {
+        let ranges = self.ranges.entry(path.to_owned()).or_default();
+        let mut inside = false;
+        ranges.retain_mut(|(a, b)| {
+            if *a <= start && end <= *b && (start < end || *a < start && start < *b) {
+                // Inside text that is `dz fix`'s own: still its own, at its new length.
+                *b = *b + len - (end - start);
+                inside = true;
+                true
+            } else if end <= *a {
+                *a = *a + len - (end - start);
+                *b = *b + len - (end - start);
+                true
+            } else {
+                // Before the edit it stays put; half over it, it is no longer known.
+                *b <= start
+            }
+        });
+        // Text put where there was none is `dz fix`'s own. What it wrote over was not.
+        if start == end && !inside {
+            ranges.push((start, start + len));
+        }
+    }
+}
+
 /// One analysis, and every certain fix it offers applied.
 fn fix_pass(
     entry: &str,
     options: &dz_driver::BuildOptions,
     cxx: Option<&str>,
     dry_run: bool,
+    written: &mut Written,
 ) -> FixPass {
     let analysis = analyse_for_build(entry, options, cxx);
     let map = &analysis.map;
@@ -361,7 +408,13 @@ fn fix_pass(
         std::collections::BTreeMap::new();
     let mut applied: Vec<(&dz_diag::Diagnostic, &dz_diag::Fix)> = Vec::new();
     for d in analysis.diags.iter() {
-        let Some(fix) = d.fix.as_ref().filter(|f| f.certain) else { continue };
+        let own = |f: &dz_diag::Fix| {
+            f.revises_fix
+                && f.edits.iter().all(|e| {
+                    map.try_get(e.file).is_some_and(|file| written.holds(file.path(), e.span))
+                })
+        };
+        let Some(fix) = d.fix.as_ref().filter(|f| f.certain || own(f)) else { continue };
         // A fix whose edits cannot all be taken is not taken at all: half a fix is a
         // different program.
         let clashes = fix.edits.iter().any(|e| {
@@ -406,6 +459,12 @@ fn fix_pass(
             edits.sort_by_key(|e| std::cmp::Reverse((e.span.start, e.span.end)));
             for e in edits {
                 text.replace_range(e.span.range(), &e.text);
+                written.follow(
+                    source.path(),
+                    e.span.start as usize,
+                    e.span.end as usize,
+                    e.text.len(),
+                );
             }
             if let Err(e) = std::fs::write(source.path(), text) {
                 eprintln!("error: cannot write {}: {e}", source.path().display());

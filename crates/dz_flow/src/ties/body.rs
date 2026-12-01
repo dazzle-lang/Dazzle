@@ -47,13 +47,15 @@ pub struct InvalidUse {
     pub by_drop: bool,
     /// The call the view came from, when its signature says no `in` and so tied it to
     /// everything under `tie`: an `in` there may be all this use needs (T-0308).
-    pub unsaid: Option<Unsaid>,
+    pub unsaid: Option<Called>,
 }
 
-/// A function whose result is a view and whose signature says no `in`, so the result is in
-/// its one view input whole (spec §6.7): the function a call names, not the body it runs.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Unsaid {
+/// The function a call names, not the body it runs. A help names one where another clause
+/// on it would mend a use: a function whose result is a view and whose signature says no
+/// `in`, so the result is in its one view input whole (spec §6.7, T-0308), or one whose
+/// `kills` clause says more than its body kills (D-0142).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Called {
     /// The function's symbol, or for a method the type it is written in.
     pub home: SymbolId,
     pub name: String,
@@ -612,12 +614,12 @@ struct Analysis<'a> {
     homes_result: Vec<usize>,
     /// The by-value parameters that stay in the call; set only by [`analyse_regions`].
     staying: Option<&'a Staying>,
-    /// A function taken to say `in` these paths, though it says none: see
-    /// [`analyse_body_assuming`].
-    assumed: Option<(Unsaid, Vec<TiePath>)>,
+    /// Clauses the functions this body calls are taken to say, though they say otherwise:
+    /// see [`analyse_body_assuming`] and [`analyse_body_killing`].
+    assumed: Assumed,
     /// The functions this body calls whose results say no `in`, each once, so a view
     /// remembers its own by a number ([`Origin::unsaid`]).
-    unsaid: Vec<Unsaid>,
+    unsaid: Vec<Called>,
     /// The regions a `Box` call's contents hold, from `call` to the `Call` node that adds
     /// them to the box's own value. Empty between calls.
     contents: Vec<usize>,
@@ -704,10 +706,35 @@ pub(super) fn analyse_body_assuming(
     body: &Body,
     table: &TypeTable,
     res: &Resolution,
-    who: &Unsaid,
+    who: &Called,
     paths: &[TiePath],
 ) -> BodyAnalysis {
-    analyse_assuming(body, table, res, None, None, None, Some((who.clone(), paths.to_vec()))).0
+    let assumed = Assumed { ins: Some((who.clone(), paths.to_vec())), kills: Vec::new() };
+    analyse_assuming(body, table, res, None, None, None, assumed).0
+}
+
+/// [`analyse_body`] as it would be had each function in `kills` said that `kills` clause in
+/// place of its own. Nothing is checked this way: it is how a help finds what a body kills
+/// when the functions it calls say more than they kill, and whether narrower clauses would
+/// mend the use it is about (D-0142).
+pub(super) fn analyse_body_killing(
+    body: &Body,
+    table: &TypeTable,
+    res: &Resolution,
+    kills: &[(Called, Vec<TiePath>)],
+) -> BodyAnalysis {
+    let assumed = Assumed { ins: None, kills: kills.to_vec() };
+    analyse_assuming(body, table, res, None, None, None, assumed).0
+}
+
+/// What a help tries out on the functions a body calls, to learn whether writing it would
+/// mend a use rather than guess.
+#[derive(Clone, Default)]
+struct Assumed {
+    /// A function taken to say `in` these paths, though it says none (T-0308).
+    ins: Option<(Called, Vec<TiePath>)>,
+    /// Functions taken to say these `kills` clauses, in place of their own (D-0142).
+    kills: Vec<(Called, Vec<TiePath>)>,
 }
 
 /// The homes walk (D-0097, T-0200 stage 2): what the body does with the memory its inputs
@@ -906,7 +933,7 @@ fn analyse(
     homes: Option<Homes>,
     staying: Option<&Staying>,
 ) -> (BodyAnalysis, Option<Regions>, Option<Homes>) {
-    analyse_assuming(body, table, res, regions, homes, staying, None)
+    analyse_assuming(body, table, res, regions, homes, staying, Assumed::default())
 }
 
 fn analyse_assuming(
@@ -916,7 +943,7 @@ fn analyse_assuming(
     regions: Option<Regions>,
     homes: Option<Homes>,
     staying: Option<&Staying>,
-    assumed: Option<(Unsaid, Vec<TiePath>)>,
+    assumed: Assumed,
 ) -> (BodyAnalysis, Option<Regions>, Option<Homes>) {
     let mut cx = Analysis {
         staying,
@@ -2375,16 +2402,29 @@ impl Analysis<'_> {
         span: Span,
     ) -> Value {
         // The `in` a help is trying out on this callee ([`analyse_body_assuming`]).
-        let assumed = self.assumed.as_ref().and_then(|(who, paths)| {
-            let named = signature.owner == Some(who.home)
-                && signature.name == who.name
-                && signature.sig.ret_ties.is_empty();
-            named.then(|| {
+        let names = |who: &Called| signature.owner == Some(who.home) && signature.name == who.name;
+        let assumed = self
+            .assumed
+            .ins
+            .as_ref()
+            .filter(|(who, _)| names(who) && signature.sig.ret_ties.is_empty())
+            .map(|(_, paths)| {
                 let mut s = signature.clone();
                 s.sig.ret_ties = paths.clone();
                 s
-            })
-        });
+            });
+        let signature = assumed.as_ref().unwrap_or(signature);
+        // The `kills` a help is trying out on it ([`analyse_body_killing`]).
+        let assumed = self
+            .assumed
+            .kills
+            .iter()
+            .find(|(who, _)| names(who) && !signature.sig.kills_unknown)
+            .map(|(_, paths)| {
+                let mut s = signature.clone();
+                s.sig.kills = paths.clone();
+                s
+            });
         let signature = assumed.as_ref().unwrap_or(signature);
         let outer_foreign = self.foreign;
         self.foreign |= signature.sig.kills_unknown;
@@ -2589,7 +2629,7 @@ impl Analysis<'_> {
                                         });
                                         known.unwrap_or_else(|| {
                                             let name = signature.name.clone();
-                                            self.unsaid.push(Unsaid { home, name });
+                                            self.unsaid.push(Called { home, name });
                                             self.unsaid.len() - 1
                                         }) as u32
                                     });

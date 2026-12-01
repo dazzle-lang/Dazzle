@@ -60,6 +60,9 @@ pub struct Edit {
 /// compiler's best guess at what was meant ("did you mean `count`?"), which an editor offers
 /// by its title for someone to pick and `dz fix` never applies. There is no third kind: a
 /// change that might be wrong in a way its title does not show is left as prose.
+///
+/// One suggestion `dz fix` does apply, and only to its own work: one that
+/// [revises a fix](Self::revises_fix).
 #[derive(Clone, Debug)]
 pub struct Fix {
     /// What the editor lists, imperative and short: "add the missing arms".
@@ -67,6 +70,13 @@ pub struct Fix {
     pub edits: Vec<Edit>,
     /// Applied by `dz fix` without asking, rather than only offered.
     pub certain: bool,
+    /// A suggestion that rewrites what a certain fix writes: the `kills` clauses `dz fix`
+    /// wrote as a whole parameter, `kills self`, narrowed to what the bodies kill for a
+    /// caller that needs the difference (D-0142). Where every edit lands on text `dz fix`
+    /// itself wrote in the same run, it is `dz fix` choosing again between two clauses it
+    /// could have written, and it applies it. Anywhere else the clause is its author's
+    /// promise, and the change is only offered.
+    pub revises_fix: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -147,14 +157,14 @@ impl Diagnostic {
     /// Attach the edit that resolves this (spec §17.4). The `help:` line still says it in
     /// words, for a reader in a terminal; this is the same answer as data.
     pub fn with_fix(mut self, title: impl Into<String>, edits: Vec<Edit>) -> Diagnostic {
-        self.fix = Some(Fix { title: title.into(), edits, certain: true });
+        self.fix = Some(Fix { title: title.into(), edits, certain: true, revises_fix: false });
         self
     }
 
     /// Attach a fix that is the compiler's best guess rather than a certainty: offered by an
     /// editor under its title, never applied by `dz fix` (see [`Fix`]).
     pub fn with_suggestion(mut self, title: impl Into<String>, edits: Vec<Edit>) -> Diagnostic {
-        self.fix = Some(Fix { title: title.into(), edits, certain: false });
+        self.fix = Some(Fix { title: title.into(), edits, certain: false, revises_fix: false });
         self
     }
 

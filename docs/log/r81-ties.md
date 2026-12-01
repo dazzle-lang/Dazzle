@@ -6,6 +6,48 @@ T-0107. How it came about: the regions prototype (T-0104, T-0105, on the branch
 safety rested on rules a test had found. The user's own "ties" idea supplied the checker, and
 D-0091 was decided on 2026-10-27.
 
+## T-0328, r183: `dz fix` writes `kills self` from four paths, and a caller is offered less (2026-11-30)
+
+D-0142, the user's call (A with A+), from a measurement over the five example programs:
+widening every clause to its parameters cost no caller anything, and every clause that had
+changed as the roguelike grew had changed because a type gained a field. No program's
+meaning changes.
+
+**The collapse** is `report`'s, where the clause a body needs is made: four paths or more
+under one parameter become the parameter (`COLLAPSE_AT`), without T-0308's condition that
+they cover everything it owns. That condition had failed on `act` over a single tie,
+`self.history[*]`, a union's payload in each recorded action. Kept exact: a function used
+as a value anywhere (`used_as_value`), since a function type may allow no more
+(`DZ0568`), and a clause that already lists four paths, which is added to as it stands.
+
+**The offer** is `ties/narrow.rs`. For a `DZ0413` whose kill is a call, it finds what the
+called body kills, taking each function *it* calls at what its body kills, and so on down
+(`Narrower::read`, one walk of each body, with the callees' clauses replaced through
+`analyse_body_killing`). Following calls is what makes it useful: under a collapsed clause
+the functions below are collapsed too, so the body's kills read from their clauses are
+still `self`. The calling body is then walked with those clauses, and the edit is offered
+only where the use is no longer after a kill, as `narrower_in` does for a missing `in`.
+The edit narrows every function reached that says more than it kills. A function that calls
+itself, a trait's or `virtual` method, a C function, `std`'s, and one whose clause would go
+through a field its callers cannot see are taken at their clauses. All three forms of
+`DZ0413` get it: a use, a loop's next pass, a drop.
+
+**`dz fix` and its own clauses.** The offer is a suggestion, since a clause is its author's
+promise. `Fix::revises_fix` marks it as one `dz fix` may take where every edit lands on
+text it inserted itself in the same run (`Written`, ranges followed through each pass's
+edits). So a program with no clauses and a caller that keeps a reference across a call
+comes out of one `dz fix` with the exact clauses that caller needs and `kills self`
+everywhere else.
+
+**The examples.** `tools/clause_widen.py <dir> 4` collapsed 26 clauses in the roguelike,
+its sim and `examples/ecs`, and `dz fmt` then put most of those signatures on one line.
+The three changes D-0142 measured, made again: 0, 0 and 1 clause changed, where the first
+two changed 4 and 13.
+
+**Found on the way:** T-0329, `let f = Shelf::add` then `f(&mut s)` is `DZ0436` when
+`add` has a `kills` clause. And a tie that lists several whole fields joins their
+lifetimes, so it cannot serve as a group for clauses to name (D-0142, finding 5).
+
 ## T-0314, r177: a tie path goes on past a map's entries (2026-11-30)
 
 D-0137, the user's call, after a check beyond the roguelike found the same program accepted

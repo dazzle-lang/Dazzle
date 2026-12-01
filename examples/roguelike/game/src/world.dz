@@ -87,10 +87,7 @@ pub struct World {
     }
 
     /// A new level at the current depth, with `hero` at its start.
-    fn build_level(
-        &mut self,
-        hero: Actor
-    ) kills self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.shop, self.map, self.traps@items, self.scent@items sends hero to self {
+    fn build_level(&mut self, hero: Actor) kills self sends hero to self {
         let level = generate(MAP_WIDTH, MAP_HEIGHT, &mut rng)
         actors.clear()
         loot.clear()
@@ -177,10 +174,7 @@ pub struct World {
 
     /// The player's turn, then everyone else's. An action that cannot be done, such as
     /// walking into a wall, takes no time.
-    pub fn act(
-        &mut self,
-        action: Action
-    ) kills self.history@items, self.log@lines, self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.shop, self.map, self.traps@items, self.scent@items, self.kept@items, self.kept[*] {
+    pub fn act(&mut self, action: Action) kills self {
         if phase != Phase::Playing {
             return
         }
@@ -244,9 +238,7 @@ pub struct World {
         self.look()
     }
 
-    fn descend(
-        &mut self
-    ) -> bool kills self.log@lines, self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.shop, self.map, self.traps@items, self.scent@items, self.kept@items, self.kept[*] {
+    fn descend(&mut self) -> bool kills self {
         if map.tile(self.hero().at) != Tile::Stairs {
             log.add(String("There are no stairs here."))
             return false
@@ -270,9 +262,7 @@ pub struct World {
         return true
     }
 
-    fn ascend(
-        &mut self
-    ) -> bool kills self.log@lines, self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.map, self.shop, self.kept@items, self.kept[*], self.traps, self.scent@items {
+    fn ascend(&mut self) -> bool kills self {
         if map.tile(self.hero().at) != Tile::Upstairs {
             log.add(String("There are no stairs up here."))
             return false
@@ -301,9 +291,7 @@ pub struct World {
 
     /// Put the level the player is on away in `kept`, with everyone on it, and hand back the
     /// player, who goes on to another.
-    fn leave_level(
-        &mut self
-    ) -> Actor in self@home kills self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.traps@items, self.map, self.shop, self.kept@items, self.kept[*] {
+    fn leave_level(&mut self) -> Actor in self@home kills self {
         let up = map.find(Tile::Upstairs) or Point{}
         let down = map.find(Tile::Stairs) or Point{}
         let mut level = KeptLevel{ map: Map(1, 1), up: up, down: down }
@@ -350,7 +338,7 @@ pub struct World {
         level: KeptLevel,
         hero: Actor,
         at: Point
-    ) kills self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.shop, self.traps, self.map, self.scent@items sends hero to self, level to self {
+    ) kills self sends hero to self, level to self {
         let mut level = level
         actors.clear()
         loot.clear()

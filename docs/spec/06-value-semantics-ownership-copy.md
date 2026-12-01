@@ -432,10 +432,24 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   stays within the promise changes no signature, its own or a caller's. A kill left out comes
   with the clause the body needs, what is written kept and the kill added, which `dz fix`
   writes and the editor offers as a fix, and the editor shows the clause a body needs while
-  it is being written. Every function says it, private ones included, so a signature always
-  tells what a call can invalidate, and a change to a body never breaks a caller somewhere
-  else without the signature changing too. Where no clause is written, `dz fix` writes the
-  shortest that says exactly what dies, so a caller keeps every reference it can.
+  it is being written, and what a body kills beside a clause that says more. Every function
+  says it, private ones included, so a signature always tells what a call can invalidate,
+  and a change to a body never breaks a caller somewhere else without the signature changing
+  too.
+
+  **What `dz fix` writes.** The paths that say exactly what dies, while there are fewer than
+  four under one parameter; from four, the parameter itself, `kills self`, whether or not
+  they are everything it owns. A long clause says "most of the world" at length, and every
+  field its type gains changes it and each caller's that lists the same paths. A function
+  used as a value keeps its exact clause, since the function type it is stored in may allow
+  no more, and a clause that already lists four paths is added to as it stands.
+
+  **A caller that needs less killed** is told where its reference dies: when the call's
+  clause says more than its body kills, and what the body kills leaves the reference alone,
+  the error names the narrower clause to write on that function, and on those it calls that
+  say more than they kill too, and the editor offers the edit. `dz fix` makes it only to
+  clauses it wrote itself in the same run; one its author wrote is a promise, and is left.
+  `[DECIDED — D-0142]`
 - **A view's memory is the caller's, however the view is held.** What a clause names through a
   view struct's field is ended in what the field views: `kills w.items[*].points@items`
   ends the caller's list, which its other views point into. Through a view taken by value no

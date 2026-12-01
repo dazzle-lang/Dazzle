@@ -46,12 +46,7 @@ struct World {
         return query
     }
 
-    pub fn spawn(
-        &mut self,
-        x: i32,
-        speed: i32?,
-        hp: i32?
-    ) -> Key<Entity> kills self@entities, self@positions, self@velocities, self@healths {
+    pub fn spawn(&mut self, x: i32, speed: i32?, hp: i32?) -> Key<Entity> kills self {
         let entity = m_entities.insert(Entity{})
         self.pool_mut<Position>().insert(entity, Position{ x: x })
         if let v = speed {
@@ -63,10 +58,7 @@ struct World {
         return entity
     }
 
-    pub fn despawn(
-        &mut self,
-        entity: Key<Entity>
-    ) -> bool kills self@positions, self@velocities, self@healths, self@entities {
+    pub fn despawn(&mut self, entity: Key<Entity>) -> bool kills self {
         if !m_entities.contains(entity) {
             return false
         }
@@ -111,9 +103,7 @@ fn separate_overlaps(world: &mut World) {
     }
 }
 
-fn remove_dead(
-    world: &mut World
-) kills world@positions, world@velocities, world@healths, world@entities {
+fn remove_dead(world: &mut World) kills world {
     // Queue entity keys, then make structural changes after the query has finished.
     let mut dead = List<Key<Entity>>()
     for entity, &health in world.query<&Health>() {

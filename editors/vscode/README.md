@@ -26,7 +26,9 @@ own language server, `dz lsp` (spec §17.4), so everything it knows comes from t
   `path` opens that project's manifest. In code, going to the definition of a key — `rl` in
   `rl::DrawLine` — does the same, and hover says what it names.
 - **Signature help** inside a call, and **inlay hints** showing inferred types on `let`,
-  `for` and `case` bindings.
+  `for` and `case` bindings, the `kills` clause a body needs where none is written, what a
+  body kills where its clause says more (`kills self`, then `body kills self.log@lines`),
+  and where each allocation's memory goes.
 - Outline, **Go to Symbol in Workspace**, and Format Document.
 - **Run**: the ▷ button in the editor's title bar (or Ctrl+F5) saves everything and runs
   `dz run` on the file's project, the nearest folder above it holding a `dazzle.toml`. **Check
