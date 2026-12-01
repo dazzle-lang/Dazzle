@@ -29,6 +29,8 @@ pub union Action {
     Fire { at: Point }
     /// Zap the wand at `slot` of the pack at a cell.
     Zap { slot: usize, at: Point }
+    /// Read the scroll at `slot` of the pack at a cell, for a spell that is aimed.
+    Cast { slot: usize, at: Point }
 }
 
 /// A level the player has left, as it was: who stands on it and what lies there wait where
@@ -209,6 +211,9 @@ pub struct World {
             }
             case Zap(z) {
                 self.zap(z.slot, z.at)
+            }
+            case Cast(c) {
+                self.cast_at(c.slot, c.at)
             }
         }
         if !spent || phase != Phase::Playing {

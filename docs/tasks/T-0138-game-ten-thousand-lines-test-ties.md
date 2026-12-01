@@ -9,7 +9,7 @@ area: language
 
 **In the 0.3 plan since 2026-11-29**, as its seventh part, ahead of M21 and M22
 (`docs/tasks/README.md`). **The program is a roguelike**, the user's choice that day:
-`examples/roguelike`, about 4,900 lines of the 10,000 so far (with its sim). **What to build next, in order
+`examples/roguelike`, about 5,100 lines of the 10,000 so far (with its sim). **What to build next, in order
 and with nothing left to ask, is "Next, from 2026-11-30" below.**
 
 ## Where the code is
@@ -161,8 +161,8 @@ nothing today, which is what no feature so far has done.
   quest's count is never more than `world.slain`, and that one done stays done.
 - The autopilot does not chase quests. It finishes some by playing, which is enough.
 
-**Feature 2: spells the player aims.** Every scroll today acts around the reader. Two that
-take a target, as a wand's bolt does:
+**Feature 2: spells the player aims. Done 2026-12-01**, "Aimed spells" below. Every scroll
+today acts around the reader. Two that take a target, as a wand's bolt does:
 
 - `Spell::Blink`, to an open cell in sight within six, and `Spell::Firestorm`, the fire of
   `Fireball` centred on a cell in sight. `Action::Cast { slot: usize, at: Point }` beside
@@ -174,8 +174,9 @@ take a target, as a wand's bolt does:
   `Blink` away when hurt and cornered. The sim's games change, as they should; read the
   diff of `expected.txt` for a game that ends differently for a reason that is not this.
 
-**Feature 3: the window's menus, and a game over screen with the replay.** Only
-`examples/roguelike/src`, and the first feature with state outside `World`.
+**Feature 3: the window's menus, and a game over screen with the replay. Done 2026-12-01**,
+"Menus and the replay" below. Only `examples/roguelike/src`, and the first feature with
+state outside `World`.
 
 - A `Screen` union in the window: `Title`, `Playing`, `Pack`, `Quests`, `Over { replay:
   World, step: usize }`. The title offers a new game, the saved one if there is one, and
@@ -198,6 +199,114 @@ warm, and one edit to a body then a rebuild, with the numbers beside
 that, toward 10,000, is chosen from what those three found: write it as the next "Next".
 If a feature finds that D-0142 hurts (a caller that wanted the list, an offer that was
 wrong), stop growing and write that up first, since the user decided it from 4,500 lines.
+
+## Menus and the replay (2026-12-01)
+
+The window has a `union Screen { Title {}, Playing {}, Pack {}, Quests {}, Over { replay:
+World, step: usize, paused: bool } }`, a local of `main` beside the game. The pack and the
+quests moved out of `Mode`, which keeps what the keys do in play (looking, choosing a wand,
+aiming). One function, `update`, reads each screen's keys: the title starts a game (`n`),
+takes up the saved one (`c`, offered only when there is one) or quits (Escape); in play,
+`i` and `q` put up their screens through `read_play`'s `next`; when the game ends, `Over`
+holds a second `World` made from the game's seed, which plays the game's `history`
+`REPLAY_SPEED` (4) actions a frame under how it ended: won or the level died on, the last
+blow as the log says it, turns, slain, gold and quests done. Space pauses, the right arrow
+plays one action, the left one goes back one by playing the game again to there
+(`replay_to`), `R` plays a new game and Enter goes to the title.
+
+Seen on display `:0`, a screenshot of each: the title with and without a save; the pack and
+the quests as screens, and F5; a game the autopilot won, its replay behind the summary, then
+paused, three steps back and one on; a death ("The poison finishes you." on level 1, and on
+level 2, "The goblin archer hits you for 2.", where the replay ended on the game's own last
+turn, health -1, "You die."); `R`; Enter to the title, and Escape quitting from there and
+nowhere else.
+
+**For the clauses.** The game's rules did not change: 199 functions, 54 with a clause. The
+window, 23 to 29, clauses 6 to 7: `read_action` and `read_play` gained `next`, beside
+`ui.aiming`, since they now put up the pack and the quests; `update` has `kills world, ui,
+screen`, the one function that holds both worlds. **Two worlds in one function cost
+nothing:** `update` reads `world.history` while it plays `o.replay`, bound by `&mut` from
+`screen`'s `Over`, and assigns `world` and `screen` both, and the tie check said nothing,
+each being a root of its own; `replay_to` builds a third from the first's seed and history
+by `&`. `roguelike_frames` gained four functions, none with a clause. The three questions:
+no `kills self` written anywhere; no `DZ0413`; `World` gained no field.
+
+**The frame loop allocates on the heap again**, and did before this feature:
+[T-0334](T-0334-frame-allocates-on-heap-again-call.md). `roguelike_frames` now begins each
+game under the title and plays each finished game again, `REPLAY_SPEED` actions a frame,
+drawing the replay and the summary as the window does. Over 6,000 turns of 4 frames
+(valgrind, clang++ `--release`, regions on), a frame adds 2.1 heap allocations, and the
+committed program, without the new frames, adds the same: T-0312's "a frame allocates
+nothing" held at 2,500 lines and stopped when `Item::label` came, its `name.clone()` a
+temporary in the pack's `format!`, which the placement rules put on the heap, as they do a
+`let` given a `switch`'s value. Heap and regions builds still agree, peak 1.8 MiB each
+(`tools/bench_regions.py --quick roguelike_frames`).
+
+**What it met.**
+
+- **A formatter bug**, [T-0333](T-0333-dz-fmt-kept-long-array-on.md), fixed: an array whose
+  last element was a `format!` with an `if` in it stayed on one line of 250 columns.
+- **T-0334**, above: two placement rules a frame of a real game meets.
+- At 5,300 lines with its sim, the game is short of the 6,500 this section expected: the
+  three features came to about 400 lines, and the window grew most.
+
+## Aimed spells (2026-12-01)
+
+`Spell::Blink`, to an open cell in sight within `BLINK_RANGE` (6), and `Spell::Firestorm`,
+`Fireball`'s fire centred on a cell in sight; `is_aimed` says which spells these are.
+`Action::Cast { slot, at }` reads one at a place (`cast_at` in `pack.dz`): a place unseen,
+too far or taken is refused in the log, taking no time and keeping the scroll, as a wand
+zapped at the player is. `use_item` refuses an aimed scroll, which says to aim it. The
+replay writes `cast <slot> <x> <y>`, so the save's history carries it, with no new save
+version: a version 4 save without a cast reads as before. Scrolls are drawn from seven
+spells instead of five, appended so a saved spell's number keeps its meaning.
+
+The window: a `union Aiming { Bow {}, Wand { slot }, Scroll { slot, spell } }` in `Ui`
+where `wand: usize?` was, and a number on an aimed scroll, in play or on the pack screen,
+begins aiming (`use_or_aim`). Blinking starts the mark on the player; a firestorm draws the
+cells it would burn. Seen on display `:0`, with the two scrolls written into a save and
+loaded: the pack says "read at a place"; a blink three cells right moves the player and
+takes a turn; a firestorm at an unseen place says "You cannot see that place." and takes
+none; one in the room reads.
+
+The autopilot reads `Firestorm` at the first foe in sight, nearest first, with the most
+others within two cells, when two or more are in sight, before `Slumber`; and `Blink` to
+the open cell in sight farthest from the nearest foe when two stand beside it and its
+health is under half, before `Teleport`. In the eight games it cast six times: Firestorm
+four times, Blink twice.
+
+**For the clauses.** In the game, functions 193 to 199, with a clause 53 to 54: `cast_at`
+has `kills self`, as `zap` and `use_item` beside it do, and the list would be most of
+`World` (the hero's pack and place, everyone hurt, the log, the random numbers), so no
+reader wanted it. `act` already said `kills self` and did not change. The window, 22 to 23,
+clauses 5 to 6: `ui.wand` became `ui.aiming` on `begin_aim`, `read_action` and
+`read_play`, the three functions it was on, and the new `use_or_aim` has the same. The body
+change that gave `read_action` a clause in the first place ran the other way here: a field
+replaced by one of another type, and every clause naming it followed, written by `dz fix`.
+The sim, 14 to 15, no clause changed. The three questions since r183: no `kills self` a
+reader would have wanted listed; no `DZ0413`, so nothing narrower was offered; `World`
+gained no field, and `Ui`'s new one changed only the clauses that named the old one.
+
+**The games end differently**, because a scroll's kind is drawn from seven spells now: the
+same number from the same stream picks another spell, so the first scroll a game finds
+differs and the game goes on another way. Seed 1's first is now fire, kept for a crowd, and
+its player, with no bow, explores while a goblin archer shoots it from across a room and
+dies on turn 28; the autopilot has never gone after an archer it cannot reach, so this is
+the pilot's, not the spells'. Seed 1 had been the game the sim climbed back up in and saved
+at turn 900, so those moved to seed 6, which now wins. Each game and save line counts its
+casts, and seed 8's save at turn 1700 holds one: it reads back, replays and plays on the
+same. `expected.txt` was taken after reading that.
+
+**What it met.**
+
+- **A formatter bug**, [T-0332](T-0332-dz-fmt-moved-comment-written-above.md), fixed: a
+  comment above `case Blink, Firestorm {}` was moved after the `switch`. Any comment above
+  an arm moved, into the next body or out of the `switch`.
+- A Rust closure for a helper reading the function's locals: no closures yet (T-0259), and
+  two diagnostics that do not say so, written in
+  [T-0059](T-0059-diagnostics-for-habits-from-rust-c.md). The helper is a method.
+- The game under ASan and UBSan, with regions and without, prints its `expected.txt` with no
+  report, and `--track-memory` reports nothing.
 
 ## Quests (2026-12-01)
 

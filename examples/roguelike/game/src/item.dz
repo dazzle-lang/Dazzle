@@ -9,6 +9,21 @@ pub enum Spell {
     Mapping
     /// Puts every monster in sight to sleep.
     Slumber
+    /// Moves the reader to an open cell they choose, in sight and near.
+    Blink
+    /// Burns everything within two cells of a place in sight, the reader spared.
+    Firestorm
+}
+
+/// How far a scroll of blinking reaches.
+pub const BLINK_RANGE: i32 = 6
+
+/// Whether `spell` is read at a place the reader chooses, rather than around them.
+pub fn is_aimed(spell: Spell) -> bool {
+    return switch spell {
+        case Blink, Firestorm { true }
+        default { false }
+    }
 }
 
 pub union ItemKind {
@@ -60,6 +75,16 @@ pub struct Item {
         }
     }
 
+    /// Whether it is a scroll read at a place, which is aimed as a wand is.
+    pub fn is_aimed(&self) -> bool {
+        return switch kind {
+            case Scroll(s) {
+                is_aimed(s.spell)
+            }
+            default { false }
+        }
+    }
+
     /// Whether it is worn, wielded or readied rather than used up.
     pub fn is_gear(&self) -> bool {
         return switch kind {
@@ -84,6 +109,8 @@ pub fn spell_name(spell: Spell) -> const &str {
         case Teleport { "teleportation" }
         case Mapping { "mapping" }
         case Slumber { "slumber" }
+        case Blink { "blinking" }
+        case Firestorm { "firestorm" }
     }
 }
 
@@ -160,12 +187,14 @@ pub fn random_item(depth: i32, rng: &mut Rng) -> Item {
         })
     }
     if pick < 72 {
-        let spell = switch rng.range(0, 5) {
+        let spell = switch rng.range(0, 7) {
             case 0 { Spell::Lightning }
             case 1 { Spell::Fireball }
             case 2 { Spell::Teleport }
             case 3 { Spell::Mapping }
-            default { Spell::Slumber }
+            case 4 { Spell::Slumber }
+            case 5 { Spell::Blink }
+            default { Spell::Firestorm }
         }
         return scroll(spell)
     }

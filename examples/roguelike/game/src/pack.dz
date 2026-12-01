@@ -114,6 +114,10 @@ impl World {
                 self.afflict(self.player, elixir_effect(e.effect))
             }
             case Scroll(s) {
+                if is_aimed(s.spell) {
+                    self.log.add(format!("The {} is read at a place: aim it.", hero.pack[slot].name))
+                    return false
+                }
                 let item = take(hero, slot)
                 self.log.add(format!("You read the {}.", item.name))
                 self.cast_spell(s.spell)
@@ -232,6 +236,59 @@ impl World {
                 }
                 self.log.add(format!("{} of them slump to the floor.", count))
             }
+            // Read at a place, by `cast_at`: `use_item` never gets here with one.
+            case Blink, Firestorm {}
         }
+    }
+
+    /// Read the scroll at `slot` at the cell `at`, for a spell that is aimed. A place that
+    /// cannot be read at takes no time and keeps the scroll.
+    pub fn cast_at(&mut self, slot: usize, at: Point) -> bool kills self {
+        let hero = self.hero_mut()
+        if slot >= hero.pack.len() {
+            return false
+        }
+        let mut spell = Spell::Lightning
+        switch hero.pack[slot].kind {
+            case Scroll(s) {
+                spell = s.spell
+            }
+            default {
+                self.log.add(format!("The {} is not a scroll.", hero.pack[slot].name))
+                return false
+            }
+        }
+        if !is_aimed(spell) {
+            self.log.add(format!("The {} is read where you stand.", hero.pack[slot].name))
+            return false
+        }
+        if !self.map.is_visible(at) {
+            self.log.add(String("You cannot see that place."))
+            return false
+        }
+        if spell == Spell::Blink {
+            if at.distance(hero.at) > BLINK_RANGE {
+                self.log.add(String("That is too far to blink to."))
+                return false
+            }
+            if !self.map.walkable(at) || self.actor_at(at) != none {
+                self.log.add(String("There is no room to stand there."))
+                return false
+            }
+        }
+        let item = take(hero, slot)
+        self.log.add(format!("You read the {}.", item.name))
+        if spell == Spell::Blink {
+            self.hero_mut().at = at
+            self.log.add(String("You blink, and stand elsewhere."))
+            return true
+        }
+        self.log.add(String("Fire storms down."))
+        for who in self.monsters_in_sight() {
+            if self.distance_to(who, at) <= 2 {
+                self.hurt(who, self.rng.roll(3, 6), self.player)
+            }
+        }
+        return true
     }
 }

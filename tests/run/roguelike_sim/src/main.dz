@@ -133,6 +133,20 @@ fn replays(world: &World) -> bool {
     return again.save_text().as_str() == world.save_text().as_str()
 }
 
+/// How many scrolls the player read at a place, which a replay and a save carry as `cast`.
+fn casts(world: &World) -> usize {
+    let mut count: usize = 0
+    for &a in world.history {
+        switch a {
+            case Cast {
+                count += 1
+            }
+            default {}
+        }
+    }
+    return count
+}
+
 fn play(seed: u64, turns: i32) {
     let mut world = World(seed)
     let mut fault = broken(&world)
@@ -155,7 +169,7 @@ fn play(seed: u64, turns: i32) {
         case Won { "won" }
     }
     let hero = world.hero()
-    println!("seed {}: {} on level {} after {} turns, {} slain, level {}, {} gold, {} lines", seed, end, world.depth, world.turn, world.slain, hero.level, hero.gold, world.log.total())
+    println!("seed {}: {} on level {} after {} turns, {} slain, level {}, {} gold, {} cast, {} lines", seed, end, world.depth, world.turn, world.slain, hero.level, hero.gold, casts(&world), world.log.total())
     println!("  quests done: {}", quests_done(&world))
     if !fault.is_empty() {
         println!("  broken: {}", fault)
@@ -188,6 +202,7 @@ fn saves(seed: u64, at: i32) {
     let effects = first.hero().effects.len()
     let traps = first.traps.len()
     let shop = first.shop != none
+    let cast = casts(&first)
     let mut quests = 0
     for &q in first.quests {
         if q.progress > 0 {
@@ -204,7 +219,7 @@ fn saves(seed: u64, at: i32) {
     advance(&mut first, 200)
     advance(&mut second, 200)
     let same_game = first.save_text().as_str() == second.save_text().as_str()
-    println!("seed {}: saved on level {} at turn {} with {} effects, {} traps, a shop {}, {} quests begun: reads back the same {}, replays {}, plays on the same {} to turn {}", seed, level, saved_at, effects, traps, shop, quests, same_text, replayed, same_game, first.turn)
+    println!("seed {}: saved on level {} at turn {} with {} effects, {} traps, a shop {}, {} quests begun, {} cast: reads back the same {}, replays {}, plays on the same {} to turn {}", seed, level, saved_at, effects, traps, shop, quests, cast, same_text, replayed, same_game, first.turn)
 }
 
 /// What lies on the level the player is on, in order: where, and what.
@@ -279,11 +294,13 @@ fn main() {
     for seed in 5..8 {
         saves(seed as u64, 120)
     }
-    for seed in [1, 2, 8] {
+    // Seed 1 was the third until scrolls could be aimed (T-0138): its player now dies in
+    // the first room, so seed 6 climbs and is saved deep instead.
+    for seed in [2, 6, 8] {
         goes_back_up(seed as u64)
     }
     // Deeper, where there are shops, traps and more on the go.
-    saves(1, 900)
+    saves(6, 900)
     saves(2, 1300)
     saves(8, 1700)
     let mut world = World(6)

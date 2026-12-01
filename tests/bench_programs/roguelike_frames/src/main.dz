@@ -1,10 +1,15 @@
 // The roguelike's window loop without the window (T-0312): the autopilot plays, starting a
 // new game when one ends, and every turn the frame is "drawn" `frames` times as
 // `examples/roguelike/src/main.dz` draws it, building the same strings, whose lengths go
-// into a checksum instead of to raylib. Dazzle only, with no C++ or Rust half: it is here
-// for `tools/bench_regions.py`, to measure placement over a real program's frame loop.
+// into a checksum instead of to raylib. Each game begins under the title, and when it ends
+// it is played again from its seed, `REPLAY_SPEED` actions a frame, the replay a second
+// `World` beside the first and drawn under how the game ended, as the window's game-over
+// screen does (T-0138). Dazzle only, with no C++ or Rust half: it is here for
+// `tools/bench_regions.py`, to measure placement over a real program's frame loop.
 //
 //     roguelike_frames [turns] [frames per turn]      (default 20000 4)
+
+const REPLAY_SPEED: usize = 4
 
 fn glyph(ch: char) -> usize {
     let text = format!("{}", ch)
@@ -81,6 +86,94 @@ fn draw_panel(world: &World) -> usize {
     return sum
 }
 
+/// The title's lines, which change only with whether there is a saved game.
+fn draw_title(saved: bool) -> usize {
+    let mut sum = "Roguelike".len() + "Six levels down, then out by the stairs on the last.".len()
+    sum += "n   a new game".len() + "Escape   quit".len()
+    if saved {
+        sum += "c   the saved game".len()
+    } else {
+        sum += "c   the saved game (there is none)".len()
+    }
+    return sum
+}
+
+/// The line that ended the game, as the window finds it in the log.
+fn last_blow(world: &World) -> String {
+    let count = world.log.len()
+    for back in 0..count {
+        let i = count - 1 - back
+        let line = world.log.line(i)
+        if line.ends_with("finishes you.") {
+            return String(line)
+        }
+        if line == "You die." && i > 0 {
+            return String(world.log.line(i - 1))
+        }
+    }
+    return String()
+}
+
+/// How the game ended, over its replay, `step` actions in.
+fn draw_over(world: &World, step: usize, paused: bool) -> usize {
+    let won = world.phase == Phase::Won
+    let headline = if won {
+        String("You escaped the dungeon.")
+    } else {
+        format!("You died on level {}.", world.depth)
+    }
+    let mut done = 0
+    for &q in world.quests {
+        if q.done {
+            done += 1
+        }
+    }
+    let hero = world.hero()
+    let how = if won {
+        String("Out by the stairs of the last level.")
+    } else {
+        last_blow(world)
+    }
+    let lines = [
+        how,
+        format!("{} turns, {} slain, {} gold", world.turn, world.slain, hero.gold),
+        format!("{} of {} quests done", done, world.quests.len()),
+        format!("The game again: action {} of {}{}", step, world.history.len(), if paused {
+            ", paused"
+        } else {
+            ""
+        }),
+    ]
+    let mut sum = headline.len()
+    for &line in lines {
+        sum += line.len()
+    }
+    return sum
+}
+
+/// A finished game played again from its seed to its end, `REPLAY_SPEED` actions a frame,
+/// each frame drawn `frames` times.
+fn replay(world: &World, frames: i64) -> (usize, i64) {
+    let mut again = World(world.seed)
+    let total = world.history.len()
+    let mut step: usize = 0
+    let mut sum: usize = 0
+    let mut drawn: i64 = 0
+    while step < total {
+        for _ in 0..REPLAY_SPEED {
+            if step < total {
+                again.act(world.history[step])
+                step += 1
+            }
+        }
+        for _ in 0..frames {
+            sum += draw_map(&again) + draw_panel(&again) + draw_over(world, step, false)
+            drawn += 1
+        }
+    }
+    return (sum, drawn)
+}
+
 fn main() {
     let args = Process::args()
     let turns = if args.len() > 1 {
@@ -98,10 +191,23 @@ fn main() {
     let mut played: i64 = 0
     let mut drawn: i64 = 0
     let mut sum: usize = 0
+    let mut replays: i64 = 0
+    for _ in 0..frames {
+        sum += draw_title(false)
+        drawn += 1
+    }
     while played < turns {
         if world.phase != Phase::Playing {
+            let (s, d) = replay(&world, frames)
+            sum += s
+            drawn += d
+            replays += 1
             seed += 1
             world = World(seed)
+            for _ in 0..frames {
+                sum += draw_title(true)
+                drawn += 1
+            }
         }
         let before = world.turn
         world.act(world.autopilot())
@@ -115,6 +221,6 @@ fn main() {
             drawn += 1
         }
     }
-    println!("{} turns, {} frames, {} games", played, drawn, seed)
+    println!("{} turns, {} frames, {} games, {} replayed", played, drawn, seed, replays)
     println!("checksum {}", sum)
 }

@@ -98,9 +98,12 @@ Three things are written down ready to build, none needing a decision, in this o
 1. ~~**T-0329**~~, done 2026-12-01: an untyped method value follows its clauses, and a call
    through any function value now hands a container of views what its `sends` gives it.
 2. **T-0138**, the roguelike toward 10,000 lines: quests (done 2026-12-01: `look` gained
-   one path and nothing above it changed, as D-0142 said), then spells the player aims, then
-   the window's menus and a game over screen with the replay, each counted as its "Next,
-   from 2026-11-30" says.
+   one path and nothing above it changed, as D-0142 said), spells the player aims (done
+   2026-12-01: one `kills self` where its neighbours have it, and the window's clauses
+   followed its renamed field), and the window's menus and a game over screen with the
+   replay (done 2026-12-01: two worlds in one function cost nothing; the frame loop
+   allocates on the heap again, T-0334). Next is measuring the build, then what comes
+   toward 10,000 lines, chosen from what the three found: its "Next, from 2026-11-30".
 3. ~~**T-0330**~~, what D-0142 and the hint leave: rows 1–6 done 2026-12-01, row 5 seen in
    VS Code on Windows. Only row 7 is left, which waits for a program outside the repository.
 

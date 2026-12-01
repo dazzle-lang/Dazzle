@@ -6,29 +6,35 @@ A dungeon crawler: six generated levels, a field of view, monsters that sleep, h
 and wander, some that poison, burn, slow or cast from afar, a pack of potions, elixirs,
 scrolls, wands, bows, weapons and armour, shops whose keeper buys and sells, hidden traps,
 stairs that lead down and at last out, and back up to a level just as it was left, and
-quests that pay in gold.
+quests that pay in gold. When a game ends, it is played again from its seed under how it
+ended.
 
 ```bash
 dz run examples/roguelike
 ```
+
+The title starts a new game with `n`, takes up the saved one with `c`, and quits with
+Escape. In play:
 
 | Key | |
 |---|---|
 | Arrows, or `hjkl` and `yubn` | walk, or strike what stands there |
 | `.` | wait a turn |
 | `g` | pick up, or buy in a shop |
-| `1` to `9` | drink, read, wield, wear or ready what is in the pack |
+| `1` to `9` | drink, read, wield, wear or ready what is in the pack; a scroll of blinking or firestorm is aimed first, as a wand is |
 | Shift with a number | drop it, or sell it in a shop |
 | Enter or `>` | take the stairs down |
 | `<` | climb the stairs back up |
 | `i` | the pack, with what each thing is worth |
 | `q` | the quests, those to do and those done |
 | `x` | look about: the walking keys move a mark, and what is under it is described |
-| `f` | aim the readied bow; `z` and a number, the wand at that place in the pack. Tab moves to the next target, the walking keys move the mark, Enter shoots |
+| `f` | aim the readied bow; `z` and a number, the wand at that place in the pack. Tab moves to the next target, the walking keys move the mark, Enter shoots or reads |
 | Escape | put the pack, the quests or the mark away |
 | Tab, held | let the autopilot play |
 | F5, F9 | save the game to `saves/roguelike.txt`, and take it up again |
-| `R` | start again, once the game is over |
+
+Once the game is over, Space pauses its replay, the left and right arrows step it back and
+on, `R` starts a new game and Enter goes back to the title.
 
 The rules are the module `rogue`, in [`game/`](game), plain Dazzle over `std` with no window:
 entities in a `SlotMap`, a monster's mind a `union`, effects that last a list on each actor,

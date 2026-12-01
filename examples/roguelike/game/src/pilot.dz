@@ -91,6 +91,64 @@ impl World {
         return false
     }
 
+    /// Where a firestorm burns the most of `foes`, two or more of them: the foe nearest the
+    /// player of those with the most others within two cells. `none` for no such group.
+    fn storm_centre(&self, foes: &List<Key<Actor>>) -> Point? {
+        let mut best: Point? = none
+        let mut most = 1
+        for &who in foes {
+            let centre = self.actors.get(who) or continue
+            let mut burnt = 0
+            for &other in foes {
+                if self.distance_to(other, centre.at) <= 2 {
+                    burnt += 1
+                }
+            }
+            if burnt > most {
+                most = burnt
+                best = centre.at
+            }
+        }
+        return best
+    }
+
+    /// The open cell in sight within `BLINK_RANGE` farthest from the nearest of `foes`, if
+    /// it is farther than where the player stands. Known traps are passed over.
+    fn blink_away(&self, foes: &List<Key<Actor>>) -> Point? {
+        let at = self.hero().at
+        let mut best: Point? = none
+        let mut far = self.nearest_of(foes, at)
+        for dy in -BLINK_RANGE..=BLINK_RANGE {
+            for dx in -BLINK_RANGE..=BLINK_RANGE {
+                let p = at + Point{ x: dx, y: dy }
+                if p.distance(at) > BLINK_RANGE || !self.map.contains(p) || !self.map.is_visible(p) {
+                    continue
+                }
+                if !self.map.walkable(p) || self.actor_at(p) != none || self.known_trap(p) {
+                    continue
+                }
+                let d = self.nearest_of(foes, p)
+                if d > far {
+                    far = d
+                    best = p
+                }
+            }
+        }
+        return best
+    }
+
+    /// How far the nearest of `foes` stands from `p`.
+    fn nearest_of(&self, foes: &List<Key<Actor>>, p: Point) -> i32 {
+        let mut nearest = 1000
+        for &who in foes {
+            let d = self.distance_to(who, p)
+            if d < nearest {
+                nearest = d
+            }
+        }
+        return nearest
+    }
+
     /// The nearest foe in `foes` a shot from the player would reach first, within `range`.
     fn target_in(&self, foes: &List<Key<Actor>>, range: i32) -> Point? {
         let at = self.hero().at
@@ -134,6 +192,11 @@ impl World {
             }
         }
         if foes.len() >= 2 {
+            if let slot = scroll_slot(hero, Spell::Firestorm) {
+                if let at = self.storm_centre(&foes) {
+                    return Action::Cast{ slot: slot, at: at }
+                }
+            }
             if let slot = scroll_slot(hero, Spell::Slumber) {
                 return Action::Use{ slot: slot }
             }
@@ -154,6 +217,14 @@ impl World {
         if beside >= 2 {
             if let slot = scroll_slot(hero, Spell::Fireball) {
                 return Action::Use{ slot: slot }
+            }
+        }
+        // Hurt and cornered: a short hop away first, then anywhere at all.
+        if beside >= 2 && hero.hp * 2 < hero.max_hp {
+            if let slot = scroll_slot(hero, Spell::Blink) {
+                if let to = self.blink_away(&foes) {
+                    return Action::Cast{ slot: slot, at: to }
+                }
             }
         }
         if beside >= 3 || beside > 0 && hero.hp * 4 < hero.max_hp {

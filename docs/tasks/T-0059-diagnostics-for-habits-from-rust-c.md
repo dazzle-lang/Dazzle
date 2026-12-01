@@ -34,3 +34,12 @@ One diagnostic per position (invariant 6). Each one gets a `tests/errors` file.
   to close the argument list, found `0x9e3779b97f4a7c15`". It should name the habit: "this is
   xor in C and Rust; in Dazzle write `^^`", with the fix, where `^` is followed by an
   operand on the same line.
+
+**Met the same day** (T-0138's aimed spells):
+
+- A Rust closure, `let apart = |p: Point| -> i32 { … }`, for a helper that reads the
+  function's locals. Dazzle has no closures yet (T-0259, D-0112), and this gets `DZ0203`
+  "expected an expression, found `|`" and `DZ0201` at the parameter: two diagnostics for one
+  mistake, and neither says what `|…|` is. It should say one thing: "closures are not in
+  Dazzle yet (T-0259); write a function, or a method taking what it reads". The game wrote
+  `nearest_of`, a method.

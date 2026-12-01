@@ -1,13 +1,16 @@
 // A roguelike, drawn with raylib. The rules are `rogue`, in `game/`, plain Dazzle over
 // `std`, which `tests/run/roguelike_sim` plays headless.
 //
-// Arrows or `hjkl yubn` walk and strike, `.` waits, `g` picks up, `1` to `9` use what is in
+// The title offers a new game (`n`), the saved one (`c`) and quitting (Escape). In play,
+// arrows or `hjkl yubn` walk and strike, `.` waits, `g` picks up, `1` to `9` use what is in
 // the pack, Shift with a number drops it, Enter or `>` takes the stairs down and `<` back
-// up, to a level as it was left, Tab lets the autopilot
-// take turns while it is held, F5 saves the game and F9 takes it up again, and `R` starts
-// again. `i` shows the pack, `q` the quests, `x` looks about, `f` aims the readied bow and `z` with a number
-// aims the wand at that place in the pack: Tab moves to the next target, the walking keys
-// move the mark, Enter shoots, and Escape puts it all away.
+// up, to a level as it was left, Tab lets the autopilot take turns while it is held, and F5
+// saves the game and F9 takes it up again. `i` shows the pack, `q` the quests, `x` looks
+// about, `f` aims the readied bow and `z` with a number aims the wand at that place in the
+// pack, as the number of a scroll read at a place does: Tab moves to the next target, the
+// walking keys move the mark, Enter shoots or reads, and Escape puts it all away. When the
+// game ends, it is played back from its seed: Space pauses, the arrows step back and on,
+// `R` plays again and Enter goes to the title.
 
 const CELL: i32 = 16
 
@@ -19,13 +22,26 @@ const WIDTH: i32 = MAP_WIDTH * CELL + PANEL
 
 const HEIGHT: i32 = MAP_HEIGHT * CELL + LOG_LINES as i32 * 18 + 30
 
-/// What the keys are doing.
+/// How many of a finished game's actions its replay plays a frame.
+const REPLAY_SPEED: usize = 4
+
+/// Which screen is up. The game is `main`'s; a finished game's replay is a second one, here.
+union Screen {
+    /// A new game, the saved one, or quitting.
+    Title {}
+    Playing {}
+    /// The pack, listed over the map.
+    Pack {}
+    /// The quests, listed over the map.
+    Quests {}
+    /// How the game ended, over the game played again from its seed: `replay` has had the
+    /// first `step` of its actions.
+    Over { replay: World, step: usize, paused: bool }
+}
+
+/// What the keys do in play.
 enum Mode {
     Play
-    /// The pack, listed over the map.
-    Pack
-    /// The quests, listed over the map.
-    Quests
     /// A mark the walking keys move, and what is under it described.
     Look
     /// Waiting for the number of the wand to aim.
@@ -34,12 +50,21 @@ enum Mode {
     Aim
 }
 
+/// What a mark in `Mode::Aim` is for.
+union Aiming {
+    /// The readied bow.
+    Bow {}
+    /// The wand at `slot` of the pack.
+    Wand { slot: usize }
+    /// The scroll at `slot` of the pack, read at a place.
+    Scroll { slot: usize, spell: Spell }
+}
+
 /// What the window remembers between frames that is not the game's.
 struct Ui {
     pub mode:   Mode = Mode::Play
     pub cursor: Point
-    /// The wand being aimed, or `none` for the readied bow.
-    pub wand: usize? = none
+    pub aiming: Aiming = Aiming::Bow{}
     /// Which of the targets the mark is on, when cycling with Tab.
     pub target: usize = 0
 }
@@ -164,7 +189,13 @@ fn draw_panel(world: &World) {
 fn use_word(item: &Item) -> const &str {
     return switch item.kind {
         case Potion, Elixir { "drink" }
-        case Scroll { "read" }
+        case Scroll(s) {
+            if is_aimed(s.spell) {
+                "read at a place"
+            } else {
+                "read"
+            }
+        }
         case Weapon { "wield" }
         case Armor { "wear" }
         case Launcher { "ready" }
@@ -213,13 +244,29 @@ fn draw_quests(world: &World) {
     }
 }
 
-/// The mark, and for a shot the cells it would fly through.
+/// The mark; for a shot the cells it would fly through, and for a firestorm those it burns.
 #[main_thread]
 fn draw_mark(world: &World, ui: &Ui) {
     if ui.mode == Mode::Aim {
-        let range = aim_range(world, ui)
-        for p in path(&world.map, world.hero().at, ui.cursor, range) {
-            rl::DrawRectangle(p.x * CELL + 6, p.y * CELL + 6, 4, 4, rl::Color{ r: 240, g: 200, b: 80, a: 200 })
+        switch ui.aiming {
+            case Scroll(s) {
+                if s.spell == Spell::Firestorm {
+                    for dy in -2..=2 {
+                        for dx in -2..=2 {
+                            let p = ui.cursor + Point{ x: dx, y: dy }
+                            if p.distance(ui.cursor) <= 2 && world.map.is_visible(p) {
+                                rl::DrawRectangle(p.x * CELL + 2, p.y * CELL + 2, CELL - 4, CELL - 4, rl::Color{ r: 240, g: 90, b: 40, a: 90 })
+                            }
+                        }
+                    }
+                }
+            }
+            default {
+                let range = aim_range(world, ui)
+                for p in path(&world.map, world.hero().at, ui.cursor, range) {
+                    rl::DrawRectangle(p.x * CELL + 6, p.y * CELL + 6, 4, 4, rl::Color{ r: 240, g: 200, b: 80, a: 200 })
+                }
+            }
         }
     }
     rl::DrawRectangleLines(ui.cursor.x * CELL, ui.cursor.y * CELL, CELL, CELL, rl::YELLOW)
@@ -227,35 +274,118 @@ fn draw_mark(world: &World, ui: &Ui) {
     rl::DrawText(line.as_cstr(), 8, MAP_HEIGHT * CELL + 6 + LOG_LINES as i32 * 18, 16, rl::YELLOW)
 }
 
+/// A game as every screen but the title shows it: the map, the panel and the log.
 #[main_thread]
-fn draw(world: &World, ui: &Ui) {
-    rl::BeginDrawing()
-    rl::ClearBackground(rl::Color{ r: 18, g: 18, b: 28, a: 255 })
+fn draw_game(world: &World) {
     draw_map(world)
     draw_panel(world)
     for i, &line in world.log.recent(LOG_LINES).indexed() {
         rl::DrawText(line.as_cstr(), 8, MAP_HEIGHT * CELL + 6 + i as i32 * 18, 16, rl::LIGHTGRAY)
     }
-    switch ui.mode {
+}
+
+/// The title: what the game is, and what can be done from here.
+#[main_thread]
+fn draw_title(saved: bool) {
+    rl::DrawText("Roguelike", 200, 150, 56, rl::RAYWHITE)
+    rl::DrawText("Six levels down, then out by the stairs on the last.", 204, 220, 20, rl::LIGHTGRAY)
+    rl::DrawText("n   a new game", 204, 290, 22, rl::RAYWHITE)
+    if saved {
+        rl::DrawText("c   the saved game", 204, 322, 22, rl::RAYWHITE)
+    } else {
+        rl::DrawText("c   the saved game (there is none)", 204, 322, 22, rl::DARKGRAY)
+    }
+    rl::DrawText("Escape   quit", 204, 354, 22, rl::RAYWHITE)
+}
+
+/// The line that ended the game: what struck the last blow, or the effect that finished it.
+fn last_blow(world: &World) -> String {
+    let count = world.log.len()
+    for back in 0..count {
+        let i = count - 1 - back
+        let line = world.log.line(i)
+        if line.ends_with("finishes you.") {
+            return String(line)
+        }
+        if line == "You die." && i > 0 {
+            return String(world.log.line(i - 1))
+        }
+    }
+    return String()
+}
+
+/// How the game ended, over its replay: `step` of its actions played so far.
+#[main_thread]
+fn draw_over(world: &World, step: usize, paused: bool) {
+    rl::DrawRectangle(40, 30, 700, 230, rl::Color{ r: 10, g: 10, b: 20, a: 225 })
+    rl::DrawRectangleLines(40, 30, 700, 230, rl::GRAY)
+    let won = world.phase == Phase::Won
+    let headline = if won {
+        String("You escaped the dungeon.")
+    } else {
+        format!("You died on level {}.", world.depth)
+    }
+    rl::DrawText(headline.as_cstr(), 56, 44, 28, rl::RAYWHITE)
+    let mut done = 0
+    for &q in world.quests {
+        if q.done {
+            done += 1
+        }
+    }
+    let hero = world.hero()
+    let how = if won {
+        String("Out by the stairs of the last level.")
+    } else {
+        last_blow(world)
+    }
+    let lines = [
+        how,
+        format!("{} turns, {} slain, {} gold", world.turn, world.slain, hero.gold),
+        format!("{} of {} quests done", done, world.quests.len()),
+        format!("The game again: action {} of {}{}", step, world.history.len(), if paused {
+            ", paused"
+        } else {
+            ""
+        }),
+    ]
+    for i, &line in lines.indexed() {
+        rl::DrawText(line.as_cstr(), 56, 88 + i as i32 * 26, 18, rl::LIGHTGRAY)
+    }
+    rl::DrawText("Space pauses, the arrows step, R plays again, Enter for the title", 56, 232, 16, rl::GRAY)
+}
+
+#[main_thread]
+fn draw(world: &World, ui: &Ui, screen: &Screen, save_path: &Path) {
+    rl::BeginDrawing()
+    rl::ClearBackground(rl::Color{ r: 18, g: 18, b: 28, a: 255 })
+    switch screen {
+        case Title {
+            draw_title(save_path.exists())
+        }
+        case Playing {
+            draw_game(world)
+            switch ui.mode {
+                case Look, Aim {
+                    draw_mark(world, ui)
+                }
+                case ChooseWand {
+                    rl::DrawText("Zap which wand? (a number, or Escape)", 8, MAP_HEIGHT * CELL + 6 + LOG_LINES as i32 * 18, 16, rl::YELLOW)
+                }
+                case Play {}
+            }
+        }
         case Pack {
+            draw_game(world)
             draw_pack(world)
         }
         case Quests {
+            draw_game(world)
             draw_quests(world)
         }
-        case Look, Aim {
-            draw_mark(world, ui)
+        case Over(&o) {
+            draw_game(&o.replay)
+            draw_over(world, o.step, o.paused)
         }
-        case ChooseWand {
-            rl::DrawText("Zap which wand? (a number, or Escape)", 8, MAP_HEIGHT * CELL + 6 + LOG_LINES as i32 * 18, 16, rl::YELLOW)
-        }
-        case Play {}
-    }
-    if world.phase == Phase::Won {
-        rl::DrawText("You escaped. R to play again", 200, 200, 36, rl::RAYWHITE)
-    }
-    if world.phase == Phase::Dead {
-        rl::DrawText("You died. R to play again", 200, 200, 36, rl::RAYWHITE)
     }
     rl::EndDrawing()
 }
@@ -304,20 +434,35 @@ fn typed() -> char? {
 
 /// How far what is being aimed reaches.
 fn aim_range(world: &World, ui: &Ui) -> i32 {
-    if ui.wand != none {
-        return WAND_RANGE
+    return switch ui.aiming {
+        case Bow {
+            let aim = launcher_aim(world.hero()) or return 1
+            aim.range
+        }
+        case Wand { WAND_RANGE }
+        case Scroll(s) {
+            // A firestorm reaches anywhere in sight.
+            if s.spell == Spell::Blink {
+                BLINK_RANGE
+            } else {
+                MAP_WIDTH
+            }
+        }
     }
-    let aim = launcher_aim(world.hero()) or return 1
-    return aim.range
 }
 
-/// Start aiming: the mark on the nearest target, or on the player when there is none.
-fn begin_aim(world: &World, ui: &mut Ui, wand: usize?) kills ui.wand {
+/// Start aiming: the mark on the nearest target, or on the player when there is none or
+/// when blinking, which is aimed at an empty place.
+fn begin_aim(world: &World, ui: &mut Ui, aiming: Aiming) kills ui.aiming {
     ui.mode = Mode::Aim
-    ui.wand = wand
+    ui.aiming = aiming
     ui.target = 0
     let found = world.targets(aim_range(world, ui))
-    ui.cursor = if found.is_empty() {
+    let blink = switch ui.aiming {
+        case Scroll(s) { s.spell == Spell::Blink }
+        default { false }
+    }
+    ui.cursor = if found.is_empty() || blink {
         world.hero().at
     } else {
         found[0]
@@ -332,36 +477,13 @@ fn nudge(world: &World, ui: &mut Ui, dir: Point) {
     }
 }
 
-/// What the keys pressed this frame ask for, if anything: the window's own keys change `ui`
-/// and ask for nothing.
+/// What the keys pressed this frame ask for in play, if anything: the window's own keys
+/// change `ui`, or put up another screen as `next`, and ask for nothing.
 #[main_thread]
-fn read_action(world: &World, ui: &mut Ui) -> Action? kills ui.wand {
+fn read_action(world: &World, ui: &mut Ui, next: &mut Screen?) -> Action? kills ui.aiming, next {
     switch ui.mode {
         case Play {
-            return read_play(world, ui)
-        }
-        case Pack {
-            if rl::IsKeyPressed(rl::KEY_ESCAPE) {
-                ui.mode = Mode::Play
-                return none
-            }
-            let ch = typed() or return none
-            if ch == 'i' {
-                ui.mode = Mode::Play
-                return none
-            }
-            return pack_key(ch)
-        }
-        case Quests {
-            if rl::IsKeyPressed(rl::KEY_ESCAPE) {
-                ui.mode = Mode::Play
-                return none
-            }
-            let ch = typed() or return none
-            if ch == 'q' {
-                ui.mode = Mode::Play
-            }
-            return none
+            return read_play(world, ui, next)
         }
         case ChooseWand {
             if rl::IsKeyPressed(rl::KEY_ESCAPE) {
@@ -370,7 +492,7 @@ fn read_action(world: &World, ui: &mut Ui) -> Action? kills ui.wand {
             }
             let ch = typed() or return none
             if ch >= '1' && ch <= '9' {
-                begin_aim(world, ui, (ch as u8 - '1' as u8) as usize)
+                begin_aim(world, ui, Aiming::Wand{ slot: (ch as u8 - '1' as u8) as usize })
             } else {
                 ui.mode = Mode::Play
             }
@@ -408,10 +530,11 @@ fn read_action(world: &World, ui: &mut Ui) -> Action? kills ui.wand {
             }
             if rl::IsKeyPressed(rl::KEY_ENTER) {
                 ui.mode = Mode::Play
-                if let slot = ui.wand {
-                    return Action::Zap{ slot: slot, at: ui.cursor }
+                return switch ui.aiming {
+                    case Bow { Action::Fire{ at: ui.cursor } }
+                    case Wand(w) { Action::Zap{ slot: w.slot, at: ui.cursor } }
+                    case Scroll(s) { Action::Cast{ slot: s.slot, at: ui.cursor } }
                 }
-                return Action::Fire{ at: ui.cursor }
             }
             if let dir = arrow_step() {
                 nudge(world, ui, dir)
@@ -436,8 +559,29 @@ fn pack_key(ch: char) -> Action? {
     return Action::Discard{ slot: dropped }
 }
 
+/// A number uses what is at that place in the pack, except a scroll read at a place, which
+/// is aimed first.
+fn use_or_aim(world: &World, ui: &mut Ui, ch: char) -> Action? kills ui.aiming {
+    if ch >= '1' && ch <= '9' {
+        let slot = (ch as u8 - '1' as u8) as usize
+        let hero = world.hero()
+        if slot < hero.pack.len() {
+            switch hero.pack[slot].kind {
+                case Scroll(s) {
+                    if is_aimed(s.spell) {
+                        begin_aim(world, ui, Aiming::Scroll{ slot: slot, spell: s.spell })
+                        return none
+                    }
+                }
+                default {}
+            }
+        }
+    }
+    return pack_key(ch)
+}
+
 #[main_thread]
-fn read_play(world: &World, ui: &mut Ui) -> Action? kills ui.wand {
+fn read_play(world: &World, ui: &mut Ui, next: &mut Screen?) -> Action? kills ui.aiming, next {
     if rl::IsKeyDown(rl::KEY_TAB) {
         return world.autopilot()
     }
@@ -465,11 +609,11 @@ fn read_play(world: &World, ui: &mut Ui) -> Action? kills ui.wand {
             return Action::PickUp{}
         }
         case 'i' {
-            ui.mode = Mode::Pack
+            next = Screen::Pack{}
             return none
         }
         case 'q' {
-            ui.mode = Mode::Quests
+            next = Screen::Quests{}
             return none
         }
         case 'x' {
@@ -478,7 +622,7 @@ fn read_play(world: &World, ui: &mut Ui) -> Action? kills ui.wand {
             return none
         }
         case 'f' {
-            begin_aim(world, ui, none)
+            begin_aim(world, ui, Aiming::Bow{})
             return none
         }
         case 'z' {
@@ -486,7 +630,7 @@ fn read_play(world: &World, ui: &mut Ui) -> Action? kills ui.wand {
             return none
         }
         default {
-            return pack_key(ch)
+            return use_or_aim(world, ui, ch)
         }
     }
 }
@@ -507,33 +651,141 @@ fn load_or_say(world: &mut World, path: &Path) kills world {
     world = loaded
 }
 
+/// The game played again from its seed to its `step`th action, for stepping a replay back.
+fn replay_to(game: &World, step: usize) -> World {
+    let mut replay = World(game.seed)
+    for i in 0..step {
+        replay.act(game.history[i])
+    }
+    return replay
+}
+
+/// What the keys pressed this frame do: to the game, to the window's own state, and to which
+/// screen is up. `false` once the player quits, from the title.
+#[main_thread]
+fn update(
+    screen: &mut Screen,
+    world: &mut World,
+    ui: &mut Ui,
+    seed: &mut u64,
+    save_path: &Path
+) -> bool kills world, ui, screen {
+    let mut next: Screen? = none
+    switch screen {
+        case Title {
+            if rl::IsKeyPressed(rl::KEY_ESCAPE) {
+                return false
+            }
+            let ch = typed() or return true
+            if ch == 'n' {
+                seed += 1
+                world = World(seed)
+                ui = Ui{}
+                next = Screen::Playing{}
+            } else if ch == 'c' && save_path.exists() {
+                // A save that cannot be read says so in the log of the game it would replace.
+                load_or_say(world, save_path)
+                ui = Ui{}
+                next = Screen::Playing{}
+            }
+        }
+        case Playing {
+            if rl::IsKeyPressed(rl::KEY_F5) {
+                save_or_say(world, save_path)
+            }
+            if rl::IsKeyPressed(rl::KEY_F9) {
+                load_or_say(world, save_path)
+                ui = Ui{}
+            }
+            if let action = read_action(world, ui, &mut next) {
+                world.act(action)
+            }
+        }
+        case Pack {
+            if rl::IsKeyPressed(rl::KEY_ESCAPE) {
+                next = Screen::Playing{}
+            } else if let ch = typed() {
+                if ch == 'i' {
+                    next = Screen::Playing{}
+                } else {
+                    if let action = use_or_aim(world, ui, ch) {
+                        world.act(action)
+                    }
+                    // A scroll read at a place is aimed on the map.
+                    if ui.mode == Mode::Aim {
+                        next = Screen::Playing{}
+                    }
+                }
+            }
+        }
+        case Quests {
+            if rl::IsKeyPressed(rl::KEY_ESCAPE) || typed() == 'q' {
+                next = Screen::Playing{}
+            }
+        }
+        case Over(&mut o) {
+            let total = world.history.len()
+            if rl::IsKeyPressed(rl::KEY_SPACE) {
+                o.paused = !o.paused
+            }
+            if rl::IsKeyPressed(rl::KEY_RIGHT) && o.step < total {
+                o.paused = true
+                o.replay.act(world.history[o.step])
+                o.step += 1
+            }
+            if rl::IsKeyPressed(rl::KEY_LEFT) && o.step > 0 {
+                o.paused = true
+                o.step -= 1
+                o.replay = replay_to(world, o.step)
+            }
+            if !o.paused {
+                for _ in 0..REPLAY_SPEED {
+                    if o.step < total {
+                        o.replay.act(world.history[o.step])
+                        o.step += 1
+                    }
+                }
+            }
+            if rl::IsKeyPressed(rl::KEY_ENTER) {
+                next = Screen::Title{}
+            } else if rl::IsKeyPressed(rl::KEY_R) {
+                seed += 1
+                world = World(seed)
+                ui = Ui{}
+                next = Screen::Playing{}
+            }
+        }
+    }
+    if let s = next {
+        screen = s
+    }
+    // The game ended this frame: how, over the game played again.
+    let in_game = switch screen {
+        case Playing, Pack, Quests { true }
+        default { false }
+    }
+    if in_game && world.phase != Phase::Playing {
+        screen = Screen::Over{ replay: World(world.seed), step: 0, paused: false }
+    }
+    return true
+}
+
 fn main() {
     rl::InitWindow(WIDTH, HEIGHT, "Roguelike — Dazzle")
     defer rl::CloseWindow()
     rl::SetTargetFPS(60)
-    // Escape puts away the pack and the mark; only closing the window ends the game.
+    // Escape puts away the pack and the mark, and quits only from the title.
     rl::SetExitKey(0)
 
     let save_path = Path("saves") / "roguelike.txt"
     let mut seed = Random::next_u64()
     let mut world = World(seed)
     let mut ui = Ui{}
+    let mut screen: Screen = Screen::Title{}
     while !rl::WindowShouldClose() {
-        if world.phase != Phase::Playing && rl::IsKeyPressed(rl::KEY_R) {
-            seed += 1
-            world = World(seed)
-            ui = Ui{}
+        if !update(&mut screen, &mut world, &mut ui, &mut seed, &save_path) {
+            break
         }
-        if rl::IsKeyPressed(rl::KEY_F5) {
-            save_or_say(&mut world, &save_path)
-        }
-        if rl::IsKeyPressed(rl::KEY_F9) {
-            load_or_say(&mut world, &save_path)
-            ui = Ui{}
-        }
-        if let action = read_action(&world, &mut ui) {
-            world.act(action)
-        }
-        draw(&world, &ui)
+        draw(&world, &ui, &screen, &save_path)
     }
 }
