@@ -12,9 +12,9 @@ and [T-0320](T-0320-show-what-body-kills-where-its.md). None of these refuses va
 accepts invalid code: each is a help that is not offered, an edit larger than it need be, or
 time spent twice. **None needs a decision from the user.**
 
-**Rows 1, 2, 3, 4 and 6 were built on 2026-12-01** (`docs/log/r81-ties.md`, "T-0330"). What
-is left is row 5, which needs a machine with VS Code (the one that built the rest had none),
-and row 7, which needs nothing until a program outside the repository meets it.
+**Rows 1, 2, 3, 4 and 6 were built on 2026-12-01** (`docs/log/r81-ties.md`, "T-0330"), and
+row 5 was looked at the same day, in VS Code on Windows (T-0320 says what was seen). What is
+left is row 7, which needs nothing until a program outside the repository meets it.
 
 | # | What is left | What happens today | What it would take |
 |---|---|---|---|
@@ -22,7 +22,7 @@ and row 7, which needs nothing until a program outside the repository meets it.
 | 2 | ~~A constructor, a trait implementation's method~~ | **Done 2026-12-01.** `Called` and `Signature` carry a `Which` (`Plain`, `Ctor(i)`, `Impl(i)`), so an implementation's method is told from an inherent one of the same name; `Narrower::called` names a callee by `call_signature`. A `virtual` or `override` method stays at its clause, as it must: a call may reach another body | — |
 | 3 | ~~The offer narrows every function reached that says more than it kills~~ | **Done 2026-12-01.** `Narrower::offer` tries each function below the one called left at its clause, deepest first, and keeps it so where the calling body is no worse | — |
 | 4 | ~~The walk is made again for every request for hints~~ | **Done 2026-12-01.** `BodyKillsCache`, kept by the server beside a `Weak` of the analysis it was walked in and dropped when that analysis is replaced; `ide::inlay_hints_with` takes it. Not timed again: the release-build numbers above were for a cold walk, which the first request still makes | — |
-| 5 | The hint has not been seen in VS Code | It was read from `dz lsp` over the protocol only: the machine had no VS Code | `cd editors/vscode && npm install && npm run deploy`, open `examples/roguelike`, look at `world.dz`: the hint after `kills self`, its tip on hover, that a hint of 12 paths reads as `body kills 12 paths`, and that scrolling stays smooth (row 4 is what keeps it so). Write what is seen in T-0320 |
+| 5 | ~~The hint has not been seen in VS Code~~ | **Done 2026-12-01.** All six of `world.dz`'s hints show after their `kills self`, `act`'s as `body kills 12 paths` with every path in its tip; scrolling stays smooth with a debug `dz`, with row 4's cache and without it. T-0320 says what was seen | — |
 | 6 | ~~Where a `sends` is already written, the fix inserts `kills` after it~~ | **Done 2026-12-01.** `clause_goes_at` in `report.rs`: a new `kills` goes before a written `sends` or `lends`, a new `sends` before a written `lends` | — |
 | 7 | A long clause written before r183 stays long | `dz fix` adds to a clause that already lists four paths and does not collapse it, so only new clauses and ones that reach four are written `kills self`. The repository's own were collapsed with `tools/clause_widen.py <dir> 4` | Nothing, unless programs outside the repository turn out to have them: then a `dz fix` option that collapses, since a tool in `tools/` is not shipped |
 

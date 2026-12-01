@@ -32,8 +32,23 @@ Measured on the roguelike, a release build, every function of the file at once: 
 `ai.dz`. If that shows in an editor, the next step is to keep the walk's results for as long
 as the analysis they were made from.
 
-**Not seen in VS Code.** The machine it was built on has no VS Code. The answer was read
+**Not seen in VS Code** when it was built: that machine had no VS Code, and the answer was read
 from `dz lsp` over its protocol: the position, the label, the tip, and no edit.
+
+**Seen in VS Code on 2026-12-01** (T-0330 row 5), on Windows, with the extension deployed
+from `editors/vscode` and the server a *debug* `dz`, the repository open as the workspace;
+once without T-0330's rows 1 to 4 and once with them, the walk then kept between requests,
+and the same both times. In the roguelike's `world.dz` all six hints show, each after its
+`kills self`: `act` `body kills 12 paths`, `descend` and `ascend` 11, `leave_level` 9,
+`build_level` and `enter_kept` 8. Where a `sends` follows the clause the hint sits between
+them, `kills self body kills 8 paths sends hero to self`. `take_kept`, whose clause is what
+its body kills, has none. Hovering a hint shows its tip with every path in full. The gap
+before the hint is the thin one VS Code draws for `padding_left`, the same as the placement
+hints after a call. Scrolling stayed smooth, even with the walk made again for every request:
+each hint was already in place in a screenshot taken straight after the scroll. One quirk
+that is VS Code's: its sticky-scroll header, which repeats the enclosing function's first
+line, shows the hint where it ends the line (`act`, `descend`) but leaves it out where the
+line goes on (`build_level`'s `sends …`).
 
 ## Where the code is
 
