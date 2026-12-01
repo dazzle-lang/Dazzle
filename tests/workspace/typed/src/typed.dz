@@ -3059,6 +3059,35 @@ fn methods_as_values() -> usize {
     return seen(&t) + weighed(&t, true)
 }
 
+// T-0329: a method value with no type written keeps the method's clauses, which name the
+// receiver `self`; a call through it follows them as through the method.
+struct MarkBook {
+    pub marks: List<i32> = List<i32>()
+    pub notes: List<String> = List<String>()
+
+    pub fn mark(&mut self) kills self.marks@items {
+        marks.push(1)
+    }
+
+    pub fn note(&mut self, s: String) kills self.notes@items sends s to self {
+        notes.push(s)
+    }
+
+    pub fn first(&self) -> &i32 in self.marks@items {
+        return &marks[0]
+    }
+}
+
+fn untyped_method_values() -> i32 {
+    let mut t = MarkBook{}
+    let mark = MarkBook::mark
+    mark(&mut t)
+    let note = MarkBook::note
+    note(&mut t, String::from("n"))
+    let first = MarkBook::first
+    return first(&t) + 1
+}
+
 // §7.6, D-0123: a trait's function with no receiver, on a type that implements it, on a
 // bound and on `Self` in the trait's default.
 trait Vacant {

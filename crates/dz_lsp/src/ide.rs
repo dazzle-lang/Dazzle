@@ -26,6 +26,7 @@ use dz_ast::{
 use dz_check::{type_name, type_name_in_file, FieldSig, FnSig, ItemSig, TypeTable, VariantSig};
 use dz_diag::Diagnostics;
 use dz_driver::Analysis;
+use dz_flow::ties::BodyKillsCache;
 use dz_hir::ty::Ty;
 use dz_hir::{Body, Callee, ExprId, ExprKind, Hir, LocalId, LocalKind};
 use dz_lex::{Comment, Token, TokenKind};
@@ -2163,6 +2164,17 @@ pub enum HintKind {
 /// literal — `Movie{ 1, 7.1, "Heat" }` is legal only when every field is listed (§7.3), so
 /// the reader otherwise has to count.
 pub fn inlay_hints(a: &Analysis, file: FileId, range: Span) -> Vec<Hint> {
+    inlay_hints_with(a, file, range, &mut BodyKillsCache::default())
+}
+
+/// [`inlay_hints`], with what the body-kills hints walked before for this same analysis
+/// kept in `cache`, and what they walk now left there (T-0330, row 4).
+pub fn inlay_hints_with(
+    a: &Analysis,
+    file: FileId,
+    range: Span,
+    cache: &mut BodyKillsCache,
+) -> Vec<Hint> {
     let (Some(hir), Some(res)) = (a.hir.as_ref(), a.resolution.as_ref()) else { return Vec::new() };
     let text = a.map.get(file).text();
     let mut seen = HashSet::new();
@@ -2205,7 +2217,7 @@ pub fn inlay_hints(a: &Analysis, file: FileId, range: Span) -> Vec<Hint> {
     }
     clause_hints(a, file, range, &mut seen, &mut out);
     if let Some(table) = a.table.as_ref() {
-        body_kills_hints(hir, table, res, &a.map, file, range, &mut out);
+        body_kills_hints(cache, hir, table, res, &a.map, file, range, &mut out);
     }
     placement_hints(a, file, range, &mut out);
     out.sort_by_key(|h| h.offset);
@@ -2275,7 +2287,9 @@ const BODY_KILLS_SHOWN: usize = 3;
 /// would list four paths (D-0142), so a signature often says what may die and not what
 /// does. This shows what does, taking each function the body calls at what its own body
 /// kills. It is a hint and never a warning: a wide clause is allowed, and often meant.
+#[allow(clippy::too_many_arguments)]
 fn body_kills_hints(
+    cache: &mut BodyKillsCache,
     hir: &Hir,
     table: &TypeTable,
     res: &Resolution,
@@ -2284,7 +2298,7 @@ fn body_kills_hints(
     range: Span,
     out: &mut Vec<Hint>,
 ) {
-    for k in dz_flow::ties::body_kills(hir, table, res, map, file, range) {
+    for k in dz_flow::ties::body_kills_cached(cache, hir, table, res, map, file, range) {
         let all = k.paths.join(", ");
         let label = match k.paths.len() {
             0 => "body kills nothing".to_owned(),

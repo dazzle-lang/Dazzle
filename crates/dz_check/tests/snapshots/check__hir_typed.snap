@@ -27915,6 +27915,68 @@ body fn methods_as_values -> usize
           ref: &Counted<i32>
             local _0 t: Counted<i32>
           bool true: bool
+body field-default MarkBook.0 -> void
+  block
+    call-ctor List#0: List<i32>
+body field-default MarkBook.1 -> void
+  block
+    call-ctor List#0: List<String>
+body method MarkBook::mark -> void
+  param _0 self: MarkBook
+  block
+    call-method List::push: void
+      field #0: List<i32>
+        local _0 self: MarkBook
+      int 1: i32
+body method MarkBook::note -> void
+  param _0 self: MarkBook
+  param _1 s: String
+  block
+    call-method List::push: void
+      field #1: List<String>
+        local _0 self: MarkBook
+      move: String
+        local _1 s: String
+body method MarkBook::first -> &i32
+  param _0 self: MarkBook
+  block
+    return: !
+      ref: &i32
+        deref: i32
+          call-method Index::index: &i32
+            field #0: List<i32>
+              local _0 self: MarkBook
+            int 0: usize
+body fn untyped_method_values -> i32
+  block
+    let _0 t: MarkBook
+      struct-lit MarkBook: MarkBook
+        #0 (default)
+        #1 (default)
+    let _1 mark: fn(self: &mut MarkBook) -> void kills self.marks@items
+      method-item MarkBook::mark: fn(self: &mut MarkBook) -> void kills self.marks@items
+    call-value: void
+      local _1 mark: fn(self: &mut MarkBook) -> void kills self.marks@items
+      ref mut: &mut MarkBook
+        local _0 t: MarkBook
+    let _2 note: fn(self: &mut MarkBook, s: String) -> void kills self.notes@items sends s to self
+      method-item MarkBook::note: fn(self: &mut MarkBook, s: String) -> void kills self.notes@items sends s to self
+    call-value: void
+      local _2 note: fn(self: &mut MarkBook, s: String) -> void kills self.notes@items sends s to self
+      ref mut: &mut MarkBook
+        local _0 t: MarkBook
+      call-assoc String::from: String
+        str "n": &str
+    let _3 first: fn(self: &MarkBook) -> &i32 in self.marks@items
+      method-item MarkBook::first: fn(self: &MarkBook) -> &i32 in self.marks@items
+    return: !
+      binary +: i32
+        deref: i32
+          call-value: &i32
+            local _3 first: fn(self: &MarkBook) -> &i32 in self.marks@items
+            ref: &MarkBook
+              local _0 t: MarkBook
+        int 1: i32
 body method Vacant::blank_twice -> Self
   block
     let _0 first: Vacant

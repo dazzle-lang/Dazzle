@@ -529,7 +529,9 @@ fn inlay_hints_show_what_a_body_kills_after_a_wider_clause() {
              pub fn one(&mut self) kills self {{\n        a.push(1)\n    }}\n\n    \
              pub fn two(&mut self) kills self {{\n        self.one()\n        b.push(1)\n    }}\n\n    \
              pub fn idle(&mut self) -> usize kills self {{\n        return a.len()\n    }}\n\n    \
-             pub fn exact(&mut self) kills self.a@items {{\n        a.push(1)\n    }}\n}}\n"
+             pub fn exact(&mut self) kills self.a@items {{\n        a.push(1)\n    }}\n\n    \
+             pub fn deep(&mut self, n: i32) kills self {{\n        if n > 0 {{\n            \
+             self.deep(n - 1)\n        }}\n        c.push(1)\n    }}\n}}\n"
         )
     });
     assert!(!a.diags.has_errors(), "the program must check cleanly");
@@ -541,7 +543,7 @@ fn inlay_hints_show_what_a_body_kills_after_a_wider_clause() {
         .map(|h| (h.offset, h.label.as_str()))
         .collect();
     let after = |name: &str| {
-        let sig = format!("fn {name}(&mut self)");
+        let sig = format!("fn {name}(&mut self");
         let start = text.find(&sig).unwrap_or_else(|| panic!("`{sig}` is not in the text"));
         (start + text[start..].find("kills self").unwrap() + "kills self".len()) as u32
     };
@@ -552,9 +554,31 @@ fn inlay_hints_show_what_a_body_kills_after_a_wider_clause() {
             (after("one"), "body kills self.a@items"),
             (after("two"), "body kills self.a@items, self.b@items"),
             (after("idle"), "body kills nothing"),
+            // It calls itself, and kills no more for it (T-0330, row 1).
+            (after("deep"), "body kills self.c@items"),
         ],
         "{hints:?}"
     );
+    // The server keeps what the walk found between requests for one analysis (T-0330, row
+    // 4): asked in two halves and then again, through one cache, the hints are the same.
+    let mut cache = dz_flow::ties::BodyKillsCache::default();
+    let half = after("two") as usize;
+    let mut cached = ide::inlay_hints_with(&a, f, dz_span::Span::new(0, half), &mut cache);
+    cached.extend(ide::inlay_hints_with(
+        &a,
+        f,
+        dz_span::Span::new(half + 1, text.len()),
+        &mut cache,
+    ));
+    let again = ide::inlay_hints_with(&a, f, dz_span::Span::new(0, text.len()), &mut cache);
+    let labels = |hs: &[ide::Hint]| -> Vec<(u32, String)> {
+        hs.iter()
+            .filter(|h| h.kind == ide::HintKind::BodyKills)
+            .map(|h| (h.offset, h.label.clone()))
+            .collect()
+    };
+    assert_eq!(labels(&cached), labels(&hints));
+    assert_eq!(labels(&again), labels(&hints));
     let tip = |label: &str| {
         let h = hints.iter().find(|h| h.label == label).unwrap();
         h.tip.clone().unwrap_or_default()

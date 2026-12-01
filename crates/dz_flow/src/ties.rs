@@ -18,7 +18,7 @@ pub use body::{
     InvalidReturn, InvalidUse, KillKind,
 };
 pub(crate) use body::{analyse_regions, lend_keeps, sends_to_self, Refusal, RegionRefusal};
-pub use narrow::{body_kills, BodyKills};
+pub use narrow::{body_kills, body_kills_cached, BodyKills, BodyKillsCache};
 pub use report::{report, report_homes};
 
 use std::cell::RefCell;

@@ -72,5 +72,40 @@ fn main() {
     let count: fn(s: &Shelf, x: bool) -> usize = Shelf::count_of<bool>
     let inferred: fn(s: &Shelf, x: i32) -> usize = Shelf::count_of
     println!("shelf {} {}", count(&shelf, true), inferred(&shelf, 3))
+
+    // With no type written, a value has the method's own type, its clauses naming the
+    // receiver `self` (T-0329); a call through it, or through a function given it, is the
+    // same as through the typed one.
+    let put = Shelf::add
+    put(&mut shelf, String::from("b"))
+    let mut tally = Tally{}
+    let mark = Tally::mark
+    mark(&mut tally)
+    mark(&mut tally)
+    let top = Tally::top
+    let fill = Tally::fill
+    fill(&mut tally, 5)
+    marks_twice(mark, &mut tally)
+    println!("untyped {} {} {}", shelf.names.len(), top(&tally), tally.marks.len())
 }
 
+struct Tally {
+    pub marks: List<i32> = List<i32>()
+
+    pub fn mark(&mut self) kills self.marks@items {
+        marks.push(marks.len() as i32)
+    }
+
+    pub fn fill(&mut self, n: i32) kills self.marks@items {
+        marks.push(n)
+    }
+
+    pub fn top(&self) -> &i32 in self.marks@items {
+        return &marks[marks.len() - 1]
+    }
+}
+
+fn marks_twice(f: fn(t: &mut Tally) kills t.marks@items, t: &mut Tally) kills t.marks@items {
+    f(t)
+    f(t)
+}

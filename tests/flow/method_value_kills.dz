@@ -1,0 +1,54 @@
+// Spec §8.1, §6.7, T-0329: a method named as a value, with no type written, keeps its
+// clauses, whose paths start at the receiver as `self`. A call through the value kills what
+// the method does, so a view into the list kept across it is used after it died. And it
+// sends what the method does: a container of views given views through a function value,
+// its type written or not, holds them, as a direct call's does, so it is used after the
+// text they view grew.
+// expect: DZ0413, DZ0413, DZ0413
+
+struct Shelf {
+    pub names: List<i32> = List<i32>()
+
+    pub fn add(&mut self) kills self.names@items {
+        names.push(1)
+    }
+}
+
+fn kept_across_a_kill() {
+    let mut s = Shelf{}
+    s.names.push(0)
+    let add = Shelf::add
+    let first = &s.names[0]
+    add(&mut s)
+    println!("{}", first)
+}
+
+struct Bag<view T> {
+    pub list: List<T> = List<T>()
+
+    pub fn add(&mut self, w: T) kills self.list@items sends w to self {
+        list.push(w)
+    }
+}
+
+fn sent_through_a_value() {
+    let mut line = String("go north")
+    let mut words = Bag<&str>{}
+    let add = Bag<&str>::add
+    for part in line.split(" ") {
+        add(&mut words, part)
+    }
+    line.push_str("!")
+    println!("{}", words.list.len())
+}
+
+fn sent_through_a_typed_value() {
+    let mut line = String("go north")
+    let mut words = Bag<&str>{}
+    let add: fn(b: &mut Bag<&str>, w: &str) kills b.list@items sends w to b = Bag<&str>::add
+    for part in line.split(" ") {
+        add(&mut words, part)
+    }
+    line.push_str("!")
+    println!("{}", words.list.len())
+}

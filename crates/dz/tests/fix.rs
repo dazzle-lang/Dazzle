@@ -333,6 +333,42 @@ fn fix_for_a_missing_kill_keeps_a_wider_clause() {
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0));
 }
 
+/// A clause not yet written goes where `std` and the examples write it: `kills` before a
+/// `sends` or `lends` already there, and `sends` before a `lends` (T-0330, row 6).
+#[test]
+fn a_new_clause_goes_before_the_clauses_written_after_it() {
+    let dir = project(
+        "clause_order",
+        "pub struct W {\n    pub lines: List<String> = List<String>()\n    \
+         pub n: List<i32> = List<i32>()\n    pub m: List<i32> = List<i32>()\n}\n\n\
+         fn more(xs: &mut List<i32>) kills xs@items {\n    xs.push(1)\n}\n\n\
+         fn add(w: &mut W, line: String) sends line to w {\n    w.lines.push(line)\n}\n\n\
+         fn grow(w: &mut W) lends w {\n    parallel {\n        more(&mut w.n)\n        \
+         more(&mut w.m)\n    }\n}\n\n\
+         fn keep(w: &mut W, line: String) kills w.lines@items, w.n@items, w.m@items lends w {\n    \
+         parallel {\n        more(&mut w.n)\n        more(&mut w.m)\n    }\n    \
+         w.lines.push(line)\n}\n\n\
+         fn main() {\n    let mut w = W{}\n    add(&mut w, String(\"a\"))\n    grow(&mut w)\n    \
+         keep(&mut w, String(\"b\"))\n}\n",
+    );
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    let text = source(&dir);
+    assert!(
+        text.contains("fn add(w: &mut W, line: String) kills w.lines@items sends line to w {"),
+        "{text}"
+    );
+    assert!(text.contains("fn grow(w: &mut W) kills w.n@items, w.m@items lends w {"), "{text}");
+    assert!(
+        text.contains(
+            "fn keep(w: &mut W, line: String) kills w.lines@items, w.n@items, w.m@items \
+             sends line to w lends w {"
+        ),
+        "{text}"
+    );
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0));
+}
+
 /// A bare call of a method of `self`'s type: fields are in scope bare, methods are not
 /// (spec §7.3), and the fix writes `self.` (T-0305, row 4).
 #[test]
@@ -525,7 +561,7 @@ const WORLD: &str =
 /// paths under it, whether or not they are everything the parameter owns (spec §6.7,
 /// D-0142): here `map` is never killed. Three paths are written as they are. A function
 /// stored as a value keeps its exact clause, since the function type may allow no more
-/// (`DZ0568`), and a clause that already lists four paths is added to as it stands.
+/// (`DZ0568`), whether or not that type is written, and a clause that already lists four paths is added to as it stands.
 #[test]
 fn a_clause_of_four_paths_is_written_as_its_parameter() {
     let dir = project(
@@ -538,11 +574,14 @@ fn a_clause_of_four_paths_is_written_as_its_parameter() {
              seen.push(1)\n    }}\n\n    \
              pub fn stored(&mut self) {{\n        scores.push(1)\n        log.push(1)\n        \
              seen.push(1)\n        marks.push(1)\n    }}\n\n    \
+             pub fn untyped(&mut self) {{\n        scores.push(1)\n        log.push(1)\n        \
+             seen.push(1)\n        marks.push(1)\n    }}\n\n    \
              pub fn listed(&mut self) kills self.scores@items, self.log@items, self.seen@items, \
              self.marks@items {{\n        scores.push(1)\n        log.push(1)\n        \
              seen.push(1)\n        marks.push(1)\n        names.push(String(\"x\"))\n    }}\n}}\n\n\
              fn main() {{\n    let mut w = World{{}}\n    w.four()\n    w.three()\n    w.listed()\n    \
-             let f: fn(w: &mut World) kills w = World::stored\n    f(&mut w)\n}}\n"
+             let f: fn(w: &mut World) kills w = World::stored\n    f(&mut w)\n    \
+             let g = World::untyped\n    g(&mut w)\n}}\n"
         ),
     );
     let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
@@ -559,6 +598,15 @@ fn a_clause_of_four_paths_is_written_as_its_parameter() {
         text.contains(
             "pub fn stored(&mut self) kills self.scores@items, self.log@items, self.seen@items, \
              self.marks@items {"
+        ),
+        "{text}"
+    );
+    // A value with no type written is a value as much (D-0142's guard), and a call through it
+    // follows the clause written (T-0329).
+    assert!(
+        text.contains(
+            "pub fn untyped(&mut self) kills self.scores@items, self.log@items, \
+             self.seen@items, self.marks@items {"
         ),
         "{text}"
     );
@@ -662,6 +710,142 @@ fn a_clause_wider_than_its_body_is_offered_narrower_where_a_use_needs_it() {
         .map(|d| d["line"].as_u64().unwrap())
         .collect();
     assert_eq!(left, [line("println!(\"{}\", score)")], "the clauses mend both uses: {v}");
+}
+
+/// The offer changes only the clauses the use needs (T-0330, row 3): `tally` says it kills
+/// `log`, which its body never touches, but not `map`, so it is left as written and `turn`
+/// is offered what it kills taking `tally` at its word.
+#[test]
+fn a_narrower_clause_is_offered_only_where_the_use_needs_it() {
+    let dir = project(
+        "fewest_edits",
+        &format!(
+            "{WORLD}impl World {{\n    \
+             fn tally(&mut self) kills self.scores@items, self.log@items {{\n        \
+             scores.push(1)\n    }}\n\n    \
+             pub fn turn(&mut self) kills self {{\n        self.tally()\n        \
+             names.push(String(\"x\"))\n    }}\n}}\n\n\
+             fn play(world: &mut World) kills world {{\n    let cell = &world.map[0]\n    \
+             world.turn()\n    println!(\"{{}}\", cell)\n}}\n\n\
+             fn main() {{\n    let mut w = World{{}}\n    w.map.push(7)\n    play(&mut w)\n}}\n"
+        ),
+    );
+    let v = json(&dir);
+    let uses: Vec<&serde_json::Value> =
+        v["diagnostics"].as_array().unwrap().iter().filter(|d| d["code"] == "DZ0413").collect();
+    assert_eq!(uses.len(), 1, "{v}");
+    let help = uses[0]["help"][0].as_str().unwrap();
+    assert!(
+        help.contains(
+            "write `kills self.scores@items, self.log@items, self.names@items` on `turn`"
+        ) && !help.contains("the function it calls"),
+        "{help}"
+    );
+    assert_eq!(uses[0]["fix"]["edits"].as_array().map(Vec::len), Some(1), "{}", uses[0]);
+    take(&dir, &uses[0]["fix"]);
+    let text = source(&dir);
+    assert!(
+        text.contains("fn tally(&mut self) kills self.scores@items, self.log@items {"),
+        "{text}"
+    );
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{text}");
+}
+
+/// A function that calls itself, straight or through another, is offered what its body
+/// kills too, found by walking the cycle until it kills no more (T-0330, row 1): `turn`
+/// kills only `scores` however deep it goes, and `ping` and `pong` between them `log` and
+/// `seen`, so a reference into `map` kept across either is mended by the narrower clauses.
+#[test]
+fn a_function_that_calls_itself_is_offered_what_its_body_kills() {
+    let dir = project(
+        "recursive_clause",
+        &format!(
+            "{WORLD}impl World {{\n    \
+             pub fn turn(&mut self, n: i32) kills self {{\n        if n > 0 {{\n            \
+             self.turn(n - 1)\n        }}\n        scores.push(1)\n    }}\n\n    \
+             pub fn ping(&mut self, n: i32) kills self {{\n        log.push(1)\n        \
+             if n > 0 {{\n            self.pong(n - 1)\n        }}\n    }}\n\n    \
+             fn pong(&mut self, n: i32) kills self {{\n        seen.push(1)\n        \
+             if n > 0 {{\n            self.ping(n - 1)\n        }}\n    }}\n}}\n\n\
+             fn play(world: &mut World) kills world {{\n    let cell = &world.map[0]\n    \
+             world.turn(3)\n    println!(\"{{}}\", cell)\n}}\n\n\
+             fn bounce(world: &mut World) kills world {{\n    let cell = &world.map[0]\n    \
+             world.ping(3)\n    println!(\"{{}}\", cell)\n}}\n\n\
+             fn main() {{\n    let mut w = World{{}}\n    w.map.push(7)\n    play(&mut w)\n    \
+             bounce(&mut w)\n}}\n"
+        ),
+    );
+    let found = |v: &serde_json::Value| -> Vec<serde_json::Value> {
+        v["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|d| d["code"] == "DZ0413")
+            .cloned()
+            .collect()
+    };
+    let v = json(&dir);
+    let uses = found(&v);
+    assert_eq!(uses.len(), 2, "{v}");
+    assert!(
+        uses[0]["help"][0].as_str().unwrap().contains("write `kills self.scores@items` on `turn`"),
+        "{}",
+        uses[0]
+    );
+    take(&dir, &uses[0]["fix"]);
+    take(&dir, &found(&json(&dir))[0]["fix"]);
+    let text = source(&dir);
+    assert!(text.contains("pub fn turn(&mut self, n: i32) kills self.scores@items {"), "{text}");
+    assert!(
+        text.contains("pub fn ping(&mut self, n: i32) kills self.log@items, self.seen@items {")
+            && text.contains("fn pong(&mut self, n: i32) kills self.seen@items, self.log@items {"),
+        "{text}"
+    );
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{text}");
+}
+
+/// A constructor and a trait implementation's method each have one body a call runs, so
+/// they are offered what it kills as a function is (T-0330, row 2); the implementation's
+/// is told from the inherent method of the same name, which kills `map` and is left alone.
+#[test]
+fn a_constructor_and_an_implementations_method_are_offered_what_their_bodies_kill() {
+    let dir = project(
+        "ctor_impl_clause",
+        &format!(
+            "{WORLD}pub struct Turn {{\n    pub n: usize\n\n    \
+             pub Turn(world: &mut World) kills world {{\n        world.scores.push(1)\n        \
+             n = world.scores.len()\n    }}\n}}\n\n\
+             pub trait Step {{\n    fn step(&mut self) kills self\n}}\n\n\
+             impl Step for World {{\n    fn step(&mut self) kills self {{\n        \
+             log.push(1)\n    }}\n}}\n\n\
+             impl World {{\n    pub fn step(&mut self, by: i32) kills self {{\n        \
+             map.push(by)\n    }}\n}}\n\n\
+             fn build(world: &mut World) -> usize kills world {{\n    let cell = &world.map[0]\n    \
+             let t = Turn(world)\n    println!(\"{{}}\", cell)\n    return t.n\n}}\n\n\
+             fn stepped<S: Step>(s: &mut S) kills s {{\n    s.step()\n}}\n\n\
+             fn walk(world: &mut World) kills world {{\n    let cell = &world.map[0]\n    \
+             Step::step(world)\n    println!(\"{{}}\", cell)\n}}\n\n\
+             fn main() {{\n    let mut w = World{{}}\n    w.map.push(7)\n    build(&mut w)\n    \
+             walk(&mut w)\n    w.step(2)\n    stepped(&mut w)\n}}\n"
+        ),
+    );
+    let v = json(&dir);
+    let uses: Vec<&serde_json::Value> =
+        v["diagnostics"].as_array().unwrap().iter().filter(|d| d["code"] == "DZ0413").collect();
+    assert_eq!(uses.len(), 2, "{v}");
+    let helps: Vec<&str> = uses.iter().map(|d| d["help"][0].as_str().unwrap()).collect();
+    assert!(helps[0].contains("write `kills world.scores@items` on `Turn`"), "{}", helps[0]);
+    assert!(helps[1].contains("write `kills self.log@items` on `step`"), "{}", helps[1]);
+    take(&dir, &uses[0]["fix"]);
+    let v = json(&dir);
+    let left: Vec<&serde_json::Value> =
+        v["diagnostics"].as_array().unwrap().iter().filter(|d| d["code"] == "DZ0413").collect();
+    take(&dir, &left[0]["fix"]);
+    let text = source(&dir);
+    assert!(text.contains("pub Turn(world: &mut World) kills world.scores@items {"), "{text}");
+    assert!(text.contains("fn step(&mut self) kills self.log@items {"), "{text}");
+    assert!(text.contains("pub fn step(&mut self, by: i32) kills self {"), "{text}");
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{text}");
 }
 
 /// `dz fix` writes `kills self` for four paths, and takes that back where it would refuse

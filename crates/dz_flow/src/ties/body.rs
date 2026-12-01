@@ -59,6 +59,21 @@ pub struct Called {
     /// The function's symbol, or for a method the type it is written in.
     pub home: SymbolId,
     pub name: String,
+    /// Which of the functions of that type and name: a constructor, or a trait
+    /// implementation's method, beside an inherent one of the same name (T-0330, row 2).
+    pub which: Which,
+}
+
+/// Which body a call of a type's function reaches, where its type and name do not say.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Which {
+    /// A free function, or a method or associated function written in the type.
+    #[default]
+    Plain,
+    /// The type's constructor at this position (spec §7.2).
+    Ctor(usize),
+    /// The method of the `impl` at this position in the checker's table (spec §7.6).
+    Impl(u32),
 }
 
 /// A call that may kill memory through one argument while another reaches it (spec §6.7,
@@ -1708,23 +1723,7 @@ impl Analysis<'_> {
             // A default left out is the callee's own expression, which cannot name the
             // caller's places: it kills nothing here, and its provenance is unknown, which
             // `invoke` reports only where a clause or tie depends on that parameter.
-            // A container of views holds what it is given (T-0313): every `sends v to x`
-            // whose `x` is one, `self` or a parameter, hands it what `v` views. Before the
-            // call's kills, which reach what it hands over as much as the rest.
-            let param_at = |name: &str| signature.sig.params.iter().position(|p| p.name == name);
-            for s in &signature.sig.sends {
-                let Some(from) = param_at(&s.what.root.name) else { continue };
-                let Some(value) = values.get(from) else { continue };
-                let to = if s.to.root.name == "self" {
-                    recv.as_ref()
-                } else {
-                    param_at(&s.to.root.name).and_then(|i| values.get(i))
-                };
-                let Some(to) = to else { continue };
-                for h in self.view_holders(to) {
-                    self.hold(h, &value.views, span);
-                }
-            }
+            self.hold_sent(&signature, recv.as_ref(), &values, span);
             let handles = self.handles_of(callee, args);
             let mut result =
                 self.invoke(&signature, recv.as_ref(), &values, &arg_spans, &handles, span);
@@ -1805,11 +1804,13 @@ impl Analysis<'_> {
                     name: "the function value".into(),
                     self_ty: None,
                     owner: None,
+                    which: Which::Plain,
                 };
                 // The type's `lends` is the call's, as a named function's is (§22.12).
                 if !signature.sig.lends.is_empty() {
                     self.record_lends(&signature, None, args, &values);
                 }
+                self.hold_sent(&signature, None, &values, span);
                 let handles = self.handles_of(callee, args);
                 let result = self.invoke(&signature, None, &values, &arg_spans, &handles, span);
                 if !signature.sig.lends.is_empty() {
@@ -2264,6 +2265,33 @@ impl Analysis<'_> {
     /// The signature a call's clauses are read from: its callee's, or, through a function
     /// value, the function type's, whose `sends` and `in … @home` place a call through it as
     /// a declaration's place a direct call (§6.7, T-0202).
+    /// A container of views holds what it is given (T-0313): every `sends v to x` whose `x`
+    /// is one, `self` or a parameter, hands it what `v` views. Called before the call's
+    /// kills, which reach what it hands over as much as the rest. A call through a function
+    /// value has no receiver, and a method named as one has its receiver as a parameter named
+    /// `self` (T-0329), so there `self` is looked up as any parameter is.
+    fn hold_sent(
+        &mut self,
+        signature: &Signature,
+        recv: Option<&Value>,
+        values: &[Value],
+        span: Span,
+    ) {
+        let param_at = |name: &str| signature.sig.params.iter().position(|p| p.name == name);
+        for s in &signature.sig.sends {
+            let Some(from) = param_at(&s.what.root.name) else { continue };
+            let Some(value) = values.get(from) else { continue };
+            let to = match (s.to.root.name == "self", recv) {
+                (true, Some(r)) => Some(r),
+                _ => param_at(&s.to.root.name).and_then(|i| values.get(i)),
+            };
+            let Some(to) = to else { continue };
+            for h in self.view_holders(to) {
+                self.hold(h, &value.views, span);
+            }
+        }
+    }
+
     fn signature_at(
         &self,
         callee: &Callee,
@@ -2281,6 +2309,7 @@ impl Analysis<'_> {
             name: "the function value".into(),
             self_ty: None,
             owner: None,
+            which: Which::Plain,
         })
     }
 
@@ -2402,7 +2431,11 @@ impl Analysis<'_> {
         span: Span,
     ) -> Value {
         // The `in` a help is trying out on this callee ([`analyse_body_assuming`]).
-        let names = |who: &Called| signature.owner == Some(who.home) && signature.name == who.name;
+        let names = |who: &Called| {
+            signature.owner == Some(who.home)
+                && signature.name == who.name
+                && signature.which == who.which
+        };
         let assumed = self
             .assumed
             .ins
@@ -2625,11 +2658,14 @@ impl Analysis<'_> {
                                     })
                                     .map(|home| {
                                         let known = self.unsaid.iter().position(|u| {
-                                            u.home == home && u.name == signature.name
+                                            u.home == home
+                                                && u.name == signature.name
+                                                && u.which == signature.which
                                         });
                                         known.unwrap_or_else(|| {
                                             let name = signature.name.clone();
-                                            self.unsaid.push(Called { home, name });
+                                            let which = signature.which;
+                                            self.unsaid.push(Called { home, name, which });
                                             self.unsaid.len() - 1
                                         }) as u32
                                     });
@@ -5992,7 +6028,9 @@ pub(super) struct Signature {
     module: ModuleId,
     pub(super) name: String,
     self_ty: Option<Ty>,
-    owner: Option<SymbolId>,
+    pub(super) owner: Option<SymbolId>,
+    /// With `owner` and `name`, the body a call of it runs.
+    pub(super) which: Which,
 }
 
 impl Signature {
@@ -6062,14 +6100,15 @@ pub(super) fn body_signature(
                 name: res.symbol(*owner).name.clone(),
                 self_ty: body.params.first().map(|l| body.local(*l).ty.clone()),
                 owner: Some(*owner),
+                which: Which::Ctor(*index),
             });
         }
         BodyOwner::Copy(owner) => {
             (table.struct_sig(*owner)?.copy.as_ref()?, *owner, "clone".into())
         }
         BodyOwner::Drop(owner) => (table.struct_sig(*owner)?.drop.as_ref()?, *owner, "drop".into()),
-        BodyOwner::ImplMethod { imp, name } => {
-            let imp = &table.impls()[*imp as usize];
+        BodyOwner::ImplMethod { imp: at, name } => {
+            let imp = &table.impls()[*at as usize];
             return Some(Signature {
                 sig: imp.methods.get(name)?.clone(),
                 module: imp.module,
@@ -6079,6 +6118,7 @@ pub(super) fn body_signature(
                     Ty::Named { sym, .. } => Some(*sym),
                     _ => None,
                 },
+                which: Which::Impl(*at),
             });
         }
         _ => return None,
@@ -6090,6 +6130,7 @@ pub(super) fn body_signature(
         name,
         self_ty: self_local.map(|l| l.ty.peeled().clone()),
         owner: self_local.map(|_| home),
+        which: Which::Plain,
         // A body reads its own signature unsubstituted, where `call_effects` already
         // leaves a `T` result unknown.
     })
@@ -6134,7 +6175,7 @@ pub(crate) fn lend_keeps(
     !signature.sig.kills_unknown && arg < signature.sig.params.len()
 }
 
-fn call_signature(
+pub(super) fn call_signature(
     body: &Body,
     callee: &Callee,
     args: &[ExprId],
@@ -6165,6 +6206,7 @@ fn call_signature(
                                 Ty::Named { sym, .. } => Some(*sym),
                                 _ => None,
                             },
+                            which: Which::Impl(index as u32),
                         });
                     }
                 }
@@ -6217,6 +6259,7 @@ fn call_signature(
                             Ty::Named { sym, .. } => Some(*sym),
                             _ => None,
                         },
+                        which: Which::Impl(index as u32),
                     });
                 }
             }
@@ -6268,7 +6311,18 @@ fn call_signature(
         .collect::<HashMap<_, _>>();
     map.extend(sig.generics.iter().map(|p| p.param.id).zip(method_args));
     sig = substitute_signature(&sig, &map, self_ty.as_ref());
-    Some(Signature { sig, module: res.symbol(home).module, name, self_ty, owner: Some(home) })
+    let which = match callee {
+        Callee::Ctor { index, .. } => Which::Ctor(*index),
+        _ => Which::Plain,
+    };
+    Some(Signature {
+        sig,
+        module: res.symbol(home).module,
+        name,
+        self_ty,
+        owner: Some(home),
+        which,
+    })
 }
 
 fn substitute_signature(sig: &FnSig, map: &HashMap<u32, Ty>, self_ty: Option<&Ty>) -> FnSig {
@@ -6421,6 +6475,7 @@ fn index_signature(recv: &Ty, table: &TypeTable, res: &Resolution) -> Option<Sig
                     Ty::Named { sym, .. } => Some(*sym),
                     _ => None,
                 },
+                which: Which::Impl(index as u32),
                 // `index` returns a reference, which elides whatever its type.
             });
         }
@@ -6432,6 +6487,7 @@ fn index_signature(recv: &Ty, table: &TypeTable, res: &Resolution) -> Option<Sig
         name: "index".into(),
         self_ty: Some(recv.clone()),
         owner: Some(trait_sym),
+        which: Which::Plain,
     })
 }
 

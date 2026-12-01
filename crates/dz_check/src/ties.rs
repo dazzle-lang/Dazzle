@@ -802,7 +802,17 @@ fn changeable(scope: &Scope<'_>, tie: &Tie, path: &TiePath) -> Result<(), Error>
 
 /// The parameter and the fields, elements and ties `path` names (spec §6.7).
 pub fn resolve(scope: &Scope<'_>, path: &TiePath) -> Result<Tie, Error> {
-    let (root, ty) = if path.root.name == "self" {
+    // A method named as a value, `let f = Shelf::add`, has a function type whose first
+    // parameter is the receiver, named `self`, with its clauses kept as written (spec §8.1).
+    // There `self` is that parameter, as any other is; no program can name a parameter
+    // `self`, so nothing else makes such a signature (T-0329).
+    let receiver_param = match scope.sig.takes_self {
+        None => scope.sig.params.iter().position(|p| p.name == "self"),
+        Some(_) => None,
+    };
+    let (root, ty) = if let (true, Some(i)) = (path.root.name == "self", receiver_param) {
+        (Root::Param(i), scope.sig.params[i].ty.clone())
+    } else if path.root.name == "self" {
         match (&scope.sig.takes_self, &scope.self_ty) {
             (Some(_), Some(t)) => (Root::SelfValue, t.clone()),
             _ => {

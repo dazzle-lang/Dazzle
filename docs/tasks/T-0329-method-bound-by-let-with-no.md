@@ -2,7 +2,7 @@
 id: T-0329
 title: A method bound by let with no type, then called, is DZ0436 when it has a kills clause
 milestone: M20
-status: open
+status: done
 kind: bug
 area: ownership
 ---

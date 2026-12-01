@@ -598,14 +598,14 @@ pub fn report(
         }
     }
     let clause = if paths.is_empty() { None } else { Some(format!("kills {}", paths.join(", "))) };
-    // Where the clause goes: over the one written, or before the body's `{`.
+    // Where the clause goes: over the one written, or before a `sends` or `lends` written
+    // after it, or else before the body's `{`.
     let write = |c: &Option<String>| match (c, sig.kills_span) {
         (Some(c), Some(at)) => {
             Some((format!("write `{c}`"), Edit { file, span: at, text: c.clone() }))
         }
         (Some(c), None) => {
-            let at = body.block(body.root).span.start;
-            let at = at as usize;
+            let at = clause_goes_at(body, &[sig.sends_span, sig.lends_span]);
             Some((
                 format!("add `{c}`"),
                 Edit { file, span: Span::new(at, at), text: format!("{c} ") },
@@ -724,6 +724,14 @@ pub fn report(
 /// held three quarters of all the paths written, and no caller kept a reference across one
 /// of those calls that the parameter named whole would have ended (T-0328).
 const COLLAPSE_AT: usize = 4;
+
+/// Where a clause not yet written goes: before the first of the clauses `later` that is
+/// written, since every clause in `std` and the examples comes in the order `kills`, `sends`,
+/// `lends` (§20 takes any order), or else before the body's `{`.
+fn clause_goes_at(body: &Body, later: &[Option<Span>]) -> usize {
+    let first = later.iter().flatten().map(|s| s.start).min();
+    first.unwrap_or(body.block(body.root).span.start) as usize
+}
 
 /// Whether the function `body` is written for is used as a value anywhere in the program:
 /// `let f: fn(l: &mut Ledger) kills l.lines = spend`, `Shelf::add`. The type it is stored
@@ -1335,7 +1343,7 @@ pub fn report_homes(
             Some((format!("write `{c}`"), Edit { file, span: at, text: c.clone() }))
         }
         (Some(c), None) => {
-            let at = body.block(body.root).span.start as usize;
+            let at = clause_goes_at(body, &[sig.lends_span]);
             Some((
                 format!("add `{c}`"),
                 Edit { file, span: Span::new(at, at), text: format!("{c} ") },

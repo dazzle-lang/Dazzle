@@ -6,6 +6,65 @@ T-0107. How it came about: the regions prototype (T-0104, T-0105, on the branch
 safety rested on rules a test had found. The user's own "ties" idea supplied the checker, and
 D-0091 was decided on 2026-10-27.
 
+## T-0330: what D-0142's narrower clauses left, rows 1–4 and 6 (2026-12-01)
+
+Compiler work only; what a valid program is did not change.
+
+- **Recursion (row 1).** `Narrower::learn` read a function reached again inside its own
+  walk at its clause, so `kills self` on a recursive method was never offered narrower, and
+  the editor showed it no hint. A cycle is now walked to a fixed point: the function is
+  first taken to kill nothing where its walk meets it, then what that walk found, until a
+  walk finds no more. Entries learned on the way rest on the guess, so `learned` records the
+  order `known` was filled in and each growing round forgets them. Paths can only grow, so
+  it settles quickly; at `MAX_ROUNDS` (8) the cycle is read at its clause, which is never
+  wrong.
+- **Constructors and implementations (row 2).** A call was matched to an assumed clause by
+  its owner and name. A constructor is named after its type, and an implementation's method
+  is keyed like an inherent one of the same name, so neither could be told apart, and a type
+  with both was left alone. `Called` and `Signature` now carry a `Which` (`Plain`,
+  `Ctor(i)`, `Impl(i)`), set in `body_signature` and `call_signature`. `Narrower::called`
+  names a callee through `call_signature`, so the walk and the ties check spell it the same
+  way. A constructor's own `self`, the value it builds, is left out of what it kills.
+- **The fewest edits (row 3).** `offer` narrowed everything it reached. Now each function
+  below the one called is tried left at its clause, deepest first, in a fresh walk with it
+  removed from the bodies (`keeping`), and stays so where the calling body has the same
+  uses left. Each trial walks again, which is fine for the few functions an offer reaches.
+- **The walk kept (row 4).** `BodyKillsCache` holds `known` between requests. The server
+  keeps it beside a `Weak` of the analysis it came from and starts afresh when the analysis
+  is a different one (a `Weak` keeps its allocation, so a new analysis never reuses the
+  address). Every entry in `known` is settled, since a cycle's are stored only once it is.
+- **Clause order (row 6).** A clause not yet written was put before the body's `{`, so
+  after a `sends` or `lends`. `clause_goes_at` puts a new `kills` before either, and a new
+  `sends` before a `lends`: `kills … sends … lends`, as every clause in `std` and the
+  examples is written.
+
+Row 5, seeing the hint in VS Code, needs a machine with it; row 7 needs nothing until a
+program outside the repository has long clauses written before r183.
+
+## T-0329: a method value with no type written, called, follows its clauses (2026-12-01)
+
+`let f = Shelf::add`, then `f(&mut s)`, was `DZ0436` when `add` had a `kills` clause. With no
+type written, the value has the method's own type: its receiver is the first parameter,
+named `self`, and its clauses are kept as written, `self.names@items`. A call through the
+value reads that type as a signature, which takes no receiver, and `resolve` took any path
+spelt `self` to be the receiver and found none. Now, where a signature takes no receiver and
+has a parameter named `self`, which only `method_value` makes, a path at `self` is at that
+parameter, as at any other. The name stays `self` rather than being renamed where the type
+is made, since messages show it (`DZ0568`, "kills `self`").
+
+Writing the test for `sends` found a second gap, older and wider: a call through **any**
+function value, its type written or not, never handed a container of views what its
+`sends` gives it. The branch for a value in `call_inner` was a trimmed copy of the one for a
+named callee and left that step out, so `add(&mut words, part)`, then growing the text the
+part views, then reading `words`, was accepted. The step is now `hold_sent`, called from
+both, and it looks `self` up as a parameter when there is no receiver.
+
+D-0142's guard holds for an untyped value as for a typed one: `dz fix` writes such a method
+its exact paths. Tests: `tests/run/method_values` (untyped values with `kills`, with
+`kills` and `sends`, with `in self.marks@items`, and one passed to a typed parameter),
+`tests/flow/method_value_kills.dz` (the kill honoured, and `sends` through an untyped and a
+typed value), `typed/`, and `a_clause_of_four_paths_is_written_as_its_parameter`.
+
 ## T-0328, r183: `dz fix` writes `kills self` from four paths, and a caller is offered less (2026-11-30)
 
 D-0142, the user's call (A with A+), from a measurement over the five example programs:

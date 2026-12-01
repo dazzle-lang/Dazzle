@@ -2,3 +2,4 @@ counter 7
 zero 0
 pair 7 2
 shelf 1 1
+untyped 2 4 5

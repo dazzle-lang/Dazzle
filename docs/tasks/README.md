@@ -95,13 +95,13 @@ less is offered the narrower clause (T-0328, D-0142, r183), and the editor shows
 kills beside a clause that says more (T-0320). The roguelike's 23 long clauses are collapsed.
 Three things are written down ready to build, none needing a decision, in this order:
 
-1. **T-0329**, a bug in valid code: `let f = Shelf::add` then `f(&mut s)` is `DZ0436` when
-   the method has a `kills` clause. The cause, the fix and its tests are in the task.
+1. ~~**T-0329**~~, done 2026-12-01: an untyped method value follows its clauses, and a call
+   through any function value now hands a container of views what its `sends` gives it.
 2. **T-0138**, the roguelike toward 10,000 lines: quests, spells the player aims, then the
    window's menus and a game over screen with the replay, each counted as its "Next, from
    2026-11-30" says. It is also the first real test of D-0142.
-3. **T-0330**, what D-0142 and the hint leave, each row small. Row 5 first where there is a
-   VS Code: the hint has only been read over the protocol.
+3. **T-0330**, what D-0142 and the hint leave: rows 1–4 and 6 done 2026-12-01. Row 5 is
+   left, on a machine with VS Code: the hint has only been read over the protocol.
 
 Suggested order, as of 2026-11-29: finish M19's open rows. Then T-0138, with M20 beside it,
 since the program is where an agent's diagnostics are tried; T-0252's hand run early, as the

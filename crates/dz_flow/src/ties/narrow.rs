@@ -18,11 +18,11 @@ use dz_ast::TiePath;
 use dz_check::TypeTable;
 use dz_diag::Edit;
 use dz_hir::ty::Ty;
-use dz_hir::{Body, BodyOwner, Callee, ExprKind, Hir};
+use dz_hir::{Body, BodyOwner, ExprId, ExprKind, Hir};
 use dz_resolve::Resolution;
 use dz_span::{SourceMap, Span};
 
-use super::body::{analyse_body_killing, body_signature, Called};
+use super::body::{analyse_body_killing, body_signature, call_signature, Called, Which};
 use super::report::tie_path;
 use super::{canonical_place, minimal, ties, Place};
 
@@ -69,10 +69,46 @@ pub fn body_kills(
     file: dz_span::FileId,
     range: Span,
 ) -> Vec<BodyKills> {
+    body_kills_cached(&mut BodyKillsCache::default(), hir, table, res, map, file, range)
+}
+
+/// What [`body_kills`] has walked, kept for the next request (T-0330, row 4): an editor asks
+/// for the lines it shows each time they scroll, and the walk is the same until the program
+/// changes. It belongs to one analysis, and is dropped with it.
+#[derive(Default)]
+pub struct BodyKillsCache {
+    known: HashMap<Called, Option<Kills>>,
+}
+
+/// [`body_kills`], starting from what `cache` already knows and leaving there what it found.
+/// `cache` must have been filled from this same `hir`.
+pub fn body_kills_cached(
+    cache: &mut BodyKillsCache,
+    hir: &Hir,
+    table: &TypeTable,
+    res: &Resolution,
+    map: &SourceMap,
+    file: dz_span::FileId,
+    range: Span,
+) -> Vec<BodyKills> {
     let mut narrower = Narrower::new(hir, table, res, map);
+    // Every entry is settled: one in a cycle is stored only once the cycle is.
+    narrower.known = std::mem::take(&mut cache.known);
+    let out = body_kills_in(&mut narrower, hir, file, range);
+    cache.known = narrower.known;
+    out
+}
+
+fn body_kills_in(
+    narrower: &mut Narrower<'_>,
+    hir: &Hir,
+    file: dz_span::FileId,
+    range: Span,
+) -> Vec<BodyKills> {
+    let (table, res) = (narrower.table, narrower.res);
     let mut out = Vec::new();
     for (_, body) in hir.bodies().filter(|(_, b)| b.file == file) {
-        let Some(who) = named(body, res) else { continue };
+        let Some(who) = named(body, table, res) else { continue };
         let written = body_signature(body, table, res).and_then(|s| s.sig.kills_span);
         if !written.is_some_and(|at| range.start <= at.end && at.end <= range.end) {
             continue;
@@ -87,11 +123,27 @@ pub fn body_kills(
     out
 }
 
-/// The name a call reaches `body` by, for a function or a method.
-fn named(body: &Body, res: &Resolution) -> Option<Called> {
+/// The name a call reaches `body` by: a function, a method, a constructor, or a trait
+/// implementation's method (T-0330, row 2). Spelt as [`call_signature`] spells the callee,
+/// so the two meet.
+fn named(body: &Body, table: &TypeTable, res: &Resolution) -> Option<Called> {
+    let plain = |home, name: &str| Called { home, name: name.to_owned(), which: Which::Plain };
     match &body.owner {
-        BodyOwner::Fn(sym) => Some(Called { home: *sym, name: res.symbol(*sym).name.clone() }),
-        BodyOwner::Method { owner, name } => Some(Called { home: *owner, name: name.clone() }),
+        BodyOwner::Fn(sym) => Some(plain(*sym, &res.symbol(*sym).name)),
+        BodyOwner::Method { owner, name } => Some(plain(*owner, name)),
+        BodyOwner::Ctor { owner, index } => Some(Called {
+            home: *owner,
+            name: res.symbol(*owner).name.clone(),
+            which: Which::Ctor(*index),
+        }),
+        BodyOwner::ImplMethod { imp, name } => {
+            match table.impls()[*imp as usize].self_ty.peeled() {
+                Ty::Named { sym, .. } => {
+                    Some(Called { home: *sym, name: name.clone(), which: Which::Impl(*imp) })
+                }
+                _ => None,
+            }
+        }
         _ => None,
     }
 }
@@ -111,13 +163,26 @@ pub(super) struct NarrowerKills {
     pub(super) still: Vec<Span>,
 }
 
+/// How many times a cycle of calls is walked again before it is read at its clause. Each
+/// walk can only add paths, and a clause has few, so it settles long before this.
+const MAX_ROUNDS: usize = 8;
+
 pub(super) struct Narrower<'a> {
     table: &'a TypeTable,
     res: &'a Resolution,
     map: &'a SourceMap,
     bodies: HashMap<Called, &'a Body>,
     known: HashMap<Called, Option<Kills>>,
+    /// The order `known` was filled in, so what a walk learned can be forgotten when it
+    /// rested on a guess about a function that calls itself.
+    learned: Vec<Called>,
     walking: Vec<Called>,
+    /// What a function being walked, and reached again from inside its own walk, is taken
+    /// to kill meanwhile: `Some(paths)`, starting at none and growing until a walk finds no
+    /// more, or `None` once it is read at its clause.
+    guessed: HashMap<Called, Option<Vec<TiePath>>>,
+    /// The functions reached again from inside their own walk.
+    recursive: Vec<Called>,
     /// A body in reach kills what its own clause leaves out, an error of its own: nothing
     /// is offered until that is mended, since what it kills is not settled.
     unsettled: bool,
@@ -132,7 +197,7 @@ impl<'a> Narrower<'a> {
     ) -> Narrower<'a> {
         let mut bodies = HashMap::new();
         for (_, body) in hir.bodies() {
-            if let Some(who) = named(body, res) {
+            if let Some(who) = named(body, table, res) {
                 bodies.insert(who, body);
             }
         }
@@ -142,42 +207,78 @@ impl<'a> Narrower<'a> {
             map,
             bodies,
             known: HashMap::new(),
+            learned: Vec::new(),
             walking: Vec::new(),
+            guessed: HashMap::new(),
+            recursive: Vec::new(),
             unsettled: false,
         }
     }
 
     /// The function the call at `span` in `body` names, where its body is the one that runs.
     pub(super) fn called_at(&self, body: &Body, span: Span) -> Option<Called> {
-        body.exprs.iter().find_map(|e| match &e.kind {
-            ExprKind::Call { callee, .. } if e.span == span => self.called(callee),
-            _ => None,
+        (0..body.exprs.len()).find_map(|i| {
+            let id = ExprId(i as u32);
+            (body.expr(id).span == span).then(|| self.called(body, id)).flatten()
         })
     }
 
-    fn called(&self, callee: &Callee) -> Option<Called> {
-        let who = match callee {
-            Callee::Fn { sym, .. } => {
-                Called { home: *sym, name: self.res.symbol(*sym).name.clone() }
-            }
-            Callee::Method { owner, name, .. }
-            | Callee::BaseMethod { owner, name, .. }
-            | Callee::Assoc { owner, name, .. } => Called { home: *owner, name: name.clone() },
-            // A trait's function, a constructor, a function value: the clause stands.
-            _ => return None,
-        };
-        // A trait implementation's method is read by its type and name too, where a call
-        // resolves to it: a type with both is left alone rather than told apart.
-        let implemented = self.table.impls().iter().any(|imp| {
-            matches!(imp.self_ty.peeled(), Ty::Named { sym, .. } if *sym == who.home)
-                && imp.methods.contains_key(&who.name)
-        });
-        (!implemented && self.bodies.contains_key(&who)).then_some(who)
+    /// The function the call `call` in `body` runs, where its body is the one that runs:
+    /// as the ties check names it at that call, so what is assumed of it there is found.
+    fn called(&self, body: &Body, call: ExprId) -> Option<Called> {
+        let ExprKind::Call { callee, args } = &body.expr(call).kind else { return None };
+        // A function value, a trait's function on a type not known here: the clause stands.
+        let signature = call_signature(body, callee, args, call, self.table, self.res)?;
+        let who = Called { home: signature.owner?, name: signature.name, which: signature.which };
+        self.bodies.contains_key(&who).then_some(who)
     }
 
     /// The clauses that would keep the use across the call to `who` in `body`, if `who`
     /// says more than its body kills.
+    ///
+    /// Only the clauses the use needs are offered (T-0330, row 3): each function below `who`
+    /// that would be narrowed is tried left at its clause, deepest first, and stays so where
+    /// that leaves the calling body no worse, its callers then taking it at its clause. A
+    /// clause that says more than its body kills but not the memory in question is no
+    /// business of this use.
     pub(super) fn offer(&mut self, body: &Body, who: &Called) -> Option<NarrowerKills> {
+        let (mut best, narrowed) = self.offer_all(body, who)?;
+        let mut kept: Vec<Called> = Vec::new();
+        for c in narrowed.iter().rev().filter(|c| *c != who) {
+            let trial: Vec<Called> = kept.iter().chain([c]).cloned().collect();
+            let mut without = self.keeping(&trial);
+            if let Some((found, _)) = without.offer_all(body, who) {
+                if found.still == best.still {
+                    kept = trial;
+                    best = found;
+                }
+            }
+        }
+        Some(best)
+    }
+
+    /// A walk afresh with the functions `kept` read at their clauses, as one whose body
+    /// cannot be read is.
+    fn keeping(&self, kept: &[Called]) -> Narrower<'a> {
+        let bodies =
+            self.bodies.iter().filter(|(c, _)| !kept.contains(c)).map(|(c, b)| (c.clone(), *b));
+        Narrower {
+            table: self.table,
+            res: self.res,
+            map: self.map,
+            bodies: bodies.collect(),
+            known: HashMap::new(),
+            learned: Vec::new(),
+            walking: Vec::new(),
+            guessed: HashMap::new(),
+            recursive: Vec::new(),
+            unsettled: false,
+        }
+    }
+
+    /// The offer with every function `who` reaches narrowed, and those functions, `who`
+    /// first and then in the order the walk reached them.
+    fn offer_all(&mut self, body: &Body, who: &Called) -> Option<(NarrowerKills, Vec<Called>)> {
         self.learn(who);
         let root = self.known.get(who)?.as_ref()?;
         let written = root.written.clone()?;
@@ -205,21 +306,74 @@ impl<'a> Narrower<'a> {
             .iter()
             .map(|u| u.span)
             .collect();
+        let narrowed: Vec<Called> =
+            reach.iter().filter(|c| read(c).is_some_and(|k| k.edit.is_some())).cloned().collect();
         let edits: Vec<Edit> =
-            reach.iter().filter_map(|c| read(c).and_then(|k| k.edit.clone())).collect();
-        Some(NarrowerKills { name, written, clause, others: edits.len() - 1, edits, still })
+            narrowed.iter().filter_map(|c| read(c).and_then(|k| k.edit.clone())).collect();
+        let others = edits.len().saturating_sub(1);
+        Some((NarrowerKills { name, written, clause, others, edits, still }, narrowed))
     }
 
     /// Fill in `known` for `who` and everything it calls.
+    ///
+    /// A function that calls itself, straight or through others, is found at a fixed point
+    /// (T-0330, row 1): where its walk reaches it again it is taken to kill nothing, then
+    /// what that walk found, and so on until a walk finds no more. What is learned on the
+    /// way rests on the guess, so it is forgotten each time the guess grows. Should that not
+    /// settle, or the body not be read at all, the calls inside the cycle are read at its
+    /// clause, which is never wrong.
     fn learn(&mut self, who: &Called) {
-        // A function that calls itself, through others or not, is read at its clause.
-        if self.known.contains_key(who) || self.walking.contains(who) {
+        if self.known.contains_key(who) {
+            return;
+        }
+        if self.walking.contains(who) {
+            if !self.recursive.contains(who) {
+                self.recursive.push(who.clone());
+            }
             return;
         }
         self.walking.push(who.clone());
-        let found = self.read(who);
+        self.guessed.insert(who.clone(), Some(Vec::new()));
+        let mark = self.learned.len();
+        let mut found = None;
+        for round in 0..=MAX_ROUNDS {
+            self.recursive.retain(|c| c != who);
+            found = self.read(who);
+            if !self.recursive.contains(who) {
+                break;
+            }
+            let now = found.as_ref().map(|k| k.paths.clone());
+            let guess = self.guessed.get(who).cloned().flatten();
+            let written = |ps: &Option<Vec<TiePath>>| {
+                ps.as_ref().map(|ps| {
+                    let mut s: Vec<String> = ps.iter().map(dz_ast::dump::tie_path_str).collect();
+                    s.sort();
+                    s
+                })
+            };
+            // Read at its clause, the walk is settled whatever it found.
+            if guess.is_none() || written(&now) == written(&guess) {
+                break;
+            }
+            for c in self.learned.drain(mark..) {
+                self.known.remove(&c);
+            }
+            let next = if round + 1 < MAX_ROUNDS { now } else { None };
+            self.guessed.insert(who.clone(), next);
+        }
         self.walking.pop();
+        self.guessed.remove(who);
         self.known.insert(who.clone(), found);
+        self.learned.push(who.clone());
+    }
+
+    /// What a call of `c` is taken to kill in a walk: what its body kills once known, the
+    /// guess while it is being walked; `None` for its clause as written.
+    fn assumed(&self, c: &Called) -> Option<Vec<TiePath>> {
+        match self.known.get(c) {
+            Some(k) => k.as_ref().map(|k| k.paths.clone()),
+            None => self.guessed.get(c).cloned().flatten(),
+        }
     }
 
     fn read(&mut self, who: &Called) -> Option<Kills> {
@@ -239,20 +393,17 @@ impl<'a> Narrower<'a> {
             return None;
         }
         let mut calls: Vec<Called> = Vec::new();
-        for e in &callee.exprs {
-            if let ExprKind::Call { callee, .. } = &e.kind {
-                if let Some(c) = self.called(callee).filter(|c| !calls.contains(c)) {
-                    calls.push(c);
-                }
+        for i in 0..callee.exprs.len() {
+            if let Some(c) = self.called(callee, ExprId(i as u32)).filter(|c| !calls.contains(c)) {
+                calls.push(c);
             }
         }
         for c in &calls {
             self.learn(c);
         }
-        let read = |c: &Called| self.known.get(c).and_then(Option::as_ref);
-        calls.retain(|c| read(c).is_some());
+        calls.retain(|c| self.assumed(c).is_some());
         let assumed: Vec<(Called, Vec<TiePath>)> =
-            calls.iter().filter_map(|c| read(c).map(|k| (c.clone(), k.paths.clone()))).collect();
+            calls.iter().filter_map(|c| self.assumed(c).map(|ps| (c.clone(), ps))).collect();
         let found = analyse_body_killing(callee, table, res, &assumed);
         if !found.mismatches.is_empty() {
             self.unsettled = true;
@@ -266,11 +417,16 @@ impl<'a> Narrower<'a> {
         let leaves = |ps: &[Place]| -> Vec<Place> {
             ps.iter().flat_map(|p| ties(&scope, p, &root(p))).collect()
         };
+        // A constructor's `self` is the value it builds, which no caller holds a view into.
+        let built = match who.which {
+            Which::Ctor(_) => callee.params.first().copied(),
+            _ => None,
+        };
         let exact: Vec<Place> = minimal(
             &found
                 .actual
                 .iter()
-                .filter(|p| !ties(&scope, p, &root(p)).is_empty())
+                .filter(|p| Some(p.local) != built && !ties(&scope, p, &root(p)).is_empty())
                 .map(|p| canonical_place(table, res, &root(p), p))
                 .collect::<Vec<_>>(),
         );

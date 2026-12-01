@@ -17,7 +17,7 @@ pub mod ide;
 use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use lsp_server::{Connection, ErrorCode, Message, Notification, Request, Response};
@@ -175,13 +175,23 @@ struct Server {
     projects: HashMap<String, Project>,
     /// Open buffers belonging to no project whose syntax check is stale.
     loose: HashSet<String>,
+    /// What the body-kills hints walked, for the analysis it was walked in (T-0330, row 4):
+    /// the editor asks again on every scroll, and the walk only changes with the program.
+    /// The analysis is held weakly, so a newer one is never kept from replacing it.
+    body_kills: Option<(Weak<Analysis>, dz_flow::ties::BodyKillsCache)>,
 }
 
 type Answer = Result<Value, (i32, String)>;
 
 impl Server {
     fn new(conn: Connection) -> Server {
-        Server { conn, docs: HashMap::new(), projects: HashMap::new(), loose: HashSet::new() }
+        Server {
+            conn,
+            docs: HashMap::new(),
+            projects: HashMap::new(),
+            loose: HashSet::new(),
+            body_kills: None,
+        }
     }
 
     fn main_loop(mut self) -> Result<(), BoxError> {
@@ -803,8 +813,16 @@ impl Server {
         let (start, end) =
             (convert::offset(source, p.range.start), convert::offset(source, p.range.end));
         let range = Span::new(start.min(end) as usize, start.max(end) as usize);
+        let fresh = match &self.body_kills {
+            Some((walked, _)) => !Weak::ptr_eq(walked, &Rc::downgrade(&analysis)),
+            None => true,
+        };
+        if fresh {
+            self.body_kills = Some((Rc::downgrade(&analysis), Default::default()));
+        }
+        let cache = &mut self.body_kills.as_mut()?.1;
         Some(
-            ide::inlay_hints(&analysis, file, range)
+            ide::inlay_hints_with(&analysis, file, range, cache)
                 .into_iter()
                 .map(|h| {
                     let position = convert::position(source, h.offset);
