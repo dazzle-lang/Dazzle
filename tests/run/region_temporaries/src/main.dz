@@ -115,6 +115,21 @@ fn by_value(item: &Item) -> usize {
     return measure(item.label()) + measure(format!("{}!", item.name))
 }
 
+// `out += …` hands `String`'s `AddAssign<String>` a temporary it only reads: in the pass's
+// region, though the call is through a trait and `std` is another module.
+fn appended(xs: &List<Item>, n: i32) -> usize {
+    let mut total: usize = 0
+    for i in 0..n {
+        let mut out = String()
+        for &item in xs {
+            out += format!("{}: ", i)
+            out += item.label()
+        }
+        total += out.len()
+    }
+    return total
+}
+
 fn main() {
     let xs = items()
     for i, &item in xs.indexed() {
@@ -124,4 +139,5 @@ fn main() {
     println!("per pass {}", per_pass(&xs, 100000))
     println!("condition {}", condition(&xs[0]))
     println!("kept {}", kept_by_pass(&xs))
+    println!("appended {}", appended(&xs, 100000))
 }

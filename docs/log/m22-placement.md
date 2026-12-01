@@ -6,6 +6,26 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## `out += format!(…)` keeps the region: `std`'s parameters that stay, through a trait (2026-12-01)
+
+After T-0334, the roguelike still had 32 sites `dz placements` called "heap: passed to
+`out.add_assign`", all `out += format!(…)` in `describe.dz`. `String`'s
+`AddAssign<String>` only reads what it is given, but `Staying`, which knows the by-value
+parameters that stay in the call, missed it twice: it inferred only free functions and
+plain methods, never an implementation's method, and the call is to the trait
+(`TraitDefaults`); and `stays` trusted it only within the callee's module, though
+`stores` already trusted `std` from anywhere, `std` being fixed and analysed with every
+program. Now implementations' methods are inferred, a trait call on a concrete receiver is
+answered for the one implementation that applies and takes the argument as the type it is
+given (`staying_owner`; none for a generic receiver or parameter), and `std` is trusted
+from any module. Exporting the summary for the program's own modules is still T-0142.
+
+The roguelike places 110 of its 290 sites in a region, from 78. The benchmark's count does
+not move (13,136 allocations over 6,000 turns), since it never calls `describe`. A loop
+doing `out += format!(…)` three million times stays at 11.4 MiB and 5 heap allocations.
+`appended` in `a_temporary_and_a_block_value_go_where_their_scope_puts_them` and in
+`tests/run/region_temporaries`.
+
 ## Temporaries and block values in their scope's region (T-0334; 2026-12-01)
 
 The roguelike's frame allocated on the heap again, 2.2 a frame over 6,000 turns, where

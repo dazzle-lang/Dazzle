@@ -467,22 +467,68 @@ impl Staying {
         self.stored.get(owner).is_some_and(|(_, params)| params.contains(&(index, true)))
     }
 
-    /// Whether argument `arg` of a call from a body in `module` stays in the call.
+    /// Whether argument `arg` of the call to `callee` with `args`, from `body` in `module`,
+    /// stays in the call. Relied on within the callee's module, and for `std` from anywhere,
+    /// as [`Self::stores`] is: `std` is fixed and analysed with every program (T-0334). A
+    /// trait's method on a concrete receiver, `out += format!(…)`, is the implementation's
+    /// that it runs ([`staying_owner`]).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn stays(
         &self,
+        table: &TypeTable,
         res: &Resolution,
+        body: &Body,
         module: ModuleId,
         callee: &Callee,
+        args: &[ExprId],
         arg: usize,
     ) -> bool {
-        let Some((_, owner)) = callee_owner(res, callee) else { return false };
-        self.params.get(&owner).is_some_and(|(m, params)| *m == module && params.contains(&arg))
+        let Some(owner) = staying_owner(table, res, body, callee, args, arg) else {
+            return false;
+        };
+        self.params
+            .get(&owner)
+            .is_some_and(|(m, params)| (*m == module || *m == res.prelude) && params.contains(&arg))
     }
 
     /// Whether parameter `index` of `owner`, `self` not counted, stays in the call.
     pub fn param_stays(&self, owner: &BodyOwner, index: usize) -> bool {
         self.params.get(owner).is_some_and(|(_, params)| params.contains(&index))
     }
+}
+
+/// The body whose parameters [`Staying`] answers for a call: the callee's own, or, for a
+/// trait's method called on a concrete receiver, the method of the one implementation that
+/// applies to the receiver and takes argument `arg` as the type it is given (`String`'s
+/// `AddAssign<String>`, not its `AddAssign<&str>`). None where that is not exactly one: a
+/// generic receiver, or an implementation's parameter written with a type parameter.
+fn staying_owner(
+    table: &TypeTable,
+    res: &Resolution,
+    body: &Body,
+    callee: &Callee,
+    args: &[ExprId],
+    arg: usize,
+) -> Option<BodyOwner> {
+    let (_, owner) = callee_owner(res, callee)?;
+    let BodyOwner::TraitDefaults { owner: trait_sym, name } = owner else { return Some(owner) };
+    let Callee::Method { recv, .. } = callee else { return None };
+    let recv = body.ty(*recv).peeled_refs();
+    let given = body.ty(*args.get(arg)?);
+    let mut found = table.impls().iter().enumerate().filter(|(_, imp)| {
+        imp.trait_ref.trait_sym == trait_sym
+            && table.impl_applies(imp, recv).is_some()
+            && imp
+                .methods
+                .get(&name)
+                .and_then(|m| m.params.get(arg))
+                .is_some_and(|p| p.ty == *given)
+    });
+    let (imp, _) = found.next()?;
+    if found.next().is_some() {
+        return None;
+    }
+    Some(BodyOwner::ImplMethod { imp: imp as u32, name })
 }
 
 /// Which by-value parameters stay in the call ([`Staying`]). Every parameter that keeps an
@@ -510,6 +556,12 @@ fn staying_params(hir: &Hir, table: &TypeTable, res: &Resolution, proposer: Prop
                     None => continue,
                 }
             }
+            // An implementation's method, which a call on a concrete receiver reaches
+            // ([`staying_owner`]).
+            BodyOwner::ImplMethod { .. } => match owner_sig(table, &body.owner) {
+                Some(sig) => sig,
+                None => continue,
+            },
             _ => continue,
         };
         if sig.dispatch != Dispatch::Static {
@@ -2548,7 +2600,15 @@ impl<'a> Cx<'a> {
                             Escape::Stays
                         }
                         _ if args.iter().position(|a| *a == e).is_some_and(|i| {
-                            self.staying.stays(self.res, self.module, callee, i)
+                            self.staying.stays(
+                                self.table,
+                                self.res,
+                                self.body,
+                                self.module,
+                                callee,
+                                args,
+                                i,
+                            )
                         }) =>
                         {
                             Escape::Stays

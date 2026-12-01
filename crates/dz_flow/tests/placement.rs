@@ -934,10 +934,18 @@ fn pushed(t: &Thing, n: i32) -> usize {
     }
     return names.len()
 }
+fn appended(t: &Thing, n: i32) -> usize {
+    let mut out = String()
+    for i in 0..n {
+        out += format!("{} {}, ", i, t.name)
+        out += label(t)
+    }
+    return out.len()
+}
 fn main() {
     let t = Thing{ name: String("strong healing potion") }
     let n = by_call(&t) + by_switch(&t, 1) + by_if(&t, 2) + per_pass(&t, 3) + condition(&t)
-    println!("{}", n + pushed(&t, 2))
+    println!("{}", n + pushed(&t, 2) + appended(&t, 2))
 }
 "#,
     );
@@ -977,7 +985,13 @@ fn main() {
             "String: heap: stored in `names` on every pass of a loop"
         ]
     );
-    for f in ["label", "by_call", "by_switch", "by_if", "per_pass", "pushed"] {
+    // `String`'s `AddAssign<String>` only reads what it is given: a temporary of the pass,
+    // though the call is through a trait and `std` is another module.
+    assert_eq!(
+        decisions(&a, &p, "appended")[1..],
+        ["String: region: a block in `appended`", "label: region: a block in `appended`"]
+    );
+    for f in ["label", "by_call", "by_switch", "by_if", "per_pass", "pushed", "appended"] {
         assert!(body(&a, &p, f).demoted().is_empty(), "the check refused a placement in `{f}`");
     }
 

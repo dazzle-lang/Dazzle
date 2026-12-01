@@ -1674,7 +1674,7 @@ impl Analysis<'_> {
             // `push`, a constructor, a function of the program's own. A receiver is always
             // borrowed (spec §7.3), and a reference argument carries no region. A parameter
             // that stays in the call does not keep it: it is gone when the call returns.
-            if self.stays_in_call(callee, i) {
+            if self.stays_in_call(callee, args, i) {
                 continue;
             }
             // Stored into the receiver, a local's container: it lives where that local
@@ -3169,11 +3169,11 @@ impl Analysis<'_> {
     }
 
     /// Whether argument `arg` of a call to `callee` stays in the call ([`Staying`]).
-    fn stays_in_call(&self, callee: &Callee, arg: usize) -> bool {
+    fn stays_in_call(&self, callee: &Callee, args: &[ExprId], arg: usize) -> bool {
         let (Some(staying), Some(module)) = (self.staying, self.walk_module()) else {
             return false;
         };
-        staying.stays(self.res, module, callee, arg)
+        staying.stays(self.table, self.res, self.body, module, callee, args, arg)
     }
 
     /// The local whose container argument `arg` of a call to `callee` is stored into, when
