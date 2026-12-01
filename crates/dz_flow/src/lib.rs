@@ -31,6 +31,7 @@ use dz_resolve::Resolution;
 use dz_span::{FileId, SourceMap, Span};
 
 pub mod arenas;
+pub mod cache;
 pub mod placement;
 pub mod release;
 pub(crate) mod storing;
@@ -60,19 +61,66 @@ pub fn check_files(
     map: &SourceMap,
     only: Option<&std::collections::HashSet<FileId>>,
 ) -> Diagnostics {
+    check_files_with(hir, table, res, map, only, None)
+}
+
+/// [`check_files`], answering each body whose text and the program's interface are what
+/// they were in an earlier analysis from `cache` rather than checking it again, and leaving
+/// in `cache` what this one found (T-0023). `salt` is whatever else decides what the
+/// program's text means: the `#if` flags, the headers imported.
+pub fn check_files_cached(
+    hir: &Hir,
+    table: &TypeTable,
+    res: &Resolution,
+    map: &SourceMap,
+    cache: &mut cache::BodyCache,
+    salt: u64,
+) -> Diagnostics {
+    cache.begin(cache::interface(hir, map, salt));
+    check_files_with(hir, table, res, map, None, Some(cache))
+}
+
+fn check_files_with(
+    hir: &Hir,
+    table: &TypeTable,
+    res: &Resolution,
+    map: &SourceMap,
+    only: Option<&std::collections::HashSet<FileId>>,
+    mut cache: Option<&mut cache::BodyCache>,
+) -> Diagnostics {
     let prelude = prelude_files(res);
     let mut diags = Diagnostics::new();
     let mut unread = Unread::default();
+    let mut next = HashMap::new();
     for (_, body) in hir.bodies() {
         if prelude.contains(&body.file) || only.is_some_and(|only| !only.contains(&body.file)) {
             continue;
         }
-        check_body(hir, body, table, res, map, &mut diags);
+        match (cache.as_deref_mut(), cache::key(map, body)) {
+            (Some(cache), Some((key, extent))) => {
+                if let Some(found) = cache.get(&key, body.file, extent.start) {
+                    cache.reused += 1;
+                    cache::BodyCache::kept(&mut next, key, body.file, extent, &found);
+                    diags.extend(found);
+                } else {
+                    cache.checked += 1;
+                    let mut found = Diagnostics::new();
+                    check_body(hir, body, table, res, map, &mut found);
+                    let found: Vec<Diagnostic> = found.iter().cloned().collect();
+                    cache::BodyCache::kept(&mut next, key, body.file, extent, &found);
+                    diags.extend(found);
+                }
+            }
+            _ => check_body(hir, body, table, res, map, &mut diags),
+        }
         // A trait method's parameters are declarations, not bindings anything could read:
         // its body exists only to hold their defaults (spec §7.6).
         if !matches!(body.owner, dz_hir::BodyOwner::TraitDefaults { .. }) {
             unused(body, &mut unread);
         }
+    }
+    if let Some(cache) = cache {
+        cache.replace(next);
     }
     unread.report(&mut diags);
     diags.sort_by_position();

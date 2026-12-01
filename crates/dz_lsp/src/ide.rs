@@ -771,7 +771,7 @@ fn sites_of<'a>(a: &'a Analysis, body: &Body) -> Option<&'a [Site]> {
     if !ws.module(ws.root).build.regions {
         return None;
     }
-    Some(&a.placements.as_ref()?.body(&body.owner)?.sites)
+    Some(&a.placements()?.body(&body.owner)?.sites)
 }
 
 /// The allocation a `let` binds `local` to, when its initialiser is one.

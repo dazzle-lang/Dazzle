@@ -89,9 +89,14 @@ pub struct Analysis {
     /// Which generic instantiations each module needs, with a concrete copy of every body
     /// (spec §8.4). `None` when checking failed, since there is nothing sound to instantiate.
     pub mono: Option<dz_mono::Mono>,
-    /// Where each allocation goes, region or heap, and why (spec §14.6): the one answer the
-    /// editor, `dz placements` and codegen read. `None` when ownership did not run.
+    /// Where each allocation goes, region or heap, and why (spec §14.6): the one answer
+    /// `dz placements` and codegen read. `None` when ownership did not run, and in
+    /// [`Mode::Editor`], which places memory only when asked: see [`Analysis::placements`].
     pub placements: Option<dz_flow::placement::Placements>,
+    /// The editor's placement, made the first time something asks for it.
+    placed_later: std::cell::OnceCell<dz_flow::placement::Placements>,
+    /// Everything type-checked cleanly, so memory can be placed.
+    placeable: bool,
     pub diags: Diagnostics,
     /// Every file lexed and parsed without an error. In [`Mode::Editor`] the later phases
     /// run either way; this says whether what they saw was the whole program.
@@ -105,6 +110,24 @@ pub struct Analysis {
     /// What ownership and instantiation said, also in `diags`: what a build that skips a
     /// module next time has to say again for it (T-0197).
     pub flow_diags: Diagnostics,
+}
+
+impl Analysis {
+    /// Where each allocation goes (spec §14.6), placed now if this analysis left it for
+    /// later. The editor shows it only on hover, so it is not worked out on every pause in
+    /// typing: placement reads every body, and on the roguelike took about as long as type
+    /// checking the whole program (T-0023).
+    pub fn placements(&self) -> Option<&dz_flow::placement::Placements> {
+        if let Some(p) = &self.placements {
+            return Some(p);
+        }
+        if !self.placeable {
+            return None;
+        }
+        let (hir, table, res) =
+            (self.hir.as_ref()?, self.table.as_ref()?, self.resolution.as_ref()?);
+        Some(self.placed_later.get_or_init(|| dz_flow::placement::place(hir, table, res)))
+    }
 }
 
 /// Which modules to finish, asked once every module is type-checked and placed: `None` for
@@ -211,6 +234,8 @@ pub fn analyse_selecting(
             table: None,
             mono: None,
             placements: None,
+            placed_later: std::cell::OnceCell::new(),
+            placeable: false,
             finished: None,
             flow_diags: Diagnostics::new(),
             diags,
@@ -319,6 +344,7 @@ pub fn analyse_selecting(
     let mut table = None;
     let mut mono = None;
     let mut placements = None;
+    let mut placeable = false;
     let mut finished = None;
     let mut flow_diags = Diagnostics::new();
     if parsed_cleanly || tolerant {
@@ -362,7 +388,10 @@ pub fn analyse_selecting(
             // Ownership runs on the typed tree (spec §17.2). Skipped when anything before
             // it failed: a body whose types are unknown moves values of unknown kinds, and
             // every answer this pass gave would be a guess.
-            if checked_cleanly {
+            placeable = checked_cleanly;
+            // The editor places memory only when hover asks (`Analysis::placements`), and
+            // never chooses which modules to finish.
+            if checked_cleanly && mode != Mode::Editor {
                 // Placement reads the same bodies, one at a time, as the editor can (§14.6).
                 // Before the choice: what each body's placement decided is part of what a
                 // build compares to choose (T-0198).
@@ -378,6 +407,8 @@ pub fn analyse_selecting(
                     placements: &placed,
                 });
                 placements = Some(placed);
+            }
+            if checked_cleanly {
                 // The files of the modules chosen; `std`'s own bodies are never checked
                 // again, since nothing in a project changes them.
                 let only: Option<HashSet<FileId>> = finished.as_ref().map(|chosen| {
@@ -386,8 +417,17 @@ pub fn analyse_selecting(
                         .flat_map(|m| files.get(m).into_iter().flatten().map(|f| f.file))
                         .collect()
                 });
-                let flow =
-                    dz_flow::check_files(&checked.hir, &checked.table, &r, &map, only.as_ref());
+                let flow = match only {
+                    // The editor checks the same program again on every pause in typing, so
+                    // it keeps each body's findings for the next time (T-0023).
+                    None if mode == Mode::Editor => {
+                        let (hir, table) = (&checked.hir, &checked.table);
+                        ownership_kept(entry, &ws, hir, table, &r, &map, flags.as_ref())
+                    }
+                    _ => {
+                        dz_flow::check_files(&checked.hir, &checked.table, &r, &map, only.as_ref())
+                    }
+                };
                 flow_diags.extend(flow.iter().cloned());
                 diags.extend(flow);
                 lap = timings.lap("ownership", lap);
@@ -428,6 +468,8 @@ pub fn analyse_selecting(
         table,
         mono,
         placements,
+        placed_later: std::cell::OnceCell::new(),
+        placeable,
         finished,
         flow_diags,
         diags,
@@ -436,8 +478,60 @@ pub fn analyse_selecting(
     }
 }
 
+/// A project's ownership findings by body, and the headers they were found with: held, so
+/// that a header's address in the key cannot be reused by another while the entry lives.
+type KeptOwnership =
+    (Vec<std::sync::Arc<dz_project::cppimport::Header>>, dz_flow::cache::BodyCache);
+
 thread_local! {
     static REUSED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Each project's, from its last analysis on this thread.
+    static OWNERSHIP: std::cell::RefCell<HashMap<std::path::PathBuf, KeptOwnership>> =
+        std::cell::RefCell::new(HashMap::new());
+    static OWNERSHIP_COUNTS: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+/// How many bodies the last editor analysis on this thread answered from what an earlier one
+/// found, and how many it checked: for the test that holds the cache to what checking afresh
+/// says, which would pass without the cache ever being used if it could not ask.
+#[doc(hidden)]
+pub fn ownership_reuse() -> (usize, usize) {
+    OWNERSHIP_COUNTS.get()
+}
+
+/// Ownership, for the editor: each body answered from what the last analysis of this
+/// project on this thread found for it, where its text and the program's interface are
+/// unchanged (`dz_flow::cache`). What else decides what the text means is the key's salt:
+/// every module's `#if` flags, the headers imported, and the root's type-info setting.
+fn ownership_kept(
+    entry: &Path,
+    ws: &Workspace,
+    hir: &dz_hir::Hir,
+    table: &dz_check::TypeTable,
+    r: &Resolution,
+    map: &SourceMap,
+    flags: Option<&cfg::Flags>,
+) -> Diagnostics {
+    use std::hash::{Hash, Hasher};
+    let headers: Vec<_> =
+        ws.modules().filter_map(|m| m.foreign.as_ref().map(|f| f.header.clone())).collect();
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for m in ws.modules() {
+        flags.map(|f| f.on_for(m.id)).hash(&mut h);
+    }
+    for header in &headers {
+        std::sync::Arc::as_ptr(header).hash(&mut h);
+    }
+    format!("{:?}", ws.module(ws.root).build.type_info).hash(&mut h);
+    let salt = h.finish();
+
+    OWNERSHIP.with_borrow_mut(|projects| {
+        let (held, cache) = projects.entry(entry.to_owned()).or_default();
+        let found = dz_flow::check_files_cached(hir, table, r, map, cache, salt);
+        *held = headers;
+        OWNERSHIP_COUNTS.set((cache.reused, cache.checked));
+        found
+    })
 }
 
 /// How many analyses on this thread have started from a standard library checked by an
