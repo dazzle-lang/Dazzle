@@ -1160,7 +1160,17 @@ impl<'a> Printer<'a> {
                 // `switch x { // why` — or the first `case` would take it as its own.
                 s.push_str(&self.take_trailing_comment(sw.subject.span.end).unwrap_or_default());
                 s.push('\n');
+                // A comment on its own line before an arm is that arm's, above its `case`.
+                // Left for the arm's body to place, it went inside the next arm with a body
+                // and, before an empty one, after the whole `switch`.
+                let comments_before = |s: &mut String, offset: u32| {
+                    for c in self.own_line_comments_before(offset) {
+                        s.push_str(&indent_lines(&c));
+                        s.push('\n');
+                    }
+                };
                 for arm in &sw.arms {
+                    comments_before(&mut s, arm.span.start);
                     let pats: Vec<String> = arm
                         .patterns
                         .iter()
@@ -1182,12 +1192,16 @@ impl<'a> Printer<'a> {
                     s.push('\n');
                 }
                 if let Some(def) = &sw.default {
+                    // `def` is the block, so a comment above `default` starts before it.
+                    comments_before(&mut s, def.span.start);
                     let body = self
                         .compact_arm(def, "default".len())
                         .unwrap_or_else(|| self.render_block(def));
                     s.push_str(&indent_lines(&format!("default {body}")));
                     s.push('\n');
                 }
+                // After the last arm, before the `}`.
+                comments_before(&mut s, e.span.end);
                 s.push('}');
                 s
             }
@@ -1255,9 +1269,11 @@ impl<'a> Printer<'a> {
             let rendered: Vec<String> = elems.iter().map(|x| self.expr(x)).collect();
             let inline = format!("[{}]", rendered.join(", "));
             // Past the width, one element to a line, as a struct literal breaks (T-0308 row
-            // 8): eight `Point`s on one line were 280 columns.
-            if inline.chars().count() + self.indent * INDENT.len() <= self.style.max_width
-                || inline.contains('\n')
+            // 8): eight `Point`s on one line were 280 columns. An element over several lines
+            // is judged by the line the array starts on: kept inline for that alone, four
+            // strings before a `format!` with an `if` in it were 250 columns (T-0333).
+            let first_line = inline.split('\n').next().unwrap_or("");
+            if first_line.chars().count() + self.indent * INDENT.len() <= self.style.max_width
                 || elems.len() < 2
             {
                 return inline;

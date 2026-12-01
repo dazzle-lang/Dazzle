@@ -6,7 +6,7 @@ Which corpus covers what. How to add to each is in `CLAUDE.md`; run only the cra
 |---|---|---|
 | `tests/lex/*.dz` | `dz_lex/tests/lex.rs` | tokens + lexer diagnostics, snapshotted |
 | `tests/parse/*.dz` | `dz_parse/tests/parse.rs` | AST + parser diagnostics, incl. `errors.dz` for recovery |
-| `tests/fmt/*.dz`, `tests/parse/*.dz`, `tests/run/*/src/main.dz` | `dz_fmt/tests/fmt.rs` | idempotence, tree preservation, re-parsing, and every comment kept in order — over the whole-program corpus too, which is what catches a formatter that changes meaning (a dropped `!->`, a comment moved out of its block); plus targeted cases for comments in expression blocks, empty blocks holding a comment, and blank lines after a header comment |
+| `tests/fmt/*.dz`, `tests/parse/*.dz`, `tests/run/*/src/main.dz` | `dz_fmt/tests/fmt.rs` | idempotence, tree preservation, re-parsing, and every comment kept in order — over the whole-program corpus too, which is what catches a formatter that changes meaning (a dropped `!->`, a comment moved out of its block); plus targeted cases for comments in expression blocks, empty blocks holding a comment, comments above a `switch` arm (which kept their order while moving, T-0332), and blank lines after a header comment |
 | `tests/workspace/good` | `dz_resolve/tests/resolve.rs` | three-module workspace, resolves clean |
 | `tests/workspace/private` | " | one violation per §3/§4 rule |
 | `tests/workspace/cycle` | " | circular module dependencies |

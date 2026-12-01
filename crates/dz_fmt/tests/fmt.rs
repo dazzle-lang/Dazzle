@@ -295,6 +295,17 @@ fn f(n: i32) !-> i32 {
     );
 }
 
+/// A comment on its own line above a `case` or `default` is that arm's. Before this held,
+/// one went into the next arm with a body, or past an empty arm to after the `switch`,
+/// keeping its order among the comments, so `formatting_keeps_every_comment_in_order`
+/// passed (T-0138, met in the roguelike's `cast_spell`).
+#[test]
+fn a_comment_above_an_arm_stays_above_it() {
+    unchanged(
+        "fn f(n: i32) {\n    switch n {\n        // the first\n        case 0 {\n            g()\n        }\n        // before an empty arm\n        case 1 {}\n        // before one with a body\n        case 2 {\n            g()\n        }\n        // before the default\n        default {}\n        // after the last arm\n    }\n}\n",
+    );
+}
+
 #[test]
 fn a_block_holding_only_a_comment_keeps_it() {
     unchanged("fn f(n: i32) {\n    if n > 0 {\n        // nothing to do yet\n    }\n}\n");
@@ -480,4 +491,19 @@ fn a_long_array_breaks_one_element_to_a_line() {
     assert_eq!(out.lines().count(), 10, "{out}");
     assert_eq!(fmt(&out), out, "not idempotent");
     unchanged("const T: [3]i32 = [1, 2, 3]\n");
+}
+
+/// T-0333: an element laid over several lines, a `format!` with an `if` in it, no longer
+/// keeps an array inline whatever its width: the line the array starts on is what is
+/// measured. A short one stays as it was.
+#[test]
+fn an_array_with_an_element_over_several_lines_breaks_past_the_width() {
+    let src = "fn f(a: bool) {\n    let lines = [String(\"the first line of four, and long\"), String(\"the second, as long as the first\"), format!(\"{}\", if a { \"yes\" } else { \"no\" })]\n}\n";
+    let out = fmt(src);
+    assert!(out.lines().all(|l| l.chars().count() <= 100), "{out}");
+    assert!(out.contains("    let lines = [\n"), "{out}");
+    assert_eq!(fmt(&out), out, "not idempotent");
+    unchanged(
+        "fn f(a: bool) {\n    let x = [1, if a {\n        2\n    } else {\n        3\n    }]\n}\n",
+    );
 }

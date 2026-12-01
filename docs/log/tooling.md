@@ -256,6 +256,24 @@ lockfile, a tag moved upstream changing nothing, a `rev`, a branch refused, the 
 fetching and then reading what a build fetched, a recipe whose include dir lands in the
 cache, and a missing release as one error naming both tags tried.
 
+## `dz fmt` breaks a long array whose element spans lines (T-0333; 2026-12-01)
+
+An array literal stayed inline whenever an element spanned lines, so four lines of text
+ending in a `format!` with an `if` in it came out as one line of 250 columns. It is now
+judged by the line it starts on, and breaks one element to a line past the width; nothing
+else in the repository formats differently. Met in the roguelike's game-over screen
+(T-0138).
+
+## `dz fmt` keeps a comment above its `case` (T-0332; 2026-12-01)
+
+A comment on its own line above a `case` or `default` was printed inside the next arm with
+a body, or after the `switch` when only empty arms followed: the `switch` is built as a
+string, and no one placed the comments between arms, so the next block the printer entered
+took them. Each arm now takes them first, with `own_line_comments_before` as an array's
+elements do, and so does the closing brace. The corpus test of comment order passed
+throughout, since a moved comment kept its place among the others; a targeted test pins
+the place itself. Met in the roguelike (T-0138).
+
 ## Every example's library fetched with git; no submodules left (T-0077; 2026-12-01)
 
 The seven submodules in `examples/vendor/` are gone, and `.gitmodules` with them: every
