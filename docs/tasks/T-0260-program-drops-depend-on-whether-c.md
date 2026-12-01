@@ -2,11 +2,20 @@
 id: T-0260
 title: A program's drops depend on whether the C++ compiler elides a copy
 milestone: M21
-status: open
+status: done
 kind: feature
 area: codegen
-where: `crates/dz_cpp/src/lib.rs` (`struct_literal`'s last form and `union_literal`, built through `build_ctor`, declared by `struct_decl` beside the `fields_tag` constructor and by the union's emission beside `union_method_decls`; `aggregate_gap_defaults`); `crates/dz_cpp/src/runtime.rs` (`build_tag`, `take` and `empty_after`); the test `drops_do_not_depend_on_copy_elision` in `crates/dz/tests/run.rs`. Still open: a `return` of a named local, emitted as `return l;` by `stmt`'s `Return` arm
+where: `crates/dz_cpp/src/lib.rs` (`struct_literal`'s last form and `union_literal`, built through `build_ctor`, declared by `struct_decl` beside the `fields_tag` constructor and by the union's emission beside `union_method_decls`; `aggregate_gap_defaults`); `crates/dz_cpp/src/runtime.rs` (`build_tag`, `take` and `empty_after`); the test `drops_do_not_depend_on_copy_elision` in `crates/dz/tests/run.rs`. A `return` of a named local: `return_expr`, which moves every local that is not plain data (D-0143)
 ---
+
+## Done (2026-12-01): a returned local, by the user's call (D-0143, r184)
+
+Of the three choices below the user chose the first: a returned local is always moved, and
+its `drop` runs at its defaults, as §6.4 and §6.5 already said. `return_expr` now writes
+`return ::dz::rt::mv(l)` for every local that is not plain data, where before it did so only
+for a type with no `impl Clone`: with one, it wrote `return l;`, which clang++ elided with one
+`return` and not with two. `drops_do_not_depend_on_copy_elision` gains a function of each
+shape, and fails without the change. No `tests/run` program's output changed.
 
 ## Done (2026-12-01): every copy the generated C++ made
 

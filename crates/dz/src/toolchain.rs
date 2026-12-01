@@ -178,10 +178,12 @@ pub fn standard(cxx: &str, standard: &str) -> String {
 /// wrote it against.
 pub fn generated_code(cxx: &str) -> Vec<String> {
     let flags: &[&str] = match family(cxx) {
-        // spec §16.5 — nothing generated may need exceptions or RTTI. `-fwrapv`: integer
-        // arithmetic wraps in every build (spec §5.1, 18.63). The generated code no longer
-        // relies on it, since `cl.exe` has no such flag (T-0255), but it stays until the
-        // benchmarks show it changes nothing.
+        // spec §16.5 — nothing generated may need exceptions or RTTI. No `-fwrapv`: integer
+        // arithmetic wraps in every build (spec §5.1, 18.63), but the generated code does it
+        // itself, through the unsigned type, since `cl.exe` has no such flag (T-0255). Taken
+        // out on 2026-12-01, once the benchmarks showed it changed nothing (instruction
+        // counts the same to 0.01%, `roguelike_frames` 1.5% fewer on clang++ without it), and
+        // every `tests/run` program ran clean under `-fsanitize=signed-integer-overflow`.
         //
         // Two more things C++ leaves undefined that safe Dazzle can reach (T-0133, D-0094).
         // `-fno-finite-loops`: C++ lets the optimiser assume a loop with no side effects ends,
@@ -193,7 +195,6 @@ pub fn generated_code(cxx: &str) -> Vec<String> {
         Family::Gnu => &[
             "-fno-exceptions",
             "-fno-rtti",
-            "-fwrapv",
             "-Wall",
             "-Wextra",
             "-fno-finite-loops",
@@ -207,9 +208,10 @@ pub fn generated_code(cxx: &str) -> Vec<String> {
         // `/utf-8`: the generated code and its string literals are UTF-8, where `cl.exe` would
         // read them in the system's code page. `/permissive-`: the standard's rules, two-phase
         // lookup among them, as the other compilers apply them. `/Zc:nrvo`: a named value
-        // returned is built in place even at `/Od`, as clang++ and g++ do. The generated code
-        // no longer returns a named value of its own making, but a program's `return l`
-        // still drops a moved-from `l` only where the copy is not elided (T-0260).
+        // returned is built in place even at `/Od`, as clang++ and g++ do. No program's output
+        // depends on it any more (T-0260): the generated code returns no named value of its
+        // own making, and a program's `return l` moves `l` explicitly (D-0143). It is kept for
+        // the code it makes, which is then the same shape as the other compilers'.
         // `/bigobj`: `std`'s instances are more sections than an object holds by default.
         //
         // `/W4`, with the warnings that are about a correct program turned off (T-0256), each

@@ -692,14 +692,17 @@ fn arithmetic_wraps_and_empty_loops_are_kept_without_compiler_flags() {
 /// elision C++ requires alone; `/Zc:nrvo-` for `cl.exe`). A literal of a type with a
 /// `drop`, a variant literal, an aggregate literal with a field left out, a move of a
 /// copyable value and a static each built a named value and returned it, and each printed
-/// a `drop 0` more with elision off. The `drop 0` expected is `a`'s, moved from (§6.5).
+/// a `drop 0` more with elision off. The `drop 0` expected at the end is `a`'s, moved from
+/// (§6.5). A local a function returns is moved too, in a function with one `return` and
+/// with two (D-0143): each `drop 0` before the first line is a returned local's, which
+/// clang++ and g++ printed only with elision off.
 #[test]
 fn drops_do_not_depend_on_copy_elision() {
     let Some(cxx) = selected_compiler() else {
         eprintln!("skipping: no C++ compiler available");
         return;
     };
-    let source = "struct Loud {\n    pub id: i32 = 0\n}\n\nimpl Drop for Loud {\n    fn drop(&mut self) {\n        println!(\"drop {}\", id)\n    }\n}\n\nimpl Clone for Loud {\n    fn clone(&mut self, other: &Self) {\n        id = other.id\n    }\n}\n\nstruct Pair {\n    pub n:    i32 = 5\n    pub loud: Loud\n}\n\nunion Shape {\n    Empty {}\n    Holds { loud: Loud }\n}\n\nstatic KEPT: Loud = Loud{ id: 9 }\n\nfn main() {\n    let a = Loud{ id: 1 }\n    let b = a\n    let p = Pair{ loud: Loud{ id: 2 } }\n    let s = Shape::Holds{ loud: Loud{ id: 3 } }\n    let c = Loud{ id: 4 }\n    switch s {\n        case Empty { println!(\"empty\") }\n        case Holds(&h) { println!(\"{} {} {} {} {} {}\", b.id, p.n, p.loud.id, h.loud.id, c.id, KEPT.id) }\n    }\n}\n";
+    let source = "struct Loud {\n    pub id: i32 = 0\n}\n\nimpl Drop for Loud {\n    fn drop(&mut self) {\n        println!(\"drop {}\", id)\n    }\n}\n\nimpl Clone for Loud {\n    fn clone(&mut self, other: &Self) {\n        id = other.id\n    }\n}\n\nstruct Pair {\n    pub n:    i32 = 5\n    pub loud: Loud\n}\n\nunion Shape {\n    Empty {}\n    Holds { loud: Loud }\n}\n\nstatic KEPT: Loud = Loud{ id: 9 }\n\nfn made() -> Loud {\n    let l = Loud{ id: 5 }\n    return l\n}\n\nfn either(c: bool) -> Loud {\n    let x = Loud{ id: 6 }\n    let y = Loud{ id: 7 }\n    if c {\n        return x\n    }\n    return y\n}\n\nfn main() {\n    let a = Loud{ id: 1 }\n    let b = a\n    let p = Pair{ loud: Loud{ id: 2 } }\n    let s = Shape::Holds{ loud: Loud{ id: 3 } }\n    let c = Loud{ id: 4 }\n    let m = made()\n    let e = either(true)\n    switch s {\n        case Empty { println!(\"empty\") }\n        case Holds(&h) { println!(\"{} {} {} {} {} {} {} {}\", b.id, p.n, p.loud.id, h.loud.id, c.id, KEPT.id, m.id, e.id) }\n    }\n}\n";
     let no_elision = if is_cl(&cxx) { "/Zc:nrvo-" } else { "-fno-elide-constructors" };
     for (name, flags) in [("dz_elided", ""), ("dz_not_elided", no_elision)] {
         let dir = scratch(
@@ -715,7 +718,7 @@ fn drops_do_not_depend_on_copy_elision() {
         assert!(out.status.success(), "{flags}: {}", String::from_utf8_lossy(&out.stderr));
         assert_eq!(
             normalise(&String::from_utf8_lossy(&out.stdout)),
-            "1 5 2 3 4 9\ndrop 4\ndrop 3\ndrop 2\ndrop 1\ndrop 0\ndrop 9",
+            "drop 0\ndrop 7\ndrop 0\n1 5 2 3 4 9 5 6\ndrop 6\ndrop 5\ndrop 4\ndrop 3\ndrop 2\ndrop 1\ndrop 0\ndrop 9",
             "{flags:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);

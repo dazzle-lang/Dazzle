@@ -2,11 +2,32 @@
 id: T-0255
 title: What -fwrapv, -fno-finite-loops and -fno-strict-aliasing promise, under cl.exe
 milestone: M21
-status: open
+status: done
 kind: design
 area: codegen
-where: `crates/dz/src/build.rs` (~464–480, the comments say what each flag is for); `crates/dz_cpp/src/lib.rs` (`wrapping_unsigned`, `wrapping_op`, `as_unsigned` beside `int_bits`; their uses in `expr`'s `Unary` and `Binary` arms and `stmt`'s `Assign` arm; `expr_effects`, `block_effects`, `stmt_effects` beside `never_returns`, used in `stmt`'s `While` arm); `crates/dz_cpp/src/runtime.rs` (`DZ_LOOP_ALIVE`, `Wide<T>`, `wrapping_*_assign`); the test `arithmetic_wraps_and_empty_loops_are_kept_without_compiler_flags` in `crates/dz/tests/run.rs`
+where: `generated_code` in `crates/dz/src/toolchain.rs` (the comments say what each flag is for); `crates/dz_cpp/src/lib.rs` (`wrapping_unsigned`, `wrapping_op`, `as_unsigned` beside `int_bits`; their uses in `expr`'s `Unary` and `Binary` arms and `stmt`'s `Assign` arm; `expr_effects`, `block_effects`, `stmt_effects` beside `never_returns`, used in `stmt`'s `While` arm); `crates/dz_cpp/src/runtime.rs` (`DZ_LOOP_ALIVE`, `Wide<T>`, `wrapping_*_assign`); the test `arithmetic_wraps_and_empty_loops_are_kept_without_compiler_flags` in `crates/dz/tests/run.rs`
 ---
+
+## Done (2026-12-01): `-fwrapv` is gone
+
+The benchmark run the decision waited for. Every program in `tests/bench_programs` was built
+in release by clang++ and g++, as it comes and with `-fno-wrapv` after `dz`'s flags, and its
+instructions counted with callgrind on its small input (the machine's load was about 20, so
+nothing was timed). Every program printed the same with and without it, and the counts
+differed by at most a few dozen instructions in millions, except two on clang++:
+`roguelike_frames` ran 1.5% fewer without it, and `nbody` 0.2% more (6,133,082 against
+6,147,283), the only one that went the other way, and by less than `roguelike_frames` gained.
+Then every `tests/run` program was built by clang++ with
+`-fsanitize=signed-integer-overflow -fno-sanitize-recover` and no `-fwrapv`, and all ran
+clean: nothing in the generated code or the runtime overflowed a signed type. So `-fwrapv`
+is out of `generated_code`, and spec §16.5 says how arithmetic wraps without it.
+`-fno-finite-loops` and `-fno-strict-aliasing` stay: each defines something the generated
+code does not.
+
+On the way, `roguelike_frames` no longer compiled, the roguelike having grown under it (a
+`Tile::Upstairs` its `switch` did not cover, and `autopilot` now a method of `World`).
+Nothing builds it but `tools/bench_programs.py` and `tools/bench_regions.py`, so nothing had
+said so. Fixed.
 
 ## Decided (2026-11-19)
 

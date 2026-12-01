@@ -32,6 +32,9 @@ fn draw_map(world: &World) -> usize {
                 case Stairs {
                     sum += glyph('>')
                 }
+                case Upstairs {
+                    sum += glyph('<')
+                }
             }
         }
     }
@@ -50,7 +53,14 @@ fn draw_map(world: &World) -> usize {
 
 fn draw_panel(world: &World) -> usize {
     let hero = world.hero()
-    let lines = [format!("Level {} of {}", world.depth, LAST_DEPTH), format!("Health {} / {}", hero.hp, hero.max_hp), format!("Attack {}  Defense {}", hero.power(), hero.guard()), format!("Rank {}  ({} / {})", hero.level, hero.xp, hero.xp_for_next()), format!("Gold {}   Turn {}", hero.gold, world.turn), format!("Arrows {}", ammo_count(hero))]
+    let lines = [
+        format!("Level {} of {}", world.depth, LAST_DEPTH),
+        format!("Health {} / {}", hero.hp, hero.max_hp),
+        format!("Attack {}  Defense {}", hero.power(), hero.guard()),
+        format!("Rank {}  ({} / {})", hero.level, hero.xp, hero.xp_for_next()),
+        format!("Gold {}   Turn {}", hero.gold, world.turn),
+        format!("Arrows {}", ammo_count(hero)),
+    ]
     let mut sum: usize = 0
     for &line in lines {
         sum += line.len()
@@ -94,7 +104,7 @@ fn main() {
             world = World(seed)
         }
         let before = world.turn
-        world.act(autopilot(&world))
+        world.act(world.autopilot())
         if world.turn == before {
             seed += 1
             world = World(seed)

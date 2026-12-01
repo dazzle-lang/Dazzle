@@ -168,6 +168,12 @@ its payload emptied. **A move runs none of the program's code**, so running the 
 value's `drop` is always safe and always a no-op for the resource. It costs a few stores; it
 removes an entire category of bug. `[DECIDED — D-0116]`
 
+**A local a function returns is moved too**, like any other value used by value. `return l`
+hands `l`'s value to the caller, and `l`, reset, is dropped as the function ends, so a `drop`
+that prints shows it at its defaults. It happens on every C++ compiler and in every shape of
+function: unlike C++, Dazzle never leaves it to the compiler whether a returned local is
+dropped. Plain data has no `drop`, so there is nothing to see. `[DECIDED — D-0143]`
+
 **A generic body moves a `T` always**, since `T` may not be plain: `let b = a` in a
 `Buffer<T>` moves `a` for `Buffer<i32>` as for `Buffer<File>`, and the body writes
 `a.clone()` under `T: Clone` to keep it. One rule for every instance is what keeps a generic
@@ -218,7 +224,8 @@ A type's `drop` runs deterministically:
 - at the end of the enclosing scope, in **reverse declaration order**;
 - before a value is overwritten by assignment;
 - when the owner of the value is itself dropped (fields drop in reverse declaration order);
-- on a moved-from value — but harmlessly, since the value has been reset (§6.4).
+- on a moved-from value — but harmlessly, since the value has been reset (§6.4). A local a
+  function returned is one (D-0143).
 
 `defer { ... }` runs a block at scope exit. **A scope's drops and its `defer`s run together,
 in reverse order of declaration**: a `defer` runs after the drops of the locals declared

@@ -66,9 +66,9 @@ EDIT = {
 
 # The flags `dz build` gives the generated C++ (crates/dz/src/build.rs), per mode. The C++
 # half gets the same optimisation, the same standard and the same -fno-exceptions
-# -fno-rtti. It does not get -fwrapv, -fno-finite-loops or -fno-strict-aliasing: what C++
-# leaves undefined and Dazzle defines (spec §5.1, §16.5) is a cost that belongs to
-# Dazzle's side of the comparison.
+# -fno-rtti. It does not get -fno-finite-loops or -fno-strict-aliasing, nor the wrapping
+# arithmetic the generated code does itself: what C++ leaves undefined and Dazzle defines
+# (spec §5.1, §16.5) is a cost that belongs to Dazzle's side of the comparison.
 MODES = {
     "release": ["-O2", "-flto=auto"],
     "shipping": ["-O3", "-DNDEBUG", "-flto=auto"],
@@ -582,7 +582,7 @@ def report(info, results, mode, runs, rust_results=()):
         lines.append(f"- `rustc`: {info.get('rustc')}")
     lines += [
         f"- Mode: `--{mode}`. C++ flags: `{flags}`; Dazzle's generated code gets the same "
-        "and `-fwrapv -fno-finite-loops -fno-strict-aliasing`, and with g++ in an optimised "
+        "and `-fno-finite-loops -fno-strict-aliasing`, and with g++ in an optimised "
         "build `--param max-inline-insns-auto=70` (T-0190) and `--param inline-unit-growth=100` "
         "(T-0234). A program's `cxx_flags.txt` adds "
         "flags to both of its halves: `raytrace` and `ecs` have `-ffp-contract=off` (T-0174).",

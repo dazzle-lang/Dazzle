@@ -382,11 +382,6 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0287](tasks/T-0287-dz-fmt-with-no-file-formats.md)** dz fmt with no file formats the project, as dz check checks it · feature, llm-tooling
 - **[T-0330](tasks/T-0330-what-d-0142-narrower-clauses-body.md)** "What D-0142's narrower clauses and the body-kills hint leave: recursion, the fewest edits, the walk kept, clause order" · deferral, ownership
 
-## M21 — MSVC (2 open)
-
-- **[T-0255](tasks/T-0255-what-fwrapv-fno-finite-loops-fno.md)** What -fwrapv, -fno-finite-loops and -fno-strict-aliasing promise, under cl.exe · design, codegen
-- **[T-0260](tasks/T-0260-program-drops-depend-on-whether-c.md)** A program's drops depend on whether the C++ compiler elides a copy · feature, codegen
-
 ## M22 — Placement finished (8 open)
 
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership

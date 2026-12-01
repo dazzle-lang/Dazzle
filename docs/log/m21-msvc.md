@@ -108,3 +108,33 @@ Every `tests/run` program then printed its `expected.txt` under `cl /Zc:nrvo-` (
 `-fno-elide-constructors` on clang++ and g++ (in C++17 it leaves the elision C++ requires
 alone) and `/Zc:nrvo-` on `cl.exe`. What is left is a language question, written in T-0260:
 whether a program's own `return l` drops a moved-from `l`.
+
+## 2026-12-01: a returned local is moved (D-0143, r184), which closes T-0260
+
+The user settled T-0260's last question by choosing what §6.4 and §6.5 already said: a
+returned local is moved, and its `drop` runs at its defaults. `return_expr` moved a whole
+local only when its type could not be copied, so a type with a `drop` and an `impl Clone`
+was `return l;`, left to elision: clang++ elided it in a function with one `return` and not
+in one with two. Every local that is not plain data is now `return ::dz::rt::mv(l)`.
+`drops_do_not_depend_on_copy_elision` gains a function of each shape, and fails without the
+change; no `tests/run` program printed anything different. `/Zc:nrvo` stays, for the shape
+of the code, but no output rests on it.
+
+The move is written only where something could tell: where destroying the reset local runs
+code of the program's own (`drops_silently`). A `String` or a `List` returned is left to
+C++ and still built in place; in a `!->` function every local that is not plain data is
+moved, since `Res<T>::good(l)` would copy it. A first version moved there only what was not
+silent, and `--track-memory` caught the copies as leaks in three programs. Measured with
+callgrind on every bench program, clang++ and g++, against the compiler without the change:
+the same output, and the same instructions to a few dozen in millions.
+
+## 2026-12-01: `-fwrapv` taken out (T-0255)
+
+T-0255's last step, the benchmark run before `-fwrapv` went. With `-fno-wrapv` after
+`dz`'s flags, every bench program printed the same on clang++ and g++, and its instructions
+were the same to a few dozen in millions but for `roguelike_frames`, 1.5% fewer on clang++
+without the flag, and `nbody`, 0.2% more. Every `tests/run` program then ran clean built by
+clang++ with `-fsanitize=signed-integer-overflow` and no `-fwrapv`, so nothing generated
+or in the runtime still leaned on it. It is out of `generated_code`; spec §16.5 says how
+arithmetic wraps without it. `roguelike_frames` had stopped compiling as the roguelike grew,
+which nothing but the bench scripts would have shown, and is fixed.

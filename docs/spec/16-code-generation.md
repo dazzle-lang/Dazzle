@@ -107,15 +107,18 @@ storage (§9.2); everything else formats through the standard library's `Format`
 The generated code is required to build cleanly with:
 
 ```
--std=c++17 -fno-exceptions -fno-rtti -fwrapv -fno-finite-loops -fno-strict-aliasing -Wall -Wextra
+-std=c++17 -fno-exceptions -fno-rtti -fno-finite-loops -fno-strict-aliasing -Wall -Wextra
 ```
 
 Nothing Dazzle emits may need exceptions or RTTI, because console and mobile targets
-routinely disable both. The other three flags define what C++ leaves undefined and safe
-Dazzle could otherwise reach (§1.1):
+routinely disable both. What C++ leaves undefined and safe Dazzle could otherwise reach
+(§1.1) is defined by the generated code itself where it can be, and by the other two flags
+where it cannot:
 
-- `-fwrapv` makes signed arithmetic wrap, as §5.1 requires; an 8- or 16-bit result is also
-  cast back to its own type, since C++ computes it as an `int`.
+- Signed arithmetic wraps, as §5.1 requires, by being done in the unsigned type and cast
+  back, which every optimiser turns into the one instruction; an 8- or 16-bit result is
+  also cast back to its own type, since C++ computes it as an `int`. No flag is needed, so
+  it is the same under `cl.exe`, which has none.
 - `-fno-finite-loops` runs a loop as written. C++ lets an optimiser assume that a loop with
   no side effects ends, and both clang++ and g++ deleted `while x < 10 {}` with `x`
   unchanged, carrying on past it.
@@ -124,8 +127,7 @@ Dazzle could otherwise reach (§1.1):
   share memory.
 
 On Windows, `cl.exe` builds the generated C++ with `/std:c++17`, `/GR-`, disabled
-standard library exceptions and `/W4`. Wrapping arithmetic uses unsigned intermediates.
-The emitter guards effect-free loops under MSVC. Optimised builds use `/GL` and `/LTCG`.
+standard library exceptions and `/W4`. The emitter guards effect-free loops under MSVC. Optimised builds use `/GL` and `/LTCG`.
 
 The GCC-style flags need clang 12 or GCC 10. A vendored C or C++ library is built without them, with
 the semantics it was written for. What else the emitted C++ relies on, and how each case

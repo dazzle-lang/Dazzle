@@ -7274,7 +7274,8 @@ impl<'a> Emitter<'a> {
     /// An operator on an 8- or 16-bit integer, cast back to that type. C++ promotes both
     /// operands to `int` first, so `250u8 + 10` would be the `int` 260 wherever it is used
     /// before being stored; Dazzle's arithmetic wraps in its own type (spec §5.1, 18.63).
-    /// `-fwrapv` already makes `int` and wider wrap, and a comparison is a `bool`.
+    /// `int` and wider wrap by being done in the unsigned type (`wrapping_unsigned`), and a
+    /// comparison is a `bool`.
     fn narrow_result(&self, e: ExprId, text: String) -> String {
         match self.cur().ty(e) {
             Ty::Int(i @ (IntTy::I8 | IntTy::U8 | IntTy::I16 | IntTy::U16)) => {
@@ -8629,12 +8630,19 @@ impl<'a> Emitter<'a> {
                     let e = self.expr(v);
                     return format!("return ::dz::rt::Res<{ret}>::bad({e})");
                 }
-                // `return x` of a whole local is a move nothing writes (D-0106): C++ moves it
-                // by itself into a result of its own type, and the checker leaves it alone so
-                // the result can be built in place. Into `Res<T>::good(…)` C++ would copy it.
+                // `return x` of a whole local moves it, and its `drop` then runs at its
+                // defaults, as every moved-from value's does (§6.4, §6.5; D-0143). Left as
+                // `return x;`, C++ may elide the move or not, by compiler and by the shape of
+                // the function, and the program's `drop` with it. Where destroying the reset
+                // local runs none of the program's code (`drops_silently`: plain data, a
+                // `String`, a `List`), nothing can tell, so it is left to C++, which then
+                // builds the result in place. Into `Res<T>::good(…)` C++ would copy it, so
+                // there every local that is not plain data is moved.
                 let whole_local = matches!(body.expr(v).kind, hir::ExprKind::Local(_));
                 let moved = !self.table.copyable(body.ty(v))
-                    || (body.fallible && whole_local && !self.table.plain(body.ty(v)));
+                    || (whole_local
+                        && !self.table.plain(body.ty(v))
+                        && (body.fallible || !self.drops_silently(body.ty(v))));
                 let ret = body.ret.clone();
                 let text = self.stored(&ret, v);
                 // A literal of a value that owns something is built in the result itself,
