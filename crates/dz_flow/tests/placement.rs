@@ -393,6 +393,35 @@ fn found(n: i32) -> List<i32> {
     return List<i32>()
 }
 
+// Made and returned in one block inside the loop: the pass that makes it returns it, so it
+// is made once, and goes where the caller keeps it (T-0138).
+fn found_once(n: i32) -> List<i32> {
+    for i in 0..n {
+        if i == 3 {
+            let mut xs = List<i32>()
+            for j in 0..i {
+                xs.push(j)
+            }
+            return xs
+        }
+    }
+    return List<i32>()
+}
+
+// The same with a `continue` between them: a pass may make it and go on.
+fn found_unless(n: i32) -> List<i32> {
+    for i in 0..n {
+        if i > 1 {
+            let xs = List<i32>()
+            if i == 2 {
+                continue
+            }
+            return xs
+        }
+    }
+    return List<i32>()
+}
+
 // An optional result: what `or` unwraps is what was built, placed as the `or` is.
 fn maybe(n: i32) -> List<i32>? {
     if n > 0 {
@@ -433,7 +462,7 @@ fn main() {
     let unwrapped = maybe(1) or List<i32>()
     let n = unwrapped.len() + (forward(1) or List<i32>()).len() + (direct(1) or List<i32>()).len()
     println!("{} {} {} {} {} {} {}", kept.len(), made.len(), from_value.len(), other.len(),
-        found(4).len(), popped or 0, n)
+        found(4).len() + found_once(4).len() + found_unless(4).len(), popped or 0, n)
 }
 "#,
     );
@@ -468,6 +497,21 @@ fn main() {
         ]
     );
     assert!(body(&a, &p, "found").demoted().contains(&sites(&a, &p, "found")[0].call));
+    assert_eq!(
+        decisions(&a, &p, "found_once"),
+        [
+            "List<i32>: result: where `found_once`'s caller keeps it",
+            "List<i32>: result: where `found_once`'s caller keeps it"
+        ]
+    );
+    assert!(body(&a, &p, "found_once").demoted().is_empty());
+    assert_eq!(
+        decisions(&a, &p, "found_unless"),
+        [
+            "List<i32>: heap: made on every pass of a loop",
+            "List<i32>: result: where `found_unless`'s caller keeps it"
+        ]
+    );
     assert_eq!(
         decisions(&a, &p, "valued"),
         ["List<i32>: result: where `valued`'s caller keeps it"]

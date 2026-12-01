@@ -4,7 +4,7 @@
 
 pub struct World {
     m_turn: i32
-    m_log: List<String>
+    m_log:  List<String>
 
     tie @log = m_log@items
 

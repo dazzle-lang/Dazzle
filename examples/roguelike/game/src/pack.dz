@@ -33,7 +33,9 @@ fn take(
 
 impl World {
     /// Pick up what lies under the player.
-    pub fn pick_up(&mut self) -> bool kills self.log@lines, self.loot@items, self.loot[*], self.actors[*] {
+    pub fn pick_up(
+        &mut self
+    ) -> bool kills self.log@lines, self.loot@items, self.loot[*], self.actors[*] {
         let at = self.hero().at
         let key = self.loot_at(at) or {
             self.log.add(String("There is nothing here to pick up."))
@@ -77,7 +79,9 @@ impl World {
     }
 
     /// Put the item at `slot` down where the player stands.
-    pub fn discard(&mut self, slot: usize
+    pub fn discard(
+        &mut self,
+        slot: usize
     ) -> bool kills self.actors[*], self.log@lines, self.loot@items {
         let hero = self.hero_mut()
         if slot >= hero.pack.len() {
@@ -95,7 +99,9 @@ impl World {
     }
 
     /// Drink, read, wield or wear the item at `slot`.
-    pub fn use_item(&mut self, slot: usize
+    pub fn use_item(
+        &mut self,
+        slot: usize
     ) -> bool kills self.log@lines, self.actors@items, self.actors[*], self.loot@items {
         let hero = self.hero_mut()
         if slot >= hero.pack.len() {
@@ -183,7 +189,9 @@ impl World {
         return a.at.distance(from)
     }
 
-    fn cast_spell(&mut self, spell: Spell
+    fn cast_spell(
+        &mut self,
+        spell: Spell
     ) kills self.log@lines, self.actors@items, self.actors[*], self.loot@items {
         let at = self.hero().at
         switch spell {
@@ -236,4 +244,3 @@ impl World {
         }
     }
 }
-

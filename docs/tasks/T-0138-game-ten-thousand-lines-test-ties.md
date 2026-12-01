@@ -103,9 +103,39 @@ complaint. `for c in text` over a `&str` was refused against §10.4
 **Still to write, toward 10,000 lines:** what would make a function that kills nothing
 begin to, which none of the features below did: state a helper keeps and changes (a quest
 log, a container of containers that is read and rebuilt; a monster's memory of where it has
-been is done, above, and changed no clause but its own); a second level kept while the player is away, so a level is not the whole
+been is done, above, and changed no clause but its own); a second level kept while the
+player is away (done, above), so a level is not the whole
 world; spells the player chooses targets for; the window's own menus and a game over screen
 with the replay. The build time (T-0012) has not been measured.
+
+## Levels kept while the player is away (2026-11-30)
+
+A level the player leaves is kept as it was (`KeptLevel`: its map, everyone on it in order,
+its loot, traps and shop), in the world's `kept`, a `List<KeptLevel?>` by depth: the
+container of containers read and rebuilt that the list below asked for. Every level past the
+first has stairs up (`Tile::Upstairs`, `<`), `Action::Ascend` climbs them, and a save
+(version 3) carries every kept level. The window takes `<` and `>`. The sim goes down to
+level 2 and back up for three seeds: each level is as it was left, the player on its stairs,
+and a game saved up there reads back the same and replays, the climb in its history.
+
+**For the clauses.** Functions 170 to 181, with a clause 39 to 46; `act` and `descend` gained `self.kept@items,
+self.kept[*]`, and so did the sim's `advance`, in another module, which `dz fix` wrote in
+full, twelve paths, rather than `kills world`. The new functions' clauses are their own.
+This is the first feature since 2,500 lines whose clause rippled into a caller, and it is the
+kind T-0137 was about: a new field of `World` every whole-world function now kills.
+
+**What it met:** a field behind `&mut self` cannot be moved out, even to be written again
+at once, and `std` has no `take` (the map is cloned); `kept[i] != none` is a confusing
+`DZ0521`; `&Key == Key`'s help says to cast. All three are
+[T-0327](T-0327-what-growing-roguelike-met-no-take.md). Taking a `SlotMap`'s entries from
+the front reorders them, since `remove` moves the last into the gap: the sim caught a level
+coming back in another order, and the keys are now taken first.
+
+**And a compiler bug**, the placement test's: `kept_text` makes its text with a `let`
+inside a loop and returns it from the same block, which the proposer placed where the
+caller keeps the result and the region check refused as made on every pass. The check now
+knows that form is made at most once (`let_returned_at_once`), beside T-0309's `return
+format!(…)`; `placement.rs` has the twin with a `continue` between, still refused.
 
 ## Its rules as methods, and a monster's memory (2026-11-30)
 

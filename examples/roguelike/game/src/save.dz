@@ -23,7 +23,7 @@
 // Version 2 (effects, ranged attacks, shops and traps) put the number of an actor's
 // effects where version 1 had its turns of poison, and added the rest.
 
-const SAVE_VERSION: i64 = 2
+const SAVE_VERSION: i64 = 3
 
 fn tile_char(tile: Tile) -> char {
     return switch tile {
@@ -31,6 +31,7 @@ fn tile_char(tile: Tile) -> char {
         case Floor { '.' }
         case Door { '+' }
         case Stairs { '>' }
+        case Upstairs { '<' }
     }
 }
 
@@ -40,6 +41,7 @@ fn tile_from(c: char) -> Tile? {
         case '.' { Tile::Floor }
         case '+' { Tile::Door }
         case '>' { Tile::Stairs }
+        case '<' { Tile::Upstairs }
         default { none }
     }
 }
@@ -148,37 +150,52 @@ fn write_actor(out: &mut String, a: &Actor, is_player: bool) kills out@text {
     }
 }
 
+fn write_map(out: &mut String, map: &Map) kills out@text {
+    out += format!("map {} {}\n", map.width, map.height)
+    for y in 0..map.height {
+        for x in 0..map.width {
+            out.push(tile_char(map.tile(Point{ x: x, y: y })))
+        }
+        out.push('\n')
+    }
+    for y in 0..map.height {
+        for x in 0..map.width {
+            out.push(if map.is_seen(Point{ x: x, y: y }) {
+                '1'
+            } else {
+                '0'
+            })
+        }
+        out.push('\n')
+    }
+}
+
+fn write_loot(out: &mut String, l: &Loot) kills out@text {
+    out += format!("loot {} {} {}\n", l.at.x, l.at.y, l.price)
+    write_item(out, &l.item)
+}
+
+fn write_traps(out: &mut String, traps: &List<Trap>) kills out@text {
+    out += format!("traps {}\n", traps.len())
+    for &t in traps {
+        out += format!("trap {} {} {} {}\n", t.at.x, t.at.y, t.kind as i32, t.found as i32)
+    }
+}
+
 impl World {
     /// The whole game as text.
     pub fn save_text(&self) -> String {
         let mut out = String()
         out += format!("rogue {}\n", SAVE_VERSION)
         out += format!("world {} {} {} {} {}\n", self.rng.state as i64, self.depth, self.turn, self.phase as i32, self.slain)
-        out += format!("map {} {}\n", self.map.width, self.map.height)
-        for y in 0..self.map.height {
-            for x in 0..self.map.width {
-                out.push(tile_char(self.map.tile(Point{ x: x, y: y })))
-            }
-            out.push('\n')
-        }
-        for y in 0..self.map.height {
-            for x in 0..self.map.width {
-                out.push(if self.map.is_seen(Point{ x: x, y: y }) {
-                    '1'
-                } else {
-                    '0'
-                })
-            }
-            out.push('\n')
-        }
+        write_map(&mut out, &self.map)
         out += format!("actors {}\n", self.actors.len())
         for i, &a in self.actors.values().indexed() {
             write_actor(&mut out, a, self.actors.key_at(i) == self.player)
         }
         out += format!("loot {}\n", self.loot.len())
         for &l in self.loot.values() {
-            out += format!("loot {} {} {}\n", l.at.x, l.at.y, l.price)
-            write_item(&mut out, &l.item)
+            write_loot(&mut out, l)
         }
         // The keeper as its place among the actors, which keep their order when read back.
         let mut keeper: i64 = -1
@@ -193,9 +210,34 @@ impl World {
         } else {
             out.push_str("shop -1 0 0 0 0\n")
         }
-        out += format!("traps {}\n", self.traps.len())
-        for &t in self.traps {
-            out += format!("trap {} {} {} {}\n", t.at.x, t.at.y, t.kind as i32, t.found as i32)
+        write_traps(&mut out, &self.traps)
+        // The levels left behind, each as it was, by depth (T-0138).
+        let mut left = 0
+        for &k in self.kept {
+            if let &_level = k {
+                left += 1
+            }
+        }
+        out += format!("levels {}\n", left)
+        for i, &k in self.kept.indexed() {
+            if let &level = k {
+                out += format!("level {} {} {} {} {}\n", i + 1, level.up.x, level.up.y, level.down.x, level.down.y)
+                write_map(&mut out, &level.map)
+                out += format!("actors {}\n", level.actors.len())
+                for &a in level.actors {
+                    write_actor(&mut out, a, false)
+                }
+                out += format!("loot {}\n", level.loot.len())
+                for &l in level.loot {
+                    write_loot(&mut out, l)
+                }
+                if let r = level.shop_room {
+                    out += format!("shop {} {} {} {} {}\n", level.keeper, r.x, r.y, r.w, r.h)
+                } else {
+                    out.push_str("shop -1 0 0 0 0\n")
+                }
+                write_traps(&mut out, &level.traps)
+            }
         }
         // What the game was from its start, so a game taken up again can still be replayed.
         out += format!("history {} {}\n", self.seed as i64, self.history.len())
@@ -332,28 +374,14 @@ fn read_actor(line: &str, lines: &mut Lines) !-> Actor {
 
 /// A game from the text `save_text` wrote. Text that is not a save is an error that says
 /// what is wrong with it, never a panic.
-pub fn load_text(text: &str) !-> World {
-    let mut lines = text.lines()
-    let head = numbers(next_line(&mut lines) or return, "rogue", 1) or return
-    if head[0] != SAVE_VERSION {
-        return error("a save of version {}, where this game reads {}", head[0], SAVE_VERSION)
-    }
-    let w = numbers(next_line(&mut lines) or return, "world", 5) or return
-    let size = numbers(next_line(&mut lines) or return, "map", 2) or return
+fn read_map(lines: &mut Lines) !-> Map {
+    let size = numbers(next_line(lines) or return, "map", 2) or return
     if size[0] != MAP_WIDTH as i64 || size[1] != MAP_HEIGHT as i64 {
         return error("a save's map is {} by {}, and this game's are {} by {}", size[0], size[1], MAP_WIDTH, MAP_HEIGHT)
     }
-
-    let mut world = World(1)
-    world.rng.state = w[0] as u64
-    world.depth = w[1] as i32
-    world.turn = w[2] as i32
-    world.phase = Phase::from_value(w[3]) or return error("no phase is numbered {}", w[3])
-    world.slain = w[4] as i32
-
     let mut map = Map(MAP_WIDTH, MAP_HEIGHT)
     for y in 0..MAP_HEIGHT {
-        let row = next_line(&mut lines) or return
+        let row = next_line(lines) or return
         let mut x = 0
         for c in row {
             map.set(Point{ x: x, y: y }, tile_from(c) or return error("`{}` is no tile", c))
@@ -364,7 +392,7 @@ pub fn load_text(text: &str) !-> World {
         }
     }
     for y in 0..MAP_HEIGHT {
-        let row = next_line(&mut lines) or return
+        let row = next_line(lines) or return
         let mut x = 0
         for c in row {
             if c == '1' {
@@ -373,7 +401,41 @@ pub fn load_text(text: &str) !-> World {
             x += 1
         }
     }
-    world.map = map
+    return map
+}
+
+fn read_loot(lines: &mut Lines) !-> Loot {
+    let at = numbers(next_line(lines) or return, "loot", 3) or return
+    let item = read_item(next_line(lines) or return) or return
+    return Loot{ at: Point{ x: at[0] as i32, y: at[1] as i32 }, item: item, price: at[2] as i32 }
+}
+
+fn read_traps(lines: &mut Lines) !-> List<Trap> {
+    let mut traps = List<Trap>()
+    let count = numbers(next_line(lines) or return, "traps", 1) or return
+    for _ in 0..count[0] {
+        let t = numbers(next_line(lines) or return, "trap", 4) or return
+        let kind = TrapKind::from_value(t[2]) or return error("no trap is numbered {}", t[2])
+        traps.push(Trap{ at: Point{ x: t[0] as i32, y: t[1] as i32 }, kind: kind, found: t[3] != 0 })
+    }
+    return traps
+}
+
+pub fn load_text(text: &str) !-> World {
+    let mut lines = text.lines()
+    let head = numbers(next_line(&mut lines) or return, "rogue", 1) or return
+    if head[0] != SAVE_VERSION {
+        return error("a save of version {}, where this game reads {}", head[0], SAVE_VERSION)
+    }
+    let w = numbers(next_line(&mut lines) or return, "world", 5) or return
+    let mut world = World(1)
+    world.rng.state = w[0] as u64
+    world.depth = w[1] as i32
+    world.turn = w[2] as i32
+    world.phase = Phase::from_value(w[3]) or return error("no phase is numbered {}", w[3])
+    world.slain = w[4] as i32
+
+    world.map = read_map(&mut lines) or return
 
     world.actors.clear()
     world.loot.clear()
@@ -399,9 +461,7 @@ pub fn load_text(text: &str) !-> World {
     }
     let loot = numbers(next_line(&mut lines) or return, "loot", 1) or return
     for _ in 0..loot[0] {
-        let at = numbers(next_line(&mut lines) or return, "loot", 3) or return
-        let item = read_item(next_line(&mut lines) or return) or return
-        let _ = world.loot.insert(Loot{ at: Point{ x: at[0] as i32, y: at[1] as i32 }, item: item, price: at[2] as i32 })
+        let _ = world.loot.insert(read_loot(&mut lines) or return)
     }
     let s = numbers(next_line(&mut lines) or return, "shop", 5) or return
     world.shop = none
@@ -412,12 +472,40 @@ pub fn load_text(text: &str) !-> World {
         let room = Room{ x: s[1] as i32, y: s[2] as i32, w: s[3] as i32, h: s[4] as i32 }
         world.shop = Shop{ room: room, keeper: keys[s[0] as usize] }
     }
-    world.traps.clear()
-    let traps = numbers(next_line(&mut lines) or return, "traps", 1) or return
-    for _ in 0..traps[0] {
-        let t = numbers(next_line(&mut lines) or return, "trap", 4) or return
-        let kind = TrapKind::from_value(t[2]) or return error("no trap is numbered {}", t[2])
-        world.traps.push(Trap{ at: Point{ x: t[0] as i32, y: t[1] as i32 }, kind: kind, found: t[3] != 0 })
+    world.traps = read_traps(&mut lines) or return
+    let levels = numbers(next_line(&mut lines) or return, "levels", 1) or return
+    for _ in 0..levels[0] {
+        let h = numbers(next_line(&mut lines) or return, "level", 5) or return
+        if h[0] < 1 || h[0] > LAST_DEPTH as i64 || h[0] == world.depth as i64 {
+            return error("a save keeps level {} of {}, on level {}", h[0], LAST_DEPTH, world.depth)
+        }
+        let up = Point{ x: h[1] as i32, y: h[2] as i32 }
+        let down = Point{ x: h[3] as i32, y: h[4] as i32 }
+        let mut level = KeptLevel{ map: read_map(&mut lines) or return, up: up, down: down }
+        let actors = numbers(next_line(&mut lines) or return, "actors", 1) or return
+        for _ in 0..actors[0] {
+            let line = next_line(&mut lines) or return
+            let actor = read_actor(line, &mut lines) or return
+            if !level.map.walkable(actor.at) {
+                return error("a save has someone standing in rock on level {}", h[0])
+            }
+            level.actors.push(actor)
+        }
+        let loot = numbers(next_line(&mut lines) or return, "loot", 1) or return
+        for _ in 0..loot[0] {
+            level.loot.push(read_loot(&mut lines) or return)
+        }
+        let s = numbers(next_line(&mut lines) or return, "shop", 5) or return
+        if s[0] >= 0 {
+            if s[0] as usize >= level.actors.len() {
+                return error("a save's shop on level {} is kept by nobody on it", h[0])
+            }
+            level.shop_room = Room{ x: s[1] as i32, y: s[2] as i32, w: s[3] as i32, h: s[4] as i32 }
+            level.keeper = s[0] as usize
+        }
+        level.traps = read_traps(&mut lines) or return
+        let _ = world.kept.remove((h[0] - 1) as usize)
+        world.kept.insert((h[0] - 1) as usize, level)
     }
     let h = numbers(next_line(&mut lines) or return, "history", 2) or return
     world.seed = h[0] as u64

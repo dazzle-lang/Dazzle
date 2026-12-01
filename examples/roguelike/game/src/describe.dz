@@ -30,6 +30,7 @@ fn tile_word(tile: Tile) -> const &str {
         case Floor { "floor" }
         case Door { "a doorway" }
         case Stairs { "stairs leading down" }
+        case Upstairs { "stairs leading up" }
     }
 }
 
@@ -89,4 +90,3 @@ impl World {
         return out
     }
 }
-

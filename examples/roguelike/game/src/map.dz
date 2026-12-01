@@ -5,6 +5,8 @@ pub enum Tile {
     Door
     /// The way down to the next level.
     Stairs
+    /// The way back up to the level above.
+    Upstairs
 }
 
 /// One level's cells: what each is, which the player sees now, and which they have seen.
@@ -50,6 +52,18 @@ pub struct Map {
         if self.contains(p) {
             m_tiles[self.at(p)] = tile
         }
+    }
+
+    /// The first cell of `tile`, row by row.
+    pub fn find(&self, tile: Tile) -> Point? {
+        for y in 0..height {
+            for x in 0..width {
+                if self.tile(Point{ x: x, y: y }) == tile {
+                    return Point{ x: x, y: y }
+                }
+            }
+        }
+        return none
     }
 
     pub fn walkable(&self, p: Point) -> bool {

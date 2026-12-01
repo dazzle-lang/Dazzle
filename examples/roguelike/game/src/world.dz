@@ -23,13 +23,32 @@ pub union Action {
     Use { slot: usize }
     Discard { slot: usize }
     Descend {}
+    /// Climb the stairs up, back to the level above as it was left.
+    Ascend {}
     /// Shoot the readied launcher at a cell.
     Fire { at: Point }
     /// Zap the wand at `slot` of the pack at a cell.
     Zap { slot: usize, at: Point }
 }
 
-/// The whole game: one level, who is on it, and what has happened.
+/// A level the player has left, as it was: who stands on it and what lies there wait where
+/// they were until the player comes back.
+pub struct KeptLevel {
+    pub map: Map
+    /// Everyone on it, in the order they stood among the world's actors.
+    pub actors: List<Actor>
+    pub loot:   List<Loot>
+    pub traps:  List<Trap>
+    /// Its shop's room, and its keeper's place in `actors`.
+    pub shop_room: Room? = none
+    pub keeper:    usize = 0
+    /// Where the player arrives from above, and from below.
+    pub up:   Point
+    pub down: Point
+}
+
+/// The whole game: the level the player is on, who is on it, the levels left behind, and
+/// what has happened.
 pub struct World {
     pub map:    Map
     pub actors: SlotMap<Actor>
@@ -51,10 +70,16 @@ pub struct World {
     /// The seed the game began from, and every action since: enough to play it again.
     pub seed:    u64 = 0
     pub history: List<Action>
+    /// Each level by its depth less one, as the player left it; `none` for the one they are
+    /// on and those they have not reached.
+    pub kept: List<KeptLevel?>
 
     pub World(seed: u64) {
         map = Map(1, 1)
         rng = Rng(seed)
+        for _ in 0..LAST_DEPTH {
+            kept.push(none)
+        }
         self.seed = seed
         self.build_level(Actor(Kind::Player, Point{}))
         log.add(String("You enter the dungeon."))
@@ -98,6 +123,10 @@ pub struct World {
             }
         }
         map = level.map
+        // The way back up, where the player arrives, below the first level.
+        if depth > 1 {
+            map.set(level.start, Tile::Upstairs)
+        }
         self.lay_traps(level.start, level.stairs)
         scent.clear()
         for _ in 0..(MAP_WIDTH * MAP_HEIGHT) as usize {
@@ -151,7 +180,7 @@ pub struct World {
     pub fn act(
         &mut self,
         action: Action
-    ) kills self.history@items, self.log@lines, self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.shop, self.map, self.traps@items, self.scent@items {
+    ) kills self.history@items, self.log@lines, self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.shop, self.map, self.traps@items, self.scent@items, self.kept@items, self.kept[*] {
         if phase != Phase::Playing {
             return
         }
@@ -174,6 +203,9 @@ pub struct World {
             }
             case Descend {
                 self.descend()
+            }
+            case Ascend {
+                self.ascend()
             }
             case Fire(f) {
                 self.shoot(f.at)
@@ -214,7 +246,7 @@ pub struct World {
 
     fn descend(
         &mut self
-    ) -> bool kills self.log@lines, self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.shop, self.map, self.traps@items, self.scent@items {
+    ) -> bool kills self.log@lines, self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.shop, self.map, self.traps@items, self.scent@items, self.kept@items, self.kept[*] {
         if map.tile(self.hero().at) != Tile::Stairs {
             log.add(String("There are no stairs here."))
             return false
@@ -224,11 +256,127 @@ pub struct World {
             phase = Phase::Won
             return true
         }
-        let hero = actors.remove(player) or unreachable
+        let hero = self.leave_level()
         depth += 1
-        self.build_level(hero)
-        log.add(format!("You descend to level {}.", depth))
+        if let level = self.take_kept(depth) {
+            let at = level.up
+            self.enter_kept(level, hero, at)
+            log.add(format!("You descend to level {} again.", depth))
+        } else {
+            self.build_level(hero)
+            log.add(format!("You descend to level {}.", depth))
+        }
         self.look()
         return true
+    }
+
+    fn ascend(
+        &mut self
+    ) -> bool kills self.log@lines, self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.map, self.shop, self.kept@items, self.kept[*], self.traps, self.scent@items {
+        if map.tile(self.hero().at) != Tile::Upstairs {
+            log.add(String("There are no stairs up here."))
+            return false
+        }
+        let hero = self.leave_level()
+        depth -= 1
+        let level = self.take_kept(depth) or unreachable
+        let at = level.down
+        self.enter_kept(level, hero, at)
+        log.add(format!("You climb back up to level {}.", depth))
+        self.look()
+        return true
+    }
+
+    /// The level at `depth` as it was left, taken out of `kept`: `none` where the player has
+    /// not been.
+    fn take_kept(
+        &mut self,
+        depth: i32
+    ) -> KeptLevel? in self@home kills self.kept@items, self.kept[*] {
+        let i = (depth - 1) as usize
+        let level = kept.remove(i)
+        kept.insert(i, none)
+        return level
+    }
+
+    /// Put the level the player is on away in `kept`, with everyone on it, and hand back the
+    /// player, who goes on to another.
+    fn leave_level(
+        &mut self
+    ) -> Actor in self@home kills self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.traps@items, self.map, self.shop, self.kept@items, self.kept[*] {
+        let up = map.find(Tile::Upstairs) or Point{}
+        let down = map.find(Tile::Stairs) or Point{}
+        let mut level = KeptLevel{ map: Map(1, 1), up: up, down: down }
+        let mut hero = Actor(Kind::Player, Point{})
+        // In the order they are in, which a removal changes: it moves the last into the gap.
+        let mut keys = List<Key<Actor>>()
+        for i in 0..actors.len() {
+            keys.push(actors.key_at(i))
+        }
+        for key in keys {
+            let a = actors.remove(key) or unreachable
+            if key == player {
+                hero = a
+                continue
+            }
+            if let shop = self.shop {
+                if key == shop.keeper {
+                    level.shop_room = shop.room
+                    level.keeper = level.actors.len()
+                }
+            }
+            level.actors.push(a)
+        }
+        let mut lying = List<Key<Loot>>()
+        for i in 0..loot.len() {
+            lying.push(loot.key_at(i))
+        }
+        for key in lying {
+            level.loot.push(loot.remove(key) or unreachable)
+        }
+        level.traps = traps.clone()
+        traps.clear()
+        level.map = map.clone()
+        map = Map(1, 1)
+        shop = none
+        let _ = kept.remove((depth - 1) as usize)
+        kept.insert((depth - 1) as usize, level)
+        return hero
+    }
+
+    /// The player arrives at `at` on a level as it was left.
+    fn enter_kept(
+        &mut self,
+        level: KeptLevel,
+        hero: Actor,
+        at: Point
+    ) kills self.actors@items, self.actors[*], self.loot@items, self.loot[*], self.shop, self.traps, self.map, self.scent@items sends hero to self, level to self {
+        let mut level = level
+        actors.clear()
+        loot.clear()
+        let mut arriving = hero
+        arriving.at = at
+        player = actors.insert(arriving)
+        let room = level.shop_room
+        let keeper = level.keeper
+        let mut i: usize = 0
+        while level.actors.len() > 0 {
+            let key = actors.insert(level.actors.remove(0))
+            if let r = room {
+                if i == keeper {
+                    shop = Shop{ room: r, keeper: key }
+                }
+            }
+            i += 1
+        }
+        while level.loot.len() > 0 {
+            let _ = loot.insert(level.loot.remove(0))
+        }
+        traps = level.traps
+        map = level.map
+        scent.clear()
+        for _ in 0..(MAP_WIDTH * MAP_HEIGHT) as usize {
+            scent.push(-1)
+        }
     }
 }

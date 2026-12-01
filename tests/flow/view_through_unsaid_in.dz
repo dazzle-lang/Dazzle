@@ -10,18 +10,18 @@ struct Minion {
 }
 
 struct Boss {
-    pub pack: List<i32>
+    pub pack:   List<i32>
     pub minion: Minion
 }
 
 struct Actor {
-    pub hp: i32
+    pub hp:   i32
     pub pack: List<i32>
 }
 
 struct World {
     pub actors: List<Actor>
-    pub boss: Boss
+    pub boss:   Boss
 
     pub fn hero_mut(&mut self) -> &mut Actor {
         return &mut actors[0]
@@ -74,10 +74,7 @@ fn said(world: &mut World) kills world.actors[*].pack@items, world.boss.pack@ite
 }
 
 fn main() {
-    let mut w = World{
-        actors: List<Actor>(),
-        boss: Boss{ pack: List<i32>(), minion: Minion{ pack: List<i32>() } }
-    }
+    let mut w = World{ actors: List<Actor>(), boss: Boss{ pack: List<i32>(), minion: Minion{ pack: List<i32>() } } }
     w.actors.push(Actor{ hp: 3, pack: List<i32>() })
     w.actors[0].pack.push(7)
     w.boss.minion.pack.push(7)

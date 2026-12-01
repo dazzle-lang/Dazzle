@@ -58,7 +58,9 @@ impl World {
     }
 
     /// Every monster's turn, in the order they were made.
-    pub fn run_monsters(&mut self) kills self.log@lines, self.actors[*], self.actors@items, self.loot@items {
+    pub fn run_monsters(
+        &mut self
+    ) kills self.log@lines, self.actors[*], self.actors@items, self.loot@items {
         self.spread_scent()
         let mut movers = List<Key<Actor>>()
         for i in 0..self.actors.len() {
@@ -107,7 +109,9 @@ impl World {
         return best or me.at.toward(goal)
     }
 
-    fn think(&mut self, who: Key<Actor>
+    fn think(
+        &mut self,
+        who: Key<Actor>
     ) kills self.log@lines, self.actors[*], self.actors@items, self.loot@items {
         // It may have died earlier this turn.
         let me = self.actors.get_mut(who) or return
@@ -209,4 +213,3 @@ fn next_mind(me: &Actor, hero_at: Point, sees: bool, rng: &mut Rng) -> Mind {
         }
     }
 }
-

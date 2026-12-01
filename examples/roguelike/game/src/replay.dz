@@ -5,7 +5,7 @@
 //     replay 1
 //     seed <seed>
 //     actions <count>
-//     <one action to a line: `step 1 0`, `wait`, `pickup`, `use 3`, `drop 3`, `descend`,
+//     <one action to a line: `step 1 0`, `wait`, `pickup`, `use 3`, `drop 3`, `descend`, `ascend`,
 //      `fire 12 7`, `zap 2 12 7`>
 
 const REPLAY_VERSION: i64 = 1
@@ -29,6 +29,9 @@ pub fn action_text(action: &Action) -> String {
         }
         case Descend {
             String("descend")
+        }
+        case Ascend {
+            String("ascend")
         }
         case Fire(&f) {
             format!("fire {} {}", f.at.x, f.at.y)
@@ -73,6 +76,7 @@ pub fn action_from(line: &str) !-> Action {
             Action::Discard{ slot: n[0] as usize }
         }
         case "descend" { Action::Descend{} }
+        case "ascend" { Action::Ascend{} }
         case "fire" {
             Action::Fire{ at: Point{ x: n[0] as i32, y: n[1] as i32 } }
         }

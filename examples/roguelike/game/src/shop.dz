@@ -72,7 +72,9 @@ impl World {
 
     /// Perhaps a shop in one of the level's rooms: not the first, where the player arrives, nor
     /// the last, which has the stairs.
-    pub fn maybe_shop(&mut self, rooms: &List<Room>
+    pub fn maybe_shop(
+        &mut self,
+        rooms: &List<Room>
     ) -> usize? kills self.shop, self.actors@items, self.loot@items {
         self.shop = none
         if self.depth < SHOP_FROM || self.depth >= LAST_DEPTH || rooms.len() < 3 || !self.rng.chance(SHOP_CHANCE) {
@@ -113,7 +115,9 @@ impl World {
 
     /// The player puts `item` down at `at` inside the shop: the keeper pays half its worth, and
     /// it goes on sale.
-    pub fn sell(&mut self, item: Item,
+    pub fn sell(
+        &mut self,
+        item: Item,
         at: Point
     ) kills self.log@lines, self.loot@items sends item to self {
         let worth = value(&item).max(2)
@@ -123,4 +127,3 @@ impl World {
         let _ = self.loot.insert(Loot{ at: at, item: item, price: worth })
     }
 }
-

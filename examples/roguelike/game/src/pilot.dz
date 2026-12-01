@@ -293,4 +293,3 @@ fn wand_slot(hero: &Actor, bolts: &[]Bolt) -> usize? {
     }
     return none
 }
-

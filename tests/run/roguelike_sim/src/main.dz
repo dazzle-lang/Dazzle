@@ -97,15 +97,9 @@ fn play(seed: u64, turns: i32) {
         }
     }
     let end = switch world.phase {
-        case Playing {
-            "still playing"
-        }
-        case Dead {
-            "died"
-        }
-        case Won {
-            "won"
-        }
+        case Playing { "still playing" }
+        case Dead { "died" }
+        case Won { "won" }
     }
     let hero = world.hero()
     println!("seed {}: {} on level {} after {} turns, {} slain, level {}, {} gold, {} lines", seed, end, world.depth, world.turn, world.slain, hero.level, hero.gold, world.log.total())
@@ -121,7 +115,7 @@ fn play(seed: u64, turns: i32) {
 fn advance(
     world: &mut World,
     turns: i32
-) kills world.history@items, world.log@lines, world.actors@items, world.actors[*], world.loot@items, world.loot[*], world.shop, world.map, world.traps@items, world.scent@items {
+) kills world.history@items, world.log@lines, world.actors@items, world.actors[*], world.loot@items, world.loot[*], world.shop, world.map, world.traps@items, world.scent@items, world.kept@items, world.kept[*] {
     let until = world.turn + turns
     while world.phase == Phase::Playing && world.turn < until {
         let before = world.turn
@@ -156,6 +150,61 @@ fn saves(seed: u64, at: i32) {
     println!("seed {}: saved on level {} at turn {} with {} effects, {} traps, a shop {}: reads back the same {}, replays {}, plays on the same {} to turn {}", seed, level, saved_at, effects, traps, shop, same_text, replayed, same_game, first.turn)
 }
 
+/// What lies on the level the player is on, in order: where, and what.
+fn loot_text(world: &World) -> String {
+    let mut out = String()
+    for &l in world.loot.values() {
+        out += format!("{} {} {}; ", l.at.x, l.at.y, l.item.name)
+    }
+    return out
+}
+
+/// The same of a level kept while the player is away, and how many stand on it.
+fn kept_text(world: &World, depth: i32) -> String {
+    for i, &k in world.kept.indexed() {
+        if i as i32 == depth - 1 {
+            if let &level = k {
+                let mut out = format!("{} on it: ", level.actors.len())
+                for &l in level.loot {
+                    out += format!("{} {} {}; ", l.at.x, l.at.y, l.item.name)
+                }
+                return out
+            }
+        }
+    }
+    return String("not kept")
+}
+
+/// Down to level 2 and back up (T-0138): the level above is as the player left it, its
+/// monsters and its loot, and the player stands on its stairs down; down again, the level
+/// below is as it was too, and the player is on its stairs up. A game saved up there reads
+/// back the same, and its replay, the climb in it, plays to the same world.
+fn goes_back_up(seed: u64) {
+    let mut world = World(seed)
+    while world.phase == Phase::Playing && world.depth == 1 && world.turn < 3000 {
+        world.act(world.autopilot())
+    }
+    if world.depth != 2 || world.phase != Phase::Playing {
+        println!("seed {}: never reached level 2", seed)
+        return
+    }
+    let above = kept_text(&world, 1)
+    let below = format!("{} on it: {}", world.actors.len() - 1, loot_text(&world))
+    world.act(Action::Ascend{})
+    let up = world.depth == 1 && world.map.tile(world.hero().at) == Tile::Stairs
+    let same_above = format!("{} on it: {}", world.actors.len() - 1, loot_text(&world)) == above
+    let text = world.save_text()
+    let back = load_text(text.as_str()) or { e ->
+        println!("seed {}: the save up there does not read back: {}", seed, e.message)
+        return
+    }
+    let reads = back.save_text().as_str() == text.as_str()
+    world.act(Action::Descend{})
+    let down = world.depth == 2 && world.map.tile(world.hero().at) == Tile::Upstairs
+    let same_below = format!("{} on it: {}", world.actors.len() - 1, loot_text(&world)) == below
+    println!("seed {}: up again {}, as it was {}, reads back {}, down again {}, as it was {}, replays {}", seed, up, same_above, reads, down, same_below, replays(&world))
+}
+
 fn refused(text: &str) -> bool {
     let _ = load_text(text) or return true
     return false
@@ -172,6 +221,9 @@ fn main() {
     }
     for seed in 5..8 {
         saves(seed as u64, 120)
+    }
+    for seed in [1, 2, 8] {
+        goes_back_up(seed as u64)
     }
     // Deeper, where there are shops, traps and more on the go.
     saves(1, 900)

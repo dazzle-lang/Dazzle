@@ -270,8 +270,8 @@ pub struct Actor {
     /// not go back over them, and one that has lost the scent looks where it has not been.
     pub trail: List<Point>
     pub gold:  i32 = 0
-    pub xp:      i32 = 0
-    pub level:   i32 = 1
+    pub xp:    i32 = 0
+    pub level: i32 = 1
 
     pub Actor(kind: Kind, at: Point) {
         let b = breed(kind)

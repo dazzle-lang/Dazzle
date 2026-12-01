@@ -78,7 +78,9 @@ pub fn is_harm(effect: Effect) -> bool {
 
 impl World {
     /// Put `effect` on `who`, and tell the player when it is them.
-    pub fn afflict(&mut self, who: Key<Actor>,
+    pub fn afflict(
+        &mut self,
+        who: Key<Actor>,
         lasting: Lasting
     ) kills self.actors[*], self.log@lines {
         let a = self.actors.get_mut(who) or return
@@ -90,7 +92,9 @@ impl World {
 
     /// Every effect on everyone runs one turn on: poison and fire hurt, regeneration heals, and
     /// whatever has run out ends. At the end of every turn, after the monsters.
-    pub fn tick_effects(&mut self) kills self.log@lines, self.actors@items, self.actors[*], self.loot@items {
+    pub fn tick_effects(
+        &mut self
+    ) kills self.log@lines, self.actors@items, self.actors[*], self.loot@items {
         let mut affected = List<Key<Actor>>()
         for i, &a in self.actors.values().indexed() {
             if !a.effects.is_empty() {
@@ -144,4 +148,3 @@ impl World {
         }
     }
 }
-

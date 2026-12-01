@@ -6,6 +6,17 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## A `let` returned from its own block in a loop is made once (T-0138; 2026-11-30)
+
+The roguelike's sim met a disagreement of T-0309's kind: `let mut out = format!(…)` inside
+a `for`, grown by an inner loop and returned from the same block. The proposer places every
+returned value where the caller keeps the result; the region check accepted one made inside
+a loop only as `return`'s own operand. The pass that makes such a `let` always returns it
+when no `break` or `continue` is written between, so it is made at most once too:
+`let_returned_at_once` in `ties/body.rs`, which finds one between them by span, an inner
+loop's included. `found_once` and `found_unless` in `dz_flow/tests/placement.rs` are the
+pair; `found`, whose `return` is in an `if` below its `let`, is refused as before.
+
 ## Release gaps closed, and the run at 0c9e34a (2026-11-29)
 
 ThinLTO left `HashMap`'s `insert`, `get` and `get_or_insert`, `BinaryHeap`'s `pop` and

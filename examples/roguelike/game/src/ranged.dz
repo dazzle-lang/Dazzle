@@ -115,7 +115,9 @@ impl World {
 
     /// The player shoots their readied launcher at the cell `target`. `false`, costing no turn,
     /// when there is nothing to shoot with or nothing to aim at.
-    pub fn shoot(&mut self, target: Point
+    pub fn shoot(
+        &mut self,
+        target: Point
     ) -> bool kills self.log@lines, self.loot[*], self.loot@items, self.actors@items, self.actors[*] {
         let hero = self.hero_mut()
         let aim = launcher_aim(hero) or {
@@ -156,7 +158,9 @@ impl World {
     }
 
     /// The player zaps the wand at `slot` toward the cell `target`.
-    pub fn zap(&mut self, slot: usize,
+    pub fn zap(
+        &mut self,
+        slot: usize,
         target: Point
     ) -> bool kills self.log@lines, self.actors[*], self.actors@items, self.loot@items {
         let hero = self.hero_mut()
@@ -190,7 +194,9 @@ impl World {
     }
 
     /// What a bolt of `bolt`, from `from`, does to whoever it reaches.
-    pub fn bolt_hits(&mut self, who: Key<Actor>,
+    pub fn bolt_hits(
+        &mut self,
+        who: Key<Actor>,
         bolt: Bolt,
         from: Key<Actor>
     ) kills self.log@lines, self.actors[*], self.actors@items, self.loot@items {
@@ -279,4 +285,3 @@ fn spend_ammo(
     }
     let _ = take(hero, slot)
 }
-

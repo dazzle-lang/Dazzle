@@ -3256,7 +3256,7 @@ impl Analysis<'_> {
             |p| matches!(body.expr(*p).kind, hir::ExprKind::Return(Some(v)) if v == top),
         );
         if !returned {
-            return false;
+            return self.let_returned_at_once(top);
         }
         let mut under = vec![top];
         while let Some(e) = under.pop() {
@@ -3266,6 +3266,40 @@ impl Analysis<'_> {
             under.extend(crate::storing::children(body, e));
         }
         true
+    }
+
+    /// Whether `value` is a `let`'s, and the same block returns that local with nothing
+    /// between that could go on to the loop's next pass: `let mut out = format!(…)`, grown,
+    /// then `return out` (T-0138). The pass that makes it always returns it, so it is made at
+    /// most once, as [`Self::returned_at_once`]'s `return format!(…)` is. Any `break` or
+    /// `continue` written between them, an inner loop's too, counts against it.
+    fn let_returned_at_once(&self, value: ExprId) -> bool {
+        let body = self.body;
+        for block in &body.blocks {
+            let Some(at) = block.stmts.iter().position(|s| {
+                matches!(body.stmt(*s).kind, hir::StmtKind::Let { local: Some(_), init: Some(v) } if v == value)
+            }) else {
+                continue;
+            };
+            let hir::StmtKind::Let { local: Some(local), .. } = body.stmt(block.stmts[at]).kind
+            else {
+                return false;
+            };
+            let start = body.stmt(block.stmts[at]).span.start;
+            let returns = block.stmts[at + 1..].iter().find(|s| {
+                let hir::StmtKind::Expr(e) = body.stmt(**s).kind else { return false };
+                let hir::ExprKind::Return(Some(v)) = body.expr(e).kind else { return false };
+                matches!(body.expr(v).kind, hir::ExprKind::Local(l) if l == local)
+            });
+            let Some(ret) = returns else { return false };
+            let end = body.stmt(*ret).span.end;
+            return !body.exprs.iter().any(|e| {
+                matches!(e.kind, hir::ExprKind::Break(_) | hir::ExprKind::Continue(_))
+                    && e.span.start >= start
+                    && e.span.end <= end
+            });
+        }
+        false
     }
 
     /// Whether the site `call`, in the region of the block at `frame`, may be made on every

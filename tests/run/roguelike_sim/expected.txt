@@ -9,6 +9,9 @@ seed 8: won on level 6 after 2386 turns, 137 slain, level 14, 77 gold, 1011 line
 seed 5: saved on level 1 at turn 110 with 1 effects, 0 traps, a shop false: reads back the same true, replays true, plays on the same true to turn 110
 seed 6: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false: reads back the same true, replays true, plays on the same true to turn 320
 seed 7: saved on level 1 at turn 120 with 0 effects, 1 traps, a shop false: reads back the same true, replays true, plays on the same true to turn 320
+seed 1: up again true, as it was true, reads back true, down again true, as it was true, replays true
+seed 2: up again true, as it was true, reads back true, down again true, as it was true, replays true
+seed 8: up again true, as it was true, reads back true, down again true, as it was true, replays true
 seed 1: saved on level 4 at turn 900 with 0 effects, 3 traps, a shop true: reads back the same true, replays true, plays on the same true to turn 1100
 seed 2: saved on level 4 at turn 1300 with 0 effects, 2 traps, a shop false: reads back the same true, replays true, plays on the same true to turn 1500
 seed 8: saved on level 5 at turn 1700 with 0 effects, 0 traps, a shop true: reads back the same true, replays true, plays on the same true to turn 1900

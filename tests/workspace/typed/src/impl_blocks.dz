@@ -4,7 +4,7 @@
 
 pub struct Docket<T: Clone> {
     m_entries: List<T>
-    m_total: i64
+    m_total:   i64
 
     tie @entries = m_entries@items
 

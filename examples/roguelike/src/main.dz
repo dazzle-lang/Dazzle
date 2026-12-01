@@ -2,7 +2,8 @@
 // `std`, which `tests/run/roguelike_sim` plays headless.
 //
 // Arrows or `hjkl yubn` walk and strike, `.` waits, `g` picks up, `1` to `9` use what is in
-// the pack, Shift with a number drops it, Enter takes the stairs, Tab lets the autopilot
+// the pack, Shift with a number drops it, Enter or `>` takes the stairs down and `<` back
+// up, to a level as it was left, Tab lets the autopilot
 // take turns while it is held, F5 saves the game and F9 takes it up again, and `R` starts
 // again. `i` shows the pack, `x` looks about, `f` aims the readied bow and `z` with a number
 // aims the wand at that place in the pack: Tab moves to the next target, the walking keys
@@ -88,6 +89,9 @@ fn draw_map(world: &World) {
                 }
                 case Stairs {
                     glyph('>', p, shade(rl::WHITE, lit))
+                }
+                case Upstairs {
+                    glyph('<', p, shade(rl::WHITE, lit))
                 }
             }
         }
@@ -415,6 +419,12 @@ fn read_play(world: &World, ui: &mut Ui) -> Action? kills ui.wand {
         return Action::Descend{}
     }
     let ch = typed() or return none
+    if ch == '<' {
+        return Action::Ascend{}
+    }
+    if ch == '>' {
+        return Action::Descend{}
+    }
     if let dir = step_for(ch) {
         return Action::Step{ dir: dir }
     }

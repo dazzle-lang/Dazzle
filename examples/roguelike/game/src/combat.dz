@@ -1,7 +1,9 @@
 impl World {
     /// `who` walks one cell along `dir`, or strikes whoever stands there. `false` when there was
     /// nothing to do that way, which costs the player no turn.
-    pub fn step(&mut self, who: Key<Actor>,
+    pub fn step(
+        &mut self,
+        who: Key<Actor>,
         dir: Point
     ) -> bool kills self.log@lines, self.actors@items, self.actors[*], self.loot@items {
         let me = self.actors.get_mut(who) or return false
@@ -41,7 +43,9 @@ impl World {
     }
 
     /// One blow from `attacker` at `target`, which may miss, and may kill.
-    pub fn strike(&mut self, attacker: Key<Actor>,
+    pub fn strike(
+        &mut self,
+        attacker: Key<Actor>,
         target: Key<Actor>
     ) kills self.log@lines, self.actors@items, self.actors[*], self.loot@items {
         let by = self.actors.get(attacker) or return
@@ -62,7 +66,9 @@ impl World {
     }
 
     /// Take `damage` off `target`, by `from`'s hand or by a trap's, and see whether it lives.
-    pub fn hurt(&mut self, target: Key<Actor>,
+    pub fn hurt(
+        &mut self,
+        target: Key<Actor>,
         damage: i32,
         from: Key<Actor>?
     ) kills self.log@lines, self.actors@items, self.actors[*], self.loot@items {
@@ -106,7 +112,9 @@ impl World {
     }
 
     /// A monster dies: what it carried falls where it stood, and the player learns from it.
-    fn slay(&mut self, target: Key<Actor>
+    fn slay(
+        &mut self,
+        target: Key<Actor>
     ) kills self.actors@items, self.actors[*], self.log@lines, self.loot@items {
         let mut dead = self.actors.remove(target) or return
         self.log.add(format!("The {} dies.", dead.name()))
@@ -122,4 +130,3 @@ impl World {
         }
     }
 }
-

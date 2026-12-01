@@ -5,7 +5,7 @@
 A dungeon crawler: six generated levels, a field of view, monsters that sleep, hunt, flee
 and wander, some that poison, burn, slow or cast from afar, a pack of potions, elixirs,
 scrolls, wands, bows, weapons and armour, shops whose keeper buys and sells, hidden traps,
-and stairs that lead down and at last out.
+and stairs that lead down and at last out, and back up to a level just as it was left.
 
 ```bash
 dz run examples/roguelike
@@ -18,7 +18,8 @@ dz run examples/roguelike
 | `g` | pick up, or buy in a shop |
 | `1` to `9` | drink, read, wield, wear or ready what is in the pack |
 | Shift with a number | drop it, or sell it in a shop |
-| Enter | take the stairs |
+| Enter or `>` | take the stairs down |
+| `<` | climb the stairs back up |
 | `i` | the pack, with what each thing is worth |
 | `x` | look about: the walking keys move a mark, and what is under it is described |
 | `f` | aim the readied bow; `z` and a number, the wand at that place in the pack. Tab moves to the next target, the walking keys move the mark, Enter shoots |
