@@ -90,8 +90,8 @@ Three things are written down ready to build, none needing a decision, in this o
    one path and nothing above it changed, as D-0142 said), then spells the player aims, then
    the window's menus and a game over screen with the replay, each counted as its "Next,
    from 2026-11-30" says.
-3. **T-0330**, what D-0142 and the hint leave: rows 1–4 and 6 done 2026-12-01. Row 5 is
-   left, on a machine with VS Code: the hint has only been read over the protocol.
+3. ~~**T-0330**~~, what D-0142 and the hint leave: rows 1–6 done 2026-12-01, row 5 seen in
+   VS Code on Windows. Only row 7 is left, which waits for a program outside the repository.
 
 Suggested order, as of 2026-11-29: finish M19's open rows. Then T-0138, with M20 beside it,
 since the program is where an agent's diagnostics are tried; T-0252's hand run early, as the
