@@ -95,6 +95,28 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
+    /// Every place the diagnostic points: its labels and its fix's edits.
+    pub fn places(&self) -> impl Iterator<Item = (FileId, Span)> + '_ {
+        let edits = self.fix.iter().flat_map(|f| &f.edits);
+        self.labels.iter().map(|l| (l.file, l.span)).chain(edits.map(|e| (e.file, e.span)))
+    }
+
+    /// The diagnostic, in `file`, with every span passed through `at`: one kept from an
+    /// earlier analysis of text that has since moved (T-0023). Nothing in a message says
+    /// where it is, so the spans are all there is to move.
+    pub fn relocated(&self, file: FileId, at: impl Fn(Span) -> Span) -> Diagnostic {
+        let mut d = self.clone();
+        for l in &mut d.labels {
+            l.file = file;
+            l.span = at(l.span);
+        }
+        for e in d.fix.iter_mut().flat_map(|f| &mut f.edits) {
+            e.file = file;
+            e.span = at(e.span);
+        }
+        d
+    }
+
     pub fn error(code: &'static str, message: impl Into<String>) -> Diagnostic {
         Diagnostic {
             severity: Severity::Error,

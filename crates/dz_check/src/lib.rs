@@ -28,6 +28,7 @@ mod build;
 mod check;
 mod impls;
 mod moves;
+pub mod reuse;
 mod sigs;
 mod threads;
 pub mod ties;
@@ -1536,7 +1537,7 @@ pub fn check_from(
     prelude: Option<&PreludeLayer>,
 ) -> CheckResult {
     let prelude = prelude.filter(|p| p.symbols == prelude_symbols(ws, res));
-    check_layered(ws, res, files, map, prelude.cloned())
+    check_layered(ws, res, files, map, prelude.cloned(), None)
 }
 
 /// [`check_from`], handing over a layer nothing else will use, so it is not copied: about
@@ -1549,7 +1550,31 @@ pub fn check_with(
     prelude: PreludeLayer,
 ) -> CheckResult {
     let prelude = (prelude.symbols == prelude_symbols(ws, res)).then_some(prelude);
-    check_layered(ws, res, files, map, prelude)
+    check_layered(ws, res, files, map, prelude, None)
+}
+
+/// [`check_from`], putting back each of the program's function bodies whose text and the
+/// program's interface are what they were when `reuse` kept it, rather than checking it
+/// again, and leaving in `reuse` what this check made (T-0023, [`reuse`]). `salt` is
+/// whatever else decides what the program's text means: the `#if` flags, the headers
+/// imported. For the editor, which checks the same program on every pause in typing.
+pub fn check_from_reusing(
+    ws: &Workspace,
+    res: &Resolution,
+    files: &HashMap<ModuleId, Vec<ParsedFile>>,
+    map: &SourceMap,
+    prelude: Option<&PreludeLayer>,
+    reuse: &mut reuse::BodyReuse,
+    salt: u64,
+) -> CheckResult {
+    let prelude = prelude.filter(|p| p.symbols == prelude_symbols(ws, res));
+    let session = reuse.begin(reuse::interface(files, map, salt));
+    let mut session = Some(session);
+    let result = check_layered(ws, res, files, map, prelude.cloned(), Some(&mut session));
+    if let Some(s) = session {
+        reuse.end(s);
+    }
+    result
 }
 
 fn check_layered(
@@ -1558,6 +1583,7 @@ fn check_layered(
     files: &HashMap<ModuleId, Vec<ParsedFile>>,
     map: &SourceMap,
     prelude: Option<PreludeLayer>,
+    reuse: Option<&mut Option<reuse::Session>>,
 ) -> CheckResult {
     let mut cx = Ctx::new(ws, res, map);
     match prelude {
@@ -1572,7 +1598,15 @@ fn check_layered(
         }
         None => cx.check_layer(files, true),
     }
+    // Only the program's own layer: the standard library's is kept whole, by the driver.
+    let reuse = reuse.map(|r| {
+        cx.reuse = r.take();
+        r
+    });
     cx.check_layer(files, false);
+    if let Some(r) = reuse {
+        *r = cx.reuse.take();
+    }
     cx.refuse_optional_nullables();
     cx.diags.sort_by_position();
     cx.table.elements.freeze();
@@ -1630,6 +1664,7 @@ impl<'a> Ctx<'a> {
             impl_params: HashMap::new(),
             impl_at: HashMap::new(),
             written_optionals: Vec::new(),
+            reuse: None,
         };
         cx.table.copy_trait = cx.prelude_trait("Clone");
         cx.table.drop_trait = cx.prelude_trait("Drop");
@@ -2046,7 +2081,10 @@ pub(crate) struct Ctx<'a> {
     pub(crate) impl_at: HashMap<(FileId, u32), usize>,
     /// Each `T?` written over a named type or a parameter, checked once every `impl` is
     /// known ([`Ctx::refuse_optional_nullables`]).
-    written_optionals: Vec<(FileId, Span, Ty)>,
+    pub(crate) written_optionals: Vec<(FileId, Span, Ty)>,
+    /// The bodies an earlier check of this program kept, while the program's own layer is
+    /// checked for the editor ([`check_from_reusing`]).
+    pub(crate) reuse: Option<reuse::Session>,
 }
 
 impl<'a> Ctx<'a> {

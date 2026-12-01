@@ -378,7 +378,8 @@ pub fn analyse_selecting(
         //
         // A *parse* error still suppresses, and must: the tree itself is then a guess.
         if parsed_cleanly || tolerant {
-            let checked = check(&ws, &r, &files, &map, flags.as_ref());
+            let editor = (mode == Mode::Editor).then_some(entry);
+            let checked = check(&ws, &r, &files, &map, flags.as_ref(), editor);
             lap = timings.lap("type check", lap);
             let checked_cleanly = resolved_cleanly && !checked.diagnostics.has_errors();
             if parsed_cleanly {
@@ -478,40 +479,50 @@ pub fn analyse_selecting(
     }
 }
 
-/// A project's ownership findings by body, and the headers they were found with: held, so
-/// that a header's address in the key cannot be reused by another while the entry lives.
-type KeptOwnership =
-    (Vec<std::sync::Arc<dz_project::cppimport::Header>>, dz_flow::cache::BodyCache);
+/// What the editor keeps of a project from its last analysis on this thread (T-0023): each
+/// function body's checked tree and each body's ownership findings, and the headers they
+/// were made with, held so that a header's address in their key cannot be reused by another
+/// while they live.
+#[derive(Default)]
+struct Kept {
+    headers: Vec<std::sync::Arc<dz_project::cppimport::Header>>,
+    bodies: dz_check::reuse::BodyReuse,
+    ownership: dz_flow::cache::BodyCache,
+}
 
 thread_local! {
     static REUSED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    /// Each project's, from its last analysis on this thread.
-    static OWNERSHIP: std::cell::RefCell<HashMap<std::path::PathBuf, KeptOwnership>> =
+    static KEPT: std::cell::RefCell<HashMap<std::path::PathBuf, Kept>> =
         std::cell::RefCell::new(HashMap::new());
-    static OWNERSHIP_COUNTS: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
 }
 
-/// How many bodies the last editor analysis on this thread answered from what an earlier one
-/// found, and how many it checked: for the test that holds the cache to what checking afresh
-/// says, which would pass without the cache ever being used if it could not ask.
+/// How many bodies the last editor analysis on this thread put back from what an earlier
+/// one kept, and how many it checked, for type checking and for ownership: for the tests
+/// that hold the caches to what checking afresh says, which would pass without the caches
+/// ever being used if they could not ask.
 #[doc(hidden)]
-pub fn ownership_reuse() -> (usize, usize) {
-    OWNERSHIP_COUNTS.get()
+pub fn editor_reuse(entry: &Path) -> ((usize, usize), (usize, usize)) {
+    KEPT.with_borrow(|projects| {
+        projects.get(entry).map_or(((0, 0), (0, 0)), |k| {
+            ((k.bodies.reused, k.bodies.checked), (k.ownership.reused, k.ownership.checked))
+        })
+    })
 }
 
-/// Ownership, for the editor: each body answered from what the last analysis of this
-/// project on this thread found for it, where its text and the program's interface are
-/// unchanged (`dz_flow::cache`). What else decides what the text means is the key's salt:
-/// every module's `#if` flags, the headers imported, and the root's type-info setting.
-fn ownership_kept(
-    entry: &Path,
+/// Drop everything the editor keeps on this thread, so the next analysis checks every
+/// body afresh: what the tests compare the kept answers with.
+#[doc(hidden)]
+pub fn forget_editor_caches() {
+    KEPT.with_borrow_mut(HashMap::clear);
+}
+
+/// What decides what a program's text means, besides the text: every module's `#if`
+/// flags, the headers imported, and the root's type-info setting. Salts the editor's
+/// caches' keys, with the headers it was made from.
+fn editor_salt(
     ws: &Workspace,
-    hir: &dz_hir::Hir,
-    table: &dz_check::TypeTable,
-    r: &Resolution,
-    map: &SourceMap,
     flags: Option<&cfg::Flags>,
-) -> Diagnostics {
+) -> (u64, Vec<std::sync::Arc<dz_project::cppimport::Header>>) {
     use std::hash::{Hash, Hasher};
     let headers: Vec<_> =
         ws.modules().filter_map(|m| m.foreign.as_ref().map(|f| f.header.clone())).collect();
@@ -523,14 +534,26 @@ fn ownership_kept(
         std::sync::Arc::as_ptr(header).hash(&mut h);
     }
     format!("{:?}", ws.module(ws.root).build.type_info).hash(&mut h);
-    let salt = h.finish();
+    (h.finish(), headers)
+}
 
-    OWNERSHIP.with_borrow_mut(|projects| {
-        let (held, cache) = projects.entry(entry.to_owned()).or_default();
-        let found = dz_flow::check_files_cached(hir, table, r, map, cache, salt);
-        *held = headers;
-        OWNERSHIP_COUNTS.set((cache.reused, cache.checked));
-        found
+/// Ownership, for the editor: each body answered from what the last analysis of this
+/// project on this thread found for it, where its text and the program's interface are
+/// unchanged (`dz_flow::cache`).
+fn ownership_kept(
+    entry: &Path,
+    ws: &Workspace,
+    hir: &dz_hir::Hir,
+    table: &dz_check::TypeTable,
+    r: &Resolution,
+    map: &SourceMap,
+    flags: Option<&cfg::Flags>,
+) -> Diagnostics {
+    let (salt, headers) = editor_salt(ws, flags);
+    KEPT.with_borrow_mut(|projects| {
+        let kept = projects.entry(entry.to_owned()).or_default();
+        kept.headers = headers;
+        dz_flow::check_files_cached(hir, table, r, map, &mut kept.ownership, salt)
     })
 }
 
@@ -565,12 +588,17 @@ pub fn analyse_once() {
 /// Per thread, not per process, because the checker's types share names through `Rc`; an
 /// editor analyses on one thread, and a test running thousands of analyses on every core
 /// pays for one standard library per core.
+///
+/// For the editor (`editor` is the project's entry), each of the program's function bodies
+/// whose text is unchanged is put back as the last analysis on this thread checked it,
+/// while the program's interface is unchanged too (`dz_check::reuse`, T-0023).
 fn check(
     ws: &Workspace,
     r: &Resolution,
     files: &HashMap<ModuleId, Vec<ParsedFile>>,
     map: &SourceMap,
     flags: Option<&cfg::Flags>,
+    editor: Option<&Path>,
 ) -> dz_check::CheckResult {
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -618,7 +646,15 @@ fn check(
         PRELUDE.set(Some((key, layer.clone())));
         layer
     });
-    dz_check::check_from(ws, r, files, map, Some(&layer))
+    let Some(entry) = editor else {
+        return dz_check::check_from(ws, r, files, map, Some(&layer));
+    };
+    let (salt, headers) = editor_salt(ws, flags);
+    KEPT.with_borrow_mut(|projects| {
+        let kept = projects.entry(entry.to_owned()).or_default();
+        kept.headers = headers;
+        dz_check::check_from_reusing(ws, r, files, map, Some(&layer), &mut kept.bodies, salt)
+    })
 }
 
 /// The parsed tree of every standard-library file, by pseudo-path, from a process-wide cache,

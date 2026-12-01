@@ -66,8 +66,10 @@ fn extent(body: &Body) -> Span {
 
 /// Every file's text with its functions' bodies cut out, and `salt`, hashed.
 ///
-/// What is cut is the inside of a function's own block. A constant's or a default's
-/// initialiser stays: another body may read its value.
+/// What is cut is the inside of a function's own block, written in the file
+/// ([`dz_check::reuse::hash_cut`]): a function a macro wrote keeps the invocation, which
+/// also says what its signature is. A constant's or a default's initialiser stays: another
+/// body may read its value.
 pub(crate) fn interface(hir: &Hir, map: &SourceMap, salt: u64) -> u64 {
     let mut cuts: HashMap<FileId, Vec<Span>> = HashMap::new();
     for (_, body) in hir.bodies() {
@@ -83,25 +85,7 @@ pub(crate) fn interface(hir: &Hir, map: &SourceMap, salt: u64) -> u64 {
             cuts.entry(body.file).or_default().push(body.block(body.root).span);
         }
     }
-    let mut h = DefaultHasher::new();
-    salt.hash(&mut h);
-    for file in map.iter() {
-        file.name().hash(&mut h);
-        let text = file.text();
-        let mut spans = cuts.remove(&file.id()).unwrap_or_default();
-        spans.sort_by_key(|s| s.start);
-        let mut at = 0usize;
-        for s in spans {
-            let (start, end) = (s.start as usize, s.end as usize);
-            if start < at || end > text.len() {
-                continue; // nested in one already cut
-            }
-            text[at..start].hash(&mut h);
-            at = end;
-        }
-        text[at..].hash(&mut h);
-    }
-    h.finish()
+    dz_check::reuse::hash_cut(map, cuts, salt)
 }
 
 impl BodyCache {
@@ -118,7 +102,7 @@ impl BodyCache {
     /// What `key`'s body was told before, moved to where it now starts, in `file`.
     pub(crate) fn get(&self, key: &Key, file: FileId, start: u32) -> Option<Vec<Diagnostic>> {
         let found = self.entries.get(key)?;
-        Some(found.iter().map(|d| moved(d, file, |s| s + start)).collect())
+        Some(found.iter().map(|d| d.relocated(file, |s| shift(s, start, 0))).collect())
     }
 
     /// Keep what `key`'s body, starting at `extent`, was told, unless some of it lies
@@ -132,12 +116,9 @@ impl BodyCache {
     ) {
         let inside =
             |f: FileId, s: Span| f == file && extent.start <= s.start && s.end <= extent.end;
-        let movable = found.iter().all(|d| {
-            d.labels.iter().all(|l| inside(l.file, l.span))
-                && d.fix.iter().flat_map(|f| &f.edits).all(|e| inside(e.file, e.span))
-        });
-        if movable {
-            let relative = found.iter().map(|d| moved(d, file, |s| s - extent.start)).collect();
+        if found.iter().all(|d| d.places().all(|(f, s)| inside(f, s))) {
+            let relative =
+                found.iter().map(|d| d.relocated(file, |s| shift(s, 0, extent.start))).collect();
             next.insert(key, relative);
         }
     }
@@ -147,17 +128,7 @@ impl BodyCache {
     }
 }
 
-/// `d`, in `file`, with every offset passed through `at`.
-fn moved(d: &Diagnostic, file: FileId, at: impl Fn(u32) -> u32) -> Diagnostic {
-    let mut d = d.clone();
-    let span = |s: Span| Span::new(at(s.start) as usize, at(s.end) as usize);
-    for l in &mut d.labels {
-        l.file = file;
-        l.span = span(l.span);
-    }
-    for e in d.fix.iter_mut().flat_map(|f| &mut f.edits) {
-        e.file = file;
-        e.span = span(e.span);
-    }
-    d
+/// `s`, `add` bytes further on and `sub` back.
+fn shift(s: Span, add: u32, sub: u32) -> Span {
+    Span::new((s.start + add - sub) as usize, (s.end + add - sub) as usize)
 }

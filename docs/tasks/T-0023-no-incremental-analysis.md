@@ -5,7 +5,7 @@ milestone: M9
 status: open
 kind: deferral
 area: editor
-where: `dz_driver/src/lib.rs`, `analyse_selecting` and `ownership_kept`; `dz_flow/src/cache.rs`
+where: `dz_driver/src/lib.rs`, `check` and `ownership_kept`; `dz_check/src/reuse.rs`; `dz_flow/src/cache.rs`
 ---
 
 **What happens now.** Every time the language server settles after a keystroke, it analyses
@@ -50,13 +50,30 @@ the body.
 A keystroke inside a body of the roguelike went from about 0.6 s to about 140 ms:
 ownership 365 ms to 20 ms (280 bodies reused, one checked).
 
+**Stage 2, done (2026-12-01): type checking by body.** The checker's first three passes
+(type parameters, trait references, signatures) still run whole; they read the interface
+alone, so they number symbols, implementations and generic parameters the same every time
+it is unchanged. The fourth, bodies, now goes through one function, `function_body`, which
+for the editor puts back what checking the same text made before instead of checking it:
+the HIR body, its diagnostics, and the `T?`s written in it (checked after every body, once
+every `impl` is known). Each is kept with its spans counted from the body's start, and moved
+to where its text now is. A body with anything pointing outside its own text is not kept.
+Measured first: the body pass was about 40 of the 50 ms an editor's type check took on
+the roguelike. A keystroke inside a body went from about 140 ms to about 105 ms, type
+checking 50 ms to 17 ms; all 220 of its function bodies are kept, and an editor analysis
+with everything kept says exactly what one with nothing kept says, all 1 203 bodies and
+every diagnostic, after edits in two files.
+
+Found on the way: a function a macro wrote has the invocation as its body's place, and the
+invocation also says what its signature is, so cutting it out of the interface would hide
+a change to the signature. Only a block written in the file (its text starts with `{`) is
+cut now, in both stages (`dz_check::reuse::hash_cut`).
+
 **What is left.**
 
-- **Type checking, ~50 ms, instantiation ~35 ms.** The checker builds symbols, the type
-  table and HIR **whole-program**. Checking only the bodies whose text changed needs the
-  table and the other bodies' HIR kept from the last analysis with their `SymbolId`s still
-  meaning the same thing, which they do while the interface is unchanged: the same key as
-  stage 1. That is stage 2, and the next biggest piece.
+- **Instantiation, ~35 ms**, now the biggest phase of a keystroke, then the signature
+  passes (~17 ms), parsing (~12 ms) and resolution (~8 ms). Instantiation runs in the
+  editor only for its one diagnostic, a runaway instantiation (`DZ0536`).
 - **A blank line or a comment between functions** changes the interface as text, so every
   body is checked again. Hashing the interface's tokens rather than its text would fix
   that.
@@ -73,6 +90,9 @@ ownership 365 ms to 20 ms (280 bodies reused, one checked).
 |---|---|
 | The per-body cache: `BodyCache`, `key` (file, owner, body text), `interface` (every file with function bodies cut out), moving findings (`moved`, `kept`) | `dz_flow/src/cache.rs` |
 | Checking through it: `check_files_cached`, `check_files_with` | `dz_flow/src/lib.rs` |
-| The editor's use: `ownership_kept` (the salt: flags, headers, `type_info`), the thread-local `OWNERSHIP`, `ownership_reuse` for tests | `dz_driver/src/lib.rs` |
+| Type checking by body: `BodyReuse`, `Session` (`reuse`, `keep`), `key` (file, owner, the function's text), `interface` and `hash_cut` (every file with written function blocks cut out) | `dz_check/src/reuse.rs` |
+| Every function body checked through one place, `function_body`; `check_from_reusing`, `Ctx::reuse` | `dz_check/src/check.rs`, `dz_check/src/lib.rs` |
+| Moving a kept body and its findings: `Body::spans`, `Body::relocate`, `Hir::last`; `Diagnostic::places`, `Diagnostic::relocated` | `dz_hir/src/lib.rs`, `dz_diag/src/lib.rs` |
+| The editor's use: `check` (type checking) and `ownership_kept`, both salted by `editor_salt` (flags, headers, `type_info`) and kept per project in the thread-local `KEPT`; `editor_reuse` and `forget_editor_caches` for tests | `dz_driver/src/lib.rs` |
 | Placement when asked: `Analysis::placements`, `placed_later`, `placeable`; read by hover's `sites_of` | `dz_driver/src/lib.rs`, `dz_lsp/src/ide.rs` |
-| Tests: `kept_findings_are_what_checking_afresh_finds` (nothing changed, a body grown above another's error, a new error, a declaration added) | `dz_driver/tests/ownership_cache.rs` |
+| Tests: `kept_bodies_are_what_checking_afresh_makes` (nothing changed, a body grown above another's error, an ownership error and a type error typed, a `T?` in a body, a blank line between functions, a declaration added): every diagnostic and every body's tree against an analysis with nothing kept | `dz_driver/tests/editor_caches.rs` |

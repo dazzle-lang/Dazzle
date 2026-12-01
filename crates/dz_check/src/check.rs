@@ -54,10 +54,7 @@ pub(crate) fn item(cx: &mut Ctx, it: &Item) {
                     );
                 }
                 cx.push_params(&sig.generics);
-                let mut body =
-                    Body::new(cx, None, sig.ret.clone(), BodyOwner::Fn(sym), f.name.span);
-                let root = body.function(f, &sig);
-                body.finish(root);
+                function_body(cx, None, BodyOwner::Fn(sym), f, &sig, None);
                 cx.pop_params();
             }
         }
@@ -145,10 +142,7 @@ pub(crate) fn item(cx: &mut Ctx, it: &Item) {
                         if let Some(sig) = sig {
                             let owner = BodyOwner::TraitDefaults { owner: sym, name: key };
                             cx.push_params(&sig.generics);
-                            let mut body =
-                                Body::new(cx, Some(sym), sig.ret.clone(), owner, f.name.span);
-                            let root = body.function(f, &sig);
-                            body.finish(root);
+                            function_body(cx, Some(sym), owner, f, &sig, None);
                             cx.pop_params();
                         }
                     }
@@ -158,9 +152,7 @@ pub(crate) fn item(cx: &mut Ctx, it: &Item) {
                 if let Some(sig) = sig {
                     let owner = BodyOwner::Method { owner: sym, name: key };
                     cx.push_params(&sig.generics);
-                    let mut body = Body::new(cx, Some(sym), sig.ret.clone(), owner, f.name.span);
-                    let root = body.function(f, &sig);
-                    body.finish(root);
+                    function_body(cx, Some(sym), owner, f, &sig, None);
                     cx.pop_params();
                 }
             }
@@ -199,6 +191,43 @@ pub(crate) fn item(cx: &mut Ctx, it: &Item) {
         // A macro is expanded before checking, and its declaration is checked where it is
         // collected (spec §12.11).
         ItemKind::Macro(_) | ItemKind::MacroInvocation(_) | ItemKind::Error => {}
+    }
+}
+
+/// Check one function's body, or, for the editor, put back what checking the same text
+/// under the same interface made before ([`crate::reuse`], T-0023). Every function body
+/// goes through here, so nothing else needs to know the bodies can be kept.
+fn function_body(
+    cx: &mut Ctx,
+    privileged: Option<SymbolId>,
+    owner: BodyOwner,
+    f: &FnDecl,
+    sig: &FnSig,
+    self_full: Option<Ty>,
+) {
+    let file = cx.file;
+    let key = cx.reuse.as_ref().and_then(|_| crate::reuse::key(cx.map, file, &owner, f));
+    if let Some((key, extent)) = &key {
+        if let Some((body, diags, optionals)) =
+            cx.reuse.as_mut().and_then(|r| r.reuse(key, file, *extent))
+        {
+            cx.hir.push(body);
+            cx.diags.extend(diags);
+            cx.written_optionals.extend(optionals);
+            return;
+        }
+    }
+    let (diags_from, optionals_from) = (cx.diags.len(), cx.written_optionals.len());
+    let mut body = Body::new(cx, privileged, sig.ret.clone(), owner, f.name.span);
+    body.self_full = self_full;
+    let root = body.function(f, sig);
+    body.finish(root);
+    if let (Some((key, extent)), Some(made)) = (key, cx.hir.last()) {
+        let diags: Vec<Diagnostic> = cx.diags.iter().skip(diags_from).cloned().collect();
+        let optionals = &cx.written_optionals[optionals_from..];
+        if let Some(r) = cx.reuse.as_mut() {
+            r.keep(key, file, extent, made, &diags, optionals);
+        }
     }
 }
 
@@ -375,10 +404,7 @@ fn check_impl(cx: &mut Ctx, it: &Item, i: &ImplDecl) {
             _ => BodyOwner::ImplMethod { imp: idx as u32, name: f.name.name.clone() },
         };
         cx.push_params(&sig.generics);
-        let mut body = Body::new(cx, privileged, sig.ret.clone(), owner, f.name.span);
-        body.self_full = Some(imp.self_ty.clone());
-        let root = body.function(f, &sig);
-        body.finish(root);
+        function_body(cx, privileged, owner, f, &sig, Some(imp.self_ty.clone()));
         cx.pop_params();
     }
     cx.pop_params();
@@ -1163,9 +1189,7 @@ fn check_member(
                     // The method's own parameters on top of the struct's, which the caller
                     // has already pushed (spec §8.1).
                     cx.push_params(&sig.generics);
-                    let mut body = Body::new(cx, Some(sym), sig.ret.clone(), owner, f.name.span);
-                    let root = body.function(f, &sig);
-                    body.finish(root);
+                    function_body(cx, Some(sym), owner, f, &sig, None);
                     cx.pop_params();
                 }
             }
@@ -1208,9 +1232,7 @@ fn check_member(
                 };
                 let owner = BodyOwner::Ctor { owner: sym, index: *ctors };
                 *ctors += 1;
-                let mut body = Body::new(cx, Some(sym), Ty::Void, owner, f.name.span);
-                let root = body.function(f, &sig);
-                body.finish(root);
+                function_body(cx, Some(sym), owner, f, &sig, None);
             }
             // Checked once for the whole struct, below.
             MemberKind::Tie(_) | MemberKind::TypeAlias { .. } | MemberKind::Error => {}

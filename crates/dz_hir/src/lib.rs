@@ -96,6 +96,11 @@ impl Hir {
         self.bodies.len()
     }
 
+    /// The body pushed last.
+    pub fn last(&self) -> Option<&Body> {
+        self.bodies.last()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.bodies.is_empty()
     }
@@ -206,6 +211,46 @@ pub struct Body {
 }
 
 impl Body {
+    /// Every span in the body, by where it is stored: what [`Body::relocate`] moves, and
+    /// all of it, so a body moved to where its text now is points where a fresh check
+    /// would (T-0023).
+    pub fn spans(&self) -> impl Iterator<Item = Span> + '_ {
+        let arms = self.exprs.iter().flat_map(|e| match &e.kind {
+            ExprKind::Switch { arms, .. } => arms.as_slice(),
+            _ => &[],
+        });
+        std::iter::once(self.span)
+            .chain(self.locals.iter().map(|l| l.span))
+            .chain(self.exprs.iter().map(|e| e.span))
+            .chain(self.stmts.iter().map(|s| s.span))
+            .chain(self.blocks.iter().map(|b| b.span))
+            .chain(arms.map(|a| a.span))
+    }
+
+    /// The body, in `file`, with every span passed through `at`: a body kept from an
+    /// earlier analysis, put where its unchanged text now is (T-0023).
+    pub fn relocate(&mut self, file: FileId, at: impl Fn(Span) -> Span) {
+        self.file = file;
+        self.span = at(self.span);
+        for l in &mut self.locals {
+            l.span = at(l.span);
+        }
+        for e in &mut self.exprs {
+            e.span = at(e.span);
+            if let ExprKind::Switch { arms, .. } = &mut e.kind {
+                for a in arms {
+                    a.span = at(a.span);
+                }
+            }
+        }
+        for s in &mut self.stmts {
+            s.span = at(s.span);
+        }
+        for b in &mut self.blocks {
+            b.span = at(b.span);
+        }
+    }
+
     /// Is `e` a read written `a.clone()`?
     pub fn is_clone(&self, e: ExprId) -> bool {
         self.clones.contains(&e)
