@@ -9,14 +9,14 @@ output = "executable"
 std = { open = true }
 ma  = { cpp = "miniaudio" }
 
-# miniaudio, compiled from source by `dz`: a git submodule in `examples/vendor/miniaudio`,
-# pinned to its 0.11.25 tag, which `git submodule update --init` fetches. Since 0.11.22 it
-# ships as a header and one `.c` file rather than as a single header, so the recipe names the
-# source instead of `header`. It talks to WASAPI, ALSA, PulseAudio or Core Audio, chosen
-# from the platform when it is compiled, and loads them at run time, so it needs almost
-# nothing to link.
+# miniaudio, compiled from source by `dz`, which fetches it with git, the release tagged
+# 0.11.25; `dazzle.lock` pins the commit. Since 0.11.22 it ships as a header and one `.c`
+# file rather than as a single header, so the recipe names the source instead of `header`.
+# It talks to WASAPI, ALSA, PulseAudio or Core Audio, chosen from the platform when it is
+# compiled, and loads them at run time, so it needs almost nothing to link.
 [cpp.libs.miniaudio]
-root         = "../vendor/miniaudio"
+git          = "https://github.com/mackron/miniaudio"
+version      = "0.11.25"
 sources      = ["miniaudio.c"]
 include_dirs = ["."]
 import       = ["miniaudio.h"]

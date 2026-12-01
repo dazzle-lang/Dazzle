@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 /// What of an example is text worth printing. Images, fonts and built output are not.
 const SOURCE: &[&str] = &["dz", "toml", "md", "c", "h", "cpp", "hpp"];
 
-/// Directories of an example that are not its own source: what it builds, and the C
-/// libraries the examples share as submodules.
+/// Directories of an example that are not its own source: what it builds, and a C library
+/// kept beside it (`examples/sdl3/vendor/glad`, generated code).
 const SKIPPED: &[&str] = &["build", "target", "vendor"];
 
 fn main() {

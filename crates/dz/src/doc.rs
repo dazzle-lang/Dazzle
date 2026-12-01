@@ -342,15 +342,10 @@ pub fn examples_command(args: &[String]) -> ExitCode {
                 print!("{body}");
                 return ExitCode::SUCCESS;
             }
+            // Its C libraries are fetched with git by the recipes printed here, so the files
+            // are the whole example.
             for (file, body) in &files {
                 println!("==> {file} <==\n{body}");
-            }
-            // Its C libraries are submodules of the repository, not part of what is printed.
-            if files.iter().any(|(f, b)| *f == "dazzle.toml" && b.contains("../vendor/")) {
-                eprintln!(
-                    "note: `{name}` builds C libraries from `../vendor`, which a copy needs \
-                     too: point its `root` at your own copy of each"
-                );
             }
             ExitCode::SUCCESS
         }

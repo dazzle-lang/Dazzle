@@ -256,6 +256,25 @@ lockfile, a tag moved upstream changing nothing, a `rev`, a branch refused, the 
 fetching and then reading what a build fetched, a recipe whose include dir lands in the
 cache, and a missing release as one error naming both tags tried.
 
+## Every example's library fetched with git; no submodules left (T-0077; 2026-12-01)
+
+The seven submodules in `examples/vendor/` are gone, and `.gitmodules` with them: every
+recipe names its repository, at the same commit the submodule had, so nothing an example
+builds changed. raylib 6.0, Box2D 3.2.0 and miniaudio 0.11.25 by `version`; SDL by `rev`,
+since its tags are spelled `release-3.4.18`, which no `version` resolves to; RGFW, sokol and
+stb by `rev`, having no tag at the commit used. Each example has its own `dazzle.lock`. A
+plain `git clone` now builds every example, and `dz examples show` prints one whole, so its
+note that a copy needs `../vendor` went. CI no longer checks out submodules.
+
+**A CMake build whose source moved is a new build tree.** Box2D and SDL failed on the first
+build after the move: the checkout in the cache has the same files as the submodule, so the
+content hash matched, and `dz` reconfigured the old tree in place, which CMake refuses ("does
+not match the source … used to generate cache"). The source folder now goes into the
+stamp's first line beside the build's own location, which removes the tree when it changes
+(`build_cmake_libraries` in `crates/dz/src/native.rs`), and
+`a_cmake_library_is_built_again_when_its_project_moves` moves a fixture's library to
+another folder. Every existing CMake build is configured once more after this change.
+
 ## Generic instantiation against C++ templates, and the benchmarks' history (T-0075, T-0225; 2026-11-17)
 
 **`tests/bench_programs/generics`** is the seventh whole-program pair: one generic driver

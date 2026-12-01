@@ -5,7 +5,7 @@ milestone: M16
 status: done
 kind: feature
 area: packaging
-where: `crates/dz_project/src/fetch.rs` (the lockfile, the cache, running `git`); `git_pin`, `git_checkout` and the `git` branches of `load_dependencies` and `cpp_config` in `crates/dz_project/src/lib.rs`; `load_for`'s `online`, set from `Mode` in `crates/dz_driver/src/lib.rs`; tests in `crates/dz_driver/tests/git_sources.rs`; `examples/sdl3/dazzle.toml` and its `dazzle.lock`
+where: `crates/dz_project/src/fetch.rs` (the lockfile, the cache, running `git`); `git_pin`, `git_checkout` and the `git` branches of `load_dependencies` and `cpp_config` in `crates/dz_project/src/lib.rs`; `load_for`'s `online`, set from `Mode` in `crates/dz_driver/src/lib.rs`; tests in `crates/dz_driver/tests/git_sources.rs`; every `examples/*/dazzle.toml` with a C library, and its `dazzle.lock`
 ---
 
 **Done 2026-11-17, the user's choices (D-0110, r142).** A dependency `ui = { git = "…",
@@ -17,8 +17,10 @@ the root manifest: a `version` resolves to its tag's commit, `v1.93.0` or `1.93.
 beside `rev`; 2, the commit is git's hash of the whole tree and is the content hash, and
 every transitive git source goes in the root's lockfile; 3; 4, nothing fetched runs except
 a recipe's CMake build, which the user allowed; 5, with Dear ImGui moved off its submodule
-as the first, at the same commit the submodule had. The other libraries in
-`examples/vendor/` are still submodules; newer releases of a `version` are T-0244.
+as the first, at the same commit the submodule had. **On 2026-12-01 the other seven
+followed** (raylib, SDL, RGFW, sokol, stb, miniaudio, Box2D), each at its submodule's
+commit, and `examples/vendor/` and `.gitmodules` were removed; every example has its own
+`dazzle.lock`. Newer releases of a `version` are T-0244.
 
 What follows is the task as it was written.
 

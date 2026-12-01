@@ -3,5 +3,6 @@
 # version again.
 
 git = [
+    { url = "https://github.com/libsdl-org/SDL", rev = "829a65d769d935c4852f8159e964312c0957260a", commit = "829a65d769d935c4852f8159e964312c0957260a" },
     { url = "https://github.com/ocornut/imgui", version = "1.93.0", commit = "c1aaac65e896a45f81f47a4d68f9959e0f86c859" },
 ]

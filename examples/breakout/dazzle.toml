@@ -4,15 +4,17 @@ sources = ["src/**/*.dz"]
 
 # M12's criterion (spec §19): a small game with no C++ of its own. The rules are `game`,
 # plain Dazzle over `std` with no window, which `tests/run/breakout_sim` also plays
-# headless; this module draws them with raylib, built from the submodule in
-# `examples/vendor/raylib` (`git submodule update --init` fetches it).
+# headless; this module draws them with raylib 6.0, which `dz` fetches with git at the commit
+# `dazzle.lock` pins, exactly as in `examples/raylib`.
 [dependencies]
 std  = { open = true }
 game = { path = "game", open = true }
 rl   = { cpp = "raylib" }
 
 [cpp.libs.raylib]
-root         = "../vendor/raylib/src"
+git          = "https://github.com/raysan5/raylib"
+version      = "6.0"
+root         = "src"
 sources      = ["*.c"]
 include_dirs = [".", "external/glfw/include"]
 defines      = ["PLATFORM_DESKTOP", "GRAPHICS_API_OPENGL_33"]

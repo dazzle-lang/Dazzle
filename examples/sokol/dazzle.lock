@@ -1,0 +1,7 @@
+# Written by `dz`: the commit each git source is pinned to (spec §3.2). Check it
+# in, so that every machine builds the same code. Delete an entry to resolve its
+# version again.
+
+git = [
+    { url = "https://github.com/floooh/sokol", rev = "ba938930bd77e7ebcbe3871740a3e0c9d00c96c0", commit = "ba938930bd77e7ebcbe3871740a3e0c9d00c96c0" },
+]

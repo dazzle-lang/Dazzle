@@ -7,8 +7,11 @@ std  = { open = true }
 rogue = { path = "game", open = true }
 rl   = { cpp = "raylib" }
 
+# raylib 6.0, fetched with git as in `examples/raylib`, whose manifest explains each line.
 [cpp.libs.raylib]
-root         = "../vendor/raylib/src"
+git          = "https://github.com/raysan5/raylib"
+version      = "6.0"
+root         = "src"
 sources      = ["*.c"]
 include_dirs = [".", "external/glfw/include"]
 defines      = ["PLATFORM_DESKTOP", "GRAPHICS_API_OPENGL_33"]

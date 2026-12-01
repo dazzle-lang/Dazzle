@@ -535,7 +535,9 @@ fn main() {}
 rl = { cpp = "raylib" }                  # the name code uses: rl::InitWindow(…)
 
 [cpp.libs.raylib]
-root         = "vendor/raylib/src"
+git          = "https://github.com/raysan5/raylib"   # fetched, pinned in dazzle.lock
+version      = "6.0"
+root         = "src"                     # or a folder of your own, without `git`
 sources      = ["*.c"]
 include_dirs = ["."]
 import       = ["raylib.h"]

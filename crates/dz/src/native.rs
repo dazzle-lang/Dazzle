@@ -508,9 +508,13 @@ pub fn build_cmake_libraries(ws: &Workspace, chosen: Option<&str>, diags: &mut D
         // Where the build lives is part of how it was set up: CMake writes absolute paths
         // into its cache and into the install's pkg-config file, so a tree made in another
         // folder, by a checkout moved or copied, can be neither used nor reconfigured here.
+        // So is where its source lives, for the same reason: a recipe moved from a vendored
+        // folder to a git checkout of the same commit has the same files, and CMake refuses
+        // the tree configured from the old folder.
         let location = build.location();
+        let source = dz_project::cmake::location(&build.source);
         let setup = format!(
-            "{cxx}\0{}\0{}\0{}\0{location}",
+            "{cxx}\0{}\0{}\0{}\0{location}\0{source}",
             cc.as_deref().unwrap_or(""),
             generator.unwrap_or(""),
             build.config

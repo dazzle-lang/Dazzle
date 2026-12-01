@@ -20,28 +20,22 @@ to work with, copy its folder, and you have a project that already builds.
 
 ## Running one
 
-The C libraries are git submodules in [`vendor/`](vendor). Clone with `--recursive`, or fetch
-them in an existing checkout:
-
-```bash
-git submodule update --init
-```
-
-Then, from the repository root:
+From the repository root:
 
 ```bash
 dz run examples/box2d
 ```
 
-The first build compiles the library itself, which takes a few seconds for the larger ones;
-after that only what changed is rebuilt.
+Each manifest names its C library by its git repository and a release or commit, and `dz`
+fetches it on the first build, at the commit the example's `dazzle.lock` pins, into a
+per-user cache that every project shares (spec §15.1). That build also compiles the library
+itself, which takes a few seconds for the larger ones; after that only what changed is
+rebuilt.
 
 ## Using one as a template
 
-1. Copy the folder somewhere of your own.
-2. Put the library's source beside it (a git submodule, or a copy), and point the recipe's
-   `root` in `dazzle.toml` at it.
-3. `dz run .`
+1. Copy the folder somewhere of your own, `dazzle.lock` included.
+2. `dz run .`
 
 The `[cpp.libs.…]` table in each manifest is the whole integration: which files to compile,
 with which defines, and which headers Dazzle reads. Each manifest says why every line is

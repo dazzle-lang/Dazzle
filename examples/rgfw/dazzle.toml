@@ -13,13 +13,14 @@ std = { open = true }
 [cpp]
 defines = ["RGFWDEF="]
 
-# The library itself, compiled from source by `dz` (spec §15.1): a git submodule in
-# `examples/vendor/RGFW`, which `git submodule update --init` fetches. RGFW is a
-# single-header library: `header` names it, and `dz` compiles the one translation unit that
-# includes it with `RGFW_IMPLEMENTATION` defined. Nothing else sees that define, so nothing
-# is defined twice.
+# The library itself, compiled from source by `dz` (spec §15.1), which fetches it with git.
+# RGFW tags releases rarely, so `rev` pins the commit of 2026-09-05; `dazzle.lock` records
+# it. RGFW is a single-header library: `header` names it, and `dz` compiles the one
+# translation unit that includes it with `RGFW_IMPLEMENTATION` defined. Nothing else sees
+# that define, so nothing is defined twice.
 [cpp.libs.rgfw]
-root         = "../vendor/RGFW"
+git          = "https://github.com/ColleagueRiley/RGFW"
+rev          = "d7eb57316a7cfe835f957187351ab3cd1b47e4ee"
 header       = "RGFW.h"
 include_dirs = ["."]
 defines      = ["RGFW_IMPLEMENTATION"]

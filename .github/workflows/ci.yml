@@ -103,12 +103,9 @@ jobs:
       DZ_CXXFLAGS: ${{ matrix.cxxflags }}
 
     steps:
-      # raylib and RGFW are submodules under `examples/vendor/`, and `every_example_builds`
-      # compiles them from that source. Dear ImGui is not: `dz` fetches it with git, at the
-      # commit `examples/sdl3/dazzle.lock` pins (T-0077).
+      # The examples' C libraries are not in the repository: `every_example_builds` has `dz`
+      # fetch each with git, at the commit the example's `dazzle.lock` pins (T-0077).
       - uses: actions/checkout@v7
-        with:
-          submodules: true
 
       - name: Install Rust (stable, for the build and tests)
         uses: dtolnay/rust-toolchain@stable
@@ -309,12 +306,9 @@ jobs:
     env:
       DZ_CXX: clang++
     steps:
+      # `examples/stb` is the one headless example with a C library, which `dz` fetches with
+      # git as it builds; every `tests/run` program vendors its own in the repository.
       - uses: actions/checkout@v7
-
-      # Only `examples/stb` of the vendored libraries: the other headless example and every
-      # `tests/run` program vendor theirs in the repository.
-      - name: Fetch stb
-        run: git submodule update --init --depth 1 examples/vendor/stb
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable

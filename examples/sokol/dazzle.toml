@@ -17,13 +17,14 @@ sk  = { cpp = "sokol" }
 [cpp]
 defines = ["SOKOL_GLCORE", "SOKOL_NO_ENTRY"]
 
-# The library itself, compiled from source by `dz`: a git submodule in
-# `examples/vendor/sokol`, which `git submodule update --init` fetches. `SOKOL_IMPL` turns
-# on the implementation in every sokol header, and the translation unit `dz` writes for a
-# single-header library includes only `header`, so `-include` puts the others in front of it,
-# in the order they depend on each other.
+# The library itself, compiled from source by `dz`, which fetches it with git. sokol has no
+# releases, so `rev` pins the commit of 2026-10-23; `dazzle.lock` records it. `SOKOL_IMPL`
+# turns on the implementation in every sokol header, and the translation unit `dz` writes for
+# a single-header library includes only `header`, so `-include` puts the others in front of
+# it, in the order they depend on each other.
 [cpp.libs.sokol]
-root         = "../vendor/sokol"
+git          = "https://github.com/floooh/sokol"
+rev          = "ba938930bd77e7ebcbe3871740a3e0c9d00c96c0"
 header       = "util/sokol_gl.h"
 include_dirs = [".", "util"]
 defines      = ["SOKOL_IMPL"]

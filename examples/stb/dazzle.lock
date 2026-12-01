@@ -1,0 +1,7 @@
+# Written by `dz`: the commit each git source is pinned to (spec §3.2). Check it
+# in, so that every machine builds the same code. Delete an entry to resolve its
+# version again.
+
+git = [
+    { url = "https://github.com/nothings/stb", rev = "003501f6d7a8668ce8b6d875e34dd97ad0d5d5b5", commit = "003501f6d7a8668ce8b6d875e34dd97ad0d5d5b5" },
+]

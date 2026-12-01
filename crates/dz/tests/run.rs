@@ -580,23 +580,8 @@ fn every_example_builds() {
     }
     let found = example_projects();
     assert!(found.len() >= 3, "expected the examples under examples/, found {found:?}");
-    // The libraries are git submodules. A checkout without them would fail below with a
-    // missing-file error from deep inside a recipe; say what is actually wrong.
-    for lib in [
-        "raylib/src/raylib.h",
-        "SDL/include/SDL3/SDL.h",
-        "RGFW/RGFW.h",
-        "sokol/sokol_app.h",
-        "stb/stb_image_write.h",
-        "miniaudio/miniaudio.h",
-        "box2d/include/box2d/box2d.h",
-    ] {
-        assert!(
-            repo_root().join("examples/vendor").join(lib).exists(),
-            "examples/vendor/{lib} is missing: run `git submodule update --init`"
-        );
-    }
-
+    // The libraries are fetched with git by `dz build` itself, at the commits each example's
+    // `dazzle.lock` pins (spec §15.1), so the first run needs the network.
     for (name, dir) in found {
         if needs_cmake(&dir) && !have_cmake() {
             eprintln!("skipping {name}: it builds a library with CMake, which is not installed");
@@ -3347,6 +3332,16 @@ fn a_cmake_library_is_built_again_when_its_project_moves() {
     assert!(!build(&to), "an unchanged library was built again");
     // The same folder named another way is the same build.
     assert!(!build(&to.join("src").join("..")), "another spelling of the folder rebuilt it");
+
+    // The library's source moved, as a recipe moved off a vendored folder onto a git
+    // checkout of the same commit is: the same files, so the same content, but CMake
+    // refuses a tree configured from another source folder, so it is a new one.
+    copy_all(&to.join("vendor/tally"), &to.join("elsewhere/tally"));
+    let manifest = to.join("dazzle.toml");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(&manifest, text.replace("\"vendor/tally\"", "\"elsewhere/tally\"")).unwrap();
+    assert!(build(&to), "a library whose source moved used the build of the old folder");
+    assert!(!build(&to), "an unchanged library was built again");
     let _ = std::fs::remove_dir_all(&to);
 }
 

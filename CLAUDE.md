@@ -173,10 +173,10 @@ tests/run/            whole programs compiled and executed against an expected.t
 tests/workspace/      multi-module workspaces; typed/ must check with ZERO diagnostics,
                       typeerrors/ has one deliberate failure per type rule
 examples/             real projects, every one built by `every_example_builds`, held to `dz fmt`
-examples/vendor/      the C libraries the examples use, as git submodules (raylib, SDL, RGFW, sokol,
-                      stb, miniaudio, Box2D; `git submodule update --init`); a recipe
-                      can now fetch its own source with `git` (T-0077), as
-                      examples/sdl3's ImGui does, pinned in its `dazzle.lock`
+                      their C libraries (raylib, SDL, RGFW, sokol, stb, miniaudio, Box2D,
+                      ImGui) are not in the repository: each recipe names a git URL and
+                      `dz build` fetches it, at the commit the example's `dazzle.lock`
+                      pins (T-0077); there are no submodules
 ```
 
 Crates still to come are listed in spec §17.1. Follow that layout rather than inventing one.

@@ -10,13 +10,14 @@ std = { open = true }
 stb = { cpp = "stb_image_write" }
 
 # stb_image_write is one header with its implementation behind a define, as every stb
-# library is: a git submodule in `examples/vendor/stb`, which `git submodule update --init`
-# fetches. `header` has `dz` write the one translation unit that compiles it (spec §15.1),
-# so there is no C file to keep, and the define reaches that file and nothing else. The
-# other stb headers are used the same way: `stb_image.h` to load images, `stb_truetype.h`
-# to rasterise fonts.
+# library is. `dz` fetches it with git; stb has no releases, so `rev` pins the commit of
+# 2026-10-22, and `dazzle.lock` records it. `header` has `dz` write the one translation unit
+# that compiles it (spec §15.1), so there is no C file to keep, and the define reaches that
+# file and nothing else. The other stb headers are used the same way: `stb_image.h` to load
+# images, `stb_truetype.h` to rasterise fonts.
 [cpp.libs.stb_image_write]
-root         = "../vendor/stb"
+git          = "https://github.com/nothings/stb"
+rev          = "003501f6d7a8668ce8b6d875e34dd97ad0d5d5b5"
 header       = "stb_image_write.h"
 include_dirs = ["."]
 defines      = ["STB_IMAGE_WRITE_IMPLEMENTATION"]

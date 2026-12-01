@@ -9,11 +9,14 @@ gl    = { cpp = "glad" }
 imgui = { cpp = "imgui", namespaces = ["ImGui"] }
 
 # SDL3 built by its own CMake, which `dz` runs with the compilers it uses itself and
-# installs into build/cmake/ (spec §15.1). SDL is a git submodule pinned to its 3.4.18 tag;
-# `git submodule update --init` fetches it. The headers `import` reads and the link line
-# are what the build installed.
+# installs into build/cmake/ (spec §15.1). `dz` fetches SDL with git: its tags are spelled
+# `release-3.4.18`, which is no `version`, so `rev` pins that tag's commit, and
+# `dazzle.lock` records it. `cmake = "."` is the fetched repository's root. The headers
+# `import` reads and the link line are what the build installed.
 [cpp.libs.sdl3]
-cmake   = "../vendor/SDL"
+git     = "https://github.com/libsdl-org/SDL"
+rev     = "829a65d769d935c4852f8159e964312c0957260a"
+cmake   = "."
 options = { SDL_SHARED = false, SDL_STATIC = true, SDL_TEST_LIBRARY = false, SDL_EXAMPLES = false }
 import  = ["SDL3/SDL.h"]
 # Vouches for SDL: what the calls here take, an event or a size to fill, is written
