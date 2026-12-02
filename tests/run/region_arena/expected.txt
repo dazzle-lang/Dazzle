@@ -5,6 +5,8 @@ align 64 true
 list 20000 sum 199990000
 string 21000 ends true
 names 10 n0 n9 capacity 10
+interleaved 300 200 200 same true
+a string past the inline bytes, number 299 / right of the pair, number 199
 chunk reused true
 large block 3 aligned true
 huge 3

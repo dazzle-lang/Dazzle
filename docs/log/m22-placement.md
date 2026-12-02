@@ -205,6 +205,71 @@ What is left is placement's own share: half of a rebuild's front end, the type c
 (1,060 M) the next largest. Placing only the modules an edit reaches is the user's call
 (T-0291): it replaces the comparison T-0198 makes of every body's decisions.
 
+## A list in a region growing fourfold, measured and dropped (T-0201; 2026-12-02)
+
+D-0097's frame loop, rebuilt for the measurement (each pass builds an event list, a draw
+list and a list of paths in the pass's region, and the systems lent them push values they
+build there: 16 events with long messages, 8 paths of 12 points, a rect and a short label
+per unit for 64 units, two HUD lines), ran 5% more instructions than the same loop with the
+three lists reserved up front. The task blamed the moves: a list whose buffer is not the
+region's last allocation is copied to a fresh block on every growth, the old one left in
+the region. Counted, the moves were small. The draw list's labels fit in a `String`, so it
+grew in place until the HUD's first line landed after it at 128 commands; events and paths
+moved on every growth, but at 2 to 16 elements. What cost was the growths themselves: 47 a
+frame, 32 of them the paths' own buffers, each about 110 instructions through `push`,
+`move_to` and the allocator's `realloc`.
+
+So the fix is the task's second option. **In a region, a `List` past four elements grows
+fourfold** while its array stays under `SCOPE_LARGE`, and doubles as before otherwise
+(`List::grow_to`, asking `Allocator::scoped`). Lists of up to four, such as a JSON object's
+members, hold no more than on the heap; a large array is the heap's at its exact size and
+still doubles; what a list reserves past its length in a region is given back with it.
+Spec §14.4's "it doubles when it grows" says so now.
+
+Callgrind instructions, `--release`, regions on, against 9f2af84 (clang++ / g++):
+
+| Program | Before | After |
+|---|---:|---:|
+| the frame loop, 20,000 frames | 1,037.4 M / 1,171.5 M | **977.9 M / 1,141.2 M** (−5.7% / −2.6%) |
+| `words` (quick) | 63.2 M / 63.1 M | 63.2 M / 63.0 M |
+| `expr` (quick) | 61.1 M / 56.9 M | 61.1 M / 57.1 M |
+| `astar` (quick) | 24.5 M / 27.0 M | 24.6 M / 27.0 M |
+| `roguelike_frames`, 2,000 turns of 4 frames | 1,938.1 M / 2,371.3 M | 1,932.0 M / 2,371.7 M |
+| `frame` (owner arena, quick) | 103.3 M / 119.2 M | 104.1 M / 119.3 M |
+
+The loop on the heap is 1,263.9 M / 1,551.9 M, and with the lists reserved by hand 988.4 M
+/ 1,114.6 M. `json`'s peak, the case T-0225 shrank, is unchanged: 163.5 MiB with either
+compiler, against 162.8 / 165.0 before and 163.9 on the heap. `bench_regions.py`: every
+peak within 10% of the heap's, the loop rule flat. `frame`'s trails are in an owner arena,
+also `scoped`, and grow 4 to 16 where they grew to 8: 0.8% more with clang.
+
+The other options, built and measured on the same loop:
+
+- **A growth area at the chunk's other end**, the task's first option: a block that outgrows
+  its place with something after it moves below `m_cap` with room above it (half the
+  chunk's free space, up to `SCOPE_LARGE`, the room's end kept in the chunk header's spare
+  word, so an unused region costs what it did) and grows in place there. 1,032.9 M /
+  1,173.3 M: the moves it saves were small, and `roguelike_frames` ran 0.3% more with g++.
+  Splitting `realloc` so its in-place case is small let clang inline it, 1,002.3 M, but
+  moved inlining elsewhere: `words` +4.8% with g++, `expr` +1.5%.
+- **Fourfold from the first growth**: 1,008.9 M / 1,148.6 M, `json` 169.6 / 170.3 MiB (+4%).
+  **Eightfold**: 985.2 M / 1,130.5 M, `json` 178.6 / 179.3 MiB (+9%), every short list
+  holding sixteen. Starting at four keeps the short lists and loses nothing on the loop,
+  where clang even does better than with fourfold from two.
+- **The compiler sizing it** was not built: the pushes are in callees lent the list
+  (`combat`, `render`), whose loop lengths placement does not see where the list is made.
+
+`tests/run/region_arena`'s `interleaved` grows lists of strings built
+between their growths, one list and two in turn, past the size where fourfold stops.
+Writing the growth-area tests found T-0337: `&mut p[i]` of a raw pointer passed straight as
+a pointer argument emits the element, not its address.
+
+**Dropped, the user's call.** Fourfold only in a region let `capacity()` tell where a list
+was placed, against §14.6; fourfold everywhere, measured with regions off at full size,
+took `json` from 165 to 219 MiB at its peak (+33%: its tree's lists are the heap's), with
+`words` 30.8 to 29.2, `expr` unchanged, `generics` 20.6 to 20.0, every output the same.
+`List` doubles, as before; `tests/run/region_arena`'s `interleaved` stays.
+
 ## An unused region costs a test, not two (T-0315; 2026-12-01)
 
 After T-0334 put a block's temporaries in its region, g++'s regions build of

@@ -385,14 +385,13 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0287](tasks/T-0287-dz-fmt-with-no-file-formats.md)** dz fmt with no file formats the project, as dz check checks it · feature, llm-tooling
 - **[T-0330](tasks/T-0330-what-d-0142-narrower-clauses-body.md)** "What D-0142's narrower clauses and the body-kills hint leave: recursion, the fewest edits, the walk kept, clause order" · deferral, ownership
 
-## M22 — Placement finished (4 open)
+## M22 — Placement finished (3 open)
 
 - **[T-0147](tasks/T-0147-skip-more-drops-value-lent-as.md)** Skip more drops: a value lent as &mut, built by a trait method, or in a generic body · feature, ownership
-- **[T-0201](tasks/T-0201-list-in-region-grows-in-place.md)** A list in a region grows in place beside what is built into its home · feature, ownership
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
 - **[T-0336](tasks/T-0336-hover-says-which-by-value-parameters.md)** The hover says which by-value parameters stay in the call · feature, ownership
 
-## none — not scheduled (16 open)
+## none — not scheduled (17 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -409,4 +408,5 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0290](tasks/T-0290-const-struct-holding-tagged-union-rejected.md)** A const struct holding a tagged union is rejected by the C++ compiler · bug, codegen
 - **[T-0319](tasks/T-0319-union-kind-its-kind-enum-which.md)** A union's `kind()` and its `Kind` enum, which §7.5 describes, are not built · feature, check
 - **[T-0335](tasks/T-0335-module-with-no-heap-target-with.md)** A module with no heap, and a target with none: how they are spelled · design, ownership
+- **[T-0337](tasks/T-0337-raw-pointer-element-address-passed-as.md)** A raw pointer's element address passed as a pointer argument emits the element · bug, codegen
 - **[T-0338](tasks/T-0338-c-backend-measured-against-c.md)** A C backend, measured against the C++ one with clang and TCC · feature, codegen

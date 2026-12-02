@@ -99,6 +99,39 @@ fn grown_containers() {
     println!("names {} {} {} capacity {}", names.len(), names[0], names[9], names.capacity())
 }
 
+// Lists grown while the strings pushed into them are built in their region between their
+// growths, one at a time and two in turn: every element is where it was put. Past four
+// elements a list in a region grows fourfold until its array would be large (T-0201), and
+// these cross that size, so both ways of growing are taken.
+fn interleaved() {
+    let mut xs = List<String>()
+    for i in 0..300 {
+        xs.push(format!("a string past the inline bytes, number {}", i))
+    }
+    let mut left = List<String>()
+    let mut right = List<String>()
+    for i in 0..200 {
+        left.push(format!("left of the pair, number {}", i))
+        right.push(format!("right of the pair, number {}", i))
+    }
+    let mut same = true
+    for i in 0..xs.len() {
+        let wanted = format!("a string past the inline bytes, number {}", i)
+        if xs[i].as_str() != wanted.as_str() {
+            same = false
+        }
+    }
+    for i in 0..left.len() {
+        let l = format!("left of the pair, number {}", i)
+        let r = format!("right of the pair, number {}", i)
+        if left[i].as_str() != l.as_str() || right[i].as_str() != r.as_str() {
+            same = false
+        }
+    }
+    println!("interleaved {} {} {} same {}", xs.len(), left.len(), right.len(), same)
+    println!("{} / {}", xs[299], right[199])
+}
+
 // Two arenas one after the other: the second takes the first's chunk back from the pool.
 fn pool_reuse() {
     let mut first_chunk: usize = 0
@@ -199,6 +232,7 @@ fn copies_go_to_the_heap() {
 fn main() {
     small_allocations()
     grown_containers()
+    interleaved()
     pool_reuse()
     copies_go_to_the_heap()
 }

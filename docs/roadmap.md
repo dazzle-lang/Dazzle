@@ -89,7 +89,7 @@ Everything [spec §14.6](spec/14-memory-and-allocators.md) describes for [memory
 |---|---|
 | A container cleared all at once keeps an arena of its own | T-0120 |
 | Result placement for `virtual` and `override` methods, and by-value parameters across modules | T-0141, T-0142 |
-| More drops skipped, and a list in a region that grows in place | T-0147, T-0201 |
+| More drops skipped | T-0147 |
 | No heap in a function and what it calls: `#[no_heap]` | T-0143 |
 
 ## A large program
