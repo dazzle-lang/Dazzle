@@ -67,4 +67,4 @@ allocations over 6,000 turns, 0 or 4 frames): their game module is called with r
 on `roguelike_frames` runs 1.3% fewer instructions. `docs/log/m22-placement.md` has the
 rest.
 
-Whether the summary is shown to a reader, as a clause is, is still the user's question.
+Shown on hover, the user's call of 2026-12-02: T-0336.

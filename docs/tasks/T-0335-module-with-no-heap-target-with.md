@@ -1,7 +1,7 @@
 ---
 id: T-0335
 title: A module with no heap, and a target with none: how they are spelled
-milestone: M22
+milestone: none
 status: open
 kind: design
 area: ownership
@@ -35,3 +35,6 @@ as `#[no_heap]` would:
 What to build once chosen: `check` takes the marked bodies from the manifest as well as from
 attributes; for 2, `std`'s own setup (`Process::args`, the region pool's first chunk) has to
 be looked at, since it allocates on the heap before `main` runs.
+
+**Parked, 2026-12-02 (the user's call): not necessary now.** `#[no_heap]` on a function covers
+the real-time cases; a module or target with no heap waits for M17, if it comes.

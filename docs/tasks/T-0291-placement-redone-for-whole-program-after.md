@@ -67,3 +67,9 @@ linear in the program); **(b)** the summaries above; **(c)** cache each file's p
 `build/`, keyed by its text and a hash of every summary in the program, which keeps T-0198's
 comparison as it is but needs the same summaries to key on. Recommended: (b) after T-0142,
 whose summaries it would carry; until then (a).
+
+**Decided 2026-12-02 (the user): (b).** Placement runs only for the modules an edit reaches
+and every generic body, against a per-module placement summary recorded with each module and
+compared as its interface hash is, `whole_functions` seeded from the recorded answers, and
+`DZ_INCREMENTAL=verify` over a corpus of edit scenarios as the safety net in place of
+comparing every body. T-0142, whose summaries it carries, is done.
