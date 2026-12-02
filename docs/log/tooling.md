@@ -2808,3 +2808,44 @@ the same numbers under both backends (`random`, `sorting`, `breakout_sim`).
 97 of 129 run programs pass through TCC, clang and gcc. The examples `box2d`, `breakout`,
 `sokol` and `stb` now build through TCC, with `miniaudio`, `ownership`, `raylib`, `rgfw`
 and `roguelike`.
+
+## The C backend: threads, reflection, packs, 121 of the run programs (T-0341; 2026-12-02)
+
+A `parallel { … }` block now runs its calls at once in the C output, as in the C++ one. The
+runtime keeps a pool of worker threads, started on first use; each call is a job, a struct
+holding its arguments typed as the callee takes them and a thunk that makes the call, and
+the block waits for every job. Mutexes are a futex on Linux (`sched_yield` elsewhere);
+`spawn`'s natives start, join and detach a thread; a `#[thread_local]` static is
+`_Thread_local`, and each thread's are dropped as it ends, through a key's destructor, in
+reverse order. The `Rc` counts and the atomics are C11 atomics in a program that runs
+anything at once (`dz_check::runs_in_parallel`), plain integers otherwise.
+
+`typeof` interns its type and returns its index; the table is built once, under
+`pthread_once`, each row's sizes and offsets from `sizeof`, `_Alignof` and `offsetof`, so
+they are the C compiler's own. Packs are expanded where they are used; a spread takes a
+tuple's fields apart, moving out those that own something and resetting them; a function
+with a pack parameter, as a value, is a wrapper taking the elements one by one.
+
+A moved-from value is reset as D-0116 says rather than zeroed: a field whose default is a
+constant goes back to it, one whose default runs code or that is move-only is emptied by its
+own type's rule, a union keeps its variant where its default runs code, and a polymorphic
+struct its table. A constructor's opening `field = value` statements build those fields,
+whose defaults never run (T-0263), as the C++ output's member-initialiser list does.
+
+A reference to a temporary made on a branch (`names.get(&2) or &String("none")`) was a
+pointer into the branch's own C block. It is now declared at the statement's level, built on
+the branch with a flag set, and dropped at the block's end only if the flag says it was
+built.
+
+A debug build checks what the C++ build checks: a `kills` clause that leaves out a tie the
+function changes (a guard per tie, compared on every way out), with `check_trusted` the
+blocks the elements own, and reading an `Error` whose slot in `error(...)`'s ring a newer
+error took (T-0053). And the smaller refusals: `Enum::variants` and `name`; a method as a
+value, which is its C function; a call through a reference to a trait object; a variadic
+function as a value, its array argument viewed as the slice; an array literal of trait
+objects, each element converted; a `for` over and an index into a pointer to an array; a
+temporary array viewed as a slice, dropped as the statement ends.
+
+121 of 129 run programs pass through TCC, clang and gcc. Four of the eight left out print
+drops of the C++ output's own reset temporaries, which the C output does not make; the
+other four compile C++. T-0341 lists both, and what is left outside `tests/run`.

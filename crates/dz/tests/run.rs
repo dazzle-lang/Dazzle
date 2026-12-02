@@ -194,12 +194,14 @@ fn every_program_produces_its_expected_output() {
     });
 }
 
-/// The programs here that the C backend's prototype builds and that print their
-/// `expected.txt` through it (T-0338). One that is missing either stops at what the
-/// prototype refuses (`dz build --backend c` lists it), or prints something the spec leaves
-/// open and C++ happens to do one way: how many reset temporaries a move passes through,
-/// each dropped at its defaults (`discarded_move`, `optionals`, `generic_methods`,
-/// `default_bodies`). Add a program once it passes.
+/// The programs here that the C backend builds and that print their `expected.txt` through
+/// it (T-0338, T-0341). The eight missing are of two kinds. Four print something the spec
+/// leaves open and C++ happens to do one way: how many reset temporaries a move passes
+/// through, each dropped at its defaults (`discarded_move`, `optionals`, `generic_methods`,
+/// `default_bodies`). Four build C++ of their own, a library (`atomics`, `mutex`,
+/// `thread_statics`) or an imported C++ header (`cppinterop`), which a C build has no C++
+/// compiler for: D-0145 drops C++ import, and T-0342 rewrites them in C. Add a program once
+/// it passes.
 const C_BACKEND_PROGRAMS: &[&str] = &[
     "allocators",
     "argorder",
@@ -207,8 +209,10 @@ const C_BACKEND_PROGRAMS: &[&str] = &[
     "assoc",
     "binary_heap",
     "bit_set",
+    "branch_temporaries",
     "breakout_sim",
     "button",
+    "cinterop",
     "cinterop_header",
     "cmake",
     "collections",
@@ -223,7 +227,12 @@ const C_BACKEND_PROGRAMS: &[&str] = &[
     "dynamic",
     "element_copy",
     "element_indices",
+    "elements_guard",
+    "enum_values",
+    "error_ring",
+    "failure",
     "features",
+    "field_init",
     "files",
     "flags",
     "float_text",
@@ -243,6 +252,7 @@ const C_BACKEND_PROGRAMS: &[&str] = &[
     "inline",
     "iterable",
     "iterator",
+    "keyed_parts",
     "keywords",
     "large_growth",
     "literal_left",
@@ -253,14 +263,22 @@ const C_BACKEND_PROGRAMS: &[&str] = &[
     "machine",
     "macros",
     "math",
+    "method_values",
     "moves",
     "names",
     "no_heap",
     "optional_owned",
     "owner_arena",
     "ownership",
+    "pack_patterns",
+    "pack_query",
+    "pack_types",
+    "packs",
     "panics",
+    "parallel",
     "parallel_for",
+    "parallel_rc",
+    "parallel_systems",
     "plain_unions",
     "process",
     "projection",
@@ -269,12 +287,14 @@ const C_BACKEND_PROGRAMS: &[&str] = &[
     "rc_guards",
     "recursive_union",
     "ref_fields",
+    "reflect",
     "region_arena",
     "region_skipped_drops",
     "region_temporaries",
     "regions",
     "relocate",
     "roguelike_sim",
+    "shared_reads",
     "shared_types",
     "short_strings",
     "slot_map",
@@ -288,16 +308,22 @@ const C_BACKEND_PROGRAMS: &[&str] = &[
     "take_replace",
     "tests",
     "text",
+    "threads",
+    "tie_guard",
     "time",
+    "trait_generic_methods",
     "transfers",
+    "type_map",
     "union_methods",
     "unions",
     "unused",
     "utf8",
     "value_shapes",
+    "variadic",
     "views_in_containers",
     "virtual_results",
     "whole_compare",
+    "workers",
 ];
 
 /// The C compiler the C backend test uses: `DZ_CC`, else `cc`, if it runs.

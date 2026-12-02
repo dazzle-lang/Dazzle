@@ -6,7 +6,7 @@ use std::fmt::Write;
 
 use dz_check::ItemSig;
 use dz_hir::ty::Ty;
-use dz_hir::{Body, BodyOwner};
+use dz_hir::{Body, BodyOwner, ExprId, ExprKind};
 use dz_resolve::SymbolId;
 
 use crate::ir::Expr;
@@ -304,8 +304,20 @@ impl Gen<'_> {
 
     /// `dz_default__T()`: a struct with every field at its default.
     fn default_fn(&mut self, sym: SymbolId, args: &[Ty]) -> String {
+        self.default_except(sym, args, &[])
+    }
+
+    /// A struct with every field but those of `skip` at its default, and those empty: what
+    /// a constructor starts from whose opening assignments build those fields (T-0263).
+    pub fn default_except(&mut self, sym: SymbolId, args: &[Ty], skip: &[usize]) -> String {
         let t = Ty::Named { sym, args: args.to_vec() };
-        let name = format!("dz_default__{}", self.mangle(&t));
+        let mut name = format!("dz_default__{}", self.mangle(&t));
+        if !skip.is_empty() {
+            name.push_str("__but");
+            for i in skip {
+                let _ = write!(name, "_{i}");
+            }
+        }
         if !self.helpers.insert(name.clone()) {
             return name;
         }
@@ -323,6 +335,9 @@ impl Gen<'_> {
             let _ = writeln!(body, "    v.dz_vt = &{table};");
         }
         for (i, f) in names.iter().enumerate().take(n) {
+            if skip.contains(&i) {
+                continue;
+            }
             let d = self.field_default(sym, args, i);
             if d.text() == "0" || matches!(&d, Expr::Compound(_, parts) if parts.is_empty()) {
                 continue;
@@ -366,11 +381,12 @@ impl Gen<'_> {
 
     /// What every enum has as `std`'s `Enum` with no `impl` (D-0130): `from_value` and
     /// `from_name`, each testing the variants in order, so where two share a value the first
-    /// wins. `None` for the others, which the prototype does not make yet.
-    pub fn enum_fn(&mut self, t: &Ty, which: &str) -> Option<String> {
+    /// wins; `variants`, in the order they are declared; and `name`, a variant's, the first
+    /// declared answering for a value two share. `ret` is the call's type.
+    pub fn enum_fn(&mut self, t: &Ty, which: &str, ret: &Ty) -> Option<String> {
         let Ty::Named { sym, .. } = t else { return None };
         let sym = *sym;
-        if !matches!(which, "from_value" | "from_name") {
+        if !matches!(which, "from_value" | "from_name" | "variants" | "name") {
             return None;
         }
         let name = format!("dz_enum_{which}__{}", self.mangle(t));
@@ -378,15 +394,52 @@ impl Gen<'_> {
             return Some(name);
         }
         let c = self.c_ty(t);
-        let opt = self.c_ty(&Ty::Optional(std::rc::Rc::new(t.clone())));
-        let param = if which == "from_value" { "int64_t v" } else { "dz_str s" };
-        let _ = writeln!(self.helper_protos, "static {opt} {name}({param});");
         let names: Vec<String> = match self.table.get(sym) {
             Some(ItemSig::Enum { variants, .. }) => {
                 variants.iter().map(|v| v.name.clone()).collect()
             }
             _ => Vec::new(),
         };
+        if which == "variants" {
+            let slice = self.c_ty(ret);
+            let _ = writeln!(self.helper_protos, "static {slice} {name}(void);");
+            let all: Vec<String> = (0..names.len())
+                .map(|i| format!("({c})({})", self.enum_value(sym, i).text()))
+                .collect();
+            // C has no array of no elements.
+            let body = if all.is_empty() {
+                format!("    {slice} r = {{ NULL, 0 }};\n    return r;\n")
+            } else {
+                format!(
+                    "    static const {c} all[] = {{ {} }};\n    {slice} r = {{ (void*)all, {} }};\n    return r;\n",
+                    all.join(", "),
+                    all.len()
+                )
+            };
+            let _ = write!(self.helper_defs, "static {slice} {name}(void) {{\n{body}}}\n\n");
+            return Some(name);
+        }
+        if which == "name" {
+            let _ = writeln!(self.helper_protos, "static dz_str {name}({c} v);");
+            let mut body = String::new();
+            for (i, text) in names.iter().enumerate() {
+                let v = self.enum_value(sym, i).text();
+                let lit = self.string_literal(text);
+                let _ = writeln!(
+                    body,
+                    "    if (v == ({c})({v})) {{ return dz_str_of({lit}, {}); }}",
+                    text.len()
+                );
+            }
+            let _ = write!(
+                self.helper_defs,
+                "static dz_str {name}({c} v) {{\n{body}    (void)v;\n    return dz_str_of(\"\", 0);\n}}\n\n"
+            );
+            return Some(name);
+        }
+        let opt = self.c_ty(&Ty::Optional(std::rc::Rc::new(t.clone())));
+        let param = if which == "from_value" { "int64_t v" } else { "dz_str s" };
+        let _ = writeln!(self.helper_protos, "static {opt} {name}({param});");
         let mut body = format!("    {opt} r;\n    memset(&r, 0, sizeof r);\n");
         for (i, text) in names.iter().enumerate() {
             let v = self.enum_value(sym, i).text();
@@ -457,6 +510,252 @@ impl Gen<'_> {
         self.default_value(&ft)
     }
 
+    /// The function that resets a moved-from `t` in place (spec §6.4, D-0116), or `None`
+    /// where all zero is the reset. Field by field, as the C++ output's move constructors
+    /// reset them: one whose default is a constant goes back to it; one whose default runs
+    /// code, or that is move-only, is left empty by its own type's rule; anything else is
+    /// zero. A union whose default runs code keeps its variant, the payload reset by the same
+    /// rule; one whose default is a constant goes back to it. A polymorphic struct keeps its
+    /// table, which says what it was made as.
+    pub fn reset_fn(&mut self, t: &Ty) -> Option<String> {
+        let Ty::Named { sym, args } = t else { return None };
+        let (sym, args) = (*sym, args.clone());
+        if self.foreign_c_name(sym).is_some() || self.res.symbol(sym).module == self.res.prelude {
+            return None;
+        }
+        let name = format!("dz_reset__{}", self.mangle(t));
+        if self.helpers.contains(&name) || self.resets_zero.contains(&name) {
+            return self.helpers.contains(&name).then_some(name);
+        }
+        // Begun before the fields are looked at, so a type that holds itself through a
+        // pointer does not recurse.
+        self.resets_zero.insert(name.clone());
+        let body = match self.table.get(sym).cloned() {
+            Some(ItemSig::Struct(s)) => {
+                let fields = self.table.field_types(sym, &args, &s.fields);
+                let mut lines = String::new();
+                let mut zero = true;
+                for (i, (f, ft)) in s.fields.iter().zip(&fields).enumerate() {
+                    let place = format!("v->{}", field_name(&f.name));
+                    let owner = f.declared_in.unwrap_or(sym);
+                    let line = self.reset_member(&place, ft, || Some((owner, i)), sym, &args);
+                    zero &= line.starts_with("    memset(");
+                    lines.push_str(&line);
+                }
+                if zero && !self.is_poly(sym) {
+                    return None;
+                }
+                lines
+            }
+            Some(ItemSig::Union { variants, .. }) => {
+                if !self.zero_value_is_seen(t) {
+                    let d = self.union_default_fn(sym, &args);
+                    format!("    *v = {d}();\n")
+                } else {
+                    let mut cases = String::new();
+                    for (vi, var) in variants.iter().enumerate() {
+                        let tys = self.table.payload_types(sym, &args, var);
+                        if tys.is_empty() {
+                            continue;
+                        }
+                        let mut case = String::new();
+                        match var.carries {
+                            Some(c) => {
+                                let ct = Ty::plain(c);
+                                if let Some(r) = self.reset_fn(&ct) {
+                                    let _ = writeln!(case, "        {r}(&v->u.v{vi});");
+                                }
+                            }
+                            None => {
+                                for (k, (f, ft)) in var.fields.iter().zip(&tys).enumerate() {
+                                    let place = format!("v->u.v{vi}.{}", field_name(&f.name));
+                                    let seen = self.payload_default_seen(sym, vi, k, ft);
+                                    let line = if seen || !self.table.copyable(ft) {
+                                        match self.reset_fn(ft) {
+                                            Some(r) => format!("    {r}(&{place});\n"),
+                                            None => String::new(),
+                                        }
+                                    } else {
+                                        let d = self.payload_default(sym, &args, vi, k);
+                                        format!("    {place} = {};\n", d.text())
+                                    };
+                                    case.push_str(&line.replacen("    ", "        ", 1));
+                                }
+                            }
+                        }
+                        if !case.is_empty() {
+                            let _ = write!(cases, "    case {vi}:\n{case}        break;\n");
+                        }
+                    }
+                    let mut b = String::from(
+                        "    const uint32_t tag = v->tag;\n    memset(v, 0, sizeof *v);\n    v->tag = tag;\n",
+                    );
+                    if !cases.is_empty() {
+                        let _ =
+                            write!(b, "    switch (tag) {{\n{cases}    default: break;\n    }}\n");
+                    }
+                    b
+                }
+            }
+            _ => return None,
+        };
+        self.resets_zero.remove(&name);
+        self.helpers.insert(name.clone());
+        let c = self.c_ty(t);
+        let _ = writeln!(self.helper_protos, "static void {name}({c}* v);");
+        let _ = write!(self.helper_defs, "static void {name}({c}* v) {{\n{body}}}\n\n");
+        Some(name)
+    }
+
+    /// The reset of one field, `place`, of type `ft`: field `index` of `owner`, whose
+    /// default is the struct `sym`'s at `args`.
+    fn reset_member(
+        &mut self,
+        place: &str,
+        ft: &Ty,
+        field: impl Fn() -> Option<(SymbolId, usize)>,
+        sym: SymbolId,
+        args: &[Ty],
+    ) -> String {
+        let seen = match field() {
+            Some((owner, i)) => self.default_is_seen(owner, i, ft),
+            None => true,
+        };
+        if seen || (!self.table.copyable(ft) && !matches!(ft, Ty::OwnPtr { .. })) {
+            if let Some(r) = self.reset_fn(ft) {
+                return format!("    {r}(&{place});\n");
+            }
+            return format!("    memset(&{place}, 0, sizeof {place});\n");
+        }
+        let Some((_, i)) = field() else { return String::new() };
+        let d = self.field_default(sym, args, i);
+        if d.text() == "0" {
+            return format!("    memset(&{place}, 0, sizeof {place});\n");
+        }
+        format!("    {place} = {};\n", d.text())
+    }
+
+    fn payload_default_seen(&self, owner: SymbolId, variant: usize, index: usize, ty: &Ty) -> bool {
+        match self.hir.find(&BodyOwner::PayloadDefault { owner, variant, index }) {
+            Some(body) => body_root(body).map_or(true, |v| self.runs_code(body, v)),
+            None => self.zero_value_is_seen(ty),
+        }
+    }
+
+    /// Whether field `index` of `owner`'s default runs code of the program's, as the C++
+    /// output decides it (`default_is_seen`): then a reset leaves it empty.
+    pub(crate) fn default_is_seen(&self, owner: SymbolId, index: usize, ty: &Ty) -> bool {
+        match self.hir.find(&BodyOwner::FieldDefault { owner, index }) {
+            Some(body) => body_root(body).map_or(true, |v| self.runs_code(body, v)),
+            None => self.zero_value_is_seen(ty),
+        }
+    }
+
+    fn zero_value_is_seen(&self, ty: &Ty) -> bool {
+        match ty {
+            Ty::Named { sym, args } => {
+                if self.res.symbol(*sym).module == self.res.prelude {
+                    return false;
+                }
+                if let Some(ItemSig::Union { variants, .. }) = self.table.get(*sym) {
+                    let Some(v) = variants.first() else { return false };
+                    if let Some(c) = v.carries {
+                        return self.zero_value_is_seen(&Ty::plain(c));
+                    }
+                    let tys = self.table.payload_types(*sym, args, v);
+                    return tys.iter().enumerate().any(|(i, t)| {
+                        match self.hir.find(&BodyOwner::PayloadDefault {
+                            owner: *sym,
+                            variant: 0,
+                            index: i,
+                        }) {
+                            Some(body) => body_root(body).map_or(true, |v| self.runs_code(body, v)),
+                            None => self.zero_value_is_seen(t),
+                        }
+                    });
+                }
+                let Some(s) = self.table.struct_sig(*sym) else { return false };
+                s.ctors.iter().any(|c| c.required() == 0)
+                    || self.table.field_types(*sym, args, &s.fields).iter().enumerate().any(
+                        |(i, t)| {
+                            let owner = s.fields[i].declared_in.unwrap_or(*sym);
+                            self.default_is_seen(owner, i, t)
+                        },
+                    )
+            }
+            Ty::Optional(inner) | Ty::Fallible(inner) | Ty::Array { elem: inner, .. } => {
+                self.zero_value_is_seen(inner)
+            }
+            Ty::Tuple(parts) => parts.iter().any(|t| self.zero_value_is_seen(t)),
+            _ => false,
+        }
+    }
+
+    /// Whether `e` of `body` runs code of the program's (the C++ output's `runs_code`).
+    fn runs_code(&self, body: &Body, e: ExprId) -> bool {
+        let number = |t: &Ty| matches!(t, Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char);
+        match &body.expr(e).kind {
+            ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Char(_)
+            | ExprKind::Str(_)
+            | ExprKind::Null
+            | ExprKind::NoneOpt
+            | ExprKind::Const(_)
+            | ExprKind::EnumVariant { .. } => false,
+            ExprKind::Unary { operand, .. } => {
+                !number(body.ty(e)) || self.runs_code(body, *operand)
+            }
+            ExprKind::Binary { lhs, rhs, .. } => {
+                !number(body.ty(e)) || self.runs_code(body, *lhs) || self.runs_code(body, *rhs)
+            }
+            ExprKind::Cast { operand, .. } | ExprKind::Spread { base: operand, .. } => {
+                self.runs_code(body, *operand)
+            }
+            ExprKind::Tuple(parts) | ExprKind::ArrayLit(parts) | ExprKind::Expanded(parts) => {
+                parts.iter().any(|p| self.runs_code(body, *p))
+            }
+            ExprKind::StructLit { ty, fields } => fields.iter().enumerate().any(|(i, f)| match f {
+                Some(v) => self.runs_code(body, *v),
+                None => self.default_runs_code(*ty, i),
+            }),
+            ExprKind::UnionVariant { payload, .. } => {
+                payload.iter().any(|f| f.map_or(true, |v| self.runs_code(body, v)))
+            }
+            _ => true,
+        }
+    }
+
+    fn default_runs_code(&self, owner: SymbolId, index: usize) -> bool {
+        let Some(field) = self.table.struct_sig(owner).and_then(|s| s.fields.get(index)) else {
+            return true;
+        };
+        if !field.has_default {
+            return self.value_init_runs_code(&field.ty);
+        }
+        let decl = field.declared_in.unwrap_or(owner);
+        match self.hir.find(&BodyOwner::FieldDefault { owner: decl, index }) {
+            Some(body) => body_root(body).map_or(true, |v| self.runs_code(body, v)),
+            None => true,
+        }
+    }
+
+    fn value_init_runs_code(&self, ty: &Ty) -> bool {
+        match ty {
+            Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Ptr { .. } => false,
+            Ty::Array { elem, .. } => self.value_init_runs_code(elem),
+            Ty::Named { sym, .. } => match self.table.get(*sym) {
+                Some(ItemSig::Enum { .. }) => false,
+                Some(ItemSig::Struct(s)) if s.ctors.is_empty() && s.base.is_none() => {
+                    (0..s.fields.len()).any(|i| self.default_runs_code(*sym, i))
+                }
+                _ => true,
+            },
+            _ => true,
+        }
+    }
+
     /// `null` as a `t`: a trait object's handle is a pair, both null.
     pub fn null_of(&mut self, t: &Ty) -> Expr {
         match self.trait_object(t) {
@@ -506,12 +805,22 @@ impl Gen<'_> {
                 _ => ty.clone(),
             };
             let c = self.c_ty(&ty);
-            let _ = writeln!(self.statics, "static {c} {name};\nstatic uint8_t {name}__state;");
+            // A `#[thread_local]` static is each thread's own, built where a thread first
+            // reads it and dropped as that thread ends (spec §7.7).
+            let (tls, register) = if self.table.is_thread_local(sym) {
+                ("_Thread_local ", "\n        dz_thread_statics_register();")
+            } else {
+                ("", "")
+            };
+            let _ = writeln!(
+                self.statics,
+                "static {tls}{c} {name};\nstatic {tls}uint8_t {name}__state;"
+            );
             let init = self.request(format!("{name}__init"), body);
             let _ = writeln!(self.helper_protos, "static {c}* {get}(void);");
             let _ = write!(
                 self.helper_defs,
-                "static {c}* {get}(void) {{\n    if ({name}__state < 2) {{\n        if ({name}__state == 1) {{ dz_static_cycle(\"{shown}\"); }}\n        {name}__state = 1;\n        {name} = {init}();\n        {name}__state = 2;\n    }}\n    return &{name};\n}}\n\n"
+                "static {c}* {get}(void) {{\n    if ({name}__state < 2) {{\n        if ({name}__state == 1) {{ dz_static_cycle(\"{shown}\"); }}\n        {name}__state = 1;\n        {name} = {init}();\n        {name}__state = 2;{register}\n    }}\n    return &{name};\n}}\n\n"
             );
             let drop = self.drop_glue(&ty).map(|g| {
                 format!(
@@ -576,5 +885,14 @@ impl Gen<'_> {
     /// The body asked for under C name `name`.
     pub fn requested_body(&self, name: &str) -> Option<Body> {
         self.bodies.get(name).cloned()
+    }
+}
+
+/// The expression a value body is: its root block's last statement.
+fn body_root(body: &Body) -> Option<ExprId> {
+    let block = body.block(body.root);
+    match block.stmts.last().map(|s| &body.stmt(*s).kind) {
+        Some(dz_hir::StmtKind::Expr(e)) => Some(*e),
+        _ => None,
     }
 }

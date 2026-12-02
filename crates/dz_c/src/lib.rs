@@ -36,6 +36,7 @@ mod ir;
 mod lower;
 mod num;
 mod poly;
+mod reflect;
 mod runtime;
 mod types;
 
@@ -105,8 +106,15 @@ pub struct Gen<'a> {
     /// The C headers the program calls into (spec §15.1), included as `import cpp` names
     /// them.
     headers: std::collections::BTreeSet<String>,
+    /// The `parallel` blocks' calls so far, each a thunk and an argument struct of its own.
+    jobs: usize,
+    /// The types `typeof` has named, for the type table (spec §13).
+    reflect: reflect::Reflection,
+    /// Resets being made, and those found to be all zero (`reset_fn`).
+    resets_zero: HashSet<String>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn emit(
     ws: &Workspace,
     res: &Resolution,
@@ -114,6 +122,7 @@ pub fn emit(
     hir: &Hir,
     mono: &dz_mono::Mono,
     map: &SourceMap,
+    files: &HashMap<ModuleId, Vec<dz_resolve::ParsedFile>>,
     line_directives: bool,
 ) -> Emitted {
     let mut g = Gen {
@@ -142,8 +151,13 @@ pub fn emit(
         statics: String::new(),
         static_list: Vec::new(),
         headers: Default::default(),
+        jobs: 0,
+        reflect: Default::default(),
+        resets_zero: HashSet::new(),
     };
     let root = ws.root;
+    let all_types = ws.module(root).build.type_info == dz_project::TypeInfo::All;
+    reflect::read_facts(&mut g, files, all_types);
     let entry = res.lookup(root, "main").and_then(|sym| g.fn_name(sym, &[]));
     if entry.is_none() {
         g.unsupported(format!("module `{}` has no `main`", ws.module(root).name));
@@ -171,6 +185,9 @@ pub fn emit(
         g.function(req);
         g.define_pending();
     }
+    // The type table, once every `typeof` is known; the types it holds are defined with the
+    // rest.
+    let type_table = reflect::table(&mut g);
     g.define_pending();
 
     // The header: what every file needs to call any function, in an order that does not
@@ -244,12 +261,21 @@ pub fn emit(
         let _ = writeln!(glue, "{l}");
     }
     glue.push_str(&table_defs);
+    glue.push_str(&type_table);
+    // Built in `static_order`; dropped in reverse, after `main` returns or on `exit`.
+    let rank: HashMap<SymbolId, usize> = order.iter().enumerate().map(|(i, s)| (*s, i)).collect();
+    let mut list = g.static_list.clone();
+    list.sort_by_key(|(sym, ..)| rank.get(sym).copied().unwrap_or(usize::MAX));
+    // A thread's own statics, dropped as it ends (spec §7.7): the runtime calls this from
+    // every thread that built one, but the main thread, whose go with the rest at exit.
+    glue.push_str("\nvoid dz_thread_statics_drop(void) {\n");
+    for (sym, _, drop) in list.iter().rev() {
+        if let (true, Some(d)) = (g.table.is_thread_local(*sym), drop) {
+            let _ = writeln!(glue, "    {d}");
+        }
+    }
+    glue.push_str("}\n");
     if let Some(entry) = entry {
-        // Built in `static_order`; dropped in reverse, after `main` returns or on `exit`.
-        let rank: HashMap<SymbolId, usize> =
-            order.iter().enumerate().map(|(i, s)| (*s, i)).collect();
-        let mut list = g.static_list.clone();
-        list.sort_by_key(|(sym, ..)| rank.get(sym).copied().unwrap_or(usize::MAX));
         glue.push_str("\nstatic void dz_statics_init(void) {\n");
         for (_, get, _) in &list {
             let _ = writeln!(glue, "    (void){get}();");
@@ -272,9 +298,15 @@ pub fn emit(
     for (file, name, def) in std::mem::take(&mut g.defs) {
         by_file.entry(file).or_default().push((name, def));
     }
+    // A program that runs anything at the same time counts `Rc`s with atomics (spec §22.4).
+    let rt_c = if dz_check::runs_in_parallel(res, hir) {
+        runtime::RT_C.replacen("#define DZ_PARALLEL 0\n", "#define DZ_PARALLEL 1\n", 1)
+    } else {
+        runtime::RT_C.to_owned()
+    };
     let mut files = vec![
         ("dz_rt.h".to_owned(), runtime::RT_H.to_owned()),
-        ("dz_rt.c".to_owned(), runtime::RT_C.to_owned()),
+        ("dz_rt.c".to_owned(), rt_c),
         ("dz_program.h".to_owned(), header),
     ];
     let mut sources = vec!["dz_rt.c".to_owned()];

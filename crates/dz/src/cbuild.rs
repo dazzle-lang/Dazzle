@@ -40,7 +40,8 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     };
 
     let started = Instant::now();
-    let out = dz_c::emit(ws, res, table, hir, mono, &analysis.map, args.line_directives);
+    let out =
+        dz_c::emit(ws, res, table, hir, mono, &analysis.map, &analysis.files, args.line_directives);
     let c_dir = root.join("c");
     let obj_dir = c_dir.join("obj");
     // Not `build/bin`: the C++ build's stamp would take this executable for its own and

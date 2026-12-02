@@ -19,10 +19,10 @@ development builds through TCC, release builds C through clang. A one-function e
 C++ today, and TCC compiles in a twelfth of clang++'s memory. None of it is usable until C
 builds what a user writes.
 
-**Where it stands (2026-12-02).** `tests/run` through TCC: 97 of 129 print their
+**Where it stands (2026-12-02).** `tests/run` through TCC: 121 of 129 print their
 `expected.txt` (`C_BACKEND_PROGRAMS`), against 51 when this task was opened; the run test
-passes through TCC, clang and gcc, about 12 s each, 9.5 of them `roguelike_sim`'s own run
-(as long under C++). Done since T-0338: a `for`
+passes through TCC, clang and gcc, about 13 s each, 9.5 of them `roguelike_sim`'s own run
+(as long under C++). The eight left out are listed below. Done since T-0338: a `for`
 over an `Iterate` in every shape (a tuple taken apart, `indexed()`, a consuming loop over an
 array, a range held in a variable), with a pass's bindings dropped on `break` and `continue`;
 `or` and `if let` on a `Nullable` handle, its guard dropped where the `if let` ends; `Rc`'s
@@ -53,31 +53,53 @@ leaves out (zero, as C makes them); a C parameter's own spelling (`char *` for a
 a `printf`-like function's text behind a `"%s"`; and `uniform` on every number, as the C++
 shim computes it bit for bit. Of the examples, `box2d`, `breakout`, `miniaudio`,
 `ownership`, `raylib`, `rgfw`, `roguelike`, `sokol` and `stb` build through TCC (`ownership`,
-the one that prints, prints what C++ prints); `ecs` needs threads and packs, `sdl3` ImGui,
-which is C++.
+the one that prints, prints what C++ prints); `sdl3` needs ImGui, which is C++.
 
-**What it would take.** What is left, in order of how many programs each blocks (the
-refusals as `dz build --backend c` lists them):
-- threads: `parallel { … }` (7), mutexes, `spawn`'s natives, `#[thread_local]` statics as
-  `_Thread_local`; then the `Rc` counts and atomics go atomic in a program that runs anything
-  at once, as the C++ shim's do;
-- reflection, `typeof` (6), and packs (5);
+Then threads: a `parallel { … }` block's calls run on a pool of worker threads in the
+runtime, each call a job whose arguments are a struct of their own; mutexes (a futex on
+Linux), `spawn`'s natives, and `#[thread_local]` statics as `_Thread_local`, dropped as their
+thread ends; `Rc`'s counts and the atomics are atomic in a program that runs anything at
+once, as the C++ shim's are. Reflection: `typeof` and the type table, filled once, each row
+laid out by `offsetof` and `_Alignof`. Packs, expanded where they are used, a pack's tuple
+taken apart; a function with a pack parameter as a value is a wrapper that takes its
+elements. A moved-from value is reset as D-0116 says, a constant default back to its value
+(`field_init`), and a constructor's opening assignments build their fields, with no default
+first (T-0263). A temporary a branch makes, as `x or &String("none")` does, lives to the
+end of the block and is dropped only if its branch ran (`branch_temporaries`). The checks
+a debug build makes: a tie a `kills` clause leaves out, and with `check_trusted` the
+elements' blocks (`tie_guard`, `elements_guard`); reading an `Error` whose slot a newer one
+took (T-0053, `error_ring`). And the smaller pieces: `Enum::variants` and a variant's
+`name`; a method as a value; a call through a reference to a trait object (a trait with
+generic methods, `for &w in ws`); a variadic function as a value, given an array; an array
+literal of trait objects; a `for` over, and an index into, a pointer to an array; a
+temporary array viewed as a slice, dropped as the statement ends.
+
+**What it would take.** What is left:
+- four run programs print drops the spec does not ask for: the C++ output passes a moved
+  value through temporaries of its own, each reset and then dropped at its defaults, so
+  `drop 0` or `drop ` lines appear that the C output, which makes no such temporaries, does
+  not print (`discarded_move`, `optionals`, `generic_methods`, `default_bodies`). Their
+  `expected.txt` pins C++'s behaviour; whether those lines are the language's is the user's
+  call (spec §6.4 says a moved-from value's drop runs, not how many temporaries a move makes);
+- four build C++ of their own, which a C build has no C++ compiler for: `atomics`, `mutex`
+  and `thread_statics` compile a C++ library, `cppinterop` imports a C++ header, and
+  `tests/bench` compiles a C++ library. D-0145 (decided 2026-12-02, option 1) drops C++
+  import, so these are rewritten in C or removed by
+  [T-0342](T-0342-c-only-output-c-backend-c.md), not made to build here;
+- `parallel for` runs its passes one after another, in order: the output is the same, the
+  speed is not;
+- outside `tests/run`: `examples/ecs` stops at a C compile error (`query.dz:114`, an
+  optional `Key<Entity>` where an integer is wanted); `tests/bench_programs/ecs` at a call of
+  `remove_from_storage` whose body is not found; `tests/bench_programs/json` at a C compile
+  error (`main.dz:477`, a tuple's field `v0` on something that is not one);
 - every program warns about unused parameters under `-Wall -Wextra`, where the C++ output
-  marks them unused; and `cinterop`'s C (refused for its `typeof`, but written) draws one
-  warning about a pointer's signedness, where a macro
-  renames the function (`mini_shout`) and the parameter's C spelling is not found;
-- `dz_type_row`, `Enum::variants` and `name`, a method used as a value, a `for` over a
-  pointer, a trait method with generics of its own, a variadic trait method, a C++ class's
-  constructor; and, seen only
-  in `tests/workspace/typed` (which has no `main`, so is only lowered, never run), `or` on a
-  `&T?` and on a `RawCStr`;
-- the C compile errors: `thread_statics` and `atomics` include C++ headers, and
-  `tests/bench` compiles a C++ library (D-0145's question);
-- the wrong outputs: a moved-from value's drop, which C skips and C++ runs at the value's
-  defaults (`optionals`, `default_bodies`, `discarded_move`, `field_init`), `branch_temporaries`,
-  `elements_guard`, `generic_methods`, and the run-time checks C++ makes that C does not yet
-  (T-0053's stale `Error`: `error_ring`; a tie's kill check: `tie_guard`);
-- Windows: the file natives and clocks are POSIX's, and MSVC compiles C too (M21's driver).
+  marks them unused (the C build does not pass those flags yet); and `cinterop`'s C draws
+  one warning about a pointer's signedness, where a macro renames the function
+  (`mini_shout`) and the parameter's C spelling is not found;
+- seen only in `tests/workspace/typed` (which has no `main`, so is only lowered, never run):
+  `or` on a `&T?` and on a `RawCStr`;
+- Windows: the file natives, clocks, threads and futex are POSIX's and Linux's, and MSVC
+  compiles C too (M21's driver).
 
 Measure with a script that runs `dz run --backend c --cc tcc` on every `tests/run` program and
 sorts the outcomes; `C_BACKEND_PROGRAMS` takes each one that passes.
@@ -92,9 +114,9 @@ The run tests then run under both backends (`C_BACKEND_PROGRAMS` becomes every p
 those whose output is a C++ artifact the spec leaves open, listed with the reason), and CI
 runs them through TCC as well as clang and gcc.
 
-**The user's calls, not this task's:** which backend `dz build` uses by default, and what
-happens to `import cpp` of C++ headers (D-0145's options 1 and 2). Both wait for this task to
-be done or nearly.
+**What comes after:** D-0145 is decided (2026-12-02, option 1): C is the only output and C++
+header import goes. [T-0342](T-0342-c-only-output-c-backend-c.md) makes `dz_c` the default
+and removes `dz_cpp` and C++ import once this task is done.
 
 ## Where the code is
 
@@ -104,4 +126,10 @@ be done or nearly.
 | A C header's struct by its own name | `Gen::foreign_c_name` in `crates/dz_c/src/types.rs`; `Header::typedef_named` in `crates/dz_cppimport/src/lib.rs`, filled in `clang.rs` |
 | The build | `crates/dz/src/cbuild.rs` |
 | What passes today | `C_BACKEND_PROGRAMS` in `crates/dz/tests/run.rs` |
+| Threads: the pool, mutexes, thread starts, thread-local statics' drops | `runtime.rs` (`dz_native_parallel_run`, `dz_pool_*`, `dz_native_mutex_*`); a `parallel` block's jobs in `Lower::parallel`, `lower.rs` |
+| Reflection: `typeof`, the type table | `crates/dz_c/src/reflect.rs`; the table's lookup, `dz_reflect_entry`, in the glue |
+| A moved-from value's reset (D-0116), a constructor's opening assignments (T-0263) | `Gen::reset_fn`, `Gen::default_except` in `glue.rs`; `Lower::reset`, `Lower::ctor_opening` in `lower.rs` |
+| A branch's temporary that lives to the block's end | `Lower::held` in `lower.rs` |
+| A debug build's tie guards, the stale-`Error` check | `Lower::tie_guards`, `dz_tie_killed`; `dz_checked_error` in `runtime.rs`, called from `Lower::field` |
+| `Enum`'s functions on an enum | `Gen::enum_fn` in `glue.rs` |
 | The model for each missing piece | `crates/dz_cpp/src/lib.rs` and `runtime.rs`; `std`'s natives in `dz_native.cpp`, emitted beside the C++ |

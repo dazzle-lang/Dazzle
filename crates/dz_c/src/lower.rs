@@ -16,6 +16,7 @@
 //! whatever happened before it and no flags are needed.
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 use dz_check::ItemSig;
 use dz_hir::ty::{FloatTy, IntTy, Ty};
@@ -110,10 +111,34 @@ struct Lower<'g, 'a> {
     defers: Vec<Vec<Stmt>>,
     /// The C `switch`es open around what is being lowered.
     c_switches: usize,
+    /// The base of the field an assignment is writing, while its target is lowered.
+    writing: Option<ExprId>,
+    /// The depth of `out` and of `scopes` where the statement being lowered began.
+    stmt_out_depth: usize,
+    stmt_scope_depth: usize,
+    /// Set by `parallel` for the call it lowers next: `call` then leaves the C type of each
+    /// argument it passes in `call_arg_tys`, for the job's argument struct.
+    want_arg_tys: bool,
+    call_arg_tys: Option<Vec<String>>,
+    /// The fields a constructor's opening assignments build (T-0263): their targets, which
+    /// are initialised, with no old value to drop.
+    ctor_init_targets: Vec<ExprId>,
+}
+
+/// One entry of a list: an expression, or one element of a tuple a spread passes on (spec
+/// §8.7), read from the spread's place.
+#[derive(Clone, Copy)]
+enum ArgItem {
+    Expr(ExprId),
+    Elem { spread: ExprId, index: usize },
 }
 
 /// The mark of a scope entry that is a `defer`, not a drop: no C function begins so.
 const DEFER: &str = "\u{1}defer";
+/// The mark of a scope entry dropped only if a flag says it was built: `HELD`, the flag's
+/// name, `HELD_GLUE`, then the drop function's.
+const HELD: &str = "\u{2}held";
+const HELD_GLUE: char = '\u{3}';
 
 #[derive(Clone)]
 struct CallDefaults {
@@ -148,6 +173,12 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         defers: Vec::new(),
         c_switches: 0,
         self_ptr: None,
+        want_arg_tys: false,
+        call_arg_tys: None,
+        ctor_init_targets: Vec::new(),
+        stmt_out_depth: 1,
+        stmt_scope_depth: 0,
+        writing: None,
     };
     l.function(name)
 }
@@ -287,6 +318,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         let params = if params.is_empty() { "void".to_owned() } else { params.join(", ") };
         let proto = format!("{} {name}({params})", self.ret_c);
+        self.tie_guards();
 
         // A constructor builds `self` at its type's default and returns it (spec §7.2).
         let ctor_self = if is_ctor {
@@ -301,7 +333,17 @@ impl<'g, 'a> Lower<'g, 'a> {
                 t => (t.clone(), false),
             };
             let c = self.g.c_ty(&value_ty);
-            let init = self.g.default_value(&value_ty);
+            // A field the constructor's opening assignments build is built once, from its
+            // value: its default does not run first (T-0263, r149).
+            let opening = self.ctor_opening(&value_ty);
+            let init = match (&value_ty, opening.is_empty()) {
+                (Ty::Named { sym, args }, false) => {
+                    let skip: Vec<usize> = opening.iter().map(|(i, _)| *i).collect();
+                    Expr::call(self.g.default_except(*sym, args, &skip), vec![])
+                }
+                _ => self.g.default_value(&value_ty),
+            };
+            self.ctor_init_targets = opening.iter().map(|(_, t)| *t).collect();
             if by_ref {
                 self.push(Stmt::Decl {
                     ty: c.clone(),
@@ -412,10 +454,17 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// What dropping one entry of a scope runs: its drop function on its place, or, for a
     /// `defer`, the deferred statement (spec §10.5).
     fn drop_stmt(&self, place: &Expr, glue: &str) -> Stmt {
-        match glue.strip_prefix(DEFER) {
-            Some(k) => Stmt::Block(self.defers[k.parse::<usize>().unwrap_or(0)].clone()),
-            None => Stmt::Expr(Expr::call(glue.to_owned(), vec![place.clone()])),
+        if let Some(k) = glue.strip_prefix(DEFER) {
+            return Stmt::Block(self.defers[k.parse::<usize>().unwrap_or(0)].clone());
         }
+        if let Some((flag, glue)) = glue.strip_prefix(HELD).and_then(|g| g.split_once(HELD_GLUE)) {
+            return Stmt::If {
+                cond: Expr::raw(flag),
+                then: vec![Stmt::Expr(Expr::call(glue.to_owned(), vec![place.clone()]))],
+                els: Vec::new(),
+            };
+        }
+        Stmt::Expr(Expr::call(glue.to_owned(), vec![place.clone()]))
     }
 
     /// Drops every scope from `depth` out, innermost first, without ending them: what a
@@ -494,6 +543,16 @@ impl<'g, 'a> Lower<'g, 'a> {
     }
 
     fn stmt(&mut self, id: StmtId) {
+        // Where this statement's own work goes, for a value a branch of it makes that lives
+        // to the end of the block (`held`).
+        let outer = (self.stmt_out_depth, self.stmt_scope_depth);
+        self.stmt_out_depth = self.out.len();
+        self.stmt_scope_depth = self.scopes.len();
+        self.stmt_inner(id);
+        (self.stmt_out_depth, self.stmt_scope_depth) = outer;
+    }
+
+    fn stmt_inner(&mut self, id: StmtId) {
         let s = self.body.stmt(id);
         self.line_of(s.span);
         match &s.kind {
@@ -589,8 +648,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 self.defers.push(stmts);
                 self.scopes.last_mut().unwrap().drops.push((Expr::raw("0"), format!("{DEFER}{k}")));
             }
-            StmtKind::Parallel { .. } => {
-                self.unsupported("`parallel { … }`");
+            StmtKind::Parallel { calls } => {
+                let calls = calls.clone();
+                self.parallel(&calls);
             }
             StmtKind::Item(_) | StmtKind::Error => {}
         }
@@ -715,12 +775,21 @@ impl<'g, 'a> Lower<'g, 'a> {
         };
         let vt = self.ty(value).clone();
         let v = if op == AssignOp::Assign { self.coerce(v, &vt, &ty) } else { v };
+        // An error's message written is not read, so it skips `dz_checked_error` (T-0053).
+        let writing = match self.body.expr(target).kind {
+            ExprKind::Field { base, .. } => Some(base),
+            _ => None,
+        };
+        let outer = std::mem::replace(&mut self.writing, writing);
         let place = self.place(target);
+        self.writing = outer;
         let place = if through { place.deref() } else { place };
         match op {
             AssignOp::Assign => {
-                // The old value is dropped before the new one takes its place (spec §6.6).
-                if let Some(glue) = self.g.drop_glue(&ty) {
+                // The old value is dropped before the new one takes its place (spec §6.6),
+                // unless this is a constructor's opening assignment, which builds the field.
+                let building = self.ctor_init_targets.contains(&target);
+                if let Some(glue) = self.g.drop_glue(&ty).filter(|_| !building) {
                     let p = if place.is_simple() {
                         place.clone()
                     } else {
@@ -823,7 +892,13 @@ impl<'g, 'a> Lower<'g, 'a> {
         // Anything else is a loop head and the element each pass reaches; the bindings then
         // take it as the shape says (spec §10.4).
         let consuming = shape == hir::ForShape::Consuming;
-        let (init, cond, step, pass) = match subject_ty.peeled_refs() {
+        // Through a pointer as through a reference: `for x in xs` of an `^[4]i32`.
+        let looked = match &subject_ty {
+            Ty::Ptr { inner, .. } => inner.peeled_refs().clone(),
+            t => t.peeled_refs().clone(),
+        };
+        let behind = matches!(subject_ty, Ty::Ref { .. } | Ty::Ptr { .. });
+        let (init, cond, step, pass) = match &looked {
             Ty::Range(elem) => {
                 // A range held in a variable, or counted with `indexed()`: the value is held
                 // once and its end read on every pass, as written.
@@ -849,20 +924,19 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             Ty::Slice { elem, .. } | Ty::ConstSlice(elem) | Ty::Array { elem, .. } => {
                 let elem = (**elem).clone();
-                let is_array = matches!(subject_ty.peeled_refs(), Ty::Array { .. });
+                let is_array = matches!(looked, Ty::Array { .. });
                 let s = self.expr(subject);
-                let s =
-                    if matches!(subject_ty, Ty::Ref { .. }) && is_array { s.deref() } else { s };
+                let s = if behind && is_array { s.deref() } else { s };
                 // The subject is evaluated once.
                 let s = if s.is_simple() {
                     s
                 } else if is_array && is_lvalue(&s) {
-                    let p = self.pointer_temp(subject_ty.peeled_refs(), s);
+                    let p = self.pointer_temp(&looked, s);
                     p.deref()
                 } else {
-                    self.temp_of(subject_ty.peeled_refs(), s)
+                    self.temp_of(&looked, s)
                 };
-                let (data, len) = match subject_ty.peeled_refs() {
+                let (data, len) = match &looked {
                     Ty::Array { len, .. } => (s.clone().field("v"), Expr::raw(format!("{len}"))),
                     _ => (s.clone().field("ptr"), s.clone().field("len")),
                 };
@@ -1045,10 +1119,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         let Some(glue) = self.g.drop_glue(&bt) else { return };
         if pass.moved && is_lvalue(&pass.item) {
-            self.push(Stmt::Expr(Expr::call(
-                "memset",
-                vec![pass.item.addr(), Expr::raw("0"), Expr::raw(format!("sizeof({c})"))],
-            )));
+            self.reset(pass.item.clone(), &bt, &c);
         }
         self.scopes.last_mut().unwrap().drops.push((Expr::raw(name).addr(), glue));
     }
@@ -1228,8 +1299,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                 } else if is_lvalue(&v) {
                     v
                 } else {
-                    // A temporary array lives to the end of the statement, as the call does.
-                    self.temp_of(from, v)
+                    // A temporary array lives to the end of the statement, as the call does,
+                    // and is dropped then: the slice only views it.
+                    let t = self.temp_of(from, v);
+                    if let Some(glue) = self.g.drop_glue(from) {
+                        self.stmt_drops.push((t.clone().addr(), glue));
+                    }
+                    t
                 };
                 let c = self.g.c_ty(to.peeled_refs());
                 Expr::Compound(c, vec![arr.field("v"), Expr::raw(format!("{len}"))])
@@ -1324,10 +1400,8 @@ impl<'g, 'a> Lower<'g, 'a> {
         {
             let p = self.expr(e);
             let t = self.temp_of(&ty, p.clone());
-            self.push(Stmt::Expr(Expr::call(
-                "memset",
-                vec![p.addr(), Expr::raw("0"), Expr::raw(format!("sizeof({})", t.text()))],
-            )));
+            let c = self.g.c_ty(&ty);
+            self.reset(p, &ty, &c);
             return t;
         }
         self.expr(e)
@@ -1789,18 +1863,57 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     /// The arguments of a call, in order: each evaluated before the next lifts anything.
     fn args_in_order(&mut self, args: &[ExprId]) -> Vec<Expr> {
+        // A pack's spread and copies are entries of their own (spec §8.7).
+        let items = self.flat_items(args);
+        let tys: Vec<Ty> = items.iter().map(|it| self.item_ty(it)).collect();
+        let mut spread_bases: HashMap<ExprId, (Expr, bool)> = HashMap::new();
         let mut vals: Vec<Expr> = Vec::new();
-        for &a in args {
+        for item in &items {
             let before = self.out.last().map_or(0, Vec::len);
-            let v = if self.is_control(a) {
-                let c = self.g.c_ty(self.ty(a));
-                let name = self.fresh("t");
-                self.push(Stmt::Decl { ty: c, name: name.clone(), init: None });
-                let at = self.ty(a).clone();
-                self.value_into(a, Dest::Var(name.clone(), at));
-                Expr::raw(name)
-            } else {
-                self.expr(a)
+            let v = match *item {
+                ArgItem::Elem { spread, index } => {
+                    let (base, through) = match spread_bases.get(&spread) {
+                        Some(b) => b.clone(),
+                        None => {
+                            let place = self.spread_place(spread);
+                            let pty = self.ty(place).clone();
+                            let through = matches!(pty, Ty::Ref { .. } | Ty::Ptr { .. });
+                            let b = self.expr(place);
+                            let b = if b.is_simple() || is_lvalue(&b) {
+                                b
+                            } else {
+                                self.temp_of(&pty, b)
+                            };
+                            spread_bases.insert(spread, (b.clone(), through));
+                            (b, through)
+                        }
+                    };
+                    let elem = if through {
+                        base.arrow(format!("v{index}"))
+                    } else {
+                        base.field(format!("v{index}"))
+                    };
+                    // An element that is dropped is moved out, which leaves its place
+                    // empty (spec §6.4, §8.7): the tuple's own drop then finds nothing.
+                    let ety = self.item_ty(item);
+                    if self.g.drop_glue(&ety).is_some() && is_lvalue(&elem) {
+                        let t = self.temp_of(&ety, elem.clone());
+                        let c = self.g.c_ty(&ety);
+                        self.reset(elem, &ety, &c);
+                        t
+                    } else {
+                        elem
+                    }
+                }
+                ArgItem::Expr(a) if self.is_control(a) => {
+                    let c = self.g.c_ty(self.ty(a));
+                    let name = self.fresh("t");
+                    self.push(Stmt::Decl { ty: c, name: name.clone(), init: None });
+                    let at = self.ty(a).clone();
+                    self.value_into(a, Dest::Var(name.clone(), at));
+                    Expr::raw(name)
+                }
+                ArgItem::Expr(a) => self.expr(a),
             };
             let lifted = self.out.last().map_or(0, Vec::len) > before;
             if lifted && !vals.is_empty() {
@@ -1810,7 +1923,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     self.out.last_mut().unwrap().drain(before..).collect();
                 for (i, earlier) in vals.iter_mut().enumerate() {
                     if !earlier.is_simple() {
-                        let ety = self.ty(args[i]).clone();
+                        let ety = tys[i].clone();
                         let c = self.g.c_ty(&ety);
                         let name = self.fresh("a");
                         self.push(Stmt::Decl {
@@ -1833,17 +1946,78 @@ impl<'g, 'a> Lower<'g, 'a> {
         if let Some(last) = vals.iter().rposition(Expr::has_call) {
             for i in 0..last {
                 let scalar = matches!(
-                    self.ty(args[i]),
+                    tys[i],
                     Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Ptr { .. }
                 );
                 if vals[i].has_call() || (scalar && !is_constant(&vals[i])) {
-                    let ty = self.ty(args[i]).clone();
+                    let ty = tys[i].clone();
                     let v = std::mem::replace(&mut vals[i], Expr::raw("0"));
                     vals[i] = self.hold(v, &ty);
                 }
             }
         }
         vals
+    }
+
+    /// The entries `args` stand for: a pack's copies each, and a spread's elements each, as
+    /// monomorphization left them (spec §8.7).
+    fn flat_items(&self, args: &[ExprId]) -> Vec<ArgItem> {
+        let mut out = Vec::new();
+        for &a in args {
+            self.flat_into(a, &mut out);
+        }
+        out
+    }
+
+    fn flat_into(&self, a: ExprId, out: &mut Vec<ArgItem>) {
+        match &self.body.expr(a).kind {
+            ExprKind::Expanded(copies) => {
+                for &c in copies {
+                    self.flat_into(c, out);
+                }
+            }
+            ExprKind::Spread { from, to, .. } => {
+                let n = self.spread_parts(a).len();
+                let (lo, hi) = (from.index(n), to.index(n).max(from.index(n)));
+                out.extend((lo..hi).map(|index| ArgItem::Elem { spread: a, index }));
+            }
+            ExprKind::SpreadRest { of, from, to } => {
+                let n = self.spread_parts(*of).len();
+                let (lo, hi) = (from.index(n), to.index(n).max(from.index(n)));
+                out.extend((lo..hi).map(|index| ArgItem::Elem { spread: *of, index }));
+            }
+            _ => out.push(ArgItem::Expr(a)),
+        }
+    }
+
+    /// The tuple place a spread reads its elements from.
+    fn spread_place(&self, spread: ExprId) -> ExprId {
+        let ExprKind::Spread { base, .. } = self.body.expr(spread).kind else { return spread };
+        match self.body.expr(base).kind {
+            ExprKind::Move(p) => p,
+            _ => base,
+        }
+    }
+
+    fn spread_parts(&self, spread: ExprId) -> Vec<Ty> {
+        match self.ty(self.spread_place(spread)).peeled_refs() {
+            Ty::Tuple(parts) => parts.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn item_ty(&self, item: &ArgItem) -> Ty {
+        match *item {
+            ArgItem::Expr(e) => self.ty(e).clone(),
+            ArgItem::Elem { spread, index } => {
+                self.spread_parts(spread).get(index).cloned().unwrap_or(Ty::Error)
+            }
+        }
+    }
+
+    /// The type of each entry `args` stand for, as `args_in_order` lowers them.
+    fn flat_tys(&self, args: &[ExprId]) -> Vec<Ty> {
+        self.flat_items(args).iter().map(|it| self.item_ty(it)).collect()
     }
 
     /// `v`, of type `ty`, in a local of its own. A reference read as the value it refers
@@ -1855,6 +2029,50 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             v => self.temp_of(ty, v),
         }
+    }
+
+    /// `&v` for `v`, the value of `e`, which is no place: it lives to the end of the block
+    /// the statement is in (spec §6.5, T-0138), as `&5` does. Made on a branch, it is built
+    /// only if the branch runs, and dropped at the block's end only if it was.
+    fn held(&mut self, e: ExprId, v: Expr) -> Expr {
+        let ty = self.ty(e).clone();
+        let c = self.g.c_ty(&ty);
+        let name = self.fresh("held");
+        let glue = self.g.drop_glue(&ty);
+        let depth = self.stmt_out_depth.clamp(1, self.out.len());
+        let scope = self.stmt_scope_depth.clamp(1, self.scopes.len().max(1)) - 1;
+        if depth == self.out.len() {
+            self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(v) });
+            if let (Some(glue), Some(sc)) = (glue, self.scopes.get_mut(scope)) {
+                sc.drops.push((Expr::raw(name.clone()).addr(), glue));
+            }
+            return Expr::raw(name).addr();
+        }
+        let flag = format!("{name}_built");
+        let outer = &mut self.out[depth - 1];
+        outer.push(Stmt::Decl { ty: c, name: name.clone(), init: None });
+        if glue.is_some() {
+            outer.push(Stmt::Decl {
+                ty: "bool".into(),
+                name: flag.clone(),
+                init: Some(Expr::raw("false")),
+            });
+        }
+        self.push(Stmt::Assign { place: Expr::raw(name.clone()), op: "=", value: v });
+        if let Some(glue) = glue {
+            self.push(Stmt::Assign {
+                place: Expr::raw(flag.clone()),
+                op: "=",
+                value: Expr::raw("true"),
+            });
+            if let Some(sc) = self.scopes.get_mut(scope) {
+                sc.drops.push((
+                    Expr::raw(name.clone()).addr(),
+                    format!("{HELD}{flag}{HELD_GLUE}{glue}"),
+                ));
+            }
+        }
+        Expr::raw(name).addr()
     }
 
     /// `e` as a place: something whose address can be taken.
@@ -1965,11 +2183,37 @@ impl<'g, 'a> Lower<'g, 'a> {
             ExprKind::FnItem { sym, type_args } => {
                 let (sym, args) = (*sym, type_args.clone());
                 match self.g.fn_name(sym, &args) {
-                    Some(f) => Expr::raw(f),
+                    Some(f) => {
+                        // A function with a pack parameter, as a value, takes the pack's
+                        // elements as parameters of their own (spec §8.7); its C function
+                        // takes them as one tuple, so the value is a wrapper that makes it.
+                        let packed = self.g.fn_body(sym, &args).filter(|b| b.pack_param.is_some());
+                        match (packed, ty.clone()) {
+                            (Some(b), Ty::Fn { params, ret, .. }) => {
+                                self.flat_wrapper(&f, &b, &params, &ret)
+                            }
+                            _ => Expr::raw(f),
+                        }
+                    }
                     None => self.unsupported("a function used as a value"),
                 }
             }
-            ExprKind::MethodItem { .. } => self.unsupported("a method used as a value"),
+            // `Counter::add` as a value: the method's own C function, which takes the receiver
+            // as its first parameter, as the function type does (spec §8.1, T-0261).
+            ExprKind::MethodItem { owner, owner_args, name, method_args } => {
+                let (owner, oargs, name, margs) =
+                    (*owner, owner_args.clone(), name.clone(), method_args.clone());
+                let f = if margs.is_empty() {
+                    let member = BodyOwner::Method { owner, name: name.clone() };
+                    self.g.member_name(owner, &oargs, &member, &sanitize(&name))
+                } else {
+                    self.g.method_instance_name(owner, &oargs, &name, &margs)
+                };
+                match f {
+                    Some(f) => Expr::raw(f),
+                    None => self.unsupported("a method used as a value"),
+                }
+            }
             ExprKind::Field { base, index } => {
                 let (base, index) = (*base, *index);
                 self.field(base, index)
@@ -2008,8 +2252,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                     _ => v.deref(),
                 }
             }
-            ExprKind::Ref { place, .. } => {
-                let place = *place;
+            ExprKind::Ref { place, temporary, .. } => {
+                let (place, temporary) = (*place, *temporary);
                 let pty = self.ty(place).clone();
                 // A slice and a string are views already: a reference to one is the view.
                 if matches!(pty, Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr) {
@@ -2021,7 +2265,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                 {
                     return self.expr(place);
                 }
-                self.place(place).addr()
+                if temporary {
+                    return self.place(place).addr();
+                }
+                let v = self.expr(place);
+                if is_lvalue(&v) {
+                    return v.addr();
+                }
+                self.held(place, v)
             }
             ExprKind::Unary { op, operand } => {
                 let (op, operand) = (*op, *operand);
@@ -2077,6 +2328,22 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let c = self.g.c_ty(&ty);
                 let vals = self.args_in_order(&parts);
                 let vals = self.settle_typed(&parts, vals);
+                // Each element as the element type: `[&log, &loud]` of `^Writer` is two
+                // trait objects, not two pointers.
+                let vals: Vec<Expr> = match &ty {
+                    Ty::Array { elem, .. } | Ty::Slice { elem, .. } | Ty::ConstSlice(elem)
+                        if vals.len() == parts.len() =>
+                    {
+                        let et = (**elem).clone();
+                        let mut out = Vec::with_capacity(vals.len());
+                        for (v, p) in vals.into_iter().zip(&parts) {
+                            let pt = self.ty(*p).clone();
+                            out.push(self.coerce(v, &pt, &et));
+                        }
+                        out
+                    }
+                    _ => vals,
+                };
                 let inner: Vec<String> = vals.iter().map(Expr::text).collect();
                 // Typed as a slice, a variadic call's arguments: an array of its own, viewed;
                 // none is no array, since C has none of length zero.
@@ -2092,6 +2359,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                         name: format!("{a}[{n}]"),
                         init: Some(Expr::raw(format!("{{ {} }}", inner.join(", ")))),
                     });
+                    // The arguments are the call's, which views them: dropped as the
+                    // statement ends, the last first, as an array is.
+                    if let Some(glue) = self.g.drop_glue(elem) {
+                        for i in 0..n {
+                            self.stmt_drops.push((Expr::raw(format!("&{a}[{i}]")), glue.clone()));
+                        }
+                    }
                     return Expr::Compound(c, vec![Expr::raw(a), Expr::raw(format!("{n}"))]);
                 }
                 Expr::Compound(c, vec![Expr::raw(format!("{{ {} }}", inner.join(", ")))])
@@ -2123,12 +2397,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                 if !is_lvalue(&p) {
                     return p;
                 }
-                // A move takes the value and leaves the place empty (spec §6.4).
+                // A move takes the value and leaves the place reset (spec §6.4).
                 let t = self.temp_of(&ity, p.clone());
-                self.push(Stmt::Expr(Expr::call(
-                    "memset",
-                    vec![p.addr(), Expr::raw("0"), Expr::raw(format!("sizeof({})", t.text()))],
-                )));
+                let c = self.g.c_ty(&ity);
+                self.reset(p, &ity, &c);
                 t
             }
             ExprKind::Block(_)
@@ -2203,7 +2475,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let (t, query) = (t.clone(), *query);
                 self.type_query(&t, query)
             }
-            ExprKind::Reflect { .. } => self.unsupported("`typeof`"),
+            ExprKind::Reflect { ty: reflected, open } => {
+                let (reflected, open) = (reflected.clone(), *open);
+                self.g.reflect_expr(&reflected, open)
+            }
             ExprKind::Builtin { name, args } => {
                 let (name, args) = (name.clone(), args.clone());
                 self.builtin(&name, &args, ex.span)
@@ -2266,10 +2541,12 @@ impl<'g, 'a> Lower<'g, 'a> {
                     None => self.unsupported("an argument left to a default that is not there"),
                 }
             }
+            // A pack's copies and a spread are lowered by the list they stand in
+            // (`args_in_order`); here only where no list holds them (spec §8.7).
             ExprKind::Spread { .. }
             | ExprKind::SpreadRest { .. }
             | ExprKind::Expand { .. }
-            | ExprKind::Expanded(_) => self.unsupported("a pack"),
+            | ExprKind::Expanded(_) => self.unsupported("a pack outside a list"),
         }
     }
 
@@ -2343,6 +2620,19 @@ impl<'g, 'a> Lower<'g, 'a> {
         let Some(name) = name else {
             return self.unsupported(format!("a field of {:?}", bty.peeled()));
         };
+        // What an error points at is in one of `error(...)`'s four slots, which a newer error
+        // may have taken: read through a check (T-0053, spec §9.2). An assignment's target is
+        // written, not read, so it goes unchecked.
+        let error = matches!(bty.peeled(), Ty::Builtin(dz_hir::ty::BuiltinTy::Error));
+        if error && name != "code" && self.writing != Some(base) {
+            let at = self.location(self.body.expr(base).span);
+            let ptr = if through { b } else { b.addr() };
+            let checked = Expr::call(
+                "dz_checked_error".to_owned(),
+                vec![ptr, Expr::raw(if name == "message" { "true" } else { "false" }), at],
+            );
+            return checked.arrow(name);
+        }
         let member = if through { b.arrow(name) } else { b.field(name) };
         // A C header's struct holds an array as C does, bare; the C output's `[N]T` is a
         // struct of one, laid out the same, so the member is read as one (spec §15.2).
@@ -2374,6 +2664,12 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let s = if b.is_simple() { b } else { self.temp_of(bty.peeled_refs(), b) };
                 let checked = Expr::call("dz_index", vec![i, s.clone().field("len")]);
                 Expr::Index(Box::new(s.field("ptr")), Box::new(checked))
+            }
+            // A pointer to an array is indexed as the array is, through it.
+            Ty::Ptr { inner, .. } if matches!(**inner, Ty::Array { .. }) => {
+                let Ty::Array { len, .. } = &**inner else { unreachable!() };
+                let checked = Expr::call("dz_index", vec![i, Expr::raw(format!("{len}"))]);
+                Expr::Index(Box::new(b.deref().field("v")), Box::new(checked))
             }
             Ty::Ptr { .. } | Ty::OwnPtr { .. } => Expr::Index(Box::new(b), Box::new(i)),
             other => {
@@ -2759,16 +3055,10 @@ impl<'g, 'a> Lower<'g, 'a> {
         if effects < 2 {
             return vals;
         }
-        ids.iter()
+        let tys = self.flat_tys(ids);
+        tys.iter()
             .zip(vals)
-            .map(|(&id, v)| {
-                if v.is_simple() {
-                    v
-                } else {
-                    let t = self.ty(id).clone();
-                    self.temp_of(&t, v)
-                }
-            })
+            .map(|(t, v)| if v.is_simple() { v } else { self.temp_of(t, v) })
             .collect()
     }
 
@@ -2991,6 +3281,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                     ],
                 )
             }
+            // `std`'s reading of the type table (spec §13.5).
+            "dz_type_row" => {
+                let index = vals.into_iter().next().unwrap_or(Expr::raw("0"));
+                self.g.type_row(index)
+            }
             other => self.unsupported(format!("the builtin `{other}`")),
         }
     }
@@ -2999,6 +3294,8 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     fn call(&mut self, _e: ExprId, callee: &hir::Callee, args: &[ExprId], ty: &Ty) -> Expr {
         use hir::Callee as C;
+        // Only this call's argument types, not those of a call among its arguments.
+        let want_arg_tys = std::mem::take(&mut self.want_arg_tys);
         let (fname, recv, callee_body): (Option<String>, Option<ExprId>, Option<Body>) =
             match callee {
                 C::Fn { sym, type_args } => {
@@ -3037,6 +3334,22 @@ impl<'g, 'a> Lower<'g, 'a> {
                         if let Some(v) = self.primitive_trait_call(*recv, &recv_ty, name, args) {
                             return v;
                         }
+                    }
+                    // `k.name()`: an enum's `Enum`, made per enum (D-0130).
+                    if is_trait
+                        && self.g.table.is_dazzle_enum(&recv_ty)
+                        && self.g.table.prelude_names_of(*owner) == Some("Enum")
+                    {
+                        let Some(f) = self.g.enum_fn(&recv_ty, name, ty) else {
+                            return self.unsupported(format!("`Enum::{name}`"));
+                        };
+                        let r = self.expr(*recv);
+                        let r = if matches!(self.ty(*recv), Ty::Ref { .. } | Ty::Ptr { .. }) {
+                            r.deref()
+                        } else {
+                            r
+                        };
+                        return Expr::call(f, vec![r]);
                     }
                     if is_trait && matches!(recv_ty, Ty::Int(_) | Ty::Float(_)) {
                         // `std`'s number traits and the operators on a number (spec §14.4).
@@ -3132,7 +3445,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     if self.g.table.is_dazzle_enum(self_ty)
                         && self.g.table.prelude_names_of(*trait_sym) == Some("Enum") =>
                 {
-                    let Some(f) = self.g.enum_fn(self_ty, name) else {
+                    let Some(f) = self.g.enum_fn(self_ty, name, ty) else {
                         return self.unsupported(format!("`Enum::{name}`"));
                     };
                     let vals = self.args_in_order(args);
@@ -3175,6 +3488,21 @@ impl<'g, 'a> Lower<'g, 'a> {
                     let f = *f;
                     let fv = self.expr(f);
                     let vals = self.args_in_order(args);
+                    // Each argument as the function type's parameter: a variadic function
+                    // as a value takes its slice, which `[5, 6]` becomes (spec §8.7).
+                    let vals = match self.ty(f).peeled().clone() {
+                        Ty::Fn { params, .. }
+                            if params.len() == vals.len() && args.len() == vals.len() =>
+                        {
+                            let mut out = Vec::with_capacity(vals.len());
+                            for ((v, a), p) in vals.into_iter().zip(args).zip(params.iter()) {
+                                let at = self.ty(*a).clone();
+                                out.push(self.coerce(v, &at, p));
+                            }
+                            out
+                        }
+                        _ => vals,
+                    };
                     return Expr::CallPtr(Box::new(fv), vals);
                 }
             };
@@ -3289,12 +3617,11 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             None => Vec::new(),
         };
+        let given_tys = self.flat_tys(args);
+        let given_n = given.len();
         for (i, v) in given.into_iter().enumerate() {
-            let v = match (param_tys.get(i), args.get(i)) {
-                (Some(pt), Some(a)) => {
-                    let at = self.ty(*a).clone();
-                    self.coerce(v, &at, pt)
-                }
+            let v = match (param_tys.get(i), given_tys.get(i)) {
+                (Some(pt), Some(at)) => self.coerce(v, at, pt),
                 _ => v,
             };
             vals.push(v);
@@ -3306,7 +3633,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 && b.params.first().is_some_and(|p| b.local(*p).name == "self");
             let first = first + usize::from(skip_self_ctor);
             let wanted = b.params.len().saturating_sub(first);
-            for i in args.len()..wanted {
+            for i in given_n..wanted {
                 match b.param_defaults.get(i).copied().flatten() {
                     Some(d) => {
                         let v = self.default_arg(b, d, &format!("{fname}__default{i}"));
@@ -3343,6 +3670,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 vals.insert(vals.len() - 1, Expr::raw("\"%s\""));
             }
         }
+        if want_arg_tys {
+            self.call_arg_tys = callee_body.as_ref().map(|b| self.param_c_tys(b));
+        }
         let call = Expr::call(fname, vals);
         // `xs[i]` on a container is its `index`, which lends `&T`; the checker types the
         // call as the `T` it reads (spec §7.7).
@@ -3354,6 +3684,363 @@ impl<'g, 'a> Lower<'g, 'a> {
             return call.deref();
         }
         call
+    }
+
+    /// In a debug build, a guard per tie the function's clause promises not to kill (spec
+    /// §6.7, T-0116): for each `&mut` input whose type ties a pointer field, the field's value
+    /// is remembered on entry, and on every way out a different one traps, naming the
+    /// function and the tie. With `check_trusted`, the blocks the elements own are remembered
+    /// too, unless the clause kills `[*]`. The checks are entries of the outermost scope, so
+    /// they run last on every way out, as the C++ output's `TieGuard`s are destroyed.
+    fn tie_guards(&mut self) {
+        let root = self.g.ws.module(self.g.ws.root);
+        if root.build.optimize != dz_project::Optimize::Debug {
+            return;
+        }
+        let check_trusted = root.build.check_trusted;
+        let body = self.body;
+        let (sig, name) = match &body.owner {
+            BodyOwner::Method { owner, name } => {
+                let Some(sig) = self.g.table.methods_sig(*owner).and_then(|s| s.methods.get(name))
+                else {
+                    return;
+                };
+                (sig.clone(), format!("{}::{name}", self.g.res.symbol(*owner).name))
+            }
+            BodyOwner::Fn(sym) => {
+                let Some(ItemSig::Fn(sig)) = self.g.table.get(*sym) else { return };
+                (sig.clone(), self.g.res.symbol(*sym).name.clone())
+            }
+            _ => return,
+        };
+        if sig.kills_unknown {
+            return;
+        }
+        let mut inputs: Vec<(String, String, SymbolId)> = Vec::new();
+        for p in &body.params {
+            let local = body.local(*p);
+            let (writable, pointee) = match &local.ty {
+                Ty::Named { .. } if local.name == "self" => {
+                    (sig.takes_self == Some(true), local.ty.clone())
+                }
+                Ty::Ref { mutable, inner } => (*mutable, (**inner).clone()),
+                _ => continue,
+            };
+            let Ty::Named { sym, .. } = pointee else { continue };
+            if writable {
+                inputs.push((local.name.clone(), self.names[p.index()].clone(), sym));
+            }
+        }
+        for (param, c, sym) in inputs {
+            let Some(s) = self.g.table.struct_sig(sym).cloned() else { continue };
+            let arrays: Vec<(String, String)> = s
+                .fields
+                .iter()
+                .filter(|f| matches!(f.ty, Ty::Ptr { .. } | Ty::OwnPtr { .. }))
+                .filter_map(|f| f.tie.clone().map(|t| (t, field_name(&f.name))))
+                .collect();
+            for (tie, field) in &arrays {
+                let killed = sig.kills.iter().any(|path| {
+                    path.root.name == param
+                        && match path.steps.first() {
+                            None => true,
+                            Some(dz_ast::TieStep::Tie(t)) => t.name == *tie,
+                            Some(dz_ast::TieStep::Field(f)) => field_name(&f.name) == *field,
+                            Some(dz_ast::TieStep::Elements(_)) => false,
+                            // One type's part, which may be any of them: not checked here.
+                            Some(dz_ast::TieStep::Keyed(..)) => true,
+                        }
+                });
+                if killed {
+                    continue;
+                }
+                let was = self.fresh("tie");
+                let at = format!("(const void*){c}->{field}");
+                self.push(Stmt::Decl {
+                    ty: "const void*".into(),
+                    name: was.clone(),
+                    init: Some(Expr::raw(at.clone())),
+                });
+                self.guard(format!("{at} != {was}"), &name, &format!("{param}@{tie}"));
+            }
+            // `[*]`: the blocks the elements own, found by walking the tracker's live blocks
+            // from the input, must all still be the same allocations when the function ends.
+            // The container's own arrays are its pointer ties', so they are left out.
+            let elements_killed = sig.kills.iter().any(|path| {
+                path.root.name == param
+                    && matches!(path.steps.first(), None | Some(dz_ast::TieStep::Elements(_)))
+            });
+            let arrays: Vec<String> = s
+                .fields
+                .iter()
+                .filter(|f| f.tie.is_some() && matches!(f.ty, Ty::Ptr { .. } | Ty::OwnPtr { .. }))
+                .map(|f| field_name(&f.name))
+                .collect();
+            if !check_trusted || elements_killed || arrays.is_empty() {
+                continue;
+            }
+            let prelude = self.g.ws.prelude;
+            let (Some(snap), Some(kept)) = (
+                self.g.res.lookup(prelude, "trusted_elements"),
+                self.g.res.lookup(prelude, "trusted_elements_kept"),
+            ) else {
+                continue;
+            };
+            let (Some(snap), Some(kept)) = (self.g.fn_name(snap, &[]), self.g.fn_name(kept, &[]))
+            else {
+                continue;
+            };
+            let skip = self.fresh("skip");
+            let list: Vec<String> = arrays.iter().map(|f| format!("(size_t){c}->{f}")).collect();
+            self.push(Stmt::Decl {
+                ty: "size_t".into(),
+                name: format!("{skip}[]"),
+                init: Some(Expr::raw(format!("{{ {} }}", list.join(", ")))),
+            });
+            let handle = self.fresh("elems");
+            self.push(Stmt::Decl {
+                ty: "size_t".into(),
+                name: handle.clone(),
+                init: Some(Expr::raw(format!(
+                    "{snap}((size_t){c}, sizeof *{c}, {skip}, {})",
+                    arrays.len()
+                ))),
+            });
+            self.guard(format!("!{kept}({handle})"), &name, &format!("{param}[*]"));
+        }
+    }
+
+    /// A trap if `killed`, run on every way out of the function, after what it declared is dropped.
+    fn guard(&mut self, killed: String, function: &str, tie: &str) {
+        let trap = Expr::call(
+            "dz_tie_killed".to_owned(),
+            vec![Expr::raw(format!("\"{function}\"")), Expr::raw(format!("\"{tie}\""))],
+        );
+        let k = self.defers.len();
+        self.defers.push(vec![Stmt::If {
+            cond: Expr::raw(killed),
+            then: vec![Stmt::Expr(trap)],
+            els: Vec::new(),
+        }]);
+        if let Some(sc) = self.scopes.first_mut() {
+            sc.drops.insert(0, (Expr::raw("0"), format!("{DEFER}{k}")));
+        }
+    }
+
+    /// The opening `field = value` statements of the constructor being lowered, as the C++
+    /// output picks them (`ctor_opening_inits`): each field's index and the assignment's
+    /// target. Those build their fields, whose defaults then never run (T-0263). Only where a
+    /// default would run code the program can see; in declaration order; and a value with
+    /// effects never runs ahead of a later field's default that has them.
+    fn ctor_opening(&self, value_ty: &Ty) -> Vec<(usize, ExprId)> {
+        let body = self.body;
+        let Ty::Named { sym, args } = value_ty else { return Vec::new() };
+        let Some(s) = self.g.table.struct_sig(*sym) else { return Vec::new() };
+        let tys = self.g.table.field_types(*sym, args, &s.fields);
+        let is_self = |e: ExprId| match body.expr(e).kind {
+            ExprKind::Local(l) => body.local(l).name == "self",
+            ExprKind::Deref(inner) => {
+                matches!(body.expr(inner).kind, ExprKind::Local(l) if body.local(l).name == "self")
+            }
+            _ => false,
+        };
+        let mut picked: Vec<(usize, ExprId, ExprId)> = Vec::new();
+        for st in &body.block(body.root).stmts {
+            let StmtKind::Assign { target, op: AssignOp::Assign, value, bind: false } =
+                body.stmt(*st).kind
+            else {
+                break;
+            };
+            let ExprKind::Field { base, index } = body.expr(target).kind else { break };
+            if !is_self(base)
+                || index < s.inherited
+                || picked.last().is_some_and(|p| p.0 >= index)
+                || !self.liftable(value, true)
+            {
+                break;
+            }
+            picked.push((index, target, value));
+        }
+        let effects = |e: ExprId| matches!(body.expr(e).kind, ExprKind::Call { .. });
+        loop {
+            let lifted: Vec<usize> = picked.iter().map(|p| p.0).collect();
+            let early = picked.iter().position(|&(i, _, v)| {
+                effects(v)
+                    && (i + 1..tys.len()).any(|j| {
+                        !lifted.contains(&j)
+                            && self.g.default_is_seen(
+                                s.fields[j].declared_in.unwrap_or(*sym),
+                                j,
+                                &tys[j],
+                            )
+                    })
+            });
+            match early {
+                Some(p) => picked.truncate(p),
+                None => break,
+            }
+        }
+        let Some(last) = picked.iter().rposition(|&(i, _, _)| {
+            self.g.default_is_seen(s.fields[i].declared_in.unwrap_or(*sym), i, &tys[i])
+        }) else {
+            return Vec::new();
+        };
+        picked.truncate(last + 1);
+        picked.into_iter().map(|(i, t, _)| (i, t)).collect()
+    }
+
+    /// Whether a constructor's opening assignment may build its field from `e`: a literal,
+    /// a parameter, or a call of those.
+    fn liftable(&self, e: ExprId, top: bool) -> bool {
+        let body = self.body;
+        let param = |l: LocalId| body.params.contains(&l) && body.local(l).name != "self";
+        match &body.expr(e).kind {
+            ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Char(_)
+            | ExprKind::Str(_) => true,
+            ExprKind::Local(l) => param(*l) && !self.g.table.needs_drop(&body.local(*l).ty),
+            ExprKind::Move(inner) => match body.expr(*inner).kind {
+                ExprKind::Local(l) if param(l) => {
+                    top || !self.g.table.needs_drop(&body.local(l).ty)
+                }
+                _ => false,
+            },
+            ExprKind::Call { callee: hir::Callee::Ctor { .. } | hir::Callee::Fn { .. }, args } => {
+                args.iter().all(|a| self.liftable(*a, false))
+            }
+            _ => false,
+        }
+    }
+
+    /// Leaves `place`, a `ty` (`c` in C) moved from, reset (spec §6.4, D-0116): all zero, or
+    /// its type's reset where a default is a constant or it carries a table.
+    fn reset(&mut self, place: Expr, ty: &Ty, c: &str) {
+        let s = match self.g.reset_fn(ty) {
+            Some(f) => Expr::call(f, vec![place.addr()]),
+            None => Expr::call(
+                "memset",
+                vec![place.addr(), Expr::raw("0"), Expr::raw(format!("sizeof({c})"))],
+            ),
+        };
+        self.push(Stmt::Expr(s));
+    }
+
+    /// The C type of each parameter of `b`, as `function` writes its prototype.
+    fn param_c_tys(&mut self, b: &Body) -> Vec<String> {
+        let is_ctor = matches!(b.owner, BodyOwner::Ctor { .. });
+        let self_behind = self_behind_pointer(b);
+        let mut out = Vec::new();
+        for (i, &p) in b.params.iter().enumerate() {
+            let local = b.local(p);
+            if is_ctor && local.name == "self" {
+                continue;
+            }
+            let c = self.g.c_ty(&local.ty);
+            if self_behind && i == 0 && !matches!(local.ty, Ty::Ref { .. }) {
+                out.push(format!("{c}*"));
+            } else {
+                out.push(c);
+            }
+        }
+        out
+    }
+
+    /// `f`, whose body `b` takes a pack as one tuple, as a function taking the pack's
+    /// elements one by one, `flat` being every parameter that function takes (spec §8.7).
+    fn flat_wrapper(&mut self, f: &str, b: &Body, flat: &[Ty], ret: &Ty) -> Expr {
+        let name = format!("{f}__flat");
+        if !self.g.helpers.insert(name.clone()) {
+            return Expr::raw(name);
+        }
+        let flat_c: Vec<String> = flat.iter().map(|t| self.g.c_ty(t)).collect();
+        let ret_c = self.g.c_ty(ret);
+        let params: Vec<String> =
+            flat_c.iter().enumerate().map(|(i, c)| format!("{c} p{i}")).collect();
+        let pack_at = b.params.iter().position(|p| Some(*p) == b.pack_param).unwrap_or(0);
+        let elems = flat.len() + 1 - b.params.len().min(flat.len() + 1);
+        let mut passed = Vec::new();
+        let mut next = 0;
+        for (i, &p) in b.params.iter().enumerate() {
+            if i == pack_at {
+                let tc = self.g.c_ty(&b.local(p).ty);
+                let parts: Vec<String> = (next..next + elems).map(|k| format!("p{k}")).collect();
+                let parts = if parts.is_empty() { "0".to_owned() } else { parts.join(", ") };
+                passed.push(format!("({tc}){{{parts}}}"));
+                next += elems;
+            } else {
+                passed.push(format!("p{next}"));
+                next += 1;
+            }
+        }
+        let params = if params.is_empty() { "void".to_owned() } else { params.join(", ") };
+        let call = format!("{f}({})", passed.join(", "));
+        let body = if ret_c == "void" { format!("{call};") } else { format!("return {call};") };
+        let _ = writeln!(self.g.helper_protos, "static {ret_c} {name}({params});");
+        let _ =
+            write!(self.g.helper_defs, "static {ret_c} {name}({params}) {{\n    {body}\n}}\n\n");
+        Expr::raw(name)
+    }
+
+    /// `parallel { … }` (spec §22.3, D-0118). Every argument of every call is evaluated
+    /// here, in order, into the call's argument struct; then each call is a job, a thunk in
+    /// `dz_glue.c` that makes the call from its struct, and the runtime runs the first on
+    /// this thread and the others on its workers, returning once all have. What the
+    /// arguments made is dropped after that, as the statement ends.
+    fn parallel(&mut self, calls: &[ExprId]) {
+        let mut jobs = Vec::new();
+        for &c in calls {
+            if !matches!(self.body.expr(c).kind, ExprKind::Call { .. }) {
+                continue;
+            }
+            self.want_arg_tys = true;
+            self.call_arg_tys = None;
+            let call = self.expr(c);
+            self.want_arg_tys = false;
+            let tys = self.call_arg_tys.take();
+            let (f, vals, tys) = match (call, tys) {
+                (Expr::Call(f, vals), Some(tys)) if tys.len() == vals.len() => (f, vals, tys),
+                _ => {
+                    self.unsupported("a call in a `parallel` block other than of a function");
+                    continue;
+                }
+            };
+            self.g.jobs += 1;
+            let job = format!("dz_job_{}", self.g.jobs);
+            let fields: String =
+                tys.iter().enumerate().map(|(i, t)| format!(" {t} a{i};")).collect();
+            let fields = if fields.is_empty() { " char unused;".to_owned() } else { fields };
+            let passed: Vec<String> = (0..tys.len()).map(|i| format!("c->a{i}")).collect();
+            let _ = writeln!(self.g.helper_protos, "typedef struct {job} {{{fields} }} {job};");
+            let _ = writeln!(self.g.helper_protos, "static void {job}_run(void* context);");
+            let _ = write!(
+                self.g.helper_defs,
+                "static void {job}_run(void* context) {{\n    {job}* c = ({job}*)context;\n    (void)c;\n    {f}({});\n}}\n\n",
+                passed.join(", ")
+            );
+            let ctx = self.fresh("job");
+            self.push(Stmt::Decl { ty: job.clone(), name: ctx.clone(), init: None });
+            for (i, v) in vals.into_iter().enumerate() {
+                let place = Expr::raw(format!("{ctx}.a{i}"));
+                self.push(Stmt::Assign { place, op: "=", value: v });
+            }
+            jobs.push(format!("{{{job}_run, &{ctx}}}"));
+        }
+        if jobs.is_empty() {
+            return;
+        }
+        let all = self.fresh("jobs");
+        let n = jobs.len();
+        let list = Expr::raw(format!("{{{}}}", jobs.join(", ")));
+        self.push(Stmt::Decl {
+            ty: "dz_parallel_job".into(),
+            name: format!("{all}[{n}]"),
+            init: Some(list),
+        });
+        let run =
+            Expr::call("dz_native_parallel_run", vec![Expr::raw(all), Expr::raw(n.to_string())]);
+        self.push(Stmt::Expr(run));
     }
 
     /// The pointer a polymorphic receiver is read through, when it is one: the receiver
@@ -3409,9 +4096,9 @@ impl<'g, 'a> Lower<'g, 'a> {
         let p = if p.is_simple() { p } else { self.temp_of(&pty, p) };
         let mut vals = vec![p.clone()];
         let given = self.args_in_order(args);
-        for ((v, &a), want) in given.into_iter().zip(args).zip(&params) {
-            let at = self.ty(a).clone();
-            vals.push(self.coerce(v, &at, want));
+        let given_tys = self.flat_tys(args);
+        for ((v, at), want) in given.into_iter().zip(&given_tys).zip(&params) {
+            vals.push(self.coerce(v, at, want));
         }
         let slot =
             Expr::Cast(format!("const {table}*"), Box::new(p.arrow("dz_vt"))).arrow(sanitize(name));
@@ -3430,6 +4117,12 @@ impl<'g, 'a> Lower<'g, 'a> {
         if self.g.trait_object(self.ty(recv)).is_some() {
             return Some(recv);
         }
+        // A reference to a trait object, as `for &w in ws` binds one: read through it.
+        if let Ty::Ref { inner, .. } = self.ty(recv) {
+            if self.g.trait_object(inner).is_some() {
+                return Some(recv);
+            }
+        }
         if let ExprKind::Deref(inner) = self.body.expr(recv).kind {
             if self.g.trait_object(self.ty(inner)).is_some() {
                 return Some(inner);
@@ -3444,6 +4137,14 @@ impl<'g, 'a> Lower<'g, 'a> {
         let hty = self.ty(handle).clone();
         let h = self.expr(handle);
         let h = if h.is_simple() { h } else { self.temp_of(&hty, h) };
+        let h = match &hty {
+            Ty::Ref { inner, .. } if self.g.trait_object(&hty).is_none() => {
+                let inner = (**inner).clone();
+                let v = h.deref();
+                self.temp_of(&inner, v)
+            }
+            _ => h,
+        };
         let mut vals = vec![h.clone().field("data")];
         vals.extend(self.args_in_order(args));
         // Arguments left out take the trait's defaults (spec §7.6).

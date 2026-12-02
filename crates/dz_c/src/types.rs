@@ -52,6 +52,8 @@ impl Gen<'_> {
             Ty::Str | Ty::ConstStr => "str".into(),
             Ty::CStr | Ty::ConstCStr | Ty::RawCStr => "cstr".into(),
             Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => format!("p_{}", self.mangle(inner)),
+            // `&T` and `&mut T` apart: a trait may be implemented for each, differently.
+            Ty::Ref { inner, mutable: true } => format!("rm_{}", self.mangle(inner)),
             Ty::Ref { inner, .. } => format!("r_{}", self.mangle(inner)),
             Ty::Optional(inner) => format!("opt_{}", self.mangle(inner)),
             Ty::Fallible(inner) => format!("res_{}", self.mangle(inner)),
