@@ -6,6 +6,19 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## The path search sizes its list once: a large region block per search, gone (2026-12-01)
+
+After T-0334, two thirds of the roguelike benchmark's heap allocations were region memory:
+`first_step_to`, the autopilot's path search, pushed -1 once per cell into an empty
+`List<i32>`, and doubling took 72 × 32 cells, 9 KiB, to a 16 KiB array, which is
+`SCOPE_LARGE`: a block the region takes from the heap and gives back on every search. The
+allocator stays as T-0117 left it, since pooling large blocks bought speed only with a third
+more peak memory, and `malloc` and `free` together were 0.4% of the benchmark's
+instructions. The search now calls `reserve` first, so the list is 9 KiB in the region's
+chunk and is never copied as it grows: 13,136 heap allocations over 6,000 turns to 4,430,
+2,406 M instructions to 2,386 M (−0.85%), the same checksum. `world.dz` builds two lists
+of every cell the same way, only when a level is built.
+
 ## `out += format!(…)` keeps the region: `std`'s parameters that stay, through a trait (2026-12-01)
 
 After T-0334, the roguelike still had 32 sites `dz placements` called "heap: passed to

@@ -36,8 +36,12 @@ impl World {
         let width = self.map.width
         let origin = self.hero().at
         // For each cell, the cell it was reached from, as a place in this list; -1 not reached.
+        // Sized once: grown a push at a time it would double past the map's 9 KiB to 16 KiB,
+        // a block the region takes from the heap, on every search (T-0334).
+        let cells = (width * self.map.height) as usize
         let mut from = List<i32>()
-        for _ in 0..(width * self.map.height) as usize {
+        from.reserve(cells)
+        for _ in 0..cells {
             from.push(-1)
         }
         let start = origin.y * width + origin.x
