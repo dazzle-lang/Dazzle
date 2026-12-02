@@ -61,7 +61,7 @@ dz build               generate C++ and compile
 dz run                 build and execute
 dz check               type-check only, no codegen (what the editor calls)
 dz test                run #[test] functions (--format=json; exit 2 when one fails)
-dz fmt                 format in place
+dz fmt [file]...       format in place: the files given, or the project's
 dz expand <file>       print post-macro-expansion source (§12.6)
 dz api [name]          signatures and comments: std, dependencies, the project
 dz api search <words>  the declarations that say them

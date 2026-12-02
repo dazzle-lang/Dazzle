@@ -42,8 +42,8 @@ usage:
     dz lex   <file.dz>          tokenize and print the token stream
     dz parse <file.dz>          parse and print the syntax tree
     dz expand <file.dz>         print the file with every macro invocation expanded
-    dz fmt   <file.dz>...       format in place
-    dz fmt --check <file.dz>... report which files are not formatted (exit 1 if any)
+    dz fmt   [<file.dz>...]     format in place; with no file, the project in this folder
+    dz fmt --check [<file.dz>...] report which files are not formatted (exit 1 if any)
     dz fmt --stdout <file.dz>   print the formatted source without writing
     dz explain <code>           what a diagnostic means, with a wrong and a right program
     dz explain                  every diagnostic code, one line each
@@ -188,7 +188,7 @@ fn dz_main() -> ExitCode {
         Some("examples") => doc::examples_command(&args[1..]),
         Some("agent") => cmd_agent(&args[1..]),
         Some("--version" | "-V") => {
-            // A release build is named by its tag (`0.2.0`), set by the release workflow,
+            // A release build is named by its tag (`0.3.0`), set by the release workflow,
             // so a bug report says which build it came from; any other is the crate's version.
             println!("dz {}", option_env!("DZ_RELEASE").unwrap_or(env!("CARGO_PKG_VERSION")));
             ExitCode::SUCCESS
@@ -1538,6 +1538,7 @@ fn fmt_style(path: &str) -> Option<dz_fmt::Style> {
 fn cmd_fmt(args: &[String]) -> ExitCode {
     let mut check = false;
     let mut to_stdout = false;
+    let project: Vec<String>;
     let mut paths: Vec<&str> = Vec::new();
     for a in args {
         match a.as_str() {
@@ -1550,9 +1551,30 @@ fn cmd_fmt(args: &[String]) -> ExitCode {
             other => paths.push(other),
         }
     }
+    // No file: the project in this folder, every Dazzle source its manifest names, as `dz
+    // check` takes the project (T-0287). Its dependencies are theirs to format, so they are
+    // read offline and not formatted.
     if paths.is_empty() {
-        eprintln!("error: `dz fmt` needs at least one file\n\n{USAGE}");
-        return ExitCode::FAILURE;
+        let mut map = SourceMap::new();
+        let mut diags = dz_diag::Diagnostics::new();
+        if !Path::new("dazzle.toml").is_file() {
+            eprintln!("error: `dz fmt` needs a file, or a project: there is no dazzle.toml here\n\n{USAGE}");
+            return ExitCode::FAILURE;
+        }
+        let Some(ws) =
+            dz_project::load_for(Path::new("."), &mut map, &mut diags, None, false, &mut |_, _| {})
+        else {
+            dz_diag::emit_to_stderr(&map, &diags);
+            return ExitCode::FAILURE;
+        };
+        project = ws
+            .module(ws.root)
+            .sources
+            .iter()
+            .filter(|p| p.extension().is_some_and(|e| e == "dz"))
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        paths = project.iter().map(String::as_str).collect();
     }
 
     let mut failed = false;

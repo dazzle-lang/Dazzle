@@ -195,19 +195,19 @@ Dazzle publishes [nine end-to-end benchmarks](https://dazzle-lang.github.io/proj
 against C++ and Rust, with methodology and results. They are useful measurements of
 those programs—not a blanket performance guarantee.
 
-**Dazzle 0.2 was released on November 17, 2026.** The compiler runs programs
-on Linux, macOS, and Windows, but the language is young and continues to change.
-The standard library is growing, and parts of the editor tooling are unfinished.
-0.2 has no threads. The development branch has most of safe multithreading, planned for
-0.3: `parallel for` loops, `parallel` blocks, threads, a mutex and atomics; channels and
-`Once` are still to come. Freestanding embedded targets are not implemented yet.
+**Dazzle 0.3 was released on December 2, 2026.** The compiler runs programs
+on Linux, macOS, and Windows, with clang, GCC or MSVC, but the language is young and
+continues to change. The standard library is growing, and parts of the editor tooling are
+unfinished. 0.3 has most of safe multithreading: `parallel for` loops, `parallel` blocks,
+threads, a mutex and atomics, checked at compile time; closures, channels and `Once` are
+still to come. Freestanding embedded targets are not implemented yet.
 
 Dazzle's defined-behavior guarantee applies to **single-threaded safe Dazzle
 code**. `unsafe` blocks and the C/C++ libraries you call carry their own safety
 obligations.
 
 [Current status](https://dazzle-lang.github.io/project/status/)
-· [Release notes](docs/releases/v0.2.0.md)
+· [Release notes](docs/releases/v0.3.0.md)
 · [Roadmap and backlog](docs/tasks.md)
 
 ## Documentation and contributing

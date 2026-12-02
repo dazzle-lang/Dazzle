@@ -2632,3 +2632,12 @@ Literals and constructors change only where a default runs code the program can 
 every other type's C++ is as it was. **What is left:** a literal writing an *inherited* field
 still builds that field's default first, since a derived member-initialiser list cannot name
 it. `tests/run/field_init` pins all of this.
+
+## `dz fmt` with no file formats the project (T-0287; 2026-12-02)
+
+An agent following the guide ran `dz fmt` alone, as it runs `dz check`, and got the usage.
+Now `dz fmt` and `dz fmt --check` with no file take the project in the current folder: the
+`.dz` files its manifest's `sources` names, read through `dz_project::load_for` offline, so
+formatting never fetches a dependency, and a dependency's files are left to it. With no
+`dazzle.toml` there it says so. The guide, `dz new --agent`'s files and spec §17's command
+list say it; `fmt_with_no_file_takes_the_project` pins it.

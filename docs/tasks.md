@@ -9,6 +9,35 @@ the detail (`python tools/track.py show T-NNNN` prints the same). How tasks work
 
 ## Now
 
+**The 0.4 plan**, set by the user on 2026-12-02 when 0.3 was released: what 0.3's plan left
+open, moved as it stood, and C as Dazzle's output.
+
+1. **C output (D-0145).** T-0338's prototype, `crates/dz_c`, builds `roguelike_frames` with
+   the C++ build's output, and a one-function edit takes 511 ms through clang and 263 ms
+   through TCC, against 883 ms through C++ today. The user's direction: development builds
+   through TCC, release builds C through clang, Cranelift later beside TCC. Next, `dz_c`
+   covers what `dz_cpp` does (T-0338 lists what it refuses and gets wrong), and D-0145 settles
+   its options and when `dz_cpp` goes. The prototype is on the branch `c-backend`, to land on
+   `master` once `v0.3.0` is tagged.
+2. **Threads, the rest of M19.** Closures (T-0259); a `parallel for` that collects, and jobs
+   with dependencies (T-0011); results handed back by a `parallel` block (T-0267); `Once<T>`
+   and a channel (T-0296, their APIs the user's call); the ECS proof (T-0295, T-0301); per-type
+   atomic counts (T-0278); and what the ties check refuses that it could follow (T-0284,
+   T-0285, T-0286, T-0297, T-0298).
+3. **Working with an agent, the rest of M20.** Diagnostics for habits from Rust and C++
+   (T-0059), checking a game headless (T-0065), the eval (T-0252), and T-0330's last row.
+4. **Doc tests (T-0067)**, a design task: its syntax is the user's call.
+5. **Editor speed (M9):** T-0023 (incremental analysis) and T-0025 (`std` checked once).
+6. **Placement, the rest of M22:** T-0340 (T-0147's last two cases), T-0291 (placement redone
+   for the whole program after any edit) and T-0336 (the hover says which parameters stay in
+   the call).
+7. **A large program (T-0138)**: the roguelike toward ten thousand lines, by the user's call
+   of 2026-12-02 (it is about 5,000 today).
+
+**0.3 is released (2026-12-02, `v0.3.0`, at r186)**, the user's call: what its plan had done
+by then, the rest moved to 0.4 above. Its notes are `docs/releases/v0.3.0.md`. What follows
+is the record of how 0.3 was reached.
+
 **The 0.3 plan**, set by the user on 2026-11-18, with a seventh part added on 2026-11-29. Of
 the first six, the first three and the last are
 new roadmap milestones (§19), each with its criterion there. Not in 0.3, by the user's call the same day:
@@ -296,8 +325,8 @@ r57 (stderr, `Time`, generic methods, `Random`, `Path` and `File`); what follows
 from M12's open tasks. Later, by the roadmap: fetched packages (M16), hot reload (M13), and
 the release workflow and installer (T-0076).
 
-**When asked what there is to work on**, answer from the 0.3 plan at the top of this
-section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' open tasks come after.
+**When asked what there is to work on**, answer from the 0.4 plan at the top of this
+section, in its order. Other milestones' open tasks come after.
 
 ## M7a — C interop: a vendored C library, built from source (1 open)
 
@@ -376,22 +405,21 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0298](tasks/T-0298-mut-array-passed-function-that-returns.md)** &mut of an array passed to a function that returns a view of it is DZ0436 · deferral, checker
 - **[T-0301](tasks/T-0301-port-ecs-benchmark-library-from-query2.md)** Port the ECS benchmark's library from query2 to the one query over a pack · feature, concurrency
 
-## M20 — Working with an agent (6 open)
+## M20 — Working with an agent (5 open)
 
 - **[T-0059](tasks/T-0059-diagnostics-for-habits-from-rust-c.md)** Diagnostics for habits from Rust and C++ · feature, llm-tooling
 - **[T-0065](tasks/T-0065-checking-game-without-looking-at-it.md)** Checking a game without looking at it · feature, llm-tooling
 - **[T-0067](tasks/T-0067-doc-tests.md)** Doc tests · design, language
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
-- **[T-0287](tasks/T-0287-dz-fmt-with-no-file-formats.md)** dz fmt with no file formats the project, as dz check checks it · feature, llm-tooling
 - **[T-0330](tasks/T-0330-what-d-0142-narrower-clauses-body.md)** "What D-0142's narrower clauses and the body-kills hint leave: recursion, the fewest edits, the walk kept, clause order" · deferral, ownership
 
 ## M22 — Placement finished (3 open)
 
-- **[T-0147](tasks/T-0147-skip-more-drops-value-lent-as.md)** Skip more drops: a value lent as &mut, built by a trait method, or in a generic body · feature, ownership
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
 - **[T-0336](tasks/T-0336-hover-says-which-by-value-parameters.md)** The hover says which by-value parameters stay in the call · feature, ownership
+- **[T-0340](tasks/T-0340-skip-drop-value-built-by-function.md)** Skip the drop of a value built by a function value, or by a trait default an implementation inherits · feature, ownership
 
-## none — not scheduled (18 open)
+## none — not scheduled (19 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -411,3 +439,4 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0337](tasks/T-0337-raw-pointer-element-address-passed-as.md)** A raw pointer's element address passed as a pointer argument emits the element · bug, codegen
 - **[T-0338](tasks/T-0338-c-backend-measured-against-c.md)** A C backend, measured against the C++ one with clang and TCC · feature, codegen
 - **[T-0339](tasks/T-0339-module-code-compiled-file-per-dazzle.md)** A module's code compiled a file per Dazzle source file, so an edit recompiles one file · feature, tooling
+- **[T-0341](tasks/T-0341-c-backend-builds-every-program-c.md)** The C backend builds every program the C++ one does · feature, codegen

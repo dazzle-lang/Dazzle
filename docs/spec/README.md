@@ -1,6 +1,6 @@
 # The Dazzle Language Specification
 
-**Version:** 0.2 (released 2026-11-17), revision 186
+**Version:** 0.3 (released 2026-12-02), revision 186
 **Status:** M0–M8, M10, M11, M14 and M15 implemented, and most of M9, M12 and M19 — Dazzle
 programs compile and run, own, move and drop their resources deterministically, have no
 undefined behaviour outside `unsafe` on one thread (§1.1), get their memory where the
@@ -9,17 +9,19 @@ and C++ libraries that `dz` builds from vendored source, run about as fast as th
 programs written in C++, and are edited with a language server. Still to come: the editor
 lacks some code actions and incremental analysis (M9), and the standard library, which has
 carried a game written without C++ (M12's criterion), is still growing. Threads (§22) are
-mostly built, after 0.2: `parallel for`, `parallel` blocks, `spawn`, `Mutex` and atomics
-work; `Once`, channels, closures and a block's results do not exist yet (M19).
+mostly built: `parallel for`, `parallel` blocks, `spawn`, `Mutex` and atomics work;
+`Once`, channels, closures and a block's results do not exist yet (M19).
 Open work is the backlog, `docs/tasks.md`; what was built, milestone by milestone, is in `docs/log/`.
 
 **0.1 was released on 2026-11-04**, at revision 117, by the author's decision: a language
 server to work in (§19 M9), a standard library a game is written against (M12), and C++
 interop (M7) were all there. **0.2 was released on 2026-11-17**, at revision 143, again the
 author's decision: memory placed across calls, incremental builds, Dear ImGui called as C++
-writes it, dependencies fetched with git, and benchmarks level with C++. The language is still
+writes it, dependencies fetched with git, and benchmarks level with C++. **0.3 was released on
+2026-12-02**, at revision 186, the author's call: threads checked at compile time, tools for
+coding agents, MSVC, and memory placement finished, with what its plan left moved to 0.4. The language is still
 young and still changes. This document is revised, not versioned: the revision numbers in §21
-track *changes to the language*, and the compiler's releases (`v0.1.0`, `v0.2.0`, …) say
+track *changes to the language*, and the compiler's releases (`v0.1.0`, `v0.2.0`, `v0.3.0`, …) say
 which revision they carry.
 **Target:** a systems language that compiles to readable C++17, for the places C++ is used
 today: games and engines, embedded systems, tools, and real-time code.

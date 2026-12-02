@@ -15,11 +15,12 @@ hook (`.claude/settings.json`) runs `git pull --ff-only` and prints the result; 
 the pull failed, or the pull cannot fast-forward cleanly (uncommitted changes, a conflict, a
 diverged branch), stop and tell the user rather than stashing, rebasing or resolving it.
 
-Where it stands: 0.2 is released (2026-11-17, at r143; 0.1 was 2026-11-04). M0–M8, M10, M11, M14 and M15 are done; most of M9 (`dz lsp` and the VS
-Code extension) was pulled forward; what 0.2 was is in the `## Now` section of
-`docs/tasks/README.md`. **0.3 is planned** (2026-11-18), at the top of that section: threads
-(M19), working with an agent (M20), MSVC (M21), placement finished (M22), doc tests and
-editor speed.
+Where it stands: 0.3 is released (2026-12-02, at r186; 0.2 was 2026-11-17, 0.1 2026-11-04).
+M0–M8, M10, M11, M14 and M15 are done, and M21's tasks; most of M9 (`dz lsp` and the VS Code extension)
+was pulled forward; what 0.3 was is in the `## Now` section of `docs/tasks/README.md`.
+**0.4 is planned** (2026-12-02), at the top of that section: C as Dazzle's output (D-0145,
+T-0341), then what 0.3 left of threads (M19), working with an agent (M20), doc tests, editor
+speed, placement (M22) and the large program (T-0138).
 **`docs/tasks.md` is the backlog** — what is next, and every open task by milestone.
 Spec §19 is the roadmap.
 
@@ -55,7 +56,7 @@ Each is a folder of small files, so read the one you need rather than all of it.
   one `D-NNNN` file each. `D-00NN` is what older text cites as `18.NN`.
 - **`docs/tasks.md`** — **the backlog: read it first.** What is next, then every open task,
   one line each, grouped by milestone. **When asked what there is to work on, answer from
-  it**: the 0.3 plan first (M19, M20, M21, M22), then the other milestones. It is generated from
+  it**: the 0.4 plan first, in its order, then the other milestones. It is generated from
   `docs/tasks/`, so it is always current: **never edit it by hand.**
 - **`docs/tasks/`** — open and done work, one `T-NNNN` file each with a `milestone`, `status`,
   `kind` and `area` header; deferrals are `kind: deferral`. Add a task with `python
@@ -94,14 +95,15 @@ section, append rather than shift.
 The user drives language design; Claude writes the compiler. Propose alternatives freely,
 but design changes are the user's call, not something to slip into an implementation.
 
-### The version is 0.2
+### The version is 0.3
 
-**0.2 was released on 2026-11-17** (`v0.2.0`, at revision 143), and 0.1 on 2026-11-04
-(`v0.1.0`, at revision 117), each the user's decision. A compiler release is a tag, `v0.2.N`,
+**0.3 was released on 2026-12-02** (`v0.3.0`, at revision 186), 0.2 on 2026-11-17 (`v0.2.0`,
+at revision 143) and 0.1 on 2026-11-04 (`v0.1.0`, at revision 117), each the user's
+decision. A compiler release is a tag, `v0.3.N`,
 built and published by `.github/workflows/release.yml`, with `docs/releases/<tag>.md`, when
 there is one, as its notes; tag one only when the user asks for a release.
 
-**Do not bump the version number** past 0.2: the next version is the user's call. The spec
+**Do not bump the version number** past 0.3: the next version is the user's call. The spec
 is *revised*, not versioned: `r1`, `r2`, … in §21. If a change feels big enough to deserve a
 version bump, it deserves a revision row and nothing more.
 

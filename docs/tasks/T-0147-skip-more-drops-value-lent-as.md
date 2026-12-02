@@ -2,7 +2,7 @@
 id: T-0147
 title: Skip more drops: a value lent as &mut, built by a trait method, or in a generic body
 milestone: M22
-status: open
+status: done
 kind: feature
 area: ownership
 ---
@@ -103,20 +103,6 @@ function that returns `format!(…)` builds whole.
   `TraitDefaults` body was, which, kept only for default arguments, has no `return` and was
   whole vacuously. No call reads it now.
 
-**What is left.**
-
-- *A function value's*, `let make: fn(i32) -> List<i32> = counted; make(n)`. Its call is
-  placed, since a function type passes the placement on, but which function it is is not
-  known. It would skip when every function taken as a value (every `FnItem` and
-  `MethodItem` in the program, through a trait's every implementation for a trait's) whose
-  type could be this one (the same result type, or one with a parameter) builds whole, and
-  nothing else can make a function value: an `extern fn` has no body, so it is not whole, and
-  reflection would need checking.
-- *A trait's default that an implementation inherits*. `dz_mono`'s `impl_default` copies the
-  trait's `Method` body with the implementation's owner, `ImplMethod`, which has no
-  placement, so the copy builds every value on the heap, its result too, whatever placement
-  it is passed (`Cached::values` in `tests/run/region_skipped_drops` shows it). Such a call
-  is not taken as whole. The fix is placement's: emit the copy with the trait body's
-  placement (the same expression ids; check that no decision depended on `Self`), and then
-  `Drops::implementation` can return the trait's `Method` body for an implementation without
-  its own. That is a result placement gap, more than a drop, and belongs with T-0141.
+**What is left** went to [T-0340](T-0340-skip-drop-value-built-by-function.md) on 2026-12-02,
+when 0.3 was prepared: a value built by a function value, or by a trait's default an
+implementation inherits.

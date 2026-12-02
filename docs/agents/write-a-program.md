@@ -65,7 +65,7 @@ compile. The primer is one page of whole programs and a table of what differs.
 | find where a name is used | `dz query references Player::health` |
 | rename it | `dz rename Player::health hp` |
 | test, run | `dz test`, `dz run` (`dz test --format=json` for a tool) |
-| format | `dz fmt src/main.dz` |
+| format | `dz fmt` (every file of the project), `dz fmt src/main.dz` |
 | look something up | `dz doc search hash map`, `dz doc §9.4` |
 | copy a working program | `dz examples`, `dz examples show ecs` |
 
