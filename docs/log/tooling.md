@@ -2849,3 +2849,22 @@ temporary array viewed as a slice, dropped as the statement ends.
 121 of 129 run programs pass through TCC, clang and gcc. Four of the eight left out print
 drops of the C++ output's own reset temporaries, which the C output does not make; the
 other four compile C++. T-0341 lists both, and what is left outside `tests/run`.
+
+## The C backend: 128 of the run programs, and whose drops are the language's (T-0341; 2026-12-02)
+
+Four programs printed more `drop` lines through C++ than through C. Each extra one is a
+value of the C++ output's own: a by-value parameter's copy that the ABI destroys after the
+callee moved its parameter into a local (`take_ownership_of_params`), a struct literal's
+temporary before it is converted to `T?`, and an optional moved from by `or`, which C++
+keeps full with its payload emptied where §6.4 resets a `T?` to `none`. Each is reset, so
+its `drop` prints the defaults. §6.5 and D-0143 say a moved-from binding is dropped once, at
+its defaults; that is what C prints, the same through TCC, gcc and clang, so it is now
+`expected.txt`. The C++ output's is kept beside it as `expected.cpp.txt`, read by the C++
+backend's tests through `cpp_expected`, until T-0342 removes that backend.
+
+The worker libraries of `atomics`, `mutex` and `thread_statics`, which made threads for the
+test from outside Dazzle, were C++ (`std::thread`). They are C now, `pthread` on POSIX and
+`CreateThread` on Windows, and both backends build them as they build any C library.
+
+128 of 129 run programs pass through the C backend. The one left, `cppinterop`, imports a
+C++ header's classes, overloads and templates, which D-0145 removes (T-0342).

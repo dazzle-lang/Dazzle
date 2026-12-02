@@ -8,9 +8,9 @@ native = { cpp = "workers" }
 
 [cpp.libs.workers]
 root         = "native"
-sources      = ["*.cpp"]
+sources      = ["*.c"]
 include_dirs = ["."]
-import       = ["workers.hpp"]
+import       = ["workers.h"]
 keeps        = []
 
 [build]

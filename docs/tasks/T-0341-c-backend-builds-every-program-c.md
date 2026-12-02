@@ -19,10 +19,12 @@ development builds through TCC, release builds C through clang. A one-function e
 C++ today, and TCC compiles in a twelfth of clang++'s memory. None of it is usable until C
 builds what a user writes.
 
-**Where it stands (2026-12-02).** `tests/run` through TCC: 121 of 129 print their
+**Where it stands (2026-12-02).** `tests/run` through TCC: 128 of 129 print their
 `expected.txt` (`C_BACKEND_PROGRAMS`), against 51 when this task was opened; the run test
 passes through TCC, clang and gcc, about 13 s each, 9.5 of them `roguelike_sim`'s own run
-(as long under C++). The eight left out are listed below. Done since T-0338: a `for`
+(as long under C++). The one left out, `cppinterop`, imports a C++ header's classes,
+overloads and templates, which D-0145 removes with the C++ backend
+([T-0342](T-0342-c-only-output-c-backend-c.md)). Done since T-0338: a `for`
 over an `Iterate` in every shape (a tuple taken apart, `indexed()`, a consuming loop over an
 array, a range held in a variable), with a pass's bindings dropped on `break` and `continue`;
 `or` and `if let` on a `Nullable` handle, its guard dropped where the `if let` ends; `Rc`'s
@@ -75,17 +77,8 @@ literal of trait objects; a `for` over, and an index into, a pointer to an array
 temporary array viewed as a slice, dropped as the statement ends.
 
 **What it would take.** What is left:
-- four run programs print drops the spec does not ask for: the C++ output passes a moved
-  value through temporaries of its own, each reset and then dropped at its defaults, so
-  `drop 0` or `drop ` lines appear that the C output, which makes no such temporaries, does
-  not print (`discarded_move`, `optionals`, `generic_methods`, `default_bodies`). Their
-  `expected.txt` pins C++'s behaviour; whether those lines are the language's is the user's
-  call (spec §6.4 says a moved-from value's drop runs, not how many temporaries a move makes);
-- four build C++ of their own, which a C build has no C++ compiler for: `atomics`, `mutex`
-  and `thread_statics` compile a C++ library, `cppinterop` imports a C++ header, and
-  `tests/bench` compiles a C++ library. D-0145 (decided 2026-12-02, option 1) drops C++
-  import, so these are rewritten in C or removed by
-  [T-0342](T-0342-c-only-output-c-backend-c.md), not made to build here;
+- `cppinterop` and `tests/bench`'s C++ library, which T-0342 removes or rewrites with the
+  C++ backend (D-0145);
 - `parallel for` runs its passes one after another, in order: the output is the same, the
   speed is not;
 - outside `tests/run`: `examples/ecs` stops at a C compile error (`query.dz:114`, an
@@ -113,6 +106,16 @@ tests (`matrix`, `deep`, `api`, `reuse`, `stamp`, `doc`) drive only the C++ pipe
 The run tests then run under both backends (`C_BACKEND_PROGRAMS` becomes every program but
 those whose output is a C++ artifact the spec leaves open, listed with the reason), and CI
 runs them through TCC as well as clang and gcc.
+
+Four run programs printed more drops through C++ than through C: the C++ output passes a
+moved value through temporaries of its own (a by-value parameter's ABI copy, an optional
+kept full with its payload emptied), each dropped at its defaults. The C output drops what
+§6.5 and D-0143 name, each moved-from binding once, so its output is now each program's
+`expected.txt`, the same through TCC, gcc and clang; the C++ output's is
+`expected.cpp.txt`, which the C++ backend's tests read and T-0342 deletes with it
+(`discarded_move`, `optionals`, `generic_methods`, `default_bodies`). The worker libraries of
+`atomics`, `mutex` and `thread_statics` are C now, threads by `pthread` or `CreateThread`,
+built by both backends.
 
 **What comes after:** D-0145 is decided (2026-12-02, option 1): C is the only output and C++
 header import goes. [T-0342](T-0342-c-only-output-c-backend-c.md) makes `dz_c` the default

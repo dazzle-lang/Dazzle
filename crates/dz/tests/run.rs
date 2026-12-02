@@ -98,6 +98,18 @@ fn normalise(s: &str) -> String {
     s.replace("\r\n", "\n").trim_end().to_owned()
 }
 
+/// What a program prints through the C++ backend: `expected.cpp.txt` where it has one, else
+/// `expected.txt`. The C++ output passes a moved value through temporaries of its own, each
+/// reset and dropped at its defaults, so a type whose `drop` prints shows more drops than the
+/// language makes (spec §6.5, D-0143): `expected.txt` has the language's, which the C backend
+/// prints, and `expected.cpp.txt` the C++ output's, until T-0342 removes the C++ backend.
+fn cpp_expected(dir: impl AsRef<Path>) -> String {
+    let dir = dir.as_ref();
+    let cpp = dir.join("expected.cpp.txt");
+    let file = if cpp.exists() { cpp } else { dir.join("expected.txt") };
+    std::fs::read_to_string(file).unwrap()
+}
+
 /// Every program here that does not panic, built with `--track-memory` (spec §14.2), prints
 /// what it does untracked and reports no leak (T-0211). A drop a region makes unnecessary and
 /// skipped wrongly (T-0118) is a leak and nothing else, so this is where one shows: the
@@ -111,7 +123,7 @@ fn every_program_frees_everything_it_allocates() {
     }
     let found = projects();
     parallel::for_each(&found, |(name, dir)| {
-        let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
+        let expected = normalise(&cpp_expected(dir));
         if expected.starts_with("panic!") {
             return;
         }
@@ -157,7 +169,7 @@ fn every_program_produces_its_expected_output() {
         // marker part of the expected output, and the test then looked for the literal
         // "panic!" in the program's own stderr — which is how this passed on a Linux
         // checkout and failed on a Windows one.
-        let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
+        let expected = normalise(&cpp_expected(dir));
         let should_panic = expected.starts_with("panic!");
         let expected_body =
             expected.strip_prefix("panic!\n").map(str::to_owned).unwrap_or(expected);
@@ -195,18 +207,14 @@ fn every_program_produces_its_expected_output() {
 }
 
 /// The programs here that the C backend builds and that print their `expected.txt` through
-/// it (T-0338, T-0341). The eight missing are of two kinds. Four print something the spec
-/// leaves open and C++ happens to do one way: how many reset temporaries a move passes
-/// through, each dropped at its defaults (`discarded_move`, `optionals`, `generic_methods`,
-/// `default_bodies`). Four build C++ of their own, a library (`atomics`, `mutex`,
-/// `thread_statics`) or an imported C++ header (`cppinterop`), which a C build has no C++
-/// compiler for: D-0145 drops C++ import, and T-0342 rewrites them in C. Add a program once
-/// it passes.
+/// it (T-0338, T-0341): every one but `cppinterop`, which imports a C++ header's classes,
+/// overloads and templates, what D-0145 removes with the C++ backend (T-0342).
 const C_BACKEND_PROGRAMS: &[&str] = &[
     "allocators",
     "argorder",
     "assert",
     "assoc",
+    "atomics",
     "binary_heap",
     "bit_set",
     "branch_temporaries",
@@ -222,8 +230,10 @@ const C_BACKEND_PROGRAMS: &[&str] = &[
     "containers",
     "cut_panics",
     "cutting",
+    "default_bodies",
     "defaults",
     "deque",
+    "discarded_move",
     "dynamic",
     "element_copy",
     "element_indices",
@@ -238,6 +248,7 @@ const C_BACKEND_PROGRAMS: &[&str] = &[
     "float_text",
     "formatting",
     "generic_base",
+    "generic_methods",
     "generics",
     "handle_upcast",
     "handles",
@@ -265,9 +276,11 @@ const C_BACKEND_PROGRAMS: &[&str] = &[
     "math",
     "method_values",
     "moves",
+    "mutex",
     "names",
     "no_heap",
     "optional_owned",
+    "optionals",
     "owner_arena",
     "ownership",
     "pack_patterns",
@@ -308,6 +321,7 @@ const C_BACKEND_PROGRAMS: &[&str] = &[
     "take_replace",
     "tests",
     "text",
+    "thread_statics",
     "threads",
     "tie_guard",
     "time",
@@ -403,7 +417,7 @@ fn regions_change_nothing() {
             eprintln!("skipping {name}: it builds a library with CMake, which is not installed");
             return;
         }
-        let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
+        let expected = normalise(&cpp_expected(dir));
         let copy = copy_fixture(name, &format!("dz_heap_{name}"));
         let out = Command::new(dz())
             .args(["run", copy.to_str().unwrap()])
@@ -454,7 +468,7 @@ fn every_program_is_clean_under_sanitizers() {
             eprintln!("skipping {name}: it builds a library with CMake, which is not installed");
             return;
         }
-        let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
+        let expected = normalise(&cpp_expected(dir));
         let copy = copy_fixture(name, &format!("dz_san_{name}_{regions}"));
         let what = format!("{name} (regions {})", if *regions == "1" { "on" } else { "off" });
         let out = sanitized_run(&what, &copy, regions);
@@ -515,7 +529,7 @@ fn threaded_programs_are_clean_under_thread_sanitizer() {
         .collect();
     parallel::for_each(&runs, |(name, regions, tracked)| {
         let dir = run_dir(name);
-        let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
+        let expected = normalise(&cpp_expected(dir));
         let tag = if *tracked { "tracked" } else { regions };
         let copy = copy_fixture(name, &format!("dz_tsan_{name}_{tag}"));
         let what = format!("{name} (regions {regions}{})", if *tracked { ", tracked" } else { "" });
@@ -2760,7 +2774,7 @@ fn a_recipe_can_pass_flags_to_the_compiler() {
         "a flag from the recipe should reach the compiler\n{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
+    let expected = normalise(&cpp_expected(dir));
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), expected);
 }
 
@@ -4155,8 +4169,7 @@ fn std_clauses_hold_under_check_trusted() {
         let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "{fixture} under check_trusted:\n{stderr}");
-        let expected =
-            normalise(&std::fs::read_to_string(run_dir(fixture).join("expected.txt")).unwrap());
+        let expected = normalise(&cpp_expected(run_dir(fixture)));
         assert_eq!(stdout, expected, "{fixture} under check_trusted");
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -19,8 +19,12 @@ the C++ one does, the C++ side goes:
 - `import cpp` of C++ in `crates/dz_cppimport`: classes, overloads, templates (spec §15.3,
   §15.4) and exporting to C++ (§15.5). C headers stay as they are.
 - The programs that use C++: the Dear ImGui part of `examples/sdl3` (through cimgui, its C
-  API, or without ImGui), `tests/run/cppinterop`, and the C++ worker code of
-  `tests/run/atomics`, `mutex` and `thread_statics`, written as C.
+  API, or without ImGui), `tests/run/cppinterop`, and `tests/bench`'s C++ library. (The
+  worker code of `tests/run/atomics`, `mutex` and `thread_statics` is C already, T-0341.)
+- The four `expected.cpp.txt` files under `tests/run` (`discarded_move`, `optionals`,
+  `generic_methods`, `default_bodies`), the C++ output's extra drops of its own
+  temporaries, and `cpp_expected` in `crates/dz/tests/run.rs`, which reads them; the C++
+  backend's tests then read `expected.txt` or go with it.
 - Spec §0.1, §15 and §16, a §21 row for the language change, CLAUDE.md's invariant 7 and its
   description of the layout, and the manifest's `cpp = "…"` spelling (perhaps `c = "…"`,
   the user's call).
