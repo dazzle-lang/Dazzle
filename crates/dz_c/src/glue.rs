@@ -56,6 +56,9 @@ impl Gen<'_> {
         if !self.helpers.insert(name.clone()) {
             return Some(name);
         }
+        if self.drop_is_std_only(t) {
+            self.silent_drops.insert(name.clone());
+        }
         let c = self.c_ty(t);
         let _ = writeln!(self.helper_protos, "static void {name}({c}* v);");
         let mut body = String::new();
@@ -153,13 +156,25 @@ impl Gen<'_> {
     /// `std`'s, which on a reset value frees nothing and says nothing (spec §6.4). A trait
     /// object may be anything, so it is not.
     pub fn drop_is_std_only(&self, t: &Ty) -> bool {
-        fn go(g: &Gen<'_>, t: &Ty, depth: usize) -> bool {
-            if depth > 8 {
+        // A type met again inside itself, `Expr` through `Box<Expr>`, is the one already
+        // being answered: what else it holds decides. The depth only stops a type that grows
+        // as it nests, `Tree<T>` holding a `Tree<Box<T>>`.
+        fn go(g: &Gen<'_>, t: &Ty, depth: usize, seen: &mut Vec<Ty>) -> bool {
+            if depth > 32 {
                 return false;
             }
             if g.trait_object(t).is_some() {
                 return false;
             }
+            if seen.contains(t) {
+                return true;
+            }
+            seen.push(t.clone());
+            let ok = named(g, t, depth, seen);
+            seen.pop();
+            ok
+        }
+        fn named(g: &Gen<'_>, t: &Ty, depth: usize, seen: &mut Vec<Ty>) -> bool {
             match t {
                 Ty::Named { sym, args } => {
                     let own_drop = g.hir.find(&BodyOwner::Drop(*sym)).is_some()
@@ -172,28 +187,28 @@ impl Gen<'_> {
                             .table
                             .field_types(*sym, args, &s.fields)
                             .iter()
-                            .all(|f| go(g, f, depth + 1)),
+                            .all(|f| go(g, f, depth + 1, seen)),
                         Some(ItemSig::Union { variants, .. }) => variants.iter().all(|v| {
-                            v.carries.map_or(true, |c| go(g, &Ty::plain(c), depth + 1))
+                            v.carries.map_or(true, |c| go(g, &Ty::plain(c), depth + 1, seen))
                                 && g.table
                                     .payload_types(*sym, args, v)
                                     .iter()
-                                    .all(|f| go(g, f, depth + 1))
+                                    .all(|f| go(g, f, depth + 1, seen))
                         }),
                         _ => true,
                     };
                     // A container's elements are dropped by its own `drop`.
-                    fields_ok && args.iter().all(|a| go(g, a, depth + 1))
+                    fields_ok && args.iter().all(|a| go(g, a, depth + 1, seen))
                 }
                 Ty::Optional(i) | Ty::OwnPtr { inner: i, .. } | Ty::Fallible(i) => {
-                    go(g, i, depth + 1)
+                    go(g, i, depth + 1, seen)
                 }
-                Ty::Array { elem, .. } => go(g, elem, depth + 1),
-                Ty::Tuple(ts) => ts.iter().all(|x| go(g, x, depth + 1)),
+                Ty::Array { elem, .. } => go(g, elem, depth + 1, seen),
+                Ty::Tuple(ts) => ts.iter().all(|x| go(g, x, depth + 1, seen)),
                 _ => true,
             }
         }
-        go(self, t, 0)
+        go(self, t, 0, &mut Vec::new())
     }
 
     /// The type's own `drop`, written in it or in an `impl Drop` (spec §6.5).

@@ -152,15 +152,41 @@ clang had loaded it before the test, 8 bytes over the byte the last `push` store
 store-forwarding stall per character, in the C build only because inlining left a
 different shape there (it made the C++ build 7% faster too).
 
+Two more, for gcc's `expr` (1.48 to 1.21; clang's 1.03 to 0.95, faster than C++):
+
+- **A `!->` function returns through pointers its caller passes** (`lower::has_out_form`):
+  `bool f__o(args, T* dz_out, dz_Error* dz_err)`. `let x = f() or return` passes `&x` and
+  the caller's own `dz_err`, so the value is built where it goes and an error is passed on
+  where it is; `return g() or return` passes its own `dz_out`. A result struct returned by
+  value had been built in the callee, copied to the caller's slot, then its value copied
+  out, and gcc read each copy back in wider loads than it was written in: the parser's three
+  functions ran 268M cycles against C++'s 126M, and 160M after. An `or` is the only thing a
+  program does with a fallible call (spec §9.7), so nearly every call takes it; a call
+  through a function pointer, a trait table or a task calls `f`, a wrapper that returns the
+  struct, made only where something names it. Making every `return` write one named result
+  (so gcc builds it in the caller's slot) was tried first: 13% slower.
+- **A moved-from local's reset and drop are left out where nothing could see them**
+  (`moved.rs`): the drop when every `drop` in the type is `std`'s (which on a reset value
+  frees nothing), and the reset when nothing reads the local before it is overwritten,
+  returned past or out of scope. A recursive type's drop is not inlined, so `lhs =
+  Expr::Binary{ lhs: Box<Expr>(lhs), … }` called it on the reset `lhs` a million times.
+  `drop_is_std_only` now answers for a type that holds itself (`Expr` through `Box<Expr>`),
+  which it had given up on, so such a local is also returned as itself.
+
+Tried for what is left of gcc's `expr` and not kept: a `Token` copied out of its list, or
+stored into it, variant by variant, as a C++ move does (1% better for the store, 20% worse
+for the copy out, since gcc no longer keeps the token in registers); the tag after the
+payload (5% worse); a `case` payload read in place (no change).
+
 `tests/bench_programs`, C time over C++ time, 2026-12-02 (7 runs each, interleaved, both
 with regions):
 
 | | astar | expr | frame | generics | nbody | raytrace | words |
 |---|---|---|---|---|---|---|---|
 | gcc, first | 1.23 | 1.73 | 2.19 | 1.17 | 6.82 | 1.14 | 1.31 |
-| gcc, now | 0.98 | 1.48 | 1.27 | 1.02 | 1.01 | 1.16 | 1.06 |
+| gcc, now | 0.98 | 1.21 | 1.26 | 1.02 | 1.01 | 1.16 | 1.04 |
 | clang, first | 1.25 | 1.29 | 1.65 | 1.08 | 6.87 | 1.14 | 1.45 |
-| clang, now | 1.07 | 1.03 | 1.10 | 1.06 | 0.99 | 1.01 | 1.01 |
+| clang, now | 1.06 | 0.95 | 1.08 | 1.06 | 1.01 | 1.01 | 1.02 |
 
 **What the C++ output does for speed, against the C output** (2026-12-02): each speed fix
 `dz_cpp` records (its comments cite the task and the measurement), checked in the C output
@@ -186,16 +212,21 @@ path as unlikely.
 
 What is left:
 
-- **A large value returned through a slot its caller passes**: gcc's `expr` (1.48) copies
-  the `Token` `peek` returns, then its payload again, and its 16-byte reloads straddle the
-  stores; `frame`'s `Formatter` is still copied where a function returns one it did not
-  build in a local. Binding a `case` payload in place alone gained nothing.
-- **clang `frame` (1.10), `astar` (1.07), `generics` (1.06)**: what is left of `astar` is
+- **gcc's `expr` (1.21)**: 40M store-forwarding failures against C++'s 15M. gcc keeps a
+  union value (`Token`, `Expr`) in memory, written field by field and copied in 16-byte
+  loads that straddle those stores: `peek`'s token copied out of the list then its payload
+  read, and a token built and pushed. Copying variant by variant made it worse (above);
+  what is left to try is building a value where it goes (a `push` of a literal), and
+  returning a plain value through the caller's slot as `!->` now does, which also covers
+  `frame`'s `Formatter`, copied where a function returns one it did not build in a local.
+- **gcc `frame` (1.26)**: not profiled since the out form.
+- **clang `frame` (1.08), `astar` (1.06), `generics` (1.06)**: what is left of `astar` is
   spread over the heap's element moves, 3% more instructions with no one cause.
 - **gcc `raytrace` (1.16)** runs the same instructions as C++ (4% more, fewer branches);
   a profile with hardware counters should explain it.
-- **Beyond C++**: `restrict` on a `&mut` parameter, which Dazzle proves exclusive; not
-  resetting or dropping a moved-from value the flow analysis knows is reset.
+- **Beyond C++**: `restrict` on a `&mut` parameter, which Dazzle proves exclusive. A
+  moved-from local's reset and drop are now left out within a block (`moved.rs`); across
+  branches it would take the flow analysis's knowledge of what is moved.
 
 **What comes after:** D-0145 is decided (2026-12-02, option 1): C is the only output and C++
 header import goes. [T-0342](T-0342-c-only-output-c-backend-c.md) makes `dz_c` the default
@@ -221,4 +252,6 @@ and removes `dz_cpp` and C++ import once this task is done.
 | `Enum`'s functions on an enum | `Gen::enum_fn` in `glue.rs` |
 | Memory placement (spec §14.6): regions, result placements, homes, owner arenas, placed copies | `Lower::open_region`, `call_placement`, `home_placement`, `arena_placement`, `arena_cleared`, `skips_drop` in `lower.rs`; `Gen::takes_result`, `passes_result`, `fn_value`, `forwarded_args`, `heap_placement_text`, `arena_fields`, `arena_fns` in `lib.rs`; `Gen::placed_copy_glue` in `glue.rs`; the placements passed in by `crates/dz/src/cbuild.rs` |
 | A constant array of literals read in place; a local returned as it is | `in_place_constant`, `Lower::static_constant` and `Lower::returned` in `lower.rs`; `Gen::drop_is_std_only` in `glue.rs` |
+| A `!->` function's out form and its wrapper | `has_out_form`, `Lower::function` (the prototype and the wrapper), `Lower::return_result`, `Lower::or_expr`, `out_plan`, `or_failure`, and the end of `Lower::call` in `lower.rs`; `Gen::out_form`, `Gen::function` and `drop_unused_wrappers` in `lib.rs` |
+| A moved-from local's reset and drop left out | `crates/dz_c/src/moved.rs`, run from `Lower::function`; `Gen::silent_drops`, filled in `make_drop_glue` in `glue.rs` |
 | The model for each missing piece | `crates/dz_cpp/src/lib.rs` and `runtime.rs`; `std`'s natives in `dz_native.cpp`, emitted beside the C++ |

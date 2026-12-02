@@ -34,6 +34,7 @@ mod dyns;
 mod glue;
 mod ir;
 mod lower;
+mod moved;
 mod num;
 mod poly;
 mod reflect;
@@ -101,6 +102,11 @@ pub struct Gen<'a> {
     natives: HashSet<String>,
     /// Drop glue and other helpers made per type, by name.
     helpers: HashSet<String>,
+    /// The drop glue of types whose drop runs only `std`'s code (`drop_is_std_only`): on a
+    /// reset value it does nothing a program can see, so `moved` may leave it out.
+    silent_drops: HashSet<String>,
+    /// The result-returning wrappers of bodies in their out form, by name.
+    wrappers: HashSet<String>,
     /// Functions made from one expression of another body, a default argument's: their
     /// value is their root, as a constant's is.
     value_fns: HashSet<String>,
@@ -168,6 +174,8 @@ pub fn emit(
         placements,
         natives: HashSet::new(),
         helpers: HashSet::new(),
+        silent_drops: HashSet::new(),
+        wrappers: HashSet::new(),
         value_fns: HashSet::new(),
         helper_protos: String::new(),
         helper_defs: String::new(),
@@ -236,6 +244,7 @@ pub fn emit(
     if let Some(entry) = &entry {
         named.push_str(entry);
     }
+    drop_unused_wrappers(&mut g, &named);
     let local_protos = internal_linkage(&mut g, &named);
 
     // The header: what every file needs to call any function, in an order that does not
@@ -490,6 +499,44 @@ pub fn emit(
     let mut seen = HashSet::new();
     unsupported.retain(|u| seen.insert(u.clone()));
     Emitted { files, sources, unsupported }
+}
+
+/// Leaves out the result-returning wrapper of a body in its out form (`lower::has_out_form`)
+/// that nothing names: every call of it took the out form, and none reaches it through a
+/// pointer, a trait table or a task.
+fn drop_unused_wrappers(g: &mut Gen<'_>, named: &str) {
+    if g.wrappers.is_empty() {
+        return;
+    }
+    let mut used: HashSet<String> = HashSet::new();
+    for text in [
+        &g.statics,
+        &g.helper_defs,
+        &g.vtable_defs,
+        &g.types.definitions,
+        &g.types.late,
+        &named.to_owned(),
+    ] {
+        used.extend(idents(text).filter(|w| g.wrappers.contains(*w)).map(str::to_owned));
+    }
+    for (_, name, def, _) in &g.defs {
+        used.extend(
+            idents(def).filter(|w| w != name && g.wrappers.contains(*w)).map(str::to_owned),
+        );
+    }
+    let unused: HashSet<String> = g.wrappers.difference(&used).cloned().collect();
+    if unused.is_empty() {
+        return;
+    }
+    let mut gone = HashSet::new();
+    g.defs.retain(|(_, name, _, proto)| {
+        let keep = !unused.contains(name);
+        if !keep {
+            gone.insert(format!("{proto};"));
+        }
+        keep
+    });
+    g.protos.retain(|p| !gone.contains(p));
 }
 
 /// Makes `static` each function that only its own file names, and calls from it, and
@@ -1226,21 +1273,44 @@ impl<'a> Gen<'a> {
         }
     }
 
-    /// Emits one function: its prototype, and its definition lowered from its body.
+    /// Whether the function asked for under C name `name` is emitted in its out form
+    /// (`lower::has_out_form`), named with `lower::OUT_SUFFIX`.
+    pub fn out_form(&self, name: &str) -> bool {
+        !self.value_fns.contains(name) && self.bodies.get(name).is_some_and(lower::has_out_form)
+    }
+
+    /// Emits one function: its prototype, and its definition lowered from its body. A body
+    /// in its out form is two: itself, and the function under its own name that returns its
+    /// result struct, each copied where the body would be.
     fn function(&mut self, req: Request) {
         let _ = req.kind;
         let lowered = lower::lower(self, &req.body, &req.name);
-        self.protos.push(format!("{};", lowered.proto));
-        let key = (req.body.file, req.body.span);
-        if self.inline_spans.contains(&key) {
-            self.inline_names.insert(req.name.clone());
-            if self.forced_spans.contains(&key) {
-                self.forced_names.insert(req.name.clone());
+        let mut fns = Vec::new();
+        match lowered.wrapper {
+            Some((proto, def)) => {
+                fns.push((
+                    format!("{}{}", req.name, lower::OUT_SUFFIX),
+                    lowered.proto,
+                    lowered.def,
+                ));
+                fns.push((req.name.clone(), proto, def));
+                self.wrappers.insert(req.name.clone());
             }
-        } else if self.optimized && copied_body(&req.body, &req.file) {
-            self.inline_names.insert(req.name.clone());
+            None => fns.push((req.name.clone(), lowered.proto, lowered.def)),
         }
-        self.defs.push((req.file, req.name, lowered.def, lowered.proto));
+        let key = (req.body.file, req.body.span);
+        for (name, proto, def) in fns {
+            self.protos.push(format!("{proto};"));
+            if self.inline_spans.contains(&key) {
+                self.inline_names.insert(name.clone());
+                if self.forced_spans.contains(&key) {
+                    self.forced_names.insert(name.clone());
+                }
+            } else if self.optimized && copied_body(&req.body, &req.file) {
+                self.inline_names.insert(name.clone());
+            }
+            self.defs.push((req.file.clone(), name, def, proto));
+        }
     }
 
     /// A string literal's bytes as a static array, shared by every use of the same text in

@@ -2988,3 +2988,38 @@ C time over C++ time:
 |---|---|---|---|---|---|---|---|
 | gcc | 0.98 | 1.48 | 1.27 | 1.02 | 1.01 | 1.16 | 1.06 |
 | clang | 1.07 | 1.03 | 1.10 | 1.06 | 0.99 | 1.01 | 1.01 |
+
+## The C backend: `!->` returns through pointers, and moved-from drops left out (T-0341; 2026-12-02)
+
+gcc's `expr` (1.48) spent its time in the parser: `term`, `unary` and `expr` ran 268M
+cycles against C++'s 126M. A `!->` function returned a result struct by value, built in the
+callee, copied into the caller's slot, then the value copied out of it, and gcc read each
+copy back in 16-byte loads over narrower stores, a store-forwarding stall each time. Now a
+`!->` function or method is emitted in an out form, `bool f__o(args, T* dz_out, dz_Error*
+dz_err)`: `let x = f() or return` passes `&x` and the caller's own `dz_err`, and `return
+g() or return` its own `dz_out`, so a value is built where it goes and an error is passed
+on where it is. An `or` is the only thing a program does with a fallible call (spec §9.7),
+so nearly every call takes it; `f` stays as a wrapper returning the struct for a call
+through a function pointer, a trait table or a task, emitted only where something names it.
+Having every `return` write one named result, so gcc builds it in the caller's slot, was
+tried first and was 13% slower.
+
+The parser also reset a moved-from `lhs` and then dropped it, a call each time, since a
+recursive type's drop is not inlined. A new pass (`moved.rs`) leaves out, within a block,
+a drop of a local still holding its reset value when every `drop` in its type is `std`'s
+(which frees nothing on a reset value, so nothing a program could see changes; D-0143 keeps
+a program's own), and a reset nothing reads before the local is overwritten, returned past
+or out of scope. `drop_is_std_only` now answers for a type that holds itself (`Expr` through
+`Box<Expr>`), which it had given up on past a depth of 8.
+
+Tried for the rest of gcc's `expr` (40M store-forwarding failures against C++'s 15M, from
+union values gcc keeps in memory) and not kept: copying a `Token` variant by variant as a
+C++ move does (20% slower copying out of the list, 1% faster storing in), the tag after the
+payload (5% slower), a `case` payload read in place (no change).
+
+C time over C++ time:
+
+| | astar | expr | frame | generics | nbody | raytrace | words |
+|---|---|---|---|---|---|---|---|
+| gcc | 0.98 | 1.21 | 1.26 | 1.02 | 1.01 | 1.16 | 1.04 |
+| clang | 1.06 | 0.95 | 1.08 | 1.06 | 1.01 | 1.01 | 1.02 |
