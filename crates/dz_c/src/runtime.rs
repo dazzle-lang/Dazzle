@@ -80,6 +80,16 @@ dz_Error dz_make_error(uint32_t code, dz_SourceLocation where, dz_str fmt, size_
    program assigned since is its own. */
 dz_Error* dz_checked_error(dz_Error* e, bool message, dz_SourceLocation at);
 
+/* A body written `#[inline]` that cannot reach itself: every call inlines it in an optimised
+   build (spec §12.8, r137), as the C++ output's `DZ_INLINE`. A debug build forces nothing. */
+#if defined(__OPTIMIZE__) && (defined(__GNUC__) || defined(__clang__))
+#define DZ_INLINE inline __attribute__((always_inline))
+#elif defined(__OPTIMIZE__) && defined(_MSC_VER)
+#define DZ_INLINE __forceinline
+#else
+#define DZ_INLINE inline
+#endif
+
 #if defined(__GNUC__) || defined(__clang__) || defined(__TINYC__)
 #define DZ_NORETURN __attribute__((noreturn))
 #elif defined(_MSC_VER)
@@ -139,6 +149,9 @@ typedef struct dz_parallel_job { void (*run)(void* context); void* context; } dz
 // Runs every job, the first on this thread and the others on the workers, and returns once
 // all have (`dz_rt.c`).
 void dz_native_parallel_run(dz_parallel_job* jobs, size_t count);
+/* `parallel for` (spec §22.3): `run(context, lo, hi)` walks the passes `lo..hi`, and every
+   range of `0..count` is walked once, by one thread. */
+void dz_parallel_range(size_t count, void (*run)(void*, size_t, size_t), void* context);
 // Marks this thread as one whose `#[thread_local]` statics are dropped as it ends (spec
 // §7.7); `dz_thread_statics_drop`, in `dz_glue.c`, drops them.
 void dz_thread_statics_register(void);
@@ -1042,6 +1055,57 @@ void dz_native_parallel_run(dz_parallel_job* jobs, size_t count) {
     while (group.left > 0) { pthread_cond_wait(&dz_pool_done, &dz_pool_lock); }
     if (workers > 0) { --dz_pool_open; }
     pthread_mutex_unlock(&dz_pool_lock);
+}
+
+// `parallel for` (spec §22.3): one range of passes per core, cut in order and as even as a
+// division makes them, each a job of `dz_native_parallel_run`, so the loop's thread and
+// every worker walks one; as the C++ shim's `parallel_range`.
+typedef struct dz_parallel_part {
+    void (*run)(void*, size_t, size_t);
+    void* context;
+    size_t lo;
+    size_t hi;
+} dz_parallel_part;
+
+static void dz_run_parallel_part(void* raw) {
+    dz_parallel_part* part = (dz_parallel_part*)raw;
+    part->run(part->context, part->lo, part->hi);
+}
+
+void dz_parallel_range(size_t count, void (*run)(void*, size_t, size_t), void* context) {
+    if (count == 0) { return; }
+    size_t parts = dz_core_count();
+    if (parts > count) { parts = count; }
+    dz_parallel_part* ranges = NULL;
+    dz_parallel_job* jobs = NULL;
+    if (parts > 1) {
+        ranges = (dz_parallel_part*)calloc(parts, sizeof(dz_parallel_part));
+        jobs = (dz_parallel_job*)calloc(parts, sizeof(dz_parallel_job));
+    }
+    // One core, or no memory to say how to split: every pass here, in order, which is what
+    // the loop does whatever the split.
+    if (ranges == NULL || jobs == NULL) {
+        free(ranges);
+        free(jobs);
+        run(context, 0, count);
+        return;
+    }
+    const size_t each = count / parts;
+    const size_t extra = count % parts;
+    size_t lo = 0;
+    for (size_t i = 0; i < parts; ++i) {
+        const size_t hi = lo + each + (i < extra ? 1 : 0);
+        ranges[i].run = run;
+        ranges[i].context = context;
+        ranges[i].lo = lo;
+        ranges[i].hi = hi;
+        jobs[i].run = &dz_run_parallel_part;
+        jobs[i].context = &ranges[i];
+        lo = hi;
+    }
+    dz_native_parallel_run(jobs, parts);
+    free(jobs);
+    free(ranges);
 }
 
 // The clocks (spec §14.4): POSIX's, as the C++ shim's are on Linux and macOS.

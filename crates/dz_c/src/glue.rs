@@ -854,6 +854,15 @@ impl Gen<'_> {
         Some((valid, get, advance))
     }
 
+    /// `ParallelIterate`'s `passes` and `part` for iterator `t` (spec §22.3).
+    pub fn parallel_iterate_fns(&mut self, t: &Ty) -> Option<(String, String)> {
+        let tr = self.table.prelude_trait_named("ParallelIterate")?;
+        let (imp, map) = self.table.resolve_impl(tr, t, "passes", None, None)?;
+        let passes = self.impl_fn_name(imp, &map, "passes", &[])?;
+        let part = self.impl_fn_name(imp, &map, "part", &[])?;
+        Some((passes, part))
+    }
+
     /// A constant, as a function that computes it.
     pub fn const_fn(&mut self, sym: SymbolId) -> Option<String> {
         let s = self.res.symbol(sym);

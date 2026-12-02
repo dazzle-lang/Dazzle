@@ -202,6 +202,14 @@ impl Gen<'_> {
             Ty::Optional(inner) => {
                 let v = self.c_ty(inner);
                 let _ = writeln!(def, "struct {name} {{ bool has; {v} value; }};");
+                // `none`: only the flag is written. A compound literal would zero the payload
+                // too, which nothing reads: drop, copy and every test look at `has` first.
+                // `return none` from a ray tracer's `intersect` wrote 48 bytes of zeros for
+                // every shape a ray missed, as the C++ output's did before T-0222.
+                let _ = writeln!(
+                    def,
+                    "static inline {name} dz_none__{name}(void) {{ {name} o; o.has = false; return o; }}"
+                );
             }
             Ty::Fallible(inner) => {
                 if matches!(**inner, Ty::Void) {

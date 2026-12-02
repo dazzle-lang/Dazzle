@@ -80,8 +80,20 @@ pub struct Gen<'a> {
     bodies: HashMap<String, Body>,
     /// Prototypes of every function, so any may call any.
     protos: Vec<String>,
-    /// Each function's file, name and definition.
-    defs: Vec<(String, String, String)>,
+    /// Each function's file, name, definition and prototype.
+    defs: Vec<(String, String, String, String)>,
+    /// The bodies written `#[inline]`, by file and span (spec §12.8).
+    inline_spans: HashSet<(dz_span::FileId, dz_span::Span)>,
+    /// The C names of the functions each file that calls one has a `static inline` copy of:
+    /// those written `#[inline]`, and in an optimised build those the C++ output defines in
+    /// its headers (see `copied_body`).
+    inline_names: HashSet<String>,
+    /// The bodies written `#[inline]` that an optimised build forces inline, and the C names
+    /// of the functions lowered from them.
+    forced_spans: HashSet<(dz_span::FileId, dz_span::Span)>,
+    forced_names: HashSet<String>,
+    /// An optimised build: each file has copies of more than `#[inline]` functions.
+    optimized: bool,
     /// The natives (`extern fn` of `std`) the program calls, by name.
     natives: HashSet<String>,
     /// Drop glue and other helpers made per type, by name.
@@ -124,6 +136,7 @@ pub fn emit(
     map: &SourceMap,
     files: &HashMap<ModuleId, Vec<dz_resolve::ParsedFile>>,
     line_directives: bool,
+    optimized: bool,
 ) -> Emitted {
     let mut g = Gen {
         ws,
@@ -138,6 +151,11 @@ pub fn emit(
         bodies: HashMap::new(),
         protos: Vec::new(),
         defs: Vec::new(),
+        inline_spans: inline_fns(files.values().flatten()),
+        inline_names: HashSet::new(),
+        forced_spans: HashSet::new(),
+        forced_names: HashSet::new(),
+        optimized,
         natives: HashSet::new(),
         helpers: HashSet::new(),
         value_fns: HashSet::new(),
@@ -181,6 +199,7 @@ pub fn emit(
         };
         let _ = g.static_place(sym, &ty);
     }
+    g.forced_spans = forced_inline(hir, &g.inline_spans);
     while let Some(req) = g.queue.pop_front() {
         g.function(req);
         g.define_pending();
@@ -189,6 +208,22 @@ pub fn emit(
     // rest.
     let type_table = reflect::table(&mut g);
     g.define_pending();
+
+    // A function no other file names is `static`: its prototype moves from the header to
+    // its file. This is what lets the C compiler inline it into its one caller and drop it,
+    // as the C++ output's module-private functions are `static`; without it a function is
+    // kept for callers elsewhere that do not exist, and inlined less (spec §16).
+    let mut named = type_table.clone();
+    for (_, get, drop) in &g.static_list {
+        named.push_str(get);
+        named.push(' ');
+        named.push_str(drop.as_deref().unwrap_or(""));
+        named.push(' ');
+    }
+    if let Some(entry) = &entry {
+        named.push_str(entry);
+    }
+    let local_protos = internal_linkage(&mut g, &named);
 
     // The header: what every file needs to call any function, in an order that does not
     // move when a body changes.
@@ -204,17 +239,42 @@ pub fn emit(
     header.push_str(&g.types.definitions);
     header.push_str(&g.types.late);
     header.push_str("\n// --- functions\n");
-    let mut protos = g.protos.clone();
+    // An `#[inline]` function is declared where it is copied, with its copy.
+    let inline_protos: HashSet<String> = g
+        .defs
+        .iter()
+        .filter(|(_, name, ..)| g.inline_names.contains(name))
+        .map(|(.., proto)| format!("{proto};"))
+        .collect();
+    let mut protos: Vec<String> = g
+        .protos
+        .iter()
+        .filter(|p| !local_protos.contains(p.as_str()) && !inline_protos.contains(p.as_str()))
+        .cloned()
+        .collect();
     protos.sort();
     protos.dedup();
     for p in &protos {
         let _ = writeln!(header, "{p}");
     }
-    // What is made per type lives in `dz_glue.c`, called from every file, so it is not
-    // `static` once the program is more than one file.
+    // What is made per type: a drop, a default, a copy, a trait table's entry. Each is a
+    // small function every file may call, so each file that names one has a `static inline`
+    // copy, as `#[inline]` functions are copied: the C compiler then sees, say, that a
+    // value reset and dropped holds nothing to free, where a call into another file hid it.
+    // One that keeps a `static` of its own stays in `dz_glue.c`, declared here, so that
+    // there is one of it.
+    let helpers = split_helpers(&g.helper_defs, &g.statics);
+    let copied_helpers: HashSet<&str> =
+        helpers.iter().filter_map(|(name, _)| name.as_deref()).collect();
     let helper_protos: Vec<String> = g
         .helper_protos
         .lines()
+        .filter(|l| {
+            !l.split('(')
+                .next()
+                .and_then(|h| idents(h).last())
+                .is_some_and(|n| copied_helpers.contains(n))
+        })
         .map(|l| l.strip_prefix("static ").unwrap_or(l).to_owned())
         .collect();
     let mut sorted = helper_protos.clone();
@@ -252,13 +312,23 @@ pub fn emit(
     let mut glue = String::from("// --- statics\n");
     glue.push_str(&g.statics);
     glue.push('\n');
-    for l in g.helper_defs.lines() {
-        let l = if l.starts_with("static ") && l.ends_with('{') {
-            l.strip_prefix("static ").unwrap_or(l)
-        } else {
-            l
+    let mut helper_copies: Vec<(String, String, String)> = Vec::new();
+    for (name, text) in &helpers {
+        let (head, rest) = text.split_once('\n').unwrap_or((text.as_str(), ""));
+        // A function of the glue is called from every file, so it is not `static`.
+        let head = match head.strip_prefix("static ") {
+            Some(h) if head.ends_with('{') => h,
+            _ => head,
         };
-        let _ = writeln!(glue, "{l}");
+        match name {
+            Some(name) => {
+                let proto = format!("static inline {};", head.trim_end_matches(" {"));
+                helper_copies.push((name.clone(), proto, format!("static inline {head}\n{rest}")));
+            }
+            None => {
+                let _ = write!(glue, "{head}\n{rest}");
+            }
+        }
     }
     glue.push_str(&table_defs);
     glue.push_str(&type_table);
@@ -295,7 +365,26 @@ pub fn emit(
 
     // Each module's file and instances file: its functions, sorted by name.
     let mut by_file: std::collections::BTreeMap<String, Vec<(String, String)>> = Default::default();
-    for (file, name, def) in std::mem::take(&mut g.defs) {
+    let mut file_protos: HashMap<String, Vec<String>> = HashMap::new();
+    // The `#[inline]` functions, by name: each file that names one, itself or through
+    // another, has a copy, `static inline`, that the C compiler can inline at every call
+    // whatever it imports across files, as the C++ output's are in its headers (spec §12.8).
+    let mut inline_defs: std::collections::BTreeMap<String, (String, String)> = Default::default();
+    for (name, proto, def) in helper_copies {
+        inline_defs.insert(name, (proto, def));
+    }
+    for (file, name, def, proto) in std::mem::take(&mut g.defs) {
+        if g.inline_names.contains(&name) {
+            let kw = if g.forced_names.contains(&name) { "DZ_INLINE" } else { "inline" };
+            let head = format!("{proto} {{");
+            let def = def.replacen(&head, &format!("static {kw} {head}"), 1);
+            inline_defs.insert(name, (format!("static {kw} {proto};"), def));
+            continue;
+        }
+        let proto = format!("{proto};");
+        if local_protos.contains(proto.as_str()) {
+            file_protos.entry(file.clone()).or_default().push(format!("static {proto}"));
+        }
         by_file.entry(file).or_default().push((name, def));
     }
     // A program that runs anything at the same time counts `Rc`s with atomics (spec §22.4).
@@ -311,7 +400,34 @@ pub fn emit(
     ];
     let mut sources = vec!["dz_rt.c".to_owned()];
     let prelude = "// Generated by the Dazzle compiler's C backend (T-0338). Do not edit.\n#include \"dz_program.h\"\n";
+    // The copies a file's text needs, declared, then defined, ahead of the rest of it.
+    let with_inline = |body: String| -> String {
+        let mut needed: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+        let mut todo: Vec<&str> = idents(&body).filter(|w| inline_defs.contains_key(*w)).collect();
+        while let Some(n) = todo.pop() {
+            if needed.insert(n) {
+                let (_, def) = &inline_defs[n];
+                todo.extend(idents(def).filter(|w| inline_defs.contains_key(*w)));
+            }
+        }
+        if needed.is_empty() {
+            return body;
+        }
+        let mut text = String::new();
+        for n in &needed {
+            text.push_str(&inline_defs[*n].0);
+            text.push('\n');
+        }
+        text.push('\n');
+        for n in &needed {
+            text.push_str(&inline_defs[*n].1);
+            text.push('\n');
+        }
+        text.push_str(&body);
+        text
+    };
     let with_strings = |body: String| -> String {
+        let body = with_inline(body);
         let mut text = String::from(prelude);
         // The literals this file names, each defined once in it.
         let mut used: Vec<&str> = Vec::new();
@@ -334,6 +450,17 @@ pub fn emit(
     for (file, mut fns) in by_file {
         fns.sort_by(|a, b| a.0.cmp(&b.0));
         let mut body = String::new();
+        // The file's own functions, declared first, so any may call any.
+        let mut own = file_protos.remove(&file).unwrap_or_default();
+        own.sort();
+        own.dedup();
+        for p in &own {
+            body.push_str(p);
+            body.push('\n');
+        }
+        if !own.is_empty() {
+            body.push('\n');
+        }
         for (_, def) in fns {
             body.push_str(&def);
             body.push('\n');
@@ -348,6 +475,274 @@ pub fn emit(
     let mut seen = HashSet::new();
     unsupported.retain(|u| seen.insert(u.clone()));
     Emitted { files, sources, unsupported }
+}
+
+/// Makes `static` each function that only its own file names, and calls from it, and
+/// returns their prototypes (with the `;`), which leave the header. The test is on the C
+/// text: a name another file holds, as a call or as an address in a trait table, keeps it
+/// external, and one its file never uses outside its own definition is left as it was, so
+/// an unused `static` function never warns.
+fn internal_linkage(g: &mut Gen<'_>, glue: &str) -> HashSet<String> {
+    let words = idents;
+    // Every file's text but the functions': the glue's, where `main`, the statics and the
+    // tables are.
+    let mut outside = String::new();
+    let glue = glue.to_owned();
+    for text in
+        [&g.statics, &g.helper_defs, &g.vtable_defs, &g.types.definitions, &g.types.late, &glue]
+    {
+        outside.push_str(text);
+        outside.push('\n');
+    }
+    // What an `#[inline]` function names is named in every file it is copied into.
+    for (_, name, def, _) in &g.defs {
+        if g.inline_names.contains(name) {
+            outside.push_str(def);
+            outside.push('\n');
+        }
+    }
+    // How many times each file names each word, and the files that name it.
+    let mut counts: HashMap<&str, HashMap<&str, usize>> = HashMap::new();
+    for (file, _, def, _) in &g.defs {
+        let per = counts.entry(file.as_str()).or_default();
+        for w in words(def) {
+            *per.entry(w).or_default() += 1;
+        }
+    }
+    let mut files_naming: HashMap<&str, usize> = HashMap::new();
+    for per in counts.values() {
+        for w in per.keys() {
+            *files_naming.entry(w).or_default() += 1;
+        }
+    }
+    let elsewhere: HashSet<&str> = words(&outside).collect();
+    let mut local = HashSet::new();
+    let mut made = Vec::new();
+    for (i, (file, name, def, proto)) in g.defs.iter().enumerate() {
+        if g.inline_names.contains(name)
+            || elsewhere.contains(name.as_str())
+            || files_naming.get(name.as_str()).copied().unwrap_or(0) > 1
+        {
+            continue;
+        }
+        let in_file = counts[file.as_str()].get(name.as_str()).copied().unwrap_or(0);
+        let in_def = words(def).filter(|w| *w == name).count();
+        if in_file > in_def {
+            local.insert(format!("{proto};"));
+            made.push(i);
+        }
+    }
+    for i in made {
+        let (_, _, def, proto) = &mut g.defs[i];
+        let head = format!("{proto} {{");
+        *def = def.replacen(&head, &format!("static {head}"), 1);
+    }
+    local
+}
+
+/// The `#[inline]` bodies every call inlines in an optimised build (spec §12.8, r137): all
+/// but those that can reach themselves through calls to `#[inline]` bodies, which no
+/// compiler can inline into themselves and GCC refuses to be told to; those are `inline`,
+/// the compiler's choice. The same bodies as the C++ output's (its `forced_inline`): the
+/// calls are followed by what they name before instantiation, a method of an implementation
+/// by its name alone, which can see a cycle where there is none and never misses one.
+fn forced_inline(
+    hir: &Hir,
+    inline: &HashSet<(dz_span::FileId, dz_span::Span)>,
+) -> HashSet<(dz_span::FileId, dz_span::Span)> {
+    use dz_hir::Callee;
+    let key = |b: &Body| (b.file, b.span);
+    let marked: Vec<&Body> =
+        hir.bodies().map(|(_, b)| b).filter(|b| inline.contains(&key(b))).collect();
+    let index: HashMap<(dz_span::FileId, dz_span::Span), usize> =
+        marked.iter().enumerate().map(|(i, b)| (key(b), i)).collect();
+    let edges: Vec<Vec<usize>> = marked
+        .iter()
+        .map(|b| {
+            let mut to = Vec::new();
+            for e in &b.exprs {
+                let dz_hir::ExprKind::Call { callee, .. } = &e.kind else { continue };
+                let reached: Vec<usize> = match callee {
+                    Callee::Fn { sym, .. } => hir
+                        .find(&BodyOwner::Fn(*sym))
+                        .and_then(|t| index.get(&key(t)))
+                        .into_iter()
+                        .copied()
+                        .collect(),
+                    Callee::Ctor { owner, index: i } => hir
+                        .find(&BodyOwner::Ctor { owner: *owner, index: *i })
+                        .and_then(|t| index.get(&key(t)))
+                        .into_iter()
+                        .copied()
+                        .collect(),
+                    Callee::Method { owner, name, .. }
+                    | Callee::BaseMethod { owner, name, .. }
+                    | Callee::Assoc { owner, name, .. }
+                    | Callee::TraitFn { trait_sym: owner, name, .. } => marked
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, t)| match &t.owner {
+                            BodyOwner::Method { owner: o, name: n }
+                            | BodyOwner::TraitDefaults { owner: o, name: n } => {
+                                o == owner && n == name
+                            }
+                            BodyOwner::ImplMethod { name: n, .. } => n == name,
+                            _ => false,
+                        })
+                        .map(|(i, _)| i)
+                        .collect(),
+                    Callee::Value(_) => Vec::new(),
+                };
+                to.extend(reached);
+            }
+            to.sort_unstable();
+            to.dedup();
+            to
+        })
+        .collect();
+    let reaches_itself = |start: usize| {
+        let mut seen = vec![false; marked.len()];
+        let mut stack = edges[start].clone();
+        while let Some(n) = stack.pop() {
+            if n == start {
+                return true;
+            }
+            if !std::mem::replace(&mut seen[n], true) {
+                stack.extend(&edges[n]);
+            }
+        }
+        false
+    };
+    (0..marked.len()).filter(|&i| !reaches_itself(i)).map(|i| key(marked[i])).collect()
+}
+
+/// The glue's text cut into its functions, each with its name when a file may have a copy of
+/// it, and the rest: a function's head is a line of its own ending in `{` and its end a `}`
+/// alone. A function with a `static` inside keeps its name out, and stays one, as does one
+/// that names a variable of the glue's own: a static's getter, from `statics`.
+fn split_helpers(text: &str, statics: &str) -> Vec<(Option<String>, String)> {
+    let declared: HashSet<&str> = statics
+        .lines()
+        .chain(text.lines().filter(|l| !l.starts_with([' ', '\t']) && l.ends_with(';')))
+        .filter(|l| l.ends_with(';') && !l.contains('('))
+        .filter_map(|l| idents(l.split(['=', '[', ';']).next().unwrap_or("")).last())
+        .collect();
+    let mut out: Vec<(Option<String>, String)> = Vec::new();
+    let mut current: Option<(String, String)> = None;
+    for line in text.lines() {
+        if let Some((name, mut body)) = current.take() {
+            body.push_str(line);
+            body.push('\n');
+            if line == "}" {
+                let own_static =
+                    body.lines().skip(1).any(|l| l.trim_start().starts_with("static "))
+                        || idents(&body).any(|w| declared.contains(w));
+                out.push(((!own_static).then_some(name), body));
+            } else {
+                current = Some((name, body));
+            }
+            continue;
+        }
+        let head =
+            !line.starts_with([' ', '\t', '#', '/']) && line.ends_with('{') && line.contains('(');
+        let name = line.split('(').next().and_then(|h| idents(h).last()).map(str::to_owned);
+        match (head, name) {
+            (true, Some(name)) => current = Some((name, format!("{line}\n"))),
+            _ => out.push((None, format!("{line}\n"))),
+        }
+    }
+    if let Some((_, body)) = current {
+        out.push((None, body));
+    }
+    out
+}
+
+/// Whether an optimised build copies `body`, lowered into `file`, into each file that calls
+/// it: where the C++ output defines a body in a header, so that every file compiling a call
+/// sees it, as a C++ compiler sees a template's or an inline function's. A generic
+/// function's instance (its file is the module's `.inst.c`), a function with a parameter's
+/// default, and a constructor that only stores its parameters (the C++ output's
+/// `only_stores_params`, T-0214).
+fn copied_body(body: &Body, file: &str) -> bool {
+    file.ends_with(".inst.c")
+        || body.param_defaults.iter().any(Option::is_some)
+        || only_stores_params(body)
+}
+
+/// `SliceIter(slice) { m_slice = slice }`: a constructor whose body only stores its
+/// parameters into fields, as the C++ output finds one.
+fn only_stores_params(body: &Body) -> bool {
+    use dz_hir::ExprKind as K;
+    if !matches!(body.owner, BodyOwner::Ctor { .. }) {
+        return false;
+    }
+    let is_self = |e: dz_hir::ExprId| match body.expr(e).kind {
+        K::Local(l) => body.local(l).name == "self",
+        K::Deref(inner) => {
+            matches!(body.expr(inner).kind, K::Local(l) if body.local(l).name == "self")
+        }
+        _ => false,
+    };
+    let param = |e: dz_hir::ExprId| {
+        let e = match body.expr(e).kind {
+            K::Move(inner) => inner,
+            _ => e,
+        };
+        matches!(body.expr(e).kind, K::Local(l) if body.params.contains(&l))
+    };
+    let stmts = &body.block(body.root).stmts;
+    !stmts.is_empty()
+        && stmts.iter().all(|s| match body.stmt(*s).kind {
+            dz_hir::StmtKind::Assign { target, value, .. } => {
+                matches!(body.expr(target).kind, K::Field { base, .. } if is_self(base))
+                    && param(value)
+            }
+            _ => false,
+        })
+}
+
+/// The identifiers of C text, in order: what names a function.
+fn idents(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| !w.is_empty())
+}
+
+/// The functions and methods written `#[inline]` in `files`, by file and name span: the
+/// span the checker gives each one's body (spec §12.8), as the C++ output finds them.
+fn inline_fns<'f>(
+    files: impl IntoIterator<Item = &'f dz_resolve::ParsedFile>,
+) -> HashSet<(dz_span::FileId, dz_span::Span)> {
+    use dz_ast::{ItemKind, MemberKind};
+    fn marked(attrs: &[dz_ast::Attr]) -> bool {
+        attrs.iter().any(|a| a.name.name == "inline")
+    }
+    let mut found = HashSet::new();
+    for pf in files {
+        for item in &pf.ast.items {
+            let members = match &item.kind {
+                ItemKind::Fn(f) => {
+                    if marked(&item.attrs) {
+                        found.insert((pf.file, f.name.span));
+                    }
+                    continue;
+                }
+                ItemKind::Struct(s) => &s.members,
+                ItemKind::Union(u) => &u.methods,
+                ItemKind::Trait(t) => &t.items,
+                ItemKind::Impl(i) => &i.items,
+                _ => continue,
+            };
+            // A method copied into a struct from an `impl World { … }` block is found in the
+            // block, in its own file (spec §7.3, D-0139).
+            for m in members.iter().filter(|m| m.file.is_none()) {
+                if let MemberKind::Fn(f) = &m.kind {
+                    if marked(&m.attrs) {
+                        found.insert((pf.file, f.name.span));
+                    }
+                }
+            }
+        }
+    }
+    found
 }
 
 /// Whether `b` names no type parameter: its parameters, locals, result and expressions.
@@ -623,7 +1018,16 @@ impl<'a> Gen<'a> {
         let _ = req.kind;
         let lowered = lower::lower(self, &req.body, &req.name);
         self.protos.push(format!("{};", lowered.proto));
-        self.defs.push((req.file, req.name, lowered.def));
+        let key = (req.body.file, req.body.span);
+        if self.inline_spans.contains(&key) {
+            self.inline_names.insert(req.name.clone());
+            if self.forced_spans.contains(&key) {
+                self.forced_names.insert(req.name.clone());
+            }
+        } else if self.optimized && copied_body(&req.body, &req.file) {
+            self.inline_names.insert(req.name.clone());
+        }
+        self.defs.push((req.file, req.name, lowered.def, lowered.proto));
     }
 
     /// A string literal's bytes as a static array, shared by every use of the same text in

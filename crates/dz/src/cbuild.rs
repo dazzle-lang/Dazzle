@@ -40,8 +40,18 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     };
 
     let started = Instant::now();
-    let out =
-        dz_c::emit(ws, res, table, hir, mono, &analysis.map, &analysis.files, args.line_directives);
+    let optimize = args.options.optimize.unwrap_or(Optimize::Debug);
+    let out = dz_c::emit(
+        ws,
+        res,
+        table,
+        hir,
+        mono,
+        &analysis.map,
+        &analysis.files,
+        args.line_directives,
+        optimize != Optimize::Debug,
+    );
     let c_dir = root.join("c");
     let obj_dir = c_dir.join("obj");
     // Not `build/bin`: the C++ build's stamp would take this executable for its own and
@@ -79,7 +89,6 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         .unwrap_or_else(|| "cc".to_owned());
     let tcc =
         Path::new(&cc).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"));
-    let optimize = args.options.optimize.unwrap_or(Optimize::Debug);
     let mut flags: Vec<String> = Vec::new();
     if !tcc {
         flags.push("-std=c11".into());
@@ -100,6 +109,15 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         }
     }
     flags.extend(opt.iter().cloned());
+    // An optimised build is optimised across files too, as the C++ build is (T-0154): each
+    // module is a file, and without it a call into `std` is never inlined. The same kind as
+    // the C++ build's (`toolchain::lto`): ThinLTO through clang, GCC's own in parallel.
+    // Only Dazzle's code: the libraries below stay as their recipes build them. TCC has none.
+    let lto = (!tcc && optimize != Optimize::Debug)
+        .then(|| crate::toolchain::lto(&cc, optimize, crate::build::is_gcc(&cc)));
+    if let Some(lto) = &lto {
+        flags.push(lto.clone());
+    }
     // The include directories and defines of everything the root reaches, as the C++
     // build's (spec §15.1): the program's file includes the headers it imports.
     let cpp = ws.cpp_flags(ws.root);
@@ -195,6 +213,15 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         link.args(["-framework", f.as_str()]);
     }
     link.args(&inputs.flags).arg("-lm");
+    if let Some(lto) = &lto {
+        // The link is where LTO optimises, so it takes the level and the kind again; ThinLTO
+        // keeps each module's optimised code, so a link after an edit redoes only what changed.
+        link.args(&opt).arg(lto);
+        if lto == crate::toolchain::THIN_LTO {
+            let cache = c_dir.join("obj").join("thinlto");
+            link.args(crate::build::thin_lto_link(&flags, &cache));
+        }
+    }
     // TCC's linker drops the objects' DWARF unless it is asked for it again.
     if matches!(optimize, Optimize::Debug) {
         link.arg(if tcc { "-gdwarf" } else { "-g" });

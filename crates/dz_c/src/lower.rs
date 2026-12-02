@@ -30,6 +30,10 @@ use crate::ir::{print_block, Expr, Stmt};
 use crate::types::{field_name, int_name, sanitize, unsigned_of};
 use crate::Gen;
 
+/// Marks a local's name as a pointer to it, read as `*p`: a local a `parallel for`'s pass
+/// function reaches in the function it was lifted from.
+const DEREF: &str = "\u{4}";
+
 pub struct Lowered {
     pub proto: String,
     pub def: String,
@@ -113,6 +117,11 @@ struct Lower<'g, 'a> {
     c_switches: usize,
     /// The base of the field an assignment is writing, while its target is lowered.
     writing: Option<ExprId>,
+    /// The C name of the function being lowered, which names what is lifted out of it.
+    fn_c_name: String,
+    /// Functions lifted out of this one, a `parallel for`'s passes: written before it.
+    lifted: String,
+    lifted_count: usize,
     /// The depth of `out` and of `scopes` where the statement being lowered began.
     stmt_out_depth: usize,
     stmt_scope_depth: usize,
@@ -179,6 +188,9 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         stmt_out_depth: 1,
         stmt_scope_depth: 0,
         writing: None,
+        fn_c_name: name.to_owned(),
+        lifted: String::new(),
+        lifted_count: 0,
     };
     l.function(name)
 }
@@ -419,7 +431,9 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.scopes.pop();
 
         let stmts = self.out.pop().unwrap_or_default();
-        let mut def = format!("{proto} {{\n");
+        // What was lifted out of the body comes first, so the body can name it.
+        let mut def = std::mem::take(&mut self.lifted);
+        def.push_str(&format!("{proto} {{\n"));
         print_block(&stmts, 1, &mut def);
         def.push_str("}\n");
         Lowered { proto, def }
@@ -625,14 +639,15 @@ impl<'g, 'a> Lower<'g, 'a> {
                     cont: info.cont_used.then_some(info.cont),
                 });
             }
-            StmtKind::For { bindings, subject, body, shape, label, .. } => {
-                // `parallel for` runs its passes in order on one thread here: each pass
-                // writes only its own element (spec §22.3), so the result is the same.
-                // Threads come when a program on the way to the measurement needs them.
+            StmtKind::For { bindings, subject, body, shape, label, parallel } => {
                 // The loop sits in a scope of its own, which drops the temporaries its subject
                 // made once the loop is over (`for x in make_list()`).
                 self.scopes.push(Scope { drops: Vec::new(), lp: None });
-                self.for_loop(bindings, *subject, *body, *shape, label.as_ref().map(|l| l.id));
+                if *parallel {
+                    self.parallel_for(bindings, *subject, *body, *shape);
+                } else {
+                    self.for_loop(bindings, *subject, *body, *shape, label.as_ref().map(|l| l.id));
+                }
                 self.end_scope();
             }
             // `defer s` runs `s` where the scope ends, however it ends, in reverse order with
@@ -774,7 +789,13 @@ impl<'g, 'a> Lower<'g, 'a> {
             v
         };
         let vt = self.ty(value).clone();
-        let v = if op == AssignOp::Assign { self.coerce(v, &vt, &ty) } else { v };
+        // `best = hit` into a `Hit?`: the payload is written where it goes and the flag set,
+        // as the C++ output's `Opt::set` does (T-0222), rather than built as an optional of
+        // its own and copied in whole, which GCC moved through the stack twice.
+        let in_place = op == AssignOp::Assign
+            && matches!(&ty, Ty::Optional(inner) if **inner == vt)
+            && !self.ctor_init_targets.contains(&target);
+        let v = if op == AssignOp::Assign && !in_place { self.coerce(v, &vt, &ty) } else { v };
         // An error's message written is not read, so it skips `dz_checked_error` (T-0053).
         let writing = match self.body.expr(target).kind {
             ExprKind::Field { base, .. } => Some(base),
@@ -789,7 +810,22 @@ impl<'g, 'a> Lower<'g, 'a> {
                 // The old value is dropped before the new one takes its place (spec §6.6),
                 // unless this is a constructor's opening assignment, which builds the field.
                 let building = self.ctor_init_targets.contains(&target);
-                if let Some(glue) = self.g.drop_glue(&ty).filter(|_| !building) {
+                if in_place {
+                    let p = if place.is_simple() {
+                        place
+                    } else {
+                        self.pointer_temp(&ty, place).deref()
+                    };
+                    if let Some(glue) = self.g.drop_glue(&ty) {
+                        self.push(Stmt::Expr(Expr::call(glue, vec![p.clone().addr()])));
+                    }
+                    self.push(Stmt::Assign { place: p.clone().field("value"), op: "=", value: v });
+                    self.push(Stmt::Assign {
+                        place: p.field("has"),
+                        op: "=",
+                        value: Expr::raw("true"),
+                    });
+                } else if let Some(glue) = self.g.drop_glue(&ty).filter(|_| !building) {
                     let p = if place.is_simple() {
                         place.clone()
                     } else {
@@ -1026,6 +1062,320 @@ impl<'g, 'a> Lower<'g, 'a> {
             brk: info.brk_used.then_some(info.brk),
             cont: info.cont_used.then_some(info.cont),
         });
+    }
+
+    /// `parallel for` (spec §22.3). The subject is evaluated here, once, and its passes
+    /// counted; the body becomes a function of its own, `(context, lo, hi)`, that walks the
+    /// passes `lo..hi`, and the runtime cuts the passes into one range per core and runs it on
+    /// each, returning once all have. The function reaches the locals the body names through
+    /// the context, an array of pointers to them, as the C++ output's lambda captures them by
+    /// reference. A range or an array is indexed; an iterator walks the part
+    /// `ParallelIterate::part` makes of it. The bindings are a `for`'s.
+    fn parallel_for(
+        &mut self,
+        bindings: &[Option<LocalId>],
+        subject: ExprId,
+        body: BlockId,
+        shape: hir::ForShape,
+    ) {
+        let subject_ty = self.ty(subject).clone();
+        let looked = match &subject_ty {
+            Ty::Ptr { inner, .. } => inner.peeled_refs().clone(),
+            t => t.peeled_refs().clone(),
+        };
+        let behind = matches!(subject_ty, Ty::Ref { .. } | Ty::Ptr { .. });
+        // What the subject leaves for the passes: C locals of the outer function, by name and
+        // C type, which the pass function reads through the context too.
+        let mut held: Vec<(String, String)> = Vec::new();
+        let k = "dz_k";
+        enum Head {
+            /// Indexed passes, `lo..hi`, each reaching `item`.
+            Index(Pass),
+            /// An iterator's part: `part(&it, lo, hi)`, walked with `valid`, `get`, `advance`.
+            Part {
+                it_c: String,
+                it: String,
+                part: String,
+                valid: String,
+                get: String,
+                advance: String,
+                item_ty: Ty,
+            },
+        }
+        let (count, head) = match (&self.body.expr(subject).kind, &looked) {
+            (ExprKind::Range { start, end, inclusive }, Ty::Range(elem)) => {
+                let (start, end, inclusive) = (*start, *end, *inclusive);
+                let elem = (**elem).clone();
+                let c = self.g.c_ty(&elem);
+                let s = match start {
+                    Some(s) => self.expr(s),
+                    None => Expr::raw("0"),
+                };
+                let s = self.temp_of(&elem, s);
+                let Some(e) = end else {
+                    self.unsupported("a `parallel for` over a range with no end");
+                    return;
+                };
+                let e = self.expr(e);
+                let e = self.temp_of(&elem, e);
+                let (st, et) = (s.text(), e.text());
+                held.push((st.clone(), c.clone()));
+                held.push((et.clone(), c.clone()));
+                let count = if inclusive {
+                    format!("({et} >= {st} ? (size_t)({et} - {st}) + 1 : 0)")
+                } else {
+                    format!("({et} > {st} ? (size_t)({et} - {st}) : 0)")
+                };
+                let item = Expr::raw(format!("({c})({st} + {k})"));
+                (count, Head::Index(Pass { item, ty: elem, owned: false, moved: false }))
+            }
+            (_, Ty::Range(elem)) => {
+                let elem = (**elem).clone();
+                let c = self.g.c_ty(&elem);
+                let v = self.expr(subject);
+                let v = if behind { v.deref() } else { v };
+                let rc = self.g.c_ty(&looked);
+                let r = self.temp_of(&looked, v).text();
+                held.push((r.clone(), rc));
+                let count = format!(
+                    "({r}.end > {r}.start || ({r}.inclusive && {r}.end == {r}.start) ? (size_t)({r}.end - {r}.start) + ({r}.inclusive ? 1 : 0) : 0)"
+                );
+                let item = Expr::raw(format!("({c})({r}.start + {k})"));
+                (count, Head::Index(Pass { item, ty: elem, owned: false, moved: false }))
+            }
+            (_, Ty::Slice { elem, .. } | Ty::ConstSlice(elem) | Ty::Array { elem, .. }) => {
+                let elem = (**elem).clone();
+                let is_array = matches!(looked, Ty::Array { .. });
+                let s = self.expr(subject);
+                let s = if behind && is_array { s.deref() } else { s };
+                let ec = self.g.c_ty(&elem);
+                let (data, len) = match &looked {
+                    Ty::Array { len, .. } => {
+                        let s = if is_lvalue(&s) { s } else { self.temp_of(&looked, s) };
+                        (s.field("v"), format!("{len}"))
+                    }
+                    _ => {
+                        let s = if s.is_simple() { s } else { self.temp_of(&looked, s) };
+                        let len = s.clone().field("len").text();
+                        (s.field("ptr"), len)
+                    }
+                };
+                let base = self.fresh("base");
+                self.push(Stmt::Decl {
+                    ty: format!("{ec}*"),
+                    name: base.clone(),
+                    init: Some(Expr::Cast(format!("{ec}*"), Box::new(data))),
+                });
+                held.push((base.clone(), format!("{ec}*")));
+                let n = self.fresh("n");
+                self.push(Stmt::Decl {
+                    ty: "size_t".into(),
+                    name: n.clone(),
+                    init: Some(Expr::raw(len)),
+                });
+                let item = Expr::Index(Box::new(Expr::raw(base)), Box::new(Expr::raw(k)));
+                (n, Head::Index(Pass { item, ty: elem, owned: false, moved: false }))
+            }
+            (_, Ty::Named { .. }) => {
+                let iterated = looked.clone();
+                let walk = self.g.iterate_fns(&iterated);
+                let split = self.g.parallel_iterate_fns(&iterated);
+                let (Some((valid, get, advance)), Some((passes, cut))) = (walk, split) else {
+                    self.unsupported(format!(
+                        "a `parallel for` over {}, which is not a `ParallelIterate`",
+                        self.g.mangle(&iterated)
+                    ));
+                    return;
+                };
+                let Some(item_ty) = self.g.requested_body(&get).map(|b| b.ret) else {
+                    self.unsupported(format!("a `parallel for` over {}", self.g.mangle(&iterated)));
+                    return;
+                };
+                let v = self.expr(subject);
+                let v = if matches!(subject_ty, Ty::Ref { .. }) { v.deref() } else { v };
+                let c = self.g.c_ty(&iterated);
+                let it = self.fresh("it");
+                self.push(Stmt::Decl { ty: c.clone(), name: it.clone(), init: Some(v) });
+                held.push((it.clone(), c.clone()));
+                let count = format!("{passes}(&{it})");
+                (count, Head::Part { it_c: c, it, part: cut, valid, get, advance, item_ty })
+            }
+            (_, t) => {
+                let t = format!("{t:?}");
+                self.unsupported(format!(
+                    "a `parallel for` over {}",
+                    t.split(['{', '(']).next().unwrap_or("").trim()
+                ));
+                return;
+            }
+        };
+        if shape == hir::ForShape::Consuming {
+            self.unsupported("a consuming `parallel for`");
+            return;
+        }
+        self.keep_subject_temps();
+
+        // The locals the body names that are declared outside it: what the context points at.
+        let span = self.body.block(body).span;
+        let inside = |s: dz_span::Span| s.start >= span.start && s.end <= span.end && s.end > 0;
+        let mut captured: Vec<LocalId> = Vec::new();
+        for e in &self.body.exprs {
+            if let ExprKind::Local(l) = e.kind {
+                if Some(l) == self.self_ptr {
+                    // A destructor's `self`, a pointer already: copied in as one.
+                    if inside(e.span) && !held.iter().any(|(n, _)| n == "self") {
+                        let c = self.g.c_ty(&self.body.local(l).ty);
+                        held.insert(0, ("self".to_owned(), format!("{c}*")));
+                    }
+                } else if inside(e.span)
+                    && !inside(self.body.local(l).span)
+                    && !bindings.contains(&Some(l))
+                    && !captured.contains(&l)
+                {
+                    captured.push(l);
+                }
+            }
+        }
+        // Each one's C variable: its name, and the type it is declared with.
+        let mut slots: Vec<(String, String)> = Vec::new();
+        for &l in &captured {
+            let c = self.g.c_ty(&self.body.local(l).ty);
+            slots.push((self.names[l.index()].clone(), c));
+        }
+        slots.extend(held.iter().cloned());
+        let fname = format!("{}__pass{}", self.fn_c_name, self.lifted_count);
+        self.lifted_count += 1;
+        let ctx = self.fresh("cap");
+        let addrs: Vec<String> = slots.iter().map(|(n, _)| format!("(void*)&{n}")).collect();
+        let init = if addrs.is_empty() { "0".to_owned() } else { addrs.join(", ") };
+        self.push(Stmt::Decl {
+            ty: "void*".into(),
+            name: format!("{ctx}[{}]", slots.len().max(1)),
+            init: Some(Expr::raw(format!("{{ {init} }}"))),
+        });
+
+        // The pass function: the outer function's names for what it reaches point into the
+        // context, and it has scopes and statements of its own.
+        // Each is read as `*dz_cN`, a pointer the pass function declares, so it is a place
+        // as the local was: a method can borrow it, an assignment write it.
+        let saved_names = self.names.clone();
+        for (i, &l) in captured.iter().enumerate() {
+            self.names[l.index()] = format!("{DEREF}dz_c{i}");
+        }
+        let saved_scopes = std::mem::take(&mut self.scopes);
+        let saved_drops = std::mem::take(&mut self.stmt_drops);
+        let saved_mark = self.stmt_mark;
+        self.stmt_mark = 0;
+        let saved_depth = (self.stmt_out_depth, self.stmt_scope_depth);
+        let saved_switches = std::mem::replace(&mut self.c_switches, 0);
+        let n_captured = captured.len();
+        let stmts = self.nested(|l| {
+            l.stmt_out_depth = l.out.len();
+            l.stmt_scope_depth = 0;
+            l.push(Stmt::Decl {
+                ty: "void**".into(),
+                name: "dz_cap".into(),
+                init: Some(Expr::raw("(void**)dz_context")),
+            });
+            l.push(Stmt::Expr(Expr::raw("(void)dz_cap")));
+            for (i, (_, c)) in slots.iter().take(n_captured).enumerate() {
+                l.push(Stmt::Decl {
+                    ty: format!("{c}*"),
+                    name: format!("dz_c{i}"),
+                    init: Some(Expr::raw(format!("({c}*)dz_cap[{i}]"))),
+                });
+            }
+            // What the subject left, read once: a range's bounds, an array's elements, the
+            // iterator the parts are cut from.
+            for (i, (name, c)) in held.iter().enumerate() {
+                let j = n_captured + i;
+                l.push(Stmt::Decl {
+                    ty: c.clone(),
+                    name: name.clone(),
+                    init: Some(Expr::raw(format!("*({c}*)dz_cap[{j}]"))),
+                });
+            }
+            let info = l.new_loop(None);
+            let count = (shape == hir::ForShape::Indexed).then(|| l.fresh("count"));
+            if let Some(n) = &count {
+                // A pass count starts where the part does: the passes are cut in order.
+                l.push(Stmt::Decl {
+                    ty: "size_t".into(),
+                    name: n.clone(),
+                    init: Some(Expr::raw("dz_lo")),
+                });
+            }
+            let (init, cond, step, pass) = match &head {
+                Head::Index(pass) => (
+                    Stmt::Decl {
+                        ty: "size_t".into(),
+                        name: k.into(),
+                        init: Some(Expr::raw("dz_lo")),
+                    },
+                    Expr::raw(format!("{k} < dz_hi")),
+                    Expr::raw(format!("{k}++")),
+                    Pass {
+                        item: pass.item.clone(),
+                        ty: pass.ty.clone(),
+                        owned: false,
+                        moved: false,
+                    },
+                ),
+                Head::Part { it_c, it, part, valid, get, advance, item_ty } => {
+                    let p = Expr::raw("dz_part").addr();
+                    let owned = !matches!(item_ty, Ty::Ref { .. });
+                    (
+                        Stmt::Decl {
+                            ty: it_c.clone(),
+                            name: "dz_part".into(),
+                            init: Some(Expr::raw(format!("{part}(&{it}, dz_lo, dz_hi)"))),
+                        },
+                        Expr::call(valid.clone(), vec![p.clone()]),
+                        Expr::call(advance.clone(), vec![p.clone()]),
+                        Pass {
+                            item: Expr::call(get.clone(), vec![p]),
+                            ty: item_ty.clone(),
+                            owned,
+                            moved: false,
+                        },
+                    )
+                }
+            };
+            let body_stmts = l.nested(|l| {
+                l.scopes.push(Scope { drops: Vec::new(), lp: Some(info) });
+                l.scopes.push(Scope { drops: Vec::new(), lp: None });
+                l.bind_pass(bindings, shape, pass, count.as_deref());
+                l.block_into(body, Dest::None);
+                l.end_scope();
+                let scope = l.scopes.pop().unwrap();
+                l.out_loop_labels = Some(scope.lp.unwrap());
+            });
+            let info = l.out_loop_labels.take().unwrap();
+            l.push(Stmt::For {
+                init: Box::new(init),
+                cond,
+                step,
+                body: body_stmts,
+                brk: info.brk_used.then_some(info.brk),
+                cont: info.cont_used.then_some(info.cont),
+            });
+        });
+        self.names = saved_names;
+        self.scopes = saved_scopes;
+        self.stmt_drops = saved_drops;
+        self.stmt_mark = saved_mark;
+        (self.stmt_out_depth, self.stmt_scope_depth) = saved_depth;
+        self.c_switches = saved_switches;
+
+        let mut def =
+            format!("static void {fname}(void* dz_context, size_t dz_lo, size_t dz_hi) {{\n");
+        print_block(&stmts, 1, &mut def);
+        def.push_str("}\n\n");
+        self.lifted.push_str(&def);
+        self.push(Stmt::Expr(Expr::call(
+            "dz_parallel_range",
+            vec![Expr::raw(count), Expr::raw(fname), Expr::raw(ctx)],
+        )));
     }
 
     /// The top of a pass: the count `indexed()` keeps, taken first so a `continue` cannot
@@ -2139,10 +2489,13 @@ impl<'g, 'a> Lower<'g, 'a> {
             ExprKind::Null => self.g.null_of(&ty),
             ExprKind::NoneOpt => {
                 let c = self.g.c_ty(&ty);
-                Expr::Compound(c, vec![Expr::raw("false")])
+                Expr::call(format!("dz_none__{c}"), vec![])
             }
             ExprKind::Local(l) if self.self_ptr == Some(*l) => Expr::raw("self").deref(),
-            ExprKind::Local(l) => Expr::raw(self.names[l.index()].clone()),
+            ExprKind::Local(l) => match self.names[l.index()].strip_prefix(DEREF) {
+                Some(p) => Expr::raw(p).deref(),
+                None => Expr::raw(self.names[l.index()].clone()),
+            },
             ExprKind::Const(sym) => {
                 let sym = *sym;
                 // A C header's constant, an enumerator or a macro: its own name (spec §15.2).
@@ -4224,7 +4577,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             ExprKind::NoneOpt => {
                 let c = self.g.c_ty(&ex.ty);
-                Expr::Compound(c, vec![Expr::raw("false")])
+                Expr::call(format!("dz_none__{c}"), vec![])
             }
             ExprKind::Null => Expr::raw("NULL"),
             _ => {

@@ -79,8 +79,8 @@ temporary array viewed as a slice, dropped as the statement ends.
 **What it would take.** What is left:
 - `cppinterop` and `tests/bench`'s C++ library, which T-0342 removes or rewrites with the
   C++ backend (D-0145);
-- `parallel for` runs its passes one after another, in order: the output is the same, the
-  speed is not;
+- speed: an optimised C build is not yet as fast as the C++ one's on most of
+  `tests/bench_programs` (below);
 - outside `tests/run`: `examples/ecs` stops at a C compile error (`query.dz:114`, an
   optional `Key<Entity>` where an integer is wanted); `tests/bench_programs/ecs` at a call of
   `remove_from_storage` whose body is not found; `tests/bench_programs/json` at a C compile
@@ -117,6 +117,42 @@ kept full with its payload emptied), each dropped at its defaults. The C output 
 `atomics`, `mutex` and `thread_statics` are C now, threads by `pthread` or `CreateThread`,
 built by both backends.
 
+**Speed.** An optimised C build is optimised across files as the C++ build is (ThinLTO
+through clang, GCC's own LTO). `parallel for` runs on the pool: the body is a function of
+its own, `(context, lo, hi)`, reaching the locals it names through pointers in the context,
+and `dz_parallel_range` cuts the passes into one range per core as the C++ shim's
+`parallel_range` does. A function no other file names is `static`, as the C++ output's
+module-private ones are, so the compiler can inline it into its one caller and drop it.
+`none` writes only the flag, through a `dz_none__` function per optional type (a compound
+literal zeroed the payload too, as T-0222 found in the C++ output), and `best = hit` into a
+`Hit?` writes the payload in place. Each file has `static inline` copies of what it calls
+that the C++ output defines in headers (in an optimised build: `#[inline]` bodies, forced
+as the C++ output's `DZ_INLINE`, generic instances, functions with a parameter's default,
+constructors that only store their parameters) and of the per-type glue (drop, default,
+copy, a trait table's entry), so a moved-from value's reset and drop fold away. The run test
+builds every program both ways.
+
+`tests/bench_programs`, C time over C++ time, 2026-12-02 (7 runs each, interleaved; the C++
+build places memory in regions, the C build does not yet):
+
+| | astar | expr | frame | generics | nbody | raytrace | words |
+|---|---|---|---|---|---|---|---|
+| gcc, before | 1.23 | 1.73 | 2.19 | 1.17 | 6.82 | 1.14 | 1.31 |
+| gcc, now | 1.05 | 1.66 | 1.89 | 1.06 | 1.00 | 1.19 | 1.20 |
+| clang, before | 1.25 | 1.29 | 1.65 | 1.08 | 6.87 | 1.14 | 1.45 |
+| clang, now | 1.15 | 1.17 | 1.52 | 1.17 | 0.99 | 1.01 | 1.67 |
+
+What is left of the gap: memory placement (spec §14.6) is the C++ build's and not the C
+build's (`#placement` is always the heap fallback in `lower.rs`): with `DZ_REGIONS=0` on the
+C++ side, clang's `words` was 0.98 and `expr` 1.12, and `frame`'s, `expr`'s and
+`generics`'s labels and keys are built where C++ builds them in an arena. Porting it, from
+`dz_flow::placement` as `dz_cpp` uses it, is the next step. Then: gcc's `raytrace` runs
+the same instructions as C++ (4% more, with fewer branches) and 19% slower, which a profile
+with hardware counters should explain; forcing `#[inline]` bodies costs clang's `generics`
+7% (1.10 without), with the same bodies forced as the C++ output's; and the ideas the C
+backend allows beyond C++, such as not resetting a moved-from value whose drop does nothing
+at its defaults.
+
 **What comes after:** D-0145 is decided (2026-12-02, option 1): C is the only output and C++
 header import goes. [T-0342](T-0342-c-only-output-c-backend-c.md) makes `dz_c` the default
 and removes `dz_cpp` and C++ import once this task is done.
@@ -130,6 +166,9 @@ and removes `dz_cpp` and C++ import once this task is done.
 | The build | `crates/dz/src/cbuild.rs` |
 | What passes today | `C_BACKEND_PROGRAMS` in `crates/dz/tests/run.rs` |
 | Threads: the pool, mutexes, thread starts, thread-local statics' drops | `runtime.rs` (`dz_native_parallel_run`, `dz_pool_*`, `dz_native_mutex_*`); a `parallel` block's jobs in `Lower::parallel`, `lower.rs` |
+| `parallel for` | `Lower::parallel_for` in `lower.rs` (the pass function, in `Lower::lifted`); `dz_parallel_range` in `runtime.rs`; `Gen::parallel_iterate_fns` in `glue.rs` |
+| Which functions are `static`, and the copies each file has | `internal_linkage`, `copied_body`, `forced_inline`, `split_helpers` and `with_inline` in `emit`, `crates/dz_c/src/lib.rs` |
+| Optimisation flags, LTO | `crates/dz/src/cbuild.rs`; `toolchain::lto` |
 | Reflection: `typeof`, the type table | `crates/dz_c/src/reflect.rs`; the table's lookup, `dz_reflect_entry`, in the glue |
 | A moved-from value's reset (D-0116), a constructor's opening assignments (T-0263) | `Gen::reset_fn`, `Gen::default_except` in `glue.rs`; `Lower::reset`, `Lower::ctor_opening` in `lower.rs` |
 | A branch's temporary that lives to the block's end | `Lower::held` in `lower.rs` |

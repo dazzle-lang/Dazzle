@@ -2868,3 +2868,55 @@ test from outside Dazzle, were C++ (`std::thread`). They are C now, `pthread` on
 
 128 of 129 run programs pass through the C backend. The one left, `cppinterop`, imports a
 C++ header's classes, overloads and templates, which D-0145 removes (T-0342).
+
+## The C backend's speed: `parallel for` on the pool, `static`, and what C++ keeps in headers (T-0341; 2026-12-02)
+
+Measured against the C++ build on `tests/bench_programs`, release, through gcc and clang,
+the C build was 1.1 to 2.2 times slower, and `nbody` 6.8 times: its `parallel for` ran its
+passes in order on one thread. The gap had four causes, each a place where the C++ output
+gives its compiler more to work with.
+
+`parallel for` runs on the pool. The body is lowered into a function of its own,
+`(context, lo, hi)`, written before the function it came from; the context is an array of
+pointers to the locals the body names that are declared outside it, each read in the pass
+function as `*dz_cN`, a place, so a method can borrow it and an assignment write it. The
+subject is evaluated once, in the outer function: a range's bounds, an array's or slice's
+base and length, or the iterator a `ParallelIterate` cuts parts from. `dz_parallel_range`
+cuts `0..count` into one range per core, as the C++ shim's `parallel_range` does, and an
+`indexed()` count starts where its part does. `nbody` went from 6.8 to 1.00.
+
+A function no other file names is `static`: the test is on the C text, a name another file
+holds keeping it external, and one its own file never uses outside its definition left as
+it was, so no `static` function goes unused and warns. That is what the C++ output does for
+module-private functions, and what let clang inline `raytrace`'s `intersect` into
+`closest`: 1.14 to 1.01.
+
+`none` was a compound literal, `(opt_Hit){ false }`, which C zero-fills: 48 bytes per shape
+a ray missed, the cost T-0222 found and removed in the C++ output. Each optional type now
+has a `dz_none__` function that writes only the flag. `best = hit` into a `Hit?` writes the
+payload in place and sets the flag, as the C++ output's `Opt::set` does.
+
+Each file has `static inline` copies of what it calls that the C++ output keeps in headers:
+`#[inline]` bodies, and in an optimised build generic instances, functions with a
+parameter's default, and constructors that only store their parameters; and the glue's
+per-type helpers (drop, default, copy, a trait table's entry), except one that keeps a
+`static` or reads one of the glue's, which stays one. The bodies forced inline are the C++
+output's (`forced_inline`, ported), behind a `DZ_INLINE` that forces only where the
+compiler optimises. ThinLTO imported too little across files for `Formatter::string`, whose
+reset and drop of a 664-byte value now fold away where it is called. Functions an inline
+copy calls stay external, since the copy can land in any file.
+
+The run test builds every program both ways now, debug and optimised, since an optimised
+build lays its files out differently; the four whose output is a debug build's are left out
+of the second half. All pass through TCC, gcc and clang. C time over C++ time, before and
+after:
+
+| | astar | expr | frame | generics | nbody | raytrace | words |
+|---|---|---|---|---|---|---|---|
+| gcc, before | 1.23 | 1.73 | 2.19 | 1.17 | 6.82 | 1.14 | 1.31 |
+| gcc, now | 1.05 | 1.66 | 1.89 | 1.06 | 1.00 | 1.19 | 1.20 |
+| clang, before | 1.25 | 1.29 | 1.65 | 1.08 | 6.87 | 1.14 | 1.45 |
+| clang, now | 1.15 | 1.17 | 1.52 | 1.17 | 0.99 | 1.01 | 1.67 |
+
+Most of what is left is memory placement, which the C++ build has and the C build does not:
+with regions off in the C++ build, clang's `words` was 0.98. T-0341 lists the rest.

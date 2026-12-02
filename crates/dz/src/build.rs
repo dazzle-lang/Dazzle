@@ -327,7 +327,7 @@ pub fn find_compiler(ws: Option<&Workspace>, chosen: Option<&str>) -> Option<Str
 
 /// Is `cxx` GCC? Told by what `--version` says rather than by its name: macOS's `g++` is
 /// clang, and a cross compiler's name can be anything.
-fn is_gcc(cxx: &str) -> bool {
+pub(crate) fn is_gcc(cxx: &str) -> bool {
     version_of(cxx)
         .is_some_and(|text| text.contains("Free Software Foundation") && !text.contains("clang"))
 }
@@ -1491,7 +1491,7 @@ fn fast_linker(
 /// needed before link-time optimisation, so a program loaded libstdc++ for references the
 /// optimiser then removed, 2 MiB, and linked no faster (T-0292). Nothing for a linker
 /// chosen in `DZ_CXXFLAGS`, whose words for the cache are not known, nor on Windows.
-fn thin_lto_link(args: &[String], cache: &Path) -> Vec<String> {
+pub(crate) fn thin_lto_link(args: &[String], cache: &Path) -> Vec<String> {
     let chosen = args.iter().any(|a| a.starts_with("-fuse-ld") || a.starts_with("--ld-path="));
     if chosen || cfg!(windows) {
         return Vec::new();

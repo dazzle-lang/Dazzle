@@ -340,6 +340,12 @@ const C_BACKEND_PROGRAMS: &[&str] = &[
     "workers",
 ];
 
+/// The programs whose `expected.txt` is a debug build's: `flags` and `macros` print what
+/// `#if DEBUG` chooses (spec §12.10), and the guards that `elements_guard` and `tie_guard`
+/// panic on are checked only in a debug build (spec §6.7, T-0116). The optimised half of the
+/// C backend test leaves them out.
+const DEBUG_OUTPUT: &[&str] = &["elements_guard", "flags", "macros", "tie_guard"];
+
 /// The C compiler the C backend test uses: `DZ_CC`, else `cc`, if it runs.
 fn c_compiler() -> Option<String> {
     let cc = std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()).unwrap_or("cc".into());
@@ -347,8 +353,10 @@ fn c_compiler() -> Option<String> {
 }
 
 /// `tests/run` with the C backend (T-0338): each program in `C_BACKEND_PROGRAMS` prints its
-/// `expected.txt`, or panics as it says, as it does through C++. Each runs on a copy, so
-/// its build never races the C++ one in the same `build/`. Not on Windows, where the
+/// `expected.txt`, or panics as it says, as it does through C++, built for debugging and
+/// optimised: an optimised build lays its files out differently, each with copies of the
+/// functions it calls that the C++ output keeps in headers. Each runs on a copy, so its
+/// build never races the C++ one in the same `build/`. Not on Windows, where the
 /// prototype has not been tried, nor where there is no C compiler.
 #[test]
 fn c_backend_programs_produce_their_expected_output() {
@@ -365,29 +373,37 @@ fn c_backend_programs_produce_their_expected_output() {
         .filter(|(name, _)| C_BACKEND_PROGRAMS.contains(&name.as_str()))
         .collect();
     assert_eq!(found.len(), C_BACKEND_PROGRAMS.len(), "a program in the list is not in tests/run");
-    parallel::for_each(&found, |(name, dir)| {
+    let builds: Vec<(String, PathBuf, bool)> = found
+        .into_iter()
+        .flat_map(|(name, dir)| [(name.clone(), dir.clone(), false), (name, dir, true)])
+        .filter(|(name, _, release)| !release || !DEBUG_OUTPUT.contains(&name.as_str()))
+        .collect();
+    parallel::for_each(&builds, |(name, dir, release)| {
+        let mode = if *release { "release" } else { "debug" };
         let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
         let should_panic = expected.starts_with("panic!");
         let expected_body =
             expected.strip_prefix("panic!\n").map(str::to_owned).unwrap_or(expected);
-        let copy = copy_fixture(name, &format!("dz_c_backend_{name}"));
-        let out = Command::new(dz())
-            .args(["run", copy.to_str().unwrap(), "--backend", "c", "--cc", &cc])
-            .output()
-            .expect("failed to run dz");
+        let copy = copy_fixture(name, &format!("dz_c_backend_{mode}_{name}"));
+        let mut run = Command::new(dz());
+        run.args(["run", copy.to_str().unwrap(), "--backend", "c", "--cc", &cc]);
+        if *release {
+            run.arg("--release");
+        }
+        let out = run.output().expect("failed to run dz");
         let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
         let stderr = String::from_utf8_lossy(&out.stderr).to_string();
         if should_panic {
-            assert!(!out.status.success(), "{name}: expected a panic under C\n{stderr}");
+            assert!(!out.status.success(), "{name}: expected a panic under C ({mode})\n{stderr}");
             for line in expected_body.lines() {
                 assert!(
                     stderr.contains(line.trim()) || stdout.contains(line.trim()),
-                    "{name}: expected output to contain {line:?} under C\nstdout:\n{stdout}\nstderr:\n{stderr}"
+                    "{name}: expected output to contain {line:?} under C ({mode})\nstdout:\n{stdout}\nstderr:\n{stderr}"
                 );
             }
         } else {
-            assert!(out.status.success(), "{name}: dz run --backend c failed\n{stderr}");
-            assert_eq!(stdout, expected_body, "{name}: stdout differs under C");
+            assert!(out.status.success(), "{name}: dz run --backend c failed ({mode})\n{stderr}");
+            assert_eq!(stdout, expected_body, "{name}: stdout differs under C ({mode})");
         }
         let _ = std::fs::remove_dir_all(&copy);
     });
