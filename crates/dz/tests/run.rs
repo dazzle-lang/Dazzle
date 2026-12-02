@@ -1894,7 +1894,15 @@ fn timings_name_every_phase_on_standard_error() {
             assert!(l.ends_with(" ms"), "not a timing: {l:?}");
             l.trim_end_matches(" ms").rsplit_once(' ').unwrap().0.trim()
         })
+        // "CMake builds" is shown only when finding there is nothing to build took a
+        // millisecond or more, which a loaded CI runner can take for `hello`: whether it
+        // appears depends on the host, so the test accepts it in its place and no more.
+        .filter(|p| *p != "CMake builds")
         .collect();
+    if let Some(i) = stderr.find("CMake builds") {
+        let headers = stderr.find("C and C++ headers").unwrap_or(0);
+        assert!(i > stderr.find("manifests").unwrap() && i < headers, "{stderr}");
+    }
     let expected = [
         "manifests",
         "C and C++ headers",
