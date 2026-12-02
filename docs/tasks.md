@@ -385,9 +385,8 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0287](tasks/T-0287-dz-fmt-with-no-file-formats.md)** dz fmt with no file formats the project, as dz check checks it · feature, llm-tooling
 - **[T-0330](tasks/T-0330-what-d-0142-narrower-clauses-body.md)** "What D-0142's narrower clauses and the body-kills hint leave: recursion, the fewest edits, the walk kept, clause order" · deferral, ownership
 
-## M22 — Placement finished (5 open)
+## M22 — Placement finished (4 open)
 
-- **[T-0142](tasks/T-0142-by-value-parameter-placement-inferred-only.md)** A by-value parameter's placement is inferred only within its module · feature, ownership
 - **[T-0147](tasks/T-0147-skip-more-drops-value-lent-as.md)** Skip more drops: a value lent as &mut, built by a trait method, or in a generic body · feature, ownership
 - **[T-0201](tasks/T-0201-list-in-region-grows-in-place.md)** A list in a region grows in place beside what is built into its home · feature, ownership
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership

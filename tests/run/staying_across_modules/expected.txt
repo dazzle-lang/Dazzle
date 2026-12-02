@@ -1,0 +1,6 @@
+summed 75
+filed 1
+valued 53
+logged 221
+lines 118
+filed, long enough to need memory

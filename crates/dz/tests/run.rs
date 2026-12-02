@@ -3024,6 +3024,7 @@ const WARNING_CLEAN: &[&str] = &[
     "compound_assign",
     "small_conveniences",
     "views_in_containers",
+    "staying_across_modules",
 ];
 
 #[test]

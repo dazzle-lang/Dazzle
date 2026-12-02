@@ -36,7 +36,9 @@ use crate::placement::{callee_owner, owner_module, Staying};
 /// `get_or_insert`, which may drop the value they were given, do not.
 ///
 /// Claims start at every by-value parameter of every `&mut self` method and only shrink,
-/// so the fixed point is reached.
+/// so the fixed point is reached. Module by module in dependency order, as
+/// [`crate::placement::Staying`]'s own claims are: a module's methods hand values on only to
+/// methods of its own and of the modules settled before it (T-0142).
 pub(crate) fn storing_params(
     hir: &Hir,
     table: &TypeTable,
@@ -44,7 +46,8 @@ pub(crate) fn storing_params(
     staying: &Staying,
 ) -> HashMap<BodyOwner, (ModuleId, Vec<(usize, bool)>)> {
     let mut bodies: HashMap<BodyOwner, &Body> = HashMap::new();
-    let mut claims: HashMap<BodyOwner, Vec<usize>> = HashMap::new();
+    let mut by_module: std::collections::BTreeMap<ModuleId, Vec<(BodyOwner, Vec<usize>)>> =
+        std::collections::BTreeMap::new();
     for (_, body) in hir.bodies() {
         let BodyOwner::Method { owner, name } = &body.owner else { continue };
         if res.symbol(*owner).kind == dz_resolve::SymbolKind::Trait {
@@ -67,62 +70,90 @@ pub(crate) fn storing_params(
             })
             .collect();
         if !params.is_empty() {
-            claims.insert(body.owner.clone(), params);
+            let module = owner_module(table, res, &body.owner);
+            by_module.entry(module).or_default().push((body.owner.clone(), params));
             bodies.insert(body.owner.clone(), body);
         }
     }
 
-    // Which parameters are stored, and at which expression (the anchor `kept` asks about).
-    let mut anchors: HashMap<(BodyOwner, usize), Vec<Anchor>> = HashMap::new();
-    loop {
-        let before = claims.clone();
-        anchors.clear();
-        for (owner, params) in &mut claims {
-            let body = bodies[owner];
-            let walk = Walk::new(body);
-            params.retain(|i| {
-                match walk.stored(res, table, staying, &before, body.params[i + 1]) {
-                    Some(found) => {
-                        anchors.insert((owner.clone(), *i), found);
-                        true
-                    }
-                    None => false,
+    // The claims of the modules settled so far and of the one being settled, and which of
+    // them are kept.
+    let mut claims: HashMap<BodyOwner, Vec<usize>> = HashMap::new();
+    let mut kept: HashSet<(BodyOwner, usize)> = HashSet::new();
+    let mut out = HashMap::new();
+    for (module, owners) in by_module {
+        claims.extend(owners.iter().cloned());
+        // Which parameters are stored, and at which expression (the anchor `kept` asks
+        // about).
+        let mut anchors: HashMap<(BodyOwner, usize), Vec<Anchor>> = HashMap::new();
+        loop {
+            anchors.clear();
+            let mut next = Vec::with_capacity(owners.len());
+            for (owner, _) in &owners {
+                let Some(params) = claims.get(owner) else { continue };
+                let body = bodies[owner];
+                let walk = Walk::new(body);
+                let stored: Vec<usize> = params
+                    .iter()
+                    .copied()
+                    .filter(|i| {
+                        match walk.stored(res, table, staying, &claims, body.params[i + 1]) {
+                            Some(found) => {
+                                anchors.insert((owner.clone(), *i), found);
+                                true
+                            }
+                            None => false,
+                        }
+                    })
+                    .collect();
+                if stored.len() != params.len() {
+                    next.push((owner, stored));
                 }
-            });
+            }
+            if next.is_empty() {
+                break;
+            }
+            // Every body of the round read the same claims; the next reads what it withdrew.
+            for (owner, stored) in next {
+                if stored.is_empty() {
+                    claims.remove(owner);
+                } else {
+                    claims.insert(owner.clone(), stored);
+                }
+            }
         }
-        claims.retain(|_, p| !p.is_empty());
-        if claims == before {
-            break;
+
+        // Which of those are kept, again to a fixed point: a parameter handed on is kept
+        // only when the callee keeps it.
+        let mut mine: Vec<(BodyOwner, usize)> = anchors.keys().cloned().collect();
+        kept.extend(mine.iter().cloned());
+        loop {
+            let dropped: Vec<(BodyOwner, usize)> = mine
+                .iter()
+                .filter(|(owner, i)| {
+                    let body = bodies[owner];
+                    !anchors[&(owner.clone(), *i)]
+                        .iter()
+                        .any(|a| unconditional(body, a) && a.kept(&kept))
+                })
+                .cloned()
+                .collect();
+            if dropped.is_empty() {
+                break;
+            }
+            for d in &dropped {
+                kept.remove(d);
+            }
+            mine.retain(|k| !dropped.contains(k));
+        }
+
+        for (owner, _) in &owners {
+            let Some(params) = claims.get(owner) else { continue };
+            let params = params.iter().map(|i| (*i, kept.contains(&(owner.clone(), *i)))).collect();
+            out.insert(owner.clone(), (module, params));
         }
     }
-
-    // Which of those are kept, again to a fixed point: a parameter handed on is kept only
-    // when the callee keeps it.
-    let mut kept: HashSet<(BodyOwner, usize)> = anchors
-        .keys()
-        .filter(|(o, i)| claims.get(o).is_some_and(|p| p.contains(i)))
-        .cloned()
-        .collect();
-    loop {
-        let before = kept.clone();
-        kept.retain(|(owner, i)| {
-            let body = bodies[owner];
-            anchors[&(owner.clone(), *i)].iter().any(|a| unconditional(body, a) && a.kept(&before))
-        });
-        if kept == before {
-            break;
-        }
-    }
-
-    claims
-        .into_iter()
-        .map(|(owner, params)| {
-            let module = owner_module(table, res, &owner);
-            let params =
-                params.into_iter().map(|i| (i, kept.contains(&(owner.clone(), i)))).collect();
-            (owner, (module, params))
-        })
-        .collect()
+    out
 }
 
 /// Where a parameter is moved into `self`.

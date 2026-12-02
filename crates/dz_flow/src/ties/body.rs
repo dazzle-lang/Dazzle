@@ -502,7 +502,7 @@ struct Regions {
     params: Vec<bool>,
     /// Each such parameter, and its site.
     param_sites: Vec<(LocalId, usize)>,
-    /// The body's module, which a call must share with its callee to rely on `Staying`.
+    /// The body's module: `Staying` answers for a callee in it or in one it depends on.
     module: Option<ModuleId>,
     /// Which sites' values were stored into which local's container (T-0145): an element
     /// taken back out of that container, or the container lent as `&mut`, carries them.
@@ -544,7 +544,7 @@ struct Homes {
     /// constructor's, `copy`'s or `drop`'s, whose `self` is the value being made or ended),
     /// and a static.
     dests: HashSet<LocalId>,
-    /// The body's module, which a call must share with its callee to rely on `Staying`.
+    /// The body's module: `Staying` answers for a callee in it or in one it depends on.
     module: Option<ModuleId>,
     /// Each value handed from a source to an input: the source, the input, and where.
     sent: Vec<(usize, LocalId, Span)>,
@@ -6142,7 +6142,7 @@ pub(super) fn body_signature(
 }
 
 /// Whether a method's `sends` hands its argument `arg` to its receiver, `sends v to self`
-/// (D-0097): stored into the receiver, as [`Staying::stores`] infers within a module.
+/// (D-0097): stored into the receiver, as [`Staying::stores`] infers from bodies.
 pub(crate) fn sends_to_self(table: &TypeTable, callee: &Callee, arg: usize) -> bool {
     let (Callee::Method { owner, name, .. } | Callee::BaseMethod { owner, name, .. }) = callee
     else {

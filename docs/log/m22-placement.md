@@ -56,6 +56,48 @@ with regions off and clean under the sanitizers. `dz placements` on it: 35 sites
 region and the rest the result of the function they are in, where it said 19 and 8, the
 sixteen virtual calls not being sites at all.
 
+## By-value parameters placed across the program's own modules (T-0142; 2026-12-01)
+
+`Staying`, which knows the by-value parameters that stay in the call, was trusted only for a
+callee in the caller's module or in `std`, so a game split into an engine and a game lost
+its regions at every call between them. It is now a summary of each module, like a `kills`
+clause but inferred: `staying_params` settles the modules one at a time in dependency
+order, each module's claims withdrawn against its own and those of the modules settled
+before it, and `storing::storing_params` does the same for what a method stores into
+`self` (`Staying::stores`). `dz_project` already numbers modules that way, the prelude's
+layer first and each module after every module it depends on, a cycle being an error before
+anything is placed, so `summarised_before` is `callee <= caller`: a body relies on the
+summary of its own module and of any below it, and never on one of a module that depends on
+it. Since a body can only call into its module or below, this is the answer settling every
+module at once would give; what it adds is that a module's summary is a function of its own
+bodies and its dependencies' summaries (invariant 3), the shape a placement cache per module
+(T-0291) can key on. Nothing in the source says it, so nothing changed in the language.
+
+It does not reopen D-0097's "a whole-module summary is not the answer": what leaves a home
+is still declared. A method that stores what it is given into `self` must say `sends v to
+self` (DZ0421), and a function that returns it must say `in`; the summary adds only what no
+clause says, that a parameter stays (read, dropped, or handed to another that stays) and that
+a method keeps on every call what its clause says it stores, which bounds a region in a loop
+and is not needed for safety.
+
+Nothing else had to move. The editor places the whole program when hover asks
+(`Analysis::placements`), and a build compares each body's placement to choose what to
+rebuild (T-0198), so a callee's body edited to keep what it was given changes its callers'
+placements, and their modules are rebuilt.
+
+The roguelike and its benchmark place what they did (290 sites, 110 in a region; 4,430 heap
+allocations over 6,000 turns, 0 or 4 frames), since their game module is called with
+references and its own values; no program already in the corpora changed a placement.
+Settling module by module is a little cheaper: `place_with` on `roguelike_frames`, 766 M
+instructions to 756 M under callgrind. `tests/run/staying_across_modules`, three modules,
+places 10 of its 17 sites in a region, from 4. `Proposer::Everything` withdraws the same
+claims, as `a_parameter_that_stays_in_a_call_into_another_module_takes_the_callers_region`
+checks, and `dz_driver/tests/placement_across_modules.rs` holds the editor to it through an
+edit of the callee's module and back.
+
+Left open: whether the summary is shown to a reader, as a clause is (a hover on the
+function, or `dz api`), is a design question for the user.
+
 ## An unused region costs a test, not two (T-0315; 2026-12-01)
 
 After T-0334 put a block's temporaries in its region, g++'s regions build of

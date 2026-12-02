@@ -1,0 +1,10 @@
+[module]
+name    = "report"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std   = { open = true }
+count = { path = "../count" }
+
+[build]
+output = "static-lib"

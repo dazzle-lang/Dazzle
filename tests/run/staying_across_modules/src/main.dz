@@ -1,0 +1,81 @@
+// What is passed by value to a function of another of the program's modules is placed by
+// what that function does with it (T-0142): a list `report::summary` hands on to
+// `count::total`, which only reads it, is built in the caller's region, and so is a line
+// `Log::measure` reads; what `report::file` keeps, or `report::through_value` hands to a
+// function value, keeps the heap; a line `Log::add` keeps on every call goes into the
+// region of the block the log is in. `churn` then reuses each region's memory, so a
+// placement that left a value there too long shows as another string's text here, or as a
+// report under the sanitizers. The program prints the same with regions off.
+
+import report::{ file, summary, through_value, Log }
+
+fn churn() -> i32 {
+    let mut junk = List<String>()
+    for _ in 0..2000 {
+        junk.push(String::from("################################"))
+    }
+    return junk.len() as i32
+}
+
+fn lines(n: i32, what: &str) -> List<String> {
+    let mut out = List<String>()
+    for i in 0..n {
+        out.push(format!("{} line {}, long enough to need memory", what, i))
+    }
+    return out
+}
+
+// Read by `count::total` through `report::summary`: in this function's region.
+fn summed() -> usize {
+    let mut read = List<String>()
+    read.push(String::from("summed, long enough to need memory"))
+    read.push(String::from("and a second, long enough to need memory"))
+    let n = summary(read)
+    churn()
+    return n
+}
+
+// Kept by `report::file` in a list that outlives this function: on the heap.
+fn filed(into: &mut List<List<String>>) -> usize kills into@items {
+    let mut kept = List<String>()
+    kept.push(String::from("filed, long enough to need memory"))
+    file(kept, into)
+    churn()
+    return into.len()
+}
+
+// Handed to a function value by `report::through_value`: on the heap.
+fn valued() -> usize {
+    let mut given = List<String>()
+    given.push(String::from("given to a function value, long enough to need memory"))
+    let n = through_value(given)
+    churn()
+    return n
+}
+
+// Kept by `Log::add` on every call, into a log that keeps every line: in the region of the
+// log's block, which grows only as the log does; measured by `Log::measure` and dropped.
+fn logged(n: i32) -> usize {
+    let mut log = Log()
+    for i in 0..n {
+        log.add(format!("logged {}, long enough to need memory", i))
+    }
+    churn()
+    let w = log.measure(String::from("measured, long enough to need memory"))
+    return log.width() + w
+}
+
+fn main() {
+    let mut filing = List<List<String>>()
+    println!("summed {}", summed())
+    println!("filed {}", filed(&mut filing))
+    println!("valued {}", valued())
+    println!("logged {}", logged(5))
+    println!("lines {}", summary(lines(3, "made")))
+    churn()
+    for &kept in filing {
+        for &s in kept {
+            println!("{}", s)
+        }
+    }
+}

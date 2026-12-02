@@ -1,6 +1,7 @@
 // The movers of X1 and X2 in `transfers`, in a module of their own: what the caller knows
-// of them is their signatures, and placement trusts what a method stores only within its
-// own module and `std` (`Staying::stores`), so what is given to `Shelf::put` keeps the heap.
+// of them is their signatures and what placement infers from their bodies, module by module
+// (`Staying`, T-0142), so `Shelf::put` keeps what it is given, and what X2 takes back out
+// of the shelf and moves on keeps the heap.
 
 pub fn move_one<T>(xs: &mut List<T>, out: &mut List<T>) kills xs@items, xs[*], out@items sends xs[*] to out {
     let v = xs.pop() or return

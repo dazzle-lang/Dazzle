@@ -1367,6 +1367,166 @@ fn main() {
     assert!(body(&a, &p, "caller").demoted().is_empty(), "the check refused a placement");
 }
 
+/// A module of the program's own that the root depends on: `measure` and `forward` keep
+/// nothing they are given, `hoard` and `through_value` do, and `Bag::add` keeps what it is
+/// given on every call.
+const PARTS: &str = r#"
+pub fn measure(xs: List<i32>) -> usize {
+    return xs.len()
+}
+
+pub fn forward(xs: List<i32>) -> usize {
+    return measure(xs)
+}
+
+pub fn hoard(xs: List<i32>, into: &mut List<List<i32>>) kills into@items sends xs to into {
+    into.push(xs)
+}
+
+// A function value: nothing says what it does with what it is given.
+pub fn through_value(xs: List<i32>) -> usize {
+    let f = measure
+    return f(xs)
+}
+
+pub struct Bag {
+    m_items: List<List<i32>>
+    tie @items = m_items@items
+
+    pub Bag() {
+        m_items = List<List<i32>>()
+    }
+
+    pub fn add(&mut self, xs: List<i32>) kills self@items sends xs to self {
+        m_items.push(xs)
+    }
+
+    pub fn count(&self) -> usize {
+        return m_items.len()
+    }
+
+    pub fn total(&self, xs: List<i32>) -> usize {
+        return xs.len() + m_items.len()
+    }
+}
+"#;
+
+/// The whole pipeline over a workspace whose root is `main` and which depends on a second
+/// module of its own, `parts`, holding `parts`. Both must check clean.
+fn analyse_two(main: &str, parts: &str) -> Analysis {
+    let dir = scratch();
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::create_dir_all(dir.join("parts/src")).unwrap();
+    std::fs::write(
+        dir.join("dazzle.toml"),
+        "[module]\nname = \"placement\"\nsources = [\"src/**/*.dz\"]\n\n\
+         [dependencies]\nstd = { open = true }\nparts = { path = \"parts\" }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("parts/dazzle.toml"),
+        "[module]\nname = \"parts\"\nsources = [\"src/**/*.dz\"]\n\n\
+         [dependencies]\nstd = { open = true }\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("src/main.dz"), main).unwrap();
+    std::fs::write(dir.join("parts/src/parts.dz"), parts).unwrap();
+    let a = dz_driver::analyse(&dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(!a.diags.has_errors(), "{}", dz_diag::render_to_string(&a.map, &a.diags));
+    a
+}
+
+/// A by-value parameter's placement is inferred across the program's own modules (T-0142):
+/// what is passed to a function of another module that only reads or drops it stays in
+/// the caller's region, as within a module, and through a function of the caller's own that
+/// hands it on to one; what is passed to one that keeps it goes to the heap. What a method
+/// of another module keeps on every call goes into a region its loop does not end.
+#[test]
+fn a_parameter_that_stays_in_a_call_into_another_module_takes_the_callers_region() {
+    let a = analyse_two(
+        r#"
+import parts::{ forward, hoard, measure, through_value, Bag }
+
+fn relay(xs: List<i32>) -> usize {
+    return forward(xs)
+}
+
+fn caller() -> usize {
+    let a = List<i32>()
+    let b = List<i32>()
+    let c = List<i32>()
+    let d = List<i32>()
+    let mut lists = List<List<i32>>()
+    hoard(d, &mut lists)
+    let e = List<i32>()
+    let bag = Bag()
+    return measure(a) + forward(b) + relay(c) + through_value(e) + bag.total(List<i32>())
+}
+
+fn filled(n: i32) -> usize {
+    let mut bag = Bag()
+    for _ in 0..n {
+        bag.add(List<i32>())
+    }
+    return bag.count()
+}
+
+fn main() {
+    println!("{} {}", caller(), filled(3))
+}
+"#,
+        PARTS,
+    );
+    let res = a.resolution.as_ref().unwrap();
+    let hir = a.hir.as_ref().unwrap();
+    let owner = |name: &str| {
+        hir.bodies()
+            .map(|(_, b)| b.owner.clone())
+            .find(|o| match o {
+                BodyOwner::Fn(s) => {
+                    res.symbol(*s).name == name && res.symbol(*s).module != res.prelude
+                }
+                BodyOwner::Method { name: n, .. } => n == name,
+                _ => false,
+            })
+            .unwrap_or_else(|| panic!("no `{name}`"))
+    };
+    for proposer in [Proposer::Rules, Proposer::Everything] {
+        let p = place(&a, proposer);
+        let stays = |f: &str| p.staying().param_stays(&owner(f), 0);
+        for f in ["measure", "forward", "relay", "total"] {
+            assert!(stays(f), "{proposer:?}: `{f}`'s parameter stays in the call");
+        }
+        for f in ["hoard", "through_value", "add"] {
+            assert!(!stays(f), "{proposer:?}: `{f}`'s parameter leaves the call");
+        }
+        assert!(p.staying().param_kept(&owner("add"), 0), "{proposer:?}: `add` keeps it");
+    }
+    let p = place(&a, Proposer::Rules);
+    assert_eq!(
+        decisions(&a, &p, "caller"),
+        [
+            "List<i32>: region: `caller`",
+            "List<i32>: region: `caller`",
+            "List<i32>: region: `caller`",
+            "List<i32>: heap: passed to `hoard`",
+            "List<List<i32>>: region: `caller`",
+            "List<i32>: heap: passed to `through_value`",
+            "Bag: region: `caller`",
+            "List<i32>: region: `caller`",
+        ]
+    );
+    assert!(body(&a, &p, "caller").demoted().is_empty(), "the check refused a placement");
+    // Built on every pass, and kept by `add` on every call into a bag that keeps all it is
+    // given, so the region grows no faster than the bag.
+    assert_eq!(
+        decisions(&a, &p, "filled"),
+        ["Bag: region: `filled`", "List<i32>: region: `filled`"]
+    );
+    assert!(body(&a, &p, "filled").demoted().is_empty(), "the check refused a placement");
+}
+
 /// What a thread is given outlives every region, and another thread would grow it, so it is
 /// built on the heap, never in the region of the code that started the thread (spec §22.6).
 #[test]

@@ -278,7 +278,9 @@ the method's own module or a method of `std`. A container of another module's, s
 `movers::Shelf` in `tests/run/transfers`, gets the heap for every value it is given, wherever
 it lives. A game whose engine module defines its containers loses every region there.
 `sends` on `Shelf::put` would carry the fact across, as `kills` does. This is the stronger
-case for variant A.
+case for variant A. (Built: `sends` carries it. Since T-0142, 2026-12-01, what is inferred
+on top of the clause, that a method keeps what it is given on every call, is a summary of
+each module, settled in dependency order, and holds across the program's modules too.)
 
 **Inside one body nothing is refused.** The compiler sees every move a body makes. When a
 local's element goes to a parameter's container, a static, or another block, it places the

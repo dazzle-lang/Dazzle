@@ -472,9 +472,13 @@ pub fn owner_module(table: &TypeTable, res: &Resolution, owner: &BodyOwner) -> M
 /// gone when the call returns. A value passed to one may be in its caller's region, and
 /// frees into it when the callee drops it: nothing changes in how the call is made.
 ///
-/// Inferred from bodies, so only for a call within the callee's own module (T-0142), and
-/// only for a call that reaches one known body: a free function, or a struct's or union's
-/// method that is neither `virtual` nor `override`.
+/// Inferred from bodies, only for a call that reaches one known body: a free function, or a
+/// struct's or union's method that is neither `virtual` nor `override`. It is a summary of
+/// each module's functions, as a `kills` clause is a part of a signature, but inferred and
+/// not written: worked out module by module in dependency order ([`staying_params`]), each
+/// from the module's own bodies and the summaries of the modules it depends on, so a call
+/// into another of the program's modules relies on it as one within the module does
+/// (T-0142).
 #[derive(Clone, Debug, Default)]
 pub struct Staying {
     params: HashMap<BodyOwner, (ModuleId, Vec<usize>)>,
@@ -485,9 +489,9 @@ pub struct Staying {
 
 impl Staying {
     /// Whether argument `arg` of a method call from a body in `module` is stored into the
-    /// receiver, and if so whether every call keeps it (T-0145). Relied on within the
-    /// callee's module, as [`Self::stays`] is, and for `std`'s containers from anywhere:
-    /// `std` is fixed and analysed with every program.
+    /// receiver, and if so whether every call keeps it (T-0145). Relied on for a callee in
+    /// `module` or one summarised before it ([`summarised_before`]), as [`Self::stays`] is:
+    /// `std`'s containers, and the program's own modules (T-0142).
     pub(crate) fn stores(
         &self,
         res: &Resolution,
@@ -500,7 +504,7 @@ impl Staying {
         }
         let (_, owner) = callee_owner(res, callee)?;
         let (m, params) = self.stored.get(&owner)?;
-        if *m != module && *m != res.prelude {
+        if !summarised_before(*m, module) {
             return None;
         }
         params.iter().find(|(i, _)| *i == arg).map(|(_, always)| *always)
@@ -518,10 +522,10 @@ impl Staying {
     }
 
     /// Whether argument `arg` of the call to `callee` with `args`, from `body` in `module`,
-    /// stays in the call. Relied on within the callee's module, and for `std` from anywhere,
-    /// as [`Self::stores`] is: `std` is fixed and analysed with every program (T-0334). A
-    /// trait's method on a concrete receiver, `out += format!(…)`, is the implementation's
-    /// that it runs ([`staying_owner`]).
+    /// stays in the call. Relied on for a callee in `module`, `std` (T-0334) or another of
+    /// the program's modules that `module` depends on (T-0142): every module summarised
+    /// before it ([`summarised_before`]). A trait's method on a concrete receiver,
+    /// `out += format!(…)`, is the implementation's that it runs ([`staying_owner`]).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn stays(
         &self,
@@ -538,13 +542,24 @@ impl Staying {
         };
         self.params
             .get(&owner)
-            .is_some_and(|(m, params)| (*m == module || *m == res.prelude) && params.contains(&arg))
+            .is_some_and(|(m, params)| summarised_before(*m, module) && params.contains(&arg))
     }
 
     /// Whether parameter `index` of `owner`, `self` not counted, stays in the call.
     pub fn param_stays(&self, owner: &BodyOwner, index: usize) -> bool {
         self.params.get(owner).is_some_and(|(_, params)| params.contains(&index))
     }
+}
+
+/// Whether a body in `caller` may rely on the summary of a function in `callee`
+/// ([`Staying`]): its own module's, or one summarised before it. Modules are numbered in
+/// dependency order (`dz_project`'s `order_in_layers`): the prelude's layer first, then
+/// each of the program's modules after every module it depends on, and a cycle is an error
+/// before anything is placed. So everything a body can call is in its module or a lower
+/// one, which [`staying_params`] and [`crate::storing::storing_params`] summarise first, and
+/// a module's placement never reads the summary of one that depends on it.
+pub(crate) fn summarised_before(callee: ModuleId, caller: ModuleId) -> bool {
+    callee <= caller
 }
 
 /// The body whose parameters [`Staying`] answers for a call: the callee's own, or, for a
@@ -587,11 +602,20 @@ fn staying_owner(
 /// the body may not return, store or pass on. Withdrawing one can withdraw others that hand
 /// it on, so this repeats until nothing changes; claims only shrink, so it ends.
 ///
+/// Module by module, in dependency order ([`summarised_before`]): a module's claims are
+/// settled reading only its own and those of the modules settled before it, so each
+/// module's summary is a function of its own bodies and its dependencies' summaries, as its
+/// signatures are of its declarations and its dependencies' (T-0142). A call can hand a
+/// parameter on only within its module or to one below, so this is the answer settling
+/// every module at once would give, and a module whose bodies changed changes the
+/// placements of those above it only through its summary.
+///
 /// With [`Proposer::Everything`] only the region check withdraws a claim, so it can be
 /// tested alone.
 fn staying_params(hir: &Hir, table: &TypeTable, res: &Resolution, proposer: Proposer) -> Staying {
     let mut bodies: HashMap<BodyOwner, &Body> = HashMap::new();
-    let mut claims: HashMap<BodyOwner, (ModuleId, Vec<usize>)> = HashMap::new();
+    let mut by_module: std::collections::BTreeMap<ModuleId, Vec<(BodyOwner, Vec<usize>)>> =
+        std::collections::BTreeMap::new();
     for (_, body) in hir.bodies() {
         let sig = match &body.owner {
             BodyOwner::Fn(sym) => match table.get(*sym) {
@@ -628,37 +652,56 @@ fn staying_params(hir: &Hir, table: &TypeTable, res: &Resolution, proposer: Prop
             })
             .collect();
         if !params.is_empty() {
-            claims.insert(body.owner.clone(), (owner_module(table, res, &body.owner), params));
+            let module = owner_module(table, res, &body.owner);
+            by_module.entry(module).or_default().push((body.owner.clone(), params));
             bodies.insert(body.owner.clone(), body);
         }
     }
     // Whether a parameter stays in the call does not depend on owner arenas.
     let no_arenas = crate::arenas::OwnerArenas::default();
-    loop {
-        let before = Staying { params: claims.clone(), ..Staying::default() };
-        for (owner, (_, params)) in &mut claims {
-            let body = bodies[owner];
-            let offset = body.params.len() - owner_sig(table, owner).map_or(0, |s| s.params.len());
-            if proposer == Proposer::Rules {
-                let cx = Cx::new(table, res, body, false, &before, &no_arenas);
-                params
-                    .retain(|i| matches!(cx.escape_of(body.params[i + offset], 0), Escape::Stays));
-            }
-            if params.is_empty() {
-                continue;
-            }
-            let locals: Vec<LocalId> = params.iter().map(|i| body.params[i + offset]).collect();
-            let refused = analyse_regions(body, table, res, &[], &[], &[], &locals, &before);
-            let mut kept = refused.iter().map(Option::is_none);
-            params.retain(|_| kept.next().unwrap_or(false));
+    // The modules settled so far, and the claims of the one being settled.
+    let mut known = Staying::default();
+    for (module, mut claims) in by_module {
+        for (owner, params) in &claims {
+            known.params.insert(owner.clone(), (module, params.clone()));
         }
-        claims.retain(|_, (_, params)| !params.is_empty());
-        if claims.len() == before.params.len()
-            && claims.iter().all(|(o, (_, p))| before.params.get(o).is_some_and(|(_, q)| p == q))
-        {
-            return before;
+        loop {
+            let mut changed = false;
+            for (owner, params) in &mut claims {
+                let body = bodies[&*owner];
+                let offset =
+                    body.params.len() - owner_sig(table, owner).map_or(0, |s| s.params.len());
+                let had = params.len();
+                if proposer == Proposer::Rules {
+                    let cx = Cx::new(table, res, body, false, &known, &no_arenas);
+                    params.retain(|i| {
+                        matches!(cx.escape_of(body.params[i + offset], 0), Escape::Stays)
+                    });
+                }
+                if !params.is_empty() {
+                    let locals: Vec<LocalId> =
+                        params.iter().map(|i| body.params[i + offset]).collect();
+                    let refused = analyse_regions(body, table, res, &[], &[], &[], &locals, &known);
+                    let mut kept = refused.iter().map(Option::is_none);
+                    params.retain(|_| kept.next().unwrap_or(false));
+                }
+                changed |= params.len() != had;
+            }
+            if !changed {
+                break;
+            }
+            // Every body of the round read the same claims; the next reads what it withdrew.
+            for (owner, params) in &claims {
+                if params.is_empty() {
+                    known.params.remove(owner);
+                } else {
+                    known.params.insert(owner.clone(), (module, params.clone()));
+                }
+            }
+            claims.retain(|(_, params)| !params.is_empty());
         }
     }
+    known
 }
 
 /// Whether a function returning `ty` takes a result placement, and a function type with
@@ -1321,7 +1364,7 @@ struct Cx<'a> {
     /// keeps it.
     returns_result: bool,
     staying: &'a Staying,
-    /// The body's module, which a call must share with its callee to rely on [`Staying`].
+    /// The body's module: [`Staying`] answers for a callee in it or in one it depends on.
     module: ModuleId,
     /// The fields whose owner keeps an arena for them (T-0120).
     arenas: &'a crate::arenas::OwnerArenas,
@@ -2250,9 +2293,9 @@ impl<'a> Cx<'a> {
                 return Some(Escape::IntoHome { recv: *recv, input, direct: depth == 0 });
             }
         }
-        // Inferred within the callee's module and `std`, where it also says whether every
-        // call keeps it; elsewhere, the callee's `sends` says it is stored, but not that it is
-        // always kept (D-0097).
+        // Inferred from the callee's body, where it also says whether every call keeps it;
+        // for a call that reaches no one body, the callee's `sends` says it is stored, but not
+        // that it is always kept (D-0097).
         let kept = match self.staying.stores(self.res, self.module, callee, i) {
             Some(kept) => kept,
             None if crate::ties::sends_to_self(self.table, callee, i) => false,

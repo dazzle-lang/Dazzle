@@ -1,0 +1,10 @@
+[module]
+name    = "staying_across_modules"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std    = { open = true }
+report = { path = "libs/report" }
+
+[build]
+output = "executable"
