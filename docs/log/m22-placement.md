@@ -32,6 +32,30 @@ A first run over everyday code found no other false refusal: `HashMap::insert`,
 list. `tests/run/no_heap` runs them: 5 heap allocations in all with regions on (start-up and
 the pool's first chunk), 16 with them off.
 
+## `virtual` and `override` methods take a result placement (T-0141; 2026-12-01)
+
+A `virtual` method returning a `String` or a `List` built its result on the heap, whoever
+called it, since a base and its overrides share one C++ signature and `result_functions`
+decided each body alone. Now the base that declares the method `virtual` decides for
+every override, as a trait's signature does for its implementations: when its result keeps
+an allocator, and it takes no allocator parameter of its own, the base, every override
+(an override of an override climbs to the `virtual`) and every call take `_dz_result`.
+The structs are read from their signatures, not their bodies, so a body-less `virtual`
+gets the parameter in its `= 0` declaration too. Nothing in codegen changed: the
+declaration, the definition and each call already asked `takes_result`, and an override's
+C++ signature still matches its base's. A generic base whose result is its parameter,
+`virtual fn get(&self) -> T?`, keeps an allocator at no argument, so `Named :
+Holder<String>`'s `-> String?` takes none, as its base's slot does. The region check holds
+each override to its result as it holds any result function: a value an override makes on
+every pass of a loop and returns keeps the heap.
+
+`a_virtual_method_and_its_overrides_take_the_bases_placement` in `dz_flow`'s placement
+tests, and `tests/run/virtual_results`: through a base reference, on the derived type, with
+an inherited override, `Shape::corners(self)`, a generic base and in a loop, the same output
+with regions off and clean under the sanitizers. `dz placements` on it: 35 sites, 20 in a
+region and the rest the result of the function they are in, where it said 19 and 8, the
+sixteen virtual calls not being sites at all.
+
 ## An unused region costs a test, not two (T-0315; 2026-12-01)
 
 After T-0334 put a block's temporaries in its region, g++'s regions build of

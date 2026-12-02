@@ -228,12 +228,15 @@ pub(crate) fn format_text(body: &Body, f: ExprId) -> Option<ExprId> {
 ///   where it builds);
 /// - a trait's method, decided by the trait's signature, so every implementation (its
 ///   `ImplMethod` body, and the default `dz_mono` copies into it), the trait object's
-///   vtable slot and a call through a bound all take one or none alike.
+///   vtable slot and a call through a bound all take one or none alike;
+/// - a `virtual` method and every `override` of it, decided by the signature of the base
+///   that declares it `virtual` (T-0141), since they share one C++ signature: a call
+///   through the base and one on the derived type take one or none alike, and a base whose
+///   result is its type parameter (`-> T`) gives none to an override returning a `String`.
 ///
 /// A function type takes one by the same rule ([`keeps_allocator`] on its result), so a
 /// function value is called like a function; where the function it names takes none,
-/// codegen adapts it. `virtual` methods are left out until a base and its overrides can be
-/// decided together.
+/// codegen adapts it.
 pub fn result_functions(hir: &Hir, table: &TypeTable, res: &Resolution) -> HashSet<BodyOwner> {
     let keeps = Keeps::of(res);
     let holds = |t: &Ty| holds_allocator(table, keeps, t, &mut Vec::new());
@@ -301,6 +304,7 @@ pub fn result_functions(hir: &Hir, table: &TypeTable, res: &Resolution) -> HashS
             }
             _ => continue,
         };
+        // A `virtual` method and its overrides are decided below, together.
         if sig.dispatch != Dispatch::Static
             || !holds(&body.ret)
             || allocator_param(res, body).is_some()
@@ -309,7 +313,53 @@ pub fn result_functions(hir: &Hir, table: &TypeTable, res: &Resolution) -> HashS
         }
         out.insert(body.owner.clone());
     }
+
+    // A `virtual` method and its overrides share one C++ signature, so the base that
+    // declares it `virtual` decides for all of them, as a trait's signature does for its
+    // implementations (T-0141). A body-less `virtual` has no body to find, so every
+    // struct's own methods are read from its signature.
+    // An allocator parameter of its own, as `allocator_param` finds in a body.
+    let allocator = |t: &Ty| {
+        matches!(t, Ty::Ptr { inner, .. }
+            if matches!(&**inner, Ty::Named { sym, .. } if Some(*sym) == keeps.allocator))
+    };
+    for (i, s) in res.symbols.iter().enumerate() {
+        if s.kind != dz_resolve::SymbolKind::Struct {
+            continue;
+        }
+        let sym = SymbolId(i as u32);
+        let Some(sig) = table.struct_sig(sym).filter(|s| s.polymorphic) else { continue };
+        for (key, m) in &sig.methods {
+            if m.dispatch == Dispatch::Static {
+                continue;
+            }
+            let Some(root) = virtual_root(table, sym, key, m) else { continue };
+            if holds(&root.ret) && !root.params.iter().any(|p| p.has_default && allocator(&p.ty)) {
+                out.insert(BodyOwner::Method { owner: sym, name: key.clone() });
+            }
+        }
+    }
     out
+}
+
+/// The `virtual` declaration that method `key` of struct `sym` is, or overrides: the one
+/// whose signature it shares (spec §7.3). An `override` replaces the nearest base's method
+/// of its name, itself perhaps an `override`, so the chain is climbed to the `virtual`.
+fn virtual_root<'t>(
+    table: &'t TypeTable,
+    sym: SymbolId,
+    key: &str,
+    m: &'t dz_check::FnSig,
+) -> Option<&'t dz_check::FnSig> {
+    if m.dispatch == Dispatch::Virtual {
+        return Some(m);
+    }
+    let name = key.split('#').next().unwrap_or(key);
+    table.with_bases(sym).into_iter().skip(1).find_map(|b| {
+        let bsig = table.struct_sig(b)?;
+        let theirs = bsig.methods.get(bsig.overloads.get(name)?.first()?)?;
+        (theirs.dispatch == Dispatch::Virtual).then_some(theirs)
+    })
 }
 
 /// How a struct's copy is built in a placement (T-0140), when it can be.

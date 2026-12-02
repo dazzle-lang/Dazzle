@@ -712,8 +712,9 @@ explicit allocator parameter (D-0010, §14.1) and `Allocators::Temp` in user cod
   before the region does, so a parser's nodes go into the region of the statement they
   belong to. `[DECIDED — D-0091, T-0146]`
 - **Every function that returns something owning memory** takes where its result goes,
-  out of sight: free functions, methods, trait methods and function values alike. A function
-  called from C or C++ returns on the heap.
+  out of sight: free functions, methods, trait methods, `virtual` methods and their
+  overrides, and function values alike. A function called from C or C++ returns on the
+  heap.
 - **Anything passing through code the compiler cannot see** — a C or C++ call, a pointer
   stored in a struct — goes to the heap, as do `Rc`, `Weak` and statics. A `Box`'s
   contents go where the `Box` goes.
@@ -782,5 +783,6 @@ Regions and result placement are on in every build unless the root manifest says
 heap: it prints the same, and is there to compare against. `DZ_REGIONS=0` in the
 environment does the same for one build, for test suites and benchmarks. Owner arenas cover so far a private `List` of owning values that its struct only
 reads, pushes to and clears, filled by a caller in the struct's own module through a local
-(T-0120). Not yet implemented: a `virtual` method's result (T-0141) is still to come, as
-are skipped drops for a value lent as `&mut` or built in a generic body (T-0147).
+(T-0120). A `virtual` method's result is placed by the signature of the base that declares
+it, for every override alike (T-0141). Not yet implemented: skipped drops for a value lent
+as `&mut` or built in a generic body (T-0147).

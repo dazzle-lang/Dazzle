@@ -1,0 +1,156 @@
+// `virtual` and `override` methods that return what owns memory (spec §14.6, T-0141). The
+// base's signature decides for every override: `Shape`'s methods return a `String` or a
+// `List`, so the base and each override build their result where the caller keeps it,
+// whether called through a base reference or directly. The names are past a `String`'s
+// inline bytes, so every one allocates. With regions off (`regions_change_nothing`) every
+// value is on the heap and the output is the same.
+
+struct Shape {
+    pub size: i32 = 1
+
+    // Abstract: only an override builds it.
+    pub virtual fn name(&self) -> String
+
+    pub virtual fn corners(&self) -> List<i32> {
+        let mut xs = List<i32>()
+        xs.push(size)
+        return xs
+    }
+
+    // `Square` inherits this one.
+    pub virtual fn describe(&self) -> String {
+        return format!("{} of size {}", self.name(), size)
+    }
+}
+
+struct Triangle : Shape {
+    pub override fn name(&self) -> String {
+        return String("a triangle with three equal sides")
+    }
+
+    // The base's version, called without dispatch, builds where this one's caller keeps it.
+    pub override fn corners(&self) -> List<i32> {
+        let mut xs = Shape::corners(self)
+        xs.push(size * 2)
+        xs.push(size * 3)
+        return xs
+    }
+
+    pub override fn describe(&self) -> String {
+        let base = Shape::describe(self)
+        return format!("{}, pointy", base)
+    }
+}
+
+struct Square : Shape {
+    pub override fn name(&self) -> String {
+        if size > 2 {
+            return format!("a big square of side {}", size)
+        }
+        return String("a small square with four right angles")
+    }
+
+    pub override fn corners(&self) -> List<i32> {
+        let mut xs = List<i32>()
+        for i in 0..4 {
+            xs.push(size * i)
+        }
+        return xs
+    }
+}
+
+// A generic base: its signature, at the derived type's arguments, decides.
+struct Stack<T> {
+    pub virtual fn items(&self) -> List<T> {
+        return List<T>()
+    }
+}
+
+struct Digits : Stack<i32> {
+    pub top: i32 = 3
+
+    pub override fn items(&self) -> List<i32> {
+        let mut xs = List<i32>()
+        for i in 0..top {
+            xs.push(i)
+        }
+        return xs
+    }
+}
+
+fn total(xs: &List<i32>) -> i32 {
+    let mut t = 0
+    for &x in xs {
+        t += x
+    }
+    return t
+}
+
+// Through a base reference: the override is chosen at run time.
+fn through_base(s: &Shape) -> String {
+    let name = s.name()
+    let corners = s.corners()
+    return format!("{} [{} corners, {}]", name, corners.len(), total(&corners))
+}
+
+// Returned as it is: built where this function's caller keeps it.
+fn handed_on(s: &Shape) -> String {
+    return s.describe()
+}
+
+fn sum_of(s: &Stack<i32>) -> i32 {
+    return total(&s.items())
+}
+
+// On every pass of a loop, through the base and directly: each pass's values die with it.
+fn looped(t: &Triangle, q: &Square, n: i32) -> usize {
+    let mut length: usize = 0
+    for i in 0..n {
+        let line = if i % 2 == 0 {
+            through_base(t)
+        } else {
+            through_base(q)
+        }
+        length += line.len()
+        length += handed_on(t).len()
+        let direct = q.describe()
+        length += direct.len() + t.corners().len()
+    }
+    return length
+}
+
+// Kept past the loop: pushed into a list the function returns.
+fn collected(t: &Triangle, q: &Square, n: i32) -> List<String> {
+    let mut names = List<String>()
+    for i in 0..n {
+        if i % 2 == 0 {
+            names.push(t.name())
+        } else {
+            names.push(q.name())
+        }
+    }
+    return names
+}
+
+fn main() {
+    let t = Triangle{ size: 2 }
+    let small = Square{ size: 1 }
+    let big = Square{ size: 5 }
+
+    println!("{}", through_base(&t))
+    println!("{}", through_base(&small))
+    println!("{}", through_base(&big))
+
+    // Directly, on the derived type: its own override, and one it inherits.
+    println!("{}", t.describe())
+    println!("{}", big.describe())
+    println!("{}", handed_on(&small))
+    println!("{} {}", t.corners().len(), big.corners().len())
+
+    let d = Digits{ top: 5 }
+    println!("{} {}", sum_of(&d), total(&d.items()))
+
+    println!("looped {}", looped(&t, &big, 100000))
+    let names = collected(&t, &small, 5)
+    println!("collected {} {}", names.len(), names[4])
+}

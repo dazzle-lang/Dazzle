@@ -765,6 +765,181 @@ fn main() {
     assert_eq!(decisions(&a, &p, "made"), ["Bag: result: where `made`'s caller keeps it"]);
 }
 
+/// A `virtual` method and its overrides share one C++ signature, so the base that declares
+/// it `virtual` decides for all of them, as a trait's signature does (T-0141): each takes
+/// a result placement or none alike, a call through the base and one on the derived type
+/// pass one alike, and the region check holds every override to building only its result
+/// there.
+#[test]
+fn a_virtual_method_and_its_overrides_take_the_bases_placement() {
+    let a = analyse(
+        r#"
+struct Shape {
+    pub size: i32 = 1
+
+    // Abstract: no body, and still a placement in its signature.
+    pub virtual fn name(&self) -> String
+
+    pub virtual fn corners(&self) -> List<i32> {
+        return List<i32>()
+    }
+
+    pub virtual fn count(&self) -> i32 {
+        return 0
+    }
+
+    // An allocator of its own says where it builds.
+    pub virtual fn spare(&self, allocator: ^mut Allocator = Allocators::Global) -> List<i32> {
+        let _ = allocator
+        return List<i32>()
+    }
+}
+
+struct Triangle : Shape {
+    pub override fn name(&self) -> String {
+        return String::from("triangle")
+    }
+
+    // Made on every pass of a loop the caller's placement outlives: the check refuses it.
+    pub override fn corners(&self) -> List<i32> {
+        for i in 0..size {
+            let xs = List<i32>()
+            if i == 2 {
+                return xs
+            }
+        }
+        return List<i32>()
+    }
+}
+
+struct Square : Shape {
+    pub override fn name(&self) -> String {
+        return String::from("square")
+    }
+
+    pub override fn corners(&self) -> List<i32> {
+        let mut xs = List<i32>()
+        xs.push(size)
+        return xs
+    }
+}
+
+// An override of an override: still `Shape`'s signature.
+struct Tile : Square {
+    pub override fn name(&self) -> String {
+        return String::from("tile")
+    }
+}
+
+// A base whose result is its parameter: it keeps no allocator, whatever an override's type
+// argument is, so no override takes a placement.
+struct Holder<T> {
+    pub virtual fn get(&self) -> T? {
+        return none
+    }
+}
+
+struct Named : Holder<String> {
+    pub override fn get(&self) -> String? {
+        return String::from("named")
+    }
+}
+
+fn through_base(s: &Shape) -> usize {
+    let n = s.name()
+    let c = s.corners()
+    return n.len() + c.len()
+}
+
+fn direct(t: &Triangle, q: &Tile) -> usize {
+    let n = t.name()
+    // `Tile` inherits `Square`'s.
+    let c = q.corners()
+    return n.len() + c.len()
+}
+
+fn handed(s: &Shape) -> String {
+    return s.name()
+}
+
+fn looped(s: &Shape, n: i32) -> usize {
+    let mut total: usize = 0
+    for _ in 0..n {
+        total += s.name().len()
+    }
+    return total
+}
+
+fn main() {
+    let t = Triangle{ size: 3 }
+    let q = Tile{}
+    let h = Named{}
+    let got = h.get() or String()
+    println!("{} {} {} {} {}", through_base(&t), direct(&t, &q), handed(&q), looped(&t, 2), got)
+    println!("{} {}", t.count(), q.spare().len())
+}
+"#,
+    );
+    let p = place(&a, Proposer::Rules);
+    let res = a.resolution.as_ref().unwrap();
+    let takes = |owner: &str, name: &str| {
+        let sym = res
+            .symbols
+            .iter()
+            .position(|s| s.name == owner && s.module != res.prelude)
+            .unwrap_or_else(|| panic!("no `{owner}`"));
+        let sym = dz_resolve::SymbolId(sym as u32);
+        p.takes_result(&BodyOwner::Method { owner: sym, name: name.into() })
+    };
+    for (owner, name) in [
+        ("Shape", "name"),
+        ("Shape", "corners"),
+        ("Triangle", "name"),
+        ("Triangle", "corners"),
+        ("Square", "name"),
+        ("Square", "corners"),
+        ("Tile", "name"),
+    ] {
+        assert!(takes(owner, name), "`{owner}::{name}` takes a result placement");
+    }
+    for (owner, name) in
+        [("Shape", "count"), ("Shape", "spare"), ("Holder", "get"), ("Named", "get")]
+    {
+        assert!(!takes(owner, name), "`{owner}::{name}` takes none");
+    }
+
+    // The overrides' bodies build their result where the caller keeps it, and the check
+    // refuses what one makes on every pass of a loop, as in any result function.
+    let method = |owner: &str, name: &str| {
+        p.iter()
+            .find(|(o, _)| {
+                matches!(o, BodyOwner::Method { owner: s, name: n }
+                    if res.symbol(*s).name == owner && n == name)
+            })
+            .map(|(_, b)| b.sites.iter().map(|s| s.decision.label()).collect::<Vec<_>>())
+            .unwrap_or_default()
+    };
+    assert_eq!(method("Square", "name"), ["result: where `name`'s caller keeps it"]);
+    assert_eq!(method("Shape", "corners"), ["result: where `corners`'s caller keeps it"]);
+    assert_eq!(
+        method("Triangle", "corners"),
+        ["heap: made on every pass of a loop", "result: where `corners`'s caller keeps it"]
+    );
+    assert_eq!(method("Named", "get"), ["heap: returned"]);
+
+    // Each caller says where, through the base and on the derived type alike.
+    assert_eq!(
+        decisions(&a, &p, "through_base"),
+        ["s.name: region: `through_base`", "s.corners: region: `through_base`"]
+    );
+    assert_eq!(
+        decisions(&a, &p, "direct"),
+        ["t.name: region: `direct`", "q.corners: region: `direct`"]
+    );
+    assert_eq!(decisions(&a, &p, "handed"), ["s.name: result: where `handed`'s caller keeps it"]);
+    assert_eq!(decisions(&a, &p, "looped"), ["s.name: region: each pass of a loop in `looped`"]);
+}
+
 /// The gate's last row (T-0117): with everything proposed, the region check alone refuses
 /// every wrong placement, and still places every right one.
 #[test]
