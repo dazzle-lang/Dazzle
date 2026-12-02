@@ -254,9 +254,18 @@ impl Gen<'_> {
                 let fields = self.table.field_types(sym, args, &s.fields);
                 let names: Vec<String> = s.fields.iter().map(|f| field_name(&f.name)).collect();
                 let mut body = String::new();
-                for (f, t) in names.iter().zip(&fields) {
+                // A polymorphic struct's table, at the same place in every struct of its
+                // chain (`poly.rs`).
+                let vt_at = self.table_field_at(sym);
+                for (i, (f, t)) in names.iter().zip(&fields).enumerate() {
+                    if vt_at == Some(i) {
+                        body.push_str("    const void* dz_vt;\n");
+                    }
                     let c = self.c_ty(t);
                     let _ = writeln!(body, "    {c} {f};");
+                }
+                if vt_at.is_some_and(|i| i >= fields.len()) {
+                    body.push_str("    const void* dz_vt;\n");
                 }
                 if fields.is_empty() {
                     body.push_str("    char unused;\n");

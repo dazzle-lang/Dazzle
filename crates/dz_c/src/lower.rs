@@ -1234,6 +1234,27 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let c = self.g.c_ty(to.peeled_refs());
                 Expr::Compound(c, vec![arr.field("v"), Expr::raw(format!("{len}"))])
             }
+            // `Rc<Button>` where an `Rc<UiElement>` is wanted (spec §14.5, 18.64): the same
+            // words, the value's pointer now the base's, which is the same address since a
+            // base's fields come first. Moved across whole, its count with it.
+            Ty::Named { sym, args }
+                if args.len() == 1
+                    && self.g.res.symbol(*sym).module == self.g.res.prelude
+                    && matches!(self.g.res.symbol(*sym).name.as_str(), "Rc" | "Weak" | "Box")
+                    && matches!(from, Ty::Named { sym: f, args: fa } if f == sym && fa.len() == 1)
+                    && self.g.mangle(from) != self.g.mangle(to) =>
+            {
+                let (fc, tc) = (self.g.c_ty(from), self.g.c_ty(to));
+                let name = format!("dz_up__{fc}__{tc}");
+                if self.g.helpers.insert(name.clone()) {
+                    self.g.helper_protos.push_str(&format!("static {tc} {name}({fc} v);\n"));
+                    self.g.helper_defs.push_str(&format!(
+
+                        "static {tc} {name}({fc} v) {{\n    {tc} r;\n    memcpy(&r, &v, sizeof r);\n    return r;\n}}\n\n"
+                    ));
+                }
+                Expr::call(name, vec![v])
+            }
             // A pointer to an implementation where a trait object is wanted (spec §7.6).
             _ if self.g.trait_object(to).is_some()
                 && self.g.trait_object(from).is_none()
@@ -2678,6 +2699,10 @@ impl<'g, 'a> Lower<'g, 'a> {
             };
             parts.push(Expr::raw(format!(".{} = {}", names[i], v.text())));
         }
+        if self.g.is_poly(sym) {
+            let table = self.g.poly_table(sym, &args);
+            parts.push(Expr::raw(format!(".dz_vt = &{table}")));
+        }
         Expr::Compound(c, parts)
     }
 
@@ -2851,9 +2876,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                     return v.field("vt").arrow(if size { "dz_size" } else { "dz_align" });
                 }
                 let target = pointee(&pt).clone();
+                // A polymorphic struct's is the size of the type it was made as, which its
+                // table holds (spec §7.3, D-0104).
                 if let Ty::Named { sym, .. } = &target {
-                    if self.g.table.struct_sig(*sym).is_some_and(|s| s.polymorphic) {
-                        return self.unsupported("the size of a struct with `virtual` methods");
+                    if self.g.is_poly(*sym) {
+                        let v = if v.is_simple() { v } else { self.temp_of(&pt, v) };
+                        let head =
+                            Expr::Cast("const dz_ptable_head*".into(), Box::new(v.arrow("dz_vt")));
+                        return head.arrow(if size { "dz_size" } else { "dz_align" });
                     }
                 }
                 let c = self.g.c_ty(&target);
@@ -2958,22 +2988,16 @@ impl<'g, 'a> Lower<'g, 'a> {
                     (f, None, b)
                 }
                 C::Method { recv, owner, name, method_args } => {
-                    // Through a reference, a `virtual` method is the object's own, which the
-                    // prototype has no table for yet: refused rather than called as the
-                    // base's (spec §7.3). On a value the type is known, and the call is right.
-                    let through = matches!(
-                        self.ty(*recv),
-                        Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. }
-                    );
+                    // Through a reference, a `virtual` method is the object's own, read from
+                    // its table (spec §7.3). On a value the type is known, and the call is
+                    // the type's own.
                     let virtual_call = self.g.table.struct_sig(*owner).is_some_and(|s| {
-                        s.methods.iter().any(|(k, m)| {
-                            k.split('#').next() == Some(name.as_str())
-                                && m.dispatch != dz_ast::Dispatch::Static
-                        })
+                        s.methods.get(name).is_some_and(|m| m.dispatch != dz_ast::Dispatch::Static)
                     });
-                    if through && virtual_call {
-                        return self
-                            .unsupported("a call of a `virtual` method through a reference");
+                    if virtual_call {
+                        if let Some(object) = self.object_pointer(*recv) {
+                            return self.virtual_call(object, name, args, ty);
+                        }
                     }
                     let recv_ty = self.ty(*recv).peeled().clone();
                     let is_trait = self.g.res.symbol(*owner).kind == SymbolKind::Trait;
@@ -3105,8 +3129,18 @@ impl<'g, 'a> Lower<'g, 'a> {
                         }
                     }
                 }
-                C::BaseMethod { name, .. } => {
-                    return self.unsupported(format!("a base's `{name}`"))
+                // `Base::m(self)`: the base's own body, called as written whatever the object
+                // is (spec §7.3, 18.32).
+                C::BaseMethod { recv, owner, name } => {
+                    let owner = self.g.table.method_owner(*owner, name).unwrap_or(*owner);
+                    let oargs = match self.ty(*recv).peeled() {
+                        Ty::Named { sym, args } => self.g.table.args_as(*sym, args, owner),
+                        _ => Vec::new(),
+                    };
+                    let member = BodyOwner::Method { owner, name: name.clone() };
+                    let f = self.g.member_name(owner, &oargs, &member, &sanitize(name));
+                    let b = self.g.member_body(owner, &oargs, &member);
+                    (f, Some(*recv), b)
                 }
                 C::Value(f) => {
                     let f = *f;
@@ -3270,6 +3304,74 @@ impl<'g, 'a> Lower<'g, 'a> {
             && !matches!(ty, Ty::Ref { .. })
             && self.g.trait_object(&callee_body.as_ref().unwrap().ret).is_none()
         {
+            return call.deref();
+        }
+        call
+    }
+
+    /// The pointer a polymorphic receiver is read through, when it is one: the receiver
+    /// itself when it is a reference or a pointer, or the pointer it dereferences. `None`
+    /// for a value, whose type is the one it was made as.
+    fn object_pointer(&self, recv: ExprId) -> Option<ExprId> {
+        let pointer = |t: &Ty| {
+            matches!(t, Ty::Ref { inner, .. } | Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. }
+                if matches!(&**inner, Ty::Named { .. }))
+        };
+        if pointer(self.ty(recv)) {
+            return Some(recv);
+        }
+        match self.body.expr(recv).kind {
+            ExprKind::Deref(inner) if pointer(self.ty(inner)) => Some(inner),
+            // A method's `self` is typed as the value, and is a pointer in C.
+            ExprKind::Local(l)
+                if self.body.local(l).name == "self"
+                    && self.body.local(l).kind == dz_hir::LocalKind::Param
+                    && self_behind_pointer(self.body)
+                    && matches!(self.ty(recv), Ty::Named { .. }) =>
+            {
+                Some(recv)
+            }
+            _ => None,
+        }
+    }
+
+    /// `p.m(args)` for a `virtual` `m` through pointer `p`: the slot of `p`'s table, read
+    /// by the table type of the struct `p` points at (spec §7.3).
+    fn virtual_call(&mut self, object: ExprId, name: &str, args: &[ExprId], ty: &Ty) -> Expr {
+        let pty = self.ty(object).clone();
+        let Ty::Named { sym, args: targs } = pty.peeled_refs().clone() else {
+            return self.unsupported("a `virtual` call on a type that is not a struct");
+        };
+        let Some(decl) =
+            self.g.poly_slots(sym).into_iter().find(|(_, k)| k == name).map(|(d, _)| d)
+        else {
+            return self.unsupported(format!("the slot of `virtual` method `{name}`"));
+        };
+        let Some((ret, params)) = self.g.poly_slot_types(sym, &targs, decl, name) else {
+            return self.unsupported(format!("the signature of `virtual` method `{name}`"));
+        };
+        if args.len() < params.len() {
+            return self.unsupported("a `virtual` call leaving an argument to its default");
+        }
+        let table = self.g.poly_table_type(sym, &targs);
+        let p = if matches!(pty, Ty::Named { .. }) {
+            self.pointer_to(object)
+        } else {
+            self.expr(object)
+        };
+        let p = if p.is_simple() { p } else { self.temp_of(&pty, p) };
+        let mut vals = vec![p.clone()];
+        let given = self.args_in_order(args);
+        for ((v, &a), want) in given.into_iter().zip(args).zip(&params) {
+            let at = self.ty(a).clone();
+            vals.push(self.coerce(v, &at, want));
+        }
+        let slot =
+            Expr::Cast(format!("const {table}*"), Box::new(p.arrow("dz_vt"))).arrow(sanitize(name));
+        let call = Expr::CallPtr(Box::new(slot), vals);
+        // A method that lends `&T` read as the `T` it lends, as `call` does.
+        let lends = matches!(&ret, Ty::Ref { inner, .. } if !matches!(**inner, Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr));
+        if lends && !matches!(ty, Ty::Ref { .. }) && self.g.trait_object(&ret).is_none() {
             return call.deref();
         }
         call

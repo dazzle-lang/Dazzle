@@ -17,11 +17,42 @@ impl Gen<'_> {
     /// The function that drops a `t` through a pointer to it, made the first time it is
     /// needed; `None` for a type with nothing to drop.
     pub fn drop_glue(&mut self, t: &Ty) -> Option<String> {
+        // A polymorphic struct is dropped as the type it was made as, which its table
+        // knows: a `^Base` may hold a `Derived` with more to drop (spec §7.3).
+        if let Ty::Named { sym, args } = t {
+            if self.is_poly(*sym) {
+                return Some(self.poly_drop_glue(*sym, args));
+            }
+        }
+        self.make_drop_glue(t, "dz_drop__")
+    }
+
+    /// The drop of exactly a `t`, whatever its table says: what a polymorphic type's table
+    /// holds.
+    pub fn exact_drop_glue(&mut self, t: &Ty) -> Option<String> {
+        self.make_drop_glue(t, "dz_dropx__")
+    }
+
+    fn poly_drop_glue(&mut self, sym: SymbolId, args: &[Ty]) -> String {
+        let t = Ty::Named { sym, args: args.to_vec() };
+        let name = format!("dz_drop__{}", self.mangle(&t));
+        if self.helpers.insert(name.clone()) {
+            let c = self.c_ty(&t);
+            let _ = writeln!(self.helper_protos, "static void {name}({c}* v);");
+            let _ = write!(
+                self.helper_defs,
+                "static void {name}({c}* v) {{\n    const dz_ptable_head* t = (const dz_ptable_head*)v->dz_vt;\n    if (t != NULL && t->dz_drop != NULL) {{ t->dz_drop(v); }}\n}}\n\n"
+            );
+        }
+        name
+    }
+
+    fn make_drop_glue(&mut self, t: &Ty, prefix: &str) -> Option<String> {
         if !self.table.needs_drop(t) {
             return None;
         }
         let m = self.mangle(t);
-        let name = format!("dz_drop__{m}");
+        let name = format!("{prefix}{m}");
         if !self.helpers.insert(name.clone()) {
             return Some(name);
         }
@@ -33,15 +64,28 @@ impl Gen<'_> {
                 Some(ItemSig::Struct(s)) => {
                     let fields = self.table.field_types(*sym, args, &s.fields);
                     let names: Vec<String> = s.fields.iter().map(|f| field_name(&f.name)).collect();
-                    // The type's own `drop` first, then its fields, last declared first, as a
-                    // C++ destructor and its members' run (spec §6.5).
-                    if let Some(f) = self.user_drop(*sym, args) {
-                        let _ = writeln!(body, "    {f}(v);");
-                    }
-                    for (f, ft) in names.iter().zip(&fields).rev() {
-                        if let Some(g) = self.drop_glue(ft) {
-                            let _ = writeln!(body, "    {g}(&v->{f});");
+                    // The type's own `drop` first, then its own fields, last declared first,
+                    // then the same for each base, nearest first, as a C++ destructor, its
+                    // members' and its bases' run (spec §6.5, §7.3). A base's fields are the
+                    // first of its derived type's, in the same order.
+                    let mut end = fields.len();
+                    for x in self.table.with_bases(*sym) {
+                        let xargs = self.table.args_as(*sym, args, x);
+                        let start = self.table.struct_sig(x).map_or(0, |s| s.inherited).min(end);
+                        if let Some(f) = self.user_drop(x, &xargs) {
+                            if x == *sym {
+                                let _ = writeln!(body, "    {f}(v);");
+                            } else {
+                                let xc = self.c_ty(&Ty::Named { sym: x, args: xargs });
+                                let _ = writeln!(body, "    {f}(({xc}*)v);");
+                            }
                         }
+                        for i in (start..end).rev() {
+                            if let Some(g) = self.drop_glue(&fields[i]) {
+                                let _ = writeln!(body, "    {g}(&v->{});", names[i]);
+                            }
+                        }
+                        end = start;
                     }
                 }
                 Some(ItemSig::Union { variants, .. }) => {
@@ -271,6 +315,10 @@ impl Gen<'_> {
         let n = s.fields.len();
         let names: Vec<String> = s.fields.iter().map(|f| field_name(&f.name)).collect();
         let mut body = format!("    {c} v;\n    memset(&v, 0, sizeof v);\n");
+        if self.is_poly(sym) {
+            let table = self.poly_table(sym, args);
+            let _ = writeln!(body, "    v.dz_vt = &{table};");
+        }
         for (i, f) in names.iter().enumerate().take(n) {
             let d = self.field_default(sym, args, i);
             if d.text() == "0" || matches!(&d, Expr::Compound(_, parts) if parts.is_empty()) {

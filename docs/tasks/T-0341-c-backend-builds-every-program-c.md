@@ -19,7 +19,7 @@ development builds through TCC, release builds C through clang. A one-function e
 C++ today, and TCC compiles in a twelfth of clang++'s memory. None of it is usable until C
 builds what a user writes.
 
-**Where it stands (2026-12-02).** `tests/run` through TCC: 86 of 129 print their
+**Where it stands (2026-12-02).** `tests/run` through TCC: 92 of 129 print their
 `expected.txt` (`C_BACKEND_PROGRAMS`), against 51 when this task was opened; the run test
 passes through TCC, clang and gcc, about 12 s each, 9.5 of them `roguelike_sim`'s own run
 (as long under C++). Done since T-0338: a `for`
@@ -39,9 +39,13 @@ exit; `#line`, `#column`, `#file`, `#function`, `#module`, `#expr_text`, and the
 `str`; a slice literal; the directory natives, `path_modified_nanos`, `text_parse_f64`,
 `process_env`, `process_exit` and the memory tracker's lock; a `switch` with a `const` among
 its cases (a chain of comparisons: C's `case` takes literals only), and a `break` inside a
-C `switch` that leaves the loop; `let (a, b) = list[i]`, through the reference. A call of a
-`virtual` method through a reference is refused: it was lowered as the base's, and
-`generic_base` passed only because its override returns the base's text.
+C `switch` that leaves the loop; `let (a, b) = list[i]`, through the reference. Then
+`virtual` methods: a polymorphic struct carries a pointer to its type's table, a call
+through a reference or pointer reads its slot, a polymorphic value is dropped as the type it
+was made as, `dyn_sizeof` reads the table, `Base::m(self)` calls the base's own body, and
+`Rc<Derived>` converts to `Rc<Base>` (and `Weak`, `Box`). A derived struct's drop now runs
+each base's `drop` after its own, as C++'s destructors do. The project's include directories,
+defines and C libraries reach the C build, as they do the C++ one.
 
 **What it would take.** What is left, in order of how many programs each blocks (the
 refusals as `dz build --backend c` lists them):
@@ -49,17 +53,21 @@ refusals as `dz build --backend c` lists them):
   `_Thread_local`; then the `Rc` counts and atomics go atomic in a program that runs anything
   at once, as the C++ shim's do;
 - reflection, `typeof` (6), and packs (5);
-- virtual methods: a table per polymorphic struct, a call through a reference read from it
-  (`generic_base`, `relocate`), a base's methods, the size of a struct with `virtual`
-  methods (7 in all);
+- an imported C struct is a struct of the C output's own (`arena_Thing`), with the header's
+  layout but not its type: a pointer to one passed to the library is a warning to TCC and
+  clang and an error to GCC 14 (`shared_types`), and one passed by value (raylib's
+  `Vector2`) does not compile at all. The C output has to write the header's own name, and
+  for that the importer (`dz_cppimport`) has to record whether it is a struct tag
+  (`struct Thing`) or a typedef (`Vector2`, which may name an anonymous struct);
+- every program warns about unused parameters under `-Wall -Wextra`, where the C++ output
+  marks them unused;
 - `uniform` on numbers (3), `dz_type_row`, `Enum::variants` and `name`, a method used as a
   value, a C header's constants (`cinterop`, `cmake`), a `for` over a pointer, a trait method
   with generics of its own, a variadic trait method, a C++ class's constructor; and, seen only
   in `tests/workspace/typed` (which has no `main`, so is only lowered, never run), `or` on a
   `&T?` and on a `RawCStr`;
-- the C compile errors: `shared_types` and `cinterop_header` (the project's include path is
-  not passed to the C compiler), `thread_statics` and `atomics`, which include C++ headers
-  (D-0145's question);
+- the C compile errors: `thread_statics` and `atomics` include C++ headers, and
+  `tests/bench` compiles a C++ library (D-0145's question);
 - the wrong outputs: a moved-from value's drop, which C skips and C++ runs at the value's
   defaults (`optionals`, `default_bodies`, `discarded_move`, `field_init`), `branch_temporaries`,
   `elements_guard`, `generic_methods`, and the run-time checks C++ makes that C does not yet
@@ -69,10 +77,9 @@ refusals as `dz build --backend c` lists them):
 Measure with a script that runs `dz run --backend c --cc tcc` on every `tests/run` program and
 sorts the outcomes; `C_BACKEND_PROGRAMS` takes each one that passes.
 
-Outside `tests/run` (2026-12-02): of `tests/bench_programs`, all but `ecs` (`virtual`,
-`typeof`, a call of `remove_from_storage` whose body is not found) and `json` (`typeof`,
-`dz_type_row`) print what C++ prints; `tests/bench` stops at a `virtual` call through a
-reference; `tests/workspace/good` prints what C++ prints. The other corpora under `tests/`
+Outside `tests/run` (2026-12-02): of `tests/bench_programs`, all but `ecs` (`typeof`, a call of `remove_from_storage` whose body is not found) and `json` (`typeof`,
+`dz_type_row`) print what C++ prints; `tests/bench` stops at its C++ library;
+`tests/workspace/good` prints what C++ prints. The other corpora under `tests/`
 (lex, parse, fmt, expand, errors, flow) never reach a backend. `crates/dz/tests`' integration
 tests (`matrix`, `deep`, `api`, `reuse`, `stamp`, `doc`) drive only the C++ pipeline.
 

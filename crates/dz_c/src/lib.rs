@@ -35,6 +35,7 @@ mod glue;
 mod ir;
 mod lower;
 mod num;
+mod poly;
 mod runtime;
 mod types;
 
@@ -370,7 +371,16 @@ impl<'a> Gen<'a> {
                     let _ = self.fn_name(*sym, &[]);
                 }
                 BodyOwner::Method { owner, name } if !self.table.is_generic(*owner) => {
-                    let _ = self.member_name(*owner, &[], &b.owner, &sanitize(name));
+                    // A `virtual` with no body has nothing to emit: only its overrides are
+                    // ever called (spec §7.3).
+                    let abstract_method = self
+                        .table
+                        .struct_sig(*owner)
+                        .and_then(|s| s.methods.get(name))
+                        .is_some_and(|m| !m.has_body);
+                    if !abstract_method {
+                        let _ = self.member_name(*owner, &[], &b.owner, &sanitize(name));
+                    }
                 }
                 BodyOwner::Ctor { owner, index } if !self.table.is_generic(*owner) => {
                     let _ = self.member_name(*owner, &[], &b.owner, &format!("new{index}"));

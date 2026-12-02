@@ -85,21 +85,41 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         // `-fwrapv` is not needed: signed arithmetic goes through the unsigned type.
         flags.push("-fno-strict-aliasing".into());
     }
+    let mut opt: Vec<String> = Vec::new();
     match optimize {
         Optimize::Debug => {
-            flags.push("-O0".into());
+            opt.push("-O0".into());
             // TCC's own `-g` writes stabs, which today's debuggers read poorly.
-            flags.push(if tcc { "-gdwarf".into() } else { "-g".into() });
+            opt.push(if tcc { "-gdwarf".into() } else { "-g".into() });
         }
-        Optimize::Release => flags.push("-O2".into()),
+        Optimize::Release => opt.push("-O2".into()),
         Optimize::Shipping => {
-            flags.push("-O3".into());
-            flags.push("-DNDEBUG".into());
+            opt.push("-O3".into());
+            opt.push("-DNDEBUG".into());
         }
     }
+    flags.extend(opt.iter().cloned());
+    // The include directories and defines of everything the root reaches, as the C++
+    // build's (spec §15.1): the program's file includes the headers it imports.
+    let cpp = ws.cpp_flags(ws.root);
+    flags.extend(cpp.include_dirs.iter().map(|dir| crate::toolchain::include_dir(&cc, dir)));
+    flags.extend(cpp.defines.iter().map(|define| crate::toolchain::define(&cc, define)));
     if let Ok(extra) = std::env::var("DZ_CFLAGS") {
         flags.extend(extra.split_whitespace().map(str::to_owned));
     }
+
+    // The project's own C libraries, by the same recipes as the C++ build's, compiled by
+    // the C compiler into `build/c/obj/` (spec §15.1). A C++ source among them fails here:
+    // what C output does with C++ is D-0145's open question.
+    let standard = ws.module(ws.root).build.cpp_standard.clone();
+    let lib_objects = match crate::native::build_libraries(ws, &cc, &c_dir, &opt, &standard) {
+        Ok(objects) => objects,
+        Err(diags) => {
+            dz_diag::emit_to_stderr(&analysis.map, &diags);
+            return crate::failure(&diags);
+        }
+    };
+    let started = timings.lap("C libraries", started);
 
     // Each `.c` file compiled at once, each into its object, unless the object is current:
     // its text, the headers' and the command are what built it.
@@ -165,7 +185,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     let name = ws.module(ws.root).name.replace("::", "_");
     let exe: PathBuf = bin_dir.join(if cfg!(windows) { format!("{name}.exe") } else { name });
     let mut link = Command::new(&cc);
-    link.args(&objects).arg("-o").arg(&exe).arg("-lm");
+    link.args(&objects).args(&lib_objects).arg("-o").arg(&exe).arg("-lm");
     // TCC's linker drops the objects' DWARF unless it is asked for it again.
     if matches!(optimize, Optimize::Debug) {
         link.arg(if tcc { "-gdwarf" } else { "-g" });

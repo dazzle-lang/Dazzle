@@ -2755,3 +2755,32 @@ value function made of one does not warn that it might return nothing.
 A call of a `virtual` method through a reference was lowered as a call of the base's;
 `generic_base` passed only because its one override returns the base's text. It is refused
 now, until the C backend has a table per polymorphic struct.
+
+## The C backend: `virtual` methods, 92 of the run programs (T-0341; 2026-12-02)
+
+A polymorphic struct carries `dz_vt`, a pointer to its type's table, placed where the first
+polymorphic struct of its chain begins its own fields: every struct after it in the chain
+begins with the same fields, so the pointer is at the same place in each and a `Base*` read
+from a `Derived` finds it. A table begins as `dz_ptable_head` does (size, alignment, the
+exact type's drop) and then holds a slot per `virtual` method, the root's first, so a
+derived type's table begins with its base's. A slot takes the object as `void*` and holds a
+thunk that passes it on as the pointer the method takes, as trait objects' slots do, since
+calling a function through a pointer of another type is undefined in C. A struct literal
+and a type's default value set the pointer; a base's constructor value gives only its
+fields to the derived one, so the pointer stays the derived type's.
+
+A call through a reference or pointer to a struct, or through a method's `self` (typed as
+the value, a pointer in C), reads the slot by the static type's table type. A polymorphic
+struct's drop glue calls the table's, so a `^Base` holding a `Derived` drops what `Derived`
+holds; the table's is the exact type's, which now also runs each base's `drop` after the
+type's own and its own fields, as C++'s destructors do (before, a base's `drop` never ran
+in C). A body-less `virtual` is no longer emitted. `Rc<Derived>` into `Rc<Base>`, and
+`Weak` and `Box` likewise, is the same words reinterpreted, moved whole.
+
+The C build now gives the compiler the include directories and defines of everything the
+root reaches, and compiles the project's C libraries with the C compiler, by the C++ build's
+recipes (`native::build_libraries`), into `build/c/obj/`.
+
+The C run test showed one thing the survey could not: `shared_types` passes under TCC and
+clang with warnings, and GCC 14 refuses it, because an imported C struct is a struct of the
+C output's own rather than the header's. Left in T-0341.
