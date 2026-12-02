@@ -45,6 +45,14 @@ pub fn makes_pointers_by_cast(body: &hir::Body) -> bool {
 /// moved-from local that nothing reads. `silent` names the drop glue that does nothing on a
 /// reset value.
 pub fn elide(stmts: &mut Vec<Stmt>, silent: &HashSet<String>) {
+    elide_body(stmts, silent, &[]);
+}
+
+/// As [`elide`], for a function's top-level statements: its by-value parameters `params` go
+/// out of scope where the list ends, as a local declared in it does. `submit(c: Command)`
+/// moving `c` on into `push` copied it, reset it and dropped it again, and the reset kept gcc
+/// from handing the copy on as it was.
+pub fn elide_body(stmts: &mut Vec<Stmt>, silent: &HashSet<String>, params: &[String]) {
     for s in stmts.iter_mut() {
         match s {
             Stmt::If { then, els, .. } => {
@@ -73,7 +81,8 @@ pub fn elide(stmts: &mut Vec<Stmt>, silent: &HashSet<String>) {
         let Some((x, path)) = reset_at(&stmts[i]) else { continue };
         let x = x.as_str();
         let declared_here =
-            stmts[..i].iter().any(|s| matches!(s, Stmt::Decl { name, .. } if name == x));
+            stmts[..i].iter().any(|s| matches!(s, Stmt::Decl { name, .. } if name == x))
+                || params.iter().any(|p| p == x);
         let mut exits = false;
         let mut dead = false;
         let mut j = i + 1;
@@ -282,6 +291,25 @@ mod tests {
         ];
         elide(&mut s, &silent());
         assert_eq!(printed(&s), "T t_1 = x;\nuse(t_1, y.x);\nx = t_2;\n");
+    }
+
+    #[test]
+    fn a_parameter_moved_on_ends_with_the_function() {
+        let body = || {
+            vec![
+                Stmt::Decl { ty: "T".into(), name: "t_1".into(), init: Some(Expr::raw("c")) },
+                call("dz_reset__T", "c"),
+                Stmt::Expr(Expr::call("push", vec![Expr::raw("t_1")])),
+                call("dz_drop__T", "c"),
+            ]
+        };
+        let mut s = body();
+        elide_body(&mut s, &silent(), &["c".to_owned()]);
+        assert_eq!(printed(&s), "T t_1 = c;\npush(t_1);\n");
+        // In a nested list, or for a name that is not a parameter, the reset stays.
+        let mut s = body();
+        elide(&mut s, &silent());
+        assert_eq!(printed(&s), "T t_1 = c;\ndz_reset__T(&c);\npush(t_1);\n");
     }
 
     #[test]

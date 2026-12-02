@@ -105,6 +105,9 @@ pub struct Gen<'a> {
     /// The drop glue of types whose drop runs only `std`'s code (`drop_is_std_only`): on a
     /// reset value it does nothing a program can see, so `moved` may leave it out.
     silent_drops: HashSet<String>,
+    /// The default functions of large structs, `dz_default__T()`, which also have a form
+    /// that builds the default in place, `dz_default__T__o(T*)` (`glue::default_except`).
+    pub in_place_defaults: HashSet<String>,
     /// The result-returning wrappers of bodies in their out form, by name.
     wrappers: HashSet<String>,
     /// Functions made from one expression of another body, a default argument's: their
@@ -175,6 +178,7 @@ pub fn emit(
         natives: HashSet::new(),
         helpers: HashSet::new(),
         silent_drops: HashSet::new(),
+        in_place_defaults: HashSet::new(),
         wrappers: HashSet::new(),
         value_fns: HashSet::new(),
         helper_protos: String::new(),
@@ -501,9 +505,9 @@ pub fn emit(
     Emitted { files, sources, unsupported }
 }
 
-/// Leaves out the result-returning wrapper of a body in its out form (`lower::has_out_form`)
-/// that nothing names: every call of it took the out form, and none reaches it through a
-/// pointer, a trait table or a task.
+/// Leaves out the wrapper of a body in its out form (`lower::out_kind`), which returns the
+/// result struct or the value, that nothing names: every call of it took the out form, and none
+/// reaches it through a pointer, a trait table or a task.
 fn drop_unused_wrappers(g: &mut Gen<'_>, named: &str) {
     if g.wrappers.is_empty() {
         return;
@@ -1274,9 +1278,12 @@ impl<'a> Gen<'a> {
     }
 
     /// Whether the function asked for under C name `name` is emitted in its out form
-    /// (`lower::has_out_form`), named with `lower::OUT_SUFFIX`.
-    pub fn out_form(&self, name: &str) -> bool {
-        !self.value_fns.contains(name) && self.bodies.get(name).is_some_and(lower::has_out_form)
+    /// (`lower::out_kind`), and which, named with `lower::OUT_SUFFIX`.
+    pub fn out_form(&self, name: &str) -> Option<lower::OutKind> {
+        if self.value_fns.contains(name) {
+            return None;
+        }
+        self.bodies.get(name).and_then(|b| lower::out_kind(self, b))
     }
 
     /// Emits one function: its prototype, and its definition lowered from its body. A body

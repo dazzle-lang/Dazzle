@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 use dz_check::ItemSig;
-use dz_hir::ty::Ty;
+use dz_hir::ty::{FloatTy, IntTy, Ty};
 use dz_hir::{Body, BodyOwner, ExprId, ExprKind};
 use dz_resolve::SymbolId;
 
@@ -152,9 +152,57 @@ impl Gen<'_> {
         Some(name)
     }
 
+    /// About how many bytes a `t` takes, padding left out: enough to tell a value a function
+    /// is better off returning through its caller's pointer (`lower::out_kind`) from one
+    /// that comes back in registers. A type reached again through a pointer counts as one.
+    pub fn approx_size(&self, t: &Ty) -> u64 {
+        fn go(g: &Gen<'_>, t: &Ty, depth: usize) -> u64 {
+            if depth > 8 {
+                return 8;
+            }
+            let all = |ts: &[Ty]| ts.iter().map(|t| go(g, t, depth + 1)).sum::<u64>();
+            match t {
+                Ty::Void | Ty::Never => 0,
+                Ty::Bool => 1,
+                Ty::Char => 4,
+                Ty::Int(i) => match i {
+                    IntTy::I8 | IntTy::U8 => 1,
+                    IntTy::I16 | IntTy::U16 => 2,
+                    IntTy::I32 | IntTy::U32 => 4,
+                    _ => 8,
+                },
+                Ty::Float(FloatTy::F32) => 4,
+                Ty::Str | Ty::ConstStr | Ty::Slice { .. } | Ty::ConstSlice(_) => 16,
+                Ty::Optional(i) => go(g, i, depth + 1) + 1,
+                Ty::Fallible(i) => go(g, i, depth + 1) + 48,
+                Ty::Array { len, elem } => len.saturating_mul(go(g, elem, depth + 1)),
+                Ty::Tuple(ts) => all(ts),
+                Ty::Named { sym, args } if g.trait_object(t).is_none() => match g.table.get(*sym) {
+                    Some(ItemSig::Struct(s)) => all(&g.table.field_types(*sym, args, &s.fields)),
+                    Some(ItemSig::Union { variants, .. }) => {
+                        4 + variants
+                            .iter()
+                            .map(|v| {
+                                v.carries.map_or(0, |c| go(g, &Ty::plain(c), depth + 1))
+                                    + all(&g.table.payload_types(*sym, args, v))
+                            })
+                            .max()
+                            .unwrap_or(0)
+                    }
+                    _ => 8,
+                },
+                Ty::Named { .. } => 16,
+                _ => 8,
+            }
+        }
+        go(self, t, 0)
+    }
+
     /// Whether dropping a `t` runs none of the program's own code: every `drop` in it is
     /// `std`'s, which on a reset value frees nothing and says nothing (spec §6.4). A trait
-    /// object may be anything, so it is not.
+    /// object owned may be anything, so it is not; one pointed to is never dropped, as
+    /// `String`'s and `List`'s `^mut Allocator`, whose `free` their drop calls only for what
+    /// they hold, nothing on a reset value.
     pub fn drop_is_std_only(&self, t: &Ty) -> bool {
         // A type met again inside itself, `Expr` through `Box<Expr>`, is the one already
         // being answered: what else it holds decides. The depth only stops a type that grows
@@ -163,7 +211,7 @@ impl Gen<'_> {
             if depth > 32 {
                 return false;
             }
-            if g.trait_object(t).is_some() {
+            if matches!(t, Ty::OwnPtr { .. }) && g.trait_object(t).is_some() {
                 return false;
             }
             if seen.contains(t) {
@@ -457,15 +505,24 @@ impl Gen<'_> {
         let c = self.c_ty(&t);
         let _ = writeln!(self.helper_protos, "static {c} {name}(void);");
         let Some(s) = self.table.struct_sig(sym) else { return name };
+        // A large one is built where it goes, `{name}__o(&x)`: built in the function's own
+        // `v` and returned, `format!`'s 664-byte `Formatter` was zeroed, filled in, then
+        // copied whole into the local it was for (T-0341).
+        let in_place = self.approx_size(&t) > crate::lower::LARGE_RETURN;
+        let v = if in_place { "(*p)" } else { "v" };
         let n = s.fields.len();
         let names: Vec<String> = s.fields.iter().map(|f| field_name(&f.name)).collect();
-        let mut body = format!("    {c} v;\n    memset(&v, 0, sizeof v);\n");
+        let mut body = if in_place {
+            "    memset(p, 0, sizeof *p);\n".to_owned()
+        } else {
+            format!("    {c} v;\n    memset(&v, 0, sizeof v);\n")
+        };
         // A C header's struct is all zero at its default, as `{}` makes it in C (spec
         // §15.2).
         let n = if self.foreign_c_name(sym).is_some() { 0 } else { n };
         if self.is_poly(sym) {
             let table = self.poly_table(sym, args);
-            let _ = writeln!(body, "    v.dz_vt = &{table};");
+            let _ = writeln!(body, "    {v}.dz_vt = &{table};");
         }
         for (i, f) in names.iter().enumerate().take(n) {
             if skip.contains(&i) {
@@ -475,7 +532,23 @@ impl Gen<'_> {
             if d.text() == "0" || matches!(&d, Expr::Compound(_, parts) if parts.is_empty()) {
                 continue;
             }
-            let _ = writeln!(body, "    v.{f} = {};", d.text());
+            match &d {
+                Expr::Call(g, a) if a.is_empty() && self.in_place_defaults.contains(g) => {
+                    let _ = writeln!(body, "    {g}__o(&{v}.{f});");
+                }
+                _ => {
+                    let _ = writeln!(body, "    {v}.{f} = {};", d.text());
+                }
+            }
+        }
+        if in_place {
+            let _ = writeln!(self.helper_protos, "static void {name}__o({c}* p);");
+            let _ = write!(
+                self.helper_defs,
+                "static void {name}__o({c}* p) {{\n{body}}}\n\nstatic {c} {name}(void) {{\n    {c} v;\n    {name}__o(&v);\n    return v;\n}}\n\n"
+            );
+            self.in_place_defaults.insert(name.clone());
+            return name;
         }
         let _ = write!(self.helper_defs, "static {c} {name}(void) {{\n{body}    return v;\n}}\n\n");
         name

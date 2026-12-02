@@ -154,7 +154,7 @@ different shape there (it made the C++ build 7% faster too).
 
 Two more, for gcc's `expr` (1.48 to 1.21; clang's 1.03 to 0.95, faster than C++):
 
-- **A `!->` function returns through pointers its caller passes** (`lower::has_out_form`):
+- **A `!->` function returns through pointers its caller passes** (`lower::out_kind`):
   `bool f__o(args, T* dz_out, dz_Error* dz_err)`. `let x = f() or return` passes `&x` and
   the caller's own `dz_err`, so the value is built where it goes and an error is passed on
   where it is; `return g() or return` passes its own `dz_out`. A result struct returned by
@@ -173,20 +173,44 @@ Two more, for gcc's `expr` (1.48 to 1.21; clang's 1.03 to 0.95, faster than C++)
   `drop_is_std_only` now answers for a type that holds itself (`Expr` through `Box<Expr>`),
   which it had given up on, so such a local is also returned as itself.
 
+Three more, for gcc's `frame` (1.26 to 0.98), where 20% of the time went into one
+664-byte `Formatter` per `format!`:
+
+- **A large value is built where it goes.** A function or method returning more than 64
+  bytes (`Gen::approx_size`) is emitted as `void f__o(args, T* dz_out)`, beside a wrapper
+  `f` for pointers, trait tables and tasks; `let x = f()` passes `&x`, and `return g()` its
+  own `dz_out`. Where every `return` returns one local declared at the body's top, that
+  local is `*dz_out` itself (`nrv_local`), never copied and never dropped there.
+- **A large struct's default is built in place**: `dz_default__T__o(T*)`, used by `let x:
+  T`, a constructor's `self` and a field that is itself such a struct (`Gen::in_place_defaults`).
+  Built in the default function's own `v` and returned, `Formatter`'s was zeroed, filled
+  in, then copied whole with `rep movsq` into the local it was for. The out form alone made
+  `frame` 27% slower: the smaller `Formatter::string` changed gcc's inlining, and
+  `Renderer::submit`'s copies landed in `main`; with the default in place it is 24% faster
+  than before either.
+- **A by-value parameter moved on is not reset or dropped** (`moved::elide_body`): the end of
+  the function is where it goes out of scope, as a block's end is for a local. And
+  `drop_is_std_only` no longer refuses a type holding a pointer to a trait object
+  (`String`'s and `List`'s `^mut Allocator`): only an owned one is dropped, and `std`'s
+  drops call the allocator only for what they hold. Until now no `String`, `List` or
+  `HashMap` qualified, so none of `moved.rs`'s removals applied to them.
+
 Tried for what is left of gcc's `expr` and not kept: a `Token` copied out of its list, or
 stored into it, variant by variant, as a C++ move does (1% better for the store, 20% worse
 for the copy out, since gcc no longer keeps the token in registers); the tag after the
 payload (5% worse); a `case` payload read in place (no change).
 
 `tests/bench_programs`, C time over C++ time, 2026-12-02 (7 runs each, interleaved, both
-with regions):
+with regions; the last run on a busy machine, so a few hundredths are noise: measured by
+cycles against the build before, `expr` on gcc is 4% slower and `frame` on clang 2%, the
+same stalls landing elsewhere, the rest within 2% or better):
 
 | | astar | expr | frame | generics | nbody | raytrace | words |
 |---|---|---|---|---|---|---|---|
 | gcc, first | 1.23 | 1.73 | 2.19 | 1.17 | 6.82 | 1.14 | 1.31 |
-| gcc, now | 0.98 | 1.21 | 1.26 | 1.02 | 1.01 | 1.16 | 1.04 |
+| gcc, now | 0.98 | 1.24 | 0.98 | 1.02 | 0.99 | 1.16 | 1.04 |
 | clang, first | 1.25 | 1.29 | 1.65 | 1.08 | 6.87 | 1.14 | 1.45 |
-| clang, now | 1.06 | 0.95 | 1.08 | 1.06 | 1.01 | 1.01 | 1.02 |
+| clang, now | 1.06 | 0.95 | 1.12 | 1.05 | 1.00 | 1.00 | 1.01 |
 
 **What the C++ output does for speed, against the C output** (2026-12-02): each speed fix
 `dz_cpp` records (its comments cite the task and the measurement), checked in the C output
@@ -212,16 +236,19 @@ path as unlikely.
 
 What is left:
 
-- **gcc's `expr` (1.21)**: 40M store-forwarding failures against C++'s 15M. gcc keeps a
+- **gcc's `expr` (1.24)**: 40M store-forwarding failures against C++'s 15M. gcc keeps a
   union value (`Token`, `Expr`) in memory, written field by field and copied in 16-byte
   loads that straddle those stores: `peek`'s token copied out of the list then its payload
-  read, and a token built and pushed. Copying variant by variant made it worse (above);
-  what is left to try is building a value where it goes (a `push` of a literal), and
-  returning a plain value through the caller's slot as `!->` now does, which also covers
-  `frame`'s `Formatter`, copied where a function returns one it did not build in a local.
-- **gcc `frame` (1.26)**: not profiled since the out form.
-- **clang `frame` (1.08), `astar` (1.06), `generics` (1.06)**: what is left of `astar` is
-  spread over the heap's element moves, 3% more instructions with no one cause.
+  read, and a token built and pushed, where the compound literal is zeroed by `rep stos`
+  and held across `grow_to`. Copying variant by variant made it worse (above); what is
+  left to try is building a value where it goes (a `push` of a literal).
+- **clang `frame` (1.12)**: the zeroing of `Formatter`'s 512-byte buffer moved from a
+  `memset` call into `main` with the in-place default, a wash in cycles.
+- **clang `astar` (1.06), `generics` (1.05)**: what is left of `astar` is spread over the
+  heap's element moves, 3% more instructions with no one cause.
+- **A large value passed by value** is copied into the argument area at each call, where
+  C++ passes a reference: `submit(c: Command)` then `push(c)`. Passing it by pointer, the
+  callee owning what it points to, would remove a copy per call.
 - **gcc `raytrace` (1.16)** runs the same instructions as C++ (4% more, fewer branches);
   a profile with hardware counters should explain it.
 - **Beyond C++**: `restrict` on a `&mut` parameter, which Dazzle proves exclusive. A
@@ -252,6 +279,7 @@ and removes `dz_cpp` and C++ import once this task is done.
 | `Enum`'s functions on an enum | `Gen::enum_fn` in `glue.rs` |
 | Memory placement (spec §14.6): regions, result placements, homes, owner arenas, placed copies | `Lower::open_region`, `call_placement`, `home_placement`, `arena_placement`, `arena_cleared`, `skips_drop` in `lower.rs`; `Gen::takes_result`, `passes_result`, `fn_value`, `forwarded_args`, `heap_placement_text`, `arena_fields`, `arena_fns` in `lib.rs`; `Gen::placed_copy_glue` in `glue.rs`; the placements passed in by `crates/dz/src/cbuild.rs` |
 | A constant array of literals read in place; a local returned as it is | `in_place_constant`, `Lower::static_constant` and `Lower::returned` in `lower.rs`; `Gen::drop_is_std_only` in `glue.rs` |
-| A `!->` function's out form and its wrapper | `has_out_form`, `Lower::function` (the prototype and the wrapper), `Lower::return_result`, `Lower::or_expr`, `out_plan`, `or_failure`, and the end of `Lower::call` in `lower.rs`; `Gen::out_form`, `Gen::function` and `drop_unused_wrappers` in `lib.rs` |
-| A moved-from local's reset and drop left out | `crates/dz_c/src/moved.rs`, run from `Lower::function`; `Gen::silent_drops`, filled in `make_drop_glue` in `glue.rs` |
+| A `!->` function's out form, a large value's, and their wrappers | `out_kind`, `nrv_local`, `Lower::function` (the prototype and the wrapper), `Lower::return_result`, `return_out_value`, `bind_local`, `Lower::or_expr`, `out_plan`, `or_failure`, the call request in `Lower::let_stmt` and `return_value`, and the end of `Lower::call` in `lower.rs`; `Gen::out_form`, `Gen::function` and `drop_unused_wrappers` in `lib.rs`; `Gen::approx_size` in `glue.rs` |
+| A moved-from local's or by-value parameter's reset and drop left out | `crates/dz_c/src/moved.rs` (`elide_body`), run from `Lower::function`; `Gen::silent_drops`, filled in `make_drop_glue` in `glue.rs` |
+| A large struct's default built in place | `Gen::default_except` (the `__o` form) and `Gen::in_place_defaults` in `glue.rs`; `Lower::bind_local` in `lower.rs` |
 | The model for each missing piece | `crates/dz_cpp/src/lib.rs` and `runtime.rs`; `std`'s natives in `dz_native.cpp`, emitted beside the C++ |

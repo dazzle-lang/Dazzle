@@ -3023,3 +3023,38 @@ C time over C++ time:
 |---|---|---|---|---|---|---|---|
 | gcc | 0.98 | 1.21 | 1.26 | 1.02 | 1.01 | 1.16 | 1.04 |
 | clang | 1.06 | 0.95 | 1.08 | 1.06 | 1.01 | 1.01 | 1.02 |
+
+## The C backend: large values built where they go (T-0341; 2026-12-02)
+
+gcc's `frame` spent a fifth of its time on one 664-byte `Formatter` per `format!`:
+`dz_default__std_Formatter()` zeroed and filled in its own `v`, returned it, and
+`Formatter::string` copied it into its local and returned that, a `rep movsq` each time.
+Three changes:
+
+- A function or method returning more than 64 bytes (`Gen::approx_size`) is emitted as
+  `void f__o(args, T* dz_out)`, as a `!->` one already was, with a wrapper `f` for
+  pointers, trait tables and tasks. `let x = f()` passes `&x`, `return g()` its own
+  `dz_out`. A body whose every `return` returns one local declared at its top builds that
+  local in `*dz_out` (`nrv_local`): it is neither copied nor dropped there.
+- A large struct's default has an in-place form, `dz_default__T__o(T*)`, used by `let x:
+  T`, a constructor's `self` and a field that is itself one (`Gen::in_place_defaults`).
+- `moved::elide_body` treats a function's end as where its by-value parameters go out of
+  scope, so `submit(c)` moving `c` on into `push` no longer resets and drops it; and
+  `drop_is_std_only` no longer refuses a type holding a `^mut Allocator`, which is never
+  dropped through: until now no `String`, `List` or `HashMap` qualified for any of
+  `moved.rs`'s removals.
+
+The out form alone made `frame` 27% slower, since a smaller `Formatter::string` changed
+gcc's inlining and `Renderer::submit`'s copies moved into `main`; with the other two it is
+24% faster than before any of them (1555M cycles to 1178M, C++ about 1200M). By cycles
+against the build before: `expr` on gcc 4% slower (the same union-copy stalls, landing
+elsewhere), `frame` on clang 2% slower (its `memset` call now inlined), the rest within 2%
+or better. Each of these was found only because one of the seven programs happened to use
+the pattern; a sweep of the whole `tests/run` corpus would find the next ones.
+
+C time over C++ time (a busy machine; a few hundredths are noise):
+
+| | astar | expr | frame | generics | nbody | raytrace | words |
+|---|---|---|---|---|---|---|---|
+| gcc | 0.98 | 1.24 | 0.98 | 1.02 | 0.99 | 1.16 | 1.04 |
+| clang | 1.06 | 0.95 | 1.12 | 1.05 | 1.00 | 1.00 | 1.01 |

@@ -37,28 +37,92 @@ const DEREF: &str = "\u{4}";
 pub struct Lowered {
     pub proto: String,
     pub def: String,
-    /// For a body in its out form ([`has_out_form`]), whose definition above is named with
+    /// For a body in its out form ([`out_kind`]), whose definition above is named with
     /// [`OUT_SUFFIX`]: the function under the body's own name, which returns the result
-    /// struct, for every call that does not use the out form, through a pointer, a trait
-    /// table or a task. Its prototype and definition.
+    /// struct or the value, for every call that does not use the out form, through a
+    /// pointer, a trait table or a task. Its prototype and definition.
     pub wrapper: Option<(String, String)>,
 }
 
 /// What a body in its out form is named after its own name.
 pub const OUT_SUFFIX: &str = "__o";
 
-/// Whether `b` is emitted in its out form: a `!->` function or method returns `bool`, its
-/// value written through `T* dz_out` and its error through `dz_Error* dz_err`, which the
-/// caller passes. The caller of `let x = f() or return` gives `&x` and its own `dz_err`, so
-/// the value is built where it goes and the error passed on where it is: a result struct
-/// returned by value was built in the callee, copied into the caller's, then the value
-/// copied out of it, and gcc read each copy back in wider loads than it had been written
-/// in, a store-forwarding stall each time (T-0341). An `or` is the only thing a program can
-/// do with a fallible call (spec §9.7), so nearly every call is such a call.
-pub fn has_out_form(b: &Body) -> bool {
-    b.fallible
-        && matches!(b.owner, BodyOwner::Fn(_) | BodyOwner::Method { .. })
-        && !matches!(b.ret, Ty::Never)
+/// How a body in its out form returns ([`out_kind`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum OutKind {
+    /// `bool f__o(…, T* dz_out, dz_Error* dz_err)`, for a `!->` body.
+    Fallible,
+    /// `void f__o(…, T* dz_out)`, for a body returning a large value.
+    Value,
+}
+
+/// A value larger than this, in bytes, is returned through its caller's pointer: smaller
+/// ones come back in registers or are copied cheaply.
+pub const LARGE_RETURN: u64 = 64;
+
+/// Whether `b` is emitted in its out form, and which. A `!->` function or method returns
+/// `bool`, its value written through `T* dz_out` and its error through `dz_Error* dz_err`,
+/// which the caller passes. The caller of `let x = f() or return` gives `&x` and its own
+/// `dz_err`, so the value is built where it goes and the error passed on where it is: a
+/// result struct returned by value was built in the callee, copied into the caller's, then
+/// the value copied out of it, and gcc read each copy back in wider loads than it had been
+/// written in, a store-forwarding stall each time (T-0341). An `or` is the only thing a
+/// program can do with a fallible call (spec §9.7), so nearly every call is such a call.
+///
+/// A function or method returning a value larger than [`LARGE_RETURN`] writes it through
+/// `T* dz_out` the same way: `let f = Formatter::string(out)` passes `&f`, and the local
+/// `string` returns is that place itself (`nrv_local`). `format!`'s 664-byte `Formatter`
+/// was zeroed, then copied twice, `rep movsq` each time, before C++ had built it once.
+pub fn out_kind(g: &Gen<'_>, b: &Body) -> Option<OutKind> {
+    if !matches!(b.owner, BodyOwner::Fn(_) | BodyOwner::Method { .. }) || matches!(b.ret, Ty::Never)
+    {
+        return None;
+    }
+    if b.fallible {
+        return Some(OutKind::Fallible);
+    }
+    (g.approx_size(&b.ret) > LARGE_RETURN).then_some(OutKind::Value)
+}
+
+/// The local every `return` of `b` returns, built where its caller wants the value: one
+/// declared in the body's own top-level block, so it is made once a call, whose type is the
+/// one returned, and whose drop runs none of the program's code, since it is never dropped
+/// here (D-0143 runs a program's own `drop` on a returned local). `None` where any `return`
+/// returns anything else, or the body ends in a value.
+fn nrv_local(g: &mut Gen<'_>, b: &Body) -> Option<LocalId> {
+    let root = b.block(b.root);
+    let mut found: Option<LocalId> = None;
+    let mut returns = |v: ExprId| -> bool {
+        let ExprKind::Local(l) = b.expr(v).kind else { return false };
+        if b.is_clone(v) || found.is_some_and(|f| f != l) {
+            return false;
+        }
+        found = Some(l);
+        true
+    };
+    for e in &b.exprs {
+        if let ExprKind::Return(v) = e.kind {
+            if !returns(v?) {
+                return None;
+            }
+        }
+    }
+    // The body ends in a statement, or in the local itself.
+    if let Some(s) = root.stmts.last() {
+        if let StmtKind::Expr(e) = b.stmt(*s).kind {
+            if !matches!(b.ty(e), Ty::Never | Ty::Void) && !returns(e) {
+                return None;
+            }
+        }
+    }
+    let l = found?;
+    let declared = root
+        .stmts
+        .iter()
+        .any(|s| matches!(b.stmt(*s).kind, StmtKind::Let { local: Some(x), .. } if x == l));
+    let ty = &b.local(l).ty;
+    let quiet = g.drop_glue(ty).is_none() || g.drop_is_std_only(ty);
+    (declared && quiet && g.mangle(ty) == g.mangle(&b.ret)).then_some(l)
 }
 
 /// Where a call in its out form writes its value or its error: an existing place, or a
@@ -69,10 +133,21 @@ enum OutSlot {
     Decl(String, String),
 }
 
-/// What an `or` asks of the call it is on: where the value and the error go.
+/// What an `or`, or a `let` of a large value, asks of the call it is on: where the value and
+/// the error go. With no error slot it asks for the value out form, with one the fallible.
 struct OutReq {
     value: Option<OutSlot>,
-    error: OutSlot,
+    error: Option<OutSlot>,
+}
+
+impl OutReq {
+    fn kind(&self) -> OutKind {
+        if self.error.is_some() {
+            OutKind::Fallible
+        } else {
+            OutKind::Value
+        }
+    }
 }
 
 /// Where an `or`'s call in its out form left its value: where the `or`'s value goes, in a
@@ -166,8 +241,12 @@ struct Lower<'g, 'a> {
     temp: usize,
     /// The C return type of the function, a result struct for a `!->` one.
     ret_c: String,
-    /// This body is emitted in its out form ([`has_out_form`]).
+    /// This body is emitted in its fallible out form ([`out_kind`]).
     out_form: bool,
+    /// This body is emitted in its value out form ([`out_kind`]): it writes `*dz_out`.
+    out_value: bool,
+    /// The local this body returns, which is `*dz_out` itself ([`nrv_local`]).
+    nrv: Option<LocalId>,
     /// What the `or` being lowered asks of its call, taken by the call.
     out_req: Option<OutReq>,
     /// Whether the call took `out_req` and is in the out form, a `bool`.
@@ -258,6 +337,8 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         temp: 0,
         ret_c: String::new(),
         out_form: false,
+        out_value: false,
+        nrv: None,
         out_req: None,
         out_used: false,
         last_line: 0,
@@ -367,7 +448,15 @@ impl<'g, 'a> Lower<'g, 'a> {
                 | BodyOwner::Static(_)
                 | BodyOwner::AssocConst { .. }
         ) || self.g.value_fns.contains(name);
-        self.out_form = !value_body && has_out_form(body);
+        let kind = if value_body { None } else { out_kind(self.g, body) };
+        self.out_form = kind == Some(OutKind::Fallible);
+        self.out_value = kind == Some(OutKind::Value);
+        if self.out_value {
+            self.nrv = nrv_local(self.g, body);
+            if let Some(l) = self.nrv {
+                self.names[l.index()] = format!("{DEREF}{OUT_VALUE}");
+            }
+        }
         // A constructor returns the value it built (spec §7.2).
         let ctor_value = match body.owner {
             BodyOwner::Ctor { .. } => body
@@ -396,6 +485,8 @@ impl<'g, 'a> Lower<'g, 'a> {
         let mut params = Vec::new();
         // The parameters' names, which the out form's wrapper passes on.
         let mut args = Vec::new();
+        // The parameters taken by value that the body drops.
+        let mut owned = Vec::new();
         self.scopes.push(Scope { drops: Vec::new(), lp: None });
         let is_ctor = matches!(body.owner, BodyOwner::Ctor { .. });
         let self_behind = self_behind_pointer(body);
@@ -421,6 +512,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             // A parameter taken by value is the callee's to drop (spec §6.5).
             if let Some(glue) = self.g.drop_glue(&local.ty) {
                 let n = self.names[p.index()].clone();
+                owned.push(n.clone());
                 self.scopes.last_mut().unwrap().drops.push((Expr::raw(n).addr(), glue));
             }
         }
@@ -439,6 +531,9 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             params.push(format!("dz_Error* {OUT_ERROR}"));
         }
+        if self.out_value {
+            params.push(format!("{}* {OUT_VALUE}", self.ret_c));
+        }
         let params = if params.is_empty() { "void".to_owned() } else { params.join(", ") };
         // A function that never returns says so, as the C++ output's `[[noreturn]]`:
         // `List`'s `list_index_out_of_bounds`, which every checked index calls on failure.
@@ -449,10 +544,23 @@ impl<'g, 'a> Lower<'g, 'a> {
         let noreturn = if never { "DZ_NORETURN " } else { "" };
         let proto = if self.out_form {
             format!("{noreturn}bool {name}{OUT_SUFFIX}({params})")
+        } else if self.out_value {
+            format!("{noreturn}void {name}{OUT_SUFFIX}({params})")
         } else {
             format!("{noreturn}{} {name}({params})", self.ret_c)
         };
-        let wrapper = self.out_form.then(|| {
+        let value_wrapper = self.out_value.then(|| {
+            let rc = &self.ret_c;
+            let wproto = format!("{rc} {name}({wrapper_params})");
+            let mut pass = args.clone();
+            pass.push("&r".to_owned());
+            let def = format!(
+                "{wproto} {{\n    {rc} r;\n    {name}{OUT_SUFFIX}({});\n    return r;\n}}\n",
+                pass.join(", ")
+            );
+            (wproto, def)
+        });
+        let wrapper = value_wrapper.or_else(|| self.out_form.then(|| {
             let rc = &self.ret_c;
             let wproto = format!("{rc} {name}({wrapper_params})");
             let mut pass = args.clone();
@@ -466,7 +574,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 pass.join(", ")
             );
             (wproto, def)
-        });
+        }));
         // Unused where nothing the body returns is built by it.
         if self.g.takes_result(&body.owner) {
             self.push(Stmt::Expr(Expr::raw(format!("(void){RESULT_PLACEMENT}"))));
@@ -498,11 +606,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             };
             self.ctor_init_targets = opening.iter().map(|(_, t)| *t).collect();
             if by_ref {
-                self.push(Stmt::Decl {
-                    ty: c.clone(),
-                    name: "self_value".into(),
-                    init: Some(init),
-                });
+                self.bind_local(false, c.clone(), "self_value", init);
                 let ptr = self.g.c_ty(&local.ty);
                 self.push(Stmt::Decl {
                     ty: ptr,
@@ -510,11 +614,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                     init: Some(Expr::raw("&self_value")),
                 });
             } else {
-                self.push(Stmt::Decl {
-                    ty: c,
-                    name: self.names[s.index()].clone(),
-                    init: Some(init),
-                });
+                let name = self.names[s.index()].clone();
+                self.bind_local(false, c, &name, init);
             }
         }
 
@@ -590,7 +691,7 @@ impl<'g, 'a> Lower<'g, 'a> {
 
         let mut stmts = self.out.pop().unwrap_or_default();
         if !crate::moved::makes_pointers_by_cast(body) {
-            crate::moved::elide(&mut stmts, &self.g.silent_drops);
+            crate::moved::elide_body(&mut stmts, &self.g.silent_drops, &owned);
         }
         // What was lifted out of the body comes first, so the body can name it.
         let mut def = std::mem::take(&mut self.lifted);
@@ -1038,16 +1139,42 @@ impl<'g, 'a> Lower<'g, 'a> {
         let lt = self.body.local(l).ty.clone();
         let c = self.g.c_ty(&lt);
         let name = self.names[l.index()].clone();
+        // The local this body returns is its caller's place, written, not declared.
+        let nrv = self.nrv == Some(l);
+        let out_place = Expr::raw(OUT_VALUE).deref();
         match init {
             Some(e) => {
+                let et = self.ty(e).clone();
                 if self.is_control(e) {
-                    self.push(Stmt::Decl { ty: c, name: name.clone(), init: None });
-                    self.value_into(e, Dest::Var(name.clone(), lt.clone()));
+                    let target = if nrv {
+                        out_place.text()
+                    } else {
+                        self.push(Stmt::Decl { ty: c, name: name.clone(), init: None });
+                        name.clone()
+                    };
+                    self.value_into(e, Dest::Var(target, lt.clone()));
                 } else {
+                    // A call in the value out form builds the value where it goes: in the
+                    // local, or in this body's caller's place.
+                    let direct = matches!(self.body.expr(e).kind, ExprKind::Call { .. })
+                        && self.g.mangle(&et) == self.g.mangle(&lt);
+                    if direct {
+                        let slot = if nrv {
+                            OutSlot::Ptr(Expr::raw(OUT_VALUE))
+                        } else {
+                            OutSlot::Decl(c.clone(), name.clone())
+                        };
+                        self.out_req = Some(OutReq { value: Some(slot), error: None });
+                        self.out_used = false;
+                    }
                     let v = self.expr(e);
-                    let et = self.ty(e).clone();
-                    let v = self.coerce(v, &et, &lt);
-                    self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(v) });
+                    self.out_req = None;
+                    if std::mem::take(&mut self.out_used) {
+                        self.push(Stmt::Expr(v));
+                    } else {
+                        let v = self.coerce(v, &et, &lt);
+                        self.bind_local(nrv, c, &name, v);
+                    }
                 }
             }
             // `let x: T` runs the constructor with no arguments, when `T` has one
@@ -1061,11 +1188,39 @@ impl<'g, 'a> Lower<'g, 'a> {
                     }
                     None => self.g.default_value(&lt),
                 };
-                self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(v) });
+                self.bind_local(nrv, c, &name, v);
             }
+        }
+        // Never dropped here: it leaves with every `return` (`nrv_local`).
+        if nrv {
+            return;
         }
         if let Some(glue) = self.g.drop_glue(&lt).filter(|_| !self.skips_drop(l)) {
             self.scopes.last_mut().unwrap().drops.push((Expr::raw(name).addr(), glue));
+        }
+    }
+
+    /// Declares local `name`, of C type `c`, as `v`; or, for the local this body returns
+    /// (`nrv_local`), writes `v` in its caller's place. A large struct's default is built
+    /// where it goes, by its in-place form (`Gen::in_place_defaults`).
+    fn bind_local(&mut self, nrv: bool, c: String, name: &str, v: Expr) {
+        if let Expr::Call(f, a) = &v {
+            if a.is_empty() && self.g.in_place_defaults.contains(f) {
+                let p = if nrv {
+                    Expr::raw(OUT_VALUE)
+                } else {
+                    self.push(Stmt::Decl { ty: c, name: name.to_owned(), init: None });
+                    Expr::raw(name.to_owned()).addr()
+                };
+                self.push(Stmt::Expr(Expr::call(format!("{f}{OUT_SUFFIX}"), vec![p])));
+                return;
+            }
+        }
+        if nrv {
+            let place = Expr::raw(OUT_VALUE).deref();
+            self.push(Stmt::Assign { place, op: "=", value: v });
+        } else {
+            self.push(Stmt::Decl { ty: c, name: name.to_owned(), init: Some(v) });
         }
     }
 
@@ -1593,7 +1748,15 @@ impl<'g, 'a> Lower<'g, 'a> {
         let fname = format!("{}__pass{}", self.fn_c_name, self.lifted_count);
         self.lifted_count += 1;
         let ctx = self.fresh("cap");
-        let addrs: Vec<String> = slots.iter().map(|(n, _)| format!("(void*)&{n}")).collect();
+        // A local that is a pointer's target already (`*dz_out`, or one a pass around this one
+        // took) is passed as that pointer.
+        let addrs: Vec<String> = slots
+            .iter()
+            .map(|(n, _)| match n.strip_prefix(DEREF) {
+                Some(p) => format!("(void*){p}"),
+                None => format!("(void*)&{n}"),
+            })
+            .collect();
         let init = if addrs.is_empty() { "0".to_owned() } else { addrs.join(", ") };
         self.push(Stmt::Decl {
             ty: "void*".into(),
@@ -1904,6 +2067,24 @@ impl<'g, 'a> Lower<'g, 'a> {
                     self.value_into(v, Dest::Return);
                     return;
                 }
+                // `return g()` in the value out form: `g` writes where this body's does.
+                if self.out_value
+                    && matches!(self.body.expr(v).kind, ExprKind::Call { .. })
+                    && self.g.mangle(&vty) == self.g.mangle(&self.body.ret)
+                {
+                    let slot = OutSlot::Ptr(Expr::raw(OUT_VALUE));
+                    self.out_req = Some(OutReq { value: Some(slot), error: None });
+                    self.out_used = false;
+                    let x = self.expr(v);
+                    self.out_req = None;
+                    if std::mem::take(&mut self.out_used) {
+                        self.push(Stmt::Expr(x));
+                        self.return_out_value(Expr::raw(OUT_VALUE).deref());
+                    } else {
+                        self.return_out_value(x);
+                    }
+                    return;
+                }
                 let x = if self.is_control(v) {
                     let c = self.g.c_ty(&vty);
                     let name = self.fresh("r");
@@ -1920,6 +2101,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                 if self.body.fallible {
                     // `return error(…)` is the error.
                     self.return_result(x, is_error);
+                    return;
+                }
+                if self.out_value {
+                    self.return_out_value(x);
                     return;
                 }
                 let has_drops =
@@ -1958,6 +2143,18 @@ impl<'g, 'a> Lower<'g, 'a> {
         } else {
             self.push(Stmt::Return(None));
         }
+    }
+
+    /// Returns `x` from a body in its value out form: written through `dz_out` first, so
+    /// nothing holds it while the drops run, unless it is that place already (`nrv_local`).
+    fn return_out_value(&mut self, x: Expr) {
+        let place = Expr::raw(OUT_VALUE).deref();
+        if x.text() != place.text() {
+            self.push(Stmt::Assign { place, op: "=", value: x });
+        }
+        self.drop_temps_on_exit(0);
+        self.drop_scopes_from(0);
+        self.push(Stmt::Return(None));
     }
 
     /// What a `!->` body with no value returns on success.
@@ -2128,6 +2325,10 @@ impl<'g, 'a> Lower<'g, 'a> {
     fn returned(&mut self, e: ExprId) -> Expr {
         let ty = self.ty(e).clone();
         if let ExprKind::Local(l) = self.body.expr(e).kind {
+            // The local built in the caller's place is already there (`nrv_local`).
+            if self.nrv == Some(l) && !self.body.is_clone(e) {
+                return self.expr(e);
+            }
             // A local of this body is returned as it is: not moved into a temporary, reset
             // and dropped. Its reset value's drop is left out of what the `return` drops,
             // which is only allowed where no code of the program's would run: D-0143 has a
@@ -2281,6 +2482,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let v = self.coerce(v, ty, &ret);
                 if self.body.fallible {
                     self.return_result(v, false);
+                    return;
+                }
+                if self.out_value {
+                    self.return_out_value(v);
                     return;
                 }
                 let x = v;
@@ -2651,7 +2856,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             };
             (OutError::Local(n.clone()), OutSlot::Decl("dz_Error".to_owned(), n))
         };
-        (OutPlan { value, error }, OutReq { value: value_slot, error: error_slot })
+        (OutPlan { value, error }, OutReq { value: value_slot, error: Some(error_slot) })
     }
 
     /// What an `or`'s clause does when its operand failed, `error` being the operand's error
@@ -4594,9 +4799,11 @@ impl<'g, 'a> Lower<'g, 'a> {
             vals.push(p);
         }
         // Under an `or`, a body in its out form is called so, writing its value and its error
-        // where the `or` said: a `bool`, not the result struct (`has_out_form`).
-        if let Some(req) = out_req.filter(|_| self.g.out_form(&fname)) {
-            for slot in req.value.into_iter().chain([req.error]) {
+        // where the `or` said: a `bool`, not the result struct; a large value is written where
+        // the `let` declares it ([`out_kind`]).
+        let kind = self.g.out_form(&fname);
+        if let Some(req) = out_req.filter(|r| kind == Some(r.kind())) {
+            for slot in req.value.into_iter().chain(req.error) {
                 let p = match slot {
                     OutSlot::Ptr(p) => p,
                     OutSlot::Decl(ty, name) => {
@@ -5408,7 +5615,7 @@ fn never_returns(body: &Body) -> bool {
 /// built (spec §14.6, T-0117 stage 2).
 const RESULT_PLACEMENT: &str = "dz_result";
 
-/// The out form's parameters ([`has_out_form`]): where its value and its error go.
+/// The fallible out form's parameters ([`out_kind`]): where its value and its error go.
 const OUT_VALUE: &str = "dz_out";
 const OUT_ERROR: &str = "dz_err";
 
