@@ -158,24 +158,41 @@ with regions):
 | | astar | expr | frame | generics | nbody | raytrace | words |
 |---|---|---|---|---|---|---|---|
 | gcc, first | 1.23 | 1.73 | 2.19 | 1.17 | 6.82 | 1.14 | 1.31 |
-| gcc, now | 1.01 | 1.48 | 1.26 | 1.03 | 1.01 | 1.18 | 1.06 |
+| gcc, now | 0.98 | 1.48 | 1.27 | 1.02 | 1.01 | 1.16 | 1.06 |
 | clang, first | 1.25 | 1.29 | 1.65 | 1.08 | 6.87 | 1.14 | 1.45 |
-| clang, now | 1.10 | 1.01 | 1.09 | 1.14 | 1.00 | 1.00 | 1.01 |
+| clang, now | 1.07 | 1.03 | 1.10 | 1.06 | 0.99 | 1.01 | 1.01 |
 
-What is left, clang first, since release builds go through it:
+**What the C++ output does for speed, against the C output** (2026-12-02): each speed fix
+`dz_cpp` records (its comments cite the task and the measurement), checked in the C output
+and, where it was missing, ported and measured on all seven programs with both compilers:
 
-- **clang `astar` (1.10) and `generics` (1.14)** are not profiled yet. Forcing `#[inline]`
-  bodies cost `generics` 7% once (1.10 without). Start with `perf record -e cycles:u` on
-  both builds and compare the hot functions.
-- **The compiler's own failure paths as cold**: a panic, a bounds check, a division by
-  zero behind `__builtin_expect` or `cold`, through a macro empty for TCC and MSVC, so
-  clang and gcc stop guessing wrong as they did in `String::push` (`__builtin_expect` on
-  its test alone took `words` from 1.50 to 0.98). No language change.
+| The C++ output's | In the C output |
+|---|---|
+| `[[noreturn]]` on a function that never returns (T-0240) | Was missing; now `DZ_NORETURN` (`never_returns`, `lower.rs`). `List`'s bounds failures are such functions: without it every checked index reloaded the list, `astar`'s `List::swap` ran eight times the C++ output's instructions. clang `astar` 1.10 to 1.06, `generics` 1.14 to 1.06 |
+| `or unreachable` inside `unsafe` assumed in an optimised build (spec §9.4) | Was missing; now `DZ_UNREACHABLE()`, `__builtin_unreachable` or `__assume(0)`, a check under TCC. `std` uses it in `MutexGuard` |
+| A static of constants is a plain static, no getter (T-0166) | Was missing; a static of number, `bool` or `char` literals (or an array of them, negatives included) with nothing to drop is a global C sets, read directly (`lower::constant_static`). None of the seven programs reads a static; a game's tables would |
+| Internal linkage for a module's own functions (T-0221) | Had it |
+| `#[inline]` bodies forced, generic instances in headers (T-0214) | Had it (`static inline` copies) |
+| An exhaustive `switch`'s last arm is the `else` (T-0222) | Had it (the last `case` is the `default`) |
+| `none` writes only the flag (T-0222) | Had it (`dz_none__`) |
+| `let x = f() or return` names the value in place (T-0222) | Ported and measured: within 1% on every program, gcc's `raytrace` included, since gcc and clang already remove the C copy. Not kept |
+| `a.x == b.x && a.y == b.y` as one `memcmp` (`compares_whole`) | Ported and measured: 4% slower on `astar` with both compilers (the key is in registers, and `memcmp` wants it in memory), no gain elsewhere. Not kept |
+| A moved-from union reset to its first variant (T-0231) | The C output resets to all zero bytes, the first variant, which its inlined drop folds away |
+| A source location passed by `const&` to the runtime's checks (T-0220) | The C output's checks take no location |
+
+`__attribute__((cold))` on the failure paths, and `#[inline]` bodies not forced, were tried
+on `generics`: both within 0.5%. `noreturn` already makes gcc and clang treat a failure
+path as unlikely.
+
+What is left:
+
 - **A large value returned through a slot its caller passes**: gcc's `expr` (1.48) copies
   the `Token` `peek` returns, then its payload again, and its 16-byte reloads straddle the
   stores; `frame`'s `Formatter` is still copied where a function returns one it did not
   build in a local. Binding a `case` payload in place alone gained nothing.
-- **gcc `raytrace` (1.18)** runs the same instructions as C++ (4% more, fewer branches);
+- **clang `frame` (1.10), `astar` (1.07), `generics` (1.06)**: what is left of `astar` is
+  spread over the heap's element moves, 3% more instructions with no one cause.
+- **gcc `raytrace` (1.16)** runs the same instructions as C++ (4% more, fewer branches);
   a profile with hardware counters should explain it.
 - **Beyond C++**: `restrict` on a `&mut` parameter, which Dazzle proves exclusive; not
   resetting or dropping a moved-from value the flow analysis knows is reset.
@@ -198,6 +215,7 @@ and removes `dz_cpp` and C++ import once this task is done.
 | Optimisation flags, LTO | `crates/dz/src/cbuild.rs`; `toolchain::lto` |
 | Reflection: `typeof`, the type table | `crates/dz_c/src/reflect.rs`; the table's lookup, `dz_reflect_entry`, in the glue |
 | A moved-from value's reset (D-0116), a constructor's opening assignments (T-0263) | `Gen::reset_fn`, `Gen::default_except` in `glue.rs`; `Lower::reset`, `Lower::ctor_opening` in `lower.rs` |
+| A function that never returns, `or unreachable` in `unsafe`, a static of literals | `never_returns` and `DZ_NORETURN` in `Lower::function`; the `OrClause::Unreachable` arm of `Lower::or_expr` and `DZ_UNREACHABLE` in `runtime.rs`; `lower::constant_static`, called from `Gen::static_place` in `glue.rs` |
 | A branch's temporary that lives to the block's end | `Lower::held` in `lower.rs` |
 | A debug build's tie guards, the stale-`Error` check | `Lower::tie_guards`, `dz_tie_killed`; `dz_checked_error` in `runtime.rs`, called from `Lower::field` |
 | `Enum`'s functions on an enum | `Gen::enum_fn` in `glue.rs` |

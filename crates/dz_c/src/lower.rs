@@ -103,6 +103,8 @@ struct Lower<'g, 'a> {
     /// a region for them.
     placement: Option<&'a dz_flow::placement::BodyPlacement>,
     regions: Vec<BlockId>,
+    /// How many `unsafe` blocks, or an `unsafe` function, the code being lowered is inside.
+    unsafe_depth: u32,
     temp: usize,
     /// The C return type of the function, a result struct for a `!->` one.
     ret_c: String,
@@ -172,6 +174,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         .map(|f| f.path().display().to_string().replace('\\', "/"))
         .unwrap_or_default();
     let placement = g.placements.and_then(|p| p.body(&body.owner));
+    let unsafe_depth = u32::from(g.owner_is_unsafe(&body.owner));
     let mut l = Lower {
         g,
         body,
@@ -187,6 +190,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         regions: placement
             .map(dz_flow::placement::BodyPlacement::region_blocks)
             .unwrap_or_default(),
+        unsafe_depth,
         temp: 0,
         ret_c: String::new(),
         last_line: 0,
@@ -354,7 +358,14 @@ impl<'g, 'a> Lower<'g, 'a> {
             params.push(format!("{c} {RESULT_PLACEMENT}"));
         }
         let params = if params.is_empty() { "void".to_owned() } else { params.join(", ") };
-        let proto = format!("{} {name}({params})", self.ret_c);
+        // A function that never returns says so, as the C++ output's `[[noreturn]]`:
+        // `List`'s `list_index_out_of_bounds`, which every checked index calls on failure.
+        // Without it the C compiler must assume the call returns, having changed any memory,
+        // so it reloads the list after each check and keeps checks it could merge or drop:
+        // `astar`'s `List::swap` ran eight times the instructions of the C++ output's.
+        let never = never_returns(body);
+        let noreturn = if never { "DZ_NORETURN " } else { "" };
+        let proto = format!("{noreturn}{} {name}({params})", self.ret_c);
         // Unused where nothing the body returns is built by it.
         if self.g.takes_result(&body.owner) {
             self.push(Stmt::Expr(Expr::raw(format!("(void){RESULT_PLACEMENT}"))));
@@ -469,6 +480,11 @@ impl<'g, 'a> Lower<'g, 'a> {
         } else {
             self.block_stmts(root, Dest::Return);
         }
+        // Its last statement may be a call C does not know never returns (a formatted
+        // panic's), and gcc and clang warn that a `noreturn` function might.
+        if never {
+            self.push(Stmt::Expr(Expr::raw("dz_unreachable()")));
+        }
         self.scopes.pop();
 
         let stmts = self.out.pop().unwrap_or_default();
@@ -543,6 +559,13 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// The statements of block `id` in the current scope; a final expression's value goes
     /// to `dest`.
     fn block_stmts(&mut self, id: BlockId, dest: Dest) {
+        let marked = u32::from(self.body.unsafe_blocks.contains(&id));
+        self.unsafe_depth += marked;
+        self.block_stmts_in(id, dest);
+        self.unsafe_depth -= marked;
+    }
+
+    fn block_stmts_in(&mut self, id: BlockId, dest: Dest) {
         if self.regions.contains(&id) {
             self.open_region(id);
         }
@@ -762,29 +785,7 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     /// `e` as a C constant initializer, when it is a literal or an array of them.
     fn literal_init(&mut self, e: ExprId) -> Option<String> {
-        let ex = self.body.expr(e);
-        let ty = ex.ty.clone();
-        Some(match &ex.kind {
-            ExprKind::Int(v) if matches!(ty, Ty::Int(_) | Ty::Float(_)) => {
-                int_literal(*v, &ty).text()
-            }
-            ExprKind::Float(v) if matches!(ty, Ty::Float(_)) => float_literal(*v, &ty).text(),
-            ExprKind::Bool(b) => (if *b { "true" } else { "false" }).to_owned(),
-            ExprKind::Char(c) if matches!(ty, Ty::Char) => format!("{}u", *c as u32),
-            ExprKind::Str(s) if matches!(ty, Ty::Str | Ty::ConstStr) => {
-                let n = self.g.string_literal(s);
-                format!("{{ (const uint8_t*){n}, {} }}", s.len())
-            }
-            ExprKind::ArrayLit(parts) if matches!(ty, Ty::Array { .. }) && !parts.is_empty() => {
-                let parts = parts.clone();
-                let mut inner = Vec::with_capacity(parts.len());
-                for p in parts {
-                    inner.push(self.literal_init(p)?);
-                }
-                format!("{{ {{ {} }} }}", inner.join(", "))
-            }
-            _ => return None,
-        })
+        literal_text(self.g, self.body, e)
     }
 
     /// What the call being lowered passes for its result placement.
@@ -2360,6 +2361,12 @@ impl<'g, 'a> Lower<'g, 'a> {
         } else {
             s.clone()
         };
+        // A `switch` on a `bool` is valid C that gcc and clang warn about (`-Wswitch-bool`).
+        let tag = if matches!(peeled, Ty::Bool) {
+            Expr::raw(format!("(int)({})", tag.text()))
+        } else {
+            tag
+        };
         let mut cases = Vec::new();
         self.c_switches += 1;
         for arm in arms {
@@ -2460,8 +2467,16 @@ impl<'g, 'a> Lower<'g, 'a> {
                 l.block_into(*body, dest.clone());
             }
             hir::OrClause::Ignore => {}
+            // Every build panics with the location. Only inside `unsafe` may an optimised
+            // build assume the success path and drop the check: a wrong assumption there is
+            // undefined behaviour, which safe code never reaches (spec §9.4, D-0020, D-0094).
             hir::OrClause::Unreachable => {
-                l.push(Stmt::Expr(Expr::call("dz_unreachable", vec![])));
+                let f = if l.unsafe_depth > 0 && l.g.optimized {
+                    "DZ_UNREACHABLE"
+                } else {
+                    "dz_unreachable"
+                };
+                l.push(Stmt::Expr(Expr::call(f, vec![])));
             }
         });
         self.push(Stmt::If { cond: ok, then: good, els: bad });
@@ -2798,6 +2813,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             ExprKind::Static(sym) => {
                 let sym = *sym;
                 match self.g.static_place(sym, &ty) {
+                    Some(global) if self.g.constant_statics.contains(&global) => Expr::raw(global),
                     Some(get) => Expr::call(get, vec![]).deref(),
                     None => {
                         self.unsupported(format!("the static `{}`", self.g.res.symbol(sym).name))
@@ -5035,8 +5051,75 @@ fn literal_tree(body: &Body, e: ExprId) -> bool {
                 && !parts.is_empty()
                 && parts.iter().all(|p| literal_tree(body, *p))
         }
+        ExprKind::Unary { op: UnaryOp::Neg, operand } => negated_literal(body, e, *operand),
         _ => false,
     }
+}
+
+/// Whether `e`, `-operand`, is a negative number written as a literal: of a signed integer
+/// type or a float, the operand a literal of the same type.
+fn negated_literal(body: &Body, e: ExprId, operand: ExprId) -> bool {
+    let ty = &body.expr(e).ty;
+    if body.expr(operand).ty != *ty {
+        return false;
+    }
+    match (&body.expr(operand).kind, ty) {
+        (ExprKind::Int(_), Ty::Int(i)) => i.is_signed(),
+        (ExprKind::Int(_) | ExprKind::Float(_), Ty::Float(_)) => true,
+        _ => false,
+    }
+}
+
+/// `e` as a C constant initializer, when it is a literal or an array of them.
+fn literal_text(g: &mut Gen<'_>, body: &Body, e: ExprId) -> Option<String> {
+    let ex = body.expr(e);
+    let ty = ex.ty.clone();
+    Some(match &ex.kind {
+        ExprKind::Int(v) if matches!(ty, Ty::Int(_) | Ty::Float(_)) => int_literal(*v, &ty).text(),
+        ExprKind::Float(v) if matches!(ty, Ty::Float(_)) => float_literal(*v, &ty).text(),
+        ExprKind::Bool(b) => (if *b { "true" } else { "false" }).to_owned(),
+        ExprKind::Char(c) if matches!(ty, Ty::Char) => format!("{}u", *c as u32),
+        ExprKind::Str(s) if matches!(ty, Ty::Str | Ty::ConstStr) => {
+            let n = g.string_literal(s);
+            format!("{{ (const uint8_t*){n}, {} }}", s.len())
+        }
+        ExprKind::Unary { op: UnaryOp::Neg, operand } if negated_literal(body, e, *operand) => {
+            match body.expr(*operand).kind {
+                ExprKind::Int(v) => int_literal(-v, &ty).text(),
+                ExprKind::Float(v) => float_literal(-v, &ty).text(),
+                _ => return None,
+            }
+        }
+        ExprKind::ArrayLit(parts) if matches!(ty, Ty::Array { .. }) && !parts.is_empty() => {
+            let mut inner = Vec::with_capacity(parts.len());
+            for p in parts {
+                inner.push(literal_text(g, body, *p)?);
+            }
+            format!("{{ {{ {} }} }}", inner.join(", "))
+        }
+        _ => return None,
+    })
+}
+
+/// A static's value as a C constant initializer, when it is a number, `bool` or `char`
+/// literal, or an array of them: C then sets it before the program starts, as the C++
+/// output's plain static is (T-0166), and a read is a read of a global. A string literal's
+/// text is a constant of the file that names it, so not one the glue's global can point to.
+pub fn constant_static(g: &mut Gen<'_>, body: &Body) -> Option<String> {
+    let block = body.block(body.root);
+    let [s] = block.stmts.as_slice() else { return None };
+    let dz_hir::StmtKind::Expr(e) = body.stmt(*s).kind else { return None };
+    fn no_strings(body: &Body, e: ExprId) -> bool {
+        match &body.expr(e).kind {
+            ExprKind::Str(_) => false,
+            ExprKind::ArrayLit(parts) => parts.iter().all(|p| no_strings(body, *p)),
+            _ => true,
+        }
+    }
+    if !literal_tree(body, e) || !no_strings(body, e) {
+        return None;
+    }
+    literal_text(g, body, e)
 }
 
 /// The value of a module's constant that is an array of literals, which its C function
@@ -5049,6 +5132,22 @@ fn in_place_constant(body: &Body) -> Option<ExprId> {
     let [s] = block.stmts.as_slice() else { return None };
     let dz_hir::StmtKind::Expr(e) = body.stmt(*s).kind else { return None };
     (matches!(body.expr(e).ty, Ty::Array { .. }) && literal_tree(body, e)).then_some(e)
+}
+
+/// Whether `body` can never return to its caller: no `return` anywhere in it, and its last
+/// statement never completes, an expression of type `!` (`panic!`, `unreachable`) or a
+/// `loop` no `break` leaves (D-0102). The C++ output's test, `dz_cpp`'s `never_returns`:
+/// a `DZ_NORETURN` function that does return is undefined, so anything less certain is no.
+fn never_returns(body: &Body) -> bool {
+    if body.exprs.iter().any(|e| matches!(e.kind, ExprKind::Return(_))) {
+        return false;
+    }
+    let Some(last) = body.block(body.root).stmts.last() else { return false };
+    match &body.stmt(*last).kind {
+        dz_hir::StmtKind::Expr(e) => matches!(body.ty(*e), Ty::Never),
+        dz_hir::StmtKind::While { forever, .. } => *forever,
+        _ => false,
+    }
 }
 
 /// The C name of a function's hidden result placement: where its caller wants its result

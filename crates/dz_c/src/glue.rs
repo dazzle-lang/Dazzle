@@ -921,10 +921,18 @@ impl Gen<'_> {
     /// (spec §7.7): `main` builds every static before its body, in a fixed order, and one
     /// read before its turn is built where it is read. A read while it is being built is a
     /// cycle, and panics naming it. Once dropped at exit it stays at its reset value.
+    ///
+    /// Gives the getter's name, or the global's for a static of literals with nothing to
+    /// drop (`lower::constant_static`), which C sets before the program starts and so needs
+    /// no getter and no check at each read, as the C++ output's plain static (T-0166).
+    /// Nothing is skipped: a literal runs no code, so when it is built is not observable.
     pub fn static_place(&mut self, sym: SymbolId, ty: &Ty) -> Option<String> {
         let s = self.res.symbol(sym);
         let name = format!("{}__{}", self.module_c(s.module), sanitize(&s.name));
         let get = format!("{name}__get");
+        if self.constant_statics.contains(&name) {
+            return Some(name);
+        }
         if self.helpers.insert(format!("static {name}")) {
             let shown = format!("{}::{}", self.ws.module(s.module).name, s.name);
             let body = self.hir.find(&BodyOwner::Static(sym))?;
@@ -933,6 +941,14 @@ impl Gen<'_> {
                 _ => ty.clone(),
             };
             let c = self.c_ty(&ty);
+            if !self.table.is_thread_local(sym) && self.drop_glue(&ty).is_none() {
+                if let Some(init) = crate::lower::constant_static(self, body) {
+                    let _ = writeln!(self.static_globals, "{c} {name} = {init};");
+                    self.static_externs.push(format!("extern {c} {name};"));
+                    self.constant_statics.insert(name.clone());
+                    return Some(name);
+                }
+            }
             // A `#[thread_local]` static is each thread's own, built where a thread first
             // reads it and dropped as that thread ends (spec §7.7).
             let (tls, register) = if self.table.is_thread_local(sym) {

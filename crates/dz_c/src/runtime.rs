@@ -106,6 +106,17 @@ DZ_NORETURN void dz_panic_str(dz_str message, dz_SourceLocation where);
 DZ_NORETURN void dz_static_cycle(const char* name);
 DZ_NORETURN void dz_panic_bounds(size_t index, size_t length);
 DZ_NORETURN void dz_unreachable(void);
+/* `or unreachable` inside `unsafe` in an optimised build: the path is assumed never taken
+   (spec §9.4). A compiler with no way to say so checks it as everywhere else. */
+#if defined(__TINYC__)
+#define DZ_UNREACHABLE() dz_unreachable()
+#elif defined(__GNUC__) || defined(__clang__)
+#define DZ_UNREACHABLE() __builtin_unreachable()
+#elif defined(_MSC_VER)
+#define DZ_UNREACHABLE() __assume(0)
+#else
+#define DZ_UNREACHABLE() dz_unreachable()
+#endif
 void dz_process_start(int argc, char** argv);
 
 /// An index checked against its length (spec §5.3).

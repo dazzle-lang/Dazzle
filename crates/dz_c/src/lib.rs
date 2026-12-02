@@ -118,6 +118,11 @@ pub struct Gen<'a> {
     statics: String,
     /// Every static: its getter, and what drops it at exit, if anything does.
     static_list: Vec<(SymbolId, String, Option<String>)>,
+    /// The statics C sets itself, to constants (`lower::constant_static`): their C names,
+    /// their definitions in `dz_glue.c`, and their declarations in the header.
+    constant_statics: HashSet<String>,
+    static_globals: String,
+    static_externs: Vec<String>,
     /// The C headers the program calls into (spec §15.1), included as `import cpp` names
     /// them.
     headers: std::collections::BTreeSet<String>,
@@ -173,6 +178,9 @@ pub fn emit(
         line_directives,
         statics: String::new(),
         static_list: Vec::new(),
+        constant_statics: HashSet::new(),
+        static_globals: String::new(),
+        static_externs: Vec::new(),
         headers: Default::default(),
         jobs: 0,
         reflect: Default::default(),
@@ -307,6 +315,7 @@ pub fn emit(
         }
         let _ = writeln!(table_defs, "{l}");
     }
+    tables.extend(g.static_externs.iter().cloned());
     tables.sort();
     for t in &tables {
         let _ = writeln!(header, "{t}");
@@ -316,6 +325,7 @@ pub fn emit(
     // The glue: per-type helpers, the trait tables, the statics, `main`.
     let mut glue = String::from("// --- statics\n");
     glue.push_str(&g.statics);
+    glue.push_str(&g.static_globals);
     glue.push('\n');
     let mut helper_copies: Vec<(String, String, String)> = Vec::new();
     for (name, text) in &helpers {
@@ -1021,6 +1031,24 @@ impl<'a> Gen<'a> {
             self.mono.impl_instance(imp, &impl_args)?.find(&owner)?.clone()
         };
         Some(self.request(name, &body))
+    }
+
+    /// Whether `owner` is a function declared `unsafe`, whose whole body is unsafe code.
+    fn owner_is_unsafe(&self, owner: &BodyOwner) -> bool {
+        let sig = match owner {
+            BodyOwner::Fn(sym) => match self.table.get(*sym) {
+                Some(ItemSig::Fn(sig)) => Some(sig),
+                _ => None,
+            },
+            BodyOwner::Method { owner, name } | BodyOwner::TraitDefaults { owner, name } => {
+                self.table.methods_sig(*owner).and_then(|s| s.methods.get(name))
+            }
+            BodyOwner::ImplMethod { imp, name } => {
+                self.table.impls().get(*imp as usize).and_then(|i| i.methods.get(name))
+            }
+            _ => None,
+        };
+        sig.is_some_and(|s| s.is_unsafe)
     }
 
     /// Whether the function `owner` takes a hidden result placement, its last parameter

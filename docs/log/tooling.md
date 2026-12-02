@@ -2964,3 +2964,27 @@ C time over C++ time, both with regions:
 
 T-0341 lists what is left: clang's `astar` and `generics`, the compiler's failure paths as
 cold, large values returned through the caller's slot, gcc's `raytrace`.
+
+## The C backend against what the C++ backend does for speed (T-0341; 2026-12-02)
+
+Each speed fix `dz_cpp` records was checked against the C output, rather than one
+benchmark's profile at a time: profiling `astar` found that a function that never returns
+was a plain function in C where C++ declares it `[[noreturn]]` (T-0240), which no other
+benchmark had shown. Three were missing and are ported: `DZ_NORETURN` on a function whose
+body never returns (`List`'s bounds failures, so a checked index no longer reloads the list:
+`astar`'s `List::swap` had eight times the instructions; clang `astar` 1.10 to 1.06,
+`generics` 1.14 to 1.06); `or unreachable` inside `unsafe` assumed in an optimised build, as
+spec §9.4 allows and C++ did; and a static of literals as a plain C global, set by C and read
+directly, where every read called a getter that tested whether it was built (T-0166). Two
+were ported, measured on all seven programs with gcc and clang, and taken out: a `let`
+naming an `or`'s value in place (within 1%, the C compilers already drop the copy) and a
+struct's field-by-field `==` as one `memcmp` (4% slower on `astar`). A `match` on a `bool`
+no longer makes a `switch` gcc and clang warn about (`-Wswitch-bool`). T-0341 has the table
+of each fix and what the C output does.
+
+C time over C++ time:
+
+| | astar | expr | frame | generics | nbody | raytrace | words |
+|---|---|---|---|---|---|---|---|
+| gcc | 0.98 | 1.48 | 1.27 | 1.02 | 1.01 | 1.16 | 1.06 |
+| clang | 1.07 | 1.03 | 1.10 | 1.06 | 0.99 | 1.01 | 1.01 |
