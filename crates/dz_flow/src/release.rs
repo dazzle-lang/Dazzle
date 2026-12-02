@@ -1230,7 +1230,7 @@ fn replacing(d: &Drops<'_>, body: &Body, x: LocalId, whole_assign_followed: bool
                 // is a container of owning values, which its methods could fill from
                 // elsewhere (T-0147).
                 let kept = d.releasable(body.ty(top))
-                    && d.lent_by(body, &parent, p).is_some_and(|(b, l)| d.keeps_lent(b, l));
+                    && d.lent_by(body, parent, p).is_some_and(|(b, l)| d.keeps_lent(b, l));
                 if !kept {
                     return true;
                 }
