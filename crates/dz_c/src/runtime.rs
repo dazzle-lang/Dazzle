@@ -1194,13 +1194,28 @@ void dz_native_thread_detach(size_t handle) {
 // A thread's `#[thread_local]` statics are dropped as it ends (spec §7.7), by a key's
 // destructor, which POSIX runs on every thread but the main one; the main thread's are
 // dropped with the other statics at exit.
-static pthread_key_t dz_thread_statics_key;
-static pthread_once_t dz_thread_statics_once = PTHREAD_ONCE_INIT;
-
 static void dz_thread_statics_end(void* unused) {
     (void)unused;
     dz_thread_statics_drop();
 }
+
+#if defined(__APPLE__)
+// On macOS a thread's `_Thread_local` storage is freed by a key of dyld's own, made before
+// any of ours, so a key's destructor would find the statics fresh, never built, and drop
+// nothing. `_tlv_atexit` runs before that storage goes, as a C++ `thread_local`'s
+// destructor does. The main thread's are dropped at exit, as elsewhere.
+extern void _tlv_atexit(void (*fn)(void*), void* arg);
+static _Thread_local bool dz_thread_statics_registered;
+
+void dz_thread_statics_register(void) {
+    if (!dz_thread_statics_registered && !pthread_main_np()) {
+        dz_thread_statics_registered = true;
+        _tlv_atexit(&dz_thread_statics_end, NULL);
+    }
+}
+#else
+static pthread_key_t dz_thread_statics_key;
+static pthread_once_t dz_thread_statics_once = PTHREAD_ONCE_INIT;
 
 static void dz_thread_statics_key_make(void) {
     if (pthread_key_create(&dz_thread_statics_key, &dz_thread_statics_end) != 0) { abort(); }
@@ -1212,6 +1227,7 @@ void dz_thread_statics_register(void) {
         pthread_setspecific(dz_thread_statics_key, (void*)1);
     }
 }
+#endif
 
 // --- the workers: `parallel { … }` (spec §22.3) -----------------------------------------
 //
