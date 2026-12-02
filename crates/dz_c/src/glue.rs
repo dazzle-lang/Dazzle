@@ -483,6 +483,13 @@ impl Gen<'_> {
                 }
                 Expr::call(name, vec![])
             }
+            // An array is a struct holding a C array, `{ int64_t v[10]; }`: zero is `{ { 0 }
+            // }`, since gcc's `-Wmissing-braces` (in `-Wall`) takes `{ 0 }` for the
+            // array's first element.
+            Ty::Array { elem, .. } => {
+                let c = self.c_ty(t);
+                Expr::Compound(c, vec![Expr::raw(format!("{{ {} }}", zero_elem(elem)))])
+            }
             _ => {
                 let c = self.c_ty(t);
                 Expr::Compound(c, vec![])
@@ -539,7 +546,7 @@ impl Gen<'_> {
                 continue;
             }
             let d = self.field_default(sym, args, i);
-            if d.text() == "0" || matches!(&d, Expr::Compound(_, parts) if parts.is_empty()) {
+            if is_zero(&d) {
                 continue;
             }
             match &d {
@@ -583,8 +590,7 @@ impl Gen<'_> {
             } else {
                 for (i, f) in first.fields.iter().enumerate() {
                     let d = self.payload_default(sym, args, 0, i);
-                    if d.text() == "0" || matches!(&d, Expr::Compound(_, parts) if parts.is_empty())
-                    {
+                    if is_zero(&d) {
                         continue;
                     }
                     let _ = writeln!(body, "    v.u.v0.{} = {};", field_name(&f.name), d.text());
@@ -1159,5 +1165,31 @@ fn body_root(body: &Body) -> Option<ExprId> {
     match block.stmts.last().map(|s| &body.stmt(*s).kind) {
         Some(dz_hir::StmtKind::Expr(e)) => Some(*e),
         _ => None,
+    }
+}
+
+/// Whether a default is all zero, which a value zeroed whole already holds: `0`, an empty
+/// compound literal, or an array's, `{ { 0 } }` (`Gen::default_value`). Storing it again
+/// was a second zeroing of `Formatter`'s 512-byte buffer (gcc's `frame` 14% slower).
+fn is_zero(d: &Expr) -> bool {
+    match d {
+        Expr::Compound(_, parts) => match parts.as_slice() {
+            [] => true,
+            [Expr::Raw(t)] => t.chars().all(|c| matches!(c, '{' | '}' | '0' | ' ')),
+            _ => false,
+        },
+        _ => d.text() == "0",
+    }
+}
+
+/// The initialiser that zeroes an array's element, as `Gen::default_value` braces it.
+fn zero_elem(t: &Ty) -> String {
+    match t {
+        Ty::Array { elem, .. } => format!("{{ {{ {} }} }}", zero_elem(elem)),
+        Ty::Bool | Ty::Int(_) | Ty::Char | Ty::Float(_) => "0".to_owned(),
+        Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::RawCStr | Ty::CStr | Ty::ConstCStr => {
+            "0".to_owned()
+        }
+        _ => "{ 0 }".to_owned(),
     }
 }

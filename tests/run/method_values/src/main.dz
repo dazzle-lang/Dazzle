@@ -87,6 +87,45 @@ fn main() {
     fill(&mut tally, 5)
     marks_twice(mark, &mut tally)
     println!("untyped {} {} {}", shelf.names.len(), top(&tally), tally.marks.len())
+
+    // A function returning a large value called through a value, and a method that can fail
+    // called through a trait object: the C output's wrapper around each one's out form once
+    // named its result after a parameter `r`.
+    let wide = Wide::filled
+    let w = wide(3)
+    let halver: &Halves = &w
+    let h = halver.half(8) or 0
+    let odd = halver.half(7) or -1
+    println!("wrapped {} {} {} {}", w.v[0], w.v[9], h, odd)
+}
+
+struct Wide {
+    pub v: [10]i64
+
+    pub fn filled(r: i64) -> Wide {
+        let mut w = Wide{}
+        for i in 0..10 {
+            w.v[i] = r
+        }
+        return w
+    }
+}
+
+trait Halves {
+    fn half(&self, r: i64) !-> i64
+}
+
+impl Halves for Wide {
+    fn half(&self, r: i64) !-> i64 {
+        if r % 2 != 0 {
+            return error(Failure::Odd, "odd")
+        }
+        return r / 2
+    }
+}
+
+enum Failure : u32 {
+    Odd
 }
 
 struct Tally {

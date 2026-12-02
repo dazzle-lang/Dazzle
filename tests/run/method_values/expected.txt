@@ -3,3 +3,4 @@ zero 0
 pair 7 2
 shelf 1 1
 untyped 2 4 5
+wrapped 3 3 4 -1

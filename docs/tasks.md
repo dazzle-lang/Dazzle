@@ -390,7 +390,7 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M19 — Threads (12 open)
+## M19 — Threads (13 open)
 
 - **[T-0011](tasks/T-0011-threads-mutex-atomics-job-system.md)** Threads, a mutex, atomics and a job system · feature, concurrency
 - **[T-0259](tasks/T-0259-closures-for-parallel-loop-bodies-first.md)** Closures (D-0112, spec §7.8) · feature, language
@@ -404,6 +404,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0297](tasks/T-0297-indexed-in-parallel-for-over-iterator.md)** indexed() in a parallel for over an iterator that skips counts rows, not places · design, concurrency
 - **[T-0298](tasks/T-0298-mut-array-passed-function-that-returns.md)** &mut of an array passed to a function that returns a view of it is DZ0436 · deferral, checker
 - **[T-0301](tasks/T-0301-port-ecs-benchmark-library-from-query2.md)** Port the ECS benchmark's library from query2 to the one query over a pack · feature, concurrency
+- **[T-0344](tasks/T-0344-fallible-method-named-as-value-has.md)** A fallible method named as a value has a function type that cannot fail · feature, checker
 
 ## M20 — Working with an agent (5 open)
 

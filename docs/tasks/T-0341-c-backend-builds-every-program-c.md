@@ -253,6 +253,23 @@ the 125 programs, gcc's C was 1.04 of the C++ instructions at the first sweep; i
   and `astar` 1%, the rest within 0.4%. `large_growth` reads 1.06 to 1.08: two values
   gcc now keeps on the stack in one inlined loop.
 
+- **A union's literal was built in a temporary and copied** where it was stored: C zeroes
+  what a compound literal leaves out, so `token = (Token){ .tag = 4, .u.v4.op = c }` was
+  `rep stos`, a 4-byte and a 1-byte store, then a 16-byte load across them that no store
+  could forward. A literal stored to a place, or passed by value, is now one store per
+  member it names (`lower::union_stores`); the rest of the union is never read. gcc's
+  `expr` 13% fewer cycles, `frame` 1%, clang's `expr` 1%.
+- **A mid-sized value returned from one local was copied out**: over two words a value
+  comes back through memory, and gcc built `raytrace`'s `closest`'s `Hit?` in its own
+  frame, then copied it out in 16-byte loads across its 1-byte `has`. A body whose every
+  `return` returns one local now takes the out form over 16 bytes, not only over 64, so
+  the local is the caller's place (`returned_local`): gcc `raytrace` 5% fewer cycles.
+  Every value over 16 bytes in the out form was 11% worse for `raytrace` (`intersect`'s
+  literal came back through memory its caller read again) and 4% for `expr`.
+- **The out form's wrapper named its result `r`**, which a parameter named `r` made a
+  C error: `dz_r` now. And an array's zero, `(arr10_i64){ 0 }`, was a gcc `-Wall`
+  warning (`-Wmissing-braces`): `{ { 0 } }` now. `method_values` has both.
+
 Left from the sweep:
 
 - **`float_text` (2.7)**: `to_chars`' Ryū tables against exact bignums.
@@ -260,20 +277,21 @@ Left from the sweep:
 Tried for what is left of gcc's `expr` and not kept: a `Token` copied out of its list, or
 stored into it, variant by variant, as a C++ move does (1% better for the store, 20% worse
 for the copy out, since gcc no longer keeps the token in registers); the tag after the
-payload (5% worse); a `case` payload read in place (no change).
+payload (5% worse); a `case` payload read in place (no change, tried twice).
 
 `tests/bench_programs`, C time over C++ time, 2026-12-02 (7 runs each, interleaved, both
-with regions; the last run after the one-word `^Allocator`, on a quiet machine, a few
-hundredths still noise. By cycles, the sweep's fixes made gcc `frame` 13% faster,
+with regions; the last run after the union stores and one-local returns, a few hundredths
+noise: clang `words` read 0.87 in it, its C++ run slow, and 1.00 in the run before. By cycles, the sweep's fixes made gcc `frame` 13% faster,
 `raytrace` and `words` 4%, clang `expr` and `words` 2%, gcc `astar` 1% slower; the
-`^Allocator` gcc `expr` 3% faster and clang `frame` 2%):
+`^Allocator` gcc `expr` 3% faster and clang `frame` 2%; the union stores and one-local
+returns gcc `expr` 13% and `raytrace` 7%):
 
 | | astar | expr | frame | generics | nbody | raytrace | words |
 |---|---|---|---|---|---|---|---|
 | gcc, first | 1.23 | 1.73 | 2.19 | 1.17 | 6.82 | 1.14 | 1.31 |
-| gcc, now | 0.98 | 1.21 | 0.86 | 1.01 | 0.99 | 1.13 | 1.00 |
+| gcc, now | 0.98 | 1.06 | 0.86 | 1.01 | 1.01 | 1.05 | 0.99 |
 | clang, first | 1.25 | 1.29 | 1.65 | 1.08 | 6.87 | 1.14 | 1.45 |
-| clang, now | 1.04 | 0.94 | 1.09 | 1.04 | 1.01 | 1.00 | 0.98 |
+| clang, now | 1.06 | 0.94 | 1.08 | 1.04 | 0.99 | 1.00 | 1.00 |
 
 **What the C++ output does for speed, against the C output** (2026-12-02): each speed fix
 `dz_cpp` records (its comments cite the task and the measurement), checked in the C output
@@ -299,21 +317,20 @@ path as unlikely.
 
 What is left:
 
-- **gcc's `expr` (1.21)**: 40M store-forwarding failures against C++'s 15M. gcc keeps a
-  union value (`Token`, `Expr`) in memory, written field by field and copied in 16-byte
-  loads that straddle those stores: `peek`'s token copied out of the list then its payload
-  read, and a token built and pushed, where the compound literal is zeroed by `rep stos`
-  and held across `grow_to`. Copying variant by variant made it worse (above); what is
-  left to try is building a value where it goes (a `push` of a literal).
-- **clang `frame` (1.09)**: the zeroing of `Formatter`'s 512-byte buffer moved from a
+- **gcc's `expr` (1.06)**: 31M store-forwarding failures against C++'s 16M, since the
+  union stores (above). What is left is `peek`'s token copied out of the list and its
+  payload read across the copy's stores, in `unary`, `expr` and `term`; reading the
+  payload in place and copying variant by variant did not help (above).
+- **clang `frame` (1.08)**: the zeroing of `Formatter`'s 512-byte buffer moved from a
   `memset` call into `main` with the in-place default, a wash in cycles.
-- **clang `astar` (1.04), `generics` (1.04)**: what is left of `astar` is spread over the
+- **clang `astar` (1.06), `generics` (1.04)**: what is left of `astar` is spread over the
   heap's element moves, 3% more instructions with no one cause.
 - **A large value passed by value** is copied into the argument area at each call, where
   C++ passes a reference: `submit(c: Command)` then `push(c)`. Passing it by pointer, the
   callee owning what it points to, would remove a copy per call.
-- **gcc `raytrace` (1.13)** runs the same instructions as C++ (4% more, fewer branches);
-  a profile with hardware counters should explain it.
+- **gcc `raytrace` (1.05)**: the counters put it in `closest`, which was copying its
+  `Hit?` out (above); what is left is the `Material` copied into the `Hit` in two
+  overlapping 16-byte moves, then read back across them.
 - **Beyond C++**: `restrict` on a `&mut` parameter, which Dazzle proves exclusive. A
   moved-from local's reset and drop are now left out within a block (`moved.rs`); across
   branches it would take the flow analysis's knowledge of what is moved.

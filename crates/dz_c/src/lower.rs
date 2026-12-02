@@ -69,8 +69,8 @@ pub const LARGE_RETURN: u64 = 64;
 /// written in, a store-forwarding stall each time (T-0341). An `or` is the only thing a
 /// program can do with a fallible call (spec §9.7), so nearly every call is such a call.
 ///
-/// A function or method returning a value larger than [`LARGE_RETURN`] writes it through
-/// `T* dz_out` the same way: `let f = Formatter::string(out)` passes `&f`, and the local
+/// A function or method returning a value larger than [`LARGE_RETURN`], or over two words
+/// from one local ([`returned_local`]), writes it through `T* dz_out` the same way: `let f = Formatter::string(out)` passes `&f`, and the local
 /// `string` returns is that place itself (`nrv_local`). `format!`'s 664-byte `Formatter`
 /// was zeroed, then copied twice, `rep movsq` each time, before C++ had built it once.
 pub fn out_kind(g: &Gen<'_>, b: &Body) -> Option<OutKind> {
@@ -81,15 +81,19 @@ pub fn out_kind(g: &Gen<'_>, b: &Body) -> Option<OutKind> {
     if b.fallible {
         return Some(OutKind::Fallible);
     }
-    (g.approx_size(&b.ret) > LARGE_RETURN).then_some(OutKind::Value)
+    let size = g.approx_size(&b.ret);
+    // Over two words a value is returned through memory anyway, and when every `return`
+    // returns one local, the out form builds that local in the caller's place (`nrv_local`)
+    // where gcc built it in its own frame and then copied it out: `raytrace`'s
+    // `closest`, whose `Hit?` copy read its 1-byte `has` and the value's stores in one
+    // 16-byte load, 5% of the program. Not for every such value: one built by a literal,
+    // `intersect`'s, then comes back through memory its caller reads again (11% slower).
+    let one_local = size > 16 && returned_local(b).is_some();
+    (size > LARGE_RETURN || one_local).then_some(OutKind::Value)
 }
 
-/// The local every `return` of `b` returns, built where its caller wants the value: one
-/// declared in the body's own top-level block, so it is made once a call, whose type is the
-/// one returned, and whose drop runs none of the program's code, since it is never dropped
-/// here (D-0143 runs a program's own `drop` on a returned local). `None` where any `return`
-/// returns anything else, or the body ends in a value.
-fn nrv_local(g: &mut Gen<'_>, b: &Body) -> Option<LocalId> {
+/// The local every `return` of `b` returns, declared in its top-level block.
+fn returned_local(b: &Body) -> Option<LocalId> {
     let root = b.block(b.root);
     let mut found: Option<LocalId> = None;
     let mut returns = |v: ExprId| -> bool {
@@ -116,13 +120,22 @@ fn nrv_local(g: &mut Gen<'_>, b: &Body) -> Option<LocalId> {
         }
     }
     let l = found?;
-    let declared = root
-        .stmts
+    root.stmts
         .iter()
-        .any(|s| matches!(b.stmt(*s).kind, StmtKind::Let { local: Some(x), .. } if x == l));
+        .any(|s| matches!(b.stmt(*s).kind, StmtKind::Let { local: Some(x), .. } if x == l))
+        .then_some(l)
+}
+
+/// The local every `return` of `b` returns, built where its caller wants the value: one
+/// declared in the body's own top-level block, so it is made once a call, whose type is the
+/// one returned, and whose drop runs none of the program's code, since it is never dropped
+/// here (D-0143 runs a program's own `drop` on a returned local). `None` where any `return`
+/// returns anything else, or the body ends in a value.
+fn nrv_local(g: &mut Gen<'_>, b: &Body) -> Option<LocalId> {
+    let l = returned_local(b)?;
     let ty = &b.local(l).ty;
     let quiet = g.drop_glue(ty).is_none() || g.drop_is_std_only(ty);
-    (declared && quiet && g.mangle(ty) == g.mangle(&b.ret)).then_some(l)
+    (quiet && g.mangle(ty) == g.mangle(&b.ret)).then_some(l)
 }
 
 /// Where a call in its out form writes its value or its error: an existing place, or a
@@ -392,7 +405,23 @@ impl<'g, 'a> Lower<'g, 'a> {
     // --- output --------------------------------------------------------------------------
 
     fn push(&mut self, s: Stmt) {
-        self.out.last_mut().expect("an open statement list").push(s);
+        let list = self.out.last_mut().expect("an open statement list");
+        match s {
+            Stmt::Assign { place, op: "=", value } => match union_stores(&place, &value) {
+                Some(stores) => list.extend(stores),
+                None => list.push(Stmt::Assign { place, op: "=", value }),
+            },
+            Stmt::Decl { ty, name, init: Some(v) } if !ty.starts_with("const ") => {
+                match union_stores(&Expr::raw(name.clone()), &v) {
+                    Some(stores) => {
+                        list.push(Stmt::Decl { ty, name, init: None });
+                        list.extend(stores);
+                    }
+                    None => list.push(Stmt::Decl { ty, name, init: Some(v) }),
+                }
+            }
+            s => list.push(s),
+        }
     }
 
     fn fresh(&mut self, prefix: &str) -> String {
@@ -632,9 +661,10 @@ impl<'g, 'a> Lower<'g, 'a> {
             let rc = &self.ret_c;
             let wproto = format!("{rc} {name}({wrapper_params})");
             let mut pass = args.clone();
-            pass.push("&r".to_owned());
+            pass.push("&dz_r".to_owned());
+            // `dz_r`: a parameter may be named `r`.
             let def = format!(
-                "{wproto} {{\n    {rc} r;\n    {name}{OUT_SUFFIX}({});\n    return r;\n}}\n",
+                "{wproto} {{\n    {rc} dz_r;\n    {name}{OUT_SUFFIX}({});\n    return dz_r;\n}}\n",
                 pass.join(", ")
             );
             (wproto, def)
@@ -644,12 +674,12 @@ impl<'g, 'a> Lower<'g, 'a> {
             let wproto = format!("{rc} {name}({wrapper_params})");
             let mut pass = args.clone();
             if has_value {
-                pass.push("&r.value".to_owned());
+                pass.push("&dz_r.value".to_owned());
             }
-            pass.push("&r.error".to_owned());
+            pass.push("&dz_r.error".to_owned());
             // Zeroed first: the side the call does not write is copied out with the rest.
             let def = format!(
-                "{wproto} {{\n    {rc} r;\n    memset(&r, 0, sizeof r);\n    r.ok = {name}{OUT_SUFFIX}({});\n    return r;\n}}\n",
+                "{wproto} {{\n    {rc} dz_r;\n    memset(&dz_r, 0, sizeof dz_r);\n    dz_r.ok = {name}{OUT_SUFFIX}({});\n    return dz_r;\n}}\n",
                 pass.join(", ")
             );
             (wproto, def)
@@ -3060,7 +3090,17 @@ impl<'g, 'a> Lower<'g, 'a> {
                     self.value_into(a, Dest::Var(name.clone(), at));
                     Expr::raw(name)
                 }
-                ArgItem::Expr(a) => self.expr(a),
+                ArgItem::Expr(a) => {
+                    let v = self.expr(a);
+                    // A union's literal passed by value is built in a local, member by
+                    // member, as `union_stores` says why: a list's `push(Token::Number{..})`.
+                    if union_stores(&Expr::raw("dz_probe"), &v).is_some() {
+                        let at = self.ty(a).clone();
+                        self.temp_of(&at, v)
+                    } else {
+                        v
+                    }
+                }
             };
             let lifted = self.out.last().map_or(0, Vec::len) > before;
             if lifted && !vals.is_empty() {
@@ -5705,6 +5745,38 @@ pub fn constant_static(g: &mut Gen<'_>, body: &Body) -> Option<String> {
         return None;
     }
     literal_text(g, body, e)
+}
+
+/// A union's literal stored to `place` as one store per member it names, `t.tag = 4;
+/// t.u.v4.op = c;`, rather than `t = (Token){ .tag = 4, .u.v4.op = c }`: C zeroes the rest
+/// of a compound literal, so gcc built it in a temporary, zeroed and written in narrow
+/// stores, then copied it 16 bytes at a time, a load no store could forward (gcc's `expr`
+/// 13% slower). The rest is never read: a union's drop, copy out and `switch` read the tag
+/// and its variant only, and nothing compares or hashes its bytes. Not when a member's
+/// value reads `place`, which the stores before it would change.
+fn union_stores(place: &Expr, value: &Expr) -> Option<Vec<Stmt>> {
+    let Expr::Compound(_, parts) = value else { return None };
+    if !place.is_simple() || parts.is_empty() {
+        return None;
+    }
+    let place_text = place.text();
+    let root = place_text
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .find(|w| !w.is_empty() && !w.starts_with(|c: char| c.is_ascii_digit()))?;
+    let mut stores = Vec::with_capacity(parts.len());
+    for (i, p) in parts.iter().enumerate() {
+        let Expr::Raw(text) = p else { return None };
+        let (member, v) = text.split_once(" = ")?;
+        let ok = if i == 0 { member == ".tag" } else { member.starts_with(".u.v") };
+        let reads_place =
+            v.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).any(|w| w == root);
+        if !ok || reads_place {
+            return None;
+        }
+        let target = member.split('.').filter(|f| !f.is_empty()).fold(place.clone(), Expr::field);
+        stores.push(Stmt::Assign { place: target, op: "=", value: Expr::raw(v.to_owned()) });
+    }
+    Some(stores)
 }
 
 /// A struct literal of literals as a C initialiser, `{ a, b }`, each field left out at a

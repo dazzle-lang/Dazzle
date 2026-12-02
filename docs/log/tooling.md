@@ -3116,3 +3116,33 @@ allocator still names its table. A call through the handle reads the table from 
 `transfers` went from 1.09 of the C++ output's instructions to 1.01, `homes_through_calls`
 from 1.09 to 1.04. By cycles, gcc's `expr` is 3% faster and clang's `frame` 2%; nothing is
 slower beyond noise. The C corpus passes on gcc, clang and TCC with warnings as errors.
+
+## The C backend: union literals stored member by member, one-local returns in place (T-0341; 2026-12-02)
+
+gcc's `expr` ran 1.21 of the C++ output's time, all of it in store-forwarding failures: 40M
+against 15M. The largest share was the tokenizer's `token = Token::Operator{ op: c }`. C
+zeroes whatever a compound literal leaves out, so gcc built the literal in a temporary with
+`rep stos`, a 4-byte tag store and a 1-byte payload store, then copied it into `token` with
+a 16-byte load across all three, which no store could forward. A union's literal stored to a
+place, or passed by value, is now one store per member it names (`lower::union_stores`).
+Nothing reads the rest: a union's drop, its copy out and a `switch` read the tag and that
+variant, and nothing compares or hashes a union's bytes. gcc's `expr` runs 13% fewer cycles,
+`frame` 1% fewer, and clang's `expr` 1% fewer.
+
+gcc's `raytrace` (1.13) spent 40% of `Scene::closest` copying its `Hit?` out. A value over two
+words is returned through memory anyway. gcc built `best` in its own frame, then copied it
+to the caller in 16-byte loads that crossed the 1-byte `has` store. The out form, which
+builds the returned local in the caller's place, applied only over 64 bytes. It now also
+applies over 16 bytes when every `return` returns one local (`returned_local`): 5% fewer
+cycles. Making every value over 16 bytes take the out form was 11% worse:
+`intersect`'s literal came back through memory that its caller then read again.
+
+That experiment also found a C error waiting for any program: the out form's wrapper called
+its result `r`, which a parameter named `r` redeclared. It is `dz_r` now, and
+`method_values` calls such a function through a value. Its `Wide{}` then found the next
+one: a defaulted array, `(arr10_i64){ 0 }`, is a gcc `-Wall` warning (`-Wmissing-braces`,
+since the array is a struct holding a C array). It is `{ { 0 } }` now.
+
+Also found: a method that can fail, named as a value, has a function type that cannot. A
+call through it is not fallible, and `or` on it is DZ0525, though a `fn(…) !-> T`
+annotation is accepted. The spec has no fallible function type: T-0344 asks which way to go.
