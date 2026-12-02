@@ -114,6 +114,17 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
             opt.push("-DNDEBUG".into());
         }
     }
+    // GCC's inlining budget, as the C++ build sets it (`build.rs`, T-0190, T-0234): at -O2 a
+    // function not declared `inline` is inlined only up to 15 instructions, and inlining
+    // stops once the program, which always carries `std`, has grown by 40%. Without them
+    // `Random::next_u64` stayed a call in `random`'s loop that C++ inlined. In `opt`, so the
+    // link, where link-time optimisation inlines, has them too.
+    if !tcc && optimize != Optimize::Debug && crate::build::is_gcc(&cc) {
+        for p in ["max-inline-insns-auto=70", "inline-unit-growth=100"] {
+            opt.push("--param".into());
+            opt.push(p.into());
+        }
+    }
     flags.extend(opt.iter().cloned());
     // An optimised build is optimised across files too, as the C++ build is (T-0154): each
     // module is a file, and without it a call into `std` is never inlined. The same kind as

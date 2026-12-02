@@ -145,10 +145,17 @@ impl Gen<'_> {
             }
             _ => self.unsupported(format!("dropping a {m}")),
         }
-        let _ = write!(
-            self.helper_defs,
-            "static void {name}({c}* v) {{\n{body}    memset(v, 0, sizeof *v);\n}}\n\n"
-        );
+        // A small value is zeroed after its drop, a large one is left raw (spec §14.3, as a
+        // C++ destructor leaves it). Zeroing `Formatter`'s 600 bytes cost a `memset` at every
+        // `println!`; leaving `expr`'s tokens raw made it 8% slower, by cycles, with a fifth
+        // more store-forwarding failures, since a token's few wide stores of zero are what
+        // the next wide copy of it reads (T-0341). Nothing reads a dropped value either way.
+        let zero = if self.approx_size(t) <= crate::lower::LARGE_RETURN {
+            "    memset(v, 0, sizeof *v);\n"
+        } else {
+            ""
+        };
+        let _ = write!(self.helper_defs, "static void {name}({c}* v) {{\n{body}{zero}}}\n\n");
         Some(name)
     }
 
@@ -1029,10 +1036,15 @@ impl Gen<'_> {
                 _ => ty.clone(),
             };
             let c = self.c_ty(&ty);
-            if !self.table.is_thread_local(sym) && self.drop_glue(&ty).is_none() {
+            // A thread's own copy of a constant starts as the constant, from the thread's
+            // image of its statics, and with nothing to drop needs nothing as it ends: the
+            // C++ output's `thread_local` of a literal. `RANDOM` is one, read four times in
+            // each `Random::next_u64`.
+            if self.drop_glue(&ty).is_none() {
                 if let Some(init) = crate::lower::constant_static(self, body) {
-                    let _ = writeln!(self.static_globals, "{c} {name} = {init};");
-                    self.static_externs.push(format!("extern {c} {name};"));
+                    let tls = if self.table.is_thread_local(sym) { "_Thread_local " } else { "" };
+                    let _ = writeln!(self.static_globals, "{tls}{c} {name} = {init};");
+                    self.static_externs.push(format!("extern {tls}{c} {name};"));
                     self.constant_statics.insert(name.clone());
                     return Some(name);
                 }
@@ -1044,15 +1056,22 @@ impl Gen<'_> {
             } else {
                 ("", "")
             };
-            let _ = writeln!(
-                self.statics,
-                "static {tls}{c} {name};\nstatic {tls}uint8_t {name}__state;"
-            );
+            // The static and its state are the glue's globals, declared in the header, so
+            // each file has the getter's check inline and calls out only to build it: a
+            // getter in the glue was a call at every read, which no file could inline, and
+            // `random`'s `RANDOM` cost as much to reach as the number did to make (T-0341).
+            let _ = writeln!(self.static_globals, "{tls}{c} {name};\n{tls}uint8_t {name}__state;");
+            self.static_externs.push(format!("extern {tls}{c} {name};"));
+            self.static_externs.push(format!("extern {tls}uint8_t {name}__state;"));
             let init = self.request(format!("{name}__init"), body);
             let _ = writeln!(self.helper_protos, "static {c}* {get}(void);");
+            let _ = writeln!(self.helper_protos, "static void {get}_slow(void);");
+            // The getter gives the static's own address whichever way it goes, so a body
+            // reading the static several times sees one place, and the check after the
+            // first folds away.
             let _ = write!(
                 self.helper_defs,
-                "static {c}* {get}(void) {{\n    if ({name}__state < 2) {{\n        if ({name}__state == 1) {{ dz_static_cycle(\"{shown}\"); }}\n        {name}__state = 1;\n        {name} = {init}();\n        {name}__state = 2;{register}\n    }}\n    return &{name};\n}}\n\n"
+                "static DZ_COLD void {get}_slow(void) {{\n    if ({name}__state < 2) {{\n        if ({name}__state == 1) {{ dz_static_cycle(\"{shown}\"); }}\n        {name}__state = 1;\n        {name} = {init}();\n        {name}__state = 2;{register}\n    }}\n}}\n\nstatic {c}* {get}(void) {{\n    if ({name}__state != 2) {{\n        {get}_slow();\n    }}\n    return &{name};\n}}\n\n"
             );
             let drop = self.drop_glue(&ty).map(|g| {
                 format!(

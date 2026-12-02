@@ -3058,3 +3058,42 @@ C time over C++ time (a busy machine; a few hundredths are noise):
 |---|---|---|---|---|---|---|---|
 | gcc | 0.98 | 1.24 | 0.98 | 1.02 | 0.99 | 1.16 | 1.04 |
 | clang | 1.06 | 0.95 | 1.12 | 1.05 | 1.00 | 1.00 | 1.01 |
+
+## The C backend over every run program (T-0341; 2026-12-02)
+
+The seven benchmarks find only what they happen to use, so `tools/c_sweep.py` builds every
+program in `C_BACKEND_PROGRAMS` with both backends, optimised with the same compiler family,
+and counts the instructions run inside `main` under callgrind: exact on a busy machine. It
+also counts each binary's block copies and fills and compares what the two print. The first
+gcc sweep was 1.04 of the C++ output's instructions over all 125 programs. It is now 0.96
+over 128, and the geometric mean of the per-program ratios is 0.93. What it found:
+
+- A static's getter, made in the glue, was a call at every read. The static and its state
+  are now globals the header declares, and each file's getter calls out (`DZ_COLD`) only to
+  build it. A constant static, a struct literal of literals included, is a plain global,
+  `_Thread_local` when it is `#[thread_local]`: `RANDOM`, read four times a number.
+- Floats were printed with `snprintf` at growing precision until `strtod` read them back.
+  Now Burger and Dybvig's free-format algorithm on fixed-size integers, checked against
+  `to_chars` on 100 million values, which also fixes a digit too many at powers of two.
+- The C++ build's gcc inlining parameters (T-0190, T-0234) were never passed to the C build.
+- Bit counts are the compiler's builtins, and `uniform`'s pick one 128-bit multiply, each
+  with a portable form for TCC and MSVC.
+- Text `==` was a three-way compare; it is now the lengths, then one `memcmp`.
+- Every drop zeroed what it dropped, `Formatter`'s 600 bytes at each `println!`. A value
+  over 64 bytes is now left raw, as `destroy` leaves it (spec §14.3); the run corpus under
+  AddressSanitizer and UBSan finds no value dropped twice. A small one is still zeroed:
+  left raw, `expr`'s tokens cost 8% more cycles in store-forwarding failures, which the
+  seven benchmarks' timings caught after the sweep's instruction counts did not.
+- An `if let` on an `Rc` place took and gave back a count for each element. The guard is
+  now left out where `dz_flow::ties::unguarded` says nothing in its block kills the handle,
+  as the C++ output already did: `parallel_rc` 1.60 to 0.99.
+- A message that only fails, `panic!("… {}", x)`, is a cold function of its own, which
+  keeps the small function around it inlinable (`HashMap::checked_full`).
+
+Also found: `dz build .` fails on a fresh copy of a program with a CMake library (DZ0709),
+where an absolute path builds; and gcc warned (`-Wattributes`, on by default) at the
+`inline` the copier put on the cold getters, now left off a `DZ_COLD` function.
+
+Left: the C `^Allocator` is two words where D-0103 makes it one (C++'s `ThinDyn`), so every
+`String` is 40 bytes to 32 and every placed call's allocator two registers; and
+`float_text` (2.7), `to_chars`' tables against exact bignums.

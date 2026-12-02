@@ -195,22 +195,78 @@ Three more, for gcc's `frame` (1.26 to 0.98), where 20% of the time went into on
   drops call the allocator only for what they hold. Until now no `String`, `List` or
   `HashMap` qualified, so none of `moved.rs`'s removals applied to them.
 
+**Every run program, swept** (`tools/c_sweep.py`, 2026-12-02). The seven benchmarks find
+only the patterns they happen to use, so the sweep builds every program in
+`C_BACKEND_PROGRAMS` both ways, optimised with the same compiler family, and counts the
+instructions run inside `main` under callgrind (exact, whatever else the machine is doing).
+It also counts each binary's block copies and fills, and compares what the two print. Over
+the 125 programs, gcc's C was 1.04 of the C++ instructions at the first sweep; it is now
+0.96 over 128 (the geometric mean of the per-program ratios 0.93: 79 programs below 0.95,
+10 above 1.05). What it found, each a construct no benchmark had:
+
+- **A static's getter was a call at every read**, made in the glue, which no file could
+  inline: `random`'s `RANDOM` cost as much to reach as the number did to make. The static
+  and its state are now globals the header declares; the getter, in each file, checks the
+  state and calls out (`DZ_COLD`) only to build it. A static that is a constant, a struct
+  literal of literals included (`RandomState{}`), is a plain global with no getter at all,
+  `_Thread_local` when the static is `#[thread_local]`: no drop, and each thread's copy
+  starts as the constant.
+- **Floats were printed with `snprintf`** at each precision until `strtod` read the value
+  back: ten times `to_chars`' instructions, and one digit longer than it at a power of
+  two. Now Burger and Dybvig's free-format algorithm on fixed-size integers, checked against
+  `to_chars` on 100 million doubles and floats (`dz_shortest_digits` in `runtime.rs`).
+  `float_text` 9.5 to 2.8; what is left is `to_chars`' tables (Ryū) against exact bignums.
+- **gcc inlined less of the C than of the C++**: the C++ build's `--param
+  max-inline-insns-auto=70 --param inline-unit-growth=100` (T-0190, T-0234) were never
+  passed to the C build. `transfers` 1.80 to 1.12, `homes_through_calls` 1.75 to 1.12.
+- **Bit counts were loops**: `count_ones`, `trailing_zeros` and `leading_zeros` are now
+  the compiler's builtins (`dz_popcount64` and the rest in the runtime), a portable count
+  under TCC and MSVC. `bit_set` 2.28 to 0.65.
+- **Text `==` was a three-way compare**: now the lengths, then one `memcmp` (`dz_str_eq`).
+- **Every drop zeroed what it dropped**: `Formatter`'s 600 bytes at each `println!`. A
+  value over 64 bytes is now left raw, as `destroy` leaves it (spec §14.3) and a C++
+  destructor does; the corpus under AddressSanitizer finds no second drop. A small one is
+  still zeroed: left raw, `expr`'s tokens ran 8% slower by cycles, with a fifth more
+  store-forwarding failures, since a few wide stores of zero are what the next wide copy
+  of the token reads.
+- **An `if let` on an `Rc` place took and gave back a count** for each element, two atomic
+  operations; the C++ output leaves the guard out where nothing in the block can kill the
+  handle (T-0002). `dz_flow::ties::unguarded` now decides it for both. `parallel_rc` 1.60
+  to 0.99.
+- **A failure's message was built inline**: `panic!("slot {} is out of bounds…", slot)`
+  made `HashMap::checked_full` too large to inline at its calls. A message that only
+  fails, naming nothing but its arguments, is now a cold function of its own that never
+  returns (`Lower::cold_message`), as the C++ output's lambda is. `hash_map_churn` 1.07 to
+  1.03, `iterable` 1.08 to 0.97.
+- **`Number::uniform`'s pick** was four 32-bit multiplies, for TCC: now one 128-bit
+  multiply where the compiler has it (`dz_mulhi64`). With the static, `random` 1.49 to 1.03.
+
+Left from the sweep:
+
+- **`^Allocator` is two words in C, one in C++** (D-0103's thin pointer: each allocator
+  keeps its table as its first member, `ThinDyn` in the C++ runtime). So the C `String` is
+  40 bytes to C++'s 32, every `List` and `HashMap` a word larger, and every placed call's
+  hidden allocator two registers. `homes_through_calls` and `transfers` (1.09) are the
+  arena copying a growing `List<String>` a fifth larger (callgrind counts `rep movsb` a
+  byte at a time, so the gap reads larger than it runs).
+- **`float_text` (2.7)**: `to_chars`' Ryū tables against exact bignums.
+
 Tried for what is left of gcc's `expr` and not kept: a `Token` copied out of its list, or
 stored into it, variant by variant, as a C++ move does (1% better for the store, 20% worse
 for the copy out, since gcc no longer keeps the token in registers); the tag after the
 payload (5% worse); a `case` payload read in place (no change).
 
 `tests/bench_programs`, C time over C++ time, 2026-12-02 (7 runs each, interleaved, both
-with regions; the last run on a busy machine, so a few hundredths are noise: measured by
-cycles against the build before, `expr` on gcc is 4% slower and `frame` on clang 2%, the
-same stalls landing elsewhere, the rest within 2% or better):
+with regions; the last run after the sweep's fixes, on a busy machine, so a few hundredths
+are noise. By cycles against the build before them: gcc `frame` 13% faster, `raytrace` and
+`words` 4%, clang `expr` and `words` 2%, gcc `astar` 1% slower, the rest within 1%):
 
 | | astar | expr | frame | generics | nbody | raytrace | words |
 |---|---|---|---|---|---|---|---|
 | gcc, first | 1.23 | 1.73 | 2.19 | 1.17 | 6.82 | 1.14 | 1.31 |
-| gcc, now | 0.98 | 1.24 | 0.98 | 1.02 | 0.99 | 1.16 | 1.04 |
+| gcc, now | 1.00 | 1.25 | 0.86 | 1.02 | 1.01 | 1.11 | 1.01 |
 | clang, first | 1.25 | 1.29 | 1.65 | 1.08 | 6.87 | 1.14 | 1.45 |
-| clang, now | 1.06 | 0.95 | 1.12 | 1.05 | 1.00 | 1.00 | 1.01 |
+| clang, now | 1.07 | 0.96 | 1.10 | 1.05 | 1.00 | 1.00 | 0.99 |
 
 **What the C++ output does for speed, against the C output** (2026-12-02): each speed fix
 `dz_cpp` records (its comments cite the task and the measurement), checked in the C output
@@ -236,20 +292,20 @@ path as unlikely.
 
 What is left:
 
-- **gcc's `expr` (1.24)**: 40M store-forwarding failures against C++'s 15M. gcc keeps a
+- **gcc's `expr` (1.25)**: 40M store-forwarding failures against C++'s 15M. gcc keeps a
   union value (`Token`, `Expr`) in memory, written field by field and copied in 16-byte
   loads that straddle those stores: `peek`'s token copied out of the list then its payload
   read, and a token built and pushed, where the compound literal is zeroed by `rep stos`
   and held across `grow_to`. Copying variant by variant made it worse (above); what is
   left to try is building a value where it goes (a `push` of a literal).
-- **clang `frame` (1.12)**: the zeroing of `Formatter`'s 512-byte buffer moved from a
+- **clang `frame` (1.10)**: the zeroing of `Formatter`'s 512-byte buffer moved from a
   `memset` call into `main` with the in-place default, a wash in cycles.
-- **clang `astar` (1.06), `generics` (1.05)**: what is left of `astar` is spread over the
+- **clang `astar` (1.07), `generics` (1.05)**: what is left of `astar` is spread over the
   heap's element moves, 3% more instructions with no one cause.
 - **A large value passed by value** is copied into the argument area at each call, where
   C++ passes a reference: `submit(c: Command)` then `push(c)`. Passing it by pointer, the
   callee owning what it points to, would remove a copy per call.
-- **gcc `raytrace` (1.16)** runs the same instructions as C++ (4% more, fewer branches);
+- **gcc `raytrace` (1.11)** runs the same instructions as C++ (4% more, fewer branches);
   a profile with hardware counters should explain it.
 - **Beyond C++**: `restrict` on a `&mut` parameter, which Dazzle proves exclusive. A
   moved-from local's reset and drop are now left out within a block (`moved.rs`); across
@@ -281,5 +337,10 @@ and removes `dz_cpp` and C++ import once this task is done.
 | A constant array of literals read in place; a local returned as it is | `in_place_constant`, `Lower::static_constant` and `Lower::returned` in `lower.rs`; `Gen::drop_is_std_only` in `glue.rs` |
 | A `!->` function's out form, a large value's, and their wrappers | `out_kind`, `nrv_local`, `Lower::function` (the prototype and the wrapper), `Lower::return_result`, `return_out_value`, `bind_local`, `Lower::or_expr`, `out_plan`, `or_failure`, the call request in `Lower::let_stmt` and `return_value`, and the end of `Lower::call` in `lower.rs`; `Gen::out_form`, `Gen::function` and `drop_unused_wrappers` in `lib.rs`; `Gen::approx_size` in `glue.rs` |
 | A moved-from local's or by-value parameter's reset and drop left out | `crates/dz_c/src/moved.rs` (`elide_body`), run from `Lower::function`; `Gen::silent_drops`, filled in `make_drop_glue` in `glue.rs` |
+| Every run program against the C++ output: instructions, copies, output | `tools/c_sweep.py` (`--cc gcc\|clang`, `--only a,b`); its profiles stay in `target/c_sweep/<cc>/<program>/callgrind.{c,cpp}` for `callgrind_annotate` |
+| A static's getter, a constant static (`_Thread_local` too) | `Gen::static_place` in `glue.rs`; `lower::constant_static` and `constant_struct` in `lower.rs` |
+| Float printing, bit counts, `uniform`'s multiply | `dz_shortest_digits`, `dz_popcount64`/`dz_ctz64`/`dz_clz64`, `dz_mulhi64` in `runtime.rs`; their callers in `num.rs` |
+| gcc's inlining parameters for the C build | after the `opt` match in `crates/dz/src/cbuild.rs` |
+| A guard on an `Rc` left out; a failure's message as a cold function | the `ExprKind::Guarded` arm of `Lower::expr_value` (`Lower::unguarded`, from `dz_flow::ties::unguarded`); `Lower::self_contained` and `Lower::cold_message` in `lower.rs` |
 | A large struct's default built in place | `Gen::default_except` (the `__o` form) and `Gen::in_place_defaults` in `glue.rs`; `Lower::bind_local` in `lower.rs` |
 | The model for each missing piece | `crates/dz_cpp/src/lib.rs` and `runtime.rs`; `std`'s natives in `dz_native.cpp`, emitted beside the C++ |

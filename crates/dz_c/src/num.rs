@@ -124,18 +124,19 @@ impl Gen<'_> {
                         }
                     }
                     "is_power_of_two" => ("bool".into(), format!("{c} x"), format!("return x > 0 && ((({u})x & (({u})x - 1)) == 0);")),
-                    "count_ones" => ("uint32_t".into(), format!("{c} x"), format!("{u} v = ({u})x; uint32_t n = 0;\n    while (v) {{ n += (uint32_t)(v & 1u); v >>= 1; }}\n    return n;")),
-                    "trailing_zeros" => ("uint32_t".into(), format!("{c} x"), format!("{u} v = ({u})x; uint32_t n = 0;\n    if (v == 0) {{ return {bits}; }}\n    while (!(v & 1u)) {{ n++; v >>= 1; }}\n    return n;")),
-                    "leading_zeros" => ("uint32_t".into(), format!("{c} x"), format!("{u} v = ({u})x; uint32_t n = {bits};\n    while (v) {{ n--; v >>= 1; }}\n    return n;")),
+                    // On the unsigned type of the same width, so a negative value's sign bit
+                    // counts; zero answered here for the counts of zeros (`dz_ctz64`).
+                    "count_ones" => ("uint32_t".into(), format!("{c} x"), format!("return dz_popcount64((uint64_t)({u})x);")),
+                    "trailing_zeros" => ("uint32_t".into(), format!("{c} x"), format!("{u} v = ({u})x;\n    if (v == 0) {{ return {bits}; }}\n    return dz_ctz64((uint64_t)v);")),
+                    "leading_zeros" => ("uint32_t".into(), format!("{c} x"), format!("{u} v = ({u})x;\n    if (v == 0) {{ return {bits}; }}\n    return dz_clz64((uint64_t)v) - (64 - {bits});")),
                     "to_f64" => ("double".into(), format!("{c} x"), "return (double)x;".into()),
-                    // As the C++ shim's `num::uniform`: the high half of `bits * span`, the
-                    // span through the unsigned type. The product's high half is made from
-                    // 32-bit halves, since TCC has no 128-bit integer; the bits are the same.
+                    // As the C++ shim's `num::uniform`: the high half of `bits * span`
+                    // (`dz_mulhi64`), the span through the unsigned type.
                     "uniform" => (
                         c.into(),
                         format!("{c} x, {c} a, uint64_t bits"),
                         format!(
-                            "if (!(x < a)) {{ return x; }}\n    const uint64_t span = (uint64_t)({u})(({u})a - ({u})x);\n    const uint64_t al = bits & 0xffffffffu, ah = bits >> 32, bl = span & 0xffffffffu, bh = span >> 32;\n    const uint64_t p0 = al * bl, p1 = al * bh, p2 = ah * bl, p3 = ah * bh;\n    const uint64_t mid = (p0 >> 32) + (p1 & 0xffffffffu) + (p2 & 0xffffffffu);\n    const uint64_t pick = p3 + (p1 >> 32) + (p2 >> 32) + (mid >> 32);\n    return ({c})({u})(({u})x + ({u})pick);"
+                            "if (!(x < a)) {{ return x; }}\n    const uint64_t span = (uint64_t)({u})(({u})a - ({u})x);\n    const uint64_t pick = dz_mulhi64(bits, span);\n    return ({c})({u})(({u})x + ({u})pick);"
                         ),
                     ),
                     _ => return None,

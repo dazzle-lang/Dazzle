@@ -15,7 +15,7 @@
 //! moved-from value is reset to zero, which every drop treats as empty, so a drop runs
 //! whatever happened before it and no flags are needed.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 use dz_check::ItemSig;
@@ -261,6 +261,9 @@ struct Lower<'g, 'a> {
     ctor_ret: Option<Expr>,
     /// The `if let` being lowered already has the scope its handle's guard lives in.
     in_guard_scope: bool,
+    /// The guards on an `Rc` left out, as the C++ backend leaves them out: nothing in their
+    /// block kills the handle, so its own count keeps the value alive (spec §14.5, T-0002).
+    unguarded: HashSet<ExprId>,
     /// The defaults of the call whose arguments are being lowered, for an argument it left
     /// out before one passed by name: the callee's body, the trait's, and the name each
     /// default's function takes.
@@ -318,6 +321,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         .unwrap_or_default();
     let placement = g.placements.and_then(|p| p.body(&body.owner));
     let unsafe_depth = u32::from(g.owner_is_unsafe(&body.owner));
+    let unguarded = dz_flow::ties::unguarded(body, g.table, g.res);
     let mut l = Lower {
         g,
         body,
@@ -346,6 +350,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         out_loop_labels: None,
         ctor_ret: None,
         in_guard_scope: false,
+        unguarded,
         call_defaults: None,
         defers: Vec::new(),
         c_switches: 0,
@@ -403,6 +408,80 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.flush_stmt_drops();
         self.stmt_mark = mark;
         self.out.pop().expect("the list just pushed")
+    }
+
+    /// Whether block `b` names no local but `params` and its own, holds no block of its own
+    /// and jumps nowhere: what a failure's message is, `panic!("… {}", x)`, its arguments
+    /// already evaluated into `params`. Anything else is answered no.
+    fn self_contained(&self, b: BlockId, params: &[LocalId]) -> bool {
+        fn expr(body: &Body, e: ExprId, known: &HashSet<LocalId>) -> bool {
+            let kind = &body.expr(e).kind;
+            if let ExprKind::Local(l) = kind {
+                return known.contains(l);
+            }
+            let mut ok = true;
+            let mapped = hir::remap_children(kind, &mut |c| {
+                ok = ok && expr(body, c, known);
+                c
+            });
+            mapped.is_some() && ok
+        }
+        let mut known: HashSet<LocalId> = params.iter().copied().collect();
+        for s in &self.body.block(b).stmts {
+            match &self.body.stmt(*s).kind {
+                StmtKind::Let { local, init } => {
+                    if init.is_some_and(|i| !expr(self.body, i, &known)) {
+                        return false;
+                    }
+                    known.extend(*local);
+                }
+                StmtKind::Expr(e) if expr(self.body, *e, &known) => {}
+                _ => return false,
+            }
+        }
+        true
+    }
+
+    /// A message built only to fail with, as a cold function of its own that never returns,
+    /// given its arguments by pointer: the C++ output's lambda. Inline, it made a small
+    /// function too large to inline at its calls, `HashMap::checked_full` (T-0341).
+    fn cold_message(&mut self, params: &[LocalId], body: BlockId) {
+        let fname = format!("{}__fail{}", self.fn_c_name, self.lifted_count);
+        self.lifted_count += 1;
+        let mut decls = Vec::new();
+        let mut addrs = Vec::new();
+        let saved_names = self.names.clone();
+        for (i, p) in params.iter().enumerate() {
+            let c = self.g.c_ty(&self.body.local(*p).ty.clone());
+            decls.push(format!("{c}* dz_c{i}"));
+            addrs.push(match self.names[p.index()].strip_prefix(DEREF) {
+                Some(ptr) => Expr::raw(ptr.to_owned()),
+                None => Expr::raw(self.names[p.index()].clone()).addr(),
+            });
+            self.names[p.index()] = format!("{DEREF}dz_c{i}");
+        }
+        let saved_scopes = std::mem::take(&mut self.scopes);
+        let saved_drops = std::mem::take(&mut self.stmt_drops);
+        let saved_mark = std::mem::replace(&mut self.stmt_mark, 0);
+        let saved_depth = (self.stmt_out_depth, self.stmt_scope_depth);
+        let saved_switches = std::mem::replace(&mut self.c_switches, 0);
+        let stmts = self.nested(|l| {
+            l.stmt_out_depth = l.out.len();
+            l.stmt_scope_depth = 0;
+            l.block_into(body, Dest::None);
+        });
+        self.names = saved_names;
+        self.scopes = saved_scopes;
+        self.stmt_drops = saved_drops;
+        self.stmt_mark = saved_mark;
+        (self.stmt_out_depth, self.stmt_scope_depth) = saved_depth;
+        self.c_switches = saved_switches;
+        let params = if decls.is_empty() { "void".to_owned() } else { decls.join(", ") };
+        let mut def = format!("static DZ_COLD DZ_NORETURN void {fname}({params}) {{\n");
+        print_block(&stmts, 1, &mut def);
+        def.push_str("}\n\n");
+        self.lifted.push_str(&def);
+        self.push(Stmt::Expr(Expr::call(fname, addrs)));
     }
 
     /// `T name = value;`, returning the name.
@@ -2625,6 +2704,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                     let name = self.names[p.index()].clone();
                     self.push(Stmt::Decl { ty: c, name, init: Some(v) });
                 }
+                if matches!(ty, Ty::Never) && self.self_contained(body, &params) {
+                    self.cold_message(&params, body);
+                    return;
+                }
                 self.block_into(body, dest);
             }
             _ => {
@@ -3536,6 +3619,23 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let gty = self.body.local(guard).ty.clone();
                 let c = self.g.c_ty(&gty);
                 let name = self.names[guard.index()].clone();
+                // Nothing in the block kills the handle: the guard is the handle itself,
+                // reached through a pointer, and no count changes, as in the C++ output.
+                // An atomic count up and down for each element was most of `parallel_rc`.
+                if self.unguarded.contains(&e) {
+                    if let ExprKind::Call { callee: dz_hir::Callee::Method { recv, .. }, .. } =
+                        &self.body.expr(init).kind
+                    {
+                        let p = self.pointer_to(*recv);
+                        self.push(Stmt::Decl {
+                            ty: format!("{c}*"),
+                            name: name.clone(),
+                            init: Some(p),
+                        });
+                        self.names[guard.index()] = format!("{DEREF}{name}");
+                        return self.expr(value);
+                    }
+                }
                 let v = self.expr(init);
                 self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(v) });
                 if let Some(glue) = self.g.drop_glue(&gty) {
@@ -3837,6 +3937,16 @@ impl<'g, 'a> Lower<'g, 'a> {
                     _ => ">=",
                 };
                 match &peeled {
+                    // Equality is the lengths first, then one `memcmp`: no three-way order,
+                    // which costs a call and the comparison of lengths after it (T-0341).
+                    Ty::Str | Ty::ConstStr if matches!(op, BinaryOp::Eq | BinaryOp::Ne) => {
+                        let eq = Expr::call("dz_str_eq", vec![a, b]);
+                        if matches!(op, BinaryOp::Eq) {
+                            eq
+                        } else {
+                            Expr::Unary("!", Box::new(eq))
+                        }
+                    }
                     Ty::Str | Ty::ConstStr => {
                         let cmp = Expr::call("dz_str_cmp", vec![a, b]);
                         Expr::binary(sym, cmp, Expr::raw("0"))
@@ -5577,10 +5687,66 @@ pub fn constant_static(g: &mut Gen<'_>, body: &Body) -> Option<String> {
             _ => true,
         }
     }
+    if let ExprKind::StructLit { ty: sym, fields } = &body.expr(e).kind {
+        return constant_struct(g, body, e, *sym, fields);
+    }
     if !literal_tree(body, e) || !no_strings(body, e) {
         return None;
     }
     literal_text(g, body, e)
+}
+
+/// A struct literal of literals as a C initialiser, `{ a, b }`, each field left out at a
+/// default that is itself a literal: `RandomState{}`. Only a plain struct, with no base,
+/// table, type arguments or bit-fields, whose C members are its fields in order.
+fn constant_struct(
+    g: &mut Gen<'_>,
+    body: &Body,
+    e: ExprId,
+    sym: SymbolId,
+    fields: &[Option<ExprId>],
+) -> Option<String> {
+    if !matches!(&body.expr(e).ty, Ty::Named { args, .. } if args.is_empty()) || g.is_poly(sym) {
+        return None;
+    }
+    let s = g.table.struct_sig(sym)?.clone();
+    if s.base.is_some() || s.fields.len() != fields.len() {
+        return None;
+    }
+    let mut parts = Vec::with_capacity(fields.len());
+    for (i, (f, given)) in s.fields.iter().zip(fields).enumerate() {
+        if f.bitfield || f.declared_in.is_some_and(|d| d != sym) {
+            return None;
+        }
+        let text = match given {
+            Some(x) => scalar_literal(g, body, *x)?,
+            None if f.has_default => {
+                let d = g.hir.find(&BodyOwner::FieldDefault { owner: sym, index: i })?;
+                scalar_literal(g, d, single_expr(d)?)?
+            }
+            None => match f.ty {
+                Ty::Int(_) | Ty::Float(_) | Ty::Bool => "0".to_owned(),
+                _ => return None,
+            },
+        };
+        parts.push(text);
+    }
+    Some(format!("{{ {} }}", parts.join(", ")))
+}
+
+/// The one expression a body is, as a field's default or a static's initialiser is.
+fn single_expr(body: &Body) -> Option<ExprId> {
+    let [s] = body.block(body.root).stmts.as_slice() else { return None };
+    match body.stmt(*s).kind {
+        StmtKind::Expr(e) => Some(e),
+        _ => None,
+    }
+}
+
+/// `e` as C text when it is a number or `bool` written as a literal.
+fn scalar_literal(g: &mut Gen<'_>, body: &Body, e: ExprId) -> Option<String> {
+    let scalar = matches!(body.expr(e).ty, Ty::Int(_) | Ty::Float(_) | Ty::Bool);
+    (scalar && literal_tree(body, e)).then(|| literal_text(g, body, e)).flatten()
 }
 
 /// The value of a module's constant that is an array of literals, which its C function

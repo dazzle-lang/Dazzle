@@ -350,8 +350,11 @@ pub fn emit(
         };
         match name {
             Some(name) => {
-                let proto = format!("static inline {};", head.trim_end_matches(" {"));
-                helper_copies.push((name.clone(), proto, format!("static inline {head}\n{rest}")));
+                // A cold path is kept out of line on purpose, and gcc warns at `inline`
+                // with `noinline` on the same function.
+                let inline = if head.starts_with("DZ_COLD ") { "" } else { "inline " };
+                let proto = format!("static {inline}{};", head.trim_end_matches(" {"));
+                helper_copies.push((name.clone(), proto, format!("static {inline}{head}\n{rest}")));
             }
             None => {
                 let _ = write!(glue, "{head}\n{rest}");

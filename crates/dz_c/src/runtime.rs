@@ -97,6 +97,54 @@ dz_Error* dz_checked_error(dz_Error* e, bool message, dz_SourceLocation at);
 #else
 #define DZ_NORETURN
 #endif
+/* A path run once, a static's first build: kept out of the function that checks for it, so
+   that function stays small enough to inline where it is called. */
+#if defined(__GNUC__) || defined(__clang__)
+#define DZ_COLD __attribute__((cold, noinline))
+#elif defined(_MSC_VER)
+#define DZ_COLD __declspec(noinline)
+#else
+#define DZ_COLD
+#endif
+/* Bit counts on 64 bits (spec §14.4), as the C++ runtime's: the compiler's own instruction
+   where it has one, else counted in parallel (not MSVC's `__popcnt64`, which it emits
+   without checking the CPU has it). The caller answers zero for the two counts of zeros.
+   A loop over the bits had made `BitSet::len` four times C++'s (T-0341). */
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(__TINYC__)
+static inline uint32_t dz_popcount64(uint64_t v) { return (uint32_t)__builtin_popcountll(v); }
+static inline uint32_t dz_ctz64(uint64_t v) { return (uint32_t)__builtin_ctzll(v); }
+static inline uint32_t dz_clz64(uint64_t v) { return (uint32_t)__builtin_clzll(v); }
+#else
+static inline uint32_t dz_popcount64(uint64_t v) {
+    v = v - ((v >> 1) & 0x5555555555555555ull);
+    v = (v & 0x3333333333333333ull) + ((v >> 2) & 0x3333333333333333ull);
+    v = (v + (v >> 4)) & 0x0F0F0F0F0F0F0F0Full;
+    return (uint32_t)((v * 0x0101010101010101ull) >> 56);
+}
+static inline uint32_t dz_ctz64(uint64_t v) { return dz_popcount64((v & (0 - v)) - 1); }
+static inline uint32_t dz_clz64(uint64_t v) {
+    v |= v >> 1;
+    v |= v >> 2;
+    v |= v >> 4;
+    v |= v >> 8;
+    v |= v >> 16;
+    v |= v >> 32;
+    return 64 - dz_popcount64(v);
+}
+#endif
+// The high half of a 64-bit product, `Number::uniform`'s pick: one multiply where the
+// compiler has a 128-bit integer, as the C++ runtime's; from 32-bit halves where it has not
+// (TCC, MSVC), the same bits.
+static inline uint64_t dz_mulhi64(uint64_t a, uint64_t b) {
+#if defined(__SIZEOF_INT128__) && !defined(__TINYC__)
+    return (uint64_t)(((unsigned __int128)a * b) >> 64);
+#else
+    const uint64_t al = a & 0xffffffffu, ah = a >> 32, bl = b & 0xffffffffu, bh = b >> 32;
+    const uint64_t p0 = al * bl, p1 = al * bh, p2 = ah * bl, p3 = ah * bh;
+    const uint64_t mid = (p0 >> 32) + (p1 & 0xffffffffu) + (p2 & 0xffffffffu);
+    return p3 + (p1 >> 32) + (p2 >> 32) + (mid >> 32);
+#endif
+}
 
 DZ_NORETURN void dz_panic(const char* message);
 /* A function changed the memory under a tie its `kills` clause promises to keep, found by a
@@ -275,23 +323,241 @@ dz_str dz_native_cstr_text(const char* s) { return s == NULL ? dz_str_of("", 0) 
 // the two files (C11 6.2.7).
 struct sl_u8 { uint8_t* ptr; size_t len; };
 
-// The shortest digits that read back to `v`, and the exponent of the first: the C++
-// runtime's way where it has no `to_chars`, so the two print the same text (D-0101).
+// The shortest digits that read back to `v` (positive and finite), the closest of them,
+// and the exponent of the first, as the C++ runtime's `std::to_chars` gives them (D-0101).
+// Burger and Dybvig's free-format algorithm ("Printing Floating-Point Numbers Quickly and
+// Accurately", 1996) on fixed-size integers: exact, with no tables. It had been `snprintf`
+// at each precision until `strtod` read the value back, ten times the instructions of
+// `to_chars` (T-0341), and one digit longer than it at a power of two, where the numbers
+// that read back reach further above the value than below and the shortest rounds up.
+// Checked against `to_chars` on 100 million doubles and floats. A `float` (`single`)
+// reads back as a `float`.
+typedef struct { uint32_t w[48]; int n; } dz_bn;
+
+static void dz_bn_set(dz_bn* a, uint64_t x) {
+    a->w[0] = (uint32_t)x;
+    a->w[1] = (uint32_t)(x >> 32);
+    a->n = a->w[1] ? 2 : a->w[0] ? 1 : 0;
+}
+
+static void dz_bn_mul(dz_bn* a, uint32_t m) {
+    uint64_t carry = 0;
+    for (int i = 0; i < a->n; ++i) {
+        const uint64_t t = (uint64_t)a->w[i] * m + carry;
+        a->w[i] = (uint32_t)t;
+        carry = t >> 32;
+    }
+    if (carry) { a->w[a->n++] = (uint32_t)carry; }
+}
+
+static void dz_bn_shl(dz_bn* a, int bits) {
+    const int words = bits / 32, rest = bits % 32;
+    if (a->n == 0) { return; }
+    if (rest) {
+        uint32_t carry = 0;
+        for (int i = 0; i < a->n; ++i) {
+            const uint32_t w = a->w[i];
+            a->w[i] = (w << rest) | carry;
+            carry = w >> (32 - rest);
+        }
+        if (carry) { a->w[a->n++] = carry; }
+    }
+    if (words) {
+        for (int i = a->n - 1; i >= 0; --i) { a->w[i + words] = a->w[i]; }
+        for (int i = 0; i < words; ++i) { a->w[i] = 0; }
+        a->n += words;
+    }
+}
+
+static void dz_bn_mul_pow10(dz_bn* a, int k) {
+    for (; k >= 9; k -= 9) { dz_bn_mul(a, 1000000000u); }
+    static const uint32_t small[9] = {1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000};
+    if (k > 0) { dz_bn_mul(a, small[k]); }
+}
+
+static int dz_bn_cmp(const dz_bn* a, const dz_bn* b) {
+    if (a->n != b->n) { return a->n < b->n ? -1 : 1; }
+    for (int i = a->n - 1; i >= 0; --i) {
+        if (a->w[i] != b->w[i]) { return a->w[i] < b->w[i] ? -1 : 1; }
+    }
+    return 0;
+}
+
+// `a + b` against `c`.
+static int dz_bn_cmp_sum(const dz_bn* a, const dz_bn* b, const dz_bn* c) {
+    dz_bn s;
+    const int n = a->n > b->n ? a->n : b->n;
+    uint64_t carry = 0;
+    for (int i = 0; i < n; ++i) {
+        const uint64_t t = (uint64_t)(i < a->n ? a->w[i] : 0) + (i < b->n ? b->w[i] : 0) + carry;
+        s.w[i] = (uint32_t)t;
+        carry = t >> 32;
+    }
+    s.n = n;
+    if (carry) { s.w[s.n++] = (uint32_t)carry; }
+    return dz_bn_cmp(&s, c);
+}
+
+// `a -= b`, where `a >= b`.
+static void dz_bn_sub(dz_bn* a, const dz_bn* b) {
+    int64_t borrow = 0;
+    for (int i = 0; i < a->n; ++i) {
+        const int64_t t = (int64_t)a->w[i] - (i < b->n ? b->w[i] : 0) - borrow;
+        a->w[i] = (uint32_t)t;
+        borrow = t < 0;
+    }
+    while (a->n > 0 && a->w[a->n - 1] == 0) { --a->n; }
+}
+
+static uint64_t dz_bn_u64(const dz_bn* a) {
+    return a->n == 0 ? 0 : a->n == 1 ? a->w[0] : ((uint64_t)a->w[1] << 32) | a->w[0];
+}
+
 static size_t dz_shortest_digits(double v, bool single, char* digits, int* exponent) {
-    char tmp[48];
-    const int most = single ? 9 : 17;
-    for (int p = 1; p <= most; ++p) {
-        snprintf(tmp, sizeof tmp, "%.*e", p - 1, v);
-        const bool exact = single ? strtof(tmp, NULL) == (float)v : strtod(tmp, NULL) == v;
-        if (exact) { break; }
+    // A whole number the format holds exactly, and every one below it: its own digits, since
+    // any shorter decimal is a whole number at least 1 away, and the gap to the next value
+    // is at most 1.
+    if (v < (single ? 16777216.0 : 9007199254740992.0) && v == floor(v)) {
+        uint64_t x = (uint64_t)v;
+        char tmp[24];
+        size_t n = 0;
+        do {
+            tmp[n++] = (char)('0' + x % 10);
+            x /= 10;
+        } while (x != 0);
+        for (size_t i = 0; i < n; ++i) { digits[i] = tmp[n - 1 - i]; }
+        *exponent = (int)n - 1;
+        while (n > 1 && digits[n - 1] == '0') { --n; }
+        return n;
+    }
+    uint64_t f;
+    int e, p, min_e;
+    if (single) {
+        const float x = (float)v;
+        uint32_t bits;
+        memcpy(&bits, &x, sizeof bits);
+        const uint32_t biased = (bits >> 23) & 0xff, m = bits & 0x7fffff;
+        f = biased ? (m | 0x800000u) : m;
+        e = biased ? (int)biased - 150 : -149;
+        p = 24;
+        min_e = -149;
+    } else {
+        uint64_t bits;
+        memcpy(&bits, &v, sizeof bits);
+        const uint64_t biased = (bits >> 52) & 0x7ff, m = bits & 0xfffffffffffffull;
+        f = biased ? (m | (1ull << 52)) : m;
+        e = biased ? (int)biased - 1075 : -1074;
+        p = 53;
+        min_e = -1074;
+    }
+    // An even significand reads back from either bound, as reading rounds a tie to even.
+    const bool even = (f & 1) == 0;
+    const bool boundary = f == (1ull << (p - 1));
+    dz_bn r, s, mp, mm;
+    // v = r / s; the numbers that read back as v lie within (v - mm/s, v + mp/s).
+    if (e >= 0) {
+        dz_bn_set(&r, f);
+        dz_bn_set(&mp, 1);
+        dz_bn_shl(&mp, e);
+        dz_bn_set(&mm, 1);
+        dz_bn_shl(&mm, e);
+        if (!boundary) {
+            dz_bn_shl(&r, e + 1);
+            dz_bn_set(&s, 2);
+        } else {
+            dz_bn_shl(&r, e + 2);
+            dz_bn_set(&s, 4);
+            dz_bn_shl(&mp, 1);
+        }
+    } else if (e == min_e || !boundary) {
+        dz_bn_set(&r, f << 1);
+        dz_bn_set(&s, 1);
+        dz_bn_shl(&s, 1 - e);
+        dz_bn_set(&mp, 1);
+        dz_bn_set(&mm, 1);
+    } else {
+        dz_bn_set(&r, f << 2);
+        dz_bn_set(&s, 1);
+        dz_bn_shl(&s, 2 - e);
+        dz_bn_set(&mp, 2);
+        dz_bn_set(&mm, 1);
+    }
+    // k: the power of ten just above v's upper bound, estimated, then made exact.
+    int k = (int)ceil(log10(single ? (double)(float)v : v) - 1e-10);
+    if (k >= 0) {
+        dz_bn_mul_pow10(&s, k);
+    } else {
+        dz_bn_mul_pow10(&r, -k);
+        dz_bn_mul_pow10(&mp, -k);
+        dz_bn_mul_pow10(&mm, -k);
+    }
+    for (;;) {
+        const int c = dz_bn_cmp_sum(&r, &mp, &s);
+        if (even ? c < 0 : c <= 0) { break; }
+        dz_bn_mul(&s, 10);
+        ++k;
+    }
+    for (;;) {
+        dz_bn r10 = r, mp10 = mp;
+        dz_bn_mul(&r10, 10);
+        dz_bn_mul(&mp10, 10);
+        const int c = dz_bn_cmp_sum(&r10, &mp10, &s);
+        if (even ? c >= 0 : c > 0) { break; }
+        r = r10;
+        mp = mp10;
+        dz_bn_mul(&mm, 10);
+        --k;
     }
     size_t n = 0;
-    const char* c = tmp;
-    for (; *c != 'e'; ++c) {
-        if (*c != '.') { digits[n++] = *c; }
+    for (;;) {
+        dz_bn_mul(&r, 10);
+        dz_bn_mul(&mp, 10);
+        dz_bn_mul(&mm, 10);
+        int d = 0;
+        if (r.n <= 2 && s.n <= 2) {
+            // Both fit in 64 bits: one division.
+            const uint64_t r64 = dz_bn_u64(&r), s64 = dz_bn_u64(&s);
+            d = (int)(r64 / s64);
+            dz_bn_set(&r, r64 % s64);
+        } else {
+            while (dz_bn_cmp(&r, &s) >= 0) {
+                dz_bn_sub(&r, &s);
+                ++d;
+            }
+        }
+        const int lo = dz_bn_cmp(&r, &mm);
+        const int hi = dz_bn_cmp_sum(&r, &mp, &s);
+        const bool low = even ? lo <= 0 : lo < 0;
+        const bool high = even ? hi >= 0 : hi > 0;
+        if (!low && !high) {
+            digits[n++] = (char)('0' + d);
+            continue;
+        }
+        if (low && high) {
+            // Both read back: the closer, and on a tie the even digit, as `printf` rounds.
+            const int c = dz_bn_cmp_sum(&r, &r, &s);
+            if (c > 0 || (c == 0 && (d & 1))) { ++d; }
+        } else if (high) {
+            ++d;
+        }
+        digits[n++] = (char)('0' + d);
+        break;
     }
-    *exponent = atoi(c + 1);
+    // A last digit rounded up to ten carries.
+    for (size_t i = n; i-- > 0;) {
+        if (digits[i] <= '9') { break; }
+        digits[i] = '0';
+        if (i == 0) {
+            memmove(digits + 1, digits, n);
+            digits[0] = '1';
+            ++n;
+            ++k;
+        } else {
+            ++digits[i - 1];
+        }
+    }
     while (n > 1 && digits[n - 1] == '0') { --n; }
+    *exponent = k - 1;
     return n;
 }
 
