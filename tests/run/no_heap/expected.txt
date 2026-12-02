@@ -1,0 +1,5 @@
+energy 5500
+4 words, 4 lengths
+counts 30
+twice 42
+level 5.25

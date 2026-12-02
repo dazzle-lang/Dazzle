@@ -1,0 +1,9 @@
+// expect: DZ0315
+// `#[no_heap]` goes on a function or a method (spec §12.8, D-0144).
+
+#[no_heap]
+static COUNT: u64 = 0
+
+fn main() {
+    println!("{}", COUNT)
+}

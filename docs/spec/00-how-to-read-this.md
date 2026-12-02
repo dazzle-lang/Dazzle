@@ -44,7 +44,7 @@ impl<T: Clone> Clone for Buffer<T> {            // copy constructor -> `b.clone(
 | Refer to a value | `&T` `&mut T` `^T` `^mut T` `own ^mut T` | `&`/`&mut` are non-null and **stack-only**; nothing reachable through a `&` is written; `^` is a C pointer, read-only unless `^mut`; `own ^` means you free it; `^T` → `&T` needs an `or` clause, `&T` → `^T` is free, and reading or writing *through* a pointer is `unsafe` |
 | Move vs copy | `let b = a` / `let b = a.clone()` | a value that owns anything moves when it is used by value, and is copied only by `.clone()`; plain data copies (§6.3, §6.4) |
 | Invalidation | `fn push(&mut self, v: T) kills self@items` | every function says which ties (`@items`) it may end; a reference into a killed tie is an error to use; aliasing stays legal (§6.7) |
-| Memory | `List<T>()` | no allocator in ordinary code: the compiler places each value — the scope's region, the caller's result, else the heap (§14.6) |
+| Memory | `List<T>()` | no allocator in ordinary code: the compiler places each value — the scope's region, the caller's result, else the heap; `#[no_heap]` refuses the heap in a function and what it calls (§14.6) |
 | Homes | `fn push(&mut self, v: T) sends v to self` / `fn pop(&mut self) -> T? in self@home` | a value's memory stays where it was placed, its home; a function says where it hands what its inputs own (`sends`) and which input's home an owned result is in (`in x@home`), and callers place by it (§6.4, §6.7) |
 | Absence | `T?` | postfix, binds to the type name. `^T?` is a pointer to an optional; an optional pointer is just `^T` |
 | Failure | `fn f(…) !-> T` | `!` marks the *signature*, never a type. There is no `T!` to store, annotate, or point at |

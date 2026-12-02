@@ -1,7 +1,7 @@
 ---
 id: T-0139
 title: Frame regions: one region per pass of an update loop
-milestone: M22
+milestone: none
 status: open
 kind: design
 area: ownership
@@ -94,3 +94,9 @@ large blocks costs something.
 on, a frame of its window, panel and map, makes no heap allocation at all, against 4.85 a
 frame on the heap only (`tests/bench_programs/roguelike_frames`). Look again when the game
 grows something a frame builds and drops that is larger than a line of text.
+
+**Parked, 2026-12-01 (the user's call), out of M22 and 0.3.** On the roguelike at 6,800
+lines a frame makes no heap allocation with regions on (T-0334), and the one large block
+made and dropped on every turn, the path search's, was a list that doubled past 16 KiB and
+now reserves its size. Nothing a frame builds needs a region kept between frames. If a
+program shows one, this is where it starts, with (1)(b), `#[frame]` on the function, opt-in.

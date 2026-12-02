@@ -1,0 +1,99 @@
+// `#[no_heap]` code that allocates nothing on the heap (spec §14.6, D-0144): every value it
+// builds stays in its own region, and what it calls does the same. Each is accepted, and runs
+// as it would unmarked. The refusals are `tests/errors/no_heap_*.dz`.
+
+struct Particle {
+    pub x: f32
+    pub v: f32
+}
+
+struct World {
+    pub particles: List<Particle>
+
+    // Builds a list of its own, sorts it (the comparison `sort` hands on is followed to
+    // the one it is), and reads its own particles.
+    #[no_heap]
+    pub fn energy(&self) -> i32 {
+        let mut speeds = List<i32>()
+        for &p in self.particles {
+            speeds.push((p.v * p.v * 100.0) as i32)
+        }
+        speeds.sort()
+        let mut e = 0
+        for &s in speeds {
+            e += s
+        }
+        return e
+    }
+
+    // Moves its own particles: no allocation at all.
+    #[no_heap]
+    pub fn step(&mut self, dt: f32) kills self.particles[*] {
+        for &mut p in self.particles {
+            p.x += p.v * dt
+        }
+    }
+}
+
+// A map, a string grown by `push_str` and `+=`, a `format!`, printing and an assertion: all
+// in the region of `counts`.
+#[no_heap]
+fn counts(words: &[]&str) -> usize {
+    let mut lengths = HashMap<i32, i32>()
+    let mut text = String()
+    for &w in words {
+        lengths.insert(w.byte_len as i32, 1)
+        text.push_str(w)
+        text += " "
+    }
+    let line = format!("{} words, {} lengths", words.len, lengths.len())
+    println!("{}", line)
+    assert(text.len() >= words.len, "the words are in the text")
+    return lengths.len() + text.len()
+}
+
+fn twice(f: fn(i32) -> i32, x: i32) -> i32 {
+    return f(f(x))
+}
+
+fn inc(x: i32) -> i32 {
+    return x + 1
+}
+
+// `twice` calls what it is handed, `inc`, which allocates nothing.
+#[no_heap]
+fn through_value(x: i32) -> i32 {
+    return twice(inc, x)
+}
+
+// A function of the program's own that keeps its list in its region.
+fn total(xs: &List<f32>) -> f32 {
+    let mut t: f32 = 0.0
+    for &x in xs {
+        t += x
+    }
+    return t
+}
+
+#[no_heap]
+fn level(samples: &[]f32) -> f32 {
+    let mut squares = List<f32>()
+    for &s in samples {
+        squares.push(s * s)
+    }
+    return total(&squares)
+}
+
+fn main() {
+    let mut w = World{ particles: List<Particle>() }
+    for i in 0..5 {
+        w.particles.push(Particle{ x: i as f32, v: (5 - i) as f32 })
+    }
+    w.step(0.5)
+    println!("energy {}", w.energy())
+    let words: [4]&str = ["region", "heap", "no", "allocation"]
+    println!("counts {}", counts(&words))
+    println!("twice {}", through_value(40))
+    let samples: [3]f32 = [0.5, 1.0, 2.0]
+    println!("level {}", level(&samples))
+}

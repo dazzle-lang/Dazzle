@@ -60,11 +60,11 @@ hot reload (M13), the web (M18) and a voxel game as the release's proof.
 6. **Placement finished (M22)**, added by the user the same day: what §14.6 still says is
    not done, so that it no longer says "not yet". T-0120 (owner arenas for a container
    cleared all at once; it needs a program whose container holds owning values cleared every
-   frame, to measure against the heap), T-0139 (frame regions, which also covers a field
-   replaced every frame), T-0141 (`virtual`/`override` result placement), T-0147 (more
+   frame, to measure against the heap), T-0141 (`virtual`/`override` result placement), T-0147 (more
    skipped drops), T-0142 (by-value parameter placement across modules), T-0201 (a list in a
-   region grows in place), and T-0143 (a memory budget or no heap: a design task and a
-   language change, the user's to decide, which M17 then builds on).
+   region grows in place), and T-0143 (no heap: `#[no_heap]` on a function or a module,
+   reaching into what it calls, the user's choice of 2026-12-01, which M17 then builds on).
+   T-0139 (frame regions) was parked on 2026-12-01, out of 0.3: no frame needs one yet.
 
 7. **A large program (T-0138)**, added by the user on 2026-11-29, taking the suggestion of a
    review of the project that day, and put ahead of M21 and M22. The largest Dazzle program

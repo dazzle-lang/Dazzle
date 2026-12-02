@@ -1221,6 +1221,7 @@ fn check_member(
                     kills_unknown: false,
                     main_thread: marked.is_some(),
                     main_thread_span: marked.map(|a| a.span),
+                    no_heap: None,
                     entry_point: false,
                     sends: Vec::new(),
                     sends_span: None,

@@ -49,11 +49,11 @@ hot reload (M13), the web (M18) and a voxel game as the release's proof.
 6. **Placement finished (M22)**, added by the user the same day: what §14.6 still says is
    not done, so that it no longer says "not yet". T-0120 (owner arenas for a container
    cleared all at once; it needs a program whose container holds owning values cleared every
-   frame, to measure against the heap), T-0139 (frame regions, which also covers a field
-   replaced every frame), T-0141 (`virtual`/`override` result placement), T-0147 (more
+   frame, to measure against the heap), T-0141 (`virtual`/`override` result placement), T-0147 (more
    skipped drops), T-0142 (by-value parameter placement across modules), T-0201 (a list in a
-   region grows in place), and T-0143 (a memory budget or no heap: a design task and a
-   language change, the user's to decide, which M17 then builds on).
+   region grows in place), and T-0143 (no heap: `#[no_heap]` on a function or a module,
+   reaching into what it calls, the user's choice of 2026-12-01, which M17 then builds on).
+   T-0139 (frame regions) was parked on 2026-12-01, out of 0.3: no frame needs one yet.
 
 7. **A large program (T-0138)**, added by the user on 2026-11-29, taking the suggestion of a
    review of the project that day, and put ahead of M21 and M22. The largest Dazzle program
@@ -385,17 +385,16 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0287](tasks/T-0287-dz-fmt-with-no-file-formats.md)** dz fmt with no file formats the project, as dz check checks it · feature, llm-tooling
 - **[T-0330](tasks/T-0330-what-d-0142-narrower-clauses-body.md)** "What D-0142's narrower clauses and the body-kills hint leave: recursion, the fewest edits, the walk kept, clause order" · deferral, ownership
 
-## M22 — Placement finished (7 open)
+## M22 — Placement finished (6 open)
 
-- **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0141](tasks/T-0141-virtual-override-methods-take-no-result.md)** `virtual` and `override` methods take no result placement · feature, ownership
 - **[T-0142](tasks/T-0142-by-value-parameter-placement-inferred-only.md)** A by-value parameter's placement is inferred only within its module · feature, ownership
-- **[T-0143](tasks/T-0143-placement-under-memory-budget-or-with.md)** Placement under a memory budget, or with no heap · design, ownership
 - **[T-0147](tasks/T-0147-skip-more-drops-value-lent-as.md)** Skip more drops: a value lent as &mut, built by a trait method, or in a generic body · feature, ownership
 - **[T-0201](tasks/T-0201-list-in-region-grows-in-place.md)** A list in a region grows in place beside what is built into its home · feature, ownership
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
+- **[T-0335](tasks/T-0335-module-with-no-heap-target-with.md)** A module with no heap, and a target with none: how they are spelled · design, ownership
 
-## none — not scheduled (13 open)
+## none — not scheduled (14 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -403,6 +402,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0091](tasks/T-0091-static-cannot-hold-struct-with-array.md)** A static cannot hold a struct with an array field that has no default · design, language
 - **[T-0093](tasks/T-0093-recipe-for-library-several-single-headers.md)** A recipe for a library of several single headers is not documented · feature, llm-tooling
 - **[T-0138](tasks/T-0138-game-ten-thousand-lines-test-ties.md)** A game of ten thousand lines, to test ties and placement at scale · feature, language
+- **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0148](tasks/T-0148-say-in-source-that-drop-only.md)** Say in the source that a drop only frees, checked by the compiler · design, ownership
 - **[T-0159](tasks/T-0159-delete-allocators-global-allocators-temp-temparena.md)** "Delete Allocators::Global, Allocators::Temp and TempArena: nothing outside std names an allocator" · feature, stdlib
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership

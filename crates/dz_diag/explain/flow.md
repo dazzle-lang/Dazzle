@@ -1184,3 +1184,42 @@ the recipe's to vouch for, and are not refused.
 
 No example: every shape the corpus and the examples use is modeled, so this is the check's
 backstop; T-0275 lists what it guards.
+
+## DZ0437
+
+A `#[no_heap]` function allocates on the heap, itself or in something it calls (spec §14.6,
+D-0144). Placement decides where every allocation goes, and the attribute holds a function,
+and everything it calls, to placements off the heap: a value it builds and keeps to itself is in
+its region, and is fine. What goes to the heap is what the editor shows as `heap: …` when
+hovering an allocation: a value stored where a region cannot follow, a copy assigned to a
+field, `Rc`, a static. A container the function was lent grows wherever its caller put it,
+which may be the heap, so growing one is refused too; so is a call through a function value
+that is not known by name. What C and C++ code allocate inside themselves is not looked into,
+and a path that panics does not count.
+
+```dz
+#[no_heap]
+fn mix(out: &[]f32, history: &mut List<f32>) kills history@items {
+    history.push(out[0])
+}
+
+fn main() {
+    let out: [1]f32 = [0.5]
+    let mut history = List<f32>()
+    mix(&out, &mut history)
+}
+```
+
+```dz
+#[no_heap]
+fn mix(out: &[]f32) -> f32 {
+    let mut scratch = List<f32>()
+    scratch.push(out[0])
+    return scratch[0]
+}
+
+fn main() {
+    let out: [1]f32 = [0.5]
+    let _ = mix(&out)
+}
+```

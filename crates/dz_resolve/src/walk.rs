@@ -1170,7 +1170,8 @@ impl<'a, 'w> Walker<'a, 'w> {
             ("persist", "§17.6"),
             ("raw", "§7.5"),
         ];
-        const KNOWN: &[&str] = &["test", "bench", "thread_local", "inline", "main_thread"];
+        const KNOWN: &[&str] =
+            &["test", "bench", "thread_local", "inline", "main_thread", "no_heap"];
         let file = self.file;
         for (i, a) in attrs.iter().enumerate() {
             let name = a.name.name.as_str();
@@ -1201,7 +1202,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                     (_, Some(s)) => d.with_help(format!("did you mean `#[{s}]`?")),
                     (_, None) => d.with_help(
                         "the attributes are `#[test]`, `#[bench]`, `#[thread_local]`, \
-                         `#[inline]` and `#[main_thread]` (spec §12.8)",
+                         `#[inline]`, `#[main_thread]` and `#[no_heap]` (spec §12.8)",
                     ),
                 };
                 self.error(d);
@@ -1222,7 +1223,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                 "test" | "bench" => {
                     (matches!(target, AttrTarget::ModuleFn), "a function at module level")
                 }
-                "inline" => (
+                "inline" | "no_heap" => (
                     matches!(target, AttrTarget::ModuleFn | AttrTarget::Method),
                     "a function or a method",
                 ),

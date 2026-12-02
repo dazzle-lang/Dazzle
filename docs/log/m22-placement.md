@@ -6,6 +6,32 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## `#[no_heap]` (T-0143, D-0144, r186; 2026-12-01)
+
+The user chose `#[no_heap]` on a function, reaching into everything it calls, with no promise
+that placement never moves a value back to the heap in a later release. The check is
+`crates/dz_flow/src/no_heap.rs`, run by the driver after placement whenever a function is
+marked, the editor and `dz check` included, which otherwise place nothing.
+
+It reads placement's decisions rather than deciding again. Each body the marked ones reach
+gets a summary: whether it allocates on the heap (a `heap: …` site, a copy placement did not
+place, `Allocators::Global`, a static's allocator, C's `malloc`), which of its parameters it
+allocates *through*, and which of its function-valued parameters it calls. `std`'s containers
+allocate through the allocator they keep (`m_allocator`, from `#placement`), so
+`List::push` allocates through `self`, and at a call the callee's parameters map to the
+caller's arguments: a local placed in a region is fine, a parameter is the caller's and may be
+the heap. Calls to `Allocator::alloc` are judged by where the allocator came from, so the
+arenas' own `malloc` of a chunk is never reached. A trait call runs every implementation that
+applies to its receiver; a `virtual` one every override. A function value is followed to what
+the callers pass: `sort` hands `ord_before` to `sort_by`, which calls it, and passes; before
+that was followed, `sort` was a false refusal. A path that panics, freeing, and what C and C++
+do inside themselves are left out. Summaries only grow, from empty, until none changes.
+
+A first run over everyday code found no other false refusal: `HashMap::insert`,
+`String::push_str` and `+=`, `format!`, `println!`, `assert`, a method stepping its own
+list. `tests/run/no_heap` runs them: 5 heap allocations in all with regions on (start-up and
+the pool's first chunk), 16 with them off.
+
 ## An unused region costs a test, not two (T-0315; 2026-12-01)
 
 After T-0334 put a block's temporaries in its region, g++'s regions build of

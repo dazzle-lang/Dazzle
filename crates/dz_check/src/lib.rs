@@ -251,6 +251,9 @@ pub struct FnSig {
     pub main_thread: bool,
     /// The `#[main_thread]` as written, for a fix that removes it.
     pub main_thread_span: Option<Span>,
+    /// `#[no_heap]`: nothing it does, or anything it calls does, allocates on the heap
+    /// (spec §14.6, D-0144), as written, for where an error points.
+    pub no_heap: Option<Span>,
     /// `main`, a `#[test]` or a `#[bench]`: called by no Dazzle code, on the main thread
     /// already, so `#[main_thread]` is never needed on one (spec §22.5).
     pub entry_point: bool,
@@ -1912,6 +1915,7 @@ impl Ctx<'_> {
                         kills_unknown: true,
                         main_thread: !f.trust.thread_safe.covers(&d.qualified()),
                         main_thread_span: None,
+                        no_heap: None,
                         entry_point: false,
                         sends: Vec::new(),
                         sends_span: None,
@@ -2037,6 +2041,7 @@ impl Ctx<'_> {
                 kills_unknown: true,
                 main_thread: !foreign.trust.thread_safe.covers(&format!("{owner}::{}", m.name)),
                 main_thread_span: None,
+                no_heap: None,
                 entry_point: false,
                 sends: Vec::new(),
                 sends_span: None,
@@ -4777,6 +4782,7 @@ impl<'a> Ctx<'a> {
         let marked = attrs.iter().find(|a| a.name.name == "main_thread");
         sig.main_thread = marked.is_some();
         sig.main_thread_span = marked.map(|a| a.span);
+        sig.no_heap = attrs.iter().find(|a| a.name.name == "no_heap").map(|a| a.span);
         // Only a function at module level can be one; its caller passes its symbol.
         sig.entry_point = sym.is_some()
             && (f.name.name == "main"
@@ -4909,6 +4915,7 @@ impl<'a> Ctx<'a> {
             kills_unknown: false,
             main_thread: false,
             main_thread_span: None,
+            no_heap: None,
             entry_point: false,
             sends: f.sends.clone(),
             sends_span: f.sends_span,

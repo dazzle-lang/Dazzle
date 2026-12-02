@@ -88,10 +88,9 @@ Everything [spec §14.6](spec/14-memory-and-allocators.md) describes for [memory
 | What | Tasks |
 |---|---|
 | A container cleared all at once keeps an arena of its own | T-0120 |
-| Frame regions: one region per pass of an update loop | T-0139 |
 | Result placement for `virtual` and `override` methods, and by-value parameters across modules | T-0141, T-0142 |
 | More drops skipped, and a list in a region that grows in place | T-0147, T-0201 |
-| A memory budget, or no heap at all, still to be designed | T-0143 |
+| No heap in a function and what it calls: `#[no_heap]` | T-0143 |
 
 ## A large program
 

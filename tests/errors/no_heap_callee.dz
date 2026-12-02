@@ -1,0 +1,23 @@
+// expect: DZ0437
+// What a `#[no_heap]` function calls must not allocate on the heap either (spec §14.6,
+// D-0144): `keep` assigns a copy to a field of what it was lent, which is the heap's.
+
+struct Holder {
+    pub name: String = String()
+}
+
+fn keep(name: &String, into: &mut Holder) kills into.name {
+    into.name = name.clone()
+}
+
+#[no_heap]
+fn announce(name: &String) -> usize {
+    let mut h = Holder{}
+    keep(name, &mut h)
+    return h.name.len()
+}
+
+fn main() {
+    let name = String("a name long enough to need memory")
+    println!("{}", announce(&name))
+}

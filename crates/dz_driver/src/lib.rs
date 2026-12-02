@@ -412,6 +412,21 @@ pub fn analyse_selecting(
                 });
                 placements = Some(placed);
             }
+            // `#[no_heap]` is held to placement's decisions wherever the program is checked,
+            // the editor and `dz check` included, which place nothing otherwise (D-0144).
+            if checked_cleanly && dz_flow::no_heap::any_marked(&checked.hir, &checked.table) {
+                let (hir, table) = (&checked.hir, &checked.table);
+                let placed_here;
+                let placed = match &placements {
+                    Some(p) => p,
+                    None => {
+                        placed_here = dz_flow::placement::place(hir, table, &r);
+                        &placed_here
+                    }
+                };
+                let regions = ws.module(ws.root).build.regions;
+                diags.extend(dz_flow::no_heap::check(hir, table, &r, placed, regions));
+            }
             if checked_cleanly {
                 // The files of the modules chosen; `std`'s own bodies are never checked
                 // again, since nothing in a project changes them.

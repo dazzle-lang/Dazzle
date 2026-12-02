@@ -1,0 +1,17 @@
+// expect: DZ0437
+// A `#[no_heap]` function grows a list it was lent: the list grows wherever its caller put it,
+// which may be the heap (spec §14.6, D-0144). Its own list, in its region, is fine.
+
+#[no_heap]
+fn mix(out: &[]f32, history: &mut List<f32>) kills history@items {
+    let mut scratch = List<f32>()
+    scratch.push(out[0])
+    history.push(out[0])
+}
+
+fn main() {
+    let out: [2]f32 = [0.5, 0.25]
+    let mut history = List<f32>()
+    mix(&out, &mut history)
+    println!("{}", history.len())
+}

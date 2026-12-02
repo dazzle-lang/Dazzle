@@ -32,6 +32,7 @@ use dz_span::{FileId, SourceMap, Span};
 
 pub mod arenas;
 pub mod cache;
+pub mod no_heap;
 pub mod placement;
 pub mod release;
 pub(crate) mod storing;

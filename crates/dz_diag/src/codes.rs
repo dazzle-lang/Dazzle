@@ -279,6 +279,9 @@ pub const ERROR_MESSAGE_NOT_STATIC: &str = "DZ0435";
 /// is unknown, so a use of freed memory could pass unseen (spec §6.7, T-0275). `unsafe` and
 /// a C or C++ call are left to what vouches for them.
 pub const UNFOLLOWED: &str = "DZ0436";
+/// A `#[no_heap]` function allocates on the heap, itself or in something it calls (spec
+/// §14.6, D-0144).
+pub const NO_HEAP_ALLOCATES: &str = "DZ0437";
 
 // --- DZ05xx: type checking -----------------------------------------------------
 

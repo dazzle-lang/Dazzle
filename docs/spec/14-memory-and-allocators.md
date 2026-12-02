@@ -677,7 +677,8 @@ explicit allocator parameter (D-0010, §14.1) and `Allocators::Temp` in user cod
 
 - **A placement is checked like a reference** (§6.7): a region is a tie that dies when its
   scope ends, so a placement that would leave a value in memory that dies too soon fails the
-  check, and the value goes to the heap. No placement changes what a program does.
+  check, and the value goes to the heap. No placement changes what a program does when it
+  runs; `#[no_heap]`, below, is the one place it can decide whether a program compiles.
 - **What code running at the same time receives** is placed as for code the compiler cannot
   see: on the heap or in the worker's own region pool, never in a region another worker may
   be growing (§22.6). `[DECIDED — D-0096]`
@@ -724,7 +725,18 @@ explicit allocator parameter (D-0010, §14.1) and `Allocators::Temp` in user cod
 - **The choice is shown, not written**: hovering an allocation, or the variable it
   initialises, names where it went and why ("heap: popped elements leave `queue`"), and
   says when its drop is skipped; `dz placements` lists every one.
-- **A memory budget or a program with no heap** is not expressible yet.
+- **`#[no_heap]` on a function or a method: nothing it does, and nothing it calls, allocates
+  on the heap** (DZ0437). Each placement that would be the heap is an error at the
+  allocation, with the reason the editor shows for it, and so is a call that leads to one,
+  pointing at both. A value the function builds and keeps is in its region and is fine; a
+  container it is lent grows wherever its caller put it, which may be the heap, so growing
+  one is refused; a function value it calls must be one known by name, followed through
+  the functions that hand it on. What C and C++ code allocate inside themselves is not
+  looked into, nor is a path that panics. With `[build] regions = false` every value is the
+  heap's, and every `#[no_heap]` function an error. Placement may move a value back to the
+  heap in a later release, so marked code may need changing after an upgrade.
+  `[DECIDED — D-0144]`
+- **A memory budget, a module with no heap, or a target with none** is not expressible yet.
 
 **A container reads where it was placed as `#placement`** (§12.7), in `unsafe`: in a
 constructor, where the value being made goes; in a `clone`, where the copy goes; in a
