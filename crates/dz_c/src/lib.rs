@@ -94,6 +94,9 @@ pub struct Gen<'a> {
     forced_names: HashSet<String>,
     /// An optimised build: each file has copies of more than `#[inline]` functions.
     optimized: bool,
+    /// Where the compiler placed each allocating call's memory (spec §14.6), when regions
+    /// are on: `None` builds everything on the heap.
+    placements: Option<&'a dz_flow::placement::Placements>,
     /// The natives (`extern fn` of `std`) the program calls, by name.
     natives: HashSet<String>,
     /// Drop glue and other helpers made per type, by name.
@@ -137,6 +140,7 @@ pub fn emit(
     files: &HashMap<ModuleId, Vec<dz_resolve::ParsedFile>>,
     line_directives: bool,
     optimized: bool,
+    placements: Option<&dz_flow::placement::Placements>,
 ) -> Emitted {
     let mut g = Gen {
         ws,
@@ -156,6 +160,7 @@ pub fn emit(
         forced_spans: HashSet::new(),
         forced_names: HashSet::new(),
         optimized,
+        placements,
         natives: HashSet::new(),
         helpers: HashSet::new(),
         value_fns: HashSet::new(),
@@ -657,6 +662,11 @@ fn split_helpers(text: &str, statics: &str) -> Vec<(Option<String>, String)> {
     out
 }
 
+/// The C name of the slot of the owner arena kept for field `field` (T-0120).
+fn arena_slot(field: &str) -> String {
+    format!("dz_arena_{field}")
+}
+
 /// Whether an optimised build copies `body`, lowered into `file`, into each file that calls
 /// it: where the C++ output defines a body in a header, so that every file compiling a call
 /// sees it, as a C++ compiler sees a template's or an inline function's. A generic
@@ -1011,6 +1021,181 @@ impl<'a> Gen<'a> {
             self.mono.impl_instance(imp, &impl_args)?.find(&owner)?.clone()
         };
         Some(self.request(name, &body))
+    }
+
+    /// Whether the function `owner` takes a hidden result placement, its last parameter
+    /// (spec §14.6, T-0117 stage 2). None does with regions off.
+    fn takes_result(&self, owner: &BodyOwner) -> bool {
+        self.placements.is_some_and(|p| p.takes_result(owner))
+    }
+
+    /// Whether the emitted function named `f` takes a result placement.
+    fn named_takes_result(&self, f: &str) -> bool {
+        self.bodies.get(f).is_some_and(|b| self.takes_result(&b.owner))
+    }
+
+    /// The heap's placement, `Allocators::Global` as a `^mut Allocator`, as C text: what a
+    /// call the compiler writes itself passes a function that takes a result placement,
+    /// since nothing placed it (a copy, a default, a trait table's entry).
+    fn heap_placement_text(&mut self) -> String {
+        let alloc = self.allocator_ptr();
+        let handle = self.c_ty(&alloc);
+        let found = self.res.lookup(self.res.prelude, "Allocators").and_then(|s| {
+            let (f, ty) = self.assoc_const_fn(s, "Global")?;
+            Some((f, ty, self.trait_object(&alloc)?))
+        });
+        let Some((f, ty, trait_sym)) = found else {
+            self.unsupported("`#placement` with no `Allocators`".to_owned());
+            return "{0}".to_owned();
+        };
+        let vt = self.vtable(trait_sym, ty.peeled());
+        format!("(({handle}){{ (void*){f}(), &{vt} }})")
+    }
+
+    /// `, <the heap>` after the arguments of a call to `f` the compiler writes itself, when
+    /// `f` takes a result placement; nothing when it does not.
+    fn heap_arg(&mut self, f: &str) -> String {
+        if self.named_takes_result(f) {
+            format!(", {}", self.heap_placement_text())
+        } else {
+            String::new()
+        }
+    }
+
+    /// Whether a function returning `ret` takes a result placement by its type alone: a
+    /// function type, a trait object's or a `virtual` method's slot. The rule
+    /// `result_functions` decides by (spec §14.6, T-0117 stage 2), as the C++ output's.
+    fn passes_result(&self, ret: &Ty) -> bool {
+        self.placements.is_some() && dz_flow::placement::keeps_allocator(self.table, self.res, ret)
+    }
+
+    /// What a function written by the compiler, `f`'s stand-in in a slot or as a function
+    /// value, passes `f` from its own parameters `a0`…: all of them, where the slot's type
+    /// takes a result placement (`passes`, its last) exactly when `f` does; the slot's
+    /// placement left out where `f` takes none; the heap added where only `f` takes one.
+    /// With them, what the stand-in's body says first: that a placement left out is unused.
+    fn forwarded_args(&mut self, f: &str, n: usize, passes: bool) -> (Vec<String>, String) {
+        let takes = self.named_takes_result(f);
+        let given = if passes && !takes { n.saturating_sub(1) } else { n };
+        let mut args: Vec<String> = (0..given).map(|i| format!("a{i}")).collect();
+        if takes && !passes {
+            args.push(self.heap_placement_text());
+        }
+        let unused = if given < n { format!("(void)a{given};\n    ") } else { String::new() };
+        (args, unused)
+    }
+
+    /// `f` as a value of function type `params -> ret`: `f` itself, or a function that
+    /// stands in for it where one of the two takes a result placement and the other does
+    /// not, made once.
+    fn fn_value(&mut self, f: &str, params: &[Ty], ret: &Ty) -> String {
+        let passes = self.passes_result(ret);
+        if passes == self.named_takes_result(f) {
+            return f.to_owned();
+        }
+        let name = format!("{f}__as_value");
+        if !self.helpers.insert(name.clone()) {
+            return name;
+        }
+        let ret_c = self.c_ty(ret);
+        let mut list: Vec<String> =
+            params.iter().enumerate().map(|(i, p)| format!("{} a{i}", self.c_ty(p))).collect();
+        if passes {
+            let a = self.allocator_ptr();
+            list.push(format!("{} a{}", self.c_ty(&a), list.len()));
+        }
+        let (args, unused) = self.forwarded_args(f, list.len(), passes);
+        let list = if list.is_empty() { "void".to_owned() } else { list.join(", ") };
+        let ret_kw = if ret_c == "void" { "" } else { "return " };
+        let _ = writeln!(self.helper_protos, "static {ret_c} {name}({list});");
+        let _ = write!(
+            self.helper_defs,
+            "static {ret_c} {name}({list}) {{\n    {unused}{ret_kw}{f}({});\n}}\n\n",
+            args.join(", ")
+        );
+        name
+    }
+
+    /// The fields of struct `sym` it keeps an owner arena for (spec §14.6, T-0120), by index
+    /// and C name. None in a struct with a base or a derived type, whose layout begins with
+    /// its base's: a slot there would move the fields after it (their values build on the
+    /// heap instead, as with regions off).
+    fn arena_fields(&self, sym: SymbolId) -> Vec<(usize, String)> {
+        let Some(p) = self.placements else { return Vec::new() };
+        let fields = p.arenas().of(sym);
+        if fields.is_empty() || self.table.struct_sig(sym).map_or(true, |s| s.base.is_some()) {
+            return Vec::new();
+        }
+        let derived = (0..self.res.symbols.len() as u32)
+            .any(|i| self.table.struct_sig(SymbolId(i)).is_some_and(|s| s.base == Some(sym)));
+        if derived {
+            return Vec::new();
+        }
+        fields.iter().map(|f| (f.index, types::field_name(&f.name))).collect()
+    }
+
+    /// `^mut OwnerArena`, what an arena slot holds.
+    fn owner_arena_ptr(&self) -> Option<Ty> {
+        let a = self.res.lookup(self.res.prelude, "OwnerArena")?;
+        Some(Ty::Ptr { mutable: true, inner: std::rc::Rc::new(Ty::plain(a)) })
+    }
+
+    /// The runtime of owner arenas, written once: `dz_arena_get(slot, parent)`, which
+    /// makes the arena the first time a value is placed in it, from the allocator its
+    /// field's container keeps (where the owner lives); `dz_arena_reset`, as the field is
+    /// cleared; and `dz_arena_unmake`, after the field's elements are dropped, which free
+    /// into it. `None` without `std`'s `OwnerArena`.
+    fn arena_fns(&mut self) -> Option<()> {
+        if self.helpers.contains("dz_arena_get") {
+            return Some(());
+        }
+        let p = self.owner_arena_ptr()?;
+        let Ty::Ptr { inner, .. } = &p else { return None };
+        let Ty::Named { sym, .. } = **inner else { return None };
+        let method = |name: &str| BodyOwner::Method { owner: sym, name: name.to_owned() };
+        let make = self.member_name(sym, &[], &method("make"), "make")?;
+        let reset = self.member_name(sym, &[], &method("reset"), "reset")?;
+        let unmake = self.member_name(sym, &[], &method("unmake"), "unmake")?;
+        self.helpers.insert("dz_arena_get".to_owned());
+        let a = self.c_ty(&p);
+        let alloc = self.allocator_ptr();
+        let alloc = self.c_ty(&alloc);
+        let heap = self.heap_arg(&make);
+        let _ = writeln!(self.helper_protos, "static {a} dz_arena_get({a}* slot, {alloc} parent);");
+        let _ = writeln!(self.helper_protos, "static void dz_arena_reset({a} a);");
+        let _ = writeln!(self.helper_protos, "static void dz_arena_unmake({a} a);");
+        let _ = write!(
+            self.helper_defs,
+            "static {a} dz_arena_get({a}* slot, {alloc} parent) {{\n    \
+             if (*slot == NULL) {{ *slot = {make}(parent{heap}); }}\n    return *slot;\n}}\n\n"
+        );
+        let _ = write!(
+            self.helper_defs,
+            "static void dz_arena_reset({a} a) {{\n    if (a != NULL) {{ {reset}(a); }}\n}}\n\n"
+        );
+        let _ = write!(
+            self.helper_defs,
+            "static void dz_arena_unmake({a} a) {{\n    if (a != NULL) {{ {unmake}(a); }}\n}}\n\n"
+        );
+        Some(())
+    }
+
+    /// The heap, as the one argument a call the compiler writes itself passes `f` past the
+    /// others, when `f` takes a result placement.
+    fn heap_args(&mut self, f: &str) -> Vec<ir::Expr> {
+        if self.named_takes_result(f) {
+            vec![ir::Expr::raw(self.heap_placement_text())]
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// `^mut Allocator`: what `#placement` is, and a result placement.
+    fn allocator_ptr(&self) -> Ty {
+        match self.res.lookup(self.res.prelude, "Allocator") {
+            Some(a) => Ty::Ptr { mutable: true, inner: std::rc::Rc::new(Ty::plain(a)) },
+            None => Ty::Error,
+        }
     }
 
     /// Emits one function: its prototype, and its definition lowered from its body.

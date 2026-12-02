@@ -85,8 +85,13 @@ impl Gen<'_> {
     ) -> (String, Vec<String>) {
         let (ret, params) =
             self.poly_slot_types(sym, args, decl, key).unwrap_or((Ty::Void, vec![]));
+        let mut params: Vec<String> = params.iter().map(|p| self.c_ty(p)).collect();
+        // Where its result goes (spec §14.6), as a trait object's slot.
+        if self.passes_result(&ret) {
+            let a = self.allocator_ptr();
+            params.push(self.c_ty(&a));
+        }
         let ret = self.c_ty(&ret);
-        let params = params.iter().map(|p| self.c_ty(p)).collect();
         (ret, params)
     }
 
@@ -158,12 +163,16 @@ impl Gen<'_> {
             list.extend(params.iter().enumerate().map(|(i, p)| format!("{p} a{i}")));
             let recv = if by_ref { format!("({ic}*)self") } else { format!("*({ic}*)self") };
             let mut call = vec![recv];
-            call.extend((0..params.len()).map(|i| format!("a{i}")));
+            let passes = self
+                .poly_slot_types(sym, args, decl, &key)
+                .is_some_and(|(r, _)| self.passes_result(&r));
+            let (forwarded, unused) = self.forwarded_args(&f, params.len(), passes);
+            call.extend(forwarded);
             let ret_kw = if ret == "void" { "" } else { "return " };
             let _ = writeln!(self.helper_protos, "static {ret} {thunk}({});", list.join(", "));
             let _ = write!(
                 self.helper_defs,
-                "static {ret} {thunk}({}) {{\n    {ret_kw}{f}({});\n}}\n\n",
+                "static {ret} {thunk}({}) {{\n    {unused}{ret_kw}{f}({});\n}}\n\n",
                 list.join(", "),
                 call.join(", ")
             );

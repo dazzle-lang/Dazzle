@@ -94,6 +94,15 @@ struct Lower<'g, 'a> {
     stmt_mark: usize,
     /// The span of the call being lowered, which a `#location` default names.
     call_span: Option<dz_span::Span>,
+    /// The call whose arguments are being lowered, for a `#placement` default it leaves out.
+    call_expr: Option<ExprId>,
+    /// A local the `return` being lowered hands back as it is: its drop is left out of
+    /// what that `return` drops, since the value leaves with it.
+    returned_local: Option<String>,
+    /// Where this body's allocating calls are placed (spec §14.6), and the blocks that hold
+    /// a region for them.
+    placement: Option<&'a dz_flow::placement::BodyPlacement>,
+    regions: Vec<BlockId>,
     temp: usize,
     /// The C return type of the function, a result struct for a `!->` one.
     ret_c: String,
@@ -162,6 +171,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         .try_get(body.file)
         .map(|f| f.path().display().to_string().replace('\\', "/"))
         .unwrap_or_default();
+    let placement = g.placements.and_then(|p| p.body(&body.owner));
     let mut l = Lower {
         g,
         body,
@@ -171,6 +181,12 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         stmt_drops: Vec::new(),
         stmt_mark: 0,
         call_span: None,
+        call_expr: None,
+        returned_local: None,
+        placement,
+        regions: placement
+            .map(dz_flow::placement::BodyPlacement::region_blocks)
+            .unwrap_or_default(),
         temp: 0,
         ret_c: String::new(),
         last_line: 0,
@@ -301,6 +317,10 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
         };
         self.ret_c = self.g.c_ty(&ret);
+        // A constant array of literals is read where it is: its function gives its address.
+        if in_place_constant(body).is_some() {
+            self.ret_c = format!("{}*", self.ret_c);
+        }
         let mut params = Vec::new();
         self.scopes.push(Scope { drops: Vec::new(), lp: None });
         let is_ctor = matches!(body.owner, BodyOwner::Ctor { .. });
@@ -328,8 +348,17 @@ impl<'g, 'a> Lower<'g, 'a> {
                 self.scopes.last_mut().unwrap().drops.push((Expr::raw(n).addr(), glue));
             }
         }
+        // Where the caller wants the result built, past the parameters it writes (spec §14.6).
+        if self.g.takes_result(&body.owner) {
+            let c = self.g.c_ty(&self.g.allocator_ptr());
+            params.push(format!("{c} {RESULT_PLACEMENT}"));
+        }
         let params = if params.is_empty() { "void".to_owned() } else { params.join(", ") };
         let proto = format!("{} {name}({params})", self.ret_c);
+        // Unused where nothing the body returns is built by it.
+        if self.g.takes_result(&body.owner) {
+            self.push(Stmt::Expr(Expr::raw(format!("(void){RESULT_PLACEMENT}"))));
+        }
         self.tie_guards();
 
         // A constructor builds `self` at its type's default and returns it (spec §7.2).
@@ -425,6 +454,18 @@ impl<'g, 'a> Lower<'g, 'a> {
         } else if matches!(body.ret, Ty::Void) && !body.fallible && !value_body {
             self.block_stmts(root, Dest::None);
             self.drop_scopes_from(0);
+        } else if let Some(init) = self.static_constant() {
+            // A constant array of literals is one object, as the C++ output's `inline
+            // const` is, not built again at every use. A constant's function gives its
+            // address, which every use reads through, so no compiler copies it out first;
+            // an associated constant's, the value. Nothing writes it: the cast only drops
+            // the `const` C's own types do not carry.
+            let in_place = in_place_constant(body).is_some();
+            let c = self.ret_c.trim_end_matches('*').to_owned();
+            let ty = format!("static const {c}");
+            self.push(Stmt::Decl { ty, name: "dz_k".to_owned(), init: Some(Expr::raw(init)) });
+            let v = if in_place { format!("({c}*)&dz_k") } else { "dz_k".to_owned() };
+            self.push(Stmt::Return(Some(Expr::raw(v))));
         } else {
             self.block_stmts(root, Dest::Return);
         }
@@ -484,9 +525,13 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// Drops every scope from `depth` out, innermost first, without ending them: what a
     /// `return`, `break` or `continue` runs before it jumps.
     fn drop_scopes_from(&mut self, depth: usize) {
+        let kept = self.returned_local.take().map(|n| Expr::raw(n).addr().text());
         let mut calls = Vec::new();
         for scope in self.scopes[depth..].iter().rev() {
             for (place, glue) in scope.drops.iter().rev() {
+                if kept.as_ref().is_some_and(|k| *k == place.text()) {
+                    continue;
+                }
                 calls.push(self.drop_stmt(place, glue));
             }
         }
@@ -498,6 +543,9 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// The statements of block `id` in the current scope; a final expression's value goes
     /// to `dest`.
     fn block_stmts(&mut self, id: BlockId, dest: Dest) {
+        if self.regions.contains(&id) {
+            self.open_region(id);
+        }
         let block = self.body.block(id);
         let n = block.stmts.len();
         for (i, &s) in block.stmts.iter().enumerate() {
@@ -598,7 +646,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                         && self.g.trait_object(&lt).is_none();
                     let init = if by_ref { part.addr() } else { part };
                     self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(init) });
-                    if let Some(glue) = self.g.drop_glue(&lt) {
+                    if let Some(glue) = self.g.drop_glue(&lt).filter(|_| !self.skips_drop(*l)) {
                         self.scopes.last_mut().unwrap().drops.push((Expr::raw(name).addr(), glue));
                     }
                 }
@@ -672,6 +720,196 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.flush_stmt_drops();
     }
 
+    /// Declares the region of block `id` (spec §14.6, T-0117): a `ScopeArena`, first in its
+    /// block and first among what its scope drops, so it is dropped last, after every value
+    /// the block placed in it.
+    fn open_region(&mut self, id: BlockId) {
+        let Some(sym) = self.g.res.lookup(self.g.res.prelude, "ScopeArena") else { return };
+        let ty = Ty::Named { sym, args: Vec::new() };
+        let c = self.g.c_ty(&ty);
+        let v = match self.no_argument_ctor(&ty) {
+            Some(f) => {
+                // Built on the heap: nothing places a value made at its defaults.
+                let heap = self.g.heap_args(&f);
+                Expr::call(f, heap)
+            }
+            None => self.g.default_value(&ty),
+        };
+        let name = region_name(id);
+        self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(v) });
+        if let Some(glue) = self.g.drop_glue(&ty) {
+            self.scopes.last_mut().unwrap().drops.insert(0, (Expr::raw(name).addr(), glue));
+        }
+    }
+
+    /// A constant's value as a C initializer, when it is an array whose elements are all
+    /// literals, which C can place in read-only data: `{ { 1, 2 } }`. `None` for anything
+    /// else, which is computed when it is read.
+    fn static_constant(&mut self) -> Option<String> {
+        if !matches!(self.body.owner, BodyOwner::Const(_) | BodyOwner::AssocConst { .. }) {
+            return None;
+        }
+        let block = self.body.block(self.body.root);
+        if block.stmts.len() != 1 {
+            return None;
+        }
+        let dz_hir::StmtKind::Expr(e) = self.body.stmt(block.stmts[0]).kind else { return None };
+        if !matches!(self.ty(e), Ty::Array { .. }) || !literal_tree(self.body, e) {
+            return None;
+        }
+        self.literal_init(e)
+    }
+
+    /// `e` as a C constant initializer, when it is a literal or an array of them.
+    fn literal_init(&mut self, e: ExprId) -> Option<String> {
+        let ex = self.body.expr(e);
+        let ty = ex.ty.clone();
+        Some(match &ex.kind {
+            ExprKind::Int(v) if matches!(ty, Ty::Int(_) | Ty::Float(_)) => {
+                int_literal(*v, &ty).text()
+            }
+            ExprKind::Float(v) if matches!(ty, Ty::Float(_)) => float_literal(*v, &ty).text(),
+            ExprKind::Bool(b) => (if *b { "true" } else { "false" }).to_owned(),
+            ExprKind::Char(c) if matches!(ty, Ty::Char) => format!("{}u", *c as u32),
+            ExprKind::Str(s) if matches!(ty, Ty::Str | Ty::ConstStr) => {
+                let n = self.g.string_literal(s);
+                format!("{{ (const uint8_t*){n}, {} }}", s.len())
+            }
+            ExprKind::ArrayLit(parts) if matches!(ty, Ty::Array { .. }) && !parts.is_empty() => {
+                let parts = parts.clone();
+                let mut inner = Vec::with_capacity(parts.len());
+                for p in parts {
+                    inner.push(self.literal_init(p)?);
+                }
+                format!("{{ {{ {} }} }}", inner.join(", "))
+            }
+            _ => return None,
+        })
+    }
+
+    /// What the call being lowered passes for its result placement.
+    fn result_arg(&mut self) -> Expr {
+        match self.call_expr {
+            Some(e) => self.call_placement(e),
+            None => self.heap_placement(),
+        }
+    }
+
+    /// The heap's placement, `Allocators::Global`, as a `^mut Allocator`.
+    fn heap_placement(&mut self) -> Expr {
+        let ty = self.g.allocator_ptr();
+        match self.g.res.lookup(self.g.res.prelude, "Allocators") {
+            Some(sym) => self.assoc_const(sym, "Global", &ty),
+            None => self.unsupported("`#placement` with no `Allocators`"),
+        }
+    }
+
+    /// What `call`, to a function that takes a result placement, passes for it (spec §14.6,
+    /// T-0117): the region of its block, this body's own result placement, or the heap.
+    /// Placement in a container's home or an owner's arena is not built yet: the heap.
+    fn call_placement(&mut self, call: ExprId) -> Expr {
+        use dz_flow::placement::Placed;
+        let placed = self.placement.and_then(|p| p.placed(call)).map(|(_, p)| p);
+        match placed {
+            Some(Placed::Region(block)) if self.regions.contains(&block) => {
+                let Some(sym) = self.g.res.lookup(self.g.res.prelude, "ScopeArena") else {
+                    return self.heap_placement();
+                };
+                let arena = Ty::Named { sym, args: Vec::new() };
+                let r = Ty::Ref { mutable: true, inner: std::rc::Rc::new(arena) };
+                let v = Expr::raw(region_name(block)).addr();
+                let ty = self.g.allocator_ptr();
+                self.coerce(v, &r, &ty)
+            }
+            Some(Placed::Result) if self.g.takes_result(&self.body.owner) => {
+                Expr::raw(RESULT_PLACEMENT)
+            }
+            Some(Placed::Home(container)) => {
+                self.home_placement(container).unwrap_or_else(|| self.heap_placement())
+            }
+            Some(Placed::Arena { owner, field }) => {
+                self.arena_placement(owner, field).unwrap_or_else(|| self.heap_placement())
+            }
+            _ => self.heap_placement(),
+        }
+    }
+
+    /// The allocator a container keeps, reached through its fields (D-0097): where a call
+    /// placed in the container's home builds.
+    fn home_placement(&mut self, container: ExprId) -> Option<Expr> {
+        let ty = self.ty(container).clone();
+        let path = dz_flow::placement::home_path(self.g.table, &ty)?;
+        let mut v = self.expr(container);
+        for (i, f) in path.iter().enumerate() {
+            let f = field_name(f);
+            v = if i == 0 && matches!(ty, Ty::Ref { .. } | Ty::Ptr { .. }) {
+                v.arrow(f)
+            } else {
+                v.field(f)
+            };
+        }
+        Some(v)
+    }
+
+    /// The arena `owner` keeps for its field `field` (T-0120), made the first time from
+    /// the allocator the field's container keeps, as a `^mut Allocator`.
+    fn arena_placement(&mut self, owner: ExprId, field: usize) -> Option<Expr> {
+        let oty = self.ty(owner).clone();
+        let Ty::Named { sym, args } = oty.peeled_refs().clone() else { return None };
+        let (_, f) = self.g.arena_fields(sym).into_iter().find(|(i, _)| *i == field)?;
+        let s = self.g.table.struct_sig(sym)?;
+        let fty = self.g.table.field_types(sym, &args, &s.fields).get(field)?.clone();
+        let path = dz_flow::placement::home_path(self.g.table, &fty)?;
+        let from = self.g.owner_arena_ptr()?;
+        self.g.arena_fns()?;
+        let o = self.expr(owner);
+        let by_ptr = matches!(oty, Ty::Ref { .. } | Ty::Ptr { .. });
+        let at = |o: Expr, name: String| if by_ptr { o.arrow(name) } else { o.field(name) };
+        let slot = at(o.clone(), crate::arena_slot(&f)).addr();
+        let mut parent = at(o, f);
+        for p in path {
+            parent = parent.field(field_name(&p));
+        }
+        let arena = Expr::call("dz_arena_get", vec![slot, parent]);
+        let alloc = self.g.allocator_ptr();
+        Some(self.coerce(arena, &from, &alloc))
+    }
+
+    /// After `self.f.clear()`, where `self` keeps an arena for `f` (T-0120): the reset of
+    /// that arena, since nothing in it is alive any more.
+    fn arena_cleared(&mut self, recv: ExprId) -> Option<Expr> {
+        let field = self.g.placements?.arenas().field_of_self(self.body, recv)?;
+        let index = field.index;
+        let ExprKind::Field { base, .. } = self.body.expr(recv).kind else { return None };
+        let bty = self.ty(base).clone();
+        let Ty::Named { sym, .. } = bty.peeled_refs() else { return None };
+        let (_, f) = self.g.arena_fields(*sym).into_iter().find(|(i, _)| *i == index)?;
+        self.g.arena_fns()?;
+        let b = self.expr(base);
+        let slot = if matches!(bty, Ty::Ref { .. } | Ty::Ptr { .. }) {
+            b.arrow(crate::arena_slot(&f))
+        } else {
+            b.field(crate::arena_slot(&f))
+        };
+        Some(Expr::call("dz_arena_reset", vec![slot]))
+    }
+
+    /// Whether `l`'s drop is left to its region's release (T-0118): everything it owns is
+    /// in the region, which frees it all at once. In a generic body that is decided for the
+    /// instance, whose types are concrete (T-0147).
+    fn skips_drop(&self, l: LocalId) -> bool {
+        let Some(p) = self.placement else { return false };
+        p.skips_drop(l)
+            || (p.skips_drop_per_instance(l)
+                && dz_flow::release::instance_skips_drop(
+                    self.g.hir,
+                    self.g.table,
+                    self.g.res,
+                    self.body,
+                    l,
+                ))
+    }
+
     fn new_loop(&mut self, id: Option<u32>) -> LoopInfo {
         let n = self.fresh("loop");
         LoopInfo {
@@ -711,13 +949,17 @@ impl<'g, 'a> Lower<'g, 'a> {
             // (spec §7.2).
             None => {
                 let v = match self.no_argument_ctor(&lt) {
-                    Some(f) => Expr::call(f, vec![]),
+                    Some(f) => {
+                        // Built on the heap: nothing places a value made at its defaults.
+                        let heap = self.g.heap_args(&f);
+                        Expr::call(f, heap)
+                    }
                     None => self.g.default_value(&lt),
                 };
                 self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(v) });
             }
         }
-        if let Some(glue) = self.g.drop_glue(&lt) {
+        if let Some(glue) = self.g.drop_glue(&lt).filter(|_| !self.skips_drop(l)) {
             self.scopes.last_mut().unwrap().drops.push((Expr::raw(name).addr(), glue));
         }
     }
@@ -1744,6 +1986,22 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// the checker leaves the `move` unwritten there (spec §6.4).
     fn returned(&mut self, e: ExprId) -> Expr {
         let ty = self.ty(e).clone();
+        if let ExprKind::Local(l) = self.body.expr(e).kind {
+            // A local of this body is returned as it is: not moved into a temporary, reset
+            // and dropped. Its reset value's drop is left out of what the `return` drops,
+            // which is only allowed where no code of the program's would run: D-0143 has a
+            // program's `drop` run on it.
+            let name = &self.names[l.index()];
+            if !self.body.is_clone(e)
+                && self.self_ptr != Some(l)
+                && !name.starts_with(DEREF)
+                && self.g.drop_glue(&ty).is_some()
+                && self.g.drop_is_std_only(&ty)
+            {
+                self.returned_local = Some(name.clone());
+                return Expr::raw(name.clone());
+            }
+        }
         if matches!(self.body.expr(e).kind, ExprKind::Local(_))
             && !self.body.is_clone(e)
             && self.g.drop_glue(&ty).is_some()
@@ -2460,6 +2718,14 @@ impl<'g, 'a> Lower<'g, 'a> {
         // `x.clone()` is `x` marked as copied (spec §6.3): its copy, made from where it is.
         if self.body.is_clone(e) {
             let ty = self.ty(e).clone();
+            // A copy the compiler placed is built where it was placed (T-0140).
+            let placed = self.placement.and_then(|p| p.placed(e)).is_some();
+            if let Some(glue) = self.g.placed_copy_glue(&ty).filter(|_| placed) {
+                let v = self.expr_value(e);
+                let p = if is_lvalue(&v) { v } else { self.temp_of(&ty, v) };
+                let at = self.call_placement(e);
+                return Expr::call(glue, vec![p.addr(), at]);
+            }
             if let Some(glue) = self.g.copy_glue(&ty) {
                 let v = self.expr_value(e);
                 let p = if is_lvalue(&v) { v } else { self.temp_of(&ty, v) };
@@ -2514,6 +2780,15 @@ impl<'g, 'a> Lower<'g, 'a> {
                     }
                 }
                 match self.g.const_fn(sym) {
+                    Some(f)
+                        if self
+                            .g
+                            .hir
+                            .find(&BodyOwner::Const(sym))
+                            .is_some_and(|b| in_place_constant(b).is_some()) =>
+                    {
+                        Expr::call(f, vec![]).deref()
+                    }
                     Some(f) => Expr::call(f, vec![]),
                     None => {
                         self.unsupported(format!("the constant {}", self.g.res.symbol(sym).name))
@@ -2545,6 +2820,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                             (Some(b), Ty::Fn { params, ret, .. }) => {
                                 self.flat_wrapper(&f, &b, &params, &ret)
                             }
+                            (None, Ty::Fn { params, ret, .. }) => {
+                                Expr::raw(self.g.fn_value(&f, &params, &ret))
+                            }
                             _ => Expr::raw(f),
                         }
                     }
@@ -2562,9 +2840,12 @@ impl<'g, 'a> Lower<'g, 'a> {
                 } else {
                     self.g.method_instance_name(owner, &oargs, &name, &margs)
                 };
-                match f {
-                    Some(f) => Expr::raw(f),
-                    None => self.unsupported("a method used as a value"),
+                match (f, ty.clone()) {
+                    (Some(f), Ty::Fn { params, ret, .. }) => {
+                        Expr::raw(self.g.fn_value(&f, &params, &ret))
+                    }
+                    (Some(f), _) => Expr::raw(f),
+                    (None, _) => self.unsupported("a method used as a value"),
                 }
             }
             ExprKind::Field { base, index } => {
@@ -2736,9 +3017,27 @@ impl<'g, 'a> Lower<'g, 'a> {
                 // The call's own span, for a `#location` default it leaves out (spec §7.2).
                 let span = self.body.expr(e).span;
                 let outer = self.call_span.replace(span);
+                let outer_call = self.call_expr.replace(e);
                 let v = self.call(e, &callee, &args, &ty);
                 self.call_span = outer;
-                v
+                self.call_expr = outer_call;
+                // Clearing a field its owner keeps an arena for resets the arena, after the
+                // elements are dropped: nothing else in it is alive (T-0120).
+                match &callee {
+                    hir::Callee::Method { recv, name, .. }
+                        if name == "clear" && args.is_empty() =>
+                    {
+                        match self.arena_cleared(*recv) {
+                            // `clear` returns nothing: it is a statement of its own.
+                            Some(r) => {
+                                self.push(Stmt::Expr(v));
+                                r
+                            }
+                            None => v,
+                        }
+                    }
+                    _ => v,
+                }
             }
             ExprKind::Move(inner) => {
                 let inner = *inner;
@@ -2840,12 +3139,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let name = name.clone();
                 match name.as_str() {
                     "location" => self.location(ex.span),
-                    // Every container is on the heap: the prototype leaves placement out
-                    // (T-0338), so `#placement` is always the fallback (spec §14.6).
-                    "placement" => match self.g.res.lookup(self.g.res.prelude, "Allocators") {
-                        Some(sym) => self.assoc_const(sym, "Global", &ty),
-                        None => self.unsupported("`#placement` with no `Allocators`"),
-                    },
+                    // Where this body's own value goes: the placement its caller passed, or
+                    // the heap where it takes none, and with regions off (spec §14.6).
+                    "placement" => {
+                        if self.g.takes_result(&self.body.owner) {
+                            return Expr::raw(RESULT_PLACEMENT);
+                        }
+                        self.heap_placement()
+                    }
                     "line" | "column" => {
                         let (line, col) = self.line_column(ex.span);
                         Expr::raw(format!("{}u", if name == "line" { line } else { col }))
@@ -3645,7 +3946,7 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     // --- calls -------------------------------------------------------------------------------
 
-    fn call(&mut self, _e: ExprId, callee: &hir::Callee, args: &[ExprId], ty: &Ty) -> Expr {
+    fn call(&mut self, e: ExprId, callee: &hir::Callee, args: &[ExprId], ty: &Ty) -> Expr {
         use hir::Callee as C;
         // Only this call's argument types, not those of a call among its arguments.
         let want_arg_tys = std::mem::take(&mut self.want_arg_tys);
@@ -3856,6 +4157,12 @@ impl<'g, 'a> Lower<'g, 'a> {
                         }
                         _ => vals,
                     };
+                    let mut vals = vals;
+                    if let Ty::Fn { ret, .. } = self.ty(f).peeled().clone() {
+                        if self.g.passes_result(&ret) {
+                            vals.push(self.call_placement(e));
+                        }
+                    }
                     return Expr::CallPtr(Box::new(fv), vals);
                 }
             };
@@ -4025,6 +4332,12 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         if want_arg_tys {
             self.call_arg_tys = callee_body.as_ref().map(|b| self.param_c_tys(b));
+        }
+        // A function that takes a result placement is passed where this call's value goes,
+        // after every argument it writes (spec §14.6, T-0117 stage 2).
+        if callee_body.as_ref().is_some_and(|b| self.g.takes_result(&b.owner)) {
+            let p = self.call_placement(e);
+            vals.push(p);
         }
         let call = Expr::call(fname, vals);
         // `xs[i]` on a container is its `index`, which lends `&T`; the checker types the
@@ -4327,9 +4640,27 @@ impl<'g, 'a> Lower<'g, 'a> {
                 next += 1;
             }
         }
+        let mut params = params;
+        let passes = self.g.passes_result(ret);
+        if passes {
+            let a = self.g.allocator_ptr();
+            params.push(format!("{} {RESULT_PLACEMENT}", self.g.c_ty(&a)));
+        }
+        if self.g.named_takes_result(f) {
+            passed.push(if passes {
+                RESULT_PLACEMENT.to_owned()
+            } else {
+                self.g.heap_placement_text()
+            });
+        }
         let params = if params.is_empty() { "void".to_owned() } else { params.join(", ") };
         let call = format!("{f}({})", passed.join(", "));
         let body = if ret_c == "void" { format!("{call};") } else { format!("return {call};") };
+        let body = if passes && !self.g.named_takes_result(f) {
+            format!("(void){RESULT_PLACEMENT};\n    {body}")
+        } else {
+            body
+        };
         let _ = writeln!(self.g.helper_protos, "static {ret_c} {name}({params});");
         let _ =
             write!(self.g.helper_defs, "static {ret_c} {name}({params}) {{\n    {body}\n}}\n\n");
@@ -4453,6 +4784,10 @@ impl<'g, 'a> Lower<'g, 'a> {
         for ((v, at), want) in given.into_iter().zip(&given_tys).zip(&params) {
             vals.push(self.coerce(v, at, want));
         }
+        if self.g.passes_result(&ret) {
+            let p = self.result_arg();
+            vals.push(p);
+        }
         let slot =
             Expr::Cast(format!("const {table}*"), Box::new(p.arrow("dz_vt"))).arrow(sanitize(name));
         let call = Expr::CallPtr(Box::new(slot), vals);
@@ -4528,6 +4863,16 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
             }
         }
+        let passes = self
+            .g
+            .trait_slots(trait_sym)
+            .into_iter()
+            .find(|(m, _)| m == name)
+            .is_some_and(|(_, s)| self.g.passes_result(&s.ret));
+        if passes {
+            let p = self.result_arg();
+            vals.push(p);
+        }
         let slot = h.field("vt").arrow(sanitize(name));
         Expr::CallPtr(Box::new(slot), vals)
     }
@@ -4561,10 +4906,6 @@ impl<'g, 'a> Lower<'g, 'a> {
                         let m = self.g.ws.module(m).name.clone();
                         self.str_value(&m)
                     }
-                    "placement" => match self.g.res.lookup(self.g.res.prelude, "Allocators") {
-                        Some(sym) => self.assoc_const(sym, "Global", &ex.ty),
-                        None => self.unsupported("`#placement` with no `Allocators`"),
-                    },
                     other => self.unsupported(format!("`#{other}` as a default")),
                 }
             }
@@ -4677,6 +5018,46 @@ fn pointee(t: &Ty) -> &Ty {
         Ty::Ref { inner, .. } | Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => inner,
         _ => t,
     }
+}
+
+/// Whether `e` is a literal, or an array of them, that `Lower::literal_init` writes as a C
+/// constant initializer: the same cases, so the two agree.
+fn literal_tree(body: &Body, e: ExprId) -> bool {
+    let ex = body.expr(e);
+    match &ex.kind {
+        ExprKind::Int(_) => matches!(ex.ty, Ty::Int(_) | Ty::Float(_)),
+        ExprKind::Float(_) => matches!(ex.ty, Ty::Float(_)),
+        ExprKind::Bool(_) => true,
+        ExprKind::Char(_) => matches!(ex.ty, Ty::Char),
+        ExprKind::Str(_) => matches!(ex.ty, Ty::Str | Ty::ConstStr),
+        ExprKind::ArrayLit(parts) => {
+            matches!(ex.ty, Ty::Array { .. })
+                && !parts.is_empty()
+                && parts.iter().all(|p| literal_tree(body, *p))
+        }
+        _ => false,
+    }
+}
+
+/// The value of a module's constant that is an array of literals, which its C function
+/// gives the address of, to be read in place.
+fn in_place_constant(body: &Body) -> Option<ExprId> {
+    if !matches!(body.owner, BodyOwner::Const(_)) {
+        return None;
+    }
+    let block = body.block(body.root);
+    let [s] = block.stmts.as_slice() else { return None };
+    let dz_hir::StmtKind::Expr(e) = body.stmt(*s).kind else { return None };
+    (matches!(body.expr(e).ty, Ty::Array { .. }) && literal_tree(body, e)).then_some(e)
+}
+
+/// The C name of a function's hidden result placement: where its caller wants its result
+/// built (spec §14.6, T-0117 stage 2).
+const RESULT_PLACEMENT: &str = "dz_result";
+
+/// The C name of block `id`'s region.
+fn region_name(id: BlockId) -> String {
+    format!("dz_region{}", id.index())
 }
 
 fn is_lvalue(e: &Expr) -> bool {

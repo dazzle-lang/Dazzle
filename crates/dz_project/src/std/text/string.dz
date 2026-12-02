@@ -89,6 +89,20 @@ pub struct String {
         let cp = c as u32
         if cp < 0x80 {
             // ASCII, the common case: one byte where the zero was, and a new zero after it.
+            if m_len < STRING_INLINE {
+                // Short, with room: the byte goes inside the string. A path of its own, which
+                // never reads the heap's pointer: read as `start()` reads it, a C compiler
+                // may load it whatever the branch says, and that word overlaps the byte just
+                // written, which the processor cannot forward to a wider load. `words` ran
+                // half again as long for it.
+                unsafe { destroy(m_store[1]) }
+                let inside: ^usize = &m_store[0]
+                let p = unsafe { inside as ^mut u8 }
+                unsafe { p[m_len] = cp as u8 }
+                unsafe { p[m_len + 1] = 0 }
+                m_len += 1
+                return
+            }
             let len = self.byte_len()
             if len == self.capacity() {
                 self.make_room(len + 1, loc)

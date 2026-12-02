@@ -80,9 +80,15 @@ impl Gen<'_> {
                                 let _ = writeln!(body, "    {f}(({xc}*)v);");
                             }
                         }
+                        let arenas = self.arena_fields(x);
                         for i in (start..end).rev() {
                             if let Some(g) = self.drop_glue(&fields[i]) {
                                 let _ = writeln!(body, "    {g}(&v->{});", names[i]);
+                            }
+                            // Its owner arena, after the elements, which free into it.
+                            if arenas.iter().any(|(k, _)| *k == i) && self.arena_fns().is_some() {
+                                let slot = crate::arena_slot(&names[i]);
+                                let _ = writeln!(body, "    dz_arena_unmake(v->{slot});");
                             }
                         }
                         end = start;
@@ -143,6 +149,53 @@ impl Gen<'_> {
         Some(name)
     }
 
+    /// Whether dropping a `t` runs none of the program's own code: every `drop` in it is
+    /// `std`'s, which on a reset value frees nothing and says nothing (spec §6.4). A trait
+    /// object may be anything, so it is not.
+    pub fn drop_is_std_only(&self, t: &Ty) -> bool {
+        fn go(g: &Gen<'_>, t: &Ty, depth: usize) -> bool {
+            if depth > 8 {
+                return false;
+            }
+            if g.trait_object(t).is_some() {
+                return false;
+            }
+            match t {
+                Ty::Named { sym, args } => {
+                    let own_drop = g.hir.find(&BodyOwner::Drop(*sym)).is_some()
+                        || g.table.drop_impl(*sym).is_some();
+                    if own_drop && g.res.symbol(*sym).module != g.res.prelude {
+                        return false;
+                    }
+                    let fields_ok = match g.table.get(*sym) {
+                        Some(ItemSig::Struct(s)) => g
+                            .table
+                            .field_types(*sym, args, &s.fields)
+                            .iter()
+                            .all(|f| go(g, f, depth + 1)),
+                        Some(ItemSig::Union { variants, .. }) => variants.iter().all(|v| {
+                            v.carries.map_or(true, |c| go(g, &Ty::plain(c), depth + 1))
+                                && g.table
+                                    .payload_types(*sym, args, v)
+                                    .iter()
+                                    .all(|f| go(g, f, depth + 1))
+                        }),
+                        _ => true,
+                    };
+                    // A container's elements are dropped by its own `drop`.
+                    fields_ok && args.iter().all(|a| go(g, a, depth + 1))
+                }
+                Ty::Optional(i) | Ty::OwnPtr { inner: i, .. } | Ty::Fallible(i) => {
+                    go(g, i, depth + 1)
+                }
+                Ty::Array { elem, .. } => go(g, elem, depth + 1),
+                Ty::Tuple(ts) => ts.iter().all(|x| go(g, x, depth + 1)),
+                _ => true,
+            }
+        }
+        go(self, t, 0)
+    }
+
     /// The type's own `drop`, written in it or in an `impl Drop` (spec §6.5).
     fn user_drop(&mut self, sym: SymbolId, args: &[Ty]) -> Option<String> {
         let own = BodyOwner::Drop(sym);
@@ -171,6 +224,62 @@ impl Gen<'_> {
         self.impl_fn_name(imp, &map, "clone", &[])
     }
 
+    /// The function that copies the `t` a pointer points at into a placement, its second
+    /// parameter (spec §14.6, T-0140), as the C++ output's placed copy constructor: a type
+    /// with a `copy` of its own runs it, which takes the placement; any other copies each
+    /// field that keeps an allocator into it, and the rest as a plain copy does. `None`
+    /// where a copy of `t` cannot be placed: it is the plain copy.
+    pub fn placed_copy_glue(&mut self, t: &Ty) -> Option<String> {
+        use dz_flow::placement::{placed_copy, placed_copy_kind, PlacedCopy};
+        if self.placements.is_none() || !placed_copy(self.table, self.res, t) {
+            return None;
+        }
+        let Ty::Named { sym, args } = t else { return None };
+        let kind = placed_copy_kind(self.table, self.res, *sym)?;
+        let name = format!("dz_pcopy__{}", self.mangle(t));
+        if !self.helpers.insert(name.clone()) {
+            return Some(name);
+        }
+        let c = self.c_ty(t);
+        let alloc = self.allocator_ptr();
+        let a = self.c_ty(&alloc);
+        let _ = writeln!(self.helper_protos, "static {c} {name}({c}* src, {a} at);");
+        let body = match kind {
+            PlacedCopy::Written => match self.user_copy(*sym, args) {
+                Some(f) if self.named_takes_result(&f) => {
+                    let d = self.default_value(t);
+                    format!("    {c} v = {};\n    {f}(&v, src, at);\n", d.text())
+                }
+                _ => {
+                    let g = self.copy_glue(t).unwrap_or_default();
+                    format!("    (void)at;\n    {c} v = {g}(src);\n")
+                }
+            },
+            PlacedCopy::Memberwise => {
+                let s = self.table.struct_sig(*sym).cloned()?;
+                let fields = self.table.field_types(*sym, args, &s.fields);
+                let mut body = format!("    {c} v = *src;\n    (void)at;\n");
+                for (f, ft) in s.fields.iter().zip(&fields) {
+                    let f = field_name(&f.name);
+                    if let Some(g) = self.placed_copy_glue(ft) {
+                        let _ = writeln!(body, "    v.{f} = {g}(&src->{f}, at);");
+                    } else if let Some(g) = self.copy_glue(ft) {
+                        let _ = writeln!(body, "    v.{f} = {g}(&src->{f});");
+                    }
+                }
+                for (_, f) in self.arena_fields(*sym) {
+                    let _ = writeln!(body, "    v.{} = NULL;", crate::arena_slot(&f));
+                }
+                body
+            }
+        };
+        let _ = write!(
+            self.helper_defs,
+            "static {c} {name}({c}* src, {a} at) {{\n{body}    return v;\n}}\n\n"
+        );
+        Some(name)
+    }
+
     /// The function that makes a copy of the `t` a pointer points at, made the first time
     /// it is needed; `None` for a type whose bytes are its copy. A type with an `impl Clone`
     /// is copied by running it on a value at its defaults, which is what C++'s copy
@@ -195,7 +304,11 @@ impl Gen<'_> {
                         match self.user_copy(*sym, args) {
                             Some(f) => {
                                 let d = self.default_value(t);
-                                body = format!("    {c} v = {};\n    {f}(&v, src);\n", d.text());
+                                // A copy builds on the heap, as C++'s copy constructor
+                                // did: a placed copy is the caller's (spec §14.6).
+                                let heap = self.heap_arg(&f);
+                                body =
+                                    format!("    {c} v = {};\n    {f}(&v, src{heap});\n", d.text());
                             }
                             None => self.unsupported(format!("the `impl Clone` of {m}")),
                         }
@@ -206,6 +319,11 @@ impl Gen<'_> {
                                 let f = field_name(&f.name);
                                 let _ = writeln!(body, "    v.{f} = {g}(&src->{f});");
                             }
+                        }
+                        // A copy starts with no owner arena: its elements are built
+                        // elsewhere (T-0120).
+                        for (_, f) in self.arena_fields(*sym) {
+                            let _ = writeln!(body, "    v.{} = NULL;", crate::arena_slot(&f));
                         }
                     }
                 }
@@ -477,7 +595,10 @@ impl Gen<'_> {
         if f.has_default {
             let member = BodyOwner::PayloadDefault { owner, variant, index };
             match self.member_name(owner, args, &member, &format!("default_v{variant}_{index}")) {
-                Some(fname) => return Expr::call(fname, vec![]),
+                Some(fname) => {
+                    let heap = self.heap_args(&fname);
+                    return Expr::call(fname, heap);
+                }
                 None => {
                     self.unsupported(format!("the default of field `{}`", f.name));
                     return Expr::raw("0");
@@ -499,7 +620,10 @@ impl Gen<'_> {
             let owner_args =
                 if owner == sym { args.to_vec() } else { self.table.args_as(sym, args, owner) };
             match self.member_name(owner, &owner_args, &member, &format!("default{index}")) {
-                Some(fname) => return Expr::call(fname, vec![]),
+                Some(fname) => {
+                    let heap = self.heap_args(&fname);
+                    return Expr::call(fname, heap);
+                }
                 None => {
                     self.unsupported(format!("the default of field `{}`", f.name));
                     return Expr::raw("0");
@@ -541,6 +665,10 @@ impl Gen<'_> {
                     let line = self.reset_member(&place, ft, || Some((owner, i)), sym, &args);
                     zero &= line.starts_with("    memset(");
                     lines.push_str(&line);
+                }
+                // The move took its owner arenas along, with the elements in them.
+                for (_, f) in self.arena_fields(sym) {
+                    let _ = writeln!(lines, "    v->{} = NULL;", crate::arena_slot(&f));
                 }
                 if zero && !self.is_poly(sym) {
                     return None;

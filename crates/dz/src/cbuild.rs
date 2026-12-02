@@ -51,6 +51,12 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         &analysis.files,
         args.line_directives,
         optimize != Optimize::Debug,
+        // Memory is placed as the C++ build places it: unless the root manifest says
+        // `regions = false`, or `DZ_REGIONS=0` builds the heap-only program (spec §14.6).
+        analysis.placements.as_ref().filter(|_| {
+            ws.module(ws.root).build.regions
+                && !std::env::var_os("DZ_REGIONS").is_some_and(|v| v == "0")
+        }),
     );
     let c_dir = root.join("c");
     let obj_dir = c_dir.join("obj");

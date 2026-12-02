@@ -89,7 +89,13 @@ impl Gen<'_> {
     fn slot_signature(&mut self, sig: &dz_check::FnSig) -> (String, Vec<String>) {
         let ret = if sig.fallible { Ty::Fallible(sig.ret.clone().into()) } else { sig.ret.clone() };
         let ret = self.c_ty(&ret);
-        let params = sig.params.iter().map(|p| self.c_ty(&p.ty)).collect();
+        let mut params: Vec<String> = sig.params.iter().map(|p| self.c_ty(&p.ty)).collect();
+        // Where its result goes, as every implementation's: both are decided by the
+        // trait's signature (spec §14.6, T-0117 stage 2).
+        if self.passes_result(&sig.ret) {
+            let a = self.allocator_ptr();
+            params.push(self.c_ty(&a));
+        }
         (ret, params)
     }
 
@@ -124,12 +130,14 @@ impl Gen<'_> {
             list.extend(params.iter().enumerate().map(|(i, p)| format!("{p} a{i}")));
             let recv = if by_ref { format!("({c}*)self") } else { format!("*({c}*)self") };
             let mut args = vec![recv];
-            args.extend((0..params.len()).map(|i| format!("a{i}")));
+            let passes = self.passes_result(&sig.ret);
+            let (forwarded, unused) = self.forwarded_args(&f, params.len(), passes);
+            args.extend(forwarded);
             let ret_kw = if ret == "void" { "" } else { "return " };
             let _ = writeln!(self.helper_protos, "static {ret} {thunk}({});", list.join(", "));
             let _ = write!(
                 self.helper_defs,
-                "static {ret} {thunk}({}) {{\n    {ret_kw}{f}({});\n}}\n\n",
+                "static {ret} {thunk}({}) {{\n    {unused}{ret_kw}{f}({});\n}}\n\n",
                 list.join(", "),
                 args.join(", ")
             );

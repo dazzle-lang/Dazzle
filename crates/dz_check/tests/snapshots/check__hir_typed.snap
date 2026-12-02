@@ -18168,36 +18168,84 @@ body method String::push -> void
         local _3 cp: u32
         int 128: u32
       block
-        let _4 len: usize
+        if: void
+          binary <: bool
+            field #1: usize
+              local _0 self: String
+            const STRING_INLINE: usize
+          block
+            block-value: void
+              block
+                builtin destroy: void
+                  index: usize
+                    field #0: [2]usize
+                      local _0 self: String
+                    int 1: usize
+            let _4 inside: ^usize
+              ref: &usize
+                index: usize
+                  field #0: [2]usize
+                    local _0 self: String
+                  int 0: usize
+            let _5 p: ^mut u8
+              block-value: ^mut u8
+                block
+                  cast: ^mut u8
+                    local _4 inside: ^usize
+            block-value: void
+              block
+                assign =
+                  index: u8
+                    local _5 p: ^mut u8
+                    field #1: usize
+                      local _0 self: String
+                  cast: u8
+                    local _3 cp: u32
+            block-value: void
+              block
+                assign =
+                  index: u8
+                    local _5 p: ^mut u8
+                    binary +: usize
+                      field #1: usize
+                        local _0 self: String
+                      int 1: usize
+                  int 0: u8
+            assign +=
+              field #1: usize
+                local _0 self: String
+              int 1: usize
+            return: !
+        let _6 len: usize
           call-method String::byte_len: usize
             local _0 self: String
         if: void
           binary ==: bool
-            local _4 len: usize
+            local _6 len: usize
             call-method String::capacity: usize
               local _0 self: String
           block
             call-method String::make_room: void
               local _0 self: String
               binary +: usize
-                local _4 len: usize
+                local _6 len: usize
                 int 1: usize
               local _2 loc: SourceLocation
-        let _5 p: ^mut u8
+        let _7 p: ^mut u8
           call-method String::start: ^mut u8
             local _0 self: String
         block-value: void
           block
             assign =
               index: u8
-                local _5 p: ^mut u8
-                local _4 len: usize
+                local _7 p: ^mut u8
+                local _6 len: usize
               cast: u8
                 local _3 cp: u32
         call-method String::set_len: void
           local _0 self: String
           binary +: usize
-            local _4 len: usize
+            local _6 len: usize
             int 1: usize
         return: !
     call-method String::push_encoded: void

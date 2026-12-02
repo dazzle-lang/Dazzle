@@ -245,7 +245,13 @@ impl Gen<'_> {
             }
             Ty::Fn { params, ret, .. } => {
                 let r = self.c_ty(ret);
-                let ps: Vec<String> = params.iter().map(|p| self.c_ty(p)).collect();
+                let mut ps: Vec<String> = params.iter().map(|p| self.c_ty(p)).collect();
+                // A function value passes where its result goes, as a call by name does
+                // (spec §14.6).
+                if self.passes_result(ret) {
+                    let a = self.allocator_ptr();
+                    ps.push(self.c_ty(&a));
+                }
                 let ps = if ps.is_empty() { "void".to_owned() } else { ps.join(", ") };
                 let _ = writeln!(def, "typedef {r} (*{name})({ps});");
             }
@@ -299,9 +305,15 @@ impl Gen<'_> {
                 // A polymorphic struct's table, at the same place in every struct of its
                 // chain (`poly.rs`).
                 let vt_at = self.table_field_at(sym);
+                let arenas = self.arena_fields(sym);
+                let slot_ty = self.owner_arena_ptr().map(|p| self.c_ty(&p));
                 for (i, (f, t)) in names.iter().zip(&fields).enumerate() {
                     if vt_at == Some(i) {
                         body.push_str("    const void* dz_vt;\n");
+                    }
+                    // The arena kept for a field emptied only all at once (T-0120).
+                    if let (true, Some(a)) = (arenas.iter().any(|(k, _)| *k == i), &slot_ty) {
+                        let _ = writeln!(body, "    {a} {};", crate::arena_slot(f));
                     }
                     let c = self.c_ty(t);
                     let _ = writeln!(body, "    {c} {f};");

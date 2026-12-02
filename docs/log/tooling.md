@@ -2920,3 +2920,47 @@ after:
 
 Most of what is left is memory placement, which the C++ build has and the C build does not:
 with regions off in the C++ build, clang's `words` was 0.98. T-0341 lists the rest.
+
+## The C backend's speed: memory placement, and three found with `perf` (T-0341; 2026-12-02)
+
+Memory placement (spec §14.6) is ported to the C backend, from `dz_flow::placement` as
+`dz_cpp` uses it. A region is a `ScopeArena` local. A result function takes its caller's
+placement as a last parameter, `dz_result`, an `Allocator` trait object; function types,
+trait tables' slots and their thunks carry it too when the type they return keeps an
+allocator, and where a function's placement and its type's disagree, `fn_value` writes an
+adapter that adds or drops it. A container's home places what is built into it; an owner's
+arena field has a `dz_arena_<field>` slot beside it, made on first use, reset by `clear()`
+and unmade by the drop. A placed copy calls the type's own `copy` with the placement, or
+copies memberwise, each placed field through `dz_pcopy`. `DZ_REGIONS=0` or `regions =
+false` turns it off, as for C++. clang's `expr` went from 1.17 to 1.03 and `frame` from
+1.52 to 1.09.
+
+Then three, each found with `perf record -e cycles:u` and the hot instructions:
+
+- `words` read its keyword table, a module's constant array of literals, by copying it out
+  at each read. Its function now gives the address of one `static const`, which each use
+  reads through.
+- A local a function returns was moved into a temporary, reset and dropped, which copied
+  `frame`'s 664-byte `Formatter` twice per `format!`. It goes back as itself now, its drop
+  left out of the `return`'s, where every `drop` in its type is `std`'s: D-0143 runs a
+  program's own `drop` on the moved-from value, which `default_bodies` and
+  `generic_methods` print (`Gen::drop_is_std_only`).
+- `std`'s `String::push`: clang loaded a short string's heap pointer before testing which
+  kind it was, 8 bytes over the byte the last `push` had stored, a store-forwarding stall
+  per character. The C++ build compiled the same `std` code with a branch, since inlining
+  left it a different shape; `__builtin_expect` on the test alone took `words` from 1.50
+  to 0.98. Dazzle has no branch hint, so `push` has a fast path for a short string with
+  room that never reads the pointer, which made the C++ build 7% faster too.
+
+`dz_rt.c` defines `_DARWIN_C_SOURCE`, which macOS needs for `st_mtimespec` and
+`_SC_NPROCESSORS_ONLN` beside `_POSIX_C_SOURCE`.
+
+C time over C++ time, both with regions:
+
+| | astar | expr | frame | generics | nbody | raytrace | words |
+|---|---|---|---|---|---|---|---|
+| gcc | 1.01 | 1.48 | 1.26 | 1.03 | 1.01 | 1.18 | 1.06 |
+| clang | 1.10 | 1.01 | 1.09 | 1.14 | 1.00 | 1.00 | 1.01 |
+
+T-0341 lists what is left: clang's `astar` and `generics`, the compiler's failure paths as
+cold, large values returned through the caller's slot, gcc's `raytrace`.

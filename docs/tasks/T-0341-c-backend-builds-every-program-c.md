@@ -132,26 +132,53 @@ constructors that only store their parameters) and of the per-type glue (drop, d
 copy, a trait table's entry), so a moved-from value's reset and drop fold away. The run test
 builds every program both ways.
 
-`tests/bench_programs`, C time over C++ time, 2026-12-02 (7 runs each, interleaved; the C++
-build places memory in regions, the C build does not yet):
+Memory placement (spec §14.6) is ported, from `dz_flow::placement` as `dz_cpp` uses it:
+a region is a `ScopeArena` local; a result function takes its caller's placement as a last
+parameter, `dz_result`, which function types, trait tables' slots and their thunks carry
+too (`Gen::passes_result`, `forwarded_args`, and `fn_value`'s adapter where a function's
+placement and its type's disagree); a container's home and an owner's arena field (a
+`dz_arena_<field>` slot beside it, made on first use, reset by `clear()`, unmade by the
+drop) place what is built into them; a placed copy calls the type's `copy` with the
+placement or copies memberwise. `DZ_REGIONS=0` or `regions = false` turns it off, as for
+C++.
+
+Three more were found with `perf`. A module's constant array of literals is one `static
+const` its function gives the address of, read in place (it was copied out at each read,
+`words`' keyword table). A local a function returns goes back as itself, not through a
+moved temporary, where every `drop` in its type is `std`'s (D-0143 runs a program's own
+`drop` on the moved-from value; `Gen::drop_is_std_only`): `frame`'s 664-byte `Formatter`.
+And `std`'s `String::push` appends to a short string without reading the heap pointer:
+clang had loaded it before the test, 8 bytes over the byte the last `push` stored, a
+store-forwarding stall per character, in the C build only because inlining left a
+different shape there (it made the C++ build 7% faster too).
+
+`tests/bench_programs`, C time over C++ time, 2026-12-02 (7 runs each, interleaved, both
+with regions):
 
 | | astar | expr | frame | generics | nbody | raytrace | words |
 |---|---|---|---|---|---|---|---|
-| gcc, before | 1.23 | 1.73 | 2.19 | 1.17 | 6.82 | 1.14 | 1.31 |
-| gcc, now | 1.05 | 1.66 | 1.89 | 1.06 | 1.00 | 1.19 | 1.20 |
-| clang, before | 1.25 | 1.29 | 1.65 | 1.08 | 6.87 | 1.14 | 1.45 |
-| clang, now | 1.15 | 1.17 | 1.52 | 1.17 | 0.99 | 1.01 | 1.67 |
+| gcc, first | 1.23 | 1.73 | 2.19 | 1.17 | 6.82 | 1.14 | 1.31 |
+| gcc, now | 1.01 | 1.48 | 1.26 | 1.03 | 1.01 | 1.18 | 1.06 |
+| clang, first | 1.25 | 1.29 | 1.65 | 1.08 | 6.87 | 1.14 | 1.45 |
+| clang, now | 1.10 | 1.01 | 1.09 | 1.14 | 1.00 | 1.00 | 1.01 |
 
-What is left of the gap: memory placement (spec §14.6) is the C++ build's and not the C
-build's (`#placement` is always the heap fallback in `lower.rs`): with `DZ_REGIONS=0` on the
-C++ side, clang's `words` was 0.98 and `expr` 1.12, and `frame`'s, `expr`'s and
-`generics`'s labels and keys are built where C++ builds them in an arena. Porting it, from
-`dz_flow::placement` as `dz_cpp` uses it, is the next step. Then: gcc's `raytrace` runs
-the same instructions as C++ (4% more, with fewer branches) and 19% slower, which a profile
-with hardware counters should explain; forcing `#[inline]` bodies costs clang's `generics`
-7% (1.10 without), with the same bodies forced as the C++ output's; and the ideas the C
-backend allows beyond C++, such as not resetting a moved-from value whose drop does nothing
-at its defaults.
+What is left, clang first, since release builds go through it:
+
+- **clang `astar` (1.10) and `generics` (1.14)** are not profiled yet. Forcing `#[inline]`
+  bodies cost `generics` 7% once (1.10 without). Start with `perf record -e cycles:u` on
+  both builds and compare the hot functions.
+- **The compiler's own failure paths as cold**: a panic, a bounds check, a division by
+  zero behind `__builtin_expect` or `cold`, through a macro empty for TCC and MSVC, so
+  clang and gcc stop guessing wrong as they did in `String::push` (`__builtin_expect` on
+  its test alone took `words` from 1.50 to 0.98). No language change.
+- **A large value returned through a slot its caller passes**: gcc's `expr` (1.48) copies
+  the `Token` `peek` returns, then its payload again, and its 16-byte reloads straddle the
+  stores; `frame`'s `Formatter` is still copied where a function returns one it did not
+  build in a local. Binding a `case` payload in place alone gained nothing.
+- **gcc `raytrace` (1.18)** runs the same instructions as C++ (4% more, fewer branches);
+  a profile with hardware counters should explain it.
+- **Beyond C++**: `restrict` on a `&mut` parameter, which Dazzle proves exclusive; not
+  resetting or dropping a moved-from value the flow analysis knows is reset.
 
 **What comes after:** D-0145 is decided (2026-12-02, option 1): C is the only output and C++
 header import goes. [T-0342](T-0342-c-only-output-c-backend-c.md) makes `dz_c` the default
@@ -174,4 +201,6 @@ and removes `dz_cpp` and C++ import once this task is done.
 | A branch's temporary that lives to the block's end | `Lower::held` in `lower.rs` |
 | A debug build's tie guards, the stale-`Error` check | `Lower::tie_guards`, `dz_tie_killed`; `dz_checked_error` in `runtime.rs`, called from `Lower::field` |
 | `Enum`'s functions on an enum | `Gen::enum_fn` in `glue.rs` |
+| Memory placement (spec §14.6): regions, result placements, homes, owner arenas, placed copies | `Lower::open_region`, `call_placement`, `home_placement`, `arena_placement`, `arena_cleared`, `skips_drop` in `lower.rs`; `Gen::takes_result`, `passes_result`, `fn_value`, `forwarded_args`, `heap_placement_text`, `arena_fields`, `arena_fns` in `lib.rs`; `Gen::placed_copy_glue` in `glue.rs`; the placements passed in by `crates/dz/src/cbuild.rs` |
+| A constant array of literals read in place; a local returned as it is | `in_place_constant`, `Lower::static_constant` and `Lower::returned` in `lower.rs`; `Gen::drop_is_std_only` in `glue.rs` |
 | The model for each missing piece | `crates/dz_cpp/src/lib.rs` and `runtime.rs`; `std`'s natives in `dz_native.cpp`, emitted beside the C++ |
