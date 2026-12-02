@@ -1393,15 +1393,66 @@ enum Up {
     Stmt(StmtId),
 }
 
+/// One of a body's ids, which number its expressions, statements and blocks from zero.
+trait BodyId: Copy {
+    fn index(self) -> usize;
+}
+
+impl BodyId for ExprId {
+    fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+
+impl BodyId for StmtId {
+    fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+
+impl BodyId for BlockId {
+    fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+
+/// A map from a body's ids, kept as a list the id indexes: [`Cx::new`] records something
+/// of nearly every node, and the proposer looks them up for every site: hashing each id
+/// was two thirds of what making them cost (T-0291).
+struct ById<K, V> {
+    at: Vec<Option<V>>,
+    id: std::marker::PhantomData<K>,
+}
+
+impl<K, V> Default for ById<K, V> {
+    fn default() -> Self {
+        ById { at: Vec::new(), id: std::marker::PhantomData }
+    }
+}
+
+impl<K: BodyId, V> ById<K, V> {
+    fn get(&self, k: &K) -> Option<&V> {
+        self.at.get(k.index())?.as_ref()
+    }
+
+    fn insert(&mut self, k: K, v: V) {
+        let i = k.index();
+        if i >= self.at.len() {
+            self.at.resize_with(i + 1, || None);
+        }
+        self.at[i] = Some(v);
+    }
+}
+
 struct Cx<'a> {
     table: &'a TypeTable,
     res: &'a Resolution,
     body: &'a Body,
-    up: HashMap<ExprId, Up>,
-    expr_block: HashMap<ExprId, BlockId>,
-    stmt_block: HashMap<StmtId, BlockId>,
+    up: ById<ExprId, Up>,
+    expr_block: ById<ExprId, BlockId>,
+    stmt_block: ById<StmtId, BlockId>,
     /// Each block's kind, the block around it, and the expression it is part of.
-    blocks: HashMap<BlockId, (Kind, Option<BlockId>, Option<ExprId>)>,
+    blocks: ById<BlockId, (Kind, Option<BlockId>, Option<ExprId>)>,
     /// The body is a result function's: what it returns can be built where its caller
     /// keeps it.
     returns_result: bool,
@@ -1416,6 +1467,12 @@ struct Cx<'a> {
     /// The bodies of `parallel for` loops, each pass of which runs on a thread of its own
     /// (spec §22.3), with the loop's span.
     passes: HashMap<BlockId, Span>,
+    /// The expressions that read each local, `ExprKind::Local`, in id order: what the
+    /// proposer's questions about a local walk, asked of every site, found once (T-0291).
+    uses: HashMap<LocalId, Vec<ExprId>>,
+    /// What [`crate::storing::keeps`] reads of the body, made when it is first asked about a
+    /// container and kept for the others.
+    walk: std::cell::OnceCell<crate::storing::Walk<'a>>,
 }
 
 /// What the uses of a local do with it.
@@ -1457,13 +1514,20 @@ impl<'a> Cx<'a> {
             staying,
             arenas,
             module: owner_module(table, res, &body.owner),
-            up: HashMap::new(),
-            expr_block: HashMap::new(),
-            stmt_block: HashMap::new(),
-            blocks: HashMap::new(),
+            up: ById::default(),
+            expr_block: ById::default(),
+            stmt_block: ById::default(),
+            blocks: ById::default(),
             lent: HashMap::new(),
             passes: HashMap::new(),
+            uses: HashMap::new(),
+            walk: std::cell::OnceCell::new(),
         };
+        for (i, e) in body.exprs.iter().enumerate() {
+            if let hir::ExprKind::Local(l) = e.kind {
+                cx.uses.entry(l).or_default().push(ExprId(i as u32));
+            }
+        }
         cx.walk_block(body.root, Kind::Root, None, None);
         cx
     }
@@ -1988,12 +2052,7 @@ impl<'a> Cx<'a> {
         if let Some(at) = xs.iter().find_map(|x| self.lent.get(x)) {
             return Escape::Leaves(("lent to another thread".to_owned(), Some(*at)));
         }
-        let mut uses: Vec<ExprId> = (0..self.body.exprs.len() as u32)
-            .map(ExprId)
-            .filter(
-                |e| matches!(self.body.expr(*e).kind, hir::ExprKind::Local(l) if xs.contains(&l)),
-            )
-            .collect();
+        let mut uses: Vec<ExprId> = self.uses_of_all(xs);
         uses.sort_by_key(|e| (self.body.expr(*e).span.start, e.0));
         let mut returned = false;
         let mut into = None;
@@ -2042,6 +2101,25 @@ impl<'a> Cx<'a> {
             (false, Some(into)) => into,
             (false, None) => Escape::Stays,
         }
+    }
+
+    /// The expressions that read any of `xs`, in id order.
+    fn uses_of_all(&self, xs: &[LocalId]) -> Vec<ExprId> {
+        let mut uses: Vec<ExprId> = xs.iter().flat_map(|x| self.uses_of(*x)).copied().collect();
+        uses.sort_by_key(|e| e.0);
+        uses.dedup();
+        uses
+    }
+
+    /// [`crate::storing::keeps`] of the local `container`.
+    fn keeps(&self, container: LocalId) -> bool {
+        let walk = self.walk.get_or_init(|| crate::storing::Walk::new(self.body));
+        crate::storing::keeps_in(walk, self.table, self.res, container)
+    }
+
+    /// The expressions that read `x`, in id order.
+    fn uses_of(&self, x: LocalId) -> &[ExprId] {
+        self.uses.get(&x).map_or(&[], Vec::as_slice)
     }
 
     /// Whether the use `u` of a local is held by the value assigned to that same local.
@@ -2305,13 +2383,7 @@ impl<'a> Cx<'a> {
         match self.loop_between(site, outer) {
             None => Err((format!("made before `{name}`'s block"), None)),
             Some(false) => Ok(target),
-            Some(true)
-                if direct
-                    && kept
-                    && crate::storing::keeps(self.body, self.table, self.res, container) =>
-            {
-                Ok(target)
-            }
+            Some(true) if direct && kept && self.keeps(container) => Ok(target),
             Some(true) => Err((format!("stored in `{name}` on every pass of a loop"), None)),
         }
     }
@@ -2435,10 +2507,7 @@ impl<'a> Cx<'a> {
     /// `&mut self` method returning something that owns memory: `pop`, `remove`) and then
     /// not kept here. Why, as "…" before the container's name, and where.
     fn lets_go(&self, container: LocalId) -> Option<(String, Option<Span>)> {
-        let uses = (0..self.body.exprs.len() as u32).map(ExprId).filter(
-            |e| matches!(self.body.expr(*e).kind, hir::ExprKind::Local(l) if l == container),
-        );
-        for u in uses {
+        for &u in self.uses_of(container) {
             let mut top = u;
             while let Some(Up::Expr(p)) = self.up.get(&top) {
                 let place = matches!(self.body.expr(*p).kind,

@@ -50,22 +50,84 @@ pub struct Drops<'a> {
     implementations: RefCell<HashMap<BodyOwner, Option<Vec<BodyOwner>>>>,
     /// Whether a body keeps what its `&mut` parameter is lent ([`Drops::keeps_lent`]).
     lent: RefCell<HashMap<(BodyOwner, LocalId), bool>>,
+    /// Each body's [`Shape`], made when [`replacing`] first asks about one of its locals.
+    shapes: RefCell<HashMap<BodyOwner, std::rc::Rc<Shape>>>,
 }
 
-/// Answers by type. `Ty` has no hash, and a program asks about few types.
+/// Answers by type, in the order they were worked out, which [`Memo::answer`] goes back
+/// to. `Ty` has no hash, so each answer is filed under its type's [`outline`], which equal
+/// types share, and compared in full there: a program of a hundred modules asks about
+/// thousands of types, and a list searched from the front was two thirds of what skipped
+/// drops cost (T-0291).
 #[derive(Default)]
-struct Memo(RefCell<Vec<(Ty, bool)>>);
+struct Memo(RefCell<Answers>);
+
+#[derive(Default)]
+struct Answers {
+    known: Vec<(Ty, bool)>,
+    /// The indices into `known` of each outline's answers, in increasing order.
+    by_outline: HashMap<u64, Vec<usize>>,
+}
+
+impl Answers {
+    fn find(&self, ty: &Ty, outline: u64) -> Option<usize> {
+        let at = self.by_outline.get(&outline)?;
+        at.iter().copied().find(|i| self.known[*i].0 == *ty)
+    }
+
+    /// Forgets every answer from `mark` on.
+    fn truncate(&mut self, mark: usize) {
+        while self.known.len() > mark {
+            let Some((ty, _)) = self.known.pop() else { break };
+            // The last answer is the last of its outline's, the one with the largest index.
+            if let Some(at) = self.by_outline.get_mut(&outline(&ty)) {
+                at.pop();
+            }
+        }
+    }
+}
+
+/// A hash of a type's shape, the same for equal types: its kind, the struct or union it
+/// names, and the same of the types inside it.
+fn outline(ty: &Ty) -> u64 {
+    use std::hash::{Hash, Hasher};
+    fn go(ty: &Ty, h: &mut std::collections::hash_map::DefaultHasher) {
+        std::mem::discriminant(ty).hash(h);
+        match ty {
+            Ty::Named { sym, args } => {
+                sym.hash(h);
+                args.iter().for_each(|t| go(t, h));
+            }
+            Ty::Optional(t) | Ty::Fallible(t) => go(t, h),
+            Ty::Ref { inner, .. } | Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => {
+                go(inner, h)
+            }
+            Ty::Array { elem, .. } | Ty::Slice { elem, .. } => go(elem, h),
+            Ty::Tuple(parts) => parts.iter().for_each(|t| go(t, h)),
+            _ => {}
+        }
+    }
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    go(ty, &mut h);
+    h.finish()
+}
 
 impl Memo {
     fn get(&self, ty: &Ty) -> Option<bool> {
-        self.0.borrow().iter().find(|(t, _)| t == ty).map(|(_, b)| *b)
+        let known = self.0.borrow();
+        known.find(ty, outline(ty)).map(|i| known.known[i].1)
     }
 
     fn set(&self, ty: &Ty, answer: bool) {
         let mut known = self.0.borrow_mut();
-        match known.iter_mut().find(|(t, _)| t == ty) {
-            Some(entry) => entry.1 = answer,
-            None => known.push((ty.clone(), answer)),
+        let outline = outline(ty);
+        match known.find(ty, outline) {
+            Some(i) => known.known[i].1 = answer,
+            None => {
+                let i = known.known.len();
+                known.known.push((ty.clone(), answer));
+                known.by_outline.entry(outline).or_default().push(i);
+            }
         }
     }
 
@@ -80,7 +142,7 @@ impl Memo {
         if let Some(known) = self.get(ty) {
             return known;
         }
-        let mark = self.0.borrow().len();
+        let mark = self.0.borrow().known.len();
         self.set(ty, true);
         let answer = compute();
         if !answer {
@@ -105,6 +167,7 @@ impl<'a> Drops<'a> {
             sealed: RefCell::default(),
             implementations: RefCell::default(),
             lent: RefCell::default(),
+            shapes: RefCell::default(),
         }
     }
 
@@ -313,6 +376,16 @@ impl<'a> Drops<'a> {
         let param = *callee_body.params.get(index + offset)?;
         matches!(callee_body.local(param).ty, Ty::Ref { mutable: true, .. })
             .then_some((callee_body, param))
+    }
+
+    /// The [`Shape`] of `body`, one of the program's.
+    fn shape(&self, body: &Body) -> std::rc::Rc<Shape> {
+        if let Some(known) = self.shapes.borrow().get(&body.owner) {
+            return known.clone();
+        }
+        let shape = std::rc::Rc::new(Shape::of(body));
+        self.shapes.borrow_mut().insert(body.owner.clone(), shape.clone());
+        shape
     }
 
     /// Whether a value of `ty` owns something its drop gives back: what `needs_drop` says,
@@ -1082,26 +1155,52 @@ fn replaced_otherwise(d: &Drops<'_>, body: &Body, x: LocalId) -> bool {
     replacing(d, body, x, true)
 }
 
+/// What [`replacing`] reads of a body besides its expressions, the same for every local it
+/// asks about, so made once for each body (T-0291).
+struct Shape {
+    /// What holds each expression.
+    parent: HashMap<ExprId, ExprId>,
+    /// The assignment each target is of, and the `for` each subject is of.
+    stmt_of: HashMap<ExprId, StmtId>,
+    /// The expressions that read each local, in id order.
+    uses: HashMap<LocalId, Vec<ExprId>>,
+}
+
+impl Shape {
+    fn of(body: &Body) -> Shape {
+        let mut parent: HashMap<ExprId, ExprId> = HashMap::new();
+        let mut uses: HashMap<LocalId, Vec<ExprId>> = HashMap::new();
+        for i in 0..body.exprs.len() as u32 {
+            let e = ExprId(i);
+            for c in children(body, e) {
+                parent.insert(c, e);
+            }
+            if let hir::ExprKind::Local(l) = body.expr(e).kind {
+                uses.entry(l).or_default().push(e);
+            }
+        }
+        let mut stmt_of: HashMap<ExprId, StmtId> = HashMap::new();
+        for s in (0..body.stmts.len() as u32).map(StmtId) {
+            match &body.stmt(s).kind {
+                hir::StmtKind::Assign { target, .. } => {
+                    stmt_of.insert(*target, s);
+                }
+                hir::StmtKind::For { subject, .. } => {
+                    stmt_of.insert(*subject, s);
+                }
+                _ => {}
+            }
+        }
+        Shape { parent, stmt_of, uses }
+    }
+}
+
 fn replacing(d: &Drops<'_>, body: &Body, x: LocalId, whole_assign_followed: bool) -> bool {
     // The place each use of `x` is the root of, and what holds that place.
-    let parent = parents(body);
-    let mut stmt_of: HashMap<ExprId, StmtId> = HashMap::new();
-    for s in (0..body.stmts.len() as u32).map(StmtId) {
-        match &body.stmt(s).kind {
-            hir::StmtKind::Assign { target, .. } => {
-                stmt_of.insert(*target, s);
-            }
-            hir::StmtKind::For { subject, .. } => {
-                stmt_of.insert(*subject, s);
-            }
-            _ => {}
-        }
-    }
-    let uses = (0..body.exprs.len() as u32)
-        .map(ExprId)
-        .filter(|e| matches!(body.expr(*e).kind, hir::ExprKind::Local(l) if l == x));
-    for u in uses {
-        let top = climb_place(body, &parent, u);
+    let shape = d.shape(body);
+    let (parent, stmt_of) = (&shape.parent, &shape.stmt_of);
+    for &u in shape.uses.get(&x).into_iter().flatten() {
+        let top = climb_place(body, parent, u);
         if !d.owns(body.ty(top)) && top != u {
             continue;
         }

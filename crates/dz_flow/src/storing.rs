@@ -347,14 +347,14 @@ pub(crate) fn children(body: &Body, e: ExprId) -> Vec<ExprId> {
 }
 
 /// One body's expressions, each with the expression or statement it is directly under.
-struct Walk<'b> {
+pub(crate) struct Walk<'b> {
     body: &'b Body,
     parent: HashMap<ExprId, ExprId>,
     stmt: HashMap<ExprId, StmtId>,
 }
 
 impl<'b> Walk<'b> {
-    fn new(body: &'b Body) -> Self {
+    pub(crate) fn new(body: &'b Body) -> Self {
         let mut parent = HashMap::new();
         for i in 0..body.exprs.len() as u32 {
             for c in children(body, ExprId(i)) {
@@ -517,7 +517,13 @@ impl<'b> Walk<'b> {
 /// region the loop does not end only when the container it is stored into keeps it, so the
 /// region grows no faster than the container does (T-0117's loop rule).
 pub(crate) fn keeps(body: &Body, table: &TypeTable, res: &Resolution, l: LocalId) -> bool {
-    let walk = Walk::new(body);
+    keeps_in(&Walk::new(body), table, res, l)
+}
+
+/// [`keeps`], over a [`Walk`] of the body already made, which a caller asking about several
+/// locals of one body makes once (T-0291).
+pub(crate) fn keeps_in(walk: &Walk<'_>, table: &TypeTable, res: &Resolution, l: LocalId) -> bool {
+    let body = walk.body;
     let uses = (0..body.exprs.len() as u32)
         .map(ExprId)
         .filter(|e| matches!(body.expr(*e).kind, hir::ExprKind::Local(x) if x == l));

@@ -157,6 +157,54 @@ keeps one in a generic body of its own. The rows are for programs written that w
 `tests/run/region_skipped_drops` (run tracked, with regions off, and under the sanitizers),
 and `a_generic_body_skips_a_drop_per_instance`, which reads each instance's C++.
 
+## Placement in half the instructions, every decision the same (T-0291; 2026-12-01)
+
+At 100 modules (`tools/bench_scale.py`), a rebuild after a one-line change to the leaf
+module spent 68% of Dazzle's front end in placement, which runs over every body because a
+build compares every body's decisions to choose which modules to finish (T-0198).
+Callgrind, placement alone on `dz placements`: 3,611 M instructions, 2,336 M of them the
+region check (`analyse_regions`) and 587 M skipped drops. Five answers were worked out again
+and again:
+
+- **A call's `kills` paths, in the tie walk** (`Analysis::invoke`): every kill was tried
+  against every input through every path, normalising the path each time: normalising ran
+  131,000 times for 1,550 M instructions, and 39,000 times for 345 M once the paths are
+  normalised once per call. The ownership check runs the same walk, so it gains as much.
+- **`Drops`' answers by type** were a list searched from the front, two thirds of skipped
+  drops at 100 modules' thousands of types. They are filed by a hash of the type's outline
+  now (`release::outline`), with the order `Memo::answer` goes back to kept.
+- **Per local, the body over again**: `replacing` (skipped drops) built a map of every
+  expression's parent for each local it asked about, `storing::keeps` one for each
+  container, and the proposer scanned every expression for a local's uses in
+  `escape_of_all` and `lets_go`. Each is made once per body now (`release::Shape`, a shared
+  `storing::Walk`, `Cx::uses`).
+- **The proposer's maps by id** (`Cx::up`, `expr_block`, `stmt_block`, `blocks`) are lists
+  the id indexes (`ById`), since nearly every node has an entry: two thirds of what making
+  them cost was hashing.
+- **The `Rc` types an argument reaches** (`handles_reached`) walked the type's fields at
+  every call; they are kept with the type table per instance (`KnownHandles`), as T-0207's
+  rewrites are.
+
+| 100 modules, instructions | before | after |
+|---|---|---|
+| placement (`dz placements`) | 3,611 M | 1,590 M |
+| leaf rebuild: placement | 3,711 M | 1,740 M |
+| leaf rebuild: front end (`analyse_selecting`) | 5,450 M | 3,451 M |
+| leaf rebuild: the whole `dz build` | 6,064 M | 4,067 M |
+| clean build: placement | 3,714 M | 1,734 M |
+| clean build: ownership | 6,406 M | 3,507 M |
+| clean build: front end | 13,078 M | 8,205 M |
+| clean build: the whole `dz build` (C++ compiler aside) | 23,510 M | 18,660 M |
+
+On three cores, `--timings` put placement in the rebuild at 300 ms before and 170 after.
+`dz placements`, and every body's fingerprint (`BodyPlacement::fingerprint`, `std`'s
+included), are the same before and after on all 147 projects of `tests/run/`, `examples/`,
+`tests/bench_programs/` and the 100-module program.
+
+What is left is placement's own share: half of a rebuild's front end, the type check
+(1,060 M) the next largest. Placing only the modules an edit reaches is the user's call
+(T-0291): it replaces the comparison T-0198 makes of every body's decisions.
+
 ## An unused region costs a test, not two (T-0315; 2026-12-01)
 
 After T-0334 put a block's temporaries in its region, g++'s regions build of

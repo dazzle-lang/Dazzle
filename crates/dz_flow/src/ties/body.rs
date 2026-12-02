@@ -174,6 +174,35 @@ struct Handles {
     params: Vec<Vec<Ty>>,
 }
 
+/// [`TypeTable::handles_reached`], kept with the table for each struct or union instance: it
+/// is asked of every argument of every call each walk makes, and walks the type's fields
+/// each time (T-0291). Any other type is a reference to one, or answered as it comes.
+fn handles_reached(table: &TypeTable, ty: &Ty) -> Vec<Ty> {
+    let named = match ty {
+        Ty::Ref { inner, .. } | Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => &**inner,
+        other => other,
+    };
+    let Ty::Named { sym, args } = named else { return table.handles_reached(ty) };
+    let Some(known) = table.kept::<KnownHandles>() else { return table.handles_reached(ty) };
+    if let Some((_, found)) =
+        known.0.borrow().get(sym).and_then(|l| l.iter().find(|(a, _)| a == args))
+    {
+        return found.clone();
+    }
+    // Not borrowed while finding.
+    let found = table.handles_reached(named);
+    known.0.borrow_mut().entry(*sym).or_default().push((args.clone(), found.clone()));
+    found
+}
+
+/// [`handles_reached`]'s answers, by symbol and type arguments. `Ty` has no hash, so a
+/// symbol's instances are a short list.
+#[derive(Default)]
+struct KnownHandles(std::cell::RefCell<HashMap<SymbolId, Vec<HandlesOf>>>);
+
+/// One instance's type arguments, and the `Rc` types it reaches.
+type HandlesOf = (Vec<Ty>, Vec<Ty>);
+
 /// What an argument of `ty` reaches through the `Rc`s and `Weak`s in it, one access for each
 /// type of value: the place every `Rc` of that type stands for (spec §14.5, §22.4).
 fn handles(table: &TypeTable, ty: &Ty, write: bool, at: Span) -> Vec<Access> {
@@ -2241,11 +2270,11 @@ impl Analysis<'_> {
     fn handles_of(&self, callee: &Callee, args: &[ExprId]) -> Handles {
         let receiver = match callee {
             Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => {
-                self.table.handles_reached(self.body.ty(*recv))
+                handles_reached(self.table, self.body.ty(*recv))
             }
             _ => Vec::new(),
         };
-        let params = args.iter().map(|a| self.table.handles_reached(self.body.ty(*a))).collect();
+        let params = args.iter().map(|a| handles_reached(self.table, self.body.ty(*a))).collect();
         Handles { receiver, params }
     }
 
@@ -2825,14 +2854,21 @@ impl Analysis<'_> {
             }
             views
         };
+        // The callee's `kills` paths in its own frame, worked out once for the call: each
+        // kill below asks of each of them for each input, and resolving one is most of what
+        // a call costs this walk (T-0291). One that does not resolve names nothing.
+        let kill_paths: Vec<super::Path> = if kills.is_empty() {
+            Vec::new()
+        } else {
+            signature.sig.kills.iter().filter_map(|p| super::normalize(&scope, p).ok()).collect()
+        };
         for exact in kills {
             // The input the clause names this kill through. Where that input may be anywhere
             // under a value, so may what the call kills, and the kill is of that value whole:
             // `hero.pack.push(1)`, `hero` from a result with no `in`, kills `world` (T-0324).
             // Which input it was is still `exact`'s, so the call is not refused for it.
             let owner = |root: dz_check::ties::Root, origins: &[Origin]| {
-                signature.sig.kills.iter().find_map(|path| {
-                    let p = super::normalize(&scope, path).ok()?;
+                kill_paths.iter().find_map(|p| {
                     if p.root != root {
                         return None;
                     }
@@ -2853,11 +2889,9 @@ impl Analysis<'_> {
             // Independent argument aliases that the call can invalidate cannot safely
             // be given to it. The argument through which this kill happens is allowed:
             // `reset(&mut world)` is what the clause is for.
-            let receiver_owns_kill = signature.sig.kills.iter().any(|path| {
-                super::normalize(&scope, path).ok().is_some_and(|p| {
-                    p.root == dz_check::ties::Root::SelfValue
-                        && receiver.iter().any(|o| o.target.followed_by(&p.steps) == exact)
-                })
+            let receiver_owns_kill = kill_paths.iter().any(|p| {
+                p.root == dz_check::ties::Root::SelfValue
+                    && receiver.iter().any(|o| o.target.followed_by(&p.steps) == exact)
             }) || (signature.sig.kills_unknown
                 && signature.sig.takes_self == Some(true)
                 && receiver.iter().any(|o| o.target == exact));
@@ -2896,11 +2930,9 @@ impl Analysis<'_> {
                 }
             }
             for (i, origins) in params.iter().enumerate() {
-                let owns_kill = signature.sig.kills.iter().any(|path| {
-                    super::normalize(&scope, path).ok().is_some_and(|p| {
-                        p.root == dz_check::ties::Root::Param(i)
-                            && origins.iter().any(|o| o.target.followed_by(&p.steps) == exact)
-                    })
+                let owns_kill = kill_paths.iter().any(|p| {
+                    p.root == dz_check::ties::Root::Param(i)
+                        && origins.iter().any(|o| o.target.followed_by(&p.steps) == exact)
                 }) || (signature.sig.kills_unknown
                     && super::mutable_input(&signature.sig.params[i].ty)
                     && origins.iter().any(|o| o.target == exact));

@@ -26,3 +26,44 @@ Type checking (155 ms) and parsing (70 ms) are whole-program too.
 table, and placement takes 218 ms. What is left is the region check (two thirds) and skipped
 drops. Running it only for the modules an edit reaches would replace the safety net of
 T-0198, which compares every body's placement: decide that first.
+
+**2026-12-01:** the repeated answers are gone (`docs/log/m22-placement.md`, "Placement in
+half the instructions"): placement 3,711 M to 1,740 M instructions in the leaf rebuild,
+300 to 170 ms, every decision and fingerprint the same on 147 projects. It is still **half
+of a rebuild's front end** (1,740 of 3,451 M; the type check, next, is 1,060 M), so what is
+left is the question below.
+
+| Also | Where the code is |
+|---|---|
+| The region check, two thirds of what is left | `analyse_regions`, `crates/dz_flow/src/ties/body.rs` |
+| Which modules a build finishes, and each module's record | `Records::select`, `Facts`, `crates/dz/src/reuse.rs` |
+| The full emit a build checks itself against | `DZ_INCREMENTAL=verify`, `verify_whole` in `crates/dz/src/main.rs` |
+
+**Question for the user: may placement run only for the modules an edit reaches?** What one
+body's placement reads of other modules' *bodies*, not their interfaces, is what T-0198's
+comparison catches today:
+- which functions build their result whole (`release::whole_functions`), a fixed point over
+  every result function and constructor in the program, read by every caller's skipped
+  drops;
+- which by-value parameters stay in the call or are stored (`Staying`): only within a module
+  and from `std` today, across modules once T-0142 lands;
+- every generic body's placement, which every module instantiating it emits.
+
+Owner arenas are decided within the struct's module, and which functions take a placement
+from their signatures alone, so neither crosses.
+
+Placing only some modules would need, in place of comparing every body's decisions:
+1. a per-module **placement summary** in each module's record (its whole functions, and its
+   staying and stored parameters once T-0142 exports them), compared as the interface hash
+   is: a changed summary reaches every module above it;
+2. placement run for the modules reached, every generic body, and `whole_functions` seeded
+   with the recorded answers of the modules not placed;
+3. as the net, `DZ_INCREMENTAL=verify` (which emits the whole program and compares it) run
+   over a corpus of edit scenarios in which a body edit changes a summary: a callee that
+   stops building its result whole, a parameter that stops staying.
+
+The alternatives: **(a)** keep placing everything (170 ms at 100 modules on three cores, and
+linear in the program); **(b)** the summaries above; **(c)** cache each file's placement in
+`build/`, keyed by its text and a hash of every summary in the program, which keeps T-0198's
+comparison as it is but needs the same summaries to key on. Recommended: (b) after T-0142,
+whose summaries it would carry; until then (a).
