@@ -98,6 +98,65 @@ edit of the callee's module and back.
 Left open: whether the summary is shown to a reader, as a clause is (a hover on the
 function, or `dz api`), is a design question for the user.
 
+## Drops skipped through a `&mut` lent, a trait method and a generic body (T-0147; 2026-12-01)
+
+Three of T-0147's rows, each a drop T-0118 kept because it could not see where the value's
+memory came from. No program can tell: a skip is taken only where the region provably frees
+everything the value owns.
+
+- **A value lent as `&mut`**, `fill(&mut xs)`. `replacing` refused any `&mut` handed on; it
+  now follows a direct call to a function or a non-`virtual` method into its body, for a
+  value `releasable` (so no part of it is a `List<String>` whose methods could fill it from
+  elsewhere). `Drops::keeps_lent` walks every use of the `&mut` parameter there: an
+  assignment to an owning part of it, `construct`, `destroy`, `move_out` or `move` on one,
+  or the reference going anywhere but a call that keeps it (a `let`, a `return`, a field)
+  replaces it; methods on it and reads do not; handing it on, as itself or as `&mut` of an
+  owning part, is followed again, a body met again through recursion taken to keep it (a
+  replacement happens in some body, and that body's walk finds it). Answers are memoised per
+  body and parameter. `Whole::local` uses the same rule, so a function that builds its result
+  in a local it lends (`let mut xs = List(); fill(&mut xs); return xs`) is whole.
+- **A value a trait's method builds**, `c.items(n)`. `Whole::value` asked whether the callee
+  was in `whole_functions`, and for a trait call that was the trait's `TraitDefaults` body,
+  which is the bodiless one kept for default arguments: with no `return`, it was whole
+  vacuously, and so was every call to a trait method that had a default argument, whatever
+  its implementations built (on `master`, `m.make()` skipped its drop over an implementation
+  returning a function value's list). Now the call is whole when the body it runs is: on a
+  concrete receiver, or `T::f()` on a concrete type, the one implementation that applies;
+  through a type parameter or a trait object, every implementation. An implementation that
+  inherits the trait's default is not whole: `dz_mono` copies the default with the
+  implementation's owner, which has no placement, so the copy builds on the heap whatever
+  placement it is passed (shown by `plain.values()` in the run test, which leaked when this
+  was first allowed). A `virtual` method's call is never whole, ready for T-0141.
+- **A value in a generic body**, `let mut tmp = List<T>()`. `skipped_drops` asks of a local
+  whose type has a parameter everything but the type, which is sound for every instance
+  since a part whose type has a parameter is taken to own memory, and marks it per instance;
+  `dz_cpp`'s `Emitter::skips_drop` decides it for the instance being emitted, whose body copy
+  is concrete (`instance_skips_drop`: releasable, and nothing reaches inside it through a
+  `&mut`). `gathered<i32>` builds its list in storage C++ never destroys; `gathered<String>`
+  and `gathered<Noisy>` do not. `dz placements` prints "drop skipped in an instance whose drop
+  only frees", and the hover says the same.
+- **A leak found on `master`.** `fn one<T>(x: T) -> List<T> in x@home` was whole: T-0145's
+  refusal of a result that is a container of owning values, in `returns_whole`, cannot see
+  that `List<T>` is one. So `let names = one(s)`, with `s` a `String` from the heap, skipped
+  its drop and leaked the string (56 bytes, `--track-memory`). A call that is not a
+  constructor and returns such a container is now never whole, which the caller, knowing the
+  instance, can see.
+
+Left: a function value's result (its call is placed, since a function type passes the
+placement on, but which function it is is not followed), and an inherited trait default,
+whose copy needs the trait body's placement; T-0147 says what each needs.
+
+Measured with callgrind, built `--release` with clang++, `master` (9f2af84) against this:
+`words` 63,157,128 to 63,157,121 instructions, `expr` 61,083,692 and `astar` 24,528,055
+unchanged, `roguelike_frames` (2,000 turns, 4 frames) 1,938,083,941 to 1,938,083,955. The same
+checksums, and `dz placements` counts the same skipped drops in each program's own code (2,
+2, 4, 70): none of them lends a region value as `&mut`, calls a trait method for one, or
+keeps one in a generic body of its own. The rows are for programs written that way.
+
+`a_drop_is_skipped_through_calls_traits_and_generic_bodies` in `dz_flow`'s placement tests,
+`tests/run/region_skipped_drops` (run tracked, with regions off, and under the sanitizers),
+and `a_generic_body_skips_a_drop_per_instance`, which reads each instance's C++.
+
 ## An unused region costs a test, not two (T-0315; 2026-12-01)
 
 After T-0334 put a block's temporaries in its region, g++'s regions build of

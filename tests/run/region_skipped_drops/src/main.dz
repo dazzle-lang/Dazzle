@@ -1,0 +1,165 @@
+// Drops a region makes unnecessary, skipped through a call, a trait and a generic body
+// (spec §14.6, T-0147), and kept where skipping one would change what the program does: a
+// value its callee replaces with one built on the heap, a trait one implementation of which
+// hands back such a value, and an instance whose element's drop does more than free. A
+// wrong skip is a leak, which `every_program_frees_everything_it_allocates` finds, or a
+// drop that prints and is missing from the output. The texts are past a `String`'s inline
+// bytes, so each allocates.
+
+struct Noisy {
+    pub id: i32
+}
+
+impl Drop for Noisy {
+    // A moved-from husk is left at its defaults, and dropped too: only the value is told.
+    fn drop(&mut self) {
+        if id > 0 {
+            println!("noisy {} dropped", id)
+        }
+    }
+}
+
+// --- lent as `&mut` ----------------------------------------------------------------------
+
+fn fill(xs: &mut List<i32>, n: i32) kills xs@items {
+    for i in 0..n {
+        xs.push(i)
+    }
+}
+
+// Hands what it was lent on, to a function that keeps it.
+fn fill_twice(xs: &mut List<i32>, n: i32) kills xs@items {
+    fill(xs, n)
+    fill(&mut xs, n)
+}
+
+// Replaces what it was lent with a list built on the heap, which the caller's drop frees.
+fn reset(xs: &mut List<i32>, n: i32) kills xs {
+    xs = List<i32>()
+    fill(xs, n)
+}
+
+fn reset_through(xs: &mut List<i32>, n: i32) kills xs {
+    reset(xs, n)
+}
+
+fn lent() -> usize {
+    let mut kept_whole = List<i32>()
+    fill_twice(&mut kept_whole, 3)
+    let mut replaced = List<i32>()
+    replaced.push(7)
+    reset_through(&mut replaced, 40)
+    return kept_whole.len() * 100 + replaced.len()
+}
+
+// --- built by a trait method -------------------------------------------------------------
+
+trait Source {
+    fn items(&self, n: i32) -> String
+}
+
+struct Repeating {
+    pub word: String
+}
+
+impl Source for Repeating {
+    fn items(&self, n: i32) -> String {
+        let mut out = String("")
+        for _ in 0..n {
+            out.push_str(word)
+        }
+        return out
+    }
+}
+
+struct Counting {
+    pub step: i32
+}
+
+impl Source for Counting {
+    fn items(&self, n: i32) -> String {
+        let mut out = String("counting by steps:")
+        for i in 0..n {
+            out.push_str(format!(" {}", i * step))
+        }
+        return out
+    }
+}
+
+// Every implementation builds whole, so a call through a type parameter or a trait object,
+// which may run either, skips its drop too.
+fn by_parameter<T: Source>(source: &T) -> usize {
+    let text = source.items(2)
+    return text.byte_len()
+}
+
+fn by_object(source: &Source) -> usize {
+    let text = source.items(4)
+    return text.byte_len()
+}
+
+// The default builds whole in the trait's body, but the copy of it an implementation that
+// inherits it runs builds on the heap, so that call keeps its drop, and so does one to an
+// implementation that returns what a function value built, which is not followed.
+trait Cached {
+    fn values(&self) -> List<i32> {
+        return List<i32>(4)
+    }
+}
+
+struct Plain {
+    pub held: i32
+}
+
+impl Cached for Plain {
+}
+
+struct Cache {
+    pub held: i32
+}
+
+fn counted(n: i32) -> List<i32> {
+    let mut out = List<i32>()
+    for i in 0..n {
+        out.push(i)
+    }
+    return out
+}
+
+impl Cached for Cache {
+    fn values(&self) -> List<i32> {
+        let make: fn(i32) -> List<i32> = counted
+        return make(held)
+    }
+}
+
+fn traited() -> usize {
+    let r = Repeating{ word: String("a word long enough to allocate ") }
+    let built = r.items(3)
+    let c = Counting{ step: 7 }
+    let counted = c.items(5)
+    let cache = Cache{ held: 50 }
+    let cached = cache.values()
+    let plain = Plain{ held: 1 }
+    let empty = plain.values()
+    println!("{}", counted)
+    let through = by_parameter(&r) + by_object(&c)
+    return built.byte_len() + counted.byte_len() + cached.len() + empty.len() + through
+}
+
+// --- in a generic body -------------------------------------------------------------------
+
+fn gathered<T>(first: T, n: i32) -> usize {
+    let mut tmp = List<T>()
+    tmp.reserve(n as usize)
+    tmp.push(first)
+    return tmp.len()
+}
+
+fn main() {
+    println!("lent {}", lent())
+    println!("traited {}", traited())
+    println!("numbers {}", gathered<i32>(1, 30))
+    println!("texts {}", gathered<String>(String("a text long enough to allocate"), 30))
+    println!("noisy {}", gathered<Noisy>(Noisy{ id: 1 }, 3))
+}

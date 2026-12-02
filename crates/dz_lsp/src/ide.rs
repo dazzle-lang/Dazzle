@@ -826,7 +826,12 @@ fn with_memory(hover: Option<String>, site: Option<&Site>) -> Option<String> {
         Decision::Arena { .. } | Decision::Heap { .. } => "",
     };
     let mut note = format!("**Memory:** {}{meaning}.", site.decision.label());
-    if site.drop_skipped {
+    if site.per_instance {
+        note.push_str(
+            " In an instance whose drop of it only frees, its drop does not run: the \
+             region's release frees it.",
+        );
+    } else if site.drop_skipped {
         note.push_str(" Its drop does not run: the region's release frees it.");
     }
     Some(match hover {

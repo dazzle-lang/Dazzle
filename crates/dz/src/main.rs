@@ -552,6 +552,7 @@ fn cmd_placements(
                     "callee": s.callee,
                     "label": s.label(),
                     "drop_skipped": s.drop_skipped,
+                    "per_instance": s.per_instance,
                 });
                 match &s.decision {
                     dz_flow::placement::Decision::Region { scope, .. } => {

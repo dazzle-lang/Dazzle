@@ -784,5 +784,4 @@ heap: it prints the same, and is there to compare against. `DZ_REGIONS=0` in the
 environment does the same for one build, for test suites and benchmarks. Owner arenas cover so far a private `List` of owning values that its struct only
 reads, pushes to and clears, filled by a caller in the struct's own module through a local
 (T-0120). A `virtual` method's result is placed by the signature of the base that declares
-it, for every override alike (T-0141). Not yet implemented: skipped drops for a value lent
-as `&mut` or built in a generic body (T-0147).
+it, for every override alike (T-0141).

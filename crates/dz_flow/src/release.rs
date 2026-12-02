@@ -33,7 +33,7 @@ use dz_hir::{self as hir, BlockId, Body, BodyOwner, Callee, ExprId, Hir, LocalId
 use dz_resolve::{Resolution, SymbolId};
 
 use crate::placement::{
-    boxes_argument, callee_owner, format_text, self_field, Decision, Placements,
+    boxes_argument, callee_owner, format_text, owner_sig, self_field, Decision, Placements,
 };
 
 /// What is known about drops, worked out once per type and kept.
@@ -46,6 +46,10 @@ pub struct Drops<'a> {
     only_frees: Memo,
     releasable: Memo,
     sealed: RefCell<HashMap<SymbolId, bool>>,
+    /// The bodies a call to a trait's method may run ([`Drops::implementations`]).
+    implementations: RefCell<HashMap<BodyOwner, Option<Vec<BodyOwner>>>>,
+    /// Whether a body keeps what its `&mut` parameter is lent ([`Drops::keeps_lent`]).
+    lent: RefCell<HashMap<(BodyOwner, LocalId), bool>>,
 }
 
 /// Answers by type. `Ty` has no hash, and a program asks about few types.
@@ -99,7 +103,216 @@ impl<'a> Drops<'a> {
             only_frees: Memo::default(),
             releasable: Memo::default(),
             sealed: RefCell::default(),
+            implementations: RefCell::default(),
+            lent: RefCell::default(),
         }
+    }
+
+    /// Whether a call to `owner` builds its result whole where it is placed: `owner` is one
+    /// of `whole`, or, for a trait's method, every body the call may run is (T-0147). On a
+    /// receiver of a concrete type that one implementation applies to, that is the one;
+    /// otherwise, through a trait object or a type parameter, it is any of them.
+    fn builds_whole(
+        &self,
+        whole: &HashSet<BodyOwner>,
+        owner: &BodyOwner,
+        recv: Option<&Ty>,
+    ) -> bool {
+        let BodyOwner::TraitDefaults { owner: t, name } = owner else {
+            // A `virtual` method's call may run an override, whose body is another's.
+            let dispatched = owner_sig(self.table, owner)
+                .is_some_and(|s| s.dispatch != dz_ast::Dispatch::Static);
+            return !dispatched && whole.contains(owner);
+        };
+        if let Some(one) = recv.and_then(|r| self.only_implementation(*t, name, r)) {
+            return whole.contains(&one);
+        }
+        self.implementations(owner)
+            .is_some_and(|run| !run.is_empty() && run.iter().all(|o| whole.contains(o)))
+    }
+
+    /// The body a call of the trait `t`'s method `name` on a `recv` runs, when `recv` is
+    /// concrete and exactly one implementation applies to it: its own method, or the trait's
+    /// default.
+    fn only_implementation(&self, t: SymbolId, name: &str, recv: &Ty) -> Option<BodyOwner> {
+        let recv = recv.peeled_refs();
+        if recv.has_params() {
+            return None;
+        }
+        let table = self.table;
+        let mut found =
+            table.impls().iter().enumerate().filter(|(_, i)| {
+                i.trait_ref.trait_sym == t && table.impl_applies(i, recv).is_some()
+            });
+        let (imp, _) = found.next()?;
+        if found.next().is_some() {
+            return None;
+        }
+        self.implementation(name, imp)
+    }
+
+    /// The body the implementation `imp` runs for the method `name`, when it writes its own.
+    /// One that inherits the trait's default is `None`: the default's copy emitted for the
+    /// implementation builds its value on the heap, whatever placement it is passed (its
+    /// sites are placed in the trait's body, not in the copy), so it is not whole.
+    fn implementation(&self, name: &str, imp: usize) -> Option<BodyOwner> {
+        let own = BodyOwner::ImplMethod { imp: imp as u32, name: name.to_owned() };
+        self.hir.find(&own).is_some().then_some(own)
+    }
+
+    /// The bodies a call to the trait method `owner` may run, whatever the receiver: each
+    /// implementation's own method, or the trait's default where an implementation has none.
+    /// `None` when one of them has no body to read (an implementation the compiler supplies),
+    /// since what it builds is not known. The whole program is analysed at once (§14.6), so
+    /// every implementation is here.
+    fn implementations(&self, owner: &BodyOwner) -> Option<Vec<BodyOwner>> {
+        if let Some(known) = self.implementations.borrow().get(owner) {
+            return known.clone();
+        }
+        let BodyOwner::TraitDefaults { owner: t, name } = owner else { return None };
+        let found: Option<Vec<BodyOwner>> = self
+            .table
+            .impls()
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| i.trait_ref.trait_sym == *t)
+            .map(|(imp, _)| self.implementation(name, imp))
+            .collect();
+        self.implementations.borrow_mut().insert(owner.clone(), found.clone());
+        found
+    }
+
+    /// Whether `body` leaves what its parameter `param`, a `&mut`, refers to where it was
+    /// built (T-0147): it never assigns it or an owning part of it, never `construct`s into,
+    /// `destroy`s or moves out of one, and hands it, or `&mut` of an owning part, on only
+    /// to a function that keeps it too. It may call methods on it, which keep a container's
+    /// memory where it was placed (§14.6) as they do for the caller's own value, and read it.
+    /// Asked only of a value [`Drops::releasable`], so none of its parts is a container of
+    /// values that own memory, into which a method could put one from elsewhere.
+    fn keeps_lent(&self, body: &Body, param: LocalId) -> bool {
+        let key = (body.owner.clone(), param);
+        if let Some(&known) = self.lent.borrow().get(&key) {
+            return known;
+        }
+        // Only the outermost answer is kept: one found inside it may have leaned on a body
+        // being followed, taken meanwhile to keep what it is lent.
+        let answer = self.keeps_lent_in(body, param, &mut Vec::new());
+        self.lent.borrow_mut().insert(key, answer);
+        answer
+    }
+
+    fn keeps_lent_in(
+        &self,
+        body: &Body,
+        param: LocalId,
+        visiting: &mut Vec<(BodyOwner, LocalId)>,
+    ) -> bool {
+        // Met again through a call to itself: a replacement happens in some body, at some
+        // depth of calls, and that body's own walk finds it.
+        if visiting.iter().any(|(o, p)| *o == body.owner && *p == param) {
+            return true;
+        }
+        visiting.push((body.owner.clone(), param));
+        let parent = parents(body);
+        let answer = (0..body.exprs.len() as u32)
+            .map(ExprId)
+            .filter(|e| matches!(body.expr(*e).kind, hir::ExprKind::Local(l) if l == param))
+            .all(|u| self.use_keeps(body, &parent, u, visiting));
+        visiting.pop();
+        answer
+    }
+
+    /// One use `u` of a lent `&mut` parameter, for [`Self::keeps_lent`].
+    fn use_keeps(
+        &self,
+        body: &Body,
+        parent: &HashMap<ExprId, ExprId>,
+        u: ExprId,
+        visiting: &mut Vec<(BodyOwner, LocalId)>,
+    ) -> bool {
+        use hir::ExprKind as K;
+        let table = self.table;
+        let top = climb_place(body, parent, u);
+        // What the place is, through the reference: assigning the parameter writes what it
+        // refers to (§5.2).
+        let owning = |e: ExprId| self.owns(body.ty(e).peeled_refs());
+        let Some(&p) = parent.get(&top) else {
+            // The root of a statement: assigned, a loop's subject, bound by a `let`.
+            for s in (0..body.stmts.len() as u32).map(StmtId) {
+                match body.stmt(s).kind {
+                    hir::StmtKind::Assign { target, .. } if target == top => return !owning(top),
+                    // `for x in xs`: what it walks is the elements, which own nothing in a
+                    // value that is releasable.
+                    hir::StmtKind::For { subject, .. } if subject == top => return true,
+                    _ => {}
+                }
+            }
+            return !writes_through(table, body.ty(top));
+        };
+        match &body.expr(p).kind {
+            // A method keeps a container's memory where it was placed, and a struct's own
+            // methods are sealed; what it hands back must not reach an owning part.
+            K::Call {
+                callee: Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. },
+                ..
+            } if *recv == top => !(writes_through(table, body.ty(p)) && owning(p)),
+            // The parameter itself, handed on: followed into the callee.
+            K::Call { callee, args } if top == u => match args.iter().position(|a| *a == top) {
+                Some(i) => self
+                    .lent_to(callee, i)
+                    .is_some_and(|(b, param)| self.keeps_lent_in(b, param, visiting)),
+                None => !writes_through(table, body.ty(top)),
+            },
+            K::Ref { mutable: false, .. } => true,
+            K::Ref { mutable: true, .. } => {
+                if !owning(top) {
+                    return true;
+                }
+                self.lent_by(body, parent, p)
+                    .is_some_and(|(b, param)| self.keeps_lent_in(b, param, visiting))
+            }
+            K::Builtin { name, args } | K::Intrinsic { name, args }
+                if matches!(name.as_str(), "construct" | "destroy" | "move_out")
+                    && args.first() == Some(&top) =>
+            {
+                false
+            }
+            K::Move(_) => false,
+            _ => !writes_through(table, body.ty(top)) && !writes_through(table, body.ty(p)),
+        }
+    }
+
+    /// The body and parameter a `&mut` taken by `r` is lent to: `r` is an argument of a
+    /// direct call ([`Self::lent_to`]).
+    fn lent_by(
+        &self,
+        body: &Body,
+        parent: &HashMap<ExprId, ExprId>,
+        r: ExprId,
+    ) -> Option<(&'a Body, LocalId)> {
+        let hir::ExprKind::Call { callee, args } = &body.expr(*parent.get(&r)?).kind else {
+            return None;
+        };
+        self.lent_to(callee, args.iter().position(|a| *a == r)?)
+    }
+
+    /// The body and parameter of `callee` that its argument `index`, a `&mut`, is lent to:
+    /// a function or a method whose body is the one that runs, not a trait's or a `virtual`
+    /// one, with a `&mut` parameter there.
+    fn lent_to(&self, callee: &Callee, index: usize) -> Option<(&'a Body, LocalId)> {
+        let (_, owner) = callee_owner(self.res, callee)?;
+        if matches!(owner, BodyOwner::TraitDefaults { .. }) {
+            return None;
+        }
+        let sig = owner_sig(self.table, &owner)?;
+        if sig.dispatch != dz_ast::Dispatch::Static {
+            return None;
+        }
+        let callee_body = self.hir.find(&owner)?;
+        let offset = callee_body.params.len().checked_sub(sig.params.len())?;
+        let param = *callee_body.params.get(index + offset)?;
+        matches!(callee_body.local(param).ty, Ty::Ref { mutable: true, .. })
+            .then_some((callee_body, param))
     }
 
     /// Whether a value of `ty` owns something its drop gives back: what `needs_drop` says,
@@ -557,6 +770,8 @@ pub fn skipped_drops(hir: &Hir, table: &TypeTable, res: &Resolution, placements:
             placed.sites.iter().map(|s| (s.call, &s.decision)).collect();
         let mut skipped = Vec::new();
         let mut sites = Vec::new();
+        let mut per_instance = Vec::new();
+        let mut instance_sites = Vec::new();
         for s in (0..body.stmts.len() as u32).map(StmtId) {
             // A `let`, or a tuple `let` of the parts of one value (T-0218):
             // `let (name, tree) = parser.statement() or { … }`.
@@ -576,6 +791,16 @@ pub fn skipped_drops(hir: &Hir, table: &TypeTable, res: &Resolution, placements:
                     continue;
                 }
                 let ty = &body.local(x).ty;
+                // In a generic body, `let tmp = List<T>()`: one body is placed for every
+                // instance, but whether the region frees the value whole depends on `T`,
+                // which the instance's code knows ([`instance_skips_drop`]). What is asked
+                // here holds of every instance: a part whose type has a parameter is taken
+                // to own memory, so it had to be built whole or never replaced too.
+                if ty.has_params() {
+                    per_instance.push(x);
+                    instance_sites.extend(held.iter().copied());
+                    continue;
+                }
                 // A union's payload or a `Box`'s contents can be replaced through a `&mut`
                 // that `replaced` does not see, so such a value must be in a local nothing can
                 // take `&mut` of.
@@ -610,7 +835,28 @@ pub fn skipped_drops(hir: &Hir, table: &TypeTable, res: &Resolution, placements:
         if !skipped.is_empty() {
             placements.mark_skipped(&body.owner, skipped, &sites);
         }
+        if !per_instance.is_empty() {
+            placements.mark_skipped_per_instance(&body.owner, per_instance, &instance_sites);
+        }
     }
+}
+
+/// Whether `local`, which [`skipped_drops`] found built whole in its region and never
+/// replaced in a generic body, has its drop skipped in the instance `body`, a copy of that
+/// body with every type made concrete (T-0147): its type there is [`Drops::releasable`],
+/// and nothing can reach inside it through a `&mut`, as [`skipped_drops`] asks of a
+/// concrete one. `List<T>` at `T = i32` is; at `T = String` it is a container of values
+/// that own memory, whose contents a generic body does not follow, so its drop runs.
+pub fn instance_skips_drop(
+    hir: &Hir,
+    table: &TypeTable,
+    res: &Resolution,
+    body: &Body,
+    local: LocalId,
+) -> bool {
+    let d = Drops::new(hir, table, res);
+    let l = body.local(local);
+    !(d.reaches_inside(&l.ty) && l.mutable) && d.releasable(&l.ty)
 }
 
 /// Whether `e` builds everything it owns in one region, the same for every site in it, and
@@ -693,7 +939,19 @@ impl Whole<'_, '_> {
                     return false;
                 }
                 let Some((_, owner)) = callee_owner(self.d.res, callee) else { return false };
-                if !self.whole.contains(&owner) {
+                let recv = match callee {
+                    Callee::Method { recv, .. } => Some(body.ty(*recv)),
+                    Callee::TraitFn { self_ty, .. } => Some(self_ty),
+                    _ => None,
+                };
+                if !self.d.builds_whole(self.whole, &owner, recv) {
+                    return false;
+                }
+                // What a function put into a container of owning values on its way out is
+                // not followed (T-0145), and [`returns_whole`] refuses such a result; but a
+                // generic function's body cannot see that `List<T>` is one, which this call,
+                // `mk<String>(s)`, can. A container's constructor builds it empty.
+                if !matches!(owner, BodyOwner::Ctor { .. }) && self.d.holder(body.ty(e).peeled()) {
                     return false;
                 }
                 self.held.push(e);
@@ -826,13 +1084,7 @@ fn replaced_otherwise(d: &Drops<'_>, body: &Body, x: LocalId) -> bool {
 
 fn replacing(d: &Drops<'_>, body: &Body, x: LocalId, whole_assign_followed: bool) -> bool {
     // The place each use of `x` is the root of, and what holds that place.
-    let mut parent: HashMap<ExprId, ExprId> = HashMap::new();
-    for i in 0..body.exprs.len() as u32 {
-        let e = ExprId(i);
-        for c in children(body, e) {
-            parent.insert(c, e);
-        }
-    }
+    let parent = parents(body);
     let mut stmt_of: HashMap<ExprId, StmtId> = HashMap::new();
     for s in (0..body.stmts.len() as u32).map(StmtId) {
         match &body.stmt(s).kind {
@@ -849,21 +1101,7 @@ fn replacing(d: &Drops<'_>, body: &Body, x: LocalId, whole_assign_followed: bool
         .map(ExprId)
         .filter(|e| matches!(body.expr(*e).kind, hir::ExprKind::Local(l) if l == x));
     for u in uses {
-        // Climb the place: `x.a`, `x.a[i]`, `*x`.
-        let mut top = u;
-        while let Some(&p) = parent.get(&top) {
-            let place = match body.expr(p).kind {
-                hir::ExprKind::Field { base, .. }
-                | hir::ExprKind::TupleIndex { base, .. }
-                | hir::ExprKind::Index { base, .. } => base == top,
-                hir::ExprKind::Deref(_) => true,
-                _ => false,
-            };
-            if !place {
-                break;
-            }
-            top = p;
-        }
+        let top = climb_place(body, &parent, u);
         if !d.owns(body.ty(top)) && top != u {
             continue;
         }
@@ -886,7 +1124,15 @@ fn replacing(d: &Drops<'_>, body: &Body, x: LocalId, whole_assign_followed: bool
                 let walked = stmt_of
                     .get(&p)
                     .is_some_and(|s| matches!(body.stmt(*s).kind, hir::StmtKind::For { .. }));
-                if !(walked && d.leaf(body.ty(top))) {
+                if walked && d.leaf(body.ty(top)) {
+                    continue;
+                }
+                // `fill(&mut xs)`: the callee is followed, for a value none of whose parts
+                // is a container of owning values, which its methods could fill from
+                // elsewhere (T-0147).
+                let kept = d.releasable(body.ty(top))
+                    && d.lent_by(body, &parent, p).is_some_and(|(b, l)| d.keeps_lent(b, l));
+                if !kept {
                     return true;
                 }
             }
@@ -900,6 +1146,37 @@ fn replacing(d: &Drops<'_>, body: &Body, x: LocalId, whole_assign_followed: bool
         }
     }
     false
+}
+
+/// What holds each expression of `body`.
+fn parents(body: &Body) -> HashMap<ExprId, ExprId> {
+    let mut parent = HashMap::new();
+    for i in 0..body.exprs.len() as u32 {
+        let e = ExprId(i);
+        for c in children(body, e) {
+            parent.insert(c, e);
+        }
+    }
+    parent
+}
+
+/// The place a use `u` of a local is the root of: `x.a`, `x.a[i]`, `*x`.
+fn climb_place(body: &Body, parent: &HashMap<ExprId, ExprId>, u: ExprId) -> ExprId {
+    let mut top = u;
+    while let Some(&p) = parent.get(&top) {
+        let place = match body.expr(p).kind {
+            hir::ExprKind::Field { base, .. }
+            | hir::ExprKind::TupleIndex { base, .. }
+            | hir::ExprKind::Index { base, .. } => base == top,
+            hir::ExprKind::Deref(_) => true,
+            _ => false,
+        };
+        if !place {
+            break;
+        }
+        top = p;
+    }
+    top
 }
 
 /// The expressions directly under `e`.

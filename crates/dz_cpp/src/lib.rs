@@ -5607,7 +5607,7 @@ impl<'a> Emitter<'a> {
                     // skipped is built in storage of its own, below.
                     if self.fills(*init)
                         && self.declare_then_assign(&local_ty)
-                        && !self.placement.is_some_and(|p| p.skips_drop(*l))
+                        && !self.skips_drop(*l)
                     {
                         let unused = self.unused_attr(l.index());
                         self.line(&format!("{unused}{ty} {name}{{}};"));
@@ -5653,7 +5653,7 @@ impl<'a> Emitter<'a> {
                     // storage C++ never destroys: the region's release is its drop (spec
                     // §14.6, T-0118). The name is a reference to it, so every use reads as
                     // before.
-                    let skipped = self.placement.is_some_and(|p| p.skips_drop(*l));
+                    let skipped = self.skips_drop(*l);
                     let storage = format!("_dz_kept{}", l.index());
                     let made = |init: &str| {
                         format!(
@@ -5717,7 +5717,7 @@ impl<'a> Emitter<'a> {
                     let unused = self.unused_attr(l.index());
                     // A part its region frees whole is moved into storage C++ never
                     // destroys, as a `let`'s value is (T-0118, T-0218).
-                    if self.placement.is_some_and(|p| p.skips_drop(*l)) {
+                    if self.skips_drop(*l) {
                         let storage = format!("_dz_kept{}", l.index());
                         self.line(&format!(
                             "alignas({lty}) unsigned char {storage}[sizeof({lty})];"
@@ -8944,6 +8944,22 @@ impl<'a> Emitter<'a> {
             Ty::Tuple(parts) => parts.iter().all(|t| self.default_owns_nothing(t)),
             _ => false,
         }
+    }
+
+    /// Whether the drop of `l`, a local of the body being emitted, is left to its region's
+    /// release (T-0118). In a generic body that is decided for the instance being emitted,
+    /// whose copy of the body has every type concrete (T-0147).
+    fn skips_drop(&self, l: LocalId) -> bool {
+        let Some(p) = self.placement else { return false };
+        p.skips_drop(l)
+            || (p.skips_drop_per_instance(l)
+                && dz_flow::release::instance_skips_drop(
+                    self.hir,
+                    self.table,
+                    self.res,
+                    self.cur(),
+                    l,
+                ))
     }
 
     /// The `let x = … or …` locals of `body` that are empty husks whenever their block ends

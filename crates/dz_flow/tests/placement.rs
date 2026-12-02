@@ -2676,6 +2676,216 @@ fn main() {
     assert_eq!(labels[0], "region: `skipped`; drop skipped");
 }
 
+/// A drop is skipped through what T-0118 left unfollowed (T-0147): a value lent as `&mut`
+/// to a function that keeps it, followed through the calls it hands it on to; a value a
+/// trait's method builds, when the implementation a call runs builds whole; and a value in
+/// a generic body, decided per instance. Each keeps its drop when the callee replaces what
+/// it was lent, through another call too, when an implementation does not build whole or
+/// inherits the trait's default, and when a generic function hands back a container its
+/// body cannot see holds values that own memory.
+#[test]
+fn a_drop_is_skipped_through_calls_traits_and_generic_bodies() {
+    let a = analyse(
+        r#"
+fn fill(xs: &mut List<i32>, n: i32) kills xs@items {
+    for i in 0..n {
+        xs.push(i)
+    }
+}
+
+// Handed on, as the parameter itself and as `&mut` of it, to a function that keeps it, and
+// to itself.
+fn fill_more(xs: &mut List<i32>, n: i32) kills xs@items {
+    fill(xs, n)
+    fill(&mut xs, n)
+    if n > 0 {
+        fill_more(xs, n - 1)
+    }
+}
+
+fn reset(xs: &mut List<i32>) kills xs {
+    xs = List<i32>()
+}
+
+fn reset_through(xs: &mut List<i32>) kills xs {
+    reset(xs)
+}
+
+struct Bag {
+    pub items: List<i32>
+    pub label: String
+}
+
+fn relabel(b: &mut Bag) kills b {
+    b.label = String::from("on the heap")
+}
+
+fn grow(b: &mut Bag) kills b {
+    b.items.push(1)
+    b.label.push_str(" and more")
+}
+
+// Whole: what it lends is kept.
+fn filled(n: i32) -> List<i32> {
+    let mut xs = List<i32>()
+    fill_more(&mut xs, n)
+    return xs
+}
+
+trait Source {
+    fn items(&self, n: i32) -> List<i32>
+}
+
+struct Counting {
+    pub step: i32
+}
+
+impl Source for Counting {
+    fn items(&self, n: i32) -> List<i32> {
+        let mut out = List<i32>()
+        for i in 0..n {
+            out.push(i * step)
+        }
+        return out
+    }
+}
+
+struct Doubling {
+    pub step: i32
+}
+
+impl Source for Doubling {
+    fn items(&self, n: i32) -> List<i32> {
+        return filled(n * 2)
+    }
+}
+
+trait Cached {
+    fn values(&self) -> List<i32> {
+        return List<i32>()
+    }
+}
+
+struct Plain {
+    pub n: i32
+}
+
+impl Cached for Plain {}
+
+struct Through {
+    pub n: i32
+}
+
+fn heap_list(n: i32) -> List<i32> {
+    return List<i32>(n as usize)
+}
+
+impl Cached for Through {
+    fn values(&self) -> List<i32> {
+        let make: fn(i32) -> List<i32> = heap_list
+        return make(n)
+    }
+}
+
+fn by_count<T: Source>(source: &T) -> usize {
+    let xs = source.items(3)
+    return xs.len()
+}
+
+fn gathered<T>(first: T) -> usize {
+    let mut tmp = List<T>()
+    tmp.push(first)
+    return tmp.len()
+}
+
+fn reset_any<T>(xs: &mut List<T>) kills xs {
+    xs = List<T>()
+}
+
+fn kept_in_generic<T>(first: T) -> usize {
+    let mut tmp = List<T>()
+    tmp.push(first)
+    reset_any(&mut tmp)
+    return tmp.len()
+}
+
+fn one<T>(x: T) -> List<T> in x@home {
+    let mut l = List<T>()
+    l.push(x)
+    return l
+}
+
+fn skipped() -> usize {
+    let mut xs = List<i32>()
+    fill_more(&mut xs, 3)
+    let mut b = Bag{ items: List<i32>(), label: String::from("bag") }
+    grow(&mut b)
+    let made = filled(4)
+    let c = Counting{ step: 2 }
+    let counted = c.items(5)
+    let d = Doubling{ step: 1 }
+    let doubled = d.items(2)
+    let numbers = one(1)
+    return xs.len() + b.items.len() + made.len() + counted.len() + doubled.len() +
+        numbers.len() + by_count(&c) + gathered(1)
+}
+
+fn kept(s: String) -> usize {
+    let mut ys = List<i32>()
+    reset_through(&mut ys)
+    let mut b = Bag{ items: List<i32>(), label: String::from("bag") }
+    relabel(&mut b)
+    let p = Plain{ n: 1 }
+    let plain = p.values()
+    let t = Through{ n: 2 }
+    let through = t.values()
+    let texts = one(s)
+    return ys.len() + b.items.len() + plain.len() + through.len() + texts.len() +
+        kept_in_generic(1)
+}
+
+fn main() {
+    println!("{} {}", skipped(), kept(String::from("x")))
+}
+"#,
+    );
+    let p = a.placements.as_ref().unwrap();
+    let skipped = |name: &str| -> Vec<String> {
+        sites(&a, p, name).iter().filter(|s| s.drop_skipped).map(|s| s.callee.clone()).collect()
+    };
+    // `filled` builds what it returns in a value it lends, so it is whole; `d.items` returns
+    // what `filled` builds; `one(1)` is a `List<i32>`, which holds nothing that owns memory.
+    assert_eq!(
+        skipped("skipped"),
+        ["List<i32>", "List<i32>", "String::from", "filled", "c.items", "d.items", "one"],
+        "{:?}",
+        decisions(&a, p, "skipped")
+    );
+    // Replaced by a function it was handed on to; an owning field assigned; built by the
+    // trait's default, which an implementation's copy builds on the heap; by a function
+    // value; a `List<String>` from a generic function, holding the `String` it was given.
+    // Each is in the region all the same: it is the drop that is kept.
+    assert_eq!(skipped("kept"), Vec::<String>::new(), "{:?}", decisions(&a, p, "kept"));
+    let regions = sites(&a, p, "kept")
+        .iter()
+        .filter(|s| matches!(s.decision, Decision::Region { .. }))
+        .count();
+    assert_eq!(regions, 6, "{:?}", decisions(&a, p, "kept"));
+    // Decided per instance: `List<i32>` skips its drop, `List<String>` keeps it, which the
+    // instance's code says (`tests/run/region_skipped_drops`).
+    let labels: Vec<String> = sites(&a, p, "gathered").iter().map(|s| s.label()).collect();
+    assert_eq!(
+        labels,
+        ["region: `gathered`; drop skipped in an instance whose drop only frees"],
+        "{:?}",
+        decisions(&a, p, "gathered")
+    );
+    let generic = body(&a, p, "gathered");
+    assert!(generic.sites.iter().all(|s| s.per_instance));
+    // A generic body's value replaced through a `&mut` keeps its drop in every instance.
+    assert_eq!(skipped("kept_in_generic"), Vec::<String>::new());
+}
+
 /// A tree of `Box`es built whole in a region skips its drop (T-0218): a union whose payloads
 /// are boxes of itself, built by functions that build their results from each other's (a
 /// greatest fixpoint), from a local grown from itself, through `or`, and taken apart by a

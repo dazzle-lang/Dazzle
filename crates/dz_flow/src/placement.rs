@@ -120,6 +120,25 @@ impl Placements {
         }
         body.skipped = locals;
     }
+
+    /// Record that `locals` of `owner`'s generic body are dropped by their region's release
+    /// in each instance whose type for them is one the region frees whole (T-0147), which
+    /// the instance's code decides ([`crate::release::instance_skips_drop`]).
+    pub(crate) fn mark_skipped_per_instance(
+        &mut self,
+        owner: &BodyOwner,
+        locals: Vec<LocalId>,
+        sites: &[ExprId],
+    ) {
+        let Some(body) = self.bodies.get_mut(owner) else { return };
+        for s in &mut body.sites {
+            if sites.contains(&s.call) {
+                s.drop_skipped = true;
+                s.per_instance = true;
+            }
+        }
+        body.per_instance = locals;
+    }
 }
 
 /// The function a call calls, as a body's owner: what [`Placements::takes_result`] and
@@ -728,7 +747,10 @@ impl Keeps {
 }
 
 /// A function's signature by its body's owner, `self` not among its parameters.
-fn owner_sig<'t>(table: &'t TypeTable, owner: &BodyOwner) -> Option<&'t dz_check::FnSig> {
+pub(crate) fn owner_sig<'t>(
+    table: &'t TypeTable,
+    owner: &BodyOwner,
+) -> Option<&'t dz_check::FnSig> {
     match owner {
         BodyOwner::Fn(sym) => match table.get(*sym)? {
             ItemSig::Fn(sig) => Some(sig),
@@ -800,6 +822,9 @@ pub struct BodyPlacement {
     demoted: Vec<ExprId>,
     /// The locals whose drop is left to their region's release (T-0118).
     skipped: Vec<LocalId>,
+    /// The locals of a generic body whose drop is left to their region's release in each
+    /// instance whose type for them the region frees whole (T-0147).
+    per_instance: Vec<LocalId>,
 }
 
 impl BodyPlacement {
@@ -807,7 +832,7 @@ impl BodyPlacement {
     /// before it: what a build compares to tell whether this body's C++ could differ from
     /// the last build's (T-0198).
     pub fn fingerprint(&self) -> String {
-        format!("{:?}\n{:?}\n{:?}", self.sites, self.demoted, self.skipped)
+        format!("{:?}\n{:?}\n{:?}\n{:?}", self.sites, self.demoted, self.skipped, self.per_instance)
     }
 
     /// The blocks that declare a region, each once, in id order.
@@ -860,6 +885,12 @@ impl BodyPlacement {
     pub fn skips_drop(&self, local: LocalId) -> bool {
         self.skipped.contains(&local)
     }
+
+    /// Whether `local`, in a generic body, has its drop skipped in an instance whose type
+    /// for it the region frees whole: [`crate::release::instance_skips_drop`] says which.
+    pub fn skips_drop_per_instance(&self, local: LocalId) -> bool {
+        self.per_instance.contains(&local)
+    }
 }
 
 /// One call that allocates, placed by the compiler.
@@ -875,6 +906,8 @@ pub struct Site {
     pub decision: Decision,
     /// The value is dropped by its region's release, not by its drop (T-0118).
     pub drop_skipped: bool,
+    /// In a generic body, only in an instance whose drop of the value only frees (T-0147).
+    pub per_instance: bool,
 }
 
 impl Site {
@@ -882,7 +915,9 @@ impl Site {
     /// of what it built is skipped, "region: `main`; drop skipped".
     pub fn label(&self) -> String {
         let label = self.decision.label();
-        if self.drop_skipped {
+        if self.per_instance {
+            format!("{label}; drop skipped in an instance whose drop only frees")
+        } else if self.drop_skipped {
             format!("{label}; drop skipped")
         } else {
             label
@@ -1182,9 +1217,16 @@ fn place_body(inputs: &Inputs, body: &Body, proposer: Proposer) -> Option<BodyPl
             arg: c.arg,
             decision,
             drop_skipped: false,
+            per_instance: false,
         });
     }
-    Some(BodyPlacement { file: body.file, sites, demoted, skipped: Vec::new() })
+    Some(BodyPlacement {
+        file: body.file,
+        sites,
+        demoted,
+        skipped: Vec::new(),
+        per_instance: Vec::new(),
+    })
 }
 
 /// Whether `body` may lend memory to another thread: it has a `parallel` block, or calls a

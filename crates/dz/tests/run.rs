@@ -529,6 +529,31 @@ fn dz_placements_prints_each_site() {
     assert!(heap["at"]["line"].is_u64(), "a heap decision says where: {heap}");
 }
 
+/// A value in a generic body has its drop skipped per instance, by the instance's code
+/// (T-0147): `gathered<i32>`'s list is built in storage C++ never destroys, and
+/// `gathered<String>`'s and `gathered<Noisy>`'s are not, since their elements' drops do more
+/// than free what is in the region. It only generates C++, so it needs no C++ compiler.
+#[test]
+fn a_generic_body_skips_a_drop_per_instance() {
+    let dir = copy_fixture("region_skipped_drops", "dz_skipped_per_instance");
+    let out = Command::new(dz())
+        .args(["cpp", dir.to_str().unwrap()])
+        .env_remove("DZ_REGIONS")
+        .output()
+        .expect("failed to run dz");
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let cpp = std::fs::read_to_string(dir.join("build/cpp/region_skipped_drops.inst.cpp")).unwrap();
+    let body = |name: &str| -> &str {
+        let start = cpp.find(&format!("{name}(")).unwrap_or_else(|| panic!("no `{name}`\n{cpp}"));
+        let rest = &cpp[start..];
+        &rest[..rest.find("\n}\n").unwrap()]
+    };
+    assert!(body("size_t gathered__i32").contains("_dz_kept"), "{cpp}");
+    assert!(!body("size_t gathered__std_String").contains("_dz_kept"), "{cpp}");
+    assert!(!body("size_t gathered__region_skipped_drops_Noisy").contains("_dz_kept"), "{cpp}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `[build] regions = false` puts every value on the heap: `dz placements` says so rather
 /// than listing decisions the build ignores, and the C++ has no region in it (spec §14.6).
 #[test]
@@ -3011,6 +3036,7 @@ const WARNING_CLEAN: &[&str] = &[
     "ref_fields",
     "region_arena",
     "regions",
+    "region_skipped_drops",
     "owner_arena",
     "inline",
     "moves",
