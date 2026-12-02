@@ -39,3 +39,40 @@ with existing C++ codebases, which Dazzle cannot give without carrying C++'s wei
 **Options.** (1) C only: foreign interface and output, `import cpp` of C++ removed. (2) C output,
 C++ headers still reachable through generated C wrappers (templates by an explicit list). (3)
 Keep C++ as one backend and add C beside it. The decision waits on T-0338's numbers.
+
+**First numbers** (T-0338's step 0, 2026-12-02, estimates until its prototype measures Dazzle's
+own output):
+- **Through clang, C gains about 20–30% over the C++ build.** Code generation does not shrink
+  because the input is C. That is about what dropping debug info from the C++ build saves.
+- **Through TCC, C compiles about 23 times faster than through clang `-O0 -g`, with a
+  twentieth of the memory** (sqlite: 0.058 s against 1.31 s). The code it makes runs as fast as
+  clang `-O0`'s (0.50 s against 0.49 s; `-O2` 0.19 s). A one-function edit of the roguelike
+  would go from 1.09 s to about 0.35 s, most of it then Dazzle's own front end.
+
+**Other backends, discussed with the user 2026-12-02.** None of them replaces C output; at most
+they sit beside it. All three need the lowering a C backend makes anyway: drops written out,
+temporaries named, every type concrete. T-0338 builds that lowering as data, so each stays
+possible.
+- **Cranelift.** For it: it allocates registers and optimises a little, so a debug build should
+  run noticeably faster than at `-O0`; it runs inside `dz`; it has a JIT mode. Against it:
+  - passing a struct by value to a C library is Dazzle's to implement, since Cranelift leaves
+    the C calling convention for aggregates to its user;
+  - macros and `static inline` functions in C headers still need a C compiler;
+  - its DWARF is weaker than clang's;
+  - it targets x86-64, aarch64, riscv64 and s390x only, so not consoles (whose SDKs take C or
+    C++ through their own toolchains) or 32-bit embedded, and C output stays for shipping;
+  - it is a large Rust dependency, which makes `dz` itself heavier to build.
+
+  It is slower to compile than TCC (rustc's Cranelift backend generates code several times
+  faster than LLVM at `-O0`, by recollection, not measured here). Its case is run-time speed: if
+  T-0338 finds a TCC build of `roguelike_frames` too slow to play, that is the evidence for it.
+- **A JIT.** What games want from one is hot reload: the game's code built as a shared library
+  and reloaded while the host keeps its state. That needs `dz` to build shared libraries (it
+  builds only executables today), and works with any backend; TCC would rebuild one in tens of
+  milliseconds. To load straight into memory, libtcc compiles C into memory, so it comes almost
+  free with C output. It is LGPL, so it would ship as a separate shared library, not be linked
+  into `dz`.
+- **An interpreter.** Too slow to run a game in (commonly an order of magnitude or more slower
+  than `-O0` code), and calling C libraries from it needs generated trampolines. Its use would
+  be running code at compile time, like Jai's `#run`, which is a question for the language, not
+  a backend for the edit loop.

@@ -391,7 +391,7 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
 - **[T-0336](tasks/T-0336-hover-says-which-by-value-parameters.md)** The hover says which by-value parameters stay in the call · feature, ownership
 
-## none — not scheduled (17 open)
+## none — not scheduled (18 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -410,3 +410,4 @@ section: M19, M20, M21 and M22, then the rest of the plan. Other milestones' ope
 - **[T-0335](tasks/T-0335-module-with-no-heap-target-with.md)** A module with no heap, and a target with none: how they are spelled · design, ownership
 - **[T-0337](tasks/T-0337-raw-pointer-element-address-passed-as.md)** A raw pointer's element address passed as a pointer argument emits the element · bug, codegen
 - **[T-0338](tasks/T-0338-c-backend-measured-against-c.md)** A C backend, measured against the C++ one with clang and TCC · feature, codegen
+- **[T-0339](tasks/T-0339-module-code-compiled-file-per-dazzle.md)** A module's code compiled a file per Dazzle source file, so an edit recompiles one file · feature, tooling
