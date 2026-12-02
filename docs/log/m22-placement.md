@@ -6,6 +6,19 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## An unused region costs a test, not two (T-0315; 2026-12-01)
+
+After T-0334 put a block's temporaries in its region, g++'s regions build of
+`roguelike_frames` ran 2.5% more instructions than its heap build: `glyph`'s region, which
+a one-character string never uses, cost seven instructions to set up and, when it ended, a
+test of `m_chunk` and a jump to code that moved four registers back before testing
+`m_large`. `ScopeArena` now lists its large blocks from its current chunk's header and
+takes a chunk before its first large block, so it holds a chunk whenever it holds anything,
+and its drop tests `m_chunk` alone. Callgrind, 2,000 turns of 4 frames: clang++ 1,957 M to
+1,938 M (heap 2,120 M), g++ 2,393 M to 2,371 M (heap 2,335 M). `astar` and `words` the
+same, `expr` 1.7% fewer; every peak within 10% of the heap's and the loop flat. What is
+left is three stores, the vtable pointer and the fields a Dazzle value must initialise.
+
 ## The path search sizes its list once: a large region block per search, gone (2026-12-01)
 
 After T-0334, two thirds of the roguelike benchmark's heap allocations were region memory:

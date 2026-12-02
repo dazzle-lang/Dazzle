@@ -2,7 +2,7 @@
 id: T-0315
 title: A scope region that allocates nothing still costs its set-up and its test
 milestone: M22
-status: open
+status: done
 kind: feature
 area: ownership
 ---
@@ -67,3 +67,37 @@ more.
    length of the text, so this would need `format!` of one `char` to be known to fit. Narrow.
 
 Measure with `tools/bench_regions.py roguelike_frames` and callgrind, on both compilers.
+
+## Done (2026-12-01): options 1 and 2
+
+T-0334 gave more blocks a region (a block's temporaries), so by then g++'s regions build
+of `roguelike_frames` ran 2.5% more instructions than its heap build, not 1.2%. In g++'s
+`draw_map` an unused region cost seven instructions to set up, then a test of `m_chunk`
+that jumped to a block moving four registers back before testing `m_large`.
+
+`ScopeArena` no longer has `m_large`. Its large blocks are listed from its current chunk's
+header, a third word (`SCOPE_HEADER` is 32), which `grow` carries to each new chunk, and a
+region takes a chunk before its first large block if it has none, so it holds a chunk
+whenever it holds a large block. Its drop tests `m_chunk` alone and calls `release` only
+when it is set. An unused region is now three stores and two address loads to set up, and
+a load, a test and a branch to end, with nothing moved. Large blocks keep their own
+alignment bound, `SCOPE_LARGE_ALIGN` (16), which `is_large` read from `SCOPE_HEADER` before.
+
+Callgrind, `roguelike_frames 2000 4`, `--release`:
+
+| | clang++ | g++ |
+|---|---:|---:|
+| heap only | 2,120.3 M | 2,335.1 M |
+| regions, before | 1,957.2 M | 2,392.9 M |
+| regions, after | 1,938.1 M (−1.0%) | 2,371.3 M (−0.9%) |
+| g++'s `draw_map` (heap 530.0 M) | | 592.6 M → 564.5 M |
+
+`astar`, `words` and `expr` at their quick sizes, clang++: 24.54 M → 24.53 M, 63.16 M →
+63.16 M, 62.11 M → 61.08 M. `tools/bench_regions.py` on both compilers: every peak within
+10% of the heap's, the loop flat.
+
+**Left, on purpose.** g++'s regions build of this one program is still 1.5% above its
+heap build: the three stores are the vtable pointer every `ScopeArena` carries for the
+`Allocator` it is handed out as, `m_chunk`, and the zeroed `m_used` and `m_cap`, which a
+Dazzle field must have (§6: no uninitialised memory). Option 3, no region where no site can
+allocate, would need `format!` of a `char` known to fit inline; still narrow, not taken.

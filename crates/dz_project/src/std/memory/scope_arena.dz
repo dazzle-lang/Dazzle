@@ -1,5 +1,10 @@
-/// Bytes at the start of every region chunk: the previous chunk, and this one's capacity.
-const SCOPE_HEADER: usize = 16
+/// Bytes at the start of every region chunk: the previous chunk, this one's capacity, and,
+/// in the region's current chunk, its first large block. A multiple of 16, so the memory
+/// after it is aligned to 16.
+const SCOPE_HEADER: usize = 32
+
+/// The strictest alignment a large block's memory has: its header's, on the C heap's.
+const SCOPE_LARGE_ALIGN: usize = 16
 
 /// Bytes at the start of a large block: the blocks before and after it, and its size, for
 /// memory tracking to overwrite it when the region ends (T-0131). A multiple of 16, so the
@@ -30,29 +35,51 @@ const SCOPE_LARGE: usize = 16384
 /// goes to the heap (`scoped`). Its memory comes from the C heap and is not tracked, like
 /// `TempArena`'s, but under memory tracking every block it frees, and everything it held
 /// when it ends, is overwritten with `0xDD`.
+///
+/// A region that is never used costs as little as it can (T-0315): its large blocks are
+/// listed from its current chunk's header, not from a field, and a region holds a chunk
+/// whenever it holds a large block, so setting one up is four stores and ending it tests
+/// `m_chunk` alone.
 pub struct ScopeArena {
     m_chunk: ^mut u8 = null
     m_used: usize = 0
     m_cap: usize = 0
-    /// The large blocks still held, each linked to the one before and after it.
-    m_large: ^mut u8 = null
 
     /// A new chunk big enough for `size` bytes at `align`, in front of the current one. Each
     /// is at least twice the last, so a container that keeps growing settles in a few chunks
-    /// rather than taking one per resize (T-0099).
+    /// rather than taking one per resize (T-0099). The list of large blocks moves to it.
     fn grow(&mut self, size: usize, align: usize) {
         let wanted = SCOPE_HEADER + align + size
         let mut cap = if m_cap * 2 > SCOPE_CHUNK { m_cap * 2 } else { SCOPE_CHUNK }
         if wanted > cap {
             cap = wanted
         }
+        let large = self.large()
         let chunk = unsafe { SCOPE_POOL.take(cap) }
         unsafe {
-            (chunk as ^mut ^mut u8)[0] = m_chunk
+            let header = chunk as ^mut ^mut u8
+            header[0] = m_chunk
+            header[2] = large
         }
         m_chunk = chunk
         m_cap = unsafe { (chunk as ^mut usize)[1] }
         m_used = SCOPE_HEADER
+    }
+
+    /// The first large block still held, listed in the current chunk's header; null when
+    /// there is none, or no chunk.
+    fn large(&self) -> ^mut u8 {
+        if m_chunk == null {
+            return null
+        }
+        return unsafe { (m_chunk as ^mut ^mut u8)[2] }
+    }
+
+    /// Make `block` the first large block. There is a chunk: `alloc_large` takes one first.
+    fn set_large(&mut self, block: ^mut u8) {
+        unsafe {
+            (m_chunk as ^mut ^mut u8)[2] = block
+        }
     }
 
     /// The first offset at or past `m_used` whose address is a multiple of `align`.
@@ -65,7 +92,7 @@ pub struct ScopeArena {
     /// Whether an allocation of `size` at `align` is a large block of its own. The header
     /// keeps a block's memory aligned to 16, so anything stricter stays in a chunk.
     fn is_large(size: usize, align: usize) -> bool {
-        return size >= SCOPE_LARGE && align <= SCOPE_HEADER
+        return size >= SCOPE_LARGE && align <= SCOPE_LARGE_ALIGN
     }
 
     /// An allocation `alloc`'s pointer bump does not cover: a large block, or a chunk
@@ -84,19 +111,25 @@ pub struct ScopeArena {
         return unsafe { p }
     }
 
+    /// A large block, listed first. A region with no chunk yet takes one, which lists it: a
+    /// chunk from the pool, which a container's first small arrays would take anyway.
     fn alloc_large(&mut self, size: usize) -> ^mut u8 {
+        if m_chunk == null {
+            self.grow(0, 1)
+        }
+        let first = self.large()
         let block = c_malloc(SCOPE_LARGE_HEADER + size)
         unsafe {
             let links = block as ^mut ^mut u8
             links[0] = null
-            links[1] = m_large
+            links[1] = first
             (block as ^mut usize)[2] = size
-            if m_large != null {
-                (m_large as ^mut ^mut u8)[0] = block
+            if first != null {
+                (first as ^mut ^mut u8)[0] = block
             }
-            m_large = block
-            return &mut block[SCOPE_LARGE_HEADER]
         }
+        self.set_large(block)
+        return unsafe { &mut block[SCOPE_LARGE_HEADER] }
     }
 
     /// A large block resized by the C library, which may move it: the blocks beside it in the
@@ -109,7 +142,7 @@ pub struct ScopeArena {
             let prev = links[0]
             let next = links[1]
             if prev == null {
-                m_large = block
+                self.set_large(block)
             } else {
                 (prev as ^mut ^mut u8)[1] = block
             }
@@ -128,7 +161,7 @@ pub struct ScopeArena {
             let prev = links[0]
             let next = links[1]
             if prev == null {
-                m_large = next
+                self.set_large(next)
             } else {
                 (prev as ^mut ^mut u8)[1] = next
             }
@@ -248,7 +281,26 @@ impl Allocator for ScopeArena {
 }
 
 impl Drop for ScopeArena {
+    /// A region that never allocated holds no chunk, and so no large block either: one test.
     fn drop(&mut self) {
+        if m_chunk != null {
+            self.release()
+        }
+    }
+}
+
+impl ScopeArena {
+    /// Give back everything the region holds: its large blocks to the heap, listed in the
+    /// current chunk, which is read first, then its chunks to the pool.
+    fn release(&mut self) {
+        let mut block = self.large()
+        while block != null {
+            unsafe {
+                let next = (block as ^mut ^mut u8)[1]
+                ScopeArena::release_large(block)
+                block = next
+            }
+        }
         let mut chunk = m_chunk
         while chunk != null {
             unsafe {
@@ -260,14 +312,6 @@ impl Drop for ScopeArena {
                 }
                 SCOPE_POOL.give(chunk)
                 chunk = prev
-            }
-        }
-        let mut block = m_large
-        while block != null {
-            unsafe {
-                let next = (block as ^mut ^mut u8)[1]
-                ScopeArena::release_large(block)
-                block = next
             }
         }
     }
