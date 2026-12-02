@@ -412,6 +412,11 @@ impl Gen<'_> {
             Some(sym) => {
                 Expr::Compound(self.dyn_type(sym), vec![Expr::raw("NULL"), Expr::raw("NULL")])
             }
+            // A handle of the program's own, `Rc<T>`: zero, which is how every drop reads
+            // empty (spec §14.5).
+            None if matches!(t, Ty::Named { .. }) => {
+                Expr::Compound(self.c_ty(t), vec![Expr::raw("0")])
+            }
             None => Expr::raw("NULL"),
         }
     }

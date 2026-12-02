@@ -70,7 +70,9 @@ impl Gen<'_> {
             self.types.forward,
             "typedef struct {name} {{ void* data; const {vt}* vt; }} {name};"
         );
-        let mut def = format!("struct {vt} {{\n");
+        // The size and alignment of the type the object was made as, for `dyn_sizeof` and
+        // `dyn_alignof` (D-0104).
+        let mut def = format!("struct {vt} {{\n    size_t dz_size;\n    size_t dz_align;\n");
         for (m, sig) in self.trait_slots(sym) {
             let (ret, params) = self.slot_signature(&sig);
             let mut all = vec!["void* self".to_owned()];
@@ -134,11 +136,12 @@ impl Gen<'_> {
             slots.push(format!(".{} = {thunk}", sanitize(&m)));
         }
         let vt = format!("{tname}__vtable");
-        let _ = writeln!(
-            self.vtable_defs,
-            "static const {vt} {name} = {{ {} }};",
-            if slots.is_empty() { "0".to_owned() } else { slots.join(", ") }
-        );
+        let c = self.c_ty(concrete);
+        let mut fields =
+            vec![format!(".dz_size = sizeof({c})"), format!(".dz_align = _Alignof({c})")];
+        fields.extend(slots);
+        let _ =
+            writeln!(self.vtable_defs, "static const {vt} {name} = {{ {} }};", fields.join(", "));
         name
     }
 }

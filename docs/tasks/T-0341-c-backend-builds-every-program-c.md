@@ -19,19 +19,41 @@ development builds through TCC, release builds C through clang. A one-function e
 C++ today, and TCC compiles in a twelfth of clang++'s memory. None of it is usable until C
 builds what a user writes.
 
-**What it would take.** T-0338's "The prototype's limits" is the list, as of 2026-12-02
-(`tests/run` under C: 51 pass, 61 refused, 9 wrong, 8 do not compile). In order of how many
-programs each blocks:
-- what it refuses: a `for` over a type's own `Iterate`, a `Nullable` handle in `or` and
-  `if let`, `dyn_sizeof`/`dyn_alignof`, threads (atomics, mutexes, the pool of workers behind
-  `parallel`, `#[thread_local]` statics as `_Thread_local`), the clocks, `Rc`'s counts,
-  `defer`, reflection and packs, `CStr` to `str`, non-literal default arguments, a C
-  header's constants, `Enum::variants` and `name`, the directory natives;
-- the C compile errors: a view behind a reference, a tuple behind a pointer, a C header's
-  include path;
-- the wrong outputs that are bugs (`branch_temporaries`, `relocate`), and the run-time checks
-  C++ makes that C does not yet (T-0053's stale `Error`, a tie's kill check);
-- Windows: the file natives are POSIX's, and MSVC compiles C too (M21's driver).
+**Where it stands (2026-12-02).** `tests/run` through TCC: 72 of 129 print their
+`expected.txt` (`C_BACKEND_PROGRAMS`), against 51 when this task was opened, and the run test
+builds and runs all 72 in 2.5 s through TCC, 3.9 s through clang. Done since T-0338: a `for`
+over an `Iterate` in every shape (a tuple taken apart, `indexed()`, a consuming loop over an
+array, a range held in a variable), with a pass's bindings dropped on `break` and `continue`;
+`or` and `if let` on a `Nullable` handle, its guard dropped where the `if let` ends; `Rc`'s
+counts, the clocks and the atomics (C11's `<stdatomic.h>`, which TCC, GCC and Clang share);
+`dyn_sizeof`/`dyn_alignof` of a trait object, from its table; `let x: T` running `T()`; a
+constructor's early `return`, which now drops what it holds; an `if let` binding that owns
+its value dropping it, and one on a place referring into the place, not a copy; `+=` through
+a reference field; `null` of a handle; `T` into `T?` where `T` is itself optional.
+
+**What it would take.** What is left, in order of how many programs each blocks (the
+refusals as `dz build --backend c` lists them):
+- threads: `parallel { … }` (7), mutexes, `spawn`'s natives, `#[thread_local]` statics as
+  `_Thread_local`; then the `Rc` counts and atomics go atomic in a program that runs anything
+  at once, as the C++ shim's do;
+- reflection, `typeof` (6), and packs (5);
+- virtual methods: a base's methods are refused, and with them the size of a struct with
+  `virtual` methods (5);
+- `CStr` to `str` (4), non-literal default arguments (4), a call leaving an argument to its
+  default (3), `defer` (3), `uniform` on numbers, `dz_type_row`, `Enum::variants` and
+  `name`, `#line`/`#module`/`#expr_text`, a method used as a value, a C header's constants,
+  the directory natives, `process_env`/`process_exit`, `text_parse_f64`;
+- the C compile errors: `roguelike_sim`, `shared_types`, `thread_statics`, a C header's
+  include path (`cinterop_header`), and `atomics`, which includes a C++ header (D-0145's
+  question);
+- the wrong outputs: a moved-from value's drop, which C skips and C++ runs at the value's
+  defaults (`optionals`, `default_bodies`, `discarded_move`, `field_init`), `branch_temporaries`,
+  `relocate`, `generic_methods`, `error_ring`, and the run-time checks C++ makes that C does
+  not yet (T-0053's stale `Error`, a tie's kill check: `tie_guard`);
+- Windows: the file natives and clocks are POSIX's, and MSVC compiles C too (M21's driver).
+
+Measure with a script that runs `dz run --backend c --cc tcc` on every `tests/run` program and
+sorts the outcomes; `C_BACKEND_PROGRAMS` takes each one that passes.
 
 The run tests then run under both backends (`C_BACKEND_PROGRAMS` becomes every program but
 those whose output is a C++ artifact the spec leaves open, listed with the reason), and CI
@@ -49,6 +71,3 @@ be done or nearly.
 | The build | `crates/dz/src/cbuild.rs` |
 | What passes today | `C_BACKEND_PROGRAMS` in `crates/dz/tests/run.rs` |
 | The model for each missing piece | `crates/dz_cpp/src/lib.rs` and `runtime.rs`; `std`'s natives in `dz_native.cpp`, emitted beside the C++ |
-
-Until the branch `c-backend` lands on `master` (right after `v0.3.0` is tagged), the code
-is on that branch.

@@ -132,7 +132,7 @@ dependencies = [
 
 [[package]]
 name = "dz_c"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dz_ast",
  "dz_check",

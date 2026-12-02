@@ -2691,3 +2691,36 @@ whose compile is 14 ms; the rest is `dz`'s front end. Emitting whole modules fou
 lowering bugs `roguelike_frames` had not reached (a cast of `xs[i]` cast the reference; a
 `void` body ending in `f() or return` fell off the end) and five programs that no longer
 compile, listed in T-0338. TCC's linker drops DWARF unless the link is given `-gdwarf` too.
+
+## The C backend: 72 of the run programs (T-0341; 2026-12-02)
+
+A script ran every `tests/run` program through `dz run --backend c --cc tcc` and sorted the
+outcomes, refusals counted by reason, and the work followed the counts: 47 passed through
+TCC at the start, 72 at the end, none lost on the way. `C_BACKEND_PROGRAMS` lists the 72;
+the run test builds and runs them in 2.5 s through TCC and 3.9 s through clang.
+
+A `for` now has one head per kind of subject (a range, an array or slice, an `Iterate`) and
+one way of binding a pass, `bind_pass`, for every shape: a tuple taken apart, `indexed()`, a
+consuming loop moving each element out and zeroing its place. A pass's bindings are a scope of
+their own inside the loop's, which is what `break` and `continue` drop; before, the loop's
+own scope held them and was popped unemitted, so an owned binding was never dropped. A
+binding's `&` or `*` follows C's shapes, not Dazzle's: `&str`, `&[]T` and a trait object
+are values in C, so only a pointer-shaped reference is taken or read through.
+
+`or` and `if let` on a `Nullable` handle declare the guard as a local of the current scope;
+an `if let` gets a scope of its own first, so the guard dies where it ends, as C++ gives it a
+block. The `Rc` counts are plain integers, as the shim's are in a program that runs nothing
+at once; the atomics are C11's `<stdatomic.h>` on a cast pointer, after TCC was found to lack
+`__atomic_exchange_n` but to have the C11 functions, which GCC and Clang share. A trait
+object's table now carries the object's size and alignment, for `Box`'s `dyn_sizeof`.
+
+Bugs found by programs that newly built: a constructor's early `return` returned nothing,
+and its normal end never dropped its locals and by-value parameters; `let x: T` took the
+fields' defaults instead of running `T()`; `if let` on a place copied the optional, so a
+binding by reference wrote the copy; one that took an owned value never dropped it; `+=` on
+a reference field moved the pointer; `null` of an `Rc` was `NULL`, not a zeroed struct;
+`T` into `T?` was skipped where `T` is itself optional; `memcpy` of a `&mut str` passed the
+view, not its address.
+
+Found and left in T-0341: C skips the drop of a moved-from value, which it zeroes, where C++
+runs it on the value at its defaults (r149), so four programs print fewer `drop` lines.

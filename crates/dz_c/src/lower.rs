@@ -34,6 +34,16 @@ pub struct Lowered {
     pub def: String,
 }
 
+/// The element a `for` pass reaches: `item` of type `ty`, which the pass `owned` when it is
+/// a value `get` handed out or an element a consuming loop takes, and `moved` when taking it
+/// leaves its place empty.
+struct Pass {
+    item: Expr,
+    ty: Ty,
+    owned: bool,
+    moved: bool,
+}
+
 /// Where a value goes: nowhere, into a named local, or out of the function.
 #[derive(Clone)]
 enum Dest {
@@ -85,6 +95,10 @@ struct Lower<'g, 'a> {
     file_name: String,
     /// A loop's labels, carried out of the closure that lowered its body.
     out_loop_labels: Option<LoopInfo>,
+    /// A constructor's value, the object it built, which every `return` in it returns.
+    ctor_ret: Option<Expr>,
+    /// The `if let` being lowered already has the scope its handle's guard lives in.
+    in_guard_scope: bool,
 }
 
 pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
@@ -108,6 +122,8 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         last_line: 0,
         file_name,
         out_loop_labels: None,
+        ctor_ret: None,
+        in_guard_scope: false,
         self_ptr: None,
     };
     l.function(name)
@@ -313,14 +329,22 @@ impl<'g, 'a> Lower<'g, 'a> {
 
         let root = body.root;
         if let Some(s) = ctor_self {
-            self.block_stmts(root, Dest::None);
             let by_ref = matches!(body.local(s).ty, Ty::Ref { .. });
             let v = if by_ref {
                 Expr::raw("self_value")
             } else {
                 Expr::raw(self.names[s.index()].clone())
             };
-            self.push(Stmt::Return(Some(v)));
+            self.ctor_ret = Some(v);
+            self.block_stmts(root, Dest::None);
+            // What the body declared, and the parameters it took by value, are dropped
+            // before the object is handed back, as at any `return` (spec §6.6).
+            let diverged = self.out.last().and_then(|o| o.last()).is_some_and(|s| {
+                matches!(s, Stmt::Return(_) | Stmt::Break | Stmt::Continue | Stmt::Goto(_))
+            });
+            if !diverged {
+                self.finish_return();
+            }
         } else if matches!(body.ret, Ty::Void) && !body.fallible && !value_body {
             self.block_stmts(root, Dest::None);
             self.drop_scopes_from(0);
@@ -465,7 +489,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
                 let _ = parts;
             }
-            StmtKind::Assign { target, op, value, .. } => self.assign(*target, *op, *value),
+            StmtKind::Assign { target, op, value, bind } => {
+                self.assign(*target, *op, *value, *bind)
+            }
             StmtKind::Expr(e) => self.expr_stmt(*e),
             StmtKind::While { cond, body, label, .. } => {
                 let id = label.as_ref().map(|l| l.id);
@@ -554,8 +580,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                     self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(v) });
                 }
             }
+            // `let x: T` runs the constructor with no arguments, when `T` has one
+            // (spec §7.2).
             None => {
-                let v = self.g.default_value(&lt);
+                let v = match self.no_argument_ctor(&lt) {
+                    Some(f) => Expr::call(f, vec![]),
+                    None => self.g.default_value(&lt),
+                };
                 self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(v) });
             }
         }
@@ -605,12 +636,13 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
     }
 
-    fn assign(&mut self, target: ExprId, op: AssignOp, value: ExprId) {
+    fn assign(&mut self, target: ExprId, op: AssignOp, value: ExprId, bind: bool) {
         let target_ty = self.ty(target).clone();
-        // Assigning through a `&mut T` local writes what it refers to (spec §5.2).
+        // Assigning to a `&mut T` writes what it refers to, unless a view struct's constructor
+        // is binding its reference field (spec §5.2, §6.7).
         let through = matches!(target_ty, Ty::Ref { .. })
             && !matches!(self.ty(value), Ty::Ref { .. })
-            && !matches!(self.body.expr(target).kind, ExprKind::Field { .. });
+            && !bind;
         let ty = if through { target_ty.peeled_refs().clone() } else { target_ty };
         let v = if self.is_control(value) {
             let c = self.g.c_ty(self.ty(value));
@@ -665,6 +697,15 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
     }
 
+    /// The C function of `t`'s constructor that takes no arguments, if it declares one.
+    fn no_argument_ctor(&mut self, t: &Ty) -> Option<String> {
+        let Ty::Named { sym, args } = t else { return None };
+        let index =
+            self.g.table.struct_sig(*sym)?.ctors.iter().position(|c| c.params.is_empty())?;
+        let member = BodyOwner::Ctor { owner: *sym, index };
+        self.g.member_name(*sym, args, &member, &format!("new{index}"))
+    }
+
     fn pointer_temp(&mut self, ty: &Ty, place: Expr) -> Expr {
         let c = self.g.c_ty(ty);
         let name = self.fresh("p");
@@ -682,56 +723,79 @@ impl<'g, 'a> Lower<'g, 'a> {
     ) {
         let subject_ty = self.ty(subject).clone();
         let info = self.new_loop(id);
-        match (subject_ty.peeled_refs(), shape) {
-            (Ty::Range(elem), hir::ForShape::Single) => {
+
+        // `for i in a..b` counts, with nothing built.
+        if let (Ty::Range(elem), ExprKind::Range { start, end, inclusive }, hir::ForShape::Single) =
+            (subject_ty.peeled_refs(), &self.body.expr(subject).kind, shape)
+        {
+            let elem = (**elem).clone();
+            let (start, end, inclusive) = (*start, *end, *inclusive);
+            let c = self.g.c_ty(&elem);
+            let start = match start {
+                Some(s) => self.expr(s),
+                None => Expr::raw("0"),
+            };
+            let start = self.temp_of(&elem, start);
+            let end = match end {
+                Some(e) => self.expr(e),
+                None => {
+                    self.unsupported("a `for` over a range with no end");
+                    return;
+                }
+            };
+            let end = self.temp_of(&elem, end);
+            let var = match bindings.first().copied().flatten() {
+                Some(l) => self.names[l.index()].clone(),
+                None => self.fresh("i"),
+            };
+            self.keep_subject_temps();
+            let stmts = self.nested(|l| {
+                l.scopes.push(Scope { drops: Vec::new(), lp: Some(info) });
+                l.block_into(body, Dest::None);
+                let scope = l.scopes.pop().unwrap();
+                l.out_loop_labels = Some(scope.lp.unwrap());
+            });
+            let info = self.out_loop_labels.take().unwrap();
+            let cmp = if inclusive { "<=" } else { "<" };
+            self.push(Stmt::For {
+                init: Box::new(Stmt::Decl { ty: c, name: var.clone(), init: Some(start) }),
+                cond: Expr::binary(cmp, Expr::raw(var.clone()), end),
+                step: Expr::raw(format!("{var}++")),
+                body: stmts,
+                brk: info.brk_used.then_some(info.brk),
+                cont: info.cont_used.then_some(info.cont),
+            });
+            return;
+        }
+
+        // Anything else is a loop head and the element each pass reaches; the bindings then
+        // take it as the shape says (spec §10.4).
+        let consuming = shape == hir::ForShape::Consuming;
+        let (init, cond, step, pass) = match subject_ty.peeled_refs() {
+            Ty::Range(elem) => {
+                // A range held in a variable, or counted with `indexed()`: the value is held
+                // once and its end read on every pass, as written.
                 let elem = (**elem).clone();
                 let c = self.g.c_ty(&elem);
-                let (start, end, inclusive) = match &self.body.expr(subject).kind {
-                    ExprKind::Range { start, end, inclusive } => (*start, *end, *inclusive),
-                    _ => {
-                        self.unsupported("a `for` over a range held in a variable");
-                        return;
-                    }
-                };
-                let start = match start {
-                    Some(s) => self.expr(s),
-                    None => Expr::raw("0"),
-                };
-                let start = self.temp_of(&elem, start);
-                let end = match end {
-                    Some(e) => self.expr(e),
-                    None => {
-                        self.unsupported("a `for` over a range with no end");
-                        return;
-                    }
-                };
-                let end = self.temp_of(&elem, end);
-                let var = match bindings.first().copied().flatten() {
-                    Some(l) => self.names[l.index()].clone(),
-                    None => self.fresh("i"),
-                };
-                self.keep_subject_temps();
-                let stmts = self.nested(|l| {
-                    l.scopes.push(Scope { drops: Vec::new(), lp: Some(info) });
-                    l.block_into(body, Dest::None);
-                    let scope = l.scopes.pop().unwrap();
-                    l.out_loop_labels = Some(scope.lp.unwrap());
-                });
-                let info = self.out_loop_labels.take().unwrap();
-                let cmp = if inclusive { "<=" } else { "<" };
-                self.push(Stmt::For {
-                    init: Box::new(Stmt::Decl { ty: c, name: var.clone(), init: Some(start) }),
-                    cond: Expr::binary(cmp, Expr::raw(var.clone()), end),
-                    step: Expr::raw(format!("{var}++")),
-                    body: stmts,
-                    brk: info.brk_used.then_some(info.brk),
-                    cont: info.cont_used.then_some(info.cont),
-                });
+                let v = self.expr(subject);
+                let v = if matches!(subject_ty, Ty::Ref { .. }) { v.deref() } else { v };
+                let r = if v.is_simple() { v } else { self.temp_of(subject_ty.peeled_refs(), v) };
+                let r = r.text();
+                let n = self.fresh("n");
+                let pass =
+                    Pass { item: Expr::raw(n.clone()), ty: elem, owned: false, moved: false };
+                (
+                    Stmt::Decl {
+                        ty: c,
+                        name: n.clone(),
+                        init: Some(Expr::raw(format!("{r}.start"))),
+                    },
+                    Expr::raw(format!("({r}.inclusive ? {n} <= {r}.end : {n} < {r}.end)")),
+                    Expr::raw(format!("{n}++")),
+                    pass,
+                )
             }
-            (
-                Ty::Slice { elem, .. } | Ty::ConstSlice(elem) | Ty::Array { elem, .. },
-                hir::ForShape::Single | hir::ForShape::Indexed,
-            ) => {
+            Ty::Slice { elem, .. } | Ty::ConstSlice(elem) | Ty::Array { elem, .. } => {
                 let elem = (**elem).clone();
                 let is_array = matches!(subject_ty.peeled_refs(), Ty::Array { .. });
                 let s = self.expr(subject);
@@ -751,52 +815,22 @@ impl<'g, 'a> Lower<'g, 'a> {
                     _ => (s.clone().field("ptr"), s.clone().field("len")),
                 };
                 let idx = self.fresh("i");
-                let (index_binding, elem_binding) = match shape {
-                    hir::ForShape::Indexed => {
-                        (bindings.first().copied().flatten(), bindings.get(1).copied().flatten())
-                    }
-                    _ => (None, bindings.first().copied().flatten()),
-                };
-                self.keep_subject_temps();
-                let stmts = self.nested(|l| {
-                    l.scopes.push(Scope { drops: Vec::new(), lp: Some(info) });
-                    if let Some(b) = index_binding {
-                        let name = l.names[b.index()].clone();
-                        l.push(Stmt::Decl {
-                            ty: "size_t".into(),
-                            name,
-                            init: Some(Expr::raw(idx.clone())),
-                        });
-                    }
-                    if let Some(b) = elem_binding {
-                        let bt = l.body.local(b).ty.clone();
-                        let c = l.g.c_ty(&bt);
-                        let at =
-                            Expr::Index(Box::new(data.clone()), Box::new(Expr::raw(idx.clone())));
-                        let init = if matches!(bt, Ty::Ref { .. }) { at.addr() } else { at };
-                        let name = l.names[b.index()].clone();
-                        l.push(Stmt::Decl { ty: c, name, init: Some(init) });
-                    }
-                    l.block_into(body, Dest::None);
-                    let scope = l.scopes.pop().unwrap();
-                    l.out_loop_labels = Some(scope.lp.unwrap());
-                });
-                let _ = elem;
-                let info = self.out_loop_labels.take().unwrap();
-                self.push(Stmt::For {
-                    init: Box::new(Stmt::Decl {
+                let at = Expr::Index(Box::new(data), Box::new(Expr::raw(idx.clone())));
+                // A consuming loop moves each element out, leaving it empty, so the array's
+                // own drop after the loop drops only what a `break` left (spec §10.4).
+                let pass = Pass { item: at, ty: elem, owned: consuming, moved: consuming };
+                (
+                    Stmt::Decl {
                         ty: "size_t".into(),
                         name: idx.clone(),
                         init: Some(Expr::raw("0")),
-                    }),
-                    cond: Expr::binary("<", Expr::raw(idx.clone()), len),
-                    step: Expr::raw(format!("{idx}++")),
-                    body: stmts,
-                    brk: info.brk_used.then_some(info.brk),
-                    cont: info.cont_used.then_some(info.cont),
-                });
+                    },
+                    Expr::binary("<", Expr::raw(idx.clone()), len),
+                    Expr::raw(format!("{idx}++")),
+                    pass,
+                )
             }
-            (Ty::Named { .. }, hir::ForShape::Single | hir::ForShape::Indexed) => {
+            Ty::Named { .. } => {
                 // An `Iterate`: the loop's own copy of the iterator, since `advance` changes
                 // it (spec §10.4).
                 let iterated = subject_ty.peeled_refs().clone();
@@ -807,82 +841,179 @@ impl<'g, 'a> Lower<'g, 'a> {
                     ));
                     return;
                 };
+                let Some(item_ty) = self.g.requested_body(&get).map(|b| b.ret) else {
+                    self.unsupported(format!("a `for` over {}", self.g.mangle(&iterated)));
+                    return;
+                };
                 let s = self.expr(subject);
                 let s = if matches!(subject_ty, Ty::Ref { .. }) { s.deref() } else { s };
                 let c = self.g.c_ty(&iterated);
                 let it = self.fresh("it");
-                let (index_binding, elem_binding) = match shape {
-                    hir::ForShape::Indexed => {
-                        (bindings.first().copied().flatten(), bindings.get(1).copied().flatten())
-                    }
-                    _ => (None, bindings.first().copied().flatten()),
-                };
-                let count = index_binding.map(|_| self.fresh("count"));
-                if let Some(n) = &count {
-                    self.push(Stmt::Decl {
-                        ty: "size_t".into(),
-                        name: n.clone(),
-                        init: Some(Expr::raw("0")),
-                    });
-                }
                 let it_ptr = Expr::raw(it.clone()).addr();
-                // `for &x in xs` binds a copy of each element `get` lends.
-                let item_is_ref =
-                    self.g.requested_body(&get).is_some_and(|b| matches!(b.ret, Ty::Ref { .. }));
-                self.keep_subject_temps();
-                let stmts = self.nested(|l| {
-                    l.scopes.push(Scope { drops: Vec::new(), lp: Some(info) });
-                    if let (Some(b), Some(n)) = (index_binding, &count) {
-                        let name = l.names[b.index()].clone();
-                        l.push(Stmt::Decl {
-                            ty: "size_t".into(),
-                            name,
-                            init: Some(Expr::raw(format!("{n}++"))),
-                        });
-                    }
-                    let item = Expr::call(get.clone(), vec![it_ptr.clone()]);
-                    match elem_binding {
-                        Some(b) => {
-                            let bt = l.body.local(b).ty.clone();
-                            let c = l.g.c_ty(&bt);
-                            let name = l.names[b.index()].clone();
-                            let item = if item_is_ref && !matches!(bt, Ty::Ref { .. }) {
-                                item.deref()
-                            } else {
-                                item
-                            };
-                            l.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(item) });
-                            if let Some(glue) = l.g.drop_glue(&bt) {
-                                l.scopes
-                                    .last_mut()
-                                    .unwrap()
-                                    .drops
-                                    .push((Expr::raw(name).addr(), glue));
-                            }
-                        }
-                        None => l.push(Stmt::Expr(item)),
-                    }
-                    l.block_into(body, Dest::None);
-                    let scope = l.scopes.pop().unwrap();
-                    l.out_loop_labels = Some(scope.lp.unwrap());
-                });
-                let info = self.out_loop_labels.take().unwrap();
-                self.push(Stmt::For {
-                    init: Box::new(Stmt::Decl { ty: c, name: it.clone(), init: Some(s) }),
-                    cond: Expr::call(valid, vec![it_ptr.clone()]),
-                    step: Expr::call(advance, vec![it_ptr]),
-                    body: stmts,
-                    brk: info.brk_used.then_some(info.brk),
-                    cont: info.cont_used.then_some(info.cont),
-                });
+                // What `get` hands out by value is the pass's own.
+                let owned = !matches!(item_ty, Ty::Ref { .. });
+                let item = Expr::call(get, vec![it_ptr.clone()]);
+                let pass = Pass { item, ty: item_ty, owned, moved: false };
+                (
+                    Stmt::Decl { ty: c, name: it, init: Some(s) },
+                    Expr::call(valid, vec![it_ptr.clone()]),
+                    Expr::call(advance, vec![it_ptr]),
+                    pass,
+                )
             }
-            (t, _) => {
+            t => {
                 let t = format!("{t:?}");
                 self.unsupported(format!(
                     "a `for` over {}",
                     t.split(['{', '(']).next().unwrap_or("").trim()
                 ));
+                return;
             }
+        };
+
+        let count = (shape == hir::ForShape::Indexed).then(|| self.fresh("count"));
+        if let Some(n) = &count {
+            self.push(Stmt::Decl {
+                ty: "size_t".into(),
+                name: n.clone(),
+                init: Some(Expr::raw("0")),
+            });
+        }
+        self.keep_subject_temps();
+        let stmts = self.nested(|l| {
+            l.scopes.push(Scope { drops: Vec::new(), lp: Some(info) });
+            // A pass's bindings are a scope inside the loop's, so a `break` or `continue`
+            // drops them as it drops the body's locals.
+            l.scopes.push(Scope { drops: Vec::new(), lp: None });
+            l.bind_pass(bindings, shape, pass, count.as_deref());
+            l.block_into(body, Dest::None);
+            l.end_scope();
+            let scope = l.scopes.pop().unwrap();
+            l.out_loop_labels = Some(scope.lp.unwrap());
+        });
+        let info = self.out_loop_labels.take().unwrap();
+        self.push(Stmt::For {
+            init: Box::new(init),
+            cond,
+            step,
+            body: stmts,
+            brk: info.brk_used.then_some(info.brk),
+            cont: info.cont_used.then_some(info.cont),
+        });
+    }
+
+    /// The top of a pass: the count `indexed()` keeps, taken first so a `continue` cannot
+    /// skip it, then the element bound as the loop's shape says, a tuple taken apart into one
+    /// binding per part (spec §10.4).
+    fn bind_pass(
+        &mut self,
+        bindings: &[Option<LocalId>],
+        shape: hir::ForShape,
+        pass: Pass,
+        count: Option<&str>,
+    ) {
+        let elements = match (shape, count) {
+            (hir::ForShape::Indexed, Some(n)) => {
+                let next = Expr::raw(format!("{n}++"));
+                match bindings.first().copied().flatten() {
+                    Some(b) => {
+                        let name = self.names[b.index()].clone();
+                        self.push(Stmt::Decl { ty: "size_t".into(), name, init: Some(next) });
+                    }
+                    None => self.push(Stmt::Expr(next)),
+                }
+                &bindings[1.min(bindings.len())..]
+            }
+            _ => bindings,
+        };
+        if shape != hir::ForShape::Tuple {
+            match elements.first().copied().flatten() {
+                Some(b) => self.bind_element(b, pass),
+                None => self.discard_element(pass),
+            }
+            return;
+        }
+        let (parts, through) = match &pass.ty {
+            Ty::Tuple(ts) => (ts.clone(), false),
+            Ty::Ref { inner, .. } => match &**inner {
+                Ty::Tuple(ts) => (ts.clone(), true),
+                _ => (Vec::new(), true),
+            },
+            _ => (Vec::new(), false),
+        };
+        // The tuple is held once; a part of one the pass owns is the pass's too.
+        let held = if is_lvalue(&pass.item) {
+            pass.item
+        } else {
+            let c = self.g.c_ty(&pass.ty);
+            let t = self.fresh("t");
+            self.push(Stmt::Decl { ty: c, name: t.clone(), init: Some(pass.item) });
+            Expr::raw(t)
+        };
+        for (i, part_ty) in parts.into_iter().enumerate() {
+            let item = if through {
+                held.clone().arrow(format!("v{i}"))
+            } else {
+                held.clone().field(format!("v{i}"))
+            };
+            let part = Pass {
+                item,
+                ty: part_ty,
+                owned: pass.owned && !through,
+                moved: pass.moved && !through,
+            };
+            match elements.get(i).copied().flatten() {
+                Some(b) => self.bind_element(b, part),
+                None => self.discard_element(part),
+            }
+        }
+    }
+
+    /// One binding of a pass. Its type says how it holds the element: a `&T` or `&mut T`
+    /// points at it, anything else is a copy, or, when the pass owns the element, takes it.
+    fn bind_element(&mut self, b: LocalId, pass: Pass) {
+        let bt = self.body.local(b).ty.clone();
+        let c = self.g.c_ty(&bt);
+        let name = self.names[b.index()].clone();
+        let by_ref = matches!(bt, Ty::Ref { .. });
+        let lent = matches!(pass.ty, Ty::Ref { .. });
+        // A reference to a view or a trait object is that value in C, not a pointer to it.
+        let pointer = |l: &mut Self, t: &Ty| match t {
+            Ty::Ref { inner, .. } => !is_view(inner) && l.g.trait_object(t).is_none(),
+            _ => false,
+        };
+        let init = match (pointer(self, &bt), pointer(self, &pass.ty)) {
+            (true, false) => pass.item.clone().addr(),
+            (false, true) => pass.item.clone().deref(),
+            _ => pass.item.clone(),
+        };
+        self.push(Stmt::Decl { ty: c.clone(), name: name.clone(), init: Some(init) });
+        if by_ref || lent || !pass.owned {
+            return;
+        }
+        let Some(glue) = self.g.drop_glue(&bt) else { return };
+        if pass.moved && is_lvalue(&pass.item) {
+            self.push(Stmt::Expr(Expr::call(
+                "memset",
+                vec![pass.item.addr(), Expr::raw("0"), Expr::raw(format!("sizeof({c})"))],
+            )));
+        }
+        self.scopes.last_mut().unwrap().drops.push((Expr::raw(name).addr(), glue));
+    }
+
+    /// An element no binding takes: `get` still runs, and what it hands out by value is
+    /// dropped at once.
+    fn discard_element(&mut self, pass: Pass) {
+        if is_lvalue(&pass.item) && !pass.owned {
+            return;
+        }
+        match (pass.owned && !pass.moved, self.g.drop_glue(&pass.ty)) {
+            (true, Some(glue)) => {
+                let t = self.temp_of(&pass.ty, pass.item);
+                self.push(Stmt::Expr(Expr::call(glue, vec![t.addr()])));
+            }
+            _ if !is_lvalue(&pass.item) => self.push(Stmt::Expr(pass.item)),
+            _ => {}
         }
     }
 
@@ -1006,7 +1137,9 @@ impl<'g, 'a> Lower<'g, 'a> {
     fn finish_return(&mut self) {
         self.drop_temps_on_exit(0);
         self.drop_scopes_from(0);
-        if self.body.fallible {
+        if let Some(v) = self.ctor_ret.clone() {
+            self.push(Stmt::Return(Some(v)));
+        } else if self.body.fallible {
             let ok = Expr::Compound(self.ret_c.clone(), vec![Expr::raw(".ok = true")]);
             self.push(Stmt::Return(Some(ok)));
         } else {
@@ -1020,7 +1153,11 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// (spec §5.6), which C++ did by a converting constructor.
     fn coerce(&mut self, v: Expr, from: &Ty, to: &Ty) -> Expr {
         match to {
-            Ty::Optional(inner) if !matches!(from, Ty::Optional(_) | Ty::Never | Ty::Error) => {
+            // `T` into `T?`, including where `T` is itself optional: `List<String?>::pop`.
+            Ty::Optional(inner)
+                if !matches!(from, Ty::Optional(_) | Ty::Never | Ty::Error)
+                    || self.g.mangle(from) == self.g.mangle(inner) =>
+            {
                 let v = self.coerce(v, from, inner);
                 let c = self.g.c_ty(to);
                 Expr::Compound(
@@ -1065,6 +1202,17 @@ impl<'g, 'a> Lower<'g, 'a> {
                 {
                     let c = self.g.c_ty(to);
                     Expr::Cast(c, Box::new(v))
+                }
+                // A `&str` or `&[]T` is the view itself, but a raw pointer to one points at
+                // it: `memcpy(&mut keys[i], …)` with `str` keys (spec §5.2).
+                Ty::Ref { inner, .. }
+                    if is_view(inner) && matches!(to, Ty::Ptr { .. } | Ty::OwnPtr { .. }) =>
+                {
+                    if is_lvalue(&v) {
+                        v.addr()
+                    } else {
+                        self.temp_of(from, v).addr()
+                    }
                 }
                 Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. } => v,
                 // A value lent where a reference is wanted, `a == b` calling `eq(&self,
@@ -1277,13 +1425,56 @@ impl<'g, 'a> Lower<'g, 'a> {
             ExprKind::IfLet { binding, operand, then, else_branch } => {
                 let (binding, operand, then, else_branch) =
                     (*binding, *operand, *then, *else_branch);
+                // A handle's guard lives as long as the `if let`: the two get a scope of their
+                // own, which drops the guard where the `if let` ends (spec §14.5).
+                if matches!(self.body.expr(operand).kind, ExprKind::Guarded { .. })
+                    && !self.in_guard_scope
+                {
+                    let stmts = self.nested(|l| {
+                        l.scopes.push(Scope { drops: Vec::new(), lp: None });
+                        l.in_guard_scope = true;
+                        l.value_into(e, dest.clone());
+                        l.in_guard_scope = false;
+                        l.end_scope();
+                    });
+                    self.push(Stmt::Block(stmts));
+                    return;
+                }
+                self.in_guard_scope = false;
                 let oty = self.ty(operand).clone();
                 let o = self.expr(operand);
-                let o = if o.is_simple() { o } else { self.temp_of(&oty, o) };
+                // An optional made here, not a place's, is the `if let`'s own: a binding by
+                // value takes what it holds, and drops it where the `if let` ends.
+                let made = !is_lvalue(&o);
+                // A place is held by its address, so a binding by reference refers into it
+                // rather than into a copy: `if let &mut kept = STATIC`.
+                let o = if o.is_simple() {
+                    o
+                } else if !made {
+                    self.pointer_temp(&oty, o).deref()
+                } else {
+                    self.temp_of(&oty, o)
+                };
                 let (test, value) = match &oty {
-                    Ty::Optional(_) => (o.clone().field("has"), o.clone().field("value")),
+                    // `if let &x = opt`: the binding points at the value where the optional
+                    // holds it.
+                    Ty::Optional(inner) => {
+                        let bt = self.body.local(binding).ty.clone();
+                        let v = o.clone().field("value");
+                        let points = matches!(&bt, Ty::Ref { inner: b, .. } if !is_view(b))
+                            && self.g.trait_object(&bt).is_none()
+                            && !matches!(**inner, Ty::Ref { .. });
+                        (o.clone().field("has"), if points { v.addr() } else { v })
+                    }
+                    // A pointer, or a handle's target: a binding that is not a reference
+                    // copies what it points at (`if let v = rc_of_i32`).
                     Ty::Ptr { .. } | Ty::OwnPtr { .. } => {
-                        (self.non_null(o.clone(), &oty), o.clone())
+                        let bt = self.body.local(binding).ty.clone();
+                        let copies =
+                            !matches!(bt, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. })
+                                && self.g.trait_object(&oty).is_none();
+                        let v = if copies { o.clone().deref() } else { o.clone() };
+                        (self.non_null(o.clone(), &oty), v)
                     }
                     // Through a reference: the binding is the value's address when it is a
                     // reference itself, the value otherwise.
@@ -1302,9 +1493,19 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let bt = self.body.local(binding).ty.clone();
                 let bc = self.g.c_ty(&bt);
                 let name = self.names[binding.index()].clone();
+                let drop = match (&oty, &bt) {
+                    (Ty::Optional(_), Ty::Ref { .. }) => None,
+                    (Ty::Optional(_), _) if made => self.g.drop_glue(&bt),
+                    _ => None,
+                };
                 let t = self.nested(|l| {
-                    l.push(Stmt::Decl { ty: bc, name, init: Some(value) });
+                    l.scopes.push(Scope { drops: Vec::new(), lp: None });
+                    l.push(Stmt::Decl { ty: bc, name: name.clone(), init: Some(value) });
+                    if let Some(glue) = drop {
+                        l.scopes.last_mut().unwrap().drops.push((Expr::raw(name).addr(), glue));
+                    }
                     l.block_into(then, dest.clone());
+                    l.end_scope();
                 });
                 let f = match else_branch {
                     Some(b) => self.nested(|l| l.block_into(b, dest.clone())),
@@ -1746,12 +1947,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let (v, from) = self.referred(v, from);
                 self.cast(v, &from, &ty)
             }
-            ExprKind::Range { start, end, .. } => {
-                let (start, end) = (*start, *end);
+            ExprKind::Range { start, end, inclusive } => {
+                let (start, end, inclusive) = (*start, *end, *inclusive);
                 let c = self.g.c_ty(&ty);
                 let s = start.map_or(Expr::raw("0"), |s| self.expr(s));
                 let e = end.map_or(Expr::raw("0"), |e| self.expr(e));
-                Expr::Compound(c, vec![s, e])
+                let inclusive = Expr::raw(if inclusive { "1" } else { "0" });
+                Expr::Compound(c, vec![s, e, inclusive])
             }
             ExprKind::StructLit { ty: sym, fields } => {
                 let (sym, fields) = (*sym, fields.clone());
@@ -1823,7 +2025,21 @@ impl<'g, 'a> Lower<'g, 'a> {
                 self.value_into(e, Dest::Var(name.clone(), ty.clone()));
                 Expr::raw(name)
             }
-            ExprKind::Guarded { .. } => self.unsupported("a `Nullable` handle in `or` or `if let`"),
+            // `or` or `if let` on a `Nullable` handle: the guard is a local of the current
+            // scope, so it lives until that scope ends, past whatever reads the pointer
+            // (spec §14.5).
+            ExprKind::Guarded { guard, init, value } => {
+                let (guard, init, value) = (*guard, *init, *value);
+                let gty = self.body.local(guard).ty.clone();
+                let c = self.g.c_ty(&gty);
+                let name = self.names[guard.index()].clone();
+                let v = self.expr(init);
+                self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(v) });
+                if let Some(glue) = self.g.drop_glue(&gty) {
+                    self.scopes.last_mut().unwrap().drops.push((Expr::raw(name).addr(), glue));
+                }
+                self.expr(value)
+            }
             ExprKind::Return(v) => {
                 let v = *v;
                 self.return_value(v);
@@ -2443,10 +2659,47 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             "unreachable" => Expr::call("dz_unreachable", vec![]),
             "memcpy" | "memmove" => {
-                let f = name.to_owned();
-                Expr::call(f, vals)
+                // The two places are raw pointers: a `&str` or `&[]T` given for one is the
+                // view's own address, not the view (spec §5.2).
+                let tys: Vec<Ty> = args.iter().map(|a| self.ty(*a).clone()).collect();
+                let vals = vals
+                    .into_iter()
+                    .zip(tys)
+                    .map(|(v, t)| match &t {
+                        Ty::Ref { inner, .. } if is_view(inner) => {
+                            if is_lvalue(&v) {
+                                v.addr()
+                            } else {
+                                self.temp_of(&t, v).addr()
+                            }
+                        }
+                        _ => v,
+                    })
+                    .collect();
+                Expr::call(name.to_owned(), vals)
             }
             "blackbox" => vals.into_iter().next().unwrap_or(Expr::raw("0")),
+            // The size and alignment of what a pointer points at, as it was made (`Box`,
+            // D-0104): a trait object's are in its table; anything else is its own type.
+            "dyn_sizeof" | "dyn_alignof" => {
+                let Some(&first) = args.first() else {
+                    return self.unsupported("a builtin with no argument");
+                };
+                let pt = self.ty(first).clone();
+                let v = vals.into_iter().next().unwrap_or(Expr::raw("0"));
+                let size = name == "dyn_sizeof";
+                if self.g.trait_object(&pt).is_some() {
+                    return v.field("vt").arrow(if size { "dz_size" } else { "dz_align" });
+                }
+                let target = pointee(&pt).clone();
+                if let Ty::Named { sym, .. } = &target {
+                    if self.g.table.struct_sig(*sym).is_some_and(|s| s.polymorphic) {
+                        return self.unsupported("the size of a struct with `virtual` methods");
+                    }
+                }
+                let c = self.g.c_ty(&target);
+                Expr::raw(if size { format!("sizeof({c})") } else { format!("_Alignof({c})") })
+            }
             // `error(code?, fmt, args…)`: the code is optional and comes first (spec §9.1).
             "error" => {
                 let loc = self.location(span);

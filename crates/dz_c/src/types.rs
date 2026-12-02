@@ -199,7 +199,7 @@ impl Gen<'_> {
             }
             Ty::Range(inner) => {
                 let v = self.c_ty(inner);
-                let _ = writeln!(def, "struct {name} {{ {v} start; {v} end; }};");
+                let _ = writeln!(def, "struct {name} {{ {v} start; {v} end; bool inclusive; }};");
             }
             Ty::Fn { params, ret, .. } => {
                 let r = self.c_ty(ret);
