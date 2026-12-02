@@ -1927,6 +1927,21 @@ impl<'g, 'a> Lower<'g, 'a> {
             ExprKind::Local(l) => Expr::raw(self.names[l.index()].clone()),
             ExprKind::Const(sym) => {
                 let sym = *sym;
+                // A C header's constant, an enumerator or a macro: its own name (spec §15.2).
+                if self.g.ws.module(self.g.res.symbol(sym).module).foreign.is_some() {
+                    if let Some(path) = self.g.res.cpp_path(sym) {
+                        if !path.trim_start_matches("::").contains("::") {
+                            let v = Expr::raw(path.trim_start_matches("::").to_owned());
+                            // A number is a value, not a place: cast, `&` takes a temporary.
+                            // A struct macro is a compound literal, which is a place in C.
+                            if matches!(ty, Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char) {
+                                let c = self.g.c_ty(&ty);
+                                return Expr::Cast(c, Box::new(v));
+                            }
+                            return v;
+                        }
+                    }
+                }
                 match self.g.const_fn(sym) {
                     Some(f) => Expr::call(f, vec![]),
                     None => {
@@ -2328,11 +2343,21 @@ impl<'g, 'a> Lower<'g, 'a> {
         let Some(name) = name else {
             return self.unsupported(format!("a field of {:?}", bty.peeled()));
         };
-        if through {
-            b.arrow(name)
-        } else {
-            b.field(name)
+        let member = if through { b.arrow(name) } else { b.field(name) };
+        // A C header's struct holds an array as C does, bare; the C output's `[N]T` is a
+        // struct of one, laid out the same, so the member is read as one (spec §15.2).
+        if let Ty::Named { sym, args } = bty.peeled() {
+            if self.g.foreign_c_name(*sym).is_some() {
+                if let Some(s) = self.g.table.struct_sig(*sym) {
+                    let ft = self.g.table.field_types(*sym, args, &s.fields).get(index).cloned();
+                    if let Some(ft @ Ty::Array { .. }) = ft {
+                        let c = self.g.c_ty(&ft);
+                        return Expr::Cast(format!("{c}*"), Box::new(member.addr())).deref();
+                    }
+                }
+            }
         }
+        member
     }
 
     fn index(&mut self, base: ExprId, index: ExprId) -> Expr {
@@ -2688,6 +2713,9 @@ impl<'g, 'a> Lower<'g, 'a> {
         let given: Vec<ExprId> = fields.iter().flatten().copied().collect();
         let mut vals = self.as_written(&given).into_iter();
         let mut parts = Vec::new();
+        // A C header's struct leaves the fields a literal does not name to C, which makes
+        // them zero (spec §15.2).
+        let foreign = self.g.foreign_c_name(sym).is_some();
         for (i, f) in fields.iter().enumerate() {
             let v = match f {
                 Some(e) => {
@@ -2695,6 +2723,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     let et = self.ty(*e).clone();
                     self.coerce(v, &et, &field_tys[i])
                 }
+                None if foreign => continue,
                 None => self.g.field_default(sym, &args, i),
             };
             parts.push(Expr::raw(format!(".{} = {}", names[i], v.text())));
@@ -3294,6 +3323,24 @@ impl<'g, 'a> Lower<'g, 'a> {
                         _ => vals.push(self.unsupported("a call missing an argument")),
                     },
                 }
+            }
+        }
+        // A variadic C function of `printf`'s kind takes its text after a `"%s"` format, so
+        // a `%` in the text is printed rather than read (spec §15.2, T-0008).
+        if let C::Fn { sym, .. } = callee {
+            // An imported parameter's own C spelling, where Dazzle's pointer is another C
+            // type: `char *` for a `^mut i8` (spec §15.2).
+            if let Some(ItemSig::Fn(sig)) = self.g.table.get(*sym) {
+                for (v, p) in vals.iter_mut().zip(&sig.params) {
+                    if let Some(c) = &p.c_cast {
+                        if !c.contains("::") {
+                            *v = Expr::Cast(c.clone(), Box::new(v.clone()));
+                        }
+                    }
+                }
+            }
+            if self.g.table.printf_fns.contains(sym) && !vals.is_empty() {
+                vals.insert(vals.len() - 1, Expr::raw("\"%s\""));
             }
         }
         let call = Expr::call(fname, vals);

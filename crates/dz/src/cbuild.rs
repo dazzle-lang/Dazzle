@@ -185,7 +185,15 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     let name = ws.module(ws.root).name.replace("::", "_");
     let exe: PathBuf = bin_dir.join(if cfg!(windows) { format!("{name}.exe") } else { name });
     let mut link = Command::new(&cc);
-    link.args(&objects).args(&lib_objects).arg("-o").arg(&exe).arg("-lm");
+    link.args(&objects).args(&lib_objects).arg("-o").arg(&exe);
+    // What the libraries the root reaches link against, a CMake build's included, as the
+    // C++ build's link (spec §15.1).
+    let inputs = ws.link_inputs();
+    link.args(crate::toolchain::libraries(&cc, &inputs.dirs, &inputs.libs));
+    for f in &inputs.frameworks {
+        link.args(["-framework", f.as_str()]);
+    }
+    link.args(&inputs.flags).arg("-lm");
     // TCC's linker drops the objects' DWARF unless it is asked for it again.
     if matches!(optimize, Optimize::Debug) {
         link.arg(if tcc { "-gdwarf" } else { "-g" });

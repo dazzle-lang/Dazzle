@@ -2784,3 +2784,27 @@ recipes (`native::build_libraries`), into `build/c/obj/`.
 The C run test showed one thing the survey could not: `shared_types` passes under TCC and
 clang with warnings, and GCC 14 refuses it, because an imported C struct is a struct of the
 C output's own rather than the header's. Left in T-0341.
+
+## The C backend: a C header's own types, `uniform`, 97 of the run programs (T-0341; 2026-12-02)
+
+An imported C struct is now the header's own type in the C output, by the header's own
+name, never defined again: the importer records, in `Header::typedef_named`, which structs
+are named by a typedef (`Vector2`, often an anonymous struct) rather than a tag (`struct
+Thing`), so the C output can spell each. Before, it was a struct of the C output's own with
+the header's layout, which GCC 14 refused to pass by pointer (`shared_types`) and nothing
+could pass by value. A header struct's default value is all zero, as `{}` makes it in C;
+a literal leaves the fields it does not name to C; an array member is viewed as the C
+output's array type where Dazzle reads it as one. A header's constants, its enumerators and
+macros, are written by their own names, cast to their C type where scalar (a macro is not
+an lvalue). A call of a header function casts each argument to the parameter's own C
+spelling, so a `^mut i8` reaches a `char *` without a signedness warning, and a
+`printf`-like function takes the text behind a `"%s"`, so a `%` in it is printed.
+
+`uniform` on numbers is the C++ shim's arithmetic: a float scales the top 53 bits into the
+range and never returns its upper end; an integer takes the high half of `bits * span`,
+which C builds from 32-bit halves because TCC has no 128-bit integer. The same seed gives
+the same numbers under both backends (`random`, `sorting`, `breakout_sim`).
+
+97 of 129 run programs pass through TCC, clang and gcc. The examples `box2d`, `breakout`,
+`sokol` and `stb` now build through TCC, with `miniaudio`, `ownership`, `raylib`, `rgfw`
+and `roguelike`.

@@ -69,6 +69,7 @@ pub(crate) fn stdlib() -> Header {
             func("free", vec![param("ptr", void_ptr)], CType::Void),
         ],
         skipped: Vec::new(),
+        typedef_named: Vec::new(),
     }
 }
 

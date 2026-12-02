@@ -36,6 +36,16 @@ impl Gen<'_> {
                     return Some(Expr::call(f, operands));
                 }
                 let t = f.name();
+                // `Number::uniform` (spec §14.4), as the C++ shim's `num::uniform`: the top
+                // 53 bits scaled into `[x, a)`, never `a` even where rounding would reach it.
+                if name == "uniform" {
+                    let body = format!(
+                        "if (!(x < a)) {{ return x; }}\n    const double unit = (double)(bits >> 11) * (1.0 / 9007199254740992.0);\n    const double wide = (double)x + ((double)a - (double)x) * unit;\n    const {c} r = ({c})wide;\n    return r < a ? r : x;"
+                    );
+                    let params = format!("{c} x, {c} a, uint64_t bits");
+                    let f = self.num_helper(&format!("dz_num_uniform_{t}"), c, &params, &body);
+                    return Some(Expr::call(f, operands));
+                }
                 let body = match name {
                     "fract" => format!("return x - floor{suffix}(x);"),
                     "lerp" => "return x + (a - x) * b;".to_owned(),
@@ -118,6 +128,16 @@ impl Gen<'_> {
                     "trailing_zeros" => ("uint32_t".into(), format!("{c} x"), format!("{u} v = ({u})x; uint32_t n = 0;\n    if (v == 0) {{ return {bits}; }}\n    while (!(v & 1u)) {{ n++; v >>= 1; }}\n    return n;")),
                     "leading_zeros" => ("uint32_t".into(), format!("{c} x"), format!("{u} v = ({u})x; uint32_t n = {bits};\n    while (v) {{ n--; v >>= 1; }}\n    return n;")),
                     "to_f64" => ("double".into(), format!("{c} x"), "return (double)x;".into()),
+                    // As the C++ shim's `num::uniform`: the high half of `bits * span`, the
+                    // span through the unsigned type. The product's high half is made from
+                    // 32-bit halves, since TCC has no 128-bit integer; the bits are the same.
+                    "uniform" => (
+                        c.into(),
+                        format!("{c} x, {c} a, uint64_t bits"),
+                        format!(
+                            "if (!(x < a)) {{ return x; }}\n    const uint64_t span = (uint64_t)({u})(({u})a - ({u})x);\n    const uint64_t al = bits & 0xffffffffu, ah = bits >> 32, bl = span & 0xffffffffu, bh = span >> 32;\n    const uint64_t p0 = al * bl, p1 = al * bh, p2 = ah * bl, p3 = ah * bh;\n    const uint64_t mid = (p0 >> 32) + (p1 & 0xffffffffu) + (p2 & 0xffffffffu);\n    const uint64_t pick = p3 + (p1 >> 32) + (p2 >> 32) + (mid >> 32);\n    return ({c})({u})(({u})x + ({u})pick);"
+                        ),
+                    ),
                     _ => return None,
                 };
                 let f = self.num_helper(&format!("dz_num_{name}_{t}"), &ret, &params, &body);

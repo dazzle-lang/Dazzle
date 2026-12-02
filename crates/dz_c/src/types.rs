@@ -7,7 +7,7 @@ use std::fmt::Write;
 
 use dz_check::ItemSig;
 use dz_hir::ty::{FloatTy, IntTy, Ty};
-use dz_resolve::SymbolKind;
+use dz_resolve::{SymbolId, SymbolKind};
 
 use crate::Gen;
 
@@ -121,6 +121,9 @@ impl Gen<'_> {
                     "int".into()
                 }
             },
+            Ty::Named { sym, .. } if self.foreign_c_name(*sym).is_some() => {
+                self.foreign_c_name(*sym).unwrap_or_default()
+            }
             _ => {
                 let name = self.mangle(t);
                 self.define(t, &name);
@@ -129,10 +132,39 @@ impl Gen<'_> {
         }
     }
 
+    /// A struct an imported C header declares, as C names it: `struct Thing`, or `Vector2`
+    /// where a typedef names a struct with no name of its own (spec §15.2). The header
+    /// defines it, so the C output never does: one of its own, laid out the same, would be
+    /// another type to C. `None` for anything else, a C++ class included.
+    pub fn foreign_c_name(&self, sym: SymbolId) -> Option<String> {
+        let symbol = self.res.symbol(sym);
+        let foreign = self.ws.module(symbol.module).foreign.as_ref()?;
+        let cpp = self.res.cpp_path(sym)?;
+        let name = cpp.strip_prefix("::")?;
+        if name.contains("::") || name.contains('(') || name.contains('<') {
+            return None;
+        }
+        let decl = foreign.header.decls.iter().find(|d| d.cpp == cpp)?;
+        let dz_cppimport::DeclKind::Struct { is_union, methods, .. } = &decl.kind else {
+            return None;
+        };
+        if !methods.is_empty() {
+            return None;
+        }
+        if foreign.header.typedef_named.iter().any(|n| n == name) {
+            Some(name.to_owned())
+        } else {
+            Some(format!("{} {name}", if *is_union { "union" } else { "struct" }))
+        }
+    }
+
     /// The C type of what a pointer points at: a struct only needs to be declared for that,
     /// which lets two structs point at each other.
     fn c_ty_behind_pointer(&mut self, t: &Ty) -> String {
         match t {
+            Ty::Named { sym, .. } if self.foreign_c_name(*sym).is_some() => {
+                self.foreign_c_name(*sym).unwrap_or_default()
+            }
             Ty::Named { sym, .. } if !self.is_enum(*sym) => {
                 let name = self.mangle(t);
                 if !self.types.declared.contains(&name) && !self.types.defined.contains_key(&name) {

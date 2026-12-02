@@ -315,6 +315,9 @@ impl Gen<'_> {
         let n = s.fields.len();
         let names: Vec<String> = s.fields.iter().map(|f| field_name(&f.name)).collect();
         let mut body = format!("    {c} v;\n    memset(&v, 0, sizeof v);\n");
+        // A C header's struct is all zero at its default, as `{}` makes it in C (spec
+        // §15.2).
+        let n = if self.foreign_c_name(sym).is_some() { 0 } else { n };
         if self.is_poly(sym) {
             let table = self.poly_table(sym, args);
             let _ = writeln!(body, "    v.dz_vt = &{table};");

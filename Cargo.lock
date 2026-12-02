@@ -136,6 +136,7 @@ version = "0.3.0"
 dependencies = [
  "dz_ast",
  "dz_check",
+ "dz_cppimport",
  "dz_diag",
  "dz_flow",
  "dz_hir",

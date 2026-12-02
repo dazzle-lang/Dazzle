@@ -441,6 +441,15 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
         type_macros(&mut w, index, &c_main, &c_args);
         instantiate(&mut w, index, &c_main, &c_args, req.instantiate);
         let path = paths.first().cloned().unwrap_or_default();
+        // An anonymous struct a field holds has a name Dazzle made, not a typedef's.
+        let mut typedef_named: Vec<String> = w
+            .anon_names
+            .iter()
+            .filter(|(k, _)| !w.anon_fields.contains_key(*k))
+            .map(|(_, n)| n.clone())
+            .collect();
+        typedef_named.sort();
+        typedef_named.dedup();
         let header = Header {
             requested: req.headers.to_vec(),
             paths,
@@ -448,6 +457,7 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
             files: w.files,
             decls: w.decls,
             skipped: w.skipped,
+            typedef_named,
         };
         Ok((header, inputs))
     } else {

@@ -68,6 +68,11 @@ pub struct Header {
     pub decls: Vec<Decl>,
     /// Declarations that exist in C but not yet in Dazzle, and why.
     pub skipped: Vec<Skipped>,
+    /// The structs and enums with no name of their own, which a typedef names: `Vector2`
+    /// of `typedef struct { … } Vector2`. C spells those by the typedef's name, and every
+    /// other struct as `struct Name` (spec §15.2); C++ writes both alike.
+    #[serde(default)]
+    pub typedef_named: Vec<String>,
 }
 
 impl Header {

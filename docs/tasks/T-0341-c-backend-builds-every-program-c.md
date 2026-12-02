@@ -19,7 +19,7 @@ development builds through TCC, release builds C through clang. A one-function e
 C++ today, and TCC compiles in a twelfth of clang++'s memory. None of it is usable until C
 builds what a user writes.
 
-**Where it stands (2026-12-02).** `tests/run` through TCC: 92 of 129 print their
+**Where it stands (2026-12-02).** `tests/run` through TCC: 97 of 129 print their
 `expected.txt` (`C_BACKEND_PROGRAMS`), against 51 when this task was opened; the run test
 passes through TCC, clang and gcc, about 12 s each, 9.5 of them `roguelike_sim`'s own run
 (as long under C++). Done since T-0338: a `for`
@@ -45,7 +45,16 @@ through a reference or pointer reads its slot, a polymorphic value is dropped as
 was made as, `dyn_sizeof` reads the table, `Base::m(self)` calls the base's own body, and
 `Rc<Derived>` converts to `Rc<Base>` (and `Weak`, `Box`). A derived struct's drop now runs
 each base's `drop` after its own, as C++'s destructors do. The project's include directories,
-defines and C libraries reach the C build, as they do the C++ one.
+defines and C libraries reach the C build, as they do the C++ one. Then a C header's struct
+is the header's own type, by its own name (`Vector2`, a typedef, or `struct Thing`, a tag:
+the importer now records which), so it passes to the library by pointer or by value; a
+header's constants by their own names; a header struct's array member, its fields a literal
+leaves out (zero, as C makes them); a C parameter's own spelling (`char *` for a `^mut i8`);
+a `printf`-like function's text behind a `"%s"`; and `uniform` on every number, as the C++
+shim computes it bit for bit. Of the examples, `box2d`, `breakout`, `miniaudio`,
+`ownership`, `raylib`, `rgfw`, `roguelike`, `sokol` and `stb` build through TCC (`ownership`,
+the one that prints, prints what C++ prints); `ecs` needs threads and packs, `sdl3` ImGui,
+which is C++.
 
 **What it would take.** What is left, in order of how many programs each blocks (the
 refusals as `dz build --backend c` lists them):
@@ -53,17 +62,13 @@ refusals as `dz build --backend c` lists them):
   `_Thread_local`; then the `Rc` counts and atomics go atomic in a program that runs anything
   at once, as the C++ shim's do;
 - reflection, `typeof` (6), and packs (5);
-- an imported C struct is a struct of the C output's own (`arena_Thing`), with the header's
-  layout but not its type: a pointer to one passed to the library is a warning to TCC and
-  clang and an error to GCC 14 (`shared_types`), and one passed by value (raylib's
-  `Vector2`) does not compile at all. The C output has to write the header's own name, and
-  for that the importer (`dz_cppimport`) has to record whether it is a struct tag
-  (`struct Thing`) or a typedef (`Vector2`, which may name an anonymous struct);
 - every program warns about unused parameters under `-Wall -Wextra`, where the C++ output
-  marks them unused;
-- `uniform` on numbers (3), `dz_type_row`, `Enum::variants` and `name`, a method used as a
-  value, a C header's constants (`cinterop`, `cmake`), a `for` over a pointer, a trait method
-  with generics of its own, a variadic trait method, a C++ class's constructor; and, seen only
+  marks them unused; and `cinterop`'s C (refused for its `typeof`, but written) draws one
+  warning about a pointer's signedness, where a macro
+  renames the function (`mini_shout`) and the parameter's C spelling is not found;
+- `dz_type_row`, `Enum::variants` and `name`, a method used as a value, a `for` over a
+  pointer, a trait method with generics of its own, a variadic trait method, a C++ class's
+  constructor; and, seen only
   in `tests/workspace/typed` (which has no `main`, so is only lowered, never run), `or` on a
   `&T?` and on a `RawCStr`;
 - the C compile errors: `thread_statics` and `atomics` include C++ headers, and
@@ -95,7 +100,8 @@ be done or nearly.
 
 | Piece | Where |
 |---|---|
-| The emitter | `crates/dz_c`: `lib.rs`, `lower.rs`, `glue.rs`, `types.rs`, `dyns.rs`, `num.rs`, `runtime.rs` (T-0338's table has what each holds) |
+| The emitter | `crates/dz_c`: `lib.rs`, `lower.rs`, `glue.rs`, `types.rs`, `dyns.rs`, `num.rs`, `runtime.rs` (T-0338's table has what each holds); `poly.rs`, a polymorphic struct's table |
+| A C header's struct by its own name | `Gen::foreign_c_name` in `crates/dz_c/src/types.rs`; `Header::typedef_named` in `crates/dz_cppimport/src/lib.rs`, filled in `clang.rs` |
 | The build | `crates/dz/src/cbuild.rs` |
 | What passes today | `C_BACKEND_PROGRAMS` in `crates/dz/tests/run.rs` |
 | The model for each missing piece | `crates/dz_cpp/src/lib.rs` and `runtime.rs`; `std`'s natives in `dz_native.cpp`, emitted beside the C++ |
