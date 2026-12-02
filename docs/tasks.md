@@ -419,7 +419,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0336](tasks/T-0336-hover-says-which-by-value-parameters.md)** The hover says which by-value parameters stay in the call · feature, ownership
 - **[T-0340](tasks/T-0340-skip-drop-value-built-by-function.md)** Skip the drop of a value built by a function value, or by a trait default an implementation inherits · feature, ownership
 
-## none — not scheduled (19 open)
+## none — not scheduled (18 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -437,6 +437,5 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0319](tasks/T-0319-union-kind-its-kind-enum-which.md)** A union's `kind()` and its `Kind` enum, which §7.5 describes, are not built · feature, check
 - **[T-0335](tasks/T-0335-module-with-no-heap-target-with.md)** A module with no heap, and a target with none: how they are spelled · design, ownership
 - **[T-0337](tasks/T-0337-raw-pointer-element-address-passed-as.md)** A raw pointer's element address passed as a pointer argument emits the element · bug, codegen
-- **[T-0338](tasks/T-0338-c-backend-measured-against-c.md)** A C backend, measured against the C++ one with clang and TCC · feature, codegen
 - **[T-0339](tasks/T-0339-module-code-compiled-file-per-dazzle.md)** A module's code compiled a file per Dazzle source file, so an edit recompiles one file · feature, tooling
 - **[T-0341](tasks/T-0341-c-backend-builds-every-program-c.md)** The C backend builds every program the C++ one does · feature, codegen

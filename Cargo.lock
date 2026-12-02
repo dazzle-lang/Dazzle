@@ -102,6 +102,7 @@ name = "dz"
 version = "0.3.0"
 dependencies = [
  "dz_ast",
+ "dz_c",
  "dz_check",
  "dz_cpp",
  "dz_diag",
@@ -126,6 +127,21 @@ name = "dz_ast"
 version = "0.3.0"
 dependencies = [
  "dz_lex",
+ "dz_span",
+]
+
+[[package]]
+name = "dz_c"
+version = "0.2.0"
+dependencies = [
+ "dz_ast",
+ "dz_check",
+ "dz_diag",
+ "dz_flow",
+ "dz_hir",
+ "dz_mono",
+ "dz_project",
+ "dz_resolve",
  "dz_span",
 ]
 

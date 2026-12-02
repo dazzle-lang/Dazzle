@@ -8,6 +8,7 @@ use std::process::ExitCode;
 mod agent;
 mod api;
 mod build;
+mod cbuild;
 mod doc;
 mod fresh;
 mod native;
@@ -871,6 +872,9 @@ struct BuildArgs {
     line_directives: bool,
     /// `--timings`: how long each phase took, on standard error once the command is done.
     timings: bool,
+    /// `--backend c`: the C backend's prototype (T-0338), compiled by `--cc`.
+    c_backend: bool,
+    cc: Option<String>,
 }
 
 /// Split `run`/`build`/`cpp`/`check`/`hir`'s arguments into a path, a build mode and flags.
@@ -889,6 +893,8 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
         dry_run: false,
         line_directives: true,
         timings: false,
+        c_backend: false,
+        cc: None,
     };
     let mut rest = args[1..].iter();
     while let Some(a) = rest.next() {
@@ -912,6 +918,21 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
             "--dry-run" if args[0] == "fix" => out.dry_run = true,
             "--no-line-directives" => out.line_directives = false,
             "--timings" => out.timings = true,
+            "--backend" => match rest.next().map(String::as_str) {
+                Some("c") => out.c_backend = true,
+                Some("cpp") => out.c_backend = false,
+                _ => {
+                    eprintln!("error: `--backend` is `cpp` or `c`\n\n{USAGE}");
+                    return Err(ExitCode::FAILURE);
+                }
+            },
+            "--cc" => match rest.next() {
+                Some(c) => out.cc = Some(c.clone()),
+                None => {
+                    eprintln!("error: `--cc` needs a compiler\n\n{USAGE}");
+                    return Err(ExitCode::FAILURE);
+                }
+            },
             // `--cxx g++` and `--cxx=g++` both, since a flag taking a value is usually
             // written either way and guessing wrong is a confusing error.
             "--cxx" => match rest.next() {
@@ -948,6 +969,14 @@ fn with_mode(args: &[String], stage: Stage) -> ExitCode {
     // One analysis, then the C++ compiler: nothing is left to reuse the checked `std` for.
     dz_driver::analyse_once();
     match build_args(args) {
+        Ok(b) if b.c_backend && stage != Stage::Cpp => cbuild::cmd(cbuild::CArgs {
+            entry: &b.path,
+            options: &b.options,
+            cc: b.cc.as_deref(),
+            run: stage == Stage::Run,
+            line_directives: b.line_directives,
+            timings: b.timings,
+        }),
         Ok(b) => {
             cmd_pipeline(&b.path, stage, &b.options, b.cxx.as_deref(), b.line_directives, b.timings)
         }

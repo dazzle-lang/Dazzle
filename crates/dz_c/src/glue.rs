@@ -1,0 +1,524 @@
+//! What C++ wrote for `dz_cpp` from a type alone, written per type here (T-0338): how a
+//! value is dropped, and what a value is at its default (spec §6.5, §7.1).
+
+use std::collections::HashMap;
+use std::fmt::Write;
+
+use dz_check::ItemSig;
+use dz_hir::ty::Ty;
+use dz_hir::{Body, BodyOwner};
+use dz_resolve::SymbolId;
+
+use crate::ir::Expr;
+use crate::types::{field_name, sanitize};
+use crate::Gen;
+
+impl Gen<'_> {
+    /// The function that drops a `t` through a pointer to it, made the first time it is
+    /// needed; `None` for a type with nothing to drop.
+    pub fn drop_glue(&mut self, t: &Ty) -> Option<String> {
+        if !self.table.needs_drop(t) {
+            return None;
+        }
+        let m = self.mangle(t);
+        let name = format!("dz_drop__{m}");
+        if !self.helpers.insert(name.clone()) {
+            return Some(name);
+        }
+        let c = self.c_ty(t);
+        let _ = writeln!(self.helper_protos, "static void {name}({c}* v);");
+        let mut body = String::new();
+        match t {
+            Ty::Named { sym, args } => match self.table.get(*sym) {
+                Some(ItemSig::Struct(s)) => {
+                    let fields = self.table.field_types(*sym, args, &s.fields);
+                    let names: Vec<String> = s.fields.iter().map(|f| field_name(&f.name)).collect();
+                    // The type's own `drop` first, then its fields, last declared first, as a
+                    // C++ destructor and its members' run (spec §6.5).
+                    if let Some(f) = self.user_drop(*sym, args) {
+                        let _ = writeln!(body, "    {f}(v);");
+                    }
+                    for (f, ft) in names.iter().zip(&fields).rev() {
+                        if let Some(g) = self.drop_glue(ft) {
+                            let _ = writeln!(body, "    {g}(&v->{f});");
+                        }
+                    }
+                }
+                Some(ItemSig::Union { variants, .. }) => {
+                    let variants = variants.clone();
+                    body.push_str("    switch (v->tag) {\n");
+                    for (i, var) in variants.iter().enumerate() {
+                        let tys = self.table.payload_types(*sym, args, var);
+                        let mut case = String::new();
+                        if let Some(g) = var.carries.and_then(|c| self.drop_glue(&Ty::plain(c))) {
+                            let _ = writeln!(case, "        {g}(&v->u.v{i});");
+                        }
+                        for (f, ft) in var.fields.iter().zip(&tys).rev() {
+                            if let Some(g) = self.drop_glue(ft) {
+                                let _ = writeln!(
+                                    case,
+                                    "        {g}(&v->u.v{i}.{});",
+                                    field_name(&f.name)
+                                );
+                            }
+                        }
+                        if !case.is_empty() {
+                            let _ = write!(body, "    case {i}:\n{case}        break;\n");
+                        }
+                    }
+                    body.push_str("    default: break;\n    }\n");
+                }
+                _ => self.unsupported(format!("dropping a {m}")),
+            },
+            Ty::Optional(inner) => {
+                if let Some(g) = self.drop_glue(inner) {
+                    let _ = writeln!(body, "    if (v->has) {{ {g}(&v->value); }}");
+                }
+            }
+            Ty::Tuple(ts) => {
+                for (i, t) in ts.iter().enumerate().rev() {
+                    if let Some(g) = self.drop_glue(t) {
+                        let _ = writeln!(body, "    {g}(&v->v{i});");
+                    }
+                }
+            }
+            Ty::Array { len, elem } => {
+                if let Some(g) = self.drop_glue(elem) {
+                    let _ = writeln!(
+                        body,
+                        "    for (size_t i = {len}; i > 0; --i) {{ {g}(&v->v[i - 1]); }}"
+                    );
+                }
+            }
+            _ => self.unsupported(format!("dropping a {m}")),
+        }
+        let _ = write!(
+            self.helper_defs,
+            "static void {name}({c}* v) {{\n{body}    memset(v, 0, sizeof *v);\n}}\n\n"
+        );
+        Some(name)
+    }
+
+    /// The type's own `drop`, written in it or in an `impl Drop` (spec §6.5).
+    fn user_drop(&mut self, sym: SymbolId, args: &[Ty]) -> Option<String> {
+        let own = BodyOwner::Drop(sym);
+        if let Some(f) = self.member_name(sym, args, &own, "drop") {
+            return Some(f);
+        }
+        let imp = self.table.drop_impl(sym)?;
+        let sig = &self.table.impls()[imp];
+        // An `impl<T> Drop for Box<T>`: the implementation's parameters are the type's
+        // arguments, in order.
+        let map: HashMap<u32, Ty> =
+            sig.generics.iter().map(|g| g.param.id).zip(args.iter().cloned()).collect();
+        self.impl_fn_name(imp, &map, "drop", &[])
+    }
+
+    /// The type's own `impl Clone` body, as a function of `self` and `other`.
+    fn user_copy(&mut self, sym: SymbolId, args: &[Ty]) -> Option<String> {
+        let own = BodyOwner::Copy(sym);
+        if let Some(f) = self.member_name(sym, args, &own, "copy") {
+            return Some(f);
+        }
+        let imp = self.table.copy_impl(sym)?;
+        let sig = &self.table.impls()[imp];
+        let map: HashMap<u32, Ty> =
+            sig.generics.iter().map(|g| g.param.id).zip(args.iter().cloned()).collect();
+        self.impl_fn_name(imp, &map, "clone", &[])
+    }
+
+    /// The function that makes a copy of the `t` a pointer points at, made the first time
+    /// it is needed; `None` for a type whose bytes are its copy. A type with an `impl Clone`
+    /// is copied by running it on a value at its defaults, which is what C++'s copy
+    /// constructor did; any other copies field by field (spec §6.3, §6.6).
+    pub fn copy_glue(&mut self, t: &Ty) -> Option<String> {
+        if self.table.trivially_copyable(t) {
+            return None;
+        }
+        let m = self.mangle(t);
+        let name = format!("dz_copy__{m}");
+        if !self.helpers.insert(name.clone()) {
+            return Some(name);
+        }
+        let c = self.c_ty(t);
+        let _ = writeln!(self.helper_protos, "static {c} {name}({c}* src);");
+        let mut body = format!("    {c} v = *src;\n");
+        match t {
+            Ty::Named { sym, args } => match self.table.get(*sym) {
+                Some(ItemSig::Struct(s)) => {
+                    let s = s.clone();
+                    if s.copy.is_some() {
+                        match self.user_copy(*sym, args) {
+                            Some(f) => {
+                                let d = self.default_value(t);
+                                body = format!("    {c} v = {};\n    {f}(&v, src);\n", d.text());
+                            }
+                            None => self.unsupported(format!("the `impl Clone` of {m}")),
+                        }
+                    } else {
+                        let fields = self.table.field_types(*sym, args, &s.fields);
+                        for (f, ft) in s.fields.iter().zip(&fields) {
+                            if let Some(g) = self.copy_glue(ft) {
+                                let f = field_name(&f.name);
+                                let _ = writeln!(body, "    v.{f} = {g}(&src->{f});");
+                            }
+                        }
+                    }
+                }
+                Some(ItemSig::Union { variants, .. }) => {
+                    let variants = variants.clone();
+                    body.push_str("    switch (src->tag) {\n");
+                    for (i, var) in variants.iter().enumerate() {
+                        let tys = self.table.payload_types(*sym, args, var);
+                        let mut case = String::new();
+                        if let Some(g) = var.carries.and_then(|c| self.copy_glue(&Ty::plain(c))) {
+                            let _ = writeln!(case, "        v.u.v{i} = {g}(&src->u.v{i});");
+                        }
+                        for (f, ft) in var.fields.iter().zip(&tys) {
+                            if let Some(g) = self.copy_glue(ft) {
+                                let f = field_name(&f.name);
+                                let _ =
+                                    writeln!(case, "        v.u.v{i}.{f} = {g}(&src->u.v{i}.{f});");
+                            }
+                        }
+                        if !case.is_empty() {
+                            let _ = write!(body, "    case {i}:\n{case}        break;\n");
+                        }
+                    }
+                    body.push_str("    default: break;\n    }\n");
+                }
+                _ => self.unsupported(format!("copying a {m}")),
+            },
+            Ty::Optional(inner) => {
+                if let Some(g) = self.copy_glue(inner) {
+                    let _ = writeln!(body, "    if (src->has) {{ v.value = {g}(&src->value); }}");
+                }
+            }
+            Ty::Tuple(ts) => {
+                for (i, t) in ts.iter().enumerate() {
+                    if let Some(g) = self.copy_glue(t) {
+                        let _ = writeln!(body, "    v.v{i} = {g}(&src->v{i});");
+                    }
+                }
+            }
+            Ty::Array { len, elem } => {
+                if let Some(g) = self.copy_glue(elem) {
+                    let _ = writeln!(
+                        body,
+                        "    for (size_t i = 0; i < {len}; ++i) {{ v.v[i] = {g}(&src->v[i]); }}"
+                    );
+                }
+            }
+            _ => self.unsupported(format!("copying a {m}")),
+        }
+        let _ =
+            write!(self.helper_defs, "static {c} {name}({c}* src) {{\n{body}    return v;\n}}\n\n");
+        Some(name)
+    }
+
+    /// The value a `t` is at its default: what a `let x: T` with no initialiser holds, and
+    /// a struct literal's field when it is left out (spec §7.1).
+    pub fn default_value(&mut self, t: &Ty) -> Expr {
+        match t {
+            Ty::Bool => Expr::raw("false"),
+            Ty::Int(_) | Ty::Char | Ty::Float(_) => Expr::raw("0"),
+            Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::RawCStr | Ty::CStr | Ty::ConstCStr => {
+                self.null_of(t)
+            }
+            Ty::Named { sym, args } if matches!(self.table.get(*sym), Some(ItemSig::Struct(_))) => {
+                let f = self.default_fn(*sym, args);
+                Expr::call(f, vec![])
+            }
+            Ty::Named { sym, .. } if self.is_enum(*sym) => Expr::raw("0"),
+            Ty::Named { sym, args }
+                if matches!(self.table.get(*sym), Some(ItemSig::Union { .. })) =>
+            {
+                let f = self.union_default_fn(*sym, args);
+                Expr::call(f, vec![])
+            }
+            Ty::Array { len, elem } if matches!(&**elem, Ty::Named { sym, .. } if matches!(self.table.get(*sym), Some(ItemSig::Struct(_)))) =>
+            {
+                let c = self.c_ty(t);
+                let e = self.default_value(elem);
+                let name = format!("dz_default__{}", self.mangle(t));
+                if self.helpers.insert(name.clone()) {
+                    let _ = writeln!(self.helper_protos, "static {c} {name}(void);");
+                    let _ = write!(
+                        self.helper_defs,
+                        "static {c} {name}(void) {{\n    {c} v;\n    for (size_t i = 0; i < {len}; ++i) {{ v.v[i] = {}; }}\n    return v;\n}}\n\n",
+                        e.text()
+                    );
+                }
+                Expr::call(name, vec![])
+            }
+            _ => {
+                let c = self.c_ty(t);
+                Expr::Compound(c, vec![])
+            }
+        }
+    }
+
+    /// `dz_default__T()`: a struct with every field at its default.
+    fn default_fn(&mut self, sym: SymbolId, args: &[Ty]) -> String {
+        let t = Ty::Named { sym, args: args.to_vec() };
+        let name = format!("dz_default__{}", self.mangle(&t));
+        if !self.helpers.insert(name.clone()) {
+            return name;
+        }
+        let c = self.c_ty(&t);
+        let _ = writeln!(self.helper_protos, "static {c} {name}(void);");
+        let Some(s) = self.table.struct_sig(sym) else { return name };
+        let n = s.fields.len();
+        let names: Vec<String> = s.fields.iter().map(|f| field_name(&f.name)).collect();
+        let mut body = format!("    {c} v;\n    memset(&v, 0, sizeof v);\n");
+        for (i, f) in names.iter().enumerate().take(n) {
+            let d = self.field_default(sym, args, i);
+            if d.text() == "0" || matches!(&d, Expr::Compound(_, parts) if parts.is_empty()) {
+                continue;
+            }
+            let _ = writeln!(body, "    v.{f} = {};", d.text());
+        }
+        let _ = write!(self.helper_defs, "static {c} {name}(void) {{\n{body}    return v;\n}}\n\n");
+        name
+    }
+
+    /// `dz_default__U()`: a union at its first variant, the payload at its defaults (spec
+    /// §7.5): a carried struct built whole, or each field's initialiser or its type's.
+    fn union_default_fn(&mut self, sym: SymbolId, args: &[Ty]) -> String {
+        let t = Ty::Named { sym, args: args.to_vec() };
+        let name = format!("dz_default__{}", self.mangle(&t));
+        if !self.helpers.insert(name.clone()) {
+            return name;
+        }
+        let c = self.c_ty(&t);
+        let _ = writeln!(self.helper_protos, "static {c} {name}(void);");
+        let Some(ItemSig::Union { variants, .. }) = self.table.get(sym) else { return name };
+        let mut body = format!("    {c} v;\n    memset(&v, 0, sizeof v);\n    v.tag = 0;\n");
+        if let Some(first) = variants.first().cloned() {
+            if let Some(carried) = first.carries {
+                let d = self.default_value(&Ty::plain(carried));
+                let _ = writeln!(body, "    v.u.v0 = {};", d.text());
+            } else {
+                for (i, f) in first.fields.iter().enumerate() {
+                    let d = self.payload_default(sym, args, 0, i);
+                    if d.text() == "0" || matches!(&d, Expr::Compound(_, parts) if parts.is_empty())
+                    {
+                        continue;
+                    }
+                    let _ = writeln!(body, "    v.u.v0.{} = {};", field_name(&f.name), d.text());
+                }
+            }
+        }
+        let _ = write!(self.helper_defs, "static {c} {name}(void) {{\n{body}    return v;\n}}\n\n");
+        name
+    }
+
+    /// What every enum has as `std`'s `Enum` with no `impl` (D-0130): `from_value` and
+    /// `from_name`, each testing the variants in order, so where two share a value the first
+    /// wins. `None` for the others, which the prototype does not make yet.
+    pub fn enum_fn(&mut self, t: &Ty, which: &str) -> Option<String> {
+        let Ty::Named { sym, .. } = t else { return None };
+        let sym = *sym;
+        if !matches!(which, "from_value" | "from_name") {
+            return None;
+        }
+        let name = format!("dz_enum_{which}__{}", self.mangle(t));
+        if !self.helpers.insert(name.clone()) {
+            return Some(name);
+        }
+        let c = self.c_ty(t);
+        let opt = self.c_ty(&Ty::Optional(std::rc::Rc::new(t.clone())));
+        let param = if which == "from_value" { "int64_t v" } else { "dz_str s" };
+        let _ = writeln!(self.helper_protos, "static {opt} {name}({param});");
+        let names: Vec<String> = match self.table.get(sym) {
+            Some(ItemSig::Enum { variants, .. }) => {
+                variants.iter().map(|v| v.name.clone()).collect()
+            }
+            _ => Vec::new(),
+        };
+        let mut body = format!("    {opt} r;\n    memset(&r, 0, sizeof r);\n");
+        for (i, text) in names.iter().enumerate() {
+            let v = self.enum_value(sym, i).text();
+            let test = if which == "from_value" {
+                format!("v == (int64_t)({v})")
+            } else {
+                let lit = self.string_literal(text);
+                format!("dz_str_eq(s, dz_str_of({lit}, {}))", text.len())
+            };
+            let _ = writeln!(
+                body,
+                "    if ({test}) {{ r.has = true; r.value = ({c})({v}); return r; }}"
+            );
+        }
+        let _ = write!(
+            self.helper_defs,
+            "static {opt} {name}({param}) {{\n{body}    return r;\n}}\n\n"
+        );
+        Some(name)
+    }
+
+    /// Field `index` of union `owner`'s variant `variant` at its default.
+    pub fn payload_default(
+        &mut self,
+        owner: SymbolId,
+        args: &[Ty],
+        variant: usize,
+        index: usize,
+    ) -> Expr {
+        let Some(ItemSig::Union { variants, .. }) = self.table.get(owner) else {
+            return Expr::raw("0");
+        };
+        let Some(v) = variants.get(variant).cloned() else { return Expr::raw("0") };
+        let Some(f) = v.fields.get(index) else { return Expr::raw("0") };
+        if f.has_default {
+            let member = BodyOwner::PayloadDefault { owner, variant, index };
+            match self.member_name(owner, args, &member, &format!("default_v{variant}_{index}")) {
+                Some(fname) => return Expr::call(fname, vec![]),
+                None => {
+                    self.unsupported(format!("the default of field `{}`", f.name));
+                    return Expr::raw("0");
+                }
+            }
+        }
+        let ft = self.table.payload_types(owner, args, &v)[index].clone();
+        self.default_value(&ft)
+    }
+
+    /// Field `index` of `sym` at its default: the initialiser written for it, or its type's.
+    pub fn field_default(&mut self, sym: SymbolId, args: &[Ty], index: usize) -> Expr {
+        let Some(s) = self.table.struct_sig(sym) else { return Expr::raw("0") };
+        let Some(f) = s.fields.get(index) else { return Expr::raw("0") };
+        if f.has_default {
+            // The field may be declared in a base (spec §7.3): its default is the base's.
+            let owner = f.declared_in.unwrap_or(sym);
+            let member = BodyOwner::FieldDefault { owner, index };
+            let owner_args =
+                if owner == sym { args.to_vec() } else { self.table.args_as(sym, args, owner) };
+            match self.member_name(owner, &owner_args, &member, &format!("default{index}")) {
+                Some(fname) => return Expr::call(fname, vec![]),
+                None => {
+                    self.unsupported(format!("the default of field `{}`", f.name));
+                    return Expr::raw("0");
+                }
+            }
+        }
+        let ft = self.table.field_types(sym, args, &s.fields)[index].clone();
+        self.default_value(&ft)
+    }
+
+    /// `null` as a `t`: a trait object's handle is a pair, both null.
+    pub fn null_of(&mut self, t: &Ty) -> Expr {
+        match self.trait_object(t) {
+            Some(sym) => {
+                Expr::Compound(self.dyn_type(sym), vec![Expr::raw("NULL"), Expr::raw("NULL")])
+            }
+            None => Expr::raw("NULL"),
+        }
+    }
+
+    pub fn enum_value(&mut self, owner: SymbolId, index: usize) -> Expr {
+        match self.table.get(owner) {
+            // A variant with no value written is one more than the one before it.
+            Some(ItemSig::Enum { values, .. }) => {
+                let from = (0..=index)
+                    .rev()
+                    .find_map(|i| values.get(i).copied().flatten().map(|v| (i, v)));
+                match from {
+                    Some((i, v)) => Expr::raw(format!("{}", v + (index - i) as i128)),
+                    None => Expr::raw(format!("{index}")),
+                }
+            }
+            _ => Expr::raw(format!("{index}")),
+        }
+    }
+
+    /// A `static`, as a C global set before `main` runs (spec §7.7), by the function its
+    /// initialiser becomes. They are set in the order the program first names them.
+    /// The function that gives static `sym`'s storage, building it first if it is not yet
+    /// (spec §7.7): `main` builds every static before its body, in a fixed order, and one
+    /// read before its turn is built where it is read. A read while it is being built is a
+    /// cycle, and panics naming it. Once dropped at exit it stays at its reset value.
+    pub fn static_place(&mut self, sym: SymbolId, ty: &Ty) -> Option<String> {
+        let s = self.res.symbol(sym);
+        let name = format!("{}__{}", self.module_c(s.module), sanitize(&s.name));
+        let get = format!("{name}__get");
+        if self.helpers.insert(format!("static {name}")) {
+            let shown = format!("{}::{}", self.ws.module(s.module).name, s.name);
+            let body = self.hir.find(&BodyOwner::Static(sym))?;
+            let ty = match self.table.get(sym) {
+                Some(ItemSig::Static(t)) => t.clone(),
+                _ => ty.clone(),
+            };
+            let c = self.c_ty(&ty);
+            let _ = writeln!(self.statics, "static {c} {name};\nstatic uint8_t {name}__state;");
+            let init = self.request(format!("{name}__init"), body);
+            let _ = writeln!(self.helper_protos, "static {c}* {get}(void);");
+            let _ = write!(
+                self.helper_defs,
+                "static {c}* {get}(void) {{\n    if ({name}__state < 2) {{\n        if ({name}__state == 1) {{ dz_static_cycle(\"{shown}\"); }}\n        {name}__state = 1;\n        {name} = {init}();\n        {name}__state = 2;\n    }}\n    return &{name};\n}}\n\n"
+            );
+            let drop = self.drop_glue(&ty).map(|g| {
+                format!(
+                    "if ({name}__state == 2) {{ {name}__state = 3; {g}(&{name}); memset(&{name}, 0, sizeof {name}); }}"
+                )
+            });
+            self.static_list.push((sym, get.clone(), drop));
+        }
+        Some(get)
+    }
+
+    /// A constant declared in a type, as a function that computes it, and the type of what
+    /// that function returns.
+    pub fn assoc_const_fn(&mut self, owner: SymbolId, name: &str) -> Option<(String, Ty)> {
+        let body = self.hir.find(&BodyOwner::AssocConst { owner, name: name.to_owned() })?;
+        let f = format!("{}__{}", self.owner_c(owner, &[]), sanitize(name));
+        let ty = crate::lower::body_value_ty(body);
+        if !self.requested.contains(&f) {
+            self.request(f.clone(), body);
+        }
+        Some((f, ty))
+    }
+
+    /// `t`'s `Iterate` methods: `valid`, `get` and `advance` (spec §10.4).
+    pub fn iterate_fns(&mut self, t: &Ty) -> Option<(String, String, String)> {
+        let tr = self.table.prelude_trait_named("Iterate")?;
+        let (imp, map) = self.table.resolve_impl(tr, t, "valid", None, None)?;
+        let valid = self.impl_fn_name(imp, &map, "valid", &[])?;
+        let get = self.impl_fn_name(imp, &map, "get", &[])?;
+        let advance = self.impl_fn_name(imp, &map, "advance", &[])?;
+        Some((valid, get, advance))
+    }
+
+    /// A constant, as a function that computes it.
+    pub fn const_fn(&mut self, sym: SymbolId) -> Option<String> {
+        let s = self.res.symbol(sym);
+        let name = format!("{}__{}", self.module_c(s.module), sanitize(&s.name));
+        if self.requested.contains(&name) {
+            return Some(name);
+        }
+        let body = self.hir.find(&BodyOwner::Const(sym))?;
+        Some(self.request(name, body))
+    }
+
+    /// The body of free function `sym` at `args`.
+    pub fn fn_body(&self, sym: SymbolId, args: &[Ty]) -> Option<Body> {
+        if args.is_empty() {
+            self.hir.find(&BodyOwner::Fn(sym)).cloned()
+        } else {
+            self.mono.instance(sym, args)?.find(&BodyOwner::Fn(sym)).cloned()
+        }
+    }
+
+    pub fn member_body(&self, owner: SymbolId, args: &[Ty], member: &BodyOwner) -> Option<Body> {
+        if args.is_empty() || !self.table.is_generic(owner) {
+            self.hir.find(member).cloned()
+        } else {
+            self.mono.instance(owner, args)?.find(member).cloned()
+        }
+    }
+
+    /// The body asked for under C name `name`.
+    pub fn requested_body(&self, name: &str) -> Option<Body> {
+        self.bodies.get(name).cloned()
+    }
+}

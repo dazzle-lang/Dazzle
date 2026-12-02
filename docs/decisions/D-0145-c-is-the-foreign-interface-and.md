@@ -76,3 +76,46 @@ possible.
   than `-O0` code), and calling C libraries from it needs generated trampolines. Its use would
   be running code at compile time, like Jai's `#run`, which is a question for the language, not
   a backend for the edit loop.
+
+**The prototype's first program, and the user's direction (2026-12-02).** T-0338's `dz_c`
+builds `nbody` with the C++ build's output under clang, gcc and TCC. From clean, TCC compiles it
+in 5.8 ms against 104 ms for clang++ with `std` cached (18×), and the build peaks at 55 MB
+against 110 MB; T-0338 has the table. On those numbers the user set the direction, though the
+decision stays open until `roguelike_frames` is measured:
+- **Development builds go through TCC**, for their compile speed and memory.
+- **How fast a development build runs is not a criterion**: it is for the edit loop, not for
+  shipping. It has to be fast enough to play, and the user expects unoptimised Dazzle to stay
+  faster than what games are commonly written in (Unity's C#, Java), so this is not a worry.
+- **Release builds are C through clang.** So Dazzle's output is C, and `dz_cpp` goes once
+  `dz_c` covers what it does (options 1 or 2 above; which of them is still open, as is when
+  C++ headers stop being importable).
+- **Cranelift is still wanted later**, beside TCC rather than instead of it: development builds
+  that run faster than TCC's code, since it allocates registers and optimises a little; a JIT
+  for hot reload; and building inside `dz`, with no C text written or parsed. It would not
+  build much faster than TCC, whose compile is already 6 ms of `nbody`'s 71 ms, most of the rest
+  being Dazzle's front end.
+
+**`roguelike_frames` measured (T-0338's step 3, 2026-12-02).** The C build gives the C++
+build's output under clang, gcc and TCC, and is laid out as the C++ one (a file per module and
+one of its instances), so the two compile the same functions. A one-function edit of the game
+module, whole build, median of seven:
+
+| build | edit | of it compiling the module | peak |
+|---|---|---|---|
+| C++, clang++ `-O0 -g` (today's debug build) | 883 ms | 607 ms | 162 MB |
+| C, clang `-O0 -g` | 511 ms | 234 ms | 124 MB |
+| C, clang `-O0 -g0` | 441 ms | 164 ms | 110 MB |
+| C, TCC `-gdwarf` | 263 ms | 14 ms | 103 MB |
+
+- **C through clang compiles the module 2.6 times faster than C++**, not the 20–30% step 0
+  estimated from sqlite: Dazzle's C is half the text of its C++ and has no templates. So C
+  output pays for itself in release builds' compile time too, not only through TCC.
+- **TCC compiles it 50 times faster than clang++** (12 ms against 609 ms alone on one core,
+  13 MB against 161 MB). The edit then costs 263 ms, 245 ms of it Dazzle's own front end, so
+  the edit loop's next gain is in `dz`, not the C compiler, and Cranelift could gain little
+  build time over TCC.
+- gdb debugs both C builds by Dazzle line, TCC's included; T-0338 lists the one gap.
+
+The prototype is not complete: it refuses some of the language and gets some programs wrong
+(T-0338's limits), none of which changes these numbers, since `roguelike_frames` uses none of
+it. What is left to decide is the options above (1 or 2) and when `dz_cpp` goes.

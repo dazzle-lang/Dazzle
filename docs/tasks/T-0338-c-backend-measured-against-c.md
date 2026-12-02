@@ -2,7 +2,7 @@
 id: T-0338
 title: A C backend, measured against the C++ one with clang and TCC
 milestone: none
-status: open
+status: done
 kind: feature
 area: codegen
 ---
@@ -157,10 +157,106 @@ The prototype is several sessions of work. Step 0 is there to say first whether 
    this machine has no `/usr/bin/time`), and callgrind counts, since the machine is often
    busy, all on the same day. The output must match the C++ build's.
 
-   **And how fast each build runs:** `roguelike_frames`' time per frame built by TCC, by clang
-   `-O0` and by clang `-O2`. A debug build has to stay playable. On sqlite, TCC's code ran as
-   fast as clang `-O0`'s (below). If Dazzle's output under TCC plays too slowly, that is the
-   evidence for Cranelift, whose code is better than `-O0` (D-0145).
+   **How fast each build runs is not a criterion** (the user, 2026-12-02): a TCC build is for
+   development and release builds are C through clang (D-0145). Run `roguelike_frames` built by TCC
+   only to check that its output matches.
+
+**Step 2 begun: `nbody` builds, measured 2026-12-02.** `dz build --backend c [--cc clang|tcc|gcc]`
+builds `tests/bench_programs/nbody` and it prints the C++ build's checksum under clang, gcc
+and TCC (200×5, 500×10 and the default 4000×60). Clean builds, seven each, median, same
+machine and TCC as step 0:
+
+| build | whole build | compile | link | peak |
+|---|---|---|---|---|
+| C++, clang++, `std` already in the user cache | 222 ms | 104 ms | 29 ms | 110 MB |
+| C++, clang++, empty cache | 792 ms | 528 ms | 29 ms | 145 MB |
+| C, clang `-O0 -g` | 159 ms | 66 ms | 30 ms | 103 MB |
+| C, TCC `-gdwarf` | 71 ms | 5.8 ms | 2.5 ms | 55 MB |
+
+The comparison favours C++: its "clean" build compiles only `nbody.cpp`, from the
+precompiled `std.h`, while `program.c` holds every `std` function the program reaches and is
+compiled whole each time. Even so, TCC compiles 18× faster than the cached C++ build (91× than
+the cold one), so the extrapolation from sqlite holds on Dazzle's output. Under TCC the
+analysis (~55 ms) is now most of the build. gcc and clang `-Wall -Wextra` report only unused
+parameters.
+
+**Step 2 done (2026-12-02).** `astar` and `roguelike_frames` print the C++ build's output
+under clang, gcc and TCC (`roguelike_frames`: `12 1`, `2000 1`, `2000 4` and the default run,
+checksum 87870088), and valgrind finds nothing in either. `tests/run` runs 51 programs under C
+(`C_BACKEND_PROGRAMS`), and passes under all three compilers. The C build is laid out as the
+C++ one now, so the two compile like for like: `<module>.c` holds every function the module
+declares, reached or not (`request_modules`), `<module>.inst.c` the generic instances its
+bodies reach, `dz_glue.c` what is made per type with the statics and `main`, and
+`dz_program.h` the types and every prototype, sorted, so an edit to one body changes only
+its module's file. String literals are named by a hash of their text for the same reason.
+
+**Step 3, measured 2026-12-02** (clang 19.1.7, TCC as step 0; release `dz`, 3 cores, load
+about 1, seven builds of each, median; the edit changes one string in one function of the
+game module, a new text each time so no object is reused; peak is the largest process,
+`dz`'s own ~103 MB included). `roguelike_frames`, whole build:
+
+| build | clean | of it compiling | one-function edit | of it compiling | link | peak |
+|---|---|---|---|---|---|---|
+| C++, clang++ `-O0 -g` (`std` cached) | 983 ms | 679 ms | 883 ms | 607 ms | 31 ms | 165 MB |
+| C, clang `-O0 -g` | 523 ms | 243 ms | 511 ms | 234 ms | 33 ms | 124 MB |
+| C, clang `-O0 -g0` | 446 ms | 169 ms | 441 ms | 164 ms | 32 ms | 110 MB |
+| C, TCC `-gdwarf` | 263 ms | 13 ms | 263 ms | 14 ms | 5 ms | 103 MB |
+
+The file the edit recompiles, alone, on one core (`rogue.cpp` 1,169 KB against `rogue.c`
+561 KB, the same 249 functions of the module; C++'s object also holds the constructor and
+lambda instances it makes of them, 517 symbols):
+
+| compile | wall | peak | instructions (callgrind) |
+|---|---|---|---|
+| clang++ `-O0 -g` | 609 ms | 161 MB | 4.76 G |
+| clang `-O0 -g` | 233 ms | 123 MB | 1.95 G |
+| clang `-O0 -g0` | 163 ms | 110 MB | 1.26 G |
+| TCC `-gdwarf` | 12 ms | 13 MB | 0.11 G |
+
+**What step 3 says.**
+- **Through clang, C compiles the module 2.6 times faster than C++** (2.4× fewer
+  instructions), which is more than step 0 estimated (20–30%): Dazzle's C is half the text of
+  its C++, with no templates to instantiate. A one-function edit goes from 883 ms to 511 ms.
+- **Through TCC, it compiles 50 times faster than C++ and 19 times faster than C through
+  clang**, in 13 MB. A one-function edit takes 263 ms, of which the compile and link are 19 ms;
+  the remaining 245 ms are Dazzle's own front end (ownership 66, placement 40, type check 38,
+  emitting C 38, instantiation 23, parsing 14). That is the next thing to make faster.
+- **The build's peak is now `dz` itself** (~103 MB) under TCC and nearly so under clang.
+- `roguelike_frames` built by TCC plays: its run gives the same checksums, and its speed is
+  not measured, by the user's direction above.
+
+**Debugging.** gdb reads both C builds by Dazzle line: breakpoints at `ai.dz:173`, a backtrace
+of Dazzle functions, arguments, locals, structs, unions and stepping line by line. Under TCC,
+`dz` now passes `-gdwarf` to the link as well as the compiles, since TCC's linker otherwise
+drops the objects' DWARF. One gap: TCC resolves a relative `#line` path against the C file's
+folder (`build/c/../game/src/ai.dz`), so gdb shows the lines but not their text until told
+where the sources are (`directory`); writing `#line` paths absolute under TCC would remove it.
+
+**The prototype's limits** (2026-12-02; `tests/run` under C: 51 pass, 61 refused, 9 wrong, 8
+do not compile):
+- **Refused**, the build stopping with the list: a `for` over a type's own `Iterate`
+  (11 programs); a `Nullable` handle in `or` or `if let` (10); `dyn_sizeof`, `dyn_alignof`;
+  atomics, mutexes, `parallel { }`, `sleep_nanos`, the clocks (`monotonic_nanos`,
+  `unix_nanos`); `Rc`'s counts; `defer`; `typeof` and packs; `CStr` and `RawCStr` to `str`; a
+  default argument that is not a literal; a C header's constants; `Enum::variants` and
+  `name`; `dir_open` and `dir_next`.
+- **Compile errors in C**, all in functions emitted only since modules are emitted whole: a
+  `&str` or another view behind a reference passed as a pointer (`const_str`, `hashmap`,
+  `views_in_containers`, `no_heap`), a tuple behind a pointer (`roguelike_sim`); and a C
+  header's include path not passed to the C compiler (`cinterop_header`, `shared_types`).
+  `thread_statics` needs its C++ worker.
+- **Different output, by choices the spec leaves open**, where the C++ build's comes from
+  C++: C++ drops a moved-from temporary and prints its `drop 0` (`discarded_move`,
+  `optionals`, `generic_methods`, `default_bodies`); T-0263's opening assignment in a
+  constructor (`field_init`); a moved-from value's constant defaults reset (D-0116), where C
+  zeroes it.
+- **Different output that is wrong**: the stale-`Error` check of T-0053 (`error_ring`) and the
+  kill check of a tie (`tie_guard`) are not made; `branch_temporaries` and `relocate` give
+  wrong values.
+- `error(...)` reads no format spec (`{:x}` is written as `{}`); `parallel for` runs its
+  passes in order on one thread; a `#[thread_local]` static is an ordinary global; the file
+  natives are POSIX's, and Windows is not tried; TCC warns once about a function every path
+  of which returns through a `switch`, as it ignores `noreturn` there.
 
 **TCC.** Debian's package is a git snapshot from August 2020, so use TinyCC's development
 branch instead: `git clone https://repo.or.cz/tinycc.git`, then `./configure
@@ -175,6 +271,9 @@ emitter is kept is D-0145's decision.
 
 | Piece | Where |
 |---|---|
+| The C emitter | `crates/dz_c`: `lib.rs` (what is emitted: `request_modules` and what is reached from `main`; naming; `emit`'s file layout; `static_order`), `lower.rs` (a body into `ir.rs`'s statements: drops, temporaries, calls, `for`, argument order in `args_in_order`, builtins in `builtin`), `types.rs` (a struct per type), `glue.rs` (drops, copies, defaults, statics, constants, an enum's `from_value`), `dyns.rs` (trait objects), `num.rs` (number methods), `runtime.rs` (`dz_rt.h`/`.c`: panics, `error(...)`'s ring, UTF-8, float text, the file natives, and `native_proto`, the list of natives written) |
+| `--backend c`, the C compiler run | `crates/dz/src/cbuild.rs` (a file per object, kept when its text, the headers and the command are unchanged); `--backend`, `--cc` parsed in `crates/dz/src/main.rs`; `DZ_CFLAGS` adds flags |
+| The programs expected to pass under C | `C_BACKEND_PROGRAMS` and `c_backend_programs_produce_their_expected_output` in `crates/dz/tests/run.rs`; `DZ_CC` picks the C compiler |
 | The C++ emitter, the model for `dz_c` | `crates/dz_cpp/src/lib.rs` (about 10,700 lines), `reflect.rs` (the type table) |
 | Where C++ runs drops and moves | `struct_bodies` (`impl Drop` as `~T()`), `move_members`, `moved_out`, `skips_drop`, `moved_out_locals` in `lib.rs` |
 | Lambdas called where they stand | `immediately_invoked`, `or_in_place`, `keep_owners` in `lib.rs` |

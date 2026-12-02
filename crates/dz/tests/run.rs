@@ -194,6 +194,119 @@ fn every_program_produces_its_expected_output() {
     });
 }
 
+/// The programs here that the C backend's prototype builds and that print their
+/// `expected.txt` through it (T-0338). One that is missing either stops at what the
+/// prototype refuses (`dz build --backend c` lists it), or prints something the spec leaves
+/// open and C++ happens to do one way: how many reset temporaries a move passes through,
+/// each dropped at its defaults (`discarded_move`, `optionals`, `generic_methods`,
+/// `default_bodies`). Add a program once it passes.
+const C_BACKEND_PROGRAMS: &[&str] = &[
+    "argorder",
+    "assert",
+    "assoc",
+    "binary_heap",
+    "bit_set",
+    "button",
+    "compound_assign",
+    "constructors",
+    "containers",
+    "cut_panics",
+    "cutting",
+    "deque",
+    "dynamic",
+    "element_copy",
+    "element_indices",
+    "flags",
+    "float_text",
+    "generic_base",
+    "hello",
+    "homes_through_calls",
+    "inline",
+    "iterator",
+    "keywords",
+    "large_growth",
+    "literal_left",
+    "loop_temporaries",
+    "looping",
+    "machine",
+    "math",
+    "moves",
+    "names",
+    "owner_arena",
+    "panics",
+    "plain_unions",
+    "range_once",
+    "recursive_union",
+    "region_skipped_drops",
+    "region_temporaries",
+    "short_strings",
+    "small_conveniences",
+    "static_cycle",
+    "static_order",
+    "statics",
+    "staying_across_modules",
+    "take_replace",
+    "tests",
+    "union_methods",
+    "unions",
+    "unused",
+    "utf8",
+    "whole_compare",
+];
+
+/// The C compiler the C backend test uses: `DZ_CC`, else `cc`, if it runs.
+fn c_compiler() -> Option<String> {
+    let cc = std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()).unwrap_or("cc".into());
+    matches!(Command::new(&cc).arg("--version").output(), Ok(o) if o.status.success()).then_some(cc)
+}
+
+/// `tests/run` with the C backend (T-0338): each program in `C_BACKEND_PROGRAMS` prints its
+/// `expected.txt`, or panics as it says, as it does through C++. Each runs on a copy, so
+/// its build never races the C++ one in the same `build/`. Not on Windows, where the
+/// prototype has not been tried, nor where there is no C compiler.
+#[test]
+fn c_backend_programs_produce_their_expected_output() {
+    if cfg!(windows) {
+        eprintln!("skipping: the C backend's prototype is not tried on Windows yet");
+        return;
+    }
+    let Some(cc) = c_compiler() else {
+        eprintln!("skipping: no C compiler available");
+        return;
+    };
+    let found: Vec<(String, PathBuf)> = projects()
+        .into_iter()
+        .filter(|(name, _)| C_BACKEND_PROGRAMS.contains(&name.as_str()))
+        .collect();
+    assert_eq!(found.len(), C_BACKEND_PROGRAMS.len(), "a program in the list is not in tests/run");
+    parallel::for_each(&found, |(name, dir)| {
+        let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
+        let should_panic = expected.starts_with("panic!");
+        let expected_body =
+            expected.strip_prefix("panic!\n").map(str::to_owned).unwrap_or(expected);
+        let copy = copy_fixture(name, &format!("dz_c_backend_{name}"));
+        let out = Command::new(dz())
+            .args(["run", copy.to_str().unwrap(), "--backend", "c", "--cc", &cc])
+            .output()
+            .expect("failed to run dz");
+        let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
+        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+        if should_panic {
+            assert!(!out.status.success(), "{name}: expected a panic under C\n{stderr}");
+            for line in expected_body.lines() {
+                assert!(
+                    stderr.contains(line.trim()) || stdout.contains(line.trim()),
+                    "{name}: expected output to contain {line:?} under C\nstdout:\n{stdout}\nstderr:\n{stderr}"
+                );
+            }
+        } else {
+            assert!(out.status.success(), "{name}: dz run --backend c failed\n{stderr}");
+            assert_eq!(stdout, expected_body, "{name}: stdout differs under C");
+        }
+        let _ = std::fs::remove_dir_all(&copy);
+    });
+}
+
 /// Scope regions (spec §14.6, T-0117) change where memory comes from and nothing else, so
 /// every program here prints its `expected.txt` with them off too (`DZ_REGIONS=0`, every
 /// value on the heap), and that C++ is warning-clean on every compiler present (invariant

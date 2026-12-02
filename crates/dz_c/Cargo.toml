@@ -1,0 +1,18 @@
+[package]
+name = "dz_c"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "C11 code generation for the Dazzle language (prototype, T-0338)"
+
+[dependencies]
+dz_span.workspace = true
+dz_diag.workspace = true
+dz_ast.workspace = true
+dz_project.workspace = true
+dz_resolve.workspace = true
+dz_hir.workspace = true
+dz_check.workspace = true
+dz_mono.workspace = true
+dz_flow.workspace = true

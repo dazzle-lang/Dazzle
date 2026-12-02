@@ -2641,3 +2641,53 @@ Now `dz fmt` and `dz fmt --check` with no file take the project in the current f
 formatting never fetches a dependency, and a dependency's files are left to it. With no
 `dazzle.toml` there it says so. The guide, `dz new --agent`'s files and spec §17's command
 list say it; `fmt_with_no_file_takes_the_project` pins it.
+
+## A C backend, prototyped: `nbody` through TCC (T-0338, D-0145; 2026-12-02)
+
+Step 0 measured what C could save: clang++ spends 41% of a module's compile in the front end,
+so C through clang saves at most a third, while TCC compiles the sqlite amalgamation 23×
+faster than clang `-O0 -g`, in a twentieth of the memory, into code as fast as clang `-O0`'s.
+So the prototype was built for TCC.
+
+`crates/dz_c` is a new emitter, not a fork of `dz_cpp`'s text: it lowers each body into a
+small structure first (`ir.rs`: expressions with no effects but calls, and statements shaped
+like the source), then prints it, so a Cranelift backend or an interpreter (D-0145) could read
+the same structure. What C++ did for `dz_cpp` is done here: drops are statements at every exit,
+a moved-from value is zeroed so drops run unconditionally, every owning temporary is named,
+optionals, results, slices and arrays are a struct per type, a trait object is a pointer and a
+table of small forwarding functions, signed arithmetic wraps through the unsigned type, and
+division panics on zero. It is standard C11, with no GNU statement expressions, so MSVC can take
+it later. Things the checker leaves implicit had to be found: every method's `self` is typed
+as the value though it is always the object in place; `T` flows into `T?` with no node to say
+so; a returned local is moved out because C++ would; `param_defaults` has no slot for `self`.
+
+`dz build --backend c --cc clang|gcc|tcc` writes one `program.c` of everything reached from
+`main` and compiles it. `nbody` prints the C++ build's checksum under all three. Clean builds:
+222 ms for C++ with `std` cached (104 ms of it compiling), 159 ms for C through clang, 71 ms
+through TCC, whose compile is 5.8 ms, 18× faster than the cached C++ one though it compiles
+all of the `std` code the program uses. T-0338 has the table and what the prototype leaves out.
+
+**Then `astar` and `roguelike_frames`.** What they needed, roughly in the order it was found:
+statement temporaries kept as a stack with a mark per branch, so a temporary an `if`
+condition made lives to the end of the statement and a `break` drops only the loop's own;
+statics built lazily by a getter with a state byte, all from `main` in `std`-first,
+dependency, declaration order, and dropped at exit in reverse (spec §7.7); a union's carried
+variant as a member of the carried struct's type; evaluation order made explicit, since C
+leaves arguments unordered and TCC and gcc go right to left (earlier arguments held in
+locals when a later one calls, the receiver first, literal fields as written, a compound
+assignment's value before its place); a derived pointer cast to its base's; `Hash`, `Eq` and
+`Ord` on primitives through the C++ shim's own mixing, so a table iterates in the same order
+under either backend; `error(...)` through a four-slot ring as C++'s, its arguments passed as
+a small tagged array since C has no packs; the file natives in POSIX C; an enum's
+`from_value`.
+
+**Like for like.** The first measurement compiled 213 functions of the game module under C
+against C++'s 696, because C emitted only what `main` reaches. Now each of the program's own
+modules is emitted whole, as `dz_cpp` emits it, in the same layout (`<module>.c`,
+`<module>.inst.c`, `dz_glue.c`, and a header of every prototype, sorted), and an object is
+rebuilt only when its file, the headers or the command change. A one-function edit of
+`roguelike_frames` then builds in 511 ms through clang (C++: 883 ms) and 263 ms through TCC,
+whose compile is 14 ms; the rest is `dz`'s front end. Emitting whole modules found two
+lowering bugs `roguelike_frames` had not reached (a cast of `xs[i]` cast the reference; a
+`void` body ending in `f() or return` fell off the end) and five programs that no longer
+compile, listed in T-0338. TCC's linker drops DWARF unless the link is given `-gdwarf` too.
