@@ -3097,3 +3097,22 @@ where an absolute path builds; and gcc warned (`-Wattributes`, on by default) at
 Left: the C `^Allocator` is two words where D-0103 makes it one (C++'s `ThinDyn`), so every
 `String` is 40 bytes to 32 and every placed call's allocator two registers; and
 `float_text` (2.7), `to_chars`' tables against exact bignums.
+
+## The C backend's `^Allocator` is one word (T-0341; 2026-12-02)
+
+D-0103 makes a `^mut Allocator` the object's address alone, its table kept in the object:
+what lets a `String` be three words and every placed call's hidden allocator one register.
+`dz_cpp` did it from the start (`ThinDyn`); the C backend's handle was the two words every
+other trait object has, so its `String` was 40 bytes to 32, and the arena in
+`homes_through_calls` and `transfers` copied a growing `List<String>` a fifth larger.
+
+Now a struct that implements `Allocator` (only a plain one may, DZ0587) has a hidden first
+field, `dz_vt`, as a polymorphic struct has (`poly.rs`). It is set wherever the struct is
+made: its literal, its default, and a constant static's initialiser, where the table's
+address is a constant the header declares (`std::HEAP`). A reset keeps it, so a moved-from
+allocator still names its table. A call through the handle reads the table from the object
+(`dyns.rs`, `handle_table`); `null` and the heap's placement are one word.
+
+`transfers` went from 1.09 of the C++ output's instructions to 1.01, `homes_through_calls`
+from 1.09 to 1.04. By cycles, gcc's `expr` is 3% faster and clang's `frame` 2%; nothing is
+slower beyond noise. The C corpus passes on gcc, clang and TCC with warnings as errors.

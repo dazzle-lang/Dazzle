@@ -1,8 +1,9 @@
 //! Trait objects (spec §7.6), T-0338: `^Trait` and `&Trait` are a handle, the object's
 //! address and a table of its implementation's functions.
 //!
-//! Every handle is two words here. `dz_cpp` makes `Allocator`'s one word, the vtable kept as
-//! the implementation's first member (D-0103); the prototype leaves that out.
+//! A handle is two words, `data` and `vt`, but for `Allocator`'s, which is one, `data`: an
+//! allocator struct holds its table as its first field, `dz_vt`, so a container's
+//! allocator and every placed call's hidden result are one word (D-0103), as in `dz_cpp`.
 //!
 //! A table's slot takes the object as `void*`; it holds a small function that passes it on
 //! to the implementation as the pointer it takes, since calling a function through a
@@ -14,6 +15,7 @@ use dz_check::ItemSig;
 use dz_hir::ty::Ty;
 use dz_resolve::{SymbolId, SymbolKind};
 
+use crate::ir::Expr;
 use crate::types::sanitize;
 use crate::Gen;
 
@@ -56,6 +58,35 @@ impl Gen<'_> {
             .collect()
     }
 
+    /// Whether trait `sym`'s handle is one word, the object's address (D-0103).
+    pub fn thin_trait(&self, sym: SymbolId) -> bool {
+        self.thin == Some(sym)
+    }
+
+    /// Whether struct `sym` implements the thin trait, and so holds its table as its first
+    /// field, `dz_vt`.
+    pub fn is_thin_impl(&self, sym: SymbolId) -> bool {
+        self.thin_impls.contains(&sym)
+    }
+
+    /// The table struct `sym` holds in `dz_vt`, when it implements the thin trait.
+    pub fn thin_table(&mut self, sym: SymbolId) -> Option<String> {
+        let thin = self.thin.filter(|_| self.is_thin_impl(sym))?;
+        Some(self.vtable(thin, &Ty::Named { sym, args: Vec::new() }))
+    }
+
+    /// The table of the object behind `handle`, a trait `sym`'s handle: its `vt`, or for a
+    /// thin one the first field of what it points at.
+    pub fn handle_table(&mut self, sym: SymbolId, handle: Expr) -> Expr {
+        if !self.thin_trait(sym) {
+            return handle.field("vt");
+        }
+        let base = self.mangle(&Ty::Named { sym, args: Vec::new() });
+        let at =
+            Expr::Cast(format!("const {base}__vtable* const*"), Box::new(handle.field("data")));
+        Expr::Deref(Box::new(at))
+    }
+
     /// The C type of trait `sym`'s handle, `<Trait>__dyn`, and its table's, defined once.
     pub fn dyn_type(&mut self, sym: SymbolId) -> String {
         let base = self.mangle(&Ty::Named { sym, args: Vec::new() });
@@ -66,10 +97,14 @@ impl Gen<'_> {
         self.types.declared.insert(name.clone());
         let vt = format!("{base}__vtable");
         let _ = writeln!(self.types.forward, "typedef struct {vt} {vt};");
-        let _ = writeln!(
-            self.types.forward,
-            "typedef struct {name} {{ void* data; const {vt}* vt; }} {name};"
-        );
+        if self.thin_trait(sym) {
+            let _ = writeln!(self.types.forward, "typedef struct {name} {{ void* data; }} {name};");
+        } else {
+            let _ = writeln!(
+                self.types.forward,
+                "typedef struct {name} {{ void* data; const {vt}* vt; }} {name};"
+            );
+        }
         // The size and alignment of the type the object was made as, for `dyn_sizeof` and
         // `dyn_alignof` (D-0104).
         let mut def = format!("struct {vt} {{\n    size_t dz_size;\n    size_t dz_align;\n");

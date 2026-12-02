@@ -4143,14 +4143,20 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             let concrete = from.peeled().clone();
             let handle = self.g.c_ty(to);
+            let thin = self.g.thin_trait(trait_sym);
             if matches!(v, Expr::Raw(ref s) if s == "NULL") {
-                return Expr::Compound(handle, vec![Expr::raw("NULL"), Expr::raw("NULL")]);
+                let words = if thin { 1 } else { 2 };
+                return Expr::Compound(handle, vec![Expr::raw("NULL"); words]);
             }
-            let vt = self.g.vtable(trait_sym, &concrete);
             let data = match from {
                 Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::Ref { .. } => v,
                 _ => v.addr(),
             };
+            if thin {
+                // The object holds its table (D-0103).
+                return Expr::Compound(handle, vec![Expr::cast("void*", data)]);
+            }
+            let vt = self.g.vtable(trait_sym, &concrete);
             return Expr::Compound(
                 handle,
                 vec![Expr::cast("void*", data), Expr::raw(format!("&{vt}"))],
@@ -4247,6 +4253,9 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         if self.g.is_poly(sym) {
             let table = self.g.poly_table(sym, &args);
+            parts.push(Expr::raw(format!(".dz_vt = &{table}")));
+        }
+        if let Some(table) = self.g.thin_table(sym) {
             parts.push(Expr::raw(format!(".dz_vt = &{table}")));
         }
         Expr::Compound(c, parts)
@@ -4412,8 +4421,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let pt = self.ty(first).clone();
                 let v = vals.into_iter().next().unwrap_or(Expr::raw("0"));
                 let size = name == "dyn_sizeof";
-                if self.g.trait_object(&pt).is_some() {
-                    return v.field("vt").arrow(if size { "dz_size" } else { "dz_align" });
+                if let Some(t) = self.g.trait_object(&pt) {
+                    let v = if v.is_simple() { v } else { self.temp_of(&pt, v) };
+                    let table = self.g.handle_table(t, v);
+                    return table.arrow(if size { "dz_size" } else { "dz_align" });
                 }
                 let target = pointee(&pt).clone();
                 // A polymorphic struct's is the size of the type it was made as, which its
@@ -5460,7 +5471,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             let p = self.result_arg();
             vals.push(p);
         }
-        let slot = h.field("vt").arrow(sanitize(name));
+        let slot = self.g.handle_table(trait_sym, h).arrow(sanitize(name));
         Expr::CallPtr(Box::new(slot), vals)
     }
 
@@ -5698,7 +5709,8 @@ pub fn constant_static(g: &mut Gen<'_>, body: &Body) -> Option<String> {
 
 /// A struct literal of literals as a C initialiser, `{ a, b }`, each field left out at a
 /// default that is itself a literal: `RandomState{}`. Only a plain struct, with no base,
-/// table, type arguments or bit-fields, whose C members are its fields in order.
+/// table but an allocator's, type arguments or bit-fields, whose C members are its fields in
+/// order.
 fn constant_struct(
     g: &mut Gen<'_>,
     body: &Body,
@@ -5713,7 +5725,11 @@ fn constant_struct(
     if s.base.is_some() || s.fields.len() != fields.len() {
         return None;
     }
-    let mut parts = Vec::with_capacity(fields.len());
+    let mut parts = Vec::with_capacity(fields.len() + 1);
+    // An allocator's table comes first (D-0103), an address the header declares.
+    if let Some(table) = g.thin_table(sym) {
+        parts.push(format!("&{table}"));
+    }
     for (i, (f, given)) in s.fields.iter().zip(fields).enumerate() {
         if f.bitfield || f.declared_in.is_some_and(|d| d != sym) {
             return None;
@@ -5730,6 +5746,10 @@ fn constant_struct(
             },
         };
         parts.push(text);
+    }
+    // The member a struct with no fields has, `unused`, which clang wants given.
+    if s.fields.is_empty() && !parts.is_empty() {
+        parts.push("0".to_owned());
     }
     Some(format!("{{ {} }}", parts.join(", ")))
 }

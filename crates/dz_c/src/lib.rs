@@ -141,6 +141,10 @@ pub struct Gen<'a> {
     reflect: reflect::Reflection,
     /// Resets being made, and those found to be all zero (`reset_fn`).
     resets_zero: HashSet<String>,
+    /// `Allocator`, whose handle is one word (D-0103, `dyns.rs`), and the structs that
+    /// implement it, each holding its table as its first field.
+    thin: Option<SymbolId>,
+    thin_impls: HashSet<SymbolId>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -156,6 +160,18 @@ pub fn emit(
     optimized: bool,
     placements: Option<&dz_flow::placement::Placements>,
 ) -> Emitted {
+    // The checker lets only a plain struct implement `Allocator` (DZ0587): never generic,
+    // with no base and no `virtual`.
+    let thin = res.lookup(res.prelude, "Allocator");
+    let thin_impls = table
+        .impls()
+        .iter()
+        .filter(|imp| Some(imp.trait_ref.trait_sym) == thin)
+        .filter_map(|imp| match &imp.self_ty {
+            Ty::Named { sym, args } if args.is_empty() => Some(*sym),
+            _ => None,
+        })
+        .collect();
     let mut g = Gen {
         ws,
         res,
@@ -197,6 +213,8 @@ pub fn emit(
         jobs: 0,
         reflect: Default::default(),
         resets_zero: HashSet::new(),
+        thin,
+        thin_impls,
     };
     let root = ws.root;
     let all_types = ws.module(root).build.type_info == dz_project::TypeInfo::All;
@@ -1130,6 +1148,9 @@ impl<'a> Gen<'a> {
             self.unsupported("`#placement` with no `Allocators`".to_owned());
             return "{0}".to_owned();
         };
+        if self.thin_trait(trait_sym) {
+            return format!("(({handle}){{ (void*){f}() }})");
+        }
         let vt = self.vtable(trait_sym, ty.peeled());
         format!("(({handle}){{ (void*){f}(), &{vt} }})")
     }

@@ -531,6 +531,9 @@ impl Gen<'_> {
             let table = self.poly_table(sym, args);
             let _ = writeln!(body, "    {v}.dz_vt = &{table};");
         }
+        if let Some(table) = self.thin_table(sym) {
+            let _ = writeln!(body, "    {v}.dz_vt = &{table};");
+        }
         for (i, f) in names.iter().enumerate().take(n) {
             if skip.contains(&i) {
                 continue;
@@ -765,7 +768,8 @@ impl Gen<'_> {
                 for (_, f) in self.arena_fields(sym) {
                     let _ = writeln!(lines, "    v->{} = NULL;", crate::arena_slot(&f));
                 }
-                if zero && !self.is_poly(sym) {
+                // A table pointer stays, the object's own as long as it lives.
+                if zero && !self.is_poly(sym) && !self.is_thin_impl(sym) {
                     return None;
                 }
                 lines
@@ -979,11 +983,12 @@ impl Gen<'_> {
         }
     }
 
-    /// `null` as a `t`: a trait object's handle is a pair, both null.
+    /// `null` as a `t`: a trait object's handle is a pair, both null, or one word.
     pub fn null_of(&mut self, t: &Ty) -> Expr {
         match self.trait_object(t) {
             Some(sym) => {
-                Expr::Compound(self.dyn_type(sym), vec![Expr::raw("NULL"), Expr::raw("NULL")])
+                let words = if self.thin_trait(sym) { 1 } else { 2 };
+                Expr::Compound(self.dyn_type(sym), vec![Expr::raw("NULL"); words])
             }
             // A handle of the program's own, `Rc<T>`: zero, which is how every drop reads
             // empty (spec §14.5).

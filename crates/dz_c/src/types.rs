@@ -302,6 +302,13 @@ impl Gen<'_> {
                 let fields = self.table.field_types(sym, args, &s.fields);
                 let names: Vec<String> = s.fields.iter().map(|f| field_name(&f.name)).collect();
                 let mut body = String::new();
+                // An allocator's table, where a one-word `^Allocator` finds it (D-0103).
+                if self.is_thin_impl(sym) {
+                    body.push_str(
+                        "    const void* dz_vt;
+",
+                    );
+                }
                 // A polymorphic struct's table, at the same place in every struct of its
                 // chain (`poly.rs`).
                 let vt_at = self.table_field_at(sym);

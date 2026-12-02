@@ -241,14 +241,20 @@ the 125 programs, gcc's C was 1.04 of the C++ instructions at the first sweep; i
 - **`Number::uniform`'s pick** was four 32-bit multiplies, for TCC: now one 128-bit
   multiply where the compiler has it (`dz_mulhi64`). With the static, `random` 1.49 to 1.03.
 
+- **`^Allocator` was two words in C, one in C++** (D-0103's thin pointer, `ThinDyn` in the
+  C++ runtime), so the C `String` was 40 bytes to C++'s 32, every `List` and `HashMap` a
+  word larger, and every placed call's hidden allocator two registers; `homes_through_calls`
+  and `transfers` (1.09) were the arena copying a growing `List<String>` a fifth larger.
+  Now an allocator struct holds its table as its first field, `dz_vt`, set wherever one is
+  built (its literal, its default, a constant static's initialiser) and kept by a reset,
+  and the handle is the object's address alone (`dyns.rs`, `handle_table`).
+  `transfers` 1.09 to 1.01, `homes_through_calls` 1.09 to 1.04, `staying_across_modules`
+  1.05 to 1.01; by cycles, gcc `expr` 3% faster, `frame` and `words` 1%, clang `frame` 2%
+  and `astar` 1%, the rest within 0.4%. `large_growth` reads 1.06 to 1.08: two values
+  gcc now keeps on the stack in one inlined loop.
+
 Left from the sweep:
 
-- **`^Allocator` is two words in C, one in C++** (D-0103's thin pointer: each allocator
-  keeps its table as its first member, `ThinDyn` in the C++ runtime). So the C `String` is
-  40 bytes to C++'s 32, every `List` and `HashMap` a word larger, and every placed call's
-  hidden allocator two registers. `homes_through_calls` and `transfers` (1.09) are the
-  arena copying a growing `List<String>` a fifth larger (callgrind counts `rep movsb` a
-  byte at a time, so the gap reads larger than it runs).
 - **`float_text` (2.7)**: `to_chars`' Ryū tables against exact bignums.
 
 Tried for what is left of gcc's `expr` and not kept: a `Token` copied out of its list, or
@@ -257,16 +263,17 @@ for the copy out, since gcc no longer keeps the token in registers); the tag aft
 payload (5% worse); a `case` payload read in place (no change).
 
 `tests/bench_programs`, C time over C++ time, 2026-12-02 (7 runs each, interleaved, both
-with regions; the last run after the sweep's fixes, on a busy machine, so a few hundredths
-are noise. By cycles against the build before them: gcc `frame` 13% faster, `raytrace` and
-`words` 4%, clang `expr` and `words` 2%, gcc `astar` 1% slower, the rest within 1%):
+with regions; the last run after the one-word `^Allocator`, on a quiet machine, a few
+hundredths still noise. By cycles, the sweep's fixes made gcc `frame` 13% faster,
+`raytrace` and `words` 4%, clang `expr` and `words` 2%, gcc `astar` 1% slower; the
+`^Allocator` gcc `expr` 3% faster and clang `frame` 2%):
 
 | | astar | expr | frame | generics | nbody | raytrace | words |
 |---|---|---|---|---|---|---|---|
 | gcc, first | 1.23 | 1.73 | 2.19 | 1.17 | 6.82 | 1.14 | 1.31 |
-| gcc, now | 1.00 | 1.25 | 0.86 | 1.02 | 1.01 | 1.11 | 1.01 |
+| gcc, now | 0.98 | 1.21 | 0.86 | 1.01 | 0.99 | 1.13 | 1.00 |
 | clang, first | 1.25 | 1.29 | 1.65 | 1.08 | 6.87 | 1.14 | 1.45 |
-| clang, now | 1.07 | 0.96 | 1.10 | 1.05 | 1.00 | 1.00 | 0.99 |
+| clang, now | 1.04 | 0.94 | 1.09 | 1.04 | 1.01 | 1.00 | 0.98 |
 
 **What the C++ output does for speed, against the C output** (2026-12-02): each speed fix
 `dz_cpp` records (its comments cite the task and the measurement), checked in the C output
@@ -292,20 +299,20 @@ path as unlikely.
 
 What is left:
 
-- **gcc's `expr` (1.25)**: 40M store-forwarding failures against C++'s 15M. gcc keeps a
+- **gcc's `expr` (1.21)**: 40M store-forwarding failures against C++'s 15M. gcc keeps a
   union value (`Token`, `Expr`) in memory, written field by field and copied in 16-byte
   loads that straddle those stores: `peek`'s token copied out of the list then its payload
   read, and a token built and pushed, where the compound literal is zeroed by `rep stos`
   and held across `grow_to`. Copying variant by variant made it worse (above); what is
   left to try is building a value where it goes (a `push` of a literal).
-- **clang `frame` (1.10)**: the zeroing of `Formatter`'s 512-byte buffer moved from a
+- **clang `frame` (1.09)**: the zeroing of `Formatter`'s 512-byte buffer moved from a
   `memset` call into `main` with the in-place default, a wash in cycles.
-- **clang `astar` (1.07), `generics` (1.05)**: what is left of `astar` is spread over the
+- **clang `astar` (1.04), `generics` (1.04)**: what is left of `astar` is spread over the
   heap's element moves, 3% more instructions with no one cause.
 - **A large value passed by value** is copied into the argument area at each call, where
   C++ passes a reference: `submit(c: Command)` then `push(c)`. Passing it by pointer, the
   callee owning what it points to, would remove a copy per call.
-- **gcc `raytrace` (1.11)** runs the same instructions as C++ (4% more, fewer branches);
+- **gcc `raytrace` (1.13)** runs the same instructions as C++ (4% more, fewer branches);
   a profile with hardware counters should explain it.
 - **Beyond C++**: `restrict` on a `&mut` parameter, which Dazzle proves exclusive. A
   moved-from local's reset and drop are now left out within a block (`moved.rs`); across
@@ -319,7 +326,7 @@ and removes `dz_cpp` and C++ import once this task is done.
 
 | Piece | Where |
 |---|---|
-| The emitter | `crates/dz_c`: `lib.rs`, `lower.rs`, `glue.rs`, `types.rs`, `dyns.rs`, `num.rs`, `runtime.rs` (T-0338's table has what each holds); `poly.rs`, a polymorphic struct's table |
+| The emitter | `crates/dz_c`: `lib.rs`, `lower.rs`, `glue.rs`, `types.rs`, `dyns.rs`, `num.rs`, `runtime.rs` (T-0338's table has what each holds); `poly.rs`, a polymorphic struct's table; `dyns.rs`'s `handle_table` and `thin_table`, the one-word `^Allocator` (D-0103) |
 | A C header's struct by its own name | `Gen::foreign_c_name` in `crates/dz_c/src/types.rs`; `Header::typedef_named` in `crates/dz_cppimport/src/lib.rs`, filled in `clang.rs` |
 | The build | `crates/dz/src/cbuild.rs` |
 | What passes today | `C_BACKEND_PROGRAMS` in `crates/dz/tests/run.rs` |
