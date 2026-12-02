@@ -30,7 +30,7 @@ pub struct Buffer<T> {                // private by default; pub / pub(module) /
     pub fn resize(&mut self, n: u32) kills self@items { ... }       // &mut self = mutates
 }
 
-impl<T> Drop for Buffer<T> {                    // destructor -> deterministic, C++ handles it
+impl<T> Drop for Buffer<T> {                    // destructor -> runs deterministically at scope end
     fn drop(&mut self) { ... }
 }
 
@@ -60,7 +60,7 @@ impl<T: Clone> Clone for Buffer<T> {            // copy constructor -> `b.clone(
 | Module | one `dazzle.toml` = one module | folders mean nothing; `name = "engine::render"` for nesting |
 | Metaprogramming | `macro m -> decl { … }`, invoked `#m …`; an `expr` or `stmt` macro `m!(…)` | declarative pattern → expand, so the LSP can complete inside it |
 | Reflection | `typeof<T>()` | one static table; your structs carry zero extra bytes |
-| Compiles to | C++17, `-fno-exceptions -fno-rtti` | with `#line` back to `.dz`, so debuggers and profilers show your source |
+| Compiles to | two backends: C, built by any C compiler (clang, GCC, MSVC, TCC), and Cranelift, for faster builds and a JIT (D-0145) | with `#line` back to `.dz`, so debuggers and profilers show your source; C headers are imported, C++ ones are not. 0.3's C++17 output stays until the C backend builds every program (§16) |
 
 **The five rules that shape everything else:** private by default · no implicit numeric
 conversions · every value is initialised · moved-from values reset, running no code · a

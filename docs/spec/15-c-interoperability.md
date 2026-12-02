@@ -1,5 +1,10 @@
 # 15. C++ interoperability
 
+> **Changing (D-0145, r187).** Dazzle's foreign interface becomes the C ABI alone. Importing
+> C headers (§15.1, §15.2) stays; importing C++ headers, with overloads (§15.3), templates
+> (§15.4) and exporting to C++ (§15.5), goes with the C++ backend (T-0342), and a C++ library
+> is then reached through its C API. Until then this section describes 0.3, which emits C++.
+
 This is a headline feature, not an afterthought. Because Dazzle *emits* C++, calling C++ is
 a direct call in the generated source — no wrappers, no shims, no ABI marshalling, no
 overhead. The importer's only job is to teach the type checker what the header contains.

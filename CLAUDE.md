@@ -3,10 +3,16 @@
 `docs/agents/write-a-program.md` is for those *using* Dazzle to write a program; it is not
 for work on the compiler.
 
-Dazzle is a systems language that compiles to standard C++17, meant as a replacement for C++
-wherever it is used: games and engines, embedded systems, tools, real-time code. It is
-C++-grade in control, but with RAII reduced to three special members, enforced
-encapsulation, and definition-site generics. The compiler is written in Rust.
+Dazzle is a light, safe systems language for games and engines, embedded systems, tools and
+real-time code. It is C++-grade in control, but with RAII reduced to three special members,
+enforced encapsulation, and definition-site generics. The compiler is written in Rust.
+**Its backends are becoming C and Cranelift** (D-0145, decided 2026-12-02): 0.3 compiles to
+C++17 and imports C++ headers, but 0.4 emits C (`crates/dz_c`), built by any C compiler
+(clang, GCC, MSVC, TCC: TCC is a compiler choice, not a backend), its foreign interface is
+the C ABI, and `dz_cpp` and C++ header import go once `dz_c` builds
+every program (T-0341, T-0342). Until then both backends exist; do not grow C++-only features.
+The Cranelift backend is planned beside C, for faster builds and a JIT (T-0343), so keep the
+lowering `dz_c` works from as data, not C text.
 
 **Always `git pull` first**, before reading or changing anything else in a session. The
 work happens from more than one machine and in cloud sessions, so a checkout that has not

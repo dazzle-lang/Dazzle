@@ -20,10 +20,72 @@ Working on the compiler? CLAUDE.md applies, not that guide.
   <a href="https://dazzle-lang.github.io/spec/">Language specification</a>
 </p>
 
-Dazzle is a systems programming language for games, engines, and native software.
-It checks references for invalidation, chooses where memory is allocated, and
-compiles to C++17. You can use existing C and C++ libraries without writing
-bindings or adopting a new native toolchain.
+Dazzle is a light, safe systems programming language for games, engines, and native
+software. It checks references for invalidation, chooses where memory is allocated, and
+calls C libraries straight from their headers, without writing bindings.
+
+> **Dazzle is changing direction.** Up to 0.3, Dazzle compiled to C++17 and imported C++
+> headers. It no longer uses C++ as a backend. Dazzle has two backends instead:
+> - **C**, built by whichever C compiler you have: clang, GCC, MSVC or TCC. TCC makes a
+>   development build in a fraction of the time; an optimising compiler makes the release
+>   build. It runs on any platform with a C compiler (from 0.4);
+> - **Cranelift**, generating code inside `dz` itself, for even faster builds and a **JIT**,
+>   which is what hot reload is built on (planned).
+>
+> Its foreign interface is **C's**: C++ libraries are reached through their C APIs. The
+> section below explains why.
+
+## Why Dazzle left C++ behind
+
+Dazzle started with a clear goal: a high-level language that compiled to C++, so that it
+could work with C++ directly and use its enormous ecosystem of libraries, classes and
+templates. The promise was that you could bring Dazzle into any C++ project (a game engine,
+a microcontroller firmware, a game, a desktop application) and use large C++ libraries
+directly, with no wrappers and no bindings.
+
+That worked well until I started using Dazzle on a real project: a large program where you
+iterate all day: run it, make a change, run it again, make another change. The build times
+were insane. Generating C++ files and then waiting for Clang to compile them is a long
+process, and that is simply not how I want the language to feel.
+
+And there was a deeper problem. Working with C++ libraries directly means Dazzle code
+living under C++'s rules, and on that boundary Dazzle loses what makes it worth using:
+**ties and automatic memory placement**. It would lose its safety, and its biggest
+strength along with it.
+
+So I had to decide what Dazzle is: a language that is light and safe, or a heavier one that
+you can use to work inside C++ projects directly.
+
+I chose the first. I think Dazzle has much more to offer without the tie to C++. Most
+libraries already have C APIs, and Dazzle keeps its easy interoperability: you still name a
+header in your manifest and call the library, with nothing to write in between.
+
+The numbers that settled it, from a one-function edit of a 4,000-line game
+([D-0145](docs/decisions/D-0145-c-is-the-foreign-interface-and.md)):
+
+| Build | Rebuild after the edit | Peak memory |
+|---|---|---|
+| 0.3's C++ backend, through clang++ | 883 ms | 162 MB |
+| The C backend, through clang | 511 ms | 124 MB |
+| The C backend, through TCC | 263 ms | 103 MB |
+
+Through TCC, compiling the edited module takes 14 ms instead of 607 ms; most of what is left
+is Dazzle's own front end, which is where the next gains are.
+
+Leaving C++ also frees the backend. Dazzle lowers a program to one plain form (drops written
+out, temporaries named, every type concrete) before any code is written, so C is one way to
+emit it and **Cranelift** is another: those are Dazzle's two backends. Cranelift runs
+inside `dz`, with no C written and no C compiler started; it makes debug builds that run
+faster than unoptimised C; and it can compile straight into memory, a JIT, so a game can
+have a module rebuilt and swapped in while it keeps running. The C backend stays for
+optimised release builds and for every platform Cranelift does not target: consoles, 32-bit
+microcontrollers, the web.
+
+**Dazzle is still experimental, and says so.** Each release tries new ideas, some of them
+run into problems, and some decisions get revisited, as this one was. That is deliberate:
+the language is shaped by writing real programs in it, and 0.x means it is not yet stable.
+Every change is recorded in the [changelog](docs/spec/21-changelog.md), and every design
+question with its reasoning in the [decisions](docs/decisions/README.md).
 
 ## Why Dazzle?
 
@@ -32,11 +94,14 @@ bindings or adopting a new native toolchain.
 - **Memory placement without allocator plumbing.** No garbage collector and no
   allocator arguments in ordinary code. The compiler chooses where allocations
   live; scope and ownership determine when memory is released.
-- **Direct C and C++ interoperability.** Use libraries from their headers,
-  including C++ classes and supported template instances, without writing a
-  wrapper layer.
-- **Existing C++ toolchains.** Dazzle emits standard C++17, so native compilers,
-  linkers, debuggers, and profilers remain part of the workflow.
+- **Builds that keep up with you.** From 0.4, the C backend with TCC rebuilds a
+  one-function edit of a game in about a quarter of a second; the same C builds with
+  clang, GCC or MSVC for release. A Cranelift backend is planned beside it, for faster
+  builds still and a JIT for hot reload.
+- **Direct C interoperability.** Use C libraries from their headers, built from
+  source by `dz`, without writing a wrapper layer.
+- **Safe threads, checked at compile time.** `parallel for` and `parallel` blocks
+  run on every core, and the compiler refuses any pass that writes what another touches.
 
 ## See Dazzle in action
 
@@ -112,7 +177,88 @@ You can inspect placement decisions using `dz placements`.
 
 [Follow allocations across two calls](https://dazzle-lang.github.io/tour/memory-placement/)
 
-## Use C and C++ libraries directly
+## Errors are values, and absence is too
+
+```rust
+fn half(n: i32) !-> i32 {
+    if n % 2 != 0 {
+        return error("{} is odd", n)
+    }
+    return n / 2
+}
+
+fn quarter(n: i32) !-> i32 {
+    let h = half(n) or return           // pass the failure on
+    return half(h) or return
+}
+
+fn main() {
+    let a = quarter(8) or 0
+    let b = quarter(6) or { e ->
+        println!("failed: {}", e.message)
+        -1
+    }
+    println!("{} {}", a, b)
+}
+```
+
+A function that can fail says so with `!->`. There are no exceptions and no `Result` to
+unwrap: every call to it is followed by `or`, which supplies a value, runs a block, returns,
+or panics. The same `or` handles a `T?` that may be `none`.
+
+## Tagged unions and exhaustive `switch`
+
+```rust
+union Shape {
+    Circle { r: f32 }
+    Rect { w: f32, h: f32 }
+    Empty {}
+}
+
+fn area(s: &Shape) -> f32 {
+    switch s {
+        case Circle(&c) { return 3.14 * c.r * c.r }
+        case Rect(&r) { return r.w * r.h }
+        case Empty { return 0.0 }
+    }
+}
+```
+
+`switch` never falls through, is a value when you want one, and is refused if a variant is
+left out, so adding a variant shows you every place that has to handle it.
+
+## Threads the compiler checks
+
+```rust
+fn total(xs: &List<i32>, out: &mut i32) {
+    for &x in xs {
+        out += x
+    }
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    for i in 0..1000 {
+        xs.push(i)
+    }
+    parallel for &mut x in xs {
+        x += 1
+    }
+    let mut a = 0
+    let mut b = 0
+    parallel {
+        total(&xs, &mut a)       // both only read `xs`, and each writes its own result
+        total(&xs, &mut b)
+    }
+    println!("{} {}", a, b)
+}
+```
+
+`parallel for` runs a loop's passes on a pool of workers, and `parallel { … }` runs calls
+side by side. The same analysis that checks references refuses a pass that writes what
+another reads, at compile time. `spawn`, `Mutex<T>` and `Atomic<T>` are there for the rest.
+
+## Use C libraries directly
 
 This is Dazzle calling **raylib's C API**:
 
@@ -131,13 +277,17 @@ fn main() {
 }
 ```
 
-A `dazzle.toml` manifest describes the library's headers and build. `dz`
-then builds or imports the library and exposes its API as a Dazzle module.
-C++ classes, constructors, overloads, and explicitly named template instances
-are supported too: the [SDL3 example](examples/sdl3) calls Dear ImGui's C++ API
-without an intermediate C binding.
+A `dazzle.toml` manifest names the library's source, fetched with git and pinned
+in `dazzle.lock`, and the headers to import. `dz` builds it, with no CMake, and
+exposes its API as a Dazzle module: functions, structs, enums, constants and
+macros. raylib, SDL, RGFW, sokol, stb, miniaudio and Box2D are all used this way
+in the examples.
 
-[See how C/C++ interop works](https://dazzle-lang.github.io/tour/cpp-interop/)
+0.3 also imports C++ headers (classes, overloads and named template instances),
+which the [SDL3 example](examples/sdl3) uses to call Dear ImGui. That goes in 0.4:
+a C++ library is reached through its C API, as it is from Odin or Zig.
+
+[See how C interop works](https://dazzle-lang.github.io/tour/cpp-interop/)
 
 ## Quick start
 
@@ -161,7 +311,8 @@ cd hello
 dz run
 ```
 
-You need a C++17 compiler such as `clang++` or `g++`. No installation is needed
+Dazzle 0.3 needs a C++17 compiler such as `clang++` or `g++`; from 0.4, a C
+compiler is enough. No installation is needed
 to try the [browser playground](https://dazzle-lang.github.io/playground/).
 For platform requirements, release builds, and source installation, see the
 [installation guide](https://dazzle-lang.github.io/start/install/).
@@ -175,16 +326,29 @@ instead, not that guide.
 
 - **Ownership and deterministic destruction.** Values move by default;
   `clone` makes copies and `drop` releases owned resources.
-- **Errors as values.** A fallible function uses `!->`; the caller handles
-  failure with `or`, rather than exceptions. The same `or` form handles absence.
-- **Types and metaprogramming.** Definition-checked generics, traits,
-  tagged unions, exhaustive `switch`, declarative macros, and reflection.
+- **Invalidation in the signature.** A function that may invalidate references
+  says what with a `kills` clause, checked against its body, so a caller knows
+  without reading it, and `dz fix` writes the clause for you.
+- **No heap where you say so.** `#[no_heap]` on a function makes the compiler
+  prove that it, and everything it calls, allocates nothing on the heap: a
+  frame's update loop, an audio callback.
+- **Enforced encapsulation.** Everything is private by default; `protected`,
+  `pub(module)` and `pub` widen it, and the compiler holds every access to them.
+- **Types and metaprogramming.** Generics checked where they are defined, so an
+  error points at your code and never at an instantiation; traits, type packs,
+  hygienic declarative macros, and reflection through one `Type`.
+- **Memory you can audit.** `dz placements` shows where each allocation goes,
+  the editor shows it on hover, and a build with memory tracking reports every
+  leak, double free and `Rc` cycle by the line that made it.
 - **Modules and dependencies.** Project manifests define modules and library
   imports; Git dependencies can be pinned in `dazzle.lock`.
 - **Compiler and editor tools.** `dz fmt`, `dz test`, `dz check`, `dz explain`,
-  `dz fix`, `dz cpp`, and a language server with a VS Code extension.
-- **Answers from the command line.** `dz doc` reads the specification offline, `dz api`
-  prints signatures, `dz query` follows a name to its uses, and `dz rename` renames it.
+  `dz fix`, and a language server with a VS Code extension: hover, go to definition,
+  implementations, call hierarchy, and what each body kills.
+- **Built to work with coding agents.** `dz doc` reads the specification offline,
+  `dz api` prints signatures, `dz query` follows a name to its uses, `dz rename`
+  renames it, every diagnostic comes as JSON, and `dz new --agent` writes a project
+  an agent can start from.
 
 [Walk through the language](https://dazzle-lang.github.io/tour/overview/)
 · [Explore tooling](https://dazzle-lang.github.io/tour/tooling/)
@@ -202,12 +366,18 @@ unfinished. 0.3 has most of safe multithreading: `parallel for` loops, `parallel
 threads, a mutex and atomics, checked at compile time; closures, channels and `Once` are
 still to come. Freestanding embedded targets are not implemented yet.
 
+**0.4 is being built.** Its first item is C output: the C backend on `master` already builds
+most of the test programs, and the C++ backend goes once it builds them all. The rest of
+threads (closures, channels, `Once`), doc tests and a faster editor follow. After 0.4, the
+Cranelift backend and hot reload through its JIT.
+
 Dazzle's defined-behavior guarantee applies to **single-threaded safe Dazzle
-code**. `unsafe` blocks and the C/C++ libraries you call carry their own safety
+code**. `unsafe` blocks and the C libraries you call carry their own safety
 obligations.
 
 [Current status](https://dazzle-lang.github.io/project/status/)
 · [Release notes](docs/releases/v0.3.0.md)
+· [The road to 0.4](docs/roadmap.md)
 · [Roadmap and backlog](docs/tasks.md)
 
 ## Documentation and contributing

@@ -18,13 +18,14 @@ description: What is planned for Dazzle 0.4 and what has landed so far, includin
 
 The [backlog](tasks.md) has every open task.
 
-## C output
+## The C backend
 
-Dazzle compiles to C as well as C++: a development build through a fast C compiler such as TCC, a release build through clang. A one-function edit of a 4,000-line game builds in a quarter of a second through TCC, against nearly a second through C++ today.
+Dazzle gets two backends, C and Cranelift, and its foreign interface becomes C's. The C backend's output builds with any C compiler: clang, GCC, MSVC or TCC, a fast one for development builds and an optimising one for release. A one-function edit of a 4,000-line game builds in a quarter of a second through TCC, against nearly a second through C++ today. Compiling to C++ also meant Dazzle code living under C++'s rules wherever it met a C++ library, with no ties and no memory placement there, so the C++ backend goes, and with it importing C++ headers: a C++ library is reached through its C API, as from Odin or Zig. C libraries are imported from their headers as before. The Cranelift backend comes after 0.4 (below).
 
 | What | Tasks |
 |---|---|
 | The C backend builds every program the C++ one does, with the same output | T-0341 |
+| C is the only output: the C++ backend and importing C++ headers removed | T-0342 |
 
 ## Threads
 
@@ -87,8 +88,8 @@ The safety rules have been checked on programs of a few thousand lines. One of t
 ## After 0.4
 
 - **Packages:** a command that lists newer releases of a dependency pinned by `version`.
-- **Hot reload:** a rebuilt module swapped into a running game, keeping its state.
-- **Faster development builds:** Cranelift beside TCC, for debug builds that run faster.
+- **The Cranelift backend**, beside C: code generated inside `dz`, with no C compiler, for faster builds and debug builds that run faster than unoptimised C, and a JIT that compiles straight into memory.
+- **Hot reload:** a rebuilt module swapped into a running game, keeping its state, through Cranelift's JIT or a shared library the C backend rebuilds.
 - **The editor:** the rest of the quick fixes.
 - **Microcontrollers:** builds with no heap and no operating system, for boards such as an Arduino Uno and an STM32.
 - **The web:** the same game running in a browser, through Emscripten.

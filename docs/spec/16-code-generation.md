@@ -1,5 +1,14 @@
 # 16. Code generation
 
+> **Changing (D-0145, r187).** Dazzle has two backends, C and Cranelift. The C backend's
+> output is built by any C compiler, clang, GCC, MSVC or TCC: a fast one such as TCC for a
+> debug build, an optimising one for a release build. `crates/dz_c` (`dz build --backend c`)
+> builds most programs today (T-0341); once it builds them all, the C++17 output this section
+> describes goes (T-0342). What it says of layout, `#line` mapping and incremental builds
+> carries over to C. The Cranelift backend is planned: code generated inside `dz` for faster
+> builds, and a JIT for hot reload (T-0343). Both lower from the same form, so neither changes
+> what a program means.
+
 ## 16.1 Output layout
 
 ```

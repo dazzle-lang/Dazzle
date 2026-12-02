@@ -1,6 +1,8 @@
 # Dazzle primer
 
-Dazzle is a systems language that compiles to C++17, for the places C++ is used. It is close
+Dazzle is a systems language for the places C++ is used. 0.3 compiles to C++17; from 0.4 it
+compiles through a C backend (any C compiler builds its output), with a Cranelift backend
+planned beside it, and calls C libraries only (D-0145). It is close
 enough to C++ and Rust to mislead you, so read "What is not like C++ or Rust" before writing.
 Every `dz` block here is a whole program that compiles; a block marked as an error is refused
 with the code shown. `dz explain DZ0401` gives any code's rule with a wrong and a right

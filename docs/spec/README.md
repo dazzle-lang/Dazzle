@@ -1,6 +1,6 @@
 # The Dazzle Language Specification
 
-**Version:** 0.3 (released 2026-12-02), revision 186
+**Version:** 0.3 (released 2026-12-02), revision 187
 **Status:** M0–M8, M10, M11, M14 and M15 implemented, and most of M9, M12 and M19 — Dazzle
 programs compile and run, own, move and drop their resources deterministically, have no
 undefined behaviour outside `unsafe` on one thread (§1.1), get their memory where the
@@ -23,8 +23,12 @@ coding agents, MSVC, and memory placement finished, with what its plan left move
 young and still changes. This document is revised, not versioned: the revision numbers in §21
 track *changes to the language*, and the compiler's releases (`v0.1.0`, `v0.2.0`, `v0.3.0`, …) say
 which revision they carry.
-**Target:** a systems language that compiles to readable C++17, for the places C++ is used
-today: games and engines, embedded systems, tools, and real-time code.
+**Target:** a light, safe systems language that builds fast, for the places C++ is used
+today: games and engines, embedded systems, tools, and real-time code. Up to 0.3 it compiled
+to C++17 and imported C++ headers; from 0.4 its foreign interface is C and it has two
+backends: C, built by any C compiler (clang, GCC, MSVC, TCC), and, planned, Cranelift, for
+faster builds and a JIT (D-0145, r187). C++ cost the edit-and-run loop its speed and, at a C++
+library, the language its ties and placement.
 
 One file per top-level section; **start with §0.1**, the whole language on one page. Section
 numbers are stable and are what code, commits and the other documents cite (`spec §6.4`);

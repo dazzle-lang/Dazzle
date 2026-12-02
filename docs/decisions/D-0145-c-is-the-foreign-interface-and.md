@@ -1,11 +1,34 @@
 ---
 id: D-0145
 title: C is Dazzle's foreign interface and its output, and C++ interop goes
-status: open
+status: decided
 ---
 
-**Open, raised 2026-12-01 by the user**, who leans towards it and wants it measured first
+**Decided, 2026-12-02, by the user: option 1, spec §0.1, §15, §16, r187.** Raised 2026-12-01
+by the user, who leaned towards it and had it measured first
 ([T-0338](../tasks/T-0338-c-backend-measured-against-c.md)).
+
+**Decided.** Dazzle's output is C and its foreign interface is the C ABI (option 1 below).
+C headers are imported as they are today; importing C++ headers (§15.3 overloads, §15.4
+templates, §15.5 exporting to C++) goes, and a C++ library is reached through its C API.
+**Dazzle has two backends, C and Cranelift** (the user, 2026-12-02). TCC is not a backend:
+the C backend's output is built by any C compiler, clang, GCC, MSVC or TCC, with a fast one
+such as TCC for development builds and an optimising one for release (the direction below).
+Cranelift is part of the plan, for faster compile times and a JIT (hot reload), not only an
+option for later ([T-0343](../tasks/T-0343-cranelift-backend-faster-builds-inside-dz.md)).
+The C++ backend, `dz_cpp`, goes once `dz_c` builds every program it does
+([T-0341](../tasks/T-0341-c-backend-builds-every-program-c.md),
+[T-0342](../tasks/T-0342-c-only-output-c-backend-c.md)); until then 0.3's C++ output and
+`import cpp` of C++ still work. The user's reasons, in their words: using Dazzle on a large
+program, where you run, change and run again all day, the build times of generating C++ and
+compiling it with clang were "simply not how I want the language to be"; and calling C++
+libraries directly means Dazzle "loses its biggest strength", ties and automatic memory
+placement, and its safety with them. Between a language that is light and safe and one that
+works inside C++ projects directly, the user chose the first: most libraries already have C
+APIs, and Dazzle keeps its easy interoperability with C. Option 2, C++ headers through
+generated C wrappers, is not taken.
+
+What follows is the question as it was put, and the measurements it was decided on.
 
 **The question.** Dazzle compiles to C++17 and imports C++ headers (`import cpp`, spec §15,
 §16). The user finds the result heavy for a language whose main use is games: builds, tests and

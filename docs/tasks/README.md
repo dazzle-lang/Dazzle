@@ -25,10 +25,10 @@ open, moved as it stood, and C as Dazzle's output.
 
 1. **C output (D-0145).** T-0338's prototype, `crates/dz_c`, builds `roguelike_frames` with
    the C++ build's output, and a one-function edit takes 511 ms through clang and 263 ms
-   through TCC, against 883 ms through C++ today. The user's direction: development builds
-   through TCC, release builds C through clang, Cranelift later beside TCC. Next, `dz_c`
-   covers what `dz_cpp` does (T-0338 lists what it refuses and gets wrong), and D-0145 settles
-   its options and when `dz_cpp` goes. The prototype is on the branch `c-backend`, to land on
+   through TCC, against 883 ms through C++ today. **D-0145 is decided (2026-12-02, option 1,
+   r187)**: C is the only output and the only foreign interface; C++ header import goes.
+   Development builds through TCC, release builds C through clang, Cranelift later beside TCC.
+   Next, `dz_c` covers what `dz_cpp` does (T-0341), then `dz_cpp` and C++ import go (T-0342). The prototype is on the branch `c-backend`, to land on
    `master` once `v0.3.0` is tagged.
 2. **Threads, the rest of M19.** Closures (T-0259); a `parallel for` that collects, and jobs
    with dependencies (T-0011); results handed back by a `parallel` block (T-0267); `Once<T>`
