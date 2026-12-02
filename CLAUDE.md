@@ -194,7 +194,7 @@ Crates still to come are listed in spec §17.1. Follow that layout rather than i
 ```bash
 cargo build --workspace
 cargo test -p <crate>            # test the crate you touched; the full suite is slow
-cargo test --workspace --no-fail-fast   # before every push: see Conventions
+cargo test --workspace --no-fail-fast   # before a push that touches std or the pipeline: see Conventions
 cargo clippy --workspace --all-targets
 cargo insta review               # review snapshot changes interactively
 cargo run -p dz -- lex <file.dz>     # tokens
@@ -268,13 +268,25 @@ These are load-bearing. Breaking one is a real regression even if tests still pa
 - **Comments** explain *why*, especially where a choice looks arbitrary. Do not narrate
   what the code already says.
 - **Do not commit or push unless the user asks.**
-- **Before a push, run `cargo test --workspace --no-fail-fast`**, not only the crates you
-  touched. `std` is read by every crate's tests, so a change to it changes snapshots far from
-  the edit: `dz_check`'s `hir_typed` prints every `std` body. From T-0175 to T-0177 three
-  commits each ran their own crate's tests and left `master` red on every platform, and the
-  next session pushed on top of it. `--no-fail-fast` matters: `cargo test` stops at the first
-  failing test binary, so one failure hides the rest. Accept a changed snapshot only after
-  reading its diff, and never one that pins something the test is not about.
+- **Before a push, run the tests the change can reach** (the user's rule, 2026-12-02), with
+  `--no-fail-fast`: `cargo test` stops at the first failing test binary, so one failure
+  hides the rest.
+  - **Docs, `*.md`, `tools/`, `editors/` only:** no Rust tests (CI skips these paths too);
+    `python3 tools/track.py check` for `docs/`, and the extension's own checks for `editors/`.
+  - **`std`, or a crate the pipeline runs through** (`dz_span`, `dz_diag`, `dz_lex`,
+    `dz_ast`, `dz_parse`, `dz_macro`, `dz_project`, `dz_resolve`, `dz_hir`, `dz_check`,
+    `dz_flow`, `dz_mono`, `dz_driver`): the whole suite, `cargo test --workspace
+    --no-fail-fast`. `std` is read by every crate's tests, so a change to it changes
+    snapshots far from the edit: `dz_check`'s `hir_typed` prints every `std` body. From
+    T-0175 to T-0177 three commits each ran their own crate's tests and left `master` red on
+    every platform, and the next session pushed on top of it.
+  - **A crate nothing else builds on** (`dz_c`, `dz_cpp`, `dz_cppimport`, `dz_fmt`,
+    `dz_lsp`, `dz`): its own tests and those of the crates that use it, which for a backend
+    or the importer is `dz` too (`cargo test -p dz_c -p dz --no-fail-fast`).
+  - **Only test files or fixtures** (`tests/`, a crate's `tests/`): the test binaries that
+    read them.
+  - When unsure what a change reaches, the whole suite. Accept a changed snapshot only after
+    reading its diff, and never one that pins something the test is not about.
 - **After a push, check CI** (`gh run list --branch master`) and fix a red `master` before
   starting anything else. A push cancels the run before it, so a failure can sit behind
   cancelled runs; the SessionStart hook (`tools/hooks/ci_status.py`) prints `master`'s latest
