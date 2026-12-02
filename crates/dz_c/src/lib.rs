@@ -84,6 +84,9 @@ pub struct Gen<'a> {
     natives: HashSet<String>,
     /// Drop glue and other helpers made per type, by name.
     helpers: HashSet<String>,
+    /// Functions made from one expression of another body, a default argument's: their
+    /// value is their root, as a constant's is.
+    value_fns: HashSet<String>,
     helper_protos: String,
     helper_defs: String,
     /// The trait tables, after the functions they point at are declared.
@@ -127,6 +130,7 @@ pub fn emit(
         defs: Vec::new(),
         natives: HashSet::new(),
         helpers: HashSet::new(),
+        value_fns: HashSet::new(),
         helper_protos: String::new(),
         helper_defs: String::new(),
         vtable_defs: String::new(),

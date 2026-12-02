@@ -2724,3 +2724,34 @@ view, not its address.
 
 Found and left in T-0341: C skips the drop of a moved-from value, which it zeroes, where C++
 runs it on the value at its defaults (r149), so four programs print fewer `drop` lines.
+
+## The C backend: 86 of the run programs (T-0341; 2026-12-02)
+
+The same survey, continued: 86 programs print their `expected.txt` through TCC, and the run
+test passes through TCC, clang and gcc.
+
+A default argument that is not a literal is now a function of its own, `f__defaultN`: the
+callee's body cloned with no parameters and the default as its root, requested like any
+other body, so it is computed as the callee's instance would and types resolve the same way.
+A trait method's defaults come from the trait where the implementation writes none, and an
+argument left to its default before one passed by name (`DefaultArg`) finds its callee
+through the call being lowered. `defer` is lowered once and kept by index; the scope's entry
+for it is a mark in place of a drop function, so `end_scope` and `drop_scopes_from`, which
+emit every drop, run it at every exit in order with the drops.
+
+`error(...)` reads its spec as the C++ shim's `write_spec` does (width, zero fill after the
+sign, `x`/`X`, `.N`), with a signed integer carrying its own width's bits for `{:x}`. The
+remaining `std` natives are ported from the shim's POSIX half. A native returning an
+optional names it by the struct tag the program gives it (`opt_str`, `opt_f64`), as `sl_u8`
+is, so the two files' types are one type to C.
+
+C's `case` takes only literals, and a `const` is a function in C, so a `switch` with a
+`const` among its cases is a chain of comparisons, as one on text already was. A `break`
+in an arm of a C `switch` left the `switch`, not the loop (`switching` printed 2, as C++ did
+once); each loop now records how many C `switch`es were open around it and a `break` inside
+one more is a `goto`. A `switch` with no `default` makes its last case the default, so a
+value function made of one does not warn that it might return nothing.
+
+A call of a `virtual` method through a reference was lowered as a call of the base's;
+`generic_base` passed only because its one override returns the base's text. It is refused
+now, until the C backend has a table per polymorphic struct.

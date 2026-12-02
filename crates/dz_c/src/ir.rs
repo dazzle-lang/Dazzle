@@ -391,7 +391,15 @@ fn print_stmt(s: &Stmt, indent: usize, out: &mut String) {
             out.push_str("switch (");
             subject.print(out);
             out.push_str(") {\n");
-            for (values, body) in cases {
+            let last = cases.len().wrapping_sub(1);
+            for (i, (values, body)) in cases.iter().enumerate() {
+                // A `switch` with no `default` covers every case (spec §10.3), so its last
+                // case is the default too: C's compilers then see no path out of it, and
+                // a value function made of one does not warn that it might return nothing.
+                if default.is_none() && i == last {
+                    pad(indent, out);
+                    out.push_str("default:\n");
+                }
                 for v in values {
                     pad(indent, out);
                     out.push_str("case ");

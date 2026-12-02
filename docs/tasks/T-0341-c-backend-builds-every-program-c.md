@@ -19,9 +19,10 @@ development builds through TCC, release builds C through clang. A one-function e
 C++ today, and TCC compiles in a twelfth of clang++'s memory. None of it is usable until C
 builds what a user writes.
 
-**Where it stands (2026-12-02).** `tests/run` through TCC: 72 of 129 print their
-`expected.txt` (`C_BACKEND_PROGRAMS`), against 51 when this task was opened, and the run test
-builds and runs all 72 in 2.5 s through TCC, 3.9 s through clang. Done since T-0338: a `for`
+**Where it stands (2026-12-02).** `tests/run` through TCC: 86 of 129 print their
+`expected.txt` (`C_BACKEND_PROGRAMS`), against 51 when this task was opened; the run test
+passes through TCC, clang and gcc, about 12 s each, 9.5 of them `roguelike_sim`'s own run
+(as long under C++). Done since T-0338: a `for`
 over an `Iterate` in every shape (a tuple taken apart, `indexed()`, a consuming loop over an
 array, a range held in a variable), with a pass's bindings dropped on `break` and `continue`;
 `or` and `if let` on a `Nullable` handle, its guard dropped where the `if let` ends; `Rc`'s
@@ -29,7 +30,18 @@ counts, the clocks and the atomics (C11's `<stdatomic.h>`, which TCC, GCC and Cl
 `dyn_sizeof`/`dyn_alignof` of a trait object, from its table; `let x: T` running `T()`; a
 constructor's early `return`, which now drops what it holds; an `if let` binding that owns
 its value dropping it, and one on a place referring into the place, not a copy; `+=` through
-a reference field; `null` of a handle; `T` into `T?` where `T` is itself optional.
+a reference field; `null` of a handle; `T` into `T?` where `T` is itself optional. Then:
+any default argument (one that is not a literal is a function of its own, computed as the
+callee's body would), a trait's defaults where the implementation writes none, an argument
+left to its default before one passed by name; `defer`, run with the scope's drops at every
+exit; `#line`, `#column`, `#file`, `#function`, `#module`, `#expr_text`, and the function in a
+`SourceLocation`; `{:x}`, `{:.N}`, `{:N}` and `{:0N}` in `error(...)`'s message; `CStr` to
+`str`; a slice literal; the directory natives, `path_modified_nanos`, `text_parse_f64`,
+`process_env`, `process_exit` and the memory tracker's lock; a `switch` with a `const` among
+its cases (a chain of comparisons: C's `case` takes literals only), and a `break` inside a
+C `switch` that leaves the loop; `let (a, b) = list[i]`, through the reference. A call of a
+`virtual` method through a reference is refused: it was lowered as the base's, and
+`generic_base` passed only because its override returns the base's text.
 
 **What it would take.** What is left, in order of how many programs each blocks (the
 refusals as `dz build --backend c` lists them):
@@ -37,23 +49,32 @@ refusals as `dz build --backend c` lists them):
   `_Thread_local`; then the `Rc` counts and atomics go atomic in a program that runs anything
   at once, as the C++ shim's do;
 - reflection, `typeof` (6), and packs (5);
-- virtual methods: a base's methods are refused, and with them the size of a struct with
-  `virtual` methods (5);
-- `CStr` to `str` (4), non-literal default arguments (4), a call leaving an argument to its
-  default (3), `defer` (3), `uniform` on numbers, `dz_type_row`, `Enum::variants` and
-  `name`, `#line`/`#module`/`#expr_text`, a method used as a value, a C header's constants,
-  the directory natives, `process_env`/`process_exit`, `text_parse_f64`;
-- the C compile errors: `roguelike_sim`, `shared_types`, `thread_statics`, a C header's
-  include path (`cinterop_header`), and `atomics`, which includes a C++ header (D-0145's
-  question);
+- virtual methods: a table per polymorphic struct, a call through a reference read from it
+  (`generic_base`, `relocate`), a base's methods, the size of a struct with `virtual`
+  methods (7 in all);
+- `uniform` on numbers (3), `dz_type_row`, `Enum::variants` and `name`, a method used as a
+  value, a C header's constants (`cinterop`, `cmake`), a `for` over a pointer, a trait method
+  with generics of its own, a variadic trait method, a C++ class's constructor; and, seen only
+  in `tests/workspace/typed` (which has no `main`, so is only lowered, never run), `or` on a
+  `&T?` and on a `RawCStr`;
+- the C compile errors: `shared_types` and `cinterop_header` (the project's include path is
+  not passed to the C compiler), `thread_statics` and `atomics`, which include C++ headers
+  (D-0145's question);
 - the wrong outputs: a moved-from value's drop, which C skips and C++ runs at the value's
   defaults (`optionals`, `default_bodies`, `discarded_move`, `field_init`), `branch_temporaries`,
-  `relocate`, `generic_methods`, `error_ring`, and the run-time checks C++ makes that C does
-  not yet (T-0053's stale `Error`, a tie's kill check: `tie_guard`);
+  `elements_guard`, `generic_methods`, and the run-time checks C++ makes that C does not yet
+  (T-0053's stale `Error`: `error_ring`; a tie's kill check: `tie_guard`);
 - Windows: the file natives and clocks are POSIX's, and MSVC compiles C too (M21's driver).
 
 Measure with a script that runs `dz run --backend c --cc tcc` on every `tests/run` program and
 sorts the outcomes; `C_BACKEND_PROGRAMS` takes each one that passes.
+
+Outside `tests/run` (2026-12-02): of `tests/bench_programs`, all but `ecs` (`virtual`,
+`typeof`, a call of `remove_from_storage` whose body is not found) and `json` (`typeof`,
+`dz_type_row`) print what C++ prints; `tests/bench` stops at a `virtual` call through a
+reference; `tests/workspace/good` prints what C++ prints. The other corpora under `tests/`
+(lex, parse, fmt, expand, errors, flow) never reach a backend. `crates/dz/tests`' integration
+tests (`matrix`, `deep`, `api`, `reuse`, `stamp`, `doc`) drive only the C++ pipeline.
 
 The run tests then run under both backends (`C_BACKEND_PROGRAMS` becomes every program but
 those whose output is a C++ artifact the spec leaves open, listed with the reason), and CI

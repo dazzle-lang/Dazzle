@@ -71,6 +71,9 @@ struct LoopInfo {
     /// `stmt_drops` below this belong to statements around the loop, which a `break` or
     /// `continue` does not leave.
     temps: usize,
+    /// How many C `switch`es were open around the loop: a `break` inside one more than that
+    /// would leave the `switch`, so it is a `goto`.
+    switches: usize,
 }
 
 struct Lower<'g, 'a> {
@@ -99,6 +102,23 @@ struct Lower<'g, 'a> {
     ctor_ret: Option<Expr>,
     /// The `if let` being lowered already has the scope its handle's guard lives in.
     in_guard_scope: bool,
+    /// The defaults of the call whose arguments are being lowered, for an argument it left
+    /// out before one passed by name: the callee's body, the trait's, and the name each
+    /// default's function takes.
+    call_defaults: Option<CallDefaults>,
+    /// Each `defer`'s statement, lowered; a scope's entry `DEFER` and its index runs it.
+    defers: Vec<Vec<Stmt>>,
+    /// The C `switch`es open around what is being lowered.
+    c_switches: usize,
+}
+
+/// The mark of a scope entry that is a `defer`, not a drop: no C function begins so.
+const DEFER: &str = "\u{1}defer";
+
+#[derive(Clone)]
+struct CallDefaults {
+    callee: Option<(Body, String)>,
+    from_trait: Option<(Body, String)>,
 }
 
 pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
@@ -124,6 +144,9 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         out_loop_labels: None,
         ctor_ret: None,
         in_guard_scope: false,
+        call_defaults: None,
+        defers: Vec::new(),
+        c_switches: 0,
         self_ptr: None,
     };
     l.function(name)
@@ -213,7 +236,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 | BodyOwner::Const(_)
                 | BodyOwner::Static(_)
                 | BodyOwner::AssocConst { .. }
-        );
+        ) || self.g.value_fns.contains(name);
         // A constructor returns the value it built (spec §7.2).
         let ctor_value = match body.owner {
             BodyOwner::Ctor { .. } => body
@@ -380,8 +403,18 @@ impl<'g, 'a> Lower<'g, 'a> {
         });
         if !diverged {
             for (place, glue) in scope.drops.iter().rev() {
-                self.push(Stmt::Expr(Expr::call(glue.clone(), vec![place.clone()])));
+                let s = self.drop_stmt(place, glue);
+                self.push(s);
             }
+        }
+    }
+
+    /// What dropping one entry of a scope runs: its drop function on its place, or, for a
+    /// `defer`, the deferred statement (spec §10.5).
+    fn drop_stmt(&self, place: &Expr, glue: &str) -> Stmt {
+        match glue.strip_prefix(DEFER) {
+            Some(k) => Stmt::Block(self.defers[k.parse::<usize>().unwrap_or(0)].clone()),
+            None => Stmt::Expr(Expr::call(glue.to_owned(), vec![place.clone()])),
         }
     }
 
@@ -391,7 +424,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let mut calls = Vec::new();
         for scope in self.scopes[depth..].iter().rev() {
             for (place, glue) in scope.drops.iter().rev() {
-                calls.push(Stmt::Expr(Expr::call(glue.clone(), vec![place.clone()])));
+                calls.push(self.drop_stmt(place, glue));
             }
         }
         for c in calls {
@@ -469,7 +502,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let ty = self.ty(*init).clone();
                 let v = self.expr(*init);
                 let t = self.temp_of(&ty, v);
-                let parts = match &ty {
+                // `let (a, b) = list[i]` destructures through the reference `index` gives.
+                let through = matches!(ty, Ty::Ref { .. } | Ty::Ptr { .. });
+                let parts = match ty.peeled_refs() {
                     Ty::Tuple(ts) => ts.clone(),
                     _ => Vec::new(),
                 };
@@ -478,16 +513,22 @@ impl<'g, 'a> Lower<'g, 'a> {
                     let lt = self.body.local(*l).ty.clone();
                     let c = self.g.c_ty(&lt);
                     let name = self.names[l.index()].clone();
-                    self.push(Stmt::Decl {
-                        ty: c,
-                        name: name.clone(),
-                        init: Some(t.clone().field(format!("v{i}"))),
-                    });
+                    let part = if through {
+                        t.clone().arrow(format!("v{i}"))
+                    } else {
+                        t.clone().field(format!("v{i}"))
+                    };
+                    // A part bound by reference where the tuple holds it by value.
+                    let by_ref = matches!(lt, Ty::Ref { .. })
+                        && !matches!(parts.get(i), Some(Ty::Ref { .. }))
+                        && !is_view(&lt)
+                        && self.g.trait_object(&lt).is_none();
+                    let init = if by_ref { part.addr() } else { part };
+                    self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(init) });
                     if let Some(glue) = self.g.drop_glue(&lt) {
                         self.scopes.last_mut().unwrap().drops.push((Expr::raw(name).addr(), glue));
                     }
                 }
-                let _ = parts;
             }
             StmtKind::Assign { target, op, value, bind } => {
                 self.assign(*target, *op, *value, *bind)
@@ -535,8 +576,18 @@ impl<'g, 'a> Lower<'g, 'a> {
                 self.for_loop(bindings, *subject, *body, *shape, label.as_ref().map(|l| l.id));
                 self.end_scope();
             }
-            StmtKind::Defer(_) => {
-                self.unsupported("`defer`");
+            // `defer s` runs `s` where the scope ends, however it ends, in reverse order with
+            // the scope's drops (spec §10.5): lowered once, emitted at every exit.
+            StmtKind::Defer(inner) => {
+                let inner = *inner;
+                let stmts = self.nested(|l| {
+                    l.scopes.push(Scope { drops: Vec::new(), lp: None });
+                    l.stmt(inner);
+                    l.end_scope();
+                });
+                let k = self.defers.len();
+                self.defers.push(stmts);
+                self.scopes.last_mut().unwrap().drops.push((Expr::raw("0"), format!("{DEFER}{k}")));
             }
             StmtKind::Parallel { .. } => {
                 self.unsupported("`parallel { … }`");
@@ -555,6 +606,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             brk_used: false,
             cont_used: false,
             temps: self.stmt_mark,
+            switches: self.c_switches,
         }
     }
 
@@ -1044,8 +1096,9 @@ impl<'g, 'a> Lower<'g, 'a> {
         // The loop's own scope holds the bindings of one pass; a `continue` drops them too.
         self.drop_scopes_from(depth + 1);
         let innermost = self.scopes[depth + 1..].iter().all(|s| s.lp.is_none());
+        let c_switches = self.c_switches;
         let info = self.scopes[depth].lp.as_mut().unwrap();
-        if innermost {
+        if innermost && (!is_break || info.switches == c_switches) {
             self.out.last_mut().unwrap().push(if is_break { Stmt::Break } else { Stmt::Continue });
         } else if is_break {
             info.brk_used = true;
@@ -1552,7 +1605,18 @@ impl<'g, 'a> Lower<'g, 'a> {
         let by_pointer = matches!(sty, Ty::Ref { .. });
         let is_union = matches!(&peeled, Ty::Named { sym, .. } if matches!(self.g.table.get(*sym), Some(ItemSig::Union { .. })));
         let is_str = matches!(peeled, Ty::Str | Ty::ConstStr);
-        if is_str {
+        // C's `case` takes an integer constant only: a `const` is a function in C, so a
+        // `switch` with one among its cases is a chain of comparisons too.
+        let literal = |l: &Self, v: ExprId| match &l.body.expr(v).kind {
+            ExprKind::Int(_) | ExprKind::Char(_) | ExprKind::Bool(_) => true,
+            ExprKind::Unary { op: UnaryOp::Neg, operand } => {
+                matches!(l.body.expr(*operand).kind, ExprKind::Int(_))
+            }
+            _ => false,
+        };
+        let all_literal = arms.iter().all(|a| a.values.iter().all(|&v| literal(self, v)));
+        if is_str || !all_literal {
+            let subject = if by_pointer && !is_str { s.clone().deref() } else { s.clone() };
             // A chain of comparisons: C's `switch` takes integers only.
             let mut chain: Vec<Stmt> = match default {
                 Some(b) => self.nested(|l| l.block_into(b, dest.clone())),
@@ -1562,7 +1626,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let mut test: Option<Expr> = None;
                 for &v in &arm.values {
                     let x = self.expr(v);
-                    let eq = Expr::call("dz_str_eq", vec![s.clone(), x]);
+                    let eq = if is_str {
+                        Expr::call("dz_str_eq", vec![subject.clone(), x])
+                    } else {
+                        Expr::binary("==", subject.clone(), x)
+                    };
                     test = Some(match test {
                         Some(t) => Expr::binary("||", t, eq),
                         None => eq,
@@ -1590,6 +1658,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             s.clone()
         };
         let mut cases = Vec::new();
+        self.c_switches += 1;
         for arm in arms {
             let values: Vec<Expr> = if arm.values.is_empty() {
                 match &peeled {
@@ -1625,6 +1694,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             cases.push((values, stmts));
         }
         let default = default.map(|b| self.nested(|l| l.block_into(b, dest.clone())));
+        self.c_switches -= 1;
         self.push(Stmt::Switch { subject: tag, cases, default });
     }
 
@@ -1972,6 +2042,22 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let vals = self.args_in_order(&parts);
                 let vals = self.settle_typed(&parts, vals);
                 let inner: Vec<String> = vals.iter().map(Expr::text).collect();
+                // Typed as a slice, a variadic call's arguments: an array of its own, viewed;
+                // none is no array, since C has none of length zero.
+                if let Ty::Slice { elem, .. } | Ty::ConstSlice(elem) = &ty {
+                    if inner.is_empty() {
+                        return Expr::Compound(c, vec![Expr::raw("NULL"), Expr::raw("0")]);
+                    }
+                    let ec = self.g.c_ty(elem);
+                    let a = self.fresh("va");
+                    let n = inner.len();
+                    self.push(Stmt::Decl {
+                        ty: ec,
+                        name: format!("{a}[{n}]"),
+                        init: Some(Expr::raw(format!("{{ {} }}", inner.join(", ")))),
+                    });
+                    return Expr::Compound(c, vec![Expr::raw(a), Expr::raw(format!("{n}"))]);
+                }
                 Expr::Compound(c, vec![Expr::raw(format!("{{ {} }}", inner.join(", ")))])
             }
             ExprKind::EnumVariant { owner, index } => {
@@ -2096,14 +2182,53 @@ impl<'g, 'a> Lower<'g, 'a> {
                         Some(sym) => self.assoc_const(sym, "Global", &ty),
                         None => self.unsupported("`#placement` with no `Allocators`"),
                     },
-                    "file" | "function" | "line" | "column" => {
-                        self.unsupported(format!("`#{name}`"))
+                    "line" | "column" => {
+                        let (line, col) = self.line_column(ex.span);
+                        Expr::raw(format!("{}u", if name == "line" { line } else { col }))
+                    }
+                    "file" => {
+                        let f = self.file_name.clone();
+                        self.str_value(&f)
+                    }
+                    "function" => {
+                        let f = self.function_name();
+                        self.str_value(&f)
+                    }
+                    "module" => {
+                        let m = self.g.res.module_of_file(self.body.file).unwrap_or(self.g.ws.root);
+                        let m = self.g.ws.module(m).name.clone();
+                        self.str_value(&m)
+                    }
+                    // The text of the argument as written (spec §12.7).
+                    "expr_text" => {
+                        let text = match &ex.kind {
+                            ExprKind::Intrinsic { args, .. } => args.first().and_then(|a| {
+                                let span = self.body.expr(*a).span;
+                                let f = self.g.map.try_get(self.body.file)?;
+                                f.text()
+                                    .get(span.start as usize..span.end as usize)
+                                    .map(str::to_owned)
+                            }),
+                            _ => None,
+                        };
+                        self.str_value(&text.unwrap_or_default())
                     }
                     _ => self.unsupported(format!("`#{name}`")),
                 }
             }
-            ExprKind::DefaultArg(_) => {
-                self.unsupported("an argument left to its default before one passed by name")
+            ExprKind::DefaultArg(index) => {
+                let index = *index;
+                let Some(cd) = self.call_defaults.clone() else {
+                    return self.unsupported("an argument left to its default outside a call");
+                };
+                let found = [cd.callee, cd.from_trait].into_iter().flatten().find_map(|(b, n)| {
+                    let d = b.param_defaults.get(index).copied().flatten()?;
+                    Some((b, d, n))
+                });
+                match found {
+                    Some((b, d, n)) => self.default_arg(&b, d, &format!("{n}__default{index}")),
+                    None => self.unsupported("an argument left to a default that is not there"),
+                }
             }
             ExprKind::Spread { .. }
             | ExprKind::SpreadRest { .. }
@@ -2113,20 +2238,50 @@ impl<'g, 'a> Lower<'g, 'a> {
     }
 
     fn location(&mut self, span: dz_span::Span) -> Expr {
-        let (line, col) = self.g.map.try_get(self.body.file).map_or((0, 0), |f| {
-            let l = f.location(span.start as usize);
-            (l.line, l.column)
-        });
+        let (line, col) = self.line_column(span);
         let file = self.g.string_literal(&self.file_name.clone());
+        let function = self.function_name();
+        let function = self.g.string_literal(&function);
         Expr::Compound(
             "dz_SourceLocation".into(),
             vec![
                 Expr::raw(file),
-                Expr::raw("\"\""),
+                Expr::raw(function),
                 Expr::raw(format!("{line}")),
                 Expr::raw(format!("{col}")),
             ],
         )
+    }
+
+    fn line_column(&self, span: dz_span::Span) -> (u32, u32) {
+        self.g.map.try_get(self.body.file).map_or((0, 0), |f| {
+            let l = f.location(span.start as usize);
+            (l.line, l.column)
+        })
+    }
+
+    /// Text known when the program is built, as a `str`.
+    fn str_value(&mut self, text: &str) -> Expr {
+        let n = self.g.string_literal(text);
+        Expr::raw(format!("dz_str_of({n}, {})", text.len()))
+    }
+
+    /// The Dazzle function this body is, as `#function` and a `SourceLocation` name it:
+    /// `main`, `Counter::bump`, `Counter::Counter`, `Counter::drop`.
+    fn function_name(&self) -> String {
+        let name = |sym: SymbolId| self.g.res.symbol(sym).name.clone();
+        match &self.body.owner {
+            BodyOwner::Fn(sym) => name(*sym),
+            BodyOwner::Method { owner, name: m } => format!("{}::{m}", name(*owner)),
+            BodyOwner::Ctor { owner, .. } => format!("{0}::{0}", name(*owner)),
+            BodyOwner::Drop(owner) => format!("{}::drop", name(*owner)),
+            BodyOwner::Copy(owner) => format!("{}::copy", name(*owner)),
+            BodyOwner::ImplMethod { imp, name: m } => {
+                let t = self.g.table.impls()[*imp as usize].trait_ref.trait_sym;
+                format!("{}::{m}", name(t))
+            }
+            _ => String::new(),
+        }
     }
 
     fn field(&mut self, base: ExprId, index: usize) -> Expr {
@@ -2456,6 +2611,10 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         match (from, to) {
             (Ty::Str | Ty::ConstStr, Ty::Str | Ty::ConstStr) => v,
+            // `c as str` (spec §5.3): the C string, measured; a null one is empty.
+            (Ty::CStr | Ty::ConstCStr | Ty::RawCStr, Ty::Str | Ty::ConstStr) => {
+                Expr::call("dz_cstr_as_str", vec![v])
+            }
             (a, b) if views(a) && views(b) => v,
             (_, Ty::Int(_) | Ty::Float(_) | Ty::Char | Ty::Bool)
             | (_, Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::RawCStr | Ty::CStr | Ty::ConstCStr) => {
@@ -2721,9 +2880,18 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let mut fa = Vec::new();
                 for (v, t) in vals.zip(tys) {
                     let (v, t) = self.referred(v, t);
+                    // A signed integer carries its own width's bits too, for `{:x}`.
+                    if let Ty::Int(i) = &t {
+                        if i.is_signed() {
+                            let u = unsigned_of(*i);
+                            fa.push(Expr::call("dz_fa_ib", vec![v, Expr::raw(u)]));
+                            continue;
+                        }
+                    }
                     let f = match &t {
                         Ty::Int(i) if !i.is_signed() => "dz_fa_u",
                         Ty::Int(_) | Ty::IntLit => "dz_fa_i",
+                        Ty::Ptr { .. } | Ty::OwnPtr { .. } => "dz_fa_p",
                         Ty::Float(dz_hir::ty::FloatTy::F32) => "dz_fa_f32",
                         Ty::Float(_) | Ty::FloatLit => "dz_fa_f64",
                         Ty::Str | Ty::ConstStr => "dz_fa_s",
@@ -2790,6 +2958,23 @@ impl<'g, 'a> Lower<'g, 'a> {
                     (f, None, b)
                 }
                 C::Method { recv, owner, name, method_args } => {
+                    // Through a reference, a `virtual` method is the object's own, which the
+                    // prototype has no table for yet: refused rather than called as the
+                    // base's (spec §7.3). On a value the type is known, and the call is right.
+                    let through = matches!(
+                        self.ty(*recv),
+                        Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. }
+                    );
+                    let virtual_call = self.g.table.struct_sig(*owner).is_some_and(|s| {
+                        s.methods.iter().any(|(k, m)| {
+                            k.split('#').next() == Some(name.as_str())
+                                && m.dispatch != dz_ast::Dispatch::Static
+                        })
+                    });
+                    if through && virtual_call {
+                        return self
+                            .unsupported("a call of a `virtual` method through a reference");
+                    }
                     let recv_ty = self.ty(*recv).peeled().clone();
                     let is_trait = self.g.res.symbol(*owner).kind == SymbolKind::Trait;
                     if is_trait && self.dyn_handle_of(*recv).is_some() {
@@ -3004,7 +3189,33 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
             }
         }
+        // A trait method's defaults are the trait's where the implementation writes none of
+        // its own (spec §7.6).
+        let trait_defaults = match callee {
+            C::Method { owner, name, .. }
+                if self.g.res.symbol(*owner).kind == SymbolKind::Trait =>
+            {
+                Some((*owner, name.clone()))
+            }
+            C::TraitFn { trait_sym, name, .. } => Some((*trait_sym, name.clone())),
+            _ => None,
+        }
+        .and_then(|(owner, name)| {
+            let b = self
+                .g
+                .hir
+                .find(&BodyOwner::TraitDefaults { owner, name: name.clone() })
+                .or_else(|| self.g.hir.find(&BodyOwner::Method { owner, name: name.clone() }))
+                .cloned()?;
+            let tname = self.g.mangle(&Ty::Named { sym: owner, args: Vec::new() });
+            Some((b, format!("{tname}__{}", sanitize(&name))))
+        });
+        let outer = self.call_defaults.replace(CallDefaults {
+            callee: callee_body.clone().map(|b| (b, fname.clone())),
+            from_trait: trait_defaults.clone(),
+        });
         let given = self.args_in_order(args);
+        self.call_defaults = outer;
         // Each argument as its parameter's type wants it.
         let param_tys: Vec<Ty> = match &callee_body {
             Some(b) => {
@@ -3035,12 +3246,19 @@ impl<'g, 'a> Lower<'g, 'a> {
             for i in args.len()..wanted {
                 match b.param_defaults.get(i).copied().flatten() {
                     Some(d) => {
-                        let v = self.default_arg(b, d);
+                        let v = self.default_arg(b, d, &format!("{fname}__default{i}"));
                         vals.push(v);
                     }
-                    None => {
-                        vals.push(self.unsupported("a call missing an argument"));
-                    }
+                    None => match &trait_defaults {
+                        Some((tb, tname))
+                            if tb.param_defaults.get(i).copied().flatten().is_some() =>
+                        {
+                            let d = tb.param_defaults[i].unwrap();
+                            let v = self.default_arg(tb, d, &format!("{tname}__default{i}"));
+                            vals.push(v);
+                        }
+                        _ => vals.push(self.unsupported("a call missing an argument")),
+                    },
                 }
             }
         }
@@ -3095,7 +3313,9 @@ impl<'g, 'a> Lower<'g, 'a> {
             for i in args.len()..wanted {
                 match b.param_defaults.get(i).copied().flatten() {
                     Some(d) => {
-                        let v = self.default_arg(&b, d);
+                        let tname = self.g.mangle(&Ty::Named { sym: trait_sym, args: Vec::new() });
+                        let at = format!("{tname}__{}__default{i}", sanitize(name));
+                        let v = self.default_arg(&b, d, &at);
                         vals.push(v);
                     }
                     None => {
@@ -3109,15 +3329,41 @@ impl<'g, 'a> Lower<'g, 'a> {
         Expr::CallPtr(Box::new(slot), vals)
     }
 
-    /// A parameter's default, written at the call (spec §7.2). Only the defaults that need
-    /// nothing of the callee's own: literals and `#location`.
-    fn default_arg(&mut self, callee: &Body, d: ExprId) -> Expr {
+    /// A parameter's default, written at the call (spec §7.2): a literal or `#location` in
+    /// place, anything else through a function of its own, named `fn_name`, which computes
+    /// it from the callee's body as the callee's instance writes it.
+    fn default_arg(&mut self, callee: &Body, d: ExprId, fn_name: &str) -> Expr {
         let ex = callee.expr(d);
         match &ex.kind {
-            ExprKind::Intrinsic { name, .. } if name == "location" => {
-                // Where the call is, not where the default is written.
+            // An intrinsic names where the call is, not where the default is written
+            // (spec §12.7).
+            ExprKind::Intrinsic { name, args } if args.is_empty() => {
                 let span = self.call_span.unwrap_or(self.body.span);
-                self.location(span)
+                match name.as_str() {
+                    "location" => self.location(span),
+                    "line" | "column" => {
+                        let (line, col) = self.line_column(span);
+                        Expr::raw(format!("{}u", if name == "line" { line } else { col }))
+                    }
+                    "file" => {
+                        let f = self.file_name.clone();
+                        self.str_value(&f)
+                    }
+                    "function" => {
+                        let f = self.function_name();
+                        self.str_value(&f)
+                    }
+                    "module" => {
+                        let m = self.g.res.module_of_file(self.body.file).unwrap_or(self.g.ws.root);
+                        let m = self.g.ws.module(m).name.clone();
+                        self.str_value(&m)
+                    }
+                    "placement" => match self.g.res.lookup(self.g.res.prelude, "Allocators") {
+                        Some(sym) => self.assoc_const(sym, "Global", &ex.ty),
+                        None => self.unsupported("`#placement` with no `Allocators`"),
+                    },
+                    other => self.unsupported(format!("`#{other}` as a default")),
+                }
             }
             ExprKind::Int(v) => int_literal(*v, &ex.ty),
             ExprKind::Float(v) => float_literal(*v, &ex.ty),
@@ -3131,11 +3377,35 @@ impl<'g, 'a> Lower<'g, 'a> {
                 Expr::Compound(c, vec![Expr::raw("false")])
             }
             ExprKind::Null => Expr::raw("NULL"),
-            _ => self.unsupported("a default argument that is not a literal"),
+            _ => {
+                if !self.g.value_fns.contains(fn_name) {
+                    self.g.value_fns.insert(fn_name.to_owned());
+                    let body = default_body(callee, d);
+                    self.g.request(fn_name.to_owned(), &body);
+                }
+                Expr::call(fn_name.to_owned(), vec![])
+            }
         }
     }
 
     // `out_loop_labels` carries a loop's labels out of the closure that lowered its body.
+}
+
+/// A body whose value is expression `d` of `callee`: a copy with no parameters, whose root
+/// is a block of `d` alone, for a default argument computed by a function of its own.
+fn default_body(callee: &Body, d: ExprId) -> Body {
+    let mut b = callee.clone();
+    b.params.clear();
+    b.param_defaults.clear();
+    b.fallible = false;
+    let span = b.expr(d).span;
+    let stmt = hir::StmtId(b.stmts.len() as u32);
+    b.stmts.push(hir::Stmt { span, kind: StmtKind::Expr(d) });
+    let block = BlockId(b.blocks.len() as u32);
+    b.blocks.push(hir::Block { span, stmts: vec![stmt] });
+    b.root = block;
+    b.ret = b.expr(d).ty.clone();
+    b
 }
 
 /// Is `e` something C can take the address of?
