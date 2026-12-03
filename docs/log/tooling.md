@@ -3515,3 +3515,37 @@ cache fails with os error 32, through the C++ build alike, with git's automatic 
 in a fresh cache folder. The three raylib examples were built from a checkout put in a cache
 by hand. That is the fetch's, not the C output's, and is left for another look.
 
+## The C build's parity, and each module's C its own (T-0342, T-0348; 2026-12-03)
+
+The user's call: the C++ backend goes (T-0342), parity first, so no user sees a regression
+at any step. What the C build lacked of the C++ build's:
+
+- **`dz test` and `dz bench --backend c`.** `dz_c::emit` takes a `Mode`: a program leaves
+  every `#[test]` and `#[bench]` out; a harness keeps its own kind and a `main` that lists
+  them or runs the one named, a benchmark timed as the C++ harness times it.
+  `cbuild::build` is the C build as a step, with the program's or a harness's output folder.
+- **`blackbox`** had been passed through as it was, so `tests/bench` timed an empty loop at
+  1 ns; the value now goes through memory and a barrier (`DZ_BLACKBOX`, `_ReadWriteBarrier`
+  under MSVC, which has no inline assembly on x64).
+- **The no-op build** answers from a stamp in 3 to 6 ms (`fresh::write_linked`), as T-0192's
+  does for C++.
+- **ThinLTO's cache on Windows**, which `lld-link` spells `/lldltocache:`: a one-line edit's
+  release link of the 100-module project took 5.4 s without it, 0.39 s with.
+
+Reusing unchanged modules was the C++ build's last advantage, and the C emitter could not
+have it: it was written whole-program, so every module's C depended on every other. The
+user chose the full redesign over a lighter port, in three steps. The first, T-0348, makes
+each module's C a pure function of its own code, what it uses and the build's options: types
+defined in each file that names them, closed over their definitions (`Types::section`), in
+place of `dz_program.h`; `std` emitted whole; an instance in the `.inst.c` of the first
+module, in a fixed order, whose code needs it; functions external, not made `static` by
+whether another file named them, since every optimised build is link-time optimised; and
+`parallel` jobs named after their function. A function-pointer `typedef` needs only the
+declarations of the types it names, so it is ordered after their forward `typedef`s, not
+their definitions; a trait object's handle got a forward `typedef` for it.
+
+A body edit to one module of the 100-module project now changes that module's `.c` alone,
+and a debug rebuild compiles one file (87 ms, from about 1.5 s). The benchmarks kept their
+speed, every program within noise of the build before. `build/c` now loses the files of a
+module deleted or renamed. Lowering only the modules an edit affects (T-0349) and sharing
+`std`'s objects (T-0350) are tasks of their own.

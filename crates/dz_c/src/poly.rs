@@ -102,7 +102,7 @@ impl Gen<'_> {
         if !self.types.declared.insert(name.clone()) {
             return name;
         }
-        let _ = writeln!(self.types.forward, "typedef struct {name} {name};");
+        self.types.entry(&name).forward = Some(format!("typedef struct {name} {name};"));
         let mut def = format!(
             "struct {name} {{\n    size_t dz_size;\n    size_t dz_align;\n    void (*dz_drop)(void* self);\n"
         );
@@ -114,7 +114,9 @@ impl Gen<'_> {
         }
         def.push_str("};\n");
         // Function pointers only, so it can be defined after every type.
-        self.types.late.push_str(&def);
+        let entry = self.types.entry(&name);
+        entry.def = def;
+        entry.late = true;
         name
     }
 

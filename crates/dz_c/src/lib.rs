@@ -5,18 +5,19 @@
 //! instantiated program and does those things itself, with `dz_cpp` as the reference for
 //! what each construct means.
 //!
-//! **What it emits.** Every function reachable from `main`, found by following calls from
-//! it, each once: a generic one at each set of arguments a call reaches it with, from the
-//! concrete bodies `dz_mono` made. Standard C11 with no GNU extensions, so that any C
-//! compiler takes it, TCC and MSVC included.
+//! **What it emits.** Every function each module declares, `std`'s included, called or not,
+//! and each generic one at each set of arguments a call reaches it with, from the concrete
+//! bodies `dz_mono` made. Standard C11 with no GNU extensions, so that any C compiler takes
+//! it, TCC and MSVC included.
 //!
-//! **How it is laid out**, as the C++ build is (T-0338's like-for-like): a file per module
-//! of the functions it declares, `<module>.c`, and one of the generic instances made from
-//! its generics, `<module>.inst.c`; `dz_glue.c` for what is made per type (drops, copies,
-//! defaults, trait tables) and the statics and `main`; and `dz_program.h`, the types, which
-//! each includes. Each file declares the functions, tables and statics it names, sorted, and
-//! names a string literal by its text, so an edit to one body, or a function added, changes
-//! that file and nothing else.
+//! **How it is laid out** (T-0348): a file per module of the functions it declares,
+//! `<module>.c`, and one of the generic instances its code is the first, in a fixed order of
+//! modules, to need, `<module>.inst.c`; `dz_glue.c` for what is made per type and keeps state,
+//! the trait tables, the statics and `main`. There is no header of the program's: each file
+//! declares the functions, tables and statics it names, and defines the types it names, and
+//! names a string literal by its text. So each module's files are a pure function of its own
+//! code, what it uses and the build's options: an edit to one body changes that module's
+//! file and nothing else.
 //!
 //! **What it leaves out** (the prototype's limits, T-0338): whatever it meets that it does
 //! not handle yet is listed by [`Emitted::unsupported`], and the build stops there.
@@ -51,6 +52,20 @@ pub struct Emitted {
     pub sources: Vec<String>,
     /// What the program uses that the prototype does not handle yet, once each.
     pub unsupported: Vec<String>,
+}
+
+/// What is being built (spec §19 M14, M15): the program, or the binary `dz test` or
+/// `dz bench` drives. They share every declaration and body; they differ at the edges, where
+/// a program must not carry its tests and a test binary has no use for the program's `main`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Mode {
+    /// The program: `#[test]` and `#[bench]` functions left out, the root's `main` the entry.
+    #[default]
+    Program,
+    /// The test binary: `#[test]` functions kept, and a runner over them as the entry.
+    Tests,
+    /// The benchmark binary, the same way for `#[bench]`.
+    Benches,
 }
 
 /// A function to emit: its C name and the concrete body it is made from.
@@ -111,8 +126,6 @@ pub struct Gen<'a> {
     /// The default functions of large structs, `dz_default__T()`, which also have a form
     /// that builds the default in place, `dz_default__T__o(T*)` (`glue::default_except`).
     pub in_place_defaults: HashSet<String>,
-    /// The result-returning wrappers of bodies in their out form, by name.
-    wrappers: HashSet<String>,
     /// Functions made from one expression of another body, a default argument's: their
     /// value is their root, as a constant's is.
     value_fns: HashSet<String>,
@@ -137,11 +150,6 @@ pub struct Gen<'a> {
     constant_statics: HashSet<String>,
     static_globals: String,
     static_externs: Vec<String>,
-    /// The C headers the program calls into (spec §15.1), included as `import cpp` names
-    /// them.
-    headers: std::collections::BTreeSet<String>,
-    /// The `parallel` blocks' calls so far, each a thunk and an argument struct of its own.
-    jobs: usize,
     /// The types `typeof` has named, for the type table (spec §13).
     reflect: reflect::Reflection,
     /// Resets being made, and those found to be all zero (`reset_fn`).
@@ -150,6 +158,8 @@ pub struct Gen<'a> {
     /// implement it, each holding its table as its first field.
     thin: Option<SymbolId>,
     thin_impls: HashSet<SymbolId>,
+    /// The `#[test]` and `#[bench]` functions this build leaves out (`Mode`).
+    excluded: HashSet<SymbolId>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -165,7 +175,15 @@ pub fn emit(
     optimized: bool,
     copy_instances: bool,
     placements: Option<&dz_flow::placement::Placements>,
+    mode: Mode,
 ) -> Emitted {
+    let kept: &[SymbolId] = match mode {
+        Mode::Program => &[],
+        Mode::Tests => &table.tests,
+        Mode::Benches => &table.benches,
+    };
+    let excluded =
+        table.tests.iter().chain(&table.benches).filter(|s| !kept.contains(s)).copied().collect();
     // The checker lets only a plain struct implement `Allocator` (DZ0587): never generic,
     // with no base and no `virtual`.
     let thin = res.lookup(res.prelude, "Allocator");
@@ -202,7 +220,6 @@ pub fn emit(
         helpers: HashSet::new(),
         silent_drops: HashSet::new(),
         in_place_defaults: HashSet::new(),
-        wrappers: HashSet::new(),
         value_fns: HashSet::new(),
         helper_protos: String::new(),
         helper_defs: String::new(),
@@ -217,27 +234,44 @@ pub fn emit(
         constant_statics: HashSet::new(),
         static_globals: String::new(),
         static_externs: Vec::new(),
-        headers: Default::default(),
-        jobs: 0,
         reflect: Default::default(),
         resets_zero: HashSet::new(),
         thin,
         thin_impls,
+        excluded,
     };
     let root = ws.root;
     let all_types = ws.module(root).build.type_info == dz_project::TypeInfo::All;
     reflect::read_facts(&mut g, files, all_types);
-    let entry = res.lookup(root, "main").and_then(|sym| g.fn_name(sym, &[]));
-    if entry.is_none() {
-        g.unsupported(format!("module `{}` has no `main`", ws.module(root).name));
-    }
-    // A module of the program's own is emitted whole, as the C++ build emits it: every
-    // function it declares, called or not, so that a module's file is the same size under
-    // either backend and an edit is measured like for like (T-0338). `std` keeps to what is
-    // reached; the C++ build compiles it once, into the user cache.
+    // The program's `main`, or each test or benchmark with the name it is run by, qualified
+    // by its module so two modules may each have a `roundtrips` (spec §3.2).
+    let mut harness: Vec<(String, String)> = Vec::new();
+    let entry = if mode == Mode::Program {
+        let entry = res.lookup(root, "main").and_then(|sym| g.fn_name(sym, &[]));
+        if entry.is_none() {
+            g.unsupported(format!("module `{}` has no `main`", ws.module(root).name));
+        }
+        entry
+    } else {
+        for &sym in kept {
+            let symbol = res.symbol(sym);
+            let name = format!("{}::{}", ws.module(symbol.module).name, symbol.name);
+            if let Some(c) = g.fn_name(sym, &[]) {
+                harness.push((name, c));
+            }
+        }
+        if mode == Mode::Benches {
+            g.natives.insert("monotonic_nanos".to_owned());
+        }
+        None
+    };
+    // Every module is emitted whole, as the C++ build emits it: every function it declares,
+    // called or not, so that a module's file is the same size under either backend and an edit
+    // is measured like for like (T-0338). `std` too, so that its files depend on nothing in
+    // the program and can be kept, and shared, from one build to the next (T-0348).
     let own: Vec<ModuleId> = (0..ws.modules().count())
         .map(|i| ModuleId(i as u32))
-        .filter(|&m| m != ws.prelude && ws.module(m).foreign.is_none())
+        .filter(|&m| ws.module(m).foreign.is_none())
         .collect();
     g.request_modules(&own);
     // Every static of the program is built and dropped, read or not: its value may run
@@ -260,40 +294,15 @@ pub fn emit(
     let type_table = reflect::table(&mut g);
     g.define_pending();
 
-    // A function no other file names is `static`: its prototype moves from the header to
-    // its file. This is what lets the C compiler inline it into its one caller and drop it,
-    // as the C++ output's module-private functions are `static`; without it a function is
-    // kept for callers elsewhere that do not exist, and inlined less (spec §16).
-    let mut named = type_table.clone();
-    for (_, get, drop) in &g.static_list {
-        named.push_str(get);
-        named.push(' ');
-        named.push_str(drop.as_deref().unwrap_or(""));
-        named.push(' ');
-    }
-    if let Some(entry) = &entry {
-        named.push_str(entry);
-    }
-    drop_unused_wrappers(&mut g, &named);
-    let local_protos = internal_linkage(&mut g, &named);
-
-    // The header: the types, in an order that does not move when a body changes. The
-    // functions, trait tables and statics a file can name are declared in the file itself,
-    // only those it names (`decls`, placed by `with_strings` below): with every one in the
-    // header, a function added to one module changed the header and so every object's key,
-    // and every file was compiled again.
-    let mut header = String::new();
+    // What lowering made is put together into files so that each module's files are a pure
+    // function of its own code, what it uses and the build's options (T-0348): an edit to one
+    // module, or a module added, changes no other module's files, and a build that keeps a
+    // module's files from the last one compiles what a whole build would.
+    //
+    // The functions, trait tables and statics a file can name are declared in the file itself,
+    // only those it names (`decls`, placed by `assemble` below), as are the types it names
+    // (`Types::section`); there is no header of the program's.
     let mut decls = String::new();
-    header.push_str("// Generated by the Dazzle compiler's C backend (T-0338). Do not edit.\n");
-    header.push_str("#ifndef DZ_PROGRAM_H\n#define DZ_PROGRAM_H\n#include \"dz_rt.h\"\n");
-    for h in &g.headers {
-        let _ = writeln!(header, "#include <{h}>");
-    }
-    header.push_str("\n// --- types\n");
-    header.push_str(&g.types.forward);
-    header.push('\n');
-    header.push_str(&g.types.definitions);
-    header.push_str(&g.types.late);
     // An `#[inline]` function is declared where it is copied, with its copy.
     let inline_protos: HashSet<String> = g
         .defs
@@ -301,12 +310,8 @@ pub fn emit(
         .filter(|(_, name, ..)| g.inline_names.contains(name))
         .map(|(.., proto)| format!("{proto};"))
         .collect();
-    let mut protos: Vec<String> = g
-        .protos
-        .iter()
-        .filter(|p| !local_protos.contains(p.as_str()) && !inline_protos.contains(p.as_str()))
-        .cloned()
-        .collect();
+    let mut protos: Vec<String> =
+        g.protos.iter().filter(|p| !inline_protos.contains(p.as_str())).cloned().collect();
     protos.sort();
     protos.dedup();
     let entry_head = entry.as_ref().map(|e| format!(" {e}("));
@@ -366,7 +371,6 @@ pub fn emit(
     }
     // Each declaration by the name it declares; one whose name is not found is in every file.
     let decls: Vec<(Option<&str>, &str)> = decls.lines().map(|l| (declared_name(l), l)).collect();
-    header.push_str("\n#endif\n");
 
     // The glue: per-type helpers, the trait tables, the statics, `main`.
     let mut glue = String::from("// --- statics\n");
@@ -409,7 +413,7 @@ pub fn emit(
         }
     }
     glue.push_str("}\n");
-    if let Some(entry) = entry {
+    if entry.is_some() || mode != Mode::Program {
         glue.push_str("\nstatic void dz_statics_init(void) {\n");
         for (_, get, _) in &list {
             let _ = writeln!(glue, "    (void){get}();");
@@ -421,18 +425,26 @@ pub fn emit(
             }
         }
         glue.push_str("}\n");
+    }
+    if let Some(entry) = entry {
         let _ = write!(
             glue,
             "\nint main(int argc, char** argv) {{\n    dz_process_start(argc, argv);\n    dz_statics_init();\n    atexit(dz_statics_drop);\n    {entry}();\n    return 0;\n}}\n"
         );
+    } else if mode != Mode::Program {
+        glue.push_str(&harness_main(&harness, mode == Mode::Benches));
     }
 
-    // Each module's file and instances file: its functions, sorted by name.
-    let mut by_file: std::collections::BTreeMap<String, Vec<(String, String)>> = Default::default();
-    let mut file_protos: HashMap<String, Vec<String>> = HashMap::new();
-    // The `#[inline]` functions, by name: each file that names one, itself or through
-    // another, has a copy, `static inline`, that the C compiler can inline at every call
-    // whatever it imports across files, as the C++ output's are in its headers (spec §12.8).
+    // The functions: each module's own, every one it declares, in its `<module>.c`; the
+    // instances `dz_mono` made, and the other bodies made from another's (a default inherited
+    // from a trait, a default argument's), each in the `.inst.c` of the first module, in a
+    // fixed order, whose code needs it; and the `#[inline]` ones, and in an optimised build
+    // those `copied_body` picks, copied `static inline` into each file that names one, as
+    // the C++ output's are in its headers (spec §12.8). A module's own functions are external:
+    // which file names one is another module's business, and every optimised build is
+    // link-time optimised, which makes `static` what nothing else calls.
+    let mut own: std::collections::BTreeMap<String, Vec<(String, String)>> = Default::default();
+    let mut instances: HashMap<String, String> = HashMap::new();
     let mut inline_defs: std::collections::BTreeMap<String, (String, String)> = Default::default();
     for (name, proto, def) in helper_copies {
         inline_defs.insert(name, (proto, def));
@@ -443,27 +455,84 @@ pub fn emit(
             let head = format!("{proto} {{");
             let def = def.replacen(&head, &format!("static {kw} {head}"), 1);
             inline_defs.insert(name, (format!("static {kw} {proto};"), def));
-            continue;
+        } else if file.ends_with(".inst.c") {
+            instances.insert(name, def);
+        } else {
+            own.entry(file).or_default().push((name, def));
         }
-        let proto = format!("{proto};");
-        if local_protos.contains(proto.as_str()) {
-            file_protos.entry(file.clone()).or_default().push(format!("static {proto}"));
-        }
-        by_file.entry(file).or_default().push((name, def));
     }
+    // The instances `texts` name, through other instances and through the copies they hold.
+    let needs = |texts: &[&str]| -> std::collections::BTreeSet<String> {
+        let mut found = std::collections::BTreeSet::new();
+        let mut copied: HashSet<&str> = HashSet::new();
+        let mut todo: Vec<&str> = texts.to_vec();
+        while let Some(text) = todo.pop() {
+            for w in idents(text) {
+                if let Some((key, def)) = instances.get_key_value(w) {
+                    if found.insert(key.clone()) {
+                        todo.push(def);
+                    }
+                } else if let Some((key, (_, def))) = inline_defs.get_key_value(w) {
+                    if copied.insert(key.as_str()) {
+                        todo.push(def);
+                    }
+                }
+            }
+        }
+        found
+    };
+    let mut owner: HashMap<String, String> = HashMap::new();
+    for m in module_order(ws) {
+        let stem = ws.module(m).name.replace("::", "_");
+        let Some(fns) = own.get(&format!("{stem}.c")) else { continue };
+        let texts: Vec<&str> = fns.iter().map(|(_, def)| def.as_str()).collect();
+        for inst in needs(&texts) {
+            owner.entry(inst).or_insert_with(|| format!("{stem}.inst.c"));
+        }
+    }
+    for inst in needs(&[glue.as_str()]) {
+        owner.entry(inst).or_insert_with(|| "dz_glue.c".to_owned());
+    }
+    let mut by_file: std::collections::BTreeMap<String, Vec<(String, String)>> = own;
+    let mut glue_instances: Vec<(String, String)> = Vec::new();
+    for (name, def) in instances {
+        match owner.remove(&name) {
+            Some(file) if file == "dz_glue.c" => glue_instances.push((name, def)),
+            Some(file) => by_file.entry(file).or_default().push((name, def)),
+            // Asked for, then named by nothing that is emitted: a wrapper every call took the
+            // out form of.
+            None => {}
+        }
+    }
+    glue_instances.sort();
+    for (_, def) in &glue_instances {
+        glue.push('\n');
+        glue.push_str(def);
+    }
+
     // A program that runs anything at the same time counts `Rc`s with atomics (spec §22.4).
     let rt_c = if dz_check::runs_in_parallel(res, hir) {
         runtime::RT_C.replacen("#define DZ_PARALLEL 0\n", "#define DZ_PARALLEL 1\n", 1)
     } else {
         runtime::RT_C.to_owned()
     };
-    let mut files = vec![
-        ("dz_rt.h".to_owned(), runtime::RT_H.to_owned()),
-        ("dz_rt.c".to_owned(), rt_c),
-        ("dz_program.h".to_owned(), header),
-    ];
+    let mut files =
+        vec![("dz_rt.h".to_owned(), runtime::RT_H.to_owned()), ("dz_rt.c".to_owned(), rt_c)];
     let mut sources = vec!["dz_rt.c".to_owned()];
-    let prelude = "// Generated by the Dazzle compiler's C backend (T-0338). Do not edit.\n#include \"dz_program.h\"\n";
+    // Every C header the program imports, in every file: what it names of them is decided
+    // by the program's imports, not by which bodies were lowered (spec §15.1).
+    let mut prelude = String::from(
+        "// Generated by the Dazzle compiler's C backend (T-0338). Do not edit.\n#include \"dz_rt.h\"\n",
+    );
+    let mut headers: std::collections::BTreeSet<&str> = Default::default();
+    for m in ws.modules() {
+        if let Some(f) = &m.foreign {
+            headers.extend(f.header.requested.iter().map(String::as_str));
+        }
+    }
+    for h in headers {
+        let _ = writeln!(prelude, "#include <{h}>");
+    }
     // The copies a file's text needs, declared, then defined, ahead of the rest of it.
     let with_inline = |body: String| -> String {
         let mut needed: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
@@ -490,9 +559,9 @@ pub fn emit(
         text.push_str(&body);
         text
     };
-    let with_strings = |body: String| -> String {
+    let assemble = |body: String| -> String {
         let body = with_inline(body);
-        let mut text = String::from(prelude);
+        let mut text = String::new();
         // The declarations the file names, in the header's order.
         let names: HashSet<&str> = idents(&body).collect();
         for (name, line) in &decls {
@@ -536,30 +605,20 @@ pub fn emit(
         text.push_str(&loc_text);
         text.push('\n');
         text.push_str(&body);
-        text
+        // Then the types all of that names, ahead of it.
+        format!("{prelude}{}\n{text}", g.types.section(&text))
     };
     for (file, mut fns) in by_file {
         fns.sort_by(|a, b| a.0.cmp(&b.0));
         let mut body = String::new();
-        // The file's own functions, declared first, so any may call any.
-        let mut own = file_protos.remove(&file).unwrap_or_default();
-        own.sort();
-        own.dedup();
-        for p in &own {
-            body.push_str(p);
-            body.push('\n');
-        }
-        if !own.is_empty() {
-            body.push('\n');
-        }
         for (_, def) in fns {
             body.push_str(&def);
             body.push('\n');
         }
-        files.push((file.clone(), with_strings(body)));
+        files.push((file.clone(), assemble(body)));
         sources.push(file);
     }
-    files.push(("dz_glue.c".to_owned(), with_strings(glue)));
+    files.push(("dz_glue.c".to_owned(), assemble(glue)));
     sources.push("dz_glue.c".to_owned());
 
     let mut unsupported = g.unsupported;
@@ -568,105 +627,98 @@ pub fn emit(
     Emitted { files, sources, unsupported }
 }
 
-/// Leaves out the wrapper of a body in its out form (`lower::out_kind`), which returns the
-/// result struct or the value, that nothing names: every call of it took the out form, and none
-/// reaches it through a pointer, a trait table or a task.
-fn drop_unused_wrappers(g: &mut Gen<'_>, named: &str) {
-    if g.wrappers.is_empty() {
-        return;
+/// The entry point of a test or benchmark binary (spec §19 M14, M15): each of `tests` (the
+/// name it is run by, its C function) is run alone, named on the command line, and `--list`
+/// prints their names. A failing test panics and a panic aborts (spec §9.8), so a runner that
+/// called them all in a row would stop at the first failure and say nothing of the rest; one
+/// process each costs a spawn and buys a full report, and keeps one that corrupts memory from
+/// the ones after it. `dz test` and `dz bench` drive it (`crates/dz/src/main.rs`).
+///
+/// A benchmark prints "<nanoseconds per iteration> <iterations>", having chosen the count:
+/// it doubles until a batch lasts 50 ms, since a cheap body timed once measures the clock,
+/// and of five batches the fastest is reported, since a busy machine only ever adds time.
+fn harness_main(tests: &[(String, String)], bench: bool) -> String {
+    let quote = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
+    let mut list = String::new();
+    let mut dispatch = String::new();
+    for (name, c) in tests {
+        let q = quote(name);
+        let _ = writeln!(list, "        puts({q});");
+        let call = if bench { format!("dz_run_bench({c})") } else { format!("{c}()") };
+        let _ = writeln!(dispatch, "    if (strcmp(argv[1], {q}) == 0) {{ {call}; return 0; }}");
     }
-    let mut used: HashSet<String> = HashSet::new();
-    for text in [
-        &g.statics,
-        &g.helper_defs,
-        &g.vtable_defs,
-        &g.types.definitions,
-        &g.types.late,
-        &named.to_owned(),
-    ] {
-        used.extend(idents(text).filter(|w| g.wrappers.contains(*w)).map(str::to_owned));
-    }
-    for (_, name, def, _) in &g.defs {
-        used.extend(
-            idents(def).filter(|w| w != name && g.wrappers.contains(*w)).map(str::to_owned),
-        );
-    }
-    let unused: HashSet<String> = g.wrappers.difference(&used).cloned().collect();
-    if unused.is_empty() {
-        return;
-    }
-    let mut gone = HashSet::new();
-    g.defs.retain(|(_, name, _, proto)| {
-        let keep = !unused.contains(name);
-        if !keep {
-            gone.insert(format!("{proto};"));
-        }
-        keep
-    });
-    g.protos.retain(|p| !gone.contains(p));
+    let timing = if bench {
+        "\nstatic void dz_run_bench(void (*body)(void)) {\n\
+         \x20   const uint64_t target_ns = 50ull * 1000ull * 1000ull;\n\
+         \x20   // Warm up: cold caches and first page faults belong to neither the language\n\
+         \x20   // nor the benchmark.\n\
+         \x20   body();\n\
+         \x20   uint64_t iters = 1;\n\
+         \x20   uint64_t elapsed = 0;\n\
+         \x20   while (iters < (1ull << 32)) {\n\
+         \x20       const uint64_t start = dz_native_monotonic_nanos();\n\
+         \x20       for (uint64_t i = 0; i < iters; ++i) { body(); }\n\
+         \x20       elapsed = dz_native_monotonic_nanos() - start;\n\
+         \x20       if (elapsed >= target_ns) { break; }\n\
+         \x20       iters *= 2;\n\
+         \x20   }\n\
+         \x20   double best = (double)elapsed / (double)iters;\n\
+         \x20   for (int b = 1; b < 5; ++b) {\n\
+         \x20       const uint64_t start = dz_native_monotonic_nanos();\n\
+         \x20       for (uint64_t i = 0; i < iters; ++i) { body(); }\n\
+         \x20       const double per = (double)(dz_native_monotonic_nanos() - start) / (double)iters;\n\
+         \x20       if (per < best) { best = per; }\n\
+         \x20   }\n\
+         \x20   printf(\"%.2f %llu\\n\", best, (unsigned long long)iters);\n\
+         }\n"
+    } else {
+        ""
+    };
+    format!(
+        "\n#include <stdio.h>\n{timing}\n\
+         int main(int argc, char** argv) {{\n\
+         \x20   dz_process_start(argc, argv);\n\
+         \x20   if (argc == 2 && strcmp(argv[1], \"--list\") == 0) {{\n\
+         {list}\
+         \x20       return 0;\n\
+         \x20   }}\n\
+         \x20   if (argc != 2) {{\n\
+         \x20       fputs(\"usage: <binary> --list | <name>\\n\", stderr);\n\
+         \x20       return 2;\n\
+         \x20   }}\n\
+         \x20   dz_statics_init();\n\
+         \x20   atexit(dz_statics_drop);\n\
+         {dispatch}\
+         \x20   fprintf(stderr, \"nothing named %s\\n\", argv[1]);\n\
+         \x20   return 2;\n\
+         }}\n"
+    )
 }
 
-/// Makes `static` each function that only its own file names, and calls from it, and
-/// returns their prototypes (with the `;`), which leave the header. The test is on the C
-/// text: a name another file holds, as a call or as an address in a trait table, keeps it
-/// external, and one its file never uses outside its own definition is left as it was, so
-/// an unused `static` function never warns.
-fn internal_linkage(g: &mut Gen<'_>, glue: &str) -> HashSet<String> {
-    let words = idents;
-    // Every file's text but the functions': the glue's, where `main`, the statics and the
-    // tables are.
-    let mut outside = String::new();
-    let glue = glue.to_owned();
-    for text in
-        [&g.statics, &g.helper_defs, &g.vtable_defs, &g.types.definitions, &g.types.late, &glue]
-    {
-        outside.push_str(text);
-        outside.push('\n');
-    }
-    // What an `#[inline]` function names is named in every file it is copied into.
-    for (_, name, def, _) in &g.defs {
-        if g.inline_names.contains(name) {
-            outside.push_str(def);
-            outside.push('\n');
+/// The order in which modules claim the instances their code needs (T-0348): `std` first, then
+/// each module after the modules it uses, from the root, then any other by name. Fixed by the
+/// program's modules and imports alone, so that an instance changes file only when what needs
+/// it does.
+fn module_order(ws: &Workspace) -> Vec<ModuleId> {
+    fn visit(ws: &Workspace, m: ModuleId, seen: &mut HashSet<ModuleId>, order: &mut Vec<ModuleId>) {
+        if !seen.insert(m) || ws.module(m).foreign.is_some() {
+            return;
         }
-    }
-    // How many times each file names each word, and the files that name it.
-    let mut counts: HashMap<&str, HashMap<&str, usize>> = HashMap::new();
-    for (file, _, def, _) in &g.defs {
-        let per = counts.entry(file.as_str()).or_default();
-        for w in words(def) {
-            *per.entry(w).or_default() += 1;
+        for dep in &ws.module(m).deps {
+            visit(ws, dep.module, seen, order);
         }
+        order.push(m);
     }
-    let mut files_naming: HashMap<&str, usize> = HashMap::new();
-    for per in counts.values() {
-        for w in per.keys() {
-            *files_naming.entry(w).or_default() += 1;
-        }
-    }
-    let elsewhere: HashSet<&str> = words(&outside).collect();
-    let mut local = HashSet::new();
-    let mut made = Vec::new();
-    for (i, (file, name, def, proto)) in g.defs.iter().enumerate() {
-        if g.inline_names.contains(name)
-            || elsewhere.contains(name.as_str())
-            || files_naming.get(name.as_str()).copied().unwrap_or(0) > 1
-        {
-            continue;
-        }
-        let in_file = counts[file.as_str()].get(name.as_str()).copied().unwrap_or(0);
-        let in_def = words(def).filter(|w| *w == name).count();
-        if in_file > in_def {
-            local.insert(format!("{proto};"));
-            made.push(i);
-        }
-    }
-    for i in made {
-        let (_, _, def, proto) = &mut g.defs[i];
-        let head = format!("{proto} {{");
-        *def = def.replacen(&head, &format!("static {head}"), 1);
-    }
-    local
+    let (mut seen, mut order) = (HashSet::from([ws.prelude]), vec![ws.prelude]);
+    visit(ws, ws.root, &mut seen, &mut order);
+    let mut rest: Vec<ModuleId> = ws
+        .modules()
+        .filter(|m| m.foreign.is_none() && !seen.contains(&m.id))
+        .map(|m| m.id)
+        .collect();
+    rest.sort_by(|a, b| ws.module(*a).name.cmp(&ws.module(*b).name));
+    order.extend(rest);
+    order
 }
 
 /// The `#[inline]` bodies every call inlines in an optimised build (spec §12.8, r137): all
@@ -857,7 +909,7 @@ fn only_stores_params(body: &Body) -> bool {
 }
 
 /// The identifiers of C text, in order: what names a function.
-fn idents(text: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn idents(text: &str) -> impl Iterator<Item = &str> {
     text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| !w.is_empty())
 }
 
@@ -956,6 +1008,9 @@ impl<'a> Gen<'a> {
             }
             match &b.owner {
                 BodyOwner::Fn(sym) if !self.table.is_generic(*sym) => {
+                    if self.excluded.contains(sym) {
+                        continue;
+                    }
                     let _ = self.fn_name(*sym, &[]);
                 }
                 BodyOwner::Method { owner, name } if !self.table.is_generic(*owner) => {
@@ -1023,8 +1078,7 @@ impl<'a> Gen<'a> {
     fn fn_name(&mut self, sym: SymbolId, args: &[Ty]) -> Option<String> {
         let s = self.res.symbol(sym);
         // A function of an imported header is the header's own, by its own name (spec §15.1).
-        if let Some(f) = &self.ws.module(s.module).foreign {
-            self.headers.extend(f.header.requested.iter().cloned());
+        if self.ws.module(s.module).foreign.is_some() {
             return Some(s.name.clone());
         }
         if let Some(ItemSig::Fn(sig)) = self.table.get(sym) {
@@ -1394,7 +1448,6 @@ impl<'a> Gen<'a> {
                     lowered.def,
                 ));
                 fns.push((req.name.clone(), proto, def));
-                self.wrappers.insert(req.name.clone());
             }
             None => fns.push((req.name.clone(), lowered.proto, lowered.def)),
         }

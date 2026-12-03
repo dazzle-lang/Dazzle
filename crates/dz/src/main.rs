@@ -642,6 +642,8 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
     // anyone who wants to see what the debug build costs.
     let mut mode: Option<Optimize> = if benching { Some(Optimize::Release) } else { None };
     let mut cxx: Option<String> = None;
+    let mut cc: Option<String> = None;
+    let mut c_backend = false;
     let mut build_flags = dz_driver::BuildOptions::default();
     let mut line_directives = true;
     let mut json = false;
@@ -649,6 +651,21 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
     let mut rest = args[1..].iter();
     while let Some(a) = rest.next() {
         match a.as_str() {
+            "--backend" => match rest.next().map(String::as_str) {
+                Some("c") => c_backend = true,
+                Some("cpp") => c_backend = false,
+                _ => {
+                    eprintln!("error: `--backend` is `cpp` or `c`\n\n{USAGE}");
+                    return ExitCode::FAILURE;
+                }
+            },
+            "--cc" => match rest.next() {
+                Some(c) => cc = Some(c.clone()),
+                None => {
+                    eprintln!("error: `--cc` needs a compiler\n\n{USAGE}");
+                    return ExitCode::FAILURE;
+                }
+            },
             "--cxx" => match rest.next() {
                 Some(c) => cxx = Some(c.clone()),
                 None => {
@@ -735,16 +752,35 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
     // program's objects, benchmarks never overwrite the tests', and `dz run` afterwards
     // does not relink somebody else's entry point.
     let dir = if benching { "bench" } else { "test" };
-    let root = project_root(path).join("build").join(dir);
-    let emit = dz_cpp::Options { mode: kind, line_directives, ..Default::default() };
-    let out = match build::emit_cpp(&analysis, &root, emit, None, &[], None) {
-        Ok(o) => o,
-        Err(d) => return not_built(&d),
-    };
-    let exe = match build::compile(&analysis, &out, &root, cxx, &mut dz_driver::Timings::default())
-    {
-        Ok(e) => e,
-        Err(d) => return not_built(&d),
+    let exe = if c_backend {
+        // Under `build/c`, with the C program, apart from the C++ build's (T-0342).
+        let c_dir = project_root(path).join("build").join("c").join(dir);
+        let c_mode = if benching { dz_c::Mode::Benches } else { dz_c::Mode::Tests };
+        let optimize = mode.unwrap_or(Optimize::Debug);
+        let mut timings = dz_driver::Timings::default();
+        match cbuild::build(
+            &analysis,
+            &c_dir,
+            c_mode,
+            optimize,
+            cc.as_deref(),
+            line_directives,
+            &mut timings,
+        ) {
+            Ok(b) => b.exe,
+            Err(code) => return code,
+        }
+    } else {
+        let root = project_root(path).join("build").join(dir);
+        let emit = dz_cpp::Options { mode: kind, line_directives, ..Default::default() };
+        let out = match build::emit_cpp(&analysis, &root, emit, None, &[], None) {
+            Ok(o) => o,
+            Err(d) => return not_built(&d),
+        };
+        match build::compile(&analysis, &out, &root, cxx, &mut dz_driver::Timings::default()) {
+            Ok(e) => e,
+            Err(d) => return not_built(&d),
+        }
     };
 
     let listed = match std::process::Command::new(&exe).arg("--list").output() {

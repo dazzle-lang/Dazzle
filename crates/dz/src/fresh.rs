@@ -40,6 +40,9 @@ const FORMAT: &str = "dz build stamp 1";
 const ENV: &[&str] = &[
     "DZ_CXX",
     "DZ_CXXFLAGS",
+    "DZ_CC",
+    "DZ_CFLAGS",
+    "DZ_LDFLAGS",
     "DZ_REGIONS",
     "DZ_CACHE_DIR",
     "XDG_CACHE_HOME",
@@ -193,7 +196,40 @@ pub fn write(
     exe: &Path,
     warnings: &str,
 ) {
-    let _ = try_write(build_root, key, analysis, cxx, exe, warnings);
+    // What the link read: the link stamp names the objects. No link stamp means a link this
+    // check could not trust (one from temporary objects), so no build stamp.
+    let parts = (|| {
+        let stem = exe.file_stem()?.to_string_lossy();
+        let link = std::fs::read_to_string(
+            build_root.join("obj").join("dz").join(format!("link-{stem}.stamp")),
+        )
+        .ok()?;
+        let parts: Vec<PathBuf> = link
+            .lines()
+            .skip(2)
+            .filter_map(|line| split_path_back(line, 2).map(|(part, _)| PathBuf::from(part)))
+            .collect();
+        Some(parts)
+    })();
+    if let Some(parts) = parts {
+        let _ = try_write(build_root, key, analysis, cxx, exe, &parts, warnings);
+    }
+}
+
+/// [`write`], for the C build (T-0342), whose link has no stamp: `parts` are its libraries'
+/// objects, each with a stamp of what it was compiled from (`native::write_stamp`). Its own
+/// objects are left out: their C is made from what analysis read, which the stamp holds
+/// already, and from the runtime inside `dz`, which the key names.
+pub fn write_linked(
+    build_root: &Path,
+    key: &str,
+    analysis: &crate::build::Analysis,
+    cc: &str,
+    exe: &Path,
+    parts: &[PathBuf],
+    warnings: &str,
+) {
+    let _ = try_write(build_root, key, analysis, cc, exe, parts, warnings);
 }
 
 fn try_write(
@@ -202,23 +238,17 @@ fn try_write(
     analysis: &crate::build::Analysis,
     cxx: &str,
     exe: &Path,
+    parts: &[PathBuf],
     warnings: &str,
 ) -> Option<()> {
     let ws = analysis.ws.as_ref()?;
     let cwd = std::env::current_dir().ok()?;
     let mut inputs: BTreeMap<PathBuf, Input> = BTreeMap::new();
 
-    // What each object was compiled from, and what the link read: the link stamp names the
-    // objects, and each object's stamp the files it was compiled from. No link stamp means
-    // a link this check could not trust (one from temporary objects), so no build stamp.
-    let stem = exe.file_stem()?.to_string_lossy();
-    let link = std::fs::read_to_string(
-        build_root.join("obj").join("dz").join(format!("link-{stem}.stamp")),
-    )
-    .ok()?;
-    for line in link.lines().skip(2) {
-        let Some((part, _)) = split_path_back(line, 2) else { continue };
-        let part = Path::new(part);
+    // What each object was compiled from, and what the link read: each object's stamp names
+    // the files it was compiled from.
+    for part in parts {
+        let part = part.as_path();
         if !part.is_file() {
             continue;
         }
@@ -287,7 +317,10 @@ fn try_write(
     }
     text.push_str("warnings\n");
     text.push_str(warnings);
-    crate::shared::write(&stamp_path(build_root, key), text.as_bytes()).ok()
+    let path = stamp_path(build_root, key);
+    // The C++ build's link stamp made the folder already; the C build has none (T-0342).
+    std::fs::create_dir_all(path.parent()?).ok()?;
+    crate::shared::write(&path, text.as_bytes()).ok()
 }
 
 /// `path` from the current folder, as given if it is already absolute.

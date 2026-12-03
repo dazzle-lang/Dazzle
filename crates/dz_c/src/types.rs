@@ -103,7 +103,9 @@ impl Gen<'_> {
             Ty::CStr | Ty::ConstCStr | Ty::RawCStr => "const char*".into(),
             Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } | Ty::Ref { inner, .. } => {
                 if let Some(trait_sym) = self.trait_object(t) {
-                    return self.dyn_type(trait_sym);
+                    let name = self.dyn_type(trait_sym);
+                    self.types.held(&name);
+                    return name;
                 }
                 // A `^T` is only read through, and C says so as the importer reads it: C's
                 // `const T *` is `^T` (spec §15.2). A callback a C library takes is then the
@@ -141,6 +143,7 @@ impl Gen<'_> {
             _ => {
                 let name = self.mangle(t);
                 self.define(t, &name);
+                self.types.held(&name);
                 name
             }
         }
@@ -183,7 +186,8 @@ impl Gen<'_> {
                 let name = self.mangle(t);
                 if !self.types.declared.contains(&name) && !self.types.defined.contains_key(&name) {
                     self.types.declared.insert(name.clone());
-                    let _ = writeln!(self.types.forward, "typedef struct {name} {name};");
+                    self.types.entry(&name).forward =
+                        Some(format!("typedef struct {name} {name};"));
                     self.types.pending.push(t.clone());
                 }
                 name
@@ -206,9 +210,11 @@ impl Gen<'_> {
             if !matches!(t, Ty::Fn { .. })
                 && !matches!(t, Ty::Named { sym, .. } if self.is_enum(*sym))
             {
-                let _ = writeln!(self.types.forward, "typedef struct {name} {name};");
+                self.types.entry(name).forward = Some(format!("typedef struct {name} {name};"));
             }
         }
+        // What the definition holds by value, as `c_ty` names it, is defined before it.
+        self.types.holding.push(Vec::new());
         let mut def = String::new();
         match t {
             Ty::Optional(inner) => {
@@ -218,9 +224,10 @@ impl Gen<'_> {
                 // too, which nothing reads: drop, copy and every test look at `has` first.
                 // `return none` from a ray tracer's `intersect` wrote 48 bytes of zeros for
                 // every shape a ray missed, as the C++ output's did before T-0222.
+                // It goes with the type into every file that names it, used or not.
                 let _ = writeln!(
                     def,
-                    "static inline {name} dz_none__{name}(void) {{ {name} o; o.has = false; return o; }}"
+                    "static inline DZ_UNUSED {name} dz_none__{name}(void) {{ {name} o; o.has = false; return o; }}"
                 );
             }
             Ty::Fallible(inner) => {
@@ -295,7 +302,13 @@ impl Gen<'_> {
                 let _ = writeln!(def, "struct {name} {{ char unused; }};");
             }
         }
-        self.types.definitions.push_str(&def);
+        let held = self.types.holding.pop().unwrap_or_default();
+        let entry = self.types.entry(name);
+        entry.def = def;
+        entry.holds = held;
+        // A function pointer's parameters and result need only be declared, and a struct may
+        // hold a pointer to a function taking itself.
+        entry.declares_only = matches!(t, Ty::Fn { .. });
     }
 
     pub fn is_enum(&self, sym: dz_resolve::SymbolId) -> bool {
@@ -387,16 +400,103 @@ impl Gen<'_> {
     }
 }
 
+/// One C type the program uses, by its C name.
+#[derive(Default)]
+pub struct TypeDef {
+    /// `typedef struct X X;`, so that anything can point at it before it is defined.
+    pub forward: Option<String>,
+    pub def: String,
+    /// The types it holds by value, which are defined before it.
+    pub holds: Vec<String>,
+    /// Holds only pointers, and is defined after every other: a trait's table.
+    pub late: bool,
+    /// Needs only a declaration of what it names, where there is one: a function pointer.
+    pub declares_only: bool,
+}
+
+/// The program's C types. Each file defines the ones it names (`section`), so that what one
+/// module's file says does not depend on the types another module uses (T-0348).
 #[derive(Default)]
 pub struct Types {
-    /// `typedef struct X X;` for each struct, so any order of definitions can point at any.
-    pub forward: String,
-    pub definitions: String,
-    /// Definitions that hold only pointers, written after every other: trait tables.
-    pub late: String,
+    pub defs: HashMap<String, TypeDef>,
+    /// What each definition being written holds by value so far, innermost last.
+    pub holding: Vec<Vec<String>>,
     pub declared: std::collections::HashSet<String>,
     pub defined: HashMap<String, Ty>,
     pub pending: Vec<Ty>,
+}
+
+impl Types {
+    pub fn entry(&mut self, name: &str) -> &mut TypeDef {
+        self.defs.entry(name.to_owned()).or_default()
+    }
+
+    /// Notes that the definition being written holds a `name` by value.
+    pub fn held(&mut self, name: &str) {
+        if let Some(top) = self.holding.last_mut() {
+            top.push(name.to_owned());
+        }
+    }
+
+    /// The type definitions `text` needs: every type it names, and every type their
+    /// definitions name, the forward declarations first, then each definition after what it
+    /// holds by value, in an order fixed by their names, then the trait tables.
+    pub fn section(&self, text: &str) -> String {
+        let known = |w: &&str| self.defs.contains_key(*w);
+        let mut needed: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+        let mut todo: Vec<&str> = crate::idents(text).filter(known).collect();
+        while let Some(n) = todo.pop() {
+            if let Some((key, d)) = self.defs.get_key_value(n) {
+                if needed.insert(key.as_str()) {
+                    todo.extend(crate::idents(&d.def).filter(known));
+                    todo.extend(d.forward.iter().flat_map(|f| crate::idents(f)).filter(known));
+                }
+            }
+        }
+        let mut out = String::new();
+        for n in &needed {
+            if let Some(f) = &self.defs[*n].forward {
+                out.push_str(f);
+                out.push('\n');
+            }
+        }
+        fn visit<'a>(
+            types: &'a Types,
+            n: &'a str,
+            needed: &std::collections::BTreeSet<&'a str>,
+            state: &mut HashMap<&'a str, bool>,
+            out: &mut String,
+        ) {
+            if state.contains_key(n) {
+                return;
+            }
+            state.insert(n, false);
+            let Some((key, d)) = types.defs.get_key_value(n) else { return };
+            let mut holds: Vec<&str> = d.holds.iter().map(String::as_str).collect();
+            holds.sort_unstable();
+            for h in holds {
+                let declared = types.defs.get(h).is_some_and(|x| x.forward.is_some());
+                if needed.contains(h) && !(d.declares_only && declared) {
+                    visit(types, h, needed, state, out);
+                }
+            }
+            if !d.late {
+                out.push_str(&d.def);
+            }
+            state.insert(key.as_str(), true);
+        }
+        let mut state: HashMap<&str, bool> = HashMap::new();
+        for n in &needed {
+            visit(self, n, &needed, &mut state, &mut out);
+        }
+        for n in &needed {
+            let d = &self.defs[*n];
+            if d.late {
+                out.push_str(&d.def);
+            }
+        }
+        out
+    }
 }
 
 pub fn field_name(name: &str) -> String {

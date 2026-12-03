@@ -23,7 +23,32 @@ pub struct CArgs<'a> {
 }
 
 pub fn cmd(args: CArgs<'_>) -> ExitCode {
-    let root = crate::project_root(args.entry).join("build");
+    let c_dir = crate::project_root(args.entry).join("build").join("c");
+    let done = |exe: &Path| {
+        if args.run {
+            return crate::run_program(exe);
+        }
+        println!("built {}", exe.display());
+        ExitCode::SUCCESS
+    };
+
+    // Nothing changed since the last build like this one: say so, with what it warned about,
+    // and run what it made, without analysing anything, as the C++ build does (T-0192).
+    let key = format!(
+        "{}backend c\n",
+        crate::fresh::key(args.entry, args.options, args.cc, args.line_directives)
+    );
+    let started = Instant::now();
+    if let Some(found) = crate::fresh::check(&c_dir, &key) {
+        eprint!("{}", found.warnings);
+        if args.timings {
+            let mut timings = dz_driver::Timings::default();
+            timings.lap("up to date", started);
+            crate::print_timings(&timings);
+        }
+        return done(&found.exe);
+    }
+
     let analysis = crate::analyse_for_build(args.entry, args.options, None);
     if !analysis.diags.is_empty() {
         dz_diag::emit_to_stderr(&analysis.map, &analysis.diags);
@@ -32,15 +57,62 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         return crate::failure(&analysis.diags);
     }
     let mut timings = analysis.timings.clone();
+    let built = build(
+        &analysis,
+        &c_dir,
+        dz_c::Mode::Program,
+        args.options.optimize.unwrap_or(Optimize::Debug),
+        args.cc,
+        args.line_directives,
+        &mut timings,
+    );
+    if let Ok(b) = &built {
+        let started = Instant::now();
+        let warnings = if analysis.diags.is_empty() {
+            String::new()
+        } else {
+            dz_diag::render_to_string(&analysis.map, &analysis.diags)
+        };
+        crate::fresh::write_linked(&c_dir, &key, &analysis, &b.cc, &b.exe, &b.libs, &warnings);
+        timings.lap("build stamp", started);
+    }
+    if args.timings {
+        crate::print_timings(&timings);
+    }
+    match built {
+        Ok(b) => done(&b.exe),
+        Err(code) => code,
+    }
+}
+
+/// What [`build`] made: the executable, the C compiler that made it, and the libraries'
+/// objects linked into it, which the build stamp records (`fresh.rs`).
+pub struct Built {
+    pub exe: PathBuf,
+    pub cc: String,
+    pub libs: Vec<PathBuf>,
+}
+
+/// Writes the C of an analysed program into `c_dir`, compiles it there and links it into
+/// `c_dir/bin`: the program, or with `mode` the binary `dz test` or `dz bench` runs. What went
+/// wrong is said on standard error, and the exit code returned.
+pub fn build(
+    analysis: &crate::build::Analysis,
+    c_dir: &Path,
+    mode: dz_c::Mode,
+    optimize: Optimize,
+    cc: Option<&str>,
+    line_directives: bool,
+    timings: &mut dz_driver::Timings,
+) -> Result<Built, ExitCode> {
     let (Some(ws), Some(res), Some(table), Some(hir), Some(mono)) =
         (&analysis.ws, &analysis.resolution, &analysis.table, &analysis.hir, &analysis.mono)
     else {
         eprintln!("error: analysis did not finish");
-        return ExitCode::FAILURE;
+        return Err(ExitCode::FAILURE);
     };
 
     let started = Instant::now();
-    let optimize = args.options.optimize.unwrap_or(Optimize::Debug);
     let out = dz_c::emit(
         ws,
         res,
@@ -49,7 +121,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         mono,
         &analysis.map,
         &analysis.files,
-        args.line_directives,
+        line_directives,
         optimize != Optimize::Debug,
         // Generic instances copied into each file that calls them, as C++ templates are
         // compiled in each: a shipping build's. A release build leaves them in their
@@ -62,16 +134,16 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
             ws.module(ws.root).build.regions
                 && !std::env::var_os("DZ_REGIONS").is_some_and(|v| v == "0")
         }),
+        mode,
     );
-    let c_dir = root.join("c");
     let obj_dir = c_dir.join("obj");
     // Not `build/bin`: the C++ build's stamp would take this executable for its own and
     // skip linking, so each backend keeps its program apart.
     let bin_dir = c_dir.join("bin");
-    for d in [&c_dir, &obj_dir, &bin_dir] {
+    for d in [c_dir, &obj_dir, &bin_dir] {
         if let Err(e) = std::fs::create_dir_all(d) {
             eprintln!("error: cannot create {}: {e}", d.display());
-            return ExitCode::FAILURE;
+            return Err(ExitCode::FAILURE);
         }
     }
     for (name, text) in &out.files {
@@ -80,7 +152,21 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         if !same {
             if let Err(e) = std::fs::write(&path, text) {
                 eprintln!("error: cannot write {}: {e}", path.display());
-                return ExitCode::FAILURE;
+                return Err(ExitCode::FAILURE);
+            }
+        }
+    }
+    // A module deleted or renamed, or one left with no instances to hold, leaves its files from
+    // an earlier build: never compiled or linked again, but taken away with their objects so
+    // that `build/c` holds this program's C and nothing else.
+    let written: std::collections::HashSet<&str> =
+        out.files.iter().map(|(n, _)| n.as_str()).collect();
+    for entry in std::fs::read_dir(c_dir).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if let Some(stem) = name.strip_suffix(".c").filter(|_| !written.contains(name.as_str())) {
+            let _ = std::fs::remove_file(entry.path());
+            for ext in ["o", "obj", "key"] {
+                let _ = std::fs::remove_file(obj_dir.join(format!("{stem}.{ext}")));
             }
         }
     }
@@ -90,10 +176,10 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         for u in &out.unsupported {
             eprintln!("  - {u}");
         }
-        return ExitCode::FAILURE;
+        return Err(ExitCode::FAILURE);
     }
 
-    let cc = c_compiler(args.cc);
+    let cc = c_compiler(cc);
     let tcc =
         Path::new(&cc).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"));
     // MSVC's `cl.exe` speaks its own command line (`toolchain.rs`), and needs the environment
@@ -177,11 +263,11 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     // the C compiler into `build/c/obj/` (spec §15.1). A C++ source among them fails here:
     // what C output does with C++ is D-0145's open question.
     let standard = ws.module(ws.root).build.cpp_standard.clone();
-    let lib_objects = match crate::native::build_libraries(ws, &cc, &c_dir, &opt, &standard) {
+    let lib_objects = match crate::native::build_libraries(ws, &cc, c_dir, &opt, &standard) {
         Ok(objects) => objects,
         Err(diags) => {
             dz_diag::emit_to_stderr(&analysis.map, &diags);
-            return crate::failure(&diags);
+            return Err(crate::failure(&diags));
         }
     };
     let started = timings.lap("C libraries", started);
@@ -253,10 +339,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     }
     let started = timings.lap("C compiler", started);
     if failed {
-        if args.timings {
-            crate::print_timings(&timings);
-        }
-        return ExitCode::FAILURE;
+        return Err(ExitCode::FAILURE);
     }
 
     let name = ws.module(ws.root).name.replace("::", "_");
@@ -267,7 +350,8 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     if msvc {
         let link =
             msvc_link(&cc, &opt, lto.is_some(), optimize, &objects, &lib_objects, &exe, &inputs);
-        return finish(link, &cc, &exe, timings, started, &args);
+        let exe = link_with(link, &cc, exe, timings, started)?;
+        return Ok(Built { exe, cc, libs: lib_objects });
     }
     let mut link = Command::new(&cc);
     link.args(&objects).args(&lib_objects).arg("-o").arg(&exe);
@@ -314,6 +398,13 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         let chosen = extra.iter().any(|a| a.starts_with("-fuse-ld") || a.starts_with("--ld-path="));
         if cfg!(windows) && !chosen && !crate::build::is_gcc(&cc) {
             link.arg("-fuse-ld=lld");
+            // `lld-link`'s own spelling of the ThinLTO cache, which `thin_lto_link` leaves out
+            // on Windows: without it every link generated code for every module again, and a
+            // one-line edit's release build of a 100-module project linked for 4.7 s.
+            if lto == crate::toolchain::THIN_LTO {
+                let cache = c_dir.join("obj").join("thinlto");
+                link.arg(format!("-Wl,/lldltocache:{}", cache.display()));
+            }
         }
     }
     // TCC's linker drops the objects' DWARF unless it is asked for it again.
@@ -321,7 +412,8 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         link.arg(if tcc { "-gdwarf" } else { "-g" });
     }
     link.args(&extra);
-    finish(link, &cc, &exe, timings, started, &args)
+    let exe = link_with(link, &cc, exe, timings, started)?;
+    Ok(Built { exe, cc, libs: lib_objects })
 }
 
 /// The C compiler: `--cc`, else `DZ_CC`, else the first of `cc`, `clang` and `gcc` that
@@ -370,33 +462,25 @@ fn msvc_link(
     crate::toolchain::link(cc, &compile, &all, &link_args, exe, lto, optimize == Optimize::Debug)
 }
 
-/// Runs the link, then the program when `dz run` asked for it.
-fn finish(
+/// Runs the link, and gives back the executable it made.
+fn link_with(
     mut link: Command,
     cc: &str,
-    exe: &Path,
-    mut timings: dz_driver::Timings,
+    exe: PathBuf,
+    timings: &mut dz_driver::Timings,
     started: Instant,
-    args: &CArgs<'_>,
-) -> ExitCode {
+) -> Result<PathBuf, ExitCode> {
     match link.output() {
         Ok(o) if o.status.success() => {}
         Ok(o) => {
             eprintln!("error: linking failed:\n{}", crate::toolchain::complaints(cc, &o));
-            return ExitCode::FAILURE;
+            return Err(ExitCode::FAILURE);
         }
         Err(e) => {
             eprintln!("error: cannot run `{cc}`: {e}");
-            return ExitCode::FAILURE;
+            return Err(ExitCode::FAILURE);
         }
     }
     timings.lap("link", started);
-    if args.timings {
-        crate::print_timings(&timings);
-    }
-    if args.run {
-        return crate::run_program(exe);
-    }
-    println!("built {}", exe.display());
-    ExitCode::SUCCESS
+    Ok(exe)
 }

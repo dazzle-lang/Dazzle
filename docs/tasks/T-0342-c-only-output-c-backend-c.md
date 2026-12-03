@@ -32,6 +32,59 @@ the C++ one does on Linux and macOS (done 2026-12-03); once
   description of the layout, and the manifest's `cpp = "…"` spelling (perhaps `c = "…"`,
   the user's call).
 
+**Decided (2026-12-03, the user's calls).**
+
+- **Parity first.** Before `dz_cpp` goes, the C build gains what only the C++ build has, so
+  no user sees a regression at any step: `dz test` and `dz bench` (`Mode::Tests`,
+  `Mode::Benches`, built through C++ today), the no-op build that analyses nothing when
+  nothing changed (`fresh.rs`, T-0192), the reuse of unchanged modules' analysis
+  (`reuse.rs`, T-0197), and a `std` compiled once and shared (`shared.rs`). Then C becomes
+  the default, the tests move to it, and the C++ side is deleted.
+- **The manifest keeps `cpp`**: `{ cpp = "…" }`, `[cpp]`, `[cpp.libs.*]` and
+  `[cpp.instantiate]` stay as they are spelled, to be decided later.
+- **`examples/sdl3` is left as it is.** A C++ library does not build through the C output,
+  and its ImGui panel is C++; C++ support may come back one day. Whether `dz_cppimport`'s
+  C++ parsing (classes, templates, overloads) is deleted or left dormant is asked when the
+  deletion comes.
+- **A debug build takes TCC**, and Dazzle carries it, so installing Dazzle is enough to build
+  and run: [T-0347](T-0347-dz-ships-tcc-building-running-needs.md).
+
+**Done so far (2026-12-03).**
+
+- **`dz test` and `dz bench --backend c`**: `dz_c::emit` takes a `Mode`. A program leaves
+  every `#[test]` and `#[bench]` function out; a test or benchmark binary keeps its own kind,
+  and its `main` lists them (`--list`) or runs the one named, a benchmark timed as the C++
+  harness times it (`harness_main`). `cbuild::build` is the C build with the program's or a
+  harness's mode and output directory (`build/c`, `build/c/test`, `build/c/bench`).
+  `crates/dz/tests/harness.rs` runs through both backends.
+- **`blackbox` in C**: it was passed through as it was, so `tests/bench` timed an empty
+  loop at 1 ns. Now the value goes through memory and a barrier, `DZ_BLACKBOX`.
+- **The no-op build**: `dz build --backend c` with nothing changed answers from a stamp
+  (`fresh::write_linked`), in 3 to 6 ms, as the C++ build does (T-0192); the C build's key
+  ends `backend c`, and `DZ_CC`, `DZ_CFLAGS` and `DZ_LDFLAGS` are in every key.
+- **ThinLTO's cache on Windows**, as `lld-link` spells it (`/lldltocache:`): a one-line
+  edit's release build of the 100-module project linked in 5.4 s without it, 0.39 s with.
+
+The 100-module project (`tools/bench_scale.py`), a release `dz`, clang, Windows; seconds:
+
+| | from clean | nothing changed | leaf edit | root edit |
+|---|---|---|---|---|
+| debug, C++ | 10.5 | 0.08 | 2.65 | 1.70 |
+| debug, C | 6.4 | 0.06 | 2.73 | 2.87 |
+| release, C++ | 17.2 | 0.08 | 3.34 | 1.82 |
+| release, C (with the cache) | 12.9 | 0.06 | 3.0 | |
+
+An edit spends its time differently. C++ skips ownership, instantiation and emission for the
+modules it cannot affect (`reuse.rs`, 0.08 s), then compiles for 1.4 s. C runs those three
+for the whole program (ownership 0.47 s, instantiation 0.27 s, emitting C 1.2 s), then
+compiles and links in 0.19 s.
+
+**Module reuse and the shared `std` are three tasks of their own**, the user's full redesign
+(2026-12-03): each module's C a pure function of its own inputs, so an edit compiles one
+file ([T-0348](T-0348-c-build-emits-only-modules-edit.md), done); only the affected modules
+lowered ([T-0349](T-0349-c-build-lowers-only-modules-edit.md)); `std` compiled once per user
+([T-0350](T-0350-c-build-compiles-std-once-per.md)).
+
 **Where the code is**
 
 | What | Where |
@@ -40,3 +93,8 @@ the C++ one does on Linux and macOS (done 2026-12-03); once
 | C emission (what replaces it) | `crates/dz_c/src/` |
 | C and C++ header import | `crates/dz_cppimport/src/` |
 | The backend chosen per build | `crates/dz/src/main.rs` (`--backend c`), `crates/dz/src/cbuild.rs` |
+| `dz test`, `dz bench` | `crates/dz/src/main.rs` (`cmd_harness`), `dz_c::Mode`, `harness_main` in `crates/dz_c/src/lib.rs` |
+| The C build, as a step others call | `cbuild::build` (returns `Built`) |
+| The no-op build's stamp | `crates/dz/src/fresh.rs` (`write` for C++, `write_linked` for C) |
+| Module reuse, C++ only so far | `crates/dz/src/reuse.rs`, `emit_reusing` in `main.rs`; `select` in `dz_driver::analyse_selecting` |
+| The shared `std`, C++ only | `crates/dz/src/shared.rs`, `build.rs` |

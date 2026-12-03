@@ -96,15 +96,16 @@ impl Gen<'_> {
         }
         self.types.declared.insert(name.clone());
         let vt = format!("{base}__vtable");
-        let _ = writeln!(self.types.forward, "typedef struct {vt} {vt};");
-        if self.thin_trait(sym) {
-            let _ = writeln!(self.types.forward, "typedef struct {name} {{ void* data; }} {name};");
+        self.types.entry(&vt).forward = Some(format!("typedef struct {vt} {vt};"));
+        // The handle holds only pointers, so it needs only its table's declaration.
+        let def = if self.thin_trait(sym) {
+            format!("struct {name} {{ void* data; }};\n")
         } else {
-            let _ = writeln!(
-                self.types.forward,
-                "typedef struct {name} {{ void* data; const {vt}* vt; }} {name};"
-            );
-        }
+            format!("struct {name} {{ void* data; const {vt}* vt; }};\n")
+        };
+        let handle = self.types.entry(&name);
+        handle.forward = Some(format!("typedef struct {name} {name};"));
+        handle.def = def;
         // The size and alignment of the type the object was made as, for `dyn_sizeof` and
         // `dyn_alignof` (D-0104).
         let mut def = format!("struct {vt} {{\n    size_t dz_size;\n    size_t dz_align;\n");
@@ -116,7 +117,9 @@ impl Gen<'_> {
         }
         def.push_str("    char unused;\n};\n");
         // The table holds function pointers only, so it can be defined after every type.
-        self.types.late.push_str(&def);
+        let entry = self.types.entry(&vt);
+        entry.def = def;
+        entry.late = true;
         name
     }
 

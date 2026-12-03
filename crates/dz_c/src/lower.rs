@@ -303,6 +303,7 @@ struct Lower<'g, 'a> {
     /// The C name of the function being lowered, which names what is lifted out of it.
     fn_c_name: String,
     /// Functions lifted out of this one, a `parallel for`'s passes: written before it.
+    /// `lifted_count` numbers them, and the `parallel` blocks' jobs.
     lifted: String,
     lifted_count: usize,
     /// The depth of `out` and of `scopes` where the statement being lowered began.
@@ -4766,7 +4767,19 @@ impl<'g, 'a> Lower<'g, 'a> {
                     .collect();
                 Expr::call(name.to_owned(), vals)
             }
-            "blackbox" => vals.into_iter().next().unwrap_or(Expr::raw("0")),
+            // The value is put in memory and passed through a barrier the optimiser cannot
+            // see into (`DZ_BLACKBOX`), so what comes back is opaque and what went in has
+            // escaped: a benchmark's work is neither folded nor deleted (spec §19 M15). Passed
+            // through as it was, `tests/bench` timed an empty loop at 1 ns.
+            "blackbox" => {
+                let (Some(&first), Some(v)) = (args.first(), vals.into_iter().next()) else {
+                    return self.unsupported("`blackbox` with no argument");
+                };
+                let t = self.ty(first).clone();
+                let tmp = self.temp_of(&t, v);
+                self.push(Stmt::Expr(Expr::call("DZ_BLACKBOX", vec![tmp.clone().addr()])));
+                tmp
+            }
             // The size and alignment of what a pointer points at, as it was made (`Box`,
             // D-0104): a trait object's are in its table; anything else is its own type.
             "dyn_sizeof" | "dyn_alignof" => {
@@ -5667,8 +5680,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                     continue;
                 }
             };
-            self.g.jobs += 1;
-            let job = format!("dz_job_{}", self.g.jobs);
+            // Named after the function it is in, not numbered across the program, so that a
+            // module's C does not depend on what was lowered before it (T-0348).
+            let job = format!("{}__job{}", self.fn_c_name, self.lifted_count);
+            self.lifted_count += 1;
             let fields: String =
                 tys.iter().enumerate().map(|(i, t)| format!(" {t} a{i};")).collect();
             let fields = if fields.is_empty() { " char unused;".to_owned() } else { fields };
