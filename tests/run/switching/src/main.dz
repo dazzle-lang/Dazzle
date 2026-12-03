@@ -72,6 +72,21 @@ fn grow(s: &mut Shape) {
     }
 }
 
+/// A variant with nothing in it, bound all the same: through a reference and by value.
+fn is_point(s: &Shape) -> bool {
+    return switch s {
+        case Point(&_) { true }
+        default { false }
+    }
+}
+
+fn owned_point(s: Shape) -> bool {
+    return switch s {
+        case Point(_) { true }
+        default { false }
+    }
+}
+
 fn unwrap_or<T: Clone>(m: Maybe<T>, fallback: T) -> T in fallback@home {
     return switch m {
         case Some(&s) { s.value.clone() }
@@ -134,6 +149,8 @@ fn main() {
         case Circle(c) { println!("{}", c.radius) }
         default {}
     }
+
+    println!("{} {} {}", is_point(&sh), is_point(&Shape::Point), owned_point(Shape::Point))
 
     let cfg = Config{}
     println!("{} {} {} {} {}", MODE_NAME, PICK, cfg.level, cfg.name, scaled(5))

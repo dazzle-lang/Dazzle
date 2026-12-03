@@ -15,6 +15,10 @@ Build time is measured for all three languages, in debug and in the mode asked f
 a one-line change to the program (EDIT), as someone working on it waits for. The programs
 are copied to target/bench_programs/ to be built, so the edit never reaches the suite.
 
+`--backend c` builds the Dazzle half with the C output (`dz build --backend c`, D-0145)
+instead of the C++ output, its C compiler the one of the C++ compiler's family: clang for
+clang++, gcc for g++. The C++ half is the same either way.
+
 The Dazzle half is `dz build`'s default, values placed in scope regions (spec §14.6,
 T-0152); `DZ_REGIONS=0` in the environment builds it with every value on the heap instead.
 `tools/bench_regions.py` measures those two against each other.
@@ -208,6 +212,7 @@ DAZZLE_PHASES = [
     "placement",
     "instantiate generics",
     "emit C++",
+    "emit C",
     # What the build read, recorded so a build with nothing changed can be skipped (T-0192).
     "build stamp",
 ]
@@ -228,12 +233,32 @@ def parse_timings(stderr):
     return phases
 
 
+# Which output `dz build` writes for the Dazzle half: "cpp" or "c" (`--backend`).
+BACKEND = "cpp"
+
+
+def c_compiler(cxx):
+    """The C compiler of C++ compiler `cxx`'s family, for the C output."""
+    name = Path(cxx).name
+    if "clang" in name:
+        return cxx.replace("clang++", "clang")
+    if "g++" in name:
+        return cxx.replace("g++", "gcc")
+    sys.exit(f"no C compiler known for {cxx}")
+
+
 def dz_build(dz, project, cxx, mode):
     """One `dz build` of `project`: its wall time and the phases `--timings` reported."""
-    cmd = [str(dz), "build", f"--{mode}", "--timings", "--cxx", cxx, str(project)]
+    if BACKEND == "c":
+        cmd = [str(dz), "build", f"--{mode}", "--timings", "--backend", "c", "--cc",
+               c_compiler(cxx), str(project)]
+        var = "DZ_CFLAGS"
+    else:
+        cmd = [str(dz), "build", f"--{mode}", "--timings", "--cxx", cxx, str(project)]
+        var = "DZ_CXXFLAGS"
     env = None
     if flags := program_flags(project.name):
-        env = {**os.environ, "DZ_CXXFLAGS": " ".join([os.environ.get("DZ_CXXFLAGS", ""), *flags]).strip()}
+        env = {**os.environ, var: " ".join([os.environ.get(var, ""), *flags]).strip()}
     wall, out = timed(cmd, env=env)
     if out.returncode != 0:
         sys.exit(f"dz build --{mode} failed for {project.name} with {cxx}:\n{out.stdout}{out.stderr}")
@@ -263,7 +288,8 @@ def build_dazzle(dz, program, cxx, mode, work, builds):
         shutil.rmtree(project / "build", ignore_errors=True)
         clean.append(dz_build(dz, project, cxx, mode))
     binary = work / exe(f"{program}-dazzle-{cxx}-{mode}")
-    shutil.copy2(project / "build" / "bin" / exe(module_name(project)), binary)
+    out = project / "build" / ("c" if BACKEND == "c" else "") / "bin"
+    shutil.copy2(out / exe(module_name(project)), binary)
 
     # The first edit adds the line and is not counted: what is timed is someone changing
     # a line in a project they have already built since its last edit.
@@ -598,6 +624,8 @@ def main():
     p.add_argument("--cxx", default=None, help="comma-separated compilers (default: clang++,g++)")
     p.add_argument("--dz", default=None, help="the dz binary (default: target/release/dz)")
     p.add_argument("--mode", choices=sorted(MODES), default="release")
+    p.add_argument("--backend", choices=["cpp", "c"], default="cpp",
+                   help="the Dazzle half's output: C++ (default) or C")
     p.add_argument("--runs", type=int, default=10)
     p.add_argument("--builds", type=int, default=3, help="clean builds of each half (default 3)")
     p.add_argument("--quick", action="store_true", help="small inputs and 2 runs")
@@ -616,6 +644,8 @@ def main():
     a = p.parse_args()
     if a.quick and (a.record or a.check):
         sys.exit("--quick runs small inputs, which say nothing about speed: not recorded or compared")
+    global BACKEND
+    BACKEND = a.backend
 
     programs = a.programs or sorted(d.name for d in SUITE.iterdir() if (d / "main.cpp").exists())
     for prog in programs:
@@ -671,7 +701,8 @@ def main():
     print(text)
     if a.markdown:
         Path(a.markdown).write_text(text, encoding="utf-8")
-    run = {"machine": info, "mode": a.mode, "results": results, "rust": rust_results}
+    run = {"machine": info, "mode": a.mode, "backend": a.backend, "results": results,
+           "rust": rust_results}
     if a.json:
         Path(a.json).write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
 

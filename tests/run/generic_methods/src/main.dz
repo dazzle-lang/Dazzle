@@ -50,6 +50,25 @@ fn wrap<T: Clone>(v: T) -> (i32, T) in v@home {
     return p.both(v)
 }
 
+struct Counter {
+    pub n: i64 = 0
+
+    pub fn bump<T>(&mut self, by: i64) {
+        n += by
+    }
+}
+
+/// A generic function whose parameter names only a type argument: no value in it has the
+/// parameter's type, and it is still emitted only per instance (T-0341).
+fn bumper<T>(c: &mut Counter, by: i64) {
+    c.bump<T>(by)
+}
+
+/// A generic function's instance taken as a value, in a generic function.
+fn register<T>(list: &mut List<fn(c: &mut Counter, by: i64)>) kills list@items {
+    list.push(bumper<T>)
+}
+
 fn double(x: i32) -> i32 {
     return x * 2
 }
@@ -94,4 +113,14 @@ fn main() {
     tally.add_all(bytes[..], weight_u8)
     println!("tally: {}", tally.count)
     println!("compare: {}", tally.count < 10)
+
+    let mut c = Counter{}
+    let mut bumps = List<fn(c: &mut Counter, by: i64)>()
+    register<i32>(&mut bumps)
+    register<bool>(&mut bumps)
+    for i in 0..bumps.len() {
+        let f: fn(c: &mut Counter, by: i64) = bumps[i]
+        f(&mut c, 2)
+    }
+    println!("bumps: {}", c.n)
 }

@@ -7,4 +7,5 @@ fold: 124
 longest: 3
 tally: 6
 compare: true
+bumps: 4
 drop a

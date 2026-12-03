@@ -2867,17 +2867,30 @@ impl<'g, 'a> Lower<'g, 'a> {
             let body = arm.body;
             let binding = arm.binding;
             let variant = arm.variants.first().copied();
+            // A variant with nothing in it has no member in the C union (`types.rs`), so its
+            // binding, `case Null(&_)`, is the union's own place as the variant's type:
+            // nothing can be read through it.
+            let empty = match (&peeled, variant) {
+                (Ty::Named { sym, args }, Some(vi)) => match self.g.table.get(*sym) {
+                    Some(ItemSig::Union { variants, .. }) => variants
+                        .get(vi)
+                        .is_some_and(|v| self.g.table.payload_types(*sym, args, v).is_empty()),
+                    _ => false,
+                },
+                _ => false,
+            };
             let s2 = s.clone();
             let stmts = self.nested(|l| {
                 if let (Some(b), Some(vi)) = (binding, variant) {
                     let bt = l.body.local(b).ty.clone();
                     let c = l.g.c_ty(&bt);
                     let u = if by_pointer { s2.arrow("u") } else { s2.field("u") };
-                    let payload = u.field(format!("v{vi}"));
-                    let init = if matches!(bt, Ty::Ref { .. } | Ty::Ptr { .. }) {
-                        payload.addr()
-                    } else {
-                        payload
+                    let by_ref = matches!(bt, Ty::Ref { .. } | Ty::Ptr { .. });
+                    let init = match (empty, by_ref) {
+                        (true, true) => Expr::raw(format!("({c})&{}", u.text())),
+                        (true, false) => Expr::raw(format!("({c}){{0}}")),
+                        (false, true) => u.field(format!("v{vi}")).addr(),
+                        (false, false) => u.field(format!("v{vi}")),
                     };
                     let name = l.names[b.index()].clone();
                     l.push(Stmt::Decl { ty: c, name, init: Some(init) });

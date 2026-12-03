@@ -909,8 +909,14 @@ impl<'a> Gen<'a> {
             if !modules.contains(&m) || !concrete(b) {
                 continue;
             }
+            // A function whose type parameters only ever name type arguments
+            // (`remover<T>` calling `w.bump<T>()`) has no value of a parameter's type, so
+            // its body looks concrete; it is still a template.
+            if dz_mono::is_generic_method(self.table, &b.owner) {
+                continue;
+            }
             match &b.owner {
-                BodyOwner::Fn(sym) => {
+                BodyOwner::Fn(sym) if !self.table.is_generic(*sym) => {
                     let _ = self.fn_name(*sym, &[]);
                 }
                 BodyOwner::Method { owner, name } if !self.table.is_generic(*owner) => {

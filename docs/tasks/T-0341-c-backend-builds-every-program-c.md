@@ -82,9 +82,7 @@ temporary array viewed as a slice, dropped as the statement ends.
 - speed: an optimised C build is not yet as fast as the C++ one's on most of
   `tests/bench_programs` (below);
 - outside `tests/run`: `examples/ecs` stops at a C compile error (`query.dz:114`, an
-  optional `Key<Entity>` where an integer is wanted); `tests/bench_programs/ecs` at a call of
-  `remove_from_storage` whose body is not found; `tests/bench_programs/json` at a C compile
-  error (`main.dz:477`, a tuple's field `v0` on something that is not one);
+  optional `Key<Entity>` where an integer is wanted);
 - every program warns about unused parameters under `-Wall -Wextra`, where the C++ output
   marks them unused (the C build does not pass those flags yet); and `cinterop`'s C draws
   one warning about a pointer's signedness, where a macro renames the function
@@ -97,8 +95,14 @@ temporary array viewed as a slice, dropped as the statement ends.
 Measure with a script that runs `dz run --backend c --cc tcc` on every `tests/run` program and
 sorts the outcomes; `C_BACKEND_PROGRAMS` takes each one that passes.
 
-Outside `tests/run` (2026-12-02): of `tests/bench_programs`, all but `ecs` (`typeof`, a call of `remove_from_storage` whose body is not found) and `json` (`typeof`,
-`dz_type_row`) print what C++ prints; `tests/bench` stops at its C++ library;
+Outside `tests/run` (2026-12-02): every program of `tests/bench_programs` prints what C++
+prints, with gcc and clang. `ecs` stopped at a generic function whose type parameter only
+named type arguments (`remove_component<T>` calling `w.remove_from_storage<T>()`): no value in
+it had the parameter's type, so `request_modules` took its template for a concrete function
+and emitted it, the parameter unresolved; it now asks the type table whether a function or
+method is generic. `json` stopped at `case Null(&_)`, a binding of a variant with nothing in
+it, which has no member in the C union; it is now the union's own place as the variant's
+type. `tests/run/generic_methods` and `tests/run/switching` hold both; `tests/bench` stops at its C++ library;
 `tests/workspace/good` prints what C++ prints. The other corpora under `tests/`
 (lex, parse, fmt, expand, errors, flow) never reach a backend. `crates/dz/tests`' integration
 tests (`matrix`, `deep`, `api`, `reuse`, `stamp`, `doc`) drive only the C++ pipeline.

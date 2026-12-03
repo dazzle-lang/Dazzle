@@ -6,5 +6,6 @@ true false
 yes
 6
 2
+false true true
 stop 7 2 stop 15
 4 9 1.5 11
