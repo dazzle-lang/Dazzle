@@ -3423,3 +3423,38 @@ to finish never does. The runtime asks once whether the CPU and system have AVX-
 `crates/dz_c/src/runtime.rs`). The C++ output's pool, which T-0342 removes, is left as it is.
 A single-threaded program's main thread has the same registers written: `nbody` on one
 thread ran at 10.38 cycles a pair, and the C++ one at 10.66, against 10.10 zeroed.
+
+## The benchmarks align every function and loop to 64 bytes (T-0346; 2026-12-03)
+
+The battle's Dazzle half with clang ran at 1.07× the Rust version written as index loops in
+one run and at 1.16× in the next, its two hot loops the same bytes in both: built through
+`dz`, the runtime's change put them at 640 M cycles against 586 M without it, and built by
+hand the other way round, 580 against 633. Where they land against the 64-byte fetch blocks
+decided it.
+
+To see which programs that touches, every half of every program was linked behind an
+object of 0, 16, 32 or 48 bytes of code, which shifts all of the half's code by that much,
+and built both plain and with every function and loop aligned to 64 bytes (the sweep's
+script is not kept; T-0346 has the numbers). Only the battle's Dazzle half with clang moved
+past the measurement's noise: 8.6% between its best placement and its worst, and 1.7%
+aligned, between the two and nearer the best. No other half, C++ and Rust included, moved
+by more than 2.3%, and aligning changed none of them by more than 1.6%, faster or slower.
+
+So `tools/bench_programs.py` aligns every half's optimised build, the three languages alike
+(`ALIGN_FLAGS`, `RUST_ALIGN`), and `--natural-layout` builds without it. clang's function
+alignment is an IR attribute and outlives link-time optimisation, but its loop alignment is a
+code generation option, and ThinLTO generates code at the link, so it goes to the linker's
+plugin: `-Wl,-plugin-opt,-align-loops=64`, which clang's driver does not pass on from
+`-falign-loops`. GCC keeps both per function. Rust takes LLVM's options through `-C
+llvm-args`. GCC leaves its cold paths (`.cold`, a bounds check's failure) unaligned, which is
+what they are split out for.
+
+For the link, `dz build --backend c` now gives it `DZ_CFLAGS`, as the C++ build gives it
+`DZ_CXXFLAGS` (a sanitizer needs it there too), and `DZ_LDFLAGS`, which go only to the link.
+ThinLTO's cache keys on the optimisation level and the target, not on an option given through
+the plugin, so the link keeps a cache folder for each set of those flags: otherwise code
+generated without `-align-loops` would be reused with it.
+
+`dz build` itself does not align: the padding made the battle's code 15% larger, which a large
+program pays in instruction cache, for a steadier time rather than a shorter one.
+

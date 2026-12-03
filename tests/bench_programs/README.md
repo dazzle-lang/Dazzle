@@ -83,7 +83,10 @@ measure placement over a real program's frame loop (T-0312).
   `-fno-finite-loops -fno-strict-aliasing`, which define two more things C++ leaves
   undefined (§16.5); those are Dazzle's cost to carry, so the C++ does not get them. A
   program's `cxx_flags.txt` holds flags both of its halves get, the Dazzle half through
-  `DZ_CXXFLAGS`: `raytrace`'s and `ecs`'s `-ffp-contract=off`. Without exceptions, C++ reports a failure as a value,
+  `DZ_CXXFLAGS`: `raytrace`'s and `ecs`'s `-ffp-contract=off`. Every half's optimised build,
+  in all three languages, starts each function and loop on a 64-byte boundary (T-0346),
+  since where a hot loop lands moved `ecs`'s Dazzle half with clang by 8.6% with no change
+  to its code; `--natural-layout` builds without it. Without exceptions, C++ reports a failure as a value,
   as Dazzle does; `expr` has the small `Result` type a codebase built that way writes in place
   of C++23's `std::expected`.
 - **The Rust is what a reviewer would accept** (2026-11-28; `ecs`'s since T-0172). Safe

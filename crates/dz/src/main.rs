@@ -114,7 +114,9 @@ Select MSVC explicitly with `--cxx cl`. A Developer Prompt is optional.
 
 `DZ_CXXFLAGS` in the environment adds flags to the command that compiles the
 generated code and links the program, after `dz`'s own: for example
-`DZ_CXXFLAGS=\"-fsanitize=address,undefined -g\"`. Vendored libraries do not get them.";
+`DZ_CXXFLAGS=\"-fsanitize=address,undefined -g\"`. Vendored libraries do not get them.
+With `--backend c`, `DZ_CFLAGS` does the same for the C compiler, and `DZ_LDFLAGS` adds
+flags to the link alone.";
 
 /// The stack every command runs on, the language server's included (T-0270). Each phase
 /// walks an expression by recursion, and a debug build's frames are large: on Windows'

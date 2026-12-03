@@ -81,6 +81,41 @@ MODES = {
 FLAGS = {**MODES, "debug": ["-O0", "-g"]}
 CXX_FLAGS = ["-std=c++17", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra"]
 
+# Every function and loop starts on a 64-byte boundary in each half's optimised build, all
+# three languages alike (T-0346). Where a hot loop lands against the processor's 64-byte
+# fetch blocks can move a program's time with no change to its code: shifting the battle's
+# code by 16 bytes made its Dazzle half 8.6% slower with clang. Aligned, it no longer moves.
+# The other eight programs, in every language, moved by under 2.5% either way, and aligning
+# changed their times by under 1.5%. `--natural-layout` builds without it.
+#
+# For each compiler family: flags for the compile, and for the link alone. clang's
+# function alignment is in the IR and outlives link-time optimisation; its loop alignment is
+# a code generation option, and LTO generates code at the link, so it goes to the linker's
+# LTO plugin (ld64 takes it through `-mllvm`). GCC records both per function.
+ALIGN_FLAGS = {
+    "clang": (["-falign-functions=64"],
+              ["-Wl,-mllvm,-align-loops=64" if sys.platform == "darwin"
+               else "-Wl,-plugin-opt,-align-loops=64"]),
+    "gcc": (["-falign-functions=64", "-falign-loops=64"], []),
+}
+# Rust's, through LLVM's own options: rustc runs the link-time optimisation itself.
+RUST_ALIGN = ["-C", "llvm-args=-align-all-functions=6", "-C", "llvm-args=-align-loops=64"]
+ALIGNED = True
+
+
+def align_flags(compiler, mode):
+    """The alignment flags for `compiler`'s family in `mode`: (compile, link). None in debug,
+    whose builds are timed but never run, nor for MSVC, nor on Windows, where clang links
+    with `lld-link`, which has no plugin."""
+    name = Path(compiler).name
+    if not ALIGNED or mode == "debug" or os.name == "nt":
+        return [], []
+    if "clang" in name:
+        return ALIGN_FLAGS["clang"]
+    if "g++" in name or "gcc" in name:
+        return ALIGN_FLAGS["gcc"]
+    return [], []
+
 
 def exe(name):
     return name + ".exe" if os.name == "nt" else name
@@ -256,9 +291,17 @@ def dz_build(dz, project, cxx, mode):
     else:
         cmd = [str(dz), "build", f"--{mode}", "--timings", "--cxx", cxx, str(project)]
         var = "DZ_CXXFLAGS"
-    env = None
-    if flags := program_flags(project.name):
-        env = {**os.environ, var: " ".join([os.environ.get(var, ""), *flags]).strip()}
+    compile_align, link_align = align_flags(cxx, mode)
+    env = {**os.environ}
+    if BACKEND == "c":
+        flags = [*program_flags(project.name), *compile_align]
+        if link_align:
+            env["DZ_LDFLAGS"] = " ".join([os.environ.get("DZ_LDFLAGS", ""), *link_align]).strip()
+    else:
+        # The C++ build gives `DZ_CXXFLAGS` to the link as well.
+        flags = [*program_flags(project.name), *compile_align, *link_align]
+    if flags:
+        env[var] = " ".join([os.environ.get(var, ""), *flags]).strip()
     wall, out = timed(cmd, env=env)
     if out.returncode != 0:
         sys.exit(f"dz build --{mode} failed for {project.name} with {cxx}:\n{out.stdout}{out.stderr}")
@@ -313,8 +356,9 @@ def build_cpp(program, cxx, mode, work, builds):
     def compile_(source, binary):
         # `-I`: the edited copy is compiled elsewhere, and finds a header beside `main.cpp`
         # (`ecs`'s library) there.
-        cmd = [cxx, *CXX_FLAGS, *FLAGS[mode], *program_flags(program), "-I", str(SUITE / program),
-               str(source), "-o", str(binary)]
+        compile_align, link_align = align_flags(cxx, mode)
+        cmd = [cxx, *CXX_FLAGS, *FLAGS[mode], *program_flags(program), *compile_align,
+               *link_align, "-I", str(SUITE / program), str(source), "-o", str(binary)]
         seconds, out = timed(cmd)
         if out.returncode != 0:
             sys.exit(f"{cxx} failed on {program}/main.cpp:\n{out.stderr}")
@@ -425,8 +469,13 @@ def build_rust(program, crate, version, mode, work, builds):
     if profile == "release":
         cmd.append("--release")
 
+    env = None
+    if profile == "release" and ALIGNED:
+        env = {**os.environ,
+               "RUSTFLAGS": " ".join([os.environ.get("RUSTFLAGS", ""), *RUST_ALIGN]).strip()}
+
     def build():
-        seconds, out = timed(cmd)
+        seconds, out = timed(cmd, env=env)
         if out.returncode != 0:
             sys.exit(f"cargo build failed for {program}/rust:\\n{out.stderr}")
         return seconds
@@ -612,6 +661,9 @@ def report(info, results, mode, runs, rust_results=()):
         "build `--param max-inline-insns-auto=70` (T-0190) and `--param inline-unit-growth=100` "
         "(T-0234). A program's `cxx_flags.txt` adds "
         "flags to both of its halves: `raytrace` and `ecs` have `-ffp-contract=off` (T-0174).",
+        "- Layout: " + ("every function and loop aligned to 64 bytes, in all three languages "
+                        "(T-0346)." if ALIGNED else "as each compiler lays it out "
+                        "(`--natural-layout`)."),
         f"- Dazzle: commit {info['commit']}",
         f"- Load average before / after: {info['load_before']} / {info['load_after']}",
     ]
@@ -626,6 +678,8 @@ def main():
     p.add_argument("--mode", choices=sorted(MODES), default="release")
     p.add_argument("--backend", choices=["cpp", "c"], default="cpp",
                    help="the Dazzle half's output: C++ (default) or C")
+    p.add_argument("--natural-layout", action="store_true",
+                   help="build without aligning every function and loop to 64 bytes (ALIGN_FLAGS)")
     p.add_argument("--runs", type=int, default=10)
     p.add_argument("--builds", type=int, default=3, help="clean builds of each half (default 3)")
     p.add_argument("--quick", action="store_true", help="small inputs and 2 runs")
@@ -644,8 +698,9 @@ def main():
     a = p.parse_args()
     if a.quick and (a.record or a.check):
         sys.exit("--quick runs small inputs, which say nothing about speed: not recorded or compared")
-    global BACKEND
+    global BACKEND, ALIGNED
     BACKEND = a.backend
+    ALIGNED = not a.natural_layout
 
     programs = a.programs or sorted(d.name for d in SUITE.iterdir() if (d / "main.cpp").exists())
     for prog in programs:

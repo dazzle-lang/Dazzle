@@ -239,12 +239,30 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         link.args(["-framework", f.as_str()]);
     }
     link.args(&inputs.flags).arg("-lm");
+    // `DZ_CFLAGS` reach the link too, as `DZ_CXXFLAGS` do the C++ build's: a sanitizer, or
+    // what link-time optimisation needs again where it compiles. `DZ_LDFLAGS` reach only the
+    // link, for what a compile would warn was unused: clang's ThinLTO generates code at the
+    // link, so its loop alignment is a plugin option there (`-Wl,-plugin-opt,-align-loops=64`),
+    // which the benchmarks give every half (T-0346).
+    let extra: Vec<String> = ["DZ_CFLAGS", "DZ_LDFLAGS"]
+        .iter()
+        .filter_map(|var| std::env::var(var).ok())
+        .flat_map(|v| v.split_whitespace().map(str::to_owned).collect::<Vec<_>>())
+        .collect();
     if let Some(lto) = &lto {
         // The link is where LTO optimises, so it takes the level and the kind again; ThinLTO
         // keeps each module's optimised code, so a link after an edit redoes only what changed.
         link.args(&opt).arg(lto);
         if lto == crate::toolchain::THIN_LTO {
-            let cache = c_dir.join("obj").join("thinlto");
+            // A cache of its own for each set of extra flags: the cache's key covers the
+            // optimisation level and the target, not an LLVM option given through the plugin,
+            // so code generated without `-align-loops` would be reused with it.
+            let mut cache = c_dir.join("obj").join("thinlto");
+            if !extra.is_empty() {
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                extra.hash(&mut h);
+                cache = cache.join(format!("{:016x}", h.finish()));
+            }
             link.args(crate::build::thin_lto_link(&flags, &cache));
         }
     }
@@ -252,6 +270,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     if matches!(optimize, Optimize::Debug) {
         link.arg(if tcc { "-gdwarf" } else { "-g" });
     }
+    link.args(&extra);
     match link.output() {
         Ok(o) if o.status.success() => {}
         Ok(o) => {
