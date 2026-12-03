@@ -27,7 +27,7 @@ Dazzle gets two backends, C and Cranelift, and its foreign interface becomes C's
 | Every test program, every benchmark and every example but `sdl3` (its ImGui panel is C++) built through C, printing what the C++ build prints, through clang, GCC and TCC, with no warning | T-0341 |
 | Threads, the pool of workers, atomics and `#[thread_local]` statics in the C output | T-0341 |
 | A development build through TCC: a one-function edit of a 4,000-line game in a quarter of a second | T-0341 |
-| An optimised build as fast as the C++ output: 0.65 to 1.11 of its time on the nine benchmarks | T-0341 |
+| An optimised build as fast as the C++ output: 0.70 to 0.99 of its time on the nine benchmarks | T-0341 |
 | A release build after an edit to a function compiles only the file it is in | T-0341 |
 | Windows: the C output built by MSVC and clang, with the runtime's files, clocks and threads Windows' own | T-0345 |
 | C is the only output: the C++ backend and importing C++ headers removed | T-0342 |
