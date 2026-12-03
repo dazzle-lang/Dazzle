@@ -1400,9 +1400,47 @@ static dz_parallel_job dz_pool_take(dz_job_group* group) {
     return job;
 }
 
+// A job starts with AVX-512's upper registers, zmm16 to zmm31, zeroed. glibc's `memset` and
+// `memcpy` use them on a CPU that has them, and a register written stays allocated in the
+// physical register file, which a core's two hardware threads share, until an instruction
+// that zeroes it frees it; a context switch frees them too, so a thread that never sleeps
+// keeps them. On a Zen 4, `nbody`'s block thread, which ran glibc's copies between steps
+// and is the last to finish, ran its part 13% slower than a worker, and slowed the worker
+// beside it as much: the step waited on both, and the C output took 1.07 of the C++
+// output's time, whose `std::thread`s are new each step. Zeroed, 0.97. `vzeroupper` clears
+// zmm0 to zmm15 only, and did nothing here. x86-64 through GCC or Clang only, where it is
+// written; TCC's assembler has no AVX-512, and MSVC no inline assembly.
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && !defined(__TINYC__)
+__attribute__((target("avx512f"))) static void dz_upper_vectors_zero(void) {
+    __asm__ volatile(
+        "vpxord %zmm16, %zmm16, %zmm16\n\tvpxord %zmm17, %zmm17, %zmm17\n\t"
+        "vpxord %zmm18, %zmm18, %zmm18\n\tvpxord %zmm19, %zmm19, %zmm19\n\t"
+        "vpxord %zmm20, %zmm20, %zmm20\n\tvpxord %zmm21, %zmm21, %zmm21\n\t"
+        "vpxord %zmm22, %zmm22, %zmm22\n\tvpxord %zmm23, %zmm23, %zmm23\n\t"
+        "vpxord %zmm24, %zmm24, %zmm24\n\tvpxord %zmm25, %zmm25, %zmm25\n\t"
+        "vpxord %zmm26, %zmm26, %zmm26\n\tvpxord %zmm27, %zmm27, %zmm27\n\t"
+        "vpxord %zmm28, %zmm28, %zmm28\n\tvpxord %zmm29, %zmm29, %zmm29\n\t"
+        "vpxord %zmm30, %zmm30, %zmm30\n\tvpxord %zmm31, %zmm31, %zmm31");
+}
+// Whether the CPU and the system have AVX-512, asked once, under the pool's lock.
+static int dz_pool_avx512 = -1;
+#define DZ_JOB_START()                                                                       \
+    do {                                                                                     \
+        if (dz_pool_avx512) { dz_upper_vectors_zero(); }                                     \
+    } while (0)
+#define DZ_POOL_ASK_AVX512()                                                                 \
+    do {                                                                                     \
+        if (dz_pool_avx512 < 0) { dz_pool_avx512 = __builtin_cpu_supports("avx512f") != 0; } \
+    } while (0)
+#else
+#define DZ_JOB_START() ((void)0)
+#define DZ_POOL_ASK_AVX512() ((void)0)
+#endif
+
 // Runs a job taken under the lock, and counts it finished; the lock is held again after.
 static void dz_pool_run(dz_job_group* group, dz_parallel_job job) {
     pthread_mutex_unlock(&dz_pool_lock);
+    DZ_JOB_START();
     job.run(job.context);
     pthread_mutex_lock(&dz_pool_lock);
     if (--group->left == 0) { pthread_cond_broadcast(&dz_pool_done); }
@@ -1466,6 +1504,7 @@ void dz_native_parallel_run(dz_parallel_job* jobs, size_t count) {
     }
     dz_job_group group = {jobs, count, 1, count, NULL};
     pthread_mutex_lock(&dz_pool_lock);
+    DZ_POOL_ASK_AVX512();
     const size_t workers = dz_pool_start();
     if (workers > 0) {
         dz_job_group** link = &dz_pool_queue;

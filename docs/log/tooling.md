@@ -3390,3 +3390,36 @@ array in a struct a call returns lives only to the end of the full expression, s
 format call read it after its lifetime. Debian's clang 19 and gcc 14 said nothing, and the
 program printed the right thing. An array a call returns is now indexed from a temporary
 (`Lower::index`).
+
+## `nbody`: the pool's jobs start with AVX-512's upper registers zeroed (2026-12-03)
+
+`nbody`, the parallel benchmark, ran 1.06-1.07 of the C++ output's time through clang and
+1.09 through gcc, though its inner loop is the C++ one instruction for instruction, and run
+on one thread the C output was 3% faster. The pool was not the cost: Dazzle's workers stay
+from step to step, where the C++ and Rust halves start a thread per core each step, and with
+small steps (64 bodies, 20,000 steps) the C output runs in a tenth of C++'s time.
+
+The same instruction count took 3.6% more cycles. Tried and ruled out: loop alignment
+(`-falign-loops` 1 to 64: no change), waking the workers (spinning before sleeping: worse;
+one wake each, chained: no change), migrations (each worker pinned to a core: no change),
+the slice read from the block thread's stack at each body (copied to a local: no change),
+the bodies' cache lines (the sequential update skipped: no change), interrupts (the same on
+every CPU), the floating-point control word, speculative store bypass, `vzeroupper`. Timing
+each part by TSC found it: the block thread's part ran 13% slower than a worker's, uniformly
+from its first slice to its last, and so did the worker on the same core's other hardware
+thread; the step waited on both. Pinning the block thread to CPU 0, then to CPU 3, moved the
+slow core with it. The same generated code started a thread per part, as C++ does, ran at
+C++'s speed.
+
+Zeroing zmm16 to zmm31 (`vpxord`) at the start of each job fixed it: 10.57 cycles a pair of
+bodies to 10.11 (C++ 10.16), and the wall time from 1.07 of C++'s to 0.97 through clang, from
+1.09 of g++'s to 0.97 through gcc. glibc's `memset` and `memcpy` use those registers on an
+AVX-512 CPU, and the block thread had written all sixteen (all zero by then), a worker two or
+three. The likely mechanism: a written register holds an entry of the physical register file
+the core's two hardware threads share until a zeroing idiom frees it, and a context switch
+frees them too, which a thread started per step gets and a block thread that is always last
+to finish never does. The runtime asks once whether the CPU and system have AVX-512
+(`__builtin_cpu_supports`), on x86-64 through GCC and Clang (`dz_pool_run` in
+`crates/dz_c/src/runtime.rs`). The C++ output's pool, which T-0342 removes, is left as it is.
+A single-threaded program's main thread has the same registers written: `nbody` on one
+thread ran at 10.38 cycles a pair, and the C++ one at 10.66, against 10.10 zeroed.
