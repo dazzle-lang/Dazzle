@@ -365,6 +365,18 @@ path as unlikely.
 
 What is left:
 
+- **`ecs` and `json`, first measured 2026-12-02** (they built only then; the full suite,
+  `tools/bench_programs.py --backend c` at 3e187c1 against v0.3.0's run of the same
+  evening, the C output's time over the C++ output's): `ecs` 1.43 on gcc (154 ms against
+  108) and 1.08 on clang; `json` 1.13 on gcc and 1.15 on clang. Not looked into yet:
+  start from the store-forwarding counters, as for the seven above.
+- **A one-line change in release compiles most of the program again.** `dz_program.h`
+  is shared by every `.c` file, and an object's key hashes every header's text
+  (`cbuild.rs`), so an edit to `main.dz` that adds or changes a declaration recompiles
+  `std.c`, `dz_rt.c`, `dz_glue.c` and every module's file, and ThinLTO links all of it
+  again: `ecs` on clang 0.83 s after the change against 0.84 s from clean, where the C++
+  output took 0.36 s. A header per module, or a key of the declarations a file uses,
+  would leave the rest alone.
 - **clang `generics` (1.05)**: all of the gap was `memmove`, 5.7% of cycles against
   1.2%, stalled in store-forwarding failures. ThinLTO inlined `String::make_room` into
   `word`, and clang then read the string's heap pointer unconditionally, choosing the
