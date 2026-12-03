@@ -5688,7 +5688,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 tys.iter().enumerate().map(|(i, t)| format!(" {t} a{i};")).collect();
             let fields = if fields.is_empty() { " char unused;".to_owned() } else { fields };
             let passed: Vec<String> = (0..tys.len()).map(|i| format!("c->a{i}")).collect();
-            let _ = writeln!(self.g.helper_protos, "typedef struct {job} {{{fields} }} {job};");
+            // A type like any other, defined in each file that names it, after the types its
+            // fields hold by value.
+            let entry = self.g.types.entry(&job);
+            entry.def = format!("typedef struct {job} {{{fields} }} {job};\n");
+            entry.holds = tys.iter().map(|t| t.trim_end_matches('*').trim().to_owned()).collect();
             let _ = writeln!(self.g.helper_protos, "static void {job}_run(void* context);");
             let _ = write!(
                 self.g.helper_defs,

@@ -765,6 +765,7 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
             optimize,
             cc.as_deref(),
             line_directives,
+            None,
             &mut timings,
         ) {
             Ok(b) => b.exe,

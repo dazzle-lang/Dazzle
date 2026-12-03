@@ -32,6 +32,11 @@ pub struct Reflection {
 }
 
 impl Reflection {
+    /// Nothing named a type for the table.
+    pub fn is_empty(&self) -> bool {
+        self.types.is_empty()
+    }
+
     fn intern(&mut self, key: String, ty: Ty, open: bool) -> u32 {
         if let Some(id) = self.ids.get(&key) {
             return *id;

@@ -2,59 +2,53 @@
 id: T-0349
 title: The C build lowers only the modules an edit can affect
 milestone: none
-status: open
+status: done
 kind: feature
 area: codegen
 ---
 
 **What it is.** The second of T-0348's three steps toward the C++ build's reuse. The C++
 build re-runs ownership, instantiation and emission only for the modules an edit can affect
-(`reuse.rs`, T-0197); the C build does all three for the whole program every build. Since
-T-0348 a module's C is a pure function of its own inputs, so an edit compiles one file; what
-is left is the work before the compiler. On the 100-module project (`tools/bench_scale.py`)
-a one-line edit's debug build (3.0 s) spends ownership 0.46 s, instantiation 0.26 s and
-emitting C 1.4 s, of which lowering is 0.89 s and putting the files together 0.42 s
-(measured 2026-12-03). The C++ build's same edit spends 0.08 s there.
+(`reuse.rs`, T-0197); the C build did all three for the whole program every build. On the
+100-module project (`tools/bench_scale.py`) a one-line edit's debug build took 3.0 s:
+ownership 0.46 s, instantiation 0.26 s and emitting C 1.4 s, of which lowering was 0.89 s
+(measured 2026-12-03).
 
-**The design** (worked out 2026-12-03, not built):
+**What was built** (2026-12-03):
 
-- **Lowering makes named pieces**, kept apart from putting files together: functions (own,
-  instance, copied inline), helpers made per type (copied or the glue's), trait tables,
-  statics, types, string literals and locations. Files are then put together from pieces
-  alone, the glue in an order fixed by names rather than by lowering's.
-- **A record per module**: the pieces its own functions reach, closed over the identifiers
-  their texts name, and a fingerprint of what other modules' C reads of it beyond its
-  signatures. A build lowers the modules `reuse.rs`'s selection chooses, takes the others'
-  pieces from their records, and puts every file together from the union; instances change
-  hands between modules then without lowering anything.
-- **What only lowering knows**: a function's out form (`lower::out_kind`, which reads its
-  body), whether it takes a result placement, and the text of the bodies copied into callers
-  (`#[inline]`, and in an optimised build those `copied_body` picks). When a lowered
-  module's fingerprint differs from its record, the kept modules above it are lowered too,
-  after instantiating again for them, as `emit_reusing` does for C++ when instances change
-  hands.
-- **`request` lowers a body only for a chosen module**; for the others it records the body,
-  which a call reads, and leaves the text to the record. Bodies made on demand (a `const`'s
-  value, a field's default, `drop` and `copy`) must be decided first: always asked for, as a
-  module's own, or held to the interface, so a record is never missing one.
-- A program that reads the type table is lowered whole, as the C++ build does.
-- `DZ_INCREMENTAL=verify` lowers the whole program too and fails on any difference;
-  `crates/dz/tests/incremental.rs` runs through C.
+- **Lowering makes named pieces** (`dz_c::Pieces`): functions (a module's own, instances,
+  copies), helpers made per type, trait tables, natives, types, string literals and
+  locations. The files are put together from pieces alone (`pieces::assemble`).
+- **One store of every piece** beside the records (`reuse::Records::store`). A build lowers
+  the modules `reuse.rs`'s selection chooses and takes the rest from the store
+  (`Pieces::kept`): what the kept modules' own functions reach, without a lowered module's
+  own functions.
+- **Facts**: what a module's callers' C reads of it beyond its signatures (its functions'
+  out form, whether one takes a result placement, the text of those copied into callers),
+  hashed into its record. When a lowered module's facts change, the kept modules above it
+  are instantiated again and lowered too.
+- A program that reads the type table is lowered whole.
+- `DZ_INCREMENTAL=verify` lowers the whole program too and fails on any file that differs;
+  `crates/dz/tests/incremental.rs` runs every scenario through C as well as C++.
 
-**Putting the files together** may need the same treatment once lowering is gone: 0.42 s
-for 100 modules, mostly scanning texts for identifiers.
+**Result**: the same edit takes 1.53 s. Ownership is 20 ms, instantiation 11 ms, and emitting
+C 0.36 s, of which lowering is 11 ms, taking the kept pieces 65 ms and putting the files
+together 0.25 s. Verify held on leaf, middle and root edits, and through files and modules
+added, deleted and renamed. Every function body is what T-0348 wrote, so the benchmarks run
+the same code.
 
-**Done when** the 100-module project's one-line edit lowers only the edited module,
-`verify` holds over the edit corpus, and the benchmarks keep their speed.
+**What is left**: placement (0.24 s) and type checking (0.19 s) still run on the whole
+program, and every file is put together again, though a kept module's own `.c` cannot change.
+T-0350 shares `std`'s objects across projects.
 
 ## Where the code is
 
 | What | Where |
 |---|---|
-| Lowering, the pieces, putting files together | `crates/dz_c/src/lib.rs` (`emit`, `Gen::request`, `request_modules`, `split_helpers`) |
+| Lowering, which modules, the pieces taken out of `Gen` | `crates/dz_c/src/lib.rs` (`emit`, `Gen::request`, `request_modules`, `split_helpers`, `idents`) |
+| The pieces, the store's text, the kept closure, putting files together | `crates/dz_c/src/pieces.rs` (`Pieces::kept`, `reach`, `to_text`, `assemble`) |
 | Out form, copied bodies | `crates/dz_c/src/lower.rs` (`out_kind`), `crates/dz_c/src/lib.rs` (`copied_body`, `Gen::function`) |
-| Types | `crates/dz_c/src/types.rs` (`Types::section`) |
-| Statics | `crates/dz_c/src/glue.rs` (`static_place`) |
-| Which modules an edit affects, records, the C++ loop | `crates/dz/src/reuse.rs`, `crates/dz/src/main.rs` (`emit_reusing`) |
-| The C build | `crates/dz/src/cbuild.rs` |
+| Types, each type's names found once | `crates/dz_c/src/types.rs` (`section`, `TypeDeps`) |
+| Records, the store, facts, which modules | `crates/dz/src/reuse.rs` (`load_c`, `write_c`, `store`, `facts_changed`, `select`) |
+| The loop: lower, check facts, verify | `crates/dz/src/cbuild.rs` (`cmd`, `build`, `Reusing`) |
 | The edit corpus | `crates/dz/tests/incremental.rs` |

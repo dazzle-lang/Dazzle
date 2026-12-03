@@ -1,0 +1,651 @@
+//! What lowering makes, by name, and the files put together from it (T-0348, T-0349).
+//!
+//! Lowering a program gives named **pieces**: each function (a module's own, an instance, or
+//! one copied into each file that calls it), each helper made per type, each trait table, the
+//! types, the string literals and the source locations. A module's files, and the glue, are
+//! then put together from pieces alone, so a build that lowers only some modules can take the
+//! others' pieces from what an earlier build recorded and put together the same files.
+//!
+//! **The store** is every piece of the last build, by name (`dz`'s `reuse::Records::store`).
+//! What a build keeps of it is what the modules it does not lower reach from their own
+//! functions, closed over the identifiers their texts name (`Pieces::kept`); with what this
+//! build lowered and what the program makes each build (its statics, `main`), that is every
+//! piece a whole build makes.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::fmt::Write;
+
+use dz_project::{ModuleId, Workspace};
+
+use crate::idents;
+use crate::types::{section, TypeDef, TypeDeps};
+
+/// A function: its module's own, or an instance made from a generic (or a constant's value,
+/// a field's default, a default argument's), with how files copy it.
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
+pub struct FnPiece {
+    /// The module it was lowered for, as a file name's stem.
+    pub module: String,
+    pub instance: bool,
+    pub proto: String,
+    pub def: String,
+    /// Copied `static inline` into each file that names it: 1, or 2 forced inline.
+    pub inline: u8,
+}
+
+/// A helper made per type (a drop, a copy, a default, a trait table's entry), as lowering
+/// wrote it, `static`: copied into each file that names it, or the glue's alone, when it
+/// keeps a `static` of its own.
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
+pub struct Helper {
+    pub proto: String,
+    pub def: String,
+    pub copied: bool,
+}
+
+/// Everything files are put together from, by C name.
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
+pub struct Pieces {
+    pub fns: BTreeMap<String, FnPiece>,
+    pub helpers: BTreeMap<String, Helper>,
+    /// Each trait table's definition, without `static`.
+    pub tables: BTreeMap<String, String>,
+    /// The runtime's natives, by their C name, and their prototypes.
+    pub natives: BTreeMap<String, String>,
+    pub types: BTreeMap<String, TypeDef>,
+    pub strings: BTreeMap<String, String>,
+    pub locations: BTreeMap<String, String>,
+}
+
+/// What the program itself makes at each build, around the pieces: its statics, the type
+/// table, and its entry.
+pub struct Program {
+    pub entry: Option<String>,
+    /// The statics' globals, in the glue.
+    pub globals: String,
+    /// Their declarations, in each file that names them.
+    pub externs: Vec<String>,
+    pub type_table: String,
+    /// The glue's end: the statics built and dropped, and `main`.
+    pub tail: String,
+    /// Whether anything runs at the same time, which makes `Rc`'s counts atomic.
+    pub parallel: bool,
+}
+
+impl Pieces {
+    /// Adds what `other` has that this has not.
+    pub fn merge(&mut self, other: Pieces) {
+        fn add<V>(into: &mut BTreeMap<String, V>, from: BTreeMap<String, V>) {
+            for (k, v) in from {
+                into.entry(k).or_insert(v);
+            }
+        }
+        add(&mut self.fns, other.fns);
+        add(&mut self.helpers, other.helpers);
+        add(&mut self.tables, other.tables);
+        add(&mut self.natives, other.natives);
+        add(&mut self.types, other.types);
+        add(&mut self.strings, other.strings);
+        add(&mut self.locations, other.locations);
+    }
+
+    /// The names of the pieces `roots` reach: themselves, and every piece any of their texts
+    /// names, but the functions `skip` leaves out, and what only they name.
+    fn reach<'a>(
+        &'a self,
+        roots: impl IntoIterator<Item = &'a str>,
+        skip: &dyn Fn(&FnPiece) -> bool,
+    ) -> HashSet<&'a str> {
+        // Every name once, in one set: a store holds megabytes of text, and each identifier in
+        // it is looked up.
+        let known: HashSet<&str> = (self.fns.keys())
+            .chain(self.helpers.keys())
+            .chain(self.tables.keys())
+            .chain(self.natives.keys())
+            .chain(self.types.keys())
+            .chain(self.strings.keys())
+            .chain(self.locations.keys())
+            .map(String::as_str)
+            .collect();
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut todo: Vec<&str> = roots.into_iter().collect();
+        let mut texts: Vec<&str> = Vec::new();
+        while let Some(n) = todo.pop() {
+            if seen.contains(n) {
+                continue;
+            }
+            texts.clear();
+            if let Some(f) = self.fns.get(n) {
+                if skip(f) {
+                    continue;
+                }
+                texts.extend([f.proto.as_str(), f.def.as_str()]);
+            }
+            seen.insert(n);
+            if let Some(h) = self.helpers.get(n) {
+                texts.extend([h.proto.as_str(), h.def.as_str()]);
+            }
+            texts.extend(self.tables.get(n).map(String::as_str));
+            texts.extend(self.natives.get(n).map(String::as_str));
+            if let Some(t) = self.types.get(n) {
+                texts.push(&t.def);
+                texts.extend(t.forward.as_deref());
+            }
+            texts.extend(self.locations.get(n).map(String::as_str));
+            for t in &texts {
+                todo.extend(
+                    idents(t).filter_map(|w| known.get(w).copied()).filter(|w| !seen.contains(w)),
+                );
+            }
+        }
+        seen
+    }
+
+    /// The pieces `roots` reach, as [`Pieces::reach`] finds them.
+    pub fn closure<'a>(
+        &'a self,
+        roots: impl IntoIterator<Item = &'a str>,
+        skip: &dyn Fn(&FnPiece) -> bool,
+    ) -> Pieces {
+        let names = self.reach(roots, skip);
+        self.clone().only(&names)
+    }
+
+    /// These pieces, but those `names` does not hold.
+    fn only(self, names: &HashSet<&str>) -> Pieces {
+        fn keep<V>(map: BTreeMap<String, V>, names: &HashSet<&str>) -> BTreeMap<String, V> {
+            map.into_iter().filter(|(k, _)| names.contains(k.as_str())).collect()
+        }
+        Pieces {
+            fns: keep(self.fns, names),
+            helpers: keep(self.helpers, names),
+            tables: keep(self.tables, names),
+            natives: keep(self.natives, names),
+            types: keep(self.types, names),
+            strings: keep(self.strings, names),
+            locations: keep(self.locations, names),
+        }
+    }
+
+    /// What an earlier build's pieces hold of the modules not lowered now: the pieces their
+    /// own functions reach, but a lowered module's own functions, which are lowered again, and
+    /// what only those name. Not a function copied into its callers: a kept module above one
+    /// whose copied functions changed is lowered too (`Emitted::facts`).
+    pub fn kept(self, lowered: &HashSet<&str>) -> Pieces {
+        let roots = self
+            .fns
+            .iter()
+            .filter(|(_, f)| !f.instance && !lowered.contains(f.module.as_str()))
+            .map(|(n, _)| n.as_str());
+        let names: HashSet<String> = self
+            .reach(roots, &|f| !f.instance && f.inline == 0 && lowered.contains(f.module.as_str()))
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        self.only(&names.iter().map(String::as_str).collect())
+    }
+
+    /// As text, for the store: each piece a line of its kind, name and field count,
+    /// then each field as its length in bytes on a line and its text.
+    pub fn to_text(&self) -> String {
+        fn field(out: &mut String, s: &str) {
+            let _ = write!(out, "{}\n{s}\n", s.len());
+        }
+        let mut out = String::new();
+        let piece = |out: &mut String, kind: &str, name: &str, fields: &[&str]| {
+            let _ = writeln!(out, "{kind} {name} {}", fields.len());
+            for f in fields {
+                field(out, f);
+            }
+        };
+        for (n, f) in &self.fns {
+            let flags = format!("{}{}", u8::from(f.instance), f.inline);
+            piece(&mut out, "fn", n, &[&f.module, &flags, &f.proto, &f.def]);
+        }
+        for (n, h) in &self.helpers {
+            let copied = if h.copied { "1" } else { "0" };
+            piece(&mut out, "helper", n, &[copied, &h.proto, &h.def]);
+        }
+        for (n, t) in &self.tables {
+            piece(&mut out, "table", n, &[t]);
+        }
+        for (n, p) in &self.natives {
+            piece(&mut out, "native", n, &[p]);
+        }
+        for (n, t) in &self.types {
+            let flags = format!(
+                "{}{}{}",
+                u8::from(t.forward.is_some()),
+                u8::from(t.late),
+                u8::from(t.declares_only)
+            );
+            let holds = t.holds.join(" ");
+            let forward = t.forward.as_deref().unwrap_or("");
+            piece(&mut out, "type", n, &[&flags, forward, &t.def, &holds]);
+        }
+        for (n, s) in &self.strings {
+            piece(&mut out, "string", n, &[s]);
+        }
+        for (n, l) in &self.locations {
+            piece(&mut out, "location", n, &[l]);
+        }
+        out
+    }
+
+    /// What [`Pieces::to_text`] wrote; `None` for anything else.
+    pub fn from_text(text: &str) -> Option<Pieces> {
+        let mut out = Pieces::default();
+        let mut rest = text;
+        let line = |rest: &mut &str| -> Option<String> {
+            let (l, r) = rest.split_once('\n')?;
+            *rest = r;
+            Some(l.to_owned())
+        };
+        while !rest.is_empty() {
+            let head = line(&mut rest)?;
+            let mut parts = head.split(' ');
+            let (kind, name, count) = (parts.next()?, parts.next()?, parts.next()?);
+            let count: usize = count.parse().ok()?;
+            let mut fields = Vec::with_capacity(count);
+            for _ in 0..count {
+                let len: usize = line(&mut rest)?.parse().ok()?;
+                let f = rest.get(..len)?.to_owned();
+                rest = rest.get(len..)?.strip_prefix('\n')?;
+                fields.push(f);
+            }
+            let name = name.to_owned();
+            let flag = |s: &str, i: usize| s.as_bytes().get(i).map(|b| *b == b'1');
+            match (kind, fields.as_slice()) {
+                ("fn", [module, flags, proto, def]) => {
+                    let inline = flags.as_bytes().get(1).map(|b| b.wrapping_sub(b'0'))?;
+                    out.fns.insert(
+                        name,
+                        FnPiece {
+                            module: module.clone(),
+                            instance: flag(flags, 0)?,
+                            proto: proto.clone(),
+                            def: def.clone(),
+                            inline,
+                        },
+                    );
+                }
+                ("helper", [copied, proto, def]) => {
+                    let copied = copied == "1";
+                    out.helpers
+                        .insert(name, Helper { proto: proto.clone(), def: def.clone(), copied });
+                }
+                ("table", [t]) => {
+                    out.tables.insert(name, t.clone());
+                }
+                ("native", [p]) => {
+                    out.natives.insert(name, p.clone());
+                }
+                ("type", [flags, forward, def, holds]) => {
+                    out.types.insert(
+                        name,
+                        TypeDef {
+                            forward: flag(flags, 0)?.then(|| forward.clone()),
+                            def: def.clone(),
+                            holds: holds.split_whitespace().map(str::to_owned).collect(),
+                            late: flag(flags, 1)?,
+                            declares_only: flag(flags, 2)?,
+                        },
+                    );
+                }
+                ("string", [s]) => {
+                    out.strings.insert(name, s.clone());
+                }
+                ("location", [l]) => {
+                    out.locations.insert(name, l.clone());
+                }
+                _ => return None,
+            }
+        }
+        Some(out)
+    }
+}
+
+/// The files the program's C is: the runtime, each module's own functions in `<module>.c`,
+/// each instance in the `.inst.c` of the first module, in `order`, whose code needs it, and
+/// the glue. Each file declares and defines what it names, and nothing else, so each module's
+/// files are a pure function of its own code, what it uses and the build's options (T-0348).
+pub fn assemble(
+    ws: &Workspace,
+    order: &[ModuleId],
+    p: &Pieces,
+    program: &Program,
+) -> (Vec<(String, String)>, Vec<String>) {
+    // The functions, trait tables and statics a file can name are declared in the file
+    // itself, only those it names, as are the types it names; there is no header.
+    let mut decls: Vec<String> = Vec::new();
+    let entry_head = program.entry.as_ref().map(|e| format!(" {e}("));
+    for f in p.fns.values().filter(|f| f.inline == 0) {
+        let hot = entry_head.as_ref().is_some_and(|h| f.proto.contains(h.as_str()));
+        decls.push(format!("{}{};", if hot { "DZ_HOT " } else { "" }, f.proto));
+    }
+    // What is made per type: a drop, a default, a copy, a trait table's entry. Each is a
+    // small function every file may call, so each file that names one has a `static inline`
+    // copy, as `#[inline]` functions are copied: the C compiler then sees, say, that a value
+    // reset and dropped holds nothing to free, where a call into another file hid it. One
+    // that keeps a `static` of its own stays in `dz_glue.c`, declared, so there is one of it.
+    for h in p.helpers.values().filter(|h| !h.copied && !h.proto.is_empty()) {
+        decls.push(h.proto.strip_prefix("static ").unwrap_or(&h.proto).to_owned());
+    }
+    decls.extend(p.natives.values().cloned());
+    // The trait tables, defined in `dz_glue.c`.
+    for t in p.tables.values() {
+        if let Some((decl, _)) = t.split_once(" = ") {
+            decls.push(format!("extern {decl};"));
+        }
+    }
+    decls.extend(program.externs.iter().cloned());
+    decls.sort();
+    decls.dedup();
+    // Each declaration by the name it declares; one whose name is not found is in every file.
+    let decls: Vec<(Option<&str>, &str)> =
+        decls.iter().map(|l| (crate::declared_name(l), l.as_str())).collect();
+    // Each text is scanned for the names it holds once, not once for each file that holds it:
+    // the types each type, and each declaration, names.
+    let type_deps = TypeDeps::of(&p.types);
+    let type_words = |text: &str| -> Vec<&str> {
+        let mut found: Vec<&str> = idents(text).filter_map(|w| type_deps.key(w)).collect();
+        found.sort_unstable();
+        found.dedup();
+        found
+    };
+    let decl_types: Vec<Vec<&str>> = decls.iter().map(|(_, line)| type_words(line)).collect();
+
+    // The glue: per-type helpers that keep state, the trait tables, the statics, `main`.
+    let mut glue = String::from("// --- statics\n");
+    glue.push_str(&program.globals);
+    glue.push('\n');
+    let mut inline_defs: BTreeMap<&str, (String, String)> = BTreeMap::new();
+    for (name, h) in &p.helpers {
+        let (head, rest) = h.def.split_once('\n').unwrap_or((h.def.as_str(), ""));
+        // A function of the glue is called from every file, so it is not `static`.
+        let head = match head.strip_prefix("static ") {
+            Some(s) if head.ends_with('{') => s,
+            _ => head,
+        };
+        if h.copied {
+            // A cold path is kept out of line on purpose, and gcc warns at `inline` with
+            // `noinline` on the same function.
+            let inline = if head.starts_with("DZ_COLD ") { "" } else { "inline " };
+            let proto = format!("static {inline}{};", head.trim_end_matches(" {"));
+            inline_defs.insert(name, (proto, format!("static {inline}{head}\n{rest}")));
+        } else if !h.def.is_empty() {
+            let _ = write!(glue, "{head}\n{rest}\n");
+        }
+    }
+    for t in p.tables.values() {
+        let _ = writeln!(glue, "{t}");
+    }
+    glue.push_str(&program.type_table);
+    glue.push_str(&program.tail);
+
+    // The functions: each module's own, every one it declares, in its `<module>.c`; the
+    // instances, each in the `.inst.c` of the first module, in a fixed order, whose code
+    // needs it; and the `#[inline]` ones, and in an optimised build those `copied_body`
+    // picks, copied `static inline` into each file that names one, as the C++ output's are
+    // in its headers (spec §12.8). A module's own functions are external: which file names
+    // one is another module's business, and every optimised build is link-time optimised,
+    // which makes `static` what nothing else calls.
+    let mut own: BTreeMap<String, Vec<(&str, &str)>> = BTreeMap::new();
+    let mut instances: HashMap<&str, &str> = HashMap::new();
+    for (name, f) in &p.fns {
+        if f.inline != 0 {
+            let kw = if f.inline == 2 { "DZ_INLINE" } else { "inline" };
+            let head = format!("{} {{", f.proto);
+            let def = f.def.replacen(&head, &format!("static {kw} {head}"), 1);
+            inline_defs.insert(name, (format!("static {kw} {};", f.proto), def));
+        } else if f.instance {
+            instances.insert(name, &f.def);
+        } else {
+            own.entry(format!("{}.c", f.module)).or_default().push((name, &f.def));
+        }
+    }
+    // Each instance's and each copy's text: the instances and copies it names, and the
+    // other names and types it holds, found once.
+    let linked = |text: &str| -> Vec<&str> {
+        let mut found: Vec<&str> = idents(text)
+            .filter_map(|w| {
+                instances
+                    .get_key_value(w)
+                    .map(|(k, _)| *k)
+                    .or_else(|| inline_defs.get_key_value(w).map(|(k, _)| *k))
+            })
+            .collect();
+        found.sort_unstable();
+        found.dedup();
+        found
+    };
+    let links: HashMap<&str, Vec<&str>> = (instances.iter().map(|(n, def)| (*n, linked(def))))
+        .chain(inline_defs.iter().map(|(n, (_, def))| (*n, linked(def))))
+        .collect();
+    // The instances `texts` name, through other instances and through the copies they hold.
+    let needs = |texts: &[&str]| -> BTreeSet<&str> {
+        let mut found = BTreeSet::new();
+        let mut copied: HashSet<&str> = HashSet::new();
+        let mut todo: Vec<&str> = texts.iter().flat_map(|t| linked(t)).collect();
+        while let Some(n) = todo.pop() {
+            let first = if instances.contains_key(n) { found.insert(n) } else { copied.insert(n) };
+            if first {
+                todo.extend(links.get(n).into_iter().flatten().copied());
+            }
+        }
+        found
+    };
+    let mut owner: HashMap<&str, String> = HashMap::new();
+    for &m in order {
+        let stem = ws.module(m).name.replace("::", "_");
+        let Some(fns) = own.get(&format!("{stem}.c")) else { continue };
+        let texts: Vec<&str> = fns.iter().map(|(_, def)| *def).collect();
+        for inst in needs(&texts) {
+            owner.entry(inst).or_insert_with(|| format!("{stem}.inst.c"));
+        }
+    }
+    for inst in needs(&[glue.as_str()]) {
+        owner.entry(inst).or_insert_with(|| "dz_glue.c".to_owned());
+    }
+    let mut by_file: BTreeMap<String, Vec<(&str, &str)>> = own;
+    let mut glue_instances: Vec<(&str, &str)> = Vec::new();
+    for (name, def) in instances {
+        match owner.remove(name) {
+            Some(file) if file == "dz_glue.c" => glue_instances.push((name, def)),
+            Some(file) => by_file.entry(file).or_default().push((name, def)),
+            // Asked for, then named by nothing that is emitted: a wrapper every call took the
+            // out form of.
+            None => {}
+        }
+    }
+    glue_instances.sort();
+    for (_, def) in &glue_instances {
+        glue.push('\n');
+        glue.push_str(def);
+    }
+
+    let rt_c = if program.parallel {
+        crate::runtime::RT_C.replacen("#define DZ_PARALLEL 0\n", "#define DZ_PARALLEL 1\n", 1)
+    } else {
+        crate::runtime::RT_C.to_owned()
+    };
+    let mut files =
+        vec![("dz_rt.h".to_owned(), crate::runtime::RT_H.to_owned()), ("dz_rt.c".to_owned(), rt_c)];
+    let mut sources = vec!["dz_rt.c".to_owned()];
+    // Every C header the program imports, in every file: what it names of them is decided by
+    // the program's imports, not by which bodies were lowered (spec §15.1).
+    let mut prelude = String::from(
+        "// Generated by the Dazzle compiler's C backend (T-0338). Do not edit.\n#include \"dz_rt.h\"\n",
+    );
+    let mut headers: BTreeSet<&str> = BTreeSet::new();
+    for m in ws.modules() {
+        if let Some(f) = &m.foreign {
+            headers.extend(f.header.requested.iter().map(String::as_str));
+        }
+    }
+    for h in headers {
+        let _ = writeln!(prelude, "#include <{h}>");
+    }
+    // Every word of each copy, for the declarations and types of a file that holds it.
+    let inline_words: HashMap<&str, Vec<&str>> = inline_defs
+        .iter()
+        .map(|(n, (proto, def))| {
+            let mut words: Vec<&str> = idents(proto).chain(idents(def)).collect();
+            words.sort_unstable();
+            words.dedup();
+            (*n, words)
+        })
+        .collect();
+    let assemble_file = |body: String| -> String {
+        let mut names: HashSet<&str> = idents(&body).collect();
+        // The copies the file's text needs, declared, then defined, ahead of the rest of it.
+        let mut needed: BTreeSet<&str> = BTreeSet::new();
+        let mut todo: Vec<&str> =
+            names.iter().filter_map(|w| inline_defs.get_key_value(w).map(|(k, _)| *k)).collect();
+        while let Some(n) = todo.pop() {
+            if needed.insert(n) {
+                todo.extend(links[n].iter().copied().filter(|w| inline_defs.contains_key(w)));
+            }
+        }
+        for n in &needed {
+            names.extend(inline_words[n].iter().copied());
+        }
+        let mut text = String::new();
+        let mut types: Vec<&str> = names.iter().filter_map(|w| type_deps.key(w)).collect();
+        // The declarations the file names, in the order sorted above.
+        for ((name, line), named) in decls.iter().zip(&decl_types) {
+            if name.map_or(true, |n| names.contains(n)) {
+                text.push_str(line);
+                text.push('\n');
+                types.extend(named.iter().copied());
+            }
+        }
+        // The source locations this file names, each defined once in it, after the strings
+        // they point at (`Gen::location`).
+        let mut locs: Vec<&str> =
+            names.iter().copied().filter(|w| p.locations.contains_key(*w)).collect();
+        locs.sort_unstable();
+        let loc_text: String = locs
+            .iter()
+            .map(|n| format!("static const dz_SourceLocation {n} = {};\n", p.locations[*n]))
+            .collect();
+        // The literals this file names, each defined once in it.
+        let mut used: Vec<&str> = (names.iter().copied())
+            .chain(idents(&loc_text))
+            .filter(|w| p.strings.contains_key(*w))
+            .collect();
+        used.sort_unstable();
+        used.dedup();
+        let mut literals = String::new();
+        for n in used {
+            let _ = writeln!(literals, "static const char {n}[] = \"{}\";", p.strings[n]);
+        }
+        types.extend(type_words(&literals));
+        types.extend(type_words(&loc_text));
+        text.push_str(&literals);
+        text.push_str(&loc_text);
+        text.push('\n');
+        for n in &needed {
+            text.push_str(&inline_defs[*n].0);
+            text.push('\n');
+        }
+        if !needed.is_empty() {
+            text.push('\n');
+        }
+        for n in &needed {
+            text.push_str(&inline_defs[*n].1);
+            text.push('\n');
+        }
+        text.push_str(&body);
+        // Then the types all of that names, ahead of it.
+        format!("{prelude}{}\n{text}", section(&p.types, &type_deps, types))
+    };
+    for (file, mut fns) in by_file {
+        fns.sort_by(|a, b| a.0.cmp(b.0));
+        let mut body = String::new();
+        for (_, def) in fns {
+            body.push_str(def);
+            body.push('\n');
+        }
+        files.push((file.clone(), assemble_file(body)));
+        sources.push(file);
+    }
+    files.push(("dz_glue.c".to_owned(), assemble_file(glue)));
+    sources.push("dz_glue.c".to_owned());
+    (files, sources)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_record_reads_back_as_it_was_written() {
+        let mut p = Pieces::default();
+        p.fns.insert(
+            "m__f".into(),
+            FnPiece {
+                module: "m".into(),
+                instance: false,
+                proto: "int32_t m__f(void)".into(),
+                def: "int32_t m__f(void) {\n    return dz_s_1;\n}\n".into(),
+                inline: 2,
+            },
+        );
+        p.helpers.insert(
+            "dz_drop__T".into(),
+            Helper {
+                proto: "static void dz_drop__T(T* v);".into(),
+                def: String::new(),
+                copied: true,
+            },
+        );
+        p.types.insert(
+            "T".into(),
+            TypeDef {
+                forward: Some("typedef struct T T;".into()),
+                def: "struct T { U u; };\n".into(),
+                holds: vec!["U".into(), "V".into()],
+                late: false,
+                declares_only: true,
+            },
+        );
+        p.strings.insert("dz_s_1".into(), "two\nlines \u{e9}".into());
+        p.natives.insert("dz_native_x".into(), "void dz_native_x(void);".into());
+        let text = p.to_text();
+        assert_eq!(Pieces::from_text(&text), Some(p));
+        assert_eq!(Pieces::from_text("fn x 1\n9\nshort\n"), None);
+    }
+
+    #[test]
+    fn a_closure_follows_the_names_texts_name() {
+        let mut p = Pieces::default();
+        let f = |module: &str, def: &str| FnPiece {
+            module: module.into(),
+            instance: false,
+            proto: String::new(),
+            def: def.into(),
+            inline: 0,
+        };
+        p.fns.insert("a__f".into(), f("a", "void a__f(void) { b__g(); }"));
+        p.fns.insert("b__g".into(), f("b", "void b__g(void) { T t; }"));
+        p.fns.insert("b__h".into(), f("b", "void b__h(void) { }"));
+        p.types.insert(
+            "T".into(),
+            TypeDef { def: "struct T { int x; };".into(), ..TypeDef::default() },
+        );
+        p.fns.insert(
+            "i__x".into(),
+            FnPiece { instance: true, ..f("b", "void i__x(void) { T t; }") },
+        );
+        p.fns.get_mut("a__f").unwrap().def.push_str(" i__x();");
+        let all = p.closure(["a__f"], &|_| false);
+        assert_eq!(all.fns.keys().collect::<Vec<_>>(), ["a__f", "b__g", "i__x"]);
+        assert!(all.types.contains_key("T"));
+        // With `b` lowered again, what is kept of the last build is `a`'s, and the instance it
+        // needs, but none of `b`'s own.
+        let kept = p.kept(&HashSet::from(["b"]));
+        assert_eq!(kept.fns.keys().collect::<Vec<_>>(), ["a__f", "i__x"]);
+        assert!(kept.types.contains_key("T"));
+    }
+}

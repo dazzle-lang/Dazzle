@@ -3549,3 +3549,48 @@ and a debug rebuild compiles one file (87 ms, from about 1.5 s). The benchmarks 
 speed, every program within noise of the build before. `build/c` now loses the files of a
 module deleted or renamed. Lowering only the modules an edit affects (T-0349) and sharing
 `std`'s objects (T-0350) are tasks of their own.
+
+## The C build lowers only the modules an edit can affect (T-0349; 2026-12-03)
+
+The second of T-0348's three steps. Lowering now makes named **pieces** (`dz_c::Pieces`):
+each function, with its module, whether it is an instance and whether files copy it, each
+helper made per type, each trait table, native, type, string literal and source location.
+The files are put together from pieces alone (`pieces::assemble`). A build that `reuse.rs`'s
+selection says needs only some modules lowers those. It takes everything else from the last
+build's pieces: what the kept modules' own functions reach, closed over the names their texts
+name, but without a lowered module's own functions (`Pieces::kept`).
+
+What only lowering knows of a module, and its callers' C reads, is its **facts**: each
+function's out form, whether it takes a result placement, and the text of each one copied
+into its callers. A lowered module whose facts differ from its record's has the kept modules
+above it lowered too, after they are instantiated again. A program that reads the type table
+is lowered whole. `request` asks for a module's own bodies only where the module is lowered.
+A constant's value, a field's and a payload's default count as instances. A non-generic
+type's `drop` and `copy` are always asked for, so no record lacks one.
+
+The first build of the design wrote each module's record with the pieces its functions
+reach, which came to 21 MB for the 100-module project, mostly the same instances many times.
+The pieces are now one store beside the records (`reuse::Records::store`), 15 MB, the
+program's whole output by name. Taking the kept pieces from it then cost 0.39 s, mostly
+looking up each of two million identifiers in seven `BTreeMap`s and cloning what was kept. It
+costs 65 ms now: the names are in one set, and the store is moved, not cloned.
+
+Putting the files together cost 0.48 s. Each module's instances were rescanned for every
+module that needed them, and each file's text was scanned again for its declarations,
+copies and types. It costs 0.25 s now. Each instance's and copy's text is scanned once for
+the names it holds, and each file's needs are a walk over those lists. `idents` scans bytes,
+and `Types::section` takes its roots and each type's names found once (`TypeDeps`).
+
+On the 100-module project, a one-line debug edit: 3.0 s before T-0349, now 1.53 s. Ownership
+dropped from 0.46 s to 20 ms, instantiation from 0.26 s to 11 ms, and emitting C from 1.4 s
+to 0.36 s, of which lowering is 11 ms. `DZ_INCREMENTAL=verify` lowers the whole program too
+and fails on any file that differs. It held on leaf, middle and root edits there, and
+through the files and modules added, deleted and renamed, in debug and release. The edit
+corpus, `crates/dz/tests/incremental.rs`, now runs through C as well. It builds the clean
+copy in the same folder, since a string literal's C name hashes its text and a panic's
+location holds the source's full path. Every function body is what T-0348 wrote, so the
+benchmarks run the same code. `std` now also defines its trait methods, since every module's
+own functions are lowered.
+
+What is left of the edit's 1.5 s is placement (0.24 s) and type checking (0.19 s), which
+run on the whole program, then putting 200 files together, the compiler and the link.

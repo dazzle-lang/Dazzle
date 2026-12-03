@@ -1,11 +1,10 @@
 //! An incremental build equals a clean one (spec §16.6, T-0193).
 //!
 //! The safety net for building only what an edit can affect: for each scenario below, a
-//! project is built, one scripted edit is applied, and it is built again in place; then the
-//! edited sources are copied to a folder of their own and built from clean. The generated
-//! C++ in `build/cpp` must be the same byte for byte (once each folder's own path is
-//! replaced, since `#line` names sources by their full path), and the two programs must
-//! print the same thing.
+//! project is built, one scripted edit is applied, and it is built again in place; then its
+//! `build/` is removed and it is built from clean. The generated C++ in `build/cpp` must be
+//! the same byte for byte, and the two programs must print the same thing. The same holds of
+//! the C backend's `build/c`, whose build lowers only the modules an edit can affect (T-0349).
 //!
 //! Today's compiler analyses the whole program on every build, so this passes trivially.
 //! It is written first so that each step that starts reusing earlier work (a build stamp, a
@@ -38,6 +37,30 @@ enum Edit {
     AddModule(&'static str),
     /// Delete a file or a directory (a module removed).
     Remove(&'static str),
+}
+
+/// The backend every build of a run uses, and the compiler it is built with.
+#[derive(Clone, Copy)]
+enum Backend<'a> {
+    Cpp(&'a str),
+    C(&'a str),
+}
+
+impl Backend<'_> {
+    /// The folder under `build/` its sources are written to.
+    fn dir(self) -> &'static str {
+        match self {
+            Backend::Cpp(_) => "cpp",
+            Backend::C(_) => "c",
+        }
+    }
+
+    fn language(self) -> &'static str {
+        match self {
+            Backend::Cpp(_) => "C++",
+            Backend::C(_) => "C",
+        }
+    }
 }
 
 /// Where a scenario's project comes from.
@@ -275,6 +298,19 @@ fn compiler() -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The C compiler the C backend's run uses: `DZ_CC`, else the first of `cc`, `clang` and
+/// `gcc` that runs. `cl` has no `--version` to ask, and is taken as given.
+fn c_compiler() -> Option<String> {
+    let runs = |cc: &str| matches!(Command::new(cc).arg("--version").output(), Ok(o) if o.status.success());
+    match std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()) {
+        Some(cc) if Path::new(&cc).file_stem().is_some_and(|s| s.eq_ignore_ascii_case("cl")) => {
+            Some(cc)
+        }
+        Some(cc) => runs(&cc).then_some(cc),
+        None => ["cc", "clang", "gcc"].into_iter().find(|cc| runs(cc)).map(str::to_owned),
+    }
+}
+
 /// `tools/bench_scale.py generate`, or `None` without a Python to run it.
 fn generate(modules: usize, into: &Path) -> Option<PathBuf> {
     let script = repo_root().join("tools/bench_scale.py");
@@ -344,20 +380,29 @@ fn apply(edits: &[Edit], project: &Path, scale11: &Path) -> Result<(), String> {
 /// One `dz` command on a project, with every variable that changes its output set here
 /// rather than inherited. `DZ_INCREMENTAL` is what later stages read; today's compiler
 /// ignores it.
-fn dz_cmd(stage: &str, project: &Path, cxx: &str, incremental: &str) -> std::process::Output {
-    Command::new(dz())
-        .arg(stage)
-        .arg(project)
-        .env("DZ_CXX", cxx)
-        .env("DZ_INCREMENTAL", incremental)
+fn dz_cmd(
+    stage: &str,
+    project: &Path,
+    backend: Backend,
+    incremental: &str,
+) -> std::process::Output {
+    let mut cmd = Command::new(dz());
+    cmd.arg(stage).arg(project);
+    match backend {
+        Backend::Cpp(cxx) => cmd.env("DZ_CXX", cxx),
+        Backend::C(cc) => cmd.args(["--backend", "c", "--cc", cc]),
+    };
+    cmd.env("DZ_INCREMENTAL", incremental)
         .env_remove("DZ_CXXFLAGS")
+        .env_remove("DZ_CFLAGS")
         .env_remove("DZ_REGIONS")
         .output()
         .expect("failed to run dz")
 }
 
-/// Every file under `build/cpp`, by its path there, with the project's own path replaced.
-fn generated(project: &Path) -> BTreeMap<String, String> {
+/// Every file under `build/cpp`, by its path there, with the project's own path replaced; or
+/// the sources in `build/c`, not what its `obj` and `bin` hold.
+fn generated(project: &Path, backend: Backend) -> BTreeMap<String, String> {
     // Every spelling a path can take in the output: as given, through links resolved
     // (macOS's temporary directory), and with forward slashes (Windows). Longest first, so
     // a shorter spelling never replaces part of a longer one.
@@ -372,14 +417,16 @@ fn generated(project: &Path) -> BTreeMap<String, String> {
     spellings.dedup();
 
     let mut out = BTreeMap::new();
-    let root = project.join("build/cpp");
+    let root = project.join("build").join(backend.dir());
     let mut stack = vec![root.clone()];
     while let Some(dir) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else { continue };
         for e in entries.flatten() {
             let p = e.path();
             if p.is_dir() {
-                stack.push(p);
+                if matches!(backend, Backend::Cpp(_)) {
+                    stack.push(p);
+                }
                 continue;
             }
             let bytes = std::fs::read(&p).unwrap();
@@ -426,31 +473,35 @@ fn verify(
     root: &Path,
     scale: &Path,
     scale11: &Path,
-    cxx: &str,
+    backend: Backend,
 ) -> Result<(), String> {
+    let lang = backend.language();
     let name = s.name;
     let inc = root.join(name).join("inc");
-    let clean = root.join(name).join("clean");
     match s.project {
         Scale => copy_dir(scale, &inc),
         Run(fixture) => copy_dir(&repo_root().join("tests/run").join(fixture), &inc),
     }
     apply(s.setup, &inc, scale11)?;
 
-    let first = dz_cmd("build", &inc, cxx, "verify");
+    let first = dz_cmd("build", &inc, backend, "verify");
     if !first.status.success() {
         return Err(format!("the first build failed\n{}", String::from_utf8_lossy(&first.stderr)));
     }
 
-    let before = generated(&inc);
+    let before = generated(&inc, backend);
     if before.is_empty() {
-        return Err("the first build generated no C++ in build/cpp".into());
+        return Err(format!("the first build generated no {lang} in build/{}", backend.dir()));
     }
 
     apply(s.edit, &inc, scale11)?;
-    let again = dz_cmd("run", &inc, cxx, "verify");
-    copy_dir(&inc, &clean);
-    let fresh = dz_cmd("run", &clean, cxx, "0");
+    let again = dz_cmd("run", &inc, backend, "verify");
+    // A removed module's files included: the build deletes them (T-0194).
+    let after = generated(&inc, backend);
+    // The clean build is of the same folder, its `build/` gone: the C output names a string
+    // literal by its text, and a panic's location holds the source's full path.
+    let _ = std::fs::remove_dir_all(inc.join("build"));
+    let fresh = dz_cmd("run", &inc, backend, "0");
     if !fresh.status.success() {
         return Err(format!(
             "the clean build of the edited project failed\n{}",
@@ -463,17 +514,16 @@ fn verify(
             String::from_utf8_lossy(&again.stderr)
         ));
     }
-
-    // A removed module's files included: the build deletes them (T-0194).
-    let after = generated(&inc);
-    let fresh_cpp = generated(&clean);
+    let fresh_cpp = generated(&inc, backend);
     let diffs = differences(&after, &fresh_cpp);
     if !diffs.is_empty() {
-        return Err(format!("the generated C++ differs:\n  {}", diffs.join("\n  ")));
+        return Err(format!("the generated {lang} differs:\n  {}", diffs.join("\n  ")));
     }
-    // An edit that changes no generated C++ would pass however stale a build was.
+    // An edit that changes no generated code would pass however stale a build was.
     if before == fresh_cpp {
-        return Err("the edit changed no generated C++, so this scenario tests nothing".into());
+        return Err(format!(
+            "the edit changed no generated {lang}, so this scenario tests nothing"
+        ));
     }
     let printed =
         |o: &std::process::Output| String::from_utf8_lossy(&o.stdout).replace("\r\n", "\n");
@@ -493,8 +543,21 @@ fn an_incremental_build_equals_a_clean_one() {
         eprintln!("skipping: no C++ compiler available");
         return;
     };
+    every_scenario(Backend::Cpp(&cxx), "cpp");
+}
+
+#[test]
+fn an_incremental_c_build_equals_a_clean_one() {
+    let Some(cc) = c_compiler() else {
+        eprintln!("skipping: no C compiler available");
+        return;
+    };
+    every_scenario(Backend::C(&cc), "c");
+}
+
+fn every_scenario(backend: Backend, tag: &str) {
     // Per process: another `cargo test` on the same machine must not build in this folder.
-    let root = std::env::temp_dir().join(format!("dz_incremental_{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("dz_incremental_{tag}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
 
@@ -515,7 +578,7 @@ fn an_incremental_build_equals_a_clean_one() {
         .collect();
 
     let mut failures = parallel::filter_map(&runnable, |s| {
-        verify(s, &root, &scale, &scale11, &cxx).err().map(|e| format!("{}: {e}", s.name))
+        verify(s, &root, &scale, &scale11, backend).err().map(|e| format!("{}: {e}", s.name))
     });
     failures.sort();
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));

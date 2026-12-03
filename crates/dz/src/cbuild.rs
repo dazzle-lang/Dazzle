@@ -11,7 +11,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::Instant;
 
-use dz_project::Optimize;
+use std::collections::HashSet;
+
+use dz_project::{ModuleId, Optimize};
 
 pub struct CArgs<'a> {
     pub entry: &'a str,
@@ -49,14 +51,34 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         return done(&found.exe);
     }
 
-    let analysis = crate::analyse_for_build(args.entry, args.options, None);
+    // What the last build recorded of each module decides which modules this one checks for
+    // ownership, instantiates and lowers: the ones an edit can affect (T-0197, T-0349).
+    let reuse_mode = crate::reuse::mode();
+    let records = reuse_mode.map(|_| crate::reuse::Records::load_c(&c_dir, &key));
+    let select =
+        |checked: &dz_driver::Checked<'_>| records.as_ref().and_then(|r| r.select(&c_dir, checked));
+    // Never freed, as the C++ build's (T-0187).
+    let analysis = std::mem::ManuallyDrop::new(crate::analyse_selecting_for_build(
+        args.entry,
+        args.options,
+        None,
+        &select,
+    ));
+    // The ownership warnings of the modules not checked again, as their last build gave them.
+    let replayed = match (&records, &analysis.ws) {
+        (Some(r), Some(ws)) => r.kept_warnings(ws, analysis.finished.as_ref()),
+        _ => String::new(),
+    };
     if !analysis.diags.is_empty() {
         dz_diag::emit_to_stderr(&analysis.map, &analysis.diags);
     }
+    eprint!("{replayed}");
     if analysis.diags.has_errors() {
         return crate::failure(&analysis.diags);
     }
     let mut timings = analysis.timings.clone();
+    let reusing =
+        records.as_ref().map(|r| Reusing { records: r, verify: reuse_mode == Some(true) });
     let built = build(
         &analysis,
         &c_dir,
@@ -64,16 +86,21 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         args.options.optimize.unwrap_or(Optimize::Debug),
         args.cc,
         args.line_directives,
+        reusing,
         &mut timings,
     );
     if let Ok(b) = &built {
         let started = Instant::now();
-        let warnings = if analysis.diags.is_empty() {
+        let mut warnings = if analysis.diags.is_empty() {
             String::new()
         } else {
             dz_diag::render_to_string(&analysis.map, &analysis.diags)
         };
+        warnings.push_str(&replayed);
         crate::fresh::write_linked(&c_dir, &key, &analysis, &b.cc, &b.exe, &b.libs, &warnings);
+        if let Some(r) = &records {
+            r.write_c(&analysis, &b.pieces, &b.facts, b.reflects);
+        }
         timings.lap("build stamp", started);
     }
     if args.timings {
@@ -91,11 +118,26 @@ pub struct Built {
     pub exe: PathBuf,
     pub cc: String,
     pub libs: Vec<PathBuf>,
+    /// Every piece the files were put together from, and each module lowered with its facts,
+    /// for the records (`reuse::Records::write_c`).
+    pub pieces: dz_c::Pieces,
+    pub facts: Vec<(dz_project::ModuleId, u64)>,
+    pub reflects: bool,
+}
+
+/// The last build's records, which a build that analysed only some modules lowers the others
+/// from; with `verify`, `DZ_INCREMENTAL=verify`, it lowers the whole program too and fails on
+/// any file that differs (T-0349).
+#[derive(Clone, Copy)]
+pub struct Reusing<'a> {
+    pub records: &'a crate::reuse::Records,
+    pub verify: bool,
 }
 
 /// Writes the C of an analysed program into `c_dir`, compiles it there and links it into
 /// `c_dir/bin`: the program, or with `mode` the binary `dz test` or `dz bench` runs. What went
 /// wrong is said on standard error, and the exit code returned.
+#[allow(clippy::too_many_arguments)]
 pub fn build(
     analysis: &crate::build::Analysis,
     c_dir: &Path,
@@ -103,6 +145,7 @@ pub fn build(
     optimize: Optimize,
     cc: Option<&str>,
     line_directives: bool,
+    reusing: Option<Reusing<'_>>,
     timings: &mut dz_driver::Timings,
 ) -> Result<Built, ExitCode> {
     let (Some(ws), Some(res), Some(table), Some(hir), Some(mono)) =
@@ -113,29 +156,93 @@ pub fn build(
     };
 
     let started = Instant::now();
-    let out = dz_c::emit(
-        ws,
-        res,
-        table,
-        hir,
-        mono,
-        &analysis.map,
-        &analysis.files,
-        line_directives,
-        optimize != Optimize::Debug,
-        // Generic instances copied into each file that calls them, as C++ templates are
-        // compiled in each: a shipping build's. A release build leaves them in their
-        // module's instances file, so an edit compiles only its own code again
-        // (`dz_c::copied_body` has the measurements).
-        optimize == Optimize::Shipping,
-        // Memory is placed as the C++ build places it: unless the root manifest says
-        // `regions = false`, or `DZ_REGIONS=0` builds the heap-only program (spec §14.6).
-        analysis.placements.as_ref().filter(|_| {
-            ws.module(ws.root).build.regions
-                && !std::env::var_os("DZ_REGIONS").is_some_and(|v| v == "0")
-        }),
-        mode,
-    );
+    let emit =
+        |mono: &dz_mono::Mono, lower: Option<&HashSet<ModuleId>>, kept: Option<dz_c::Pieces>| {
+            dz_c::emit(
+                ws,
+                res,
+                table,
+                hir,
+                mono,
+                &analysis.map,
+                &analysis.files,
+                line_directives,
+                optimize != Optimize::Debug,
+                // Generic instances copied into each file that calls them, as C++ templates are
+                // compiled in each: a shipping build's. A release build leaves them in their
+                // module's instances file, so an edit compiles only its own code again
+                // (`dz_c::copied_body` has the measurements).
+                optimize == Optimize::Shipping,
+                // Memory is placed as the C++ build places it: unless the root manifest says
+                // `regions = false`, or `DZ_REGIONS=0` builds the heap-only program (spec §14.6).
+                analysis.placements.as_ref().filter(|_| {
+                    ws.module(ws.root).build.regions
+                        && !std::env::var_os("DZ_REGIONS").is_some_and(|v| v == "0")
+                }),
+                mode,
+                lower,
+                kept,
+            )
+        };
+    // Only the modules analysis finished are lowered, around the others' recorded pieces;
+    // a kept module above one whose facts changed is lowered too, instantiated again for it,
+    // and a program that reads the type table is lowered whole (T-0349).
+    let mut lower: Option<HashSet<ModuleId>> =
+        analysis.finished.clone().filter(|_| reusing.is_some());
+    let mut again: Option<dz_mono::Mono> = None;
+    let out = loop {
+        let mono = again.as_ref().unwrap_or(mono);
+        let (Some(chosen), Some(r)) = (&lower, reusing) else {
+            break emit(mono, None, None);
+        };
+        let Some(store) = r.records.store() else {
+            lower = None;
+            again = Some(dz_mono::monomorphize_only(res, table, hir, None));
+            continue;
+        };
+        let out = emit(mono, Some(chosen), Some(store));
+        if out.reflects {
+            lower = None;
+            again = Some(dz_mono::monomorphize_only(res, table, hir, None));
+            continue;
+        }
+        let extra = r.records.facts_changed(ws, chosen, &out.facts);
+        if extra.is_empty() {
+            break out;
+        }
+        let mut more = chosen.clone();
+        more.extend(extra);
+        let mut instantiate = more.clone();
+        instantiate.insert(ws.prelude);
+        again = Some(dz_mono::monomorphize_only(res, table, hir, Some(&instantiate)));
+        lower = Some(more);
+    };
+    if let (Some(r), true) = (reusing, lower.is_some()) {
+        if r.verify {
+            let whole = emit(&dz_mono::monomorphize_only(res, table, hir, None), None, None);
+            let differing: Vec<&str> = whole
+                .files
+                .iter()
+                .filter(|(name, text)| {
+                    out.files.iter().find(|(n, _)| n == name).map(|(_, t)| t) != Some(text)
+                })
+                .map(|(name, _)| name.as_str())
+                .chain(
+                    out.files
+                        .iter()
+                        .filter(|(n, _)| !whole.files.iter().any(|(w, _)| w == n))
+                        .map(|(n, _)| n.as_str()),
+                )
+                .collect();
+            if !differing.is_empty() {
+                eprintln!(
+                    "error: DZ_INCREMENTAL=verify: lowering only some modules wrote files a whole build does not: {}",
+                    differing.join(", ")
+                );
+                return Err(ExitCode::FAILURE);
+            }
+        }
+    }
     let obj_dir = c_dir.join("obj");
     // Not `build/bin`: the C++ build's stamp would take this executable for its own and
     // skip linking, so each backend keeps its program apart.
@@ -351,7 +458,14 @@ pub fn build(
         let link =
             msvc_link(&cc, &opt, lto.is_some(), optimize, &objects, &lib_objects, &exe, &inputs);
         let exe = link_with(link, &cc, exe, timings, started)?;
-        return Ok(Built { exe, cc, libs: lib_objects });
+        return Ok(Built {
+            exe,
+            cc,
+            libs: lib_objects,
+            pieces: out.pieces,
+            facts: out.facts,
+            reflects: out.reflects,
+        });
     }
     let mut link = Command::new(&cc);
     link.args(&objects).args(&lib_objects).arg("-o").arg(&exe);
@@ -413,7 +527,14 @@ pub fn build(
     }
     link.args(&extra);
     let exe = link_with(link, &cc, exe, timings, started)?;
-    Ok(Built { exe, cc, libs: lib_objects })
+    Ok(Built {
+        exe,
+        cc,
+        libs: lib_objects,
+        pieces: out.pieces,
+        facts: out.facts,
+        reflects: out.reflects,
+    })
 }
 
 /// The C compiler: `--cc`, else `DZ_CC`, else the first of `cc`, `clang` and `gcc` that

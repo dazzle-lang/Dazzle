@@ -2,7 +2,7 @@
 //! and result type the program uses, where `dz_cpp` instantiated the runtime's templates,
 //! written before anything that holds one by value.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 use dz_check::ItemSig;
@@ -401,7 +401,7 @@ impl Gen<'_> {
 }
 
 /// One C type the program uses, by its C name.
-#[derive(Default)]
+#[derive(Default, Clone, Debug, PartialEq, Eq)]
 pub struct TypeDef {
     /// `typedef struct X X;`, so that anything can point at it before it is defined.
     pub forward: Option<String>,
@@ -437,66 +437,96 @@ impl Types {
             top.push(name.to_owned());
         }
     }
+}
 
-    /// The type definitions `text` needs: every type it names, and every type their
-    /// definitions name, the forward declarations first, then each definition after what it
-    /// holds by value, in an order fixed by their names, then the trait tables.
-    pub fn section(&self, text: &str) -> String {
-        let known = |w: &&str| self.defs.contains_key(*w);
-        let mut needed: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
-        let mut todo: Vec<&str> = crate::idents(text).filter(known).collect();
-        while let Some(n) = todo.pop() {
-            if let Some((key, d)) = self.defs.get_key_value(n) {
-                if needed.insert(key.as_str()) {
-                    todo.extend(crate::idents(&d.def).filter(known));
-                    todo.extend(d.forward.iter().flat_map(|f| crate::idents(f)).filter(known));
-                }
-            }
-        }
-        let mut out = String::new();
-        for n in &needed {
-            if let Some(f) = &self.defs[*n].forward {
-                out.push_str(f);
-                out.push('\n');
-            }
-        }
-        fn visit<'a>(
-            types: &'a Types,
-            n: &'a str,
-            needed: &std::collections::BTreeSet<&'a str>,
-            state: &mut HashMap<&'a str, bool>,
-            out: &mut String,
-        ) {
-            if state.contains_key(n) {
-                return;
-            }
-            state.insert(n, false);
-            let Some((key, d)) = types.defs.get_key_value(n) else { return };
-            let mut holds: Vec<&str> = d.holds.iter().map(String::as_str).collect();
-            holds.sort_unstable();
-            for h in holds {
-                let declared = types.defs.get(h).is_some_and(|x| x.forward.is_some());
-                if needed.contains(h) && !(d.declares_only && declared) {
-                    visit(types, h, needed, state, out);
-                }
-            }
-            if !d.late {
-                out.push_str(&d.def);
-            }
-            state.insert(key.as_str(), true);
-        }
-        let mut state: HashMap<&str, bool> = HashMap::new();
-        for n in &needed {
-            visit(self, n, &needed, &mut state, &mut out);
-        }
-        for n in &needed {
-            let d = &self.defs[*n];
-            if d.late {
-                out.push_str(&d.def);
-            }
-        }
-        out
+/// The types each of `defs`' definitions names, found once for every file that needs them.
+pub struct TypeDeps<'a>(HashMap<&'a str, Vec<&'a str>>);
+
+impl<'a> TypeDeps<'a> {
+    pub fn of(defs: &'a BTreeMap<String, TypeDef>) -> TypeDeps<'a> {
+        let names: HashMap<&str, &str> = defs.keys().map(|k| (k.as_str(), k.as_str())).collect();
+        TypeDeps(
+            defs.iter()
+                .map(|(k, d)| {
+                    let mut named: Vec<&str> = crate::idents(&d.def)
+                        .chain(d.forward.iter().flat_map(|f| crate::idents(f)))
+                        .filter_map(|w| names.get(w).copied())
+                        .collect();
+                    named.sort_unstable();
+                    named.dedup();
+                    (k.as_str(), named)
+                })
+                .collect(),
+        )
     }
+
+    /// `name` as the types' own key, which outlives any text it was found in.
+    pub fn key(&self, name: &str) -> Option<&'a str> {
+        self.0.get_key_value(name).map(|(k, _)| *k)
+    }
+}
+
+/// The type definitions a file needs, of `defs`: every type of `roots`, which the file names,
+/// and every type their definitions name, the forward declarations first, then each
+/// definition after what it holds by value, in an order fixed by their names, then the trait
+/// tables.
+pub fn section<'a>(
+    defs: &'a BTreeMap<String, TypeDef>,
+    deps: &TypeDeps<'a>,
+    roots: impl IntoIterator<Item = &'a str>,
+) -> String {
+    let mut needed: BTreeSet<&str> = BTreeSet::new();
+    let mut todo: Vec<&str> = roots.into_iter().collect();
+    while let Some(n) = todo.pop() {
+        if let Some(named) = deps.0.get(n) {
+            if needed.insert(n) {
+                todo.extend(named.iter().copied().filter(|w| !needed.contains(w)));
+            }
+        }
+    }
+    let mut out = String::new();
+    for n in &needed {
+        if let Some(f) = &defs[*n].forward {
+            out.push_str(f);
+            out.push('\n');
+        }
+    }
+    fn visit<'a>(
+        defs: &'a BTreeMap<String, TypeDef>,
+        n: &'a str,
+        needed: &BTreeSet<&'a str>,
+        state: &mut HashMap<&'a str, bool>,
+        out: &mut String,
+    ) {
+        if state.contains_key(n) {
+            return;
+        }
+        state.insert(n, false);
+        let Some((key, d)) = defs.get_key_value(n) else { return };
+        let mut holds: Vec<&str> = d.holds.iter().map(String::as_str).collect();
+        holds.sort_unstable();
+        for h in holds {
+            let declared = defs.get(h).is_some_and(|x| x.forward.is_some());
+            if needed.contains(h) && !(d.declares_only && declared) {
+                visit(defs, h, needed, state, out);
+            }
+        }
+        if !d.late {
+            out.push_str(&d.def);
+        }
+        state.insert(key.as_str(), true);
+    }
+    let mut state: HashMap<&str, bool> = HashMap::new();
+    for n in &needed {
+        visit(defs, n, &needed, &mut state, &mut out);
+    }
+    for n in &needed {
+        let d = &defs[*n];
+        if d.late {
+            out.push_str(&d.def);
+        }
+    }
+    out
 }
 
 pub fn field_name(name: &str) -> String {

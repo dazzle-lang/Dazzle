@@ -39,6 +39,13 @@
 //! **Reflection** numbers types in the order modules first name them, across the program, so
 //! a program that reads the type table is emitted whole.
 //!
+//! **The C build** (T-0349) selects modules the same way, in `build/c/obj/dz/`, but keeps no
+//! files: every file is put together again from pieces (`dz_c::Pieces`). The pieces of the
+//! last build are one store beside the records, and the modules not lowered take theirs from
+//! it. Each record of a lowered module also holds its *facts*, a hash of what other modules'
+//! C reads of it beyond its signatures (`dz_c::Emitted::facts`); when they change, the kept
+//! modules above it are lowered too.
+//!
 //! `DZ_INCREMENTAL=0` turns this off. `DZ_INCREMENTAL=verify` also emits the whole program
 //! and fails the build if any file differs from what was kept and written, which is how the
 //! edit corpus (`crates/dz/tests/incremental.rs`) holds this to a clean build.
@@ -70,6 +77,8 @@ struct Record {
     /// `std`'s alone: the shared folder its files were compiled from (T-0182), which their
     /// contents name, so a build that keeps them must be told where it is.
     shared: Option<PathBuf>,
+    /// The C build's: what its callers' C reads of it beyond its signatures (`dz_c::emit`).
+    facts: u64,
     warnings: String,
 }
 
@@ -77,6 +86,9 @@ struct Record {
 pub struct Records {
     dir: PathBuf,
     by_name: HashMap<String, Record>,
+    /// The C build's records (T-0349): a module's files are put together again each build
+    /// from the pieces its record holds, beside it, so there are no files of its own to keep.
+    c: bool,
 }
 
 /// Whether this build may reuse, and whether it also checks itself.
@@ -91,6 +103,15 @@ pub fn mode() -> Option<bool> {
 impl Records {
     /// The records of the last build with `key` under `build_root`; none if there are none.
     pub fn load(build_root: &Path, key: &str) -> Records {
+        Records::load_for(build_root, key, false)
+    }
+
+    /// The C build's records under its `build/c` (T-0349).
+    pub fn load_c(c_dir: &Path, key: &str) -> Records {
+        Records::load_for(c_dir, key, true)
+    }
+
+    fn load_for(build_root: &Path, key: &str, c: bool) -> Records {
         let dir = build_root
             .join("obj")
             .join("dz")
@@ -102,7 +123,12 @@ impl Records {
                 by_name.insert(name, record);
             }
         }
-        Records { dir, by_name }
+        Records { dir, by_name, c }
+    }
+
+    /// The C build's store of every piece its last files were put together from (T-0349).
+    fn store_path(&self) -> PathBuf {
+        self.dir.join("pieces")
     }
 
     /// The modules whose ownership, instances and C++ this build must work out again, or
@@ -128,13 +154,18 @@ impl Records {
             });
             // `std`'s files are compiled from the shared folder, which another build may have
             // pruned since (`shared::prune`): then they are emitted again, and it is made again.
-            let shared_holds = m.id != ws.prelude
-                || record.shared.as_ref().is_some_and(|dir| {
-                    record.outputs.iter().all(|(name, len, _)| {
-                        std::fs::metadata(dir.join("cpp").join(name))
-                            .is_ok_and(|meta| meta.len() == *len)
+            // The C build has no shared folder yet (T-0350), but the store of pieces beside the records.
+            let shared_holds = if self.c {
+                m.foreign.is_some() || self.store_path().is_file()
+            } else {
+                m.id != ws.prelude
+                    || record.shared.as_ref().is_some_and(|dir| {
+                        record.outputs.iter().all(|(name, len, _)| {
+                            std::fs::metadata(dir.join("cpp").join(name))
+                                .is_ok_and(|meta| meta.len() == *len)
+                        })
                     })
-                });
+            };
             if record.interface != facts.interface(ws, map, files, m.id) {
                 reached.insert(m.id);
             }
@@ -263,29 +294,14 @@ impl Records {
         out: &crate::build::BuildOutput,
     ) -> Option<()> {
         let ws = analysis.ws.as_ref()?;
-        let (res, hir, table, placements) = (
-            analysis.resolution.as_ref()?,
-            analysis.hir.as_ref()?,
-            analysis.table.as_ref()?,
-            analysis.placements.as_ref()?,
-        );
-        let facts = Facts::of(&analysis.files, res, hir, table, placements);
+        let facts = Facts::of_analysis(analysis)?;
         std::fs::create_dir_all(&self.dir).ok()?;
         for m in ws.modules() {
             let emitted = out.claims.get(&m.id);
             if m.foreign.is_none() && emitted.is_none() {
                 continue;
             }
-            let mut text = format!("{FORMAT}\nname {}\n", m.name);
-            text.push_str(&format!(
-                "source {:016x}\n",
-                source_hash(ws, &analysis.map, &analysis.files, m.id)
-            ));
-            let interface = facts.interface(ws, &analysis.map, &analysis.files, m.id);
-            text.push_str(&format!("interface {interface:016x}\n"));
-            text.push_str(&format!("placement {:016x}\n", facts.placement_of(m.id)));
-            text.push_str(&format!("templates {:016x}\n", facts.templates));
-            text.push_str(&format!("reflects {}\n", out.reflects.contains(&m.id)));
+            let mut text = self.head(analysis, &facts, m.id, out.reflects.contains(&m.id));
             for name in out.module_files.get(&m.id).into_iter().flatten() {
                 let meta = std::fs::metadata(out.cpp_dir.join(name)).ok()?;
                 let time = meta.modified().ok().and_then(nanos)?;
@@ -297,29 +313,114 @@ impl Records {
             if m.id == ws.prelude {
                 text.push_str(&format!("shared {}\n", out.shared.dir.display()));
             }
-            text.push_str("warnings\n");
-            // A module emitted again only because its instance bodies changed hands was not
-            // checked again: what it warned about is what it warned about before.
-            let checked = analysis.finished.as_ref().map_or(true, |f| f.contains(&m.id));
-            if checked {
-                let own: HashSet<dz_span::FileId> =
-                    analysis.files.get(&m.id).into_iter().flatten().map(|f| f.file).collect();
-                let mut warnings = dz_diag::Diagnostics::new();
-                for d in analysis.flow_diags.iter() {
-                    if d.labels.first().is_some_and(|l| own.contains(&l.file)) {
-                        warnings.push(d.clone());
-                    }
-                }
-                if !warnings.is_empty() {
-                    text.push_str(&dz_diag::render_to_string(&analysis.map, &warnings));
-                }
-            } else if let Some(old) = self.by_name.get(&m.name) {
-                text.push_str(&old.warnings);
-            }
-            let path = self.dir.join(format!("{:016x}.rec", fnv1a(m.name.as_bytes())));
-            crate::shared::write(&path, text.as_bytes()).ok()?;
+            self.finish(analysis, m.id, text)?;
         }
         Some(())
+    }
+
+    /// The C build's [`Records::write`] (T-0349): every piece the files were put together
+    /// from, in one store beside the records, then each module lowered, and every imported
+    /// header's declarations.
+    pub fn write_c(
+        &self,
+        analysis: &crate::build::Analysis,
+        pieces: &dz_c::Pieces,
+        lowered: &[(ModuleId, u64)],
+        reflects: bool,
+    ) -> Option<()> {
+        let ws = analysis.ws.as_ref()?;
+        let facts = Facts::of_analysis(analysis)?;
+        std::fs::create_dir_all(&self.dir).ok()?;
+        crate::shared::write(&self.store_path(), pieces.to_text().as_bytes()).ok()?;
+        for m in ws.modules().filter(|m| m.foreign.is_some()) {
+            let text = self.head(analysis, &facts, m.id, false);
+            self.finish(analysis, m.id, text)?;
+        }
+        for (m, c_facts) in lowered {
+            let mut text = self.head(analysis, &facts, *m, reflects);
+            text.push_str(&format!("facts {c_facts:016x}\n"));
+            self.finish(analysis, *m, text)?;
+        }
+        Some(())
+    }
+
+    /// What every record begins with: what the module is made from.
+    fn head(
+        &self,
+        analysis: &crate::build::Analysis,
+        facts: &Facts,
+        m: ModuleId,
+        reflects: bool,
+    ) -> String {
+        let (ws, map, files) =
+            (analysis.ws.as_ref().expect("a workspace"), &analysis.map, &analysis.files);
+        let mut text = format!("{FORMAT}\nname {}\n", ws.module(m).name);
+        text.push_str(&format!("source {:016x}\n", source_hash(ws, map, files, m)));
+        text.push_str(&format!("interface {:016x}\n", facts.interface(ws, map, files, m)));
+        text.push_str(&format!("placement {:016x}\n", facts.placement_of(m)));
+        text.push_str(&format!("templates {:016x}\n", facts.templates));
+        text.push_str(&format!("reflects {reflects}\n"));
+        text
+    }
+
+    /// Ends a record with the module's ownership warnings, and writes it.
+    fn finish(
+        &self,
+        analysis: &crate::build::Analysis,
+        m: ModuleId,
+        mut text: String,
+    ) -> Option<()> {
+        let ws = analysis.ws.as_ref()?;
+        let name = &ws.module(m).name;
+        text.push_str("warnings\n");
+        // A module emitted again only because its instance bodies changed hands, or what its
+        // callees' C says of them did, was not checked again: what it warned about is what it
+        // warned about before.
+        let checked = analysis.finished.as_ref().map_or(true, |f| f.contains(&m));
+        if checked {
+            let own: HashSet<dz_span::FileId> =
+                analysis.files.get(&m).into_iter().flatten().map(|f| f.file).collect();
+            let mut warnings = dz_diag::Diagnostics::new();
+            for d in analysis.flow_diags.iter() {
+                if d.labels.first().is_some_and(|l| own.contains(&l.file)) {
+                    warnings.push(d.clone());
+                }
+            }
+            if !warnings.is_empty() {
+                text.push_str(&dz_diag::render_to_string(&analysis.map, &warnings));
+            }
+        } else if let Some(old) = self.by_name.get(name) {
+            text.push_str(&old.warnings);
+        }
+        let path = self.dir.join(format!("{:016x}.rec", fnv1a(name.as_bytes())));
+        crate::shared::write(&path, text.as_bytes()).ok()
+    }
+
+    /// Every piece the last C build's files were put together from; `None` if it cannot be
+    /// read, and the whole program must be lowered.
+    pub fn store(&self) -> Option<dz_c::Pieces> {
+        dz_c::Pieces::from_text(&std::fs::read_to_string(self.store_path()).ok()?)
+    }
+
+    /// The kept modules that must be lowered too, as what their callees' C says of them
+    /// changed (`dz_c::Emitted::facts`): each above a lowered module whose facts differ from
+    /// its record's.
+    pub fn facts_changed(
+        &self,
+        ws: &Workspace,
+        lowered: &HashSet<ModuleId>,
+        facts: &[(ModuleId, u64)],
+    ) -> HashSet<ModuleId> {
+        let changed: HashSet<ModuleId> = facts
+            .iter()
+            .filter(|(m, f)| self.by_name.get(&ws.module(*m).name).map_or(true, |r| r.facts != *f))
+            .map(|(m, _)| *m)
+            .collect();
+        ws.modules()
+            .filter(|m| m.foreign.is_none() && !lowered.contains(&m.id))
+            .filter(|m| m.deps.iter().any(|d| depends_on_any(ws, d.module, &changed)))
+            .map(|m| m.id)
+            .collect()
     }
 }
 
@@ -351,6 +452,7 @@ fn parse(text: &str) -> Option<(String, Record)> {
                 r.claims.push((guard.to_owned(), defines == "1"));
             }
             "shared" => r.shared = Some(PathBuf::from(rest)),
+            "facts" => r.facts = u64::from_str_radix(rest, 16).ok()?,
             _ => return None,
         }
     }
@@ -397,6 +499,16 @@ struct Facts {
 }
 
 impl Facts {
+    fn of_analysis(analysis: &crate::build::Analysis) -> Option<Facts> {
+        Some(Facts::of(
+            &analysis.files,
+            analysis.resolution.as_ref()?,
+            analysis.hir.as_ref()?,
+            analysis.table.as_ref()?,
+            analysis.placements.as_ref()?,
+        ))
+    }
+
     fn of(
         files: &HashMap<ModuleId, Vec<ParsedFile>>,
         res: &dz_resolve::Resolution,
