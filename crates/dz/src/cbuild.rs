@@ -51,6 +51,11 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         &analysis.files,
         args.line_directives,
         optimize != Optimize::Debug,
+        // Generic instances copied into each file that calls them, as C++ templates are
+        // compiled in each: a shipping build's. A release build leaves them in their
+        // module's instances file, so an edit compiles only its own code again
+        // (`dz_c::copied_body` has the measurements).
+        optimize == Optimize::Shipping,
         // Memory is placed as the C++ build places it: unless the root manifest says
         // `regions = false`, or `DZ_REGIONS=0` builds the heap-only program (spec §14.6).
         analysis.placements.as_ref().filter(|_| {

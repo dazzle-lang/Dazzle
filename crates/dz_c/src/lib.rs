@@ -95,6 +95,8 @@ pub struct Gen<'a> {
     forced_names: HashSet<String>,
     /// An optimised build: each file has copies of more than `#[inline]` functions.
     optimized: bool,
+    /// A shipping build: each file has copies of the generic instances it calls too.
+    copy_instances: bool,
     /// Where the compiler placed each allocating call's memory (spec §14.6), when regions
     /// are on: `None` builds everything on the heap.
     placements: Option<&'a dz_flow::placement::Placements>,
@@ -160,6 +162,7 @@ pub fn emit(
     files: &HashMap<ModuleId, Vec<dz_resolve::ParsedFile>>,
     line_directives: bool,
     optimized: bool,
+    copy_instances: bool,
     placements: Option<&dz_flow::placement::Placements>,
 ) -> Emitted {
     // The checker lets only a plain struct implement `Allocator` (DZ0587): never generic,
@@ -192,6 +195,7 @@ pub fn emit(
         forced_spans: HashSet::new(),
         forced_names: HashSet::new(),
         optimized,
+        copy_instances,
         placements,
         natives: HashSet::new(),
         helpers: HashSet::new(),
@@ -779,8 +783,16 @@ fn arena_slot(field: &str) -> String {
 /// function's instance (its file is the module's `.inst.c`), a function with a parameter's
 /// default, and a constructor that only stores its parameters (the C++ output's
 /// `only_stores_params`, T-0214).
-fn copied_body(body: &Body, file: &str) -> bool {
-    file.ends_with(".inst.c")
+///
+/// Instances are copied only when `instances` is set, in a shipping build. Copied, every
+/// instance a module calls is compiled again in its file at each edit to it: `ecs`'s
+/// `battle.c` was 375 copies around 14 functions of its own, and a one-line edit's release
+/// rebuild took 0.82 s through clang, 0.64 s through C++. Left in their `.inst.c`, which an
+/// edit to a body does not change, link-time optimisation inlines them across files: the
+/// rebuild 0.42 s, and the programs within 1% but `words` (clang 3%), `ecs` and `astar`
+/// (gcc 2%) — the "some percent" a release build gives up for its rebuild (spec §16).
+fn copied_body(body: &Body, file: &str, instances: bool) -> bool {
+    (instances && file.ends_with(".inst.c"))
         || body.param_defaults.iter().any(Option::is_some)
         || only_stores_params(body)
 }
@@ -1367,7 +1379,7 @@ impl<'a> Gen<'a> {
                 if self.forced_spans.contains(&key) {
                     self.forced_names.insert(name.clone());
                 }
-            } else if self.optimized && copied_body(&req.body, &req.file) {
+            } else if self.optimized && copied_body(&req.body, &req.file, self.copy_instances) {
                 self.inline_names.insert(name.clone());
             }
             self.defs.push((req.file.clone(), name, def, proto));

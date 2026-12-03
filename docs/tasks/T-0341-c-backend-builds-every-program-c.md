@@ -88,8 +88,9 @@ is lowered; and a block as a number's receiver is no longer evaluated twice.
 **What it would take.** What is left:
 - `cppinterop` and `tests/bench`'s C++ library, which T-0342 removes or rewrites with the
   C++ backend (D-0145);
-- speed: an optimised C build is not yet as fast as the C++ one's on most of
-  `tests/bench_programs` (below);
+- speed: an optimised C build is within 5% of the C++ one's on every program of
+  `tests/bench_programs`, and faster on several (2026-12-03, below); what is left is clang's
+  `generics` and gcc's `raytrace`, each looked into below;
 - `sdl3`, the one example left, needs ImGui, which is C++ (T-0342);
 - Windows: the file natives, clocks, threads and futex are POSIX's and Linux's, and MSVC
   compiles C too (M21's driver).
@@ -339,6 +340,31 @@ built, at 1.43 and 1.13 on gcc, 1.08 and 1.15 on clang):
   decimals in ten take the printing path, eight in ten the parsing one. gcc 1.14 to 0.91,
   clang 1.17 to 0.93.
 
+**A release rebuild compiled every instance again** (2026-12-03). An optimised build copied
+each generic instance, `static inline`, into every file that calls it, as the C++ output's
+templates are compiled in each file that uses them: `ecs`'s `battle.c` was 389 functions,
+375 of them instances of `std::List` and `ecs`'s storages, so a one-line edit to `main.dz`
+compiled them all again (0.34 s) and ThinLTO linked them again (0.37 s). A release build
+now leaves the instances in their module's `.inst.c`, which a body edit does not change,
+and link-time optimisation inlines them across files; a shipping build still copies them
+(`copied_body`, `copy_instances`). One-line edit to `ecs`, then a release rebuild, with an
+optimised `dz`:
+
+| | body edit | function added |
+|---|---|---|
+| clang, copies | 0.82 s | 0.83 s |
+| clang, now | 0.42 s | 0.52 s |
+| clang++, the C++ output | 0.64 s | 0.44 s |
+| gcc, copies | 1.01 s | 1.02 s |
+| gcc, now | 0.81 s | 0.82 s |
+| g++, the C++ output | 1.34 s | 1.34 s |
+
+What a release build gives up for it, C time over C++ time: within 1% on every program but
+clang `words` (0.97 to 1.01), gcc `ecs` (1.00 to 1.02) and gcc `astar` (0.99 to 1.00); clang
+`frame` and `json` 1% faster. Spec §16 already has a release build trade "some percent" of
+a shipping build's speed for its rebuild. The speed table below was measured with the
+copies, as a shipping build still makes them.
+
 Tried for what is left of gcc's `expr` and not kept: a `Token` copied out of its list, or
 stored into it, variant by variant, as a C++ move does (1% better for the store, 20% worse
 for the copy out, since gcc no longer keeps the token in registers); the tag after the
@@ -390,13 +416,14 @@ path as unlikely.
 
 What is left:
 
-- **A one-line change in release compiles most of the program again.** `dz_program.h`
-  is shared by every `.c` file, and an object's key hashes every header's text
-  (`cbuild.rs`), so an edit to `main.dz` that adds or changes a declaration recompiles
-  `std.c`, `dz_rt.c`, `dz_glue.c` and every module's file, and ThinLTO links all of it
-  again: `ecs` on clang 0.83 s after the change against 0.84 s from clean, where the C++
-  output took 0.36 s. A header per module, or a key of the declarations a file uses,
-  would leave the rest alone.
+- **A declaration edit in release compiles every file again.** `dz_program.h` is shared by
+  every `.c` file, and an object's key hashes every header's text (`cbuild.rs`), so an
+  edit that adds or changes a declaration recompiles `std.c`, `dz_rt.c`, `dz_glue.c` and
+  every module's file. It costs little wall time, since the files compile in parallel and
+  the module edited is the longest (2026-12-03, `ecs` on clang, one function added: 0.52 s
+  against a body edit's 0.42 s, the C++ output 0.44 s), but on fewer cores it would. A
+  header per module, or a key of the declarations a file uses, would leave the rest
+  alone. What the rebuild was slow for until then is below.
 - **clang `generics` (1.05)**: all of the gap was `memmove`, 5.7% of cycles against
   1.2%, stalled in store-forwarding failures. ThinLTO inlined `String::make_room` into
   `word`, and clang then read the string's heap pointer unconditionally, choosing the
@@ -440,6 +467,7 @@ and removes `dz_cpp` and C++ import once this task is done.
 | The emitter | `crates/dz_c`: `lib.rs`, `lower.rs`, `glue.rs`, `types.rs`, `dyns.rs`, `num.rs`, `runtime.rs` (T-0338's table has what each holds); `poly.rs`, a polymorphic struct's table; `dyns.rs`'s `handle_table` and `thin_table`, the one-word `^Allocator` (D-0103) |
 | A C header's struct by its own name | `Gen::foreign_c_name` in `crates/dz_c/src/types.rs`; `Header::typedef_named` in `crates/dz_cppimport/src/lib.rs`, filled in `clang.rs` |
 | The build | `crates/dz/src/cbuild.rs` |
+| Which bodies each file has a copy of: instances only in a shipping build | `copied_body` and `Gen::copy_instances` in `crates/dz_c/src/lib.rs`, set by `cbuild.rs` |
 | What passes today | `C_BACKEND_PROGRAMS` in `crates/dz/tests/run.rs` |
 | Threads: the pool, mutexes, thread starts, thread-local statics' drops | `runtime.rs` (`dz_native_parallel_run`, `dz_pool_*`, `dz_native_mutex_*`); a `parallel` block's jobs in `Lower::parallel`, `lower.rs` |
 | `parallel for` | `Lower::parallel_for` in `lower.rs` (the pass function, in `Lower::lifted`); `dz_parallel_range` in `runtime.rs`; `Gen::parallel_iterate_fns` in `glue.rs` |

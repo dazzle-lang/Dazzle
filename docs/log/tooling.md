@@ -3320,3 +3320,26 @@ interleaved with the C++ build and the C build before the change:
 
 Every other benchmark is within a hundredth of where it was. `perf annotate` printed
 nothing on this machine; a script over `perf report --sort sym,srcline` stood in for it.
+
+## The C backend: a release rebuild compiles only what was edited (T-0341; 2026-12-03)
+
+T-0341 said a one-line release rebuild of `ecs` was slow because every `.c` file shares
+`dz_program.h`. Measured, that was not it: an edit to a body recompiled `battle.c` alone,
+and an added function recompiled all five files in parallel in the same wall time. The time
+was `battle.c` itself: 389 functions, 375 of them generic instances (`std::List`, `ecs`'s
+storages and queries), each copied `static inline` into the file that calls it, as the C++
+output compiles a template in each file that uses it. Every edit to `main.dz` compiled them
+all again, and ThinLTO linked them again.
+
+A release build now leaves each instance in its module's `.inst.c`, which an edit to a body
+does not change, so its object is reused, and link-time optimisation inlines across files
+what the copies made inlinable within one (`copied_body`'s `instances`, set for shipping
+builds only). With an optimised `dz`, a body edit then a release rebuild of `ecs`: clang
+0.82 s to 0.42 s (the C++ output 0.64 s), gcc 1.01 s to 0.81 s (1.34 s). A function added:
+clang 0.83 s to 0.52 s (0.44 s).
+
+It costs a release build little speed: every benchmark within 1% of its time with the
+copies, but clang's `words` 3% and gcc's `ecs` and `astar` 2% slower, and clang's `frame`
+and `json` 1% faster. That is the trade spec §16 already makes between a release build,
+quick to rebuild, and a shipping build, which keeps the copies. Through TCC, which inlines
+nothing, the rebuild is 0.11 s either way, and the program runs 7% faster without the copies.
