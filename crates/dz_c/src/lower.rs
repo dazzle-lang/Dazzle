@@ -2617,6 +2617,124 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     /// Is pointer `o`, of type `t`, not null? A trait object's handle is null when its
     /// object is.
+    /// `a.x == b.x && a.y == b.y`, every field of a plain struct of integers alike, as one
+    /// `memcmp` of the two, as the C++ output's `compares_whole` is: `Key::eq`, which
+    /// `ecs`'s queries call for each entity they probe, compares 8 bytes in one load and one
+    /// branch where field by field it is two of each. `None` for anything else.
+    fn compares_whole(&mut self, lhs: ExprId, rhs: ExprId) -> Option<Expr> {
+        fn conjuncts(body: &Body, e: ExprId, out: &mut Vec<ExprId>) {
+            match body.expr(e).kind {
+                ExprKind::Binary { op: BinaryOp::And, lhs, rhs } => {
+                    conjuncts(body, lhs, out);
+                    conjuncts(body, rhs, out);
+                }
+                _ => out.push(e),
+            }
+        }
+        // A local, or a field or the target of one: reading it runs nothing.
+        fn is_place(body: &Body, e: ExprId) -> bool {
+            match body.expr(e).kind {
+                ExprKind::Local(_) => true,
+                ExprKind::Deref(inner) => is_place(body, inner),
+                ExprKind::Field { base, .. } => is_place(body, base),
+                _ => false,
+            }
+        }
+        fn same_place(body: &Body, a: ExprId, b: ExprId) -> bool {
+            match (&body.expr(a).kind, &body.expr(b).kind) {
+                (ExprKind::Local(x), ExprKind::Local(y)) => x == y,
+                (ExprKind::Deref(x), ExprKind::Deref(y)) => same_place(body, *x, *y),
+                (ExprKind::Field { base: x, index: i }, ExprKind::Field { base: y, index: j }) => {
+                    i == j && same_place(body, *x, *y)
+                }
+                _ => false,
+            }
+        }
+        let body = self.body;
+        let mut leaves = Vec::new();
+        conjuncts(body, lhs, &mut leaves);
+        conjuncts(body, rhs, &mut leaves);
+        let mut bases: Option<(ExprId, ExprId)> = None;
+        let mut compared = Vec::new();
+        for leaf in leaves {
+            let ExprKind::Binary { op: BinaryOp::Eq, lhs, rhs } = body.expr(leaf).kind else {
+                return None;
+            };
+            let ExprKind::Field { base: a, index } = body.expr(lhs).kind else { return None };
+            let ExprKind::Field { base: b, index: other } = body.expr(rhs).kind else {
+                return None;
+            };
+            if index != other || compared.contains(&index) {
+                return None;
+            }
+            compared.push(index);
+            match bases {
+                None => bases = Some((a, b)),
+                Some((x, y)) if same_place(body, a, x) && same_place(body, b, y) => {}
+                Some(_) => return None,
+            }
+        }
+        let (a, b) = bases?;
+        let ty = self.ty(a).peeled_refs().clone();
+        let Ty::Named { sym, args } = &ty else { return None };
+        if self.ty(b).peeled_refs() != &ty {
+            return None;
+        }
+        let s = self.g.table.struct_sig(*sym)?.clone();
+        // A plain struct of the program's own: nothing else is in it, before or between.
+        if s.is_union
+            || s.opaque
+            || s.cpp_owned
+            || s.polymorphic
+            || s.base.is_some()
+            || self.g.foreign_c_name(*sym).is_some()
+            || self.g.ws.module(self.g.res.symbol(*sym).module).foreign.is_some()
+            || self.g.is_thin_impl(*sym)
+            || !self.g.arena_fields(*sym).is_empty()
+        {
+            return None;
+        }
+        let fields = self.g.table.field_types(*sym, args, &s.fields);
+        let first = fields.first()?.clone();
+        let bytes_are_values = matches!(first, Ty::Int(_) | Ty::Bool | Ty::Char);
+        if !bytes_are_values || fields.len() != compared.len() || fields.iter().any(|t| *t != first)
+        {
+            return None;
+        }
+        if !is_place(body, a) || !is_place(body, b) {
+            return None;
+        }
+        let Ty::Int(it) = first else { return None };
+        let bits = match it {
+            IntTy::I8 | IntTy::U8 => 8,
+            IntTy::I16 | IntTy::U16 => 16,
+            IntTy::I32 | IntTy::U32 => 32,
+            _ => return None,
+        };
+        if bits * fields.len() > 64 {
+            return None;
+        }
+        let u = unsigned_of(it);
+        let (pa, pb) = (self.pointer_to(a), self.pointer_to(b));
+        let packed = |p: &Expr| -> Expr {
+            let mut acc: Option<Expr> = None;
+            for (i, f) in s.fields.iter().enumerate() {
+                let x = Expr::cast("uint64_t", Expr::cast(u, p.clone().arrow(field_name(&f.name))));
+                let x = if i == 0 {
+                    x
+                } else {
+                    Expr::binary("<<", x, Expr::raw(format!("{}", i * bits)))
+                };
+                acc = Some(match acc {
+                    Some(a) => Expr::binary("|", a, x),
+                    None => x,
+                });
+            }
+            acc.unwrap_or(Expr::raw("0"))
+        };
+        Some(Expr::binary("==", packed(&pa), packed(&pb)))
+    }
+
     /// `v`, a pointer of type `from`, as `to`: a `^T` is `T const*` to C (`types.rs`), so
     /// where Dazzle makes it a reference (`p or return`, a receiver), C is told.
     fn as_reference(&mut self, v: Expr, from: &Ty, to: &Ty) -> Expr {
@@ -4086,6 +4204,11 @@ impl<'g, 'a> Lower<'g, 'a> {
     }
 
     fn binary(&mut self, op: BinaryOp, lhs: ExprId, rhs: ExprId, ty: &Ty) -> Expr {
+        if op == BinaryOp::And {
+            if let Some(whole) = self.compares_whole(lhs, rhs) {
+                return whole;
+            }
+        }
         if matches!(op, BinaryOp::And | BinaryOp::Or) {
             let a = self.expr(lhs);
             let before = self.out.last().map_or(0, Vec::len);

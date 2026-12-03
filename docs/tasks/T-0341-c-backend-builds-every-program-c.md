@@ -315,7 +315,29 @@ the 125 programs, gcc's C was 1.04 of the C++ instructions at the first sweep; i
 
 Left from the sweep:
 
-- **`float_text` (2.7)**: `to_chars`' Ryū tables against exact bignums.
+- **`float_text` (2.5 on gcc, 3.5 on clang)**: `to_chars`' Ryū tables against exact
+  bignums. Its values are the hard ones, `1.7976931348623157e308`, `5e-324`, `1.0 / 3.0`,
+  which the fast paths below leave to the bignums: they moved it by under 3%.
+
+**`ecs` and `json`** (2026-12-03; first measured on 2026-12-02, the evening they first
+built, at 1.43 and 1.13 on gcc, 1.08 and 1.15 on clang):
+
+- **`ecs`'s `Key::eq` compared two fields, one branch each**, at every probe of its maps:
+  `a.index == b.index && a.generation == b.generation`. The C++ output compares such a
+  struct whole (`compares_whole`); the C output now does too, as one `uint64_t` (the table
+  below says why that spelling). gcc 1.45 to 1.00. clang ran the same instructions as
+  before: its 1.05 is layout.
+- **`json` parses and prints numbers**, and every one went through `strtod` and the
+  bignum algorithm. A short decimal now takes two fast paths in the runtime.
+  Printing scales the value by 10^k for k up to 22, rounds, and keeps the first integer
+  that divides back to the value exactly (`dz_shortest_scaled`): Clinger's fact that a
+  quotient of an integer up to 2^53 and an exact power of ten up to 10^22 is correctly
+  rounded. Parsing builds the integer and divides by, or multiplies by, the power where
+  both are exact (`dz_parse_f64_fast`), and leaves anything longer to `strtod`. Checked
+  against `to_chars` and `strtod` on 200 million values, random bit patterns, short
+  decimals and their neighbours, built with gcc and with clang: no difference. Nine short
+  decimals in ten take the printing path, eight in ten the parsing one. gcc 1.14 to 0.91,
+  clang 1.17 to 0.93.
 
 Tried for what is left of gcc's `expr` and not kept: a `Token` copied out of its list, or
 stored into it, variant by variant, as a C++ move does (1% better for the store, 20% worse
@@ -334,14 +356,15 @@ hundredths noise; clang `astar` measured again after the moves out, `expr` after
 returns gcc `expr` 13% and `raytrace` 7%; the source locations and the hot `main` gcc
 `expr` 4%, clang `frame` 12%, `expr` 3% and `astar` 2%; the moves out clang `astar` 4%;
 the `!->` locals in place gcc `expr` 6.5% and clang's 2%; the `let` in place `raytrace`
-0.7% and 1.5%):
+0.7% and 1.5%). "Now" is 2026-12-03, every program measured again after `compares_whole`
+and the float fast paths, by user cycles under `perf stat`:
 
-| | astar | expr | frame | generics | nbody | raytrace | words |
-|---|---|---|---|---|---|---|---|
-| gcc, first | 1.23 | 1.73 | 2.19 | 1.17 | 6.82 | 1.14 | 1.31 |
-| gcc, now | 0.99 | 0.96 | 0.85 | 1.01 | 0.98 | 1.03 | 1.00 |
-| clang, first | 1.25 | 1.29 | 1.65 | 1.08 | 6.87 | 1.14 | 1.45 |
-| clang, now | 1.00 | 0.90 | 0.96 | 1.05 | 0.97 | 0.99 | 0.97 |
+| | astar | expr | frame | generics | nbody | raytrace | words | ecs | json |
+|---|---|---|---|---|---|---|---|---|---|
+| gcc, first | 1.23 | 1.73 | 2.19 | 1.17 | 6.82 | 1.14 | 1.31 | 1.43 | 1.13 |
+| gcc, now | 0.99 | 0.96 | 0.85 | 1.01 | 1.00 | 1.03 | 1.00 | 1.00 | 0.91 |
+| clang, first | 1.25 | 1.29 | 1.65 | 1.08 | 6.87 | 1.14 | 1.45 | 1.08 | 1.15 |
+| clang, now | 1.00 | 0.88 | 0.91 | 1.04 | 1.00 | 0.99 | 0.97 | 1.05 | 0.93 |
 
 **What the C++ output does for speed, against the C output** (2026-12-02): each speed fix
 `dz_cpp` records (its comments cite the task and the measurement), checked in the C output
@@ -357,7 +380,7 @@ and, where it was missing, ported and measured on all seven programs with both c
 | An exhaustive `switch`'s last arm is the `else` (T-0222) | Had it (the last `case` is the `default`) |
 | `none` writes only the flag (T-0222) | Had it (`dz_none__`) |
 | `let x = f() or return` names the value in place (T-0222) | Ported and measured: within 1% on every program at first, gcc and clang then removing the C copy. Measured again once the copies around it were gone, it made `raytrace` 0.7% faster on gcc and 1.5% on clang; kept for a struct, union, tuple or array (`Lower::or_in_place`) |
-| `a.x == b.x && a.y == b.y` as one `memcmp` (`compares_whole`) | Ported and measured: 4% slower on `astar` with both compilers (the key is in registers, and `memcmp` wants it in memory), no gain elsewhere. Not kept |
+| `a.x == b.x && a.y == b.y` as one `memcmp` (`compares_whole`) | As a `memcmp`: 4% slower on `astar` (its points are in registers, and `memcmp` wants them in memory), not kept. Measured again on `ecs` (2026-12-03), whose `Key::eq` compares keys in memory at every probe: gcc 1.45 to 1.00, but `astar` still 4% slower. Kept in another spelling: the fields packed into one `uint64_t` in their order, which gcc merges into one 64-bit load where the struct is in memory and builds with a shift where it is in registers, for a struct of 8 bytes or less (`Lower::compares_whole`): `ecs` gcc 1.00, `astar` unchanged. Field by field with `^` and `\|`, one branch, gcc `ecs` was 1.12 |
 | A moved-from union reset to its first variant (T-0231) | The C output resets to all zero bytes, the first variant, which its inlined drop folds away |
 | A source location passed by `const&` to the runtime's checks (T-0220) | The C output's checks take no location |
 
@@ -367,11 +390,6 @@ path as unlikely.
 
 What is left:
 
-- **`ecs` and `json`, first measured 2026-12-02** (they built only then; the full suite,
-  `tools/bench_programs.py --backend c` at 3e187c1 against v0.3.0's run of the same
-  evening, the C output's time over the C++ output's): `ecs` 1.43 on gcc (154 ms against
-  108) and 1.08 on clang; `json` 1.13 on gcc and 1.15 on clang. Not looked into yet:
-  start from the store-forwarding counters, as for the seven above.
 - **A one-line change in release compiles most of the program again.** `dz_program.h`
   is shared by every `.c` file, and an object's key hashes every header's text
   (`cbuild.rs`), so an edit to `main.dz` that adds or changes a declaration recompiles
@@ -442,10 +460,11 @@ and removes `dz_cpp` and C++ import once this task is done.
 | `move_out` of an aggregate | `Gen::move_out_fn` in `glue.rs`, called from `Lower::builtin` in `lower.rs` |
 | A source location's constant; the program's `main` marked hot | `Gen::location` and `with_strings` in `lib.rs` (`Lower::location` in `lower.rs`); `DZ_HOT` in `runtime.rs`, put on the entry's prototype in `emit` |
 | A static's getter, a constant static (`_Thread_local` too) | `Gen::static_place` in `glue.rs`; `lower::constant_static` and `constant_struct` in `lower.rs` |
-| Float printing, bit counts, `uniform`'s multiply | `dz_shortest_digits`, `dz_popcount64`/`dz_ctz64`/`dz_clz64`, `dz_mulhi64` in `runtime.rs`; their callers in `num.rs` |
+| Float printing and parsing, bit counts, `uniform`'s multiply | `dz_shortest_digits` (its fast path `dz_shortest_scaled`), `dz_parse_f64_fast`, `dz_popcount64`/`dz_ctz64`/`dz_clz64`, `dz_mulhi64` in `runtime.rs`; their callers in `num.rs` |
 | gcc's inlining parameters for the C build | after the `opt` match in `crates/dz/src/cbuild.rs` |
 | A guard on an `Rc` left out; a failure's message as a cold function | the `ExprKind::Guarded` arm of `Lower::expr_value` (`Lower::unguarded`, from `dz_flow::ties::unguarded`); `Lower::self_contained` and `Lower::cold_message` in `lower.rs` |
 | A large struct's default built in place | `Gen::default_except` (the `__o` form) and `Gen::in_place_defaults` in `glue.rs`; `Lower::bind_local` in `lower.rs` |
 | `DZ_UNUSED` on a parameter or local the C never names | `print_marked`, `mark_unused`, `c_identifiers` in `lower.rs`, run from `Lower::function` and `Lower::parallel_for`; `DZ_UNUSED` in `runtime.rs`; the warning flags in `crates/dz/src/cbuild.rs` |
 | `^T` as `T const*`, and the casts where one becomes a reference | `Gen::c_ty` and `mangle` in `types.rs`; `Lower::as_reference`, `through_read_only` in `lower.rs` (the receiver in `Lower::call`, the `Ptr` arms of `or_expr` and `if let`, `ExprKind::Ref`) |
+| A struct compared whole, as one `uint64_t` | `Lower::compares_whole`, called from `Lower::binary` for `&&` in `lower.rs` |
 | The model for each missing piece | `crates/dz_cpp/src/lib.rs` and `runtime.rs`; `std`'s natives in `dz_native.cpp`, emitted beside the C++ |

@@ -430,23 +430,81 @@ static uint64_t dz_bn_u64(const dz_bn* a) {
     return a->n == 0 ? 0 : a->n == 1 ? a->w[0] : ((uint64_t)a->w[1] << 32) | a->w[0];
 }
 
+// `c` as decimal digits, the exponent of the first after `k` places of fraction.
+static size_t dz_integer_digits(uint64_t c, int k, char* digits, int* exponent) {
+    char tmp[24];
+    size_t n = 0;
+    do {
+        tmp[n++] = (char)('0' + c % 10);
+        c /= 10;
+    } while (c != 0);
+    for (size_t i = 0; i < n; ++i) { digits[i] = tmp[n - 1 - i]; }
+    *exponent = (int)n - 1 - k;
+    while (n > 1 && digits[n - 1] == '0') { --n; }
+    return n;
+}
+
+// The shortest digits by scaling, where that is exact; 0 where it cannot say. A whole
+// number `c` below 2^53 (2^24 for a float) over `10^k`, `k` at most 22 (10 for a float), is
+// read back correctly rounded by the one IEEE division `c / 10^k` (Clinger), so whether
+// `c` reads back as `v` is a division away. For each `k` from 1, the `c` nearest `v * 10^k`
+// and its neighbours are tried; the first `k` with one that reads back gives the fewest
+// digits, as each `k` more is one digit more. Taken only while the values that read back as
+// `v`, scaled, span less than 1 (`ulp * 10^k < 1`), so that at most one `c` reads back and
+// it is the one the exact algorithm below picks: every `c` that could is among the five
+// tried, `v * 10^k` being within 1 of its rounding. Past that, the exact algorithm decides.
+// `json`'s numbers printed with no bignum at all: the C output had spent five times the C++
+// output's `to_chars` on them (T-0341).
+static size_t dz_shortest_scaled(double v, bool single, char* digits, int* exponent) {
+    static const double pow10[23] = {1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,
+                                     1e8,  1e9,  1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
+                                     1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
+    int e2;
+    if (single) {
+        const float x = (float)v;
+        uint32_t bits;
+        memcpy(&bits, &x, sizeof bits);
+        const int biased = (int)((bits >> 23) & 0xff);
+        e2 = biased ? biased - 150 : -149;
+        for (int k = 1; k <= 10; ++k) {
+            const float p = (float)pow10[k];
+            if (ldexp(1.0, e2) * pow10[k] >= 1.0) { return 0; }
+            const float m = x * p;
+            if (!(m < 16777216.0f)) { return 0; }
+            const float d = nearbyintf(m);
+            for (int j = -2; j <= 2; ++j) {
+                const float c = d + (float)j;
+                if (c >= 0 && c <= 16777216.0f && c / p == x) { return dz_integer_digits((uint64_t)c, k, digits, exponent); }
+            }
+        }
+        return 0;
+    }
+    uint64_t bits;
+    memcpy(&bits, &v, sizeof bits);
+    const int biased = (int)((bits >> 52) & 0x7ff);
+    e2 = biased ? biased - 1075 : -1074;
+    for (int k = 1; k <= 22; ++k) {
+        if (ldexp(1.0, e2) * pow10[k] >= 1.0) { return 0; }
+        const double m = v * pow10[k];
+        if (!(m < 9007199254740992.0)) { return 0; }
+        const double d = nearbyint(m);
+        for (int j = -2; j <= 2; ++j) {
+            const double c = d + (double)j;
+            if (c >= 0 && c <= 9007199254740992.0 && c / pow10[k] == v) { return dz_integer_digits((uint64_t)c, k, digits, exponent); }
+        }
+    }
+    return 0;
+}
+
 static size_t dz_shortest_digits(double v, bool single, char* digits, int* exponent) {
     // A whole number the format holds exactly, and every one below it: its own digits, since
     // any shorter decimal is a whole number at least 1 away, and the gap to the next value
     // is at most 1.
     if (v < (single ? 16777216.0 : 9007199254740992.0) && v == floor(v)) {
-        uint64_t x = (uint64_t)v;
-        char tmp[24];
-        size_t n = 0;
-        do {
-            tmp[n++] = (char)('0' + x % 10);
-            x /= 10;
-        } while (x != 0);
-        for (size_t i = 0; i < n; ++i) { digits[i] = tmp[n - 1 - i]; }
-        *exponent = (int)n - 1;
-        while (n > 1 && digits[n - 1] == '0') { --n; }
-        return n;
+        return dz_integer_digits((uint64_t)v, 0, digits, exponent);
     }
+    const size_t scaled = dz_shortest_scaled(v, single, digits, exponent);
+    if (scaled != 0) { return scaled; }
     uint64_t f;
     int e, p, min_e;
     if (single) {
@@ -1057,11 +1115,65 @@ void dz_native_dir_close(size_t handle) {
     if (handle != 0) { closedir((DIR*)(uintptr_t)handle); }
 }
 
+// Clinger's fast path ("How to Read Floating Point Numbers Accurately", 1990): a decimal of
+// at most 19 digits whose value is below 2^53, scaled by at most 10^22, is that integer
+// times or divided by an exact power of ten, which the one IEEE operation rounds correctly,
+// as `strtod` does. Most numbers a program reads are such (`json`'s); the rest, and anything
+// that is not `[+-]digits[.digits][(e|E)[+-]digits]`, go to `strtod`. `false` for those.
+static bool dz_parse_f64_fast(const uint8_t* p, size_t len, double* out) {
+    static const double pow10[23] = {1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,
+                                     1e8,  1e9,  1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
+                                     1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
+    size_t i = 0;
+    bool negative = false;
+    if (i < len && (p[i] == '+' || p[i] == '-')) { negative = p[i++] == '-'; }
+    uint64_t m = 0;
+    int digits = 0, scale = 0;
+    bool any = false;
+    for (; i < len && p[i] >= '0' && p[i] <= '9'; ++i) {
+        any = true;
+        if (m == 0 && p[i] == '0') { continue; }
+        if (++digits > 19) { return false; }
+        m = m * 10 + (uint64_t)(p[i] - '0');
+    }
+    if (i < len && p[i] == '.') {
+        for (++i; i < len && p[i] >= '0' && p[i] <= '9'; ++i) {
+            any = true;
+            --scale;
+            if (m == 0 && p[i] == '0') { continue; }
+            if (++digits > 19) { return false; }
+            m = m * 10 + (uint64_t)(p[i] - '0');
+        }
+    }
+    if (!any) { return false; }
+    if (i < len && (p[i] == 'e' || p[i] == 'E')) {
+        ++i;
+        bool down = false;
+        if (i < len && (p[i] == '+' || p[i] == '-')) { down = p[i++] == '-'; }
+        if (i == len) { return false; }
+        int e = 0;
+        for (; i < len && p[i] >= '0' && p[i] <= '9'; ++i) {
+            if (e > 1000) { return false; }
+            e = e * 10 + (p[i] - '0');
+        }
+        scale += down ? -e : e;
+    }
+    if (i != len || m > (1ull << 53) || scale < -22 || scale > 22) { return false; }
+    double v = (double)m;
+    v = scale < 0 ? v / pow10[-scale] : v * pow10[scale];
+    *out = negative ? -v : v;
+    return true;
+}
+
 // `strtod` on the whole text, which must all be taken: as the C++ shim falls back to, so the
 // two read the same numbers.
 struct opt_f64 dz_native_text_parse_f64(dz_str text) {
     struct opt_f64 o;
     memset(&o, 0, sizeof o);
+    if (dz_parse_f64_fast(text.ptr, text.len, &o.value)) {
+        o.has = true;
+        return o;
+    }
     char small[128];
     char* buf = text.len < sizeof small ? small : (char*)malloc(text.len + 1);
     if (buf == NULL) { return o; }

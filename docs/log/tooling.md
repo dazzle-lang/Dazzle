@@ -3287,3 +3287,36 @@ Found on the way:
 - **`or` on a `&T?` and on a `^cstr`**, seen only in `tests/workspace/typed`, are lowered:
   the first reads through the reference, the second tests for null. `tests/run/optionals`
   has both.
+
+## The C backend: `ecs` and `json` at the C++ output's speed (T-0341; 2026-12-03)
+
+The two benchmarks that first built under the C backend on 2026-12-02 ran 1.43 and 1.13 of
+the C++ output's time on gcc. Measured with `perf stat` on user cycles (the kernel's
+`perf_event_paranoid` of 2 allows that, and sampling, for a user's own processes), each
+interleaved with the C++ build and the C build before the change:
+
+- **`ecs`**: the time was in its maps' probes, `Key::eq`'s two compares and two branches.
+  The C++ output compares a struct whose every field is compared whole (`compares_whole`),
+  and that was not ported earlier because as a `memcmp` it made `astar` 4% slower: its
+  points live in registers, and a `memcmp` wants them in memory. It is ported now in
+  another spelling, which wins both ways: the fields, all one integer type, at most 64 bits
+  together, packed into a `uint64_t` in their order, `(uint64_t)a->x | (uint64_t)a->y << 32`.
+  gcc merges that into one 64-bit load where the struct is in memory and builds it with a
+  shift where it is in registers (`Lower::compares_whole`). gcc's `ecs` 1.45 to 1.00,
+  `astar` unchanged; with `^` and `|` field by field and one branch it was 1.12. clang's
+  `ecs` ran the same instruction count before and after; its 1.05 is code layout.
+- **`json`**: every number it parsed went through `strtod`, and every one it printed
+  through Burger and Dybvig on bignums. Both now try a fast path first. To print, the value
+  is scaled by 10^k, k up to 22, and the integers next to the rounded product tried until one
+  divides back to the value (`dz_shortest_scaled`): a quotient of an integer up to 2^53 by
+  an exact power of ten is correctly rounded (Clinger), so the first k that works gives the
+  shortest digits. A float does the same in float arithmetic, up to 2^24 and 10^10. To
+  parse, text of up to 19 significant digits whose integer and power of ten are both exact
+  is one division or multiplication (`dz_parse_f64_fast`). A checker built from the emitted
+  runtime compared both with `to_chars` and `strtod` on 200 million values, through gcc and
+  through clang, and found no difference; nine short decimals in ten print by scaling, and
+  eight in ten parse fast. gcc's `json` 1.14 to 0.91, clang's 1.17 to 0.93. `float_text`,
+  whose values are the extremes, moved under 3%.
+
+Every other benchmark is within a hundredth of where it was. `perf annotate` printed
+nothing on this machine; a script over `perf report --sort sym,srcline` stood in for it.
