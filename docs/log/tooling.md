@@ -3146,3 +3146,26 @@ since the array is a struct holding a C array). It is `{ { 0 } }` now.
 Also found: a method that can fail, named as a value, has a function type that cannot. A
 call through it is not fallible, and `or` on it is DZ0525, though a `fn(…) !-> T`
 annotation is accepted. The spec has no fallible function type: T-0344 asks which way to go.
+
+## The C backend: source locations as constants, and gcc's `main` marked hot (T-0341; 2026-12-02)
+
+clang's `frame` ran 1.08 of the C++ output's time. A call that takes a source location (an
+allocator's `alloc` and `free`, `List::push`, `String::new`) built it at each call as a
+compound literal: four stores of 24 bytes on the stack, then the argument read back from
+them. Each location is now a file's `static const dz_SourceLocation dz_l_<hash>`
+(`Gen::location`, emitted with the file's strings), copied from read-only data. clang's
+`frame` runs 12% fewer cycles, `expr` 3% and `astar` 2%.
+
+The same change made gcc's `frame` 8% slower, though it ran fewer instructions. Its smaller
+functions changed gcc's inlining: `Renderer::flush` went into `main`. gcc counts a function
+called once, from C's `main`, as run once, and compiles what it guesses colder in it for
+size. The loop that drops each frame's commands became `rep stos` where it had been two
+vector stores. Marking `flush` `noinline` was slower still. Marking the program's `main`
+`hot` (`DZ_HOT`, gcc only) took gcc's `frame` 1% under where it was before either change,
+`expr` 4% and `raytrace` 1%. On clang `hot` helped nothing and cost `expr` 1%: clang has
+no such rule. A game's main loop lives in that function, which is why it is marked rather
+than worked around in `frame`.
+
+C time over C++ time, after: gcc 0.99 / 1.03 / 0.85 / 1.01 / 0.98 / 1.04 / 1.00, clang 1.04 /
+0.91 / 0.96 / 1.05 / 0.97 / 1.01 / 0.97 (astar, expr, frame, generics, nbody, raytrace,
+words).

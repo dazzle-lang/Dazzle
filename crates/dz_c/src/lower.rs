@@ -3803,18 +3803,9 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     fn location(&mut self, span: dz_span::Span) -> Expr {
         let (line, col) = self.line_column(span);
-        let file = self.g.string_literal(&self.file_name.clone());
+        let file = self.file_name.clone();
         let function = self.function_name();
-        let function = self.g.string_literal(&function);
-        Expr::Compound(
-            "dz_SourceLocation".into(),
-            vec![
-                Expr::raw(file),
-                Expr::raw(function),
-                Expr::raw(format!("{line}")),
-                Expr::raw(format!("{col}")),
-            ],
-        )
+        Expr::raw(self.g.location(&file, &function, line, col))
     }
 
     fn line_column(&self, span: dz_span::Span) -> (u32, u32) {

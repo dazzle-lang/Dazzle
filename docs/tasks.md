@@ -379,9 +379,8 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0257](tasks/T-0257-panic-in-game-code-must-not.md)** A panic in game code must not take down an editor that runs the game in-process · design, tooling
 
-## M15 — `dz bench`, and the C++ comparison (4 open)
+## M15 — `dz bench`, and the C++ comparison (3 open)
 
-- **[T-0164](tasks/T-0164-peak-memory-30-50-over-c.md)** "Peak memory over C++ in astar and words: HashMap's open-addressing layout, and short Strings" · feature, ownership
 - **[T-0184](tasks/T-0184-emit-only-standard-library-declarations-program.md)** Emit only the standard library declarations a program reaches · feature, tooling
 - **[T-0188](tasks/T-0188-panic-location-names-its-file-as.md)** A panic's location names its file as the project's path was spelled on the command line · design, tooling
 - **[T-0238](tasks/T-0238-virtual-method-with-body-cannot-promise.md)** A virtual method with a body cannot promise what its overrides kill · design, ownership

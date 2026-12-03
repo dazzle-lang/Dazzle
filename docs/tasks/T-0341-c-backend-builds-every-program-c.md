@@ -269,6 +269,16 @@ the 125 programs, gcc's C was 1.04 of the C++ instructions at the first sweep; i
 - **The out form's wrapper named its result `r`**, which a parameter named `r` made a
   C error: `dz_r` now. And an array's zero, `(arr10_i64){ 0 }`, was a gcc `-Wall`
   warning (`-Wmissing-braces`): `{ { 0 } }` now. `method_values` has both.
+- **A source location was built on the stack at each call that takes one** (an
+  allocator's, `List::push`'s): `(dz_SourceLocation){ file, function, line, column }`,
+  24 bytes stored, then read back as the argument. Each is a file's `static const` now,
+  `dz_l_<hash>` (`Gen::location`), copied from read-only data: clang's `frame` 12% fewer
+  cycles, `expr` 3%, `astar` 2%. It moved gcc's `frame` the other way, 8% slower: gcc
+  then inlined `flush` into `main`, and counts a function called once, from C's `main`,
+  as run once, so it compiles what it guesses colder there for size; the commands' drop
+  loop became `rep stos`. The program's `main` is now `DZ_HOT`, `hot` for gcc only:
+  gcc's `frame` 1% fewer cycles than before both, `expr` 4%, `raytrace` 1%. On clang
+  `hot` cost `expr` 1% and helped nothing.
 
 Left from the sweep:
 
@@ -280,18 +290,19 @@ for the copy out, since gcc no longer keeps the token in registers); the tag aft
 payload (5% worse); a `case` payload read in place (no change, tried twice).
 
 `tests/bench_programs`, C time over C++ time, 2026-12-02 (7 runs each, interleaved, both
-with regions; the last run after the union stores and one-local returns, a few hundredths
-noise: clang `words` read 0.87 in it, its C++ run slow, and 1.00 in the run before. By cycles, the sweep's fixes made gcc `frame` 13% faster,
+with regions; the last run after the source locations and gcc's hot `main`, a few
+hundredths noise. By cycles, the sweep's fixes made gcc `frame` 13% faster,
 `raytrace` and `words` 4%, clang `expr` and `words` 2%, gcc `astar` 1% slower; the
 `^Allocator` gcc `expr` 3% faster and clang `frame` 2%; the union stores and one-local
-returns gcc `expr` 13% and `raytrace` 7%):
+returns gcc `expr` 13% and `raytrace` 7%; the source locations and the hot `main` gcc
+`expr` 4%, clang `frame` 12%, `expr` 3% and `astar` 2%):
 
 | | astar | expr | frame | generics | nbody | raytrace | words |
 |---|---|---|---|---|---|---|---|
 | gcc, first | 1.23 | 1.73 | 2.19 | 1.17 | 6.82 | 1.14 | 1.31 |
-| gcc, now | 0.98 | 1.06 | 0.86 | 1.01 | 1.01 | 1.05 | 0.99 |
+| gcc, now | 0.99 | 1.03 | 0.85 | 1.01 | 0.98 | 1.04 | 1.00 |
 | clang, first | 1.25 | 1.29 | 1.65 | 1.08 | 6.87 | 1.14 | 1.45 |
-| clang, now | 1.06 | 0.94 | 1.08 | 1.04 | 0.99 | 1.00 | 1.00 |
+| clang, now | 1.04 | 0.91 | 0.96 | 1.05 | 0.97 | 1.01 | 0.97 |
 
 **What the C++ output does for speed, against the C output** (2026-12-02): each speed fix
 `dz_cpp` records (its comments cite the task and the measurement), checked in the C output
@@ -317,18 +328,16 @@ path as unlikely.
 
 What is left:
 
-- **gcc's `expr` (1.06)**: 31M store-forwarding failures against C++'s 16M, since the
-  union stores (above). What is left is `peek`'s token copied out of the list and its
+- **gcc's `expr` (1.03)**: 26M store-forwarding failures against C++'s 16M, since the
+  union stores and the locations (above). What is left is `peek`'s token copied out of the list and its
   payload read across the copy's stores, in `unary`, `expr` and `term`; reading the
   payload in place and copying variant by variant did not help (above).
-- **clang `frame` (1.08)**: the zeroing of `Formatter`'s 512-byte buffer moved from a
-  `memset` call into `main` with the in-place default, a wash in cycles.
-- **clang `astar` (1.06), `generics` (1.04)**: what is left of `astar` is spread over the
+- **clang `astar` (1.04), `generics` (1.05)**: what is left of `astar` is spread over the
   heap's element moves, 3% more instructions with no one cause.
 - **A large value passed by value** is copied into the argument area at each call, where
   C++ passes a reference: `submit(c: Command)` then `push(c)`. Passing it by pointer, the
   callee owning what it points to, would remove a copy per call.
-- **gcc `raytrace` (1.05)**: the counters put it in `closest`, which was copying its
+- **gcc `raytrace` (1.04)**: the counters put it in `closest`, which was copying its
   `Hit?` out (above); what is left is the `Material` copied into the `Hit` in two
   overlapping 16-byte moves, then read back across them.
 - **Beyond C++**: `restrict` on a `&mut` parameter, which Dazzle proves exclusive. A
@@ -362,6 +371,7 @@ and removes `dz_cpp` and C++ import once this task is done.
 | A `!->` function's out form, a large value's, and their wrappers | `out_kind`, `nrv_local`, `Lower::function` (the prototype and the wrapper), `Lower::return_result`, `return_out_value`, `bind_local`, `Lower::or_expr`, `out_plan`, `or_failure`, the call request in `Lower::let_stmt` and `return_value`, and the end of `Lower::call` in `lower.rs`; `Gen::out_form`, `Gen::function` and `drop_unused_wrappers` in `lib.rs`; `Gen::approx_size` in `glue.rs` |
 | A moved-from local's or by-value parameter's reset and drop left out | `crates/dz_c/src/moved.rs` (`elide_body`), run from `Lower::function`; `Gen::silent_drops`, filled in `make_drop_glue` in `glue.rs` |
 | Every run program against the C++ output: instructions, copies, output | `tools/c_sweep.py` (`--cc gcc\|clang`, `--only a,b`); its profiles stay in `target/c_sweep/<cc>/<program>/callgrind.{c,cpp}` for `callgrind_annotate` |
+| A source location's constant; the program's `main` marked hot | `Gen::location` and `with_strings` in `lib.rs` (`Lower::location` in `lower.rs`); `DZ_HOT` in `runtime.rs`, put on the entry's prototype in `emit` |
 | A static's getter, a constant static (`_Thread_local` too) | `Gen::static_place` in `glue.rs`; `lower::constant_static` and `constant_struct` in `lower.rs` |
 | Float printing, bit counts, `uniform`'s multiply | `dz_shortest_digits`, `dz_popcount64`/`dz_ctz64`/`dz_clz64`, `dz_mulhi64` in `runtime.rs`; their callers in `num.rs` |
 | gcc's inlining parameters for the C build | after the `opt` match in `crates/dz/src/cbuild.rs` |

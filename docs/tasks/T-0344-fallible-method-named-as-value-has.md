@@ -25,6 +25,13 @@ method as a value; §9 is errors). So this needs the user's call before code:
 
 Either way the accepted-and-ignored `!->` annotation goes.
 
+**Decided (2026-12-02, the user's call): (1), fallible function types.** A fallible function
+or method named as a value has the type `fn(…) !-> T`, and a call through it is fallible,
+as a direct call is. It is a language change, so it takes a §21 row and the spec's
+function type (§8.1, §9). One sub-question to put to the user before code: whether a function
+that cannot fail converts to a fallible function type (the obvious reading is no, the types
+being distinct, as every other function type is).
+
 ## Where the code is
 
 | Piece | Where |

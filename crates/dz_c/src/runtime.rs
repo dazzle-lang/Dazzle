@@ -106,6 +106,15 @@ dz_Error* dz_checked_error(dz_Error* e, bool message, dz_SourceLocation at);
 #else
 #define DZ_COLD
 #endif
+/* The program's `main`. gcc counts a function called once, from C's main, as run once, and
+   compiles what it guesses is its colder code for size; a program's main loop lives there,
+   and `frame`'s ran 8% slower when its drop loop became `rep stos`. With `hot` gcc's `frame`
+   runs 10% fewer cycles and `expr` 4%; clang has no such rule, and its `expr` ran 1% more. */
+#if defined(__GNUC__) && !defined(__clang__)
+#define DZ_HOT __attribute__((hot))
+#else
+#define DZ_HOT
+#endif
 /* Bit counts on 64 bits (spec §14.4), as the C++ runtime's: the compiler's own instruction
    where it has one, else counted in parallel (not MSVC's `__popcnt64`, which it emits
    without checking the CPU has it). The caller answers zero for the two counts of zeros.

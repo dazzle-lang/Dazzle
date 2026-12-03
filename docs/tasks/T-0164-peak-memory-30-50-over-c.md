@@ -2,7 +2,7 @@
 id: T-0164
 title: "Peak memory over C++ in astar and words: HashMap's open-addressing layout, and short Strings"
 milestone: M15
-status: open
+status: done
 kind: feature
 area: ownership
 ---
@@ -58,3 +58,7 @@ this open. `docs/log/tooling.md` has the numbers.
 halves, `astar` peaks at 9.4 MiB against 9.3, even, so its lead under `std::unordered_map`
 is the map's. `words` peaks at 37.6 against 34.0: the 3.6 MiB left is not the map, and is
 what keeps this open. The C++ halves stay on `std` (docs/log/tooling.md).
+
+**Closed** (2026-12-02): the benchmarks recorded on 2026-11-29 (`tests/bench_programs/RESULTS.md`)
+have every program's peak under the C++ half's: `astar` 7.7 MiB against 12.7, `words` 31.0
+against 31.9, and so for the rest. Nothing of this task is left.

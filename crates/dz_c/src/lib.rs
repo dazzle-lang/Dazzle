@@ -122,6 +122,8 @@ pub struct Gen<'a> {
     strings: HashMap<String, String>,
     /// Each literal's name and its text as C writes it.
     string_texts: HashMap<String, String>,
+    /// Source locations, by name, each as its initialiser (`Gen::location`).
+    locations: HashMap<String, String>,
     line_directives: bool,
     /// The program's `static`s, and the statements that set them before `main`.
     statics: String,
@@ -203,6 +205,7 @@ pub fn emit(
         unsupported: Vec::new(),
         strings: HashMap::new(),
         string_texts: HashMap::new(),
+        locations: HashMap::new(),
         line_directives,
         statics: String::new(),
         static_list: Vec::new(),
@@ -298,8 +301,10 @@ pub fn emit(
         .collect();
     protos.sort();
     protos.dedup();
+    let entry_head = entry.as_ref().map(|e| format!(" {e}("));
     for p in &protos {
-        let _ = writeln!(header, "{p}");
+        let hot = entry_head.as_ref().is_some_and(|h| p.contains(h.as_str()));
+        let _ = writeln!(header, "{}{p}", if hot { "DZ_HOT " } else { "" });
     }
     // What is made per type: a drop, a default, a copy, a trait table's entry. Each is a
     // small function every file may call, so each file that names one has a `static inline`
@@ -478,20 +483,39 @@ pub fn emit(
     let with_strings = |body: String| -> String {
         let body = with_inline(body);
         let mut text = String::from(prelude);
-        // The literals this file names, each defined once in it.
-        let mut used: Vec<&str> = Vec::new();
+        // The source locations this file names, each defined once in it, after the strings
+        // they point at (`Gen::location`).
+        let mut locs: Vec<&str> = Vec::new();
         let mut rest = body.as_str();
-        while let Some(i) = rest.find("dz_s_") {
+        while let Some(i) = rest.find("dz_l_") {
             let name = &rest[i..(i + 21).min(rest.len())];
-            if name.len() == 21 && g.string_texts.contains_key(name) && !used.contains(&name) {
-                used.push(name);
+            if name.len() == 21 && g.locations.contains_key(name) && !locs.contains(&name) {
+                locs.push(name);
             }
             rest = &rest[i + 5..];
+        }
+        locs.sort();
+        let loc_text: String = locs
+            .iter()
+            .map(|n| format!("static const dz_SourceLocation {n} = {};\n", g.locations[*n]))
+            .collect();
+        // The literals this file names, each defined once in it.
+        let mut used: Vec<&str> = Vec::new();
+        for named in [loc_text.as_str(), body.as_str()] {
+            let mut rest = named;
+            while let Some(i) = rest.find("dz_s_") {
+                let name = &rest[i..(i + 21).min(rest.len())];
+                if name.len() == 21 && g.string_texts.contains_key(name) && !used.contains(&name) {
+                    used.push(name);
+                }
+                rest = &rest[i + 5..];
+            }
         }
         used.sort();
         for n in used {
             let _ = writeln!(text, "static const char {n}[] = \"{}\";", g.string_texts[n]);
         }
+        text.push_str(&loc_text);
         text.push('\n');
         text.push_str(&body);
         text
@@ -1342,6 +1366,24 @@ impl<'a> Gen<'a> {
             }
             self.defs.push((req.file.clone(), name, def, proto));
         }
+    }
+
+    /// A source location as a constant of each file that names it, `dz_l_…`, named by what
+    /// it says. Written in place, `(dz_SourceLocation){ … }`, each call built it on the
+    /// stack in three 8-byte stores and copied it out in 16-byte loads no store could
+    /// forward: clang's `frame` ran 12% more cycles than reading it from a constant.
+    pub fn location(&mut self, file: &str, function: &str, line: u32, column: u32) -> String {
+        let file = self.string_literal(file);
+        let function = self.string_literal(function);
+        let init = format!("{{ {file}, {function}, {line}, {column} }}");
+        let mut h: u64 = 0xCBF2_9CE4_8422_2325;
+        for b in init.bytes() {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0100_0000_01B3);
+        }
+        let name = format!("dz_l_{h:016x}");
+        self.locations.insert(name.clone(), init);
+        name
     }
 
     /// A string literal's bytes as a static array, shared by every use of the same text in
