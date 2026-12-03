@@ -68,23 +68,26 @@ pub view struct Query2<A, B> {
     /// Move to the first row at or after `row` whose entity the other storage has too.
     #[inline]
     pub(module) fn seek(&mut self) {
-        while row < end {
-            if scan_first {
+        if scan_first {
+            while row < end {
                 entity = first.entity_at(row)
                 if let found = second.row_of(entity) {
                     in_a = row
                     in_b = found
                     return
                 }
-            } else {
+                row += 1
+            }
+        } else {
+            while row < end {
                 entity = second.entity_at(row)
                 if let found = first.row_of(entity) {
                     in_a = found
                     in_b = row
                     return
                 }
+                row += 1
             }
-            row += 1
         }
     }
 }

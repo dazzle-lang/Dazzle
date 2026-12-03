@@ -3365,3 +3365,28 @@ Two of T-0341's leftovers were checked and not done:
   otherwise. `&mut xs[i]` beside `&xs[j]` is allowed, so `f(&mut a, &a)` is a valid call,
   and a `restrict` there would let the C compiler reorder a write past a read of the same
   memory. Stopped before measuring.
+
+## `ecs` against Rust: one branch out of `Query2`'s loop (T-0341; 2026-12-03)
+
+Measured against its Rust half (`disjoint`, which indexes the storages by hand), the C
+output of `ecs` ran 0.98 of Rust's time through gcc and 1.14 through clang, Rust's own
+backend. All of it was in `separate`, a query inside a query: 45 instructions an inner
+iteration against 34.5. The library's `Query2::seek` tested `scan_first` (which of its two
+storages it walks, the smaller) at every row, and clang neither hoisted the test nor
+unswitched the loop, at `-O2` or `-O3`. `seek` now tests it once and runs one of two loops:
+clang 1.14 to 1.06 of Rust, gcc 0.98 to 0.96. The C++ output lost 2-3% by the same change.
+
+Splitting the storage's type-independent half out as `Rows`, so that one loop walks either
+storage, was worse (clang 1.30): the per-item choice of indices became two `cmov`s, and the
+rows it walks lived on the stack. Left of clang's 6%: `Query2::get` bounds-checks both
+values for every item, before the system's own test discards half the pairs, and
+`-fno-strict-aliasing` has clang reload the lists' lengths after each store, which Rust's
+`noalias` spares it (strict aliasing on: 4% fewer cycles, but spec §10.6 needs it off).
+
+**A dangling array element, found by macOS CI.** Apple's clang warned `-Wdangling` on
+`tests/run/statics`, which the C run test now fails on: `println!("{}", SIGNS[0])`, a
+`const` array's element passed by reference, was `&statics__SIGNS().v[0]`, and in C the
+array in a struct a call returns lives only to the end of the full expression, so the
+format call read it after its lifetime. Debian's clang 19 and gcc 14 said nothing, and the
+program printed the right thing. An array a call returns is now indexed from a temporary
+(`Lower::index`).

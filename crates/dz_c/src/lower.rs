@@ -4180,7 +4180,21 @@ impl<'g, 'a> Lower<'g, 'a> {
         let i = self.expr(index);
         match bty.peeled_refs() {
             Ty::Array { len, .. } => {
-                let arr = if matches!(bty, Ty::Ref { .. }) { b.deref() } else { b };
+                // An array a call returns is put in a temporary first: in C the array in a
+                // returned struct lives only to the end of the full expression, so
+                // `&SIGNS().v[0]`, a `const` array's element passed by reference to
+                // `println!`, pointed at nothing by the next statement (`-Wdangling`).
+                let arr = if matches!(bty, Ty::Ref { .. }) {
+                    b.deref()
+                } else if is_lvalue(&b) {
+                    b
+                } else {
+                    let t = self.temp_of(&bty, b);
+                    if let Some(glue) = self.g.drop_glue(&bty) {
+                        self.stmt_drops.push((t.clone().addr(), glue));
+                    }
+                    t
+                };
                 let checked = Expr::call("dz_index", vec![i, Expr::raw(format!("{len}"))]);
                 Expr::Index(Box::new(arr.field("v")), Box::new(checked))
             }

@@ -328,6 +328,20 @@ built, at 1.43 and 1.13 on gcc, 1.08 and 1.15 on clang):
   struct whole (`compares_whole`); the C output now does too, as one `uint64_t` (the table
   below says why that spelling). gcc 1.45 to 1.00. clang ran the same instructions as
   before: its 1.05 is layout.
+- **Against Rust** (2026-12-03, user cycles, 9 runs): through gcc the C output ran 0.98 of
+  the Rust `disjoint` half's time, through clang 1.14, all of it in `separate`: 45
+  instructions an inner iteration against Rust's 34.5 (callgrind). The Rust half indexes
+  its storages by hand; the Dazzle half walks the library's `Query2`, whose `seek` tested
+  `scan_first`, which storage it walks, at every row, a branch clang did not hoist. `seek`
+  now tests it once and runs one of two loops (`tests/bench_programs/ecs/libs/ecs`): clang
+  1.14 to 1.06 of Rust, gcc 0.98 to 0.96, and over the C++ output's time clang 0.96, gcc
+  0.98. The C++ output itself lost 2-3% by it, against Rust clang 1.08 to 1.10. Tried and
+  not kept: the two storages' rows split out as one type, `Rows`, walked and probed from
+  one loop (clang 1.30: the rows chosen and the two indices picked per item, from the
+  stack). What is left of clang's 6%: each item's two values bounds-checked before the
+  loop's `a.index < b.index` skips half the pairs, where Rust indexes after it, and
+  `-fno-strict-aliasing` (spec §10.6), which keeps clang reloading the lists' lengths
+  after each store; built with strict aliasing it ran 4% fewer cycles.
 - **`json` parses and prints numbers**, and every one went through `strtod` and the
   bignum algorithm. A short decimal now takes two fast paths in the runtime.
   Printing scales the value by 10^k for k up to 22, rounds, and keeps the first integer
@@ -384,14 +398,15 @@ returns gcc `expr` 13% and `raytrace` 7%; the source locations and the hot `main
 `expr` 4%, clang `frame` 12%, `expr` 3% and `astar` 2%; the moves out clang `astar` 4%;
 the `!->` locals in place gcc `expr` 6.5% and clang's 2%; the `let` in place `raytrace`
 0.7% and 1.5%). "Now" is 2026-12-03, every program measured again after `compares_whole`
-and the float fast paths, by user cycles under `perf stat`:
+and the float fast paths, by user cycles under `perf stat`; `ecs` after its `seek` tested
+`scan_first` once, built without the instance copies:
 
 | | astar | expr | frame | generics | nbody | raytrace | words | ecs | json |
 |---|---|---|---|---|---|---|---|---|---|
 | gcc, first | 1.23 | 1.73 | 2.19 | 1.17 | 6.82 | 1.14 | 1.31 | 1.43 | 1.13 |
-| gcc, now | 0.99 | 0.96 | 0.85 | 1.01 | 1.00 | 1.03 | 1.00 | 1.00 | 0.91 |
+| gcc, now | 0.99 | 0.96 | 0.85 | 1.01 | 1.00 | 1.03 | 1.00 | 0.98 | 0.91 |
 | clang, first | 1.25 | 1.29 | 1.65 | 1.08 | 6.87 | 1.14 | 1.45 | 1.08 | 1.15 |
-| clang, now | 1.00 | 0.88 | 0.91 | 1.04 | 1.00 | 0.99 | 0.97 | 1.05 | 0.93 |
+| clang, now | 1.00 | 0.88 | 0.91 | 1.04 | 1.00 | 0.99 | 0.97 | 0.96 | 0.93 |
 
 **What the C++ output does for speed, against the C output** (2026-12-02): each speed fix
 `dz_cpp` records (its comments cite the task and the measurement), checked in the C output
