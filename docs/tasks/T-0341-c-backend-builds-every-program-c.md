@@ -286,6 +286,16 @@ the 125 programs, gcc's C was 1.04 of the C++ instructions at the first sweep; i
   registers. `move_out(x)` of an aggregate is now such a function too,
   `dz_move_out__T` (`Gen::move_out_fn`): clang's `astar` 4% fewer cycles, at 1.00 of
   the C++ output's time; the rest within 1%.
+- **A `!->` function returning one local built it in its own frame**, then copied it out
+  through `dz_out`: a parser's `lhs`, rebuilt as `Expr::Binary` member by member at each
+  operator, was then read in 16-byte loads across those narrow stores, gcc's `expr` 7M
+  store-forwarding failures. The local is now `*dz_out` there too (`nrv_local`), as it was
+  for a value returned through memory. It is there before the function knows whether it
+  succeeds, so a failing path drops it in its caller's place, which no caller reads after a
+  failure: an `or`'s place is a fresh local or temporary, and its fallback is written there
+  afterwards. `moved.rs` leaves out its reset and drop only before `*dz_out = …`, since
+  past a `return` the caller reads it. gcc's `expr` 6.5% fewer cycles, clang's 2%, the
+  rest within 0.5%; `tests/run/fallible_returns` fails at each depth.
 
 Left from the sweep:
 
@@ -294,22 +304,27 @@ Left from the sweep:
 Tried for what is left of gcc's `expr` and not kept: a `Token` copied out of its list, or
 stored into it, variant by variant, as a C++ move does (1% better for the store, 20% worse
 for the copy out, since gcc no longer keeps the token in registers); the tag after the
-payload (5% worse); a `case` payload read in place (no change, tried twice).
+payload (5% worse); a `case` payload read in place (no change, tried twice). A union's
+payload aligned to 16 bytes: gcc's `expr` 3% faster for `Token` (its 16-byte payload then
+copied whole), `raytrace` 5% for `Material`, but `Expr` 7% slower and `Shape` 1%, and
+clang 2% slower for each of the two that helped gcc; no rule picks the first two.
 
 `tests/bench_programs`, C time over C++ time, 2026-12-02 (7 runs each, interleaved, both
 with regions; the last run after the source locations and gcc's hot `main`, a few
-hundredths noise; clang `astar` measured again after the moves out. By cycles, the sweep's fixes made gcc `frame` 13% faster,
+hundredths noise; clang `astar` measured again after the moves out, `expr` after the
+`!->` locals built in place. By cycles, the sweep's fixes made gcc `frame` 13% faster,
 `raytrace` and `words` 4%, clang `expr` and `words` 2%, gcc `astar` 1% slower; the
 `^Allocator` gcc `expr` 3% faster and clang `frame` 2%; the union stores and one-local
 returns gcc `expr` 13% and `raytrace` 7%; the source locations and the hot `main` gcc
-`expr` 4%, clang `frame` 12%, `expr` 3% and `astar` 2%; the moves out clang `astar` 4%):
+`expr` 4%, clang `frame` 12%, `expr` 3% and `astar` 2%; the moves out clang `astar` 4%;
+the `!->` locals in place gcc `expr` 6.5% and clang's 2%):
 
 | | astar | expr | frame | generics | nbody | raytrace | words |
 |---|---|---|---|---|---|---|---|
 | gcc, first | 1.23 | 1.73 | 2.19 | 1.17 | 6.82 | 1.14 | 1.31 |
-| gcc, now | 0.99 | 1.03 | 0.85 | 1.01 | 0.98 | 1.04 | 1.00 |
+| gcc, now | 0.99 | 0.96 | 0.85 | 1.01 | 0.98 | 1.04 | 1.00 |
 | clang, first | 1.25 | 1.29 | 1.65 | 1.08 | 6.87 | 1.14 | 1.45 |
-| clang, now | 1.00 | 0.91 | 0.96 | 1.05 | 0.97 | 1.01 | 0.97 |
+| clang, now | 1.00 | 0.90 | 0.96 | 1.05 | 0.97 | 1.01 | 0.97 |
 
 **What the C++ output does for speed, against the C output** (2026-12-02): each speed fix
 `dz_cpp` records (its comments cite the task and the measurement), checked in the C output
@@ -335,10 +350,6 @@ path as unlikely.
 
 What is left:
 
-- **gcc's `expr` (1.03)**: 26M store-forwarding failures against C++'s 16M, since the
-  union stores and the locations (above). What is left is `peek`'s token copied out of the list and its
-  payload read across the copy's stores, in `unary`, `expr` and `term`; reading the
-  payload in place and copying variant by variant did not help (above).
 - **clang `generics` (1.05)**: all of the gap was `memmove`, 5.7% of cycles against
   1.2%, stalled in store-forwarding failures. ThinLTO inlined `String::make_room` into
   `word`, and clang then read the string's heap pointer unconditionally, choosing the
@@ -395,7 +406,7 @@ and removes `dz_cpp` and C++ import once this task is done.
 | `Enum`'s functions on an enum | `Gen::enum_fn` in `glue.rs` |
 | Memory placement (spec §14.6): regions, result placements, homes, owner arenas, placed copies | `Lower::open_region`, `call_placement`, `home_placement`, `arena_placement`, `arena_cleared`, `skips_drop` in `lower.rs`; `Gen::takes_result`, `passes_result`, `fn_value`, `forwarded_args`, `heap_placement_text`, `arena_fields`, `arena_fns` in `lib.rs`; `Gen::placed_copy_glue` in `glue.rs`; the placements passed in by `crates/dz/src/cbuild.rs` |
 | A constant array of literals read in place; a local returned as it is | `in_place_constant`, `Lower::static_constant` and `Lower::returned` in `lower.rs`; `Gen::drop_is_std_only` in `glue.rs` |
-| A `!->` function's out form, a large value's, and their wrappers | `out_kind`, `nrv_local`, `Lower::function` (the prototype and the wrapper), `Lower::return_result`, `return_out_value`, `bind_local`, `Lower::or_expr`, `out_plan`, `or_failure`, the call request in `Lower::let_stmt` and `return_value`, and the end of `Lower::call` in `lower.rs`; `Gen::out_form`, `Gen::function` and `drop_unused_wrappers` in `lib.rs`; `Gen::approx_size` in `glue.rs` |
+| A `!->` function's out form, a large value's, and their wrappers; the local returned built in the caller's place | `out_kind`, `nrv_local` (`returned_local`), `Lower::function` (the prototype and the wrapper), `Lower::return_result`, `return_out_value`, `bind_local`, `Lower::or_expr`, `out_plan`, `or_failure`, the call request in `Lower::let_stmt` and `return_value`, and the end of `Lower::call` in `lower.rs`; `Gen::out_form`, `Gen::function` and `drop_unused_wrappers` in `lib.rs`; `Gen::approx_size` in `glue.rs` |
 | A moved-from local's or by-value parameter's reset and drop left out | `crates/dz_c/src/moved.rs` (`elide_body`), run from `Lower::function`; `Gen::silent_drops`, filled in `make_drop_glue` in `glue.rs` |
 | Every run program against the C++ output: instructions, copies, output | `tools/c_sweep.py` (`--cc gcc\|clang`, `--only a,b`); its profiles stay in `target/c_sweep/<cc>/<program>/callgrind.{c,cpp}` for `callgrind_annotate` |
 | `move_out` of an aggregate | `Gen::move_out_fn` in `glue.rs`, called from `Lower::builtin` in `lower.rs` |

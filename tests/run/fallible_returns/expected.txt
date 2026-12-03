@@ -1,0 +1,10 @@
+chain 4: 10
+chain 6, failing at 4: -1
+checked 5: 15
+checked 5 over 10: -2
+checked 5, failing at 3: -2
+both 3 2: 9
+both 3 4: -3
+  too deep at 5
+  too deep at 6
+total: 20

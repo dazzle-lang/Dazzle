@@ -20,6 +20,11 @@
 //! Only a local held in C's own variable qualifies, and only in a body that makes no pointer
 //! by an explicit cast: a borrow of `x` cannot outlive its move (spec §6), so nothing but
 //! such a pointer could reach `x` without naming it.
+//!
+//! The local a body builds in its caller's place, `*dz_out` (`nrv_local` in `lower.rs`),
+//! qualifies too, but only where the walk ends at `*dz_out = …`: past a `return` its caller
+//! reads it. Its caller's place is a local or a temporary the call was given and nothing
+//! else names, so here too only `dz_out` itself reaches it.
 
 use std::collections::HashSet;
 
@@ -44,30 +49,36 @@ pub fn makes_pointers_by_cast(body: &hir::Body) -> bool {
 /// Leaves out of `stmts`, and every list within them, the resets and silent drops of a
 /// moved-from local that nothing reads. `silent` names the drop glue that does nothing on a
 /// reset value.
-pub fn elide(stmts: &mut Vec<Stmt>, silent: &HashSet<String>) {
-    elide_body(stmts, silent, &[]);
+pub fn elide(stmts: &mut Vec<Stmt>, silent: &HashSet<String>, slot: Option<&str>) {
+    elide_body(stmts, silent, &[], slot);
 }
 
 /// As [`elide`], for a function's top-level statements: its by-value parameters `params` go
 /// out of scope where the list ends, as a local declared in it does. `submit(c: Command)`
 /// moving `c` on into `push` copied it, reset it and dropped it again, and the reset kept gcc
-/// from handing the copy on as it was.
-pub fn elide_body(stmts: &mut Vec<Stmt>, silent: &HashSet<String>, params: &[String]) {
+/// from handing the copy on as it was. `slot` is `dz_out` where the body builds the local it
+/// returns there.
+pub fn elide_body(
+    stmts: &mut Vec<Stmt>,
+    silent: &HashSet<String>,
+    params: &[String],
+    slot: Option<&str>,
+) {
     for s in stmts.iter_mut() {
         match s {
             Stmt::If { then, els, .. } => {
-                elide(then, silent);
-                elide(els, silent);
+                elide(then, silent, slot);
+                elide(els, silent, slot);
             }
             Stmt::Loop { body, .. } | Stmt::For { body, .. } | Stmt::Block(body) => {
-                elide(body, silent)
+                elide(body, silent, slot)
             }
             Stmt::Switch { cases, default, .. } => {
                 for (_, body) in cases.iter_mut() {
-                    elide(body, silent);
+                    elide(body, silent, slot);
                 }
                 if let Some(body) = default {
-                    elide(body, silent);
+                    elide(body, silent, slot);
                 }
             }
             _ => {}
@@ -78,8 +89,9 @@ pub fn elide_body(stmts: &mut Vec<Stmt>, silent: &HashSet<String>, params: &[Str
     // Resets left out inside a block, by where they are within it.
     let mut inner = Vec::new();
     for i in 0..stmts.len() {
-        let Some((x, path)) = reset_at(&stmts[i]) else { continue };
+        let Some((x, path)) = reset_at(&stmts[i], slot) else { continue };
         let x = x.as_str();
+        let in_slot = slot == Some(x);
         let declared_here =
             stmts[..i].iter().any(|s| matches!(s, Stmt::Decl { name, .. } if name == x))
                 || params.iter().any(|p| p == x);
@@ -91,7 +103,7 @@ pub fn elide_body(stmts: &mut Vec<Stmt>, silent: &HashSet<String>, params: &[Str
                 dead = declared_here && !exits;
                 break;
             };
-            if drop_of(s, silent) == Some(x) {
+            if drop_of(s, silent, slot) == Some(x) {
                 remove[j] = true;
                 j += 1;
                 continue;
@@ -101,12 +113,19 @@ pub fn elide_body(stmts: &mut Vec<Stmt>, silent: &HashSet<String>, params: &[Str
                     j += 1;
                     continue;
                 }
-                Stmt::Assign { place: Expr::Raw(p), op: "=", value } if p == x => {
+                Stmt::Assign { place: Expr::Raw(p), op: "=", value } if p == x && !in_slot => {
+                    dead = !exits && !mentions(&value.text(), x);
+                    break;
+                }
+                Stmt::Assign { place: Expr::Deref(p), op: "=", value }
+                    if in_slot && matches!(p.as_ref(), Expr::Raw(p) if p == x) =>
+                {
                     dead = !exits && !mentions(&value.text(), x);
                     break;
                 }
                 Stmt::Return(v) => {
-                    dead = !exits && !v.as_ref().is_some_and(|v| mentions(&v.text(), x));
+                    dead =
+                        !in_slot && !exits && !v.as_ref().is_some_and(|v| mentions(&v.text(), x));
                     break;
                 }
                 Stmt::Break | Stmt::Continue | Stmt::Goto(_) => break,
@@ -148,13 +167,13 @@ fn text_of(s: &Stmt) -> String {
 /// The local `s` leaves reset, and where the reset is: `s` itself (an empty path), or within
 /// a block `s` ends, followed only by statements that neither name the local nor leave.
 /// `Box::new`'s `{ … T t = value; reset(&value); *p = t; }` then drops `value` after it.
-fn reset_at(s: &Stmt) -> Option<(String, Vec<usize>)> {
-    if let Some(x) = reset_of(s) {
+fn reset_at(s: &Stmt, slot: Option<&str>) -> Option<(String, Vec<usize>)> {
+    if let Some(x) = reset_of(s, slot) {
         return Some((x.to_owned(), Vec::new()));
     }
     let Stmt::Block(list) = s else { return None };
-    let k = list.iter().rposition(|t| reset_at(t).is_some())?;
-    let (x, mut path) = reset_at(&list[k])?;
+    let k = list.iter().rposition(|t| reset_at(t, slot).is_some())?;
+    let (x, mut path) = reset_at(&list[k], slot)?;
     let quiet = list[k + 1..].iter().all(|t| {
         matches!(t, Stmt::Line(..)) || {
             let text = text_of(t);
@@ -182,7 +201,7 @@ fn remove_at(s: &mut Stmt, path: &[usize]) {
 
 /// The local `s` resets, as `reset` in `lower.rs` writes it: `dz_reset__T(&x)` or
 /// `memset(&x, 0, sizeof(T))`.
-fn reset_of(s: &Stmt) -> Option<&str> {
+fn reset_of<'s>(s: &'s Stmt, slot: Option<&str>) -> Option<&'s str> {
     let Stmt::Expr(Expr::Call(f, args)) = s else { return None };
     let arity = match f.as_str() {
         "memset" => 3,
@@ -192,20 +211,24 @@ fn reset_of(s: &Stmt) -> Option<&str> {
     if args.len() != arity {
         return None;
     }
-    local_addr(&args[0])
+    local_addr(&args[0], slot)
 }
 
 /// The local `s` drops with glue that does nothing on a reset value.
-fn drop_of<'s>(s: &'s Stmt, silent: &HashSet<String>) -> Option<&'s str> {
+fn drop_of<'s>(s: &'s Stmt, silent: &HashSet<String>, slot: Option<&str>) -> Option<&'s str> {
     let Stmt::Expr(Expr::Call(f, args)) = s else { return None };
     if args.len() != 1 || !silent.contains(f) {
         return None;
     }
-    local_addr(&args[0])
+    local_addr(&args[0], slot)
 }
 
-/// `x` of `&x`, where `x` is a plain C variable.
-fn local_addr(e: &Expr) -> Option<&str> {
+/// `x` of `&x`, where `x` is a plain C variable; or `slot` itself, the address of the
+/// caller's place the body builds its returned local in.
+fn local_addr<'e>(e: &'e Expr, slot: Option<&str>) -> Option<&'e str> {
+    if let Expr::Raw(x) = e {
+        return (slot == Some(x.as_str())).then_some(x.as_str());
+    }
     let Expr::Addr(inner) = e else { return None };
     let Expr::Raw(x) = inner.as_ref() else { return None };
     let mut chars = x.chars();
@@ -289,8 +312,32 @@ mod tests {
             call("dz_drop__T", "x"),
             Stmt::Assign { place: Expr::raw("x"), op: "=", value: Expr::raw("t_2") },
         ];
-        elide(&mut s, &silent());
+        elide(&mut s, &silent(), None);
         assert_eq!(printed(&s), "T t_1 = x;\nuse(t_1, y.x);\nx = t_2;\n");
+    }
+
+    #[test]
+    fn the_callers_place_goes_reset_only_until_it_is_assigned() {
+        let slot = |x: &str| Stmt::Expr(Expr::call(x, vec![Expr::raw("dz_out")]));
+        let mut s = vec![
+            Stmt::Decl { ty: "T".into(), name: "t_1".into(), init: Some(Expr::raw("*dz_out")) },
+            slot("dz_reset__T"),
+            Stmt::Expr(Expr::call("use", vec![Expr::raw("t_1")])),
+            slot("dz_drop__T"),
+            Stmt::Assign { place: Expr::raw("dz_out").deref(), op: "=", value: Expr::raw("t_2") },
+        ];
+        elide(&mut s, &silent(), Some("dz_out"));
+        assert_eq!(printed(&s), "T t_1 = *dz_out;\nuse(t_1);\n*dz_out = t_2;\n");
+        // Past a `return` the caller reads it: the reset stays, the silent drop does not.
+        let mut s =
+            vec![slot("dz_reset__T"), slot("dz_drop__T"), Stmt::Return(Some(Expr::raw("true")))];
+        elide(&mut s, &silent(), Some("dz_out"));
+        assert_eq!(printed(&s), "dz_reset__T(dz_out);\nreturn true;\n");
+        // Without the slot, `dz_out` is a pointer like any other.
+        let mut s = vec![slot("dz_reset__T"), Stmt::Return(None)];
+        let before = printed(&s);
+        elide(&mut s, &silent(), None);
+        assert_eq!(printed(&s), before);
     }
 
     #[test]
@@ -304,11 +351,11 @@ mod tests {
             ]
         };
         let mut s = body();
-        elide_body(&mut s, &silent(), &["c".to_owned()]);
+        elide_body(&mut s, &silent(), &["c".to_owned()], None);
         assert_eq!(printed(&s), "T t_1 = c;\npush(t_1);\n");
         // In a nested list, or for a name that is not a parameter, the reset stays.
         let mut s = body();
-        elide(&mut s, &silent());
+        elide(&mut s, &silent(), None);
         assert_eq!(printed(&s), "T t_1 = c;\ndz_reset__T(&c);\npush(t_1);\n");
     }
 
@@ -321,7 +368,7 @@ mod tests {
             Stmt::Return(None),
         ];
         let before = printed(&s);
-        elide(&mut s, &silent());
+        elide(&mut s, &silent(), None);
         assert_eq!(printed(&s), before);
     }
 
@@ -333,7 +380,7 @@ mod tests {
             call("dz_drop__T", "x"),
             Stmt::Return(Some(Expr::raw("r"))),
         ];
-        elide(&mut s, &silent());
+        elide(&mut s, &silent(), None);
         assert_eq!(printed(&s), "dz_reset__T(&x);\nif (c) {\n    break;\n}\nreturn r;\n");
     }
 
@@ -341,7 +388,7 @@ mod tests {
     fn a_drop_that_is_not_silent_is_kept() {
         let mut s = vec![call("dz_reset__T", "x"), call("dz_drop__U", "x"), Stmt::Return(None)];
         let before = printed(&s);
-        elide(&mut s, &silent());
+        elide(&mut s, &silent(), None);
         assert_eq!(printed(&s), before);
     }
 
@@ -352,7 +399,7 @@ mod tests {
             call("dz_reset__T", "x"),
             call("dz_drop__T", "x"),
         ];
-        elide(&mut s, &silent());
+        elide(&mut s, &silent(), None);
         assert_eq!(printed(&s), "T x;\n");
     }
 
@@ -367,7 +414,7 @@ mod tests {
             call("dz_drop__T", "value"),
             Stmt::Return(Some(Expr::raw("self"))),
         ];
-        elide(&mut s, &silent());
+        elide(&mut s, &silent(), None);
         assert_eq!(printed(&s), "{\n    T t = value;\n    *p = t;\n}\nreturn self;\n");
     }
 

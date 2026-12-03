@@ -3189,3 +3189,32 @@ Tried on the way and not kept, each measured on all seven programs with both com
 optional's flag after its payload, as the C++ output's `Opt` has it (13% fewer
 store-forwarding failures in gcc's `raytrace`, cycles within noise); strict aliasing, which
 both outputs turn off for what it defines (§10.6). T-0341 has what each found.
+
+## The C backend: a `!->` function builds the local it returns in its caller's place (T-0341; 2026-12-02)
+
+gcc's `expr` ran 1.03 of the C++ output's time, with 25M store-forwarding failures against
+the C++ output's 16M. Sampling the failures themselves put most of them in `term` and `expr`:
+`let mut lhs = self.unary() or return`, then at each operator `lhs = Expr::Binary{ … }`,
+stored member by member (the 4-byte tag, the 1-byte operator, the two boxes), and at the end
+`return lhs`, which the out form wrote as `*dz_out = lhs`: a copy in 16-byte loads across
+those narrow stores. A value returned through memory already had its local built where the
+caller wants it (`nrv_local`); a `!->` function, whose value always goes through `dz_out`,
+did not, since every `or return` in it counted as a `return` of something else.
+
+Now the `return` of an `or return`, and `return error(…)`, return the error, and a `!->` body
+whose other `return`s all return one local builds it in `*dz_out`. That place holds the
+value before the function knows whether it succeeds, so a failing path drops it there, and
+a successful `return` keeps it. No caller reads its place after a failure: an `or` gives a
+fresh local or temporary, and an `or`'s fallback is written there afterwards. `moved.rs`,
+which leaves out the reset and the drop of a moved-from local nothing reads, takes
+`*dz_out` too, but only where it is assigned again before anything reads it: past a `return`
+the caller reads it. gcc's `expr` runs 6.5% fewer cycles, 7M fewer failures, and clang's
+2%; the other programs within 0.5% on both compilers. `tests/run/fallible_returns` builds
+a tree in such a function and fails at each depth, passed on and given a fallback.
+
+Tried first and not kept: a tagged union's payload aligned to 16 bytes. It made gcc's
+`expr` 3% faster through `Token`, whose 16-byte payload is then copied whole rather than
+across a 16-and-8-byte copy, and `raytrace` 5% through `Material`; but `Expr` 7% slower
+and `Shape` 1%, and clang 2% slower on both that helped gcc. Which part counted differed
+too: for `Token` the payload's offset, for `Material` the struct's alignment. The tag after
+the payload was worse on both.

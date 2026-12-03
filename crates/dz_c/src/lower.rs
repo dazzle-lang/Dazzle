@@ -92,7 +92,8 @@ pub fn out_kind(g: &Gen<'_>, b: &Body) -> Option<OutKind> {
     (size > LARGE_RETURN || one_local).then_some(OutKind::Value)
 }
 
-/// The local every `return` of `b` returns, declared in its top-level block.
+/// The local every `return` of `b` returns, declared in its top-level block. A `!->` body's
+/// `return error(…)`, and the `return` of an `or return`, return its error instead.
 fn returned_local(b: &Body) -> Option<LocalId> {
     let root = b.block(b.root);
     let mut found: Option<LocalId> = None;
@@ -104,10 +105,17 @@ fn returned_local(b: &Body) -> Option<LocalId> {
         found = Some(l);
         true
     };
+    let error = |v: ExprId| {
+        matches!(b.ty(v), Ty::Builtin(_))
+            || matches!(b.ty(v), Ty::Fallible(i) if matches!(**i, Ty::Never))
+    };
     for e in &b.exprs {
         if let ExprKind::Return(v) = e.kind {
-            if !returns(v?) {
-                return None;
+            match v {
+                None if b.fallible => {}
+                Some(v) if b.fallible && error(v) => {}
+                Some(v) if returns(v) => {}
+                _ => return None,
             }
         }
     }
@@ -130,7 +138,10 @@ fn returned_local(b: &Body) -> Option<LocalId> {
 /// declared in the body's own top-level block, so it is made once a call, whose type is the
 /// one returned, and whose drop runs none of the program's code, since it is never dropped
 /// here (D-0143 runs a program's own `drop` on a returned local). `None` where any `return`
-/// returns anything else, or the body ends in a value.
+/// returns anything else, or the body ends in a value. A `!->` body's local is there before
+/// the body knows it will succeed: where it fails it drops the local in that place, which
+/// no caller reads after a failure (an `or` gives a fresh local or temporary, and writes its
+/// fallback there afterwards).
 fn nrv_local(g: &mut Gen<'_>, b: &Body) -> Option<LocalId> {
     let l = returned_local(b)?;
     let ty = &b.local(l).ty;
@@ -242,8 +253,8 @@ struct Lower<'g, 'a> {
     call_span: Option<dz_span::Span>,
     /// The call whose arguments are being lowered, for a `#placement` default it leaves out.
     call_expr: Option<ExprId>,
-    /// A local the `return` being lowered hands back as it is: its drop is left out of
-    /// what that `return` drops, since the value leaves with it.
+    /// The address of a local the `return` being lowered hands back as it is: its drop is
+    /// left out of what that `return` drops, since the value leaves with it.
     returned_local: Option<String>,
     /// Where this body's allocating calls are placed (spec §14.6), and the blocks that hold
     /// a region for them.
@@ -559,7 +570,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let kind = if value_body { None } else { out_kind(self.g, body) };
         self.out_form = kind == Some(OutKind::Fallible);
         self.out_value = kind == Some(OutKind::Value);
-        if self.out_value {
+        if self.out_value || self.out_form {
             self.nrv = nrv_local(self.g, body);
             if let Some(l) = self.nrv {
                 self.names[l.index()] = format!("{DEREF}{OUT_VALUE}");
@@ -800,7 +811,8 @@ impl<'g, 'a> Lower<'g, 'a> {
 
         let mut stmts = self.out.pop().unwrap_or_default();
         if !crate::moved::makes_pointers_by_cast(body) {
-            crate::moved::elide_body(&mut stmts, &self.g.silent_drops, &owned);
+            let slot = self.nrv.map(|_| OUT_VALUE);
+            crate::moved::elide_body(&mut stmts, &self.g.silent_drops, &owned, slot);
         }
         // What was lifted out of the body comes first, so the body can name it.
         let mut def = std::mem::take(&mut self.lifted);
@@ -855,7 +867,7 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// Drops every scope from `depth` out, innermost first, without ending them: what a
     /// `return`, `break` or `continue` runs before it jumps.
     fn drop_scopes_from(&mut self, depth: usize) {
-        let kept = self.returned_local.take().map(|n| Expr::raw(n).addr().text());
+        let kept = self.returned_local.take();
         let mut calls = Vec::new();
         for scope in self.scopes[depth..].iter().rev() {
             for (place, glue) in scope.drops.iter().rev() {
@@ -1300,12 +1312,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                 self.bind_local(nrv, c, &name, v);
             }
         }
-        // Never dropped here: it leaves with every `return` (`nrv_local`).
-        if nrv {
+        // Never dropped here: it leaves with every `return` (`nrv_local`). A `!->` body's
+        // drops it where it fails, as `*dz_out`, and keeps it where it succeeds.
+        if nrv && !self.out_form {
             return;
         }
+        let place = if nrv { Expr::raw(OUT_VALUE) } else { Expr::raw(name).addr() };
         if let Some(glue) = self.g.drop_glue(&lt).filter(|_| !self.skips_drop(l)) {
-            self.scopes.last_mut().unwrap().drops.push((Expr::raw(name).addr(), glue));
+            self.scopes.last_mut().unwrap().drops.push((place, glue));
         }
     }
 
@@ -2281,7 +2295,14 @@ impl<'g, 'a> Lower<'g, 'a> {
     fn return_result(&mut self, x: Expr, is_error: bool) {
         if self.out_form {
             let p = if is_error { OUT_ERROR } else { OUT_VALUE };
-            self.push(Stmt::Assign { place: Expr::raw(p).deref(), op: "=", value: x });
+            let place = Expr::raw(p).deref();
+            if !is_error && self.nrv.is_some() && x.text() == place.text() {
+                // The local returned is `*dz_out` already (`nrv_local`), and leaves with the
+                // `return`: its drop is not run.
+                self.returned_local = Some(OUT_VALUE.to_owned());
+            } else {
+                self.push(Stmt::Assign { place, op: "=", value: x });
+            }
             self.drop_temps_on_exit(0);
             self.drop_scopes_from(0);
             self.push(Stmt::Return(Some(Expr::raw(if is_error { "false" } else { "true" }))));
@@ -2449,7 +2470,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 && self.g.drop_glue(&ty).is_some()
                 && self.g.drop_is_std_only(&ty)
             {
-                self.returned_local = Some(name.clone());
+                self.returned_local = Some(Expr::raw(name.clone()).addr().text());
                 return Expr::raw(name.clone());
             }
         }

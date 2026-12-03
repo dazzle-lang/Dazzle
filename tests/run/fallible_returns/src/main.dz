@@ -1,0 +1,89 @@
+// A `!->` function that returns one local builds it where its caller wants the value, as one
+// returning a value does (T-0341): the C output's `*dz_out`. The local is there before the
+// function knows whether it will succeed, so these fail after building some of it, at each
+// depth, and the caller goes on with a value of its own, or with what an `or` gives. Each
+// tree is freed once: the sanitizers' build of this program would see a double free or a
+// leak, and the sums say no value was mixed with another.
+
+pub enum Failure : u32 {
+    TooDeep = 1
+    Negative
+}
+
+union Tree {
+    Leaf { value: i64 }
+    Pair { left: Box<Tree>, right: Box<Tree> }
+}
+
+fn sum(t: &Tree) -> i64 {
+    switch t {
+        case Leaf(&l) {
+            return l.value
+        }
+        case Pair(&p) {
+            return sum(p.left or unreachable) + sum(p.right or unreachable)
+        }
+    }
+}
+
+/// Leaves 1..=n paired up from the left; fails when a leaf would be `fail_at`, after the
+/// tree so far was built where the caller wants it, and moved from and into again.
+fn chain(n: i64, fail_at: i64) !-> Tree {
+    let mut t = Tree::Leaf{ value: 1 }
+    let mut i: i64 = 2
+    while i <= n {
+        if i == fail_at {
+            return error(Failure::TooDeep, "too deep")
+        }
+        t = Tree::Pair{ left: Box<Tree>(t), right: Box<Tree>(Tree::Leaf{ value: i }) }
+        i += 1
+    }
+    return t
+}
+
+/// A chain whose value is a `chain`'s, built in the same place: it fails where `chain`
+/// does, or after it, having built all of it.
+fn checked(n: i64, fail_at: i64, limit: i64) !-> Tree {
+    let t = chain(n, fail_at) or return
+    if sum(&t) > limit {
+        return error(Failure::Negative, "over the limit")
+    }
+    return t
+}
+
+/// Two calls into fresh places, the first kept while the second fails.
+fn both(a: i64, b: i64) !-> Tree {
+    let left = chain(a, 0) or return
+    let right = chain(b, 3) or return
+    let t = Tree::Pair{ left: Box<Tree>(left), right: Box<Tree>(right) }
+    return t
+}
+
+fn main() {
+    let a = chain(4, 0) or Tree::Leaf{ value: -1 }
+    println!("chain 4: {}", sum(&a))
+    let b = chain(6, 4) or Tree::Leaf{ value: -1 }
+    println!("chain 6, failing at 4: {}", sum(&b))
+    let c = checked(5, 0, 100) or Tree::Leaf{ value: -2 }
+    println!("checked 5: {}", sum(&c))
+    let d = checked(5, 0, 10) or Tree::Leaf{ value: -2 }
+    println!("checked 5 over 10: {}", sum(&d))
+    let e = checked(5, 3, 100) or Tree::Leaf{ value: -2 }
+    println!("checked 5, failing at 3: {}", sum(&e))
+    let f = both(3, 2) or Tree::Leaf{ value: -3 }
+    println!("both 3 2: {}", sum(&f))
+    let g = both(3, 4) or Tree::Leaf{ value: -3 }
+    println!("both 3 4: {}", sum(&g))
+    let mut total: i64 = 0
+    let mut n: i64 = 1
+    while n <= 6 {
+        let t = chain(n, 5) or { err ->
+            println!("  {} at {}", err.message, n)
+            n += 1
+            continue
+        }
+        total += sum(&t)
+        n += 1
+    }
+    println!("total: {}", total)
+}

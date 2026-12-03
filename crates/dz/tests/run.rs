@@ -241,6 +241,7 @@ const C_BACKEND_PROGRAMS: &[&str] = &[
     "enum_values",
     "error_ring",
     "failure",
+    "fallible_returns",
     "features",
     "field_init",
     "files",
@@ -3274,6 +3275,7 @@ const WARNING_CLEAN: &[&str] = &[
     "small_conveniences",
     "views_in_containers",
     "staying_across_modules",
+    "fallible_returns",
 ];
 
 #[test]
