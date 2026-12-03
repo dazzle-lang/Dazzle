@@ -242,6 +242,8 @@ struct Lower<'g, 'a> {
     g: &'g mut Gen<'a>,
     body: &'g Body,
     names: Vec<String>,
+    /// Every local's C name, which no temporary takes (`fresh`).
+    local_set: std::collections::HashSet<String>,
     out: Vec<Vec<Stmt>>,
     scopes: Vec<Scope>,
     /// Temporaries made in the statement being lowered that must be dropped when it ends.
@@ -338,6 +340,7 @@ struct CallDefaults {
 
 pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
     let names = local_names(body);
+    let local_set = names.iter().cloned().collect();
     let file_name = g
         .map
         .try_get(body.file)
@@ -350,6 +353,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         g,
         body,
         names,
+        local_set,
         out: vec![Vec::new()],
         scopes: Vec::new(),
         stmt_drops: Vec::new(),
@@ -435,9 +439,18 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
     }
 
+    /// A temporary's name, never a local's: `local_names` calls a body's second `t` `t_1`, the
+    /// name the first temporary would take, and a local declared in a block would hide a
+    /// temporary of the block around it, or meet it in the same block. `cl.exe` warned of the
+    /// hiding (C4456), the one compiler that looks (T-0345).
     fn fresh(&mut self, prefix: &str) -> String {
-        self.temp += 1;
-        format!("{prefix}_{}", self.temp)
+        loop {
+            self.temp += 1;
+            let name = format!("{prefix}_{}", self.temp);
+            if !self.local_set.contains(&name) {
+                return name;
+            }
+        }
     }
 
     /// Lowers `f`'s statements into a list of their own.

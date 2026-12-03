@@ -2,7 +2,7 @@
 id: T-0345
 title: The C output builds and runs on Windows, through MSVC and clang
 milestone: none
-status: open
+status: done
 kind: feature
 area: codegen
 ---
@@ -48,14 +48,44 @@ tried on Windows yet"). This task makes `dz build --backend c` work on Windows t
 `msvc` rows of CI with no warning from the C compiler, and the examples that build on
 Windows through C++ build through C.
 
+## What was done (2026-12-03)
+
+Every program of `tests/run` runs through the C output on Windows, debug and optimised,
+warning-clean, through clang, `cl.exe` (VS 17.8) and MinGW's gcc; every example but `sdl3`
+builds through clang and `cl.exe` with no warning. `docs/log/tooling.md` has the detail.
+
+- **The runtime** has a Windows half for each POSIX native, ported from the C++ runtime's:
+  paths, arguments and the environment in UTF-16, a console written with `WriteConsoleW`,
+  `_beginthreadex`, SRW locks for `Mutex`, the memory tracker and the pool (with condition
+  variables), the performance counter, and a fiber-local slot's callback for a thread's
+  statics. `<stdatomic.h>` stays: `cl.exe` has it behind `/experimental:c11atomics`, so no
+  Interlocked spelling was needed. The type table's `pthread_once` is the runtime's own
+  `dz_run_once`.
+- **The build** speaks `cl.exe` through `toolchain.rs`; finds a C compiler as the C++ build
+  finds its compiler (`cc`, `clang`, `gcc`, then Visual Studio's); links clang's LTO with
+  `lld`, which `link.exe` cannot do; and leaves out `-lm`.
+- **The C**: MSVC's three warnings about a correct program are off (C4100, C4189, C4702, each
+  with its reason in `cbuild.rs`). Two things it warned of were fixed instead: an octal
+  escape followed by a digit in a string literal (C4125), and temporaries that could take a
+  local's name (C4456), which is a real hazard under every compiler.
+- **CI**: the `windows` row sets `DZ_CC=clang`, the `msvc` row `DZ_CC=cl`, and Linux's
+  clang++ pass runs the C test through clang as well. TCC is still in no CI row.
+
+Not done: raylib's checkout fails to be renamed into the cache on the machine this was done
+on (os error 32, a file held open, through the C++ build alike), so the three raylib examples
+were built from a checkout put in a cache by hand. That is `dz_project`'s fetch, not the C
+output.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
-| The C runtime, its natives | `crates/dz_c/src/runtime.rs` |
-| The C++ runtime's Windows halves, to port | `crates/dz_cpp/src/runtime.rs` (`#if defined(_WIN32)`) |
-| The C build: flags, LTO, linking | `crates/dz/src/cbuild.rs` (`cmd`) |
+| The C runtime, its natives, both halves | `crates/dz_c/src/runtime.rs` (`#if defined(_WIN32)`) |
+| The C++ runtime's Windows halves, which they follow | `crates/dz_cpp/src/runtime.rs` (`#if defined(_WIN32)`) |
+| The C build: flags, LTO, linking, the compiler chosen | `crates/dz/src/cbuild.rs` (`cmd`, `c_compiler`, `msvc_link`) |
 | Finding Visual Studio's tools | `crates/dz/src/toolchain.rs` (`is_msvc`, `msvc_tool`) |
-| The C run test and its Windows skip | `crates/dz/tests/run.rs` (`c_backend_programs_produce_their_expected_output`) |
-| CI's Windows rows | `.github/workflows/ci.yml` (`windows`, `msvc`) |
+| The C run test | `crates/dz/tests/run.rs` (`c_backend_programs_produce_their_expected_output`, `c_compiler`) |
+| Temporaries' names | `crates/dz_c/src/lower.rs` (`fresh`, `local_names`) |
+| String literals | `crates/dz_c/src/lib.rs` (`string_literal`) |
+| CI's Windows rows | `.github/workflows/ci.yml` (`windows`, `msvc`, `DZ_CC`) |
 | The worker libraries the thread tests build | `tests/run/atomics/native`, `tests/run/mutex/native`, `tests/run/thread_statics/native` |

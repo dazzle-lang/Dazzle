@@ -329,12 +329,11 @@ pub fn table(g: &mut Gen<'_>) -> String {
     // `-Wall` warns of each one nothing fills.
     let _ = write!(
         out,
-        "#include <pthread.h>\n\
-         static {row_c} dz_tt_t[{types}];\nDZ_UNUSED static {field_c} dz_tt_f[{fields}];\n\
+        "static {row_c} dz_tt_t[{types}];\nDZ_UNUSED static {field_c} dz_tt_f[{fields}];\n\
          DZ_UNUSED static {variant_c} dz_tt_v[{variants}];\nDZ_UNUSED static {type_c} dz_tt_g[{arguments}];\n\
-         static pthread_once_t dz_tt_once = PTHREAD_ONCE_INIT;\n\n\
+         static int dz_tt_once;\n\n\
          static void dz_tt_fill(void) {{\n{fill}}}\n\n\
-         const void* dz_reflect_entry(uint32_t id) {{\n    pthread_once(&dz_tt_once, dz_tt_fill);\n    \
+         const void* dz_reflect_entry(uint32_t id) {{\n    dz_run_once(&dz_tt_once, dz_tt_fill);\n    \
          if (id - 1u >= {count}u) {{\n        dz_panic(\"a `Type` that names no type\");\n    }}\n    \
          return &dz_tt_t[id - 1u];\n}}\n",
         types = rows.len(),

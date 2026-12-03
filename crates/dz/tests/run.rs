@@ -347,10 +347,18 @@ const C_BACKEND_PROGRAMS: &[&str] = &[
 /// C backend test leaves them out.
 const DEBUG_OUTPUT: &[&str] = &["elements_guard", "flags", "macros", "tie_guard"];
 
-/// The C compiler the C backend test uses: `DZ_CC`, else `cc`, if it runs.
+/// The C compiler the C backend test uses: `DZ_CC`, else the first of `cc`, `clang` and `gcc`
+/// that runs. `cl` has no `--version` to ask, and `dz` finds Visual Studio's itself, so it is
+/// taken as given.
 fn c_compiler() -> Option<String> {
-    let cc = std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()).unwrap_or("cc".into());
-    matches!(Command::new(&cc).arg("--version").output(), Ok(o) if o.status.success()).then_some(cc)
+    let runs = |cc: &str| matches!(Command::new(cc).arg("--version").output(), Ok(o) if o.status.success());
+    match std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()) {
+        Some(cc) if Path::new(&cc).file_stem().is_some_and(|s| s.eq_ignore_ascii_case("cl")) => {
+            Some(cc)
+        }
+        Some(cc) => runs(&cc).then_some(cc),
+        None => ["cc", "clang", "gcc"].into_iter().find(|cc| runs(cc)).map(str::to_owned),
+    }
 }
 
 /// `tests/run` with the C backend (T-0338): each program in `C_BACKEND_PROGRAMS` prints its
@@ -359,13 +367,9 @@ fn c_compiler() -> Option<String> {
 /// small functions it calls that the C++ output keeps in headers, though not of the generic
 /// instances, which only a shipping build copies (`dz_c::copied_body`). Each runs on a copy, so its
 /// build never races the C++ one in the same `build/`, and must compile with no warning. Not
-/// on Windows, where the prototype has not been tried, nor where there is no C compiler.
+/// where there is no C compiler.
 #[test]
 fn c_backend_programs_produce_their_expected_output() {
-    if cfg!(windows) {
-        eprintln!("skipping: the C backend's prototype is not tried on Windows yet");
-        return;
-    }
     let Some(cc) = c_compiler() else {
         eprintln!("skipping: no C compiler available");
         return;
@@ -395,9 +399,11 @@ fn c_backend_programs_produce_their_expected_output() {
         let out = run.output().expect("failed to run dz");
         let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
         let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-        // The build passes `-Wall -Wextra` to every compiler but TCC, and the generated C
-        // is warning-clean under them, as the C++ is (invariant 7).
-        assert!(!stderr.contains(": warning:"), "{name}: the C compiler warned ({mode})\n{stderr}");
+        // The build passes `-Wall -Wextra` to every compiler but TCC and `cl.exe`, which has
+        // `/W4`, and the generated C is warning-clean under them, as the C++ is (invariant 7).
+        // GCC and clang write `: warning:`, `cl.exe` `: warning C4100:`.
+        let warned = stderr.contains(": warning:") || stderr.contains(": warning C");
+        assert!(!warned, "{name}: the C compiler warned ({mode})\n{stderr}");
         if should_panic {
             assert!(!out.status.success(), "{name}: expected a panic under C ({mode})\n{stderr}");
             for line in expected_body.lines() {

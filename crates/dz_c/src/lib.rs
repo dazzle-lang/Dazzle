@@ -1445,7 +1445,15 @@ impl<'a> Gen<'a> {
         }
         let name = format!("dz_s_{h:016x}");
         let mut lit = String::new();
+        let mut octal = false;
         for b in bytes.bytes() {
+            // A digit after an octal escape is its own character, since the escape has its
+            // three digits, but `cl.exe` warns that it may not be (C4125): the literal is
+            // closed and opened again between the two, which C joins (`"\247" "14"`).
+            if octal && b.is_ascii_digit() {
+                lit.push_str("\" \"");
+            }
+            octal = false;
             match b {
                 b'"' => lit.push_str("\\\""),
                 b'\\' => lit.push_str("\\\\"),
@@ -1455,6 +1463,7 @@ impl<'a> Gen<'a> {
                 0x20..=0x7e => lit.push(b as char),
                 _ => {
                     let _ = write!(lit, "\\{b:03o}");
+                    octal = true;
                 }
             }
         }

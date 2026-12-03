@@ -340,7 +340,7 @@ pub(crate) fn is_gcc(cxx: &str) -> bool {
 /// compiler's file, size and time, as the fast-linker probe's is: an upgrade, or another
 /// compiler first on the `PATH`, is another file and is asked again. A name that resolves to
 /// no file is asked every time.
-fn version_of(cxx: &str) -> Option<String> {
+pub(crate) fn version_of(cxx: &str) -> Option<String> {
     use std::sync::Mutex;
     static ASKED: Mutex<Vec<(String, Option<String>)>> = Mutex::new(Vec::new());
     if let Some((_, known)) = ASKED.lock().ok()?.iter().find(|(name, _)| name == cxx) {

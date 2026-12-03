@@ -3458,3 +3458,60 @@ generated without `-align-loops` would be reused with it.
 `dz build` itself does not align: the padding made the battle's code 15% larger, which a large
 program pays in instruction cache, for a steadier time rather than a shorter one.
 
+## The C output on Windows, through clang and MSVC (T-0345; 2026-12-03)
+
+`dz build --backend c` had never been tried on Windows, and the run test returned early
+there. Now every program of `tests/run` prints its `expected.txt` through clang, `cl.exe`
+and MinGW's gcc, debug and optimised, with no warning, and every example but `sdl3` builds
+through clang and `cl.exe`. CI's `windows` row runs the test with `DZ_CC=clang`, the `msvc`
+row with `DZ_CC=cl`. That was what kept T-0342 from removing the C++ backend.
+
+**The runtime.** `dz_rt.c` was POSIX's: `FILE*` paths, `<dirent.h>`, `clock_gettime`,
+`pthread`, a futex. Each native now has a Windows half, following the C++ runtime's own
+(`#if defined(_WIN32)` in both): paths, `Process::args` and the environment through UTF-16
+(`_wfsopen`, `FindFirstFileW`, `CommandLineToArgvW`, `GetEnvironmentVariableW`), a console
+written with `WriteConsoleW` so it shows every character whatever its code page,
+`_beginthreadex`, SRW locks (a `Mutex`'s word is one, zero when free, as before), the pool's
+condition variables, the performance counter. A thread's `#[thread_local]` statics are
+dropped by a fiber-local slot's callback, which Windows runs on the ending thread while its
+`_Thread_local` storage is still there; not on the main thread, whose go at exit, which
+`dz_process_start` now notes. The type table had filled itself through `pthread_once` in the
+glue; that is `dz_run_once`, three states on an atomic, in the runtime. The AVX-512 zeroing
+the pool's jobs start with is left out on Windows: `__builtin_cpu_supports` needs compiler-rt,
+which an MSVC-style link does not bring, and the measurements behind it were glibc's.
+
+`<stdatomic.h>` stays everywhere: `cl.exe` 19.38 compiles C11's atomics and `_Thread_local`
+at `/W4` without a warning, given `/experimental:c11atomics`. Nothing needed an Interlocked
+spelling, and the runtime already had MSVC's for the built-ins (the bit counts are counted in
+parallel there, not `__popcnt64`, which MSVC emits without checking the CPU has it).
+
+**The build.** `cbuild.rs` speaks `cl.exe`'s command line through `toolchain.rs`, as the C++
+build does: `/std:c11 /experimental:c11atomics /utf-8 /W4`, its optimisation flags, `/Fo`,
+`.obj`, `/GL` with `/LTCG`, its diagnostics read from standard output, and Visual Studio's
+environment without a Developer Prompt. With no `--cc` or `DZ_CC`, the C compiler is the
+first of `cc`, `clang` and `gcc` that runs, then Visual Studio's, as the C++ build looks for
+its own; Windows rarely has a `cc`. clang targeting Windows links through `link.exe`, which
+cannot read LLVM's objects, so a release build's link takes `-fuse-ld=lld` (LLVM ships
+`lld-link`) and keeps its link-time optimisation, where the C++ build tries the link and
+builds again without it (T-0183). Windows has no `m.lib`, so no `-lm`.
+
+**The C.** `/W4` turned up five warnings. Three are about a correct program and are off,
+each with its reason beside the flag: C4100 and C4189, an unreferenced parameter and local,
+what `DZ_UNUSED` says to GCC and clang and MSVC's C has no way to say (its comment had
+claimed MSVC did not warn of them below `/W4`); and C4702, unreachable code, off in the C++
+build for the same reason. Two were fixed in the emitter instead:
+
+- C4125, "decimal digit terminates octal escape sequence": `"\302\24714.5"`, `§` before a
+  section number. Correct C, since an escape has at most three digits, but a reader could
+  take it otherwise; the literal is now closed and opened again between the two
+  (`"\247" "14.5"`).
+- C4456, a local hiding another: `local_names` calls a body's second `t` `t_1`, which is the
+  name `fresh` gave the first temporary. In `handles` the two were in nested blocks; in the
+  same block it would have been a redefinition, and a temporary of the outer block used
+  inside the inner one would have read the local. `fresh` now skips any name a local has.
+
+raylib could not be fetched on the machine this was done on: its checkout's rename into the
+cache fails with os error 32, through the C++ build alike, with git's automatic `gc` off, and
+in a fresh cache folder. The three raylib examples were built from a checkout put in a cache
+by hand. That is the fetch's, not the C output's, and is left for another look.
+

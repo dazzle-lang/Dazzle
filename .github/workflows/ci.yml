@@ -83,17 +83,21 @@ jobs:
           - name: macos
             os: macos-latest
             cxx: clang++
+          # clang for the C output too (T-0345): Windows has no `cc` to fall back on.
           - name: windows
             os: windows-latest
             cxx: clang++
+            cc: clang
           # MSVC's `cl.exe` (M21, T-0256). `dz` finds the installed Visual Studio toolset, so the job
           # needs no Developer Prompt. `/WX` makes every warning at `/W4` an error in every
           # program the suite builds, at the optimisation level it is built with: invariant 7
-          # on a third compiler.
+          # on a third compiler. The C output's run test builds through `cl.exe` as well, and
+          # fails on any warning it prints (T-0345).
           - name: msvc
             os: windows-latest
             cxx: cl
             cxxflags: /WX
+            cc: cl
 
     env:
       # Which C++ compiler `dz` drives. Without it `dz` picks the first of clang++, g++,
@@ -101,6 +105,9 @@ jobs:
       DZ_CXX: ${{ matrix.cxx }}
       # Extra flags for the generated code, after `dz`'s own: `/WX` on the msvc row.
       DZ_CXXFLAGS: ${{ matrix.cxxflags }}
+      # Which C compiler the C output is built with (`--backend c`). Empty on Linux and
+      # macOS, where `dz` takes `cc`.
+      DZ_CC: ${{ matrix.cc }}
 
     steps:
       # The examples' C libraries are not in the repository: `every_example_builds` has `dz`
@@ -223,6 +230,7 @@ jobs:
             "$DZ_CXX" --version
           fi
           echo "DZ_CXXFLAGS=${DZ_CXXFLAGS:-<unset>}"
+          echo "DZ_CC=${DZ_CC:-<unset>}"
           echo "LIBCLANG_PATH=${LIBCLANG_PATH:-<unset>}"
           cmake --version | head -1
           ninja --version || echo "no ninja"
@@ -279,6 +287,7 @@ jobs:
         if: matrix.name == 'linux'
         env:
           DZ_CXX: clang++
+          DZ_CC: clang
         run: cargo test -p dz --test run
 
       # `dz`'s own commands, exercised the way a user meets them rather than through the

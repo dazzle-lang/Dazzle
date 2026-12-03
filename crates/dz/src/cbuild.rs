@@ -93,15 +93,33 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    let cc = args
-        .cc
-        .map(str::to_owned)
-        .or_else(|| std::env::var("DZ_CC").ok())
-        .unwrap_or_else(|| "cc".to_owned());
+    let cc = c_compiler(args.cc);
     let tcc =
         Path::new(&cc).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"));
+    // MSVC's `cl.exe` speaks its own command line (`toolchain.rs`), and needs the environment
+    // a Developer Prompt sets, which `toolchain::command` gives it (T-0345).
+    let msvc = crate::toolchain::is_msvc(&cc);
     let mut flags: Vec<String> = Vec::new();
-    if !tcc {
+    if msvc {
+        // `/experimental:c11atomics`: `<stdatomic.h>`, which the runtime's threads use.
+        // `/utf-8`: the C and its string literals are UTF-8, where `cl.exe` would read them in
+        // the system's code page. No strict-aliasing flag: MSVC does no type-based alias
+        // analysis.
+        //
+        // `/W4`, warning-clean, as the C++ output is under it (invariant 7), with the warnings
+        // about a correct program off. C4100, "unreferenced parameter", and C4189, "local
+        // variable is initialized but not referenced": what `DZ_UNUSED` says to GCC and
+        // clang, which MSVC's C has no way to say; one Dazzle leaves unread has had its
+        // DZ0406, and one only the lowering leaves unread is no mistake. C4702, "unreachable
+        // code", off for the C++ output's reason (`toolchain.rs`): the trap after a body whose
+        // every path returns, and a check the optimiser saw fail.
+        for f in ["/nologo", "/std:c11", "/experimental:c11atomics", "/utf-8", "/W4"] {
+            flags.push(f.into());
+        }
+        for w in ["/wd4100", "/wd4189", "/wd4702"] {
+            flags.push(w.into());
+        }
+    } else if !tcc {
         flags.push("-std=c11".into());
         // `-fwrapv` is not needed: signed arithmetic goes through the unsigned type.
         flags.push("-fno-strict-aliasing".into());
@@ -112,6 +130,8 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     }
     let mut opt: Vec<String> = Vec::new();
     match optimize {
+        // `cl.exe`'s, as the C++ build's: `/Z7` keeps each object's debug information in it.
+        _ if msvc => opt = crate::toolchain::optimisation(&cc, optimize),
         Optimize::Debug => {
             opt.push("-O0".into());
             // TCC's own `-g` writes stabs, which today's debuggers read poorly.
@@ -128,7 +148,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     // stops once the program, which always carries `std`, has grown by 40%. Without them
     // `Random::next_u64` stayed a call in `random`'s loop that C++ inlined. In `opt`, so the
     // link, where link-time optimisation inlines, has them too.
-    if !tcc && optimize != Optimize::Debug && crate::build::is_gcc(&cc) {
+    if !tcc && !msvc && optimize != Optimize::Debug && crate::build::is_gcc(&cc) {
         for p in ["max-inline-insns-auto=70", "inline-unit-growth=100"] {
             opt.push("--param".into());
             opt.push(p.into());
@@ -140,7 +160,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     // the C++ build's (`toolchain::lto`): ThinLTO through clang, GCC's own in parallel.
     // Only Dazzle's code: the libraries below stay as their recipes build them. TCC has none.
     let lto = (!tcc && optimize != Optimize::Debug)
-        .then(|| crate::toolchain::lto(&cc, optimize, crate::build::is_gcc(&cc)));
+        .then(|| crate::toolchain::lto(&cc, optimize, !msvc && crate::build::is_gcc(&cc)));
     if let Some(lto) = &lto {
         flags.push(lto.clone());
     }
@@ -174,7 +194,8 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     let mut objects = Vec::new();
     for src in &out.sources {
         let src_path = c_dir.join(src);
-        let obj = obj_dir.join(format!("{}.o", src.trim_end_matches(".c")));
+        let ext = crate::toolchain::object_ext(&cc);
+        let obj = obj_dir.join(format!("{}.{ext}", src.trim_end_matches(".c")));
         let key_path = obj.with_extension("key");
         let text = std::fs::read_to_string(&src_path).unwrap_or_default();
         let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -185,8 +206,15 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         if current {
             continue;
         }
-        let mut c = Command::new(&cc);
-        c.args(&flags).arg("-c").arg(&src_path).arg("-o").arg(&obj);
+        let mut c = crate::toolchain::command(&cc);
+        c.args(&flags);
+        if msvc {
+            let mut fo = std::ffi::OsString::from("/Fo");
+            fo.push(&obj);
+            c.arg("/c").arg(&src_path).arg(fo);
+        } else {
+            c.arg("-c").arg(&src_path).arg("-o").arg(&obj);
+        }
         jobs.push((src.clone(), c, key_path, key));
     }
     let handles: Vec<_> = jobs
@@ -202,15 +230,19 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     for h in handles {
         let (src, out, key_path, key) = h.join().expect("a compile thread");
         match out {
+            // What the compiler said, wherever it said it: `cl.exe` writes to standard output.
             Ok(o) if o.status.success() => {
                 let _ = std::fs::write(&key_path, key);
-                let warnings = String::from_utf8_lossy(&o.stderr);
+                let warnings = crate::toolchain::complaints(&cc, &o);
                 if !warnings.trim().is_empty() {
-                    eprint!("{warnings}");
+                    eprintln!("{}", warnings.trim_end());
                 }
             }
             Ok(o) => {
-                eprintln!("error: {cc} failed on {src}:\n{}", String::from_utf8_lossy(&o.stderr));
+                eprintln!(
+                    "error: {cc} failed on {src}:\n{}",
+                    crate::toolchain::complaints(&cc, &o)
+                );
                 failed = true;
             }
             Err(e) => {
@@ -229,16 +261,25 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
 
     let name = ws.module(ws.root).name.replace("::", "_");
     let exe: PathBuf = bin_dir.join(if cfg!(windows) { format!("{name}.exe") } else { name });
-    let mut link = Command::new(&cc);
-    link.args(&objects).args(&lib_objects).arg("-o").arg(&exe);
     // What the libraries the root reaches link against, a CMake build's included, as the
     // C++ build's link (spec §15.1).
     let inputs = ws.link_inputs();
+    if msvc {
+        let link =
+            msvc_link(&cc, &opt, lto.is_some(), optimize, &objects, &lib_objects, &exe, &inputs);
+        return finish(link, &cc, &exe, timings, started, &args);
+    }
+    let mut link = Command::new(&cc);
+    link.args(&objects).args(&lib_objects).arg("-o").arg(&exe);
     link.args(crate::toolchain::libraries(&cc, &inputs.dirs, &inputs.libs));
     for f in &inputs.frameworks {
         link.args(["-framework", f.as_str()]);
     }
-    link.args(&inputs.flags).arg("-lm");
+    link.args(&inputs.flags);
+    // Windows' C library has its maths in it, and no `m.lib` to name.
+    if cfg!(not(windows)) {
+        link.arg("-lm");
+    }
     // `DZ_CFLAGS` reach the link too, as `DZ_CXXFLAGS` do the C++ build's: a sanitizer, or
     // what link-time optimisation needs again where it compiles. `DZ_LDFLAGS` reach only the
     // link, for what a compile would warn was unused: clang's ThinLTO generates code at the
@@ -265,16 +306,83 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
             }
             link.args(crate::build::thin_lto_link(&flags, &cache));
         }
+        // clang targeting Windows links through `link.exe` unless told otherwise, which cannot
+        // read LLVM's objects: "LTO requires -fuse-ld=lld". LLVM for Windows ships `lld-link`,
+        // so a release build keeps its link-time optimisation, where the C++ build tries the
+        // link and builds again without it (T-0183). Not for GCC, whose own linker does LTO,
+        // nor where `DZ_CFLAGS` or `DZ_LDFLAGS` chose a linker.
+        let chosen = extra.iter().any(|a| a.starts_with("-fuse-ld") || a.starts_with("--ld-path="));
+        if cfg!(windows) && !chosen && !crate::build::is_gcc(&cc) {
+            link.arg("-fuse-ld=lld");
+        }
     }
     // TCC's linker drops the objects' DWARF unless it is asked for it again.
     if matches!(optimize, Optimize::Debug) {
         link.arg(if tcc { "-gdwarf" } else { "-g" });
     }
     link.args(&extra);
+    finish(link, &cc, &exe, timings, started, &args)
+}
+
+/// The C compiler: `--cc`, else `DZ_CC`, else the first of `cc`, `clang` and `gcc` that
+/// runs, else Visual Studio's `cl.exe` where there is one, as the C++ build looks for its
+/// compiler (`build::find_compiler`); `cc` if none is found, so the error names it. Windows
+/// rarely has a `cc`. `cl` is found where Visual Studio put it when it is not on the `PATH`.
+fn c_compiler(chosen: Option<&str>) -> String {
+    if let Some(cc) = chosen.map(str::to_owned).or_else(|| std::env::var("DZ_CC").ok()) {
+        if !cc.is_empty() {
+            return crate::toolchain::resolve(&cc);
+        }
+    }
+    ["cc", "clang", "gcc"]
+        .into_iter()
+        .find(|c| crate::build::version_of(c).is_some())
+        .map(str::to_owned)
+        .or_else(crate::toolchain::native_compiler)
+        .unwrap_or_else(|| "cc".to_owned())
+}
+
+/// The link through `cl.exe` (T-0345): the optimisation and `DZ_CFLAGS` for the compiler,
+/// the objects, then after `/link` what `link.exe` takes, `DZ_LDFLAGS` last.
+#[allow(clippy::too_many_arguments)]
+fn msvc_link(
+    cc: &str,
+    opt: &[String],
+    lto: bool,
+    optimize: Optimize,
+    objects: &[PathBuf],
+    lib_objects: &[PathBuf],
+    exe: &Path,
+    inputs: &dz_project::LinkInputs,
+) -> Command {
+    let mut compile: Vec<String> = vec!["/nologo".into()];
+    compile.extend(opt.iter().cloned());
+    let env = |var: &str| -> Vec<String> {
+        std::env::var(var)
+            .map(|v| v.split_whitespace().map(str::to_owned).collect())
+            .unwrap_or_default()
+    };
+    compile.extend(env("DZ_CFLAGS"));
+    let all: Vec<PathBuf> = objects.iter().chain(lib_objects).cloned().collect();
+    let mut link_args = crate::toolchain::libraries(cc, &inputs.dirs, &inputs.libs);
+    link_args.extend(inputs.flags.iter().cloned());
+    link_args.extend(env("DZ_LDFLAGS"));
+    crate::toolchain::link(cc, &compile, &all, &link_args, exe, lto, optimize == Optimize::Debug)
+}
+
+/// Runs the link, then the program when `dz run` asked for it.
+fn finish(
+    mut link: Command,
+    cc: &str,
+    exe: &Path,
+    mut timings: dz_driver::Timings,
+    started: Instant,
+    args: &CArgs<'_>,
+) -> ExitCode {
     match link.output() {
         Ok(o) if o.status.success() => {}
         Ok(o) => {
-            eprintln!("error: linking failed:\n{}", String::from_utf8_lossy(&o.stderr));
+            eprintln!("error: linking failed:\n{}", crate::toolchain::complaints(cc, &o));
             return ExitCode::FAILURE;
         }
         Err(e) => {
@@ -287,7 +395,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         crate::print_timings(&timings);
     }
     if args.run {
-        return crate::run_program(&exe);
+        return crate::run_program(exe);
     }
     println!("built {}", exe.display());
     ExitCode::SUCCESS

@@ -18,8 +18,8 @@ open, moved as it stood, and C as Dazzle's output.
    r187)**: C is the only output and the only foreign interface; C++ header import goes.
    Development builds through TCC, release builds C through clang, Cranelift later beside TCC.
    `dz_c` builds what `dz_cpp` does on Linux and macOS, through clang, GCC and TCC, as fast
-   as the C++ output (T-0341, done 2026-12-03). Next, Windows through MSVC and clang
-   (T-0345), then `dz_cpp` and C++ import go (T-0342).
+   as the C++ output (T-0341, done 2026-12-03), and on Windows through MSVC and clang
+   (T-0345, done 2026-12-03). Next, `dz_cpp` and C++ import go (T-0342).
 2. **Threads, the rest of M19.** Closures (T-0259); a `parallel for` that collects, and jobs
    with dependencies (T-0011); results handed back by a `parallel` block (T-0267); `Once<T>`
    and a channel (T-0296, their APIs the user's call); the ECS proof (T-0295, T-0301); per-type
@@ -420,7 +420,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0336](tasks/T-0336-hover-says-which-by-value-parameters.md)** The hover says which by-value parameters stay in the call · feature, ownership
 - **[T-0340](tasks/T-0340-skip-drop-value-built-by-function.md)** Skip the drop of a value built by a function value, or by a trait default an implementation inherits · feature, ownership
 
-## none — not scheduled (20 open)
+## none — not scheduled (19 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -441,4 +441,3 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0339](tasks/T-0339-module-code-compiled-file-per-dazzle.md)** A module's code compiled a file per Dazzle source file, so an edit recompiles one file · feature, tooling
 - **[T-0342](tasks/T-0342-c-only-output-c-backend-c.md)** C is the only output: the C++ backend and C++ header import removed · feature, codegen
 - **[T-0343](tasks/T-0343-cranelift-backend-faster-builds-inside-dz.md)** A Cranelift backend: faster builds inside dz, and a JIT for hot reload · feature, codegen
-- **[T-0345](tasks/T-0345-c-output-builds-runs-on-windows.md)** The C output builds and runs on Windows, through MSVC and clang · feature, codegen
