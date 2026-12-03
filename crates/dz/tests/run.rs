@@ -356,7 +356,8 @@ fn c_compiler() -> Option<String> {
 /// `tests/run` with the C backend (T-0338): each program in `C_BACKEND_PROGRAMS` prints its
 /// `expected.txt`, or panics as it says, as it does through C++, built for debugging and
 /// optimised: an optimised build lays its files out differently, each with copies of the
-/// functions it calls that the C++ output keeps in headers. Each runs on a copy, so its
+/// small functions it calls that the C++ output keeps in headers, though not of the generic
+/// instances, which only a shipping build copies (`dz_c::copied_body`). Each runs on a copy, so its
 /// build never races the C++ one in the same `build/`, and must compile with no warning. Not
 /// on Windows, where the prototype has not been tried, nor where there is no C compiler.
 #[test]

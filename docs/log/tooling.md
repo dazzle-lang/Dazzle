@@ -3343,3 +3343,25 @@ copies, but clang's `words` 3% and gcc's `ecs` and `astar` 2% slower, and clang'
 and `json` 1% faster. That is the trade spec §16 already makes between a release build,
 quick to rebuild, and a shipping build, which keeps the copies. Through TCC, which inlines
 nothing, the rebuild is 0.11 s either way, and the program runs 7% faster without the copies.
+
+## The C backend: each file declares what it names; two leftovers checked and dropped (T-0341; 2026-12-03)
+
+`dz_program.h` held the types and every function's prototype, the trait tables' and the
+statics' declarations, and every object's key hashes the header, so a function added to
+one module recompiled every file. The header now holds the types alone; each `.c` file
+declares the functions, tables and statics whose names it uses, in the header's order
+(`declared_name`, `with_strings`). A declaration whose name cannot be read is in every
+file, and a file missing one would be a C error, not a stale object, since a key is the
+text compiled. A function added to `ecs`'s `main.dz` now recompiles `battle.c` alone: 0.42
+s through clang, where it was 0.52 s, and the C++ output's 0.44 s. A type edit still
+recompiles everything.
+
+Two of T-0341's leftovers were checked and not done:
+
+- **A large value passed by pointer** instead of copied into the argument area: in
+  `frame`, where `submit(c: Command)` showed it, gcc and clang both inline `submit`, so no
+  call and no copy is left to remove.
+- **`restrict` on a `&mut` parameter**: T-0341 called a `&mut` exclusive, and spec §6 says
+  otherwise. `&mut xs[i]` beside `&xs[j]` is allowed, so `f(&mut a, &a)` is a valid call,
+  and a `restrict` there would let the C compiler reorder a write past a read of the same
+  memory. Stopped before measuring.

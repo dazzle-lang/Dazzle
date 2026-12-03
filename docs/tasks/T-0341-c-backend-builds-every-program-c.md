@@ -353,7 +353,8 @@ optimised `dz`:
 | | body edit | function added |
 |---|---|---|
 | clang, copies | 0.82 s | 0.83 s |
-| clang, now | 0.42 s | 0.52 s |
+| clang, no copies | 0.42 s | 0.52 s |
+| clang, and each file's own declarations | 0.42 s | 0.42 s |
 | clang++, the C++ output | 0.64 s | 0.44 s |
 | gcc, copies | 1.01 s | 1.02 s |
 | gcc, now | 0.81 s | 0.82 s |
@@ -416,14 +417,13 @@ path as unlikely.
 
 What is left:
 
-- **A declaration edit in release compiles every file again.** `dz_program.h` is shared by
-  every `.c` file, and an object's key hashes every header's text (`cbuild.rs`), so an
-  edit that adds or changes a declaration recompiles `std.c`, `dz_rt.c`, `dz_glue.c` and
-  every module's file. It costs little wall time, since the files compile in parallel and
-  the module edited is the longest (2026-12-03, `ecs` on clang, one function added: 0.52 s
-  against a body edit's 0.42 s, the C++ output 0.44 s), but on fewer cores it would. A
-  header per module, or a key of the declarations a file uses, would leave the rest
-  alone. What the rebuild was slow for until then is below.
+- **A type edit compiles every file again.** `dz_program.h` holds every type and is shared
+  by every `.c` file, so adding or changing a struct, union or enum recompiles them all.
+  The functions, trait tables and statics are no longer in it (2026-12-03): each file
+  declares those it names (`declared_name`, `with_strings` in `lib.rs`), so a function
+  added to `main.dz` recompiles `battle.c` alone, 0.42 s on clang (the C++ output 0.44 s),
+  where every file was compiled again (0.52 s). The types could be split the same way,
+  each file defining those it names and what they name, if a type edit proves slow.
 - **clang `generics` (1.05)**: all of the gap was `memmove`, 5.7% of cycles against
   1.2%, stalled in store-forwarding failures. ThinLTO inlined `String::make_room` into
   `word`, and clang then read the string's heap pointer unconditionally, choosing the
@@ -439,7 +439,11 @@ What is left:
   (§10.6); without it gcc's `astar` was 3% faster and clang's 2% slower.
 - **A large value passed by value** is copied into the argument area at each call, where
   C++ passes a reference: `submit(c: Command)` then `push(c)`. Passing it by pointer, the
-  callee owning what it points to, would remove a copy per call.
+  callee owning what it points to, would remove a copy per call. Not done: in `frame`,
+  where it was seen, gcc and clang both inline `submit` (no symbol, no call left,
+  2026-12-03), so there is no copy at a call to remove, and `frame` runs 0.85 and 0.91 of
+  the C++ output's time. A program that shows the copy is where to start; the change
+  touches every call, function value and trait table, and not a C function's.
 - **gcc `raytrace` (1.03)**: the counters put it in `closest`, which was copying its
   `Hit?` out (above), and `trace`, which copied the `Hit` out of it again (above); what is left is the `Material` copied into the `Hit` in two
   overlapping 16-byte moves, then read back across them. gcc builds `intersect`'s `Hit`
@@ -452,9 +456,11 @@ What is left:
   worse); an optional's flag after its payload, as the C++ output's `Opt` has it (13%
   fewer store-forwarding failures in `raytrace`, cycles within 0.2% everywhere, gcc's
   `frame` 1% worse).
-- **Beyond C++**: `restrict` on a `&mut` parameter, which Dazzle proves exclusive. A
-  moved-from local's reset and drop are now left out within a block (`moved.rs`); across
-  branches it would take the flow analysis's knowledge of what is moved.
+- **Beyond C++**: a moved-from local's reset and drop are now left out within a block
+  (`moved.rs`); across branches it would take the flow analysis's knowledge of what is
+  moved. Not `restrict` on a `&mut` parameter, which this list once proposed: a `&mut` is
+  not exclusive in Dazzle, `&mut xs[i]` beside `&xs[j]` is allowed (spec §6, "What stays
+  allowed"), so `f(&mut a, &a)` would break `restrict`'s promise.
 
 **What comes after:** D-0145 is decided (2026-12-02, option 1): C is the only output and C++
 header import goes. [T-0342](T-0342-c-only-output-c-backend-c.md) makes `dz_c` the default
