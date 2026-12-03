@@ -279,6 +279,13 @@ the 125 programs, gcc's C was 1.04 of the C++ instructions at the first sweep; i
   loop became `rep stos`. The program's `main` is now `DZ_HOT`, `hot` for gcc only:
   gcc's `frame` 1% fewer cycles than before both, `expr` 4%, `raytrace` 1%. On clang
   `hot` cost `expr` 1% and helped nothing.
+- **A moved-out value was a C struct copy**, `T held = m_data[i]`: clang kept it in a
+  stack slot across the stores that followed, since a C struct copy is a `memcpy` it did
+  not take apart, so `List::swap` stored each element and loaded it back. The C++
+  output's `move_out` is a function that returns the value, which comes back in
+  registers. `move_out(x)` of an aggregate is now such a function too,
+  `dz_move_out__T` (`Gen::move_out_fn`): clang's `astar` 4% fewer cycles, at 1.00 of
+  the C++ output's time; the rest within 1%.
 
 Left from the sweep:
 
@@ -291,18 +298,18 @@ payload (5% worse); a `case` payload read in place (no change, tried twice).
 
 `tests/bench_programs`, C time over C++ time, 2026-12-02 (7 runs each, interleaved, both
 with regions; the last run after the source locations and gcc's hot `main`, a few
-hundredths noise. By cycles, the sweep's fixes made gcc `frame` 13% faster,
+hundredths noise; clang `astar` measured again after the moves out. By cycles, the sweep's fixes made gcc `frame` 13% faster,
 `raytrace` and `words` 4%, clang `expr` and `words` 2%, gcc `astar` 1% slower; the
 `^Allocator` gcc `expr` 3% faster and clang `frame` 2%; the union stores and one-local
 returns gcc `expr` 13% and `raytrace` 7%; the source locations and the hot `main` gcc
-`expr` 4%, clang `frame` 12%, `expr` 3% and `astar` 2%):
+`expr` 4%, clang `frame` 12%, `expr` 3% and `astar` 2%; the moves out clang `astar` 4%):
 
 | | astar | expr | frame | generics | nbody | raytrace | words |
 |---|---|---|---|---|---|---|---|
 | gcc, first | 1.23 | 1.73 | 2.19 | 1.17 | 6.82 | 1.14 | 1.31 |
 | gcc, now | 0.99 | 1.03 | 0.85 | 1.01 | 0.98 | 1.04 | 1.00 |
 | clang, first | 1.25 | 1.29 | 1.65 | 1.08 | 6.87 | 1.14 | 1.45 |
-| clang, now | 1.04 | 0.91 | 0.96 | 1.05 | 0.97 | 1.01 | 0.97 |
+| clang, now | 1.00 | 0.91 | 0.96 | 1.05 | 0.97 | 1.01 | 0.97 |
 
 **What the C++ output does for speed, against the C output** (2026-12-02): each speed fix
 `dz_cpp` records (its comments cite the task and the measurement), checked in the C output
@@ -332,14 +339,34 @@ What is left:
   union stores and the locations (above). What is left is `peek`'s token copied out of the list and its
   payload read across the copy's stores, in `unary`, `expr` and `term`; reading the
   payload in place and copying variant by variant did not help (above).
-- **clang `astar` (1.04), `generics` (1.05)**: what is left of `astar` is spread over the
-  heap's element moves, 3% more instructions with no one cause.
+- **clang `generics` (1.05)**: all of the gap was `memmove`, 5.7% of cycles against
+  1.2%, stalled in store-forwarding failures. ThinLTO inlined `String::make_room` into
+  `word`, and clang then read the string's heap pointer unconditionally, choosing the
+  inside buffer with a `cmov`, an 8-byte load across the bytes `memcpy` had just stored;
+  the next `memcpy`'s stores wait for that load, being its address. The C++ output's
+  `make_room` is larger (415 bytes against 273), stays a call, and `start()` stays a
+  branch. No spelling of the C decides clang's if-conversion: a `__builtin_expect` would
+  keep the branch, but is wrong for every string past 15 bytes. `make_room` out of line takes the
+  failures to C++'s count but only 1% of cycles, and costs clang's `frame` 2% and
+  `words` 1%: not kept. What is left is spread over `run`'s instances, inlined into
+  `main`, and `quicksort` of `String`s. Strict aliasing is no lever here: both outputs
+  are built with `-fno-strict-aliasing`, which defines what a cast in `unsafe` reads
+  (§10.6); without it gcc's `astar` was 3% faster and clang's 2% slower.
 - **A large value passed by value** is copied into the argument area at each call, where
   C++ passes a reference: `submit(c: Command)` then `push(c)`. Passing it by pointer, the
   callee owning what it points to, would remove a copy per call.
 - **gcc `raytrace` (1.04)**: the counters put it in `closest`, which was copying its
   `Hit?` out (above); what is left is the `Material` copied into the `Hit` in two
-  overlapping 16-byte moves, then read back across them.
+  overlapping 16-byte moves, then read back across them. gcc builds `intersect`'s `Hit`
+  literal on the stack three times over, each read in widths its stores did not have (260M
+  store-forwarding failures against C++'s 215M; the C++ output shuffles it through the
+  stack too, less often). Tried, by hand, and not kept: the result written field by field
+  into a local returned (7% worse), and `closest` copying the `Hit` straight out of the
+  call's result with no `hit` local (no change); the material read in the literal with no
+  temporary (1% worse); `Material` padded to 32 bytes, so its copies do not overlap (3%
+  worse); an optional's flag after its payload, as the C++ output's `Opt` has it (13%
+  fewer store-forwarding failures in `raytrace`, cycles within 0.2% everywhere, gcc's
+  `frame` 1% worse).
 - **Beyond C++**: `restrict` on a `&mut` parameter, which Dazzle proves exclusive. A
   moved-from local's reset and drop are now left out within a block (`moved.rs`); across
   branches it would take the flow analysis's knowledge of what is moved.
@@ -371,6 +398,7 @@ and removes `dz_cpp` and C++ import once this task is done.
 | A `!->` function's out form, a large value's, and their wrappers | `out_kind`, `nrv_local`, `Lower::function` (the prototype and the wrapper), `Lower::return_result`, `return_out_value`, `bind_local`, `Lower::or_expr`, `out_plan`, `or_failure`, the call request in `Lower::let_stmt` and `return_value`, and the end of `Lower::call` in `lower.rs`; `Gen::out_form`, `Gen::function` and `drop_unused_wrappers` in `lib.rs`; `Gen::approx_size` in `glue.rs` |
 | A moved-from local's or by-value parameter's reset and drop left out | `crates/dz_c/src/moved.rs` (`elide_body`), run from `Lower::function`; `Gen::silent_drops`, filled in `make_drop_glue` in `glue.rs` |
 | Every run program against the C++ output: instructions, copies, output | `tools/c_sweep.py` (`--cc gcc\|clang`, `--only a,b`); its profiles stay in `target/c_sweep/<cc>/<program>/callgrind.{c,cpp}` for `callgrind_annotate` |
+| `move_out` of an aggregate | `Gen::move_out_fn` in `glue.rs`, called from `Lower::builtin` in `lower.rs` |
 | A source location's constant; the program's `main` marked hot | `Gen::location` and `with_strings` in `lib.rs` (`Lower::location` in `lower.rs`); `DZ_HOT` in `runtime.rs`, put on the entry's prototype in `emit` |
 | A static's getter, a constant static (`_Thread_local` too) | `Gen::static_place` in `glue.rs`; `lower::constant_static` and `constant_struct` in `lower.rs` |
 | Float printing, bit counts, `uniform`'s multiply | `dz_shortest_digits`, `dz_popcount64`/`dz_ctz64`/`dz_clz64`, `dz_mulhi64` in `runtime.rs`; their callers in `num.rs` |

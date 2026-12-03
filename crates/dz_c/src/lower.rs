@@ -4403,8 +4403,18 @@ impl<'g, 'a> Lower<'g, 'a> {
                     return Expr::raw("0");
                 }
                 _ => {
-                    // The value leaves the storage, which is left raw.
-                    return self.temp_of(&ty, place);
+                    // The value leaves the storage, which is left raw. An aggregate leaves
+                    // through a function that returns it (`Gen::move_out_fn`).
+                    let aggregate = matches!(
+                        ty,
+                        Ty::Named { .. } | Ty::Tuple(_) | Ty::Optional(_) | Ty::Array { .. }
+                    );
+                    let value = if aggregate {
+                        Expr::call(self.g.move_out_fn(&ty), vec![place.addr()])
+                    } else {
+                        place
+                    };
+                    return self.temp_of(&ty, value);
                 }
             }
         }

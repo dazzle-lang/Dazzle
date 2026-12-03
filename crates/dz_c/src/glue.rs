@@ -33,6 +33,22 @@ impl Gen<'_> {
         self.make_drop_glue(t, "dz_dropx__")
     }
 
+    /// `move_out(x)` of an aggregate: its value as a function returns it, as the C++
+    /// output's `move_out` does. Read as `T held = *p`, clang kept a moved-out value in a
+    /// stack slot across the stores that followed (a C struct copy is a `memcpy` it would
+    /// not take apart), so `List::swap` stored and reloaded each element: `astar`'s heap
+    /// ran 4% more cycles on clang. Returned, the value is in registers.
+    pub fn move_out_fn(&mut self, t: &Ty) -> String {
+        let name = format!("dz_move_out__{}", self.mangle(t));
+        if self.helpers.insert(name.clone()) {
+            let c = self.c_ty(t);
+            let _ = writeln!(self.helper_protos, "static {c} {name}({c}* v);");
+            let _ =
+                write!(self.helper_defs, "static {c} {name}({c}* v) {{\n    return *v;\n}}\n\n");
+        }
+        name
+    }
+
     fn poly_drop_glue(&mut self, sym: SymbolId, args: &[Ty]) -> String {
         let t = Ty::Named { sym, args: args.to_vec() };
         let name = format!("dz_drop__{}", self.mangle(&t));

@@ -3169,3 +3169,23 @@ than worked around in `frame`.
 C time over C++ time, after: gcc 0.99 / 1.03 / 0.85 / 1.01 / 0.98 / 1.04 / 1.00, clang 1.04 /
 0.91 / 0.96 / 1.05 / 0.97 / 1.01 / 0.97 (astar, expr, frame, generics, nbody, raytrace,
 words).
+
+## The C backend: a value moved out leaves through a function (T-0341; 2026-12-02)
+
+clang's `astar` ran 1.04 of the C++ output's time, all of it in `BinaryHeap::push`: 267M
+cycles against 174M. Its sift-up swaps elements with `List::swap`, whose `move_out` the C
+output wrote as `T held = m_data[i]`. clang kept `held` in a stack slot across the store to
+`m_data[i]` that followed, then loaded it back to store it at `m_data[j]`. A C struct copy
+is a `memcpy` to clang, and it did not take this one apart, even in a ten-line file of the
+same swap, as C or as C++. The C++ output does not meet it because its `move_out` is a
+function returning the value, which a 16-byte struct of integers does in two registers.
+`move_out(x)` of a struct, union, tuple, optional or array is now a call of such a function,
+`dz_move_out__T`, made per type with the other helpers (`Gen::move_out_fn`). clang's
+`astar` runs 4% fewer cycles, even with the C++ output; every other program within 1% on
+both compilers. gcc took the swap apart either way.
+
+Tried on the way and not kept, each measured on all seven programs with both compilers:
+`String::make_room` kept out of line (clang's `generics` 1% better, `frame` 2% worse); an
+optional's flag after its payload, as the C++ output's `Opt` has it (13% fewer
+store-forwarding failures in gcc's `raytrace`, cycles within noise); strict aliasing, which
+both outputs turn off for what it defines (§10.6). T-0341 has what each found.
