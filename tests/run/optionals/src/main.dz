@@ -28,7 +28,34 @@ fn heal(amount: i32?) -> i32 {
     return amount or 0
 }
 
+struct Span {
+    pub from: i64
+    pub to:   i64
+}
+
+fn span_of(i: i64) -> Span? {
+    return if i % 3 == 0 { none } else { Span{ from: i, to: i * 10 } }
+}
+
+fn width(s: &Span) -> i64 {
+    return s.to - s.from
+}
+
+/// `let x = f() or <leave>` of a struct is the optional's value where the call's result
+/// is (T-0341): each pass's own, changed in place and borrowed, the passes that `continue`
+/// left out.
+fn spans() -> i64 {
+    let mut total: i64 = 0
+    for i in 1..8 {
+        let mut s = span_of(i as i64) or continue
+        s.to += 1
+        total += width(&s)
+    }
+    return total
+}
+
 fn main() {
+    println!("spans {}", spans())
     let alive = true
     let hp = if alive { 100 } else { none }
     let dead = if !alive { 100 } else { none }

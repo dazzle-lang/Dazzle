@@ -1266,6 +1266,13 @@ impl<'g, 'a> Lower<'g, 'a> {
         match init {
             Some(e) => {
                 let et = self.ty(e).clone();
+                if !nrv {
+                    if let Some(place) = self.or_in_place(e, &lt) {
+                        // Nothing to drop: `or_in_place` takes no type that has.
+                        self.names[l.index()] = place;
+                        return;
+                    }
+                }
                 if self.is_control(e) {
                     let target = if nrv {
                         out_place.text()
@@ -2945,6 +2952,49 @@ impl<'g, 'a> Lower<'g, 'a> {
         });
         let bad = self.nested(|l| l.or_failure(clause, &dest, error.map(OutError::Field), false));
         self.push(Stmt::If { cond: ok, then: good, els: bad });
+    }
+
+    /// `let x = f() or <leave>`, where `f` returns `x`'s type as an optional with nothing in
+    /// it to drop, and the clause leaves (`return`, `break`, `continue`, a panic): `x` is
+    /// the optional's value where the call's result is, named in place, as the C++ output's
+    /// `let` was (T-0222). Copied out, it was read in wide loads across the stores the call
+    /// had made: `raytrace`'s `let hit = self.closest(ray, 1000) or return …`. The call
+    /// still goes through its by-value wrapper, when it has an out form: called straight
+    /// into the temporary, gcc's `raytrace` ran 1.5% faster again but clang's 2% slower. The
+    /// name `x` is to be known by, or `None`, having lowered nothing.
+    fn or_in_place(&mut self, e: ExprId, lt: &Ty) -> Option<String> {
+        let ExprKind::Or { operand, clause } = &self.body.expr(e).kind else { return None };
+        let (operand, clause) = (*operand, clause.clone());
+        let oty = self.ty(operand).clone();
+        let Ty::Optional(inner) = &oty else { return None };
+        let leaves = match &clause {
+            hir::OrClause::Value(v) => {
+                matches!(self.ty(*v), Ty::Never)
+                    || matches!(
+                        self.body.expr(*v).kind,
+                        ExprKind::Return(_) | ExprKind::Break(_) | ExprKind::Continue(_)
+                    )
+            }
+            _ => false,
+        };
+        // A number is copied out in a register; named in place it only moved gcc's `frame`
+        // about, 1% slower.
+        let aggregate = matches!(**inner, Ty::Named { .. } | Ty::Tuple(_) | Ty::Array { .. });
+        if !leaves
+            || !aggregate
+            || self.g.mangle(inner) != self.g.mangle(lt)
+            || self.g.drop_glue(&oty).is_some()
+        {
+            return None;
+        }
+        if !matches!(self.body.expr(operand).kind, ExprKind::Call { .. }) {
+            return None;
+        }
+        let o = self.expr(operand);
+        let o = if is_lvalue(&o) && o.is_simple() { o } else { self.temp_of(&oty, o) };
+        let bad = self.nested(|l| l.or_failure(&clause, &Dest::None, None, false));
+        self.push(Stmt::If { cond: o.clone().field("has"), then: Vec::new(), els: bad });
+        Some(o.field("value").text())
     }
 
     /// Where a call in its out form under `or` writes (`or_expr`), and what it is asked. The
@@ -5906,10 +5956,13 @@ fn region_name(id: BlockId) -> String {
 
 fn is_lvalue(e: &Expr) -> bool {
     match e {
+        // A local's name, or one named in place, `t_1.value` (`or_in_place`).
         Expr::Raw(s) => {
-            s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-                && !s.starts_with(|c: char| c.is_ascii_digit())
-                && s != "true"
+            s.split('.').all(|p| {
+                !p.is_empty()
+                    && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    && !p.starts_with(|c: char| c.is_ascii_digit())
+            }) && s != "true"
                 && s != "false"
                 && s != "NULL"
         }

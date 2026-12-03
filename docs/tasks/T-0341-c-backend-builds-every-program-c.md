@@ -296,6 +296,16 @@ the 125 programs, gcc's C was 1.04 of the C++ instructions at the first sweep; i
   afterwards. `moved.rs` leaves out its reset and drop only before `*dz_out = …`, since
   past a `return` the caller reads it. gcc's `expr` 6.5% fewer cycles, clang's 2%, the
   rest within 0.5%; `tests/run/fallible_returns` fails at each depth.
+- **`let x = f() or <leave>` copied the optional's value out**, `hit = t_1.value`, and
+  read it from the copy: `raytrace`'s `let hit = self.closest(ray, 1000) or return …`,
+  60 bytes copied in 16-byte loads across `closest`'s narrower stores. Where the value is
+  a struct, union, tuple or array with nothing to drop and the clause leaves, `x` is now
+  the optional's value where it is, `t_1.value` (`Lower::or_in_place`), as the C++
+  output's `let` was (T-0222): gcc's `raytrace` 0.7% fewer cycles and 13% fewer
+  store-forwarding failures, clang's 1.5%. A number gains nothing in place and only moved
+  gcc's `frame` about. Calling `closest`'s out form straight into the temporary, not
+  through its by-value wrapper, made gcc's `raytrace` 1.5% faster again but clang's 2%
+  slower: not kept.
 
 Left from the sweep:
 
@@ -312,19 +322,20 @@ clang 2% slower for each of the two that helped gcc; no rule picks the first two
 `tests/bench_programs`, C time over C++ time, 2026-12-02 (7 runs each, interleaved, both
 with regions; the last run after the source locations and gcc's hot `main`, a few
 hundredths noise; clang `astar` measured again after the moves out, `expr` after the
-`!->` locals built in place. By cycles, the sweep's fixes made gcc `frame` 13% faster,
+`!->` locals built in place, `raytrace` after the `let` named in place. By cycles, the sweep's fixes made gcc `frame` 13% faster,
 `raytrace` and `words` 4%, clang `expr` and `words` 2%, gcc `astar` 1% slower; the
 `^Allocator` gcc `expr` 3% faster and clang `frame` 2%; the union stores and one-local
 returns gcc `expr` 13% and `raytrace` 7%; the source locations and the hot `main` gcc
 `expr` 4%, clang `frame` 12%, `expr` 3% and `astar` 2%; the moves out clang `astar` 4%;
-the `!->` locals in place gcc `expr` 6.5% and clang's 2%):
+the `!->` locals in place gcc `expr` 6.5% and clang's 2%; the `let` in place `raytrace`
+0.7% and 1.5%):
 
 | | astar | expr | frame | generics | nbody | raytrace | words |
 |---|---|---|---|---|---|---|---|
 | gcc, first | 1.23 | 1.73 | 2.19 | 1.17 | 6.82 | 1.14 | 1.31 |
-| gcc, now | 0.99 | 0.96 | 0.85 | 1.01 | 0.98 | 1.04 | 1.00 |
+| gcc, now | 0.99 | 0.96 | 0.85 | 1.01 | 0.98 | 1.03 | 1.00 |
 | clang, first | 1.25 | 1.29 | 1.65 | 1.08 | 6.87 | 1.14 | 1.45 |
-| clang, now | 1.00 | 0.90 | 0.96 | 1.05 | 0.97 | 1.01 | 0.97 |
+| clang, now | 1.00 | 0.90 | 0.96 | 1.05 | 0.97 | 0.99 | 0.97 |
 
 **What the C++ output does for speed, against the C output** (2026-12-02): each speed fix
 `dz_cpp` records (its comments cite the task and the measurement), checked in the C output
@@ -339,7 +350,7 @@ and, where it was missing, ported and measured on all seven programs with both c
 | `#[inline]` bodies forced, generic instances in headers (T-0214) | Had it (`static inline` copies) |
 | An exhaustive `switch`'s last arm is the `else` (T-0222) | Had it (the last `case` is the `default`) |
 | `none` writes only the flag (T-0222) | Had it (`dz_none__`) |
-| `let x = f() or return` names the value in place (T-0222) | Ported and measured: within 1% on every program, gcc's `raytrace` included, since gcc and clang already remove the C copy. Not kept |
+| `let x = f() or return` names the value in place (T-0222) | Ported and measured: within 1% on every program at first, gcc and clang then removing the C copy. Measured again once the copies around it were gone, it made `raytrace` 0.7% faster on gcc and 1.5% on clang; kept for a struct, union, tuple or array (`Lower::or_in_place`) |
 | `a.x == b.x && a.y == b.y` as one `memcmp` (`compares_whole`) | Ported and measured: 4% slower on `astar` with both compilers (the key is in registers, and `memcmp` wants it in memory), no gain elsewhere. Not kept |
 | A moved-from union reset to its first variant (T-0231) | The C output resets to all zero bytes, the first variant, which its inlined drop folds away |
 | A source location passed by `const&` to the runtime's checks (T-0220) | The C output's checks take no location |
@@ -366,8 +377,8 @@ What is left:
 - **A large value passed by value** is copied into the argument area at each call, where
   C++ passes a reference: `submit(c: Command)` then `push(c)`. Passing it by pointer, the
   callee owning what it points to, would remove a copy per call.
-- **gcc `raytrace` (1.04)**: the counters put it in `closest`, which was copying its
-  `Hit?` out (above); what is left is the `Material` copied into the `Hit` in two
+- **gcc `raytrace` (1.03)**: the counters put it in `closest`, which was copying its
+  `Hit?` out (above), and `trace`, which copied the `Hit` out of it again (above); what is left is the `Material` copied into the `Hit` in two
   overlapping 16-byte moves, then read back across them. gcc builds `intersect`'s `Hit`
   literal on the stack three times over, each read in widths its stores did not have (260M
   store-forwarding failures against C++'s 215M; the C++ output shuffles it through the
@@ -406,6 +417,7 @@ and removes `dz_cpp` and C++ import once this task is done.
 | `Enum`'s functions on an enum | `Gen::enum_fn` in `glue.rs` |
 | Memory placement (spec §14.6): regions, result placements, homes, owner arenas, placed copies | `Lower::open_region`, `call_placement`, `home_placement`, `arena_placement`, `arena_cleared`, `skips_drop` in `lower.rs`; `Gen::takes_result`, `passes_result`, `fn_value`, `forwarded_args`, `heap_placement_text`, `arena_fields`, `arena_fns` in `lib.rs`; `Gen::placed_copy_glue` in `glue.rs`; the placements passed in by `crates/dz/src/cbuild.rs` |
 | A constant array of literals read in place; a local returned as it is | `in_place_constant`, `Lower::static_constant` and `Lower::returned` in `lower.rs`; `Gen::drop_is_std_only` in `glue.rs` |
+| `let x = f() or <leave>` of an aggregate named in place | `Lower::or_in_place`, called from `Lower::let_stmt` in `lower.rs`; `is_lvalue` takes its `t_1.value` |
 | A `!->` function's out form, a large value's, and their wrappers; the local returned built in the caller's place | `out_kind`, `nrv_local` (`returned_local`), `Lower::function` (the prototype and the wrapper), `Lower::return_result`, `return_out_value`, `bind_local`, `Lower::or_expr`, `out_plan`, `or_failure`, the call request in `Lower::let_stmt` and `return_value`, and the end of `Lower::call` in `lower.rs`; `Gen::out_form`, `Gen::function` and `drop_unused_wrappers` in `lib.rs`; `Gen::approx_size` in `glue.rs` |
 | A moved-from local's or by-value parameter's reset and drop left out | `crates/dz_c/src/moved.rs` (`elide_body`), run from `Lower::function`; `Gen::silent_drops`, filled in `make_drop_glue` in `glue.rs` |
 | Every run program against the C++ output: instructions, copies, output | `tools/c_sweep.py` (`--cc gcc\|clang`, `--only a,b`); its profiles stay in `target/c_sweep/<cc>/<program>/callgrind.{c,cpp}` for `callgrind_annotate` |

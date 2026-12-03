@@ -3218,3 +3218,27 @@ across a 16-and-8-byte copy, and `raytrace` 5% through `Material`; but `Expr` 7%
 and `Shape` 1%, and clang 2% slower on both that helped gcc. Which part counted differed
 too: for `Token` the payload's offset, for `Material` the struct's alignment. The tag after
 the payload was worse on both.
+
+## The C backend: `let x = f() or return` names the value in place (T-0341; 2026-12-02)
+
+gcc's `raytrace` ran 1.04 of the C++ output's time. Sampling its store-forwarding failures
+by instruction put the largest share in `trace`, at `let hit = self.closest(ray, 1000) or
+return self.sky(ray.dir)`: the C output declared `hit`, then wrote `hit = t_1.value`, so
+the 60-byte `Hit` came out of the optional `closest` returned in 16-byte loads across the
+narrower stores `closest` had made, and was read from the copy. The C++ output's `let`
+names the value where it is (T-0222); the port of that was measured at the time and was
+within 1%, since gcc and clang removed the copy then.
+
+Now a `let` whose initialiser is `f() or <leave>`, `f` returning an optional of a struct,
+union, tuple or array with nothing to drop, and whose clause leaves (`return`, `break`,
+`continue`, a panic), declares nothing: the local is named `t_1.value`
+(`Lower::or_in_place`), which `is_lvalue` takes as the place it is, so a field read or a
+`switch` on it reads it there. gcc's `raytrace` runs 0.7% fewer cycles with 13% fewer
+store-forwarding failures, clang's 1.5%; the other programs within noise on both. A number
+is copied in a register anyway, and in place it only moved gcc's `frame` about, so it is
+left as it was. `tests/run/optionals` changes such a local in place in a loop that
+`continue`s past the passes with none.
+
+Tried with it and not kept: the call made straight into the temporary in its value out
+form, rather than through the by-value wrapper that calls it. gcc's `raytrace` ran 1.5%
+faster again, but clang's 2% slower, its profile putting the loss in `trace`.
