@@ -10,7 +10,8 @@ enforced encapsulation, and definition-site generics. The compiler is written in
 C++17 and imports C++ headers, but 0.4 emits C (`crates/dz_c`), built by any C compiler
 (clang, GCC, MSVC, TCC: TCC is a compiler choice, not a backend), its foreign interface is
 the C ABI, and `dz_cpp` and C++ header import go once `dz_c` builds
-every program (T-0341, T-0342). Until then both backends exist; do not grow C++-only features.
+every program on Windows too (T-0341 is done for Linux and macOS; T-0345, then T-0342). Until
+then both backends exist; do not grow C++-only features.
 The Cranelift backend is planned beside C, for faster builds and a JIT (T-0343), so keep the
 lowering `dz_c` works from as data, not C text.
 

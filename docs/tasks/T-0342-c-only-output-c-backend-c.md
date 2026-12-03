@@ -8,9 +8,10 @@ area: codegen
 ---
 
 **What it is.** [D-0145](../decisions/D-0145-c-is-the-foreign-interface-and.md) was decided on
-2026-12-02, option 1: Dazzle's output is C and its foreign interface is the C ABI. Once
+2026-12-02, option 1: Dazzle's output is C and its foreign interface is the C ABI.
 [T-0341](T-0341-c-backend-builds-every-program-c.md) has the C backend building every program
-the C++ one does, the C++ side goes:
+the C++ one does on Linux and macOS (done 2026-12-03); once
+[T-0345](T-0345-c-output-builds-runs-on-windows.md) has it on Windows too, the C++ side goes:
 
 - `crates/dz_cpp` (the emitter and its runtime shim) and the C++ compiler flags; `dz build`
   and `dz run` build through `dz_c` by default, with the C compiler chosen as a C++ one is
@@ -25,6 +26,8 @@ the C++ one does, the C++ side goes:
   `generic_methods`, `default_bodies`), the C++ output's extra drops of its own
   temporaries, and `cpp_expected` in `crates/dz/tests/run.rs`, which reads them; the C++
   backend's tests then read `expected.txt` or go with it.
+- `crates/dz/tests`' integration tests (`matrix`, `deep`, `api`, `reuse`, `stamp`, `doc`),
+  which drive only the C++ pipeline today: they move to the C output.
 - Spec §0.1, §15 and §16, a §21 row for the language change, CLAUDE.md's invariant 7 and its
   description of the layout, and the manifest's `cpp = "…"` spelling (perhaps `c = "…"`,
   the user's call).

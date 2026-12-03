@@ -2,7 +2,7 @@
 id: T-0341
 title: The C backend builds every program the C++ one does
 milestone: none
-status: open
+status: done
 kind: feature
 area: codegen
 ---
@@ -85,15 +85,16 @@ which built only through TCC, build through gcc and clang too (gcc 14 makes the 
 error). `examples/ecs` builds and prints what C++ prints; `or` on a `&T?` and on a `^cstr`
 is lowered; and a block as a number's receiver is no longer evaluated twice.
 
-**What it would take.** What is left:
-- `cppinterop` and `tests/bench`'s C++ library, which T-0342 removes or rewrites with the
-  C++ backend (D-0145);
-- speed: an optimised C build is within 5% of the C++ one's on every program of
-  `tests/bench_programs`, and faster on several (2026-12-03, below); what is left is clang's
-  `generics` and gcc's `raytrace`, each looked into below;
-- `sdl3`, the one example left, needs ImGui, which is C++ (T-0342);
-- Windows: the file natives, clocks, threads and futex are POSIX's and Linux's, and MSVC
-  compiles C too (M21's driver).
+**Closed (2026-12-03).** Done on Linux and macOS, through clang, GCC and TCC; speed is level
+with the C++ output's (below). What was left went to the tasks that own it:
+- `cppinterop`, `tests/bench`'s C++ library and the `sdl3` example, whose ImGui panel is
+  C++, go or are rewritten with the C++ backend, and `crates/dz/tests`' integration tests
+  move to the C output when it becomes the default: [T-0342](T-0342-c-only-output-c-backend-c.md)
+  (D-0145);
+- Windows, where the file natives, clocks, threads and futex are POSIX's and Linux's, and
+  MSVC compiles C too, and TCC in CI: [T-0345](T-0345-c-output-builds-runs-on-windows.md);
+- speed: what was looked into and not kept is recorded under "What is left" below, for a
+  program that shows it.
 
 Measure with a script that runs `dz run --backend c --cc tcc` on every `tests/run` program and
 sorts the outcomes; `C_BACKEND_PROGRAMS` takes each one that passes.
