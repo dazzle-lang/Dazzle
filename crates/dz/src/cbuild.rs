@@ -100,6 +100,10 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         flags.push("-std=c11".into());
         // `-fwrapv` is not needed: signed arithmetic goes through the unsigned type.
         flags.push("-fno-strict-aliasing".into());
+        // The generated C compiles warning-clean, as the C++ does under the same flags
+        // (invariant 7): a warning in it is the compiler's mistake, shown so it is seen.
+        flags.push("-Wall".into());
+        flags.push("-Wextra".into());
     }
     let mut opt: Vec<String> = Vec::new();
     match optimize {

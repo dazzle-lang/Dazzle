@@ -240,7 +240,7 @@ fn local_addr<'e>(e: &'e Expr, slot: Option<&str>) -> Option<&'e str> {
 
 /// The identifiers of C text `text`, leaving out string and character literals and the
 /// member names after `.` and `->`, which are never a local.
-fn idents(text: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn idents(text: &str) -> impl Iterator<Item = &str> {
     let b = text.as_bytes();
     let mut i = 0;
     std::iter::from_fn(move || {

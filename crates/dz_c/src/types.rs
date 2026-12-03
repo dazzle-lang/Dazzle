@@ -51,6 +51,10 @@ impl Gen<'_> {
             Ty::Float(f) => f.name().into(),
             Ty::Str | Ty::ConstStr => "str".into(),
             Ty::CStr | Ty::ConstCStr | Ty::RawCStr => "cstr".into(),
+            // `^T` and `^mut T` apart: C spells the first `T const*` (`c_ty`).
+            Ty::Ptr { inner, mutable: false } | Ty::OwnPtr { inner, mutable: false } => {
+                format!("pc_{}", self.mangle(inner))
+            }
             Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } => format!("p_{}", self.mangle(inner)),
             // `&T` and `&mut T` apart: a trait may be implemented for each, differently.
             Ty::Ref { inner, mutable: true } => format!("rm_{}", self.mangle(inner)),
@@ -101,6 +105,14 @@ impl Gen<'_> {
                 if let Some(trait_sym) = self.trait_object(t) {
                     return self.dyn_type(trait_sym);
                 }
+                // A `^T` is only read through, and C says so as the importer reads it: C's
+                // `const T *` is `^T` (spec §15.2). A callback a C library takes is then the
+                // type the library declares, `void (*)(const sapp_event *, void *)`, which a
+                // function pointer must match exactly; the C++ output's `^T` is `const T*`
+                // too. Written after the type, so that `^^T` is `T const* const*`.
+                let read_only =
+                    matches!(t, Ty::Ptr { mutable: false, .. } | Ty::OwnPtr { mutable: false, .. });
+                let star = if read_only { " const*" } else { "*" };
                 match &**inner {
                     // `&[]T` is the slice itself; `&str` the string view.
                     Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr
@@ -108,10 +120,10 @@ impl Gen<'_> {
                     {
                         self.c_ty(inner)
                     }
-                    Ty::Void => "void*".into(),
+                    Ty::Void => format!("void{star}"),
                     _ => {
                         let inner_c = self.c_ty_behind_pointer(inner);
-                        format!("{inner_c}*")
+                        format!("{inner_c}{star}")
                     }
                 }
             }

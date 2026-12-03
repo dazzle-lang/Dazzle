@@ -76,19 +76,21 @@ generic methods, `for &w in ws`); a variadic function as a value, given an array
 literal of trait objects; a `for` over, and an index into, a pointer to an array; a
 temporary array viewed as a slice, dropped as the statement ends.
 
+**Warning-clean, and every example (2026-12-03).** The C build passes `-Wall -Wextra` to
+every compiler but TCC, and the run test fails on a warning: `tests/run`, every example and
+`tests/bench_programs` compile with none, through gcc and clang. A parameter or local the C
+never names is `DZ_UNUSED`; `^T` is `T const*`, as the importer and the C++ output read it,
+so a callback has the type its C library declares, and `box2d`, `sokol` and `miniaudio`,
+which built only through TCC, build through gcc and clang too (gcc 14 makes the mismatch an
+error). `examples/ecs` builds and prints what C++ prints; `or` on a `&T?` and on a `^cstr`
+is lowered; and a block as a number's receiver is no longer evaluated twice.
+
 **What it would take.** What is left:
 - `cppinterop` and `tests/bench`'s C++ library, which T-0342 removes or rewrites with the
   C++ backend (D-0145);
 - speed: an optimised C build is not yet as fast as the C++ one's on most of
   `tests/bench_programs` (below);
-- outside `tests/run`: `examples/ecs` stops at a C compile error (`query.dz:114`, an
-  optional `Key<Entity>` where an integer is wanted);
-- every program warns about unused parameters under `-Wall -Wextra`, where the C++ output
-  marks them unused (the C build does not pass those flags yet); and `cinterop`'s C draws
-  one warning about a pointer's signedness, where a macro renames the function
-  (`mini_shout`) and the parameter's C spelling is not found;
-- seen only in `tests/workspace/typed` (which has no `main`, so is only lowered, never run):
-  `or` on a `&T?` and on a `RawCStr`;
+- `sdl3`, the one example left, needs ImGui, which is C++ (T-0342);
 - Windows: the file natives, clocks, threads and futex are POSIX's and Linux's, and MSVC
   compiles C too (M21's driver).
 
@@ -444,4 +446,6 @@ and removes `dz_cpp` and C++ import once this task is done.
 | gcc's inlining parameters for the C build | after the `opt` match in `crates/dz/src/cbuild.rs` |
 | A guard on an `Rc` left out; a failure's message as a cold function | the `ExprKind::Guarded` arm of `Lower::expr_value` (`Lower::unguarded`, from `dz_flow::ties::unguarded`); `Lower::self_contained` and `Lower::cold_message` in `lower.rs` |
 | A large struct's default built in place | `Gen::default_except` (the `__o` form) and `Gen::in_place_defaults` in `glue.rs`; `Lower::bind_local` in `lower.rs` |
+| `DZ_UNUSED` on a parameter or local the C never names | `print_marked`, `mark_unused`, `c_identifiers` in `lower.rs`, run from `Lower::function` and `Lower::parallel_for`; `DZ_UNUSED` in `runtime.rs`; the warning flags in `crates/dz/src/cbuild.rs` |
+| `^T` as `T const*`, and the casts where one becomes a reference | `Gen::c_ty` and `mangle` in `types.rs`; `Lower::as_reference`, `through_read_only` in `lower.rs` (the receiver in `Lower::call`, the `Ptr` arms of `or_expr` and `if let`, `ExprKind::Ref`) |
 | The model for each missing piece | `crates/dz_cpp/src/lib.rs` and `runtime.rs`; `std`'s natives in `dz_native.cpp`, emitted beside the C++ |

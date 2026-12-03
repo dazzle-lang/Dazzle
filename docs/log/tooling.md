@@ -3242,3 +3242,48 @@ left as it was. `tests/run/optionals` changes such a local in place in a loop th
 Tried with it and not kept: the call made straight into the temporary in its value out
 form, rather than through the by-value wrapper that calls it. gcc's `raytrace` ran 1.5%
 faster again, but clang's 2% slower, its profile putting the loss in `trace`.
+
+## The C backend: warning-clean under `-Wall -Wextra`, and every example through gcc and clang (T-0341; 2026-12-03)
+
+The C build now passes `-Wall -Wextra` to every compiler but TCC, as the C++ build does, and
+the C run test fails on a C compiler's warning (invariant 7). Over `tests/run` the flags had
+drawn about 1,900 warnings with gcc and as many with clang; there are none now, and none in
+any example or in `tests/bench_programs`.
+
+- **Unused parameters and locals**, nearly all of them: `std`'s allocators ignore their
+  `align` and source location, a method may never read `self`, and the lowering leaves
+  locals of its own unread (a `parallel for` pass loads a range's end it never uses). Each
+  function's body is printed, and a parameter or local the C never names, or that Dazzle
+  only writes, is marked `DZ_UNUSED` (`__attribute__((unused))`; nothing under MSVC, which
+  warns of neither below `/W4`). It is decided on the C as it stands, not on Dazzle's uses,
+  since `moved.rs` may have removed the one read (a by-value parameter's drop). The C++
+  output's `[[maybe_unused]]` is the same idea from `local_uses` alone. An empty tuple, which
+  a pack of no elements spreads into nothing, is marked too (`start_thread` of a function
+  with no arguments), and the type table's field, variant and argument arrays.
+- **`^T` is `T const*`**, as the importer reads C's `const T *` and as the C++ output spells
+  it. A Dazzle function given to a C library as a callback must have the very type the
+  library declares, and gcc 14 makes a mismatch an error: `box2d` and `sokol` (`void
+  (*)(const sapp_event *, void *)`) and `miniaudio` (its `const void *` input) built only
+  through TCC. They build through gcc and clang now. `^T` and `^mut T` mangle apart (`pc_`,
+  `p_`), since an instance over one is now another C type than over the other. Where a
+  `^T` becomes a reference, `p or …`, `if let &x = p`, `&p[0].value` and a method called
+  through one, the lowering casts (`Lower::as_reference`, `through_read_only`).
+- **A macro naming a function pointer** (`#define mini_shout mini_shout_ptr`, as a GL
+  loader declares every function) is cast to Dazzle's type for it, as the C++ output does:
+  its `char *` is Dazzle's `int8_t *`, which gcc calls a difference in signedness.
+
+Found on the way:
+
+- **A block as a number's receiver ran twice**: `unsafe { (value as ^f32)^ }.format(f)`
+  in `json`. The number path lowered the receiver, found no operator or `num_call` for
+  `format`, and fell through to the general call, which lowered it again. What it emitted
+  is now taken back first. `tests/run/argorder` calls a program's own trait on `{ say(1) *
+  8 }`, which printed its step twice.
+- **`examples/ecs` stopped at a C error**: a pack folded into a variadic slice coerced each
+  element from the `Expanded` node's type, not its own, so `entity_of(..pools.entity_if(…))`
+  wrapped each `Key<Entity>?` as an optional again. Only with one element: with more, the
+  counts differed and nothing was coerced. `tests/run/pack_patterns` folds optionals with
+  one element and with two.
+- **`or` on a `&T?` and on a `^cstr`**, seen only in `tests/workspace/typed`, are lowered:
+  the first reads through the reference, the second tests for null. `tests/run/optionals`
+  has both.

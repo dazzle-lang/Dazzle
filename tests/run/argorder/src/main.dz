@@ -79,6 +79,18 @@ impl Describe for Scale {
     }
 }
 
+// A trait of the program's own on a number: its receiver is evaluated once, even where
+// it is a block that does something first.
+trait Halve {
+    fn halve(&self) -> i32
+}
+
+impl Halve for i32 {
+    fn halve(&self) -> i32 {
+        return self / 2
+    }
+}
+
 fn scale(n: i32) -> Scale {
     println!("  step {}", n)
     return Scale{ base: 1000 }
@@ -106,6 +118,7 @@ fn main() {
 
     println!("receiver:")
     println!("= {}", scale(1).weigh(say(2), say(3)))
+    println!("= {}", { say(1) * 8 }.halve())
 
     // Operands too: this is how a byte reader decodes backwards.
     println!("operands:")

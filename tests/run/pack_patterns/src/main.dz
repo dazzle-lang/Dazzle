@@ -79,8 +79,37 @@ fn call_some<..A>(f: fn(..A?), args: ..A) {
     f(..wrap(args))
 }
 
+trait Probe {
+    fn find(&self, at: usize) -> usize?
+}
+
+impl Probe for Box3 {
+    fn find(&self, at: usize) -> usize? {
+        if at < w {
+            return at * 10
+        }
+        return none
+    }
+}
+
+fn first_found(found: ..usize?) -> usize {
+    for f in found {
+        if f != none {
+            return f or 0
+        }
+    }
+    return 0
+}
+
+/// A fold whose elements are optional already: each is passed as it is, not wrapped again.
+fn probe_all<..A: Probe>(at: usize, probes: ..A) -> usize {
+    return first_found(..probes.find(at))
+}
+
 fn main() {
     call_some(takes_options, 4, 5.5)
+    println!("{}", probe_all(2, Box3{ w: 1 }, Box3{ w: 3 }))
+    println!("{}", probe_all(1, Box3{ w: 2 }))
     println!("{}", total_size(Word("four"), Box3{ w: 2 }, Word("ab")))
     println!("{}", total_size())
     passed(show3, 1, 2, 3)

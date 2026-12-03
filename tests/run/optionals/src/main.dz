@@ -54,8 +54,27 @@ fn spans() -> i64 {
     return total
 }
 
+/// `or` on a reference to an optional reads the optional it refers to.
+fn through(o: &i32?) -> i32 {
+    return o or -1
+}
+
+fn text_of(s: &String) -> &cstr in s {
+    return s.as_cstr()
+}
+
+/// `or` on C's `^cstr` is the pointer once it is not null (spec §15.2).
+fn c_length(raw: ^cstr) -> usize {
+    let text = unsafe { raw or return 0 }
+    return unsafe { text as &str }.byte_len
+}
+
 fn main() {
     println!("spans {}", spans())
+    let some: i32? = 4
+    let nothing: i32? = none
+    let name = String("dazzle")
+    println!("{} {} {} {}", through(&some), through(&nothing), c_length(text_of(&name)), c_length(null))
     let alive = true
     let hp = if alive { 100 } else { none }
     let dead = if !alive { 100 } else { none }

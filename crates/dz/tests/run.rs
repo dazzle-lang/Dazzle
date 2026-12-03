@@ -357,8 +357,8 @@ fn c_compiler() -> Option<String> {
 /// `expected.txt`, or panics as it says, as it does through C++, built for debugging and
 /// optimised: an optimised build lays its files out differently, each with copies of the
 /// functions it calls that the C++ output keeps in headers. Each runs on a copy, so its
-/// build never races the C++ one in the same `build/`. Not on Windows, where the
-/// prototype has not been tried, nor where there is no C compiler.
+/// build never races the C++ one in the same `build/`, and must compile with no warning. Not
+/// on Windows, where the prototype has not been tried, nor where there is no C compiler.
 #[test]
 fn c_backend_programs_produce_their_expected_output() {
     if cfg!(windows) {
@@ -394,6 +394,9 @@ fn c_backend_programs_produce_their_expected_output() {
         let out = run.output().expect("failed to run dz");
         let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
         let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+        // The build passes `-Wall -Wextra` to every compiler but TCC, and the generated C
+        // is warning-clean under them, as the C++ is (invariant 7).
+        assert!(!stderr.contains(": warning:"), "{name}: the C compiler warned ({mode})\n{stderr}");
         if should_panic {
             assert!(!out.status.success(), "{name}: expected a panic under C ({mode})\n{stderr}");
             for line in expected_body.lines() {

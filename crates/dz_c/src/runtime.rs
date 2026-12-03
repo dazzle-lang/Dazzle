@@ -97,6 +97,14 @@ dz_Error* dz_checked_error(dz_Error* e, bool message, dz_SourceLocation at);
 #else
 #define DZ_NORETURN
 #endif
+/* A parameter or local the C never names: one Dazzle leaves unread has had its DZ0406
+   already, and one only its lowering left unread is no mistake of the user's (invariant 7).
+   MSVC warns of neither below /W4. */
+#if defined(__GNUC__) || defined(__clang__) || defined(__TINYC__)
+#define DZ_UNUSED __attribute__((unused))
+#else
+#define DZ_UNUSED
+#endif
 /* A path run once, a static's first build: kept out of the function that checks for it, so
    that function stays small enough to inline where it is called. */
 #if defined(__GNUC__) || defined(__clang__)

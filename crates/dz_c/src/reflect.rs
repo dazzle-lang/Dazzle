@@ -324,11 +324,14 @@ pub fn table(g: &mut Gen<'_>) -> String {
             r.sequence.is_some(),
         );
     }
+    // The fields', variants' and arguments' arrays are read only through the rows that point
+    // into them, and filled only for a program that has such types: `DZ_UNUSED`, or
+    // `-Wall` warns of each one nothing fills.
     let _ = write!(
         out,
         "#include <pthread.h>\n\
-         static {row_c} dz_tt_t[{types}];\nstatic {field_c} dz_tt_f[{fields}];\n\
-         static {variant_c} dz_tt_v[{variants}];\nstatic {type_c} dz_tt_g[{arguments}];\n\
+         static {row_c} dz_tt_t[{types}];\nDZ_UNUSED static {field_c} dz_tt_f[{fields}];\n\
+         DZ_UNUSED static {variant_c} dz_tt_v[{variants}];\nDZ_UNUSED static {type_c} dz_tt_g[{arguments}];\n\
          static pthread_once_t dz_tt_once = PTHREAD_ONCE_INIT;\n\n\
          static void dz_tt_fill(void) {{\n{fill}}}\n\n\
          const void* dz_reflect_entry(uint32_t id) {{\n    pthread_once(&dz_tt_once, dz_tt_fill);\n    \

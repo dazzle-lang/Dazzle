@@ -22,6 +22,8 @@ receiver:
   step 2
   step 3
 = 1023
+  step 1
+= 4
 operands:
   step 1
   step 2

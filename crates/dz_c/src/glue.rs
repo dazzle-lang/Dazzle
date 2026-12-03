@@ -676,7 +676,9 @@ impl Gen<'_> {
             return Some(name);
         }
         let opt = self.c_ty(&Ty::Optional(std::rc::Rc::new(t.clone())));
-        let param = if which == "from_value" { "int64_t v" } else { "dz_str s" };
+        // An enum with no variants tests nothing against it.
+        let param =
+            if which == "from_value" { "DZ_UNUSED int64_t v" } else { "DZ_UNUSED dz_str s" };
         let _ = writeln!(self.helper_protos, "static {opt} {name}({param});");
         let mut body = format!("    {opt} r;\n    memset(&r, 0, sizeof r);\n");
         for (i, text) in names.iter().enumerate() {

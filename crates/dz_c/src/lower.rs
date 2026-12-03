@@ -653,21 +653,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         if self.out_value {
             params.push(format!("{}* {OUT_VALUE}", self.ret_c));
         }
-        let params = if params.is_empty() { "void".to_owned() } else { params.join(", ") };
-        // A function that never returns says so, as the C++ output's `[[noreturn]]`:
-        // `List`'s `list_index_out_of_bounds`, which every checked index calls on failure.
-        // Without it the C compiler must assume the call returns, having changed any memory,
-        // so it reloads the list after each check and keeps checks it could merge or drop:
-        // `astar`'s `List::swap` ran eight times the instructions of the C++ output's.
         let never = never_returns(body);
-        let noreturn = if never { "DZ_NORETURN " } else { "" };
-        let proto = if self.out_form {
-            format!("{noreturn}bool {name}{OUT_SUFFIX}({params})")
-        } else if self.out_value {
-            format!("{noreturn}void {name}{OUT_SUFFIX}({params})")
-        } else {
-            format!("{noreturn}{} {name}({params})", self.ret_c)
-        };
         let value_wrapper = self.out_value.then(|| {
             let rc = &self.ret_c;
             let wproto = format!("{rc} {name}({wrapper_params})");
@@ -814,10 +800,43 @@ impl<'g, 'a> Lower<'g, 'a> {
             let slot = self.nrv.map(|_| OUT_VALUE);
             crate::moved::elide_body(&mut stmts, &self.g.silent_drops, &owned, slot);
         }
+        // A parameter or local the C never names is marked so, or `-Wall -Wextra` warns
+        // (invariant 7): `std`'s allocators ignore their `align` and source location, and a
+        // method may never read `self`. Decided on the C as it stands, since a read Dazzle
+        // makes may be gone (a drop `elide_body` removed) and the lowering adds locals of
+        // its own. A local Dazzle only writes is marked too: C would warn it is set, not used.
+        let unread: HashSet<String> = hir::local_uses(body)
+            .iter()
+            .enumerate()
+            .filter(|(_, u)| !u.read)
+            .map(|(i, _)| self.names[i].clone())
+            .collect();
+        let (text, named) = print_marked(&mut stmts, &params, &unread);
+        let params: Vec<String> = params
+            .into_iter()
+            .map(|p| match last_identifier(&p) {
+                Some(n) if named.get(n) == Some(&0) => format!("DZ_UNUSED {p}"),
+                _ => p,
+            })
+            .collect();
+        let params = if params.is_empty() { "void".to_owned() } else { params.join(", ") };
+        // A function that never returns says so, as the C++ output's `[[noreturn]]`:
+        // `List`'s `list_index_out_of_bounds`, which every checked index calls on failure.
+        // Without it the C compiler must assume the call returns, having changed any memory,
+        // so it reloads the list after each check and keeps checks it could merge or drop:
+        // `astar`'s `List::swap` ran eight times the instructions of the C++ output's.
+        let noreturn = if never { "DZ_NORETURN " } else { "" };
+        let proto = if self.out_form {
+            format!("{noreturn}bool {name}{OUT_SUFFIX}({params})")
+        } else if self.out_value {
+            format!("{noreturn}void {name}{OUT_SUFFIX}({params})")
+        } else {
+            format!("{noreturn}{} {name}({params})", self.ret_c)
+        };
         // What was lifted out of the body comes first, so the body can name it.
         let mut def = std::mem::take(&mut self.lifted);
         def.push_str(&format!("{proto} {{\n"));
-        print_block(&stmts, 1, &mut def);
+        def.push_str(&text);
         def.push_str("}\n");
         Lowered { proto, def, wrapper }
     }
@@ -2007,9 +2026,12 @@ impl<'g, 'a> Lower<'g, 'a> {
         (self.stmt_out_depth, self.stmt_scope_depth) = saved_depth;
         self.c_switches = saved_switches;
 
+        let mut stmts = stmts;
+        // A pass reads what the subject left only as far as it needs: not a range's end.
+        let (text, _) = print_marked(&mut stmts, &[], &HashSet::new());
         let mut def =
             format!("static void {fname}(void* dz_context, size_t dz_lo, size_t dz_hi) {{\n");
-        print_block(&stmts, 1, &mut def);
+        def.push_str(&text);
         def.push_str("}\n\n");
         self.lifted.push_str(&def);
         self.push(Stmt::Expr(Expr::call(
@@ -2595,6 +2617,31 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     /// Is pointer `o`, of type `t`, not null? A trait object's handle is null when its
     /// object is.
+    /// `v`, a pointer of type `from`, as `to`: a `^T` is `T const*` to C (`types.rs`), so
+    /// where Dazzle makes it a reference (`p or return`, a receiver), C is told.
+    fn as_reference(&mut self, v: Expr, from: &Ty, to: &Ty) -> Expr {
+        if matches!(from, Ty::Ptr { mutable: false, .. } | Ty::OwnPtr { mutable: false, .. })
+            && matches!(to, Ty::Ref { .. } | Ty::Ptr { mutable: true, .. })
+            && self.g.trait_object(from).is_none()
+        {
+            let c = self.g.c_ty(to);
+            return Expr::Cast(c, Box::new(v));
+        }
+        v
+    }
+
+    /// Whether place `p` is reached through a `^T`, which C reads as `const`: `p[0].value`.
+    fn through_read_only(&self, p: ExprId) -> bool {
+        let read_only = |t: &Ty| matches!(t, Ty::Ptr { mutable: false, .. });
+        match &self.body.expr(p).kind {
+            ExprKind::Index { base, .. } | ExprKind::Field { base, .. } => {
+                read_only(self.ty(*base)) || self.through_read_only(*base)
+            }
+            ExprKind::Deref(inner) => read_only(self.ty(*inner)) || self.through_read_only(*inner),
+            _ => false,
+        }
+    }
+
     fn non_null(&self, o: Expr, t: &Ty) -> Expr {
         let o = if self.g.trait_object(t).is_some() { o.field("data") } else { o };
         Expr::binary("!=", o, Expr::raw("NULL"))
@@ -2709,7 +2756,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                         let copies =
                             !matches!(bt, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. })
                                 && self.g.trait_object(&oty).is_none();
-                        let v = if copies { o.clone().deref() } else { o.clone() };
+                        let v = if copies {
+                            o.clone().deref()
+                        } else {
+                            self.as_reference(o.clone(), &oty, &bt)
+                        };
                         (self.non_null(o.clone(), &oty), v)
                     }
                     // Through a reference: the binding is the value's address when it is a
@@ -2948,10 +2999,19 @@ impl<'g, 'a> Lower<'g, 'a> {
         let o = if o.is_simple() { o } else { self.temp_of(&oty, o) };
         let (ok, value, error) = match &oty {
             Ty::Optional(_) => (o.clone().field("has"), o.clone().field("value"), None),
+            // A `&T?` is read through: the checker allows it only for a copyable optional,
+            // so the value is copied out (18.35).
+            Ty::Ref { inner, .. } if matches!(**inner, Ty::Optional(_)) => {
+                (o.clone().arrow("has"), o.clone().arrow("value"), None)
+            }
             Ty::Fallible(_) => {
                 (o.clone().field("ok"), o.clone().field("value"), Some(o.clone().field("error")))
             }
-            Ty::Ptr { .. } | Ty::OwnPtr { .. } => (self.non_null(o.clone(), &oty), o.clone(), None),
+            // `^cstr or …`: the same pointer, once it is not null (spec §15.2).
+            Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::RawCStr => {
+                let value = self.as_reference(o.clone(), &oty, ty);
+                (self.non_null(o.clone(), &oty), value, None)
+            }
             other => {
                 let what = format!("`or` on {other:?}");
                 self.unsupported(what);
@@ -3434,7 +3494,21 @@ impl<'g, 'a> Lower<'g, 'a> {
                             let v = Expr::raw(path.trim_start_matches("::").to_owned());
                             // A number is a value, not a place: cast, `&` takes a temporary.
                             // A struct macro is a compound literal, which is a place in C.
-                            if matches!(ty, Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char) {
+                            // A pointer or function pointer is cast to Dazzle's spelling of
+                            // it, as the C++ output's is: a loader's `#define
+                            // glGetShaderInfoLog glad_glGetShaderInfoLog` takes a `GLchar *`
+                            // that Dazzle passes as `int8_t *`, which `-Wall` calls a
+                            // difference in signedness. The two are the same on every ABI
+                            // Dazzle targets (spec §15.2).
+                            if matches!(
+                                ty,
+                                Ty::Int(_)
+                                    | Ty::Float(_)
+                                    | Ty::Bool
+                                    | Ty::Char
+                                    | Ty::Ptr { .. }
+                                    | Ty::Fn { .. }
+                            ) {
                                 let c = self.g.c_ty(&ty);
                                 return Expr::Cast(c, Box::new(v));
                             }
@@ -3568,6 +3642,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
                 let v = self.expr(place);
                 if is_lvalue(&v) {
+                    // `&p[0].value` through a `^T` is a `T const*` to C, which the
+                    // reference's type is not.
+                    if self.through_read_only(place) {
+                        return Expr::Cast(self.g.c_ty(&ty), Box::new(v.addr()));
+                    }
                     return v.addr();
                 }
                 self.held(place, v)
@@ -3627,16 +3706,17 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let vals = self.args_in_order(&parts);
                 let vals = self.settle_typed(&parts, vals);
                 // Each element as the element type: `[&log, &loud]` of `^Writer` is two
-                // trait objects, not two pointers.
+                // trait objects, not two pointers. A pack's copies are elements of their own,
+                // each of its own type: the `Expanded` node's is not theirs.
+                let part_tys = self.flat_tys(&parts);
                 let vals: Vec<Expr> = match &ty {
                     Ty::Array { elem, .. } | Ty::Slice { elem, .. } | Ty::ConstSlice(elem)
-                        if vals.len() == parts.len() =>
+                        if vals.len() == part_tys.len() =>
                     {
                         let et = (**elem).clone();
                         let mut out = Vec::with_capacity(vals.len());
-                        for (v, p) in vals.into_iter().zip(&parts) {
-                            let pt = self.ty(*p).clone();
-                            out.push(self.coerce(v, &pt, &et));
+                        for (v, pt) in vals.into_iter().zip(&part_tys) {
+                            out.push(self.coerce(v, pt, &et));
                         }
                         out
                     }
@@ -4712,6 +4792,15 @@ impl<'g, 'a> Lower<'g, 'a> {
                     }
                     if is_trait && matches!(recv_ty, Ty::Int(_) | Ty::Float(_)) {
                         // `std`'s number traits and the operators on a number (spec §14.4).
+                        // A method neither handles (`format`) is called as any other is,
+                        // which lowers the receiver and arguments again: what lowering them
+                        // here emitted is taken back first, or a receiver that is a block,
+                        // `unsafe { (value as ^f32)^ }.format(f)`, ran twice.
+                        let mark = (
+                            self.out.last().map_or(0, Vec::len),
+                            self.stmt_drops.len(),
+                            self.lifted.len(),
+                        );
                         let r = self.expr(*recv);
                         let r =
                             if matches!(self.ty(*recv), Ty::Ref { .. }) { r.deref() } else { r };
@@ -4743,6 +4832,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                         if let Some(c) = self.g.num_call(name, &recv_ty, operands) {
                             return c;
                         }
+                        if let Some(out) = self.out.last_mut() {
+                            out.truncate(mark.0);
+                        }
+                        self.stmt_drops.truncate(mark.1);
+                        self.lifted.truncate(mark.2);
                     }
                     if is_trait {
                         let arg = args.first().map(|a| self.ty(*a).clone());
@@ -4890,9 +4984,19 @@ impl<'g, 'a> Lower<'g, 'a> {
             // The receiver: by pointer when the method takes `&self` or `&mut self`.
             let by_ref = callee_body.as_ref().map(self_behind_pointer);
             let rv = match by_ref {
-                // A method called through a pointer is given the pointer (spec §5.2).
+                // A method called through a pointer is given the pointer (spec §5.2). A `^T`
+                // is `T const*` to C, and `self` a plain pointer: `p^.format(…)`.
                 Some(true) if matches!(self.ty(r), Ty::Ptr { .. } | Ty::OwnPtr { .. }) => {
-                    self.expr(r)
+                    let v = self.expr(r);
+                    let rt = self.ty(r).clone();
+                    let want = Ty::Ref { mutable: true, inner: rt.peeled().clone().into() };
+                    self.as_reference(v, &rt, &want)
+                }
+                Some(true) if self.through_read_only(r) => {
+                    let v = self.pointer_to(r);
+                    let pt = self.ty(r).peeled().clone();
+                    let c = format!("{}*", self.g.c_ty(&pt));
+                    Expr::Cast(c, Box::new(v))
                 }
                 Some(true) => self.pointer_to(r),
                 _ => {
@@ -5936,6 +6040,125 @@ fn in_place_constant(body: &Body) -> Option<ExprId> {
     let [s] = block.stmts.as_slice() else { return None };
     let dz_hir::StmtKind::Expr(e) = body.stmt(*s).kind else { return None };
     (matches!(body.expr(e).ty, Ty::Array { .. }) && literal_tree(body, e)).then_some(e)
+}
+
+/// The name a C parameter declaration declares, its last identifier: `self` in
+/// `std_String* self`.
+fn last_identifier(decl: &str) -> Option<&str> {
+    let end = decl.trim_end();
+    let start = end.rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).map_or(0, |i| i + 1);
+    let name = &end[start..];
+    (!name.is_empty() && !name.starts_with(|c: char| c.is_ascii_digit())).then_some(name)
+}
+
+/// The name a local's declaration declares: `va_1` of `va_1[3]`.
+fn decl_name(name: &str) -> &str {
+    name.split('[').next().unwrap_or(name)
+}
+
+fn each_decl<'s>(stmts: &'s [Stmt], f: &mut impl FnMut(&'s str)) {
+    for s in stmts {
+        match s {
+            Stmt::Decl { name, .. } => f(decl_name(name)),
+            Stmt::If { then, els, .. } => {
+                each_decl(then, f);
+                each_decl(els, f);
+            }
+            Stmt::Loop { body, .. } | Stmt::Block(body) => each_decl(body, f),
+            Stmt::For { init, body, .. } => {
+                each_decl(std::slice::from_ref(&**init), f);
+                each_decl(body, f);
+            }
+            Stmt::Switch { cases, default, .. } => {
+                for (_, b) in cases {
+                    each_decl(b, f);
+                }
+                each_decl(default.as_deref().unwrap_or(&[]), f);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// How often each of the names `params` and `stmts` declare appears in `text`, the printed
+/// body: a local's own declaration is one.
+fn c_identifiers(text: &str, params: &[String], stmts: &[Stmt]) -> HashMap<String, usize> {
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for p in params {
+        if let Some(n) = last_identifier(p) {
+            counts.insert(n.to_owned(), 0);
+        }
+    }
+    each_decl(stmts, &mut |n| {
+        counts.insert(n.to_owned(), 0);
+    });
+    for w in crate::moved::idents(text) {
+        if let Some(c) = counts.get_mut(w) {
+            *c += 1;
+        }
+    }
+    counts
+}
+
+/// `stmts` printed as a body, each local nothing reads marked `DZ_UNUSED` first (as
+/// `mark_unused` says), and how often each name `params` and `stmts` declare appears in it.
+fn print_marked(
+    stmts: &mut [Stmt],
+    params: &[String],
+    unread: &HashSet<String>,
+) -> (String, HashMap<String, usize>) {
+    let mut text = String::new();
+    print_block(stmts, 1, &mut text);
+    let named = c_identifiers(&text, params, stmts);
+    if mark_unused(stmts, &named, unread) {
+        text.clear();
+        print_block(stmts, 1, &mut text);
+    }
+    (text, named)
+}
+
+/// Marks `DZ_UNUSED` each local of `stmts` that nothing but its declaration names, that
+/// Dazzle never reads (`unread`), or that is an empty tuple, which a pack of no elements
+/// spreads into nothing (`std`'s `start_thread` of a function taking no arguments); whether
+/// it marked any.
+fn mark_unused(
+    stmts: &mut [Stmt],
+    named: &HashMap<String, usize>,
+    unread: &HashSet<String>,
+) -> bool {
+    let mut any = false;
+    for s in stmts {
+        match s {
+            Stmt::Decl { ty, name, .. } => {
+                let n = decl_name(name);
+                let unused =
+                    named.get(n).is_some_and(|&c| c <= 1) || unread.contains(n) || ty == "tup0_";
+                if unused && !ty.starts_with("DZ_UNUSED") {
+                    *ty = format!("DZ_UNUSED {ty}");
+                    any = true;
+                }
+            }
+            Stmt::If { then, els, .. } => {
+                any |= mark_unused(then, named, unread);
+                any |= mark_unused(els, named, unread);
+            }
+            Stmt::Loop { body, .. } | Stmt::Block(body) => any |= mark_unused(body, named, unread),
+            Stmt::For { init, body, .. } => {
+                any |= mark_unused(std::slice::from_mut(&mut **init), named, unread);
+                any |= mark_unused(body, named, unread);
+            }
+            Stmt::Switch { cases, default, .. } => {
+                for (_, b) in cases {
+                    any |= mark_unused(b, named, unread);
+                }
+                if let Some(d) = default {
+                    any |= mark_unused(d, named, unread);
+                }
+            }
+            _ => {}
+        }
+    }
+    any
 }
 
 /// Whether `body` can never return to its caller: no `return` anywhere in it, and its last
