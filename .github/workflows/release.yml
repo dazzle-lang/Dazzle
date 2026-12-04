@@ -68,13 +68,18 @@ jobs:
       - name: Fetch libclang
         run: python tools/release.py llvm --target ${{ matrix.target }} --out build/llvm
 
+      # TinyCC, which a C build for debugging uses when no compiler is named (T-0347). macOS
+      # carries none yet: the step says so and leaves the folder empty.
+      - name: Build TCC
+        run: python tools/release.py tcc --target ${{ matrix.target }} --out build/tcc
+
       - name: Package
         shell: bash
         run: |
           exe=target/release/dz
           if [ "${{ runner.os }}" = Windows ]; then exe=target/release/dz.exe; fi
           python tools/release.py package --target ${{ matrix.target }} --dz "$exe" \
-            --llvm build/llvm --out dist
+            --llvm build/llvm --tcc build/tcc --out dist
 
       # Printed rather than assumed: when a smoke test fails, this says which toolchain it met.
       - name: Report the toolchain (macos)

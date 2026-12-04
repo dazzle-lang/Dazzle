@@ -116,9 +116,41 @@ fn vs_cmake_dir() -> Option<PathBuf> {
         .then(|| Path::new(root).join("Common7/IDE/CommonExtensions/Microsoft/CMake"))
 }
 
-/// A command running the compiler itself.
+/// A command running the compiler itself. The bundled TCC is told where its own headers and
+/// `libtcc1.a` are, since they are wherever the release was unpacked (T-0347).
 pub fn command(cxx: &str) -> Command {
-    command_for(cxx, cxx)
+    let mut command = command_for(cxx, cxx);
+    if let Some(dir) = bundled_tcc().filter(|t| *t == Path::new(cxx)).and_then(Path::parent) {
+        command.arg(format!("-B{}", dir.display()));
+    }
+    command
+}
+
+/// The TCC shipped with `dz` (T-0347), in a `lib/tcc/` beside the executable or beside the
+/// folder it is in, as a release unpacks:
+///
+/// ```text
+/// dazzle-<target>/
+///   bin/dz                  (or dz.exe)
+///   lib/tcc/tcc             (or tcc.exe), with TCC's `include/` and `libtcc1.a` beside it
+/// ```
+///
+/// Not on the `PATH`, so a `tcc` the user installed is never shadowed, nor this one taken
+/// for theirs. `cargo build` bundles nothing; a TCC put in `target/debug/lib/tcc/` is found
+/// as a release's is, which is how CI tests it.
+pub fn bundled_tcc() -> Option<&'static Path> {
+    static TCC: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    TCC.get_or_init(|| {
+        let exe = std::env::current_exe().ok()?;
+        let dir = exe.parent()?;
+        let name = if cfg!(windows) { "tcc.exe" } else { "tcc" };
+        [Some(dir.join("lib")), dir.parent().map(|p| p.join("lib"))]
+            .into_iter()
+            .flatten()
+            .map(|lib| lib.join("tcc").join(name))
+            .find(|tcc| tcc.is_file())
+    })
+    .as_deref()
 }
 
 /// What the compiler said about a file it refused. `cl.exe` writes its diagnostics to

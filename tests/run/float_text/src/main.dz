@@ -47,4 +47,14 @@ fn main() {
     let neg: f32 = -995230336
     let small: f32 = 0.00123
     println!("{} {} {} {} {}", below, at, far, neg, small)
+
+    // `{:.N}` is the exact value rounded half to even, every digit of it, as glibc and
+    // Windows' Universal CRT print it: an exact half goes to the even digit, and 9.995 is
+    // below its half. Windows' older `msvcrt.dll`, which TCC links, rounds a half away from
+    // zero and prints 17 digits then zeros, so the runtime prints these itself there (T-0347).
+    let big = 1152921504606846976.0
+    println!("{:.0} {:.2} {:.0} {:.0} {:.0}", big, big, 0.5, 1.5, 999.5)
+    println!("{:.2} {:.2} {:.2} {:.1} {:.20}", 0.125, 0.375, 9.995, -2.25, 0.1)
+    println!("{:.3} {:.0} {:.17}", 1e300, 4503599627370495.5, 2.0 / 3.0)
+    println!("{:.330}", 5e-324)
 }

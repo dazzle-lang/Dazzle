@@ -288,8 +288,32 @@ void* volatile dz_blackbox_escape;
 #include <share.h>
 // `CommandLineToArgvW`, for `Process::args` in UTF-8, which an MSVC-style link needs asking for.
 #include <shellapi.h>
-#if defined(_MSC_VER) || defined(__clang__)
+#if defined(_MSC_VER) || defined(__clang__) || defined(__TINYC__)
 #pragma comment(lib, "shell32")
+#endif
+#if defined(__TINYC__)
+// TCC's own Windows headers are Windows Server 2003's, before SRW locks, condition variables
+// and the precise clock (Vista, Windows 8), so the runtime declares what it uses of them, as
+// `windows.h` does. The bundled TCC's `kernel32.def` lists every export of the Windows that
+// built it, these among them (`tools/release.py tcc`, T-0347).
+typedef struct { void* Ptr; } SRWLOCK, *PSRWLOCK;
+typedef struct { void* Ptr; } CONDITION_VARIABLE, *PCONDITION_VARIABLE;
+#define SRWLOCK_INIT {0}
+#define CONDITION_VARIABLE_INIT {0}
+typedef union { void* Ptr; } INIT_ONCE, *PINIT_ONCE;
+#define INIT_ONCE_STATIC_INIT {0}
+typedef BOOL (WINAPI* PINIT_ONCE_FN)(PINIT_ONCE, PVOID, PVOID*);
+__declspec(dllimport) BOOL WINAPI InitOnceExecuteOnce(PINIT_ONCE, PINIT_ONCE_FN, PVOID, LPVOID*);
+__declspec(dllimport) void WINAPI AcquireSRWLockExclusive(PSRWLOCK);
+__declspec(dllimport) void WINAPI ReleaseSRWLockExclusive(PSRWLOCK);
+__declspec(dllimport) BOOL WINAPI SleepConditionVariableSRW(PCONDITION_VARIABLE, PSRWLOCK, DWORD, ULONG);
+__declspec(dllimport) void WINAPI WakeConditionVariable(PCONDITION_VARIABLE);
+__declspec(dllimport) void WINAPI WakeAllConditionVariable(PCONDITION_VARIABLE);
+__declspec(dllimport) void WINAPI GetSystemTimePreciseAsFileTime(LPFILETIME);
+// Nor has Windows' own `msvcrt.dll` C99's `nearbyint`, which the shortest float printing uses
+// only for a first guess at a non-negative integer it then checks two either side of.
+#define nearbyint(x) floor((x) + 0.5)
+#define nearbyintf(x) ((float)floor((double)(x) + 0.5))
 #endif
 #else
 #include <dirent.h>
@@ -766,6 +790,121 @@ static size_t dz_shortest_fixed(double value, bool single, char* buf, size_t cap
 
 #undef DZ_PUT
 
+#if defined(__TINYC__) && defined(_WIN32)
+// `%.*f` as glibc and Windows' Universal CRT print it: the double's exact decimal value,
+// rounded half to even. TCC links Windows' own `msvcrt.dll`, whose `printf` gives 17
+// significant digits then zeros and rounds an exact half away from zero ("{:.0}" of 2.5
+// was 3). `value` is m·2^e: its integer part is m·2^e or m >> -e, and a fraction of k bits,
+// f/2^k, is f·5^k/10^k, so its k decimal digits are f·5^k's. Numbers in base 10^9, lowest
+// limb first. Into `buf` as `snprintf` writes, `cap` - 1 characters at most.
+typedef struct { uint32_t limb[90]; int len; } dz_big;  // 10^810 > 2^1074 · 5^1074 / 10^1074
+
+static void dz_big_mul(dz_big* b, uint32_t by) {
+    uint64_t carry = 0;
+    for (int i = 0; i < b->len; ++i) {
+        const uint64_t t = (uint64_t)b->limb[i] * by + carry;
+        b->limb[i] = (uint32_t)(t % 1000000000u);
+        carry = t / 1000000000u;
+    }
+    while (carry != 0) {
+        b->limb[b->len++] = (uint32_t)(carry % 1000000000u);
+        carry /= 1000000000u;
+    }
+}
+
+static dz_big dz_big_of(uint64_t v) {
+    dz_big b = {{0}, 0};
+    while (v != 0) {
+        b.limb[b.len++] = (uint32_t)(v % 1000000000u);
+        v /= 1000000000u;
+    }
+    return b;
+}
+
+// Its decimal digits into `out`, at least `width` of them, zeros in front; how many.
+static size_t dz_big_digits(const dz_big* b, size_t width, char* out) {
+    char tmp[810];
+    size_t n = 0;
+    for (int i = 0; i < b->len; ++i) {
+        uint32_t limb = b->limb[i];
+        for (int d = 0; d < 9; ++d) {
+            tmp[n++] = (char)('0' + limb % 10);
+            limb /= 10;
+        }
+    }
+    while (n > 0 && tmp[n - 1] == '0') { --n; }
+    // The zeros in front go straight to `out`: a fraction of 2^-1074 has 1074 digits.
+    const size_t zeros = n < width ? width - n : 0;
+    memset(out, '0', zeros);
+    for (size_t i = 0; i < n; ++i) { out[zeros + i] = tmp[n - 1 - i]; }
+    return zeros + n;
+}
+
+static size_t dz_exact_fixed(double value, int32_t precision, char* buf, size_t cap) {
+    uint64_t bits;
+    memcpy(&bits, &value, sizeof bits);
+    const bool negative = (bits >> 63) != 0;
+    const int biased = (int)((bits >> 52) & 0x7ff);
+    const uint64_t m = (bits & 0xfffffffffffffull) | (biased ? 1ull << 52 : 0);
+    const int e = (biased ? biased : 1) - 1075;
+    // The integer part's digits, then the fraction's, with one in front for a carry.
+    char* digits = (char*)malloc(820 + 1080 + (size_t)precision);
+    if (digits == NULL) { abort(); }
+    char* whole = digits + 1;
+    size_t nwhole, nfrac = 0;
+    char* frac = digits + 1 + 820;
+    if (e >= 0) {
+        dz_big b = dz_big_of(m);
+        for (int i = 0; i < e; i += 29) { dz_big_mul(&b, 1u << (e - i < 29 ? e - i : 29)); }
+        nwhole = dz_big_digits(&b, 1, whole);
+    } else {
+        const int k = -e;
+        const uint64_t ip = k < 64 ? m >> k : 0;
+        const uint64_t f = k < 64 ? m & ((1ull << k) - 1) : m;
+        dz_big w = dz_big_of(ip);
+        nwhole = dz_big_digits(&w, 1, whole);
+        dz_big b = dz_big_of(f);
+        for (int i = 0; i < k; i += 13) { dz_big_mul(&b, k - i < 13 ? (uint32_t)pow(5, k - i) : 1220703125u); }
+        nfrac = dz_big_digits(&b, (size_t)k, frac);
+    }
+    const size_t keep = (size_t)precision;
+    if (nfrac > keep) {
+        // Rounded half to even: up past half, or at exactly half when the last kept is odd.
+        bool up = frac[keep] > '5';
+        if (frac[keep] == '5') {
+            bool more = false;
+            for (size_t i = keep + 1; i < nfrac; ++i) { more = more || frac[i] != '0'; }
+            const char last = keep > 0 ? frac[keep - 1] : whole[nwhole - 1];
+            up = more || ((last - '0') & 1);
+        }
+        nfrac = keep;
+        if (up) {
+            size_t i = nfrac;
+            bool carry = true;
+            while (carry && i > 0) {
+                if (frac[--i] == '9') { frac[i] = '0'; } else { frac[i]++; carry = false; }
+            }
+            for (size_t j = nwhole; carry && j > 0;) {
+                if (whole[--j] == '9') { whole[j] = '0'; } else { whole[j]++; carry = false; }
+            }
+            if (carry) { *--whole = '1'; ++nwhole; }
+        }
+    }
+    while (nfrac < keep) { frac[nfrac++] = '0'; }
+    size_t n = 0;
+    const size_t room = cap - 1;
+#define DZ_PUT(c) do { if (n < room) { buf[n] = (c); } ++n; } while (0)
+    if (negative) { DZ_PUT('-'); }
+    for (size_t i = 0; i < nwhole; ++i) { DZ_PUT(whole[i]); }
+    if (keep > 0) { DZ_PUT('.'); }
+    for (size_t i = 0; i < keep; ++i) { DZ_PUT(frac[i]); }
+#undef DZ_PUT
+    free(digits);
+    buf[n < room ? n : room] = '\0';
+    return n < room ? n : room;
+}
+#endif
+
 size_t dz_native_format_float(double value, int32_t precision, bool single, struct sl_u8 out) {
     if (out.len == 0) { return 0; }
     char* buf = (char*)out.ptr;
@@ -776,9 +915,13 @@ size_t dz_native_format_float(double value, int32_t precision, bool single, stru
         return n;
     }
     if (precision < 0) { return dz_shortest_fixed(value, single, buf, out.len); }
+#if defined(__TINYC__) && defined(_WIN32)
+    return dz_exact_fixed(value, precision, buf, out.len);
+#else
     const int k = snprintf(buf, out.len, "%.*f", (int)precision, value);
     if (k < 0) { return 0; }
     return (size_t)k < out.len ? (size_t)k : out.len - 1;
+#endif
 }
 
 // --- text and errors (spec §5.3, §9.1) --------------------------------------------
@@ -1095,7 +1238,16 @@ size_t dz_native_file_open(dz_str path, uint32_t mode) {
 }
 
 static int dz_seek_to(FILE* f, uint64_t position, int whence) { return _fseeki64(f, (__int64)position, whence); }
+#if defined(__TINYC__)
+// TCC links Windows' own `msvcrt.dll`, which has no `_ftelli64`; its `fpos_t` is the 64-bit
+// position, as MinGW's `ftello64` reads it.
+static int64_t dz_tell(FILE* f) {
+    fpos_t at;
+    return fgetpos(f, &at) == 0 ? (int64_t)at : -1;
+}
+#else
 static int64_t dz_tell(FILE* f) { return (int64_t)_ftelli64(f); }
+#endif
 #else
 // A path zero-terminated: in `small` when it fits, else allocated (freed by `dz_path_done`).
 static char* dz_path(dz_str s, char* small, size_t cap) {

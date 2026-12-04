@@ -298,6 +298,33 @@ jobs:
       - name: dz bench
         run: cargo run -p dz -- bench tests/bench
 
+      # The TCC a release ships (T-0347), built as the release builds it and put where `dz`
+      # finds a release's, `lib/tcc/` beside the folder `dz` is in; then every C program
+      # through it with no compiler named. Last, and taken away after, so nothing above ran
+      # with it and the Rust cache never keeps it. macOS ships no TCC yet.
+      - name: Bundled TCC
+        if: matrix.name == 'linux' || matrix.name == 'windows'
+        shell: bash
+        env:
+          DZ_CC: ""
+        run: |
+          if [ "${{ runner.os }}" = Windows ]; then
+            target=x86_64-windows; py=python
+          else
+            target=x86_64-linux; py=python3
+          fi
+          $py tools/release.py tcc --target $target --out build/tcc
+          mkdir -p target/lib
+          cp -r build/tcc/lib/tcc target/lib/tcc
+          ls target/lib/tcc/tcc target/lib/tcc/tcc.exe 2>/dev/null | grep -q . || {
+            echo "::error::no TCC in target/lib/tcc, so the test would skip"; exit 1; }
+          cargo test -p dz --test run the_bundled_tcc_builds_every_c_program -- --exact
+
+      - name: Take the bundled TCC away
+        if: always() && (matrix.name == 'linux' || matrix.name == 'windows')
+        shell: bash
+        run: rm -rf target/lib/tcc build/tcc
+
       # The examples are the first Dazzle a visitor reads, so they are held to `dz fmt`.
       - name: dz fmt --check examples
         if: matrix.name == 'linux'

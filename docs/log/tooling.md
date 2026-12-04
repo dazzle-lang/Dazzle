@@ -3594,3 +3594,42 @@ own functions are lowered.
 
 What is left of the edit's 1.5 s is placement (0.24 s) and type checking (0.19 s), which
 run on the whole program, then putting 200 files together, the compiler and the link.
+
+## TCC ships with `dz` (T-0347; 2026-12-04)
+
+A release now carries TinyCC in `lib/tcc/`, and a debug build through C takes it when no
+compiler is named: `--cc`, then `DZ_CC`, then the bundled TCC, then the system's. An
+optimised build never takes it. `dz` finds it beside its own executable, not on the `PATH`,
+and gives it `-B` with its own folder, so it finds its headers wherever the archive was
+unpacked. The user chose a program of its own over linking libtcc into `dz`: libtcc compiles
+under one global lock, so one process compiles its files one at a time, and a crash in it
+would end `dz`. A project TCC cannot build (a CMake library, C++ or Objective-C sources,
+macOS frameworks) gets a note and the system's compiler.
+
+`tools/release.py tcc` builds TinyCC's `mob` branch at a pinned commit; its last release,
+0.9.27, is from 2017. On Linux, `configure` would bake in the multiarch folders of the
+Ubuntu that builds the release, so it is given Fedora's `lib64` and Arch's `lib` as well. On
+Windows MSVC builds it, and two things surfaced on the way. A `cmd` script named bare is not
+found in the current folder on a machine with `NoDefaultCurrentDirectoryInExePath` set, so it
+is run as `.\build-tcc.bat`. And TCC's Windows headers and `.def` files are Windows Server
+2003's: no SRW locks, condition variables, `INIT_ONCE` or precise clock, and no `shell32.def`.
+`tcc -impdef` writes complete `.def` files from the build machine's DLLs, and the runtime
+declares the rest itself under `__TINYC__`.
+
+TCC links Windows' own `msvcrt.dll`, the C library before the Universal CRT. It has no
+`_ftelli64` (the runtime reads `fgetpos`'s 64-bit `fpos_t`) and no `nearbyint` (only a first
+guess in the shortest float printing, now `floor(x + 0.5)`). Its `printf` rounded `{:.0}` of
+2.5 to 3, where glibc and the Universal CRT print the exact value rounded half to even, 2;
+and past 17 significant digits it prints zeros. So under TCC on Windows the runtime prints
+`{:.N}` itself (`dz_exact_fixed`): a double is m·2^e, its fraction's k bits are f·5^k's k
+decimal digits, all in base 10^9, then rounded half to even. Its first version overflowed an
+810-character buffer padding 2^-1074's fraction to its 1074 digits; `float_text` now prints
+that case, 2^60, 1e300 and the halves, and C through clang and TCC and the C++ output agree.
+
+With those, every program of the C backend's list prints its `expected.txt` through the
+bundled TCC on Windows, but `cmake`, whose debug build uses the system's compiler. CI's Linux
+and Windows rows build TCC as the release does and run `the_bundled_tcc_builds_every_c_program`
+last, taking the TCC away after so no other test runs with it. What is left: macOS, where
+whether TCC's Mach-O output builds Dazzle is still to be found, so the release carries none;
+a Linux machine without the C library's development files; and the whole promise, `dz run`
+with no compiler installed, once C is the default (T-0342).

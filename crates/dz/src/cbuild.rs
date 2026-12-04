@@ -1,7 +1,8 @@
 //! `dz build --backend c` and `dz run --backend c`: the C backend's prototype build (T-0338).
 //!
 //! Analysis as for C++, then `dz_c` writes C into `build/c`, a C compiler (`--cc`, or `DZ_CC`,
-//! or `cc`) compiles each `.c` file into `build/c/obj`, and links `build/bin/<module>`. An
+//! or for a debug build the TCC shipped with `dz`, or the system's: `c_compiler`) compiles
+//! each `.c` file into `build/c/obj`, and links `build/bin/<module>`. An
 //! object is reused when its source and flags are what built it, so an edit recompiles only
 //! the files whose text changed. Nothing else of the C++ build's machinery is here: no
 //! incremental analysis, no shared copy of `std`, no libraries.
@@ -286,7 +287,7 @@ pub fn build(
         return Err(ExitCode::FAILURE);
     }
 
-    let cc = c_compiler(cc);
+    let cc = c_compiler(cc, optimize, ws);
     let tcc =
         Path::new(&cc).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"));
     // MSVC's `cl.exe` speaks its own command line (`toolchain.rs`), and needs the environment
@@ -467,7 +468,7 @@ pub fn build(
             reflects: out.reflects,
         });
     }
-    let mut link = Command::new(&cc);
+    let mut link = crate::toolchain::command(&cc);
     link.args(&objects).args(&lib_objects).arg("-o").arg(&exe);
     link.args(crate::toolchain::libraries(&cc, &inputs.dirs, &inputs.libs));
     for f in &inputs.frameworks {
@@ -477,6 +478,11 @@ pub fn build(
     // Windows' C library has its maths in it, and no `m.lib` to name.
     if cfg!(not(windows)) {
         link.arg("-lm");
+    } else if tcc {
+        // `CommandLineToArgvW`: the runtime's `#pragma comment(lib, "shell32")` asks MSVC's
+        // and clang's link for it, and MinGW's links it anyway; TCC reads the pragma only in a
+        // compile that also links.
+        link.arg("-lshell32");
     }
     // `DZ_CFLAGS` reach the link too, as `DZ_CXXFLAGS` do the C++ build's: a sanitizer, or
     // what link-time optimisation needs again where it compiles. `DZ_LDFLAGS` reach only the
@@ -537,16 +543,54 @@ pub fn build(
     })
 }
 
-/// The C compiler: `--cc`, else `DZ_CC`, else the first of `cc`, `clang` and `gcc` that
-/// runs, else Visual Studio's `cl.exe` where there is one, as the C++ build looks for its
-/// compiler (`build::find_compiler`); `cc` if none is found, so the error names it. Windows
-/// rarely has a `cc`. `cl` is found where Visual Studio put it when it is not on the `PATH`.
-fn c_compiler(chosen: Option<&str>) -> String {
+/// The C compiler: `--cc`, else `DZ_CC`, else for a debug build the TCC shipped with `dz`
+/// (T-0347), else the system's ([`system_c_compiler`]). An optimised build never takes TCC
+/// unless asked: it barely optimises. Nor does a project with a library TCC cannot build,
+/// which says so and builds with the system's compiler.
+fn c_compiler(chosen: Option<&str>, optimize: Optimize, ws: &dz_project::Workspace) -> String {
     if let Some(cc) = chosen.map(str::to_owned).or_else(|| std::env::var("DZ_CC").ok()) {
         if !cc.is_empty() {
             return crate::toolchain::resolve(&cc);
         }
     }
+    if let (Optimize::Debug, Some(tcc)) = (optimize, crate::toolchain::bundled_tcc()) {
+        let Some(why) = beyond_tcc(ws) else {
+            return tcc.to_string_lossy().into_owned();
+        };
+        let cc = system_c_compiler();
+        eprintln!("note: {why}, which the TCC shipped with dz cannot build, so `{cc}` builds it");
+        return cc;
+    }
+    system_c_compiler()
+}
+
+/// Why the bundled TCC cannot build this project, if it cannot: a library built by its own
+/// CMake, one with C++ sources or compiled as Objective-C, or macOS frameworks to link.
+fn beyond_tcc(ws: &dz_project::Workspace) -> Option<String> {
+    for (_, lib) in ws.cpp_libs() {
+        let name = &lib.name;
+        if lib.cmake.is_some() {
+            return Some(format!("`{name}` is built with CMake"));
+        }
+        let cpp = |s: &PathBuf| dz_project::source_language(s) == Some(dz_project::SourceLang::Cpp);
+        if lib.sources.iter().any(cpp) {
+            return Some(format!("`{name}` has C++ sources"));
+        }
+        if lib.flags.iter().any(|f| f.contains("objective-c")) {
+            return Some(format!("`{name}` is compiled as Objective-C"));
+        }
+    }
+    if !ws.link_inputs().frameworks.is_empty() {
+        return Some("the program links macOS frameworks".to_owned());
+    }
+    None
+}
+
+/// The system's C compiler: the first of `cc`, `clang` and `gcc` that runs, else Visual
+/// Studio's `cl.exe` where there is one, as the C++ build looks for its compiler
+/// (`build::find_compiler`); `cc` if none is found, so the error names it. Windows rarely has
+/// a `cc`. `cl` is found where Visual Studio put it when it is not on the `PATH`.
+fn system_c_compiler() -> String {
     ["cc", "clang", "gcc"]
         .into_iter()
         .find(|c| crate::build::version_of(c).is_some())

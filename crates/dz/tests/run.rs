@@ -420,6 +420,86 @@ fn c_backend_programs_produce_their_expected_output() {
     });
 }
 
+/// The TCC shipped with `dz` (T-0347), where `toolchain::bundled_tcc` looks for it: a
+/// `lib/tcc/` beside the executable or beside its folder. `cargo build` bundles none; CI's
+/// bundled-TCC step builds one with `tools/release.py tcc` and puts it in `target/lib/tcc/`.
+fn bundled_tcc() -> Option<PathBuf> {
+    let dir = Path::new(dz()).parent()?;
+    let name = if cfg!(windows) { "tcc.exe" } else { "tcc" };
+    [Some(dir.join("lib")), dir.parent().map(|p| p.join("lib"))]
+        .into_iter()
+        .flatten()
+        .map(|lib| lib.join("tcc").join(name))
+        .find(|tcc| tcc.is_file())
+}
+
+/// With a TCC shipped beside `dz` and no compiler named, a debug build through C is built by
+/// it (T-0347), and every program of the C backend's list prints its `expected.txt`. The
+/// build's stamp names the compiler it used (`fresh.rs`), which is how the test knows it was
+/// TCC and not one found on the `PATH`. A program with a library TCC cannot build, one built
+/// with CMake, builds with the system's compiler and says why. Not where no TCC is bundled.
+#[test]
+fn the_bundled_tcc_builds_every_c_program() {
+    let Some(tcc) = bundled_tcc() else {
+        eprintln!("skipping: no TCC beside dz (tools/release.py tcc builds one)");
+        return;
+    };
+    let found: Vec<(String, PathBuf)> = projects()
+        .into_iter()
+        .filter(|(name, _)| C_BACKEND_PROGRAMS.contains(&name.as_str()))
+        .collect();
+    parallel::for_each(&found, |(name, dir)| {
+        if needs_cmake(dir) && !have_cmake() {
+            eprintln!("skipping {name}: it builds a library with CMake, which is not installed");
+            return;
+        }
+        let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
+        let copy = copy_fixture(name, &format!("dz_bundled_tcc_{name}"));
+        let out = Command::new(dz())
+            .args(["run", copy.to_str().unwrap(), "--backend", "c"])
+            .env_remove("DZ_CC")
+            .output()
+            .expect("failed to run dz");
+        let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
+        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+        match expected.strip_prefix("panic!\n") {
+            Some(lines) => {
+                assert!(!out.status.success(), "{name}: expected a panic through TCC\n{stderr}");
+                for line in lines.lines() {
+                    assert!(
+                        stderr.contains(line.trim()) || stdout.contains(line.trim()),
+                        "{name}: expected output to contain {line:?} through TCC\n{stderr}"
+                    );
+                }
+            }
+            None => {
+                assert!(out.status.success(), "{name}: dz run --backend c failed\n{stderr}");
+                assert_eq!(stdout, expected, "{name}: stdout differs through TCC");
+            }
+        }
+        let used: Vec<String> = std::fs::read_dir(copy.join("build/c/obj/dz"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".stamp"))
+            .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+            .flat_map(|s| {
+                s.lines().filter(|l| l.starts_with("cxx ")).map(str::to_owned).collect::<Vec<_>>()
+            })
+            .collect();
+        // As paths, which compare equal whichever separator Windows spelled them with.
+        let by_tcc =
+            used.iter().any(|l| l.rsplit('\t').next().is_some_and(|p| Path::new(p) == tcc));
+        if needs_cmake(dir) {
+            assert!(!by_tcc, "{name}: a CMake library built by the bundled TCC");
+            assert!(stderr.contains("cannot build"), "{name}: no note says why not TCC\n{stderr}");
+        } else {
+            assert!(by_tcc, "{name}: not built by the bundled TCC {}: {used:?}", tcc.display());
+        }
+        let _ = std::fs::remove_dir_all(&copy);
+    });
+}
+
 /// Scope regions (spec §14.6, T-0117) change where memory comes from and nothing else, so
 /// every program here prints its `expected.txt` with them off too (`DZ_REGIONS=0`, every
 /// value on the heap), and that C++ is warning-clean on every compiler present (invariant

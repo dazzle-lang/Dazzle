@@ -1,11 +1,12 @@
 """Package a release of `dz`, and smoke-test the archive (T-0076).
 
     python tools/release.py llvm    --target x86_64-linux --out build/llvm
+    python tools/release.py tcc     --target x86_64-linux --out build/tcc
     python tools/release.py package --target x86_64-linux --dz target/release/dz \
-                                    --llvm build/llvm --out dist
+                                    --llvm build/llvm --tcc build/tcc --out dist
     python tools/release.py smoke   dist/dazzle-x86_64-linux.tar.gz
 
-The release workflow (`.github/workflows/release.yml`) runs these three on each platform.
+The release workflow (`.github/workflows/release.yml`) runs these on each platform.
 
 What a release holds, so that the only thing `dz` asks of the machine is a C++ compiler:
 
@@ -13,7 +14,9 @@ What a release holds, so that the only thing `dz` asks of the machine is a C++ c
       bin/dz                     (dz.exe, and libclang.dll beside it, on Windows)
       lib/libclang.so            (Linux)
       lib/clang/<major>/include  clang's own headers (stddef.h, ...), which glibc's include
-      LICENSE, LICENSE-LLVM.txt
+      lib/tcc/                   TinyCC, which a C build for debugging uses when no compiler
+                                 is named (T-0347; Linux and Windows)
+      LICENSE, LICENSE-LLVM.txt, LICENSE-TCC.txt
 
 `dz` looks for libclang beside itself or in a `lib/` next to it before anywhere else, and
 finds the headers by LLVM's layout rule (crates/dz_cppimport/src/clang.rs, `bundled` and
@@ -122,6 +125,137 @@ def cmd_llvm(args):
 
 
 # ---------------------------------------------------------------------------------------
+# tcc: build TinyCC, the compiler a debug build uses when none is named (T-0347)
+
+# TinyCC's `mob` branch, which is where it is developed: its last release, 0.9.27, is from
+# 2017. Bump it deliberately; CI's bundled-TCC job builds `tests/run` with it.
+TCC_COMMIT = "79ba990875c3c316f8cd06672896063e38f40887"
+# GitHub's mirror of https://repo.or.cz/tinycc.git, the project's own, at the same commits.
+TCC_REPO = "https://github.com/TinyCC/tinycc.git"
+
+# The system's C library, where TCC looks for headers, `crt1.o` and `libc.so`. `configure`
+# would bake in the paths of the machine that built it, Debian's multiarch ones on the
+# release's Ubuntu, which Fedora and Arch do not have, so each distribution's are listed.
+LINUX_TRIPLETS = {"x86_64-linux": "x86_64-linux-gnu", "aarch64-linux": "aarch64-linux-gnu"}
+
+
+def tcc_configure_args(target):
+    # Debian's and Ubuntu's multiarch folders, then Fedora's `lib64` (on both architectures),
+    # then Arch's plain `lib`.
+    triplet = LINUX_TRIPLETS[target]
+    crt = [f"/usr/lib/{triplet}", "/usr/lib64", "/usr/lib"]
+    libs = ["{B}", *crt, f"/lib/{triplet}", "/lib64", "/lib"]
+    includes = ["{B}/include", f"/usr/include/{triplet}", "/usr/local/include", "/usr/include"]
+    return [
+        f"--crtprefix={':'.join(crt)}",
+        f"--libpaths={':'.join(libs)}",
+        f"--sysincludepaths={':'.join(includes)}",
+    ]
+
+
+def vcvars64():
+    """Visual Studio's `vcvars64.bat`, found by `vswhere` as `dz` finds `cl.exe`."""
+    vswhere = (
+        Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
+        / "Microsoft Visual Studio/Installer/vswhere.exe"
+    )
+    found = subprocess.run(
+        [str(vswhere), "-latest", "-products", "*", "-requires",
+         "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    bat = Path(found) / "VC/Auxiliary/Build/vcvars64.bat"
+    if not found or not bat.is_file():
+        sys.exit("error: building TCC on Windows needs Visual Studio's C++ tools")
+    return bat
+
+
+def remove_tree(path):
+    """Deletes a folder, read-only files too, as git leaves its objects on Windows."""
+
+    def writable(func, p, _):
+        os.chmod(p, 0o700)
+        func(p)
+
+    if path.exists():
+        shutil.rmtree(path, onerror=writable)
+
+
+def cmd_tcc(args):
+    """Builds TinyCC at TCC_COMMIT into `<out>/lib/tcc/`, laid out as `dz` looks for it
+    (`toolchain::bundled_tcc`) and as TCC finds its own files when `dz` passes it `-B`: on
+    Windows `tcc.exe`, `libtcc.dll`, `include/` (with its Windows API headers) and `lib/`
+    (`libtcc1.a` and the `.def` files it links the system's DLLs through); elsewhere `tcc`,
+    `include/` and `libtcc1.a`. Its licence goes beside the others."""
+    out = Path(args.out)
+    if out.exists():
+        shutil.rmtree(out)
+    if args.target not in LINUX_TRIPLETS and not is_windows(args.target):
+        # Whether TCC's Mach-O output builds Dazzle is T-0347's open question. Until then
+        # macOS builds with Xcode's clang, which every Mac that builds anything has.
+        print(f"{args.target}: no TCC to bundle")
+        out.mkdir(parents=True)
+        return
+    dest = (out / "lib" / "tcc").resolve()
+    # Beside `out` rather than in a temporary folder, which Python cannot always delete on
+    # Windows: git leaves its objects read-only.
+    src = out.with_name(out.name + "-src").resolve()
+    remove_tree(src)
+    subprocess.run(["git", "init", "-q", str(src)], check=True)
+    git = ["git", "-C", str(src)]
+    subprocess.run([*git, "fetch", "-q", "--depth", "1", TCC_REPO, TCC_COMMIT], check=True)
+    subprocess.run([*git, "checkout", "-q", "FETCH_HEAD"], check=True)
+    if is_windows(args.target):
+        # Built by MSVC, in the environment its `vcvars64.bat` sets, as `dz` finds it with no
+        # Developer Prompt (`toolchain.rs`); then TCC builds its own `libtcc1.a`, and `-i`
+        # installs the result where `dz` looks for it. A script of its own, since `cmd /c`
+        # mangles a line with more than one quoted path; `vcvars64.bat` may change folder, so
+        # the build is run from its own after it, and by path: `cmd` looks in the current
+        # folder only where `NoDefaultCurrentDirectoryInExePath` is unset.
+        win32 = src / "win32"
+        script = src / "dz-build.bat"
+        script.write_text(
+            f'@call "{vcvars64()}" >nul || exit /b 1\n'
+            f'@cd /d "{win32}" || exit /b 1\n'
+            f'@call .\\build-tcc.bat -c cl -t x86_64 -i "{dest}"\n'
+        )
+        subprocess.run(["cmd", "/c", str(script)], cwd=win32, check=True)
+        for extra in ["doc", "examples", "libtcc"]:
+            shutil.rmtree(dest / extra, ignore_errors=True)
+        # TCC links a DLL through a `.def` of its exports, and ships Windows Server 2003's
+        # `kernel32.def`, without the SRW locks and condition variables the runtime's threads
+        # use, and no `shell32.def` (`CommandLineToArgvW`). Its `-impdef` writes them from the
+        # DLLs of the Windows that builds the release, which Dazzle's oldest supported one,
+        # Windows 10, has the runtime's calls of.
+        system32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+        for dll in ["kernel32", "shell32"]:
+            subprocess.run(
+                [str(dest / "tcc.exe"), "-impdef", str(system32 / f"{dll}.dll"),
+                 "-o", str(dest / "lib" / f"{dll}.def")],
+                check=True,
+            )
+    else:
+        subprocess.run(["./configure", *tcc_configure_args(args.target)], cwd=src, check=True)
+        jobs = f"-j{os.cpu_count() or 2}"
+        subprocess.run(["make", jobs, "tcc", "libtcc1.a"], cwd=src, check=True)
+        dest.mkdir(parents=True)
+        shutil.copy2(src / "tcc", dest / "tcc")
+        shutil.copy2(src / "libtcc1.a", dest / "libtcc1.a")
+        shutil.copytree(src / "include", dest / "include")
+    licence = (src / "COPYING").read_text()
+    remove_tree(src)
+    (out / "LICENSE-TCC.txt").write_text(
+        "TinyCC, in lib/tcc/, is under the GNU Lesser General Public License 2.1, below.\n"
+        f"Its source is {TCC_REPO[: -len('.git')]}/tree/{TCC_COMMIT}\n"
+        "(the project's own repository is https://repo.or.cz/tinycc.git).\n"
+        "It is a program of its own, which dz runs; replacing it with another build of TinyCC\n"
+        "is replacing the files in lib/tcc/.\n\n" + licence
+    )
+    exe = dest / ("tcc.exe" if is_windows(args.target) else "tcc")
+    subprocess.run([str(exe), "-v"], check=True)
+
+
+# ---------------------------------------------------------------------------------------
 # package: dz + libclang into one archive
 
 
@@ -134,9 +268,9 @@ def cmd_package(args):
     (stage / "bin").mkdir(parents=True)
     exe = "dz.exe" if is_windows(target) else "dz"
     shutil.copy2(args.dz, stage / "bin" / exe)
-    llvm = Path(args.llvm)
-    if llvm.is_dir():
-        shutil.copytree(llvm, stage, dirs_exist_ok=True)
+    for bundled in [Path(args.llvm), Path(args.tcc)]:
+        if bundled.is_dir():
+            shutil.copytree(bundled, stage, dirs_exist_ok=True)
     lib = stage / "lib" / "libclang.so"
     if lib.exists() and shutil.which("strip"):
         # LLVM ships it with its symbol table; dropping that is 14 MB nobody needs.
@@ -210,12 +344,23 @@ def cmd_smoke(args):
         (project / "dazzle.toml").write_text(HELLO_TOML)
         (project / "src" / "main.dz").write_text(HELLO_DZ)
 
-        # The machine's own libclang must not be what makes this pass.
-        env = {k: v for k, v in os.environ.items() if k != "LIBCLANG_PATH"}
+        # The machine's own libclang must not be what makes this pass, nor a C compiler named
+        # in the environment what the C build uses.
+        env = {k: v for k, v in os.environ.items() if k not in ("LIBCLANG_PATH", "DZ_CC")}
         run([str(dz), "--version"], env)
         result = run([str(dz), "run", str(project)], env)
         if "hello from Dazzle" not in result.stdout:
             sys.exit("error: the smoke program did not print its greeting")
+        # Through C as well, which a debug build compiles with the bundled TCC where the
+        # archive has one: the build's stamp names the compiler it used (`fresh.rs`).
+        result = run([str(dz), "run", str(project), "--backend", "c"], env)
+        if "hello from Dazzle" not in result.stdout:
+            sys.exit("error: the smoke program did not print its greeting through C")
+        if (top / "lib" / "tcc").is_dir():
+            stamps = (project / "build" / "c" / "obj" / "dz").glob("build-*.stamp")
+            used = [l for s in stamps for l in s.read_text().splitlines() if l.startswith("cxx ")]
+            if not any("tcc" in line for line in used):
+                sys.exit(f"error: the C build did not use the bundled TCC: {used}")
     print("smoke test passed")
 
 
@@ -247,19 +392,28 @@ def main():
     p = sub.add_parser("llvm", help="fetch libclang and clang's headers for a target")
     p.add_argument("--target", choices=TARGETS, required=True)
     p.add_argument("--out", required=True)
-    p = sub.add_parser("package", help="put dz and libclang into the release archive")
+    p = sub.add_parser("tcc", help="build TinyCC for a target, laid out as dz finds it")
+    p.add_argument("--target", choices=TARGETS, required=True)
+    p.add_argument("--out", required=True)
+    p = sub.add_parser("package", help="put dz, libclang and TCC into the release archive")
     p.add_argument("--target", choices=TARGETS, required=True)
     p.add_argument("--dz", required=True)
     p.add_argument("--llvm", required=True)
+    p.add_argument("--tcc", required=True)
     p.add_argument("--out", required=True)
     p = sub.add_parser("smoke", help="unpack an archive and build a program with it")
     p.add_argument("archive")
     p = sub.add_parser("sums", help="write SHA256SUMS for every file in a folder")
     p.add_argument("dir")
     args = parser.parse_args()
-    {"llvm": cmd_llvm, "package": cmd_package, "smoke": cmd_smoke, "sums": cmd_sums}[
-        args.command
-    ](args)
+    commands = {
+        "llvm": cmd_llvm,
+        "tcc": cmd_tcc,
+        "package": cmd_package,
+        "smoke": cmd_smoke,
+        "sums": cmd_sums,
+    }
+    commands[args.command](args)
 
 
 if __name__ == "__main__":
