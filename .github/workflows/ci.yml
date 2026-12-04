@@ -316,8 +316,10 @@ jobs:
           $py tools/release.py tcc --target $target --out build/tcc
           mkdir -p target/lib
           cp -r build/tcc/lib/tcc target/lib/tcc
-          ls target/lib/tcc/tcc target/lib/tcc/tcc.exe 2>/dev/null | grep -q . || {
-            echo "::error::no TCC in target/lib/tcc, so the test would skip"; exit 1; }
+          # Not `ls` of both names: the step runs under `pipefail`, so the one absent fails it.
+          if [ ! -f target/lib/tcc/tcc ] && [ ! -f target/lib/tcc/tcc.exe ]; then
+            echo "::error::no TCC in target/lib/tcc, so the test would skip"; exit 1
+          fi
           cargo test -p dz --test run the_bundled_tcc_builds_every_c_program -- --exact
 
       - name: Take the bundled TCC away
