@@ -46,7 +46,7 @@ fn write_main(dir: &Path, n: i32) {
 
 fn dz(dir: &Path, incremental: Option<&str>) -> Output {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_dz"));
-    cmd.args(["run"]).current_dir(dir);
+    cmd.args(["run", "--backend", "cpp"]).current_dir(dir);
     for name in ["DZ_INCREMENTAL", "DZ_REGIONS", "DZ_CXXFLAGS", "DZ_STAMP_IDENTITY"] {
         cmd.env_remove(name);
     }

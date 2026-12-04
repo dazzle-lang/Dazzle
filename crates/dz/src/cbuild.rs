@@ -214,7 +214,7 @@ pub fn build(
     let mut lower: Option<HashSet<ModuleId>> =
         analysis.finished.clone().filter(|_| reusing.is_some());
     let mut again: Option<dz_mono::Mono> = None;
-    let out = loop {
+    let mut out = loop {
         let mono = again.as_ref().unwrap_or(mono);
         let (Some(chosen), Some(r)) = (&lower, reusing) else {
             break emit(mono, None, None);
@@ -267,6 +267,26 @@ pub fn build(
             }
         }
     }
+    // `std` is compiled into `dz` and has no files, so its `#line`s name copies in the cache,
+    // which a debugger opens on stepping into `List::push` (spec §16.3); a project named by a
+    // relative path has its sources named absolutely, so the C is the same however `dz` was
+    // run and a debugger started elsewhere finds them. Only the directives change: a panic
+    // still says `<std>/collections/list.dz`.
+    if line_directives {
+        let mut renames = crate::shared::c_std_sources(c_dir);
+        if let Ok(cwd) = std::env::current_dir() {
+            for file in analysis.map.iter() {
+                let name = file.name().replace('\\', "/");
+                if !name.starts_with('<') && Path::new(&name).is_relative() {
+                    let absolute = cwd.join(file.path()).display().to_string().replace('\\', "/");
+                    renames.insert(name, absolute);
+                }
+            }
+        }
+        for (_, text) in &mut out.files {
+            *text = crate::build::with_embedded_lines(text, &renames);
+        }
+    }
     let obj_dir = c_dir.join("obj");
     // Not `build/bin`: the C++ build's stamp would take this executable for its own and
     // skip linking, so each backend keeps its program apart.
@@ -307,6 +327,10 @@ pub fn build(
         for u in &out.unsupported {
             eprintln!("  - {u}");
         }
+        // Most often a C++ class imported with `import cpp`, which C cannot call (D-0145).
+        eprintln!(
+            "help: `--backend cpp` builds it through C++, which stays until C is the only output (T-0342)"
+        );
         return Err(ExitCode::FAILURE);
     }
 
@@ -501,14 +525,19 @@ pub fn build(
                     Done::Key { path, key } => {
                         let _ = std::fs::write(&path, key);
                     }
-                    // Another build may have put the same object there first.
+                    // Another build may have put the same object there first, and may be
+                    // linking it: it is kept, never replaced. GCC's LTO objects differ from
+                    // one compile to the next, and `lto1` reading one replaced under the
+                    // link stopped with "resolution sub id … not in object file". A hard
+                    // link creates the name only if it is not there; a file system without
+                    // them renames, which is as safe once the name is checked.
                     Done::Shared { temp, obj } => {
-                        if std::fs::rename(&temp, &obj).is_err() {
-                            let _ = std::fs::remove_file(&temp);
-                            if !obj.is_file() {
-                                eprintln!("error: cannot write {}", obj.display());
-                                failed = true;
-                            }
+                        let placed = std::fs::hard_link(&temp, &obj).is_ok()
+                            || (!obj.is_file() && std::fs::rename(&temp, &obj).is_ok());
+                        let _ = std::fs::remove_file(&temp);
+                        if !placed && !obj.is_file() {
+                            eprintln!("error: cannot write {}", obj.display());
+                            failed = true;
                         }
                     }
                 }

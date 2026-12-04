@@ -28,8 +28,9 @@ git clone --depth 1 https://github.com/dazzle-lang/Dazzle ~/.dazzle/src
 cargo install --locked --path ~/.dazzle/src/crates/dz --root ~/.dazzle
 ```
 
-`dz` is then `~/.dazzle/bin/dz`. It writes C++17 and needs a C++ compiler, `clang++` or
-`g++`, and to use C libraries it needs `libclang`; the installer says how to get them.
+`dz` is then `~/.dazzle/bin/dz`. It writes C and needs a C compiler, `cc`, `clang` or `gcc`
+(a release of `dz` carries TCC, which builds a debug build without one), and to use C
+libraries it needs `libclang`; the installer says how to get them.
 
 ## 2. Make the project
 
@@ -136,5 +137,5 @@ from this repository's copy, so give its recipe the `git` lines above.
 
 ## When something is wrong with Dazzle itself
 
-A C++ error in a build is a compiler bug, not yours. Say so to your user, with the code that
+An error from the C compiler in a build is a compiler bug, not yours. Say so to your user, with the code that
 causes it, rather than working around it silently.

@@ -131,6 +131,37 @@ pub fn c_object_dir(build: &Path, key: &str) -> PathBuf {
     dir
 }
 
+/// What the C build's `#line`s name instead of `std`'s pseudo-paths: a copy of each source in
+/// the cache, `c/std-src-<hash>/std/…`, which a debugger opens when stepping into `List::push`
+/// (spec §16.3), as the C++ build's `std-<hash>/src/` serves its own. Keyed by every source's
+/// text, so a `dz` with another `std` writes its own; written once, then only read.
+pub fn c_std_sources(build: &Path) -> std::collections::HashMap<String, String> {
+    let sources = dz_project::embedded_sources();
+    let mut hash = String::new();
+    for (pseudo, text) in &sources {
+        hash.push_str(pseudo);
+        hash.push('\0');
+        hash.push_str(text);
+        hash.push('\0');
+    }
+    let dir = c_object_dir(build, &format!("src-{:016x}", fnv1a(hash.as_bytes())));
+    let complete = dir.join("complete");
+    let mut renames = std::collections::HashMap::new();
+    for (pseudo, text) in &sources {
+        // `<std>/math/vec3.dz` → `…/std-src-<hash>/std/math/vec3.dz`.
+        let copy = dir.join(pseudo.replace(['<', '>'], ""));
+        if !complete.exists() {
+            if let Some(parent) = copy.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = write(&copy, text.as_bytes());
+        }
+        renames.insert(pseudo.to_string(), copy.display().to_string().replace('\\', "/"));
+    }
+    let _ = std::fs::write(complete, b"");
+    renames
+}
+
 /// The per-user cache (`dz_project::user_cache_dir`), or where there is none, the build's
 /// own `obj/shared/`, which still serves every build of that project.
 fn root(build: &Path) -> PathBuf {

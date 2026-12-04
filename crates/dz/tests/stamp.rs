@@ -167,7 +167,7 @@ fn another_dz_builds_again() {
 fn a_deleted_executable_builds_again() {
     let dir = project("deleted");
     built(&dir);
-    std::fs::remove_dir_all(dir.join("build/bin")).unwrap();
+    std::fs::remove_dir_all(dir.join("build/c/bin")).unwrap();
     let run = dz(&dir, &["run"], &[]);
     assert!(!skipped(&run));
     assert_eq!(String::from_utf8_lossy(&run.stdout).trim(), "one");

@@ -3,8 +3,22 @@
   How the Visual Studio debugger shows the runtime shim's types (spec §16.4): text as text,
   slices and arrays as their elements, an optional as its value or `none`. Handed to
   `cppvsdbg` by the Dazzle debug configuration.
+
+  The C backend's `str` is `dz_str`. Its optionals, slices and arrays are a struct per
+  element type (`opt_u32`, `sl_u8`, `arr4_i32`), which natvis cannot match by prefix, so
+  they show as their fields. The `dz::rt` entries serve the C++ backend until it goes
+  (T-0342).
 -->
 <AutoVisualizer xmlns="http://schemas.microsoft.com/vstudio/debugger/natvis/2010">
+  <Type Name="dz_str">
+    <DisplayString Condition="ptr == 0">""</DisplayString>
+    <DisplayString>{(const char*)ptr,[len]s8}</DisplayString>
+    <StringView>(const char*)ptr,[len]s8</StringView>
+    <Expand>
+      <Item Name="len">len</Item>
+    </Expand>
+  </Type>
+
   <Type Name="dz::rt::str">
     <DisplayString Condition="ptr == 0">""</DisplayString>
     <DisplayString>{(const char*)ptr,[len]s8}</DisplayString>

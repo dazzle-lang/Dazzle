@@ -2273,16 +2273,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     self.return_out_value(x);
                     return;
                 }
-                let has_drops =
-                    !self.stmt_drops.is_empty() || self.scopes.iter().any(|s| !s.drops.is_empty());
-                let x = if has_drops && !x.is_simple() {
-                    let rc = self.ret_c.clone();
-                    let name = self.fresh("r");
-                    self.push(Stmt::Decl { ty: rc, name: name.clone(), init: Some(x) });
-                    Expr::raw(name)
-                } else {
-                    x
-                };
+                let x = self.held_past_drops(x);
                 self.drop_temps_on_exit(0);
                 self.drop_scopes_from(0);
                 self.push(Stmt::Return(Some(x)));
@@ -2296,6 +2287,24 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             None => self.finish_return(),
         }
+    }
+
+    /// The value a `return` hands back, read into a temporary of its own when drops run
+    /// before the `return`: what is returned is the value as the `return` found it (spec
+    /// §6.4). Even a plain place can change: `return r.n` reads a parameter its drop is about
+    /// to destroy, and a `defer` may write to a local named. Only the local the `return`
+    /// hands back as it is stays named, since its drop is left out (`returned_local`).
+    fn held_past_drops(&mut self, x: Expr) -> Expr {
+        let has_drops =
+            !self.stmt_drops.is_empty() || self.scopes.iter().any(|s| !s.drops.is_empty());
+        let kept = self.returned_local.as_ref().is_some_and(|k| *k == x.clone().addr().text());
+        if !has_drops || kept || is_constant(&x) {
+            return x;
+        }
+        let rc = self.ret_c.clone();
+        let name = self.fresh("r");
+        self.push(Stmt::Decl { ty: rc, name: name.clone(), init: Some(x) });
+        Expr::raw(name)
     }
 
     fn finish_return(&mut self) {
@@ -2804,17 +2813,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     self.return_out_value(v);
                     return;
                 }
-                let x = v;
-                let has_drops =
-                    !self.stmt_drops.is_empty() || self.scopes.iter().any(|s| !s.drops.is_empty());
-                let x = if has_drops && !x.is_simple() {
-                    let rc = self.ret_c.clone();
-                    let name = self.fresh("r");
-                    self.push(Stmt::Decl { ty: rc, name: name.clone(), init: Some(x) });
-                    Expr::raw(name)
-                } else {
-                    x
-                };
+                let x = self.held_past_drops(v);
                 self.drop_temps_on_exit(0);
                 self.drop_scopes_from(0);
                 self.push(Stmt::Return(Some(x)));

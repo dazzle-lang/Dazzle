@@ -348,14 +348,15 @@ def cmd_smoke(args):
         # in the environment what the C build uses.
         env = {k: v for k, v in os.environ.items() if k not in ("LIBCLANG_PATH", "DZ_CC")}
         run([str(dz), "--version"], env)
+        # Through C, the default, which a debug build compiles with the bundled TCC where the
+        # archive has one: the build's stamp names the compiler it used (`fresh.rs`).
         result = run([str(dz), "run", str(project)], env)
         if "hello from Dazzle" not in result.stdout:
             sys.exit("error: the smoke program did not print its greeting")
-        # Through C as well, which a debug build compiles with the bundled TCC where the
-        # archive has one: the build's stamp names the compiler it used (`fresh.rs`).
-        result = run([str(dz), "run", str(project), "--backend", "c"], env)
+        # Through C++ as well, until that backend is removed (T-0342).
+        result = run([str(dz), "run", str(project), "--backend", "cpp"], env)
         if "hello from Dazzle" not in result.stdout:
-            sys.exit("error: the smoke program did not print its greeting through C")
+            sys.exit("error: the smoke program did not print its greeting through C++")
         if (top / "lib" / "tcc").is_dir():
             stamps = (project / "build" / "c" / "obj" / "dz").glob("build-*.stamp")
             used = [l for s in stamps for l in s.read_text().splitlines() if l.startswith("cxx ")]

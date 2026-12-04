@@ -389,7 +389,7 @@ fn dz_cmd(
     let mut cmd = Command::new(dz());
     cmd.arg(stage).arg(project);
     match backend {
-        Backend::Cpp(cxx) => cmd.env("DZ_CXX", cxx),
+        Backend::Cpp(cxx) => cmd.args(["--backend", "cpp"]).env("DZ_CXX", cxx),
         Backend::C(cc) => cmd.args(["--backend", "c", "--cc", cc]),
     };
     cmd.env("DZ_INCREMENTAL", incremental)

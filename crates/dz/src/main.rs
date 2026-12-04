@@ -29,8 +29,8 @@ usage:
     dz new --agent <path>       the same, with the files that tell an agent the language
     dz agent init [path]        add those files to a project, overwriting none
     dz run   [path]             build a project and execute it
-    dz build [path]             generate C++ and compile it
-    dz cpp   [path]             generate C++ only, no compilation
+    dz build [path]             generate C and compile it
+    dz cpp   [path]             generate C++ only, no compilation (the old backend)
     dz test  [path]             build the project's `#[test]` functions and run them
     dz bench [path]             build the project's `#[bench]` functions and time them
     dz check [path]             load a project and check it without generating code
@@ -91,33 +91,27 @@ and build flags, which `#if` reads (spec §12.10):
     --flag engine::NAME         turn on a dependency's flag
     --track-memory              record every allocation; report leaks and bad frees
 
-The generated C++ carries a `#line` before each statement, so a debugger, a
-profiler and any C++ error point at the `.dz` source. To read or debug the C++
+The generated C carries a `#line` before each statement, so a debugger, a
+profiler and any C error point at the `.dz` source. To read or debug the C
 itself instead:
 
     --no-line-directives        leave them out
 
 and, as `check` does, `--timings`, which prints how long each phase took on
-standard error: reading the manifests, importing C and C++ headers, each of
-Dazzle's own phases, emitting the C++, and the C++ compiler.
+standard error: reading the manifests, importing C headers, each of Dazzle's own
+phases, emitting the C, and the C compiler.
 
-They also take `--cxx <compiler>`, which is the last word on which C++ compiler
-builds the generated code. Four places may say, nearest first:
+The C compiler is `--cc <compiler>`, else `DZ_CC`, else, for a debug build, the
+TCC shipped with `dz`, else the first of cc, clang and gcc, then MSVC on Windows
+(`--cc cl`). `DZ_CFLAGS` in the environment adds flags to the command that
+compiles the generated code and links the program, after `dz`'s own: for example
+`DZ_CFLAGS=\"-fsanitize=address,undefined -g\"`. `DZ_LDFLAGS` adds flags to the
+link alone. Vendored libraries get neither.
 
-    --cxx g++                   this one build
-    DZ_CXX=g++                  the environment
-    [build] cxx = \"g++\"          the project
-    [build.target.linux] cxx    the project, on one platform
-
-With none of them, `dz` tries clang++, g++ and c++, then MSVC on Windows.
-Select MSVC explicitly with `--cxx cl`. A Developer Prompt is optional.
-
-`DZ_CXXFLAGS` in the environment adds flags to the command that compiles the
-generated code and links the program, after `dz`'s own: for example
-`DZ_CXXFLAGS=\"-fsanitize=address,undefined -g\"`. Vendored libraries do not get them.
-With `--backend c`, `DZ_CFLAGS` does the same for the C compiler, and `DZ_LDFLAGS` adds
-flags to the link alone. The C compiler is `--cc <compiler>`, else `DZ_CC`, else the
-first of cc, clang and gcc, then MSVC on Windows (`--cc cl`).";
+`--backend cpp` builds through C++ instead, as `dz` did before 0.4, until that
+backend is removed; so does naming a C++ compiler with `--cxx`. The C++ compiler
+is `--cxx`, else `DZ_CXX`, else the manifest's `[build] cxx`, else clang++, g++
+and c++, then MSVC on Windows (`--cxx cl`); `DZ_CXXFLAGS` adds its flags.";
 
 /// The stack every command runs on, the language server's included (T-0270). Each phase
 /// walks an expression by recursion, and a debug build's frames are large: on Windows'
@@ -643,7 +637,7 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
     let mut mode: Option<Optimize> = if benching { Some(Optimize::Release) } else { None };
     let mut cxx: Option<String> = None;
     let mut cc: Option<String> = None;
-    let mut c_backend = false;
+    let mut c_backend: Option<bool> = None;
     let mut build_flags = dz_driver::BuildOptions::default();
     let mut line_directives = true;
     let mut json = false;
@@ -652,8 +646,8 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
     while let Some(a) = rest.next() {
         match a.as_str() {
             "--backend" => match rest.next().map(String::as_str) {
-                Some("c") => c_backend = true,
-                Some("cpp") => c_backend = false,
+                Some("c") => c_backend = Some(true),
+                Some("cpp") => c_backend = Some(false),
                 _ => {
                     eprintln!("error: `--backend` is `cpp` or `c`\n\n{USAGE}");
                     return ExitCode::FAILURE;
@@ -703,6 +697,7 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
             }
         }
     }
+    let c_backend = backend_is_c(c_backend, cxx.is_some());
     let cxx = cxx.as_deref();
 
     build_flags.optimize = mode;
@@ -912,8 +907,8 @@ struct BuildArgs {
     line_directives: bool,
     /// `--timings`: how long each phase took, on standard error once the command is done.
     timings: bool,
-    /// `--backend c`: the C backend's prototype (T-0338), compiled by `--cc`.
-    c_backend: bool,
+    /// `--backend c` or `--backend cpp`, if given: see [`backend_is_c`].
+    c_backend: Option<bool>,
     cc: Option<String>,
 }
 
@@ -933,7 +928,7 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
         dry_run: false,
         line_directives: true,
         timings: false,
-        c_backend: false,
+        c_backend: None,
         cc: None,
     };
     let mut rest = args[1..].iter();
@@ -959,8 +954,8 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
             "--no-line-directives" => out.line_directives = false,
             "--timings" => out.timings = true,
             "--backend" => match rest.next().map(String::as_str) {
-                Some("c") => out.c_backend = true,
-                Some("cpp") => out.c_backend = false,
+                Some("c") => out.c_backend = Some(true),
+                Some("cpp") => out.c_backend = Some(false),
                 _ => {
                     eprintln!("error: `--backend` is `cpp` or `c`\n\n{USAGE}");
                     return Err(ExitCode::FAILURE);
@@ -1009,19 +1004,28 @@ fn with_mode(args: &[String], stage: Stage) -> ExitCode {
     // One analysis, then the C++ compiler: nothing is left to reuse the checked `std` for.
     dz_driver::analyse_once();
     match build_args(args) {
-        Ok(b) if b.c_backend && stage != Stage::Cpp => cbuild::cmd(cbuild::CArgs {
-            entry: &b.path,
-            options: &b.options,
-            cc: b.cc.as_deref(),
-            run: stage == Stage::Run,
-            line_directives: b.line_directives,
-            timings: b.timings,
-        }),
+        Ok(b) if backend_is_c(b.c_backend, b.cxx.is_some()) && stage != Stage::Cpp => {
+            cbuild::cmd(cbuild::CArgs {
+                entry: &b.path,
+                options: &b.options,
+                cc: b.cc.as_deref(),
+                run: stage == Stage::Run,
+                line_directives: b.line_directives,
+                timings: b.timings,
+            })
+        }
         Ok(b) => {
             cmd_pipeline(&b.path, stage, &b.options, b.cxx.as_deref(), b.line_directives, b.timings)
         }
         Err(code) => code,
     }
+}
+
+/// Whether a build goes through C: `--backend` when given, else C unless `--cxx` named a
+/// C++ compiler, which asks for the C++ backend as plainly as `--backend cpp` does. C is the
+/// default since T-0351 (D-0145); the C++ backend stays until T-0342 removes it.
+fn backend_is_c(chosen: Option<bool>, cxx_named: bool) -> bool {
+    chosen.unwrap_or(!cxx_named)
 }
 
 /// Analyse one build: its mode and flags decide which `#if` branches exist (spec §12.10).

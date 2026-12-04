@@ -1,5 +1,5 @@
 //! Every valid construct in the feature matrix, in every context and both layouts, compiled
-//! by a real C++ compiler and run: each placement prints its value, which must be the one
+//! through C and through C++ and run: each placement prints its value, which must be the one
 //! the construct promises (see `dz_driver/tests/feature_matrix/mod.rs`). The generated C++
 //! must also be warning-clean under every compiler present (invariant 7).
 
@@ -45,30 +45,37 @@ fn run_layout(layout: Layout) {
     let dir = std::env::temp_dir().join(format!("dz_matrix_run_{layout:?}"));
     let root = write_project(&dir, layout, &code);
 
-    let out = Command::new(env!("CARGO_BIN_EXE_dz"))
-        .args(["run", root.to_str().unwrap()])
-        .output()
-        .expect("failed to run dz");
-    let stdout = String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n");
-    assert!(
-        out.status.success(),
-        "{layout:?}: dz run failed\n{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let got: Vec<&str> = stdout.lines().collect();
-    let wrong: Vec<String> = expected
-        .iter()
-        .enumerate()
-        .filter(|(i, want)| got.get(*i) != Some(&want.as_str()))
-        .map(|(i, want)| format!("expected `{want}`, got `{}`", got.get(i).unwrap_or(&"<nothing>")))
-        .collect();
-    assert!(
-        wrong.is_empty(),
-        "{layout:?}: {} placements printed the wrong value:\n{}",
-        wrong.len(),
-        wrong.join("\n")
-    );
-    assert_eq!(got.len(), expected.len(), "{layout:?}: extra output\n{stdout}");
+    // Through C, the default, and through C++ until that backend goes (T-0342). The matrix
+    // had only ever run through C++ until C became the default, and its first run through C
+    // found `return r.n` reading `r` after its drop.
+    for backend in ["c", "cpp"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_dz"))
+            .args(["run", "--backend", backend, root.to_str().unwrap()])
+            .output()
+            .expect("failed to run dz");
+        let stdout = String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n");
+        assert!(
+            out.status.success(),
+            "{layout:?}, {backend}: dz run failed\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let got: Vec<&str> = stdout.lines().collect();
+        let wrong: Vec<String> = expected
+            .iter()
+            .enumerate()
+            .filter(|(i, want)| got.get(*i) != Some(&want.as_str()))
+            .map(|(i, want)| {
+                format!("expected `{want}`, got `{}`", got.get(i).unwrap_or(&"<nothing>"))
+            })
+            .collect();
+        assert!(
+            wrong.is_empty(),
+            "{layout:?}, {backend}: {} placements printed the wrong value:\n{}",
+            wrong.len(),
+            wrong.join("\n")
+        );
+        assert_eq!(got.len(), expected.len(), "{layout:?}, {backend}: extra output\n{stdout}");
+    }
 
     // One `-fsyntax-only` per translation unit per compiler, and nothing they share: run
     // them together.

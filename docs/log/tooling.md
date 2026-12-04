@@ -3652,3 +3652,24 @@ rename it on, and the cache keeps 48 folders beyond those used in the last hour.
 
 From clean, `allocators` spends 80 ms in the C compiler through clang where it spent 214 ms,
 and 27 ms through TCC where it spent 66 ms.
+
+## C is the default backend (T-0351; 2026-12-04)
+
+The first step of leaving C++, the user's call: `dz build`, `run`, `test` and `bench` go
+through C unless `--backend cpp` says otherwise, and `--cxx`, which names a C++ compiler,
+says it too. The editor needed nothing: its Run is `dz run` and its F5 runs `dz build` and
+debugs the executable it reports, now `build/c/bin/<name>`. On Windows a debug build through
+the bundled TCC writes DWARF and no PDB, so the extension's choice of debugger falls to gdb,
+which stopped at a `.dz` line and showed its locals.
+
+Stepping into `std` found nothing: the C build's `#line`s named `<std>/collections/list.dz`,
+which exists only inside `dz`. They name a copy in the cache now, `c/std-src-<hash>/`, written
+once per `std`, as the C++ build's do, and a project's sources by absolute path.
+
+The tests that are about the C++ backend (its `build/cpp`, stamps, reuse and compilers) name
+`--backend cpp`; the examples and the feature matrix build as a user builds, through C. The
+matrix had never run through C, and found a bug on its first run: a function returning a
+field of a parameter it owns, `return r.n`, dropped `r` and then read the field. The value
+returned was held in a temporary only when it was not "simple", and a field of a named place
+counted as simple; it is now held whenever drops run before the `return`, but for a literal
+and the local returned as it is.

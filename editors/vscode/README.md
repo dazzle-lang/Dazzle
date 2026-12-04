@@ -41,16 +41,19 @@ and types the code around it.
 
 ## Debugging
 
-There is no Dazzle debugger, and none is needed. Every generated C++ statement carries a
+There is no Dazzle debugger, and none is needed. Every generated C statement carries a
 `#line` pointing back at its `.dz` file and line (spec §16.3), so the debug information the
-C++ compiler writes already talks about Dazzle source. A `dazzle` launch configuration runs
+C compiler writes already talks about Dazzle source. A `dazzle` launch configuration runs
 `dz build` and then starts a native debugger on the result:
 
 | The build used | Debugger | Needs |
 |---|---|---|
-| clang++ on Windows (writes a `.pdb`) | Visual Studio debugger (`cppvsdbg`) | C/C++ extension |
-| g++ | gdb (`cppdbg`) | C/C++ extension, `gdb` on `PATH` |
+| clang or MSVC on Windows (writes a `.pdb`) | Visual Studio debugger (`cppvsdbg`) | C/C++ extension |
+| the TCC shipped with `dz`, or GCC | gdb (`cppdbg`) | C/C++ extension, `gdb` on `PATH` |
 | anything else | CodeLLDB | CodeLLDB extension |
+
+A debug build uses the TCC shipped with `dz` when no compiler is named, which writes DWARF:
+for the Visual Studio debugger on Windows, name clang in `DZ_CC`.
 
 With no `launch.json`, F5 in a `.dz` file debugs that file's project. To customise, add a
 **Dazzle: Debug project** configuration; it takes `project`, `args`, `cwd`, `stopAtEntry`,
@@ -60,18 +63,18 @@ and `debugger` (`auto`, `vsdbg`, `gdb` or `lldb`). The project must build in `de
 Stepping into `List`, `String` or `HashMap` opens the standard library: `dz` writes it to
 its cache for the debugger (`~/.cache/dazzle` on Linux, `%LOCALAPPDATA%\dazzle` on
 Windows), since it is otherwise compiled into `dz`. With
-the Visual Studio debugger, `str` shows as text, slices and arrays as their elements, and
-`T?` as its value or `none` (`dazzle.natvis`).
+the Visual Studio debugger, `str` shows as text (`dazzle.natvis`); a slice shows as its `ptr`
+and `len`, and `T?` as `has` and `value`.
 
 What still shows through:
 
 - Variables named `_dz_arg3`, `_dz_ok6` and similar are temporaries the compiler introduced;
   they are not in your code.
-- Types appear under their C++ names: `dz::game::Player`, `dz::dz::List__i32` for
-  `List<i32>`. A `List`'s elements are behind `m_data`, with `m_len` of them.
-- Watch expressions are evaluated as C++, not Dazzle.
+- Types appear under their C names: `game_Player`, `std_List_1_i32` for `List<i32>`,
+  `opt_i32` for `i32?`. A `List`'s elements are behind `m_data`, with `m_len` of them.
+- Watch expressions are evaluated as C, not Dazzle.
 - Step Into on a line that indexes or calls a small runtime helper can land in
-  `build/cpp/dz_runtime.h`; Step Out returns.
+  `build/c/dz_rt.h`; Step Out returns.
 
 ## Setup
 

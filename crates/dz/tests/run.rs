@@ -133,7 +133,7 @@ fn every_program_frees_everything_it_allocates() {
         }
         let copy = copy_fixture(name, &format!("dz_tracked_all_{name}"));
         let out = Command::new(dz())
-            .args(["run", copy.to_str().unwrap(), "--track-memory"])
+            .args(["run", "--backend", "cpp", copy.to_str().unwrap(), "--track-memory"])
             .env_remove("DZ_REGIONS")
             .output()
             .expect("failed to run dz");
@@ -180,7 +180,7 @@ fn every_program_produces_its_expected_output() {
 
         // The default build, scope regions on (T-0152), whatever the environment says.
         let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap()])
+            .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
             .env_remove("DZ_REGIONS")
             .output()
             .expect("failed to run dz");
@@ -594,7 +594,7 @@ fn regions_change_nothing() {
         let expected = normalise(&cpp_expected(dir));
         let copy = copy_fixture(name, &format!("dz_heap_{name}"));
         let out = Command::new(dz())
-            .args(["run", copy.to_str().unwrap()])
+            .args(["run", "--backend", "cpp", copy.to_str().unwrap()])
             .env("DZ_REGIONS", "0")
             .output()
             .expect("failed to run dz");
@@ -756,7 +756,7 @@ fn thread_sanitized_run(
     tracked: bool,
 ) -> std::process::Output {
     let cxx = std::env::var("DZ_CXX").ok().filter(|c| !c.is_empty()).unwrap_or("clang++".into());
-    let mut args = vec!["run"];
+    let mut args = vec!["run", "--backend", "cpp"];
     if tracked {
         args.push("--track-memory");
     }
@@ -826,7 +826,7 @@ fn sanitized_run(what: &str, dir: &Path, regions: &str) -> std::process::Output 
     let flags =
         "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g -O1";
     let out = Command::new(dz())
-        .args(["run", dir.to_str().unwrap()])
+        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
         .current_dir(dir)
         .env("DZ_CXX", &cxx)
         .env("DZ_CXXFLAGS", flags)
@@ -1008,7 +1008,7 @@ fn build_flags_choose_the_branches() {
     }
     let dir = copy_fixture("flags", "dz_build_flags");
     let out = Command::new(dz())
-        .args(["run", dir.to_str().unwrap(), "--release", "--flag", "CHEATS"])
+        .args(["run", "--backend", "cpp", dir.to_str().unwrap(), "--release", "--flag", "CHEATS"])
         .output()
         .expect("failed to run dz");
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -1046,7 +1046,7 @@ fn overflow_wraps_and_unreachable_is_assumed_only_in_unsafe() {
     );
     for mode in ["--debug", "--release", "--shipping"] {
         let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap(), mode])
+            .args(["run", "--backend", "cpp", dir.to_str().unwrap(), mode])
             .output()
             .expect("failed to run dz");
         assert!(out.status.success(), "{mode}: {}", String::from_utf8_lossy(&out.stderr));
@@ -1087,7 +1087,7 @@ fn arithmetic_wraps_and_empty_loops_are_kept_without_compiler_flags() {
     );
     for mode in ["--debug", "--release"] {
         let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap(), mode])
+            .args(["run", "--backend", "cpp", dir.to_str().unwrap(), mode])
             .output()
             .expect("failed to run dz");
         assert!(out.status.success(), "{mode}: {}", String::from_utf8_lossy(&out.stderr));
@@ -1130,7 +1130,7 @@ fn drops_do_not_depend_on_copy_elision() {
             source,
         );
         let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap()])
+            .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
             .env("DZ_CXXFLAGS", flags)
             .output()
             .expect("failed to run dz");
@@ -1162,7 +1162,7 @@ fn arithmetic_cpp_leaves_undefined_is_defined() {
     );
     for mode in ["--debug", "--release"] {
         let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap(), mode])
+            .args(["run", "--backend", "cpp", dir.to_str().unwrap(), mode])
             .output()
             .expect("failed to run dz");
         let stderr = String::from_utf8_lossy(&out.stderr);
@@ -1199,7 +1199,7 @@ fn unreachable_reached_panics_in_release() {
     );
     for mode in ["--release", "--shipping"] {
         let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap(), mode])
+            .args(["run", "--backend", "cpp", dir.to_str().unwrap(), mode])
             .output()
             .expect("failed to run dz");
         let stderr = String::from_utf8_lossy(&out.stderr);
@@ -1229,8 +1229,10 @@ fn formatting_dispatches_statically_and_keeps_temporaries() {
         "[module]\nname = \"statics\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "struct Loud {\n    pub label: String\n\n    pub fn text(&self) -> &str {\n        return self.label.as_str()\n    }\n}\n\nimpl Drop for Loud {\n    fn drop(&mut self) {\n        println!(\"drop {}\", self.label)\n    }\n}\n\nfn make(s: &str) -> Loud {\n    return Loud{ label: String(s) }\n}\n\nfn main() {\n    let n = 7\n    let p: ^i32 = &n\n    println!(\"{} {} {}\", make(\"a\").text(), make(\"b\").text(), p)\n}\n",
     );
-    let out =
-        Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("failed to run dz");
+    let out = Command::new(dz())
+        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+        .output()
+        .expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
     // Which temporary C++ drops first is its business; that both outlive the line is not.
@@ -1383,7 +1385,7 @@ fn a_viewed_list_is_still_bounds_checked() {
     );
     for mode in ["--debug", "--release"] {
         let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap(), mode])
+            .args(["run", "--backend", "cpp", dir.to_str().unwrap(), mode])
             .output()
             .expect("failed to run dz");
         let stderr = normalise(&String::from_utf8_lossy(&out.stderr));
@@ -1430,7 +1432,7 @@ fn a_field_of_a_temporary_is_hoisted_as_a_value() {
         "fn main() {\n    let x = Vec3{ x: 1, y: 0, z: 0 }\n    let y = Vec3{ x: 0, y: 1, z: 0 }\n    println!(\"{} {} {}\", x.distance(y) * x.distance(y), x.lerp(y, 0.5).x, x == y)\n}\n",
     );
     let out = Command::new(dz())
-        .args(["run", "--release", dir.to_str().unwrap()])
+        .args(["run", "--backend", "cpp", "--release", dir.to_str().unwrap()])
         .output()
         .expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -1453,7 +1455,10 @@ fn process_arguments_environment_and_exit_code() {
         return;
     }
     let dir = copy_fixture("process", "dz_process_args");
-    let built = Command::new(dz()).args(["build", dir.to_str().unwrap()]).output().expect("run dz");
+    let built = Command::new(dz())
+        .args(["build", "--backend", "cpp", dir.to_str().unwrap()])
+        .output()
+        .expect("run dz");
     assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
     let exe = dir.join("build/bin").join(if cfg!(windows) { "process.exe" } else { "process" });
     let out = Command::new(&exe)
@@ -1496,7 +1501,10 @@ fn a_module_may_share_a_name_with_the_runtime() {
         "pub fn index(n: i32) -> i32 {\n    return n * 2\n}\n",
     )
     .unwrap();
-    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("run dz");
+    let out = Command::new(dz())
+        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+        .output()
+        .expect("run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "8");
     let _ = std::fs::remove_dir_all(&dir);
@@ -1516,7 +1524,10 @@ fn eprintln_writes_to_stderr() {
         "[module]\nname = \"streams\"\nsources = [\"src/**/*.dz\"]\n",
         "fn main() {\n    println!(\"out {}\", 1)\n    eprintln!(\"err {:x}\", 255)\n    print!(\"a\")\n    eprint!(\"b{{}}\")\n    println!(\"\")\n}\n",
     );
-    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("run dz");
+    let out = Command::new(dz())
+        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+        .output()
+        .expect("run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "out 1\na");
     let stderr = normalise(&String::from_utf8_lossy(&out.stderr));
@@ -1536,7 +1547,7 @@ fn a_tracked_build_reports_leaks_and_bad_frees() {
     }
     let run = |dir: &Path| {
         Command::new(dz())
-            .args(["run", dir.to_str().unwrap(), "--track-memory"])
+            .args(["run", "--backend", "cpp", dir.to_str().unwrap(), "--track-memory"])
             .output()
             .expect("failed to run dz")
     };
@@ -1619,7 +1630,7 @@ fn main() {
         (false, "region free 7\nregion end 8\ntemp free 9"),
     ] {
         let dir = scratch(&format!("dz_poison_{tracked}"), manifest, source);
-        let mut args = vec!["run", dir.to_str().unwrap()];
+        let mut args = vec!["run", "--backend", "cpp", dir.to_str().unwrap()];
         if tracked {
             args.push("--track-memory");
         }
@@ -1650,7 +1661,7 @@ fn a_build_mode_can_be_chosen_on_the_command_line() {
     );
     for mode in ["--debug", "--release", "--shipping"] {
         let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap(), mode])
+            .args(["run", "--backend", "cpp", dir.to_str().unwrap(), mode])
             .output()
             .expect("failed to run dz");
         assert!(
@@ -1666,7 +1677,7 @@ fn a_build_mode_can_be_chosen_on_the_command_line() {
     }
 
     let bad = Command::new(dz())
-        .args(["run", dir.to_str().unwrap(), "--nonsense"])
+        .args(["run", "--backend", "cpp", dir.to_str().unwrap(), "--nonsense"])
         .output()
         .expect("failed to run dz");
     assert!(!bad.status.success(), "an unknown option should be refused");
@@ -1686,7 +1697,7 @@ fn dz_test_runs_the_projects_tests() {
     let dir = copy_fixture("tests", "dz_test_fixture");
 
     let out = Command::new(dz())
-        .args(["test", dir.to_str().unwrap()])
+        .args(["test", "--backend", "cpp", dir.to_str().unwrap()])
         .output()
         .expect("failed to run dz");
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -1701,7 +1712,7 @@ fn dz_test_runs_the_projects_tests() {
 
     // A filter selects by substring.
     let filtered = Command::new(dz())
-        .args(["test", dir.to_str().unwrap(), "commutes"])
+        .args(["test", "--backend", "cpp", dir.to_str().unwrap(), "commutes"])
         .output()
         .expect("failed to run dz");
     let text = String::from_utf8_lossy(&filtered.stdout);
@@ -1862,7 +1873,7 @@ fn a_second_project_reuses_the_compiled_standard_library() {
     let cache = first.join("cache");
     let build = |dir: &Path| {
         let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap()])
+            .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
             .env("DZ_CACHE_DIR", &cache)
             .output()
             .expect("failed to run dz");
@@ -2028,7 +2039,7 @@ fn a_failing_test_is_reported_and_does_not_stop_the_rest() {
         source,
     );
     let out = Command::new(dz())
-        .args(["test", dir.to_str().unwrap()])
+        .args(["test", "--backend", "cpp", dir.to_str().unwrap()])
         .output()
         .expect("failed to run dz");
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -2060,7 +2071,7 @@ fn dz_bench_times_the_projects_benchmarks() {
     let dir =
         scratch("dz_bench_smoke", "[module]\nname = \"b\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n", source);
     let out = Command::new(dz())
-        .args(["bench", dir.to_str().unwrap()])
+        .args(["bench", "--backend", "cpp", dir.to_str().unwrap()])
         .output()
         .expect("failed to run dz");
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -2091,8 +2102,10 @@ fn the_benchmark_suite_agrees_with_its_cpp_baseline() {
         return;
     }
     let dir = repo_root().join("tests/bench");
-    let out =
-        Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("failed to run dz");
+    let out = Command::new(dz())
+        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+        .output()
+        .expect("failed to run dz");
     if !out.status.success() {
         // `import cpp` needs libclang; without it the suite cannot be built at all.
         eprintln!("skipping: the benchmark suite did not build (libclang missing?)");
@@ -2119,7 +2132,7 @@ fn timings_name_every_phase_on_standard_error() {
     }
     let dir = copy_fixture("hello", "dz_timings");
     let out = Command::new(dz())
-        .args(["run", "--timings", dir.to_str().unwrap()])
+        .args(["run", "--backend", "cpp", "--timings", dir.to_str().unwrap()])
         .output()
         .expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -2187,7 +2200,7 @@ fn float_text_is_the_same_without_to_chars() {
     let mut flags = std::env::var("DZ_CXXFLAGS").unwrap_or_default();
     flags.push_str(" -DDZ_FLOAT_FALLBACK");
     let out = Command::new(dz())
-        .args(["run", dir.to_str().unwrap()])
+        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
         .env("DZ_CXXFLAGS", flags.trim())
         .output()
         .unwrap();
@@ -2211,7 +2224,10 @@ fn a_union_switch_ends_in_else() {
         "[module]\nname = \"switching\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "union Shape {\n    Circle { r: f32 }\n    Square { side: f32 }\n    Tri { b: f32, h: f32 }\n}\n\nenum Dir {\n    Left\n    Right\n}\n\nfn area(s: &Shape) -> f32 {\n    switch s {\n        case Circle(&c) {\n            return c.r * c.r * 3\n        }\n        case Square(&q) {\n            return q.side * q.side\n        }\n        case Tri(&t) {\n            return t.b * t.h / 2\n        }\n    }\n}\n\nfn sign(d: Dir) -> i32 {\n    switch d {\n        case Left {\n            return -1\n        }\n        case Right {\n            return 1\n        }\n    }\n}\n\nfn main() {\n    println!(\"{} {} {}\", area(&Shape::Tri{ b: 2, h: 3 }), area(&Shape::Square{ side: 2 }), sign(Dir::Right))\n}\n",
     );
-    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz())
+        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(stdout.trim(), "3 4 1");
@@ -2248,7 +2264,10 @@ fn a_checks_location_is_a_constant_of_its_function() {
         "[module]\nname = \"located\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "fn pick(xs: &[]i32, i: usize, d: i32) -> i32 {\n    return xs[i] / d + xs[i + 1] / d\n}\n\nfn main() {\n    let xs: [3]i32 = [10, 20, 30]\n    println!(\"{}\", pick(&xs, 0, 5))\n    println!(\"{}\", pick(&xs, 2, 5))\n}\n",
     );
-    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz())
+        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "the second pick reads past the end");
@@ -2353,7 +2372,10 @@ fn a_function_that_never_returns_is_noreturn() {
         "[module]\nname = \"failing\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "fn fail(i: usize) {\n    panic!(\"bad {}\", i)\n}\n\nfn spin() {\n    loop {\n        fail(1)\n    }\n}\n\nfn maybe(i: usize) {\n    if i > 5 {\n        return\n    }\n    panic!(\"small {}\", i)\n}\n\nfn checks(i: usize) -> usize {\n    if i > 3 {\n        fail(i)\n    }\n    return i\n}\n\nfn main() {\n    maybe(9)\n    println!(\"{}\", checks(2))\n    if checks(3) == 4 {\n        spin()\n    }\n    fail(7)\n}\n",
     );
-    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz())
+        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "`fail(7)` panics");
@@ -2393,8 +2415,10 @@ fn a_box_of_an_abstract_base_holds_a_derived_value() {
         "[module]\nname = \"shapes\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "struct Shape {\n    pub virtual fn area(&self) -> i32\n}\n\nstruct Square : Shape {\n    pub side: i32 = 0\n    pub name: String = String(\"a name long enough to be on the heap\")\n\n    pub override fn area(&self) -> i32 {\n        return side * side\n    }\n}\n\nimpl Drop for Square {\n    fn drop(&mut self) {\n        println!(\"drop {}\", side)\n    }\n}\n\nfn main() {\n    let mut shapes = List<Box<Shape>>()\n    shapes.push(Box<Square>(Square{ side: 3 }))\n    shapes.push(Box<Square>(Square{ side: 4 }))\n    for &s in shapes {\n        if let &x = s {\n            println!(\"{}\", x.area())\n        }\n    }\n}\n",
     );
-    let out =
-        Command::new(dz()).args(["run", "--track-memory", dir.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz())
+        .args(["run", "--backend", "cpp", "--track-memory", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{stderr}");
     assert!(!stderr.contains("leak"), "{stderr}");
@@ -2422,7 +2446,7 @@ fn an_rc_of_an_abstract_base_holds_a_derived_value() {
     );
     for mode in ["--debug", "--release"] {
         let out = Command::new(dz())
-            .args(["run", "--track-memory", mode, dir.to_str().unwrap()])
+            .args(["run", "--backend", "cpp", "--track-memory", mode, dir.to_str().unwrap()])
             .output()
             .unwrap();
         let stderr = String::from_utf8_lossy(&out.stderr);
@@ -2500,8 +2524,10 @@ fn a_moved_out_value_leaves_no_husk_to_destroy() {
         "[module]\nname = \"husks\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         HUSKS_SRC,
     );
-    let out =
-        Command::new(dz()).args(["run", "--track-memory", dir.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz())
+        .args(["run", "--backend", "cpp", "--track-memory", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{stderr}");
@@ -2646,8 +2672,10 @@ fn a_parameter_moved_on_is_used_in_place() {
         "[module]\nname = \"shelving\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "struct Loud {\n    pub id:  i32\n    m_owned: own ^mut i32 = null\n\n    pub Loud(id: i32) {\n        self.id = id\n    }\n}\n\nimpl Drop for Loud {\n    fn drop(&mut self) {\n        println!(\"drop {}\", id)\n    }\n}\n\nfn shelve(name: String, shelf: &mut List<String>) kills shelf@items sends name to shelf {\n    shelf.push(name)\n}\n\nfn shelve_loud(l: Loud, shelf: &mut List<Loud>) kills shelf@items sends l to shelf {\n    shelf.push(l)\n}\n\nfn measure(name: String) -> usize {\n    return name.byte_len()\n}\n\nfn shelve_some(name: String, shelf: &mut List<String>, keep: bool) kills shelf@items sends name to shelf {\n    if keep {\n        shelf.push(name)\n    }\n}\n\nfn main() {\n    let mut shelf = List<String>()\n    shelve(String(\"a name long enough to be on the heap\"), &mut shelf)\n    shelve_some(String(\"another that is on the heap as well\"), &mut shelf, true)\n    shelve_some(String(\"and one dropped where it was passed\"), &mut shelf, false)\n    println!(\"{} {} {}\", shelf.len(), shelf[1], measure(String(\"four\")))\n    let mut loud = List<Loud>()\n    shelve_loud(Loud(7), &mut loud)\n    println!(\"shelved\")\n}\n",
     );
-    let out =
-        Command::new(dz()).args(["run", "--track-memory", dir.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz())
+        .args(["run", "--backend", "cpp", "--track-memory", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{stderr}");
@@ -2699,7 +2727,10 @@ fn the_release_smoke_program_compiles() {
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::write(dir.join("dazzle.toml"), constant("HELLO_TOML")).unwrap();
     std::fs::write(dir.join("src/main.dz"), constant("HELLO_DZ")).unwrap();
-    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz())
+        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
         out.status.success() && stdout.contains("hello from Dazzle"),
@@ -2752,7 +2783,7 @@ fn whole_program_benchmarks_agree_with_their_cpp_halves() {
             .map(|flag| if msvc && flag == "-ffp-contract=off" { "/fp:precise" } else { flag })
             .collect();
         let mut build = Command::new(dz());
-        build.args(["build", dir.to_str().unwrap()]);
+        build.args(["build", "--backend", "cpp", dir.to_str().unwrap()]);
         if !flags.is_empty() {
             let mut dz_flags = std::env::var("DZ_CXXFLAGS").unwrap_or_default();
             for f in &flags {
@@ -2871,7 +2902,7 @@ fn the_cpp_compiler_can_be_chosen_at_four_levels() {
 
     let ran = |dir: &std::path::Path, args: &[&str]| -> (bool, String) {
         let mut c = Command::new(dz());
-        c.arg("build").arg(dir).args(args);
+        c.args(["build", "--backend", "cpp"]).arg(dir).args(args);
         // `DZ_CXX` sits *above* the manifest in the precedence this test is checking, and
         // CI sets it for the whole job to pin the matrix entry — so leaving it in the
         // environment made the manifest levels unobservable and the test passed only on a
@@ -2941,8 +2972,10 @@ fn a_recipe_can_pass_flags_to_the_compiler() {
         .replace("defines      = [\"MINI_SCALE=3\"]", "flags        = [\"-DMINI_SCALE=3\"]");
     std::fs::write(&manifest, moved).unwrap();
 
-    let out =
-        Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("failed to run dz");
+    let out = Command::new(dz())
+        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+        .output()
+        .expect("failed to run dz");
     assert!(
         out.status.success(),
         "a flag from the recipe should reach the compiler\n{}",
@@ -2979,9 +3012,9 @@ fn a_module_named_after_a_build_directory_does_not_collide() {
         );
         // Build first, so the executable exists where a harness directory would go.
         for args in [
-            vec!["build", dir.to_str().unwrap()],
-            vec!["bench", dir.to_str().unwrap()],
-            vec!["test", dir.to_str().unwrap()],
+            vec!["build", "--backend", "cpp", dir.to_str().unwrap()],
+            vec!["bench", "--backend", "cpp", dir.to_str().unwrap()],
+            vec!["test", "--backend", "cpp", dir.to_str().unwrap()],
         ] {
             let out = Command::new(dz()).args(&args).output().expect("failed to run dz");
             assert!(
@@ -3005,8 +3038,10 @@ fn hello_world_runs() {
     // by `every_program_produces_its_expected_output`, and two `dz run`s sharing one
     // `build/` overwrite each other's objects mid-link.
     let dir = copy_fixture("hello", "dz_hello_world");
-    let out =
-        Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("failed to run dz");
+    let out = Command::new(dz())
+        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+        .output()
+        .expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "Hello, world!");
 }
@@ -3040,8 +3075,10 @@ fn a_build_ignores_cpp_left_behind_by_a_module_that_is_gone() {
     std::fs::create_dir_all(&cpp).unwrap();
     let stale = cpp.join("removed_module.cpp");
     std::fs::write(&stale, "#error this module no longer exists\n").unwrap();
-    let out =
-        Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("failed to run dz");
+    let out = Command::new(dz())
+        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+        .output()
+        .expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "Hello, world!");
     assert!(stale.exists(), "a file the build did not write was deleted");
@@ -3097,7 +3134,10 @@ fn main() {
     assert!(!instances.contains("unused("), "nor defined\n{instances}");
 
     if have_compiler() {
-        let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+        let out = Command::new(dz())
+            .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+            .output()
+            .unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "5");
     }
@@ -3165,7 +3205,7 @@ fn main() {
     // Two objects, one program.
     if have_compiler() {
         let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap()])
+            .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
             .output()
             .expect("failed to run dz");
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -3191,7 +3231,7 @@ fn a_module_being_edited_compiles_from_its_own_header_precompiled() {
     let objects = dir.join("build/obj/dz");
     let run = || {
         let out = Command::new(dz())
-            .args(["run", dir.to_str().unwrap()])
+            .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
             .output()
             .expect("failed to run dz");
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -3283,7 +3323,7 @@ fn a_debug_build_links_with_a_faster_linker_when_one_works() {
     .unwrap();
 
     let out = Command::new(dz())
-        .args(["run", dir.to_str().unwrap()])
+        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
         .env("PATH", &path)
         .env("DZ_CACHE_DIR", dir.join("cache"))
         .env_remove("DZ_CXXFLAGS")
@@ -3583,7 +3623,10 @@ fn a_function_is_a_value() {
          fn apply(f: fn(i32) -> i32, v: i32) -> i32 {\n    return f(v)\n}\n\n\
          fn main() {\n    let g = twice\n    println!(\"{} {}\", apply(twice, 21), g(3))\n}\n",
     );
-    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz())
+        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "42 6");
     let _ = std::fs::remove_dir_all(&dir);
@@ -3641,7 +3684,10 @@ fn a_vendored_library_is_compiled_once_and_again_when_a_header_changes() {
     }
     let dir = copy_fixture("cinterop", "dz_vendored_cache");
     let build = || {
-        let out = Command::new(dz()).args(["build", dir.to_str().unwrap()]).output().unwrap();
+        let out = Command::new(dz())
+            .args(["build", "--backend", "cpp", dir.to_str().unwrap()])
+            .output()
+            .unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     };
     let objects = || {
@@ -3684,8 +3730,12 @@ fn a_cmake_library_is_built_once_and_again_when_its_source_changes() {
     }
     let dir = copy_fixture("cmake", "dz_cmake_cache");
     let build = |args: &[&str]| {
-        let out =
-            Command::new(dz()).arg("build").args(args).arg(dir.to_str().unwrap()).output().unwrap();
+        let out = Command::new(dz())
+            .args(["build", "--backend", "cpp"])
+            .args(args)
+            .arg(dir.to_str().unwrap())
+            .output()
+            .unwrap();
         let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
         assert!(out.status.success(), "{stderr}");
         stderr.contains("building tally with CMake")
@@ -3725,7 +3775,7 @@ fn a_cmake_library_is_built_again_when_its_project_moves() {
         }
     }
     let build = |dir: &Path| {
-        let out = Command::new(dz()).arg("build").arg(dir).output().unwrap();
+        let out = Command::new(dz()).args(["build", "--backend", "cpp"]).arg(dir).output().unwrap();
         let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
         assert!(out.status.success(), "{stderr}");
         stderr.contains("building tally with CMake")
@@ -3792,7 +3842,10 @@ fn a_library_that_fails_to_compile_is_blamed_on_the_library() {
         "fn main() {\n    println!(\"{}\", 1)\n}\n",
     );
     std::fs::write(dir.join("broken.c"), "int broken(void) { return }\n").unwrap();
-    let out = Command::new(dz()).args(["build", dir.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz())
+        .args(["build", "--backend", "cpp", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "expected the build to fail:\n{stderr}");
     assert!(stderr.contains("DZ0701"), "expected DZ0701:\n{stderr}");
@@ -4163,10 +4216,16 @@ fn a_type_knows_its_generic_and_a_default_one_names_none() {
     {
         return;
     }
-    let out = Command::new(dz()).args(["run", own.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz())
+        .args(["run", "--backend", "cpp", own.to_str().unwrap()])
+        .output()
+        .unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "false true");
-    let out = Command::new(dz()).args(["run", unset.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz())
+        .args(["run", "--backend", "cpp", unset.to_str().unwrap()])
+        .output()
+        .unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success() && stderr.contains("names no type"), "{stderr}");
     let _ = std::fs::remove_dir_all(&own);
@@ -4244,7 +4303,10 @@ fn cpp20_uses_designated_initialisers_and_cpp17_does_not() {
 
         // Whichever form is used, the program must behave the same.
         if have_compiler() {
-            let run = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+            let run = Command::new(dz())
+                .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+                .output()
+                .unwrap();
             assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
             assert_eq!(normalise(&String::from_utf8_lossy(&run.stdout)), "1 2 4 2 5");
         }
@@ -4340,7 +4402,10 @@ fn std_clauses_hold_under_check_trusted() {
             format!("{text}\n[build]\ncheck_trusted = true\n")
         };
         std::fs::write(&manifest, text).unwrap();
-        let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("run dz");
+        let out = Command::new(dz())
+            .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+            .output()
+            .expect("run dz");
         let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "{fixture} under check_trusted:\n{stderr}");
@@ -4387,7 +4452,7 @@ fn main() {{
     let run = |name: &str, source: &str| {
         let dir = scratch(name, manifest, source);
         let out = Command::new(dz())
-            .args(["run", "--track-memory", dir.to_str().unwrap()])
+            .args(["run", "--backend", "cpp", "--track-memory", dir.to_str().unwrap()])
             .output()
             .unwrap();
         let _ = std::fs::remove_dir_all(&dir);

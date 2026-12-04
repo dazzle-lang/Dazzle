@@ -224,8 +224,8 @@ async function runProject(command) {
 
 // --- debugging -----------------------------------------------------------------------------
 //
-// There is no Dazzle debugger, and none is needed: every generated C++ statement carries a
-// `#line` naming its `.dz` source (spec §16.3), so the debug information a C++ compiler
+// There is no Dazzle debugger, and none is needed: every generated C statement carries a
+// `#line` naming its `.dz` source (spec §16.3), so the debug information a C compiler
 // writes already points at Dazzle files and lines. A `dazzle` launch configuration builds the
 // project with `dz build` and starts whichever native debugger fits what the build produced.
 

@@ -84,8 +84,8 @@ compiles and links in 0.19 s.
 file ([T-0348](T-0348-c-build-emits-only-modules-edit.md), done); only the affected modules
 lowered ([T-0349](T-0349-c-build-lowers-only-modules-edit.md), done); `std` compiled once per
 user ([T-0350](T-0350-c-build-compiles-std-once-per.md), done 2026-12-04). With them the C
-build has the parity asked for above; what is left is C as the default, the tests moved to
-it, and the C++ side deleted.
+build has the parity asked for above. C is the default since [T-0351](T-0351-c-default-backend-backend-cpp-keeps.md) (2026-12-04), the tests that pin C++ naming `--backend cpp`; what is left is moving those tests to C,
+and the C++ side deleted.
 
 **Where the code is**
 
