@@ -985,8 +985,11 @@ fn every_example_builds() {
             eprintln!("skipping {name}: it builds a library with CMake, which is not installed");
             continue;
         }
+        // Through C, as a user builds, but `sdl3`, whose ImGui panel calls C++ classes, which
+        // C cannot (D-0145): it builds through C++ until T-0342 reaches ImGui's C API.
+        let backend = if name == "sdl3" { "cpp" } else { "c" };
         let out = Command::new(dz())
-            .args(["build", dir.to_str().unwrap()])
+            .args(["build", "--backend", backend, dir.to_str().unwrap()])
             .output()
             .expect("failed to run dz");
         assert!(

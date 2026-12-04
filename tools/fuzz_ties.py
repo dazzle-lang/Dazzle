@@ -766,7 +766,7 @@ def build(path, cxx, allow=None):
     env = {"DZ_CXX": cxx, "DZ_CXXFLAGS": SANITIZE, "DZ_REGIONS": "0"}
     if allow:
         env["DZ_FUZZ_ALLOW"] = ",".join(sorted(allow))
-    r = dz(["build", "."], path, env)
+    r = dz(["build", "--backend", "cpp", "."], path, env)
     if r.returncode != 0:
         return None, r.stdout + r.stderr
     exe = path / "build" / "bin" / "fuzz"
