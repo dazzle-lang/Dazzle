@@ -339,7 +339,7 @@ fn file_line(path: &Path) -> Option<String> {
 
 /// The file the compiler `name` is, found as running it would find it, links followed, with
 /// its size and time: an upgraded compiler is another file, or the same one changed.
-fn tool_line(name: &str) -> Option<String> {
+pub(crate) fn tool_line(name: &str) -> Option<String> {
     let path = which(name)?;
     let real = std::fs::canonicalize(&path).unwrap_or(path);
     Some(format!("{} {}", file_line(&real)?, real.display()))

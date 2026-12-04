@@ -420,6 +420,73 @@ fn c_backend_programs_produce_their_expected_output() {
     });
 }
 
+/// `std`'s C and the runtime are compiled once per user, not once per project (T-0350): a
+/// second project built from clean compiles none of them, linking the objects the first left
+/// in the cache, and an optimised build, whose flags differ, compiles its own. The cache is
+/// the test's own folder.
+#[test]
+fn the_c_build_compiles_std_once_per_user() {
+    let Some(cc) = c_compiler() else {
+        eprintln!("skipping: no C compiler available");
+        return;
+    };
+    let cache = std::env::temp_dir().join(format!("dz_c_shared_std_cache_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&cache);
+    let first_dir = copy_fixture("allocators", "dz_c_shared_std_allocators");
+    let second_dir = copy_fixture("formatting", "dz_c_shared_std_formatting");
+    let build = |name: &str, release: bool| {
+        let dir = if name == "allocators" { first_dir.clone() } else { second_dir.clone() };
+        let mut cmd = Command::new(dz());
+        cmd.args(["build", dir.to_str().unwrap(), "--backend", "c", "--cc", &cc]);
+        if release {
+            cmd.arg("--release");
+        }
+        let out = cmd.env("DZ_CACHE_DIR", &cache).output().expect("failed to run dz");
+        assert!(out.status.success(), "{name}: {}", String::from_utf8_lossy(&out.stderr));
+        dir
+    };
+    // Each shared object and when it was written.
+    let objects = || -> Vec<(PathBuf, std::time::SystemTime)> {
+        let mut found: Vec<_> = std::fs::read_dir(cache.join("c"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .flat_map(|folder| std::fs::read_dir(folder.path()).into_iter().flatten().flatten())
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "o" || e == "obj"))
+            .map(|p| {
+                let written = std::fs::metadata(&p).unwrap().modified().unwrap();
+                (p, written)
+            })
+            .collect();
+        found.sort();
+        found
+    };
+
+    build("allocators", false);
+    let first = objects();
+    let names: Vec<String> =
+        first.iter().map(|(p, _)| p.file_stem().unwrap().to_string_lossy().into_owned()).collect();
+    for shared in ["std", "std.inst", "dz_rt"] {
+        assert!(names.iter().any(|n| n == shared), "{shared} is not in the cache: {names:?}");
+    }
+    let second = build("formatting", false);
+    assert_eq!(objects(), first, "a second project compiled std or the runtime again");
+    let own = std::fs::read_dir(second.join("build/c/obj")).unwrap().flatten();
+    for entry in own {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        assert!(
+            !name.starts_with("std.") && !name.starts_with("dz_rt."),
+            "compiled in the project: {name}"
+        );
+    }
+    build("formatting", true);
+    assert!(objects().len() > first.len(), "an optimised build linked the debug build's std");
+    for dir in [&cache, &first_dir, &second_dir] {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
 /// The TCC shipped with `dz` (T-0347), where `toolchain::bundled_tcc` looks for it: a
 /// `lib/tcc/` beside the executable or beside its folder. `cargo build` bundles none; CI's
 /// bundled-TCC step builds one with `tools/release.py tcc` and puts it in `target/lib/tcc/`.

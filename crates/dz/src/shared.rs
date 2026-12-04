@@ -78,7 +78,7 @@ impl Shared {
         // Its time is when a build last used the folder, which pruning goes by.
         let _ = std::fs::write(dir.join("used"), b"");
         if new {
-            prune(root, &dir);
+            prune(root, &dir, KEEP);
         }
         let files = names.iter().map(|n| dir.join("cpp").join(n)).collect();
         Shared { dir, files }
@@ -109,6 +109,28 @@ impl Shared {
     }
 }
 
+/// How many folders of shared C objects the cache keeps beyond those used in the last hour:
+/// one object each, and every build mode, compiler and `std` makes its own.
+const C_KEEP: usize = 48;
+
+/// The folder of one C object every project shares (T-0350), `c/std-<key>/`: `std.c`,
+/// `std.inst.c` or the runtime's `dz_rt.c`, whose text is the same whatever the program, and
+/// `key` a hash of that text, the headers it includes, the compiler and its flags. So a second
+/// project, or one built from clean, links the object an earlier build compiled. The folder
+/// holds the sources it was compiled from too, which its debug information names.
+pub fn c_object_dir(build: &Path, key: &str) -> PathBuf {
+    let root = root(build).join("c");
+    let dir = root.join(format!("std-{key}"));
+    let new = !dir.exists();
+    let _ = std::fs::create_dir_all(&dir);
+    // Its time is when a build last used the folder, which pruning goes by.
+    let _ = std::fs::write(dir.join("used"), b"");
+    if new {
+        prune(&root, &dir, C_KEEP);
+    }
+    dir
+}
+
 /// The per-user cache (`dz_project::user_cache_dir`), or where there is none, the build's
 /// own `obj/shared/`, which still serves every build of that project.
 fn root(build: &Path) -> PathBuf {
@@ -124,9 +146,9 @@ fn root(build: &Path) -> PathBuf {
     }
 }
 
-/// Remove all but the `KEEP` most recently used folders, never `current` and never one used
+/// Remove all but the `keep` most recently used folders, never `current` and never one used
 /// within `IN_USE`.
-fn prune(root: &Path, current: &Path) {
+fn prune(root: &Path, current: &Path, keep: usize) {
     let Ok(entries) = std::fs::read_dir(root) else { return };
     let mut folders: Vec<(std::time::SystemTime, PathBuf)> = entries
         .flatten()
@@ -140,7 +162,7 @@ fn prune(root: &Path, current: &Path) {
         .collect();
     folders.sort_by_key(|(used, _)| std::cmp::Reverse(*used));
     let now = std::time::SystemTime::now();
-    for (used, folder) in folders.into_iter().skip(KEEP) {
+    for (used, folder) in folders.into_iter().skip(keep) {
         let recent = now.duration_since(used).map_or(true, |age| age < IN_USE);
         if folder != current && !recent {
             // Another process may still be using it; it is made again if so.
@@ -227,7 +249,7 @@ mod tests {
             (0..3).map(|i| folder(&root, &format!("std-busy{i}"), Duration::ZERO)).collect();
         // Not the cache's: never touched, whatever its age.
         let other = folder(&root, "notes", day * 100);
-        prune(&root, &busy[0]);
+        prune(&root, &busy[0], KEEP);
         for dir in busy.iter().chain(&old[..KEEP - 3]).chain([&other]) {
             assert!(dir.exists(), "{} was removed", dir.display());
         }

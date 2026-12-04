@@ -3633,3 +3633,22 @@ last, taking the TCC away after so no other test runs with it. What is left: mac
 whether TCC's Mach-O output builds Dazzle is still to be found, so the release carries none;
 a Linux machine without the C library's development files; and the whole promise, `dz run`
 with no compiler installed, once C is the default (T-0342).
+
+## The C build compiles `std` once per user (T-0350; 2026-12-04)
+
+The last of T-0348's three steps. Four programs of `tests/run` wrote `std.c` and `std.inst.c`
+byte for byte the same, and `dz_rt.c` in one of two forms, `DZ_PARALLEL` 0 or 1. So the
+three are compiled once per user and shared, as the C++ build shares its `std` (T-0182), but
+each object on its own: a folder of the cache per object, named for a hash of its text, the
+runtime's header, the compiler file and the flags. A threaded and an unthreaded program then
+share `std` and differ only in the runtime. The first version left the project's include
+folders out of the compile, taking those four programs for all of them; `cinterop` showed
+otherwise: every file, `std.c` too, includes the headers the program imports. So only a
+program that imports no header of its own shares: the key cannot hold what such a header
+says, and its `std.c`, naming the header, was never another program's anyway. The sources go
+into the folder with the object and are compiled from there, so its debug information names
+files that live as long as it does. Builds at once compile into a file beside the name and
+rename it on, and the cache keeps 48 folders beyond those used in the last hour.
+
+From clean, `allocators` spends 80 ms in the C compiler through clang where it spent 214 ms,
+and 27 ms through TCC where it spent 66 ms.

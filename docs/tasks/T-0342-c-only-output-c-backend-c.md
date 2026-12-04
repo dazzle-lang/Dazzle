@@ -82,8 +82,10 @@ compiles and links in 0.19 s.
 **Module reuse and the shared `std` are three tasks of their own**, the user's full redesign
 (2026-12-03): each module's C a pure function of its own inputs, so an edit compiles one
 file ([T-0348](T-0348-c-build-emits-only-modules-edit.md), done); only the affected modules
-lowered ([T-0349](T-0349-c-build-lowers-only-modules-edit.md)); `std` compiled once per user
-([T-0350](T-0350-c-build-compiles-std-once-per.md)).
+lowered ([T-0349](T-0349-c-build-lowers-only-modules-edit.md), done); `std` compiled once per
+user ([T-0350](T-0350-c-build-compiles-std-once-per.md), done 2026-12-04). With them the C
+build has the parity asked for above; what is left is C as the default, the tests moved to
+it, and the C++ side deleted.
 
 **Where the code is**
 

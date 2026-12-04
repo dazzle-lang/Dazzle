@@ -2,10 +2,10 @@
 //!
 //! Analysis as for C++, then `dz_c` writes C into `build/c`, a C compiler (`--cc`, or `DZ_CC`,
 //! or for a debug build the TCC shipped with `dz`, or the system's: `c_compiler`) compiles
-//! each `.c` file into `build/c/obj`, and links `build/bin/<module>`. An
-//! object is reused when its source and flags are what built it, so an edit recompiles only
-//! the files whose text changed. Nothing else of the C++ build's machinery is here: no
-//! incremental analysis, no shared copy of `std`, no libraries.
+//! each `.c` file into `build/c/obj`, and links `build/bin/<module>`. An object is reused
+//! when its source and flags are what built it, so an edit recompiles only the files whose
+//! text changed; `std`'s and the runtime's are compiled once per user and shared between
+//! projects (`SHARED_SOURCES`, T-0350).
 
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -15,6 +15,8 @@ use std::time::Instant;
 use std::collections::HashSet;
 
 use dz_project::{ModuleId, Optimize};
+
+use crate::native::fnv1a;
 
 pub struct CArgs<'a> {
     pub entry: &'a str,
@@ -110,6 +112,27 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     match built {
         Ok(b) => done(&b.exe),
         Err(code) => code,
+    }
+}
+
+/// The C files whose text is the same whatever the program (T-0350): `std`'s, and the
+/// runtime's in one of two forms, with threads or without. Their objects are compiled once per
+/// user and shared (`shared::c_object_dir`).
+const SHARED_SOURCES: [&str; 3] = ["std.c", "std.inst.c", "dz_rt.c"];
+
+/// What a compile that succeeded leaves to do: record the key of a project's own object, or
+/// move a shared one onto its name.
+enum Done {
+    Key { path: PathBuf, key: String },
+    Shared { temp: PathBuf, obj: PathBuf },
+}
+
+impl Done {
+    /// After a compile that failed: a shared object's half-written file goes.
+    fn discard(self) {
+        if let Done::Shared { temp, .. } = self {
+            let _ = std::fs::remove_file(temp);
+        }
     }
 }
 
@@ -359,8 +382,13 @@ pub fn build(
         flags.push(lto.clone());
     }
     // The include directories and defines of everything the root reaches, as the C++
-    // build's (spec §15.1): the program's file includes the headers it imports.
+    // build's (spec §15.1): every file, `std`'s too, includes the headers the program imports.
     let cpp = ws.cpp_flags(ws.root);
+    // So `std`'s objects are shared (T-0350) only by a program that imports no header of its
+    // own: the key cannot hold what an imported header says, and an edited header followed by
+    // a clean build must compile `std` again. Such a program's `std.c` names its headers, so
+    // it was never another program's anyway.
+    let share = cpp.include_dirs.is_empty() && cpp.defines.is_empty();
     flags.extend(cpp.include_dirs.iter().map(|dir| crate::toolchain::include_dir(&cc, dir)));
     flags.extend(cpp.defines.iter().map(|define| crate::toolchain::define(&cc, define)));
     if let Ok(extra) = std::env::var("DZ_CFLAGS") {
@@ -382,16 +410,64 @@ pub fn build(
 
     // Each `.c` file compiled at once, each into its object, unless the object is current:
     // its text, the headers' and the command are what built it.
-    let headers: String =
-        out.files.iter().filter(|(n, _)| n.ends_with(".h")).map(|(_, t)| t.as_str()).collect();
+    let header_files: Vec<&(String, String)> =
+        out.files.iter().filter(|(n, _)| n.ends_with(".h")).collect();
+    let headers: String = header_files.iter().map(|(_, t)| t.as_str()).collect();
+    let ext = crate::toolchain::object_ext(&cc);
+    // The compiler's file, so an upgraded compiler at the same path compiles `std` again.
+    let tool = crate::fresh::tool_line(&cc).unwrap_or_default();
+    let compile = |src_path: &Path, obj: &Path, flags: &[String]| {
+        let mut c = crate::toolchain::command(&cc);
+        c.args(flags);
+        if msvc {
+            let mut fo = std::ffi::OsString::from("/Fo");
+            fo.push(obj);
+            c.arg("/c").arg(src_path).arg(fo);
+        } else {
+            c.arg("-c").arg(src_path).arg("-o").arg(obj);
+        }
+        c
+    };
     let mut jobs = Vec::new();
     let mut objects = Vec::new();
     for src in &out.sources {
         let src_path = c_dir.join(src);
-        let ext = crate::toolchain::object_ext(&cc);
-        let obj = obj_dir.join(format!("{}.{ext}", src.trim_end_matches(".c")));
-        let key_path = obj.with_extension("key");
+        let stem = src.trim_end_matches(".c");
         let text = std::fs::read_to_string(&src_path).unwrap_or_default();
+        if share && SHARED_SOURCES.contains(&src.as_str()) {
+            // Compiled once per user, whatever the project (T-0350): the object is in a folder
+            // named for everything that made it, and is there or is not.
+            let mut key = Vec::new();
+            for part in [src, &text, &headers, &cc, &tool].into_iter().chain(&flags) {
+                key.extend_from_slice(part.as_bytes());
+                key.push(0);
+            }
+            let dir = crate::shared::c_object_dir(c_dir, &format!("{:016x}", fnv1a(&key)));
+            let obj = dir.join(format!("{stem}.{ext}"));
+            objects.push(obj.clone());
+            if obj.is_file() {
+                continue;
+            }
+            // From a copy beside the object, which its debug information then names.
+            let copied = std::iter::once((src.as_str(), text.as_str()))
+                .chain(header_files.iter().map(|(n, t)| (n.as_str(), t.as_str())))
+                .all(|(name, text)| crate::shared::write(&dir.join(name), text.as_bytes()).is_ok());
+            if !copied {
+                eprintln!("error: cannot write the shared copy of {src} in {}", dir.display());
+                return Err(ExitCode::FAILURE);
+            }
+            // Written beside its name and renamed onto it, as another build may be compiling
+            // the same object at the same time.
+            let temp = crate::shared::temp_of(&obj);
+            jobs.push((
+                src.clone(),
+                compile(&dir.join(src), &temp, &flags),
+                Done::Shared { temp, obj },
+            ));
+            continue;
+        }
+        let obj = obj_dir.join(format!("{stem}.{ext}"));
+        let key_path = obj.with_extension("key");
         let mut h = std::collections::hash_map::DefaultHasher::new();
         (&text, &headers, &cc, &flags).hash(&mut h);
         let key = format!("{:016x}", h.finish());
@@ -400,33 +476,42 @@ pub fn build(
         if current {
             continue;
         }
-        let mut c = crate::toolchain::command(&cc);
-        c.args(&flags);
-        if msvc {
-            let mut fo = std::ffi::OsString::from("/Fo");
-            fo.push(&obj);
-            c.arg("/c").arg(&src_path).arg(fo);
-        } else {
-            c.arg("-c").arg(&src_path).arg("-o").arg(&obj);
-        }
-        jobs.push((src.clone(), c, key_path, key));
+        jobs.push((
+            src.clone(),
+            compile(&src_path, &obj, &flags),
+            Done::Key { path: key_path, key },
+        ));
     }
     let handles: Vec<_> = jobs
         .into_iter()
-        .map(|(src, mut c, key_path, key)| {
+        .map(|(src, mut c, done)| {
             std::thread::spawn(move || {
                 let out = c.output();
-                (src, out, key_path, key)
+                (src, out, done)
             })
         })
         .collect();
     let mut failed = false;
     for h in handles {
-        let (src, out, key_path, key) = h.join().expect("a compile thread");
+        let (src, out, done) = h.join().expect("a compile thread");
         match out {
             // What the compiler said, wherever it said it: `cl.exe` writes to standard output.
             Ok(o) if o.status.success() => {
-                let _ = std::fs::write(&key_path, key);
+                match done {
+                    Done::Key { path, key } => {
+                        let _ = std::fs::write(&path, key);
+                    }
+                    // Another build may have put the same object there first.
+                    Done::Shared { temp, obj } => {
+                        if std::fs::rename(&temp, &obj).is_err() {
+                            let _ = std::fs::remove_file(&temp);
+                            if !obj.is_file() {
+                                eprintln!("error: cannot write {}", obj.display());
+                                failed = true;
+                            }
+                        }
+                    }
+                }
                 let warnings = crate::toolchain::complaints(&cc, &o);
                 if !warnings.trim().is_empty() {
                     eprintln!("{}", warnings.trim_end());
@@ -437,10 +522,12 @@ pub fn build(
                     "error: {cc} failed on {src}:\n{}",
                     crate::toolchain::complaints(&cc, &o)
                 );
+                done.discard();
                 failed = true;
             }
             Err(e) => {
                 eprintln!("error: cannot run `{cc}`: {e}");
+                done.discard();
                 failed = true;
             }
         }
