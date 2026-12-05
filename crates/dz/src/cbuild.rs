@@ -259,13 +259,13 @@ pub fn build(
         // `__forceinline` not inlined": `#[inline]` asks for every call to be inlined
         // (T-0353), and a body that reaches itself is never marked, but `cl.exe` may still
         // decline one for reasons of its own, its depth limit among them, as GCC's budget
-        // declines a plain `inline`. The program is the same either way.
+        // declines a plain `inline`. The program is the same either way. C4723, "potential
+        // divide by 0": a float divided by zero is infinity or NaN, as IEEE 754 says and
+        // Dazzle defines it, and an integer divisor is checked before C divides by it.
         for f in ["/nologo", "/std:c11", "/experimental:c11atomics", "/utf-8", "/W4"] {
             flags.push(f.into());
         }
-        for w in ["/wd4100", "/wd4189", "/wd4701", "/wd4702", "/wd4703", "/wd4714"] {
-            flags.push(w.into());
-        }
+        flags.extend(MSVC_QUIET.iter().map(|w| w.to_string()));
     } else if !tcc {
         flags.push("-std=c11".into());
         // `-fwrapv` is not needed: signed arithmetic goes through the unsigned type.
@@ -837,6 +837,12 @@ pub fn write(
     Ok((out, started))
 }
 
+/// The warnings `cl.exe` gives about a correct program, which every compile of the C output
+/// turns off, and its link too, where an optimised build's code is generated. Why each is in
+/// the comment where the flags are built.
+const MSVC_QUIET: [&str; 7] =
+    ["/wd4100", "/wd4189", "/wd4701", "/wd4702", "/wd4703", "/wd4714", "/wd4723"];
+
 /// The C compiler: `--cc`, else `DZ_CC`, else the manifest's `cc` (its
 /// `[build.target.<os>]` first), else for a debug build the TCC shipped with `dz` (T-0347),
 /// else the system's ([`system_c_compiler`]). An optimised build never takes TCC unless
@@ -958,6 +964,8 @@ fn msvc_link(
 ) -> Command {
     let mut compile: Vec<String> = vec!["/nologo".into()];
     compile.extend(opt.iter().cloned());
+    // An optimised build generates its code at the link (`/GL`), and warns there too.
+    compile.extend(MSVC_QUIET.iter().map(|w| w.to_string()));
     let env = |var: &str| -> Vec<String> {
         std::env::var(var)
             .map(|v| v.split_whitespace().map(str::to_owned).collect())

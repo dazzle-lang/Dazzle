@@ -86,6 +86,17 @@ fn needs_cmake(dir: &Path) -> bool {
         .is_ok_and(|t| t.lines().any(|l| l.trim_start().starts_with("cmake ")))
 }
 
+/// A library the TCC shipped with `dz` cannot build: one with CMake, or with C++ sources,
+/// which `dz` builds with the system's compilers instead and says so (`beyond_tcc`).
+fn beyond_tcc(dir: &Path) -> bool {
+    let cpp = |l: &str| {
+        l.trim_start().starts_with("sources")
+            && [".cpp", ".cc", ".cxx"].iter().any(|ext| l.contains(&format!("{ext}\"")))
+    };
+    needs_cmake(dir)
+        || std::fs::read_to_string(dir.join("dazzle.toml")).is_ok_and(|t| t.lines().any(cpp))
+}
+
 /// CMake is needed only by a project that has such a recipe, so a machine without it still
 /// runs every other test.
 fn have_cmake() -> bool {
@@ -310,9 +321,13 @@ fn the_bundled_tcc_builds_every_c_program() {
         }
         let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
         let copy = copy_fixture(name, &format!("dz_bundled_tcc_{name}"));
+        // Both, so `dz` pairs the compilers itself: where TCC cannot build a library, the
+        // system's C compiler and its own C++ driver build it. CI's Windows row names
+        // `clang++`, which targets MSVC's runtime, and a MinGW `cc` beside it does not link.
         let out = Command::new(dz())
             .args(["run", copy.to_str().unwrap()])
             .env_remove("DZ_CC")
+            .env_remove("DZ_CXX")
             .output()
             .expect("failed to run dz");
         let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
@@ -345,8 +360,8 @@ fn the_bundled_tcc_builds_every_c_program() {
         // As paths, which compare equal whichever separator Windows spelled them with.
         let by_tcc =
             used.iter().any(|l| l.rsplit('\t').next().is_some_and(|p| Path::new(p) == tcc));
-        if needs_cmake(dir) {
-            assert!(!by_tcc, "{name}: a CMake library built by the bundled TCC");
+        if beyond_tcc(dir) {
+            assert!(!by_tcc, "{name}: a CMake or C++ library built by the bundled TCC");
             assert!(stderr.contains("cannot build"), "{name}: no note says why not TCC\n{stderr}");
         } else {
             assert!(by_tcc, "{name}: not built by the bundled TCC {}: {used:?}", tcc.display());
