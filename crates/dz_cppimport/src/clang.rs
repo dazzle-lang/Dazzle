@@ -597,7 +597,7 @@ unsafe fn type_macros(w: &mut Walker, index: CXIndex, main: &CString, args: &[CS
     for (name, loc) in candidates {
         match typed.remove(&name) {
             Some(value) if w.claim(&name) => {
-                let kind = DeclKind::Const { value, from_macro: true };
+                let kind = DeclKind::Const { value, from_macro: true, ty: None };
                 w.push(name, loc, kind);
             }
             Some(_) => {}
@@ -979,6 +979,7 @@ impl Walker {
                 CXCursor_TypedefDecl | CXCursor_TypeAliasDecl => self.typedef(c, loc),
                 CXCursor_MacroDefinition => self.macro_def(tu, c, loc),
                 CXCursor_UnionDecl => self.record(c, loc),
+                CXCursor_VarDecl => self.variable(c, loc),
                 _ => {}
             }
         }
@@ -1678,12 +1679,7 @@ impl Walker {
                 );
                 continue;
             }
-            let canonical = clang_getCanonicalType(t).kind;
-            let scalar = matches!(canonical, CXType_Bool | CXType_Enum)
-                || (CXType_Char_U..=CXType_LongDouble).contains(&canonical);
-            let ty = self.map_type(t);
-            let value = if scalar && !ty.is_blocked() { evaluate(v) } else { None };
-            let Some(value) = value else {
+            let Some((ty, value)) = self.constant(v) else {
                 self.skip(
                     full,
                     vloc,
@@ -1695,6 +1691,57 @@ impl Walker {
             out.push(StaticConst { name, loc: vloc, ty, value, docs: doc_comment(v) });
         }
         out
+    }
+
+    /// A `const` variable's type and value, when its type is a number, `bool` or enum and
+    /// libclang can evaluate it: what a class's `static constexpr` member and a namespace's
+    /// `constexpr` both become (spec §15.2).
+    unsafe fn constant(&mut self, v: CXCursor) -> Option<(CType, ConstValue)> {
+        let t = clang_getCursorType(v);
+        let canonical = clang_getCanonicalType(t).kind;
+        let scalar = matches!(canonical, CXType_Bool | CXType_Enum)
+            || (CXType_Char_U..=CXType_LongDouble).contains(&canonical);
+        if !scalar {
+            return None;
+        }
+        let ty = self.map_type(t);
+        if ty.is_blocked() {
+            return None;
+        }
+        Some((ty, evaluate(v)?))
+    }
+
+    /// A variable at a namespace's or the file's scope (T-0359). A constant whose value the
+    /// import can read is a Dazzle `const` of its declared type, `pr::LIMIT`; any other is
+    /// left out with its reason. A variable a header keeps to itself, `static int n;`, is its
+    /// own business and is passed over without one.
+    unsafe fn variable(&mut self, c: CXCursor, loc: Loc) {
+        let name = string(clang_getCursorSpelling(c));
+        let t = clang_getCursorType(c);
+        let constant = clang_isConstQualifiedType(t) != 0;
+        if constant {
+            if let Some((ty, value)) = self.constant(c) {
+                // `extern const int N;` and then `const int N = 4;`: one constant.
+                if self.claim(&name) {
+                    let kind = DeclKind::Const { value, from_macro: false, ty: Some(ty) };
+                    self.push_at(c, name, loc, kind);
+                }
+                return;
+            }
+        }
+        // A C++ constant at a namespace's scope is internal too, and is still the header's
+        // offer: only a variable is passed over for it.
+        if (!constant && clang_getCursorLinkage(c) != CXLinkage_External)
+            || self.skipped.iter().any(|s| s.name == name && s.scope == self.ns)
+        {
+            return;
+        }
+        let reason = if constant {
+            "a constant whose value is not a number, `bool` or enumerator the import can read"
+        } else {
+            "a global variable; globals are not imported"
+        };
+        self.skip(name, loc, reason);
     }
 
     /// One function's parameters, or `None` when any of them is a type Dazzle cannot name —
@@ -1897,8 +1944,8 @@ impl Walker {
         if !scoped {
             for v in &variants {
                 if self.claim(&v.name) {
-                    let kind =
-                        DeclKind::Const { value: ConstValue::Int(v.value), from_macro: false };
+                    let value = ConstValue::Int(v.value);
+                    let kind = DeclKind::Const { value, from_macro: false, ty: None };
                     self.push(v.name.clone(), v.loc, kind);
                 }
             }
@@ -1938,7 +1985,7 @@ impl Walker {
         }
         match number(&body) {
             Some(value) if self.claim(&name) => {
-                self.push_at(c, name, loc, DeclKind::Const { value, from_macro: true })
+                self.push_at(c, name, loc, DeclKind::Const { value, from_macro: true, ty: None })
             }
             Some(_) => {}
             // Not a number: a second parse decides whether it is anything else Dazzle can

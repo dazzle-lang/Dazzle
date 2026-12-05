@@ -1,8 +1,8 @@
 ---
 id: T-0359
-title: C++ namespace constants and global variables
+title: C++ namespace constants
 milestone: M7b
-status: open
+status: done
 kind: feature
 area: interop
 where: `crates/dz_cppimport/src/clang.rs` (the top-level walk, `type_macros`); `crates/dz_c/src/wrap.rs`
@@ -55,3 +55,19 @@ modern C++ headers use it instead. ImGui keeps its context in `GImGui`, a global
   variable from a function marked `#[main_thread]`, and `tests/errors` has one that
   touches it from a function without the mark.
 - Otherwise each variable is in `dz api`'s left-out list with its reason.
+
+**Done (2026-12-05), the constants.** The variables went to T-0364, which waits on the
+user's decision. `Walker::variable` (`crates/dz_cppimport/src/clang.rs`) reads a `VarDecl`
+at any namespace's or the file's scope. A `const` whose type is a number, `bool` or enum
+and whose value libclang evaluates, `Walker::constant` (shared with T-0357's static
+members), is a `DeclKind::Const` with `ty: Some(..)`, the declared type, which the checker
+gives the constant in place of the untyped integer a macro has. This departs from the plan
+above, which gave it a macro's rule: T-0357's static members kept their declared type, and a
+namespace's constant does the same, as a Dazzle `const` does. A C++ header's constant is
+written into the C as its value (`wrapped_const`), a C header's by its name. Any other
+constant and any global variable with external linkage is left out with its reason; a
+`static` variable is passed over. The header cache format is 9.
+
+Tested by `tests/run/cppinterop` (`shapes::LIMIT`, `RATIO`, `VERBOSE`, `FAVOURITE`, `PORT`)
+and `a_namespace_constant_is_a_typed_const_and_a_variable_is_left_out` in
+`crates/dz_cppimport/tests/import.rs`.

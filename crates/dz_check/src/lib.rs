@@ -1989,6 +1989,11 @@ impl Ctx<'_> {
                         values: variants.iter().map(|v| Some(v.value)).collect(),
                         foreign: true,
                     },
+                    // A variable keeps the type it is declared with, as a Dazzle `const`
+                    // does (T-0359).
+                    DeclKind::Const { ty: Some(t), .. } => {
+                        ItemSig::Const(self.foreign_ty(module.id, t))
+                    }
                     DeclKind::Const { value, .. } => ItemSig::Const(match value {
                         ConstValue::Int(v) => {
                             self.table.foreign_ints.insert(sym, *v);

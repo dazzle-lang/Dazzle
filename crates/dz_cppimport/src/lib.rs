@@ -277,8 +277,17 @@ pub enum DeclKind {
     Enum { scoped: bool, backing: CInt, variants: Vec<Enumerator> },
     /// `typedef Texture Texture2D`: a second name for a struct or enum.
     Alias { target: String },
-    /// An unscoped enumerator, or an object-like macro that is a number.
-    Const { value: ConstValue, from_macro: bool },
+    /// An unscoped enumerator, an object-like macro that is a number, or a `const` or
+    /// `constexpr` variable whose value libclang can read.
+    Const {
+        value: ConstValue,
+        from_macro: bool,
+        /// A variable's declared type, which the constant keeps as a Dazzle `const` keeps
+        /// its own (spec §15.2, T-0359). `None` for a macro or an enumerator, whose integer
+        /// is untyped as a literal is.
+        #[serde(default)]
+        ty: Option<CType>,
+    },
 }
 
 /// `static constexpr int MAX = 1024;` in a class: a value the C is written with, so it needs

@@ -22,6 +22,14 @@ enum class Kind {
     Square = 2,
 };
 
+// Constants at a namespace's scope, one of each kind: each is a Dazzle `const` of the type
+// it is declared with (spec §15.2, T-0359). A variable is not imported.
+constexpr int LIMIT = 64;
+constexpr double RATIO = 2.5;
+constexpr bool VERBOSE = false;
+constexpr Kind FAVOURITE = Kind::Square;
+const unsigned short PORT = 8080;
+
 /**
  * @brief The area of a shape of the given kind.
  *

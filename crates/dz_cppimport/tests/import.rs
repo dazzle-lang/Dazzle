@@ -71,12 +71,12 @@ fn a_c_header_imports_its_functions_structs_enums_and_macros() {
     );
     assert!(matches!(
         kind("MINI_SQUARE"),
-        DeclKind::Const { value: ConstValue::Int(4), from_macro: false }
+        DeclKind::Const { value: ConstValue::Int(4), from_macro: false, ty: None }
     ));
 
     assert!(matches!(
         kind("MINI_VERSION"),
-        DeclKind::Const { value: ConstValue::Int(7), from_macro: true }
+        DeclKind::Const { value: ConstValue::Int(7), from_macro: true, ty: None }
     ));
     assert!(matches!(
         kind("MINI_HALF"),
@@ -318,7 +318,7 @@ fn every_macro_naming_a_function_pointer_is_imported() {
     let f = CType::Fn { params: vec![I32], ret: Box::new(I32) };
     for name in ["f0", "f511", "f512", "f999"] {
         match &h.decl(name).unwrap_or_else(|| panic!("`{name}` was not imported")).kind {
-            DeclKind::Const { value: ConstValue::Typed(t), from_macro: true } => {
+            DeclKind::Const { value: ConstValue::Typed(t), from_macro: true, .. } => {
                 assert_eq!(*t, f, "{name}")
             }
             other => panic!("{name}: {other:?}"),
@@ -767,6 +767,51 @@ struct W {
     assert!(reason("W::operator==").contains("another type"));
     assert!(reason("W::operator<").contains("no `operator==`"));
     assert!(reason("W::operator<=").contains("does not have"));
+}
+
+#[test]
+fn a_namespace_constant_is_a_typed_const_and_a_variable_is_left_out() {
+    // T-0359, spec §15.2 — a `constexpr` or `const` the import can evaluate keeps its
+    // declared type; a global variable, or a constant with no value in the header, is left
+    // out saying why, and one the header keeps to itself is passed over.
+    let header = "namespace pr {
+enum class Kind { A, B };
+constexpr int LIMIT = 64;
+constexpr double RATIO = 2.5;
+const bool ON = true;
+constexpr Kind BEST = Kind::B;
+extern int counter;
+extern const int LATER;
+static int hidden;
+constexpr const char* NAME = \"pr\";
+}
+";
+    let Some(h) = import_text("t0359", "probe.hpp", header) else { return };
+    let konst = |name: &str| {
+        let d = h.decls.iter().find(|d| d.name == name).unwrap_or_else(|| panic!("{h:#?}"));
+        let DeclKind::Const { value, ty: Some(ty), from_macro: false } = &d.kind else {
+            panic!("{:?}", d.kind)
+        };
+        (value.clone(), ty.clone())
+    };
+    assert_eq!(konst("LIMIT"), (ConstValue::Int(64), I32));
+    assert!(
+        matches!(konst("RATIO"), (ConstValue::Float { value, single: false }, CType::Float { bits: 64 }) if value == 2.5)
+    );
+    assert_eq!(konst("ON"), (ConstValue::Int(1), CType::Bool));
+    assert!(matches!(konst("BEST"), (ConstValue::Int(1), CType::Named(n)) if n == "::pr::Kind"));
+
+    let reason = |name: &str| {
+        let s = h.skipped.iter().find(|s| s.name == name);
+        s.unwrap_or_else(|| panic!("`{name}` is not among the left out: {:#?}", h.skipped))
+            .reason
+            .clone()
+    };
+    assert!(reason("counter").contains("global variable"));
+    assert!(reason("LATER").contains("value"));
+    assert!(reason("NAME").contains("value"));
+    assert!(h.skipped.iter().all(|s| s.name != "hidden"), "{:#?}", h.skipped);
+    assert!(h.decls.iter().all(|d| d.name != "hidden" && d.name != "counter"));
 }
 
 #[test]

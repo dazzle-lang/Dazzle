@@ -43,7 +43,7 @@ a static member function becomes. Jolt reaches much through static functions
    float or enum type, which libclang can evaluate (`clang_Cursor_Evaluate`), becomes an
    associated constant with that value, as a namespace's `constexpr` does in T-0359.
 3. **Static variables.** A `static` data member that is not constant is a global
-   variable, and follows T-0359's rule.
+   variable, and follows T-0364's rule.
 
 **Done when** `tests/run/cppinterop` calls a static member function (one overloaded, one
 with a default argument) and reads a `static constexpr` member. A static variable is left out

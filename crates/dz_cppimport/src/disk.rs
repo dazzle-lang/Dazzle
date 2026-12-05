@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use crate::Header;
 
 /// Bumped when an entry's layout changes.
-const FORMAT: &str = "dz header cache 8";
+const FORMAT: &str = "dz header cache 9";
 
 /// How many entries are kept, the most recently written; one written within `IN_USE` is
 /// kept regardless, since another process may be about to read it.
@@ -198,13 +198,18 @@ mod tests {
                 ),
                 decl(
                     "BIG",
-                    DeclKind::Const { value: ConstValue::Int(i128::MIN), from_macro: true },
+                    DeclKind::Const {
+                        value: ConstValue::Int(i128::MIN),
+                        from_macro: true,
+                        ty: None,
+                    },
                 ),
                 decl(
                     "HALF",
                     DeclKind::Const {
                         value: ConstValue::Float { value: 0.5, single: true },
                         from_macro: true,
+                        ty: None,
                     },
                 ),
             ],
