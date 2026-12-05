@@ -584,7 +584,13 @@ pub fn build(
             reflects: out.reflects,
         });
     }
-    let mut link = crate::toolchain::command(&cc);
+    // A library with C++ sources needs the C++ runtime, which only the C++ driver adds: the
+    // same compiler's, so its objects and flags still agree.
+    let driver = match has_cpp_sources(ws) {
+        true => crate::native::cxx_driver_for(&cc).unwrap_or_else(|| cc.clone()),
+        false => cc.clone(),
+    };
+    let mut link = crate::toolchain::command(&driver);
     link.args(&objects).args(&lib_objects).arg("-o").arg(&exe);
     link.args(crate::toolchain::libraries(&cc, &inputs.dirs, &inputs.libs));
     for f in &inputs.frameworks {
@@ -648,7 +654,7 @@ pub fn build(
         link.arg(if tcc { "-gdwarf" } else { "-g" });
     }
     link.args(&extra);
-    let exe = link_with(link, &cc, exe, timings, started)?;
+    let exe = link_with(link, &driver, exe, timings, started)?;
     Ok(Built {
         exe,
         cc,
@@ -700,6 +706,15 @@ fn beyond_tcc(ws: &dz_project::Workspace) -> Option<String> {
         return Some("the program links macOS frameworks".to_owned());
     }
     None
+}
+
+/// Whether a library the workspace builds has C++ sources (spec §15.1).
+fn has_cpp_sources(ws: &dz_project::Workspace) -> bool {
+    ws.cpp_libs().into_iter().any(|(_, lib)| {
+        lib.sources
+            .iter()
+            .any(|s| dz_project::source_language(s) == Some(dz_project::SourceLang::Cpp))
+    })
 }
 
 /// The system's C compiler: the first of `cc`, `clang` and `gcc` that runs, else Visual

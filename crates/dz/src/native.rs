@@ -650,6 +650,37 @@ fn c_compiler_for(cxx: &str) -> Option<String> {
     Some(format!("{folder}{c}"))
 }
 
+/// The C++ driver of the same family as the C compiler `cc`, the inverse of
+/// [`c_compiler_for`]: `clang++` for `clang`, `g++` for `gcc`, `c++` for `cc`, keeping any
+/// target prefix, version suffix and folder. The C build links through it when a library has
+/// C++ sources, since only the C++ driver adds the C++ runtime (libc++ or libstdc++): linked
+/// through `clang` on macOS, `tests/bench`'s C++ baseline was missing `operator delete` and
+/// its typeinfo vtables. A name already a C++ driver is kept; `None` for one that says
+/// neither, such as TCC, which cannot compile C++ anyway.
+pub(crate) fn cxx_driver_for(cc: &str) -> Option<String> {
+    let path = Path::new(cc);
+    let file = path.file_name()?.to_str()?;
+    let (stem, ext) = match file.strip_suffix(".exe") {
+        Some(s) => (s, ".exe"),
+        None => (file, ""),
+    };
+    if stem.contains("++") {
+        return Some(cc.to_owned());
+    }
+    // A whole word of the name, between the start or a `-` and the end or a `-`: `tcc` is
+    // not `cc`. `gcc` comes before `cc`, which it ends with.
+    let cxx =
+        [("clang", "clang++"), ("gcc", "g++"), ("cc", "c++")].iter().find_map(|(from, to)| {
+            let i = stem.rfind(from)?;
+            let (before, after) = (&stem[..i], &stem[i + from.len()..]);
+            let whole = (before.is_empty() || before.ends_with('-'))
+                && (after.is_empty() || after.starts_with('-'));
+            whole.then(|| format!("{before}{to}{after}{ext}"))
+        })?;
+    let folder = cc.strip_suffix(file).unwrap_or("");
+    Some(format!("{folder}{cxx}"))
+}
+
 /// Every file under `dir`, by path and content, in a fixed order. `.git` is passed over: a
 /// submodule's checkout metadata says nothing about what it builds.
 fn tree_hash(dir: &Path) -> u64 {
@@ -707,7 +738,7 @@ pub(crate) fn fnv1a(bytes: &[u8]) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{c_compiler_for, depfile_inputs, up_to_date, write_stamp};
+    use super::{c_compiler_for, cxx_driver_for, depfile_inputs, up_to_date, write_stamp};
     use std::path::PathBuf;
     use std::time::{Duration, SystemTime};
 
@@ -774,6 +805,26 @@ mod tests {
             Some(r"C:\Program Files\LLVM\bin\clang.exe")
         );
         assert_eq!(c_compiler_for("icpx"), None);
+    }
+
+    #[test]
+    fn a_c_build_with_cpp_sources_links_through_the_cpp_driver() {
+        assert_eq!(cxx_driver_for("clang").as_deref(), Some("clang++"));
+        assert_eq!(cxx_driver_for("clang-18").as_deref(), Some("clang++-18"));
+        assert_eq!(cxx_driver_for("gcc-14").as_deref(), Some("g++-14"));
+        assert_eq!(cxx_driver_for("cc").as_deref(), Some("c++"));
+        assert_eq!(cxx_driver_for("/usr/bin/cc").as_deref(), Some("/usr/bin/c++"));
+        assert_eq!(
+            cxx_driver_for("x86_64-w64-mingw32-gcc").as_deref(),
+            Some("x86_64-w64-mingw32-g++")
+        );
+        assert_eq!(
+            cxx_driver_for(r"C:\Program Files\LLVM\bin\clang.exe").as_deref(),
+            Some(r"C:\Program Files\LLVM\bin\clang++.exe")
+        );
+        assert_eq!(cxx_driver_for("clang++").as_deref(), Some("clang++"));
+        assert_eq!(cxx_driver_for("tcc"), None);
+        assert_eq!(cxx_driver_for(r"C:\dz\lib\tcc\tcc.exe"), None);
     }
 
     #[test]
