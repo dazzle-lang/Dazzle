@@ -4946,7 +4946,7 @@ impl<'a, 'c> Body<'a, 'c> {
                 // built" (spec §7.3, 18.32).
                 let ty = self.cx.lower_path_type(path, path.span);
                 let ty = self.subst(&ty);
-                let kind = self.struct_literal(&ty, fields, e.span);
+                let kind = self.struct_literal(&ty, Some(path), fields, e.span);
                 self.mk(e, ty, kind)
             }
             // `[1, 2, 3]` — an array of exactly this many elements (spec §5.3).
@@ -9931,7 +9931,13 @@ impl<'a, 'c> Body<'a, 'c> {
         );
     }
 
-    fn struct_literal(&mut self, ty: &Ty, fields: &[FieldInit], span: Span) -> hir::ExprKind {
+    fn struct_literal(
+        &mut self,
+        ty: &Ty,
+        written: Option<&Path>,
+        fields: &[FieldInit],
+        span: Span,
+    ) -> hir::ExprKind {
         // The two structs the language provides are built by it: an error's message and
         // location are in static slots `error(…)` fills, and a location is `#location`'s.
         if let Ty::Builtin(b) = ty {
@@ -10010,6 +10016,40 @@ impl<'a, 'c> Body<'a, 'c> {
                     help,
                 );
             }
+        }
+        // A C++ class only a constructor makes is no aggregate: a literal would write its
+        // fields and leave out its vtable, so a virtual call on it would crash, or step
+        // around what its constructor does (spec §15.2, T-0367).
+        if sig.ctor_only {
+            // Named as the literal wrote it, `pr::Poly` through a namespace the recipe
+            // opens, which is what the constructor's call is written with too.
+            let name = match written {
+                Some(p) => {
+                    p.segments.iter().map(|s| s.name.name.as_str()).collect::<Vec<_>>().join("::")
+                }
+                None => crate::type_name_in_file(self.cx.res, self.cx.file, ty),
+            };
+            let why = "a C++ class with virtual functions, a `virtual` base or a constructor \
+                       of its own is made only by running a constructor";
+            let help = if sig.ctors.is_empty() {
+                format!(
+                    "{why}, and this one has none Dazzle can call: write a C++ function that \
+                     makes one, in a file the recipe's `sources` build, and import it \
+                     (spec §15.2, §15.6)"
+                )
+            } else {
+                // `Poly()` where that is all there is, and `ImVec2(…)` where the fields the
+                // literal meant to set are the arguments of one.
+                let args = if sig.ctors.iter().all(|c| c.params.is_empty()) { "" } else { "…" };
+                format!("{why}; call one: `{name}({args})` (spec §15.2)")
+            };
+            self.cx.error_help(
+                codes::CPP_CLASS_LITERAL,
+                span,
+                format!("`{name}` is built by a C++ constructor, not with a literal"),
+                "a literal skips its constructor",
+                help,
+            );
         }
         // An imported C union's members are one piece of memory, so writing two of them
         // writes the same bytes twice and only the last survives (spec §15.2, §18.41).
@@ -10169,7 +10209,7 @@ impl<'a, 'c> Body<'a, 'c> {
         // A variant carrying a struct is built as that struct is: its fields, its defaults,
         // its visibility, and none of it when it has a constructor (spec §7.5, 18.45).
         if let Some(carried) = variant.carries {
-            return match self.struct_literal(&Ty::plain(carried), fields, span) {
+            return match self.struct_literal(&Ty::plain(carried), None, fields, span) {
                 hir::ExprKind::StructLit { fields: payload, .. } => {
                     hir::ExprKind::UnionVariant { owner, index, payload }
                 }

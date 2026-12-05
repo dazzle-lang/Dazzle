@@ -106,6 +106,12 @@ pub struct Layout {
     pub boxed: bool,
     /// It has a public constructor taking no arguments, which makes a moved-from one again.
     pub default_ctor: bool,
+    /// Only a constructor makes one: it has a virtual function, its own or a base's, a
+    /// `virtual` base, or a constructor it or a base declares. It is no C++ aggregate, and
+    /// a literal writing its fields would leave out its vtable, or step around what its
+    /// constructor does, so Dazzle builds one only by calling a constructor (T-0367).
+    #[serde(default)]
+    pub ctor_only: bool,
 }
 
 /// A field of a [`Layout`]: where it starts, in bits from the class's start, and the size

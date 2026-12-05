@@ -336,7 +336,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
-- **[T-0367](tasks/T-0367-literal-builds-c-class-with-virtual.md)** A literal builds a C++ class with virtual functions without its vtable · bug, interop
+- **[T-0368](tasks/T-0368-c-class-with-virtual-functions-declared.md)** A C++ class with virtual functions declared with no value has no vtable · bug, interop
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (8 open)
 

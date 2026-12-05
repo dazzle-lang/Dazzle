@@ -20,6 +20,7 @@ global 5 15 15
 biggest 9 2.5
 kept 18 7
 sides 1 2
+poly 1 3 3 10
 tallied 2 3
 member 20 2.5 42
 packed 15 63 7 87

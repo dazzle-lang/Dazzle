@@ -219,7 +219,7 @@ libclang pass runs once and not on every build.
 | `const T&` | `&T` |
 | `T&&` | not imported: `&&` is C++'s spelling of a move, and §6.4 has its own |
 | `const char*` | `^cstr`: C's pointer, untied; a parameter takes a `&cstr` or a `const &cstr` too (T-0112) |
-| `struct` / `class` | `struct`, public fields mapped, private and protected C++ members become opaque padding — they stay in the type, since Dazzle never redeclares it, but cannot be named. A field whose type Dazzle cannot name yet is left out the same way. Every field defaults to zero, as `{}` makes it, so a literal names only the fields it sets |
+| `struct` / `class` | `struct`, public fields mapped, private and protected C++ members become opaque padding — they stay in the type, since Dazzle never redeclares it, but cannot be named. A field whose type Dazzle cannot name yet is left out the same way. Every field defaults to zero, as `{}` makes it, so a literal names only the fields it sets. A class C++ makes only by a constructor is not built with a literal (see constructor, below) |
 | `typedef` of a struct or enum | a second name for the same type |
 | a field of a struct with no name, `struct { ma_format format; … } playback;` | an ordinary field: `config.playback.format = …`. The struct is imported as `ma_device_config_playback` (the owner's name and the field's); one nested inside it takes the same rule one level down. An anonymous `struct { … };` with no field name is different, and its members belong to the enclosing struct |
 | a `struct` the header only declares | a **handle**: used behind `^T` and `^mut T`, never by value (§18.40) |
@@ -233,7 +233,7 @@ libclang pass runs once and not on every build.
 | `static` member function | an associated function (§7.3), called through the class: `shapes::Buffer::alive()`. A class's own `operator new` and `operator delete` are neither imported nor listed as left out: they are how C++ allocates the class, and the C++ that makes and frees one for Dazzle calls them |
 | an operator, a member or a free one whose first operand is the class | the operator trait it stands for (§11.2), so `a + b` is written as on a Dazzle type: `+ - * / %` are `Add`, `Sub`, `Mul`, `Div`, `Rem` at the right operand's type, unary `-` is `Neg`, `+= -= *= /= %=` are `AddAssign` and its siblings, `==` with the class itself is `Eq`, `<` with `==` is `Ord`, `operator[]` returning `T&` is `IndexMut` and returning `const T&` is `Index`. `!=`, `<=`, `>` and `>=` are made from `Eq` and `Ord`, as for every type. The rest, `operator()`, `operator=`, a conversion, `<<` and the like, are left out with the reason. An operator is a method like any other to the recipe: from a header without `keeps` it is `unsafe`, and one not `thread_safe` runs on the main thread |
 | `static constexpr` or `static const` data member of a number, `bool` or enum type | an associated constant (§7.3) of the member's own type, with the value C++ gives it: `shapes::Buffer::MAX`. A static data member that is not constant is left out, with the reason |
-| constructor | a constructor call, `Counter(10)`. A class whose constructors all take arguments has no default, so what builds an element at its default, `List::resize`, is refused for it (`DZ0590`); a `List` of it is otherwise like any other |
+| constructor | a constructor call, `Counter(10)`. **A class with a virtual function, its own or a base's, a `virtual` base, or a constructor it or a base declares is made only by a constructor**, as C++ makes it: it is no aggregate, and a literal of it is refused (`DZ0710`), since writing its fields would leave out its vtable, and a virtual call on it would crash, or step around what its constructor does. One that declares no constructor has the default one C++ gives it, `pr::Poly()`, where C++ gives one: not for an abstract class, nor for one with a member that cannot be made with no arguments. A class whose constructors all take arguments has no default, so what builds an element at its default, `List::resize`, is refused for it (`DZ0590`); a `List` of it is otherwise like any other |
 | destructor | **C++ runs it**, through its wrapper, where Dazzle drops the value, as it runs a Dazzle type's `drop`. The type is move-only, so it is never destroyed twice |
 | C++ copy constructor | not called: a class with a destructor is move-only whether or not it has one (D-0146). A class with no destructor is plain data, and copies as C copies it |
 | `namespace A::B` | nested scope: `ns::A::B::thing`. An `inline` namespace adds no segment, as in C++ |
@@ -263,7 +263,7 @@ imgui = { cpp = "imgui", namespaces = ["ImGui"] }
 
 ```dz
 ImGui::Begin("Scene")                          // what `imgui::ImGui::Begin` is, which still works
-ImGui::SetNextWindowPos(&imgui::ImVec2{ x: 16, y: 16 }, imgui::ImGuiCond_FirstUseEver)
+ImGui::SetNextWindowPos(&imgui::ImVec2(16, 16), imgui::ImGuiCond_FirstUseEver)
 imgui::ImGui_ImplOpenGL3_Init("#version 330 core")   // the header's globals keep the key
 ```
 

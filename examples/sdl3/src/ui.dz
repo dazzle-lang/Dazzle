@@ -63,10 +63,10 @@ pub fn draw_panel(s: &mut Settings, camera: &mut Camera, fps: f32) {
     imgui::ImGui_ImplSDL3_NewFrame()
     ImGui::NewFrame()
 
-    ImGui::SetNextWindowPos(&imgui::ImVec2{ x: 16, y: 16 }, imgui::ImGuiCond_FirstUseEver)
+    ImGui::SetNextWindowPos(&imgui::ImVec2(16, 16), imgui::ImGuiCond_FirstUseEver)
     // Wide enough for the labels at whatever size the font was scaled to.
     let width = ImGui::GetFontSize() * 25
-    ImGui::SetNextWindowSize(&imgui::ImVec2{ x: width, y: 0 }, imgui::ImGuiCond_FirstUseEver)
+    ImGui::SetNextWindowSize(&imgui::ImVec2(width, 0), imgui::ImGuiCond_FirstUseEver)
     ImGui::Begin("Scene")
     ImGui::Text(format!("{} fps, drawn by Dazzle", fps.round() as i32))
 

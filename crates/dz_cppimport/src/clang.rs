@@ -1459,6 +1459,7 @@ impl Walker {
             destructs,
             boxed,
             default_ctor,
+            ctor_only: ctor_only(decl, 0),
         })
     }
 
@@ -1612,6 +1613,28 @@ impl Walker {
         } else {
             Vec::new()
         };
+        // A class only a constructor makes, which declares none, is made by the one C++
+        // gives it, where C++ gives one: what a program calls in place of the literal the
+        // checker refuses, `pr::Poly()` (T-0367).
+        if is_cpp_record(c)
+            && ctor_only(c, 0)
+            && !declares_ctor(c)
+            && implicit_default(c, clang_getCursorType(c), false, 0)
+        {
+            let ctor = Method {
+                name: name.clone(),
+                loc,
+                params: Vec::new(),
+                ret: CType::Void,
+                ret_cast: false,
+                receiver: None,
+                docs: String::new(),
+                is_ctor: true,
+                op: None,
+                cpp_name: None,
+            };
+            methods.insert(0, ctor);
+        }
         if is_cpp_record(c) {
             if let Some(text) = self.forwarder(c, &cpp) {
                 self.forwarders.insert(cpp.clone(), text);
@@ -3500,6 +3523,127 @@ unsafe fn default_constructible(decl: CXCursor) -> bool {
         }
     }
     !declared
+}
+
+/// Whether `m`, a member of a class, is a constructor it declares: a plain one, or a
+/// template of one.
+unsafe fn is_declared_ctor(m: CXCursor) -> bool {
+    match clang_getCursorKind(m) {
+        CXCursor_Constructor => true,
+        CXCursor_FunctionTemplate => clang_getTemplateCursorKind(m) == CXCursor_Constructor,
+        _ => false,
+    }
+}
+
+/// Whether class `decl` declares a constructor of its own, of any kind.
+unsafe fn declares_ctor(decl: CXCursor) -> bool {
+    children(members_cursor(decl)).into_iter().any(|m| is_declared_ctor(m))
+}
+
+/// The definition of the class a base specifier names, or `None` where the header has none.
+unsafe fn base_definition(b: CXCursor) -> Option<CXCursor> {
+    let ty = clang_getCanonicalType(clang_getCursorType(b));
+    let def = clang_getCursorDefinition(clang_getTypeDeclaration(ty));
+    (clang_Cursor_isNull(def) == 0).then_some(def)
+}
+
+/// Whether only a constructor makes a `decl` (see [`Layout::ctor_only`]): a virtual
+/// function, its own or a base's, a `virtual` base, or a constructor it or a base declares.
+/// A class reached too deep to tell is taken to be one, since refusing a literal is safe
+/// and a literal of such a class is not.
+unsafe fn ctor_only(decl: CXCursor, depth: u32) -> bool {
+    if depth > 16 {
+        return true;
+    }
+    for m in children(members_cursor(decl)) {
+        if is_declared_ctor(m) {
+            return true;
+        }
+        match clang_getCursorKind(m) {
+            CXCursor_CXXMethod | CXCursor_Destructor if clang_CXXMethod_isVirtual(m) != 0 => {
+                return true;
+            }
+            CXCursor_CXXBaseSpecifier => {
+                if clang_isVirtualBase(m) != 0 {
+                    return true;
+                }
+                if base_definition(m).is_some_and(|def| ctor_only(def, depth + 1)) {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Whether C++ gives class `decl` of type `ty`, which declares no constructor, a default
+/// constructor that can be called: it is not abstract, unless it is made `as_base` of
+/// another, and each base and member can be made with no arguments. Conservative where
+/// libclang does not say: a reference or `const` member, or a union holding a class, is
+/// taken to leave it without one, as is a class too deep to tell. Wrong the other way, the
+/// wrapper would not compile.
+unsafe fn implicit_default(decl: CXCursor, ty: CXType, as_base: bool, depth: u32) -> bool {
+    let own = members_cursor(decl);
+    if depth > 8 || (!as_base && clang_CXXRecord_isAbstract(own) != 0) {
+        return false;
+    }
+    let union = clang_getCursorKind(own) == CXCursor_UnionDecl;
+    for m in children(own) {
+        if clang_getCursorKind(m) == CXCursor_CXXBaseSpecifier {
+            // A base's default constructor may be protected: the derived class's calls it.
+            let Some(def) = base_definition(m) else { return false };
+            let base_ty = clang_getCanonicalType(clang_getCursorType(m));
+            if !default_reachable(def, base_ty, true, depth + 1) {
+                return false;
+            }
+        }
+    }
+    // The fields of `ty`, not of `own`: a template's instance has its members' types bound.
+    for f in fields_of(ty) {
+        let mut ty = clang_getCanonicalType(clang_getCursorType(f));
+        while ty.kind == CXType_ConstantArray {
+            ty = clang_getCanonicalType(clang_getArrayElementType(ty));
+        }
+        if matches!(ty.kind, CXType_LValueReference | CXType_RValueReference)
+            || clang_isConstQualifiedType(ty) != 0
+        {
+            return false;
+        }
+        if ty.kind == CXType_Record {
+            if union {
+                return false;
+            }
+            let def = clang_getCursorDefinition(clang_getTypeDeclaration(ty));
+            if clang_Cursor_isNull(def) != 0 || !default_reachable(def, ty, false, depth + 1) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Whether a member or base of class `decl`, of type `ty`, can be made with no arguments:
+/// by a default constructor it declares, public (or protected, for a base), or by the one
+/// C++ gives a class that declares none.
+unsafe fn default_reachable(decl: CXCursor, ty: CXType, base: bool, depth: u32) -> bool {
+    let mut declared = false;
+    for m in children(members_cursor(decl)) {
+        if !is_declared_ctor(m) {
+            continue;
+        }
+        declared = true;
+        let access = clang_getCXXAccessSpecifier(m);
+        if clang_getCursorKind(m) == CXCursor_Constructor
+            && clang_CXXConstructor_isDefaultConstructor(m) != 0
+            && (access == CX_CXXPublic || (base && access == CX_CXXProtected))
+            && clang_getCursorAvailability(m) != CXAvailability_NotAvailable
+        {
+            return true;
+        }
+    }
+    // A base may be abstract: it is made only as a part of the class deriving from it.
+    !declared && implicit_default(decl, ty, base, depth)
 }
 
 unsafe fn children(c: CXCursor) -> Vec<CXCursor> {

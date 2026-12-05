@@ -648,6 +648,11 @@ pub const CPP_CMAKE_FAILED: &str = "DZ0708";
 /// A header of a library with a CMake build that no build has installed yet. The editor
 /// never runs CMake, so a `dz build` has to come first (spec §15.1, D-0090).
 pub const CPP_NOT_BUILT: &str = "DZ0709";
+/// A literal of an imported C++ class that only a constructor makes: one with a virtual
+/// function, its own or a base's, a `virtual` base, or a constructor it or a base declares.
+/// It is no C++ aggregate, and writing its fields would leave out its vtable or step around
+/// what its constructor does; it is built by calling a constructor (spec §15.2, T-0367).
+pub const CPP_CLASS_LITERAL: &str = "DZ0710";
 
 // --- DZ08xx: code generation ---------------------------------------------------
 

@@ -3636,6 +3636,36 @@ fn a_c_union_literal_sets_one_member() {
 }
 
 #[test]
+fn a_cpp_class_with_virtual_functions_is_not_built_with_a_literal() {
+    // spec §15.2, T-0367 — a class with a virtual function is no C++ aggregate: a literal
+    // would write its fields and leave its vtable out, and the virtual call would crash. The
+    // default constructor C++ gives it is imported, and is what the help names; a plain
+    // struct's literal is still how one is written.
+    let dir = scratch(
+        "dz_import_virtual_literal",
+        "[module]\nname = \"v\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\nlib = { cpp = \"api\", namespaces = [\"pr\"] }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.hpp\"]\nkeeps = []\n",
+        "fn main() {\n    let mut p = pr::Poly{ x: 2 }\n    let mut q = pr::Poly()\n    \
+         let plain = pr::Plain{ x: 1 }\n    \
+         println!(\"{} {} {}\", pr::call(&mut p), pr::call(&mut q), plain.x)\n}\n",
+    );
+    std::fs::write(
+        dir.join("api.hpp"),
+        "#pragma once\nnamespace pr {\nclass Poly {\npublic:\n    virtual int f() { return 1; }\n    \
+         int x = 0;\n};\nstruct Plain { int x; };\ninline int call(Poly& p) { return p.f(); }\n}\n",
+    )
+    .unwrap();
+    let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if stderr.contains("DZ0703") {
+        return; // no libclang here
+    }
+    assert_eq!(stderr.matches("error[").count(), 1, "expected one error:\n{stderr}");
+    assert_eq!(stderr.matches("DZ0710").count(), 1, "expected the literal refused:\n{stderr}");
+    assert!(stderr.contains("`pr::Poly()`"), "the help names the constructor:\n{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_c_bit_field_has_no_address() {
     // spec §15.2 — a bit-field is a few bits inside another member, and C++ has no pointer
     // or reference to one. The ordinary field beside it is unaffected.

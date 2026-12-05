@@ -294,6 +294,22 @@ public:
     int face() const { return 2; }
 };
 
+// A class with virtual functions and no constructor of its own is made by the default one
+// C++ gives it, `shapes::Poly()`, which sets its vtable; a literal of it is refused, since
+// it would leave the vtable out (T-0367). `PolyMore` overrides through the base's.
+class Poly {
+public:
+    virtual int f() const { return 1 + x; }
+    int x = 0;
+};
+
+class PolyMore : public Poly {
+public:
+    int f() const override { return 10 + x; }
+};
+
+inline int call_poly(const Poly& p) { return p.f(); }
+
 // A base that is a template's instance gives its members, as Jolt's `RefTarget<T>` gives
 // `SetEmbedded()` (spec §15.2).
 template <typename T>

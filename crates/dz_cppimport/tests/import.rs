@@ -1048,10 +1048,12 @@ struct F : C { int f = 7; };
         Some(64)
     );
 
+    // A `virtual` base makes it a class only a constructor makes, so the default one C++
+    // gives it is imported too, as `D` (T-0367).
     let (fields, methods, bases, _) = class("D");
     assert_eq!(
         (fields, methods, bases),
-        (vec!["d".to_owned()], vec!["seen".to_owned()], vec!["::pr::V".to_owned()])
+        (vec!["d".to_owned()], vec!["D".to_owned(), "seen".to_owned()], vec!["::pr::V".to_owned()])
     );
     let skipped =
         h.skipped.iter().find(|s| s.name == "D.v").unwrap_or_else(|| panic!("{:#?}", h.skipped));
@@ -1204,4 +1206,52 @@ public:
     assert_eq!(f.matches("void tick(int dt) override").count(), 1, "{f}");
     // A destructor is not forwarded, so a class with nothing else virtual has none.
     assert!(!h.forwarders.contains_key("::lp::Plain"));
+}
+
+#[test]
+fn a_class_only_a_constructor_makes_is_marked_and_has_its_implicit_default_one() {
+    // T-0367, spec §15.2 — a class with a virtual function, its own or a base's, a `virtual`
+    // base, or a constructor it declares is no aggregate, and its layout says so, which is
+    // what refuses a literal of it. One that declares no constructor has the default one
+    // C++ gives it imported, where C++ gives one: not for an abstract class, nor for one
+    // whose member cannot be made with no arguments, or that it cannot tell.
+    let header = "namespace oc {
+struct Plain { int x; };
+class Poly { public: virtual int f() const { return x; } int x = 0; };
+class More : public Poly { public: int y = 0; };
+struct Made { Made(int a) : x(a) {} int x; };
+struct Base { Base() {} int b = 0; };
+struct OnBase : Base { int c = 0; };
+struct VBase { int v = 0; };
+struct Virt : virtual VBase { int w = 0; };
+class NoDefault { public: NoDefault(int) {} };
+class Holds { public: virtual void g() {} NoDefault n; };
+class Fixed { public: virtual void g() {} const int k = 1; };
+class Abstract { public: virtual void h() = 0; };
+class Concrete : public Abstract { public: void h() override {} };
+}
+";
+    let Some(h) = import_text("t0367", "probe.hpp", header) else { return };
+    let class = |name: &str| {
+        let d = h.decls.iter().find(|d| d.name == name).unwrap_or_else(|| panic!("{h:#?}"));
+        let DeclKind::Struct { methods, .. } = &d.kind else { panic!("{:?}", d.kind) };
+        let ctors: Vec<usize> =
+            methods.iter().filter(|m| m.is_ctor).map(|m| m.params.len()).collect();
+        (h.layouts[&d.cpp].ctor_only, ctors)
+    };
+    // An aggregate is made by a literal, and C++ gives it nothing to import.
+    assert_eq!(class("Plain"), (false, vec![]));
+    // Made by the default constructor C++ gives it, which is imported as one taking nothing.
+    assert_eq!(class("Poly"), (true, vec![0]));
+    assert_eq!(class("More"), (true, vec![0]));
+    assert_eq!(class("Virt"), (true, vec![0]));
+    assert_eq!(class("Concrete"), (true, vec![0]));
+    assert_eq!(class("OnBase"), (true, vec![0]));
+    // Its own constructor is all it has.
+    assert_eq!(class("Made"), (true, vec![1]));
+    // C++ gives these none: an abstract class, a member with no default constructor, and a
+    // `const` member, which the import does not look into.
+    assert_eq!(class("Abstract"), (true, vec![]));
+    assert_eq!(class("Holds"), (true, vec![]));
+    assert_eq!(class("Fixed"), (true, vec![]));
 }

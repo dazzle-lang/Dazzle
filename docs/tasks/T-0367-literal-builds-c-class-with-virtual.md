@@ -2,10 +2,21 @@
 id: T-0367
 title: A literal builds a C++ class with virtual functions without its vtable
 milestone: M7b
-status: open
+status: done
 kind: bug
 area: interop
 ---
+
+**Done** (2026-12-05, r202). The importer marks a class only a constructor makes,
+`Layout::ctor_only` (header cache format 19), and imports the default constructor C++ gives
+one that declares none, where it is sure C++ gives one. The checker refuses a literal of
+such a class with `DZ0710`, its help naming the constructor (`pr::Poly()`). That covers a
+class with a constructor of its own too, so ImGui's `ImVec2` is now `imgui::ImVec2(16, 16)`
+in the SDL3 example and §15. Tested by `a_class_only_a_constructor_makes_is_marked_and_has_its_implicit_default_one`
+in `dz_cppimport/tests/import.rs`, `a_cpp_class_with_virtual_functions_is_not_built_with_a_literal`
+in `dz/tests/run.rs` (the refusal lives there, beside DZ0705's, since a `tests/errors`
+program cannot import a header), and `Poly` and `PolyMore` in `tests/run/cppinterop`. A
+declaration with no value, `let p: pr::Poly`, is still all zero: T-0368.
 
 **What is wrong.** A C++ class with virtual functions and no constructor of its own can be
 built with a struct literal, and the C output writes it as one, with no vtable pointer.
@@ -47,9 +58,11 @@ of its own, though there `Name(…)` is what a program reaches for anyway.
 | What | Where |
 |---|---|
 | A class's constructors read | `crates/dz_cppimport/src/clang.rs`, `collect_methods` |
-| A class's layout and how it lives | `crates/dz_cppimport/src/lib.rs`, `Layout` |
-| A struct literal checked | `crates/dz_check/src/check.rs`, the struct literal arm |
-| A constructor's wrapper | `crates/dz_c/src/wrap.rs`, `callable` |
+| Whether only a constructor makes it, and its implicit default one | `crates/dz_cppimport/src/clang.rs`, `ctor_only`, `implicit_default`, `default_reachable`; added in `Walker::record` |
+| A class's layout and how it lives | `crates/dz_cppimport/src/lib.rs`, `Layout` (`ctor_only`) |
+| The flag where the checker reads it | `crates/dz_check/src/lib.rs`, `StructSig::ctor_only`, set where a header's `DeclKind::Struct` becomes a `StructSig` |
+| A struct literal checked | `crates/dz_check/src/check.rs`, `struct_literal` (DZ0710) |
+| A constructor's wrapper | `crates/dz_c/src/wrap.rs`, `callable` (unchanged: a constructor with no parameters is `::new (dzw_out) T()`) |
 
 **Done when** `tests/errors/` has the literal refused, and `tests/run/cppinterop` builds a
 class with virtual functions and no constructor of its own with `Name()` and calls one.

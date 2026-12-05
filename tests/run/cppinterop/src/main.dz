@@ -148,6 +148,19 @@ fn main() {
     let face = sides.face()
     let read: &shapes::Sides = &sides
     println!("sides {} {}", face, read.face())
+    // A class with virtual functions and no constructor of its own, made by the one C++
+    // gives it, which sets the vtable the calls go through.
+    let mut poly = shapes::Poly()
+    let fresh = poly.f()
+    poly.x = 2
+    let more = shapes::PolyMore()
+    println!(
+        "poly {} {} {} {}",
+        fresh,
+        poly.f(),
+        shapes::call_poly(&poly),
+        shapes::call_poly(&more),
+    )
     let mut tallied = shapes::Tallied()
     tallied.add()
     tallied.add()

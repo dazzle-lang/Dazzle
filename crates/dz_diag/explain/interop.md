@@ -68,3 +68,14 @@ editor never runs CMake. Run `dz build` or `dz check` once, and its headers can 
 (spec §15.1).
 
 No example: it takes a vendored CMake project.
+
+## DZ0710
+
+A C++ class with a virtual function, a `virtual` base, or a constructor of its own is not
+an aggregate: C++ makes one only by running a constructor, which sets its vtable pointer and
+whatever else the class needs. A literal writes the fields and nothing else, so a virtual
+call on what it built would jump through a null pointer. Call a constructor instead,
+`pr::Poly()`; a class with virtual functions that declares none has the default one C++
+gives it (spec §15.2).
+
+No example: it takes a vendored C++ header.

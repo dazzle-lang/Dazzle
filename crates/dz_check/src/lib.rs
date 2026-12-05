@@ -329,6 +329,11 @@ pub struct StructSig {
     /// arguments: nothing can build one at its default, so an element of one is never made
     /// that way (`List::resize`, T-0230). Every Dazzle type has a default.
     pub no_default: bool,
+    /// An imported C++ class only a constructor makes: one with a virtual function, a
+    /// `virtual` base, or a constructor it or a base declares, which is no C++ aggregate. A
+    /// literal of it is refused, since it would leave out its vtable or step around its
+    /// constructor (spec §15.2, T-0367).
+    pub ctor_only: bool,
     /// Keyed by method key: the name itself, or `name#1`, `name#2`… for a second and later
     /// method of the same name, which is allowed only for implementations of one trait at
     /// different arguments (spec §18.27).
@@ -1996,6 +2001,8 @@ impl Ctx<'_> {
                                 Some(l) if f.header.cpp => l.destructs || l.boxed,
                                 _ => *move_only,
                             },
+                            ctor_only: f.header.cpp
+                                && f.header.layouts.get(&d.cpp).is_some_and(|l| l.ctor_only),
                             ..StructSig::default()
                         };
                         sig.foreign_bases = bases
