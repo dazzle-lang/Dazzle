@@ -6,6 +6,64 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## A checking build that never reuses memory (T-0370; 2026-12-05)
+
+The user's idea: "on tests, never reuse memory, so we can detect use after free".
+AddressSanitizer sees only memory the C heap freed, and Dazzle gives memory up without freeing
+it in the places placement made fast: a region's chunks go back to the thread's pool and the
+next region bumps through them again, an owner arena keeps its chunks over a reset, and a
+container keeps its array after `clear` or `pop`. A value read after its region ended read
+the next region's data, and `tests/run/regions` caught a wrong placement only when the reused
+bytes printed wrongly.
+
+C built under AddressSanitizer now checks, with no switch of its own: `dz_rt.h` sees
+`__SANITIZE_ADDRESS__` or `__has_feature(address_sanitizer)` and defines four natives,
+`static inline`, that `std` declares in `std/memory/checking.dz`: `memory_checking()`, a
+constant, `memory_poison`/`memory_unpoison`, which call the sanitizer's
+`__asan_poison_memory_region` and its inverse, and `memory_poisoned`, all nothing in any
+other build. Every use
+is `if memory_checking() { … }`, which the C compiler folds away, so the ordinary build is
+the same code; the sanitizer's header is included only under the sanitizer, so MSVC and TCC
+never see it. `-DDZ_CHECK_MEMORY=0` in `DZ_CFLAGS` turns the check off under the sanitizer,
+which is how the tests show a report comes from it.
+
+- `ScopeArena::is_large` answers yes for every allocation aligned to 16 or less, so each is a
+  block of its own from the C heap, freed when it is freed or the region ends; a chunk, for
+  the rare stricter alignment, holds one allocation and goes back to the heap, not the pool.
+  `OwnerArena` does the same, takes no freed allocation back to bump through again, and
+  frees its chunks at a reset; `TempArena::reset` frees all.
+- `List` poisons its room past the length after every operation that shortens it, and
+  unpoisons before writing there (`Extend::insert_slice` too) and before the allocator copies
+  the array as it grows. `String` does the same for a long text's room past its zero, every
+  edit ending in `set_len`; `Deque` for its empty slots; `HashMap` for the keys and values of
+  slots with no entry. A drop frees the array poisoned, which every allocator takes: memory
+  tracking's `0xDD` fill unpoisons first, and its scan of a block for pointers (`check_trusted`)
+  skips poisoned words, which `elements_guard` found. Unpoisoning in the drop instead made
+  `List`'s and `String`'s drops more than a free, and T-0118's placement tests caught that
+  regions then ran them.
+- `region_arena` prints whether the arena reuses memory, which the check stops by design, so
+  `every_program_is_clean_under_sanitizers` runs it clean with the check and compares its
+  output without it.
+
+Not built: a union's old payload and a moved-from value's bytes are memory the value still
+holds, copied whole wherever it goes, so poisoning them would draw a report from every good
+copy. T-0371 sets out the options for the user. Nor does a build without the sanitizer fill
+a container's room with `0xDD`, the task's third item: memory tracking already does it for
+what regions and arenas free, and the check is meant to be run under the sanitizer.
+
+`released_memory_is_caught_under_sanitizers` in `crates/dz/tests/run.rs` reads a region's
+list after the region ends (a heap use after free), a list's element after `clear()` and a
+long string's text after `truncate` (uses after poison), and builds each again with the check
+off to see it run clean. CI's `sanitizers` job runs it with the rest, every `tests/run`
+program now under the check.
+
+`tools/fuzz_ties.py` builds under the sanitizers, so it checks too. Seed 3, 400 cases: of the
+129 programs refused only by the ties check, 84 were flagged when run anyway, against 63 with
+`-DDZ_CHECK_MEMORY=0`; 21 refusals that had looked as if they bought nothing were needed. Of
+the clean ones left, those read kill memory that stays live (a map insert that did not grow, a
+`swap_remove` that moved another element over the view's) or other memory. The accepted
+programs drew nothing new.
+
 ## The hover says which by-value parameters stay in the call (T-0336; 2026-12-05)
 
 T-0142 left open whether the summary of which by-value parameters stay in the call is shown

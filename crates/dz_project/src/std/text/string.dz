@@ -78,6 +78,7 @@ pub struct String {
         if len + s.byte_len > self.capacity() {
             self.make_room(len + s.byte_len, loc)
         }
+        self.show_room()
         let p = self.start()
         unsafe { memcpy(&mut p[len], (s as &[]u8).ptr, s.byte_len) }
         self.set_len(len + s.byte_len)
@@ -107,6 +108,7 @@ pub struct String {
             if len == self.capacity() {
                 self.make_room(len + 1, loc)
             }
+            self.show_room()
             let p = self.start()
             unsafe { p[len] = cp as u8 }
             self.set_len(len + 1)
@@ -136,6 +138,7 @@ pub struct String {
         if len + s.byte_len > self.capacity() {
             self.make_room(len + s.byte_len, loc)
         }
+        self.show_room()
         let p = self.start()
         unsafe { memmove(&mut p[at + s.byte_len], &p[at], len - at) }
         unsafe { memcpy(&mut p[at], (s as &[]u8).ptr, s.byte_len) }
@@ -227,12 +230,37 @@ pub struct String {
     #[inline]
     fn set_len(&mut self, n: usize) kills self@text {
         unsafe { destroy(m_store[1]) }
+        self.show_room()
         let p = self.start()
         unsafe { p[n] = 0 }
         m_len = if m_len >= STRING_ON_HEAP {
             n | STRING_ON_HEAP
         } else {
             n
+        }
+        self.hide_room()
+    }
+
+    /// The checking build's poison on a long text's room past its zero (T-0370): a read of
+    /// text the string gave up, by `clear`, `truncate`, `pop` or `remove`, draws the
+    /// sanitizer's report rather than reading what is still there. Nothing in any other
+    /// build, nor for a short text, which is inside the string.
+    #[inline]
+    fn hide_room(&self) {
+        if memory_checking() && m_len >= STRING_ON_HEAP {
+            let used = self.byte_len() + 1
+            if used < m_store[1] {
+                memory_poison(unsafe { (m_store[0] + used) as ^mut u8 }, m_store[1] - used)
+            }
+        }
+    }
+
+    /// Undo `hide_room` on the whole of a long text's memory, before bytes are written past
+    /// its zero or the allocator copies the memory as it grows. A drop frees it poisoned.
+    #[inline]
+    fn show_room(&self) {
+        if memory_checking() && m_len >= STRING_ON_HEAP {
+            memory_unpoison(unsafe { m_store[0] as ^mut u8 }, m_store[1])
         }
     }
 
@@ -242,6 +270,8 @@ pub struct String {
     fn make_room(&mut self, n: usize, loc: SourceLocation) kills self@text {
         // The text moves, and on the heap its old memory is freed: see `set_len`.
         unsafe { destroy(m_store[1]) }
+        // The allocator may copy the whole old memory, room and all.
+        self.show_room()
         let a = unsafe { m_allocator or panic!("a String with no allocator cannot grow") }
         let len = self.byte_len()
         let doubled = if m_len >= STRING_ON_HEAP {
@@ -266,6 +296,7 @@ pub struct String {
         }
         m_store[1] = room
         m_len = len | STRING_ON_HEAP
+        self.hide_room()
     }
 }
 

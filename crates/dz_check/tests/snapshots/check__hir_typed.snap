@@ -928,6 +928,13 @@ body method Deque::push_back -> void
               local _0 self: Deque<T>
             int 1: usize
           local _2 loc: SourceLocation
+    call-method Deque::show: void
+      local _0 self: Deque<T>
+      call-method Deque::slot: usize
+        local _0 self: Deque<T>
+        field #2: usize
+          local _0 self: Deque<T>
+      int 1: usize
     block-value: void
       block
         builtin construct: void
@@ -983,6 +990,11 @@ body method Deque::push_front -> void
                 field #1: usize
                   local _0 self: Deque<T>
                 int 1: usize
+    call-method Deque::show: void
+      local _0 self: Deque<T>
+      field #1: usize
+        local _0 self: Deque<T>
+      int 1: usize
     block-value: void
       block
         builtin construct: void
@@ -1017,6 +1029,11 @@ body method Deque::pop_front -> T?
                 local _0 self: Deque<T>
               field #1: usize
                 local _0 self: Deque<T>
+    call-method Deque::hide: void
+      local _0 self: Deque<T>
+      field #1: usize
+        local _0 self: Deque<T>
+      int 1: usize
     assign =
       field #1: usize
         local _0 self: Deque<T>
@@ -1044,7 +1061,7 @@ body method Deque::pop_back -> T?
       field #2: usize
         local _0 self: Deque<T>
       int 1: usize
-    return: !
+    let _1 v: T
       block-value: T
         block
           builtin move_out: T
@@ -1055,6 +1072,15 @@ body method Deque::pop_back -> T?
                 local _0 self: Deque<T>
                 field #2: usize
                   local _0 self: Deque<T>
+    call-method Deque::hide: void
+      local _0 self: Deque<T>
+      call-method Deque::slot: usize
+        local _0 self: Deque<T>
+        field #2: usize
+          local _0 self: Deque<T>
+      int 1: usize
+    return: !
+      local _1 v: T
 body method Deque::clear -> void
   param _0 self: Deque<T>
   block
@@ -1082,6 +1108,11 @@ body method Deque::clear -> void
       field #1: usize
         local _0 self: Deque<T>
       int 0: usize
+    call-method Deque::hide: void
+      local _0 self: Deque<T>
+      int 0: usize
+      field #3: usize
+        local _0 self: Deque<T>
 body method Deque::reserve -> void
   param _0 self: Deque<T>
   param _1 additional: usize
@@ -1300,6 +1331,77 @@ body method Deque::grow_to -> void
       field #1: usize
         local _0 self: Deque<T>
       int 0: usize
+    call-method Deque::hide: void
+      local _0 self: Deque<T>
+      field #2: usize
+        local _0 self: Deque<T>
+      binary -: usize
+        field #3: usize
+          local _0 self: Deque<T>
+        field #2: usize
+          local _0 self: Deque<T>
+body method Deque::hide -> void
+  param _0 self: Deque<T>
+  param _1 at: usize
+  param _2 n: usize
+  block
+    if: void
+      binary &&: bool
+        binary &&: bool
+          call memory_checking: bool
+          binary !=: bool
+            field #0: own ^mut T
+              local _0 self: Deque<T>
+            null: own ^mut T
+        binary >: bool
+          local _2 n: usize
+          int 0: usize
+      block
+        call memory_poison: void
+          block-value: ^mut u8
+            block
+              cast: ^mut u8
+                binary +: usize
+                  cast: usize
+                    field #0: own ^mut T
+                      local _0 self: Deque<T>
+                  binary *: usize
+                    local _1 at: usize
+                    type-query T::size: usize
+          binary *: usize
+            local _2 n: usize
+            type-query T::size: usize
+body method Deque::show -> void
+  param _0 self: Deque<T>
+  param _1 at: usize
+  param _2 n: usize
+  block
+    if: void
+      binary &&: bool
+        binary &&: bool
+          call memory_checking: bool
+          binary !=: bool
+            field #0: own ^mut T
+              local _0 self: Deque<T>
+            null: own ^mut T
+        binary >: bool
+          local _2 n: usize
+          int 0: usize
+      block
+        call memory_unpoison: void
+          block-value: ^mut u8
+            block
+              cast: ^mut u8
+                binary +: usize
+                  cast: usize
+                    field #0: own ^mut T
+                      local _0 self: Deque<T>
+                  binary *: usize
+                    local _1 at: usize
+                    type-query T::size: usize
+          binary *: usize
+            local _2 n: usize
+            type-query T::size: usize
 body drop Deque -> void
   param _0 self: Deque<T>
   block
@@ -1617,6 +1719,15 @@ body impl#11 method insert_slice -> void
       local _0 self: List<T>
       len: usize
         local _2 xs: &[]T
+    call-method List::show: void
+      local _0 self: List<T>
+      field #1: usize
+        local _0 self: List<T>
+      binary +: usize
+        field #1: usize
+          local _0 self: List<T>
+        len: usize
+          local _2 xs: &[]T
     call-method List::shift_up: void
       local _0 self: List<T>
       local _1 i: usize
@@ -2140,6 +2251,11 @@ body method HashMap::clear -> void
       call usable_slots: usize
         field #4: usize
           local _0 self: HashMap<K, V>
+    call-method HashMap::hide: void
+      local _0 self: HashMap<K, V>
+      int 0: usize
+      field #4: usize
+        local _0 self: HashMap<K, V>
 body method HashMap::reserve -> void
   param _0 self: HashMap<K, V>
   param _1 additional: usize
@@ -2528,6 +2644,9 @@ body method HashMap::place -> usize
       local _5 slot: usize
       call tag_of: u8
         local _3 h: u64
+    call-method HashMap::show: void
+      local _0 self: HashMap<K, V>
+      local _5 slot: usize
     block-value: void
       block
         builtin construct: void
@@ -2600,6 +2719,10 @@ body method HashMap::remove_slot -> V
             field #1: own ^mut K
               local _0 self: HashMap<K, V>
             local _1 found: usize
+    call-method HashMap::hide: void
+      local _0 self: HashMap<K, V>
+      local _1 found: usize
+      int 1: usize
     let _3 mask: usize
       binary -: usize
         field #4: usize
@@ -2800,6 +2923,10 @@ body method HashMap::grow_to -> void
                   local _0 self: HashMap<K, V>
                 local _9 i: usize
               const CTRL_EMPTY: u8
+    call-method HashMap::hide: void
+      local _0 self: HashMap<K, V>
+      int 0: usize
+      local _3 slots: usize
     assign =
       field #5: usize
         local _0 self: HashMap<K, V>
@@ -2847,6 +2974,9 @@ body method HashMap::grow_to -> void
               local _12 slot: usize
               call tag_of: u8
                 local _11 h: u64
+            call-method HashMap::show: void
+              local _0 self: HashMap<K, V>
+              local _12 slot: usize
             block-value: void
               block
                 if: void
@@ -2931,6 +3061,87 @@ body method HashMap::grow_to -> void
         type-query V::size: usize
       type-query V::align: usize
       local _2 loc: SourceLocation
+body method HashMap::hide -> void
+  param _0 self: HashMap<K, V>
+  param _1 at: usize
+  param _2 n: usize
+  block
+    if: void
+      binary &&: bool
+        binary &&: bool
+          call memory_checking: bool
+          binary !=: bool
+            field #0: own ^mut u8
+              local _0 self: HashMap<K, V>
+            null: own ^mut u8
+        binary >: bool
+          local _2 n: usize
+          int 0: usize
+      block
+        call memory_poison: void
+          block-value: ^mut u8
+            block
+              cast: ^mut u8
+                binary +: usize
+                  cast: usize
+                    field #1: own ^mut K
+                      local _0 self: HashMap<K, V>
+                  binary *: usize
+                    local _1 at: usize
+                    type-query K::size: usize
+          binary *: usize
+            local _2 n: usize
+            type-query K::size: usize
+        call memory_poison: void
+          block-value: ^mut u8
+            block
+              cast: ^mut u8
+                binary +: usize
+                  cast: usize
+                    field #2: own ^mut V
+                      local _0 self: HashMap<K, V>
+                  binary *: usize
+                    local _1 at: usize
+                    type-query V::size: usize
+          binary *: usize
+            local _2 n: usize
+            type-query V::size: usize
+body method HashMap::show -> void
+  param _0 self: HashMap<K, V>
+  param _1 i: usize
+  block
+    if: void
+      binary &&: bool
+        call memory_checking: bool
+        binary !=: bool
+          field #0: own ^mut u8
+            local _0 self: HashMap<K, V>
+          null: own ^mut u8
+      block
+        call memory_unpoison: void
+          block-value: ^mut u8
+            block
+              cast: ^mut u8
+                binary +: usize
+                  cast: usize
+                    field #1: own ^mut K
+                      local _0 self: HashMap<K, V>
+                  binary *: usize
+                    local _1 i: usize
+                    type-query K::size: usize
+          type-query K::size: usize
+        call memory_unpoison: void
+          block-value: ^mut u8
+            block
+              cast: ^mut u8
+                binary +: usize
+                  cast: usize
+                    field #2: own ^mut V
+                      local _0 self: HashMap<K, V>
+                  binary *: usize
+                    local _1 i: usize
+                    type-query V::size: usize
+          type-query V::size: usize
 body const CTRL_GROUP -> void
   block
     int 8: usize
@@ -4132,6 +4343,14 @@ body method List::push -> void
               local _0 self: List<T>
             int 1: usize
           local _2 loc: SourceLocation
+    call-method List::show: void
+      local _0 self: List<T>
+      field #1: usize
+        local _0 self: List<T>
+      binary +: usize
+        field #1: usize
+          local _0 self: List<T>
+        int 1: usize
     block-value: void
       block
         builtin construct: void
@@ -4161,7 +4380,7 @@ body method List::pop -> T?
       field #1: usize
         local _0 self: List<T>
       int 1: usize
-    return: !
+    let _1 v: T
       block-value: T
         block
           builtin move_out: T
@@ -4170,6 +4389,12 @@ body method List::pop -> T?
                 local _0 self: List<T>
               field #1: usize
                 local _0 self: List<T>
+    call-method List::hide_from: void
+      local _0 self: List<T>
+      field #1: usize
+        local _0 self: List<T>
+    return: !
+      local _1 v: T
 body method List::insert -> void
   param _0 self: List<T>
   param _1 i: usize
@@ -4233,6 +4458,14 @@ body method List::insert -> void
               local _0 self: List<T>
             int 1: usize
           local _3 loc: SourceLocation
+    call-method List::show: void
+      local _0 self: List<T>
+      field #1: usize
+        local _0 self: List<T>
+      binary +: usize
+        field #1: usize
+          local _0 self: List<T>
+        int 1: usize
     call-method List::shift_up: void
       local _0 self: List<T>
       local _1 i: usize
@@ -4315,6 +4548,10 @@ body method List::remove -> T
       field #1: usize
         local _0 self: List<T>
       int 1: usize
+    call-method List::hide_from: void
+      local _0 self: List<T>
+      field #1: usize
+        local _0 self: List<T>
     return: !
       local _5 v: T
 body method List::remove_range -> void
@@ -4411,6 +4648,10 @@ body method List::remove_range -> void
       binary -: usize
         local _2 to: usize
         local _1 from: usize
+    call-method List::hide_from: void
+      local _0 self: List<T>
+      field #1: usize
+        local _0 self: List<T>
 body method List::retain -> void
   param _0 self: List<T>
   param _1 keep: fn(&T) -> bool
@@ -4468,6 +4709,10 @@ body method List::retain -> void
       field #1: usize
         local _0 self: List<T>
       local _2 kept: usize
+    call-method List::hide_from: void
+      local _0 self: List<T>
+      field #1: usize
+        local _0 self: List<T>
 body method List::append -> void
   param _0 self: List<T>
   param _1 other: &mut List<T>
@@ -4486,6 +4731,14 @@ body method List::append -> void
       local _0 self: List<T>
       local _3 n: usize
       local _2 loc: SourceLocation
+    call-method List::show: void
+      local _0 self: List<T>
+      field #1: usize
+        local _0 self: List<T>
+      binary +: usize
+        field #1: usize
+          local _0 self: List<T>
+        local _3 n: usize
     if: void
       type-query T::is_relocatable: bool
       block
@@ -4536,6 +4789,9 @@ body method List::append -> void
     assign =
       field #1: usize
         local _1 other: &mut List<T>
+      int 0: usize
+    call-method List::hide_from: void
+      local _1 other: &mut List<T>
       int 0: usize
 body method List::reverse -> void
   param _0 self: List<T>
@@ -4783,6 +5039,10 @@ body method List::swap_remove -> T
                     local _0 self: List<T>
                   field #1: usize
                     local _0 self: List<T>
+    call-method List::hide_from: void
+      local _0 self: List<T>
+      field #1: usize
+        local _0 self: List<T>
     return: !
       local _5 v: T
 body method List::swap -> void
@@ -5354,6 +5614,10 @@ body method List::truncate -> void
                   local _0 self: List<T>
                 field #1: usize
                   local _0 self: List<T>
+    call-method List::hide_from: void
+      local _0 self: List<T>
+      field #1: usize
+        local _0 self: List<T>
 body method List::resize -> void
   param _0 self: List<T>
   param _1 n: usize
@@ -5369,6 +5633,11 @@ body method List::resize -> void
           local _0 self: List<T>
           local _1 n: usize
           local _2 loc: SourceLocation
+    call-method List::show: void
+      local _0 self: List<T>
+      field #1: usize
+        local _0 self: List<T>
+      local _1 n: usize
     while
       binary <: bool
         field #1: usize
@@ -5475,6 +5744,12 @@ body method List::move_to -> void
               local _0 self: List<T>
             builtin panic: !
               str "a List with no allocator cannot grow": &str
+    call-method List::show: void
+      local _0 self: List<T>
+      field #1: usize
+        local _0 self: List<T>
+      field #2: usize
+        local _0 self: List<T>
     if: void
       binary ==: bool
         local _1 cap: usize
@@ -5618,6 +5893,81 @@ body method List::move_to -> void
       field #2: usize
         local _0 self: List<T>
       local _1 cap: usize
+    call-method List::hide_from: void
+      local _0 self: List<T>
+      field #1: usize
+        local _0 self: List<T>
+body method List::hide_from -> void
+  param _0 self: List<T>
+  param _1 from: usize
+  block
+    if: void
+      binary &&: bool
+        binary &&: bool
+          call memory_checking: bool
+          binary !=: bool
+            field #0: own ^mut T
+              local _0 self: List<T>
+            null: own ^mut T
+        binary <: bool
+          local _1 from: usize
+          field #2: usize
+            local _0 self: List<T>
+      block
+        let _2 p: ^mut u8
+          block-value: ^mut u8
+            block
+              cast: ^mut u8
+                binary +: usize
+                  cast: usize
+                    field #0: own ^mut T
+                      local _0 self: List<T>
+                  binary *: usize
+                    local _1 from: usize
+                    type-query T::size: usize
+        call memory_poison: void
+          local _2 p: ^mut u8
+          binary *: usize
+            binary -: usize
+              field #2: usize
+                local _0 self: List<T>
+              local _1 from: usize
+            type-query T::size: usize
+body method List::show -> void
+  param _0 self: List<T>
+  param _1 from: usize
+  param _2 to: usize
+  block
+    if: void
+      binary &&: bool
+        binary &&: bool
+          call memory_checking: bool
+          binary !=: bool
+            field #0: own ^mut T
+              local _0 self: List<T>
+            null: own ^mut T
+        binary <: bool
+          local _1 from: usize
+          local _2 to: usize
+      block
+        let _3 p: ^mut u8
+          block-value: ^mut u8
+            block
+              cast: ^mut u8
+                binary +: usize
+                  cast: usize
+                    field #0: own ^mut T
+                      local _0 self: List<T>
+                  binary *: usize
+                    local _1 from: usize
+                    type-query T::size: usize
+        call memory_unpoison: void
+          local _3 p: ^mut u8
+          binary *: usize
+            binary -: usize
+              local _2 to: usize
+              local _1 from: usize
+            type-query T::size: usize
 body drop List -> void
   param _0 self: List<T>
   block
@@ -13841,6 +14191,24 @@ body fn c_free -> void
         block
           cast: ^mut void
             local _0 p: ^mut u8
+body fn memory_checking -> bool
+  block
+    (empty)
+body fn memory_poison -> void
+  param _0 p: ^mut u8
+  param _1 size: usize
+  block
+    (empty)
+body fn memory_unpoison -> void
+  param _0 p: ^mut u8
+  param _1 size: usize
+  block
+    (empty)
+body fn memory_poisoned -> bool
+  param _0 p: ^u8
+  param _1 size: usize
+  block
+    (empty)
 body const HEAP_ALIGN -> void
   block
     int 8: usize
@@ -14383,6 +14751,12 @@ body method OwnerArena::reset -> void
   block
     error
     if: void
+      call memory_checking: bool
+      block
+        call-method OwnerArena::release: void
+          local _0 self: OwnerArena
+        return: !
+    if: void
       binary !=: bool
         field #1: ^mut u8
           local _0 self: OwnerArena
@@ -14572,9 +14946,11 @@ body method OwnerArena::is_large -> bool
   block
     return: !
       binary &&: bool
-        binary >=: bool
-          local _0 size: usize
-          const OWNER_LARGE: usize
+        binary ||: bool
+          binary >=: bool
+            local _0 size: usize
+            const OWNER_LARGE: usize
+          call memory_checking: bool
         binary <=: bool
           local _1 align: usize
           const OWNER_HEADER: usize
@@ -14778,16 +15154,19 @@ body impl#122 method free -> void
     error
     if: void
       binary &&: bool
-        binary !=: bool
-          field #2: ^mut u8
-            local _0 self: OwnerArena
-          null: ^mut u8
-        binary >=: bool
-          cast: usize
-            local _1 p: ^mut u8
-          cast: usize
+        binary &&: bool
+          binary !=: bool
             field #2: ^mut u8
               local _0 self: OwnerArena
+            null: ^mut u8
+          binary >=: bool
+            cast: usize
+              local _1 p: ^mut u8
+            cast: usize
+              field #2: ^mut u8
+                local _0 self: OwnerArena
+        unary !: bool
+          call memory_checking: bool
       block
         let _5 offset: usize
           binary -: usize
@@ -14944,9 +15323,11 @@ body method ScopeArena::grow -> void
             block
               const SCOPE_CHUNK: usize
     if: void
-      binary >: bool
-        local _3 wanted: usize
-        local _4 cap: usize
+      binary ||: bool
+        binary >: bool
+          local _3 wanted: usize
+          local _4 cap: usize
+        call memory_checking: bool
       block
         assign =
           local _4 cap: usize
@@ -14993,6 +15374,13 @@ body method ScopeArena::grow -> void
       field #1: usize
         local _0 self: ScopeArena
       const SCOPE_HEADER: usize
+    if: void
+      call memory_checking: bool
+      block
+        assign =
+          field #2: usize
+            local _0 self: ScopeArena
+          int 0: usize
 body method ScopeArena::large -> ^mut u8
   param _0 self: ScopeArena
   block
@@ -15056,9 +15444,11 @@ body method ScopeArena::is_large -> bool
   block
     return: !
       binary &&: bool
-        binary >=: bool
-          local _0 size: usize
-          const SCOPE_LARGE: usize
+        binary ||: bool
+          binary >=: bool
+            local _0 size: usize
+            const SCOPE_LARGE: usize
+          call memory_checking: bool
         binary <=: bool
           local _1 align: usize
           const SCOPE_LARGE_ALIGN: usize
@@ -15351,9 +15741,17 @@ body method ScopeArena::release -> void
                   local _3 chunk: ^mut u8
                 int 0: usize
             error
-            call-method ScopePool::give: void
-              static SCOPE_POOL: ScopePool
-              local _3 chunk: ^mut u8
+            if: void
+              call memory_checking: bool
+              block
+                call c_free: void
+                  local _3 chunk: ^mut u8
+              block
+                block-value: void
+                  block
+                    call-method ScopePool::give: void
+                      static SCOPE_POOL: ScopePool
+                      local _3 chunk: ^mut u8
             assign =
               local _3 chunk: ^mut u8
               local _4 prev: ^mut u8
@@ -15749,44 +16147,80 @@ body method TempArena::reset -> void
         null: ^mut u8
       block
         return: !
-    block-value: void
+    if: void
+      call memory_checking: bool
       block
         let _1 chunk: ^mut u8
           field #0: ^mut u8
             local _0 self: TempArena
-        let _2 prev: ^mut u8
+        while
+          binary !=: bool
+            local _1 chunk: ^mut u8
+            null: ^mut u8
+          block
+            block-value: void
+              block
+                let _2 prev: ^mut u8
+                  index: ^mut u8
+                    cast: ^mut ^mut u8
+                      local _1 chunk: ^mut u8
+                    int 0: usize
+                call c_free: void
+                  local _1 chunk: ^mut u8
+                assign =
+                  local _1 chunk: ^mut u8
+                  local _2 prev: ^mut u8
+        assign =
+          field #0: ^mut u8
+            local _0 self: TempArena
+          null: ^mut u8
+        assign =
+          field #1: usize
+            local _0 self: TempArena
+          int 0: usize
+        assign =
+          field #2: usize
+            local _0 self: TempArena
+          int 0: usize
+        return: !
+    block-value: void
+      block
+        let _3 chunk: ^mut u8
+          field #0: ^mut u8
+            local _0 self: TempArena
+        let _4 prev: ^mut u8
           index: ^mut u8
             cast: ^mut ^mut u8
-              local _1 chunk: ^mut u8
+              local _3 chunk: ^mut u8
             int 0: usize
         while
           binary !=: bool
-            local _2 prev: ^mut u8
+            local _4 prev: ^mut u8
             null: ^mut u8
           block
             error
             call c_free: void
-              local _1 chunk: ^mut u8
+              local _3 chunk: ^mut u8
             assign =
-              local _1 chunk: ^mut u8
-              local _2 prev: ^mut u8
+              local _3 chunk: ^mut u8
+              local _4 prev: ^mut u8
             assign =
-              local _2 prev: ^mut u8
+              local _4 prev: ^mut u8
               index: ^mut u8
                 cast: ^mut ^mut u8
-                  local _1 chunk: ^mut u8
+                  local _3 chunk: ^mut u8
                 int 0: usize
         error
         assign =
           field #0: ^mut u8
             local _0 self: TempArena
-          local _1 chunk: ^mut u8
+          local _3 chunk: ^mut u8
         assign =
           field #2: usize
             local _0 self: TempArena
           index: usize
             cast: ^mut usize
-              local _1 chunk: ^mut u8
+              local _3 chunk: ^mut u8
             int 1: usize
         assign =
           field #1: usize
@@ -18134,6 +18568,8 @@ body method String::push_str -> void
             len: usize
               local _1 s: &str
           local _2 loc: SourceLocation
+    call-method String::show_room: void
+      local _0 self: String
     let _4 p: ^mut u8
       call-method String::start: ^mut u8
         local _0 self: String
@@ -18231,6 +18667,8 @@ body method String::push -> void
                 local _6 len: usize
                 int 1: usize
               local _2 loc: SourceLocation
+        call-method String::show_room: void
+          local _0 self: String
         let _7 p: ^mut u8
           call-method String::start: ^mut u8
             local _0 self: String
@@ -18345,6 +18783,8 @@ body method String::insert_str -> void
             len: usize
               local _2 s: &str
           local _3 loc: SourceLocation
+    call-method String::show_room: void
+      local _0 self: String
     let _8 p: ^mut u8
       call-method String::start: ^mut u8
         local _0 self: String
@@ -18656,6 +19096,8 @@ body method String::set_len -> void
             field #0: [2]usize
               local _0 self: String
             int 1: usize
+    call-method String::show_room: void
+      local _0 self: String
     let _2 p: ^mut u8
       call-method String::start: ^mut u8
         local _0 self: String
@@ -18682,6 +19124,71 @@ body method String::set_len -> void
           block-value: usize
             block
               local _1 n: usize
+    call-method String::hide_room: void
+      local _0 self: String
+body method String::hide_room -> void
+  param _0 self: String
+  block
+    if: void
+      binary &&: bool
+        call memory_checking: bool
+        binary >=: bool
+          field #1: usize
+            local _0 self: String
+          const STRING_ON_HEAP: usize
+      block
+        let _1 used: usize
+          binary +: usize
+            call-method String::byte_len: usize
+              local _0 self: String
+            int 1: usize
+        if: void
+          binary <: bool
+            local _1 used: usize
+            index: usize
+              field #0: [2]usize
+                local _0 self: String
+              int 1: usize
+          block
+            call memory_poison: void
+              block-value: ^mut u8
+                block
+                  cast: ^mut u8
+                    binary +: usize
+                      index: usize
+                        field #0: [2]usize
+                          local _0 self: String
+                        int 0: usize
+                      local _1 used: usize
+              binary -: usize
+                index: usize
+                  field #0: [2]usize
+                    local _0 self: String
+                  int 1: usize
+                local _1 used: usize
+body method String::show_room -> void
+  param _0 self: String
+  block
+    if: void
+      binary &&: bool
+        call memory_checking: bool
+        binary >=: bool
+          field #1: usize
+            local _0 self: String
+          const STRING_ON_HEAP: usize
+      block
+        call memory_unpoison: void
+          block-value: ^mut u8
+            block
+              cast: ^mut u8
+                index: usize
+                  field #0: [2]usize
+                    local _0 self: String
+                  int 0: usize
+          index: usize
+            field #0: [2]usize
+              local _0 self: String
+            int 1: usize
 body method String::make_room -> void
   param _0 self: String
   param _1 n: usize
@@ -18694,6 +19201,8 @@ body method String::make_room -> void
             field #0: [2]usize
               local _0 self: String
             int 1: usize
+    call-method String::show_room: void
+      local _0 self: String
     let _3 a: &mut Allocator
       block-value: &mut Allocator
         block
@@ -18818,6 +19327,8 @@ body method String::make_room -> void
       binary |: usize
         local _4 len: usize
         const STRING_ON_HEAP: usize
+    call-method String::hide_room: void
+      local _0 self: String
 body const STRING_INLINE -> void
   block
     binary -: usize

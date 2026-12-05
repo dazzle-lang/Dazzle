@@ -117,6 +117,7 @@ pub struct List<view T> {
         if m_len == m_cap {
             self.grow_to(m_len + 1, loc)
         }
+        self.show(m_len, m_len + 1)
         unsafe { construct(m_data[m_len], v) }
         m_len += 1
     }
@@ -127,7 +128,9 @@ pub struct List<view T> {
             return none
         }
         m_len -= 1
-        return unsafe { move_out(m_data[m_len]) }
+        let v = unsafe { move_out(m_data[m_len]) }
+        self.hide_from(m_len)
+        return v
     }
 
     /// Put `v` at index `i`, moving the elements from `i` on up by one. `i` may be `len()`.
@@ -138,6 +141,7 @@ pub struct List<view T> {
         if m_len == m_cap {
             self.grow_to(m_len + 1, loc)
         }
+        self.show(m_len, m_len + 1)
         self.shift_up(i, 1)
         unsafe { construct(m_data[i], v) }
         m_len += 1
@@ -151,6 +155,7 @@ pub struct List<view T> {
         let v = unsafe { move_out(m_data[i]) }
         self.shift_down(i + 1, 1)
         m_len -= 1
+        self.hide_from(m_len)
         return v
     }
 
@@ -168,6 +173,7 @@ pub struct List<view T> {
         }
         self.shift_down(to, to - from)
         m_len -= to - from
+        self.hide_from(m_len)
     }
 
     /// Keep only the elements `keep` says yes to, in their order, and drop the rest:
@@ -185,6 +191,7 @@ pub struct List<view T> {
             }
         }
         m_len = kept
+        self.hide_from(m_len)
     }
 
     /// Move every element of `other` onto the end, in order, leaving `other` empty with its
@@ -195,6 +202,7 @@ pub struct List<view T> {
             return
         }
         self.reserve(n, loc)
+        self.show(m_len, m_len + n)
         // Moved, not copied: `other` forgets them, so their bytes may go (D-0105).
         if T::is_relocatable {
             unsafe { memcpy(&mut m_data[m_len], &other.m_data[0], n * sizeof(T)) }
@@ -205,6 +213,7 @@ pub struct List<view T> {
         }
         m_len += n
         other.m_len = 0
+        other.hide_from(0)
     }
 
     /// Put the elements in the opposite order.
@@ -275,6 +284,7 @@ pub struct List<view T> {
         if i != m_len {
             unsafe { construct(m_data[i], move_out(m_data[m_len])) }
         }
+        self.hide_from(m_len)
         return v
     }
 
@@ -456,6 +466,7 @@ pub struct List<view T> {
             m_len -= 1
             unsafe { destroy(m_data[m_len]) }
         }
+        self.hide_from(m_len)
     }
 
     /// Make the length `n`: new elements start at their defaults, extra ones are dropped.
@@ -463,6 +474,7 @@ pub struct List<view T> {
         if n > m_cap {
             self.grow_to(n, loc)
         }
+        self.show(m_len, n)
         while m_len < n {
             unsafe { construct(m_data[m_len]) }
             m_len += 1
@@ -502,6 +514,8 @@ pub struct List<view T> {
     /// moved into it; none at all when `cap` is zero.
     fn move_to(&mut self, cap: usize, loc: SourceLocation) kills self@items {
         let a = unsafe { m_allocator or panic!("a List with no allocator cannot grow") }
+        // The allocator may copy the whole old array, room and all.
+        self.show(m_len, m_cap)
         if cap == 0 {
             if m_data != null {
                 a.free(unsafe { m_data as ^mut u8 }, m_cap * sizeof(T), alignof(T), loc)
@@ -527,6 +541,29 @@ pub struct List<view T> {
             m_data = fresh
         }
         m_cap = cap
+        self.hide_from(m_len)
+    }
+
+    /// The checking build's poison on the room past the length, `m_data[from..m_cap]`
+    /// (T-0370): a read of an element the list gave up, by `clear`, `pop`, `truncate` or
+    /// `remove`, draws the sanitizer's report rather than reading what the array still
+    /// holds. Nothing in any other build.
+    #[inline]
+    fn hide_from(&self, from: usize) {
+        if memory_checking() && m_data != null && from < m_cap {
+            let p = unsafe { (m_data as usize + from * sizeof(T)) as ^mut u8 }
+            memory_poison(p, (m_cap - from) * sizeof(T))
+        }
+    }
+
+    /// Undo `hide_from` on `m_data[from..to]`, before elements are written there or the
+    /// allocator copies the array as it grows. A drop frees it poisoned.
+    #[inline]
+    fn show(&self, from: usize, to: usize) {
+        if memory_checking() && m_data != null && from < to {
+            let p = unsafe { (m_data as usize + from * sizeof(T)) as ^mut u8 }
+            memory_unpoison(p, (to - from) * sizeof(T))
+        }
     }
 }
 

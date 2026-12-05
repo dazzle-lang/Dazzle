@@ -184,6 +184,7 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         }
         m_len = 0
         m_growth_left = usable_slots(m_slots)
+        self.hide(0, m_slots)
     }
 
     /// Room for at least `additional` more entries without growing again.
@@ -308,6 +309,7 @@ pub struct HashMap<view K: Hash + Eq, view V> {
             m_growth_left -= 1
         }
         self.set_ctrl(slot, tag_of(h))
+        self.show(slot)
         unsafe {
             construct(m_keys[slot], key)
             construct(m_values[slot], value)
@@ -329,6 +331,7 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     pub(module) fn remove_slot(&mut self, found: usize) -> V in self@home kills self@items, self[*] {
         let value = unsafe { move_out(m_values[found]) }
         unsafe { destroy(m_keys[found]) }
+        self.hide(found, 1)
         // The slot may be empty again only when no probe can have passed it looking
         // further: when the full slots around it, it included, number fewer than a group, a
         // probe reading any group over it saw an empty slot and stopped there.
@@ -378,6 +381,7 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         for i in 0..slots + CTRL_GROUP {
             unsafe { m_ctrl[i] = CTRL_EMPTY }
         }
+        self.hide(0, slots)
         m_growth_left = usable_slots(slots) - m_len
         if old_ctrl == null {
             return
@@ -387,6 +391,7 @@ pub struct HashMap<view K: Hash + Eq, view V> {
                 let h = key_hash(unsafe { &old_keys[i] })
                 let slot = self.free_slot(h)
                 self.set_ctrl(slot, tag_of(h))
+                self.show(slot)
                 // Moved as bytes when they may be, with no reset of the old (D-0105).
                 unsafe {
                     if K::is_relocatable {
@@ -405,6 +410,27 @@ pub struct HashMap<view K: Hash + Eq, view V> {
         a.free(old_ctrl, old_slots + CTRL_GROUP, 1, loc)
         a.free(unsafe { old_keys as ^mut u8 }, old_slots * sizeof(K), alignof(K), loc)
         a.free(unsafe { old_values as ^mut u8 }, old_slots * sizeof(V), alignof(V), loc)
+    }
+
+    /// The checking build's poison on the keys and values of `n` slots from `at`, which hold
+    /// no entry (T-0370): a read of an entry the map gave up, by `remove` or `clear`, draws
+    /// the sanitizer's report rather than reading what the slot still holds. Nothing in any
+    /// other build.
+    #[inline]
+    fn hide(&self, at: usize, n: usize) {
+        if memory_checking() && m_ctrl != null && n > 0 {
+            memory_poison(unsafe { (m_keys as usize + at * sizeof(K)) as ^mut u8 }, n * sizeof(K))
+            memory_poison(unsafe { (m_values as usize + at * sizeof(V)) as ^mut u8 }, n * sizeof(V))
+        }
+    }
+
+    /// Undo `hide` on slot `i`, before an entry is written there.
+    #[inline]
+    fn show(&self, i: usize) {
+        if memory_checking() && m_ctrl != null {
+            memory_unpoison(unsafe { (m_keys as usize + i * sizeof(K)) as ^mut u8 }, sizeof(K))
+            memory_unpoison(unsafe { (m_values as usize + i * sizeof(V)) as ^mut u8 }, sizeof(V))
+        }
     }
 }
 

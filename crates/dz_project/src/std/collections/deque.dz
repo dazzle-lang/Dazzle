@@ -90,6 +90,7 @@ pub struct Deque<view T> {
         if m_len == m_cap {
             self.grow_to(m_len + 1, loc)
         }
+        self.show(self.slot(m_len), 1)
         unsafe {
             construct(m_data[self.slot(m_len)], v)
         }
@@ -110,6 +111,7 @@ pub struct Deque<view T> {
         } else {
             m_head - 1
         }
+        self.show(m_head, 1)
         unsafe {
             construct(m_data[m_head], v)
         }
@@ -124,6 +126,7 @@ pub struct Deque<view T> {
         let v = unsafe {
             move_out(m_data[m_head])
         }
+        self.hide(m_head, 1)
         m_head = self.slot(1)
         m_len -= 1
         return v
@@ -135,9 +138,11 @@ pub struct Deque<view T> {
             return none
         }
         m_len -= 1
-        return unsafe {
+        let v = unsafe {
             move_out(m_data[self.slot(m_len)])
         }
+        self.hide(self.slot(m_len), 1)
+        return v
     }
 
     /// Drop every element and keep the allocation.
@@ -149,6 +154,7 @@ pub struct Deque<view T> {
             }
         }
         m_head = 0
+        self.hide(0, m_cap)
     }
 
     /// Room for at least `additional` more elements without growing again.
@@ -222,6 +228,25 @@ pub struct Deque<view T> {
         m_data = fresh
         m_cap = cap
         m_head = 0
+        self.hide(m_len, m_cap - m_len)
+    }
+
+    /// The checking build's poison on `n` slots from `at`, which hold no element (T-0370):
+    /// a read of an element the queue gave up draws the sanitizer's report rather than
+    /// reading what the buffer still holds. Nothing in any other build.
+    #[inline]
+    fn hide(&self, at: usize, n: usize) {
+        if memory_checking() && m_data != null && n > 0 {
+            memory_poison(unsafe { (m_data as usize + at * sizeof(T)) as ^mut u8 }, n * sizeof(T))
+        }
+    }
+
+    /// Undo `hide` on `n` slots from `at`, before an element is written there.
+    #[inline]
+    fn show(&self, at: usize, n: usize) {
+        if memory_checking() && m_data != null && n > 0 {
+            memory_unpoison(unsafe { (m_data as usize + at * sizeof(T)) as ^mut u8 }, n * sizeof(T))
+        }
     }
 }
 

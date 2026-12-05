@@ -92,6 +92,11 @@ pub struct OwnerArena {
                 }
             }
         }
+        if memory_checking() {
+            // The checking build keeps nothing for the next fill, which would reuse it.
+            self.release()
+            return
+        }
         if m_first != null {
             self.enter(m_first)
         }
@@ -144,8 +149,11 @@ pub struct OwnerArena {
 
     /// Whether an allocation of `size` at `align` is a block of its own. `malloc` aligns to
     /// 16, so anything stricter stays in a chunk.
+    ///
+    /// In the checking build every allocation that can be is one (T-0370), freed to the C
+    /// heap with its value, so AddressSanitizer sees a read of it afterwards.
     fn is_large(size: usize, align: usize) -> bool {
-        return size >= OWNER_LARGE && align <= OWNER_HEADER
+        return (size >= OWNER_LARGE || memory_checking()) && align <= OWNER_HEADER
     }
 
     fn alloc_slow(&mut self, size: usize, align: usize) -> ^mut u8 {
@@ -215,7 +223,9 @@ impl Allocator for OwnerArena {
             // contents; a wrong placement reads it (T-0131).
             poison(p, 0, size)
         }
-        if m_chunk != null && (p as usize) >= (m_chunk as usize) {
+        // Not in the checking build, whose freed memory is never handed out again: it may be
+        // a list's room, poisoned (T-0370).
+        if m_chunk != null && (p as usize) >= (m_chunk as usize) && !memory_checking() {
             // The last small allocation goes back: a label built and then not kept costs
             // the arena nothing.
             let offset = (p as usize) - (m_chunk as usize)

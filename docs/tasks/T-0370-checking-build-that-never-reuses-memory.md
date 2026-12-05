@@ -2,10 +2,32 @@
 id: T-0370
 title: A checking build that never reuses memory, so a read of released memory is caught
 milestone: M22
-status: open
+status: done
 kind: feature
 area: ownership
 ---
+
+**Done (2026-12-05).** C built under AddressSanitizer checks by itself, with no switch: the
+runtime's `dz_rt.h` sees the sanitizer and `std` asks `memory_checking()`, a constant folded
+away in any other build (`-DDZ_CHECK_MEMORY=0` turns it off under the sanitizer). A region
+then makes every allocation a block of its own from the C heap, freed with its value or at the
+region's end, and keeps no chunk in the pool; an owner arena and `Allocators::Temp` keep
+nothing over a reset. `List`, a long `String`, `Deque` and `HashMap` poison the room they gave
+up, and unpoison it before writing there or copying the memory as it grows; a drop frees it
+poisoned, so it still only frees and a region may skip it (T-0118).
+`released_memory_is_caught_under_sanitizers` reads a region's list after the region ends, a
+list's element after `clear()` and a long string's text after `truncate`, each drawing a
+report, and clean with the check off; every `tests/run` program stays clean with it on, but
+`region_arena`, which prints the arena's reuse and is compared with the check off. Left
+out, and moved to T-0371 for the user's call: a union's old payload and a moved-from value's
+bytes, which every whole copy of the value reads, so poisoning them reports good programs. Not
+built either: item 3's `0xDD` fill of a container's room without the sanitizer, nor a `dz test`
+flag, since a sanitizer build through `DZ_CFLAGS` is the switch. `tools/fuzz_ties.py`, seed
+3, 400 cases: of the 129 programs refused only by the ties check, 84 are flagged when run
+anyway with the check, against 63 without it, so 21 of the 64 refusals that looked needless
+were needed. Of the 43 left, those read are kills that left the viewed memory live (a map
+insert that did not grow, a `swap_remove` that moved another element over the view's) or
+killed other memory, which no build can flag. No accepted program is flagged by the check. Its CI seed runs with it, in the `sanitizers` job.
 
 **Why (the user's idea, 2026-12-05).** "On tests, never reuse memory, so we can detect use
 after free." The sanitizer job (T-0132) sees only memory the C heap freed, and Dazzle reuses
@@ -49,10 +71,12 @@ base promised) is one already, found by hand.
 
 | What | Where |
 |---|---|
-| Regions, their chunks and the pool | `crates/dz_project/src/std/memory/scope_arena.dz`, `scope_pool.dz` |
-| Containers' lengths and capacity | `crates/dz_project/src/std/collections/list.dz`, `deque.dz`, `hash_map.dz`; `std/text/string.dz` |
-| The runtime and how a build is configured | `crates/dz_c/src/runtime.rs`; `DZ_CFLAGS`, `DZ_REGIONS` in `crates/dz/src/toolchain.rs` |
-| The sanitizer tests | `crates/dz/tests/run.rs`, `every_program_is_clean_under_sanitizers` |
+| The switch: `DZ_CHECK_MEMORY` and the three natives, `static inline` | `crates/dz_c/src/runtime.rs` (`RT_H`, and `native_proto`) |
+| `std`'s declarations of them | `crates/dz_project/src/std/memory/checking.dz` |
+| Regions, arenas and the pool under the check | `crates/dz_project/src/std/memory/scope_arena.dz` (`is_large`, `grow`, `release`), `owner_arena.dz`, `temp_arena.dz`; `scope_pool.dz` is untouched |
+| Containers' room poisoned (`hide…`/`show…`) | `crates/dz_project/src/std/collections/list.dz`, `extend.dz`, `deque.dz`, `hash_map.dz`; `std/text/string.dz` |
+| Memory tracking's `0xDD` fill, which unpoisons first, and its scan for pointers, which skips poison | `crates/dz_project/src/std/memory/poison.dz`, `tracker.dz` (`scan`) |
+| The tests | `crates/dz/tests/run.rs`, `released_memory_is_caught_under_sanitizers` and `every_program_is_clean_under_sanitizers` |
 
 **Done when** a program that reads a region's value after the region ends, a list's element
 after `clear()`, and a union's old payload each draw a sanitizer report in the checking

@@ -191,6 +191,11 @@
             let word = sizeof(usize)
             let mut off: usize = 0
             while off + word <= size {
+                // A container's room the checking build poisoned holds no element (T-0370).
+                if memory_checking() && memory_poisoned(unsafe { (start + off) as ^u8 }, word) {
+                    off += word
+                    continue
+                }
                 let w = unsafe { ((start + off) as ^usize)^ }
                 if let i = self.live_at(w) {
                     if !out.has(w) {

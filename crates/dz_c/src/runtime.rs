@@ -283,6 +283,41 @@ DZ_FLOAT_TO_INT(u32, uint32_t, 0, UINT32_MAX)
 DZ_FLOAT_TO_INT(u64, uint64_t, 0, UINT64_MAX)
 DZ_FLOAT_TO_INT(usize, size_t, 0, SIZE_MAX)
 
+/* The checking build (T-0370): memory the program gave up is never handed out again, and
+   memory given up without a free is poisoned for AddressSanitizer, so a read of released
+   memory draws a report where it would otherwise read whatever was there. On by itself under
+   AddressSanitizer (`__SANITIZE_ADDRESS__` from GCC and MSVC, `__has_feature` from clang);
+   `-DDZ_CHECK_MEMORY=0` turns it off there. `std` asks `dz_native_memory_checking`, a
+   constant, so a build without it costs nothing; the sanitizer's header is read only by a
+   build with it, which MSVC's and TCC's ordinary builds never are. */
+#if defined(__SANITIZE_ADDRESS__)
+#define DZ_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define DZ_ASAN 1
+#endif
+#endif
+#ifndef DZ_ASAN
+#define DZ_ASAN 0
+#endif
+#ifndef DZ_CHECK_MEMORY
+#define DZ_CHECK_MEMORY DZ_ASAN
+#endif
+#if DZ_ASAN && DZ_CHECK_MEMORY
+#include <sanitizer/asan_interface.h>
+#define DZ_POISON(p, n) __asan_poison_memory_region((p), (n))
+#define DZ_UNPOISON(p, n) __asan_unpoison_memory_region((p), (n))
+#define DZ_POISONED(p, n) (__asan_region_is_poisoned((void*)(p), (n)) != NULL)
+#else
+#define DZ_POISON(p, n) ((void)(p), (void)(n))
+#define DZ_UNPOISON(p, n) ((void)(p), (void)(n))
+#define DZ_POISONED(p, n) ((void)(p), (void)(n), false)
+#endif
+static inline bool dz_native_memory_checking(void) { return DZ_CHECK_MEMORY != 0; }
+static inline void dz_native_memory_poison(uint8_t* p, size_t n) { DZ_POISON(p, n); }
+static inline void dz_native_memory_unpoison(uint8_t* p, size_t n) { DZ_UNPOISON(p, n); }
+static inline bool dz_native_memory_poisoned(const uint8_t* p, size_t n) { return DZ_POISONED(p, n); }
+
 // One call of a `parallel` block (spec §22.3): the thunk that makes it, and its arguments.
 typedef struct dz_parallel_job { void (*run)(void* context); void* context; } dz_parallel_job;
 // Runs every job, the first on this thread and the others on the workers, and returns once
@@ -2380,6 +2415,16 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "thread_join" => "void dz_native_thread_join(size_t handle);",
         "thread_detach" => "void dz_native_thread_detach(size_t handle);",
         "memory_tracker_unlock" => "void dz_native_memory_tracker_unlock(void);",
+        // Defined in `dz_rt.h`, `static inline`, so the C compiler folds them away in a build
+        // that does not check (T-0370).
+        "memory_checking" => "static inline bool dz_native_memory_checking(void);",
+        "memory_poison" => "static inline void dz_native_memory_poison(uint8_t* p, size_t n);",
+        "memory_unpoison" => {
+            "static inline void dz_native_memory_unpoison(uint8_t* p, size_t n);"
+        }
+        "memory_poisoned" => {
+            "static inline bool dz_native_memory_poisoned(const uint8_t* p, size_t n);"
+        }
         "rc_count_add" => "void dz_native_rc_count_add(size_t* count);",
         "rc_count_release" => "bool dz_native_rc_count_release(size_t* count);",
         "rc_count_load" => "size_t dz_native_rc_count_load(const size_t* count);",

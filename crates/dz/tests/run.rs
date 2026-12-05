@@ -439,9 +439,15 @@ fn regions_change_nothing() {
 /// evidence, and a wrong placement especially is a use after free that may still print
 /// the right answer. Ignored by default, since it needs clang with the sanitizer runtimes
 /// and doubles the run corpus's time: CI's `sanitizers` job runs it with `--ignored`.
+///
+/// The checking build (T-0370) is on, so a read of a region's memory after it ended, or of a
+/// container's room after it shrank, is a report too. `region_arena` prints whether the
+/// arena reuses memory, which the check stops by design: it must run clean with the check,
+/// and print its `expected.txt` without it.
 #[test]
 #[ignore]
 fn every_program_is_clean_under_sanitizers() {
+    const PRINTS_REUSE: &[&str] = &["region_arena"];
     let found = projects();
     let runs: Vec<(String, &str)> =
         found.iter().flat_map(|(name, _)| [(name.clone(), "1"), (name.clone(), "0")]).collect();
@@ -454,7 +460,13 @@ fn every_program_is_clean_under_sanitizers() {
         let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
         let copy = copy_fixture(name, &format!("dz_san_{name}_{regions}"));
         let what = format!("{name} (regions {})", if *regions == "1" { "on" } else { "off" });
-        let out = sanitized_run(&what, &copy, regions);
+        let checked = !PRINTS_REUSE.contains(&name.as_str());
+        if !checked {
+            let out = sanitized_run(&what, &copy, regions, true);
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{what}: dz run failed under the check\n{stderr}");
+        }
+        let out = sanitized_run(&what, &copy, regions, checked);
         let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
         let stderr = String::from_utf8_lossy(&out.stderr).to_string();
         match expected.strip_prefix("panic!\n") {
@@ -486,10 +498,102 @@ fn headless_examples_are_clean_under_sanitizers() {
         let dir = repo_root().join("examples").join(name);
         for regions in ["1", "0"] {
             let what = format!("examples/{name} (regions {regions})");
-            let out = sanitized_run(&what, &dir, regions);
+            let out = sanitized_run(&what, &dir, regions, true);
             let stderr = String::from_utf8_lossy(&out.stderr);
             assert!(out.status.success(), "{what}: dz run failed\n{stderr}");
         }
+    }
+}
+
+/// The checking build (T-0370): under AddressSanitizer a region never hands out memory twice
+/// and a container poisons the room it gave up, so a read of memory Dazzle released without
+/// freeing it draws a report. Each program keeps an element's address past the point its
+/// memory is released, through a raw pointer the ties check does not follow, and reads it:
+/// a region's list after the region ends, a list's element after `clear()`, a long string's
+/// text after `truncate`. Built again with `-DDZ_CHECK_MEMORY=0`, each runs clean, reading
+/// the old bytes, which is what the sanitizers alone saw before. Ignored as the other
+/// sanitizer tests are: CI's `sanitizers` job runs it.
+#[test]
+#[ignore]
+fn released_memory_is_caught_under_sanitizers() {
+    let manifest = "[module]\nname = \"released\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
+    let cases = [
+        (
+            "region",
+            "heap-use-after-free",
+            "\
+fn main() {
+    let mut kept: usize = 0
+    {
+        let mut xs = List<i64>()
+        xs.push(41)
+        let p: ^i64 = &xs[0]
+        kept = p as usize
+        println!(\"{}\", xs.len())
+    }
+    println!(\"{}\", unsafe { (kept as ^i64)[0] })
+}
+",
+        ),
+        (
+            "list_clear",
+            "use-after-poison",
+            "\
+fn main() {
+    let mut xs = List<i64>()
+    xs.push(41)
+    xs.push(42)
+    let p: ^i64 = &xs[1]
+    let kept = p as usize
+    xs.clear()
+    println!(\"{} {}\", xs.len(), unsafe { (kept as ^i64)[0] })
+}
+",
+        ),
+        (
+            "string_truncate",
+            "use-after-poison",
+            "\
+fn main() {
+    let mut s = String(\"a text long enough for the heap\")
+    let p: ^u8 = &(s.as_str() as &[]u8)[20]
+    let kept = p as usize
+    s.truncate(5)
+    println!(\"{} {}\", s, unsafe { (kept as ^u8)[0] })
+}
+",
+        ),
+    ];
+    let cc = std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()).unwrap_or("clang".into());
+    let flags =
+        "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g -O1";
+    for (name, report, source) in cases {
+        let dir = scratch(&format!("dz_released_{name}"), manifest, source);
+        for checking in [true, false] {
+            let flags =
+                if checking { flags.to_owned() } else { format!("{flags} -DDZ_CHECK_MEMORY=0") };
+            let out = Command::new(dz())
+                .args(["run", dir.to_str().unwrap()])
+                .current_dir(&dir)
+                .env("DZ_CC", &cc)
+                .env("DZ_CFLAGS", &flags)
+                .env("DZ_REGIONS", "1")
+                .env("ASAN_OPTIONS", "detect_leaks=0")
+                .output()
+                .expect("failed to run dz");
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            if checking {
+                assert!(!out.status.success(), "{name}: ran to the end under the check\n{stderr}");
+                assert!(
+                    stderr.contains(&format!("AddressSanitizer: {report}")),
+                    "{name}: expected a {report} report\n{stderr}"
+                );
+            } else {
+                assert!(out.status.success(), "{name}: failed without the check\n{stderr}");
+                assert!(!stderr.contains("AddressSanitizer"), "{name}: reported\n{stderr}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
@@ -630,15 +734,21 @@ fn parallel_fuzzer_finds_no_race_under_thread_sanitizer() {
 
 /// `dz run` on `dir` with clang (or `DZ_CC`) under AddressSanitizer and UBSan, failing
 /// on any report. `regions` is `DZ_REGIONS`: "1" for scope regions, "0" for the heap only.
-fn sanitized_run(what: &str, dir: &Path, regions: &str) -> std::process::Output {
+/// The checking build (T-0370) is on, as it is in every build under AddressSanitizer;
+/// `checking: false` turns it off.
+fn sanitized_run(what: &str, dir: &Path, regions: &str, checking: bool) -> std::process::Output {
     let cc = std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()).unwrap_or("clang".into());
-    let flags =
-        "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g -O1";
+    let mut flags =
+        "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g -O1"
+            .to_owned();
+    if !checking {
+        flags.push_str(" -DDZ_CHECK_MEMORY=0");
+    }
     let out = Command::new(dz())
         .args(["run", dir.to_str().unwrap()])
         .current_dir(dir)
         .env("DZ_CC", &cc)
-        .env("DZ_CFLAGS", flags)
+        .env("DZ_CFLAGS", &flags)
         .env("DZ_REGIONS", regions)
         // A leak is not undefined behaviour, and a program that panics leaks by design.
         .env("ASAN_OPTIONS", "detect_leaks=0")

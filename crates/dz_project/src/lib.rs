@@ -1381,6 +1381,7 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/memory/allocators.dz", include_str!("std/memory/allocators.dz")),
     ("<std>/memory/box.dz", include_str!("std/memory/box.dz")),
     ("<std>/memory/c_heap.dz", include_str!("std/memory/c_heap.dz")),
+    ("<std>/memory/checking.dz", include_str!("std/memory/checking.dz")),
     ("<std>/memory/heap.dz", include_str!("std/memory/heap.dz")),
     ("<std>/memory/nullable.dz", include_str!("std/memory/nullable.dz")),
     ("<std>/memory/poison.dz", include_str!("std/memory/poison.dz")),

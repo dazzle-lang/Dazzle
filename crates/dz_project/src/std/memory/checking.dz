@@ -1,0 +1,18 @@
+// The checking build (T-0370): on by itself when the C is built under AddressSanitizer. A
+// region then never hands out memory twice, and memory given up without a free, a
+// container's room past its length, is poisoned, so a read of released memory draws a
+// report rather than reading what is there now. Each is a constant or nothing in any other
+// build, which the C compiler folds away.
+
+/// Whether this build checks memory.
+extern fn memory_checking() -> bool
+
+/// Mark `p[0..size]` unreadable and unwritable for the sanitizer; nothing when not checking.
+extern fn memory_poison(p: ^mut u8, size: usize)
+
+/// Undo `memory_poison` on `p[0..size]`, before the memory is handed out again.
+extern fn memory_unpoison(p: ^mut u8, size: usize)
+
+/// Whether any of `p[0..size]` is poisoned; never, when not checking. For code that reads
+/// memory it does not own the layout of, memory tracking's scan of a block for pointers.
+extern fn memory_poisoned(p: ^u8, size: usize) -> bool

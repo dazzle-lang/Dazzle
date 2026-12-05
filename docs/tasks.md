@@ -412,7 +412,7 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
 - **[T-0340](tasks/T-0340-skip-drop-value-built-by-function.md)** Skip the drop of a value built by a function value, or by a trait default an implementation inherits · feature, ownership
-- **[T-0370](tasks/T-0370-checking-build-that-never-reuses-memory.md)** A checking build that never reuses memory, so a read of released memory is caught · feature, ownership
+- **[T-0371](tasks/T-0371-checking-build-for-union-old-payload.md)** The checking build for a union's old payload and a moved-from value's bytes · feature, ownership
 
 ## none — not scheduled (16 open)
 

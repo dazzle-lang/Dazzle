@@ -124,13 +124,42 @@ runtimes:
 
 - `every_program_is_clean_under_sanitizers`: every `tests/run` program, with regions on
   and off (`DZ_REGIONS`), must print its `expected.txt` (or panic as it says) and draw no
-  report.
+  report, with the checking build below on. `region_arena` prints whether the arena reuses
+  memory, which the check stops: it runs clean with it, and prints its `expected.txt` without.
 - `headless_examples_are_clean_under_sanitizers`: `examples/ownership` and `examples/stb`
   must run to the end without one.
+- `released_memory_is_caught_under_sanitizers`: three programs that read memory Dazzle
+  released without freeing it (below) must each draw a report, and run clean with the check
+  turned off.
 
 ```bash
 cargo test -p dz --test run sanitizers -- --ignored
 ```
+
+**The checking build (T-0370).** AddressSanitizer sees only memory the C heap freed, and
+Dazzle reuses memory on purpose where it cannot look, so C built under it checks more, by
+itself: the runtime's `dz_rt.h` sees `__SANITIZE_ADDRESS__` (GCC, MSVC) or
+`__has_feature(address_sanitizer)` (clang), and `std` asks it through `memory_checking()`
+(`std/memory/checking.dz`), a constant the C compiler folds away in any other build.
+
+- **A region never hands out memory twice.** Every allocation it can make so is a block of
+  its own from the C heap, freed when it is freed or the region ends, and no chunk goes back
+  to the thread's pool, so a value read after its region ended is a use after free. An owner
+  arena does the same, and keeps nothing over a reset, as `Allocators::Temp` does.
+- **A container poisons the room it gave up**: a `List`'s past its length (`clear`, `pop`,
+  `truncate`, `remove`, `retain`, `swap_remove`, `append`'s source), a long `String`'s past
+  its zero, a `Deque`'s empty slots, and a `HashMap`'s keys and values in slots with no
+  entry. Each is unpoisoned before an element is written there or the array is copied as it
+  grows; a drop frees it poisoned, which every allocator takes (memory tracking's `0xDD` fill
+  and its scan for pointers step round the poison), so a drop that only frees is still one a
+  region may skip. AddressSanitizer marks memory in 8-byte granules, so with elements smaller
+  than that it may miss a read, but it never reports one that is not there.
+- **Not covered:** a union's old payload after it changes variant, and a moved-from value's
+  bytes. Both are memory the value still holds, copied whole wherever the value goes, so
+  poisoning part of it would draw a report from every copy; T-0371 holds the question.
+
+`DZ_CFLAGS="... -DDZ_CHECK_MEMORY=0"` builds under the sanitizers without the check, to see
+whether a report comes from it.
 
 Leak checking is off: a leak is not undefined behaviour, and a program that panics leaks by
 design. To build one program the same way, `DZ_CFLAGS` adds flags to the commands that
@@ -157,10 +186,10 @@ python tools/fuzz_ties.py --cases 1000 --seed 7
 
 A hole is written to `target/fuzz_ties/findings/` as a program of its own, to be cut down and
 added to `tests/flow` as a program that must be refused. A refused program that runs clean is
-not always a refusal for nothing: the sanitizers see only memory that was freed, so a view
-read after `clear()` (which keeps the array), after a union changed variant, or of a long
-`String`'s text after the `String` moved, runs clean while it reads what the program no
-longer holds.
+not always a refusal for nothing: the sanitizers alone see only memory that was freed. The
+checking build (above) catches a view read after `clear()` or `pop`, which keep the array,
+but a view read after a union changed variant, or of a long `String`'s text after the
+`String` moved, still runs clean while it reads what the program no longer holds.
 
 ## Fuzzing the threads checks
 

@@ -28,6 +28,7 @@ impl<T: Clone> Extend<T> for List<T> {
             return
         }
         self.reserve(xs.len)
+        self.show(m_len, m_len + xs.len)
         self.shift_up(i, xs.len)
         if T::is_trivially_copyable {
             // Bytes copy in one go: `String::push_str` lands here for every piece of text.

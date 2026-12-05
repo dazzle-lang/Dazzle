@@ -18,6 +18,22 @@ pub struct TempArena {
         if m_chunk == null {
             return
         }
+        if memory_checking() {
+            // The checking build keeps no chunk to bump through again: each goes back to
+            // the C heap, so AddressSanitizer sees a read of what it held (T-0370).
+            let mut chunk = m_chunk
+            while chunk != null {
+                unsafe {
+                    let prev = (chunk as ^mut ^mut u8)[0]
+                    c_free(chunk)
+                    chunk = prev
+                }
+            }
+            m_chunk = null
+            m_used = 0
+            m_cap = 0
+            return
+        }
         unsafe {
             let mut chunk = m_chunk
             let mut prev = (chunk as ^mut ^mut u8)[0]

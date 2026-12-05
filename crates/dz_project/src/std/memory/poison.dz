@@ -2,7 +2,12 @@
 
 #if TRACK_MEMORY {
     /// Fill `p[from..to]` with `0xDD`, so memory read after it was released is recognisable.
+    /// The checking build may have poisoned some of it for the sanitizer already, a list's
+    /// room past its length, so it is unpoisoned first (T-0370).
     fn poison(p: ^mut u8, from: usize, to: usize) {
+        if from < to {
+            memory_unpoison(unsafe { (p as usize + from) as ^mut u8 }, to - from)
+        }
         let mut i = from
         while i < to {
             unsafe { p[i] = 0xDD }
