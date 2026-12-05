@@ -333,6 +333,10 @@ pub struct Method {
     /// whose first operand is the class is one too, that operand its receiver.
     #[serde(default)]
     pub op: Option<Operator>,
+    /// The name C++ calls it by, where that is not `name`: a member function template's
+    /// instance, `get<int>`, imported as the name `[cpp.instantiate]` gives it (T-0365).
+    #[serde(default)]
+    pub cpp_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -634,7 +634,17 @@ unsafe fn instantiate(
     };
     let functions: HashSet<&str> =
         wanted.iter().filter(|(cpp, _)| is_fn(cpp)).map(|(_, n)| n.as_str()).collect();
-    for (cpp, name) in wanted {
+    // `pr::Bag::get<int>`, a member function template's instance (T-0365): its address is
+    // taken too, a pointer to member, or to a function when the template is `static`.
+    let is_member = |cpp: &str| {
+        split_member(cpp).is_some_and(|(_, template, _)| w.member_templates.contains_key(&template))
+    };
+    let members: Vec<usize> = (0..wanted.len()).filter(|&k| is_member(&wanted[k].0)).collect();
+    for (k, (cpp, name)) in wanted.iter().enumerate() {
+        if members.contains(&k) {
+            source.push_str(&format!("static auto const __dz_mfn_{k} = &{cpp};\n"));
+            continue;
+        }
         if functions.contains(name.as_str()) {
             source.push_str(&format!("static auto* const __dz_fn_{name} = &{cpp};\n"));
             continue;
@@ -675,11 +685,19 @@ unsafe fn instantiate(
     }
 
     let mut found: HashSet<String> = HashSet::new();
+    let mut found_members: HashSet<usize> = HashSet::new();
     for c in children(clang_getTranslationUnitCursor(tu)) {
         if clang_getCursorKind(c) == CXCursor_VarDecl {
             let var = string(clang_getCursorSpelling(c));
+            if let Some(k) = var.strip_prefix("__dz_mfn_").and_then(|k| k.parse::<usize>().ok()) {
+                let Some(f) = referenced_function(c, CXCursor_CXXMethod) else { continue };
+                let (cpp, name) = &wanted[k];
+                found_members.insert(k);
+                w.member_instance(f, cpp, name, anchor);
+                continue;
+            }
             let Some(name) = var.strip_prefix("__dz_fn_") else { continue };
-            let Some(f) = referenced_function(c) else { continue };
+            let Some(f) = referenced_function(c, CXCursor_FunctionDecl) else { continue };
             found.insert(name.to_owned());
             if !w.seen.insert(name.to_owned()) {
                 continue;
@@ -753,7 +771,14 @@ unsafe fn instantiate(
     }
     clang_disposeTranslationUnit(tu);
 
-    for (cpp, name) in wanted {
+    for (k, (cpp, name)) in wanted.iter().enumerate() {
+        if members.contains(&k) {
+            if !found_members.contains(&k) {
+                let what = "an instance of the member function template, or names more than one";
+                w.skip(name.clone(), anchor, format!("`{cpp}` does not name {what}"));
+            }
+            continue;
+        }
         if !found.contains(name) {
             let what = match functions.contains(name.as_str()) {
                 true => "an instance of the function template, or names more than one",
@@ -856,20 +881,37 @@ unsafe fn base_offsets(w: &mut Walker, index: CXIndex, main: &CString, args: &[C
     }
 }
 
-/// The function a variable's initialiser takes the address of: `&pr::biggest<int>`.
-unsafe fn referenced_function(c: CXCursor) -> Option<CXCursor> {
+/// Why a member function template is left out until `[cpp.instantiate]` names an instance.
+const MEMBER_TEMPLATE: &str = "a member function template; `[cpp.instantiate]` imports an \
+                               instance of it as a method, `\"pr::Bag::get<int>\" = \"get_i32\"` \
+                               (spec §15.4)";
+
+/// The function of kind `kind` a variable's initialiser takes the address of:
+/// `&pr::biggest<int>`, a `CXCursor_FunctionDecl`, or `&pr::Bag::get<int>`, a
+/// `CXCursor_CXXMethod`.
+unsafe fn referenced_function(c: CXCursor, kind: CXCursorKind) -> Option<CXCursor> {
     for e in children(c) {
         if clang_getCursorKind(e) == CXCursor_DeclRefExpr {
             let f = clang_getCursorReferenced(e);
-            if clang_getCursorKind(f) == CXCursor_FunctionDecl {
+            if clang_getCursorKind(f) == kind {
                 return Some(f);
             }
         }
-        if let Some(f) = referenced_function(e) {
+        if let Some(f) = referenced_function(e, kind) {
             return Some(f);
         }
     }
     None
+}
+
+/// `pr::Bag::get<int>` as its class's C++ path, `::pr::Bag`, the template's, `::pr::Bag::get`,
+/// and the instance's spelling inside the class, `get<int>`.
+fn split_member(cpp: &str) -> Option<(String, String, String)> {
+    let cpp = cpp.trim().trim_start_matches("::");
+    let open = cpp.find('<')?;
+    let (class, name) = cpp[..open].trim().rsplit_once("::")?;
+    let template = format!("::{class}::{name}");
+    Some((format!("::{class}"), template, format!("{name}{}", &cpp[open..])))
 }
 
 /// A constant expression's value, as clang folds it.
@@ -1017,6 +1059,10 @@ struct Walker {
     /// Function templates, qualified: what a `[cpp.instantiate]` key names when it is not
     /// a class (spec §15.4, T-0361).
     fn_templates: HashSet<String>,
+    /// A class's public member function templates, by their C++ path, `::pr::Bag::get`,
+    /// each with the name it is left out under, `Bag::get`, until an instance is named
+    /// (T-0365).
+    member_templates: HashMap<String, String>,
     /// Each field a class inherits, by the class's C++ path, with its size: placed in the
     /// class's layout once [`base_offsets`] has read where it is (T-0018).
     base_fields: Vec<(String, String, u64)>,
@@ -1070,6 +1116,36 @@ impl Walker {
         let top = flatten(children(clang_getTranslationUnitCursor(tu)));
         self.scope(tu, top);
         self.finish_operators();
+    }
+
+    /// Member function template `cpp`'s instance `f`, named `name`, as a method of its class
+    /// (T-0365): the wrapper calls it by its C++ spelling, `get<int>`, as it calls any
+    /// method, and the template is no longer listed as left out.
+    unsafe fn member_instance(&mut self, f: CXCursor, cpp: &str, name: &str, anchor: Loc) {
+        let Some((class, template, spelling)) = split_member(cpp) else { return };
+        let Some(i) = self.decls.iter().position(|d| {
+            d.cpp == class && matches!(d.kind, DeclKind::Struct { opaque: false, .. })
+        }) else {
+            return self.skip(
+                name.to_owned(),
+                anchor,
+                format!("`{class}` is not an imported class"),
+            );
+        };
+        let full = format!("{}::{name}", self.decls[i].name);
+        self.anchor = Some(anchor);
+        let method = self.method(f, name.to_owned(), &full, anchor, false);
+        self.anchor = None;
+        let Some(mut method) = method else { return };
+        method.cpp_name = Some(spelling);
+        method.docs = doc_comment(clang_getSpecializedCursorTemplate(f));
+        let DeclKind::Struct { methods, .. } = &mut self.decls[i].kind else { return };
+        methods.push(method);
+        self.cpp = true;
+        if let Some(left) = self.member_templates.get(&template) {
+            let left = left.clone();
+            self.skipped.retain(|s| !(s.name == left && s.reason == MEMBER_TEMPLATE));
+        }
     }
 
     /// After the walk and the instantiations: a type only an instantiation brings,
@@ -1597,6 +1673,20 @@ impl Walker {
                 }
                 continue;
             }
+            // A member function template is imported only as the instances `[cpp.instantiate]`
+            // names (spec §15.4, T-0365); until one is, it is left out saying so. An
+            // instantiated class's own are not looked for: its key names the class.
+            if kind == CXCursor_FunctionTemplate
+                && clang_getCXXAccessSpecifier(m) == CX_CXXPublic
+                && self.anchor.is_none()
+            {
+                if let Some(mloc) = self.place(m) {
+                    let full = format!("{owner}::{}", string(clang_getCursorSpelling(m)));
+                    self.member_templates.insert(self.qualified(&full), full.clone());
+                    self.skip(full, mloc, MEMBER_TEMPLATE);
+                }
+                continue;
+            }
             if !matches!(kind, CXCursor_CXXMethod | CXCursor_Constructor) {
                 continue;
             }
@@ -1690,6 +1780,7 @@ impl Walker {
             docs: doc_comment(m),
             is_ctor,
             op: None,
+            cpp_name: None,
         })
     }
 
@@ -1870,6 +1961,7 @@ impl Walker {
             docs: doc_comment(c),
             is_ctor: false,
             op: None,
+            cpp_name: None,
         };
         let scope = self.ns.clone();
         let class = OpClass::Cpp(class_cpp);

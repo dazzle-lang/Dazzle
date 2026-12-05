@@ -263,6 +263,24 @@ T biggest(T a, T b) {
     return a > b ? a : b;
 }
 
+// A class's member function templates: each instance the manifest names is a method of the
+// class, or an associated function for a `static` one, by the name given there (spec §15.4,
+// T-0365). `mixed` is named nowhere, and is left out saying so.
+class Scaler {
+public:
+    Scaler() : factor(3) {}
+    template <typename T>
+    T scaled(T v) const { return v * factor; }
+    template <typename T>
+    void add(T v) { factor += static_cast<int>(v); }
+    template <typename T>
+    static T twice(T v) { return v + v; }
+    template <typename T>
+    T mixed(T v) const { return v; }
+
+    int factor;
+};
+
 // A field of the library's own template, at an instantiation the manifest names: it is
 // that type, `IntPair`, to read and to assign (spec §15.4, T-0361).
 class Span2 {

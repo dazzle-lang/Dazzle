@@ -397,7 +397,21 @@ let most = shapes::biggest_i32(3, 9)
 ```
 
 Its parameters and result are the template's, with its arguments bound. A member function
-template is not imported.
+template's instance is named through its class, and is a method of the class's type, by
+the receiver rules of §15.2, or an associated function when the template is `static`:
+
+```toml
+"shapes::Scaler::scaled<int>" = "scaled_i32"
+"shapes::Scaler::twice<int>"  = "twice_i32"
+```
+
+```dz
+let big = scaler.scaled_i32(5)
+let two = shapes::Scaler::twice_i32(21)
+```
+
+A member function template no instance of which is named is left out, with the reason, and
+a class's own instance does not take its base's.
 
 This covers the real cases (a handful of instantiations per project) without the enormous
 complexity of unifying two different generic systems. `[DECIDED]`

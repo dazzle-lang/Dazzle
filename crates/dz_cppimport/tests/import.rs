@@ -2,7 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use dz_cppimport::{import, CInt, CType, ConstValue, DeclKind, ImportError, Operator, Request};
+use dz_cppimport::{
+    import, CInt, CType, ConstValue, DeclKind, ImportError, Operator, Receiver, Request,
+};
 
 fn mini() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/cinterop/vendor/mini/include")
@@ -888,6 +890,59 @@ struct Holder {
     assert_eq!(params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["a", "b"]);
     assert_eq!(*ret, CType::Float { bits: 32 });
     assert!(h.decls.iter().all(|d| d.name != "biggest"), "the template is not imported");
+}
+
+#[test]
+fn a_member_function_template_instance_is_a_method() {
+    // T-0365, spec §15.4 — an instance the manifest names is a method of its class by the
+    // Dazzle name, with the class's receiver rules, and calls C++ by the instance's
+    // spelling; a `static` one has no receiver. A template no instance of which is named
+    // is left out saying how to name one, and a key naming no instance says so.
+    let header = "namespace pr {
+struct Bag {
+    int n = 2;
+    template <typename T> T get(int i) const { return T(n + i); }
+    template <typename T> void put(T v) { n = int(v); }
+    template <typename T> static T make() { return T(); }
+    template <typename T> T unnamed() const { return T(); }
+};
+}
+";
+    let wanted = [
+        ("pr::Bag::get<double>".to_owned(), "get_f64".to_owned()),
+        ("pr::Bag::put<long long>".to_owned(), "put_i64".to_owned()),
+        ("pr::Bag::make<int>".to_owned(), "make_i32".to_owned()),
+        ("pr::Bag::get<nothing>".to_owned(), "broken".to_owned()),
+    ];
+    let Some(h) = import_text_with("t0365", "probe.hpp", header, &wanted) else { return };
+    let bag = h.decls.iter().find(|d| d.name == "Bag").unwrap_or_else(|| panic!("{h:#?}"));
+    let DeclKind::Struct { methods, .. } = &bag.kind else { panic!("{:?}", bag.kind) };
+    let method = |name: &str| {
+        methods.iter().find(|m| m.name == name).unwrap_or_else(|| panic!("{methods:#?}"))
+    };
+    let get = method("get_f64");
+    assert_eq!(get.cpp_name.as_deref(), Some("get<double>"));
+    assert_eq!(get.receiver, Some(Receiver::Ref));
+    assert_eq!(get.ret, CType::Float { bits: 64 });
+    assert_eq!(get.params.iter().map(|p| &p.ty).collect::<Vec<_>>(), [&I32]);
+    let put = method("put_i64");
+    assert_eq!(put.receiver, Some(Receiver::MutRef));
+    assert_eq!(put.cpp_name.as_deref(), Some("put<long long>"));
+    let make = method("make_i32");
+    assert_eq!((make.receiver, &make.ret), (None, &I32));
+    assert!(methods.iter().all(|m| !["get", "put", "make", "unnamed"].contains(&m.name.as_str())));
+
+    let skipped: Vec<(&str, &str)> =
+        h.skipped.iter().map(|s| (s.name.as_str(), s.reason.as_str())).collect();
+    assert!(
+        skipped.iter().any(|(n, r)| *n == "Bag::unnamed" && r.contains("member function template")),
+        "{skipped:#?}"
+    );
+    assert!(skipped.iter().all(|(n, _)| !["Bag::get", "Bag::put", "Bag::make"].contains(n)));
+    assert!(
+        skipped.iter().any(|(n, r)| *n == "broken" && r.contains("member function template")),
+        "{skipped:#?}"
+    );
 }
 
 #[test]

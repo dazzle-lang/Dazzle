@@ -29,3 +29,9 @@ cpp_standard = "c++20"
 # A function template's instances are functions (spec §15.4).
 "shapes::biggest<int>"    = "biggest_i32"
 "shapes::biggest<double>" = "biggest_f64"
+# A member function template's instances are methods, or associated functions when it is
+# `static` (spec §15.4).
+"shapes::Scaler::scaled<int>"    = "scaled_i32"
+"shapes::Scaler::scaled<double>" = "scaled_f64"
+"shapes::Scaler::add<float>"     = "add_f32"
+"shapes::Scaler::twice<int>"     = "twice_i32"

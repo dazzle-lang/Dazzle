@@ -18,6 +18,7 @@ square 9 18 4 9
 item 7 6 10 5 5 1
 global 5 15 15
 biggest 9 2.5
+member 20 2.5 42
 packed 15 63 7 87
 tagged 21 42
 tally 1

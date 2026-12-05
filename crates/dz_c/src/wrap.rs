@@ -445,7 +445,7 @@ impl<'h> Lib<'h> {
             (Target::Fn(i), ..) => format!("{}({args})", self.header.decls[i].cpp),
             // A `static` member function, called through its class with no object.
             (_, Some(m), Some((t, _))) if !m.is_ctor && m.receiver.is_none() => {
-                format!("{t}::{}({args})", m.name)
+                format!("{t}::{}({args})", m.cpp_name.as_deref().unwrap_or(&m.name))
             }
             (_, Some(m), Some((t, boxed))) if !m.is_ctor => {
                 let object = if boxed {
@@ -457,7 +457,9 @@ impl<'h> Lib<'h> {
                     // Written as C++ writes the operator, so a free one and a member one
                     // are called alike (T-0358).
                     Some(op) => op.cpp(&format!("*{object}"), &args),
-                    None => format!("{object}->{}({args})", m.name),
+                    None => {
+                        format!("{object}->{}({args})", m.cpp_name.as_deref().unwrap_or(&m.name))
+                    }
                 }
             }
             (_, Some(_), Some((t, _))) => format!("{t}({args})"),
