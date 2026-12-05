@@ -59,6 +59,18 @@ so it is the user's call before it is built.
 "not sure about this one, will have to look further into" it, so it is not built until
 they decide.
 
+**Replaced values (2026-12-05).** Reading the sites showed reason 1 is not the decided
+model after all: `world = World(seed)` on a new game, and `self.map` on every level, are
+values replaced over time, and in a region that outlives them each replacement's old value
+would stay until the region ends. Reasons 1, 3, 4 and 5 are largely one question: may a
+value replaced as a whole own two regions used in turn, built in the one it is not using,
+the other reset when it is replaced? **The user wants it measured before deciding**
+("I'm afraid this will either use more memory or take longer"): prototype it on the
+roguelike's `World` and its maps, and on `json`'s loop, and compare it with the heap on a
+same-day baseline: callgrind instruction counts, wall time, and peak and steady resident
+memory, including what a reset region keeps of its chunks. Reason 6, a field's default
+built where its struct is (all 9 of `ecs`'s heap sites), needs no such question.
+
 ## Where the code is
 
 | What | Where |
