@@ -1473,6 +1473,12 @@ impl<'a, 'w> Walker<'a, 'w> {
                     }
                 }
             }
+            // A type nested in a C++ class is reached through it, as a namespace's
+            // declarations are (T-0360).
+            if let Some(id) = self.r.inner(current, &seg.name.name) {
+                current = id;
+                continue;
+            }
             if !symbol.kind.has_members() {
                 let kind = symbol.kind.describe();
                 let owner = symbol.name.clone();

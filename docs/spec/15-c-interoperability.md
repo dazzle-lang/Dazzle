@@ -232,6 +232,7 @@ libclang pass runs once and not on every build.
 | destructor | **C++ runs it**, through its wrapper, where Dazzle drops the value, as it runs a Dazzle type's `drop`. The type is move-only, so it is never destroyed twice |
 | C++ copy constructor | not called: a class with a destructor is move-only whether or not it has one (D-0146). A class with no destructor is plain data, and copies as C copies it |
 | `namespace A::B` | nested scope: `ns::A::B::thing`. An `inline` namespace adds no segment, as in C++ |
+| a `struct`, `class`, `union` or `enum` declared inside a C++ class | a type of its own, named through the class as through a namespace: `shapes::Buffer::Stats`, `shapes::Buffer::Mode::Write`. An unscoped one's enumerators are the class's, `shapes::Buffer::Dirty`. A private or protected one is not imported, and a public member using it is left out, saying so. A struct declared inside a C struct is C's, at file scope, and keeps its own name |
 | `enum` | `enum`, and each enumerator also an untyped integer constant at the header's scope (§18.38). Its variants are a closed set to `switch`, as a Dazzle enum's are, and reflection lists them with the values the header gave them (§13; D-0111) |
 | `enum class` | `enum`, its enumerators reached only through it |
 | overload set | see §15.3 |

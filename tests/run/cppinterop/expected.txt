@@ -9,6 +9,7 @@ counter 18
 buffer 4 12
 static 1 9 9 16 16
 constants 1024 1.5 true
+nested 1 2 false
 anchored 8 128
 summed 10 11
 pair 3 12

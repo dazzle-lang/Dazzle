@@ -377,8 +377,8 @@ impl Resolution {
     }
 
     /// The declaration a path names before its members, and how many segments that took:
-    /// a bare name in scope, or modules then a declaration, then a C++ namespace per
-    /// segment (spec §3.2, §15.2). `None` when it names no declaration.
+    /// a bare name in scope, or modules then a declaration, then a C++ namespace or class
+    /// per segment (spec §3.2, §15.2). `None` when it names no declaration.
     pub fn path_item(
         &self,
         module: ModuleId,
@@ -389,9 +389,9 @@ impl Resolution {
             Some((m, n)) if segments.len() > n => (self.lookup(m, segments[n])?, n + 1),
             _ => (self.lookup_in_file(module, file, segments.first()?)?, 1),
         };
-        while self.symbol(sym).kind == SymbolKind::Namespace {
-            let Some(seg) = segments.get(used) else { break };
-            let Some(next) = self.inner(sym, seg) else { break };
+        // Through each namespace, and each C++ class a type is nested in (T-0360): `inner`
+        // holds only those, so a Dazzle type's members stop the walk as they always did.
+        while let Some(next) = segments.get(used).and_then(|seg| self.inner(sym, seg)) {
             sym = next;
             used += 1;
         }
@@ -897,6 +897,17 @@ fn collect_foreign(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId
     let mut namespaces: HashMap<Vec<String>, SymbolId> = HashMap::new();
     // A namespace holding only what was left out is made too, so a path into it reaches the
     // reason (T-0015).
+    //
+    // A type nested in a C++ class has the class as its last scope segments (T-0360). The
+    // class is no namespace: it is the class's own symbol, which a path walks through as it
+    // walks a namespace, so it is left out here and joins `namespaces` once it is made.
+    let classes: HashSet<Vec<String>> = f
+        .header
+        .decls
+        .iter()
+        .filter(|d| matches!(d.kind, DeclKind::Struct { .. }))
+        .map(|d| d.scope.iter().cloned().chain([d.name.clone()]).collect())
+        .collect();
     let scopes = f.header.decls.iter().map(|d| (&d.scope, d.loc));
     let scopes = scopes.chain(f.header.skipped.iter().map(|s| (&s.scope, s.loc)));
     for (decl_scope, loc) in scopes {
@@ -905,6 +916,9 @@ fn collect_foreign(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId
         let mut parent: Option<SymbolId> = None;
         for segment in decl_scope {
             path.push(segment.clone());
+            if classes.contains(&path) {
+                break;
+            }
             let id = match namespaces.get(&path) {
                 Some(id) => *id,
                 None => {
@@ -943,7 +957,15 @@ fn collect_foreign(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId
         }
     }
 
-    for (index, d) in f.header.decls.iter().enumerate() {
+    // A class before what it nests, so the class's symbol is there to hold it; otherwise in
+    // the header's order, which decides which of two same-named overloads comes first.
+    let mut order: Vec<usize> = (0..f.header.decls.len()).collect();
+    let nesting = |d: &dz_project::cppimport::Decl| {
+        (1..=d.scope.len()).filter(|n| classes.contains(&d.scope[..*n])).count()
+    };
+    order.sort_by_key(|&i| nesting(&f.header.decls[i]));
+    for index in order {
+        let d = &f.header.decls[index];
         let member = |name: &str, sort: MemberSort, loc: Loc| MemberSymbol {
             name: name.to_owned(),
             sort,
@@ -1026,6 +1048,11 @@ fn collect_foreign(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId
         }
         r.foreign_cpp.entry((module, d.cpp.clone())).or_insert(id);
         r.foreign_path.insert(id, d.cpp.clone());
+        // A class a type is nested in is the scope that type is reached through.
+        let path: Vec<String> = d.scope.iter().cloned().chain([d.name.clone()]).collect();
+        if kind == SymbolKind::Struct && classes.contains(&path) {
+            namespaces.entry(path).or_insert(id);
+        }
     }
     // `typedef Texture Texture2D`: a second name for the same symbol, so the two are one
     // type, as they are in C. The typedef names its target by the C++ path it has, which is

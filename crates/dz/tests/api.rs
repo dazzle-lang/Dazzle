@@ -140,9 +140,9 @@ fn a_projects_own_modules_dependencies_and_c_header() {
 /// A header's declaration that the import left out is named with its reason, wherever a
 /// program or a person meets its absence (T-0015): its error says why and offers no "did you
 /// mean", and `dz api` lists it after what was brought. One of each kind: a static data
-/// member that is not constant, an operator, a field and a method of a type not imported, functions taking and
-/// returning standard library types, whose help is the shim to write (D-0147), and a
-/// variadic that is not printf's kind.
+/// member that is not constant, an operator, a field and a method of a type its class keeps
+/// private, functions taking and returning standard library types, whose help is the shim
+/// to write (D-0147), and a variadic that is not printf's kind.
 #[test]
 fn what_a_header_left_out_is_named_with_its_reason() {
     let dir = project(
@@ -170,7 +170,7 @@ fn what_a_header_left_out_is_named_with_its_reason() {
                  using string = basic_string<char>;\n\
                  }\n\
                  namespace lo {\n\
-                 class Box {\npublic:\n    struct Inner { int a; };\n    static int made;\n    \
+                 class Box {\n    struct Inner { int a; };\npublic:\n    static int made;\n    \
                  Box operator+(const Box& other) const;\n    Inner inner() const;\n    \
                  int size;\n    Inner last;\n};\n\
                  std::vector<float> ramp(int n);\n\

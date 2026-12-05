@@ -861,6 +861,9 @@ struct Walker {
     /// Records the header defines somewhere, so a forward declaration of one of them is
     /// passed over rather than imported as a handle.
     defined: HashSet<String>,
+    /// The C++ paths of the private and protected types classes nest, which are not
+    /// imported: what uses one is left out saying so (T-0360).
+    hidden: HashSet<String>,
     /// `typedef struct { … } Vector2`: an anonymous struct or enum takes the name of the
     /// typedef that names it, keyed by where it is declared.
     anon_names: HashMap<(String, u32), String>,
@@ -1043,8 +1046,23 @@ impl Walker {
                     scope.push(n);
                 }
                 CXCursor_TranslationUnit => break,
-                // An inline namespace, `extern "C"`, and a record enclosing a nested type:
-                // none of them adds a segment Dazzle writes, so the walk carries on outward.
+                // A type nested in a C++ class is named through it, `::pr::Buffer::Stats`
+                // (T-0360). One nested in a template's class has no spelling without the
+                // template's arguments, so it names nothing here.
+                CXCursor_ClassTemplate | CXCursor_ClassTemplatePartialSpecialization => {
+                    return None;
+                }
+                CXCursor_StructDecl | CXCursor_ClassDecl | CXCursor_UnionDecl
+                    if is_cpp_record(parent) =>
+                {
+                    if clang_Cursor_isNull(clang_getSpecializedCursorTemplate(parent)) == 0 {
+                        return None;
+                    }
+                    scope.push(self.decl_name(parent)?);
+                }
+                // An inline namespace, `extern "C"`, and a C struct enclosing one, which C
+                // keeps at file scope: none of them adds a segment Dazzle writes, so the
+                // walk carries on outward.
                 _ => {}
             }
             let next = clang_getCursorSemanticParent(parent);
@@ -1293,7 +1311,56 @@ impl Walker {
             self.layouts.insert(cpp, layout);
         }
         let kind = DeclKind::Struct { fields, opaque: false, is_union, methods, move_only, consts };
-        self.push_at(c, name, loc, kind);
+        self.push_at(c, name.clone(), loc, kind);
+        if is_cpp_record(c) {
+            self.nested(c, name);
+        }
+    }
+
+    /// The public types a C++ class declares inside it, each a declaration of its own
+    /// named through the class, `shapes::Buffer::Stats`, as a namespace's are (T-0360,
+    /// spec §15.2). The class is a scope segment while they are read, so their C++ paths
+    /// and the reasons for what they leave out are its. A private or protected one is not
+    /// imported, and a public member using it is left out, naming it.
+    unsafe fn nested(&mut self, c: CXCursor, class: String) {
+        let types: Vec<CXCursor> = children(c)
+            .into_iter()
+            .filter(|n| {
+                matches!(
+                    clang_getCursorKind(*n),
+                    CXCursor_StructDecl
+                        | CXCursor_ClassDecl
+                        | CXCursor_UnionDecl
+                        | CXCursor_EnumDecl
+                ) && !is_anonymous(*n)
+            })
+            .collect();
+        if types.is_empty() {
+            return;
+        }
+        self.ns.push(class);
+        let (inner, hidden): (Vec<CXCursor>, Vec<CXCursor>) =
+            types.into_iter().partition(|n| clang_getCXXAccessSpecifier(*n) == CX_CXXPublic);
+        for n in hidden {
+            let name = string(clang_getCursorSpelling(n));
+            self.hidden.insert(self.qualified(&name));
+        }
+        // Which of them the class defines, so a forward declaration of one defined further
+        // down is not taken for a handle (as `scope` does for a namespace).
+        for &n in &inner {
+            if clang_getCursorKind(n) != CXCursor_EnumDecl && clang_isCursorDefinition(n) != 0 {
+                let name = string(clang_getCursorSpelling(n));
+                self.defined.insert(self.qualified(&name));
+            }
+        }
+        for n in inner {
+            let Some(loc) = self.place(n) else { continue };
+            match clang_getCursorKind(n) {
+                CXCursor_EnumDecl => self.enumeration(n, loc),
+                _ => self.record(n, loc),
+            }
+        }
+        self.ns.pop();
     }
 
     /// A C++ class's public member functions, and whether C++ destroys it itself.
@@ -2131,6 +2198,13 @@ impl Walker {
                 }
             }
             let missing = |t: &CType| first_missing(t, &named);
+            // Why the type it uses is not there: its class keeps it private, or nothing
+            // imported it.
+            let hidden = &self.hidden;
+            let why = |x: &str| match hidden.contains(x) {
+                true => format!("`{x}`, which its class keeps private"),
+                false => format!("`{x}`, which was not imported"),
+            };
             let mut changed = false;
             let mut skipped = Vec::new();
             self.decls.retain_mut(|d| match &mut d.kind {
@@ -2146,7 +2220,7 @@ impl Walker {
                                 name: d.name.clone(),
                                 scope: d.scope.clone(),
                                 loc: d.loc,
-                                reason: format!("it uses `{x}`, which was not imported"),
+                                reason: format!("it uses {}", why(&x)),
                                 help: None,
                             });
                             changed = true;
@@ -2168,7 +2242,7 @@ impl Walker {
                                 name: format!("{owner}.{}", f.name),
                                 scope: scope.clone(),
                                 loc: f.loc,
-                                reason: format!("its type uses `{x}`, which was not imported"),
+                                reason: format!("its type uses {}", why(&x)),
                                 help: None,
                             });
                             changed = true;
@@ -2189,7 +2263,7 @@ impl Walker {
                                     name: format!("{owner}::{}", m.name),
                                     scope: scope.clone(),
                                     loc: m.loc,
-                                    reason: format!("it uses `{x}`, which was not imported"),
+                                    reason: format!("it uses {}", why(&x)),
                                     help: None,
                                 });
                                 changed = true;
@@ -2427,6 +2501,38 @@ unsafe fn file_location(loc: CXSourceLocation) -> Option<(String, u32)> {
 
 unsafe fn position(c: CXCursor) -> Option<(String, u32)> {
     file_location(clang_getCursorLocation(c))
+}
+
+/// Is `c` a C++ class rather than a C struct, which decides whether a type declared inside
+/// it is named through it (T-0360)? A header is read as C++ either way, so C++ nests a C
+/// struct's inner struct too, but C keeps it at file scope, and the C output names it so.
+/// A class is C++'s when it is written `class`, sits in a namespace or another C++ class,
+/// or has a member only C++ has.
+unsafe fn is_cpp_record(c: CXCursor) -> bool {
+    if clang_getCursorKind(c) == CXCursor_ClassDecl {
+        return true;
+    }
+    let parent = clang_getCursorSemanticParent(c);
+    match clang_getCursorKind(parent) {
+        CXCursor_Namespace => return true,
+        CXCursor_StructDecl | CXCursor_ClassDecl | CXCursor_UnionDecl if is_cpp_record(parent) => {
+            return true
+        }
+        _ => {}
+    }
+    children(c).into_iter().any(|m| {
+        matches!(
+            clang_getCursorKind(m),
+            CXCursor_CXXMethod
+                | CXCursor_Constructor
+                | CXCursor_Destructor
+                | CXCursor_ConversionFunction
+                | CXCursor_FunctionTemplate
+                | CXCursor_CXXAccessSpecifier
+                | CXCursor_CXXBaseSpecifier
+                | CXCursor_VarDecl
+        )
+    })
 }
 
 /// Newer clangs spell an anonymous declaration `(unnamed struct at …)`, older ones not at

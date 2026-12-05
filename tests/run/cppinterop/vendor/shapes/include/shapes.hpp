@@ -97,9 +97,34 @@ public:
     static int widest(int a, int b, int c);
     static int rounded(int n, int to = 8);
 
+    // Types nested in the class, which Dazzle names through it (spec §15.2).
+    struct Stats {
+        int reads;
+        int writes;
+    };
+    enum class Mode { Read, Write };
+    Stats stats() const;
+    void set_mode(Mode mode);
+    Mode mode() const;
+
+    // A public method using a private nested type: left out, naming it.
+    struct Secret;
+    Secret* secret();
+
+private:
+    struct Hidden {
+        int x;
+    };
+
+public:
+    Hidden hidden() const;
+
 private:
     int* data;
     int count;
+    int reads = 0;
+    int writes = 0;
+    Mode current = Mode::Read;
 };
 
 // An overload set whose members differ in a parameter Dazzle passes with a cast: an

@@ -73,6 +73,15 @@ fn main() {
         shapes::Buffer::ZEROED,
     )
 
+    // Types nested in it, named through it (§15.2): a struct a method returns, and an
+    // `enum class` a method takes.
+    buf.set_mode(shapes::Buffer::Mode::Write)
+    buf.set_mode(shapes::Buffer::Mode::Write)
+    buf.set_mode(shapes::Buffer::Mode::Read)
+    let stats: shapes::Buffer::Stats = buf.stats()
+    let writing = buf.mode() == shapes::Buffer::Mode::Write
+    println!("nested {} {} {}", stats.reads, stats.writes, writing)
+
     // A class whose move is C++ code is not moved as bytes: a growing list moves each one
     // through its move constructor, which keeps it pointing at itself (D-0105).
     let mut anchors = List<shp::shapes::Anchored>()

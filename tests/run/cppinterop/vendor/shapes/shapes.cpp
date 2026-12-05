@@ -78,6 +78,23 @@ int Buffer::widest(int a, int b, int c) { return widest(widest(a, b), c); }
 
 int Buffer::rounded(int n, int to) { return (n + to - 1) / to * to; }
 
+Buffer::Stats Buffer::stats() const { return Stats{reads, writes}; }
+
+void Buffer::set_mode(Mode mode) {
+    current = mode;
+    if (mode == Mode::Write) {
+        writes++;
+    } else {
+        reads++;
+    }
+}
+
+Buffer::Mode Buffer::mode() const { return current; }
+
+Buffer::Secret* Buffer::secret() { return nullptr; }
+
+Buffer::Hidden Buffer::hidden() const { return Hidden{count}; }
+
 int Buffer::len() const { return count; }
 
 int Buffer::sum() const {

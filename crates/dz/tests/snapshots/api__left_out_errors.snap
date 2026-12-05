@@ -16,7 +16,7 @@ error[DZ0520]: `Box` has no method `inner`
 3 │     let inner = b.inner()
   │                   ^^^^^ unknown method
   │
-  = note: `inner` is in the header, but was left out of the import: it uses `::lo::Inner`, which was not imported
+  = note: `inner` is in the header, but was left out of the import: it uses `::lo::Box::Inner`, which its class keeps private
 
 error[DZ0505]: `Box` has no field `last`
   ┌─ src/main.dz:4:18
@@ -24,7 +24,7 @@ error[DZ0505]: `Box` has no field `last`
 4 │     let last = b.last
   │                  ^^^^ unknown field
   │
-  = note: `last` is in the header, but was left out of the import: its type uses `::lo::Inner`, which was not imported
+  = note: `last` is in the header, but was left out of the import: its type uses `::lo::Box::Inner`, which its class keeps private
 
 error[DZ0305]: namespace `lo` has no `ramp`
   ┌─ src/main.dz:5:22

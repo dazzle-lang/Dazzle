@@ -656,13 +656,54 @@ public:
 }
 
 #[test]
-fn a_member_using_a_type_the_import_lacks_is_left_out_with_its_reason() {
-    // T-0354: a nested class is not imported, so a method or field using it names nothing.
-    // Kept, such a method reached the C output as DZ0801; it goes, and says why.
+fn a_type_nested_in_a_class_is_named_through_it() {
+    // T-0360, spec §15.2 — a public struct or enum declared inside a C++ class is a
+    // declaration of its own, its C++ path the class's; one nested in that is named through
+    // both. A C struct's inner struct is C's, at file scope, and keeps its own name.
     let header = "namespace pr {
 class Buffer {
 public:
+    struct Stats { int reads; int writes; struct Peak { int at; } peak; };
+    enum class Mode { Read, Write };
+    enum Flag { Dirty = 4 };
+    Stats stats() const;
+    void set(Mode m, Flag f);
+};
+}
+struct Outer { struct Inner { int a; } inner; };
+";
+    let Some(h) = import_text("t0360", "probe.hpp", header) else { return };
+    let decl = |cpp: &str| {
+        let d = h.decls.iter().find(|d| d.cpp == cpp);
+        d.unwrap_or_else(|| panic!("`{cpp}` was not imported: {:#?}", h.decls))
+    };
+    let stats = decl("::pr::Buffer::Stats");
+    assert_eq!(
+        (stats.name.as_str(), &stats.scope),
+        ("Stats", &vec!["pr".to_owned(), "Buffer".to_owned()])
+    );
+    let peak = decl("::pr::Buffer::Stats::Peak");
+    assert_eq!(peak.scope, ["pr", "Buffer", "Stats"]);
+    assert!(matches!(decl("::pr::Buffer::Mode").kind, DeclKind::Enum { scoped: true, .. }));
+    // An unscoped enumerator is the class's, as C++ makes it.
+    assert_eq!(decl("::pr::Buffer::Dirty").scope, ["pr", "Buffer"]);
+    let DeclKind::Struct { methods, .. } = &decl("::pr::Buffer").kind else { panic!() };
+    let stats_fn = methods.iter().find(|m| m.name == "stats").expect("stats() kept");
+    assert_eq!(stats_fn.ret, CType::Named("::pr::Buffer::Stats".into()));
+    assert!(methods.iter().any(|m| m.name == "set"), "{methods:#?}");
+    // C's inner struct is not nested: C names it `struct Inner`.
+    assert!(h.decls.iter().all(|d| d.cpp != "::Outer::Inner"), "{:#?}", h.decls);
+}
+
+#[test]
+fn a_member_using_a_type_the_import_lacks_is_left_out_with_its_reason() {
+    // T-0354: a private nested class is not imported, so a public method or field using it
+    // names nothing. Kept, such a method reached the C output as DZ0801; it goes, and says
+    // why (T-0360).
+    let header = "namespace pr {
+class Buffer {
     struct Stats { int reads; int writes; };
+public:
     Buffer();
     ~Buffer();
     int size() const;
@@ -684,6 +725,6 @@ public:
     for gone in ["Buffer::stats", "Buffer::reset", "Buffer.last"] {
         let s = h.skipped.iter().find(|s| s.name == gone);
         let s = s.unwrap_or_else(|| panic!("`{gone}` is not among the left out: {:#?}", h.skipped));
-        assert!(s.reason.contains("Stats") && s.reason.contains("not imported"), "{s:?}");
+        assert!(s.reason.contains("Stats") && s.reason.contains("private"), "{s:?}");
     }
 }
