@@ -91,4 +91,9 @@ fn main() {
     let mut tagged = shp::shapes::Tagged(20)
     tagged.tag += 1
     println!("tagged {} {}", tagged.tag, tagged.twice())
+
+    // A class with a member the import left out is still built and used (T-0354).
+    let mut tally = shp::shapes::Tally()
+    tally.bump()
+    println!("tally {}", tally.count)
 }

@@ -2,7 +2,7 @@
 id: T-0354
 title: A C++ method whose type the import lacks is kept, and fails as DZ0801
 milestone: M7b
-status: open
+status: done
 kind: bug
 area: interop
 where: `crates/dz_cppimport/src/clang.rs`, `drop_dangling`
@@ -67,3 +67,11 @@ until nothing changes, so a removal that makes another dangle is caught.
   with T-0015.
 - When T-0360 imports nested types, `stats()` stays and is callable. This task only keeps
   the import honest until then.
+
+**Done (2026-12-05).** `drop_dangling` now removes such a method as it removes a free
+function, and records each removed method and field in `Header::skipped`, as
+`Buffer::stats` and `Buffer.last`. Tested by
+`a_member_using_a_type_the_import_lacks_is_left_out_with_its_reason` in
+`crates/dz_cppimport/tests/import.rs`, and by `tests/run/cppinterop`'s `Tally`. Its nested
+`Stats` makes `stats()` and `last` left out, and the class is still built and used.
+Calling `stats()` is now DZ0520 at the call. The reason it gives comes with T-0015.

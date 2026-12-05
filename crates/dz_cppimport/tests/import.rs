@@ -545,3 +545,61 @@ fn a_template_is_imported_only_where_an_instantiation_is_named() {
     let sum = methods.iter().find(|m| m.name == "sum").expect("no `sum`");
     assert_eq!(sum.ret, I32);
 }
+
+/// A header written for one test, in a folder of its own under the temporary directory.
+fn import_text(test: &str, file: &str, text: &str) -> Option<std::sync::Arc<dz_cppimport::Header>> {
+    let dir = std::env::temp_dir().join(format!("dz_cppimport_{test}"));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(file), text).unwrap();
+    let dirs = [dir];
+    let req = Request {
+        headers: &[file.to_owned()],
+        include_dirs: &dirs,
+        defines: &[],
+        cpp_standard: "c++17",
+        from_dir: &std::env::temp_dir(),
+        instantiate: &[],
+        cache: None,
+    };
+    match import(&req) {
+        Ok(h) => Some(h),
+        Err(ImportError::Unavailable(e)) => {
+            eprintln!("skipping: libclang is not available: {e}");
+            None
+        }
+        Err(e) => panic!("{file} did not import: {e:?}"),
+    }
+}
+
+#[test]
+fn a_member_using_a_type_the_import_lacks_is_left_out_with_its_reason() {
+    // T-0354: a nested class is not imported, so a method or field using it names nothing.
+    // Kept, such a method reached the C output as DZ0801; it goes, and says why.
+    let header = "namespace pr {
+class Buffer {
+public:
+    struct Stats { int reads; int writes; };
+    Buffer();
+    ~Buffer();
+    int size() const;
+    Stats stats() const;
+    void reset(const Stats& s);
+    Stats last;
+    int count;
+};
+}
+";
+    let Some(h) = import_text("t0354", "probe.hpp", header) else { return };
+    let d = h.decls.iter().find(|d| d.name == "Buffer").unwrap_or_else(|| panic!("{h:#?}"));
+    let DeclKind::Struct { methods, fields, .. } = &d.kind else { panic!("{:?}", d.kind) };
+    let names: Vec<&str> = methods.iter().map(|m| m.name.as_str()).collect();
+    assert!(names.contains(&"size"), "{names:?}");
+    assert!(!names.contains(&"stats") && !names.contains(&"reset"), "{names:?}");
+    let fields: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(fields, ["count"]);
+    for gone in ["Buffer::stats", "Buffer::reset", "Buffer.last"] {
+        let s = h.skipped.iter().find(|s| s.name == gone);
+        let s = s.unwrap_or_else(|| panic!("`{gone}` is not among the left out: {:#?}", h.skipped));
+        assert!(s.reason.contains("Stats") && s.reason.contains("not imported"), "{s:?}");
+    }
+}

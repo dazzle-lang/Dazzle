@@ -162,6 +162,25 @@ public:
     int tag;
 };
 
+// A member whose type the import does not bring, a nested struct here, is left out with
+// its reason, and the class is still built and used (T-0354).
+class Tally {
+public:
+    struct Stats {
+        int reads;
+        int writes;
+    };
+    Tally() : count(0), last{0, 0} {}
+    void bump() {
+        count++;
+        last.writes++;
+    }
+    Stats stats() const { return last; }
+
+    int count;
+    Stats last;
+};
+
 }  // namespace shapes
 
 #endif

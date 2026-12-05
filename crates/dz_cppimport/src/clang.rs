@@ -1891,10 +1891,44 @@ impl Walker {
                         None => true,
                     }
                 }
-                DeclKind::Struct { fields, .. } => {
-                    let before = fields.len();
-                    fields.retain(|f| missing(&f.ty).is_none());
-                    changed |= fields.len() != before;
+                // A field goes from the names, and stays in the layout, which is C++'s; a
+                // method goes. Each with its reason, under the name a program would write it
+                // by, as `collect_methods` and `collect_fields` record theirs (T-0354): a
+                // method kept with a type that names nothing reached the C output as DZ0801.
+                DeclKind::Struct { fields, methods, .. } => {
+                    let owner = &d.name;
+                    fields.retain(|f| match missing(&f.ty) {
+                        Some(x) => {
+                            skipped.push(Skipped {
+                                name: format!("{owner}.{}", f.name),
+                                loc: f.loc,
+                                reason: format!("its type uses `{x}`, which was not imported"),
+                            });
+                            changed = true;
+                            false
+                        }
+                        None => true,
+                    });
+                    methods.retain(|m| {
+                        let gone = m
+                            .params
+                            .iter()
+                            .map(|p| &p.ty)
+                            .chain(std::iter::once(&m.ret))
+                            .find_map(missing);
+                        match gone {
+                            Some(x) => {
+                                skipped.push(Skipped {
+                                    name: format!("{owner}::{}", m.name),
+                                    loc: m.loc,
+                                    reason: format!("it uses `{x}`, which was not imported"),
+                                });
+                                changed = true;
+                                false
+                            }
+                            None => true,
+                        }
+                    });
                     true
                 }
                 DeclKind::Alias { target } if !named.contains(target.as_str()) => {

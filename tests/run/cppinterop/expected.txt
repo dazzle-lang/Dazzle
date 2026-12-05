@@ -12,3 +12,4 @@ summed 10 11
 pair 3 12
 packed 15 63 7 87
 tagged 21 42
+tally 1
