@@ -2,11 +2,21 @@
 id: T-0355
 title: What a C++ exception becomes when it reaches a wrapper
 milestone: M7b
-status: open
+status: done
 kind: design
 area: interop
 where: `crates/dz_c/src/wrap.rs` (`callable`); the runtime's panic, `crates/dz_c/src/runtime.rs`
 ---
+
+**Done, 2026-12-05 (D-0149, r201): option 1.** A wrapper puts its call in a `try`, under
+`__cpp_exceptions` or `_CPPUNWIND`, and its `catch` calls the runtime's `dz_panic_cpp` with
+the C++ function's name, `what()` or nothing, and the Dazzle call's location, which every
+wrapper now takes as its last parameter. MSVC compiles C++ with `/EHsc`. Wrappers are
+compiled with the project's defines and include dirs, never a recipe's `flags`, so a
+library built with `-fno-exceptions` still has wrappers with exceptions on, which is
+harmless. Tested by `tests/run/cppthrow`, and by
+`a_cpp_exception_that_is_not_a_std_exception_is_a_panic` in `crates/dz/tests/run.rs`.
+
 
 **The question, for the user.** A C++ function called through its wrapper may throw. Today
 nothing catches the exception, so it reaches the `extern "C"` wrapper's boundary, and C++

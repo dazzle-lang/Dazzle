@@ -130,6 +130,23 @@ std::string* label() { return &the_label; }
 std::size_t label_len(const std::string* s) { return s->size(); }
 std::string shout(const std::string& s) { return s + "!"; }
 
+static std::vector<int> the_ints;
+std::vector<int>* ints(int n) {
+    the_ints.assign(static_cast<std::size_t>(n), 1);
+    return &the_ints;
+}
+void push_int(std::vector<int>* v, int x) { v->push_back(x); }
+int sum_ints(const std::vector<int>* v) {
+    int sum = 0;
+    for (int x : *v) {
+        sum += x;
+    }
+    return sum;
+}
+static std::vector<std::string> the_words = {"one", "two", "three"};
+std::vector<std::string>* words() { return &the_words; }
+std::size_t count_words(const std::vector<std::string>* w) { return w->size(); }
+
 void Buffer::fill(int value) {
     for (int i = 0; i < count; i++) {
         data[i] = value;

@@ -855,6 +855,31 @@ fn build_flags_choose_the_branches() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A C++ exception that reaches Dazzle is a panic at the call (D-0149): `tests/run/cppthrow`
+/// panics on a `std::exception` by itself, and here, built with `ODD`, on one that is not,
+/// which has no `what()` to show.
+#[test]
+fn a_cpp_exception_that_is_not_a_std_exception_is_a_panic() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let dir = copy_fixture("cppthrow", "dz_cpp_odd_throw");
+    let out = Command::new(dz())
+        .args(["run", dir.to_str().unwrap(), "--flag", "ODD"])
+        .output()
+        .expect("failed to run dz");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "expected a panic\n{stderr}");
+    assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "");
+    assert!(
+        stderr.contains("panic: C++ exception from `thrower::odd_throw`, not a std::exception"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("src/main.dz:6"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Integer overflow wraps in every build (spec §5.1, 18.63), including at `-O2`, where an
 /// optimiser assuming signed overflow never happens would fold `x + 1 > x` to `true`. And
 /// `or unreachable` panics in every build; only inside `unsafe`, a block or an `unsafe fn`,
@@ -3556,6 +3581,32 @@ fn an_imported_handle_cannot_be_held_by_value() {
         1,
         "expected one handle-by-value error:\n{stderr}"
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_handle_is_named_by_another_handle_but_never_held_by_value() {
+    // D-0150, spec §15.2 — `std::vector<std::string>*` is `^mut api::std::vector<api::std::string>`:
+    // a handle's arguments only name types, so a handle is one. A `List` holds its elements,
+    // so `List<api::std::string>` is still a handle by value.
+    let dir = scratch(
+        "dz_import_handle_args",
+        "[module]\nname = \"h\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.hpp\"]\n",
+        "fn main() {\n    let names: ^mut api::std::vector<api::std::string> = api::names()\n    \
+         let _ = names\n    let bad = List<api::std::string>()\n    let _ = bad\n}\n",
+    );
+    std::fs::write(
+        dir.join("api.hpp"),
+        "#pragma once\n#include <string>\n#include <vector>\nstd::vector<std::string>* names();\n",
+    )
+    .unwrap();
+    let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if stderr.contains("DZ0703") {
+        return; // no libclang here
+    }
+    assert_eq!(stderr.matches("error[").count(), 1, "expected one error:\n{stderr}");
+    assert_eq!(stderr.matches("DZ0704").count(), 1, "expected a handle by value:\n{stderr}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

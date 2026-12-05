@@ -13,6 +13,7 @@ step 10: y 1.02, falling at -6.59
 step 20: y 0.47, falling at 0.00
 ...
 at rest after 48 steps, y 0.48
+1 contact began
 ```
 
 ## What it shows
@@ -34,17 +35,25 @@ at rest after 48 steps, y 0.48
 
 - **Inheritance.** `&ball_shape`, a `SphereShapeSettings`, is passed where Jolt wants a
   `ShapeSettings`, and `SetEmbedded()` comes from its base `RefTarget<ShapeSettings>`.
-- **What `keeps` says.** The recipe names the two calls that keep what they are given:
-  `PhysicsSystem::Init` keeps the layer filters, and `BodyCreationSettings`'s constructor
-  keeps the shape. Those are written in `unsafe`, where the program answers for what they
-  keep outliving them; everything else Jolt is handed only during a call.
+- **A listener that calls Dazzle.** Jolt reports contacts to a `JPH::ContactListener`, a
+  class a program derives from. A Dazzle struct does not inherit a C++ class, so
+  `layers::Contacts` does, in C++, and calls the function and state the program gives it:
+  `contacts.added = touched`. Jolt calls it while it steps, on the program's thread, since
+  the job system here has no threads of its own.
+- **What `keeps` says.** The recipe names the three calls that keep what they are given:
+  `PhysicsSystem::Init` keeps the layer filters, `SetContactListener` the listener, and
+  `BodyCreationSettings`'s constructor the shape. Those are written in `unsafe`, where the
+  program answers for what they keep outliving them; everything else Jolt is handed only
+  during a call.
 
 ## The C++ beside it
 
-`vendor/layers` is the little C++ the program needs that Dazzle cannot write yet: Jolt's
-three layer filters, which are abstract C++ classes a Dazzle struct cannot implement (that is
-T-0009), and the factory Jolt keeps in a class's static variable. Its header is imported
-like Jolt's, and the program calls it as `layers::broad_phases()`.
+`vendor/layers` is the little C++ the program needs beside Jolt: Jolt's three layer filters
+and the contact listener, which derive from Jolt's classes, and the factory Jolt keeps in a
+class's static variable. `dz` writes a listener to start from when a Dazzle struct names a
+C++ class as its base: the error's help is a class that forwards each virtual function to a
+function pointer. Its header is imported like Jolt's, and the program calls it as
+`layers::broad_phases()`.
 
 ## Use it as a template
 

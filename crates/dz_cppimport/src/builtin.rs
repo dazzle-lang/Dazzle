@@ -72,6 +72,7 @@ pub(crate) fn stdlib() -> Header {
         typedef_named: Vec::new(),
         cpp: false,
         layouts: Default::default(),
+        forwarders: Default::default(),
     }
 }
 

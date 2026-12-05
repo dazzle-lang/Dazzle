@@ -193,6 +193,7 @@ DZ_NORETURN void dz_panic_str(dz_str message, dz_SourceLocation where);
 DZ_NORETURN void dz_static_cycle(const char* name);
 DZ_NORETURN void dz_panic_bounds(size_t index, size_t length, const dz_SourceLocation* where);
 DZ_NORETURN void dz_panic_at(const char* message, const dz_SourceLocation* where);
+DZ_NORETURN void dz_panic_cpp(const char* function, const char* what, const void* where);
 DZ_NORETURN void dz_unreachable(void);
 /* `or unreachable` inside `unsafe` in an optimised build: the path is assumed never taken
    (spec §9.4). A compiler with no way to say so checks it as everywhere else. */
@@ -419,6 +420,20 @@ void dz_panic_at(const char* message, const dz_SourceLocation* where) {
     fflush(stdout);
     fprintf(stderr, "panic: %s\n", message);
     dz_write_location(*where);
+    fflush(stderr);
+    abort();
+}
+
+/// A C++ exception that reached a wrapper (D-0149): `what` is its `what()`, or null for one
+/// that is not a `std::exception`, and `where` the Dazzle call's location.
+void dz_panic_cpp(const char* function, const char* what, const void* where) {
+    fflush(stdout);
+    if (what) {
+        fprintf(stderr, "panic: C++ exception from `%s`: %s\n", function, what);
+    } else {
+        fprintf(stderr, "panic: C++ exception from `%s`, not a std::exception\n", function);
+    }
+    dz_write_location(*(const dz_SourceLocation*)where);
     fflush(stderr);
     abort();
 }

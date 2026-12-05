@@ -10,19 +10,26 @@ glue   = { cpp = "layers", namespaces = ["layers"] }
 # Jolt Physics 5.7.0, a C++ library, built by its own CMake from the repository `dz` fetches
 # with git, at the commit `dazzle.lock` pins (spec §15.1); `cmake = "Build"` is the folder of
 # the fetched repository that holds its CMakeLists.txt. Every option that adds a public
-# define is off, so the headers `import` reads mean what the library was built with.
+# define is off, so the headers `import` reads mean what the library was built with. On MSVC
+# Jolt picks its own C runtime unless `USE_STATIC_MSVC_RUNTIME_LIBRARY` is off, the debug one in
+# a debug build, where `dz` builds every library against the static release one.
 [cpp.libs.jolt]
 git     = "https://github.com/jrouwe/JoltPhysics"
 version = "5.7.0"
 cmake   = "Build"
-options = { TARGET_UNIT_TESTS = false, TARGET_HELLO_WORLD = false, TARGET_PERFORMANCE_TEST = false, TARGET_SAMPLES = false, TARGET_VIEWER = false, ENABLE_ALL_WARNINGS = false, INTERPROCEDURAL_OPTIMIZATION = false, GENERATE_DEBUG_SYMBOLS = false, FLOATING_POINT_EXCEPTIONS_ENABLED = false, DEBUG_RENDERER_IN_DEBUG_AND_RELEASE = false, PROFILER_IN_DEBUG_AND_RELEASE = false, ENABLE_OBJECT_STREAM = false, USE_SSE4_1 = false, USE_SSE4_2 = false, USE_AVX = false, USE_AVX2 = false, USE_LZCNT = false, USE_TZCNT = false, USE_F16C = false, USE_FMADD = false, JPH_USE_DX12 = false, JPH_USE_VK = false, JPH_USE_MTL = false, JPH_USE_CPU_COMPUTE = false }
+options = { TARGET_UNIT_TESTS = false, TARGET_HELLO_WORLD = false, TARGET_PERFORMANCE_TEST = false, TARGET_SAMPLES = false, TARGET_VIEWER = false, ENABLE_ALL_WARNINGS = false, INTERPROCEDURAL_OPTIMIZATION = false, GENERATE_DEBUG_SYMBOLS = false, FLOATING_POINT_EXCEPTIONS_ENABLED = false, DEBUG_RENDERER_IN_DEBUG_AND_RELEASE = false, PROFILER_IN_DEBUG_AND_RELEASE = false, ENABLE_OBJECT_STREAM = false, USE_SSE4_1 = false, USE_SSE4_2 = false, USE_AVX = false, USE_AVX2 = false, USE_LZCNT = false, USE_TZCNT = false, USE_F16C = false, USE_FMADD = false, JPH_USE_DX12 = false, JPH_USE_VK = false, JPH_USE_MTL = false, JPH_USE_CPU_COMPUTE = false, USE_STATIC_MSVC_RUNTIME_LIBRARY = false }
 import  = ["Jolt/Jolt.h", "Jolt/RegisterTypes.h", "Jolt/Core/Factory.h",
            "Jolt/Core/TempAllocator.h", "Jolt/Core/JobSystemThreadPool.h",
            "Jolt/Physics/PhysicsSystem.h", "Jolt/Physics/Collision/Shape/BoxShape.h",
            "Jolt/Physics/Collision/Shape/SphereShape.h",
            "Jolt/Physics/Body/BodyCreationSettings.h"]
-# The system keeps the layer filters it is given, and a body's settings keep their shape.
-keeps   = ["JPH::PhysicsSystem::Init", "JPH::BodyCreationSettings::BodyCreationSettings"]
+# The system keeps the layer filters and the contact listener it is given, and a body's
+# settings keep their shape.
+keeps   = [
+    "JPH::PhysicsSystem::Init",
+    "JPH::PhysicsSystem::SetContactListener",
+    "JPH::BodyCreationSettings::BodyCreationSettings",
+]
 
 # The little C++ the program needs beside Jolt, built against Jolt's install: see its header.
 [cpp.libs.layers]

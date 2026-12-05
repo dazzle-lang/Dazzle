@@ -232,6 +232,9 @@ pub fn language(cxx: &str, c: bool, cpp_standard: &str) -> Vec<String> {
             "/nologo".to_owned(),
             "/TP".to_owned(),
             "/utf-8".to_owned(),
+            // C++ exceptions, as CMake and Visual Studio's own projects compile: without it
+            // MSVC unwinds nothing, and a wrapper's `try` is not there (D-0149).
+            "/EHsc".to_owned(),
             standard(cxx, cpp_standard),
         ],
     }

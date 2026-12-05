@@ -187,6 +187,12 @@ fn main() {
     println!("weigh {} stamp {} {}", shapes::weigh(weights[..]), marks[0], marks[1])
     let name: ^mut shp::std::string = shapes::label()
     println!("label {}", shapes::label_len(name))
+    // A standard library template's instance, behind a pointer: a handle whose type has
+    // the instance's arguments (D-0150).
+    let xs: ^mut shp::std::vector<i32> = shapes::ints(3)
+    shapes::push_int(xs, 10)
+    let ws: ^mut shp::std::vector<shp::std::string> = shapes::words()
+    println!("vector {} {}", shapes::sum_ints(xs), shapes::count_words(ws))
 
     // C++'s operators are its operator traits (§11.2): `+`, `*` and unary `-` members, a
     // free `-`, `+=`, `==` with `!=` made from it, and `<` from `operator<` and `==`.

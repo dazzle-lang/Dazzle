@@ -2,11 +2,20 @@
 id: T-0009
 title: A Dazzle struct implementing an imported C++ abstract class
 milestone: M7b
-status: open
+status: done
 kind: design
 area: interop
 where: `crates/dz_check/src/lib.rs` (`collect_base`, DZ0541); `crates/dz_c/src/wrap.rs`; `crates/dz/src/wrap.rs`
 ---
+
+**Decided against, 2026-12-05 (D-0148, r201).** A Dazzle struct does not inherit a C++
+class. A library's virtual functions are implemented in C++ the program writes, which
+forwards each to a Dazzle function, and DZ0541's help writes that class to start from: the
+importer keeps one per class with virtual functions, `Header::forwarders`. The Jolt example's
+contact listener is written so (`examples/jolt/vendor/layers`). What follows is the plan as
+it stood, kept as the record of what was weighed. Where a library calls a forwarded
+function from its own threads is T-0366.
+
 
 **Rewritten 2026-12-05** for the C output. The October plan let C++ build the vtable "since
 Dazzle emits C++". It does not any more (D-0145), so `dz` has to write the C++ subclass

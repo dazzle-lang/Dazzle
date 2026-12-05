@@ -3,13 +3,28 @@
 // inherited one, and its math types by value. It runs without a window, printing where the
 // ball is as it falls, bounces and comes to rest.
 //
-// `layers` is the little C++ this needs beside Jolt: its three layer filters, which a Dazzle
-// struct cannot implement yet, and its factory, a class's static variable.
+// `layers` is the little C++ this needs beside Jolt: its three layer filters and a contact
+// listener, which derive from Jolt's classes as a Dazzle struct does not (D-0148), and its
+// factory, a class's static variable. The listener calls `touched`, a Dazzle function.
 
 /// The bodies' layers, as `layers.hpp` declares them.
 const NON_MOVING: u16 = 0
 
 const MOVING: u16 = 1
+
+/// What the contact listener counts: each contact between two bodies as it begins.
+struct Touches {
+    pub count: i32 = 0
+}
+
+/// Called by `layers::Contacts` from inside `PhysicsSystem::Update`, with the `Touches` it
+/// was given as its state.
+fn touched(state: ^mut void) {
+    unsafe {
+        let touches = state as ^mut Touches
+        touches.count += 1
+    }
+}
 
 fn main() {
     JPH::RegisterDefaultAllocator()
@@ -38,9 +53,21 @@ fn simulate() {
     let pairs = unsafe {
         layers::object_pairs() or unreachable
     }
+    // The listener and what it counts outlive the system, which keeps a pointer to the
+    // listener. Jolt calls it while it steps, on this thread, since the job system has none
+    // of its own.
+    let mut touches = Touches{}
+    let counted: ^mut Touches = &mut touches
+    let mut contacts = layers::Contacts()
+    contacts.state = unsafe {
+        counted as ^mut void
+    }
+    contacts.added = touched
+
     let mut system = JPH::PhysicsSystem()
     unsafe {
         system.Init(1024, 0, 1024, 1024, broad, vs_broad, pairs)
+        system.SetContactListener(&mut contacts)
     }
     // A call into Jolt that writes may free memory inside `system`, as far as Dazzle can
     // tell, so the body interface is asked for again at each use rather than held (spec §6.7).
@@ -77,6 +104,7 @@ fn simulate() {
     }
     let rest = system.GetBodyInterface().GetCenterOfMassPosition(&ball)
     println!("at rest after {} steps, y {:.2}", step, rest.GetY())
+    println!("{} contact began", touches.count)
 
     system.GetBodyInterface().RemoveBody(&ball)
     system.GetBodyInterface().DestroyBody(&ball)

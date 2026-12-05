@@ -1,0 +1,14 @@
+// A C++ exception that reaches Dazzle is a panic at the call (spec §15.6, D-0149): what
+// does not throw runs as before, and the first that throws ends the program, naming the
+// C++ function and the exception's `what()`.
+fn main() {
+    #if ODD {
+        println!("odd {}", thrower::odd_throw(-1))
+    }
+    println!("checked {}", thrower::checked(3))
+    println!("odd {}", thrower::odd_throw(4))
+    let gauge = thrower::Gauge(100)
+    println!("read {}", gauge.read(42))
+    println!("read {}", gauge.read(120))
+    println!("not reached")
+}

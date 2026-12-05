@@ -1949,7 +1949,31 @@ impl Ctx<'_> {
                         move_only,
                         consts,
                         bases,
+                        type_params,
                     } => {
+                        // A handle for a standard library template's instances,
+                        // `lib::std::vector<i32>`, takes their arguments (D-0150).
+                        if *type_params > 0 {
+                            let defs: Vec<ParamDef> = (0..*type_params)
+                                .map(|i| {
+                                    let id = self.next_param;
+                                    self.next_param += 1;
+                                    ParamDef {
+                                        param: ty::Param {
+                                            name: Rc::from(format!("T{i}").as_str()),
+                                            id,
+                                            view: false,
+                                            pack: false,
+                                            reference: false,
+                                        },
+                                        bounds: Vec::new(),
+                                        default: None,
+                                        span: span(d.loc),
+                                    }
+                                })
+                                .collect();
+                            self.table.type_params.insert(sym, defs);
+                        }
                         let mut sig = StructSig {
                             fields: fields
                                 .iter()
@@ -2264,6 +2288,14 @@ impl Ctx<'_> {
                 main_thread: ty::MainThread(true),
             },
             CType::Named(n) => self.res.foreign(module, n).map(Ty::plain).unwrap_or(Ty::Error),
+            // `std::vector<int>`, behind a pointer: the handle with its arguments (D-0150).
+            CType::Instance { template, args, .. } => match self.res.foreign(module, template) {
+                Some(sym) => Ty::Named {
+                    sym,
+                    args: args.iter().map(|a| self.foreign_ty(module, a)).collect(),
+                },
+                None => Ty::Error,
+            },
             // A view, which the importer keeps only as a parameter: `std::string_view` takes a
             // `str` and `std::span<const T>` a `&[]T`, which the wrapper views without a copy
             // (D-0147).
@@ -3715,11 +3747,15 @@ impl<'a> Ctx<'a> {
     fn type_args(&mut self, sym: SymbolId, seg: &PathSegment) -> Vec<Ty> {
         let wanted = self.table.type_params(sym).len();
         let handle = self.is_prelude_handle(sym);
+        // An imported handle's arguments, `lib::std::vector<lib::std::string>`, only name
+        // types: nothing holds a value of one, so a handle is a fine argument (D-0150).
+        let named_only = self.table.is_opaque(&Ty::plain(sym));
         let args: Vec<Ty> = seg
             .generics
             .iter()
             .map(|t| match &t.kind {
                 TypeKind::Expand(inner) => self.lower_expansion(inner, t.span),
+                _ if named_only => self.lower_type_inner(t),
                 _ => self.lower_checked_type(t, handle),
             })
             .collect();
@@ -4048,17 +4084,29 @@ impl<'a> Ctx<'a> {
             );
             return;
         }
-        // An imported C++ class as a base is the Jolt-listener case, and it needs the
-        // importer to bring a base's members in and to emit the `: Base` C++ wants; it is
-        // in the deferral register rather than here.
-        if self.ws.module(self.res.symbol(base_sym).module).foreign.is_some() {
+        // A Dazzle struct does not inherit a C++ class (D-0148): a library's virtual
+        // functions are implemented in C++ the program writes, which forwards each to a
+        // Dazzle function, and the help writes that class to start from.
+        if let Some(f) = self.ws.module(self.res.symbol(base_sym).module).foreign.as_ref() {
+            let cpp = self.res.cpp_path(base_sym).unwrap_or_default();
+            let help = match f.header.forwarders.get(cpp) {
+                Some(class) => format!(
+                    "write a C++ class of your own that implements it and calls a Dazzle \
+                     function from each virtual function, in a C++ file the recipe's \
+                     `sources` build, and import a function that makes one (spec §15.6, \
+                     D-0148); to start from:\n    {}",
+                    class.replace('\n', "\n    ")
+                ),
+                None => "derive from it in C++, in a file the recipe's `sources` build, and \
+                         import that class (spec §15.6, D-0148)"
+                    .to_owned(),
+            };
             self.error_help(
                 codes::BAD_BASE,
                 base.span,
-                format!("`{name}` is imported from C++, and cannot be a base yet"),
-                "an imported base",
-                "inheriting an imported class is what Jolt's listeners need and is not \
-                 implemented; a Dazzle struct may inherit a Dazzle struct (spec §15.2)",
+                format!("`{name}` is a C++ class, and a Dazzle struct does not inherit one"),
+                "a C++ base",
+                help,
             );
             return;
         }

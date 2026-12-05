@@ -82,6 +82,12 @@ pub struct Header {
     /// to lay out a struct of the same size, and to know how one lives and dies (T-0352).
     #[serde(default)]
     pub layouts: std::collections::BTreeMap<String, Layout>,
+    /// For each class with virtual functions, by its C++ path, a C++ class implementing
+    /// them that forwards each to a function pointer: what a program writes in place of a
+    /// Dazzle struct inheriting the class, which is not allowed (D-0148). The checker's
+    /// error offers it to start from.
+    #[serde(default)]
+    pub forwarders: std::collections::BTreeMap<String, String>,
 }
 
 /// One C++ class in memory, as the compiler that reads the header lays it out.
@@ -168,7 +174,8 @@ impl Header {
             | CType::Unsupported(_)
             | CType::StrView
             | CType::Span { .. }
-            | CType::Std(_) => false,
+            | CType::Std(_)
+            | CType::Instance { .. } => false,
             CType::Array { elem, .. } => self.is_value(elem, seen),
             CType::Named(name) => {
                 if seen.contains(name) {
@@ -191,6 +198,9 @@ impl Header {
 
     /// A struct the header declares and never defines, which only the library can make.
     fn is_handle(&self, ty: &CType) -> bool {
+        if matches!(ty, CType::Instance { .. }) {
+            return true;
+        }
         let CType::Named(name) = ty else { return false };
         match self.decl_by_cpp(name).map(|d| &d.kind) {
             Some(DeclKind::Struct { opaque, .. }) => *opaque,
@@ -279,6 +289,11 @@ pub enum DeclKind {
         /// methods already hold what it inherits.
         #[serde(default)]
         bases: Vec<String>,
+        /// How many type parameters it has: a handle for a standard library template's
+        /// instances, `std::vector`, has as many as they are written with (D-0150). Zero
+        /// for anything else.
+        #[serde(default)]
+        type_params: usize,
     },
     /// An unscoped enum's enumerators are *also* imported as [`DeclKind::Const`]s at the
     /// header's scope, since C code uses them as plain integers (spec §15.2).
@@ -554,6 +569,15 @@ pub enum CType {
     /// what uses one is left out of the import, as for [`CType::Unsupported`], with D-0147
     /// as the reason. A pointer to one with a plain name is a handle instead.
     Std(String),
+    /// A standard library template's instance, only behind a pointer or as another's
+    /// argument: a handle whose type has the arguments the header wrote, mapped as any type
+    /// is, `^lib::std::vector<i32>` for `std::vector<int>*` (D-0150). `template` is the
+    /// handle's path, `::std::vector`, and `cpp` the instance as C++ spells it in full.
+    Instance {
+        template: String,
+        args: Vec<CType>,
+        cpp: String,
+    },
 }
 
 impl CType {

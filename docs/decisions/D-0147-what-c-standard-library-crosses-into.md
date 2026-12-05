@@ -2,7 +2,11 @@
 id: D-0147
 title: What of C++'s standard library crosses into Dazzle
 status: decided
+revised: r201 (D-0150)
 ---
+
+**Revised since, by r201 (D-0150):** a pointer to a standard library template's instance is a
+handle too, named with its arguments, `^mut lib::std::vector<i32>` (§15.2).
 
 **Decided, 2026-12-05, by the user: spec §15.2, §15.4, §15.6, r190.** Built in
 [T-0356](../tasks/T-0356-c-standard-library-types-left-out.md).

@@ -16,11 +16,11 @@ platform CI has, from libclang reading Jolt's headers to the C++ wrappers and th
 
 It uses Jolt's namespace, constructors, overloads, inherited methods through a template
 base (`SetEmbedded()` from `RefTarget<T>`), a class passed as its base, static member
-functions, enums, math types by value and their methods, and `keeps` for the two calls that
-hold what they are given. The `ContactListener` of Dazzle's own is
-[T-0009](T-0009-dazzle-struct-implementing-imported-c-abstract.md)'s, whose "done when" says
-this example then uses one; until then `examples/jolt/vendor/layers` implements Jolt's three
-layer filters in C++.
+functions, enums, math types by value and their methods, and `keeps` for the calls that
+hold what they are given. Its `ContactListener` calls a Dazzle function: by D-0148 a Dazzle
+struct does not inherit a C++ class, so `examples/jolt/vendor/layers` derives from it in
+C++, as it does Jolt's three layer filters, and forwards to the function and state the
+program gives it.
 
 ## Where the code is
 

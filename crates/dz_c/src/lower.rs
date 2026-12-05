@@ -5631,6 +5631,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 vals.push(v);
             }
         }
+        // Where the call is, for the panic an exception reaching the wrapper becomes (D-0149).
+        params.push("const void*".into());
+        vals.push(self.location(self.body.expr(e).span).addr());
         let ret = if made { "void".to_owned() } else { self.g.c_ty(&sig.ret) };
         self.g.declare_wrapper(&fname, &ret, &params);
         let call = Expr::call(fname, vals);

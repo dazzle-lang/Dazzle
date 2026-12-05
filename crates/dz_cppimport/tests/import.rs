@@ -1110,3 +1110,96 @@ public:
         assert!(s.reason.contains("Stats") && s.reason.contains("private"), "{s:?}");
     }
 }
+
+#[test]
+fn a_pointer_to_a_standard_library_instance_is_a_handle_with_its_arguments() {
+    // D-0150, spec §15.2: `std::vector<int>*` is `^mut lib::std::vector<i32>`, a handle for
+    // the template with as many parameters as its instances are written with. One that
+    // Dazzle would name as another, or written with more arguments, is left out saying why.
+    let header = "#include <string>
+#include <vector>
+namespace pv {
+using Ints = std::vector<int>;
+std::vector<int>* ints();
+int sum(const Ints* v);
+std::vector<std::string>* words();
+std::vector<long>* longs();
+std::vector<long long>* longer();
+std::vector<int, std::allocator<int>>* spelt_out();
+}
+";
+    let Some(h) = import_text("stdinst", "probe.hpp", header) else { return };
+    let ret = |name: &str| match &h
+        .decls
+        .iter()
+        .find(|d| d.name == name)
+        .unwrap_or_else(|| panic!("{name}: {:#?}", h.skipped))
+        .kind
+    {
+        DeclKind::Fn { ret, .. } => ret.clone(),
+        k => panic!("{k:?}"),
+    };
+    let CType::Ptr { mutable: true, pointee } = ret("ints") else { panic!("{:?}", ret("ints")) };
+    let CType::Instance { template, args, .. } = *pointee else { panic!() };
+    assert_eq!(template, "::std::vector");
+    assert_eq!(args, [CType::Int(dz_cppimport::CInt { bits: 32, signed: true })]);
+    let CType::Ptr { pointee, .. } = ret("words") else { panic!() };
+    let CType::Instance { args, .. } = *pointee else { panic!() };
+    assert_eq!(args, [CType::Named("::std::string".into())]);
+    // The handle is declared once, with one parameter.
+    let vector = h.decls.iter().find(|d| d.cpp == "::std::vector").unwrap();
+    assert!(
+        matches!(vector.kind, DeclKind::Struct { opaque: true, type_params: 1, .. }),
+        "{:?}",
+        vector.kind
+    );
+    assert!(h.decls.iter().any(|d| d.name == "sum"), "through a typedef too: {:#?}", h.skipped);
+    // `long` and `long long` are both 64 bits here, so the second is left out; and one
+    // written with its allocator has two arguments where the others have one.
+    let skipped = |name: &str| h.skipped.iter().find(|s| s.name == name).map(|s| s.reason.clone());
+    if cfg!(target_pointer_width = "64") && !cfg!(windows) {
+        assert!(h.decls.iter().any(|d| d.name == "longs"));
+        assert!(
+            skipped("longer").is_some_and(|r| r.contains("would name as it names")),
+            "{:#?}",
+            h.skipped
+        );
+    }
+    assert!(skipped("spelt_out").is_some_and(|r| r.contains("type arguments")), "{:#?}", h.skipped);
+}
+
+#[test]
+fn a_class_with_virtual_functions_has_a_forwarder_to_start_from() {
+    // D-0148: a Dazzle struct does not inherit a C++ class, so the import keeps, for a class
+    // with virtual functions, a C++ class implementing them that forwards each to a function
+    // pointer, which DZ0541's help offers. Its bases' virtual functions are there too, an
+    // override once.
+    let header = "namespace lp {
+class Base {
+public:
+    virtual ~Base() = default;
+    virtual void tick(int dt) = 0;
+    virtual int score() const { return 0; }
+};
+class Listener : public Base {
+public:
+    void tick(int dt) override {}
+    virtual bool wanted(const char* name) const { return true; }
+};
+class Plain {
+public:
+    virtual ~Plain() = default;
+    int x = 0;
+};
+}
+";
+    let Some(h) = import_text("forwarder", "probe.hpp", header) else { return };
+    let f = h.forwarders.get("::lp::Listener").unwrap_or_else(|| panic!("{:#?}", h.forwarders));
+    assert!(f.starts_with("class DzListener final : public lp::Listener {"), "{f}");
+    assert!(f.contains("void (*tick_fn)(void* state, int) = nullptr;"), "{f}");
+    assert!(f.contains("int score() const override { return score_fn(state); }"), "{f}");
+    assert!(f.contains("bool wanted(const char* name) const override"), "{f}");
+    assert_eq!(f.matches("void tick(int dt) override").count(), 1, "{f}");
+    // A destructor is not forwarded, so a class with nothing else virtual has none.
+    assert!(!h.forwarders.contains_key("::lp::Plain"));
+}

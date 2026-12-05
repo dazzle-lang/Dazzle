@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{CStr, CString};
+use std::fmt::Write as _;
 use std::os::raw::{c_char, c_int, c_uint, c_ulong};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -476,6 +477,7 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
             typedef_named,
             cpp: w.cpp,
             layouts: w.layouts,
+            forwarders: w.forwarders,
         };
         Ok((header, inputs))
     } else {
@@ -766,6 +768,7 @@ unsafe fn instantiate(
             move_only,
             consts,
             bases: Vec::new(),
+            type_params: 0,
         };
         w.push_cpp(name.to_owned(), cpp, Vec::new(), anchor, kind);
     }
@@ -1072,6 +1075,10 @@ struct Walker {
     /// The C++ paths of the private and protected types classes nest, which are not
     /// imported: what uses one is left out saying so (T-0360).
     hidden: HashSet<String>,
+    /// Standard library instances that would share a Dazzle name with another the header
+    /// uses, `std::vector<long long>` beside `std::vector<long>`, by [`clash_key`], with
+    /// what the reason says of each (D-0150).
+    std_clash: HashMap<String, String>,
     /// The operators met so far, which `finish_operators` puts onto their classes once
     /// every class is read (T-0358).
     operators: Vec<PendingOp>,
@@ -1106,6 +1113,8 @@ struct Walker {
     cpp: bool,
     /// Each class read, by its C++ path (see [`Header::layouts`]).
     layouts: std::collections::BTreeMap<String, Layout>,
+    /// See [`Header::forwarders`].
+    forwarders: std::collections::BTreeMap<String, String>,
     /// Each record type's `(destructs, boxed)`, by its canonical spelling, as worked out:
     /// one class is a member of many.
     lives: HashMap<String, (bool, bool)>,
@@ -1582,6 +1591,7 @@ impl Walker {
                     move_only: false,
                     consts: Vec::new(),
                     bases: Vec::new(),
+                    type_params: 0,
                 };
                 self.push_at(c, name, loc, kind);
             }
@@ -1602,11 +1612,24 @@ impl Walker {
         } else {
             Vec::new()
         };
+        if is_cpp_record(c) {
+            if let Some(text) = self.forwarder(c, &cpp) {
+                self.forwarders.insert(cpp.clone(), text);
+            }
+        }
         if let Some(layout) = self.layout(c, clang_getCursorType(c)) {
             self.layouts.insert(cpp, layout);
         }
-        let kind =
-            DeclKind::Struct { fields, opaque: false, is_union, methods, move_only, consts, bases };
+        let kind = DeclKind::Struct {
+            fields,
+            opaque: false,
+            is_union,
+            methods,
+            move_only,
+            consts,
+            bases,
+            type_params: 0,
+        };
         self.push_at(c, name.clone(), loc, kind);
         if is_cpp_record(c) {
             self.nested(c, name);
@@ -2383,6 +2406,7 @@ impl Walker {
             move_only: false,
             consts: Vec::new(),
             bases: Vec::new(),
+            type_params: 0,
         };
         if let Some(layout) = self.layout(decl, clang_getCanonicalType(clang_getCursorType(f))) {
             self.layouts.insert(cpp.clone(), layout);
@@ -2564,6 +2588,105 @@ impl Walker {
             _ => {}
         }
         Some(CType::Std(written(t)))
+    }
+
+    /// `t`, a standard library template's instance, as the handle D-0150 names it: the
+    /// template's path and the arguments the header wrote, `std::vector<int>` as
+    /// `::std::vector` of `int`. libclang gives the written arguments of the type as the
+    /// header spells it, typedefs included, and the canonical type's would add the
+    /// defaults, `std::allocator<int>`. `None` where an argument is not a type or is one
+    /// Dazzle cannot name, or the template is a class's member.
+    unsafe fn std_instance(&self, t: CXType) -> Option<CType> {
+        let canonical = clang_getCanonicalType(t);
+        if canonical.kind != CXType_Record {
+            return None;
+        }
+        let decl = clang_getTypeDeclaration(canonical);
+        if !in_std(decl) {
+            return None;
+        }
+        let template = std_template_path(clang_getSpecializedCursorTemplate(decl))?;
+        let n = clang_Type_getNumTemplateArguments(t);
+        if n <= 0 {
+            return None;
+        }
+        let mut args = Vec::new();
+        for i in 0..n as c_uint {
+            let a = clang_Type_getTemplateArgumentAsType(t, i);
+            if a.kind == CXType_Invalid {
+                return None;
+            }
+            args.push(self.std_arg(a)?);
+        }
+        // `const std::vector<int>` behind a pointer is the same instance: the pointer says
+        // whether it is read only.
+        let mut cpp = spelling(canonical);
+        while let Some(rest) = cpp.strip_prefix("const ").or_else(|| cpp.strip_prefix("volatile "))
+        {
+            cpp = rest.to_owned();
+        }
+        Some(CType::Instance { template, args, cpp })
+    }
+
+    /// A standard library instance's argument as Dazzle writes it: a number, `bool`, an
+    /// enum or a class the import has, a pointer, or another standard library type, which
+    /// is named as a handle is (D-0150).
+    unsafe fn std_arg(&self, a: CXType) -> Option<CType> {
+        let canonical = clang_getCanonicalType(a);
+        if canonical.kind == CXType_Record && in_std(clang_getTypeDeclaration(canonical)) {
+            let x = written(a);
+            if plain_std_name(&x) {
+                return Some(CType::Named(format!("::{x}")));
+            }
+            return self.std_instance(a);
+        }
+        match self.map_type(a) {
+            CType::Ptr { pointee, .. } if matches!(*pointee, CType::Fn { .. }) => None,
+            t @ (CType::Bool
+            | CType::Int(_)
+            | CType::Size { .. }
+            | CType::Float { .. }
+            | CType::CStr
+            | CType::Named(_)
+            | CType::Ptr { .. }) => Some(t),
+            _ => None,
+        }
+    }
+
+    /// A C++ class implementing `c`'s virtual functions, its bases' too, each forwarding to
+    /// a function pointer that takes the object's `self` first: what a program writes to
+    /// give a C++ library its own listener, since a Dazzle struct does not inherit a C++
+    /// class (D-0148). `None` for a class with no virtual function but its destructor.
+    unsafe fn forwarder(&self, c: CXCursor, cpp: &str) -> Option<String> {
+        let mut virtuals = Vec::new();
+        collect_virtuals(c, &mut virtuals, &mut HashSet::new(), 0);
+        if virtuals.is_empty() {
+            return None;
+        }
+        let class = cpp.trim_start_matches("::");
+        let short = class.rsplit("::").next().unwrap_or(class);
+        let mut out = format!(
+            "class Dz{short} final : public {class} {{\npublic:\n    void* state = nullptr;\n"
+        );
+        for v in &virtuals {
+            let params: String = v.params.iter().map(|(t, _)| format!(", {t}")).collect();
+            let _ = writeln!(out, "    {} (*{}_fn)(void* state{params}) = nullptr;", v.ret, v.name);
+        }
+        for v in &virtuals {
+            let params: Vec<String> = v.params.iter().map(|(t, n)| format!("{t} {n}")).collect();
+            let args: String = v.params.iter().map(|(_, n)| format!(", {n}")).collect();
+            let _ = writeln!(
+                out,
+                "    {} {}({}){} override {{ return {}_fn(state{args}); }}",
+                v.ret,
+                v.name,
+                params.join(", "),
+                if v.read_only { " const" } else { "" },
+                v.name,
+            );
+        }
+        out.push_str("};");
+        Some(out)
     }
 
     /// The help of a function, method or constructor left out because of a standard library
@@ -2777,6 +2900,12 @@ impl Walker {
                             mutable,
                             pointee: Box::new(CType::Named(format!("::{x}"))),
                         },
+                        // `std::vector<int>*`: a handle too, its type the template's with the
+                        // arguments the header wrote, `^lib::std::vector<i32>` (D-0150).
+                        CType::Std(_) => match self.std_instance(pointee) {
+                            Some(instance) => CType::Ptr { mutable, pointee: Box::new(instance) },
+                            None => CType::Unsupported(spelling(t)),
+                        },
                         inner if inner.is_blocked() || inner.is_view() => {
                             CType::Unsupported(spelling(t))
                         }
@@ -2876,6 +3005,13 @@ impl Walker {
                         value.insert(n.clone());
                     }
                 }
+                // An instance's arguments are named, never held: `std::string` in
+                // `std::vector<std::string>*` is a handle as `std::string*` is (D-0150).
+                CType::Instance { args, .. } => {
+                    for a in args {
+                        scan(a, true, at, known, behind, value);
+                    }
+                }
                 _ => {}
             }
         }
@@ -2891,14 +3027,21 @@ impl Walker {
                     }
                     walk(ret, d.loc, &mut behind_pointer, &mut by_value);
                 }
-                DeclKind::Struct { fields, .. } => {
+                DeclKind::Struct { fields, methods, .. } => {
                     for f in fields {
                         walk(&f.ty, f.loc, &mut behind_pointer, &mut by_value);
+                    }
+                    for m in methods {
+                        for p in &m.params {
+                            walk(&p.ty, m.loc, &mut behind_pointer, &mut by_value);
+                        }
+                        walk(&m.ret, m.loc, &mut behind_pointer, &mut by_value);
                     }
                 }
                 _ => {}
             }
         }
+        self.adopt_instances();
 
         for (cpp, loc) in behind_pointer {
             if cpp.contains('<') || by_value.contains(&cpp) || !self.seen.insert(cpp.clone()) {
@@ -2914,8 +3057,112 @@ impl Walker {
                 move_only: false,
                 consts: Vec::new(),
                 bases: Vec::new(),
+                type_params: 0,
             };
             self.push_cpp(name, cpp, scope, loc, kind);
+        }
+    }
+
+    /// A handle for each standard library template whose instances the header uses behind
+    /// a pointer, `std::vector`, with as many parameters as they are written with (D-0150).
+    /// Two instances that Dazzle would name alike, `std::vector<long>` and
+    /// `std::vector<long long>` where both are `i64`, or one written with more arguments
+    /// than another, cannot both be the type: the first met is, and what uses a later one
+    /// is left out, saying why, by `drop_dangling`.
+    fn adopt_instances(&mut self) {
+        fn collect(t: &CType, at: Loc, out: &mut Vec<(String, Vec<CType>, String, Loc)>) {
+            match t {
+                CType::Ptr { pointee, .. } => collect(pointee, at, out),
+                CType::Ref { referent, .. } => collect(referent, at, out),
+                CType::Array { elem, .. } => collect(elem, at, out),
+                CType::Fn { params, ret } => {
+                    for p in params.iter().chain(std::iter::once(&**ret)) {
+                        collect(p, at, out);
+                    }
+                }
+                CType::Instance { template, args, cpp } => {
+                    for a in args {
+                        collect(a, at, out);
+                    }
+                    out.push((template.clone(), args.clone(), cpp.clone(), at));
+                }
+                _ => {}
+            }
+        }
+        let mut found = Vec::new();
+        for d in &self.decls {
+            match &d.kind {
+                DeclKind::Fn { params, ret, .. } => {
+                    for t in params.iter().map(|p| &p.ty).chain(std::iter::once(ret)) {
+                        collect(t, d.loc, &mut found);
+                    }
+                }
+                DeclKind::Struct { fields, methods, .. } => {
+                    for f in fields {
+                        collect(&f.ty, f.loc, &mut found);
+                    }
+                    for m in methods {
+                        for t in m.params.iter().map(|p| &p.ty).chain(std::iter::once(&m.ret)) {
+                            collect(t, m.loc, &mut found);
+                        }
+                    }
+                }
+                DeclKind::Static { ty } => collect(ty, d.loc, &mut found),
+                _ => {}
+            }
+        }
+        // The first instance of each template sets its arity, and the first C++ type of
+        // each Dazzle name is the one it names.
+        let mut arity: HashMap<String, usize> = HashMap::new();
+        let mut named: HashMap<(String, String), String> = HashMap::new();
+        let mut order = Vec::new();
+        for (template, args, cpp, loc) in found {
+            let n = *arity.entry(template.clone()).or_insert(args.len());
+            if n != args.len() {
+                let reason = format!(
+                    "`{}` written with {} type arguments, where its first use in the header \
+                     has {n}: a handle takes one number of them (D-0150)",
+                    template.trim_start_matches("::"),
+                    args.len(),
+                );
+                self.std_clash.insert(clash_key(&cpp, &args), reason);
+                continue;
+            }
+            let key = (template.clone(), format!("{args:?}"));
+            match named.get(&key) {
+                Some(other) if *other != cpp => {
+                    let reason = format!(
+                        "`{}`, which Dazzle would name as it names `{}` (D-0150)",
+                        cpp.trim_start_matches("::"),
+                        other.trim_start_matches("::"),
+                    );
+                    self.std_clash.insert(clash_key(&cpp, &args), reason);
+                }
+                Some(_) => {}
+                None => {
+                    named.insert(key, cpp);
+                }
+            }
+            if !order.iter().any(|(t, _, _)| *t == template) {
+                order.push((template, n, loc));
+            }
+        }
+        for (template, n, loc) in order {
+            if !self.seen.insert(template.clone()) {
+                continue;
+            }
+            let (scope, name) = split_path(&template);
+            let kind = DeclKind::Struct {
+                fields: Vec::new(),
+                opaque: true,
+                is_union: false,
+                methods: Vec::new(),
+                move_only: false,
+                consts: Vec::new(),
+                bases: Vec::new(),
+                type_params: n,
+            };
+            self.push_cpp(name, template, scope, loc, kind);
         }
     }
 
@@ -2935,26 +3182,42 @@ impl Walker {
                 })
                 .map(|d| d.cpp.clone())
                 .collect();
-            fn first_missing(t: &CType, named: &HashSet<String>) -> Option<String> {
+            fn first_missing(
+                t: &CType,
+                named: &HashSet<String>,
+                clash: &HashMap<String, String>,
+            ) -> Option<String> {
                 match t {
-                    CType::Ptr { pointee, .. } => first_missing(pointee, named),
-                    CType::Ref { referent, .. } => first_missing(referent, named),
+                    CType::Ptr { pointee, .. } => first_missing(pointee, named, clash),
+                    CType::Ref { referent, .. } => first_missing(referent, named, clash),
                     CType::Array { elem, .. } | CType::Span { elem, .. } => {
-                        first_missing(elem, named)
+                        first_missing(elem, named, clash)
                     }
                     CType::Fn { params, ret } => params
                         .iter()
                         .chain(std::iter::once(&**ret))
-                        .find_map(|p| first_missing(p, named)),
+                        .find_map(|p| first_missing(p, named, clash)),
                     CType::Named(x) if !named.contains(x) => Some(x.clone()),
+                    CType::Instance { template, args, cpp } => {
+                        let key = clash_key(cpp, args);
+                        if clash.contains_key(&key) {
+                            return Some(key);
+                        }
+                        if !named.contains(template) {
+                            return Some(template.clone());
+                        }
+                        args.iter().find_map(|a| first_missing(a, named, clash))
+                    }
                     _ => None,
                 }
             }
-            let missing = |t: &CType| first_missing(t, &named);
+            let clash = &self.std_clash;
+            let missing = |t: &CType| first_missing(t, &named, clash);
             // Why the type it uses is not there: its class keeps it private, or nothing
             // imported it.
             let hidden = &self.hidden;
             let why = |x: &str| match hidden.contains(x) {
+                _ if clash.contains_key(x) => clash[x].clone(),
                 true => format!("`{x}`, which its class keeps private"),
                 false if x.contains('<') => {
                     let x = x.trim_start_matches("::");
@@ -3403,6 +3666,104 @@ unsafe fn written_arg(instance: CXType, i: c_uint) -> String {
         s = rest.to_owned();
     }
     s
+}
+
+/// A virtual member function, as [`Walker::forwarder`] overrides it.
+struct Virtual {
+    name: String,
+    ret: String,
+    params: Vec<(String, String)>,
+    read_only: bool,
+}
+
+/// `c`'s virtual functions and its bases', each once: an override a class declares is met
+/// before the function it overrides, which has the same name and type.
+unsafe fn collect_virtuals(
+    c: CXCursor,
+    out: &mut Vec<Virtual>,
+    seen: &mut HashSet<String>,
+    depth: u32,
+) {
+    if depth > 16 {
+        return;
+    }
+    for m in children(c) {
+        match clang_getCursorKind(m) {
+            CXCursor_CXXMethod if clang_CXXMethod_isVirtual(m) != 0 => {
+                let name = string(clang_getCursorSpelling(m));
+                if !seen.insert(format!("{name} {}", spelling(clang_getCursorType(m)))) {
+                    continue;
+                }
+                let params = (0..clang_Cursor_getNumArguments(m).max(0) as c_uint)
+                    .map(|i| {
+                        let p = clang_Cursor_getArgument(m, i);
+                        let mut n = string(clang_getCursorSpelling(p));
+                        if n.is_empty() {
+                            n = format!("arg{i}");
+                        }
+                        (shim_spelling(clang_getCursorType(p)), n)
+                    })
+                    .collect();
+                out.push(Virtual {
+                    name,
+                    ret: shim_spelling(clang_getCursorResultType(m)),
+                    params,
+                    read_only: clang_CXXMethod_isConst(m) != 0,
+                });
+            }
+            CXCursor_CXXBaseSpecifier => {
+                let base = clang_getCanonicalType(clang_getCursorType(m));
+                let def = clang_getCursorDefinition(clang_getTypeDeclaration(base));
+                if clang_Cursor_isNull(def) == 0 {
+                    collect_virtuals(def, out, seen, depth + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// What [`Walker::std_clash`] knows an instance by: its C++ type and the arguments it is
+/// written with, which tell `std::vector<int, std::allocator<int>>` from `std::vector<int>`
+/// though they are one type to C++.
+fn clash_key(cpp: &str, args: &[CType]) -> String {
+    format!("{cpp} {args:?}")
+}
+
+/// A standard library template's path as a handle names it, `::std::vector`: its
+/// namespaces, but not an inline one, which is how a library versions its names
+/// (`std::__1::vector` in libc++, `std::__cxx11::list` in libstdc++). `None` for a
+/// template nested in a class.
+unsafe fn std_template_path(c: CXCursor) -> Option<String> {
+    if clang_Cursor_isNull(c) != 0 {
+        return None;
+    }
+    let mut parts = vec![string(clang_getCursorSpelling(c))];
+    let mut p = clang_getCursorSemanticParent(c);
+    // The walk ends where the parent is its own: the translation unit, whose kind
+    // `clang-sys` numbers differently from some libclangs, so it is not matched on.
+    while clang_Cursor_isNull(p) == 0 {
+        match clang_getCursorKind(p) {
+            CXCursor_Namespace => {
+                if clang_Cursor_isInlineNamespace(p) == 0 {
+                    parts.push(string(clang_getCursorSpelling(p)));
+                }
+            }
+            CXCursor_ClassDecl
+            | CXCursor_StructDecl
+            | CXCursor_UnionDecl
+            | CXCursor_ClassTemplate
+            | CXCursor_ClassTemplatePartialSpecialization => return None,
+            _ => {}
+        }
+        let next = clang_getCursorSemanticParent(p);
+        if clang_equalCursors(next, p) != 0 {
+            break;
+        }
+        p = next;
+    }
+    parts.reverse();
+    Some(format!("::{}", parts.join("::")))
 }
 
 /// Whether a standard library type's name is one Dazzle can write after the import's key:

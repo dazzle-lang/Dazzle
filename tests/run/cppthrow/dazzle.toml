@@ -1,0 +1,20 @@
+[module]
+name    = "cppthrow"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+thr = { cpp = "thrower", namespaces = ["thrower"] }
+std = { open = true }
+
+# `--flag ODD` throws what is not a `std::exception` first.
+[flags]
+ODD = false
+
+# A C++ library whose functions may throw: an exception that reaches Dazzle is a panic at
+# the call, naming the function and the exception's `what()` (spec §15.6, D-0149).
+[cpp.libs.thrower]
+root         = "vendor/thrower"
+sources      = ["*.cpp"]
+include_dirs = ["include"]
+import       = ["thrower.hpp"]
+keeps        = []

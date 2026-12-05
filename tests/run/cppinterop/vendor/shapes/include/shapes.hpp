@@ -8,6 +8,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace shapes {
 
@@ -370,6 +371,14 @@ void stamp(std::span<int> xs, int value);
 std::string* label();
 std::size_t label_len(const std::string* s);
 std::string shout(const std::string& s);
+
+// A pointer to a standard library template's instance is a handle, named with the
+// arguments it is written with: `^mut shp::std::vector<i32>` (D-0150).
+std::vector<int>* ints(int n);
+void push_int(std::vector<int>* v, int x);
+int sum_ints(const std::vector<int>* v);
+std::vector<std::string>* words();
+std::size_t count_words(const std::vector<std::string>* w);
 
 // Operators, which become Dazzle's operator traits (spec §11.2, §15.2): members, and free
 // ones whose first operand is the class.

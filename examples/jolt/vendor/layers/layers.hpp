@@ -1,13 +1,15 @@
-// What Jolt needs that Dazzle cannot write yet, in C++: the program calls everything else.
+// What Jolt needs that is C++'s to write: the program calls everything else.
 //
-// - Jolt sorts bodies into layers through three abstract classes a program implements. A
-//   Dazzle struct cannot implement a C++ abstract class yet (T-0009), so these are C++'s,
-//   with two layers, one for what does not move and one for what does.
+// - Jolt is told about layers and contacts through classes with virtual functions, which a
+//   program derives from. A Dazzle struct does not inherit a C++ class (D-0148), so the
+//   classes are here: three layer filters, with one layer for what does not move and one
+//   for what does, and a contact listener that calls a Dazzle function.
 // - `JPH::Factory::sInstance` is a class's static variable, which the import does not reach.
 #pragma once
 
 #include <Jolt/Jolt.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayer.h>
+#include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/ObjectLayer.h>
 
 namespace layers {
@@ -20,6 +22,24 @@ constexpr JPH::ObjectLayer MOVING = 1;
 const JPH::BroadPhaseLayerInterface* broad_phases();
 const JPH::ObjectVsBroadPhaseLayerFilter* object_vs_broad_phase();
 const JPH::ObjectLayerPairFilter* object_pairs();
+
+// Jolt's contact listener, forwarding the start of each contact to a Dazzle function, with
+// the state that function was given. Begun from what `dz` offers when a Dazzle struct names
+// `JPH::ContactListener` as its base, with only the function the program wants kept.
+class Contacts final : public JPH::ContactListener {
+public:
+    Contacts() {}
+
+    void* state = nullptr;
+    void (*added)(void* state) = nullptr;
+
+    void OnContactAdded(const JPH::Body&, const JPH::Body&, const JPH::ContactManifold&,
+                        JPH::ContactSettings&) override {
+        if (added != nullptr) {
+            added(state);
+        }
+    }
+};
 
 // `JPH::Factory::sInstance`, made before `JPH::RegisterTypes()` and freed after the last
 // physics system is gone.

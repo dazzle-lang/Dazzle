@@ -244,7 +244,7 @@ libclang pass runs once and not on every build.
 | a public base, `class Square : public Shape` | the derived class has the base's public methods and fields, and its bases' in turn, as its own: `sq.doubled()` calls `Shape::doubled`, `sq.tag` is `Shape`'s field. Its own hide the base's of the same name, and a name two bases both give is left out, as C++ cannot say which is meant. A `&Square` is a `&Shape` (§7.3), the pointer moved to wherever C++ put the base, so a second base of several is reached correctly. A field of a `virtual` base is left out with the reason, since C++ places it as the program runs; its methods are inherited. A private or protected base gives nothing. A base that is a template's instance, Jolt's `class ShapeSettings : public RefTarget<ShapeSettings>`, gives its members as any base does, with the template's parameters as the instance binds them: `settings.SetEmbedded()` is `RefTarget`'s. A class kept on the heap (§15.6) is passed as its base as any other is. A `&Shape` is not converted back to a `&Square` |
 | `virtual` method | callable normally, through the class's own vtable: `Shape::doubled` calling `area()` reaches `Square::area`. A Dazzle struct cannot inherit from an imported class (`DZ0541`) |
 | template, of a class or a function | not imported unless explicitly instantiated (§15.4) |
-| a C++ standard library type, `std::string`, `std::vector<T>`, `std::function`, `std::unique_ptr<T>` | **not imported**: a declaration whose type uses one by value or by reference is left out, with its reason shown, and a program reaches it through a shim of its own (§15.6). Three forms cross, since none carries ownership: `std::string_view` as a parameter takes a `str`; `std::span<T>` and `std::span<const T>` as parameters take `&mut []T` and `&[]T`; and a pointer to one, `std::string*`, is a handle (§18.40), named through the import's key, `lib::std::string`. A view returned or held in a field is left out, since what it points at lives as long as C++ says `[DECIDED — D-0147]` |
+| a C++ standard library type, `std::string`, `std::vector<T>`, `std::function`, `std::unique_ptr<T>` | **not imported**: a declaration whose type uses one by value or by reference is left out, with its reason shown, and a program reaches it through a shim of its own (§15.6). Three forms cross, since none carries ownership: `std::string_view` as a parameter takes a `str`; `std::span<T>` and `std::span<const T>` as parameters take `&mut []T` and `&[]T`; and a pointer to one, `std::string*`, is a handle (§18.40), named through the import's key, `lib::std::string`. A pointer to a template's instance is a handle named with the arguments the header writes, `std::vector<int>*` as `^mut lib::std::vector<i32>`, each instance a type of its own; an argument that is a standard library type is named as a handle is, `lib::std::vector<lib::std::string>`. Two instances Dazzle would name alike, `std::vector<long>` and `std::vector<long long>` where both are `i64`, are not both the type: what uses the second is left out, saying why. A view returned or held in a field is left out, since what it points at lives as long as C++ says `[DECIDED — D-0147, D-0150]` |
 | macro `#define X 1` | constant, emitted by its own name: an integer is untyped, a float `f32` when written with `f` and untyped otherwise (§18.38). A macro whose value is another expression clang can type keeps that type — raylib's `RAYWHITE` is a `Color` |
 | a `const` or `constexpr` variable of a number, `bool` or enum type, at a namespace's or the file's scope | a constant of the type it is declared with, as a Dazzle `const` is (§7.7), with the value the header gives it: `shapes::LIMIT` is an `i32`, `shapes::RATIO` an `f64`. One whose value the header does not give, or that is a pointer or a string, is left out with the reason |
 | a global variable, `extern int counter;` | a `static` of its type (§7.7): `shapes::counter += 1`. The library owns it, so Dazzle neither builds nor drops it, and its value is what C or C++ gave it. A function touching one is `#[main_thread]`, unless it touches it inside `unsafe` (§22.5). One whose type does not cross, a reference or a C++ standard library type, is left out with the reason. One a header keeps to itself, `static int n;`, is not mentioned |
@@ -482,6 +482,28 @@ declarations alike on each ABI Dazzle targets, and the layout check holds the tw
 wrapper over a declaration that does not
 compile is an error only for a program that calls it, and it is a bug in `dz`, not in the
 program.
+
+**A C++ exception that reaches Dazzle is a panic** at the call, naming the C++ function and
+the exception's `what()`: ``panic: C++ exception from `thrower::Gauge::read`: over the limit``.
+One that is not a `std::exception` says so. Each wrapper puts its call in a `try`,
+which costs nothing where nothing throws, and which is left out where the compiler has
+exceptions off. `[DECIDED — D-0149]`
+
+**A Dazzle struct does not inherit a C++ class.** A library's virtual functions, Jolt's
+`ContactListener` or a renderer's backend, are implemented in C++ the program writes, in a
+file the recipe's `sources` build, which forwards each to a Dazzle function through a
+function pointer and the state the program gives it. The error that refuses
+`struct Printer : pr::Listener` writes that class to start from:
+`[DECIDED — D-0148]`
+
+```cpp
+class DzListener final : public pr::Listener {
+public:
+    void* state = nullptr;
+    void (*on_event_fn)(void* state, int) = nullptr;
+    void on_event(int code) override { return on_event_fn(state, code); }
+};
+```
 
 **A shim reaches what does not cross.** A declaration that uses a C++ standard library
 type is left out (§15.2), and a program calls it through a C++ file of its own, listed in the

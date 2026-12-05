@@ -1,0 +1,6 @@
+panic!
+checked 6
+odd 4
+read 42
+panic: C++ exception from `thrower::Gauge::read`: over the limit
+src/main.dz:12
