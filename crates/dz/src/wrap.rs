@@ -1,0 +1,199 @@
+//! The C++ wrappers' objects (T-0352): what lets the C output call a C++ library.
+//!
+//! For each C++ header a program imports, `dz_c` writes the wrappers over everything it
+//! declares, one translation unit to each declaration (`dz_c::wrapper_units`), and this
+//! compiles them with the C compiler's C++ mode, under the flags the header was read with.
+//! They are kept in the per-user cache, in a folder named for the compiler, its flags and
+//! the module, so another project importing the same library, or this one after calling a
+//! function it never called before, compiles nothing; an object is compiled again only when
+//! its text or a header it read changed (`native::up_to_date`). The link takes the objects
+//! of the wrappers the C names, so a declaration the library never defines (ImGui's demo
+//! window, from a source the recipe leaves out) costs nothing until it is called.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+
+use dz_project::Workspace;
+
+use crate::native::fnv1a;
+
+/// One wrapper to compile.
+struct Job {
+    module: String,
+    source: PathBuf,
+    object: PathBuf,
+    /// Whether the C calls it, which makes its failing to compile an error.
+    called: bool,
+}
+
+/// Where a wrapper that did not compile keeps what the compiler said, beside the object it
+/// would have made: a header can declare what no wrapper passes yet (a `va_list`), and
+/// that is an error only for a program that calls it.
+fn failure_of(object: &Path) -> PathBuf {
+    object.with_extension("failed")
+}
+
+/// Compiles the wrappers of every C++ header the program imports, and returns the objects
+/// the C in `c_sources` calls into. `Ok(None)` when it imports none.
+pub fn build(
+    ws: &Workspace,
+    cc: &str,
+    build_dir: &Path,
+    opt: &[String],
+    cpp_standard: &str,
+    c_sources: &[String],
+) -> Result<Option<Vec<PathBuf>>, String> {
+    use crate::toolchain::{define, include_dir, language, no_warnings, object_ext};
+    let wrapped: Vec<_> = ws
+        .modules()
+        .filter_map(|m| m.foreign.as_ref().filter(|f| f.header.cpp).map(|f| (m, f)))
+        .collect();
+    if wrapped.is_empty() {
+        return Ok(None);
+    }
+    // Every wrapper the C names: a word that starts `dzw_`.
+    let mut called: HashSet<String> = HashSet::new();
+    for text in c_sources {
+        let bytes = text.as_bytes();
+        let mut i = 0;
+        while let Some(at) = text[i..].find("dzw_") {
+            let start = i + at;
+            let fresh = start == 0
+                || !(bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_');
+            let mut end = start;
+            while end < bytes.len() && (bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_') {
+                end += 1;
+            }
+            if fresh {
+                called.insert(text[start..end].to_owned());
+            }
+            i = end.max(start + 1);
+        }
+    }
+    let cpp = ws.cpp_flags(ws.root);
+    let mut flags: Vec<String> = language(cc, false, cpp_standard);
+    flags.extend(opt.iter().cloned());
+    // The library's headers are not the project's to fix, nor are the casts a wrapper makes
+    // between `void*` and what it points at; a mistake in a wrapper is an error, not a
+    // warning.
+    flags.push(no_warnings(cc));
+    flags.extend(cpp.defines.iter().map(|d| define(cc, d)));
+    flags.extend(cpp.include_dirs.iter().map(|d| include_dir(cc, d)));
+    let tool = crate::fresh::tool_line(cc).unwrap_or_default();
+    let ext = object_ext(cc);
+
+    let mut objects = Vec::new();
+    let mut jobs = Vec::new();
+    for (module, foreign) in wrapped {
+        let mut key = Vec::new();
+        for part in [cc, &tool, &module.name].into_iter().chain(flags.iter().map(String::as_str)) {
+            key.extend_from_slice(part.as_bytes());
+            key.push(0);
+        }
+        let dir = crate::shared::wrap_dir(build_dir, &format!("{:016x}", fnv1a(&key)));
+        let mut stale = 0usize;
+        for unit in dz_c::wrapper_units(&module.name, &foreign.header) {
+            let stem = format!("{}-{:016x}", unit.name, fnv1a(unit.text.as_bytes()));
+            let source = dir.join(format!("{stem}.cpp"));
+            let object = dir.join(format!("{stem}.{ext}"));
+            // A unit of layout checks only is compiled, to check them, and never linked.
+            let calls = unit.symbols.iter().any(|s| called.contains(s));
+            if calls {
+                objects.push(object.clone());
+            }
+            if crate::native::up_to_date(&object) {
+                continue;
+            }
+            let failure = failure_of(&object);
+            if crate::native::up_to_date(&failure) {
+                if calls {
+                    let said = std::fs::read_to_string(&failure).unwrap_or_default();
+                    return Err(not_compiled(&source, &module.name, &said));
+                }
+                continue;
+            }
+            if let Err(e) = crate::shared::write(&source, unit.text.as_bytes()) {
+                return Err(format!("cannot write {}: {e}", source.display()));
+            }
+            stale += 1;
+            jobs.push(Job { module: module.name.clone(), source, object, called: calls });
+        }
+        if stale > 0 {
+            eprintln!(
+                "   wrapping {} ({stale} file{})",
+                module.name,
+                if stale == 1 { "" } else { "s" }
+            );
+        }
+    }
+    run(cc, &flags, jobs)?;
+    Ok(Some(objects))
+}
+
+/// Compiles `jobs`, as many at once as there are cores. Each is compiled beside its object
+/// and renamed onto it, since another build may be compiling the same one.
+fn run(cc: &str, flags: &[String], jobs: Vec<Job>) -> Result<(), String> {
+    let limit = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let mut pending = jobs.into_iter();
+    let mut running = Vec::new();
+    let mut failed: Option<String> = None;
+    loop {
+        while running.len() < limit && failed.is_none() {
+            let Some(job) = pending.next() else { break };
+            let temp = crate::shared::temp_of(&job.object);
+            let one =
+                crate::toolchain::compile_one(cc, &job.source, &temp, &temp.with_extension("d"));
+            let stdout = if crate::toolchain::is_msvc(cc) { Stdio::piped() } else { Stdio::null() };
+            let child = crate::toolchain::command(cc)
+                .args(flags)
+                .args(one)
+                .stdout(stdout)
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|e| format!("cannot run `{cc}`: {e}"))?;
+            running.push((job, temp, child));
+        }
+        if running.is_empty() {
+            break;
+        }
+        let (job, temp, child) = running.remove(0);
+        match child.wait_with_output() {
+            Ok(out) if out.status.success() => {
+                let _ = std::fs::rename(temp.with_extension("d"), job.object.with_extension("d"));
+                if std::fs::rename(&temp, &job.object).is_err() && !job.object.is_file() {
+                    failed.get_or_insert(format!("cannot write {}", job.object.display()));
+                    continue;
+                }
+                crate::native::write_stamp(&job.source, &job.object);
+            }
+            Ok(out) => {
+                let _ = std::fs::remove_file(&temp);
+                let _ = std::fs::remove_file(temp.with_extension("d"));
+                let said = crate::toolchain::complaints(cc, &out);
+                let failure = failure_of(&job.object);
+                if crate::shared::write(&failure, said.as_bytes()).is_ok() {
+                    crate::native::write_stamp(&job.source, &failure);
+                }
+                if job.called {
+                    failed.get_or_insert(not_compiled(&job.source, &job.module, &said));
+                }
+            }
+            Err(e) => {
+                failed.get_or_insert(format!("cannot run `{cc}`: {e}"));
+            }
+        }
+    }
+    match failed {
+        Some(f) => Err(f),
+        None => Ok(()),
+    }
+}
+
+fn not_compiled(source: &Path, module: &str, said: &str) -> String {
+    format!(
+        "the C++ wrapper {} over `{module}` did not compile; this is a bug in dz (T-0352):\n{}",
+        source.display(),
+        said.trim_end()
+    )
+}

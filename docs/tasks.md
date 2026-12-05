@@ -19,7 +19,9 @@ open, moved as it stood, and C as Dazzle's output.
    Development builds through TCC, release builds C through clang, Cranelift later beside TCC.
    `dz_c` builds what `dz_cpp` does on Linux and macOS, through clang, GCC and TCC, as fast
    as the C++ output (T-0341, done 2026-12-03), and on Windows through MSVC and clang
-   (T-0345, done 2026-12-03). Next, `dz_cpp` and C++ import go (T-0342).
+   (T-0345, done 2026-12-03). C++ headers are imported through generated C wrappers
+   (D-0146, T-0352, done 2026-12-05), and `dz_cpp` is gone: C is the only output (T-0342,
+   done 2026-12-05, r189).
 2. **Threads, the rest of M19.** Closures (T-0259); a `parallel for` that collects, and jobs
    with dependencies (T-0011); results handed back by a `parallel` block (T-0267); `Once<T>`
    and a channel (T-0296, their APIs the user's call); the ECS proof (T-0295, T-0301); per-type
@@ -361,7 +363,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (12 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (11 open)
 
 - **[T-0003](tasks/T-0003-handle-or-with-value-fallback.md)** A handle's `or` with a value fallback · feature, ownership
 - **[T-0041](tasks/T-0041-union-variant-carrying-struct-with-constructor.md)** A union variant carrying a struct with a constructor cannot be built · deferral, checker
@@ -374,7 +376,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0089](tasks/T-0089-show-where-implicit-conversions-happen-for.md)** Show where implicit conversions happen, for LLMs and debugging · feature, llm-tooling
 - **[T-0094](tasks/T-0094-function-pointers-casts-null-optional-fn.md)** Function pointers: casts, null, optional fn, and C's function-pointer typedefs and globals · design, interop
 - **[T-0170](tasks/T-0170-literal-passed-where-string-wanted-converts.md)** A literal passed where a String is wanted converts, and the converted copy is placed like a written one · feature, language
-- **[T-0283](tasks/T-0283-user-function-named-as-runtime-helper.md)** A user function named as a runtime helper, first_of, loses to the helper in C++: ADL on a dz::rt argument · feature, codegen
 
 ## M13 — Hot reload (§17.6) (1 open)
 
@@ -414,13 +415,17 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 - **[T-0330](tasks/T-0330-what-d-0142-narrower-clauses-body.md)** "What D-0142's narrower clauses and the body-kills hint leave: recursion, the fewest edits, the walk kept, clause order" · deferral, ownership
 
+## M21 — MSVC (1 open)
+
+- **[T-0353](tasks/T-0353-dz-inline-forces-nothing-under-cl.md)** DZ_INLINE forces nothing under cl.exe: MSVC never defines __OPTIMIZE__ · bug, codegen
+
 ## M22 — Placement finished (3 open)
 
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
 - **[T-0336](tasks/T-0336-hover-says-which-by-value-parameters.md)** The hover says which by-value parameters stay in the call · feature, ownership
 - **[T-0340](tasks/T-0340-skip-drop-value-built-by-function.md)** Skip the drop of a value built by a function value, or by a trait default an implementation inherits · feature, ownership
 
-## none — not scheduled (21 open)
+## none — not scheduled (17 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -434,12 +439,8 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
 - **[T-0219](tasks/T-0219-loop-hints-what-loop-does-on.md)** "Loop hints: what a loop does on every pass that it could avoid" · feature, tooling
 - **[T-0280](tasks/T-0280-implementation-generic-only-through-its-trait.md)** An implementation generic only through its trait's arguments · deferral, generics
-- **[T-0290](tasks/T-0290-const-struct-holding-tagged-union-rejected.md)** A const struct holding a tagged union is rejected by the C++ compiler · bug, codegen
 - **[T-0319](tasks/T-0319-union-kind-its-kind-enum-which.md)** A union's `kind()` and its `Kind` enum, which §7.5 describes, are not built · feature, check
 - **[T-0335](tasks/T-0335-module-with-no-heap-target-with.md)** A module with no heap, and a target with none: how they are spelled · design, ownership
-- **[T-0337](tasks/T-0337-raw-pointer-element-address-passed-as.md)** A raw pointer's element address passed as a pointer argument emits the element · bug, codegen
 - **[T-0339](tasks/T-0339-module-code-compiled-file-per-dazzle.md)** A module's code compiled a file per Dazzle source file, so an edit recompiles one file · feature, tooling
-- **[T-0342](tasks/T-0342-c-only-output-c-backend-c.md)** C is the only output: the C++ backend and C++ header import removed · feature, codegen
 - **[T-0343](tasks/T-0343-cranelift-backend-faster-builds-inside-dz.md)** A Cranelift backend: faster builds inside dz, and a JIT for hot reload · feature, codegen
 - **[T-0347](tasks/T-0347-dz-ships-tcc-building-running-needs.md)** dz ships TCC: building and running needs no compiler installed · feature, tooling
-- **[T-0352](tasks/T-0352-c-libraries-through-generated-c-wrapper.md)** C++ libraries through a generated C wrapper · feature, interop

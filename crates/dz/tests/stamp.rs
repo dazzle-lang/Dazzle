@@ -28,7 +28,7 @@ fn project(name: &str) -> PathBuf {
 /// `dz <args> --timings` in `dir`, with the environment the stamp keys on under the test's
 /// control: `env` sets variables, everything else in `KEYED` is cleared.
 fn dz(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> Output {
-    const KEYED: &[&str] = &["DZ_REGIONS", "DZ_CXXFLAGS", "DZ_FUZZ_ALLOW", "DZ_STAMP_IDENTITY"];
+    const KEYED: &[&str] = &["DZ_REGIONS", "DZ_CFLAGS", "DZ_FUZZ_ALLOW", "DZ_STAMP_IDENTITY"];
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_dz"));
     cmd.args(args).arg("--timings").current_dir(dir);
     for name in KEYED {
@@ -154,7 +154,7 @@ fn a_build_named_from_another_folder_is_another_build() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A `dz` built again may generate other C++ from the same source.
+/// A `dz` built again may generate other C from the same source.
 #[test]
 fn another_dz_builds_again() {
     let dir = project("identity");

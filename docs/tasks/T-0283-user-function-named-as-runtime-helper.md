@@ -2,7 +2,7 @@
 id: T-0283
 title: A user function named as a runtime helper, first_of, loses to the helper in C++: ADL on a dz::rt argument
 milestone: M12
-status: open
+status: done
 kind: feature
 area: codegen
 ---
@@ -20,3 +20,8 @@ give the runtime's helpers names no Dazzle identifier can have.
 |---|---|
 | The helpers | `crates/dz_cpp/src/runtime.rs` (`first_of` and its neighbours) |
 | Call emission | `crates/dz_cpp/src/lib.rs` |
+
+**Done (2026-12-05), with the C++ output (T-0342).** C has no argument-dependent lookup, and
+the C output names every function with its module (`former_cpp_errors__first_of`) and every
+runtime helper `dz_…`, which no Dazzle identifier is written as. `tests/run/former_cpp_errors`
+calls a `first_of` of its own.

@@ -1,4 +1,4 @@
-//! What C++ wrote for `dz_cpp` from a type alone, written per type here (T-0338): how a
+//! What C++ wrote for the C++ backend from a type alone, written per type here (T-0338): how a
 //! value is dropped, and what a value is at its default (spec §6.5, §7.1).
 
 use std::collections::HashMap;
@@ -79,6 +79,12 @@ impl Gen<'_> {
         let _ = writeln!(self.helper_protos, "static void {name}({c}* v);");
         let mut body = String::new();
         match t {
+            // A C++ class's destructor destroys what it holds, through its wrapper (T-0352).
+            Ty::Named { sym, .. } if self.wrapped(*sym).is_some() => {
+                if let Some(f) = self.wrapper_drop(*sym) {
+                    let _ = writeln!(body, "    {f}(v);");
+                }
+            }
             Ty::Named { sym, args } => match self.table.get(*sym) {
                 Some(ItemSig::Struct(s)) => {
                     let fields = self.table.field_types(*sym, args, &s.fields);
@@ -549,7 +555,8 @@ impl Gen<'_> {
         };
         // A C header's struct is all zero at its default, as `{}` makes it in C (spec
         // §15.2).
-        let n = if self.foreign_c_name(sym).is_some() { 0 } else { n };
+        let n =
+            if self.foreign_c_name(sym).is_some() || self.wrapped(sym).is_some() { 0 } else { n };
         if self.is_poly(sym) {
             let table = self.poly_table(sym, args);
             let _ = writeln!(body, "    {v}.dz_vt = &{table};");
@@ -766,6 +773,9 @@ impl Gen<'_> {
     pub fn reset_fn(&mut self, t: &Ty) -> Option<String> {
         let Ty::Named { sym, args } = t else { return None };
         let (sym, args) = (*sym, args.clone());
+        if self.wrapped(sym).is_some() {
+            return self.wrapper_reset(sym);
+        }
         if self.foreign_c_name(sym).is_some() || self.res.symbol(sym).module == self.res.prelude {
             return None;
         }

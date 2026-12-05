@@ -104,7 +104,6 @@ dependencies = [
  "dz_ast",
  "dz_c",
  "dz_check",
- "dz_cpp",
  "dz_diag",
  "dz_driver",
  "dz_flow",
@@ -159,21 +158,6 @@ dependencies = [
  "dz_resolve",
  "dz_span",
  "insta",
-]
-
-[[package]]
-name = "dz_cpp"
-version = "0.3.0"
-dependencies = [
- "dz_ast",
- "dz_check",
- "dz_diag",
- "dz_flow",
- "dz_hir",
- "dz_mono",
- "dz_project",
- "dz_resolve",
- "dz_span",
 ]
 
 [[package]]

@@ -67,7 +67,6 @@ The principles, in priority order. When two conflict, the earlier one wins.
 
   `[DECIDED — D-0094; revises D-0091's wording]`
 - **A garbage collector, green threads, or any implicit runtime.**
-- **Source compatibility with C++, or calling it directly.** We call C; a C++ library is
-  reached through its C API (D-0145). 0.3 imported C++ headers; that goes with the C++
-  backend.
+- **Source compatibility with C++, or calling it directly.** We call C. A C++ header is
+  reached through `extern "C"` wrappers `dz` writes over it (§15.6; D-0145, D-0146).
 - **Being small.** Odin is small, and that is the problem being solved here.

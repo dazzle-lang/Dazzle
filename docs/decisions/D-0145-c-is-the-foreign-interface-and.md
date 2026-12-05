@@ -2,7 +2,12 @@
 id: D-0145
 title: C is Dazzle's foreign interface and its output, and C++ interop goes
 status: decided
+revised: r188 (D-0146)
 ---
+
+> **Revised, 2026-12-05, by the user ([D-0146](D-0146-c-libraries-are-imported-through-generated.md), r188):**
+> option 2. Output and foreign interface stay C, but C++ headers are imported again, through
+> `extern "C"` wrappers `dz` generates and compiles. What follows is the decision as first made.
 
 **Decided, 2026-12-02, by the user: option 1, spec §0.1, §15, §16, r187.** Raised 2026-12-01
 by the user, who leaned towards it and had it measured first

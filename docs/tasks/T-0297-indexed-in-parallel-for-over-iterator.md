@@ -30,6 +30,6 @@ compiler cannot tell. `SliceIter` and `SliceIterMut` do.
 
 | Piece | Location |
 |---|---|
-| The count | `Emitter::parallel_for` in `crates/dz_cpp/src/lib.rs` ("A pass count starts where the part does") |
+| The count | `parallel_for` in `crates/dz_c/src/lower.rs` ("A pass count starts where the part does") |
 | The contract | `crates/dz_project/src/std/sync/parallel_iterate.dz` |
 | A filtering iterator | `Evens` in `tests/run/parallel_for/src/main.dz`; `Query2` in `tests/bench_programs/ecs/libs/ecs/src/query.dz` |

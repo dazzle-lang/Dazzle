@@ -73,6 +73,9 @@ impl Gen<'_> {
                 format!("fn{}_{}_{}", params.len(), parts.join("_"), self.mangle(ret))
             }
             Ty::Named { sym, args } => {
+                if let Some(m) = self.wrapped_mangle(*sym) {
+                    return m;
+                }
                 let s = self.res.symbol(*sym);
                 let base = format!("{}_{}", self.module_c(s.module), sanitize(&s.name));
                 if args.is_empty() {
@@ -162,10 +165,12 @@ impl Gen<'_> {
             return None;
         }
         let decl = foreign.header.decls.iter().find(|d| d.cpp == cpp)?;
-        let dz_cppimport::DeclKind::Struct { is_union, methods, .. } = &decl.kind else {
+        let dz_cppimport::DeclKind::Struct { is_union, methods, opaque, .. } = &decl.kind else {
             return None;
         };
-        if !methods.is_empty() {
+        // A C++ header is not C's to include: what it defines is laid out by the C output
+        // itself (`wrap.rs`), and only a handle keeps the tag C knows it by.
+        if !methods.is_empty() || (foreign.header.cpp && !*opaque) {
             return None;
         }
         if foreign.header.typedef_named.iter().any(|n| n == name) {
@@ -322,6 +327,9 @@ impl Gen<'_> {
         name: &str,
         def: &mut String,
     ) {
+        if self.define_mirror(sym, args, name, def) {
+            return;
+        }
         match self.table.get(sym) {
             Some(ItemSig::Struct(s)) => {
                 let fields = self.table.field_types(sym, args, &s.fields);

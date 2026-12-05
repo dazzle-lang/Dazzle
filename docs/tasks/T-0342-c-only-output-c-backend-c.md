@@ -1,8 +1,8 @@
 ---
 id: T-0342
-title: C is the only output: the C++ backend and C++ header import removed
+title: C is the only output: the C++ backend removed
 milestone: none
-status: open
+status: done
 kind: feature
 area: codegen
 ---
@@ -17,11 +17,9 @@ the C++ one does on Linux and macOS (done 2026-12-03); once
   and `dz run` build through `dz_c` by default, with the C compiler chosen as a C++ one is
   today (clang, GCC, MSVC or TCC; a fast one for a debug build by D-0145's direction), and
   `--backend` left for Cranelift (T-0343).
-- `import cpp` of C++ in `crates/dz_cppimport`: classes, overloads, templates (spec §15.3,
-  §15.4) and exporting to C++ (§15.5). C headers stay as they are.
-- The programs that use C++: the Dear ImGui part of `examples/sdl3` (through cimgui, its C
-  API, or without ImGui), `tests/run/cppinterop`, and `tests/bench`'s C++ library. (The
-  worker code of `tests/run/atomics`, `mutex` and `thread_statics` is C already, T-0341.)
+- ~~`import cpp` of C++ in `crates/dz_cppimport`~~: it stays. The C output reaches C++
+  headers through generated wrappers (D-0146, [T-0352](T-0352-c-libraries-through-generated-c-wrapper.md),
+  done 2026-12-05), and `examples/sdl3` and `tests/run/cppinterop` build through C.
 - The four `expected.cpp.txt` files under `tests/run` (`discarded_move`, `optionals`,
   `generic_methods`, `default_bodies`), the C++ output's extra drops of its own
   temporaries, and `cpp_expected` in `crates/dz/tests/run.rs`, which reads them; the C++
@@ -48,10 +46,10 @@ the C++ one does on Linux and macOS (done 2026-12-03); once
   deletion comes.
 - **A debug build takes TCC**, and Dazzle carries it, so installing Dazzle is enough to build
   and run: [T-0347](T-0347-dz-ships-tcc-building-running-needs.md).
-- **The projects that use C++ are skipped, not ported (2026-12-05).** `examples/sdl3` and
-  `tests/run/cppinterop` are left as they are and no longer built or tested; `dz_cppimport`'s
-  C++ parsing is left untouched, not deleted. C++ support comes back as a generator of C
-  wrappers over C++ libraries: [T-0352](T-0352-c-libraries-through-generated-c-wrapper.md).
+- **The projects that use C++ were skipped (2026-12-05), and are back the same day:** C++
+  support came back as a generator of C wrappers over C++ libraries,
+  [T-0352](T-0352-c-libraries-through-generated-c-wrapper.md), and `examples/sdl3` and
+  `tests/run/cppinterop` build and run through C.
   `tests/bench`'s C++ baseline stays: its header is C, and the C build compiles its `.cpp`
   sources and links them through the C++ driver.
 
@@ -93,16 +91,43 @@ user ([T-0350](T-0350-c-build-compiles-std-once-per.md), done 2026-12-04). With 
 build has the parity asked for above. C is the default since [T-0351](T-0351-c-default-backend-backend-cpp-keeps.md) (2026-12-04), the tests that pin C++ naming `--backend cpp`; what is left is moving those tests to C,
 and the C++ side deleted.
 
+**Done (2026-12-05).** The tests moved to C, then `crates/dz_cpp` was deleted with everything
+only it used. What the C++ build had and the C build did not was ported first:
+
+- **The tests.** Every `crates/dz/tests` binary builds through C: `run.rs`'s C++-only tests
+  became C ones where they pinned a rule (`#[inline]` forced, `#line`s, the type table, LTO
+  remembered, the fast linker, wrapping arithmetic, a moved-from union, a generated-C
+  snapshot of `hello`), and went where they pinned C++ (the precompiled header, `to_chars`).
+  The four `expected.cpp.txt` files went with them.
+- **C bugs the tests found**: an enum's value-`switch` whose every arm returns fell off its
+  end (-Wreturn-type), now `dz_unreachable()` after it; an empty loop deleted by the
+  optimiser, now `-fno-finite-loops` and, under MSVC, `DZ_LOOP_ALIVE()`; `u16 * u16`
+  overflowing C's `int`, now done in `uint32_t`; the manifest's `[build] optimize` ignored by
+  the C build (`cbuild::optimize_of`); `--cxx` silently choosing the C++ backend.
+- **Ported from the C++ build**: the debug build's fast linker (`mold`/`lld`), the memory of
+  a toolchain that cannot link with LTO (`no-lto-<key>` in the cache), and the link-failure
+  message naming what the linker could not find.
+- **`[build] cc`**, with `--cc` and `DZ_CC`, names the C compiler; `cxx` names the C++ one,
+  for the wrappers and C++ library sources only, and defaults to the C compiler's own driver.
+- `dz cpp` and `--backend cpp` are errors that say the backend is gone; `dz c` writes the C.
+  CI runs every row through C (`DZ_CC`, `DZ_CFLAGS: /WX` on MSVC, tsan on clang and gcc),
+  `tools/bench_programs.py` builds the Dazzle half through C, and `bench_history.py` keeps
+  C runs apart from the C++ ones recorded before. `tools/c_sweep.py`, which compared the two
+  outputs, went. The C++ build's cache folders (`std-<hash>/` at the cache's top) are pruned
+  by the C build, as nothing else would.
+- Spec §16 is rewritten for C, and §0.1, §3.1, §8, §9, §10, §12, §13 and §17 no longer
+  describe C++ output (r189); CLAUDE.md's invariant 7 is about C.
+
 **Where the code is**
 
 | What | Where |
 |---|---|
-| C++ emission and runtime shim | `crates/dz_cpp/src/` (`runtime.rs` the shim) |
-| C emission (what replaces it) | `crates/dz_c/src/` |
+| C emission and its runtime | `crates/dz_c/src/` (`runtime.rs` the runtime, `effects.rs` which loops have none) |
 | C and C++ header import | `crates/dz_cppimport/src/` |
-| The backend chosen per build | `crates/dz/src/main.rs` (`--backend c`), `crates/dz/src/cbuild.rs` |
-| `dz test`, `dz bench` | `crates/dz/src/main.rs` (`cmd_harness`), `dz_c::Mode`, `harness_main` in `crates/dz_c/src/lib.rs` |
-| The C build, as a step others call | `cbuild::build` (returns `Built`) |
-| The no-op build's stamp | `crates/dz/src/fresh.rs` (`write` for C++, `write_linked` for C) |
-| Module reuse, C++ only so far | `crates/dz/src/reuse.rs`, `emit_reusing` in `main.rs`; `select` in `dz_driver::analyse_selecting` |
-| The shared `std`, C++ only | `crates/dz/src/shared.rs`, `build.rs` |
+| The C build | `crates/dz/src/cbuild.rs` (`build`, `cmd`, `Compilers`, `c_compiler`, `cxx_of`, `optimize_of`) |
+| The fast linker, LTO's link, a link failure | `crates/dz/src/build.rs` (`fast_linker`, `thin_lto_link`, `linker_failure`) |
+| `--backend`, `dz c`, `dz test`, `dz bench` | `crates/dz/src/main.rs` (`backend`, `with_mode`, `cmd_harness`) |
+| The no-op build's stamp | `crates/dz/src/fresh.rs` (`write`) |
+| Module reuse | `crates/dz/src/reuse.rs`; `select` in `dz_driver::analyse_selecting` |
+| The shared `std` and wrappers, the cache's pruning | `crates/dz/src/shared.rs` |
+| `[build] cc` | `crates/dz_project/src/lib.rs` (`BuildConfig::cc`) |

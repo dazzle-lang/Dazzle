@@ -6,12 +6,12 @@ for work on the compiler.
 Dazzle is a light, safe systems language for games and engines, embedded systems, tools and
 real-time code. It is C++-grade in control, but with RAII reduced to three special members,
 enforced encapsulation, and definition-site generics. The compiler is written in Rust.
-**Its backends are becoming C and Cranelift** (D-0145, decided 2026-12-02): 0.3 compiles to
-C++17 and imports C++ headers, but 0.4 emits C (`crates/dz_c`), built by any C compiler
-(clang, GCC, MSVC, TCC: TCC is a compiler choice, not a backend), its foreign interface is
-the C ABI, and `dz_cpp` and C++ header import go once `dz_c` builds
-every program on Windows too (T-0341 is done for Linux and macOS; T-0345, then T-0342). Until
-then both backends exist; do not grow C++-only features.
+**Its backends are C and Cranelift** (D-0145, decided 2026-12-02): 0.3 compiled to C++17;
+0.4 emits C (`crates/dz_c`), built by any C compiler (clang, GCC, MSVC, TCC: TCC is a
+compiler choice, not a backend), and its foreign interface is the C ABI. The C++ backend,
+`dz_cpp`, is gone (T-0342). C++ headers are still imported, and the C reaches them through
+`extern "C"` wrappers `dz` generates (D-0146, T-0352: `crates/dz_c/src/wrap.rs`,
+`crates/dz/src/wrap.rs`); a C++ compiler builds only those and a library's C++ sources.
 The Cranelift backend is planned beside C, for faster builds and a JIT (T-0343), so keep the
 lowering `dz_c` works from as data, not C text.
 
@@ -161,7 +161,8 @@ crates/
   dz_check/           the type checker (spec §5, §7, §9, §10, §11)
   dz_flow/            ownership, moves, drops, definite return (spec §6)
   dz_mono/            monomorphization: which instances each module needs (spec §8.4)
-  dz_cpp/             C++17 emission + the runtime shim (spec §16)
+  dz_c/               C11 emission, the runtime, and the C side of the C++ wrappers (spec §16,
+                      §15.6)
   dz_cppimport/       `import cpp`: libclang (loaded at run time) reads a header into plain
                       declarations, which become a module of their own (spec §15)
   dz_driver/          the analysis pipeline as a library, shared by the CLI and the LSP;
@@ -205,8 +206,8 @@ cargo run -p dz -- fmt --stdout <file.dz>
 cargo run -p dz -- check <dir>   # analyse only; --format=json for every diagnostic as JSON
 cargo run -p dz -- fix <dir>     # apply the fixes the compiler is certain of (--dry-run)
 cargo run -p dz -- explain DZ0401    # a diagnostic's rule, why, and a wrong and right program
-cargo run -p dz -- cpp   <dir>   # generate C++ into <dir>/build/cpp
-cargo run -p dz -- run   <dir>   # build and execute; DZ_CXX picks the C++ compiler
+cargo run -p dz -- c     <dir>   # generate C into <dir>/build/c
+cargo run -p dz -- run   <dir>   # build and execute; DZ_CC picks the C compiler
 cargo run -p dz -- lsp           # the language server on stdio (what VS Code runs)
 python tools/track.py tasks --milestone M12   # open tasks; see docs/tasks/README.md
 python tools/track.py check      # after editing anything under docs/
@@ -231,10 +232,11 @@ These are load-bearing. Breaking one is a real regression even if tests still pa
    and the reason for definition-site generics and Dazzle-side monomorphization.
 6. **One diagnostic per token position.** The parser suppresses cascades, so a single
    mistake produces a single error rather than four restatements of it.
-7. **Generated C++ must compile warning-clean on more than one compiler.** `-std=c++17
-   -fno-exceptions -fno-rtti -Wall -Wextra`, and check both clang++ and g++: the shim once
-   used `__is_pointer`, which exists only in Clang. A C++ error in generated code is a
-   compiler bug, never a user error.
+7. **Generated C must compile warning-clean on more than one compiler.** `-std=c11
+   -fno-strict-aliasing -fno-finite-loops -Wall -Wextra`, and check both clang and gcc (and
+   `cl.exe /W4`, which CI's msvc row holds to `/WX`): the C++ shim once used
+   `__is_pointer`, which exists only in Clang. A C error in generated code is a compiler
+   bug, never a user error.
 8. **`typed/` and `typeerrors/` are a matched pair.** A checker that rejects valid code is
    as broken as one that accepts invalid code. When you add a rule, add a case to BOTH.
 9. **`::` is resolved at compile time, `.` is not.** Name resolution handles `::` paths;
@@ -260,8 +262,8 @@ These are load-bearing. Breaking one is a real regression even if tests still pa
     "permission denied" versus "not found" matters to a user; redact it in the test.
   - **line endings**: git checks non-`eol=lf` files out as CRLF on Windows, so a fixture
     compared byte-for-byte needs a `.gitattributes` entry *and* a test that normalises.
-  - **an environment variable the test does not control**: `DZ_CXX` is set by CI, and a
-    test asserting compiler precedence passed vacuously until it cleared it.
+  - **an environment variable the test does not control**: `DZ_CC` and `DZ_CXX` are set by
+    CI, and a test asserting compiler precedence passed vacuously until it cleared it.
 
   The rule that catches all three: a snapshot pins *Dazzle's* behaviour. Anything in it
   that comes from the operating system, the checkout, or the environment is noise and
@@ -281,7 +283,7 @@ These are load-bearing. Breaking one is a real regression even if tests still pa
     snapshots far from the edit: `dz_check`'s `hir_typed` prints every `std` body. From
     T-0175 to T-0177 three commits each ran their own crate's tests and left `master` red on
     every platform, and the next session pushed on top of it.
-  - **A crate nothing else builds on** (`dz_c`, `dz_cpp`, `dz_cppimport`, `dz_fmt`,
+  - **A crate nothing else builds on** (`dz_c`, `dz_cppimport`, `dz_fmt`,
     `dz_lsp`, `dz`): its own tests and those of the crates that use it, which for a backend
     or the importer is `dz` too (`cargo test -p dz_c -p dz --no-fail-fast`).
   - **Only test files or fixtures** (`tests/`, a crate's `tests/`): the test binaries that

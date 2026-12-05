@@ -100,6 +100,7 @@ def records_of(run, when=None):
                 "cxx": res["cxx"],
                 "cxx_version": info["compilers"].get(res["cxx"]),
                 "mode": run["mode"],
+                "backend": run.get("backend", "cpp"),
                 "program": res["program"],
                 "dazzle_ms": round(d["median"] * 1000, 1),
                 "cpp_ms": round(c["median"] * 1000, 1),
@@ -117,9 +118,10 @@ def records_of(run, when=None):
 
 
 def setup(r):
-    """What a ratio is only comparable within: the CPU, and the C++ compiler and its version,
-    since another compiler builds another C++ half."""
-    return (r["cpu"], r["cxx"], r.get("cxx_version"))
+    """What a ratio is only comparable within: the CPU, the C++ compiler and its version,
+    since another compiler builds another C++ half, and the output the Dazzle half was built
+    through: every record before 2026-12-05 is the C++ output's, which has no field for it."""
+    return (r["cpu"], r["cxx"], r.get("cxx_version"), r.get("backend", "cpp"))
 
 
 def same_setup(a, b):
@@ -178,8 +180,8 @@ def render(records):
     # The newest setups first, since they are what a run is compared against; within one
     # date, by compiler.
     setups = sorted(sorted(last, key=lambda s: s[1]), key=lambda s: last[s], reverse=True)
-    for cpu, cxx, version in setups:
-        rows = [r for r in records if setup(r) == (cpu, cxx, version)]
+    for cpu, cxx, version, backend in setups:
+        rows = [r for r in records if setup(r) == (cpu, cxx, version, backend)]
         programs = sorted({r["program"] for r in rows})
         runs = []
         for r in rows:
@@ -187,7 +189,8 @@ def render(records):
             if key not in runs:
                 runs.append(key)
         for title, of in (("Run time", run_ratio), ("Build from clean", build_ratio)):
-            out += ["", f"## {title}: {version or cxx}, {cpu}", ""]
+            through = "through C" if backend == "c" else "through C++"
+            out += ["", f"## {title}: {version or cxx}, {cpu}, {through}", ""]
             out.append("| Date | Commit | " + " | ".join(programs) + " |")
             out.append("|---|---|" + "---:|" * len(programs))
             for when, commit in runs:

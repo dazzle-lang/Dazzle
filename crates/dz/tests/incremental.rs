@@ -2,9 +2,9 @@
 //!
 //! The safety net for building only what an edit can affect: for each scenario below, a
 //! project is built, one scripted edit is applied, and it is built again in place; then its
-//! `build/` is removed and it is built from clean. The generated C++ in `build/cpp` must be
-//! the same byte for byte, and the two programs must print the same thing. The same holds of
-//! the C backend's `build/c`, whose build lowers only the modules an edit can affect (T-0349).
+//! `build/` is removed and it is built from clean. The generated C in `build/c` must be the
+//! same byte for byte, and the two programs must print the same thing: its build lowers only
+//! the modules an edit can affect (T-0349).
 //!
 //! Today's compiler analyses the whole program on every build, so this passes trivially.
 //! It is written first so that each step that starts reusing earlier work (a build stamp, a
@@ -42,7 +42,6 @@ enum Edit {
 /// The backend every build of a run uses, and the compiler it is built with.
 #[derive(Clone, Copy)]
 enum Backend<'a> {
-    Cpp(&'a str),
     C(&'a str),
 }
 
@@ -50,14 +49,12 @@ impl Backend<'_> {
     /// The folder under `build/` its sources are written to.
     fn dir(self) -> &'static str {
         match self {
-            Backend::Cpp(_) => "cpp",
             Backend::C(_) => "c",
         }
     }
 
     fn language(self) -> &'static str {
         match self {
-            Backend::Cpp(_) => "C++",
             Backend::C(_) => "C",
         }
     }
@@ -127,7 +124,7 @@ const SCENARIOS: &[Scenario] = &[
         edit: &[Replace(M000, "return (p.score() + 0) % 1000003", "return (p.score() + 1) % 1000003")],
     },
     // A body edit to a module every other depends on, which leaves its interface as it was
-    // (T-0198): the modules above keep their C++.
+    // (T-0198): the modules above keep their C.
     Scenario {
         name: "root_constructor_body",
         project: Scale,
@@ -135,7 +132,7 @@ const SCENARIOS: &[Scenario] = &[
         edit: &[Replace(M000, "label = format!(\"p0_0_{}\", id)", "label = format!(\"q0_0_{}\", id)")],
     },
     // A body that grows a line moves everything after it, and `pick0<T>`, a generic only
-    // `m001` instantiates, is further down: its instance is in `m001`'s C++ and names its
+    // `m001` instantiates, is further down: its instance is in `m001`'s C and names its
     // lines in `#line`s, so `m001` must be written again (T-0198).
     Scenario {
         name: "root_body_grows_above_a_generic",
@@ -284,20 +281,6 @@ const SCENARIOS: &[Scenario] = &[
     },
 ];
 
-/// The C++ compiler every build here uses: `DZ_CXX` when set (CI picks one per job), or the
-/// first one on the `PATH`. Named explicitly, so both builds of a scenario use the same one.
-fn compiler() -> Option<String> {
-    if let Ok(cxx) = std::env::var("DZ_CXX") {
-        if !cxx.is_empty() {
-            return Some(cxx);
-        }
-    }
-    ["clang++", "g++", "c++"]
-        .into_iter()
-        .find(|c| matches!(Command::new(c).arg("--version").output(), Ok(o) if o.status.success()))
-        .map(str::to_owned)
-}
-
 /// The C compiler the C backend's run uses: `DZ_CC`, else the first of `cc`, `clang` and
 /// `gcc` that runs. `cl` has no `--version` to ask, and is taken as given.
 fn c_compiler() -> Option<String> {
@@ -389,7 +372,6 @@ fn dz_cmd(
     let mut cmd = Command::new(dz());
     cmd.arg(stage).arg(project);
     match backend {
-        Backend::Cpp(cxx) => cmd.args(["--backend", "cpp"]).env("DZ_CXX", cxx),
         Backend::C(cc) => cmd.args(["--backend", "c", "--cc", cc]),
     };
     cmd.env("DZ_INCREMENTAL", incremental)
@@ -400,8 +382,8 @@ fn dz_cmd(
         .expect("failed to run dz")
 }
 
-/// Every file under `build/cpp`, by its path there, with the project's own path replaced; or
-/// the sources in `build/c`, not what its `obj` and `bin` hold.
+/// The sources in `build/c`, by their paths there, with the project's own path replaced:
+/// not what its `obj` and `bin` hold.
 fn generated(project: &Path, backend: Backend) -> BTreeMap<String, String> {
     // Every spelling a path can take in the output: as given, through links resolved
     // (macOS's temporary directory), and with forward slashes (Windows). Longest first, so
@@ -424,9 +406,6 @@ fn generated(project: &Path, backend: Backend) -> BTreeMap<String, String> {
         for e in entries.flatten() {
             let p = e.path();
             if p.is_dir() {
-                if matches!(backend, Backend::Cpp(_)) {
-                    stack.push(p);
-                }
                 continue;
             }
             let bytes = std::fs::read(&p).unwrap();
@@ -514,13 +493,13 @@ fn verify(
             String::from_utf8_lossy(&again.stderr)
         ));
     }
-    let fresh_cpp = generated(&inc, backend);
-    let diffs = differences(&after, &fresh_cpp);
+    let fresh_c = generated(&inc, backend);
+    let diffs = differences(&after, &fresh_c);
     if !diffs.is_empty() {
         return Err(format!("the generated {lang} differs:\n  {}", diffs.join("\n  ")));
     }
     // An edit that changes no generated code would pass however stale a build was.
-    if before == fresh_cpp {
+    if before == fresh_c {
         return Err(format!(
             "the edit changed no generated {lang}, so this scenario tests nothing"
         ));
@@ -535,15 +514,6 @@ fn verify(
         ));
     }
     Ok(())
-}
-
-#[test]
-fn an_incremental_build_equals_a_clean_one() {
-    let Some(cxx) = compiler() else {
-        eprintln!("skipping: no C++ compiler available");
-        return;
-    };
-    every_scenario(Backend::Cpp(&cxx), "cpp");
 }
 
 #[test]

@@ -133,7 +133,7 @@ impl<T: Clone> Clone for Buffer<T> {
 ```
 
 A condition made only of compile-time queries is folded during monomorphization: the dead
-branch is not emitted and not present in the C++ output. "Only" means type queries (§5.5),
+branch is not emitted and not present in the C output. "Only" means type queries (§5.5),
 `bool` constants, and `!`, `&&` and `||` over them; a condition that also reads a runtime
 value is an ordinary `if`, and both branches are emitted. `[PROPOSED]`
 
@@ -295,7 +295,9 @@ buffer it internally. `[DECIDED — §18.21]`
 
 ## 8.6 Why Dazzle monomorphizes instead of emitting C++ templates
 
-The obvious alternative to §8.4 is to emit `template<typename T> struct Buffer { … }` and
+Dazzle compiled to C++ until 0.4, and its output is C now (§16, D-0145), which has no
+templates, so the question no longer arises; this is why it was settled this way while it
+did, and the reasons under it still hold for any backend. The obvious alternative to §8.4 is to emit `template<typename T> struct Buffer { … }` and
 let the C++ compiler do the instantiation. It would mean less codegen work and more
 idiomatic output. It is still the wrong trade, for four reasons — but the reasoning is
 worth stating, because "let C++ do it" is the right answer for *most* of this language and
@@ -326,12 +328,11 @@ expensively, and with bad diagnostics**. That is the whole distinction.
    we are trying to avoid.
 
 The cost of monomorphizing is a mono pass in the compiler (a bounded, well-understood
-amount of work) and more generated C++ text. Output readability is preserved by emitting
-each instantiation as a plain struct with a comment naming its Dazzle origin:
+amount of work) and more generated text. Output readability is preserved by emitting
+each instantiation as a plain struct named for its Dazzle origin (§16.2):
 
-```cpp
-// dazzle: engine::Buffer<f32>
-struct Buffer__f32 { /* ... */ };
+```c
+struct engine_Buffer_1_f32 { /* ... */ };
 ```
 
 `[DECIDED — §18.14]`

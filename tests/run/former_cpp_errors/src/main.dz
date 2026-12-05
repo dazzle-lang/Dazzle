@@ -1,0 +1,63 @@
+// Three programs the C++ output could not compile (DZ0803), which the C output builds: kept
+// so they stay built.
+//
+// T-0290: a `const` struct holding a union, which C++ wanted as a literal type.
+// T-0283: a function named as a runtime helper, which C++'s argument-dependent lookup took
+// for the helper.
+// T-0337: an element's address taken in an `unsafe` block and passed straight on, which lost
+// its `&`.
+
+union State {
+    Idle {}
+    Busy { n: i32 }
+}
+
+struct Enemy {
+    pub state: State
+}
+
+const BOSS: Enemy = Enemy{ state: State::Idle{} }
+
+struct Thing {
+    pub n: i32
+}
+
+fn first_of(found: ..Thing?) -> i32 {
+    let mut total = 0
+    for f in found {
+        if let t = f {
+            total += t.n
+        }
+    }
+    return total
+}
+
+fn first(p: ^mut u8) -> u8 {
+    return unsafe {
+        p[0]
+    }
+}
+
+fn main() {
+    switch BOSS.state {
+        case Idle {
+            println!("idle")
+        }
+        case Busy {
+            println!("busy")
+        }
+    }
+
+    let a: Thing? = Thing{ n: 3 }
+    let b: Thing? = none
+    println!("{}", first_of(a, b, Thing{ n: 4 }))
+
+    let mut arena = ScopeArena{}
+    let bytes = arena.alloc(16, 8)
+    unsafe {
+        bytes[4] = 9
+    }
+    println!("{}", first(unsafe {
+        &mut bytes[4]
+    }))
+}

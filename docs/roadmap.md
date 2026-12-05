@@ -20,7 +20,7 @@ The [backlog](tasks.md) has every open task.
 
 ## The C backend
 
-Dazzle gets two backends, C and Cranelift, and its foreign interface becomes C's. The C backend's output builds with any C compiler: clang, GCC, MSVC or TCC, a fast one for development builds and an optimising one for release. A one-function edit of a 4,000-line game builds in a quarter of a second through TCC, against nearly a second through C++ today. Compiling to C++ also meant Dazzle code living under C++'s rules wherever it met a C++ library, with no ties and no memory placement there, so the C++ backend goes, and with it importing C++ headers: a C++ library is reached through its C API, as from Odin or Zig. C libraries are imported from their headers as before. The Cranelift backend comes after 0.4 (below).
+Dazzle gets two backends, C and Cranelift, and its foreign interface becomes C's. The C backend's output builds with any C compiler: clang, GCC, MSVC or TCC, a fast one for development builds and an optimising one for release. A one-function edit of a 4,000-line game builds in a quarter of a second through TCC, against nearly a second through 0.3's C++. Compiling to C++ also meant Dazzle code living under C++'s rules wherever it met a C++ library, with no ties and no memory placement there, so the C++ backend goes. C libraries are imported from their headers as before. C++ headers are still imported, through `extern "C"` wrappers `dz` writes and compiles once into a per-user cache, so calling a function for the first time compiles nothing. The Cranelift backend comes after 0.4 (below).
 
 | What | Tasks |
 |---|---|
@@ -31,8 +31,9 @@ Dazzle gets two backends, C and Cranelift, and its foreign interface becomes C's
 | A release build after an edit to a function compiles only the file it is in | T-0341 |
 | Windows: the C output built by MSVC and clang, with the runtime's files, clocks and threads Windows' own | T-0345 |
 | Installing Dazzle is enough to build and run: TCC ships with `dz`, and a debug build uses it when no compiler is named | T-0347 |
-| C is the default: `dz build`, `dz run` and the editor's Run and F5 build through C, and `--backend cpp` through C++ until it goes | T-0351 |
-| C is the only output: the C++ backend and importing C++ headers removed | T-0342 |
+| C is the default: `dz build`, `dz run` and the editor's Run and F5 build through C | T-0351 |
+| C++ headers through generated C wrappers: `sdl3`'s Dear ImGui panel built through C | T-0352 |
+| C is the only output: the C++ backend removed, and `[build] cc` names a project's C compiler | T-0342 |
 
 ## Threads
 

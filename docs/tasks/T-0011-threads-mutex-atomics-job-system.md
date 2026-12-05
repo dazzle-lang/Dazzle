@@ -45,23 +45,23 @@ the user's call. **`spawn!` is not built:** the user chose type parameter packs 
 
 | Piece | Location |
 |---|---|
-| `Atomic<T>` and its native operations | `crates/dz_project/src/std/sync/atomic.dz`; `crates/dz_cpp/src/runtime.rs` (`NATIVE_H`, `NATIVE_CPP`); the static exception is `is_static_initialiser` in `crates/dz_check/src/check.rs` |
-| `Mutex<T>` and its native lock | `crates/dz_project/src/std/sync/mutex.dz`, `mutex_guard.dz`; `crates/dz_cpp/src/runtime.rs` (`mutex_lock`, `mutex_unlock`) |
-| Static lifetime and generated entry hooks | `crates/dz_cpp/src/lib.rs` (`static_decl`, `thread_statics`) and `crates/dz_cpp/src/runtime.rs` (`register_thread_cleanup`) |
-| `spawn` and `Thread` | `crates/dz_project/src/std/sync/thread.dz`; `crates/dz_cpp/src/runtime.rs` (`thread_start`, `thread_join`, `thread_detach`); `-pthread` in `crates/dz/src/toolchain.rs` (`link`) |
+| `Atomic<T>` and its native operations | `crates/dz_project/src/std/sync/atomic.dz`; `crates/dz_c/src/runtime.rs` (the atomics natives); the static exception is `is_static_initialiser` in `crates/dz_check/src/check.rs` |
+| `Mutex<T>` and its native lock | `crates/dz_project/src/std/sync/mutex.dz`, `mutex_guard.dz`; `crates/dz_c/src/runtime.rs` (`dz_native_mutex_lock`, `dz_native_mutex_unlock`) |
+| Static lifetime and generated entry hooks | `crates/dz_c/src/lib.rs` (`dz_statics_init`, `dz_statics_drop`, `dz_thread_statics_drop`), `crates/dz_c/src/glue.rs` (`dz_thread_statics_register`) |
+| `spawn` and `Thread` | `crates/dz_project/src/std/sync/thread.dz`; `crates/dz_c/src/runtime.rs` (`dz_native_thread_start` and its neighbours); `-pthread` in `crates/dz/src/toolchain.rs` (`link`) |
 | Reference counts and memory tracker | `crates/dz_project/src/std/memory/` (`rc_block.dz`, `rc.dz`, `weak.dz`, `tracker.dz`) |
 | Type-keyed storage and milestone proof | `crates/dz_project/src/std/collections/type_map.dz` and `tests/bench_programs/ecs` |
 | `parallel { … }`: syntax | `crates/dz_lex/src/token.rs` (`Parallel`); `crates/dz_parse/src/stmt.rs` (`parse_stmt`); `StmtKind::Parallel` in `dz_ast` and `dz_hir` |
 | `parallel { … }`: one call each, main thread, `Send`/`Share` | `crates/dz_check/src/check/parallel.rs`; `parallel_call`/`parallel_needs` in `needs_main_thread` (`check.rs`); `holds_rc` in `threads.rs` |
 | `parallel { … }`: calls against each other | `crates/dz_flow/src/ties/body.rs` (`record_parallel`, `parallel_conflicts`, `moved_from`); `report.rs` (DZ0424, `call_name`) |
 | `parallel { … }`: placement, and `lends` | `crates/dz_flow/src/placement.rs` (`parallel_call`, `lent_shared_to`, `lends_anything`, `Cx::lent`); the rest of `lends` is in T-0265's table |
-| `parallel { … }`: emitted C++ and threads | `crates/dz_cpp/src/lib.rs` (`Emitter::parallel`, `hold_args` in `call`, `CapturedArgs::hold`); `crates/dz_cpp/src/runtime.rs` (`ParallelJob`, `parallel_job`, `parallel_run`) |
+| `parallel { … }`: emitted C and threads | `crates/dz_c/src/lower.rs` (`parallel`); `crates/dz_c/src/runtime.rs` (`dz_parallel_job`, `dz_native_parallel_run`) |
 | `parallel for`: syntax | `crates/dz_parse/src/stmt.rs` (`parse_stmt`, `parse_for`); `ForStmt::parallel` in `dz_ast`, `StmtKind::For { parallel }` in `dz_hir`; `dz_fmt` and both dumps |
 | `parallel for`: what splits, and `ParallelIterate` | `crates/dz_project/src/std/sync/parallel_iterate.dz`; the impls in `collections/slice_iter.dz`, `slice_iter_mut.dz`; `parallel_subject` in `crates/dz_check/src/check/parallel_for.rs`; `want_impl` for it in `crates/dz_mono/src/lib.rs` |
 | `parallel for`: the body (DZ0430, DZ0431, DZ0433, DZ0598, DZ0599) | `crates/dz_check/src/check/parallel_for.rs` (`parallel_write`, `parallel_body`, `reads_written`, `parallel_elements`, `leaves_pass`); called from `for_stmt`, `require_mutable`, `require_writable`, `require_mutable_receiver`, `loop_jump`, `Return`, `needs_main_thread_as` in `check.rs`; `LoopFrame::parallel`, `Body::parallel_loops` |
 | `parallel for`: placement and `lends` | `crates/dz_flow/src/ties/body.rs` (the `For` arm, `lend_to_thread`); `crates/dz_flow/src/placement.rs` (`Cx::passes`, `pass_of`, `lends_anything`) |
-| `parallel for`: emitted C++ and threads | `crates/dz_cpp/src/lib.rs` (`Emitter::parallel_for`); `crates/dz_cpp/src/runtime.rs` (`parallel_for`, `parallel_range`, `core_count`) |
-| The pool of workers | `crates/dz_cpp/src/runtime.rs`, `NATIVE_CPP` (`JobGroup`, `pool_start`, `pool_worker`, `pool_take`, `pool_run`, `pool_stop`, `parallel_run`); tested by `tests/run/workers` |
+| `parallel for`: emitted C and threads | `crates/dz_c/src/lower.rs` (`parallel_for`); `crates/dz_c/src/runtime.rs` (the parallel-for natives beside `dz_native_parallel_run`) |
+| The pool of workers | `crates/dz_c/src/runtime.rs` (`dz_pool_*`, `dz_native_parallel_run`); tested by `tests/run/workers` |
 
 **What this row is.** All of concurrency, in the order it has to be built: **atomics**, then
 a **mutex**, then **threads**, then a **job system** on top of them. D-0011 places the whole

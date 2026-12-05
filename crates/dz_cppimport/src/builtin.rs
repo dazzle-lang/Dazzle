@@ -70,6 +70,8 @@ pub(crate) fn stdlib() -> Header {
         ],
         skipped: Vec::new(),
         typedef_named: Vec::new(),
+        cpp: false,
+        layouts: Default::default(),
     }
 }
 

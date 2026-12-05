@@ -74,4 +74,4 @@ tuple of its calls' results, unit calls left out. Rules 1 to 4 are the same.
 | Piece | Location |
 |---|---|
 | The refusal | `crates/dz_check/src/check/parallel.rs`: `parallel_stmt` |
-| The emitted block | `crates/dz_cpp/src/lib.rs`: `Emitter::parallel` |
+| The emitted block | `crates/dz_c/src/lower.rs`: `parallel`; the runtime's `dz_native_parallel_run` in `crates/dz_c/src/runtime.rs` |

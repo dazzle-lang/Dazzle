@@ -337,8 +337,8 @@ that genuinely handles OOM. Making every allocation fallible would put `or retur
 line of `Buffer` for a case that, on a PC game, means the process is already dead.
 `[PROPOSED]`
 
-Panics compile to a call into the Dazzle runtime shim (§16.4), never to a C++ exception.
-The generated C++ builds cleanly with `-fno-exceptions`.
+Panics compile to a call into the Dazzle runtime (§16.4), which ends the process; there is
+no unwinding, so nothing a program calls needs exceptions.
 
 ## 9.9 Reserved: `collect`
 

@@ -2,8 +2,9 @@
 """Whole-program benchmarks: each program in tests/bench_programs, Dazzle against C++.
 
 Each program is written twice, idiomatically: `src/main.dz` and `main.cpp`. For every C++
-compiler asked for, this builds both halves with that compiler at the same optimisation
-level, runs them alternately, and reports run time, peak memory and build time. Both
+compiler asked for, this builds the C++ half with it and the Dazzle half with the C compiler
+of its family (clang for clang++, gcc for g++), at the same optimisation level, runs them
+alternately, and reports run time, peak memory and build time. Both
 halves print a `checksum` line, and the run fails if any two disagree: two programs
 computing different things measure nothing.
 
@@ -14,10 +15,6 @@ held to the same checksum. It needs `cargo` on the path; `--quick` leaves it out
 Build time is measured for all three languages, in debug and in the mode asked for, two ways: from clean, and after
 a one-line change to the program (EDIT), as someone working on it waits for. The programs
 are copied to target/bench_programs/ to be built, so the edit never reaches the suite.
-
-`--backend c` builds the Dazzle half with the C output (`dz build --backend c`, D-0145)
-instead of the C++ output, its C compiler the one of the C++ compiler's family: clang for
-clang++, gcc for g++. The C++ half is the same either way.
 
 The Dazzle half is `dz build`'s default, values placed in scope regions (spec §14.6,
 T-0152); `DZ_REGIONS=0` in the environment builds it with every value on the heap instead.
@@ -124,7 +121,7 @@ def exe(name):
 def program_flags(program):
     """The flags one program gives both of its halves, from its `cxx_flags.txt`: `raytrace`'s
     `-ffp-contract=off`, so that neither compiler fuses `a * b + c` into one rounding in one
-    half and not the other (T-0174). The Dazzle half gets them through `DZ_CXXFLAGS`, which
+    half and not the other (T-0174). The Dazzle half gets them through `DZ_CFLAGS`, which
     `crates/dz/tests/run.rs` reads from the same file."""
     path = SUITE / program / "cxx_flags.txt"
     return path.read_text(encoding="utf-8").split() if path.exists() else []
@@ -268,10 +265,6 @@ def parse_timings(stderr):
     return phases
 
 
-# Which output `dz build` writes for the Dazzle half: "cpp" or "c" (`--backend`).
-BACKEND = "cpp"
-
-
 def c_compiler(cxx):
     """The C compiler of C++ compiler `cxx`'s family, for the C output."""
     name = Path(cxx).name
@@ -284,24 +277,14 @@ def c_compiler(cxx):
 
 def dz_build(dz, project, cxx, mode):
     """One `dz build` of `project`: its wall time and the phases `--timings` reported."""
-    if BACKEND == "c":
-        cmd = [str(dz), "build", f"--{mode}", "--timings", "--backend", "c", "--cc",
-               c_compiler(cxx), str(project)]
-        var = "DZ_CFLAGS"
-    else:
-        cmd = [str(dz), "build", f"--{mode}", "--timings", "--cxx", cxx, str(project)]
-        var = "DZ_CXXFLAGS"
+    cmd = [str(dz), "build", f"--{mode}", "--timings", "--cc", c_compiler(cxx), str(project)]
     compile_align, link_align = align_flags(cxx, mode)
     env = {**os.environ}
-    if BACKEND == "c":
-        flags = [*program_flags(project.name), *compile_align]
-        if link_align:
-            env["DZ_LDFLAGS"] = " ".join([os.environ.get("DZ_LDFLAGS", ""), *link_align]).strip()
-    else:
-        # The C++ build gives `DZ_CXXFLAGS` to the link as well.
-        flags = [*program_flags(project.name), *compile_align, *link_align]
+    flags = [*program_flags(project.name), *compile_align]
+    if link_align:
+        env["DZ_LDFLAGS"] = " ".join([os.environ.get("DZ_LDFLAGS", ""), *link_align]).strip()
     if flags:
-        env[var] = " ".join([os.environ.get(var, ""), *flags]).strip()
+        env["DZ_CFLAGS"] = " ".join([os.environ.get("DZ_CFLAGS", ""), *flags]).strip()
     wall, out = timed(cmd, env=env)
     if out.returncode != 0:
         sys.exit(f"dz build --{mode} failed for {project.name} with {cxx}:\n{out.stdout}{out.stderr}")
@@ -331,7 +314,7 @@ def build_dazzle(dz, program, cxx, mode, work, builds):
         shutil.rmtree(project / "build", ignore_errors=True)
         clean.append(dz_build(dz, project, cxx, mode))
     binary = work / exe(f"{program}-dazzle-{cxx}-{mode}")
-    out = project / "build" / ("c" if BACKEND == "c" else "") / "bin"
+    out = project / "build" / "c" / "bin"
     shutil.copy2(out / exe(module_name(project)), binary)
 
     # The first edit adds the line and is not counted: what is timed is someone changing
@@ -676,8 +659,6 @@ def main():
     p.add_argument("--cxx", default=None, help="comma-separated compilers (default: clang++,g++)")
     p.add_argument("--dz", default=None, help="the dz binary (default: target/release/dz)")
     p.add_argument("--mode", choices=sorted(MODES), default="release")
-    p.add_argument("--backend", choices=["cpp", "c"], default="cpp",
-                   help="the Dazzle half's output: C++ (default) or C")
     p.add_argument("--natural-layout", action="store_true",
                    help="build without aligning every function and loop to 64 bytes (ALIGN_FLAGS)")
     p.add_argument("--runs", type=int, default=10)
@@ -698,8 +679,7 @@ def main():
     a = p.parse_args()
     if a.quick and (a.record or a.check):
         sys.exit("--quick runs small inputs, which say nothing about speed: not recorded or compared")
-    global BACKEND, ALIGNED
-    BACKEND = a.backend
+    global ALIGNED
     ALIGNED = not a.natural_layout
 
     programs = a.programs or sorted(d.name for d in SUITE.iterdir() if (d / "main.cpp").exists())
@@ -756,7 +736,7 @@ def main():
     print(text)
     if a.markdown:
         Path(a.markdown).write_text(text, encoding="utf-8")
-    run = {"machine": info, "mode": a.mode, "backend": a.backend, "results": results,
+    run = {"machine": info, "mode": a.mode, "backend": "c", "results": results,
            "rust": rust_results}
     if a.json:
         Path(a.json).write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")

@@ -26,9 +26,8 @@ TCC inside, `dz new` then `dz run` works on any machine, and a one-function edit
   already carries a `lib/` for libclang, and CI can build TCC as the release does. LGPL-2.1
   is met by shipping TinyCC's licence and its source's address; replacing it is replacing
   the files.
-- **Only the C backend takes it** (`--backend c`), until C is the default (T-0342): no
-  fallback from a `dz run` that finds no C++ compiler, which T-0342 would then delete. So
-  the "done when" below is reached by T-0342; until then it is `dz run --backend c`.
+- **The C build takes it**, the only one there is since T-0342, so the "done when" below is
+  reached by `dz run`.
 
 **Done so far (2026-12-04).**
 

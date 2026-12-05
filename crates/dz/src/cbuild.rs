@@ -18,17 +18,30 @@ use dz_project::{ModuleId, Optimize};
 
 use crate::native::fnv1a;
 
+/// The compilers a build was told to use: `--cc` and `--cxx`. Either left out is chosen
+/// as [`c_compiler`] and [`cxx_of`] say.
+#[derive(Clone, Copy, Default)]
+pub struct Compilers<'a> {
+    pub cc: Option<&'a str>,
+    pub cxx: Option<&'a str>,
+}
+
 pub struct CArgs<'a> {
     pub entry: &'a str,
     pub options: &'a dz_driver::BuildOptions,
-    pub cc: Option<&'a str>,
+    pub compilers: Compilers<'a>,
     pub run: bool,
     pub line_directives: bool,
     pub timings: bool,
+    /// `dz c`: write the C and stop, needing no C compiler.
+    pub emit_only: bool,
 }
 
 pub fn cmd(args: CArgs<'_>) -> ExitCode {
     let c_dir = crate::project_root(args.entry).join("build").join("c");
+    if args.emit_only {
+        return emit_only(&args, &c_dir);
+    }
     let done = |exe: &Path| {
         if args.run {
             return crate::run_program(exe);
@@ -39,9 +52,12 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
 
     // Nothing changed since the last build like this one: say so, with what it warned about,
     // and run what it made, without analysing anything, as the C++ build does (T-0192).
+    // Both compilers named: either changes what is built.
+    let Compilers { cc, cxx } = args.compilers;
+    let named = format!("{} {}", cc.unwrap_or(""), cxx.unwrap_or(""));
     let key = format!(
         "{}backend c\n",
-        crate::fresh::key(args.entry, args.options, args.cc, args.line_directives)
+        crate::fresh::key(args.entry, args.options, Some(&named), args.line_directives)
     );
     let started = Instant::now();
     if let Some(found) = crate::fresh::check(&c_dir, &key) {
@@ -57,14 +73,14 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     // What the last build recorded of each module decides which modules this one checks for
     // ownership, instantiates and lowers: the ones an edit can affect (T-0197, T-0349).
     let reuse_mode = crate::reuse::mode();
-    let records = reuse_mode.map(|_| crate::reuse::Records::load_c(&c_dir, &key));
+    let records = reuse_mode.map(|_| crate::reuse::Records::load(&c_dir, &key));
     let select =
-        |checked: &dz_driver::Checked<'_>| records.as_ref().and_then(|r| r.select(&c_dir, checked));
+        |checked: &dz_driver::Checked<'_>| records.as_ref().and_then(|r| r.select(checked));
     // Never freed, as the C++ build's (T-0187).
     let analysis = std::mem::ManuallyDrop::new(crate::analyse_selecting_for_build(
         args.entry,
         args.options,
-        None,
+        args.compilers.cxx,
         &select,
     ));
     // The ownership warnings of the modules not checked again, as their last build gave them.
@@ -86,8 +102,8 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         &analysis,
         &c_dir,
         dz_c::Mode::Program,
-        args.options.optimize.unwrap_or(Optimize::Debug),
-        args.cc,
+        optimize_of(&analysis),
+        args.compilers,
         args.line_directives,
         reusing,
         &mut timings,
@@ -100,9 +116,9 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
             dz_diag::render_to_string(&analysis.map, &analysis.diags)
         };
         warnings.push_str(&replayed);
-        crate::fresh::write_linked(&c_dir, &key, &analysis, &b.cc, &b.exe, &b.libs, &warnings);
+        crate::fresh::write(&c_dir, &key, &analysis, &b.cc, &b.exe, &b.libs, &warnings);
         if let Some(r) = &records {
-            r.write_c(&analysis, &b.pieces, &b.facts, b.reflects);
+            r.write(&analysis, &b.pieces, &b.facts, b.reflects);
         }
         timings.lap("build stamp", started);
     }
@@ -111,6 +127,41 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     }
     match built {
         Ok(b) => done(&b.exe),
+        Err(code) => code,
+    }
+}
+
+/// `dz c`: the whole program's C written into `build/c`, as `dz build` would write it, and
+/// nothing compiled, so it needs no C compiler. No stamp or records are written, so the next
+/// `dz build` lowers what it needs as if this had not run.
+fn emit_only(args: &CArgs<'_>, c_dir: &Path) -> ExitCode {
+    let analysis =
+        std::mem::ManuallyDrop::new(crate::analyse_for_build(args.entry, args.options, None));
+    if !analysis.diags.is_empty() {
+        dz_diag::emit_to_stderr(&analysis.map, &analysis.diags);
+    }
+    if analysis.diags.has_errors() {
+        return crate::failure(&analysis.diags);
+    }
+    let mut timings = analysis.timings.clone();
+    let written = write(
+        &analysis,
+        c_dir,
+        dz_c::Mode::Program,
+        optimize_of(&analysis),
+        args.line_directives,
+        None,
+        &mut timings,
+    );
+    if args.timings {
+        crate::print_timings(&timings);
+    }
+    match written {
+        Ok((out, _)) => {
+            let n = out.files.len();
+            println!("generated {n} file{} in {}", if n == 1 { "" } else { "s" }, c_dir.display());
+            ExitCode::SUCCESS
+        }
         Err(code) => code,
     }
 }
@@ -143,7 +194,7 @@ pub struct Built {
     pub cc: String,
     pub libs: Vec<PathBuf>,
     /// Every piece the files were put together from, and each module lowered with its facts,
-    /// for the records (`reuse::Records::write_c`).
+    /// for the records (`reuse::Records::write`).
     pub pieces: dz_c::Pieces,
     pub facts: Vec<(dz_project::ModuleId, u64)>,
     pub reflects: bool,
@@ -167,174 +218,23 @@ pub fn build(
     c_dir: &Path,
     mode: dz_c::Mode,
     optimize: Optimize,
-    cc: Option<&str>,
+    compilers: Compilers<'_>,
     line_directives: bool,
     reusing: Option<Reusing<'_>>,
     timings: &mut dz_driver::Timings,
 ) -> Result<Built, ExitCode> {
-    let (Some(ws), Some(res), Some(table), Some(hir), Some(mono)) =
-        (&analysis.ws, &analysis.resolution, &analysis.table, &analysis.hir, &analysis.mono)
-    else {
-        eprintln!("error: analysis did not finish");
-        return Err(ExitCode::FAILURE);
-    };
-
-    let started = Instant::now();
-    let emit =
-        |mono: &dz_mono::Mono, lower: Option<&HashSet<ModuleId>>, kept: Option<dz_c::Pieces>| {
-            dz_c::emit(
-                ws,
-                res,
-                table,
-                hir,
-                mono,
-                &analysis.map,
-                &analysis.files,
-                line_directives,
-                optimize != Optimize::Debug,
-                // Generic instances copied into each file that calls them, as C++ templates are
-                // compiled in each: a shipping build's. A release build leaves them in their
-                // module's instances file, so an edit compiles only its own code again
-                // (`dz_c::copied_body` has the measurements).
-                optimize == Optimize::Shipping,
-                // Memory is placed as the C++ build places it: unless the root manifest says
-                // `regions = false`, or `DZ_REGIONS=0` builds the heap-only program (spec §14.6).
-                analysis.placements.as_ref().filter(|_| {
-                    ws.module(ws.root).build.regions
-                        && !std::env::var_os("DZ_REGIONS").is_some_and(|v| v == "0")
-                }),
-                mode,
-                lower,
-                kept,
-            )
-        };
-    // Only the modules analysis finished are lowered, around the others' recorded pieces;
-    // a kept module above one whose facts changed is lowered too, instantiated again for it,
-    // and a program that reads the type table is lowered whole (T-0349).
-    let mut lower: Option<HashSet<ModuleId>> =
-        analysis.finished.clone().filter(|_| reusing.is_some());
-    let mut again: Option<dz_mono::Mono> = None;
-    let mut out = loop {
-        let mono = again.as_ref().unwrap_or(mono);
-        let (Some(chosen), Some(r)) = (&lower, reusing) else {
-            break emit(mono, None, None);
-        };
-        let Some(store) = r.records.store() else {
-            lower = None;
-            again = Some(dz_mono::monomorphize_only(res, table, hir, None));
-            continue;
-        };
-        let out = emit(mono, Some(chosen), Some(store));
-        if out.reflects {
-            lower = None;
-            again = Some(dz_mono::monomorphize_only(res, table, hir, None));
-            continue;
-        }
-        let extra = r.records.facts_changed(ws, chosen, &out.facts);
-        if extra.is_empty() {
-            break out;
-        }
-        let mut more = chosen.clone();
-        more.extend(extra);
-        let mut instantiate = more.clone();
-        instantiate.insert(ws.prelude);
-        again = Some(dz_mono::monomorphize_only(res, table, hir, Some(&instantiate)));
-        lower = Some(more);
-    };
-    if let (Some(r), true) = (reusing, lower.is_some()) {
-        if r.verify {
-            let whole = emit(&dz_mono::monomorphize_only(res, table, hir, None), None, None);
-            let differing: Vec<&str> = whole
-                .files
-                .iter()
-                .filter(|(name, text)| {
-                    out.files.iter().find(|(n, _)| n == name).map(|(_, t)| t) != Some(text)
-                })
-                .map(|(name, _)| name.as_str())
-                .chain(
-                    out.files
-                        .iter()
-                        .filter(|(n, _)| !whole.files.iter().any(|(w, _)| w == n))
-                        .map(|(n, _)| n.as_str()),
-                )
-                .collect();
-            if !differing.is_empty() {
-                eprintln!(
-                    "error: DZ_INCREMENTAL=verify: lowering only some modules wrote files a whole build does not: {}",
-                    differing.join(", ")
-                );
-                return Err(ExitCode::FAILURE);
-            }
-        }
-    }
-    // `std` is compiled into `dz` and has no files, so its `#line`s name copies in the cache,
-    // which a debugger opens on stepping into `List::push` (spec §16.3); a project named by a
-    // relative path has its sources named absolutely, so the C is the same however `dz` was
-    // run and a debugger started elsewhere finds them. Only the directives change: a panic
-    // still says `<std>/collections/list.dz`.
-    if line_directives {
-        let mut renames = crate::shared::c_std_sources(c_dir);
-        if let Ok(cwd) = std::env::current_dir() {
-            for file in analysis.map.iter() {
-                let name = file.name().replace('\\', "/");
-                if !name.starts_with('<') && Path::new(&name).is_relative() {
-                    let absolute = cwd.join(file.path()).display().to_string().replace('\\', "/");
-                    renames.insert(name, absolute);
-                }
-            }
-        }
-        for (_, text) in &mut out.files {
-            *text = crate::build::with_embedded_lines(text, &renames);
-        }
-    }
+    let (out, started) = write(analysis, c_dir, mode, optimize, line_directives, reusing, timings)?;
+    let ws = analysis.ws.as_ref().expect("written, so analysed");
     let obj_dir = c_dir.join("obj");
-    // Not `build/bin`: the C++ build's stamp would take this executable for its own and
-    // skip linking, so each backend keeps its program apart.
     let bin_dir = c_dir.join("bin");
-    for d in [c_dir, &obj_dir, &bin_dir] {
+    for d in [&obj_dir, &bin_dir] {
         if let Err(e) = std::fs::create_dir_all(d) {
             eprintln!("error: cannot create {}: {e}", d.display());
             return Err(ExitCode::FAILURE);
         }
     }
-    for (name, text) in &out.files {
-        let path = c_dir.join(name);
-        let same = std::fs::read_to_string(&path).is_ok_and(|old| old == *text);
-        if !same {
-            if let Err(e) = std::fs::write(&path, text) {
-                eprintln!("error: cannot write {}: {e}", path.display());
-                return Err(ExitCode::FAILURE);
-            }
-        }
-    }
-    // A module deleted or renamed, or one left with no instances to hold, leaves its files from
-    // an earlier build: never compiled or linked again, but taken away with their objects so
-    // that `build/c` holds this program's C and nothing else.
-    let written: std::collections::HashSet<&str> =
-        out.files.iter().map(|(n, _)| n.as_str()).collect();
-    for entry in std::fs::read_dir(c_dir).into_iter().flatten().flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if let Some(stem) = name.strip_suffix(".c").filter(|_| !written.contains(name.as_str())) {
-            let _ = std::fs::remove_file(entry.path());
-            for ext in ["o", "obj", "key"] {
-                let _ = std::fs::remove_file(obj_dir.join(format!("{stem}.{ext}")));
-            }
-        }
-    }
-    let started = timings.lap("emit C", started);
-    if !out.unsupported.is_empty() {
-        eprintln!("error: the C backend does not handle these yet (T-0338):");
-        for u in &out.unsupported {
-            eprintln!("  - {u}");
-        }
-        // Most often a C++ class imported with `import cpp`, which C cannot call (D-0145).
-        eprintln!(
-            "help: `--backend cpp` builds it through C++, which stays until C is the only output (T-0342)"
-        );
-        return Err(ExitCode::FAILURE);
-    }
 
-    let cc = c_compiler(cc, optimize, ws);
+    let cc = c_compiler(compilers.cc, optimize, ws);
     let tcc =
         Path::new(&cc).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"));
     // MSVC's `cl.exe` speaks its own command line (`toolchain.rs`), and needs the environment
@@ -364,6 +264,9 @@ pub fn build(
         flags.push("-std=c11".into());
         // `-fwrapv` is not needed: signed arithmetic goes through the unsigned type.
         flags.push("-fno-strict-aliasing".into());
+        // C lets an optimiser assume a loop with no effect ends (C11 6.8.5p6), and Clang
+        // does in C11; Dazzle runs the loop as written (D-0094, T-0255).
+        flags.push("-fno-finite-loops".into());
         // The generated C compiles warning-clean, as the C++ does under the same flags
         // (invariant 7): a warning in it is the compiler's mistake, shown so it is seen.
         flags.push("-Wall".into());
@@ -400,8 +303,32 @@ pub fn build(
     // module is a file, and without it a call into `std` is never inlined. The same kind as
     // the C++ build's (`toolchain::lto`): ThinLTO through clang, GCC's own in parallel.
     // Only Dazzle's code: the libraries below stay as their recipes build them. TCC has none.
-    let lto = (!tcc && optimize != Optimize::Debug)
+    let mut lto = (!tcc && optimize != Optimize::Debug)
         .then(|| crate::toolchain::lto(&cc, optimize, !msvc && crate::build::is_gcc(&cc)));
+    // Not every toolchain links with it: clang whose system linker has no LLVM plugin, for
+    // one. A link that fails with it is tried once without it, and says so; where that works
+    // it is remembered, for this compiler and these flags, so later builds do not compile
+    // everything twice for a link known to fail (T-0183). Only then: a missing definition
+    // fails the link without it too, and that says nothing about the toolchain.
+    let no_lto = lto.as_ref().map(|lto| {
+        let mut key = Vec::new();
+        for part in [cc.as_str(), lto.as_str()].into_iter().chain(flags.iter().map(String::as_str))
+        {
+            key.extend_from_slice(part.as_bytes());
+            key.push(0);
+        }
+        user_obj_dir(c_dir).join(format!("no-lto-{:016x}", fnv1a(&key)))
+    });
+    if let (Some(no_lto), Some(kind)) = (&no_lto, &lto) {
+        if no_lto.exists() {
+            eprintln!(
+                "note: building without link-time optimisation: {cc} could not link with \
+                 `{kind}` before; delete {} to try again",
+                no_lto.display()
+            );
+            lto = None;
+        }
+    }
     if let Some(lto) = &lto {
         flags.push(lto.clone());
     }
@@ -419,15 +346,33 @@ pub fn build(
         flags.extend(extra.split_whitespace().map(str::to_owned));
     }
 
-    // The project's own C libraries, by the same recipes as the C++ build's, compiled by
-    // the C compiler into `build/c/obj/` (spec §15.1). A C++ source among them fails here:
-    // what C output does with C++ is D-0145's open question.
+    // The project's own C and C++ libraries, by their recipes, compiled by the C compiler's
+    // driver into `build/c/obj/` (spec §15.1); a program with C++ among them links through
+    // the C++ driver (T-0351).
     let standard = ws.module(ws.root).build.cpp_standard.clone();
-    let lib_objects = match crate::native::build_libraries(ws, &cc, c_dir, &opt, &standard) {
+    let mut lib_objects = match crate::native::build_libraries(ws, &cc, c_dir, &opt, &standard) {
         Ok(objects) => objects,
         Err(diags) => {
             dz_diag::emit_to_stderr(&analysis.map, &diags);
             return Err(crate::failure(&diags));
+        }
+    };
+    // The wrappers over the C++ headers it imports, which the C calls into (T-0352).
+    let texts: Vec<String> = out
+        .sources
+        .iter()
+        .map(|s| std::fs::read_to_string(c_dir.join(s)).unwrap_or_default())
+        .collect();
+    let cxx = cxx_of(&cc, ws, compilers.cxx);
+    let wrapped = match crate::wrap::build(ws, &cxx, c_dir, &opt, &standard, &texts) {
+        Ok(Some(objects)) => {
+            lib_objects.extend(objects);
+            true
+        }
+        Ok(None) => false,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return Err(ExitCode::FAILURE);
         }
     };
     let started = timings.lap("C libraries", started);
@@ -584,10 +529,11 @@ pub fn build(
             reflects: out.reflects,
         });
     }
-    // A library with C++ sources needs the C++ runtime, which only the C++ driver adds: the
-    // same compiler's, so its objects and flags still agree.
-    let driver = match has_cpp_sources(ws) {
-        true => crate::native::cxx_driver_for(&cc).unwrap_or_else(|| cc.clone()),
+    // A library with C++ sources, or the wrappers over a C++ header, need the C++ runtime,
+    // which only the C++ driver adds: the same compiler's, so its objects and flags still
+    // agree.
+    let driver = match wrapped || has_cpp_sources(ws) {
+        true => cxx,
         false => cc.clone(),
     };
     let mut link = crate::toolchain::command(&driver);
@@ -652,8 +598,51 @@ pub fn build(
     // TCC's linker drops the objects' DWARF unless it is asked for it again.
     if matches!(optimize, Optimize::Debug) {
         link.arg(if tcc { "-gdwarf" } else { "-g" });
+        // `mold` or `lld` where the driver links with one, as the C++ build's (T-0196): GNU
+        // `ld` was most of an edit's link. Not through TCC, which links by itself.
+        if !tcc {
+            let gcc = crate::build::is_gcc(&driver);
+            let chosen: Vec<String> = flags.iter().chain(&extra).cloned().collect();
+            link.args(crate::build::fast_linker(&driver, gcc, &chosen, &user_obj_dir(c_dir)));
+        }
     }
     link.args(&extra);
+    if let (Some(_), Some(no_lto)) = (&lto, &no_lto) {
+        let o = match link.output() {
+            Ok(o) => o,
+            Err(e) => {
+                eprintln!("error: cannot run `{driver}`: {e}");
+                return Err(ExitCode::FAILURE);
+            }
+        };
+        if !o.status.success() {
+            let stderr = String::from_utf8_lossy(&o.stderr);
+            if !crate::build::linker_failure(&stderr) {
+                link_failed(&driver, &o);
+                return Err(ExitCode::FAILURE);
+            }
+            let why = stderr.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
+            // The build again says it is without it, and where that is remembered.
+            let _ = std::fs::create_dir_all(no_lto.parent().unwrap_or(c_dir));
+            let _ = std::fs::write(no_lto, format!("{why}\n"));
+            let again =
+                build(analysis, c_dir, mode, optimize, compilers, line_directives, None, timings);
+            if again.is_err() {
+                // Without it fails too, so it was not the toolchain: try it again next time.
+                let _ = std::fs::remove_file(no_lto);
+            }
+            return again;
+        }
+        timings.lap("link", started);
+        return Ok(Built {
+            exe,
+            cc,
+            libs: lib_objects,
+            pieces: out.pieces,
+            facts: out.facts,
+            reflects: out.reflects,
+        });
+    }
     let exe = link_with(link, &driver, exe, timings, started)?;
     Ok(Built {
         exe,
@@ -665,15 +654,188 @@ pub fn build(
     })
 }
 
-/// The C compiler: `--cc`, else `DZ_CC`, else for a debug build the TCC shipped with `dz`
-/// (T-0347), else the system's ([`system_c_compiler`]). An optimised build never takes TCC
-/// unless asked: it barely optimises. Nor does a project with a library TCC cannot build,
-/// which says so and builds with the system's compiler.
-fn c_compiler(chosen: Option<&str>, optimize: Optimize, ws: &dz_project::Workspace) -> String {
-    if let Some(cc) = chosen.map(str::to_owned).or_else(|| std::env::var("DZ_CC").ok()) {
-        if !cc.is_empty() {
-            return crate::toolchain::resolve(&cc);
+/// Writes the C of an analysed program into `c_dir`, compiling nothing: what `dz c` does, and
+/// the first half of [`build`]. Gives back what was written, and when writing it ended.
+pub fn write(
+    analysis: &crate::build::Analysis,
+    c_dir: &Path,
+    mode: dz_c::Mode,
+    optimize: Optimize,
+    line_directives: bool,
+    reusing: Option<Reusing<'_>>,
+    timings: &mut dz_driver::Timings,
+) -> Result<(dz_c::Emitted, Instant), ExitCode> {
+    let (Some(ws), Some(res), Some(table), Some(hir), Some(mono)) =
+        (&analysis.ws, &analysis.resolution, &analysis.table, &analysis.hir, &analysis.mono)
+    else {
+        eprintln!("error: analysis did not finish");
+        return Err(ExitCode::FAILURE);
+    };
+
+    let started = Instant::now();
+    let emit =
+        |mono: &dz_mono::Mono, lower: Option<&HashSet<ModuleId>>, kept: Option<dz_c::Pieces>| {
+            dz_c::emit(
+                ws,
+                res,
+                table,
+                hir,
+                mono,
+                &analysis.map,
+                &analysis.files,
+                line_directives,
+                optimize != Optimize::Debug,
+                // Generic instances copied into each file that calls them, as C++ templates are
+                // compiled in each: a shipping build's. A release build leaves them in their
+                // module's instances file, so an edit compiles only its own code again
+                // (`dz_c::copied_body` has the measurements).
+                optimize == Optimize::Shipping,
+                // Memory is placed as the C++ build places it: unless the root manifest says
+                // `regions = false`, or `DZ_REGIONS=0` builds the heap-only program (spec §14.6).
+                analysis.placements.as_ref().filter(|_| {
+                    ws.module(ws.root).build.regions
+                        && !std::env::var_os("DZ_REGIONS").is_some_and(|v| v == "0")
+                }),
+                mode,
+                lower,
+                kept,
+            )
+        };
+    // Only the modules analysis finished are lowered, around the others' recorded pieces;
+    // a kept module above one whose facts changed is lowered too, instantiated again for it,
+    // and a program that reads the type table is lowered whole (T-0349).
+    let mut lower: Option<HashSet<ModuleId>> =
+        analysis.finished.clone().filter(|_| reusing.is_some());
+    let mut again: Option<dz_mono::Mono> = None;
+    let mut out = loop {
+        let mono = again.as_ref().unwrap_or(mono);
+        let (Some(chosen), Some(r)) = (&lower, reusing) else {
+            break emit(mono, None, None);
+        };
+        let Some(store) = r.records.store() else {
+            lower = None;
+            again = Some(dz_mono::monomorphize_only(res, table, hir, None));
+            continue;
+        };
+        let out = emit(mono, Some(chosen), Some(store));
+        if out.reflects {
+            lower = None;
+            again = Some(dz_mono::monomorphize_only(res, table, hir, None));
+            continue;
         }
+        let extra = r.records.facts_changed(ws, chosen, &out.facts);
+        if extra.is_empty() {
+            break out;
+        }
+        let mut more = chosen.clone();
+        more.extend(extra);
+        let mut instantiate = more.clone();
+        instantiate.insert(ws.prelude);
+        again = Some(dz_mono::monomorphize_only(res, table, hir, Some(&instantiate)));
+        lower = Some(more);
+    };
+    if let (Some(r), true) = (reusing, lower.is_some()) {
+        if r.verify {
+            let whole = emit(&dz_mono::monomorphize_only(res, table, hir, None), None, None);
+            let differing: Vec<&str> = whole
+                .files
+                .iter()
+                .filter(|(name, text)| {
+                    out.files.iter().find(|(n, _)| n == name).map(|(_, t)| t) != Some(text)
+                })
+                .map(|(name, _)| name.as_str())
+                .chain(
+                    out.files
+                        .iter()
+                        .filter(|(n, _)| !whole.files.iter().any(|(w, _)| w == n))
+                        .map(|(n, _)| n.as_str()),
+                )
+                .collect();
+            if !differing.is_empty() {
+                eprintln!(
+                    "error: DZ_INCREMENTAL=verify: lowering only some modules wrote files a whole build does not: {}",
+                    differing.join(", ")
+                );
+                return Err(ExitCode::FAILURE);
+            }
+        }
+    }
+    // `std` is compiled into `dz` and has no files, so its `#line`s name copies in the cache,
+    // which a debugger opens on stepping into `List::push` (spec §16.3); a project named by a
+    // relative path has its sources named absolutely, so the C is the same however `dz` was
+    // run and a debugger started elsewhere finds them. Only the directives change: a panic
+    // still says `<std>/collections/list.dz`.
+    if line_directives {
+        let mut renames = crate::shared::c_std_sources(c_dir);
+        if let Ok(cwd) = std::env::current_dir() {
+            for file in analysis.map.iter() {
+                let name = file.name().replace('\\', "/");
+                if !name.starts_with('<') && Path::new(&name).is_relative() {
+                    let absolute = cwd.join(file.path()).display().to_string().replace('\\', "/");
+                    renames.insert(name, absolute);
+                }
+            }
+        }
+        for (_, text) in &mut out.files {
+            *text = crate::build::with_embedded_lines(text, &renames);
+        }
+    }
+    let obj_dir = c_dir.join("obj");
+    if let Err(e) = std::fs::create_dir_all(c_dir) {
+        eprintln!("error: cannot create {}: {e}", c_dir.display());
+        return Err(ExitCode::FAILURE);
+    }
+    for (name, text) in &out.files {
+        let path = c_dir.join(name);
+        let same = std::fs::read_to_string(&path).is_ok_and(|old| old == *text);
+        if !same {
+            if let Err(e) = std::fs::write(&path, text) {
+                eprintln!("error: cannot write {}: {e}", path.display());
+                return Err(ExitCode::FAILURE);
+            }
+        }
+    }
+    // A module deleted or renamed, or one left with no instances to hold, leaves its files from
+    // an earlier build: never compiled or linked again, but taken away with their objects so
+    // that `build/c` holds this program's C and nothing else.
+    let written: std::collections::HashSet<&str> =
+        out.files.iter().map(|(n, _)| n.as_str()).collect();
+    for entry in std::fs::read_dir(c_dir).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if written.contains(name.as_str()) {
+            continue;
+        }
+        if let Some(stem) = name.strip_suffix(".c") {
+            let _ = std::fs::remove_file(entry.path());
+            for ext in ["o", "obj", "key"] {
+                let _ = std::fs::remove_file(obj_dir.join(format!("{stem}.{ext}")));
+            }
+        } else if name.ends_with(".h") {
+            // A header no file includes any more, such as the `dz_program.h` of a build from
+            // before each file defined its own types (T-0348).
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+    let started = timings.lap("emit C", started);
+    if !out.diagnostics.is_empty() {
+        dz_diag::emit_to_stderr(&analysis.map, &out.diagnostics);
+        return Err(crate::failure(&out.diagnostics));
+    }
+    Ok((out, started))
+}
+
+/// The C compiler: `--cc`, else `DZ_CC`, else the manifest's `cc` (its
+/// `[build.target.<os>]` first), else for a debug build the TCC shipped with `dz` (T-0347),
+/// else the system's ([`system_c_compiler`]). An optimised build never takes TCC unless
+/// asked: it barely optimises. Nor does a project with a library TCC cannot build, which
+/// says so and builds with the system's compiler.
+fn c_compiler(chosen: Option<&str>, optimize: Optimize, ws: &dz_project::Workspace) -> String {
+    let named = chosen
+        .map(str::to_owned)
+        .or_else(|| std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()))
+        .or_else(|| ws.module(ws.root).build.cc.clone());
+    if let Some(cc) = named.filter(|c| !c.is_empty()) {
+        return crate::toolchain::resolve(&cc);
     }
     if let (Optimize::Debug, Some(tcc)) = (optimize, crate::toolchain::bundled_tcc()) {
         let Some(why) = beyond_tcc(ws) else {
@@ -708,6 +870,29 @@ fn beyond_tcc(ws: &dz_project::Workspace) -> Option<String> {
     None
 }
 
+/// The C++ compiler beside the C compiler `cc`, which compiles the wrappers over C++ headers
+/// and links a program that has them or C++ sources: the one named (`--cxx`, else `DZ_CXX`,
+/// else the manifest's `[build] cxx`), else `cl.exe` itself, or `cc`'s own C++ driver
+/// (`clang++` for `clang`), so the C++ objects and the C ones agree on flags and runtime. A
+/// C compiler with none, such as TCC, still compiles the C, and the system's C++ compiler
+/// does the rest.
+fn cxx_of(cc: &str, ws: &dz_project::Workspace, chosen: Option<&str>) -> String {
+    let named = chosen
+        .map(str::to_owned)
+        .or_else(|| std::env::var("DZ_CXX").ok())
+        .or_else(|| ws.module(ws.root).build.cxx.clone())
+        .filter(|c| !c.is_empty());
+    if let Some(cxx) = named {
+        return crate::toolchain::resolve(&cxx);
+    }
+    if crate::toolchain::is_msvc(cc) {
+        return cc.to_owned();
+    }
+    crate::native::cxx_driver_for(cc)
+        .or_else(|| crate::build::find_compiler(Some(ws), None))
+        .unwrap_or_else(|| cc.to_owned())
+}
+
 /// Whether a library the workspace builds has C++ sources (spec §15.1).
 fn has_cpp_sources(ws: &dz_project::Workspace) -> bool {
     ws.cpp_libs().into_iter().any(|(_, lib)| {
@@ -715,6 +900,21 @@ fn has_cpp_sources(ws: &dz_project::Workspace) -> bool {
             .iter()
             .any(|s| dz_project::source_language(s) == Some(dz_project::SourceLang::Cpp))
     })
+}
+
+/// How the analysed program is optimised: `--debug`, `--release` or `--shipping`, else the
+/// manifest's `[build] optimize`, as the workspace was loaded with (spec §16.5).
+pub fn optimize_of(analysis: &crate::build::Analysis) -> Optimize {
+    analysis.ws.as_ref().map_or(Optimize::Debug, |ws| ws.module(ws.root).build.optimize)
+}
+
+/// The per-user cache's folder of what is known about the toolchain (`dz_project::
+/// user_cache_dir`), or where there is none, the build's own.
+fn user_obj_dir(c_dir: &Path) -> PathBuf {
+    match dz_project::user_cache_dir() {
+        Some(dir) => dir.join("obj"),
+        None => c_dir.join("obj"),
+    }
 }
 
 /// The system's C compiler: the first of `cc`, `clang` and `gcc` that runs, else Visual
@@ -759,6 +959,26 @@ fn msvc_link(
 }
 
 /// Runs the link, and gives back the executable it made.
+/// Says why a link failed. A link error is almost never the compiler's: the code was
+/// accepted, and what is missing is a definition, most often a library's that nothing
+/// compiles, so that is told apart from the rest, as the C++ build did.
+fn link_failed(cc: &str, o: &std::process::Output) {
+    let text = crate::toolchain::complaints(cc, o);
+    if !crate::build::linker_failure(&text) {
+        eprintln!("error: linking failed:\n{text}");
+        return;
+    }
+    eprintln!(
+        "error: the linker could not find something the program calls\n  = note: using {cc}\n\
+         {}\n  = help: the declarations were found but nothing defines them. For a library, \
+         check its `[cpp.libs.<name>]` recipe compiles the right `sources` (a single-header \
+         library needs one source that defines its `*_IMPLEMENTATION` macro, since a \
+         library's `defines` build its own sources and nothing else) and that `link_libs` \
+         names every system library it needs (spec §15.1)",
+        text.trim()
+    );
+}
+
 fn link_with(
     mut link: Command,
     cc: &str,
@@ -769,7 +989,7 @@ fn link_with(
     match link.output() {
         Ok(o) if o.status.success() => {}
         Ok(o) => {
-            eprintln!("error: linking failed:\n{}", crate::toolchain::complaints(cc, &o));
+            link_failed(cc, &o);
             return Err(ExitCode::FAILURE);
         }
         Err(e) => {

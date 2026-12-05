@@ -1,63 +1,57 @@
-//! An edit re-runs ownership, instantiation and emission only for the modules it can affect
-//! (T-0197), stage 2a of the incremental build.
+//! An edit re-runs ownership, instantiation and lowering only for the modules it can affect
+//! (T-0197, T-0349), stage 2a of the incremental build.
 //!
 //! The front end still reads the whole program every build: manifests, parsing, macros,
 //! names, types, and placement, whose whole-program passes read every function's body. What
 //! is left per module is checking its bodies for ownership, instantiating the generics it
-//! uses, and writing its C++, which was 1.2 s of every build of a 100-module project. A
-//! module none of whose inputs changed would come out the same, so its files in `build/cpp`
-//! are kept as they are, and its ownership warnings are printed from its record.
+//! uses, and lowering it to C. A module none of whose inputs changed would come out the
+//! same, so its pieces are taken from the last build's, and its ownership warnings are
+//! printed from its record.
 //!
-//! **A record per module**, in `build/obj/dz/modules-<key>/`, written after a build that
+//! **A record per module**, in `build/c/obj/dz/modules-<key>/`, written after a build that
 //! succeeded, under the same key as the build stamp (`fresh::key`): another `dz`, option or
 //! setting starts with none. It holds a hash of the module's sources and manifest (an
-//! imported header's declarations, for one of those), the files it wrote with their sizes
-//! and times, the instance bodies it placed and which it defines, whether it read the type
-//! table, and its ownership warnings.
+//! imported header's declarations, for one of those), what placement decided for its bodies,
+//! whether it read the type table, its *facts*, and its ownership warnings.
 //!
-//! **A module is affected** when its own record is missing or differs, or one of its files
-//! was changed or removed, or what placement decided for its bodies changed, or what it was
-//! decided for any generic body; and when the *interface* of any module it depends on,
-//! however indirectly, changed (T-0198). Everything else keeps its files.
+//! **The pieces** of the last build (`dz_c::Pieces`) are one store beside the records: every
+//! file is put together again from them each build, and the modules not lowered take theirs
+//! from it.
 //!
-//! **The interface** is what of a module other modules' C++ can be made from: its
+//! **A module is affected** when its own record is missing or differs, or what placement
+//! decided for its bodies changed, or what it was decided for any generic body; and when the
+//! *interface* of any module it depends on, however indirectly, changed (T-0198). Everything
+//! else keeps its pieces.
+//!
+//! **The interface** is what of a module other modules' C can be made from: its
 //! declarations and signatures, constants, statics, macros, field defaults and default
 //! arguments, and the whole of every generic item and trait, whose bodies are copied into
 //! the modules that use them. The body of a plain function or method is not in it, so an
-//! edit inside one leaves the modules above as they were, as a `.cpp` edit does in C++.
-//! What a body's placement depends on in its callees' bodies (whether a call keeps its
-//! argument, whether a function builds its result whole) is caught by comparing every
-//! body's placement instead. Where an item's position can reach another module's C++ (a
-//! generic's `#line`s, a default's), its line is part of the interface too.
+//! edit inside one leaves the modules above as they were, as a `.c` edit does in C. What a
+//! body's placement depends on in its callees' bodies (whether a call keeps its argument,
+//! whether a function builds its result whole) is caught by comparing every body's placement
+//! instead. Where an item's position can reach another module's C (a generic's `#line`s, a
+//! default's), its line is part of the interface too.
 //!
-//! **Instance bodies** are defined by the first module in order to need them (T-0185), so a
-//! module emitted now can take over a body a kept module defined, or leave one to it. After
-//! emitting, the owner of each body is worked out again from every module's needs, the
-//! emitted ones' new and the kept ones' recorded; a kept module whose bodies changed hands is
-//! emitted too. Needs do not depend on ownership, so that settles at once.
+//! **Facts** are a hash of what other modules' C reads of a lowered module beyond its
+//! signatures (`dz_c::Emitted::facts`); when they change, the kept modules above it are
+//! lowered too.
 //!
 //! **Reflection** numbers types in the order modules first name them, across the program, so
-//! a program that reads the type table is emitted whole.
+//! a program that reads the type table is lowered whole.
 //!
-//! **The C build** (T-0349) selects modules the same way, in `build/c/obj/dz/`, but keeps no
-//! files: every file is put together again from pieces (`dz_c::Pieces`). The pieces of the
-//! last build are one store beside the records, and the modules not lowered take theirs from
-//! it. Each record of a lowered module also holds its *facts*, a hash of what other modules'
-//! C reads of it beyond its signatures (`dz_c::Emitted::facts`); when they change, the kept
-//! modules above it are lowered too.
-//!
-//! `DZ_INCREMENTAL=0` turns this off. `DZ_INCREMENTAL=verify` also emits the whole program
-//! and fails the build if any file differs from what was kept and written, which is how the
+//! `DZ_INCREMENTAL=0` turns this off. `DZ_INCREMENTAL=verify` also lowers the whole program
+//! and fails the build if any file differs from what was put together, which is how the
 //! edit corpus (`crates/dz/tests/incremental.rs`) holds this to a clean build.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use dz_project::{ModuleId, Workspace};
 use dz_resolve::ParsedFile;
 use dz_span::SourceMap;
 
-use crate::native::{fnv1a, nanos};
+use crate::native::fnv1a;
 
 const FORMAT: &str = "dz module record 1";
 
@@ -69,15 +63,8 @@ struct Record {
     /// What placement decided for the module's bodies, and for every generic body.
     placement: u64,
     templates: u64,
-    /// Each file it wrote in `build/cpp`: name, size, time.
-    outputs: Vec<(String, u64, u128)>,
-    /// Each instance body it placed, by `_DEF` guard, and whether it defines it.
-    claims: Vec<(String, bool)>,
     reflects: bool,
-    /// `std`'s alone: the shared folder its files were compiled from (T-0182), which their
-    /// contents name, so a build that keeps them must be told where it is.
-    shared: Option<PathBuf>,
-    /// The C build's: what its callers' C reads of it beyond its signatures (`dz_c::emit`).
+    /// What its callers' C reads of it beyond its signatures (`dz_c::Emitted::facts`).
     facts: u64,
     warnings: String,
 }
@@ -86,9 +73,6 @@ struct Record {
 pub struct Records {
     dir: PathBuf,
     by_name: HashMap<String, Record>,
-    /// The C build's records (T-0349): a module's files are put together again each build
-    /// from the pieces its record holds, beside it, so there are no files of its own to keep.
-    c: bool,
 }
 
 /// Whether this build may reuse, and whether it also checks itself.
@@ -101,21 +85,10 @@ pub fn mode() -> Option<bool> {
 }
 
 impl Records {
-    /// The records of the last build with `key` under `build_root`; none if there are none.
-    pub fn load(build_root: &Path, key: &str) -> Records {
-        Records::load_for(build_root, key, false)
-    }
-
-    /// The C build's records under its `build/c` (T-0349).
-    pub fn load_c(c_dir: &Path, key: &str) -> Records {
-        Records::load_for(c_dir, key, true)
-    }
-
-    fn load_for(build_root: &Path, key: &str, c: bool) -> Records {
-        let dir = build_root
-            .join("obj")
-            .join("dz")
-            .join(format!("modules-{:016x}", fnv1a(key.as_bytes())));
+    /// The records of the last build with `key` under `build/c`; none if there are none.
+    pub fn load(c_dir: &Path, key: &str) -> Records {
+        let dir =
+            c_dir.join("obj").join("dz").join(format!("modules-{:016x}", fnv1a(key.as_bytes())));
         let mut by_name = HashMap::new();
         for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
             let Ok(text) = std::fs::read_to_string(entry.path()) else { continue };
@@ -123,17 +96,17 @@ impl Records {
                 by_name.insert(name, record);
             }
         }
-        Records { dir, by_name, c }
+        Records { dir, by_name }
     }
 
-    /// The C build's store of every piece its last files were put together from (T-0349).
+    /// The store of every piece the last build's files were put together from (T-0349).
     fn store_path(&self) -> PathBuf {
         self.dir.join("pieces")
     }
 
-    /// The modules whose ownership, instances and C++ this build must work out again, or
+    /// The modules whose ownership, instances and C this build must work out again, or
     /// `None` for every module.
-    pub fn select(&self, cpp_dir: &Path, c: &dz_driver::Checked<'_>) -> Option<HashSet<ModuleId>> {
+    pub fn select(&self, c: &dz_driver::Checked<'_>) -> Option<HashSet<ModuleId>> {
         let (ws, map, files) = (c.ws, c.map, c.files);
         if self.by_name.is_empty() || self.by_name.values().any(|r| r.reflects) {
             return None;
@@ -147,31 +120,13 @@ impl Records {
                 changed.insert(m.id);
                 continue;
             };
-            let outputs_hold = record.outputs.iter().all(|(name, len, time)| {
-                std::fs::metadata(cpp_dir.join(name)).is_ok_and(|meta| {
-                    meta.len() == *len && meta.modified().ok().and_then(nanos) == Some(*time)
-                })
-            });
-            // `std`'s files are compiled from the shared folder, which another build may have
-            // pruned since (`shared::prune`): then they are emitted again, and it is made again.
-            // The C build has no shared folder yet (T-0350), but the store of pieces beside the records.
-            let shared_holds = if self.c {
-                m.foreign.is_some() || self.store_path().is_file()
-            } else {
-                m.id != ws.prelude
-                    || record.shared.as_ref().is_some_and(|dir| {
-                        record.outputs.iter().all(|(name, len, _)| {
-                            std::fs::metadata(dir.join("cpp").join(name))
-                                .is_ok_and(|meta| meta.len() == *len)
-                        })
-                    })
-            };
+            // A foreign module has no pieces; every other one's are in the store.
+            let pieces_hold = m.foreign.is_some() || self.store_path().is_file();
             if record.interface != facts.interface(ws, map, files, m.id) {
                 reached.insert(m.id);
             }
             if record.source != source_hash(ws, map, files, m.id)
-                || !outputs_hold
-                || !shared_holds
+                || !pieces_hold
                 || record.placement != facts.placement_of(m.id)
                 || record.templates != facts.templates
             {
@@ -179,9 +134,7 @@ impl Records {
             }
         }
         // A module is affected when it changed, or the interface of anything beneath it did.
-        // `std` is one like any other: it was emitted in every build, since its files name
-        // the shared folder, until the folder was kept in its record (T-0025). Unchanged, it
-        // was 14 ms of a small program's 20 ms of emitting.
+        // `std` is one like any other.
         let mut affected = HashSet::new();
         for m in ws.modules().filter(|m| m.foreign.is_none()) {
             let beneath: Vec<ModuleId> = ws.module(m.id).deps.iter().map(|d| d.module).collect();
@@ -191,89 +144,6 @@ impl Records {
         }
         let all = ws.modules().filter(|m| m.foreign.is_none()).count();
         (affected.len() < all).then_some(affected)
-    }
-
-    /// The shared folder of `std`'s files when `selection` keeps them, as its last build
-    /// recorded it.
-    pub fn kept_shared(&self, ws: &Workspace, selection: &dz_cpp::Selection) -> Option<&Path> {
-        if selection.modules.contains(&ws.prelude) {
-            return None;
-        }
-        self.by_name.get(&ws.module(ws.prelude).name)?.shared.as_deref()
-    }
-
-    /// What `select`'s modules emit around: the instance bodies the kept modules define.
-    pub fn selection(&self, ws: &Workspace, modules: &HashSet<ModuleId>) -> dz_cpp::Selection {
-        let emit = modules.clone();
-        let mut claimed = HashMap::new();
-        for m in ws.modules().filter(|m| m.foreign.is_none() && !emit.contains(&m.id)) {
-            if let Some(record) = self.by_name.get(&m.name) {
-                for (guard, defines) in &record.claims {
-                    if *defines {
-                        claimed.insert(guard.clone(), m.id);
-                    }
-                }
-            }
-        }
-        dz_cpp::Selection { modules: emit, claimed }
-    }
-
-    /// After emitting `selection`: the kept modules whose instance bodies changed hands, which
-    /// must be emitted too. `None` when even the emitted ones disagree with the rule, or the
-    /// program reads the type table: emit the whole program.
-    pub fn reconcile(
-        &self,
-        ws: &Workspace,
-        selection: &dz_cpp::Selection,
-        claims: &HashMap<ModuleId, Vec<(String, bool)>>,
-        reflects: &HashSet<ModuleId>,
-    ) -> Option<HashSet<ModuleId>> {
-        if !reflects.is_empty() {
-            return None;
-        }
-        let modules: Vec<ModuleId> =
-            ws.modules().filter(|m| m.foreign.is_none()).map(|m| m.id).collect();
-        let claims_of = |m: ModuleId| -> Option<&Vec<(String, bool)>> {
-            if selection.modules.contains(&m) {
-                claims.get(&m)
-            } else {
-                self.by_name.get(&ws.module(m).name).map(|r| &r.claims)
-            }
-        };
-        // Each body's owner: the first module in order that needs it.
-        let mut owner: HashMap<&str, ModuleId> = HashMap::new();
-        for &m in &modules {
-            for (guard, _) in claims_of(m).into_iter().flatten() {
-                owner.entry(guard.as_str()).or_insert(m);
-            }
-        }
-        let mut extra = HashSet::new();
-        for &m in &modules {
-            let Some(placed) = claims_of(m) else { continue };
-            let want: BTreeSet<&str> = placed
-                .iter()
-                .filter(|(g, _)| owner[g.as_str()] == m)
-                .map(|(g, _)| g.as_str())
-                .collect();
-            let has: BTreeSet<&str> =
-                placed.iter().filter(|(_, d)| *d).map(|(g, _)| g.as_str()).collect();
-            if want != has {
-                if selection.modules.contains(&m) {
-                    return None;
-                }
-                extra.insert(m);
-            }
-        }
-        Some(extra)
-    }
-
-    /// The files the kept modules wrote, which this build compiles as they are.
-    pub fn kept_files(&self, ws: &Workspace, selection: &dz_cpp::Selection) -> Vec<String> {
-        ws.modules()
-            .filter(|m| m.foreign.is_none() && !selection.modules.contains(&m.id))
-            .filter_map(|m| self.by_name.get(&m.name))
-            .flat_map(|r| r.outputs.iter().map(|(name, _, _)| name.clone()))
-            .collect()
     }
 
     /// The ownership warnings the kept modules' last build printed, to print again.
@@ -286,42 +156,10 @@ impl Records {
             .collect()
     }
 
-    /// Record what this build did, once it has succeeded: every module emitted, and every
-    /// imported header's declarations.
+    /// Record what this build did, once it has succeeded (T-0349): every piece the files
+    /// were put together from, in one store beside the records, then each module lowered, and
+    /// every imported header's declarations.
     pub fn write(
-        &self,
-        analysis: &crate::build::Analysis,
-        out: &crate::build::BuildOutput,
-    ) -> Option<()> {
-        let ws = analysis.ws.as_ref()?;
-        let facts = Facts::of_analysis(analysis)?;
-        std::fs::create_dir_all(&self.dir).ok()?;
-        for m in ws.modules() {
-            let emitted = out.claims.get(&m.id);
-            if m.foreign.is_none() && emitted.is_none() {
-                continue;
-            }
-            let mut text = self.head(analysis, &facts, m.id, out.reflects.contains(&m.id));
-            for name in out.module_files.get(&m.id).into_iter().flatten() {
-                let meta = std::fs::metadata(out.cpp_dir.join(name)).ok()?;
-                let time = meta.modified().ok().and_then(nanos)?;
-                text.push_str(&format!("output {} {time} {name}\n", meta.len()));
-            }
-            for (guard, defines) in emitted.into_iter().flatten() {
-                text.push_str(&format!("claim {} {guard}\n", u8::from(*defines)));
-            }
-            if m.id == ws.prelude {
-                text.push_str(&format!("shared {}\n", out.shared.dir.display()));
-            }
-            self.finish(analysis, m.id, text)?;
-        }
-        Some(())
-    }
-
-    /// The C build's [`Records::write`] (T-0349): every piece the files were put together
-    /// from, in one store beside the records, then each module lowered, and every imported
-    /// header's declarations.
-    pub fn write_c(
         &self,
         analysis: &crate::build::Analysis,
         pieces: &dz_c::Pieces,
@@ -441,17 +279,6 @@ fn parse(text: &str) -> Option<(String, Record)> {
             "placement" => r.placement = u64::from_str_radix(rest, 16).ok()?,
             "templates" => r.templates = u64::from_str_radix(rest, 16).ok()?,
             "reflects" => r.reflects = rest == "true",
-            "output" => {
-                let mut parts = rest.splitn(3, ' ');
-                let len = parts.next()?.parse().ok()?;
-                let time = parts.next()?.parse().ok()?;
-                r.outputs.push((parts.next()?.to_owned(), len, time));
-            }
-            "claim" => {
-                let (defines, guard) = rest.split_once(' ')?;
-                r.claims.push((guard.to_owned(), defines == "1"));
-            }
-            "shared" => r.shared = Some(PathBuf::from(rest)),
             "facts" => r.facts = u64::from_str_radix(rest, 16).ok()?,
             _ => return None,
         }
@@ -459,7 +286,7 @@ fn parse(text: &str) -> Option<(String, Record)> {
     Some((name, r))
 }
 
-/// What a module's C++ is made from that is its own: its manifest and the text of each of
+/// What a module's C is made from that is its own: its manifest and the text of each of
 /// its sources, or for an imported header, what libclang declared.
 fn source_hash(
     ws: &Workspace,

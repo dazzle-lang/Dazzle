@@ -5,7 +5,7 @@ milestone: M15
 status: open
 kind: feature
 area: tooling
-where: `crates/dz_cpp` (which declarations `std.h` and `std.cpp` hold)
+where: `crates/dz_c` (which of `std`'s functions `std.c` defines: today every one, called or not)
 ---
 
 **What it is.** Every program gets all of `std` in C++: about 0.9 MB of `std.h` and

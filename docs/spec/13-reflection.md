@@ -217,10 +217,10 @@ you declare through it; the runtime table handles every type, including those yo
 by `Type`. Iterating `T::fields` of a type *parameter* at compile time is deferred
 (§12.11).
 
-## 13.5 Mapping back to the C++ output
+## 13.5 Mapping back to the generated code
 
-Field offsets in the table are computed by the C++ compiler, with `offsetof`, so the table is
+Field offsets in the table are computed by the C compiler, with `offsetof`, so the table is
 correct under any padding, packing, or ABI the target uses. It is filled in once, the first
 time it is read, rather than by a global constructor (§16.4). Type names are the
-Dazzle-level names — `Transform`, `List<i32>`, with the module apart — never the mangled C++
+Dazzle-level names — `Transform`, `List<i32>`, with the module apart — never the mangled C
 ones.

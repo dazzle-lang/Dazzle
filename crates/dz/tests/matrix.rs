@@ -1,7 +1,7 @@
 //! Every valid construct in the feature matrix, in every context and both layouts, compiled
-//! through C and through C++ and run: each placement prints its value, which must be the one
-//! the construct promises (see `dz_driver/tests/feature_matrix/mod.rs`). The generated C++
-//! must also be warning-clean under every compiler present (invariant 7).
+//! and run: each placement prints its value, which must be the one the construct promises
+//! (see `dz_driver/tests/feature_matrix/mod.rs`). The generated C must also be warning-clean
+//! under every compiler present (invariant 7).
 
 #[path = "../../dz_driver/tests/feature_matrix/mod.rs"]
 mod feature_matrix;
@@ -14,7 +14,7 @@ use std::process::Command;
 use feature_matrix::{place, write_project, Layout, CONSTRUCTS, CONTEXTS, LAYOUTS};
 
 fn compilers() -> Vec<&'static str> {
-    ["clang++", "g++"]
+    ["clang", "gcc"]
         .into_iter()
         .filter(
             |c| matches!(Command::new(c).arg("--version").output(), Ok(o) if o.status.success()),
@@ -45,12 +45,12 @@ fn run_layout(layout: Layout) {
     let dir = std::env::temp_dir().join(format!("dz_matrix_run_{layout:?}"));
     let root = write_project(&dir, layout, &code);
 
-    // Through C, the default, and through C++ until that backend goes (T-0342). The matrix
-    // had only ever run through C++ until C became the default, and its first run through C
-    // found `return r.n` reading `r` after its drop.
-    for backend in ["c", "cpp"] {
+    // The matrix had only ever run through C++ until C became the default, and its first
+    // run through C found `return r.n` reading `r` after its drop.
+    {
+        let backend = "c";
         let out = Command::new(env!("CARGO_BIN_EXE_dz"))
-            .args(["run", "--backend", backend, root.to_str().unwrap()])
+            .args(["run", root.to_str().unwrap()])
             .output()
             .expect("failed to run dz");
         let stdout = String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n");
@@ -81,32 +81,25 @@ fn run_layout(layout: Layout) {
     // them together.
     let checks: Vec<(&'static str, PathBuf)> = compilers()
         .into_iter()
-        .flat_map(|cxx| {
-            std::fs::read_dir(root.join("build/cpp"))
+        .flat_map(|cc| {
+            std::fs::read_dir(root.join("build/c"))
                 .unwrap()
                 .flatten()
                 .map(|e| e.path())
-                .filter(|p| p.extension().is_some_and(|e| e == "cpp"))
-                .map(move |p| (cxx, p))
+                .filter(|p| p.extension().is_some_and(|e| e == "c"))
+                .map(move |p| (cc, p))
         })
         .collect();
-    parallel::for_each(&checks, |(cxx, p)| {
-        let out = Command::new(cxx)
-            .args([
-                "-std=c++17",
-                "-fno-exceptions",
-                "-fno-rtti",
-                "-Wall",
-                "-Wextra",
-                "-fsyntax-only",
-            ])
+    parallel::for_each(&checks, |(cc, p)| {
+        let out = Command::new(cc)
+            .args(["-std=c11", "-fno-strict-aliasing", "-Wall", "-Wextra", "-fsyntax-only"])
             .arg(p)
             .output()
-            .expect("failed to run the C++ compiler");
+            .expect("failed to run the C compiler");
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(
             out.status.success() && stderr.trim().is_empty(),
-            "{layout:?}: {} is not warning-clean under {cxx}:\n{stderr}",
+            "{layout:?}: {} is not warning-clean under {cc}:\n{stderr}",
             p.display()
         );
     });
@@ -115,8 +108,8 @@ fn run_layout(layout: Layout) {
 
 #[test]
 fn every_construct_runs_wherever_it_is_written() {
-    if compilers().is_empty() && std::env::var("DZ_CXX").unwrap_or_default().is_empty() {
-        eprintln!("skipping: no C++ compiler available");
+    if compilers().is_empty() && std::env::var("DZ_CC").unwrap_or_default().is_empty() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     parallel::for_each(LAYOUTS, |&layout| run_layout(layout));

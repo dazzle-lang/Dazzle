@@ -1,51 +1,51 @@
 # 16. Code generation
 
-> **Changing (D-0145, r187).** Dazzle has two backends, C and Cranelift. The C backend's
-> output is built by any C compiler, clang, GCC, MSVC or TCC: a fast one such as TCC for a
-> debug build, an optimising one for a release build. `crates/dz_c` (`dz build --backend c`)
-> builds most programs today (T-0341); once it builds them all, the C++17 output this section
-> describes goes (T-0342). What it says of layout, `#line` mapping and incremental builds
-> carries over to C. The Cranelift backend is planned: code generated inside `dz` for faster
-> builds, and a JIT for hot reload (T-0343). Both lower from the same form, so neither changes
-> what a program means.
+> Dazzle has two backends, C and Cranelift (D-0145). The C backend is the one there is: its
+> output is standard C11, built by any C compiler, clang, GCC, MSVC or TCC, a fast one such
+> as TCC for a debug build and an optimising one for a release build. The Cranelift backend
+> is planned: code generated inside `dz` for faster builds, and a JIT for hot reload
+> (T-0343). Both lower from the same form, so neither changes what a program means.
 
 ## 16.1 Output layout
 
 ```
 build/
-  cpp/
-    dz_runtime.h        the shim (§16.4), identical in every project
-    dz_runtime.cpp
-    engine.h            module "engine": all types, in dependency order
-    engine.cpp          module "engine": all function bodies
-    engine.inst.cpp     the bodies of the generic instances "engine" is first to need (§8.4)
-    game.h
-    game.cpp
-    dz_typeinfo.cpp     the static type table (§13)
-  obj/                  one object per vendored library source (§15.1), and in obj/dz/
-                        one per generated file of the program's own (§16.6)
-  bin/
-    game.exe            the program
-  test/                 `dz test`'s own build, the same shape again (§19 M14)
-  bench/                and `dz bench`'s (§19 M15)
+  c/
+    dz_rt.h             the runtime (§16.4), identical in every project
+    dz_rt.c
+    engine.c            module "engine": its types, and every function it declares
+    engine.inst.c       the bodies of the generic instances "engine" is first to need (§8.4)
+    game.c
+    game.inst.c
+    std.c               the standard library, a module like any other
+    std.inst.c
+    dz_glue.c           the static type table (§13), and what each type is dropped and
+                        defaulted by
+    obj/                one object per file above, and per vendored library source (§15.1);
+                        in obj/dz/, what the build recorded (§16.6)
+    bin/
+      game.exe          the program
+    test/               `dz test`'s own build, the same shape again (§19 M14)
+    bench/              and `dz bench`'s (§19 M15)
 ```
 
-**`build/` holds only directories `dz` names itself**, which is why the executable is in
+**`build/c/` holds only directories `dz` names itself**, which is why the executable is in
 `bin/` rather than beside them. A module named `bench` would otherwise produce the *file*
-`build/bench`, which is exactly the directory `dz bench` needs — and the build fails with
+`build/c/bench`, which is exactly the directory `dz bench` needs — and the build fails with
 "Not a directory" on every platform whose executables have no extension.
 
-One header and one translation unit per module. A generic instantiation's type and the
-declarations of its methods go in the header of each module that *uses* it, behind an
-include guard, so a `Buffer<f32>` used by three modules is one type. Its method bodies are
-defined once in the whole program, in the translation unit of the first module that needs
-it, the standard library first; only those written `#[inline]` (§12.8) are in every user's
-header, so they can be inlined. A header then holds declarations, which every module above
-it parses, rather than every body of every instance it needs.
+One file per module, with no header of its own: each file declares the types and functions
+of other modules it uses at its top, so editing one module's body never makes another
+module's file change. A generic instance's type is declared in each file that uses it, so a
+`Buffer<f32>` used by three modules is one type. Its method bodies are defined once in the
+whole program, in the `.inst.c` of the first module that needs it, the standard library
+first. A body written `#[inline]` (§12.8) is copied, as a `static` function, into every
+file that calls it, so it can be inlined; so are, in an optimised build, a constructor that
+only stores its arguments and a function whose parameters have defaults.
 
 ## 16.2 Readability of the output
 
-The generated C++ is meant to be read. Field and function names survive; only generic
+The generated C is meant to be read. Field and function names survive; only generic
 instantiation and module scoping are mangled.
 
 ```dz
@@ -55,161 +55,147 @@ pub struct Transform {
 }
 ```
 
-```cpp
-namespace dz { namespace engine {
-
-struct Transform {
-    ::dz::math::Vec3 position;
-    ::dz::math::Quat rotation;
-    ::dz::math::Vec3 scale;
-
-    Transform() noexcept;
-    Mat4 matrix() const;
+```c
+struct engine_Transform {
+    math_Vec3 position;
+    math_Quat rotation;
+    math_Vec3 scale;
 };
 
-}}
+math_Mat4 engine_Transform__matrix(engine_Transform* self);
 ```
 
-Mangling is `dz::<module>::<Name>` for plain types and
-`dz::<module>::<Name>__<argmangle>` for instantiations, where `argmangle` is the
-underscore-joined mangled names of the type arguments. It is deterministic, reversible, and
-readable in a profiler.
+A type is `<module>_<Name>`, and a method `<module>_<Type>__<method>`. An instantiation
+adds how many type arguments it has and their names, `engine_Buffer_1_f32`. Mangling is
+deterministic and readable in a profiler.
 
 ## 16.3 Source mapping
 
 Every emitted statement carries a `#line` directive pointing at the `.dz` source:
 
-```cpp
+```c
 #line 42 "/home/ada/game/src/gameplay/player.dz"
-    this->health -= damage;
+    self->health -= damage;
 ```
 
 Consequences, all of which matter more than they sound: breakpoints land in `.dz` files,
-call stacks show `.dz` line numbers, a C++ compiler error that slips through Dazzle's
-checks points at your Dazzle source, and profilers attribute samples to Dazzle lines.
-`[DECIDED]`
+call stacks show `.dz` line numbers, a C compiler error that slips through Dazzle's checks
+points at your Dazzle source, and profilers attribute samples to Dazzle lines. `std`'s own
+lines name copies of its sources in the per-user cache (§16.6), so stepping into
+`List::push` opens it. `[DECIDED]`
 
-`dz build --no-line-directives` turns this off when you want to debug the generated C++
+`dz build --no-line-directives` turns this off when you want to debug the generated C
 itself.
 
-## 16.4 The runtime shim
+## 16.4 The runtime
 
-`dz_runtime.h` / `.cpp` is the entire Dazzle "runtime": a few hundred lines, depending on
-nothing but the C standard library.
+`dz_rt.h` / `.c` is the entire Dazzle "runtime", depending on nothing but the C standard
+library and, for threads, files and the clock, the operating system's own calls.
 
 It contains: `dz_panic` (message, `SourceLocation`, stack trace in debug), the bounds-check
 helper, the arithmetic helpers (division by zero, shifts, float-to-integer conversion, and
-the checked and saturating integer methods), `SourceLocation`, the type table's lookup, slice
-and `&str` layouts, and the `T?` and fallible-return tag helpers.
+the checked and saturating integer methods), `SourceLocation`, slice and `&str` layouts,
+the formatting `error(…)` writes into static storage (§9.2), and the natives of the
+standard library: the bodies of its `extern fn`s, which read the clocks and the file system
+and start threads (§7.2, §22). Everything else formats through the standard library's
+`Format` (§12.9).
 
-There is no allocator in it, no I/O beyond writing a panic message to stderr, no threading,
-and no global constructors. `[DECIDED]`
-
-The standard library's own C++ — the bodies of its `extern fn`s, which read the
-clocks and, later, the file system (§7.2, 18.65) — is emitted beside the shim as
-`dz_native.h` / `.cpp`, and is the one file that includes the operating system's headers.
-What is left of the formatting in `dz_prelude.h` is `error(…)`'s, which writes into static
-storage (§9.2); everything else formats through the standard library's `Format` (§12.9).
+There is no allocator in it beyond the C library's, no I/O beyond what `std`'s natives ask
+for and a panic message to stderr, and no global constructors. `[DECIDED]`
 
 ## 16.5 Compilation flags
 
 The generated code is required to build cleanly with:
 
 ```
--std=c++17 -fno-exceptions -fno-rtti -fno-finite-loops -fno-strict-aliasing -Wall -Wextra
+-std=c11 -fno-strict-aliasing -fno-finite-loops -Wall -Wextra
 ```
 
-Nothing Dazzle emits may need exceptions or RTTI, because console and mobile targets
-routinely disable both. What C++ leaves undefined and safe Dazzle could otherwise reach
-(§1.1) is defined by the generated code itself where it can be, and by the other two flags
-where it cannot:
+and, under MSVC's `cl.exe`, with `/std:c11 /experimental:c11atomics /utf-8 /W4`. It is
+standard C11 with no GNU extension it cannot do without, so TCC builds it too, with its
+defaults. What C leaves undefined and safe Dazzle could otherwise reach (§1.1) is defined by
+the generated code itself where it can be, and by the flags where it cannot:
 
 - Signed arithmetic wraps, as §5.1 requires, by being done in the unsigned type and cast
-  back, which every optimiser turns into the one instruction; an 8- or 16-bit result is
-  also cast back to its own type, since C++ computes it as an `int`. No flag is needed, so
-  it is the same under `cl.exe`, which has none.
-- `-fno-finite-loops` runs a loop as written. C++ lets an optimiser assume that a loop with
-  no side effects ends, and both clang++ and g++ deleted `while x < 10 {}` with `x`
-  unchanged, carrying on past it.
+  back, which every optimiser turns into the one instruction; an 8- or 16-bit operand is
+  widened to `uint32_t` first, since C would compute it as an `int`. No flag is needed, so
+  it is the same under every compiler.
+- A loop with no side effects runs as written. C11 lets an optimiser assume such a loop
+  ends, and clang deleted `while x < 10 {}` with `x` unchanged, carrying on past it.
+  `-fno-finite-loops` says not to; under MSVC, which has no such flag, the loop starts with
+  a compiler barrier.
 - `-fno-strict-aliasing` reads memory reached through a pointer cast (`unsafe`, §10.6) as
   the type the pointer names, rather than letting the optimiser assume two types never
-  share memory.
+  share memory. MSVC does no type-based alias analysis.
 
-On Windows, `cl.exe` builds the generated C++ with `/std:c++17`, `/GR-`, disabled
-standard library exceptions and `/W4`. The emitter guards effect-free loops under MSVC. Optimised builds use `/GL` and `/LTCG`.
-
-The GCC-style flags need clang 12 or GCC 10. A vendored C or C++ library is built without them, with
-the semantics it was written for. What else the emitted C++ relies on, and how each case
-C++ leaves undefined is ruled out, is in the audit in `docs/testing.md`.
+`-fno-finite-loops` needs clang 12 or GCC 10. A vendored C or C++ library is built without
+these flags, with the semantics it was written for. What else the emitted C relies on, and
+how each case C leaves undefined is ruled out, is in the audit in `docs/testing.md`.
 
 An optimised build (`--release`, `--shipping`) adds link-time optimisation to Dazzle's own
 code, so a call from one module into another can be inlined at link time; a vendored library
 keeps its recipe's flags. A shipping build takes `-flto=auto`, and so does a release build
-with g++. A release build with clang takes `-flto=thin`, which optimises module by module on
-every core and keeps what it did in `build/`: an edit to a large project then links in seconds, for a program that can run some
-percent slower than a shipping build's. A toolchain whose linker cannot do it (LLVM's clang targeting MSVC
-without `lld`, for one) gets the build without it and a note saying so. `#[inline]` (§12.8)
-inlines every call there too: its body is in the header, and written always-inline.
+with GCC. A release build with clang takes `-flto=thin`, which optimises module by module on
+every core and keeps what it did in the cache: an edit to a large project then links in
+seconds, for a program that can run some percent slower than a shipping build's. Under MSVC
+it is `/GL` and `/LTCG`. A toolchain whose linker cannot do it (clang whose system linker
+has no LLVM plugin, for one) gets the build without it and a note saying so, and `dz`
+remembers that for that compiler and those flags. `#[inline]` (§12.8) inlines every call in
+an optimised build: its body is in every file that calls it, and written always-inline.
 
 **Which compiler builds it is the project's choice, and the command's.** `dz` drives an
-ordinary C++ compiler, and any of them that takes those flags will do — a console SDK's
-compiler as much as `clang++` or `g++`. Four places may name one, and the nearest to the
-person running the build wins: `--cxx <compiler>` on the command line, `DZ_CXX` in the
-environment, `cxx` in the manifest's `[build]` table, and `cxx` in
-`[build.target.<os>]` for a single platform. With none of them `dz` uses the first of
-`clang++`, `g++`, `c++` on the path, then the native MSVC toolset on Windows. A compiler named explicitly is **not** probed first:
-if it is not there the build fails saying so, rather than quietly using another one.
-`[DECIDED]`
+ordinary C compiler, and any that takes those flags will do — a console SDK's compiler as
+much as `clang` or `gcc`. Four places may name one, and the nearest to the person running
+the build wins: `--cc <compiler>` on the command line, `DZ_CC` in the environment, `cc` in
+the manifest's `[build]` table, and `cc` in `[build.target.<os>]` for a single platform.
+With none of them a debug build uses the TCC shipped with `dz`, and an optimised build the
+first of `cc`, `clang` and `gcc` on the path, then the native MSVC toolset on Windows. A
+compiler named explicitly is **not** probed first: if it is not there the build fails saying
+so, rather than quietly using another one. `[DECIDED]`
+
+**A C++ compiler is needed only for C++.** It builds the C wrappers over an imported C++
+header (§15.6) and a vendored library's C++ sources (§15.1), and links a program that has
+either. It is named the same four ways, `--cxx`, `DZ_CXX`, `cxx` in `[build]` and in
+`[build.target.<os>]`; with none of them it is the C compiler's own C++ driver (`clang++`
+for `clang`, `g++` for `gcc`, `cl` for `cl`), else the first of `clang++`, `g++` and `c++`.
+`cpp_standard` in `[build]` is the C++ standard those are compiled against, `c++17` unless
+it says otherwise.
 
 ```toml
 [build]
-cxx = "clang++"                 # what this project is known to build with
+cc = "clang"                    # what this project is known to build with
 
 [build.target.linux]
-cxx = "g++"                     # except here
+cc = "gcc"                      # except here
 ```
 
-**C++20 is supported and opt-in**, via `cpp_standard = "c++20"` in `dazzle.toml`. The
-only thing it changes is readability: struct literals become designated initialisers,
-`Vec3{ .x = 1, .y = 2 }`, instead of C++17's `Vec3{1, 2}` by position, or the
-immediately-invoked lambda C++17 forces where a field before the last one written is left
-to its default. Runtime
-behaviour and performance are identical, so C++17 stays the default for the widest
-toolchain reach. `[DECIDED]`
-
-**The access helpers are zero-overhead by construction.** `dz::obj`, `dz::addr`,
-`dz::cast` and `dz::index` are marked always-inline, not merely `inline`, so they vanish
-at `-O0` as well as `-O2` — a game has to stay playable in a debug build. The only call
-that survives is `panic_bounds`, which is the cold failure path and should stay one. A
-test compiles an indexing loop and asserts no helper call reaches the object code.
+**Indexing costs one compare.** A bounds check is the comparison, written in place, and a
+call to `dz_panic_bounds` only when it fails: the cold path, marked as never returning, so a
+game stays playable in a debug build.
 
 ## 16.6 Incremental builds
 
 Dazzle writes a generated file only when its contents change, and compiles each generated
-`.cpp` to an object of its own, compiled again only when the file or a header it includes
-has changed, judged by content rather than by time. A one-line change in one function
-rewrites one `.cpp`, and the C++ compiler rebuilds one translation unit. Every file starts
-from `std.h` precompiled, so that translation unit does not parse the standard library again.
-The bodies of the generic instances a module is the first to need are a file of their own,
-`<module>.inst.cpp`, with temporaries numbered apart from the module's own code, so an edit
-to one of the module's bodies leaves that file as it was and it is not compiled again.
-A module being edited, one whose file is compiled again, gets its own header precompiled
-alongside that compile. That header holds every module header beneath it, and the module's
-next edit compiles from it, so an edit costs about what the module's own code does.
-A debug build links with `mold` or `lld` where one is installed and the compiler can use
-it, since the link is then the largest part of an edit; otherwise with the system's linker.
+`.c` to an object of its own, compiled again only when its text, or a header it includes, or
+the flags, have changed. A one-line change in one function rewrites one `.c`, and the C
+compiler rebuilds one file. The bodies of the generic instances a module is the first to
+need are a file of their own, `<module>.inst.c`, with temporaries numbered apart from the
+module's own code, so an edit to one of the module's bodies leaves that file as it was and
+it is not compiled again. A debug build links with `mold` or `lld` where one is installed
+and the compiler can use it, since the link is then the largest part of an edit; otherwise
+with the system's linker.
 
 **A build with nothing changed does nothing.** A successful `dz build` or `dz run` records
-what it read, in `build/obj/dz/build-<key>.stamp`. The key is what the build was asked for:
-the `dz` executable itself, the options, the project as the command line named it, and the
-environment variables that change a build. A different `dz` is a different build, since it
-may generate different C++ from the same source. The inputs are:
+what it read, in `build/c/obj/dz/build-<key>.stamp`. The key is what the build was asked
+for: the `dz` executable itself, the options, the compilers, the project as the command line
+named it, and the environment variables that change a build. A different `dz` is a
+different build, since it may generate different C from the same source. The inputs are:
 - every manifest and source file, and each source pattern expanded again, so a file added
   or removed counts;
-- every file a header import read, and every file each object was compiled from, the system
-  headers included;
+- every file a header import read, and every file each library object was compiled from,
+  the system headers included;
 - every CMake library's source tree;
-- the C++ compiler the name resolves to;
+- the C compiler the name resolves to;
 - the executable.
 
 The next build with the same key checks these first, by size and time, and by content
@@ -217,31 +203,29 @@ where a time is too recent to trust. When all of them hold, it prints the warnin
 build printed and stops, without analysing anything; `dz run` runs the program.
 
 **An edit finishes only the modules it can affect.** A build also records each module it
-wrote: a hash of its sources, the files it wrote, and the instance bodies it needs and
-defines. The next build reads the whole program and checks its types as before. It then
-checks ownership, instantiates generics and writes C++ only for the modules whose own
-sources changed, or which depend on one whose *interface* changed: its declarations,
-constants, defaults, and generic and trait bodies, but not the body of a plain function,
-which only its own module's C++ holds. As in C++, an edit inside a function body is then
-compiled again in its own module alone. What placement decided for each body is compared
-too, since it can carry a callee's body into its callers. The others' files stay in `build/cpp`
-as they were, and their warnings are printed from their records. Which module defines an
-instance body is worked out the same way whether it is written now or kept, so the result
-is the same C++ a build of the whole program writes. `DZ_INCREMENTAL=verify` checks that,
-and `DZ_INCREMENTAL=0` writes every module.
+lowered, and keeps the pieces every file was put together from. The next build reads the
+whole program and checks its types as before. It then checks ownership, instantiates
+generics and lowers to C only the modules whose own sources changed, or which depend on one
+whose *interface* changed: its declarations, constants, defaults, and generic and trait
+bodies, but not the body of a plain function, which only its own module's C holds. As in C,
+an edit inside a function body is then compiled again in its own module alone. What
+placement decided for each body is compared too, since it can carry a callee's body into its
+callers, and so is what a module's callers' C reads of it beyond its signatures. The other
+modules' pieces are taken from the last build, and their warnings are printed from their
+records, so the result is the same C a build of the whole program writes.
+`DZ_INCREMENTAL=verify` checks that, and `DZ_INCREMENTAL=0` lowers every module.
 
 **The runtime and `std` are compiled once for every project.** Their generated files are the
-same in every program, so they, their objects and the precompiled `std.h` live in a per-user
-cache rather than in `build/`: `$XDG_CACHE_HOME/dazzle` or `~/.cache/dazzle` on Linux,
-`~/Library/Caches/dazzle` on macOS, `%LOCALAPPDATA%\dazzle` on Windows, or wherever
+same in every program that imports no header of its own, so their objects live in a
+per-user cache rather than in `build/`: `$XDG_CACHE_HOME/dazzle` or `~/.cache/dazzle` on
+Linux, `~/Library/Caches/dazzle` on macOS, `%LOCALAPPDATA%\dazzle` on Windows, or wherever
 `DZ_CACHE_DIR` names. A new project, or a build from clean, starts with them already built,
-as a C++ program starts with its standard library already built. Each folder in it is named
-for the contents of those files, so a setting that changes them (`--track-memory`,
-`check_trusted`) gets a folder of its own and a stale one is never used. The folders a
-build has not used for a while are removed. `build/cpp` still holds a copy of every file,
-so it is the whole program's C++, and the `#line` directives that name `std`'s sources
-(§16.3) name copies in the cache.
+as a C program starts with its standard library already built. Each object's folder is
+named for the text it was compiled from, the compiler and its flags, so a setting that
+changes them (`--track-memory`, another compiler) gets a folder of its own and a stale one
+is never used. The folders no build has used for a while are removed.
 
 The same cache keeps what each import of a C or C++ header produced (§15.1), so a build does
 not parse `stdlib.h`, or a library's headers, again while none of the files they read has
-changed.
+changed, and the compiled wrappers over each C++ header (§15.6), so a header is wrapped and
+compiled once, not on every build that calls a function of it it had not called before.

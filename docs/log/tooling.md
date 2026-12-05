@@ -3673,3 +3673,85 @@ field of a parameter it owns, `return r.n`, dropped `r` and then read the field.
 returned was held in a temporary only when it was not "simple", and a field of a named place
 counted as simple; it is now held whenever drops run before the `return`, but for a literal
 and the local returned as it is.
+
+## C++ libraries through generated C wrappers (T-0352, D-0146; 2026-12-05)
+
+Deleting the C++ backend would have left `examples/sdl3`'s ImGui panel and
+`tests/run/cppinterop` skipped. The user chose to build now what D-0145 had set aside: C++
+headers are imported again, and the C output reaches them through `extern "C"` wrappers
+that `dz` writes and compiles. The user decided four things. The whole header is wrapped,
+so calling a function for the first time compiles nothing. A class is a C struct of the
+same layout. `#[export]` is `#[export(c)]`. The proof is the ImGui panel. Spec §15.6 has
+the design, and T-0352 has the mechanics and the limits.
+
+- **Which header is C++** is decided by what it declares, and then checked: one that
+  parses as C11 is C, whatever it declares under C++. That check came from the first run.
+  libstdc++'s configuration makes `stdlib.h` declare `std::` names when read as C++, which
+  had marked the libc module C++ and taken it out of every program's `#include`s.
+- **The wrappers are cached per user,** like `std`'s objects (T-0350). The first build of
+  ImGui compiles about 700 of them, 8.5 s on 16 cores. Every later build, of this project
+  or any other through the same compiler and flags, compiles none: 1.7 s for the whole of
+  `sdl3`. Only the wrappers the C names are linked, which keeps declarations such as ImGui's
+  demo window, whose source the recipe leaves out, from needing a definition.
+- **A wrapper that does not compile** is an error only when it is called. The first failure
+  was ImGui's `TextV`: its `va_list` became `__va_list_tag`, which C++ does not declare.
+  Keeping that out of every build would have meant knowing every type before compiling
+  anything.
+- **Classes with a destructor are move-only** (r188). Through C a copy is a copy of the
+  bytes, so a copy constructor no longer makes such a class an ordinary value. valgrind
+  showed what that rule is for. `List<Anchored>`'s `drop` skipped its elements, because the
+  checker still called them trivially copyable, and leaked eight. `cpp_owned` now makes a
+  type non-trivially-copyable and in need of a drop.
+- **Mirrors and bit-fields.** A mirror holds the public fields at their offsets. A bit-field
+  is written as the same declaration, with unnamed bit-fields of the same type for the
+  gaps, and a storage unit is filled to its end before anything that starts past it. Then
+  SysV's rule (a field packs into a unit's free bits, across types) and MSVC's (a run
+  completes its unit) both give back C++'s layout. `cppinterop` writes bit-fields from
+  Dazzle and has C++ sum them, through gcc and clang. A field the mirror cannot place, or
+  one of a class kept on the heap that no byte holds, is refused naming T-0352. Before that
+  change it reached the C compiler as a missing member.
+- **Which compiler.** The wrappers and the link use the C compiler's own C++ driver. Where
+  it has none, as TCC has none, they use the C++ compiler `dz` would choose (`--cxx`,
+  `DZ_CXX`, `[build] cxx`, else the system's), and TCC still compiles the C. This path is
+  not checked here, since this machine has no TCC.
+
+## C is the only output: the C++ backend deleted (T-0342, r189; 2026-12-05)
+
+With the wrappers in (T-0352), nothing needed `dz_cpp` any more, so it went. The user's rule
+was "port before deleting", so whatever the C++ build had and the C build did not came
+across first, and the tests moved to C before the crate was removed.
+
+- **The tests found five C bugs.**
+  - An enum's value-`switch` whose every arm returns fell off the end of the function as
+    far as C could see (-Wreturn-type), because only a union's `switch` gets a `default:`.
+    It is now followed by `dz_unreachable()`.
+  - An empty loop was deleted by clang. C11 lets an optimiser assume that a loop with no
+    effect ends, as C++ does. The fix is `-fno-finite-loops`, plus a compiler barrier,
+    `DZ_LOOP_ALIVE()`, under MSVC, which has no such flag (`effects.rs`, copied from the
+    C++ emitter).
+  - `u16 * u16` overflowed the `int` that C computes it in. 8- and 16-bit arithmetic now
+    goes through `uint32_t`.
+  - The C build ignored the manifest's `[build] optimize`. A project that set `release`
+    still got a debug build.
+  - `--cxx` silently selected the C++ backend. That is how a test of the LTO fallback
+    passed without testing anything.
+- **Ported:**
+  - the debug build's fast linker;
+  - the memory of a toolchain that cannot link with LTO: a marker in the cache, keyed by
+    the compiler, the LTO flag and the other flags, written when a link fails with LTO and
+    then works without it;
+  - the link-failure message, which names the missing symbol and says it is a library
+    the program calls.
+- **`[build] cc`**, which the user asked for. The C++ compiler is still needed for
+  ImGui's sources and the wrappers, so `cxx` keeps that meaning and `cc` names the C
+  compiler, in the manifest as on the command line.
+- **Measured nothing new.** The benchmarks' C numbers are T-0341's. `bench_history.py`
+  now keys a setup by backend, so the first C run recorded is not compared against the
+  C++ ratios in `history.jsonl`.
+- **What a program prints changed once.** For a moved-from union whose default runs no
+  code, the C++ output kept the variant with its payload emptied and so ran that variant's
+  `drop`. The C output resets the union to its default, as §6.4 says, and prints nothing.
+  The row in §21 says so.
+- **Left over.** MSVC never defines `__OPTIMIZE__`, so `DZ_INLINE` never becomes
+  `__forceinline` under `cl.exe`, and `#[inline]` is a hint there. This could not be
+  checked on Linux, so it is noted rather than changed.

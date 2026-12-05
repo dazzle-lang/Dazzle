@@ -70,4 +70,4 @@ is implemented. Settled so far, and what is still the user's:
 
 Files: `dz_check/src/check.rs` (`check_cast`, comparison with `null`/`none`), `dz_parse`
 (the parenthesised type), `dz_cppimport/src/clang.rs` (`typedef`, a `CXCursor_VarDecl` arm in
-the walk), `dz_cpp` (a cast spelled `reinterpret_cast`, as imported constants now are).
+the walk), `dz_c` (a cast to the function pointer's C type).

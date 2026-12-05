@@ -18,7 +18,7 @@ crates/
   dz_check       types, traits, generics, definition-site checking (§5, §8)
   dz_flow        moves, drops, must-use, use-before-init, ties and kills, placement (§6, §14.6)
   dz_mono        monomorphization + compile-time folding (§8.4)
-  dz_cpp         C++ emission, mangling, #line mapping (§16)
+  dz_c           C emission, mangling, #line mapping, the wrappers over C++ headers (§16, §15.6)
   dz_cppimport   libclang header importer (§15)
   dz_project     dazzle.toml parsing, dependency graph, build orchestration
   dz_driver      the pipeline as a library, shared by the CLI and the LSP (§17.2)
@@ -38,9 +38,9 @@ crates/
      │  dz_check      every expression typed; traits solved; generics checked once
      │  dz_flow       ownership, moves, drops, ties and kills checked; memory placed
      │  dz_mono       generics instantiated; comptime branches folded
-     │  dz_cpp        C++ text + #line map
+     │  dz_c          C text + #line map
      ▼
- build/cpp/*.cpp ──► clang++ / MSVC ──► binary
+ build/c/*.c ──► clang / GCC / MSVC / TCC ──► binary
 ```
 
 Two properties are load-bearing:
@@ -57,7 +57,7 @@ Two properties are load-bearing:
 dz new <name>          scaffold a project
 dz new --agent <name>  the same, with the files that tell an agent the language
 dz agent init [path]   add those files to a project, overwriting none
-dz build               generate C++ and compile
+dz build               generate C and compile
 dz run                 build and execute
 dz check               type-check only, no codegen (what the editor calls)
 dz test                run #[test] functions (--format=json; exit 2 when one fails)
@@ -73,12 +73,13 @@ dz doc [§N | words]    the primer, the specification and the decisions, built i
 dz doc search <words>  the sections and examples that say them
 dz examples            the example programs, built into dz, to read and copy
 dz lsp                 language server on stdio
-dz cpp                 emit C++ only, no compilation
+dz c                   emit C only, no compilation
 ```
 
-`--timings` on `check`, `cpp`, `build` and `run` prints how long each phase of §17.2 took,
+`--timings` on `check`, `c`, `build` and `run` prints how long each phase of §17.2 took,
 on standard error: reading the manifests, importing C and C++ headers, each of Dazzle's own
-phases, emitting the C++, building the vendored libraries, and the C++ compiler. Principle 6
+phases, lowering to C, building the vendored libraries and the wrappers, the C compiler, and
+the link. Principle 6
 is "compile fast", and this is how a build shows where its time went.
 
 **`dz fmt` has one style, and a project may say two things about it** in `[fmt]` (§3.1):
@@ -126,8 +127,8 @@ The snapshot approach already in `tests/runner.odin` is the right one and carrie
 | Type checking | `tests/check/*.dz`, pass and fail cases |
 | Ownership | `tests/flow/*.dz` — use-after-move, double-drop, partial move, must-use |
 | Macros | `tests/expand/*.dz` + expanded-source snapshots |
-| Codegen | `tests/cpp/*.dz` + generated-C++ snapshots |
-| End to end | `tests/run/*.dz` compiled with a real C++ compiler, executed, stdout compared |
+| Codegen | a generated-C snapshot of `tests/run/hello`, and targeted tests that read the C |
+| End to end | `tests/run/*/` compiled with a real C compiler, executed, stdout compared |
 | Interop | a small vendored C and C++ header, imported and called |
 | Fuzz | `cargo-fuzz` on lexer and parser: no panics, no hangs, ever |
 

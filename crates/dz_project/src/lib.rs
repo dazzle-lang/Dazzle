@@ -36,6 +36,11 @@ pub struct BuildConfig {
     /// line overrides both, so "which compiler" is answerable at whichever level actually
     /// knows: the project, the platform, or the person running the build.
     pub cxx: Option<String>,
+    /// `cc = "gcc"` — the C compiler that builds this project's generated C, and the C
+    /// sources of its libraries (spec §16.5). `None` lets `dz` pick: the TCC shipped with it
+    /// for a debug build, else the first of `cc`, `clang`, `gcc`. Overridden per platform by
+    /// `[build.target.<os>]`, and by `--cc` or `DZ_CC` for one build, as `cxx` is.
+    pub cc: Option<String>,
     pub output: OutputKind,
     pub optimize: Optimize,
     pub type_info: TypeInfo,
@@ -70,6 +75,7 @@ impl Default for BuildConfig {
         BuildConfig {
             cpp_standard: "c++17".to_owned(),
             cxx: None,
+            cc: None,
             output: OutputKind::Executable,
             optimize: Optimize::Debug,
             type_info: TypeInfo::Used,
@@ -2500,19 +2506,21 @@ impl<'a> Loader<'a> {
                 None => self.type_error(file, v, "build.cpp_standard", "a string"),
             }
         }
-        if let Some(v) = table.get("cxx") {
-            match as_str(v) {
-                Some(s) => cfg.cxx = Some(s.to_owned()),
-                None => self.type_error(file, v, "build.cxx", "a string"),
+        for (name, slot) in [("cxx", &mut cfg.cxx), ("cc", &mut cfg.cc)] {
+            if let Some(v) = table.get(name) {
+                match as_str(v) {
+                    Some(s) => *slot = Some(s.to_owned()),
+                    None => self.type_error(file, v, &format!("build.{name}"), "a string"),
+                }
             }
-        }
-        // `[build.target.<os>]` replaces what the base table said, for this platform only.
-        // Replaces rather than adds: there is one compiler, not a list of them.
-        let key = format!("build.target.{}", host_target());
-        if let Some(v) = doc.table(&key).and_then(|t| t.get("cxx")) {
-            match as_str(v) {
-                Some(s) => cfg.cxx = Some(s.to_owned()),
-                None => self.type_error(file, v, &format!("{key}.cxx"), "a string"),
+            // `[build.target.<os>]` replaces what the base table said, for this platform
+            // only. Replaces rather than adds: there is one compiler, not a list of them.
+            let key = format!("build.target.{}", host_target());
+            if let Some(v) = doc.table(&key).and_then(|t| t.get(name)) {
+                match as_str(v) {
+                    Some(s) => *slot = Some(s.to_owned()),
+                    None => self.type_error(file, v, &format!("{key}.{name}"), "a string"),
+                }
             }
         }
         if let Some(v) = table.get("output") {

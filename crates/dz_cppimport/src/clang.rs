@@ -450,6 +450,12 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
             .collect();
         typedef_named.sort();
         typedef_named.dedup();
+        // Read as C++, a C header can show C++ of its own — libstdc++'s configuration puts
+        // `std::` functions beside `<stdlib.h>`'s — so one that looks C++ is asked of C
+        // itself: if C reads it, C includes it (T-0352).
+        if w.cpp && parses_as_c(index, &contents, req, args) {
+            w.cpp = false;
+        }
         let header = Header {
             requested: req.headers.to_vec(),
             paths,
@@ -458,6 +464,8 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
             decls: w.decls,
             skipped: w.skipped,
             typedef_named,
+            cpp: w.cpp,
+            layouts: w.layouts,
         };
         Ok((header, inputs))
     } else {
@@ -466,6 +474,48 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
     clang_disposeTranslationUnit(tu);
     clang_disposeIndex(index);
     result
+}
+
+/// Whether the headers `contents` includes compile as C: the same search and defines, the
+/// language C11.
+unsafe fn parses_as_c(
+    index: CXIndex,
+    contents: &CString,
+    req: &Request<'_>,
+    args: &[String],
+) -> bool {
+    let main = cstring(&req.from_dir.join("__dz_import__.c").to_string_lossy());
+    let mut unsaved = CXUnsavedFile {
+        Filename: main.as_ptr(),
+        Contents: contents.as_ptr(),
+        Length: contents.as_bytes().len() as c_ulong,
+    };
+    let c_args: Vec<CString> = args
+        .iter()
+        .map(|a| match a.as_str() {
+            "c++" => cstring("c"),
+            a if a.starts_with("-std=") => cstring("-std=c11"),
+            a => cstring(a),
+        })
+        .collect();
+    let argv: Vec<*const c_char> = c_args.iter().map(|a| a.as_ptr()).collect();
+    let mut tu: CXTranslationUnit = std::ptr::null_mut();
+    let code = clang_parseTranslationUnit2(
+        index,
+        main.as_ptr(),
+        argv.as_ptr(),
+        argv.len() as c_int,
+        &mut unsaved,
+        1,
+        CXTranslationUnit_SkipFunctionBodies,
+        &mut tu,
+    );
+    if code != CXError_Success || tu.is_null() {
+        return false;
+    }
+    let clean = diagnostics(tu).is_empty();
+    clang_disposeTranslationUnit(tu);
+    clean
 }
 
 /// What a macro that is not a plain number expands to, if clang can say.
@@ -642,6 +692,10 @@ unsafe fn instantiate(
         // `::std::vector<float>` — the spelling the generated C++ writes, which is the
         // instantiation itself and not the Dazzle name it was given.
         let cpp = format!("::{}", spelling(under).trim_start_matches("::"));
+        if let Some(layout) = w.layout(source, under) {
+            w.layouts.insert(cpp.clone(), layout);
+        }
+        w.cpp = true;
         let kind = DeclKind::Struct {
             fields,
             opaque: false,
@@ -832,6 +886,13 @@ struct Walker {
     pending_docs: String,
     /// The C++ namespaces being walked, outermost first (spec §15.2).
     ns: Vec<String>,
+    /// Whether anything read so far is C++'s alone (see [`Header::cpp`]).
+    cpp: bool,
+    /// Each class read, by its C++ path (see [`Header::layouts`]).
+    layouts: std::collections::BTreeMap<String, Layout>,
+    /// Each record type's `(destructs, boxed)`, by its canonical spelling, as worked out:
+    /// one class is a member of many.
+    lives: HashMap<String, (bool, bool)>,
 }
 
 impl Walker {
@@ -1053,7 +1114,89 @@ impl Walker {
         kind: DeclKind,
     ) {
         let docs = std::mem::take(&mut self.pending_docs);
+        // A namespace, a member function, a scoped enum, a reference or a default argument
+        // is C++'s alone: C cannot include a header holding one (T-0352).
+        self.cpp |= !scope.is_empty()
+            || match &kind {
+                DeclKind::Struct { methods, .. } => !methods.is_empty(),
+                DeclKind::Enum { scoped, .. } => *scoped,
+                DeclKind::Fn { params, .. } => {
+                    params.iter().any(|p| p.has_default || matches!(p.ty, CType::Ref { .. }))
+                }
+                _ => false,
+            };
         self.decls.push(Decl { name, scope, cpp, loc, docs, kind });
+    }
+
+    /// How `ty` is laid out, and how one lives (see [`Layout`]). `decl` is where its
+    /// constructors are read: the template a class was instantiated from, whose members
+    /// libclang shows where the instance's it does not. `None` for a type with no size.
+    unsafe fn layout(&mut self, decl: CXCursor, ty: CXType) -> Option<Layout> {
+        let (size, align) = (clang_Type_getSizeOf(ty), clang_Type_getAlignOf(ty));
+        if size < 0 || align <= 0 {
+            return None;
+        }
+        let mut fields = Vec::new();
+        record_fields(ty, 0, &mut fields);
+        let (destructs, boxed) = self.life(ty);
+        let default_ctor = default_constructible(decl);
+        Some(Layout {
+            size: size as u64,
+            align: align as u64,
+            fields,
+            destructs,
+            boxed,
+            default_ctor,
+        })
+    }
+
+    /// Whether C++ runs code when a `ty` dies, and whether its move is code: its own
+    /// destructor or move constructor, or a base's or a member's (see [`Layout`]).
+    unsafe fn life(&mut self, ty: CXType) -> (bool, bool) {
+        let mut ty = clang_getCanonicalType(ty);
+        while ty.kind == CXType_ConstantArray {
+            ty = clang_getCanonicalType(clang_getArrayElementType(ty));
+        }
+        if ty.kind != CXType_Record {
+            return (false, false);
+        }
+        let key = spelling(ty);
+        if let Some(&known) = self.lives.get(&key) {
+            return known;
+        }
+        // Begun before its members are looked at, so a class that holds itself through a
+        // pointer — never by value — does not recurse.
+        self.lives.insert(key.clone(), (false, false));
+        let own = members_cursor(clang_getTypeDeclaration(ty));
+        let (mut destructs, mut boxed) = (false, false);
+        for m in children(own) {
+            let available = clang_getCursorAvailability(m) != CXAvailability_NotAvailable;
+            match clang_getCursorKind(m) {
+                CXCursor_Destructor if available => {
+                    destructs |= clang_CXXMethod_isDefaulted(m) == 0;
+                }
+                CXCursor_Constructor
+                    if available
+                        && clang_CXXConstructor_isMoveConstructor(m) != 0
+                        && clang_CXXMethod_isDefaulted(m) == 0 =>
+                {
+                    boxed = true;
+                }
+                CXCursor_CXXBaseSpecifier => {
+                    let (d, b) = self.life(clang_getCursorType(m));
+                    destructs |= d;
+                    boxed |= b;
+                }
+                _ => {}
+            }
+        }
+        for f in fields_of(ty) {
+            let (d, b) = self.life(clang_getCursorType(f));
+            destructs |= d;
+            boxed |= b;
+        }
+        self.lives.insert(key, (destructs, boxed));
+        (destructs, boxed)
     }
 
     unsafe fn function(&mut self, c: CXCursor, loc: Loc) {
@@ -1098,6 +1241,11 @@ impl Walker {
             return self.skip(name, loc, reason);
         }
         let ret_cast = self.mismatched_spelling(result).is_some();
+        // A function with C++ linkage has a mangled name, which only C++ can call: `_Z` by
+        // the Itanium ABI (`__Z` where symbols take an underscore), `?` by Microsoft's.
+        let mangled = string(clang_Cursor_getMangling(c));
+        self.cpp |=
+            mangled.starts_with("_Z") || mangled.starts_with("__Z") || mangled.starts_with('?');
         self.push_at(c, name, loc, DeclKind::Fn { params, ret, ret_cast, printf });
     }
 
@@ -1110,10 +1258,12 @@ impl Walker {
         if clang_isCursorDefinition(c) == 0 {
             if !self.defined.contains(&self.qualified(&name)) && self.claim(&name) {
                 let loc = Loc { end: loc.start + name.len() as u32, ..loc };
+                // `union SDL_Event;` is a union's tag still, which C keeps apart from a
+                // struct's.
                 let kind = DeclKind::Struct {
                     fields: Vec::new(),
                     opaque: true,
-                    is_union: false,
+                    is_union: clang_getCursorKind(c) == CXCursor_UnionDecl,
                     methods: Vec::new(),
                     move_only: false,
                 };
@@ -1130,6 +1280,9 @@ impl Walker {
         self.collect_fields(c, &name, Some(&cpp), &mut fields);
         let is_union = clang_getCursorKind(c) == CXCursor_UnionDecl;
         let (methods, move_only) = self.collect_methods(c, &name);
+        if let Some(layout) = self.layout(c, clang_getCursorType(c)) {
+            self.layouts.insert(cpp, layout);
+        }
         let kind = DeclKind::Struct { fields, opaque: false, is_union, methods, move_only };
         self.push_at(c, name, loc, kind);
     }
@@ -1236,7 +1389,9 @@ impl Walker {
                 pname = format!("arg{i}");
             }
             let param_ty = clang_getCursorType(p);
-            let (ty, c_cast) = match self.array_parameter(param_ty) {
+            let array = self.array_parameter(param_ty);
+            let is_array = array.is_some();
+            let (ty, c_cast) = match array {
                 Some(found) => found,
                 None => (self.map_type(param_ty), self.mismatched_spelling(param_ty)),
             };
@@ -1246,9 +1401,12 @@ impl Walker {
                 return None;
             }
             // A default argument is an expression below the parameter; its type is not
-            // (spec §15.2).
-            let has_default =
-                children(p).into_iter().any(|e| clang_isExpression(clang_getCursorKind(e)) != 0);
+            // (spec §15.2). Nor is an array's length, `float rgb[3]`, the first one below it.
+            let exprs = children(p)
+                .into_iter()
+                .filter(|e| clang_isExpression(clang_getCursorKind(*e)) != 0)
+                .count();
+            let has_default = exprs > usize::from(is_array);
             params.push(Param { name: pname, ty, c_cast, has_default });
         }
         Some(params)
@@ -1366,6 +1524,9 @@ impl Walker {
             methods: Vec::new(),
             move_only: false,
         };
+        if let Some(layout) = self.layout(decl, clang_getCanonicalType(clang_getCursorType(f))) {
+            self.layouts.insert(cpp.clone(), layout);
+        }
         self.pending_docs = doc_comment(f);
         self.push_cpp(name, cpp, self.ns.clone(), loc, kind);
     }
@@ -1865,6 +2026,79 @@ fn split_path(cpp: &str) -> (Vec<String>, String) {
         cpp.trim_start_matches("::").split("::").map(str::to_owned).collect();
     let name = parts.pop().unwrap_or_default();
     (parts, name)
+}
+
+/// The fields of a record type, the instantiated ones of a template's instance included,
+/// which its cursor's children are not.
+unsafe fn fields_of(ty: CXType) -> Vec<CXCursor> {
+    extern "C" fn visit(c: CXCursor, data: CXClientData) -> CXVisitorResult {
+        // SAFETY: `data` is the `Vec` below, alive for the whole visit.
+        unsafe { (*(data as *mut Vec<CXCursor>)).push(c) };
+        CXVisit_Continue
+    }
+    let mut out: Vec<CXCursor> = Vec::new();
+    clang_Type_visitFields(ty, visit, &mut out as *mut Vec<CXCursor> as CXClientData);
+    out
+}
+
+/// The public fields of `ty`, `base` bits into the class, into `out`; an anonymous struct's
+/// or union's members are the class's own, as C names them (see [`Layout::fields`]).
+unsafe fn record_fields(ty: CXType, base: u64, out: &mut Vec<FieldAt>) {
+    for f in fields_of(ty) {
+        let offset = clang_Cursor_getOffsetOfField(f);
+        if offset < 0 {
+            continue;
+        }
+        let at = base + offset as u64;
+        let fty = clang_getCanonicalType(clang_getCursorType(f));
+        let decl = clang_getTypeDeclaration(fty);
+        if fty.kind == CXType_Record && clang_Cursor_isAnonymousRecordDecl(decl) != 0 {
+            record_fields(fty, at, out);
+            continue;
+        }
+        if matches!(clang_getCXXAccessSpecifier(f), CX_CXXPrivate | CX_CXXProtected) {
+            continue;
+        }
+        let size = clang_Type_getSizeOf(fty);
+        let bits = if clang_Cursor_isBitField(f) != 0 { clang_getFieldDeclBitWidth(f) } else { 0 };
+        if size < 0 || bits < 0 {
+            continue;
+        }
+        let name = string(clang_getCursorSpelling(f));
+        out.push(FieldAt { name, offset_bits: at, size: size as u64, bits: bits as u32 });
+    }
+}
+
+/// Where a class's constructors and destructor are written: its definition, or for an
+/// instance of a template, the template's.
+unsafe fn members_cursor(decl: CXCursor) -> CXCursor {
+    let pattern = clang_getSpecializedCursorTemplate(decl);
+    let own = if clang_Cursor_isNull(pattern) == 0 { pattern } else { decl };
+    let def = clang_getCursorDefinition(own);
+    if clang_Cursor_isNull(def) == 0 {
+        def
+    } else {
+        own
+    }
+}
+
+/// Whether a class can be made with no arguments: a public constructor that takes none,
+/// or none declared at all, which leaves C++ its implicit one.
+unsafe fn default_constructible(decl: CXCursor) -> bool {
+    let mut declared = false;
+    for m in children(members_cursor(decl)) {
+        if clang_getCursorKind(m) != CXCursor_Constructor {
+            continue;
+        }
+        declared = true;
+        if clang_CXXConstructor_isDefaultConstructor(m) != 0
+            && clang_getCXXAccessSpecifier(m) == CX_CXXPublic
+            && clang_getCursorAvailability(m) != CXAvailability_NotAvailable
+        {
+            return true;
+        }
+    }
+    !declared
 }
 
 unsafe fn children(c: CXCursor) -> Vec<CXCursor> {

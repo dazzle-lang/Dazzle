@@ -73,6 +73,44 @@ pub struct Header {
     /// other struct as `struct Name` (spec §15.2); C++ writes both alike.
     #[serde(default)]
     pub typedef_named: Vec<String>,
+    /// The header is C++: C cannot include it, so the C output reaches what it declares
+    /// through wrappers generated over it, `extern "C"` functions a C++ compiler builds
+    /// (T-0352). A C header parsed here is C's own, its functions called by their names.
+    #[serde(default)]
+    pub cpp: bool,
+    /// Every class and struct the header defines, by its C++ path: what the C output needs
+    /// to lay out a struct of the same size, and to know how one lives and dies (T-0352).
+    #[serde(default)]
+    pub layouts: std::collections::BTreeMap<String, Layout>,
+}
+
+/// One C++ class in memory, as the compiler that reads the header lays it out.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Layout {
+    pub size: u64,
+    pub align: u64,
+    /// Its public fields, by name, where they start. A field of an anonymous struct or union
+    /// inside it is its own, as C reads it.
+    pub fields: Vec<FieldAt>,
+    /// C++ runs code when one dies: a destructor it declares, or one a member or base has.
+    pub destructs: bool,
+    /// Its move is code of its own, a move constructor it declares or a member's: copying
+    /// its bytes would leave it wrong, as a class that keeps its own address is. The C
+    /// output keeps one on the heap, and moves the pointer to it (T-0352).
+    pub boxed: bool,
+    /// It has a public constructor taking no arguments, which makes a moved-from one again.
+    pub default_ctor: bool,
+}
+
+/// A field of a [`Layout`]: where it starts, in bits from the class's start, and the size
+/// of its type in bytes. `bits` is a bit-field's width, and 0 for any other field.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldAt {
+    pub name: String,
+    pub offset_bits: u64,
+    pub size: u64,
+    #[serde(default)]
+    pub bits: u32,
 }
 
 impl Header {

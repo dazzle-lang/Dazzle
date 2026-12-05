@@ -282,11 +282,6 @@ pub(crate) fn stamp_inputs(stamp: &str) -> Option<Vec<Input>> {
         .collect()
 }
 
-/// The paths of the files `stamp`, a stamp's text, lists.
-pub(crate) fn stamp_paths(stamp: &str) -> Vec<PathBuf> {
-    stamp_inputs(stamp).unwrap_or_default().into_iter().map(|i| i.path).collect()
-}
-
 /// How much older than its stamp a file's time must be before the time is trusted. A file
 /// written again within the same tick of its file system's clock keeps the same time, and
 /// some file systems tick every 2 s; so a file written that close to when the stamp was is

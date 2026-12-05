@@ -5,7 +5,7 @@ milestone: M12
 status: open
 kind: deferral
 area: codegen
-where: `dz_cpp/src/lib.rs`, `ExprKind::Range`
+where: `crates/dz_c/src/lower.rs`, `ExprKind::Range`; the checker's `range bounds differ` (DZ0501)
 ---
 
 **What is refused.** A range with both ends is a value: codegen emits the shim's

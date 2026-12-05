@@ -1,9 +1,9 @@
 name: CI
 
-# The compiler is portable Rust, but what it *produces* is C++ built by the host's own
+# The compiler is portable Rust, but what it *produces* is C built by the host's own
 # toolchain, and what it reads is headers parsed by the host's libclang. Those are the
 # parts that differ per platform, so the point of this matrix is not the Rust build —
-# it is that `dz` drives three different C++ toolchains to the same result.
+# it is that `dz` drives four different C toolchains to the same result.
 #
 # Lints run on a **pinned** toolchain, and the build and tests on stable. `-D warnings`
 # against a floating stable means any new lint Rust ships turns CI red through no change of
@@ -79,35 +79,37 @@ jobs:
         include:
           - name: linux
             os: ubuntu-latest
+            cc: gcc
             cxx: g++
           - name: macos
             os: macos-latest
+            cc: clang
             cxx: clang++
-          # clang for the C output too (T-0345): Windows has no `cc` to fall back on.
+          # Windows has no `cc` to fall back on (T-0345).
           - name: windows
             os: windows-latest
-            cxx: clang++
             cc: clang
+            cxx: clang++
           # MSVC's `cl.exe` (M21, T-0256). `dz` finds the installed Visual Studio toolset, so the job
           # needs no Developer Prompt. `/WX` makes every warning at `/W4` an error in every
           # program the suite builds, at the optimisation level it is built with: invariant 7
-          # on a third compiler. The C output's run test builds through `cl.exe` as well, and
-          # fails on any warning it prints (T-0345).
+          # on a third compiler.
           - name: msvc
             os: windows-latest
-            cxx: cl
-            cxxflags: /WX
             cc: cl
+            cxx: cl
+            cflags: /WX
 
     env:
-      # Which C++ compiler `dz` drives. Without it `dz` picks the first of clang++, g++,
-      # c++ that it finds, and the matrix would not know which one it tested.
+      # Which C compiler builds Dazzle's output, C (D-0145). Without it `dz` picks TCC for a
+      # debug build and the first of cc, clang and gcc otherwise, and the matrix would not
+      # know which one it tested.
+      DZ_CC: ${{ matrix.cc }}
+      # Which C++ compiler builds the wrappers over an imported C++ header and a library's
+      # C++ sources (T-0352), and links a program that has them.
       DZ_CXX: ${{ matrix.cxx }}
       # Extra flags for the generated code, after `dz`'s own: `/WX` on the msvc row.
-      DZ_CXXFLAGS: ${{ matrix.cxxflags }}
-      # Which C compiler the C output is built with (`--backend c`). Empty on Linux and
-      # macOS, where `dz` takes `cc`.
-      DZ_CC: ${{ matrix.cc }}
+      DZ_CFLAGS: ${{ matrix.cflags }}
 
     steps:
       # The examples' C libraries are not in the repository: `every_example_builds` has `dz`
@@ -222,15 +224,15 @@ jobs:
         run: |
           rustc -vV
           # Report the installed Visual Studio version from an ordinary shell.
-          if [ "$DZ_CXX" = cl ]; then
+          if [ "$DZ_CC" = cl ]; then
             "/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest \
               -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 \
               -property catalog_productDisplayVersion
           else
+            "$DZ_CC" --version
             "$DZ_CXX" --version
           fi
-          echo "DZ_CXXFLAGS=${DZ_CXXFLAGS:-<unset>}"
-          echo "DZ_CC=${DZ_CC:-<unset>}"
+          echo "DZ_CFLAGS=${DZ_CFLAGS:-<unset>}"
           echo "LIBCLANG_PATH=${LIBCLANG_PATH:-<unset>}"
           cmake --version | head -1
           ninja --version || echo "no ninja"
@@ -274,16 +276,16 @@ jobs:
         if: matrix.name != 'msvc'
         run: cargo test --workspace
 
-      # Exercise generated C++, cache invalidation and the language feature matrix under cl.
+      # Exercise generated C, cache invalidation and the language feature matrix under cl.
       - name: Test (msvc)
         if: matrix.name == 'msvc'
         run: cargo test -p dz --test run --test incremental --test matrix
 
-      # Invariant 7: generated C++ must compile warning-clean on more than one compiler.
+      # Invariant 7: generated C must compile warning-clean on more than one compiler.
       # `run.rs` builds with whichever it is given, so on the platform that has both, it runs
-      # again against the other. Only it: nothing else reads DZ_CXX (`matrix.rs` already
-      # tries every compiler present), and re-running the whole suite here doubled the job.
-      - name: Test against clang++ as well
+      # again against the other. Only it: `matrix.rs` already tries every compiler present,
+      # and re-running the whole suite here doubled the job.
+      - name: Test against clang as well
         if: matrix.name == 'linux'
         env:
           DZ_CXX: clang++
@@ -335,13 +337,14 @@ jobs:
   # Spec §1.1 promises that safe code reaches no undefined behaviour (D-0094). The evidence
   # is every program that runs, built under AddressSanitizer and UBSan with regions on and
   # off, plus the examples that need no window (T-0132). A wrong placement especially is a
-  # use after free that may still print the right answer. Linux and clang++ only: the
+  # use after free that may still print the right answer. Linux and clang only: the
   # sanitizers are the same everywhere, and this runner ships their runtimes.
   sanitizers:
     name: sanitizers
     if: github.event_name != 'push' || github.event.head_commit.committer.email != 'noreply@github.com'
     runs-on: ubuntu-latest
     env:
+      DZ_CC: clang
       DZ_CXX: clang++
     steps:
       # `examples/stb` is the one headless example with a C library, which `dz` fetches with
@@ -367,7 +370,7 @@ jobs:
           fi
           echo "found $lib"
           echo "LIBCLANG_PATH=$(dirname "$lib")" >> "$GITHUB_ENV"
-          clang++ --version
+          clang --version
 
       - name: Run every program under the sanitizers
         run: cargo test -p dz --test run sanitizers -- --ignored
@@ -378,15 +381,15 @@ jobs:
   # combined with AddressSanitizer, and once per compiler: the runtime's atomics and the pool
   # are written separately for each.
   tsan:
-    name: tsan (${{ matrix.cxx }})
+    name: tsan (${{ matrix.cc }})
     if: github.event_name != 'push' || github.event.head_commit.committer.email != 'noreply@github.com'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        cxx: [clang++, g++]
+        cc: [clang, gcc]
     env:
-      DZ_CXX: ${{ matrix.cxx }}
+      DZ_CC: ${{ matrix.cc }}
     steps:
       - uses: actions/checkout@v7
 
@@ -402,7 +405,7 @@ jobs:
         run: sudo sysctl vm.mmap_rnd_bits=28
 
       - name: Show the compiler
-        run: ${{ matrix.cxx }} --version
+        run: ${{ matrix.cc }} --version
 
       # The threaded programs, and a fixed seed of the parallel fuzzer (T-0277).
       - name: Run every program that starts a thread under ThreadSanitizer

@@ -78,4 +78,17 @@ fn main() {
     // A named template instantiation is an ordinary type (spec §15.4).
     let pair = shp::IntPair(3, 9)
     println!("pair {} {}", pair.first(), pair.sum())
+
+    // Bit-fields are written by Dazzle and read back by C++ (spec §15.6).
+    let mut packed = shp::shapes::Packed{ c: 1 }
+    packed.x = 15
+    packed.y = 63
+    packed.z = 7
+    packed.on = true
+    println!("packed {} {} {} {}", packed.x, packed.y, packed.z, packed.sum())
+
+    // A class kept on the heap has its field written in place.
+    let mut tagged = shp::shapes::Tagged(20)
+    tagged.tag += 1
+    println!("tagged {} {}", tagged.tag, tagged.twice())
 }

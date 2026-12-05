@@ -205,77 +205,6 @@ pub fn standard(cxx: &str, standard: &str) -> String {
     }
 }
 
-/// The flags every file of Dazzle's own code is compiled with, besides the standard and the
-/// optimisation level. Not for a vendored library, which keeps the semantics its authors
-/// wrote it against.
-pub fn generated_code(cxx: &str) -> Vec<String> {
-    let flags: &[&str] = match family(cxx) {
-        // spec §16.5 — nothing generated may need exceptions or RTTI. No `-fwrapv`: integer
-        // arithmetic wraps in every build (spec §5.1, 18.63), but the generated code does it
-        // itself, through the unsigned type, since `cl.exe` has no such flag (T-0255). Taken
-        // out on 2026-12-01, once the benchmarks showed it changed nothing (instruction
-        // counts the same to 0.01%, `roguelike_frames` 1.5% fewer on clang++ without it), and
-        // every `tests/run` program ran clean under `-fsanitize=signed-integer-overflow`.
-        //
-        // Two more things C++ leaves undefined that safe Dazzle can reach (T-0133, D-0094).
-        // `-fno-finite-loops`: C++ lets the optimiser assume a loop with no side effects ends,
-        // and clang++ and g++ both deleted `while x < 10 {}` with `x` unchanged, returning past
-        // it; Dazzle runs the loop as written. `-fno-strict-aliasing`: a pointer cast inside
-        // `unsafe`, or in `std`'s trusted bodies, reads the bytes there as the type it names,
-        // rather than letting the optimiser assume two types never share memory. Neither moved
-        // the whole-program benchmarks beyond their noise.
-        Family::Gnu => &[
-            "-fno-exceptions",
-            "-fno-rtti",
-            "-Wall",
-            "-Wextra",
-            "-fno-finite-loops",
-            "-fno-strict-aliasing",
-        ],
-        // The same promises under `cl.exe` (T-0255). No exceptions: no `/EH`, and the
-        // standard library told so. Wrapping arithmetic is in the generated code itself, and a
-        // loop with no effect is kept by the barrier it starts with, `DZ_LOOP_ALIVE()`. Strict
-        // aliasing needs nothing: MSVC does no type-based alias analysis.
-        //
-        // `/utf-8`: the generated code and its string literals are UTF-8, where `cl.exe` would
-        // read them in the system's code page. `/permissive-`: the standard's rules, two-phase
-        // lookup among them, as the other compilers apply them. `/Zc:nrvo`: a named value
-        // returned is built in place even at `/Od`, as clang++ and g++ do. No program's output
-        // depends on it any more (T-0260): the generated code returns no named value of its
-        // own making, and a program's `return l` moves `l` explicitly (D-0143). It is kept for
-        // the code it makes, which is then the same shape as the other compilers'.
-        // `/bigobj`: `std`'s instances are more sections than an object holds by default.
-        //
-        // `/W4`, with the warnings that are about a correct program turned off (T-0256), each
-        // for its reason. C4723, "potential divide by 0": the optimiser saw a float divided by
-        // a zero, which is an infinity or NaN by IEEE 754 (spec §5.1). An integer division
-        // never reaches C++'s `/` with a divisor that can be zero; it goes through `num::div`,
-        // which panics. C4702, "unreachable code": at `/O2` it is code the optimiser found
-        // dead after inlining, a bounds check's panic known to fail in one caller, reported
-        // against the lines of what was inlined; at `/Od` it is the trap `dz` writes after a
-        // body whose every path returns where C++ cannot always see it (an exhaustive
-        // `switch`), unreachable on purpose. Neither says anything is wrong. C4459, "declaration
-        // hides global declaration", and C4458 for a member: a local may shadow a field,
-        // a constant, static or function
-        // of its module, and the emitter writes every use of the item qualified (T-0121).
-        Family::Msvc => &[
-            "/nologo",
-            "/GR-",
-            "/D_HAS_EXCEPTIONS=0",
-            "/W4",
-            "/wd4458",
-            "/wd4459",
-            "/wd4702",
-            "/wd4723",
-            "/utf-8",
-            "/permissive-",
-            "/Zc:nrvo",
-            "/bigobj",
-        ],
-    };
-    flags.iter().map(|f| (*f).to_owned()).collect()
-}
-
 pub fn define(cxx: &str, define: &str) -> String {
     match family(cxx) {
         Family::Gnu => format!("-D{define}"),
@@ -382,11 +311,6 @@ pub fn lto(cxx: &str, level: Optimize, gcc: bool) -> String {
 }
 
 pub const THIN_LTO: &str = "-flto=thin";
-
-/// Whether `flag` is one [`lto`] gives.
-pub fn is_lto(flag: &str) -> bool {
-    flag.starts_with("-flto") || flag == "/GL"
-}
 
 /// Compiling one file: `source` to `object`, with the headers it read listed in `depfile`.
 /// `cl.exe` lists them as JSON, which `native::write_stamp` reads as it reads a make rule.

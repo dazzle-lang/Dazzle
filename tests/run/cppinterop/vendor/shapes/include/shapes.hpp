@@ -131,6 +131,37 @@ private:
     T b;
 };
 
+// Bit-fields, which C places where C++ does when given the same declarations (spec
+// §15.6): one packed after a `char`, a private one leaving a gap Dazzle cannot name, and
+// two types sharing a storage unit.
+class Packed {
+public:
+    char c;
+    unsigned x : 4;
+
+private:
+    unsigned hidden : 9;
+
+public:
+    unsigned y : 6;
+    unsigned char z : 3;
+    bool on : 1;
+
+    int sum() const { return c + x + y + z + on + static_cast<int>(hidden); }
+};
+
+// A class whose move is code is kept on the heap behind the C (spec §15.6); its public
+// field is still read and written in place.
+class Tagged {
+public:
+    explicit Tagged(int v) : tag(v) {}
+    Tagged(Tagged&& other) : tag(other.tag) { other.tag = 0; }
+
+    int twice() const { return tag * 2; }
+
+    int tag;
+};
+
 }  // namespace shapes
 
 #endif

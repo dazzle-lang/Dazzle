@@ -22,7 +22,7 @@ it, so a kill the checker counts is one that happens.
     cargo build -p dz
     python tools/fuzz_ties.py                    # 200 cases, seed 1
     python tools/fuzz_ties.py --cases 1000 --seed 7 --jobs 16
-    python tools/fuzz_ties.py --cxx g++
+    python tools/fuzz_ties.py --cc gcc
 
 Each case is one function of a batch program, so a batch costs two builds, not one per
 case. Findings are written to `target/fuzz_ties/findings/` (`--work` moves it), one program each,
@@ -761,15 +761,15 @@ def check(path, starts):
     return errors
 
 
-def build(path, cxx, allow=None):
+def build(path, cc, allow=None):
     """Build the batch under the sanitizers; the executable, or the build's output."""
-    env = {"DZ_CXX": cxx, "DZ_CXXFLAGS": SANITIZE, "DZ_REGIONS": "0"}
+    env = {"DZ_CC": cc, "DZ_CFLAGS": SANITIZE, "DZ_REGIONS": "0"}
     if allow:
         env["DZ_FUZZ_ALLOW"] = ",".join(sorted(allow))
-    r = dz(["build", "--backend", "cpp", "."], path, env)
+    r = dz(["build", "."], path, env)
     if r.returncode != 0:
         return None, r.stdout + r.stderr
-    exe = path / "build" / "bin" / "fuzz"
+    exe = path / "build" / "c" / "bin" / "fuzz"
     return exe, ""
 
 
@@ -806,7 +806,7 @@ def main():
     ap.add_argument("--cases", type=int, default=200)
     ap.add_argument("--batch", type=int, default=50, help="cases per program built")
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--cxx", default="clang++")
+    ap.add_argument("--cc", default="clang")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--dz", default=str(ROOT / "target" / "debug" / "dz"),
                     help="a debug build of dz, which reads DZ_FUZZ_ALLOW")
@@ -862,7 +862,7 @@ def main():
                 continue
             part = [(k, by_k[k]) for k in ks]
             starts = write_project(path, part)
-            exe, out = build(path, args.cxx, allow)
+            exe, out = build(path, args.cc, allow)
             if exe is None:
                 failed_builds += 1
                 f = findings / f"build-{args.seed}-{first}-{label}.txt"
@@ -887,7 +887,7 @@ def main():
         return sum(1 for o in tally[label].values() if o == outcome)
 
     print()
-    print(f"seed {args.seed}, {args.cases} cases, {args.cxx}")
+    print(f"seed {args.seed}, {args.cases} cases, {args.cc}")
     n = len(tally["accepted"])
     print(f"accepted: {n}  clean {count('accepted', 'clean')}, panicked {count('accepted', 'panic')}, "
           f"flagged {count('accepted', 'report')}, crashed {count('accepted', 'crash')}, "

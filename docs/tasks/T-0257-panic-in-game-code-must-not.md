@@ -5,7 +5,7 @@ milestone: M13
 status: open
 kind: design
 area: tooling
-where: `crates/dz_cpp/src/runtime.rs` (the runtime's panic); `crates/dz/src/build.rs` (`-fno-exceptions`, ~464); spec §9.8 (panics abort), §16.5 (no exceptions), §17.6 (hot reload)
+where: `crates/dz_c/src/runtime.rs` (`dz_panic`); spec §9.8 (panics abort), §16.5 (no exceptions), §17.6 (hot reload)
 ---
 
 Raised by the user on 2026-11-18: a game engine written in Dazzle loads the game as a DLL,

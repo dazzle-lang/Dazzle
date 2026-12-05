@@ -1,0 +1,9 @@
+[module]
+name    = "former_cpp_errors"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

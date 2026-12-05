@@ -282,7 +282,7 @@ fn update() {
 }
 ```
 
-The generated C++ passes a pre-built static `SourceLocation` at each call site: zero runtime
+The generated C passes a pre-built static `SourceLocation` at each call site: zero runtime
 cost, no `__FILE__` macro trickery.
 
 ```dz

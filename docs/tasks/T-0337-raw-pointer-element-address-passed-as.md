@@ -2,7 +2,7 @@
 id: T-0337
 title: A raw pointer's element address passed as a pointer argument emits the element
 milestone: none
-status: open
+status: done
 kind: bug
 area: codegen
 ---
@@ -33,3 +33,6 @@ fn main() {
 argument in `dz_cpp` (`crates/dz_cpp/src/lib.rs`), where a block's value that is an address
 of an element seems to lose its `&`. Done means the program above prints `9`, as a case in
 `tests/run/`.
+
+**Done (2026-12-05), with the C++ output (T-0342).** The C output passes the address, and
+the program above prints `9`; it is a case in `tests/run/former_cpp_errors`.

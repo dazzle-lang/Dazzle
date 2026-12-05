@@ -1,6 +1,6 @@
 //! The lowered form of a body: what `dz_c` decides before it prints anything (T-0338).
 //!
-//! Everything C++ did for `dz_cpp` by itself is explicit here: every drop is a statement at
+//! Everything C++ did by itself for the C++ backend is explicit here: every drop is a statement at
 //! the exit it runs on, every temporary a named local, every call a call of one concrete
 //! function. It stays shaped like the source — blocks, loops, `if` — rather than a graph of
 //! basic blocks, so the C printed from it reads like the program and steps well in a
@@ -252,10 +252,13 @@ pub enum Stmt {
     Return(Option<Expr>),
     Block(Vec<Stmt>),
     /// `switch (subject) { case …: … }`; every case ends in `break` unless it diverges.
+    /// `closed` when the cases cover every value the subject can hold, a union's tag: with
+    /// no `default`, the last case is the default too.
     Switch {
         subject: Expr,
         cases: Vec<(Vec<Expr>, Vec<Stmt>)>,
         default: Option<Vec<Stmt>>,
+        closed: bool,
     },
     /// `#line N "file"` before the statement that follows (spec §16.3).
     Line(u32, String),
@@ -386,17 +389,18 @@ fn print_stmt(s: &Stmt, indent: usize, out: &mut String) {
             pad(indent, out);
             out.push_str("}\n");
         }
-        Stmt::Switch { subject, cases, default } => {
+        Stmt::Switch { subject, cases, default, closed } => {
             pad(indent, out);
             out.push_str("switch (");
             subject.print(out);
             out.push_str(") {\n");
             let last = cases.len().wrapping_sub(1);
             for (i, (values, body)) in cases.iter().enumerate() {
-                // A `switch` with no `default` covers every case (spec §10.3), so its last
-                // case is the default too: C's compilers then see no path out of it, and
-                // a value function made of one does not warn that it might return nothing.
-                if default.is_none() && i == last {
+                // A union's `switch` with no `default` covers every case (spec §10.3), so
+                // its last case is the default too, and C's compilers see no test that
+                // cannot fail (T-0222). Not an enum's: one from C can hold a value no
+                // variant names, which reaches the `dz_unreachable` after the switch.
+                if default.is_none() && *closed && i == last {
                     pad(indent, out);
                     out.push_str("default:\n");
                 }

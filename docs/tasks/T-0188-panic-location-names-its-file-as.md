@@ -5,7 +5,7 @@ milestone: M15
 status: open
 kind: design
 area: tooling
-where: `source_location` in `crates/dz_cpp/src/lib.rs`; the paths `dz_project` gives the source map
+where: `location` in `crates/dz_c/src/lower.rs` and `Gen::location` in `crates/dz_c/src/lib.rs`; the paths `dz_project` gives the source map
 ---
 
 **What it is.** A `SourceLocation` (`#location`, `#file`, a panic's "at" line) names its

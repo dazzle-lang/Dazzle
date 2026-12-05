@@ -16,7 +16,7 @@ design question for after stage 2's first round. It needs a decision file.
 |---|---|
 | Sites, the proposer, the decisions and their reasons | `dz_flow/src/placement.rs` (`place_with`, `Decision`, `Decision::label`) |
 | The check that refuses a wrong placement | `analyse_regions` in `dz_flow/src/ties/body.rs` (`region_site`, `region_end`) |
-| The hidden result placement every call can pass | `RESULT_PLACEMENT`, `placement_arg` in `dz_cpp/src/lib.rs` |
+| The hidden result placement every call can pass | `RESULT_PLACEMENT` in `crates/dz_c/src/lower.rs` |
 | The region arena | `std/memory/scope_arena.dz`, `scope_pool.dz` |
 
 **What it is.** One region per pass of the game's update loop, shared by the functions the

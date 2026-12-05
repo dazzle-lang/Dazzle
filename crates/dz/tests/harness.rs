@@ -1,6 +1,6 @@
 //! `dz test` and `dz bench` for a program to read (T-0066): `--format=json` puts one
 //! document on standard output, and the exit code says whether the project failed to build
-//! (1) or what ran failed (2). Through the C++ output and the C one alike (T-0342).
+//! (1) or what ran failed (2).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -85,9 +85,4 @@ fn told_apart(name: &str, backend: &[&str]) {
 #[test]
 fn a_failing_test_is_told_from_a_project_that_does_not_build() {
     told_apart("tests", &[]);
-}
-
-#[test]
-fn a_failing_test_is_told_from_a_project_that_does_not_build_through_c() {
-    told_apart("tests-c", &["--backend", "c"]);
 }

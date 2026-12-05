@@ -1,0 +1,802 @@
+//! C++ libraries through C wrappers the compiler writes (T-0352, D-0145).
+//!
+//! C cannot include a C++ header, nor call what one declares: a namespace's functions, an
+//! overload and a class's methods have mangled names, and a class is made and destroyed by
+//! code. So for each C++ header a program imports, `dz` writes `extern "C"` functions that
+//! call what the header declares, which a C++ compiler builds and the C output calls as it
+//! calls any C function. The whole header is wrapped, one translation unit to each
+//! declaration ([`units`]), built the first time a program imports it and kept for every
+//! project of the user's, so calling a function for the first time compiles nothing; a link
+//! takes the objects whose functions the C names.
+//!
+//! **What crosses.** Only what C and C++ agree on: numbers, `bool`, an enum as its integer,
+//! and pointers. A class goes by pointer both ways: a parameter by value is a pointer to the
+//! bytes the C built or moved there, which the wrapper moves into the call and then destroys,
+//! and a result by value is built where the C's pointer says. A reference is a pointer. So
+//! neither side needs to know how the other passes a struct, and the C's own struct for a
+//! class only needs its size, its alignment and its public fields where C++ put them.
+//!
+//! **A class in C** is a struct of the same size and alignment, its public fields at their
+//! offsets and the rest bytes of padding (`Gen::define_mirror`). A class whose move is code
+//! of its own, as one that keeps its own address, cannot be moved as bytes, which is how C
+//! moves everything: it is kept on the heap, and the C struct holds the pointer to it
+//! ([`Layout::boxed`]). Its drop is its destructor, through a wrapper; a moved-from one is
+//! made again by its default constructor, where it has one, before that runs.
+
+use std::fmt::Write;
+
+use dz_check::ItemSig;
+use dz_cppimport::{CType, Decl, DeclKind, Header, Layout, Method, Param};
+use dz_hir::ty::Ty;
+use dz_project::ModuleId;
+use dz_resolve::SymbolId;
+
+use crate::types::{field_name, sanitize};
+use crate::Gen;
+
+/// What a wrapper calls: a free function, or a member of a class, both by their index in
+/// the header ([`Header::decls`], a class's `methods`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    Fn(usize),
+    Method(usize, usize),
+}
+
+/// One translation unit of wrappers: its file's stem, the functions it defines, its text.
+/// A unit that defines none checks the layouts the C output was given, and is compiled but
+/// never linked.
+pub struct Unit {
+    pub name: String,
+    pub symbols: Vec<String>,
+    pub text: String,
+}
+
+fn prefix(module: &str) -> String {
+    format!("dzw_{}", sanitize(&module.replace("::", "_")))
+}
+
+/// The wrapper of `target` called with its first `arity` parameters: the rest are defaults,
+/// which C++ supplies, so each count a call may stop at is a function of its own.
+pub fn symbol(module: &str, header: &Header, target: Target, arity: usize) -> String {
+    let p = prefix(module);
+    let (base, all) = match target {
+        Target::Fn(i) => {
+            let d = &header.decls[i];
+            let n = match &d.kind {
+                DeclKind::Fn { params, .. } => params.len(),
+                _ => 0,
+            };
+            (format!("{p}_{}_{i}", sanitize(&d.name)), n)
+        }
+        Target::Method(i, k) => {
+            let d = &header.decls[i];
+            let m = &methods(d)[k];
+            let name = if m.is_ctor { "new".to_owned() } else { sanitize(&m.name) };
+            (format!("{p}_{}_{name}_{i}_{k}", sanitize(&d.name)), m.params.len())
+        }
+    };
+    if arity < all {
+        format!("{base}_a{arity}")
+    } else {
+        base
+    }
+}
+
+/// The wrapper that destroys a class `decl` (its destructor, or its heap box's `delete`).
+pub fn drop_symbol(module: &str, header: &Header, decl: usize) -> String {
+    format!("{}_{}_drop_{decl}", prefix(module), sanitize(&header.decls[decl].name))
+}
+
+/// The wrapper that makes a moved-from class `decl` again with its default constructor.
+pub fn reset_symbol(module: &str, header: &Header, decl: usize) -> String {
+    format!("{}_{}_reset_{decl}", prefix(module), sanitize(&header.decls[decl].name))
+}
+
+fn methods(d: &Decl) -> &[Method] {
+    match &d.kind {
+        DeclKind::Struct { methods, .. } => methods,
+        _ => &[],
+    }
+}
+
+/// How few arguments a call of these parameters may give: up to the last without a default.
+fn least(params: &[Param]) -> usize {
+    params.iter().rposition(|p| !p.has_default).map_or(0, |i| i + 1)
+}
+
+/// The wrapper of `target` at `arity`, if the header's types let it be written: its symbol.
+/// The C output asks this before calling one, so it never names a wrapper [`units`] did
+/// not write.
+pub fn wrapper(module: &str, header: &Header, target: Target, arity: usize) -> Option<String> {
+    let lib = Lib { header };
+    let sym = symbol(module, header, target, arity);
+    lib.callable(target, arity, &sym).map(|_| sym)
+}
+
+/// Every wrapper of a header, a translation unit to each declaration (see [`Unit`]).
+pub fn units(module: &str, header: &Header) -> Vec<Unit> {
+    let lib = Lib { header };
+    let prelude = lib.prelude();
+    let mut out = Vec::new();
+    let mut asserts = String::new();
+    for (i, d) in header.decls.iter().enumerate() {
+        match &d.kind {
+            DeclKind::Fn { params, .. } => {
+                let (mut text, mut symbols) = (String::new(), Vec::new());
+                for arity in least(params)..=params.len() {
+                    let sym = symbol(module, header, Target::Fn(i), arity);
+                    if let Some(w) = lib.callable(Target::Fn(i), arity, &sym) {
+                        text.push_str(&w);
+                        symbols.push(sym);
+                    }
+                }
+                if !symbols.is_empty() {
+                    out.push(Unit {
+                        name: format!("f{i}"),
+                        symbols,
+                        text: prelude.clone() + &text,
+                    });
+                }
+            }
+            DeclKind::Struct { opaque: false, methods, .. } => {
+                let Some(layout) = header.layouts.get(&d.cpp) else { continue };
+                let t = &d.cpp;
+                let _ = writeln!(
+                    asserts,
+                    "static_assert(sizeof({t}) == {} && alignof({t}) == {}, \"`{}` is laid out \
+                     differently from how dz read it\");",
+                    layout.size, layout.align, d.name
+                );
+                for (k, m) in methods.iter().enumerate() {
+                    let (mut text, mut symbols) = (String::new(), Vec::new());
+                    for arity in least(&m.params)..=m.params.len() {
+                        let sym = symbol(module, header, Target::Method(i, k), arity);
+                        if let Some(w) = lib.callable(Target::Method(i, k), arity, &sym) {
+                            text.push_str(&w);
+                            symbols.push(sym);
+                        }
+                    }
+                    if !symbols.is_empty() {
+                        let name = format!("m{i}_{k}");
+                        out.push(Unit { name, symbols, text: prelude.clone() + &text });
+                    }
+                }
+                let (mut text, mut symbols) = (String::new(), Vec::new());
+                if layout.boxed {
+                    let sym = drop_symbol(module, header, i);
+                    let _ = writeln!(
+                        text,
+                        "extern \"C\" void {sym}(void* p) {{ delete *static_cast<{t}**>(p); }}"
+                    );
+                    symbols.push(sym);
+                } else if layout.destructs {
+                    let sym = drop_symbol(module, header, i);
+                    let _ = writeln!(
+                        text,
+                        "extern \"C\" void {sym}(void* p) {{ dzw_destroy(static_cast<{t}*>(p)); }}"
+                    );
+                    symbols.push(sym);
+                    if layout.default_ctor {
+                        let sym = reset_symbol(module, header, i);
+                        let _ = writeln!(
+                            text,
+                            "extern \"C\" void {sym}(void* p) {{ ::new (p) {t}(); }}"
+                        );
+                        symbols.push(sym);
+                    }
+                }
+                if !symbols.is_empty() {
+                    out.push(Unit {
+                        name: format!("c{i}"),
+                        symbols,
+                        text: prelude.clone() + &text,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    if !asserts.is_empty() {
+        out.push(Unit { name: "layout".to_owned(), symbols: Vec::new(), text: prelude + &asserts });
+    }
+    out
+}
+
+/// What a named type of the header is, to a wrapper.
+enum Named<'h> {
+    /// A class it defines, by its C++ spelling, and whether the C keeps it on the heap.
+    Class(&'h str, bool),
+    /// A struct it only declares, which goes only by pointer.
+    Handle(&'h str),
+    Enum(&'h str),
+}
+
+struct Lib<'h> {
+    header: &'h Header,
+}
+
+impl<'h> Lib<'h> {
+    fn prelude(&self) -> String {
+        let mut s = String::from(
+            "// Generated by the Dazzle compiler: C functions over a C++ library's headers, which\n\
+             // the C output calls (T-0352). Do not edit.\n\
+             #include <cstddef>\n#include <cstdint>\n#include <memory>\n#include <new>\n\
+             #include <utility>\n",
+        );
+        for h in &self.header.requested {
+            let _ = writeln!(s, "#include <{h}>");
+        }
+        s.push_str(
+            "template <class T> inline void dzw_destroy(T* p) { p->~T(); }\n\
+             // A class passed by value: the bytes the C moved there, destroyed once the call\n\
+             // has moved them on.\n\
+             template <class T> struct dzw_sink { void* p; ~dzw_sink() { dzw_destroy(static_cast<T*>(p)); } };\n\
+             template <class T> struct dzw_box_sink { void* p; ~dzw_box_sink() { delete *static_cast<T**>(p); } };\n",
+        );
+        s
+    }
+
+    fn named(&self, cpp: &str) -> Option<Named<'h>> {
+        let mut cpp = cpp;
+        for _ in 0..8 {
+            let d = self
+                .header
+                .decls
+                .iter()
+                .find(|d| d.cpp == cpp && !matches!(d.kind, DeclKind::Fn { .. }))?;
+            match &d.kind {
+                DeclKind::Struct { opaque: true, .. } => return Some(Named::Handle(&d.cpp)),
+                DeclKind::Struct { .. } => {
+                    let boxed = self.header.layouts.get(&d.cpp).is_some_and(|l| l.boxed);
+                    return Some(Named::Class(&d.cpp, boxed));
+                }
+                DeclKind::Enum { .. } => return Some(Named::Enum(&d.cpp)),
+                DeclKind::Alias { target } => cpp = target,
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    fn class(&self, ty: &CType) -> Option<(&'h str, bool)> {
+        match ty {
+            CType::Named(n) => match self.named(n)? {
+                Named::Class(cpp, boxed) => Some((cpp, boxed)),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// `ty` as C++ spells it, for a cast: a fixed-width integer for an integer, whose
+    /// pointers the header's own spelling replaces where the two differ (`Param::c_cast`).
+    fn spell(&self, ty: &CType) -> Option<String> {
+        Some(match ty {
+            CType::Void => "void".into(),
+            CType::Bool => "bool".into(),
+            CType::Int(i) if matches!(i.bits, 8 | 16 | 32 | 64) => {
+                format!("std::{}int{}_t", if i.signed { "" } else { "u" }, i.bits)
+            }
+            CType::Int(_) => return None,
+            CType::Size { signed: true } => "std::ptrdiff_t".into(),
+            CType::Size { signed: false } => "std::size_t".into(),
+            CType::Float { bits: 32 } => "float".into(),
+            CType::Float { bits: 64 } => "double".into(),
+            CType::Float { .. } => "long double".into(),
+            CType::CStr => "const char*".into(),
+            CType::Ptr { pointee, .. } if matches!(**pointee, CType::Fn { .. }) => return None,
+            CType::Ptr { mutable, pointee } => {
+                format!("{}{} *", self.spell(pointee)?, if *mutable { "" } else { " const" })
+            }
+            CType::Named(n) => match self.named(n)? {
+                Named::Class(cpp, _) | Named::Handle(cpp) | Named::Enum(cpp) => cpp.to_owned(),
+            },
+            CType::Fn { params, ret } => {
+                let ps: Option<Vec<String>> = params.iter().map(|p| self.spell(p)).collect();
+                format!("{} (*)({})", self.spell(ret)?, ps?.join(", "))
+            }
+            CType::Ref { .. } | CType::Array { .. } | CType::Unsupported(_) => return None,
+        })
+    }
+
+    /// Parameter `k`: how the wrapper declares it, the argument it passes, and a guard
+    /// destroying what was moved in, once the call is done.
+    fn param(&self, k: usize, p: &Param) -> Option<(String, String, Option<String>)> {
+        let a = format!("a{k}");
+        let void = format!("void* {a}");
+        Some(match &p.ty {
+            CType::Named(n) => match self.named(n)? {
+                Named::Class(t, true) => (
+                    void,
+                    format!("std::move(**static_cast<{t}**>({a}))"),
+                    Some(format!("    dzw_box_sink<{t}> g{k}{{{a}}};\n")),
+                ),
+                Named::Class(t, false) => (
+                    void,
+                    format!("std::move(*static_cast<{t}*>({a}))"),
+                    Some(format!("    dzw_sink<{t}> g{k}{{{a}}};\n")),
+                ),
+                Named::Enum(t) => (format!("{t} {a}"), a, None),
+                Named::Handle(_) => return None,
+            },
+            CType::Ref { referent, .. } => match self.class(referent) {
+                Some((t, true)) => (void, format!("**static_cast<{t}**>({a})"), None),
+                Some((t, false)) => (void, format!("*static_cast<{t}*>({a})"), None),
+                None => match &p.c_cast {
+                    Some(c) => (void, format!("({c}){a}"), None),
+                    None => (void, format!("*static_cast<{}*>({a})", self.spell(referent)?), None),
+                },
+            },
+            CType::Ptr { pointee, .. } => match (self.class(pointee), &p.c_cast) {
+                (Some((t, true)), _) => (void, format!("*static_cast<{t}**>({a})"), None),
+                (_, Some(c)) => (void, format!("({c}){a}"), None),
+                _ => (void, format!("({}){a}", self.spell(&p.ty)?), None),
+            },
+            CType::Fn { .. } => (void, format!("({}){a}", self.spell(&p.ty)?), None),
+            CType::Array { .. } | CType::Void | CType::Unsupported(_) => return None,
+            scalar => (format!("{} {a}", self.spell(scalar)?), a, None),
+        })
+    }
+
+    /// The wrapper of `target` at `arity`, named `sym`, or `None` where a type in it does
+    /// not cross (see the module's comment).
+    fn callable(&self, target: Target, arity: usize, sym: &str) -> Option<String> {
+        let (params, ret, printf, class, method): (&[Param], &CType, bool, _, _) = match target {
+            Target::Fn(i) => match &self.header.decls.get(i)?.kind {
+                DeclKind::Fn { params, ret, printf, .. } => (params, ret, *printf, None, None),
+                _ => return None,
+            },
+            Target::Method(i, k) => {
+                let d = self.header.decls.get(i)?;
+                let m = methods(d).get(k)?;
+                let boxed = self.header.layouts.get(&d.cpp).is_some_and(|l| l.boxed);
+                (&m.params, &m.ret, false, Some((d.cpp.as_str(), boxed)), Some(m))
+            }
+        };
+        let params = params.get(..arity)?;
+        let mut decls: Vec<String> = Vec::new();
+        let mut guards = String::new();
+        let mut args: Vec<String> = Vec::new();
+        let ctor = method.is_some_and(|m| m.is_ctor);
+        let made = if ctor { class } else { self.class(ret) };
+        if made.is_some() {
+            decls.push("void* dzw_out".into());
+        }
+        if method.is_some_and(|m| m.receiver.is_some()) {
+            decls.push("void* dzw_self".into());
+        }
+        for (k, p) in params.iter().enumerate() {
+            let (decl, arg, guard) = self.param(k, p)?;
+            decls.push(decl);
+            args.push(arg);
+            guards.extend(guard);
+        }
+        // `printf`'s kind: the text is printed, never read as a format (spec §15.2, T-0008).
+        if printf {
+            let text = args.pop()?;
+            args.push("\"%s\"".into());
+            args.push(text);
+        }
+        let args = args.join(", ");
+        let call = match (target, method, class) {
+            (Target::Fn(i), ..) => format!("{}({args})", self.header.decls[i].cpp),
+            (_, Some(m), Some((t, boxed))) if !m.is_ctor => {
+                let object = if boxed {
+                    format!("(*static_cast<{t}**>(dzw_self))")
+                } else {
+                    format!("static_cast<{t}*>(dzw_self)")
+                };
+                format!("{object}->{}({args})", m.name)
+            }
+            (_, Some(_), Some((t, _))) => format!("{t}({args})"),
+            _ => return None,
+        };
+        // A constructor's call is the class's own, `T(args)`; anything else's result is
+        // moved into one.
+        let (ret_c, body) = match (made, ret) {
+            (Some((t, boxed)), _) => {
+                let made = if ctor { call } else { format!("{t}({call})") };
+                let body = if boxed {
+                    format!("*static_cast<{t}**>(dzw_out) = new {made};")
+                } else {
+                    format!("::new (dzw_out) {made};")
+                };
+                ("void".to_owned(), body)
+            }
+            (None, CType::Void) => ("void".to_owned(), format!("{call};")),
+            (None, CType::Ref { referent, .. }) => {
+                if self.class(referent).is_some_and(|(_, boxed)| boxed) {
+                    return None;
+                }
+                ("void*".to_owned(), format!("return (void*)std::addressof({call});"))
+            }
+            (None, CType::Ptr { pointee, .. }) => {
+                if self.class(pointee).is_some_and(|(_, boxed)| boxed) {
+                    return None;
+                }
+                ("void*".to_owned(), format!("return (void*)({call});"))
+            }
+            (None, CType::Fn { .. }) => ("void*".to_owned(), format!("return (void*)({call});")),
+            (None, CType::Named(n)) => match self.named(n)? {
+                Named::Enum(t) => (t.to_owned(), format!("return {call};")),
+                _ => return None,
+            },
+            (None, CType::Array { .. } | CType::Unsupported(_)) => return None,
+            (None, scalar) => (self.spell(scalar)?, format!("return {call};")),
+        };
+        let decls = if decls.is_empty() { "void".to_owned() } else { decls.join(", ") };
+        Some(format!("extern \"C\" {ret_c} {sym}({decls}) {{\n{guards}    {body}\n}}\n"))
+    }
+}
+
+impl Gen<'_> {
+    /// `sym`'s module and declaration, where it is declared by a C++ header the C output
+    /// reaches through wrappers (T-0352).
+    pub(crate) fn wrapped(&self, sym: SymbolId) -> Option<(ModuleId, usize)> {
+        self.wrapped.get(&sym).copied()
+    }
+
+    fn wrapped_decl(&self, sym: SymbolId) -> Option<(&str, &Header, usize)> {
+        let (m, i) = self.wrapped(sym)?;
+        let module = self.ws.module(m);
+        Some((module.name.as_str(), &module.foreign.as_ref()?.header, i))
+    }
+
+    /// The C++ class `sym` is, if it is one: its layout, `None` for a class only declared.
+    pub(crate) fn wrapped_class(&self, sym: SymbolId) -> Option<Option<&Layout>> {
+        let (_, header, i) = self.wrapped_decl(sym)?;
+        let d = &header.decls[i];
+        match &d.kind {
+            DeclKind::Struct { opaque: true, .. } => Some(None),
+            DeclKind::Struct { .. } => Some(header.layouts.get(&d.cpp)),
+            _ => None,
+        }
+    }
+
+    /// Whether a `ty` crosses into a wrapper by pointer: a C++ class by value.
+    pub(crate) fn is_class_value(&self, ty: &Ty) -> bool {
+        matches!(ty, Ty::Named { sym, .. } if matches!(self.wrapped_class(*sym), Some(Some(_))))
+    }
+
+    /// The name C uses for a C++ class: its module and its C++ path, unlike its Dazzle name,
+    /// which two namespaces may both use.
+    pub(crate) fn wrapped_mangle(&self, sym: SymbolId) -> Option<String> {
+        let (m, i) = self.wrapped(sym)?;
+        let d = &self.ws.module(m).foreign.as_ref()?.header.decls[i];
+        let path = d.cpp.trim_start_matches("::").replace("::", "_");
+        Some(format!("{}_{}", self.module_c(m), sanitize(&path)))
+    }
+
+    /// A C++ class as C holds it (see the module's comment): a struct of its size and
+    /// alignment with its public fields at their offsets, or the pointer to it on the heap.
+    /// `false` where `sym` is none.
+    pub(crate) fn define_mirror(
+        &mut self,
+        sym: SymbolId,
+        args: &[Ty],
+        name: &str,
+        def: &mut String,
+    ) -> bool {
+        let Some(class) = self.wrapped_class(sym) else { return false };
+        let Some(layout) = class.cloned() else {
+            // Only declared: C points at one and never holds it.
+            return true;
+        };
+        if layout.boxed {
+            let _ = writeln!(def, "struct {name} {{ void* dzw_obj; }};");
+            return true;
+        }
+        let fields = match self.table.get(sym) {
+            Some(ItemSig::Struct(s)) => {
+                let tys = self.table.field_types(sym, args, &s.fields);
+                s.fields.iter().map(|f| f.name.clone()).zip(tys).collect::<Vec<_>>()
+            }
+            _ => Vec::new(),
+        };
+        let names: Vec<String> = fields.iter().map(|(f, _)| f.clone()).collect();
+        let lines = arrange(&layout, &names);
+        let ctys: Vec<String> = fields.iter().map(|(_, t)| self.c_ty(t)).collect();
+        // `_Alignas` goes on the first member, and a bit-field cannot take it: a mirror that
+        // starts with one puts its body in a union with a member that can.
+        let wrap_body = matches!(lines.first(), Some(Line::Bits(..) | Line::Fill(..)));
+        let align = format!("_Alignas({}) ", layout.align);
+        let align = if wrap_body { "" } else { align.as_str() };
+        let field = |i: usize| format!("{} {}", ctys[i], field_name(&names[i]));
+        let mut body = String::new();
+        for (n, line) in lines.iter().enumerate() {
+            let first = if n == 0 { align } else { "" };
+            let _ = match line {
+                Line::Pad(bytes) => writeln!(body, "    {first}unsigned char dzw_pad{n}[{bytes}];"),
+                Line::Fields(members) if members.len() == 1 => {
+                    writeln!(body, "    {first}{};", field(members[0]))
+                }
+                Line::Fields(members) => {
+                    let inner: Vec<String> = members
+                        .iter()
+                        .enumerate()
+                        .map(|(k, i)| format!("{}{};", if k == 0 { first } else { "" }, field(*i)))
+                        .collect();
+                    writeln!(body, "    union {{ {} }};", inner.join(" "))
+                }
+                Line::Bits(i, width) => writeln!(body, "    {} : {width};", field(*i)),
+                // C's `bool` is one bit wide, so a `bool`'s padding is a byte's.
+                Line::Fill(i, bits) => {
+                    let t = if ctys[*i] == "bool" { "unsigned char" } else { ctys[*i].as_str() };
+                    writeln!(body, "    {t} : {bits};")
+                }
+            };
+        }
+        if body.is_empty() {
+            let _ = writeln!(body, "    {align}unsigned char dzw_bytes[{}];", layout.size.max(1));
+        }
+        if wrap_body {
+            let _ = writeln!(
+                def,
+                "struct {name} {{\n    union {{\n        _Alignas({}) unsigned char dzw_align;\n        struct {{\n{body}        }};\n    }};\n}};",
+                layout.align
+            );
+        } else {
+            let _ = writeln!(def, "struct {name} {{\n{body}}};");
+        }
+        let _ = writeln!(
+            def,
+            "_Static_assert(sizeof(struct {name}) == {}, \"the C++ class's size\");",
+            layout.size
+        );
+        true
+    }
+
+    /// Whether the mirror of the C++ class `sym` has its field `index`: one that starts
+    /// inside another field has no place in a C struct, and reading it is refused rather
+    /// than written as C that names what is not there.
+    pub(crate) fn mirror_has(&self, sym: SymbolId, index: usize) -> bool {
+        let Some(Some(layout)) = self.wrapped_class(sym) else { return true };
+        if layout.boxed {
+            return true;
+        }
+        let Some(s) = self.table.struct_sig(sym) else { return true };
+        let names: Vec<String> = s.fields.iter().map(|f| f.name.clone()).collect();
+        arrange(layout, &names).iter().any(|line| match line {
+            Line::Fields(members) => members.contains(&index),
+            Line::Bits(i, _) => *i == index,
+            Line::Pad(_) | Line::Fill(..) => false,
+        })
+    }
+
+    /// For a C++ class kept on the heap, where its field `index` is in the object: its byte,
+    /// or `None` for a bit-field, which no byte holds. `None` for any other type.
+    pub(crate) fn boxed_field(&self, sym: SymbolId, index: usize) -> Option<Option<u64>> {
+        let Some(Some(layout)) = self.wrapped_class(sym) else { return None };
+        if !layout.boxed {
+            return None;
+        }
+        let name = &self.table.struct_sig(sym)?.fields.get(index)?.name;
+        let place = layout.fields.iter().find(|x| &x.name == name);
+        Some(place.filter(|p| p.bits == 0 && p.offset_bits % 8 == 0).map(|p| p.offset_bits / 8))
+    }
+
+    /// Declares a wrapper the C calls, `ret name(params)`.
+    pub(crate) fn declare_wrapper(&mut self, name: &str, ret: &str, params: &[String]) {
+        if self.helpers.insert(name.to_owned()) {
+            let ps = if params.is_empty() { "void".to_owned() } else { params.join(", ") };
+            let _ = writeln!(self.helper_protos, "{ret} {name}({ps});");
+        }
+    }
+
+    /// The wrapper of `target` of `sym`'s header at `arity`, if one was written.
+    pub(crate) fn wrapper_of(&self, sym: SymbolId, target: Target, arity: usize) -> Option<String> {
+        let (module, header, _) = self.wrapped_decl(sym)?;
+        wrapper(module, header, target, arity)
+    }
+
+    /// The method `name`'s `nth` overload of class `sym`, or its `nth` constructor, as its
+    /// index in the class's declaration.
+    pub(crate) fn wrapped_method(
+        &self,
+        sym: SymbolId,
+        name: Option<&str>,
+        nth: usize,
+    ) -> Option<Target> {
+        let (_, header, i) = self.wrapped_decl(sym)?;
+        let k = methods(&header.decls[i])
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| match name {
+                Some(n) => !m.is_ctor && m.name == n,
+                None => m.is_ctor,
+            })
+            .nth(nth)?
+            .0;
+        Some(Target::Method(i, k))
+    }
+
+    /// The wrapper that destroys a C++ class `sym`, declared, where C++ runs code when one dies.
+    pub(crate) fn wrapper_drop(&mut self, sym: SymbolId) -> Option<String> {
+        let layout = self.wrapped_class(sym)??;
+        if !layout.destructs && !layout.boxed {
+            return None;
+        }
+        let (module, header, i) = self.wrapped_decl(sym)?;
+        let name = drop_symbol(module, header, i);
+        self.declare_wrapper(&name, "void", &["void*".to_owned()]);
+        Some(name)
+    }
+
+    /// The reset of a moved-from C++ class `sym` (spec §6.4): its default constructor, run
+    /// over it, where it destroys itself and has one. `None` leaves it zero.
+    pub(crate) fn wrapper_reset(&mut self, sym: SymbolId) -> Option<String> {
+        let layout = self.wrapped_class(sym)??;
+        if layout.boxed || !layout.destructs || !layout.default_ctor {
+            return None;
+        }
+        let (module, header, i) = self.wrapped_decl(sym)?;
+        let name = reset_symbol(module, header, i);
+        self.declare_wrapper(&name, "void", &["void*".to_owned()]);
+        Some(name)
+    }
+
+    /// A C++ header's constant, as its value: C has no header to name it from.
+    pub(crate) fn wrapped_const(&self, sym: SymbolId) -> Option<String> {
+        let (_, header, i) = self.wrapped_decl(sym)?;
+        match &header.decls[i].kind {
+            DeclKind::Const { value: dz_cppimport::ConstValue::Int(v), .. } => Some(format!("{v}")),
+            DeclKind::Const {
+                value: dz_cppimport::ConstValue::Float { value, single }, ..
+            } => Some(format!("{value:?}{}", if *single { "f" } else { "" })),
+            _ => None,
+        }
+    }
+}
+
+/// Each symbol a wrapped header declares, by its module and index there: what
+/// [`Gen::wrapped`] answers from.
+pub(crate) fn wrapped_symbols(
+    ws: &dz_project::Workspace,
+    res: &dz_resolve::Resolution,
+) -> std::collections::HashMap<SymbolId, (ModuleId, usize)> {
+    let mut out = std::collections::HashMap::new();
+    for (&(m, i), &sym) in &res.foreign_decl {
+        let cpp = ws.module(m).foreign.as_ref().is_some_and(|f| f.header.cpp);
+        // A type two imports declare is the one that defines it, which is the symbol's own.
+        if cpp && res.symbol(sym).module == m {
+            out.insert(sym, (m, i));
+        }
+    }
+    out
+}
+
+/// The tags the C output names of a C++ header's handles, which no C header declares for
+/// it: `struct ImDrawListSharedData;`.
+pub fn handle_tags(header: &Header) -> Vec<String> {
+    header
+        .decls
+        .iter()
+        .filter_map(|d| match &d.kind {
+            DeclKind::Struct { opaque: true, is_union, .. }
+                if d.scope.is_empty() && !d.cpp.contains('<') =>
+            {
+                Some(format!("{} {};", if *is_union { "union" } else { "struct" }, d.name))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// A line of a C++ class's mirror, its fields by their index among the class's.
+enum Line {
+    /// Bytes no field Dazzle names uses.
+    Pad(u64),
+    /// Plain fields at one byte: one, or the members of an anonymous union.
+    Fields(Vec<usize>),
+    /// A bit-field and its width.
+    Bits(usize, u32),
+    /// Bits of a storage unit no field Dazzle names uses, as an unnamed bit-field of the
+    /// type of the field given, which keeps them in that field's storage unit.
+    Fill(usize, u64),
+}
+
+/// The lines of a C struct of `layout` holding `names`, the fields Dazzle sees: each at
+/// the byte C++ put it, in order. A bit-field is written as the same declaration was: C
+/// and C++ lay out bit-fields by one ABI's rules, so the same type and width at the same
+/// bit of a storage unit of that type is the same bits. Gaps inside a storage unit are
+/// unnamed bit-fields, so the next one is in the same unit under every ABI's rules; one
+/// that ends before something starting past the unit is filled to its end, which every ABI
+/// also does. A field that starts inside another has no line.
+fn arrange(layout: &Layout, names: &[String]) -> Vec<Line> {
+    enum Item {
+        /// Plain fields at a byte, the largest one's size.
+        Plain(u64, u64, Vec<usize>),
+        /// A bit-field: its first bit, its type's size, its width.
+        Bit(u64, u64, u32, usize),
+    }
+    let mut items: Vec<Item> = Vec::new();
+    for (i, f) in names.iter().enumerate() {
+        let Some(place) = layout.fields.iter().find(|x| &x.name == f) else { continue };
+        if place.size == 0 {
+            continue;
+        }
+        if place.bits > 0 {
+            items.push(Item::Bit(place.offset_bits, place.size, place.bits, i));
+            continue;
+        }
+        if place.offset_bits % 8 != 0 {
+            continue;
+        }
+        let off = place.offset_bits / 8;
+        match items.iter_mut().find(|x| matches!(x, Item::Plain(o, ..) if *o == off)) {
+            Some(Item::Plain(_, size, members)) => {
+                *size = (*size).max(place.size);
+                members.push(i);
+            }
+            _ => items.push(Item::Plain(off, place.size, vec![i])),
+        }
+    }
+    items.sort_by_key(|x| match x {
+        Item::Plain(off, ..) => *off * 8,
+        Item::Bit(bit, ..) => *bit,
+    });
+    let mut lines = Vec::new();
+    // The next free bit, and the last bit-field's index and the end of its storage unit.
+    let mut pos = 0u64;
+    let mut unit: Option<(usize, u64)> = None;
+    // Fills the storage unit of the last bit-field when what comes next starts past it.
+    let close =
+        |lines: &mut Vec<Line>, pos: &mut u64, unit: &mut Option<(usize, u64)>, next: u64| {
+            if let Some((j, end)) = *unit {
+                if next >= end {
+                    if *pos < end {
+                        lines.push(Line::Fill(j, end - *pos));
+                        *pos = end;
+                    }
+                    *unit = None;
+                }
+            }
+        };
+    for item in items {
+        match item {
+            Item::Plain(off, size, members) => {
+                close(&mut lines, &mut pos, &mut unit, off * 8);
+                let byte = pos.div_ceil(8);
+                if off < byte {
+                    continue;
+                }
+                if off > byte {
+                    lines.push(Line::Pad(off - byte));
+                }
+                lines.push(Line::Fields(members));
+                pos = (off + size) * 8;
+                unit = None;
+            }
+            Item::Bit(bit, size, width, i) => {
+                if bit < pos {
+                    continue;
+                }
+                close(&mut lines, &mut pos, &mut unit, bit);
+                let start = bit / (size * 8) * (size * 8);
+                // A storage unit of its own, past what is written: whole bytes up to it.
+                let byte = pos.div_ceil(8) * 8;
+                if start > byte {
+                    lines.push(Line::Pad((start - byte) / 8));
+                    pos = start;
+                }
+                if pos < start {
+                    // Between `pos` and a byte boundary at `start`: the rest of a byte.
+                    lines.push(Line::Fill(i, start - pos));
+                    pos = start;
+                }
+                if bit > pos {
+                    lines.push(Line::Fill(i, bit - pos));
+                }
+                lines.push(Line::Bits(i, width));
+                pos = bit + u64::from(width);
+                unit = Some((i, start + size * 8));
+            }
+        }
+    }
+    close(&mut lines, &mut pos, &mut unit, layout.size * 8);
+    let byte = pos.div_ceil(8);
+    if !lines.is_empty() && byte < layout.size {
+        lines.push(Line::Pad(layout.size - byte));
+    }
+    lines
+}

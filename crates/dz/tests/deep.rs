@@ -2,9 +2,9 @@
 //! debug build's frames are large, so a chain of twenty additions once overflowed the main
 //! thread's 1 MiB stack on Windows and took the process down — the editor's analysis with
 //! it. `dz` now runs on a thread with a stack of its own, and these drive the real binary,
-//! a debug build in `cargo test`, through checking and C++ emission.
+//! a debug build in `cargo test`, through checking and C emission.
 //!
-//! No C++ compiler is needed: `dz cpp` stops at the generated files.
+//! No C compiler is needed: `dz c` stops at the generated files.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -42,7 +42,7 @@ fn dz(args: &[&str], dir: &PathBuf) {
 fn a_chain_of_two_hundred_additions_checks_and_emits() {
     let dir = project("chain", &vec!["x"; 200].join(" + "));
     dz(&["check"], &dir);
-    dz(&["cpp"], &dir);
+    dz(&["c"], &dir);
 }
 
 #[test]
@@ -51,5 +51,5 @@ fn an_expression_nested_two_hundred_deep_checks_and_emits() {
     let body = format!("{}x{}", "x + (".repeat(200), ")".repeat(200));
     let dir = project("nested", &body);
     dz(&["check"], &dir);
-    dz(&["cpp"], &dir);
+    dz(&["c"], &dir);
 }

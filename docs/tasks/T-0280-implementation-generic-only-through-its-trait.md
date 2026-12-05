@@ -21,7 +21,7 @@ instantiates it at what the receiver's type solves its parameters to:
   parameters from `trait_ref.args` as well as from `self_ty`;
 - `want_impl` and `instantiate_impl` in `crates/dz_mono/src/lib.rs` would request one
   instance per trait argument;
-- `impl_fn_name` in `crates/dz_cpp/src/lib.rs` already mangles the trait's arguments into
+- `impl_fn_name` in `crates/dz_c/src/lib.rs` already mangles the trait's arguments into
   the name, so the instances would not collide, but the non-generic emission loop must not
   emit the template once with its parameter unsolved, which is what wrote `Describe_x__…`.
 
@@ -36,4 +36,4 @@ Wanted for a type that implements one trait at many arguments with one body, the
 | Its test | `tests/errors/impl_parameter_only_in_trait_arguments.dz` |
 | Which implementation a call reaches | `TypeTable::resolve_impl` in `crates/dz_check/src/impls.rs` |
 | Implementation instances | `want_impl`, `instantiate_impl` in `crates/dz_mono/src/lib.rs` |
-| Naming an implementation's functions | `impl_fn_name` in `crates/dz_cpp/src/lib.rs` |
+| Naming an implementation's functions | `impl_fn_name` in `crates/dz_c/src/lib.rs` |

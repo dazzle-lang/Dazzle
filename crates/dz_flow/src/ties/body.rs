@@ -1169,7 +1169,7 @@ struct GuardWatch {
     depth: usize,
 }
 
-/// The `Guarded` nodes of `body` whose guard can be left out, for `dz_cpp` (spec §14.5,
+/// The `Guarded` nodes of `body` whose guard can be left out, for `dz_c` (spec §14.5,
 /// T-0002). Only a body that has a guard on an `Rc` is walked.
 pub fn unguarded(body: &Body, table: &TypeTable, res: &Resolution) -> HashSet<ExprId> {
     let rc = res.lookup(res.prelude, "Rc");

@@ -1,9 +1,9 @@
-//! C11 code generation: the prototype that measures C against C++ (T-0338, D-0145).
+//! C11 code generation, Dazzle's output (T-0338, D-0145).
 //!
-//! Not a copy of `dz_cpp`: almost every line there is shaped by what C++ does by itself
-//! (destructors, references, methods, templates), so `dz_c` reads the same checked and
-//! instantiated program and does those things itself, with `dz_cpp` as the reference for
-//! what each construct means.
+//! It replaced the C++ backend, `dz_cpp` (removed in T-0342), without copying it: almost
+//! every line there was shaped by what C++ does by itself (destructors, references, methods,
+//! templates), so `dz_c` reads the checked and instantiated program and does those things
+//! itself.
 //!
 //! **What it emits.** Every function each module declares, `std`'s included, called or not,
 //! and each generic one at each set of arguments a call reaches it with, from the concrete
@@ -33,6 +33,7 @@ use dz_resolve::{Resolution, SymbolId};
 use dz_span::SourceMap;
 
 mod dyns;
+mod effects;
 mod glue;
 mod ir;
 mod lower;
@@ -43,18 +44,21 @@ mod poly;
 mod reflect;
 mod runtime;
 mod types;
+mod wrap;
 
 pub use pieces::Pieces;
 use pieces::{FnPiece, Helper, Program};
 use types::{sanitize, Types};
+pub use wrap::{units as wrapper_units, Unit as WrapperUnit};
 
 pub struct Emitted {
     /// Each file's name, relative to the output directory, and its text.
     pub files: Vec<(String, String)>,
     /// The `.c` files to compile.
     pub sources: Vec<String>,
-    /// What the program uses that the prototype does not handle yet, once each.
-    pub unsupported: Vec<String>,
+    /// Why the program cannot be built: no `main` (DZ0802), or what it uses that the C
+    /// backend does not build yet (DZ0801), once each.
+    pub diagnostics: dz_diag::Diagnostics,
     /// Every piece the files were put together from, which the next build that lowers only
     /// some modules takes the others' from (T-0349).
     pub pieces: Pieces,
@@ -146,6 +150,8 @@ pub struct Gen<'a> {
     /// The trait tables, after the functions they point at are declared.
     vtable_defs: String,
     unsupported: Vec<String>,
+    /// The root module, when it has no `main` to build a program around.
+    no_main: Option<String>,
     /// String literals, deduplicated.
     strings: HashMap<String, String>,
     /// Each literal's name and its text as C writes it.
@@ -170,6 +176,8 @@ pub struct Gen<'a> {
     /// implement it, each holding its table as its first field.
     thin: Option<SymbolId>,
     thin_impls: HashSet<SymbolId>,
+    /// What C++ headers declare, by symbol: their module and index there (`wrap.rs`).
+    wrapped: HashMap<SymbolId, (ModuleId, usize)>,
     /// The `#[test]` and `#[bench]` functions this build leaves out (`Mode`).
     excluded: HashSet<SymbolId>,
     /// The modules whose own bodies are lowered, when not all: another's are asked for by
@@ -247,6 +255,7 @@ pub fn emit(
         helper_defs: String::new(),
         vtable_defs: String::new(),
         unsupported: Vec::new(),
+        no_main: None,
         strings: HashMap::new(),
         string_texts: HashMap::new(),
         locations: HashMap::new(),
@@ -260,6 +269,7 @@ pub fn emit(
         resets_zero: HashSet::new(),
         thin,
         thin_impls,
+        wrapped: wrap::wrapped_symbols(ws, res),
         excluded,
         lower_only: lower_only.cloned(),
     };
@@ -272,7 +282,7 @@ pub fn emit(
     let entry = if mode == Mode::Program {
         let entry = res.lookup(root, "main").and_then(|sym| g.fn_name(sym, &[]));
         if entry.is_none() {
-            g.unsupported(format!("module `{}` has no `main`", ws.module(root).name));
+            g.no_main = Some(ws.module(root).name.clone());
         }
         entry
     } else {
@@ -444,10 +454,33 @@ pub fn emit(
     }
     let (files, sources) = pieces::assemble(ws, &module_order(ws), &fresh, &program);
     let reflects = !g.reflect.is_empty();
-    let mut unsupported = g.unsupported;
+    let mut diagnostics = dz_diag::Diagnostics::new();
+    if let Some(m) = g.no_main {
+        diagnostics.push(
+            dz_diag::Diagnostic::error(
+                dz_diag::codes::NO_ENTRY_POINT,
+                format!("module `{m}` has no `main`"),
+            )
+            .with_help(
+                "an executable needs `fn main()`; set `output = \"static-lib\"` in \
+                 dazzle.toml if this is a library",
+            ),
+        );
+    }
     let mut seen = HashSet::new();
-    unsupported.retain(|u| seen.insert(u.clone()));
-    Emitted { files, sources, unsupported, pieces: fresh, facts: records, reflects }
+    for u in g.unsupported.into_iter().filter(|u| seen.insert(u.clone())) {
+        diagnostics.push(
+            dz_diag::Diagnostic::error(
+                dz_diag::codes::CODEGEN_UNSUPPORTED,
+                format!("{u}: the C backend does not build this yet"),
+            )
+            .with_help(
+                "this is a gap in the compiler, not a mistake in the program: please \
+                 report it",
+            ),
+        );
+    }
+    Emitted { files, sources, diagnostics, pieces: fresh, facts: records, reflects }
 }
 
 /// The entry point of a test or benchmark binary (spec §19 M14, M15): each of `tests` (the

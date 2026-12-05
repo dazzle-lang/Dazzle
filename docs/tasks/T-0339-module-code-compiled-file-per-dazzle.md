@@ -43,6 +43,6 @@ after on the same day; the edit, run, and scale corpora pass; and the log entry 
 
 | Piece | Where |
 |---|---|
-| What a module emits, and file-local functions | `crates/dz_cpp/src/lib.rs` (`emit_selected`, `module`, `file_local_fns`) |
+| What a module emits | `crates/dz_c/src/lib.rs` (`emit`), `crates/dz_c/src/pieces.rs` (how a file is put together) |
 | The incremental build, combining, the compile | `crates/dz/src/build.rs` |
 | Why a module is two files and how they are combined | `docs/log/tooling.md`, T-0191, T-0195, T-0199 |

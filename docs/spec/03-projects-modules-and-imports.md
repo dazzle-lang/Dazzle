@@ -32,7 +32,8 @@ PROFILE = { default = false, doc = "time every frame" }
 EDITOR  = false
 
 [build]
-cpp_standard = "c++17"
+cc           = "clang"        # the C compiler; `cxx` the C++ one, for C++ only (§16.5)
+cpp_standard = "c++17"        # what that C++ is compiled against
 output       = "static-lib"   # "executable" | "static-lib" | "shared-lib"
 optimize     = "debug"        # "debug" | "release" | "shipping"
 type_info    = "used"         # "none" | "used" | "all"   (§13)
@@ -204,7 +205,7 @@ reads uniformly from the outside in and there is never a question of which separ
 applies at which level.
 
 A module's `name` in `[module]` identifies the project — in error messages, in `via`, in
-the generated C++ — and is not what code writes; code writes the key a dependent chose.
+the generated C — and is not what code writes; code writes the key a dependent chose.
 
 Circular dependencies between modules are an error. Circular references *within* a module
 are fine — declaration order never matters inside a module. `[DECIDED]`

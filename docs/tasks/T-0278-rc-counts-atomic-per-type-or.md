@@ -56,7 +56,7 @@ benchmark (`dz bench`, a draw loop of `Rc<Texture>` sprites in a program that al
   that may hold one, say, makes the class atomic; when unsure, atomic.
 - **How `std` reads it.** `RcBlock<T>`'s four count functions take the answer as a
   compile-time constant, `#[intrinsic] fn counted_across_threads<T>() -> bool`, and branch on
-  it; `dz_cpp` emits the branch as `if constexpr`, so the branch not taken is never compiled.
+  it; the branch is folded when the generic is instantiated (spec §8.3), so the branch not taken is never emitted.
   It replaces the `DZ_PARALLEL` macro and its whole-program switch (`runs_in_parallel`).
 - **Why an intrinsic, not `concurrent(T)` for all code.** The answer depends on the whole
   program, so a library that branched on it would compile differently in each program that
@@ -77,6 +77,6 @@ everywhere costs a real program something per type cannot fix.
 
 | Piece | Location |
 |---|---|
-| The whole-program switch | `runs_in_parallel` in `crates/dz_check/src/threads.rs`; `native_h` in `crates/dz_cpp/src/lib.rs`; `DZ_PARALLEL` in `NATIVE_H` (`crates/dz_cpp/src/runtime.rs`); the fingerprint in `Facts::of` (`crates/dz/src/reuse.rs`) |
+| The whole-program switch | `runs_in_parallel` in `crates/dz_check/src/threads.rs`; `parallel` in `crates/dz_c/src/lib.rs`; `DZ_PARALLEL` in `crates/dz_c/src/runtime.rs`, set by `crates/dz_c/src/pieces.rs`; the fingerprint in `Facts::of` (`crates/dz/src/reuse.rs`) |
 | The counts | `crates/dz_project/src/std/memory/rc_block.dz` (`rc_count_*`), `rc.dz`, `weak.dz` |
 | What reaches parallel code, by type | `handles_reached` in `crates/dz_check/src/threads.rs`; `record_parallel` in `crates/dz_flow/src/ties/body.rs` |

@@ -30,7 +30,9 @@ open, moved as it stood, and C as Dazzle's output.
    Development builds through TCC, release builds C through clang, Cranelift later beside TCC.
    `dz_c` builds what `dz_cpp` does on Linux and macOS, through clang, GCC and TCC, as fast
    as the C++ output (T-0341, done 2026-12-03), and on Windows through MSVC and clang
-   (T-0345, done 2026-12-03). Next, `dz_cpp` and C++ import go (T-0342).
+   (T-0345, done 2026-12-03). C++ headers are imported through generated C wrappers
+   (D-0146, T-0352, done 2026-12-05), and `dz_cpp` is gone: C is the only output (T-0342,
+   done 2026-12-05, r189).
 2. **Threads, the rest of M19.** Closures (T-0259); a `parallel for` that collects, and jobs
    with dependencies (T-0011); results handed back by a `parallel` block (T-0267); `Once<T>`
    and a channel (T-0296, their APIs the user's call); the ECS proof (T-0295, T-0301); per-type

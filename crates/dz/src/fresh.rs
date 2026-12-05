@@ -185,42 +185,13 @@ pub fn check(build_root: &Path, key: &str) -> Option<Fresh> {
     Some(Fresh { exe, warnings: warnings.to_owned() })
 }
 
-/// Write the stamp of a build that has just made `exe` with `cxx`, from `analysis`.
-/// `warnings` is what it printed. Nothing is written when anything it needs cannot be read:
-/// the next build then simply runs.
+/// Write the stamp of a build that has just made `exe` with `cc`, from `analysis`.
+/// `warnings` is what it printed. `parts` are its libraries' objects, each with a stamp of
+/// what it was compiled from (`native::write_stamp`). Its own objects are left out: their C
+/// is made from what analysis read, which the stamp holds already, and from the runtime
+/// inside `dz`, which the key names. Nothing is written when anything it needs cannot be
+/// read: the next build then simply runs.
 pub fn write(
-    build_root: &Path,
-    key: &str,
-    analysis: &crate::build::Analysis,
-    cxx: &str,
-    exe: &Path,
-    warnings: &str,
-) {
-    // What the link read: the link stamp names the objects. No link stamp means a link this
-    // check could not trust (one from temporary objects), so no build stamp.
-    let parts = (|| {
-        let stem = exe.file_stem()?.to_string_lossy();
-        let link = std::fs::read_to_string(
-            build_root.join("obj").join("dz").join(format!("link-{stem}.stamp")),
-        )
-        .ok()?;
-        let parts: Vec<PathBuf> = link
-            .lines()
-            .skip(2)
-            .filter_map(|line| split_path_back(line, 2).map(|(part, _)| PathBuf::from(part)))
-            .collect();
-        Some(parts)
-    })();
-    if let Some(parts) = parts {
-        let _ = try_write(build_root, key, analysis, cxx, exe, &parts, warnings);
-    }
-}
-
-/// [`write`], for the C build (T-0342), whose link has no stamp: `parts` are its libraries'
-/// objects, each with a stamp of what it was compiled from (`native::write_stamp`). Its own
-/// objects are left out: their C is made from what analysis read, which the stamp holds
-/// already, and from the runtime inside `dz`, which the key names.
-pub fn write_linked(
     build_root: &Path,
     key: &str,
     analysis: &crate::build::Analysis,
@@ -403,12 +374,4 @@ fn split_path(line: &str, n: usize) -> Option<(String, PathBuf)> {
     let fields: Vec<&str> = parts.by_ref().take(n).collect();
     let path = parts.next()?;
     (fields.len() == n).then(|| (fields.join(" "), PathBuf::from(path)))
-}
-
-/// A path that may hold spaces, then `n` space-separated fields: the link stamp's lines.
-fn split_path_back(line: &str, n: usize) -> Option<(&str, Vec<&str>)> {
-    let mut parts = line.rsplitn(n + 1, ' ');
-    let mut fields: Vec<&str> = parts.by_ref().take(n).collect();
-    fields.reverse();
-    Some((parts.next()?, fields))
 }

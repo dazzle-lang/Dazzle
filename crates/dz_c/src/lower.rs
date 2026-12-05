@@ -944,6 +944,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                         if void && matches!(dest, Dest::Return) && !self.ends_in_jump() {
                             self.finish_return();
                         }
+                        // An enum's `switch` whose every arm returns: C sees a path past it,
+                        // which only a value no variant names takes (an enum from C's).
+                        let open_switch = self.out.last().and_then(|o| o.last()).is_some_and(|s| {
+                            matches!(s, Stmt::Switch { default: None, closed: false, .. })
+                        });
+                        if !void && matches!(dest, Dest::Return) && open_switch {
+                            self.push(Stmt::Expr(Expr::call("dz_unreachable", vec![])));
+                        }
                         return;
                     }
                 }
@@ -1058,6 +1066,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                         then: vec![Stmt::Break],
                         els: Vec::new(),
                     });
+                    if !crate::effects::expr_effects(l.body, cond)
+                        && !crate::effects::block_effects(l.body, body)
+                    {
+                        l.push(Stmt::Expr(Expr::raw("DZ_LOOP_ALIVE()")));
+                    }
                     l.block_into(body, Dest::None);
                     let scope = l.scopes.pop().unwrap();
                     l.out_loop_labels = Some(scope.lp.unwrap());
@@ -1513,7 +1526,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                 };
                 let p =
                     if place.is_simple() { place } else { self.pointer_temp(&ty, place).deref() };
-                let value = self.arith(bop, &ty, p.clone(), v);
+                let at = self.body.expr(target).span;
+                let value = self.arith(bop, &ty, p.clone(), v, at);
                 self.push(Stmt::Assign { place: p, op: "=", value });
             }
         }
@@ -3083,7 +3097,9 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         let default = default.map(|b| self.nested(|l| l.block_into(b, dest.clone())));
         self.c_switches -= 1;
-        self.push(Stmt::Switch { subject: tag, cases, default });
+        let closed = matches!(&peeled, Ty::Named { sym, .. }
+            if matches!(self.g.table.get(*sym), Some(ItemSig::Union { .. })));
+        self.push(Stmt::Switch { subject: tag, cases, default, closed });
     }
 
     fn or_expr(&mut self, operand: ExprId, clause: &hir::OrClause, ty: &Ty, dest: Dest) {
@@ -3618,6 +3634,11 @@ impl<'g, 'a> Lower<'g, 'a> {
             },
             ExprKind::Const(sym) => {
                 let sym = *sym;
+                // A C++ header's constant, which no C header names: its value (T-0352).
+                if let Some(v) = self.g.wrapped_const(sym) {
+                    let c = self.g.c_ty(&ty);
+                    return Expr::Cast(c, Box::new(Expr::raw(v)));
+                }
                 // A C header's constant, an enumerator or a macro: its own name (spec §15.2).
                 if self.g.ws.module(self.g.res.symbol(sym).module).foreign.is_some() {
                     if let Some(path) = self.g.res.cpp_path(sym) {
@@ -4157,6 +4178,38 @@ impl<'g, 'a> Lower<'g, 'a> {
         let Some(name) = name else {
             return self.unsupported(format!("a field of {:?}", bty.peeled()));
         };
+        if let Ty::Named { sym, args } = bty.peeled() {
+            let class = self.g.res.symbol(*sym).name.clone();
+            if !self.g.mirror_has(*sym, index) {
+                return self.unsupported(format!(
+                    "`{name}` of the C++ class {class}, which starts inside another of its \
+                     fields, so a C struct has no place for it (T-0352)"
+                ));
+            }
+            // A class kept on the heap is a pointer to it: the field is at its offset there.
+            if let Some(at) = self.g.boxed_field(*sym, index) {
+                let Some(off) = at else {
+                    return self.unsupported(format!(
+                        "the bit-field `{name}` of the C++ class {class}, which is kept on the \
+                         heap (T-0352)"
+                    ));
+                };
+                let ft = self.g.table.struct_sig(*sym).and_then(|s| {
+                    self.g.table.field_types(*sym, args, &s.fields).get(index).cloned()
+                });
+                let Some(ft) = ft else {
+                    return self.unsupported(format!("a field of {class}"));
+                };
+                let c = self.g.c_ty(&ft);
+                let obj = if through { b.arrow("dzw_obj") } else { b.field("dzw_obj") };
+                let at = Expr::Binary(
+                    "+",
+                    Box::new(Expr::cast("char*", obj)),
+                    Box::new(Expr::raw(off.to_string())),
+                );
+                return Expr::cast(format!("{c}*"), at).deref();
+            }
+        }
         // What an error points at is in one of `error(...)`'s four slots, which a newer error
         // may have taken: read through a check (T-0053, spec §9.2). An assignment's target is
         // written, not read, so it goes unchecked.
@@ -4191,6 +4244,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let bty = self.ty(base).clone();
         let b = self.expr(base);
         let i = self.expr(index);
+        let span = self.body.expr(base).span;
         match bty.peeled_refs() {
             Ty::Array { len, .. } => {
                 // An array a call returns is put in a temporary first: in C the array in a
@@ -4208,18 +4262,27 @@ impl<'g, 'a> Lower<'g, 'a> {
                     }
                     t
                 };
-                let checked = Expr::call("dz_index", vec![i, Expr::raw(format!("{len}"))]);
+                let checked = Expr::call(
+                    "dz_index",
+                    vec![i, Expr::raw(format!("{len}")), self.location(span).addr()],
+                );
                 Expr::Index(Box::new(arr.field("v")), Box::new(checked))
             }
             Ty::Slice { .. } | Ty::ConstSlice(_) => {
                 let s = if b.is_simple() { b } else { self.temp_of(bty.peeled_refs(), b) };
-                let checked = Expr::call("dz_index", vec![i, s.clone().field("len")]);
+                let checked = Expr::call(
+                    "dz_index",
+                    vec![i, s.clone().field("len"), self.location(span).addr()],
+                );
                 Expr::Index(Box::new(s.field("ptr")), Box::new(checked))
             }
             // A pointer to an array is indexed as the array is, through it.
             Ty::Ptr { inner, .. } if matches!(**inner, Ty::Array { .. }) => {
                 let Ty::Array { len, .. } = &**inner else { unreachable!() };
-                let checked = Expr::call("dz_index", vec![i, Expr::raw(format!("{len}"))]);
+                let checked = Expr::call(
+                    "dz_index",
+                    vec![i, Expr::raw(format!("{len}")), self.location(span).addr()],
+                );
                 Expr::Index(Box::new(b.deref().field("v")), Box::new(checked))
             }
             Ty::Ptr { .. } | Ty::OwnPtr { .. } => Expr::Index(Box::new(b), Box::new(i)),
@@ -4315,10 +4378,31 @@ impl<'g, 'a> Lower<'g, 'a> {
                             || matches!(self.body.expr(lhs).kind, ExprKind::NoneOpt) =>
                     {
                         let _ = inner;
-                        let o = if matches!(self.body.expr(rhs).kind, ExprKind::NoneOpt) {
-                            a
+                        let (o, o_id) = if matches!(self.body.expr(rhs).kind, ExprKind::NoneOpt) {
+                            (a, lhs)
                         } else {
-                            b
+                            (b, rhs)
+                        };
+                        // An optional the expression made, a call's result most often, is a
+                        // temporary only its `has` is read of: dropped at the statement's
+                        // end, as any other (spec §6.5). `Process::env("PATH") != none`
+                        // leaked the variable's text.
+                        let oty = self.ty(o_id).clone();
+                        let made = matches!(
+                            self.body.expr(o_id).kind,
+                            ExprKind::Call { .. }
+                                | ExprKind::Block(_)
+                                | ExprKind::If { .. }
+                                | ExprKind::IfLet { .. }
+                                | ExprKind::Switch { .. }
+                        );
+                        let o = match self.g.drop_glue(&oty) {
+                            Some(glue) if made && !matches!(oty, Ty::Ref { .. }) => {
+                                let t = if is_lvalue(&o) { o } else { self.temp_of(&oty, o) };
+                                self.stmt_drops.push((t.clone().addr(), glue));
+                                t
+                            }
+                            _ => o,
                         };
                         let has = o.field("has");
                         if op == BinaryOp::Eq {
@@ -4355,12 +4439,16 @@ impl<'g, 'a> Lower<'g, 'a> {
                     }
                 }
             }
-            _ => self.arith(op, ty, a, b),
+            _ => {
+                let at = self.body.expr(lhs).span;
+                self.arith(op, ty, a, b, at)
+            }
         }
     }
 
     /// Arithmetic on `ty`, wrapping as Dazzle's integers do (spec §5.1).
-    fn arith(&mut self, op: BinaryOp, ty: &Ty, a: Expr, b: Expr) -> Expr {
+    /// `at` is where the operation is written, which a division by zero names.
+    fn arith(&mut self, op: BinaryOp, ty: &Ty, a: Expr, b: Expr, at: dz_span::Span) -> Expr {
         let sym = match op {
             BinaryOp::Add => "+",
             BinaryOp::Sub => "-",
@@ -4384,10 +4472,25 @@ impl<'g, 'a> Lower<'g, 'a> {
                             if op == BinaryOp::Div { "div" } else { "rem" },
                             i.name()
                         );
-                        Expr::call(f, vec![a, b])
+                        // A literal divisor other than 0 and -1 cannot make C's operator
+                        // undefined, so it is C's, which a C compiler folds as it likes.
+                        let literal = match &b {
+                            Expr::Raw(t) => {
+                                t.trim_end_matches(['u', 'U', 'l', 'L']).parse::<i128>().ok()
+                            }
+                            _ => None,
+                        };
+                        if literal.is_some_and(|n| n != 0 && n != -1) {
+                            let sym = if op == BinaryOp::Div { "/" } else { "%" };
+                            return Expr::cast(c, Expr::binary(sym, a, b));
+                        }
+                        let where_ = self.location(at).addr();
+                        Expr::call(f, vec![a, b, where_])
                     }
-                    BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul if i.is_signed() => {
-                        let u = unsigned_of(*i);
+                    BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul
+                        if i.is_signed() || int_bits(*i) < 32 =>
+                    {
+                        let u = wrapping_of(*i);
                         Expr::cast(c, Expr::binary(sym, Expr::cast(u, a), Expr::cast(u, b)))
                     }
                     BinaryOp::Shl | BinaryOp::Shr => {
@@ -4399,7 +4502,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                             Expr::raw(format!("{}", bits - 1)),
                         );
                         if op == BinaryOp::Shl {
-                            let u = unsigned_of(*i);
+                            let u = wrapping_of(*i);
                             Expr::cast(c, Expr::binary("<<", Expr::cast(u, a), count))
                         } else {
                             Expr::cast(c, Expr::binary(">>", a, count))
@@ -4468,7 +4571,8 @@ impl<'g, 'a> Lower<'g, 'a> {
             (None, None) => return self.unsupported("a slice of a pointer with no end"),
         };
         if let Some(l) = len {
-            self.push(Stmt::Expr(Expr::call("dz_check_range", vec![s.clone(), e.clone(), l])));
+            let at = self.location(self.body.expr(base).span).addr();
+            self.push(Stmt::Expr(Expr::call("dz_check_range", vec![s.clone(), e.clone(), l, at])));
         }
         let c = self.g.c_ty(ty);
         let ptr_c = match ty {
@@ -4530,6 +4634,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                 Expr::call("dz_cstr_as_str", vec![v])
             }
             (a, b) if views(a) && views(b) => v,
+            // Out of range saturates and NaN is 0, where C leaves it undefined (spec §11).
+            (Ty::Float(_), Ty::Int(i)) => Expr::call(format!("dz_f2i_{}", i.name()), vec![v]),
             (_, Ty::Int(_) | Ty::Float(_) | Ty::Char | Ty::Bool)
             | (_, Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::RawCStr | Ty::CStr | Ty::ConstCStr) => {
                 let c = self.g.c_ty(to);
@@ -4583,7 +4689,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let mut parts = Vec::new();
         // A C header's struct leaves the fields a literal does not name to C, which makes
         // them zero (spec §15.2).
-        let foreign = self.g.foreign_c_name(sym).is_some();
+        let foreign = self.g.foreign_c_name(sym).is_some() || self.g.wrapped(sym).is_some();
         for (i, f) in fields.iter().enumerate() {
             let v = match f {
                 Some(e) => {
@@ -4897,6 +5003,9 @@ impl<'g, 'a> Lower<'g, 'a> {
         let want_arg_tys = std::mem::take(&mut self.want_arg_tys);
         // Likewise what an `or` on this call asks of it (`or_expr`).
         let out_req = self.out_req.take();
+        if let Some(v) = self.wrapped_call(e, callee, args, ty) {
+            return v;
+        }
         let (fname, recv, callee_body): (Option<String>, Option<ExprId>, Option<Body>) =
             match callee {
                 C::Fn { sym, type_args } => {
@@ -4987,7 +5096,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                                     BinaryOp::Le => Expr::binary("<=", a, b),
                                     BinaryOp::Gt => Expr::binary(">", a, b),
                                     BinaryOp::Ge => Expr::binary(">=", a, b),
-                                    _ => self.arith(op, &recv_ty, a, b),
+                                    _ => {
+                                        let at = self.body.expr(e).span;
+                                        self.arith(op, &recv_ty, a, b, at)
+                                    }
                                 };
                             }
                         }
@@ -5339,6 +5451,112 @@ impl<'g, 'a> Lower<'g, 'a> {
             return call.deref();
         }
         call
+    }
+
+    /// A call of what a C++ header declares, through the wrapper `dz` writes over it
+    /// (T-0352, `wrap.rs`): the receiver, a class by value and a class result go by pointer,
+    /// everything else as C passes it, and the defaults a call leaves out are the wrapper's.
+    /// `None` for any other call.
+    fn wrapped_call(
+        &mut self,
+        e: ExprId,
+        callee: &hir::Callee,
+        args: &[ExprId],
+        ty: &Ty,
+    ) -> Option<Expr> {
+        use crate::wrap::Target;
+        use hir::Callee as C;
+        let (owner, sig, target, recv) = match callee {
+            C::Fn { sym, .. } => {
+                let (_, i) = self.g.wrapped(*sym)?;
+                let Some(ItemSig::Fn(sig)) = self.g.table.get(*sym) else { return None };
+                (*sym, sig.clone(), Some(Target::Fn(i)), None)
+            }
+            C::Method { recv, owner, name, .. } => {
+                self.g.wrapped(*owner)?;
+                let s = self.g.table.struct_sig(*owner)?;
+                // The overload the checker chose, keyed `name`, `name#1`, … in the order the
+                // class declares them (spec §15.3).
+                let key = match (self.body.method_key(e), s.overloads.get(name)) {
+                    (Some(k), _) => k.to_owned(),
+                    (None, Some(keys)) if keys.len() == 1 => keys[0].clone(),
+                    _ => name.clone(),
+                };
+                let sig = s.methods.get(&key)?.clone();
+                let nth = key.split_once('#').map_or(0, |(_, n)| n.parse().unwrap_or(0));
+                let target = self.g.wrapped_method(*owner, Some(name), nth);
+                (*owner, sig, target, Some(*recv))
+            }
+            C::Ctor { owner, index } => {
+                self.g.wrapped(*owner)?;
+                let sig = self.g.table.struct_sig(*owner)?.ctors.get(*index)?.clone();
+                (*owner, sig, self.g.wrapped_method(*owner, None, *index), None)
+            }
+            _ => return None,
+        };
+        let ctor = matches!(callee, C::Ctor { .. });
+        let wrapper = target.and_then(|t| self.g.wrapper_of(owner, t, args.len()));
+        let Some(fname) = wrapper else {
+            let what = format!("a call of {}", self.g.res.symbol(owner).name);
+            return Some(self.unsupported(format!(
+                "{what}, whose C++ declaration has a type no wrapper passes yet (T-0352)"
+            )));
+        };
+        let mut params: Vec<String> = Vec::new();
+        let mut vals: Vec<Expr> = Vec::new();
+        // A class result is built where the C says, a temporary of the call's own.
+        let made = ctor || self.g.is_class_value(&sig.ret);
+        let out = if made {
+            let c = self.g.c_ty(ty);
+            let name = self.fresh("made");
+            self.push(Stmt::Decl { ty: c, name: name.clone(), init: None });
+            params.push("void*".into());
+            vals.push(Expr::raw(name.clone()).addr());
+            Some(Expr::raw(name))
+        } else {
+            None
+        };
+        if let Some(r) = recv {
+            let p = match self.ty(r) {
+                Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. } => self.expr(r),
+                _ => self.pointer_to(r),
+            };
+            let p = if p.is_simple() {
+                p
+            } else {
+                let rt = self.ty(r).peeled().clone();
+                let c = format!("{}*", self.g.c_ty(&rt));
+                let name = self.fresh("recv");
+                self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(p) });
+                Expr::raw(name)
+            };
+            params.push("const void*".into());
+            vals.push(p);
+        }
+        let given = self.args_in_order(args);
+        for ((v, a), p) in given.into_iter().zip(args).zip(&sig.params) {
+            let at = self.ty(*a).clone();
+            let v = self.coerce(v, &at, &p.ty);
+            if self.g.is_class_value(&p.ty) {
+                // Its bytes, which the wrapper moves into the call and then destroys.
+                let t = self.temp_of(&p.ty, v);
+                params.push("void*".into());
+                vals.push(t.addr());
+            } else {
+                params.push(self.g.c_ty(&p.ty));
+                vals.push(v);
+            }
+        }
+        let ret = if made { "void".to_owned() } else { self.g.c_ty(&sig.ret) };
+        self.g.declare_wrapper(&fname, &ret, &params);
+        let call = Expr::call(fname, vals);
+        Some(match out {
+            Some(made) => {
+                self.push(Stmt::Expr(call));
+                made
+            }
+            None => call,
+        })
     }
 
     /// In a debug build, a guard per tie the function's clause promises not to kill (spec
@@ -6373,6 +6591,17 @@ fn is_lvalue(e: &Expr) -> bool {
         Expr::Field(b, _) => is_lvalue(b),
         Expr::Arrow(..) | Expr::Index(..) | Expr::Deref(_) => true,
         _ => false,
+    }
+}
+
+/// The type arithmetic on `i` is done in so that it wraps rather than overflows: unsigned,
+/// and no narrower than `int`, which C promotes a narrower operand to (`u16 * u16` is an
+/// `int` multiplication, and 65535 * 65535 overflows it).
+fn wrapping_of(i: IntTy) -> &'static str {
+    if int_bits(i) < 32 {
+        "uint32_t"
+    } else {
+        unsigned_of(i)
     }
 }
 

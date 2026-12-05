@@ -31,7 +31,7 @@ Every case goes through `dz check`, and
     cargo build -p dz
     python3 tools/fuzz_parallel.py                    # 120 cases, seed 1
     python3 tools/fuzz_parallel.py --cases 600 --seed 7
-    python3 tools/fuzz_parallel.py --cxx g++
+    python3 tools/fuzz_parallel.py --cc gcc
 
 Each case is one function of a batch program, so a batch costs two builds, not one per case.
 Findings are written to `target/fuzz_parallel/findings/` (`--work` moves it), one program
@@ -535,15 +535,15 @@ def check(path, starts):
     return errors
 
 
-def build(path, cxx, regions, allow=None):
+def build(path, cc, regions, allow=None):
     """Build the batch under ThreadSanitizer; the executable, or the build's output."""
-    env = {"DZ_CXX": cxx, "DZ_CXXFLAGS": SANITIZE, "DZ_REGIONS": regions}
+    env = {"DZ_CC": cc, "DZ_CFLAGS": SANITIZE, "DZ_REGIONS": regions}
     if allow:
         env["DZ_FUZZ_ALLOW"] = ",".join(sorted(allow))
-    r = dz(["build", "--backend", "cpp", "."], path, env)
+    r = dz(["build", "."], path, env)
     if r.returncode != 0:
         return None, r.stdout + r.stderr
-    return path / "build" / "bin" / "fuzz", ""
+    return path / "build" / "c" / "bin" / "fuzz", ""
 
 
 def run_case(exe, k):
@@ -579,7 +579,7 @@ def main():
     ap.add_argument("--cases", type=int, default=120)
     ap.add_argument("--batch", type=int, default=60, help="cases per program built")
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--cxx", default="clang++")
+    ap.add_argument("--cc", default="clang")
     ap.add_argument("--regions", default="1", help="DZ_REGIONS: 1 for scope regions, 0 for none")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 4) // 4),
                     help="cases run at once; each starts a worker per core")
@@ -654,7 +654,7 @@ def main():
                 continue
             part = [(k, by_k[k]) for k in ks]
             write_project(path, part)
-            exe, out = build(path, args.cxx, args.regions, allow)
+            exe, out = build(path, args.cc, args.regions, allow)
             if exe is None:
                 failed_builds += 1
                 f = findings / f"build-{args.seed}-{first}-{label}.txt"
@@ -679,7 +679,7 @@ def main():
         return sum(1 for o in tally[label].values() if o == outcome)
 
     print()
-    print(f"seed {args.seed}, {args.cases} cases, {args.cxx}, regions {args.regions}")
+    print(f"seed {args.seed}, {args.cases} cases, {args.cc}, regions {args.regions}")
     n = len(tally["accepted"])
     print(f"accepted: {n}  clean {count('accepted', 'clean')}, raced {count('accepted', 'race')}, "
           f"other reports {count('accepted', 'report')}, panicked {count('accepted', 'panic')}, "

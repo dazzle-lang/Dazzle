@@ -2,7 +2,7 @@
 
 Written by `python tools/bench_history.py render` from [`history.jsonl`](history.jsonl); do not edit it by hand. Each row is a run of `tools/bench_programs.py` recorded with `--record` (the rows up to 2026-11-17 are the runs `RESULTS.md` held in git, read back by `bench_history.py backfill`). Each cell is Dazzle's half against the C++ half of the same run, below 1.00× where Dazzle is faster: compare a column down the page, not the absolute times, which move by 10–20% between sittings. [`README.md`](README.md) says what each program is and how the halves are built; a program's column is empty before it existed.
 
-## Run time: Debian clang version 19.1.7 (3+b1), AMD Ryzen 7 H 255 w/ Radeon 780M Graphics
+## Run time: Debian clang version 19.1.7 (3+b1), AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C++
 
 | Date | Commit | astar | ecs | expr | frame | generics | json | nbody | raytrace | words |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -35,7 +35,7 @@ Written by `python tools/bench_history.py render` from [`history.jsonl`](history
 | 2026-11-29 | cebc50a+ | 0.79× | 0.71× | 0.88× | 0.76× | 0.87× | 0.91× | 1.07× | 1.05× | 0.86× |
 | 2026-11-29 | 0c9e34a | 0.76× | 0.65× | 0.91× | 0.73× | 0.86× | 0.92× | 1.08× | 1.00× | 0.88× |
 
-## Build from clean: Debian clang version 19.1.7 (3+b1), AMD Ryzen 7 H 255 w/ Radeon 780M Graphics
+## Build from clean: Debian clang version 19.1.7 (3+b1), AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C++
 
 | Date | Commit | astar | ecs | expr | frame | generics | json | nbody | raytrace | words |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -68,7 +68,7 @@ Written by `python tools/bench_history.py render` from [`history.jsonl`](history
 | 2026-11-29 | cebc50a+ | 1.23× | 1.61× | 0.95× | 1.30× | 1.43× | 1.49× | 1.09× | 1.08× | 1.14× |
 | 2026-11-29 | 0c9e34a | 1.09× | 1.46× | 0.85× | 1.21× | 1.42× | 1.31× | 1.03× | 1.14× | 0.99× |
 
-## Run time: g++ (Debian 14.2.0-19) 14.2.0, AMD Ryzen 7 H 255 w/ Radeon 780M Graphics
+## Run time: g++ (Debian 14.2.0-19) 14.2.0, AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C++
 
 | Date | Commit | astar | ecs | expr | frame | generics | json | nbody | raytrace | words |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -101,7 +101,7 @@ Written by `python tools/bench_history.py render` from [`history.jsonl`](history
 | 2026-11-29 | cebc50a+ | 0.86× | 1.06× | 0.77× | 0.94× | 0.93× | 1.01× | 1.09× | 0.95× | 0.81× |
 | 2026-11-29 | 0c9e34a | 0.86× | 0.87× | 0.84× | 0.90× | 0.93× | 1.00× | 1.09× | 0.95× | 0.81× |
 
-## Build from clean: g++ (Debian 14.2.0-19) 14.2.0, AMD Ryzen 7 H 255 w/ Radeon 780M Graphics
+## Build from clean: g++ (Debian 14.2.0-19) 14.2.0, AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C++
 
 | Date | Commit | astar | ecs | expr | frame | generics | json | nbody | raytrace | words |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -134,28 +134,28 @@ Written by `python tools/bench_history.py render` from [`history.jsonl`](history
 | 2026-11-29 | cebc50a+ | 1.80× | 1.68× | 1.51× | 1.82× | 1.41× | 1.75× | 1.59× | 1.60× | 1.65× |
 | 2026-11-29 | 0c9e34a | 2.01× | 1.74× | 1.47× | 1.96× | 1.32× | 1.57× | 1.70× | 1.80× | 1.77× |
 
-## Run time: clang version 23.1.3, AMD Ryzen 7 H 255 w/ Radeon 780M Graphics
+## Run time: clang version 23.1.3, AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C++
 
 | Date | Commit | astar | expr | words |
 |---|---|---:|---:|---:|
 | 2026-10-24 | 63f583c+ | 1.55× | 2.12× | 1.74× |
 | 2026-10-25 | fdbd580+ | 1.56× | 2.34× | 1.74× |
 
-## Build from clean: clang version 23.1.3, AMD Ryzen 7 H 255 w/ Radeon 780M Graphics
+## Build from clean: clang version 23.1.3, AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C++
 
 | Date | Commit | astar | expr | words |
 |---|---|---:|---:|---:|
 | 2026-10-24 | 63f583c+ | 5.72× | 4.51× | 6.03× |
 | 2026-10-25 | fdbd580+ | 5.80× | 4.74× | 6.44× |
 
-## Run time: g++ (GCC) 16.2.1 20260810, AMD Ryzen 7 H 255 w/ Radeon 780M Graphics
+## Run time: g++ (GCC) 16.2.1 20260810, AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C++
 
 | Date | Commit | astar | expr | words |
 |---|---|---:|---:|---:|
 | 2026-10-24 | 63f583c+ | 1.28× | 1.42× | 1.36× |
 | 2026-10-25 | fdbd580+ | 1.27× | 1.50× | 1.42× |
 
-## Build from clean: g++ (GCC) 16.2.1 20260810, AMD Ryzen 7 H 255 w/ Radeon 780M Graphics
+## Build from clean: g++ (GCC) 16.2.1 20260810, AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C++
 
 | Date | Commit | astar | expr | words |
 |---|---|---:|---:|---:|

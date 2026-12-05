@@ -17,6 +17,7 @@ mod query;
 mod reuse;
 mod shared;
 mod toolchain;
+mod wrap;
 
 use dz_project::Optimize;
 use dz_span::{FileId, SourceMap};
@@ -30,7 +31,7 @@ usage:
     dz agent init [path]        add those files to a project, overwriting none
     dz run   [path]             build a project and execute it
     dz build [path]             generate C and compile it
-    dz cpp   [path]             generate C++ only, no compilation (the old backend)
+    dz c     [path]             generate C only, no compilation
     dz test  [path]             build the project's `#[test]` functions and run them
     dz bench [path]             build the project's `#[bench]` functions and time them
     dz check [path]             load a project and check it without generating code
@@ -75,7 +76,7 @@ as many iterations as it takes to measure — and a normal build leaves both out
 `bench` builds `--release` unless told otherwise, since timing `-O0` measures
 nothing anyone ships.
 
-`run`, `build`, `cpp`, `test` and `bench` take a build mode, which overrides the
+`run`, `build`, `c`, `test` and `bench` take a build mode, which overrides the
 manifest's `[build] optimize` for that one command:
 
     --debug                     -O0 -g  (the default)
@@ -101,17 +102,17 @@ and, as `check` does, `--timings`, which prints how long each phase took on
 standard error: reading the manifests, importing C headers, each of Dazzle's own
 phases, emitting the C, and the C compiler.
 
-The C compiler is `--cc <compiler>`, else `DZ_CC`, else, for a debug build, the
-TCC shipped with `dz`, else the first of cc, clang and gcc, then MSVC on Windows
-(`--cc cl`). `DZ_CFLAGS` in the environment adds flags to the command that
+The C compiler is `--cc <compiler>`, else `DZ_CC`, else the manifest's
+`[build] cc`, else, for a debug build, the TCC shipped with `dz`, else the first
+of cc, clang and gcc, then MSVC on Windows (`--cc cl`). `DZ_CFLAGS` in the environment adds flags to the command that
 compiles the generated code and links the program, after `dz`'s own: for example
 `DZ_CFLAGS=\"-fsanitize=address,undefined -g\"`. `DZ_LDFLAGS` adds flags to the
 link alone. Vendored libraries get neither.
 
-`--backend cpp` builds through C++ instead, as `dz` did before 0.4, until that
-backend is removed; so does naming a C++ compiler with `--cxx`. The C++ compiler
-is `--cxx`, else `DZ_CXX`, else the manifest's `[build] cxx`, else clang++, g++
-and c++, then MSVC on Windows (`--cxx cl`); `DZ_CXXFLAGS` adds its flags.";
+A C++ compiler builds the C wrappers over an imported C++ header and a library's
+C++ sources, and links a program that has them: `--cxx <compiler>`, else
+`DZ_CXX`, else the manifest's `[build] cxx`, else the C compiler's own C++ driver
+(clang++ for clang), else the first of clang++, g++ and c++.";
 
 /// The stack every command runs on, the language server's included (T-0270). Each phase
 /// walks an expression by recursion, and a debug build's frames are large: on Windows'
@@ -167,11 +168,15 @@ fn dz_main() -> ExitCode {
             Ok(b) => cmd_hir(&b.path, &b.options, b.cxx.as_deref()),
             Err(code) => code,
         },
-        Some("cpp") => with_mode(&args, Stage::Cpp),
+        Some("c") => with_mode(&args, Stage::C),
+        Some("cpp") => {
+            eprintln!("error: `dz cpp` is gone: Dazzle's output is C (D-0145); `dz c` writes it");
+            ExitCode::FAILURE
+        }
         Some("build") => with_mode(&args, Stage::Build),
         Some("run") => with_mode(&args, Stage::Run),
-        Some("test") => cmd_harness(&args, dz_cpp::Mode::Tests),
-        Some("bench") => cmd_harness(&args, dz_cpp::Mode::Benches),
+        Some("test") => cmd_harness(&args, dz_c::Mode::Tests),
+        Some("bench") => cmd_harness(&args, dz_c::Mode::Benches),
         Some("lex") => with_file(&args, cmd_lex),
         Some("parse") => with_file(&args, cmd_parse),
         Some("expand") => with_file(&args, cmd_expand),
@@ -233,7 +238,7 @@ fn load(path: &str) -> Option<(SourceMap, FileId)> {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Stage {
-    Cpp,
+    C,
     Build,
     Run,
 }
@@ -626,8 +631,8 @@ const TESTS_FAILED: u8 = 2;
 /// there are no exceptions to catch (§16.5), so calling them all in one process would stop
 /// at the first failure and report nothing about the rest. Spawning once per test costs a
 /// process and buys a complete report, which is what a test runner is for.
-fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
-    let benching = kind == dz_cpp::Mode::Benches;
+fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
+    let benching = kind == dz_c::Mode::Benches;
     let what = if benching { "benchmark" } else { "test" };
     let mut path = ".";
     let mut filter: Option<&str> = None;
@@ -637,7 +642,6 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
     let mut mode: Option<Optimize> = if benching { Some(Optimize::Release) } else { None };
     let mut cxx: Option<String> = None;
     let mut cc: Option<String> = None;
-    let mut c_backend: Option<bool> = None;
     let mut build_flags = dz_driver::BuildOptions::default();
     let mut line_directives = true;
     let mut json = false;
@@ -645,14 +649,11 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
     let mut rest = args[1..].iter();
     while let Some(a) = rest.next() {
         match a.as_str() {
-            "--backend" => match rest.next().map(String::as_str) {
-                Some("c") => c_backend = Some(true),
-                Some("cpp") => c_backend = Some(false),
-                _ => {
-                    eprintln!("error: `--backend` is `cpp` or `c`\n\n{USAGE}");
-                    return ExitCode::FAILURE;
+            "--backend" => {
+                if let Err(code) = backend(rest.next()) {
+                    return code;
                 }
-            },
+            }
             "--cc" => match rest.next() {
                 Some(c) => cc = Some(c.clone()),
                 None => {
@@ -697,7 +698,6 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
             }
         }
     }
-    let c_backend = backend_is_c(c_backend, cxx.is_some());
     let cxx = cxx.as_deref();
 
     build_flags.optimize = mode;
@@ -747,36 +747,23 @@ fn cmd_harness(args: &[String], kind: dz_cpp::Mode) -> ExitCode {
     // program's objects, benchmarks never overwrite the tests', and `dz run` afterwards
     // does not relink somebody else's entry point.
     let dir = if benching { "bench" } else { "test" };
-    let exe = if c_backend {
-        // Under `build/c`, with the C program, apart from the C++ build's (T-0342).
-        let c_dir = project_root(path).join("build").join("c").join(dir);
-        let c_mode = if benching { dz_c::Mode::Benches } else { dz_c::Mode::Tests };
-        let optimize = mode.unwrap_or(Optimize::Debug);
-        let mut timings = dz_driver::Timings::default();
-        match cbuild::build(
-            &analysis,
-            &c_dir,
-            c_mode,
-            optimize,
-            cc.as_deref(),
-            line_directives,
-            None,
-            &mut timings,
-        ) {
-            Ok(b) => b.exe,
-            Err(code) => return code,
-        }
-    } else {
-        let root = project_root(path).join("build").join(dir);
-        let emit = dz_cpp::Options { mode: kind, line_directives, ..Default::default() };
-        let out = match build::emit_cpp(&analysis, &root, emit, None, &[], None) {
-            Ok(o) => o,
-            Err(d) => return not_built(&d),
-        };
-        match build::compile(&analysis, &out, &root, cxx, &mut dz_driver::Timings::default()) {
-            Ok(e) => e,
-            Err(d) => return not_built(&d),
-        }
+    // Under `build/c`, beside the program's own.
+    let c_dir = project_root(path).join("build").join("c").join(dir);
+    let mut timings = dz_driver::Timings::default();
+    let compilers = cbuild::Compilers { cc: cc.as_deref(), cxx };
+    let optimize = cbuild::optimize_of(&analysis);
+    let exe = match cbuild::build(
+        &analysis,
+        &c_dir,
+        kind,
+        optimize,
+        compilers,
+        line_directives,
+        None,
+        &mut timings,
+    ) {
+        Ok(b) => b.exe,
+        Err(code) => return code,
     };
 
     let listed = match std::process::Command::new(&exe).arg("--list").output() {
@@ -903,16 +890,14 @@ struct BuildArgs {
     json: bool,
     /// `dz fix --dry-run`: say what would change, and change nothing.
     dry_run: bool,
-    /// `#line` directives in the generated C++, unless `--no-line-directives` (spec §16.3).
+    /// `#line` directives in the generated C, unless `--no-line-directives` (spec §16.3).
     line_directives: bool,
     /// `--timings`: how long each phase took, on standard error once the command is done.
     timings: bool,
-    /// `--backend c` or `--backend cpp`, if given: see [`backend_is_c`].
-    c_backend: Option<bool>,
     cc: Option<String>,
 }
 
-/// Split `run`/`build`/`cpp`/`check`/`hir`'s arguments into a path, a build mode and flags.
+/// Split `run`/`build`/`c`/`check`/`hir`'s arguments into a path, a build mode and flags.
 ///
 /// The mode overrides the manifest's `[build] optimize` for one command, so a project can
 /// keep `debug` as what it is worked on in while `dz run --release` measures it. Written
@@ -928,7 +913,6 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
         dry_run: false,
         line_directives: true,
         timings: false,
-        c_backend: None,
         cc: None,
     };
     let mut rest = args[1..].iter();
@@ -953,14 +937,7 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
             "--dry-run" if args[0] == "fix" => out.dry_run = true,
             "--no-line-directives" => out.line_directives = false,
             "--timings" => out.timings = true,
-            "--backend" => match rest.next().map(String::as_str) {
-                Some("c") => out.c_backend = Some(true),
-                Some("cpp") => out.c_backend = Some(false),
-                _ => {
-                    eprintln!("error: `--backend` is `cpp` or `c`\n\n{USAGE}");
-                    return Err(ExitCode::FAILURE);
-                }
-            },
+            "--backend" => backend(rest.next())?,
             "--cc" => match rest.next() {
                 Some(c) => out.cc = Some(c.clone()),
                 None => {
@@ -1001,31 +978,36 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
 }
 
 fn with_mode(args: &[String], stage: Stage) -> ExitCode {
-    // One analysis, then the C++ compiler: nothing is left to reuse the checked `std` for.
+    // One analysis, then the C compiler: nothing is left to reuse the checked `std` for.
     dz_driver::analyse_once();
     match build_args(args) {
-        Ok(b) if backend_is_c(b.c_backend, b.cxx.is_some()) && stage != Stage::Cpp => {
-            cbuild::cmd(cbuild::CArgs {
-                entry: &b.path,
-                options: &b.options,
-                cc: b.cc.as_deref(),
-                run: stage == Stage::Run,
-                line_directives: b.line_directives,
-                timings: b.timings,
-            })
-        }
-        Ok(b) => {
-            cmd_pipeline(&b.path, stage, &b.options, b.cxx.as_deref(), b.line_directives, b.timings)
-        }
+        Ok(b) => cbuild::cmd(cbuild::CArgs {
+            entry: &b.path,
+            options: &b.options,
+            compilers: cbuild::Compilers { cc: b.cc.as_deref(), cxx: b.cxx.as_deref() },
+            run: stage == Stage::Run,
+            line_directives: b.line_directives,
+            timings: b.timings,
+            emit_only: stage == Stage::C,
+        }),
         Err(code) => code,
     }
 }
 
-/// Whether a build goes through C: `--backend` when given, else C unless `--cxx` named a
-/// C++ compiler, which asks for the C++ backend as plainly as `--backend cpp` does. C is the
-/// default since T-0351 (D-0145); the C++ backend stays until T-0342 removes it.
-fn backend_is_c(chosen: Option<bool>, cxx_named: bool) -> bool {
-    chosen.unwrap_or(!cxx_named)
+/// `--backend`: `c`, the only one there is. The flag stays for the Cranelift backend
+/// (T-0343); `cpp` was the C++ output, removed in 0.4 (D-0145, T-0342).
+fn backend(value: Option<&String>) -> Result<(), ExitCode> {
+    match value.map(String::as_str) {
+        Some("c") => Ok(()),
+        Some("cpp") => {
+            eprintln!("error: the C++ backend is gone: Dazzle's output is C (D-0145)");
+            Err(ExitCode::FAILURE)
+        }
+        _ => {
+            eprintln!("error: `--backend` is `c`\n\n{USAGE}");
+            Err(ExitCode::FAILURE)
+        }
+    }
 }
 
 /// Analyse one build: its mode and flags decide which `#if` branches exist (spec §12.10).
@@ -1077,239 +1059,6 @@ fn allow_for_fuzzing(diags: &mut dz_diag::Diagnostics) {
             d.severity = dz_diag::Severity::Warning;
         }
     }
-}
-
-/// `dz cpp`, `dz build` and `dz run` share everything up to where they stop.
-fn cmd_pipeline(
-    entry: &str,
-    stage: Stage,
-    options: &dz_driver::BuildOptions,
-    cxx: Option<&str>,
-    line_directives: bool,
-    show_timings: bool,
-) -> ExitCode {
-    // The output directory, not the project root: `emit_cpp` and `compile` write straight
-    // into it, so a harness can put its own elsewhere without nesting a second `build/`
-    // inside the first.
-    let root = project_root(entry).join("build");
-
-    // Nothing changed since the last build like this one: say so, with what it warned
-    // about, and run what it made, without analysing anything (T-0192).
-    let stamp = (stage != Stage::Cpp).then(|| fresh::key(entry, options, cxx, line_directives));
-    if let Some(key) = &stamp {
-        let started = std::time::Instant::now();
-        if let Some(found) = fresh::check(&root, key) {
-            eprint!("{}", found.warnings);
-            if show_timings {
-                let mut timings = dz_driver::Timings::default();
-                timings.lap("up to date", started);
-                print_timings(&timings);
-            }
-            if stage == Stage::Build {
-                println!("built {}", found.exe.display());
-                return ExitCode::SUCCESS;
-            }
-            return run_program(&found.exe);
-        }
-    }
-
-    // Never freed: the process ends with this command, and the operating system takes the
-    // memory back at once, where dropping every tree, table and instance one allocation at
-    // a time cost a 100-module build 0.1 s (T-0187).
-    //
-    // What the last build recorded of each module decides which modules this one finishes:
-    // the ones an edit can affect (T-0197).
-    let reuse_mode = reuse::mode();
-    let records =
-        stamp.as_ref().filter(|_| reuse_mode.is_some()).map(|k| reuse::Records::load(&root, k));
-    let cpp_dir = root.join("cpp");
-    let select = |checked: &dz_driver::Checked<'_>| {
-        records.as_ref().and_then(|r| r.select(&cpp_dir, checked))
-    };
-    let mut analysis =
-        std::mem::ManuallyDrop::new(analyse_selecting_for_build(entry, options, cxx, &select));
-    // The ownership warnings of the modules not checked again, as their last build gave them.
-    let replayed = match (&records, &analysis.ws) {
-        (Some(r), Some(ws)) => r.kept_warnings(ws, analysis.finished.as_ref()),
-        _ => String::new(),
-    };
-    if !analysis.diags.is_empty() {
-        dz_diag::emit_to_stderr(&analysis.map, &analysis.diags);
-    }
-    eprint!("{replayed}");
-    if analysis.diags.has_errors() {
-        return failure(&analysis.diags);
-    }
-
-    let emit =
-        dz_cpp::Options { mode: dz_cpp::Mode::Program, line_directives, ..Default::default() };
-    let started = std::time::Instant::now();
-    let out = match emit_reusing(
-        &mut analysis,
-        &root,
-        emit,
-        records.as_ref(),
-        reuse_mode == Some(true),
-    ) {
-        Ok(o) => o,
-        Err(d) => {
-            dz_diag::emit_to_stderr(&analysis.map, &d);
-            return failure(&d);
-        }
-    };
-    analysis.timings.lap("emit C++", started);
-
-    if stage == Stage::Cpp {
-        if show_timings {
-            print_timings(&analysis.timings);
-        }
-        println!(
-            "generated {} file{} in {}",
-            out.written.len(),
-            if out.written.len() == 1 { "" } else { "s" },
-            out.cpp_dir.display()
-        );
-        return ExitCode::SUCCESS;
-    }
-
-    let mut timings = std::mem::take(&mut analysis.timings);
-    let compiled = build::compile(&analysis, &out, &root, cxx, &mut timings);
-    if let (Some(key), Ok(exe)) = (&stamp, &compiled) {
-        let started = std::time::Instant::now();
-        let mut warnings = if analysis.diags.is_empty() {
-            String::new()
-        } else {
-            dz_diag::render_to_string(&analysis.map, &analysis.diags)
-        };
-        warnings.push_str(&replayed);
-        if let Some(cxx) = build::find_compiler(analysis.ws.as_ref(), cxx) {
-            fresh::write(&root, key, &analysis, &cxx, exe, &warnings);
-        }
-        timings.lap("build stamp", started);
-    }
-    if let (Some(records), Ok(_)) = (&records, &compiled) {
-        records.write(&analysis, &out);
-    }
-    if show_timings {
-        print_timings(&timings);
-    }
-    let exe = match compiled {
-        Ok(e) => e,
-        Err(d) => {
-            dz_diag::emit_to_stderr(&analysis.map, &d);
-            return failure(&d);
-        }
-    };
-
-    if stage == Stage::Build {
-        println!("built {}", exe.display());
-        return ExitCode::SUCCESS;
-    }
-    run_program(&exe)
-}
-
-/// Emit the C++: only the modules `analysis` finished, when it finished only some, around
-/// the files the others' last build wrote (T-0197). Modules whose instance bodies change
-/// hands are emitted too, and a program that reads the type table is emitted whole. With
-/// `verify`, the whole program is emitted as well, and any file that differs from what was
-/// kept or written is an error.
-fn emit_reusing(
-    analysis: &mut build::Analysis,
-    root: &Path,
-    emit: dz_cpp::Options,
-    records: Option<&reuse::Records>,
-    verify: bool,
-) -> Result<build::BuildOutput, dz_diag::Diagnostics> {
-    let mut selection = match (records, &analysis.ws, &analysis.finished) {
-        (Some(r), Some(ws), Some(finished)) => Some(r.selection(ws, finished)),
-        _ => None,
-    };
-    let selective = selection.is_some();
-    let out = loop {
-        let (Some(records), Some(ws), Some(chosen)) = (records, &analysis.ws, &selection) else {
-            break build::emit_cpp(analysis, root, emit, None, &[], None)?;
-        };
-        let kept = records.kept_files(ws, chosen);
-        let shared = records.kept_shared(ws, chosen);
-        let out = build::emit_cpp(analysis, root, emit, Some(chosen), &kept, shared)?;
-        let next = match records.reconcile(ws, chosen, &out.claims, &out.reflects) {
-            Some(extra) if extra.is_empty() => break out,
-            Some(extra) => {
-                let mut modules = chosen.modules.clone();
-                modules.extend(extra);
-                Some(records.selection(ws, &modules))
-            }
-            None => None,
-        };
-        selection = next;
-        // Instantiated again for what is emitted now.
-        let (Some(res), Some(table), Some(hir)) =
-            (&analysis.resolution, &analysis.table, &analysis.hir)
-        else {
-            break out;
-        };
-        let modules = selection.as_ref().map(|s| &s.modules);
-        analysis.mono = Some(dz_mono::monomorphize_only(res, table, hir, modules));
-    };
-    if verify && selective {
-        verify_whole(analysis, &out, emit)?;
-    }
-    Ok(out)
-}
-
-/// `DZ_INCREMENTAL=verify`: emit the whole program and compare it with `build/cpp`, which
-/// holds what this build kept and wrote.
-fn verify_whole(
-    analysis: &mut build::Analysis,
-    out: &build::BuildOutput,
-    emit: dz_cpp::Options,
-) -> Result<(), dz_diag::Diagnostics> {
-    let (Some(ws), Some(res), Some(table), Some(hir)) =
-        (&analysis.ws, &analysis.resolution, &analysis.table, &analysis.hir)
-    else {
-        return Ok(());
-    };
-    let mono = dz_mono::monomorphize_only(res, table, hir, None);
-    let emit = build::for_build(emit, ws);
-    let whole = dz_cpp::emit(
-        ws,
-        res,
-        table,
-        hir,
-        &mono,
-        analysis.placements.as_ref(),
-        &analysis.map,
-        &analysis.files,
-        emit,
-    );
-    let differing: Vec<String> = whole
-        .files
-        .iter()
-        .filter(|f| {
-            let expected = build::with_embedded_lines(&f.contents, &out.renames);
-            std::fs::read_to_string(out.cpp_dir.join(&f.name)).ok().as_deref()
-                != Some(expected.as_str())
-        })
-        .map(|f| f.name.clone())
-        .collect();
-    if differing.is_empty() {
-        return Ok(());
-    }
-    let mut d = dz_diag::Diagnostics::new();
-    d.push(
-        dz_diag::Diagnostic::error(
-            dz_diag::codes::INTERNAL_ERROR,
-            format!(
-                "the C++ this build kept or wrote differs from the whole program's in {}",
-                differing.join(", ")
-            ),
-        )
-        .with_help(
-            "this is a bug in the Dazzle compiler's incremental build (T-0197); \
-             `DZ_INCREMENTAL=0` builds without it",
-        ),
-    );
-    Err(d)
 }
 
 /// Run what `dz run` built, passing its exit code through.

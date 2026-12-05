@@ -25,6 +25,6 @@ many, bounded or not, what `recv` says when every sender is gone.
 | Piece | Location |
 |---|---|
 | The model to follow | `crates/dz_project/src/std/sync/mutex.dz`, `mutex_guard.dz`, `synchronises.dz` |
-| Native lock and atomics | `crates/dz_cpp/src/runtime.rs` (`mutex_lock`, `mutex_unlock`, `NATIVE_CPP`) |
+| Native lock and atomics | `crates/dz_c/src/runtime.rs` (`dz_native_mutex_lock`, `dz_native_mutex_unlock`, the atomics) |
 | A static that needs no mark | `is_static_initialiser` in `crates/dz_check/src/check.rs`; the private trait `Synchronises` |
 | Listing a new `std` file | `STD_SOURCES` in `crates/dz_project` |

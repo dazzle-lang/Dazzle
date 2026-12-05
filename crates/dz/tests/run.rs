@@ -1,6 +1,6 @@
-//! End-to-end tests: Dazzle source through generated C++ to a running program (spec §17.5).
+//! End-to-end tests: Dazzle source through generated C to a running program (spec §17.5).
 //!
-//! These drive the real `dz` binary and invoke a real C++ compiler, so they are the only
+//! These drive the real `dz` binary and invoke a real C compiler, so they are the only
 //! tests that prove the whole pipeline works. Each project under `tests/run/` carries an
 //! `expected.txt` holding the exact stdout its program must produce.
 
@@ -39,10 +39,6 @@ fn example_projects() -> Vec<(String, PathBuf)> {
     out
 }
 
-/// The projects that use a C++ library's classes, which the C output cannot call (D-0145):
-/// left as they are and skipped until C++ comes back through generated C wrappers (T-0352).
-const CPP_PROJECTS: &[&str] = &["sdl3", "cppinterop"];
-
 /// Every project under `tests/run/` that has an `expected.txt`.
 fn projects() -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
@@ -62,6 +58,8 @@ fn is_cl(cxx: &str) -> bool {
     Path::new(cxx).file_stem().is_some_and(|name| name.eq_ignore_ascii_case("cl"))
 }
 
+/// The C++ compiler for what is C++ here: the benchmarks' C++ halves. `DZ_CXX`, else the
+/// first of `clang++`, `g++` and `c++` that runs, else Visual Studio's `cl`.
 fn selected_compiler() -> Option<String> {
     static CXX: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     CXX.get_or_init(|| {
@@ -82,10 +80,6 @@ fn selected_compiler() -> Option<String> {
     .clone()
 }
 
-fn have_compiler() -> bool {
-    selected_compiler().is_some()
-}
-
 /// A project with a recipe that names its CMake build (spec §15.1, D-0090).
 fn needs_cmake(dir: &Path) -> bool {
     std::fs::read_to_string(dir.join("dazzle.toml"))
@@ -102,18 +96,6 @@ fn normalise(s: &str) -> String {
     s.replace("\r\n", "\n").trim_end().to_owned()
 }
 
-/// What a program prints through the C++ backend: `expected.cpp.txt` where it has one, else
-/// `expected.txt`. The C++ output passes a moved value through temporaries of its own, each
-/// reset and dropped at its defaults, so a type whose `drop` prints shows more drops than the
-/// language makes (spec §6.5, D-0143): `expected.txt` has the language's, which the C backend
-/// prints, and `expected.cpp.txt` the C++ output's, until T-0342 removes the C++ backend.
-fn cpp_expected(dir: impl AsRef<Path>) -> String {
-    let dir = dir.as_ref();
-    let cpp = dir.join("expected.cpp.txt");
-    let file = if cpp.exists() { cpp } else { dir.join("expected.txt") };
-    std::fs::read_to_string(file).unwrap()
-}
-
 /// Every program here that does not panic, built with `--track-memory` (spec §14.2), prints
 /// what it does untracked and reports no leak (T-0211). A drop a region makes unnecessary and
 /// skipped wrongly (T-0118) is a leak and nothing else, so this is where one shows: the
@@ -121,13 +103,13 @@ fn cpp_expected(dir: impl AsRef<Path>) -> String {
 /// runs on a copy, since a tracked build beside the untracked one would race in `build/`.
 #[test]
 fn every_program_frees_everything_it_allocates() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let found = projects();
     parallel::for_each(&found, |(name, dir)| {
-        let expected = normalise(&cpp_expected(dir));
+        let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
         if expected.starts_with("panic!") {
             return;
         }
@@ -137,7 +119,7 @@ fn every_program_frees_everything_it_allocates() {
         }
         let copy = copy_fixture(name, &format!("dz_tracked_all_{name}"));
         let out = Command::new(dz())
-            .args(["run", "--backend", "cpp", copy.to_str().unwrap(), "--track-memory"])
+            .args(["run", copy.to_str().unwrap(), "--track-memory"])
             .env_remove("DZ_REGIONS")
             .output()
             .expect("failed to run dz");
@@ -152,198 +134,6 @@ fn every_program_frees_everything_it_allocates() {
         let _ = std::fs::remove_dir_all(&copy);
     });
 }
-
-#[test]
-fn every_program_produces_its_expected_output() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
-        return;
-    }
-    let found = projects();
-    assert!(!found.is_empty(), "no runnable projects found under tests/run/");
-
-    // Each project has a build directory of its own, so they are built and run on every
-    // core rather than one after another: the C++ compiler is what this costs, and it is
-    // one process per project either way.
-    parallel::for_each(&found, |(name, dir)| {
-        // Projects that are meant to abort record their expectation on the first line.
-        //
-        // Normalised *before* the marker is stripped: git may check these files out with
-        // CRLF, and `panic!\r\n` does not start with `panic!\n`. Stripping first made the
-        // marker part of the expected output, and the test then looked for the literal
-        // "panic!" in the program's own stderr — which is how this passed on a Linux
-        // checkout and failed on a Windows one.
-        let expected = normalise(&cpp_expected(dir));
-        let should_panic = expected.starts_with("panic!");
-        let expected_body =
-            expected.strip_prefix("panic!\n").map(str::to_owned).unwrap_or(expected);
-        if needs_cmake(dir) && !have_cmake() {
-            eprintln!("skipping {name}: it builds a library with CMake, which is not installed");
-            return;
-        }
-
-        // The default build, scope regions on (T-0152), whatever the environment says.
-        let out = Command::new(dz())
-            .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-            .env_remove("DZ_REGIONS")
-            .output()
-            .expect("failed to run dz");
-
-        let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
-        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-
-        if should_panic {
-            assert!(
-                !out.status.success(),
-                "{name}: expected a panic but the program succeeded\n{stderr}"
-            );
-            for line in expected_body.lines() {
-                assert!(
-                    stderr.contains(line.trim()) || stdout.contains(line.trim()),
-                    "{name}: expected output to contain {line:?}\nstdout:\n{stdout}\nstderr:\n{stderr}"
-                );
-            }
-        } else {
-            assert!(out.status.success(), "{name}: dz run failed\n{stderr}");
-            assert_eq!(stdout, expected_body, "{name}: stdout differs");
-        }
-    });
-}
-
-/// The programs here that the C backend builds and that print their `expected.txt` through
-/// it (T-0338, T-0341): every one but `cppinterop`, which imports a C++ header's classes,
-/// overloads and templates, what D-0145 removes with the C++ backend (T-0342).
-const C_BACKEND_PROGRAMS: &[&str] = &[
-    "allocators",
-    "argorder",
-    "assert",
-    "assoc",
-    "atomics",
-    "binary_heap",
-    "bit_set",
-    "branch_temporaries",
-    "breakout_sim",
-    "button",
-    "cinterop",
-    "cinterop_header",
-    "cmake",
-    "collections",
-    "compound_assign",
-    "const_str",
-    "constructors",
-    "containers",
-    "cut_panics",
-    "cutting",
-    "default_bodies",
-    "defaults",
-    "deque",
-    "discarded_move",
-    "dynamic",
-    "element_copy",
-    "element_indices",
-    "elements_guard",
-    "enum_values",
-    "error_ring",
-    "failure",
-    "fallible_returns",
-    "features",
-    "field_init",
-    "files",
-    "flags",
-    "float_text",
-    "formatting",
-    "generic_base",
-    "generic_methods",
-    "generics",
-    "handle_upcast",
-    "handles",
-    "hash_map_churn",
-    "hashmap",
-    "hello",
-    "homes_through_calls",
-    "impl_blocks",
-    "implicit_as",
-    "indexed",
-    "inherit",
-    "inline",
-    "iterable",
-    "iterator",
-    "keyed_parts",
-    "keywords",
-    "large_growth",
-    "literal_left",
-    "location",
-    "loop_temporaries",
-    "looping",
-    "loops",
-    "machine",
-    "macros",
-    "math",
-    "method_values",
-    "moves",
-    "mutex",
-    "names",
-    "no_heap",
-    "optional_owned",
-    "optionals",
-    "owner_arena",
-    "ownership",
-    "pack_patterns",
-    "pack_query",
-    "pack_types",
-    "packs",
-    "panics",
-    "parallel",
-    "parallel_for",
-    "parallel_rc",
-    "parallel_systems",
-    "plain_unions",
-    "process",
-    "projection",
-    "random",
-    "range_once",
-    "rc_guards",
-    "recursive_union",
-    "ref_fields",
-    "reflect",
-    "region_arena",
-    "region_skipped_drops",
-    "region_temporaries",
-    "regions",
-    "relocate",
-    "roguelike_sim",
-    "shared_reads",
-    "shared_types",
-    "short_strings",
-    "slot_map",
-    "small_conveniences",
-    "sorting",
-    "static_cycle",
-    "static_order",
-    "statics",
-    "staying_across_modules",
-    "switching",
-    "take_replace",
-    "tests",
-    "text",
-    "thread_statics",
-    "threads",
-    "tie_guard",
-    "time",
-    "trait_generic_methods",
-    "transfers",
-    "type_map",
-    "union_methods",
-    "unions",
-    "unused",
-    "utf8",
-    "value_shapes",
-    "variadic",
-    "views_in_containers",
-    "virtual_results",
-    "whole_compare",
-    "workers",
-];
 
 /// The programs whose `expected.txt` is a debug build's: `flags` and `macros` print what
 /// `#if DEBUG` chooses (spec §12.10), and the guards that `elements_guard` and `tie_guard`
@@ -365,24 +155,21 @@ fn c_compiler() -> Option<String> {
     }
 }
 
-/// `tests/run` with the C backend (T-0338): each program in `C_BACKEND_PROGRAMS` prints its
-/// `expected.txt`, or panics as it says, as it does through C++, built for debugging and
-/// optimised: an optimised build lays its files out differently, each with copies of the
-/// small functions it calls that the C++ output keeps in headers, though not of the generic
-/// instances, which only a shipping build copies (`dz_c::copied_body`). Each runs on a copy, so its
-/// build never races the C++ one in the same `build/`, and must compile with no warning. Not
-/// where there is no C compiler.
+/// Every program in `tests/run` prints its `expected.txt`, or panics as it says, built for
+/// debugging and optimised: an optimised build lays its files out differently, each with
+/// copies of the small functions it calls, though not of the generic instances, which only a
+/// shipping build copies (`dz_c::copied_body`). The default build, scope regions on (T-0152),
+/// whatever the environment says. Each runs on a copy, so the debug and optimised builds never
+/// race in one `build/`, and must compile with no warning (invariant 7). Not where there is
+/// no C compiler.
 #[test]
-fn c_backend_programs_produce_their_expected_output() {
+fn every_program_produces_its_expected_output() {
     let Some(cc) = c_compiler() else {
         eprintln!("skipping: no C compiler available");
         return;
     };
-    let found: Vec<(String, PathBuf)> = projects()
-        .into_iter()
-        .filter(|(name, _)| C_BACKEND_PROGRAMS.contains(&name.as_str()))
-        .collect();
-    assert_eq!(found.len(), C_BACKEND_PROGRAMS.len(), "a program in the list is not in tests/run");
+    let found = projects();
+    assert!(!found.is_empty(), "no runnable projects found under tests/run/");
     let builds: Vec<(String, PathBuf, bool)> = found
         .into_iter()
         .flat_map(|(name, dir)| [(name.clone(), dir.clone(), false), (name, dir, true)])
@@ -396,7 +183,7 @@ fn c_backend_programs_produce_their_expected_output() {
             expected.strip_prefix("panic!\n").map(str::to_owned).unwrap_or(expected);
         let copy = copy_fixture(name, &format!("dz_c_backend_{mode}_{name}"));
         let mut run = Command::new(dz());
-        run.args(["run", copy.to_str().unwrap(), "--backend", "c", "--cc", &cc]);
+        run.args(["run", copy.to_str().unwrap(), "--cc", &cc]).env_remove("DZ_REGIONS");
         if *release {
             run.arg("--release");
         }
@@ -404,21 +191,21 @@ fn c_backend_programs_produce_their_expected_output() {
         let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
         let stderr = String::from_utf8_lossy(&out.stderr).to_string();
         // The build passes `-Wall -Wextra` to every compiler but TCC and `cl.exe`, which has
-        // `/W4`, and the generated C is warning-clean under them, as the C++ is (invariant 7).
+        // `/W4`, and the generated C is warning-clean under them (invariant 7).
         // GCC and clang write `: warning:`, `cl.exe` `: warning C4100:`.
         let warned = stderr.contains(": warning:") || stderr.contains(": warning C");
         assert!(!warned, "{name}: the C compiler warned ({mode})\n{stderr}");
         if should_panic {
-            assert!(!out.status.success(), "{name}: expected a panic under C ({mode})\n{stderr}");
+            assert!(!out.status.success(), "{name}: expected a panic ({mode})\n{stderr}");
             for line in expected_body.lines() {
                 assert!(
                     stderr.contains(line.trim()) || stdout.contains(line.trim()),
-                    "{name}: expected output to contain {line:?} under C ({mode})\nstdout:\n{stdout}\nstderr:\n{stderr}"
+                    "{name}: expected output to contain {line:?} ({mode})\nstdout:\n{stdout}\nstderr:\n{stderr}"
                 );
             }
         } else {
-            assert!(out.status.success(), "{name}: dz run --backend c failed ({mode})\n{stderr}");
-            assert_eq!(stdout, expected_body, "{name}: stdout differs under C ({mode})");
+            assert!(out.status.success(), "{name}: dz run failed ({mode})\n{stderr}");
+            assert_eq!(stdout, expected_body, "{name}: stdout differs ({mode})");
         }
         let _ = std::fs::remove_dir_all(&copy);
     });
@@ -441,7 +228,7 @@ fn the_c_build_compiles_std_once_per_user() {
     let build = |name: &str, release: bool| {
         let dir = if name == "allocators" { first_dir.clone() } else { second_dir.clone() };
         let mut cmd = Command::new(dz());
-        cmd.args(["build", dir.to_str().unwrap(), "--backend", "c", "--cc", &cc]);
+        cmd.args(["build", dir.to_str().unwrap(), "--cc", &cc]);
         if release {
             cmd.arg("--release");
         }
@@ -515,10 +302,7 @@ fn the_bundled_tcc_builds_every_c_program() {
         eprintln!("skipping: no TCC beside dz (tools/release.py tcc builds one)");
         return;
     };
-    let found: Vec<(String, PathBuf)> = projects()
-        .into_iter()
-        .filter(|(name, _)| C_BACKEND_PROGRAMS.contains(&name.as_str()))
-        .collect();
+    let found = projects();
     parallel::for_each(&found, |(name, dir)| {
         if needs_cmake(dir) && !have_cmake() {
             eprintln!("skipping {name}: it builds a library with CMake, which is not installed");
@@ -527,7 +311,7 @@ fn the_bundled_tcc_builds_every_c_program() {
         let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
         let copy = copy_fixture(name, &format!("dz_bundled_tcc_{name}"));
         let out = Command::new(dz())
-            .args(["run", copy.to_str().unwrap(), "--backend", "c"])
+            .args(["run", copy.to_str().unwrap()])
             .env_remove("DZ_CC")
             .output()
             .expect("failed to run dz");
@@ -544,7 +328,7 @@ fn the_bundled_tcc_builds_every_c_program() {
                 }
             }
             None => {
-                assert!(out.status.success(), "{name}: dz run --backend c failed\n{stderr}");
+                assert!(out.status.success(), "{name}: dz run failed\n{stderr}");
                 assert_eq!(stdout, expected, "{name}: stdout differs through TCC");
             }
         }
@@ -573,32 +357,27 @@ fn the_bundled_tcc_builds_every_c_program() {
 
 /// Scope regions (spec §14.6, T-0117) change where memory comes from and nothing else, so
 /// every program here prints its `expected.txt` with them off too (`DZ_REGIONS=0`, every
-/// value on the heap), and that C++ is warning-clean on every compiler present (invariant
+/// value on the heap), and that C is warning-clean on every compiler present (invariant
 /// 7). The default build, regions on, is what the other tests here run (T-0152). The switch
 /// is set here rather than inherited, so the test means the same everywhere; each program
 /// is a copy, so it does not race the run test building the same directory.
 #[test]
 fn regions_change_nothing() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
-    let compilers: Vec<&str> = ["clang++", "g++"]
-        .into_iter()
-        .filter(
-            |c| matches!(Command::new(c).arg("--version").output(), Ok(o) if o.status.success()),
-        )
-        .collect();
+    let compilers = warning_compilers();
     let found = projects();
     parallel::for_each(&found, |(name, dir)| {
         if needs_cmake(dir) && !have_cmake() {
             eprintln!("skipping {name}: it builds a library with CMake, which is not installed");
             return;
         }
-        let expected = normalise(&cpp_expected(dir));
+        let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
         let copy = copy_fixture(name, &format!("dz_heap_{name}"));
         let out = Command::new(dz())
-            .args(["run", "--backend", "cpp", copy.to_str().unwrap()])
+            .args(["run", copy.to_str().unwrap()])
             .env("DZ_REGIONS", "0")
             .output()
             .expect("failed to run dz");
@@ -620,19 +399,19 @@ fn regions_change_nothing() {
             }
         }
         if WARNING_CLEAN.contains(&name.as_str()) {
-            for cxx in &compilers {
-                assert_cpp_warning_clean(cxx, &copy.join("build/cpp"));
+            for cc in &compilers {
+                assert_c_warning_clean(cc, &copy.join("build/c"));
             }
         }
         let _ = std::fs::remove_dir_all(&copy);
     });
 }
 
-/// Every program here, built with clang++ under AddressSanitizer and UBSan, regions on and
+/// Every program here, built with clang under AddressSanitizer and UBSan, regions on and
 /// off, prints its `expected.txt` and draws no report (T-0132, D-0094). The checker's
 /// promise is that safe code reaches no undefined behaviour (spec §1.1); this is the
 /// evidence, and a wrong placement especially is a use after free that may still print
-/// the right answer. Ignored by default, since it needs clang++ with the sanitizer runtimes
+/// the right answer. Ignored by default, since it needs clang with the sanitizer runtimes
 /// and doubles the run corpus's time: CI's `sanitizers` job runs it with `--ignored`.
 #[test]
 #[ignore]
@@ -646,7 +425,7 @@ fn every_program_is_clean_under_sanitizers() {
             eprintln!("skipping {name}: it builds a library with CMake, which is not installed");
             return;
         }
-        let expected = normalise(&cpp_expected(dir));
+        let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
         let copy = copy_fixture(name, &format!("dz_san_{name}_{regions}"));
         let what = format!("{name} (regions {})", if *regions == "1" { "on" } else { "off" });
         let out = sanitized_run(&what, &copy, regions);
@@ -688,8 +467,8 @@ fn headless_examples_are_clean_under_sanitizers() {
     }
 }
 
-/// Every program here that starts a thread, built under ThreadSanitizer with clang++ or g++
-/// (`DZ_CXX`), prints its `expected.txt` and draws no report: regions on, off, and with the
+/// Every program here that starts a thread, built under ThreadSanitizer with clang or gcc
+/// (`DZ_CC`), prints its `expected.txt` and draws no report: regions on, off, and with the
 /// memory tracker, whose lock is what T-0038 added (T-0248). The other half of the evidence
 /// [`every_program_is_clean_under_sanitizers`] gives: that safe code has no data race either
 /// (spec §1.1, §22). Ignored by default, since it needs the ThreadSanitizer runtime; CI's
@@ -707,7 +486,7 @@ fn threaded_programs_are_clean_under_thread_sanitizer() {
         .collect();
     parallel::for_each(&runs, |(name, regions, tracked)| {
         let dir = run_dir(name);
-        let expected = normalise(&cpp_expected(dir));
+        let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
         let tag = if *tracked { "tracked" } else { regions };
         let copy = copy_fixture(name, &format!("dz_tsan_{name}_{tag}"));
         let what = format!("{name} (regions {regions}{})", if *tracked { ", tracked" } else { "" });
@@ -751,7 +530,7 @@ fn starts_threads(dir: &Path) -> bool {
     found
 }
 
-/// `dz run` on `dir` under ThreadSanitizer with `DZ_CXX` (clang++ by default), failing on any
+/// `dz run` on `dir` under ThreadSanitizer with `DZ_CC` (clang by default), failing on any
 /// report; `regions` is `DZ_REGIONS`, and `tracked` adds `--track-memory`.
 fn thread_sanitized_run(
     what: &str,
@@ -759,8 +538,8 @@ fn thread_sanitized_run(
     regions: &str,
     tracked: bool,
 ) -> std::process::Output {
-    let cxx = std::env::var("DZ_CXX").ok().filter(|c| !c.is_empty()).unwrap_or("clang++".into());
-    let mut args = vec!["run", "--backend", "cpp"];
+    let cc = std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()).unwrap_or("clang".into());
+    let mut args = vec!["run"];
     if tracked {
         args.push("--track-memory");
     }
@@ -768,8 +547,8 @@ fn thread_sanitized_run(
         .args(&args)
         .arg(dir)
         .current_dir(dir)
-        .env("DZ_CXX", &cxx)
-        .env("DZ_CXXFLAGS", "-fsanitize=thread -fno-omit-frame-pointer -g -O1")
+        .env("DZ_CC", &cc)
+        .env("DZ_CFLAGS", "-fsanitize=thread -fno-omit-frame-pointer -g -O1")
         .env("DZ_REGIONS", regions)
         .env("TSAN_OPTIONS", "halt_on_error=1 second_deadlock_stack=1")
         .output()
@@ -787,11 +566,11 @@ fn thread_sanitized_run(
 #[test]
 #[ignore]
 fn ties_fuzzer_finds_no_hole_under_sanitizers() {
-    let cxx = std::env::var("DZ_CXX").ok().filter(|c| !c.is_empty()).unwrap_or("clang++".into());
+    let cc = std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()).unwrap_or("clang".into());
     let work = repo_root().join("target").join("fuzz_ties_ci");
     let out = Command::new("python3")
         .arg(repo_root().join("tools").join("fuzz_ties.py"))
-        .args(["--cases", "200", "--batch", "100", "--seed", "1", "--cxx", &cxx, "--dz", dz()])
+        .args(["--cases", "200", "--batch", "100", "--seed", "1", "--cc", &cc, "--dz", dz()])
         .arg("--work")
         .arg(&work)
         .output()
@@ -809,11 +588,11 @@ fn ties_fuzzer_finds_no_hole_under_sanitizers() {
 #[test]
 #[ignore]
 fn parallel_fuzzer_finds_no_race_under_thread_sanitizer() {
-    let cxx = std::env::var("DZ_CXX").ok().filter(|c| !c.is_empty()).unwrap_or("clang++".into());
-    let work = repo_root().join("target").join(format!("fuzz_parallel_ci_{cxx}"));
+    let cc = std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()).unwrap_or("clang".into());
+    let work = repo_root().join("target").join(format!("fuzz_parallel_ci_{cc}"));
     let out = Command::new("python3")
         .arg(repo_root().join("tools").join("fuzz_parallel.py"))
-        .args(["--cases", "120", "--batch", "120", "--seed", "1", "--cxx", &cxx, "--dz", dz()])
+        .args(["--cases", "120", "--batch", "120", "--seed", "1", "--cc", &cc, "--dz", dz()])
         .arg("--work")
         .arg(&work)
         .output()
@@ -823,17 +602,17 @@ fn parallel_fuzzer_finds_no_race_under_thread_sanitizer() {
     assert!(out.status.success(), "the parallel fuzzer found a race\n{stdout}\n{stderr}");
 }
 
-/// `dz run` on `dir` with clang++ (or `DZ_CXX`) under AddressSanitizer and UBSan, failing
+/// `dz run` on `dir` with clang (or `DZ_CC`) under AddressSanitizer and UBSan, failing
 /// on any report. `regions` is `DZ_REGIONS`: "1" for scope regions, "0" for the heap only.
 fn sanitized_run(what: &str, dir: &Path, regions: &str) -> std::process::Output {
-    let cxx = std::env::var("DZ_CXX").ok().filter(|c| !c.is_empty()).unwrap_or("clang++".into());
+    let cc = std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()).unwrap_or("clang".into());
     let flags =
         "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g -O1";
     let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+        .args(["run", dir.to_str().unwrap()])
         .current_dir(dir)
-        .env("DZ_CXX", &cxx)
-        .env("DZ_CXXFLAGS", flags)
+        .env("DZ_CC", &cc)
+        .env("DZ_CFLAGS", flags)
         .env("DZ_REGIONS", regions)
         // A leak is not undefined behaviour, and a program that panics leaks by design.
         .env("ASAN_OPTIONS", "detect_leaks=0")
@@ -849,7 +628,7 @@ fn sanitized_run(what: &str, dir: &Path, regions: &str) -> std::process::Output 
 
 /// `dz placements` prints every site in the project's own files with the editor hover's
 /// label, and none of `std`'s; `--format=json` says the same for a program to read
-/// (spec §14.6, T-0117). It only analyses, so it needs no C++ compiler.
+/// (spec §14.6, T-0117). It only analyses, so it needs no C compiler.
 #[test]
 fn dz_placements_prints_each_site() {
     let dir = run_dir("regions");
@@ -907,27 +686,34 @@ fn dz_placements_prints_each_site() {
 }
 
 /// A value in a generic body has its drop skipped per instance, by the instance's code
-/// (T-0147): `gathered<i32>`'s list is built in storage C++ never destroys, and
-/// `gathered<String>`'s and `gathered<Noisy>`'s are not, since their elements' drops do more
-/// than free what is in the region. It only generates C++, so it needs no C++ compiler.
+/// (T-0147): `gathered<i32>`'s list is in a region and never dropped, and
+/// `gathered<String>`'s and `gathered<Noisy>`'s are, since their elements' drops do more
+/// than free what is in the region. It only generates C, so it needs no C compiler.
 #[test]
 fn a_generic_body_skips_a_drop_per_instance() {
     let dir = copy_fixture("region_skipped_drops", "dz_skipped_per_instance");
     let out = Command::new(dz())
-        .args(["cpp", dir.to_str().unwrap()])
+        .args(["c", dir.to_str().unwrap()])
         .env_remove("DZ_REGIONS")
         .output()
         .expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let cpp = std::fs::read_to_string(dir.join("build/cpp/region_skipped_drops.inst.cpp")).unwrap();
-    let body = |name: &str| -> &str {
-        let start = cpp.find(&format!("{name}(")).unwrap_or_else(|| panic!("no `{name}`\n{cpp}"));
-        let rest = &cpp[start..];
+    let c = std::fs::read_to_string(dir.join("build/c/region_skipped_drops.inst.c")).unwrap();
+    let body = |ty: &str| -> &str {
+        // The definition, not the prototype.
+        let head = format!("\nsize_t region_skipped_drops__gathered__{ty}(");
+        let start = c
+            .match_indices(&head)
+            .map(|(i, _)| i + 1)
+            .find(|&i| c[i..].lines().next().is_some_and(|l| l.ends_with('{')))
+            .unwrap_or_else(|| panic!("no `{head}`\n{c}"));
+        let rest = &c[start..];
         &rest[..rest.find("\n}\n").unwrap()]
     };
-    assert!(body("size_t gathered__i32").contains("_dz_kept"), "{cpp}");
-    assert!(!body("size_t gathered__std_String").contains("_dz_kept"), "{cpp}");
-    assert!(!body("size_t gathered__region_skipped_drops_Noisy").contains("_dz_kept"), "{cpp}");
+    assert!(!body("i32").contains("dz_drop__std_List_1_i32(&tmp)"), "{c}");
+    assert!(body("std_String").contains("dz_drop__std_List_1_std_String(&tmp)"), "{c}");
+    let noisy = "dz_drop__std_List_1_region_skipped_drops_Noisy(&tmp)";
+    assert!(body("region_skipped_drops_Noisy").contains(noisy), "{c}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -958,12 +744,12 @@ regions = false",
     assert!(text.contains("regions are off"), "{text}");
 
     let out = Command::new(dz())
-        .args(["cpp", dir.to_str().unwrap()])
+        .args(["c", dir.to_str().unwrap()])
         .env_remove("DZ_REGIONS")
         .output()
         .expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let cpp = std::fs::read_to_string(dir.join("build/cpp/regions.cpp")).unwrap();
+    let cpp = std::fs::read_to_string(dir.join("build/c/regions.c")).unwrap();
     assert!(!cpp.contains("ScopeArena"), "regions are off, but the C++ places memory");
 }
 
@@ -987,12 +773,6 @@ fn every_example_builds() {
     for (name, dir) in found {
         if needs_cmake(&dir) && !have_cmake() {
             eprintln!("skipping {name}: it builds a library with CMake, which is not installed");
-            continue;
-        }
-        // Not `sdl3`, whose ImGui panel calls C++ classes, which the C output cannot (D-0145):
-        // it waits for C++ through generated C wrappers (T-0352).
-        if CPP_PROJECTS.contains(&name.as_str()) {
-            eprintln!("skipping {name}: it uses C++, which waits for T-0352");
             continue;
         }
         let out = Command::new(dz())
@@ -1042,11 +822,11 @@ fn build_flags_choose_the_branches() {
 /// optimiser assuming signed overflow never happens would fold `x + 1 > x` to `true`. And
 /// `or unreachable` panics in every build; only inside `unsafe`, a block or an `unsafe fn`,
 /// may an optimised build assume success (§9.4, D-0020, D-0094 point 4). The assumption is
-/// checked in the generated C++, since the behaviour is undefined when it is wrong.
+/// checked in the generated C, since the behaviour is undefined when it is wrong.
 #[test]
 fn overflow_wraps_and_unreachable_is_assumed_only_in_unsafe() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = scratch(
@@ -1056,7 +836,7 @@ fn overflow_wraps_and_unreachable_is_assumed_only_in_unsafe() {
     );
     for mode in ["--debug", "--release", "--shipping"] {
         let out = Command::new(dz())
-            .args(["run", "--backend", "cpp", dir.to_str().unwrap(), mode])
+            .args(["run", dir.to_str().unwrap(), mode])
             .output()
             .expect("failed to run dz");
         assert!(out.status.success(), "{mode}: {}", String::from_utf8_lossy(&out.stderr));
@@ -1067,27 +847,28 @@ fn overflow_wraps_and_unreachable_is_assumed_only_in_unsafe() {
         );
         // Two assumptions in an optimised build, the block's and the `unsafe fn`'s; the
         // safe one in `main` panics in every build.
-        let cpp = std::fs::read_to_string(dir.join("build/cpp/overflow.cpp")).unwrap();
+        let c = std::fs::read_to_string(dir.join("build/c/overflow.c")).unwrap();
         let assumed = if mode == "--debug" { 0 } else { 2 };
         assert_eq!(
-            cpp.matches("DZ_UNREACHABLE()").count(),
+            c.matches("DZ_UNREACHABLE()").count(),
             assumed,
-            "{mode}: `or unreachable` lowering\n{cpp}"
+            "{mode}: `or unreachable` lowering\n{c}"
         );
-        assert!(cpp.contains("::dz::rt::unreachable("), "{mode}: safe `or unreachable`\n{cpp}");
+        assert!(c.contains("dz_unreachable();"), "{mode}: safe `or unreachable`\n{c}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// `+`, `-` and `*` wrap without leaning on `-fwrapv`, which `cl.exe` does not have (T-0255):
-/// signed and narrow operands are computed in the unsigned type. `x * 2 / 2` is the fold
-/// `cl /O2` made when it was not; `u16 * u16` overflowed `int`, which C++ promotes both to.
-/// And a loop with no effect is run as written (D-0094, T-0133): it starts with
-/// `DZ_LOOP_ALIVE()`, a barrier under `cl.exe`, where a loop that calls something does not.
+/// signed and narrow operands are computed in an unsigned type at least as wide as `int`.
+/// `x * 2 / 2` is the fold `cl /O2` made when it was not; `u16 * u16` overflowed `int`, which
+/// C promotes both to. And a loop with no effect is run as written (D-0094, T-0133): it
+/// starts with `DZ_LOOP_ALIVE()`, a barrier under `cl.exe` (GCC and Clang are given
+/// `-fno-finite-loops`), where a loop that calls something does not.
 #[test]
 fn arithmetic_wraps_and_empty_loops_are_kept_without_compiler_flags() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = scratch(
@@ -1097,7 +878,7 @@ fn arithmetic_wraps_and_empty_loops_are_kept_without_compiler_flags() {
     );
     for mode in ["--debug", "--release"] {
         let out = Command::new(dz())
-            .args(["run", "--backend", "cpp", dir.to_str().unwrap(), mode])
+            .args(["run", dir.to_str().unwrap(), mode])
             .output()
             .expect("failed to run dz");
         assert!(out.status.success(), "{mode}: {}", String::from_utf8_lossy(&out.stderr));
@@ -1106,63 +887,65 @@ fn arithmetic_wraps_and_empty_loops_are_kept_without_compiler_flags() {
             "-1 -2147483648 1 -2147483648 -2\n10\nonce",
             "{mode}"
         );
-        let cpp = std::fs::read_to_string(dir.join("build/cpp/wrap.cpp")).unwrap();
-        assert!(cpp.contains("static_cast<uint32_t>(x) * 2u"), "{mode}\n{cpp}");
-        assert!(cpp.contains("::dz::rt::num::wrapping_add_assign<int32_t>("), "{mode}\n{cpp}");
-        assert!(cpp.contains("m = static_cast<int32_t>("), "{mode}\n{cpp}");
-        assert_eq!(cpp.matches("DZ_LOOP_ALIVE()").count(), 1, "only `spin`'s loop\n{cpp}");
+        let c = std::fs::read_to_string(dir.join("build/c/wrap.c")).unwrap();
+        assert!(c.contains("((uint32_t)x) * ((uint32_t)2)"), "{mode}\n{c}");
+        assert!(c.contains("((uint32_t)w) * ((uint32_t)w)"), "{mode}\n{c}");
+        assert!(c.contains("c.n = (int32_t)(((uint32_t)c.n) + ((uint32_t)1))"), "{mode}\n{c}");
+        assert!(c.contains("m = (int32_t)(((uint32_t)m) * ((uint32_t)2))"), "{mode}\n{c}");
+        // `spin`'s loop is marked and `main`'s, which prints, is not (a loop in `std` that
+        // only counts a local may be too).
+        let body = |f: &str| {
+            let at = c.find(&format!("{f} {{\n")).unwrap_or_else(|| panic!("{f}\n{c}"));
+            &c[at..at + c[at..].find("\n}\n").unwrap()]
+        };
+        assert_eq!(body("int32_t wrap__spin(int32_t x)").matches("DZ_LOOP_ALIVE()").count(), 1);
+        assert!(!body("void wrap__main_(void)").contains("DZ_LOOP_ALIVE()"), "{mode}\n{c}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A program's drops are its own, not the C++ compiler's (T-0260): the same lines whether
-/// or not it elides a copy, which C++17 allows and does not require. Built twice, as it
-/// comes and with that elision off (`-fno-elide-constructors`, which in C++17 leaves the
-/// elision C++ requires alone; `/Zc:nrvo-` for `cl.exe`). A literal of a type with a
-/// `drop`, a variant literal, an aggregate literal with a field left out, a move of a
-/// copyable value and a static each built a named value and returned it, and each printed
-/// a `drop 0` more with elision off. The `drop 0` expected at the end is `a`'s, moved from
+/// A program's drops are its own, not the compiler's (T-0260). The C++ output printed a
+/// `drop 0` more for each value a literal of a type with a `drop`, a variant literal, an
+/// aggregate literal with a field left out, a move of a copyable value or a static built,
+/// where the C++ compiler did not elide a copy; C has no such choice to make, and these are
+/// the lines the language says. The `drop 0` expected at the end is `a`'s, moved from
 /// (§6.5). A local a function returns is moved too, in a function with one `return` and
-/// with two (D-0143): each `drop 0` before the first line is a returned local's, which
-/// clang++ and g++ printed only with elision off.
+/// with two (D-0143): each `drop 0` before the first line is a returned local's.
 #[test]
 fn drops_do_not_depend_on_copy_elision() {
-    let Some(cxx) = selected_compiler() else {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
-    };
+    }
     let source = "struct Loud {\n    pub id: i32 = 0\n}\n\nimpl Drop for Loud {\n    fn drop(&mut self) {\n        println!(\"drop {}\", id)\n    }\n}\n\nimpl Clone for Loud {\n    fn clone(&mut self, other: &Self) {\n        id = other.id\n    }\n}\n\nstruct Pair {\n    pub n:    i32 = 5\n    pub loud: Loud\n}\n\nunion Shape {\n    Empty {}\n    Holds { loud: Loud }\n}\n\nstatic KEPT: Loud = Loud{ id: 9 }\n\nfn made() -> Loud {\n    let l = Loud{ id: 5 }\n    return l\n}\n\nfn either(c: bool) -> Loud {\n    let x = Loud{ id: 6 }\n    let y = Loud{ id: 7 }\n    if c {\n        return x\n    }\n    return y\n}\n\nfn main() {\n    let a = Loud{ id: 1 }\n    let b = a\n    let p = Pair{ loud: Loud{ id: 2 } }\n    let s = Shape::Holds{ loud: Loud{ id: 3 } }\n    let c = Loud{ id: 4 }\n    let m = made()\n    let e = either(true)\n    switch s {\n        case Empty { println!(\"empty\") }\n        case Holds(&h) { println!(\"{} {} {} {} {} {} {} {}\", b.id, p.n, p.loud.id, h.loud.id, c.id, KEPT.id, m.id, e.id) }\n    }\n}\n";
-    let no_elision = if is_cl(&cxx) { "/Zc:nrvo-" } else { "-fno-elide-constructors" };
-    for (name, flags) in [("dz_elided", ""), ("dz_not_elided", no_elision)] {
+    {
         let dir = scratch(
-            name,
+            "dz_elided",
             "[module]\nname = \"elision\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
             source,
         );
         let out = Command::new(dz())
-            .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-            .env("DZ_CXXFLAGS", flags)
+            .args(["run", dir.to_str().unwrap()])
             .output()
             .expect("failed to run dz");
-        assert!(out.status.success(), "{flags}: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         assert_eq!(
             normalise(&String::from_utf8_lossy(&out.stdout)),
-            "drop 0\ndrop 7\ndrop 0\n1 5 2 3 4 9 5 6\ndrop 6\ndrop 5\ndrop 4\ndrop 3\ndrop 2\ndrop 1\ndrop 0\ndrop 9",
-            "{flags:?}"
+            "drop 0\ndrop 7\ndrop 0\n1 5 2 3 4 9 5 6\ndrop 6\ndrop 5\ndrop 4\ndrop 3\ndrop 2\ndrop 1\ndrop 0\ndrop 9"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
-/// What C++ leaves undefined is defined, in every build (spec §5.1, §10.6, §11; D-0094 point
+/// What C leaves undefined is defined, in every build (spec §5.1, §10.6, §11; D-0094 point
 /// 5, T-0129): `MIN / -1` wraps and `MIN % -1` is 0, a shift count is taken modulo the width
 /// and a negative value shifted left wraps, a float converted to an integer saturates and
 /// NaN is 0. The operands come from calls, so no compiler can fold them away. A literal
-/// divisor or count keeps C++'s own operator, and a division by zero panics, naming its line.
+/// divisor keeps C's own operator, and a division by zero panics, naming its line.
 #[test]
-fn arithmetic_cpp_leaves_undefined_is_defined() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+fn arithmetic_c_leaves_undefined_is_defined() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = scratch(
@@ -1172,7 +955,7 @@ fn arithmetic_cpp_leaves_undefined_is_defined() {
     );
     for mode in ["--debug", "--release"] {
         let out = Command::new(dz())
-            .args(["run", "--backend", "cpp", dir.to_str().unwrap(), mode])
+            .args(["run", dir.to_str().unwrap(), mode])
             .output()
             .expect("failed to run dz");
         let stderr = String::from_utf8_lossy(&out.stderr);
@@ -1184,11 +967,11 @@ fn arithmetic_cpp_leaves_undefined_is_defined() {
         );
         assert!(stderr.contains("division by zero"), "{mode}: {stderr}");
         assert!(stderr.contains("main.dz:33:"), "{mode}: the panic names its line\n{stderr}");
-        let cpp = std::fs::read_to_string(dir.join("build/cpp/arith.cpp")).unwrap();
-        assert!(cpp.contains("::dz::rt::num::div<int32_t>("), "{mode}\n{cpp}");
-        assert!(cpp.contains("::dz::rt::num::div_assign<int32_t>("), "{mode}\n{cpp}");
-        assert!(cpp.contains("::dz::rt::num::float_to_int<"), "{mode}\n{cpp}");
-        assert!(cpp.contains("(7 / 2)"), "a literal divisor keeps C++'s `/`\n{cpp}");
+        let c = std::fs::read_to_string(dir.join("build/c/arith.c")).unwrap();
+        assert!(c.contains("dz_div_i32(10, arith__zero(), &dz_l_"), "{mode}\n{c}");
+        assert!(c.contains("x = dz_div_i32("), "{mode}: `x /= …`\n{c}");
+        assert!(c.contains("dz_f2i_i32("), "{mode}\n{c}");
+        assert!(c.contains("(7 / 2)"), "a literal divisor keeps C's `/`\n{c}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -1227,8 +1010,8 @@ fn unreachable_reached_panics_in_release() {
 /// still declares the trait object type.
 #[test]
 fn formatting_dispatches_statically_and_keeps_temporaries() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = scratch(
@@ -1236,10 +1019,8 @@ fn formatting_dispatches_statically_and_keeps_temporaries() {
         "[module]\nname = \"statics\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "struct Loud {\n    pub label: String\n\n    pub fn text(&self) -> &str {\n        return self.label.as_str()\n    }\n}\n\nimpl Drop for Loud {\n    fn drop(&mut self) {\n        println!(\"drop {}\", self.label)\n    }\n}\n\nfn make(s: &str) -> Loud {\n    return Loud{ label: String(s) }\n}\n\nfn main() {\n    let n = 7\n    let p: ^i32 = &n\n    println!(\"{} {} {}\", make(\"a\").text(), make(\"b\").text(), p)\n}\n",
     );
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-        .output()
-        .expect("failed to run dz");
+    let out =
+        Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
     // Which temporary C++ drops first is its business; that both outlive the line is not.
@@ -1248,7 +1029,7 @@ fn formatting_dispatches_statically_and_keeps_temporaries() {
     assert_eq!(lines.first(), Some(&"a b 7"), "{stdout}");
     lines.sort_unstable();
     assert_eq!(lines, ["a b 7", "drop a", "drop b"], "{stdout}");
-    let cpp = std::fs::read_to_string(dir.join("build/cpp/statics.cpp")).unwrap();
+    let cpp = std::fs::read_to_string(dir.join("build/c/statics.c")).unwrap();
     assert!(!cpp.contains("Format__dyn"), "a formatting call went through a vtable:\n{cpp}");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -1256,29 +1037,30 @@ fn formatting_dispatches_statically_and_keeps_temporaries() {
 /// `if let` and `or` on an `Rc` take a guard, a strong `Rc` of their own, only where something
 /// in the guard's block could replace the handle; elsewhere the handle's own count keeps the
 /// value alive and no count changes (spec §14.5, T-0002). `tests/run/rc_guards` pins what the
-/// program does either way; this pins which of its functions keep a guard, on the C++, so the
+/// program does either way; this pins which of its functions keep a guard, on the C, so the
 /// guard cannot silently come back where nothing needs it, or go where something does.
 #[test]
 fn a_guard_is_left_out_only_where_nothing_replaces_the_handle() {
     let dir = copy_fixture("rc_guards", "dz_rc_guards_cpp");
     let out =
-        Command::new(dz()).args(["cpp", dir.to_str().unwrap()]).output().expect("failed to run dz");
+        Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let cpp = std::fs::read_to_string(dir.join("build/cpp/rc_guards.cpp")).unwrap();
+    let c = std::fs::read_to_string(dir.join("build/c/rc_guards.c")).unwrap();
     // A function's definition, from its signature's line to the brace that closes it.
     let body = |name: &str| -> &str {
-        let open = cpp
+        let open = c
             .lines()
-            .find(|l| l.contains(&format!(" {name}(")) && l.trim_end().ends_with('{'))
-            .unwrap_or_else(|| panic!("no definition of `{name}` in\n{cpp}"));
-        let start = cpp.find(open).unwrap();
-        let end = cpp[start..].find("\n}\n").map_or(cpp.len(), |e| start + e);
-        &cpp[start..end]
+            .find(|l| l.contains(&format!("rc_guards__{name}(")) && l.trim_end().ends_with('{'))
+            .unwrap_or_else(|| panic!("no definition of `{name}` in\n{c}"));
+        let start = c.find(open).unwrap();
+        let end = c[start..].find("\n}\n").map_or(c.len(), |e| start + e);
+        &c[start..end]
     };
-    let guarded = |name: &str| body(name).contains("_R__guard(");
+    // A guard is a strong `Rc` of its own; without one, `_guard` points at the handle.
+    let guarded = |name: &str| body(name).contains("__Nullable__guard(");
     for name in ["total", "widen", "width_of"] {
         assert!(!guarded(name), "`{name}` replaces no handle, yet takes a guard:\n{}", body(name));
-        assert!(body(name).contains("auto&& _guard"), "`{name}`:\n{}", body(name));
+        assert!(body(name).contains("* _guard = "), "`{name}`:\n{}", body(name));
     }
     for name in ["replaced", "sprite_replaced", "reset_by_a_call", "moved_out", "local_replaced"] {
         assert!(
@@ -1290,44 +1072,35 @@ fn a_guard_is_left_out_only_where_nothing_replaces_the_handle() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// `#[inline]` puts a body in its module's header, where another module's call can be
-/// inlined, and not in the module's own file (spec §12.8, T-0153); so does an associated
-/// constant, which needs no attribute: `Allocators::Global` runs on every move of a
-/// `String`. Pinned on the C++, since the program prints the same either way.
+/// `#[inline]` puts a copy of a body in each file that calls it, `static`, where the call
+/// can be inlined (spec §12.8, T-0153); a body without it is defined once. Pinned on the C,
+/// since the program prints the same either way. (An associated constant, which the C++
+/// output put in its header, is defined once: link-time optimisation inlines it.)
 #[test]
-fn an_inline_body_is_in_the_header() {
+fn an_inline_body_is_copied_into_each_file_that_calls_it() {
     let dir = scratch(
         "dz_inline_header",
         "[module]\nname = \"inl\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "#[inline]\nfn twice(x: i32) -> i32 {\n    return x * 2\n}\n\nfn thrice(x: i32) -> i32 {\n    return x * 3\n}\n\nstruct Box2 {\n    pub const SIDE: i32 = 2\n\n    #[inline]\n    pub fn area(&self) -> i32 {\n        return 4\n    }\n}\n\nfn main() {\n    println!(\"{} {} {}\", twice(1), thrice(1), Box2{}.area())\n}\n",
     );
     let out =
-        Command::new(dz()).args(["cpp", dir.to_str().unwrap()]).output().expect("failed to run dz");
+        Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let header = std::fs::read_to_string(dir.join("build/cpp/inl.h")).unwrap();
-    let source = std::fs::read_to_string(dir.join("build/cpp/inl.cpp")).unwrap();
-    assert!(header.contains("inline int32_t twice(int32_t x) {"), "{header}");
-    assert!(header.contains("inline int32_t Box2::area() const {"), "{header}");
-    assert!(!source.contains("twice(int32_t x) {"), "{source}");
-    assert!(!source.contains("Box2::area() const {"), "{source}");
-    // Without the attribute, the body stays in the module's own file.
-    assert!(source.contains("int32_t thrice(int32_t x) {"), "{source}");
-    let std_header = std::fs::read_to_string(dir.join("build/cpp/std.h")).unwrap();
-    assert!(std_header.contains("inline Allocator__dyn Allocators::Global() {"), "{std_header}");
+    let source = std::fs::read_to_string(dir.join("build/c/inl.c")).unwrap();
+    assert!(source.contains("\nstatic DZ_INLINE int32_t inl__twice(int32_t x) {"), "{source}");
+    assert!(source.contains("\nstatic DZ_INLINE int32_t inl_Box2__area("), "{source}");
+    // Without the attribute, the body is defined once, for every file.
+    assert!(source.contains("\nint32_t inl__thrice(int32_t x) {"), "{source}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// An instance of another module's generic keeps that module's `#[inline]`: `List<i32>` is
-/// emitted by the program, `List::index` is written `#[inline]` in `std`, and its body goes
-/// in the program's header with the loop that calls it. It went in the program's
-/// `.inst.cpp`, apart from the loop, and clang++ then left a sum over a `List` unvectorized,
-/// eight times slower than the same sum over a slice (T-0214). A constructor that only
-/// stores its parameters goes in the header too, which `SliceIter`'s, started by every
-/// `for &x in list`, needs; one that does more stays out of line.
-///
-/// In an optimised build only: at `-O0` nothing is inlined, and in a debug build those bodies
-/// only made every module above parse them again (12.0 s from clean at 100 modules, against
-/// 8.1 s), so there they are defined once, out of line, as the instance's other bodies are.
+/// emitted by the program, `List::index` is written `#[inline]` in `std`, and its body is
+/// copied into the program's file with the loop that calls it. Apart from the loop, clang
+/// left a sum over a `List` unvectorized, eight times slower than the same sum over a slice
+/// (T-0214). In an optimised build a constructor that only stores its parameters is copied
+/// too, which `SliceIter`'s, started by every `for &x in list`, needs; one that does more
+/// stays out of line, as does an instance's body that is neither.
 #[test]
 fn another_modules_inline_reaches_its_instances() {
     let dir = scratch(
@@ -1337,52 +1110,49 @@ fn another_modules_inline_reaches_its_instances() {
     );
     let emit = |mode: &str| {
         let out = Command::new(dz())
-            .args(["cpp", mode, dir.to_str().unwrap()])
+            .args(["c", mode, dir.to_str().unwrap()])
             .output()
             .expect("failed to run dz");
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-        let read = |name: &str| std::fs::read_to_string(dir.join("build/cpp").join(name)).unwrap();
-        (read("inst.h"), read("inst.inst.cpp"))
+        let read = |name: &str| std::fs::read_to_string(dir.join("build/c").join(name)).unwrap();
+        (read("inst.c"), read("inst.inst.c"))
     };
 
-    let (header, instances) = emit("--debug");
-    assert!(!header.contains("inline size_t List__i32::len() const {"), "{header}");
-    assert!(instances.contains("size_t List__i32::len() const {"), "{instances}");
-    assert!(!header.contains("inline SliceIter__i32::SliceIter__i32("), "{header}");
-    // The program's own constructor is not an instance's, and stays in the header.
-    assert!(header.contains("inline Stored::Stored(int32_t a) {"), "{header}");
+    let (source, instances) = emit("--debug");
+    assert!(source.contains("\nstatic DZ_INLINE size_t std_List_1_i32__len("), "{source}");
+    // A constructor that only stores its parameters is copied in an optimised build only.
+    assert!(instances.contains("\nstd_SliceIter_1_i32 std_SliceIter_1_i32__new0("), "{instances}");
+    assert!(source.contains("\ninst_Stored inst_Stored__new0(int32_t a) {"), "{source}");
 
-    let (header, instances) = emit("--release");
-    let source = std::fs::read_to_string(dir.join("build/cpp/inst.cpp")).unwrap();
+    let (source, instances) = emit("--release");
     // Written `#[inline]`, so every call is inlined (D-0107): `DZ_INLINE`, always-inline.
-    // A constructor that only stores its parameters is in the header without the attribute,
-    // and left to the C++ compiler.
+    // A constructor that only stores its parameters is copied without the attribute, and
+    // left to the C compiler.
     for body in [
-        "DZ_INLINE const int32_t& Index_usize__std_List_L_i32_R__index(",
-        "DZ_INLINE size_t List__i32::len() const {",
-        "inline SliceIter__i32::SliceIter__i32(",
-        "DZ_INLINE bool Iterate__std_SliceIter_L_i32_R__valid(",
-        "inline Stored::Stored(int32_t a) {",
+        "\nstatic DZ_INLINE int32_t* std_List_1_i32__Index_usize__index(",
+        "\nstatic DZ_INLINE size_t std_List_1_i32__len(",
+        "\nstatic inline std_SliceIter_1_i32 std_SliceIter_1_i32__new0(",
+        "\nstatic DZ_INLINE bool std_SliceIter_1_i32__Iterate__valid(",
+        "\nstatic inline inst_Stored inst_Stored__new0(int32_t a) {",
     ] {
-        assert!(header.contains(body), "not in the header: {body}\n{header}");
+        assert!(source.contains(body), "not copied: {body}\n{source}");
     }
-    assert!(!instances.contains("Index_usize__std_List_L_i32_R__index(["), "{instances}");
-    assert!(!instances.contains("SliceIter__i32::SliceIter__i32("), "{instances}");
-    // A method of the instance not written `#[inline]` is still defined once, out of line.
-    assert!(instances.contains("List__i32::push("), "{instances}");
-    assert!(source.contains("Doubled::Doubled(int32_t a) {"), "{source}");
-    assert!(!header.contains("Doubled::Doubled(int32_t a) {"), "{header}");
+    assert!(!instances.contains("std_List_1_i32__Index_usize__index("), "{instances}");
+    assert!(!instances.contains("std_SliceIter_1_i32__new0(sl_i32 slice) {"), "{instances}");
+    // A method of the instance that is neither is still defined once, out of line.
+    assert!(instances.contains("\nvoid std_List_1_i32__grow_to("), "{instances}");
+    assert!(source.contains("\ninst_Doubled inst_Doubled__new0(int32_t a) {"), "{source}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A loop that kills nothing indexes its lists through slices taken before it (T-0215), and
-/// every index is still checked: `dst` is shorter than `src`, and the write past its end
-/// panics, naming the line, in every build, as `List`'s own check would have. A loop that
-/// grows its list keeps indexing the list itself.
+/// Every index of a `List` in a loop is checked, whether or not the loop grows it: `dst` is
+/// shorter than `src`, and the write past its end panics in every build. (The C++ output
+/// indexed such a loop's lists through slices taken before it, T-0215; the C output reaches
+/// its speed without, and the check is `List`'s own.)
 #[test]
 fn a_viewed_list_is_still_bounds_checked() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = scratch(
@@ -1392,33 +1162,17 @@ fn a_viewed_list_is_still_bounds_checked() {
     );
     for mode in ["--debug", "--release"] {
         let out = Command::new(dz())
-            .args(["run", "--backend", "cpp", dir.to_str().unwrap(), mode])
+            .args(["run", dir.to_str().unwrap(), mode])
             .output()
             .expect("failed to run dz");
         let stderr = normalise(&String::from_utf8_lossy(&out.stderr));
         assert!(!out.status.success(), "{mode}: expected a panic\n{stderr}");
-        assert!(stderr.contains("index 3 is out of bounds for length 3"), "{mode}: {stderr}");
-        assert!(stderr.contains("main.dz:3"), "{mode}: not at the line of `dst[i]`\n{stderr}");
+        assert!(
+            stderr.contains("index 3 is out of bounds for a List of length 3"),
+            "{mode}: {stderr}"
+        );
         assert!(!String::from_utf8_lossy(&out.stdout).contains("unreached"), "{mode}");
     }
-    let cpp = std::fs::read_to_string(dir.join("build/cpp/viewed.cpp")).unwrap();
-    // The definition, not the declaration the `.cpp` starts with when the function is
-    // `static` (T-0221): the line that opens its body.
-    let body = |name: &str| {
-        let start = cpp
-            .match_indices(&format!("void {name}("))
-            .map(|(i, _)| i)
-            .find(|&i| cpp[i..].lines().next().is_some_and(|l| l.ends_with('{')))
-            .expect(name);
-        let end = cpp[start..].find("\n}\n").map_or(cpp.len(), |e| start + e);
-        cpp[start..end].to_owned()
-    };
-    let scale = body("scale");
-    assert!(scale.contains("::dz::rt::Slice<int32_t> _dz_view"), "{scale}");
-    assert!(scale.contains("::dz::rt::Slice<const int32_t> _dz_view"), "{scale}");
-    assert!(!scale.contains("index_mut("), "{scale}");
-    let grow = body("grow");
-    assert!(!grow.contains("_dz_view"), "{grow}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1426,11 +1180,11 @@ fn a_viewed_list_is_still_bounds_checked() {
 /// formatting call hoist its arguments into variables, `v.lerp(w, t).x` has to be hoisted
 /// as its value: hoisted as an address it pointed into a `Vec3` that died with the
 /// statement, which `tests/run/math` printed as garbage under g++ with optimisation on
-/// Linux only. The emitted C++ is checked, since undefined behaviour need not show.
+/// Linux only. The emitted C is checked, since undefined behaviour need not show.
 #[test]
 fn a_field_of_a_temporary_is_hoisted_as_a_value() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = scratch(
@@ -1439,16 +1193,17 @@ fn a_field_of_a_temporary_is_hoisted_as_a_value() {
         "fn main() {\n    let x = Vec3{ x: 1, y: 0, z: 0 }\n    let y = Vec3{ x: 0, y: 1, z: 0 }\n    println!(\"{} {} {}\", x.distance(y) * x.distance(y), x.lerp(y, 0.5).x, x == y)\n}\n",
     );
     let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", "--release", dir.to_str().unwrap()])
+        .args(["run", "--release", dir.to_str().unwrap()])
         .output()
         .expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     // `sqrt(2)` squared in `f32` is 1.9999999, which `{}` writes in full (D-0101).
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "1.9999999 0.5 false");
-    let cpp = std::fs::read_to_string(dir.join("build/cpp/hoisted.cpp")).unwrap();
-    let hoisted = cpp.lines().find(|l| l.contains("lerp(y, 0.5f)")).expect("the lerp call");
-    // Hoisted it is — the arguments before `x == y` are — but as the `float`, not a pointer.
-    assert!(hoisted.trim_start().starts_with("float _dz_arg"), "hoisted by address:\n{hoisted}");
+    let c = std::fs::read_to_string(dir.join("build/c/hoisted.c")).unwrap();
+    let hoisted = c.lines().find(|l| l.contains("= std_Vec3__lerp(")).expect("the lerp call");
+    // Hoisted it is — the arguments before `x == y` are — into a local of the function,
+    // which lives to the end of its block: the field's address is taken of that.
+    assert!(hoisted.trim_start().starts_with("std_Vec3 t_"), "not held:\n{hoisted}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1628,7 +1383,7 @@ fn main() {
         (false, "region free 7\nregion end 8\ntemp free 9"),
     ] {
         let dir = scratch(&format!("dz_poison_{tracked}"), manifest, source);
-        let mut args = vec!["run", "--backend", "cpp", dir.to_str().unwrap()];
+        let mut args = vec!["run", dir.to_str().unwrap()];
         if tracked {
             args.push("--track-memory");
         }
@@ -1688,14 +1443,14 @@ fn a_build_mode_can_be_chosen_on_the_command_line() {
 /// same project prints only what `main` prints.
 #[test]
 fn dz_test_runs_the_projects_tests() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = copy_fixture("tests", "dz_test_fixture");
 
     let out = Command::new(dz())
-        .args(["test", "--backend", "cpp", dir.to_str().unwrap()])
+        .args(["test", dir.to_str().unwrap()])
         .output()
         .expect("failed to run dz");
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -1710,7 +1465,7 @@ fn dz_test_runs_the_projects_tests() {
 
     // A filter selects by substring.
     let filtered = Command::new(dz())
-        .args(["test", "--backend", "cpp", dir.to_str().unwrap(), "commutes"])
+        .args(["test", dir.to_str().unwrap(), "commutes"])
         .output()
         .expect("failed to run dz");
     let text = String::from_utf8_lossy(&filtered.stdout);
@@ -1720,9 +1475,9 @@ fn dz_test_runs_the_projects_tests() {
     // The program build must not carry them: `addition_works` exists only in the test
     // binary, and linking tests into a shipped program is exactly the mistake to catch.
     let cpp =
-        Command::new(dz()).args(["cpp", dir.to_str().unwrap()]).output().expect("failed to run dz");
+        Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().expect("failed to run dz");
     assert!(cpp.status.success(), "{}", String::from_utf8_lossy(&cpp.stderr));
-    let generated = std::fs::read_to_string(dir.join("build/cpp/tests.cpp")).unwrap();
+    let generated = std::fs::read_to_string(dir.join("build/c/tests.c")).unwrap();
     assert!(
         !generated.contains("addition_works"),
         "a normal build must not contain the tests:\n{generated}"
@@ -1744,13 +1499,13 @@ fn line_directives_name_files_a_debugger_can_open() {
     // its own folder.
     let cache = dir.join("cache");
     let out = Command::new(dz())
-        .args(["cpp", dir.to_str().unwrap()])
+        .args(["c", dir.to_str().unwrap()])
         .env("DZ_CACHE_DIR", &cache)
         .output()
         .expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let mut named = Vec::new();
-    for entry in std::fs::read_dir(dir.join("build/cpp")).unwrap().flatten() {
+    for entry in std::fs::read_dir(dir.join("build/c")).unwrap().flatten() {
         let Ok(text) = std::fs::read_to_string(entry.path()) else { continue };
         for line in text.lines().filter(|l| l.trim_start().starts_with("#line ")) {
             assert!(!line.contains("<std>"), "{}: {line}", entry.path().display());
@@ -1788,12 +1543,12 @@ fn line_directives_name_sources_by_their_full_path() {
     let generate = |cwd: &Path, path: &str| {
         let out = Command::new(dz())
             .current_dir(cwd)
-            .args(["cpp", path])
+            .args(["c", path])
             .env("DZ_CACHE_DIR", &cache)
             .output()
             .expect("failed to run dz");
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-        let text = std::fs::read_to_string(dir.join("build/cpp/named.cpp")).unwrap();
+        let text = std::fs::read_to_string(dir.join("build/c/named.c")).unwrap();
         text.lines().filter(|l| l.starts_with("#line ")).collect::<Vec<_>>().join("\n")
     };
     let relative = generate(dir.parent().unwrap(), "dz_named_paths");
@@ -1804,78 +1559,25 @@ fn line_directives_name_sources_by_their_full_path() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// `destroy` of a number, a pointer or an enum ends no lifetime (T-0189). `String` stores
-/// its capacity into a word and then `destroy`s that word, as a signal to the ties check
-/// (spec §6.7). As a C++ pseudo-destructor that ended the word's lifetime, and g++ at -O2
-/// deleted the store before it as dead: once it inlined the two together, a growing string
-/// kept its old capacity and the next append wrote past its end. This is that pattern,
-/// against the runtime itself, with every compiler there is, optimised.
-#[test]
-fn destroying_a_word_keeps_what_was_stored_in_it() {
-    let dir = std::env::temp_dir().join(format!("dz_destroy_word_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("dz_runtime.h"), dz_cpp::RUNTIME_H).unwrap();
-    std::fs::write(
-        dir.join("word.cpp"),
-        "#include \"dz_runtime.h\"\n#include <stdio.h>\n\
-         struct S { size_t words[2]; };\n\
-         __attribute__((noinline)) void grow(S& s, size_t room) {\n\
-         \x20   s.words[1] = room;\n    ::dz::rt::destroy(s.words[1]);\n}\n\
-         int main() {\n    S s{{0, 7}};\n    grow(s, 41);\n    printf(\"%zu\\n\", s.words[1]);\n\
-         \x20   return 0;\n}\n",
-    )
-    .unwrap();
-    let mut tried = 0;
-    for cxx in ["clang++", "g++"] {
-        let exe = dir.join(format!("word-{cxx}"));
-        let Ok(out) = Command::new(cxx)
-            .args(["-std=c++17", "-O2", "-Wall", "-Wextra", "-fno-exceptions", "-fno-rtti"])
-            .arg(dir.join("word.cpp"))
-            .arg("-o")
-            .arg(&exe)
-            .output()
-        else {
-            continue;
-        };
-        tried += 1;
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(out.status.success() && stderr.trim().is_empty(), "{cxx}: {stderr}");
-        let run = Command::new(&exe).output().unwrap();
-        assert_eq!(String::from_utf8_lossy(&run.stdout).trim(), "41", "with {cxx}");
-    }
-    if tried == 0 {
-        eprintln!("skipping: neither clang++ nor g++ is installed");
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
 /// Where a release build cannot link with LTO, it is built again without, and that
 /// is remembered: the next build, even of a project built from clean, does not try (T-0183).
 /// A link that fails for want of a definition fails without it too, and is not remembered.
-/// The compiler is a script around the real one that fails a link with LTO, as clang++
-/// targeting MSVC does without `lld`.
+/// The compiler is a script around the real one that fails a link with LTO, as clang does
+/// where the system's linker has no LLVM plugin.
 #[cfg(unix)]
 #[test]
 fn a_toolchain_that_cannot_link_with_lto_is_remembered() {
     use std::os::unix::fs::PermissionsExt;
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    let Some(real) = c_compiler() else {
+        eprintln!("skipping: no C compiler available");
         return;
-    }
+    };
     let dir = scratch(
         "dz_no_lto",
         "[module]\nname = \"nolto\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n\n[build]\noptimize = \"release\"\n",
         "fn main() {\n    println!(\"linked\")\n}\n",
     );
-    let real = std::env::var("DZ_CXX").ok().filter(|c| !c.is_empty());
-    let real = real.unwrap_or_else(|| {
-        let found = ["clang++", "g++", "c++"].into_iter().find(
-            |c| matches!(Command::new(c).arg("--version").output(), Ok(o) if o.status.success()),
-        );
-        found.unwrap().to_owned()
-    });
-    let script = dir.join("cxx.sh");
+    let script = dir.join("cc.sh");
     std::fs::write(
         &script,
         format!(
@@ -1895,7 +1597,7 @@ fn a_toolchain_that_cannot_link_with_lto_is_remembered() {
         let _ = std::fs::remove_dir_all(dir.join("build"));
         let _ = std::fs::remove_file(dir.join("lto.log"));
         let mut cmd = Command::new(dz());
-        cmd.args(["run", "--cxx", script.to_str().unwrap(), dir.to_str().unwrap()]);
+        cmd.args(["run", "--cc", script.to_str().unwrap(), dir.to_str().unwrap()]);
         cmd.env("DZ_CACHE_DIR", &cache);
         if missing {
             cmd.env("MISSING", "1");
@@ -1926,27 +1628,42 @@ fn a_toolchain_that_cannot_link_with_lto_is_remembered() {
 #[cfg(unix)]
 #[test]
 fn release_takes_thin_lto_with_clang_and_shipping_full() {
-    let Some(cxx) = selected_compiler() else {
-        eprintln!("skipping: no C++ compiler available");
+    use std::os::unix::fs::PermissionsExt;
+    let Some(real) = c_compiler() else {
+        eprintln!("skipping: no C compiler available");
         return;
     };
-    let version = Command::new(&cxx).arg("--version").output().expect("failed to ask the compiler");
+    let version =
+        Command::new(&real).arg("--version").output().expect("failed to ask the compiler");
     let clang = String::from_utf8_lossy(&version.stdout).contains("clang");
     let dir = scratch(
         "dz_thin_lto",
         "[module]\nname = \"thin\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "fn main() {\n    println!(\"linked\")\n}\n",
     );
+    // The compiler, which writes down each command it runs.
+    let log = dir.join("commands.log");
+    let script = dir.join("cc.sh");
+    std::fs::write(
+        &script,
+        format!("#!/bin/sh\necho \"$*\" >> \"{}\"\nexec {real} \"$@\"\n", log.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     for (mode, thin) in [("--release", clang), ("--shipping", false)] {
+        let _ = std::fs::remove_file(&log);
         let out = Command::new(dz())
-            .args(["run", mode, "--cxx", &cxx, dir.to_str().unwrap()])
+            .args(["run", mode, "--cc", script.to_str().unwrap(), dir.to_str().unwrap()])
+            .env_remove("DZ_CFLAGS")
+            .env_remove("DZ_LDFLAGS")
             .output()
             .expect("failed to run dz");
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         // The link it ran, flag by flag.
-        let link = std::fs::read_to_string(dir.join("build/obj/dz/link-thin.stamp")).unwrap();
-        assert_eq!(link.contains("-flto=thin"), thin, "{mode} with {cxx}:\n{link}");
-        assert_eq!(link.contains("-flto=auto"), !thin, "{mode} with {cxx}:\n{link}");
+        let commands = std::fs::read_to_string(&log).unwrap();
+        let link = commands.lines().find(|l| l.contains("bin/thin")).expect("the link");
+        assert_eq!(link.contains("-flto=thin"), thin, "{mode} with {real}:\n{link}");
+        assert_eq!(link.contains("-flto=auto"), !thin, "{mode} with {real}:\n{link}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -1989,8 +1706,8 @@ fn a_failing_test_is_reported_and_does_not_stop_the_rest() {
 /// which is what makes comparing them meaningful at all.
 #[test]
 fn dz_bench_times_the_projects_benchmarks() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let source = "fn work(n: i32) -> i32 {\n    let mut t = 0\n    let mut i = 0\n    \
@@ -2000,7 +1717,7 @@ fn dz_bench_times_the_projects_benchmarks() {
     let dir =
         scratch("dz_bench_smoke", "[module]\nname = \"b\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n", source);
     let out = Command::new(dz())
-        .args(["bench", "--backend", "cpp", dir.to_str().unwrap()])
+        .args(["bench", dir.to_str().unwrap()])
         .output()
         .expect("failed to run dz");
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -2015,9 +1732,9 @@ fn dz_bench_times_the_projects_benchmarks() {
 
     // The program build carries neither the benchmark nor `blackbox`'s work.
     let cpp =
-        Command::new(dz()).args(["cpp", dir.to_str().unwrap()]).output().expect("failed to run dz");
+        Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().expect("failed to run dz");
     assert!(cpp.status.success(), "{}", String::from_utf8_lossy(&cpp.stderr));
-    let generated = std::fs::read_to_string(dir.join("build/cpp/b.cpp")).unwrap();
+    let generated = std::fs::read_to_string(dir.join("build/c/b.c")).unwrap();
     assert!(!generated.contains("adding"), "a normal build must not contain benchmarks");
 }
 
@@ -2108,42 +1825,14 @@ fn timings_name_every_phase_on_standard_error() {
     assert!(!stdout.contains("timings"), "timings leaked onto standard output: {stdout}");
 }
 
-/// `{}` on a float writes the same text where the C++ library has no `std::to_chars` for
-/// floats (libc++ on macOS), whose runtime finds the shortest digits with `%e` instead
-/// (D-0101). `DZ_FLOAT_FALLBACK` forces that path here, and `tests/run/float_text` must
-/// print exactly its expected output, which `every_program_produces_its_expected_output`
-/// holds the usual path to.
-#[test]
-fn float_text_is_the_same_without_to_chars() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
-        return;
-    }
-    let corpus = repo_root().join("tests/run/float_text");
-    let manifest = std::fs::read_to_string(corpus.join("dazzle.toml")).unwrap();
-    let source = std::fs::read_to_string(corpus.join("src/main.dz")).unwrap();
-    let expected = std::fs::read_to_string(corpus.join("expected.txt")).unwrap();
-    let dir = scratch("dz_float_fallback", &manifest, &source);
-    let mut flags = std::env::var("DZ_CXXFLAGS").unwrap_or_default();
-    flags.push_str(" -DDZ_FLOAT_FALLBACK");
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-        .env("DZ_CXXFLAGS", flags.trim())
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), normalise(&expected));
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A `switch` on a union with no `default` tests every arm but the last, which is the
-/// `else` (T-0222): the checker proved the arms exhaustive, and testing the tag again gave
-/// the C++ compiler a branch that cannot be taken, 3% of `raytrace`'s time. An enum's
-/// switch keeps its last test, since an enum from C can hold a value no variant names.
+/// A `switch` on a union with no `default` makes its last arm C's `default` (T-0222): the
+/// checker proved the arms exhaustive, and testing the tag again gave the compiler a branch
+/// that cannot be taken, 3% of `raytrace`'s time. An enum's switch keeps its last test,
+/// since an enum from C can hold a value no variant names.
 #[test]
 fn a_union_switch_ends_in_else() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = scratch(
@@ -2151,29 +1840,24 @@ fn a_union_switch_ends_in_else() {
         "[module]\nname = \"switching\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "union Shape {\n    Circle { r: f32 }\n    Square { side: f32 }\n    Tri { b: f32, h: f32 }\n}\n\nenum Dir {\n    Left\n    Right\n}\n\nfn area(s: &Shape) -> f32 {\n    switch s {\n        case Circle(&c) {\n            return c.r * c.r * 3\n        }\n        case Square(&q) {\n            return q.side * q.side\n        }\n        case Tri(&t) {\n            return t.b * t.h / 2\n        }\n    }\n}\n\nfn sign(d: Dir) -> i32 {\n    switch d {\n        case Left {\n            return -1\n        }\n        case Right {\n            return 1\n        }\n    }\n}\n\nfn main() {\n    println!(\"{} {} {}\", area(&Shape::Tri{ b: 2, h: 3 }), area(&Shape::Square{ side: 2 }), sign(Dir::Right))\n}\n",
     );
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(stdout.trim(), "3 4 1");
-    let cpp = std::fs::read_to_string(dir.join("build/cpp/switching.cpp")).unwrap();
+    let c = std::fs::read_to_string(dir.join("build/c/switching.c")).unwrap();
     let body = |name: &str| {
-        let start = cpp
-            .match_indices(&format!(" {name}("))
+        let start = c
+            .match_indices(&format!(" switching__{name}("))
             .map(|(i, _)| i)
-            .find(|&i| cpp[i..].lines().next().is_some_and(|l| l.ends_with('{')))
+            .find(|&i| c[i..].lines().next().is_some_and(|l| l.ends_with('{')))
             .expect(name);
-        let end = cpp[start..].find("\n}\n").map_or(cpp.len(), |e| start + e);
-        cpp[start..end].to_owned()
+        let end = c[start..].find("\n}\n").map_or(c.len(), |e| start + e);
+        c[start..end].lines().filter(|l| !l.starts_with("#line")).collect::<Vec<_>>().join("\n")
     };
     let area = body("area");
-    assert!(area.contains("Kind::Square"), "{area}");
-    assert!(!area.contains("Kind::Tri"), "the last arm is tested:\n{area}");
-    assert!(area.contains("} else {"), "{area}");
+    assert!(area.contains("    default:\n    case 2:"), "the last arm is the default:\n{area}");
     let sign = body("sign");
-    assert!(sign.contains("Dir::Right"), "an enum's last arm is not tested:\n{sign}");
+    assert!(!sign.contains("default:"), "an enum's last arm is tested:\n{sign}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -2182,8 +1866,8 @@ fn a_union_switch_ends_in_else() {
 /// The panic still names the line the check is on.
 #[test]
 fn a_checks_location_is_a_constant_of_its_function() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = scratch(
@@ -2191,28 +1875,34 @@ fn a_checks_location_is_a_constant_of_its_function() {
         "[module]\nname = \"located\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "fn pick(xs: &[]i32, i: usize, d: i32) -> i32 {\n    return xs[i] / d + xs[i + 1] / d\n}\n\nfn main() {\n    let xs: [3]i32 = [10, 20, 30]\n    println!(\"{}\", pick(&xs, 0, 5))\n    println!(\"{}\", pick(&xs, 2, 5))\n}\n",
     );
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "the second pick reads past the end");
     assert_eq!(stdout.trim(), "6");
     assert!(stderr.contains("main.dz:2:"), "the panic names the line of the index:\n{stderr}");
-    let cpp = std::fs::read_to_string(dir.join("build/cpp/located.cpp")).unwrap();
-    let start = cpp.find(" pick(").unwrap();
-    let pick = &cpp[start..start + cpp[start..].find("\n}\n").unwrap()];
+    let c = std::fs::read_to_string(dir.join("build/c/located.c")).unwrap();
+    let start = c.find("located__pick(sl_i32 xs, size_t i, int32_t d) {").unwrap();
+    let pick = &c[start..start + c[start..].find("\n}\n").unwrap()];
     // Two indexes and two divisions, each division starting where its index does: two
-    // places, so two constants, each used twice.
-    assert_eq!(pick.matches("static constexpr ::dz::rt::SourceLocation").count(), 2, "{pick}");
-    assert!(!pick.contains("::dz::rt::SourceLocation{"), "no location built in a call:\n{pick}");
+    // places, so two constants, each passed twice by its address.
+    let mut names: Vec<&str> = pick
+        .match_indices("&dz_l_")
+        .map(|(i, _)| &pick[i + 1..i + 1 + "dz_l_".len() + 16])
+        .collect();
+    assert_eq!(names.len(), 4, "{pick}");
+    names.sort();
+    names.dedup();
+    assert_eq!(names.len(), 2, "{pick}");
+    for n in names {
+        assert!(c.contains(&format!("static const dz_SourceLocation {n} = ")), "{n}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A union whose payload owns memory is built in place, all its fields at once, and a
-/// moved-from one is left in its first, plain variant, so dropping it drops no empty boxes
-/// (T-0231). Not a union a `drop` of the program's own could see skipped.
+/// A union whose payload owns memory is built in place, its tag and then each field, and a
+/// moved-from one is left at its default, the first variant, so dropping it drops nothing
+/// (T-0231, spec §6.4): `Held`'s default runs no code.
 #[test]
 fn a_moved_union_is_left_plain_and_a_variant_is_built_in_place() {
     let dir = scratch(
@@ -2220,32 +1910,25 @@ fn a_moved_union_is_left_plain_and_a_variant_is_built_in_place() {
         "[module]\nname = \"moves\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "union Tree {\n    Leaf { value: i32 }\n    Node { left: Box<Tree>, right: Box<Tree> }\n}\n\nstruct Noisy {\n    pub id: i32 = 0\n}\n\nimpl Drop for Noisy {\n    fn drop(&mut self) {\n        println!(\"drop {}\", id)\n    }\n}\n\nunion Held {\n    Empty {}\n    Full { n: Noisy }\n}\n\nfn main() {\n    let mut t = Tree::Leaf{ value: 1 }\n    t = Tree::Node{ left: Box<Tree>(t), right: Box<Tree>(Tree::Leaf{ value: 2 }) }\n    let h = Held::Full{ n: Noisy{ id: 3 } }\n    let g = h\n}\n",
     );
-    let out = Command::new(dz()).args(["cpp", dir.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let h = std::fs::read_to_string(dir.join("build/cpp/moves.h")).unwrap();
-    let cpp = std::fs::read_to_string(dir.join("build/cpp/moves.cpp")).unwrap();
-    let decl = |name: &str| {
-        let start = h.find(&format!("struct {name} {{")).expect(name);
-        h[start..start + h[start..].find("\n};\n").unwrap()].to_owned()
-    };
-    let tree = decl("Tree");
-    assert!(tree.contains("o.kind = Kind::Leaf;"), "a moved-from Tree is a Leaf:\n{tree}");
-    let held = decl("Held");
-    assert!(!held.contains("o.kind = Kind::"), "Noisy's drop could see it skipped:\n{held}");
-    assert!(cpp.contains("Tree::Node_t{"), "the payload is built in place:\n{cpp}");
-    assert!(!cpp.contains(".become(Tree::Kind::Node)"), "{cpp}");
+    let c = std::fs::read_to_string(dir.join("build/c/moves.c")).unwrap();
+    assert!(c.contains("    t_4.tag = 1;\n    t_4.u.v1.left = "), "built in place:\n{c}");
+    assert!(c.contains("dz_reset__moves_Held(&h);"), "the moved-from union is reset:\n{c}");
+    let reset = "void dz_reset__moves_Held(moves_Held* v) {\n    *v = dz_default__moves_Held();";
+    assert!(c.contains(reset), "to its default:\n{c}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// `#[inline]` inlines every call in an optimised build (spec §12.8, D-0107, r137): the body
 /// is written `DZ_INLINE`, always-inline. Not in a debug build, which inlines nothing; and
 /// not a function that can reach itself through calls to `#[inline]` ones, directly or
-/// through another, which C++ cannot inline into itself and g++ refuses to force. Each
+/// through another, which C cannot inline into itself and GCC refuses to force. Each
 /// builds with both compilers, and runs.
 #[test]
 fn inline_forces_every_call_in_an_optimised_build() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = scratch(
@@ -2253,45 +1936,47 @@ fn inline_forces_every_call_in_an_optimised_build() {
         "[module]\nname = \"inlined\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "#[inline]\npub fn twice(x: i64) -> i64 {\n    return x * 2\n}\n\n#[inline]\npub fn fact(n: i64) -> i64 {\n    if n <= 1 {\n        return 1\n    }\n    return n * fact(n - 1)\n}\n\n#[inline]\npub fn even(n: i64) -> bool {\n    if n == 0 {\n        return true\n    }\n    return odd(n - 1)\n}\n\n#[inline]\npub fn odd(n: i64) -> bool {\n    if n == 0 {\n        return false\n    }\n    return even(n - 1)\n}\n\nfn main() {\n    println!(\"{} {} {}\", twice(21), fact(5), even(10))\n}\n",
     );
-    let compilers: Vec<&str> = ["clang++", "g++"]
+    let compilers: Vec<&str> = ["clang", "gcc"]
         .into_iter()
         .filter(
             |c| matches!(Command::new(c).arg("--version").output(), Ok(o) if o.status.success()),
         )
         .collect();
-    for cxx in compilers {
+    for cc in compilers {
         for mode in ["--release", "--debug"] {
             let out = Command::new(dz())
-                .args(["run", mode, "--cxx", cxx, dir.to_str().unwrap()])
-                .env_remove("DZ_CXXFLAGS")
+                .args(["run", mode, "--cc", cc, dir.to_str().unwrap()])
+                .env_remove("DZ_CFLAGS")
                 .output()
                 .unwrap();
             let stderr = String::from_utf8_lossy(&out.stderr);
-            assert!(out.status.success(), "{cxx} {mode}: {stderr}");
+            assert!(out.status.success(), "{cc} {mode}: {stderr}");
             assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "42 120 true");
-            let header = std::fs::read_to_string(dir.join("build/cpp/inlined.h")).unwrap();
+            // `DZ_INLINE` is always-inline where the compiler optimises (`__OPTIMIZE__`), and
+            // plain `inline` in a debug build, so the C is the same in both.
+            let c = std::fs::read_to_string(dir.join("build/c/inlined.c")).unwrap();
             let forced = |f: &str| {
-                header.contains(&format!("DZ_INLINE int64_t {f}("))
-                    || header.contains(&format!("DZ_INLINE bool {f}("))
+                c.contains(&format!("static DZ_INLINE int64_t inlined__{f}("))
+                    || c.contains(&format!("static DZ_INLINE bool inlined__{f}("))
             };
-            assert_eq!(forced("twice"), mode == "--release", "{cxx} {mode}:\n{header}");
+            assert!(forced("twice"), "{cc} {mode}:\n{c}");
             for f in ["fact", "even", "odd"] {
-                assert!(!forced(f), "{f} reaches itself ({cxx} {mode}):\n{header}");
+                assert!(!forced(f), "{f} reaches itself ({cc} {mode}):\n{c}");
             }
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A function whose body can never return is `[[noreturn]]` in C++ (T-0240): `List`'s
-/// failing bounds check calls one, and without the attribute g++ assumed the call returned,
-/// having changed any memory, after every check, 18% of `ecs`'s time. Not a function with a
-/// `return` anywhere in it, or whose last statement can complete, where C++ would make the
-/// attribute undefined behaviour; and a file-local one says it before `static`.
+/// A function whose body can never return is `DZ_NORETURN` in C (T-0240): `List`'s failing
+/// bounds check calls one, and without the attribute g++ assumed the call returned, having
+/// changed any memory, after every check, 18% of `ecs`'s time. Not a function with a
+/// `return` anywhere in it, or whose last statement can complete, where C would make the
+/// attribute undefined behaviour.
 #[test]
 fn a_function_that_never_returns_is_noreturn() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = scratch(
@@ -2299,30 +1984,25 @@ fn a_function_that_never_returns_is_noreturn() {
         "[module]\nname = \"failing\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "fn fail(i: usize) {\n    panic!(\"bad {}\", i)\n}\n\nfn spin() {\n    loop {\n        fail(1)\n    }\n}\n\nfn maybe(i: usize) {\n    if i > 5 {\n        return\n    }\n    panic!(\"small {}\", i)\n}\n\nfn checks(i: usize) -> usize {\n    if i > 3 {\n        fail(i)\n    }\n    return i\n}\n\nfn main() {\n    maybe(9)\n    println!(\"{}\", checks(2))\n    if checks(3) == 4 {\n        spin()\n    }\n    fail(7)\n}\n",
     );
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "`fail(7)` panics");
     assert_eq!(stdout, "2");
     assert!(stderr.contains("bad 7"), "{stderr}");
-    // A formatted panic is a lambda C++ does not know never returns, so each such body
-    // ends saying it cannot be reached: without it, clang++'s `-Winvalid-noreturn`.
-    for cxx in ["clang++", "g++"] {
-        if matches!(Command::new(cxx).arg("--version").output(), Ok(o) if o.status.success()) {
-            assert_cpp_warning_clean(cxx, &dir.join("build/cpp"));
-        }
+    // A formatted panic is a function C does not know never returns, so each such body
+    // ends saying it cannot be reached: without it, clang's `-Winvalid-noreturn`.
+    for cc in warning_compilers() {
+        assert_c_warning_clean(cc, &dir.join("build/c"));
     }
-    let cpp = std::fs::read_to_string(dir.join("build/cpp/failing.cpp")).unwrap();
-    for f in ["fail", "spin"] {
-        assert!(cpp.contains(&format!("[[noreturn]] static void {f}(")), "{f}:\n{cpp}");
-        assert!(cpp.contains(&format!("[[maybe_unused]] [[noreturn]] static void {f}(")), "{cpp}");
+    let c = std::fs::read_to_string(dir.join("build/c/failing.c")).unwrap();
+    for f in ["fail(size_t i)", "spin(void)"] {
+        assert!(c.contains(&format!("DZ_NORETURN void failing__{f};")), "{f}:\n{c}");
+        assert!(c.contains(&format!("DZ_NORETURN void failing__{f} {{")), "{f}:\n{c}");
     }
-    for f in ["maybe", "checks"] {
-        assert!(!cpp.contains(&format!("[[noreturn]] static void {f}(")), "{f}:\n{cpp}");
-        assert!(!cpp.contains(&format!("[[noreturn]] static size_t {f}(")), "{f}:\n{cpp}");
+    for f in ["maybe(", "checks("] {
+        assert!(!c.contains(&format!("DZ_NORETURN void failing__{f}")), "{f}:\n{c}");
+        assert!(!c.contains(&format!("DZ_NORETURN size_t failing__{f}")), "{f}:\n{c}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -2430,18 +2110,16 @@ fn main() {
 }
 ";
 
-/// What a move leaves behind is not destroyed where nothing could see it (T-0231): the
-/// result `let r = f() or return` names `r` in, when `r` is moved out before anything can
-/// leave its block; a literal returned from a `!->` function, built in the result rather
-/// than moved in; and a literal's field moved in over its default rather than assigned.
-/// Not where something could leave the block first (`continue`), nor over a field whose
-/// declaration gives it a default, nor anything with a `drop` of the program's own: the
-/// drops print as they did. A failing call's result holds a default value, which the
-/// failing branch destroys: `Pre`'s allocates, and nothing leaks.
+/// What a move leaves behind is dropped where the program can see it, and nothing else of
+/// it (spec §6.4, §6.5; T-0231): of `Noisy`, whose `drop` prints, the local `n` moved into
+/// `push`, and `push`'s parameter moved into the list, each at its defaults; not a `!->`
+/// result a value was taken out of, which no program names. A failing call's result holds
+/// a default value, which the failing branch destroys: `Pre`'s allocates, and nothing
+/// leaks; nor does a `continue` that leaves before the move.
 #[test]
 fn a_moved_out_value_leaves_no_husk_to_destroy() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = scratch(
@@ -2449,46 +2127,16 @@ fn a_moved_out_value_leaves_no_husk_to_destroy() {
         "[module]\nname = \"husks\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         HUSKS_SRC,
     );
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", "--track-memory", dir.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let out =
+        Command::new(dz()).args(["run", "--track-memory", dir.to_str().unwrap()]).output().unwrap();
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{stderr}");
     assert!(!stderr.contains("leak"), "{stderr}");
     assert_eq!(
         stdout,
-        "3 2 a tag long enough to be on the heap\n1 0\n\
-         drop 0\ndrop 0\ndrop 0\ndrop 0\ndrop 0\nshelved 1\ndrop 5"
+        "3 2 a tag long enough to be on the heap\n1 0\ndrop 0\ndrop 0\nshelved 1\ndrop 5"
     );
-    let cpp = std::fs::read_to_string(dir.join("build/cpp/husks.cpp")).unwrap();
-    let body = |name: &str| {
-        let start = cpp
-            .match_indices(&format!(" {name}("))
-            .map(|(i, _)| i)
-            .find(|&i| cpp[i..].lines().next().is_some_and(|l| l.ends_with('{')))
-            .expect(name);
-        let end = cpp[start..].find("\n}\n").map_or(cpp.len(), |e| start + e);
-        cpp[start..end].to_owned()
-    };
-    let make = body("make");
-    assert!(make.contains("::dz::rt::Res<Rec>(::dz::rt::BuiltBy{}"), "{make}");
-    assert!(make.contains("::new (static_cast<void*>(&_dz_lit1.tags))"), "{make}");
-    let pre = body("make_pre");
-    // A declared default that allocates is never built over, which would leak it: it is not
-    // built at all, the value going straight into the field (T-0263).
-    assert!(
-        pre.contains("::dz::rt::fields_tag{}") && !pre.contains("::new"),
-        "a declared default is built over:\n{pre}"
-    );
-    assert!(body("collect").contains("::dz::rt::NoDrop<::dz::rt::Res<Rec>>"));
-    assert!(!body("collect_some").contains("NoDrop"), "`continue` leaves before the move");
-    let first = body("first_pre");
-    assert!(first.contains("::dz::rt::destroy(_dz_res"), "the failing branch:\n{first}");
-    let noisy = body("shelve_noisy");
-    assert!(!noisy.contains("NoDrop"), "{noisy}");
-    assert!(!body("make_noisy").contains("BuiltBy"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -2588,8 +2236,8 @@ fn main() {
 /// (`tests/run/discarded_move` holds that order).
 #[test]
 fn a_parameter_moved_on_is_used_in_place() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = scratch(
@@ -2597,10 +2245,8 @@ fn a_parameter_moved_on_is_used_in_place() {
         "[module]\nname = \"shelving\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "struct Loud {\n    pub id:  i32\n    m_owned: own ^mut i32 = null\n\n    pub Loud(id: i32) {\n        self.id = id\n    }\n}\n\nimpl Drop for Loud {\n    fn drop(&mut self) {\n        println!(\"drop {}\", id)\n    }\n}\n\nfn shelve(name: String, shelf: &mut List<String>) kills shelf@items sends name to shelf {\n    shelf.push(name)\n}\n\nfn shelve_loud(l: Loud, shelf: &mut List<Loud>) kills shelf@items sends l to shelf {\n    shelf.push(l)\n}\n\nfn measure(name: String) -> usize {\n    return name.byte_len()\n}\n\nfn shelve_some(name: String, shelf: &mut List<String>, keep: bool) kills shelf@items sends name to shelf {\n    if keep {\n        shelf.push(name)\n    }\n}\n\nfn main() {\n    let mut shelf = List<String>()\n    shelve(String(\"a name long enough to be on the heap\"), &mut shelf)\n    shelve_some(String(\"another that is on the heap as well\"), &mut shelf, true)\n    shelve_some(String(\"and one dropped where it was passed\"), &mut shelf, false)\n    println!(\"{} {} {}\", shelf.len(), shelf[1], measure(String(\"four\")))\n    let mut loud = List<Loud>()\n    shelve_loud(Loud(7), &mut loud)\n    println!(\"shelved\")\n}\n",
     );
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", "--track-memory", dir.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let out =
+        Command::new(dz()).args(["run", "--track-memory", dir.to_str().unwrap()]).output().unwrap();
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{stderr}");
@@ -2608,24 +2254,25 @@ fn a_parameter_moved_on_is_used_in_place() {
     let lines: Vec<&str> = stdout.lines().collect();
     assert_eq!(lines.first(), Some(&"2 another that is on the heap as well 4"), "{stdout}");
     assert_eq!(lines.last(), Some(&"drop 7"), "{stdout}");
-    let cpp = std::fs::read_to_string(dir.join("build/cpp/shelving.cpp")).unwrap();
+    let c = std::fs::read_to_string(dir.join("build/c/shelving.c")).unwrap();
     let body = |name: &str| {
-        let start = cpp
-            .match_indices(&format!(" {name}("))
+        let start = c
+            .match_indices(&format!(" shelving__{name}("))
             .map(|(i, _)| i)
-            .find(|&i| cpp[i..].lines().next().is_some_and(|l| l.ends_with('{')))
+            .find(|&i| c[i..].lines().next().is_some_and(|l| l.ends_with('{')))
             .expect(name);
-        let end = cpp[start..].find("\n}\n").map_or(cpp.len(), |e| start + e);
-        cpp[start..end].to_owned()
+        let end = c[start..].find("\n}\n").map_or(c.len(), |e| start + e);
+        c[start..end].to_owned()
     };
+    // Moved on in place: not reset, and not dropped at the end.
     let shelve = body("shelve");
-    assert!(shelve.contains("& name = name__arg;"), "moved into a binding:\n{shelve}");
+    assert!(!shelve.contains("(&name"), "reset or dropped:\n{shelve}");
     for kept in ["measure", "shelve_some"] {
         let b = body(kept);
-        assert!(b.contains(" name = ::dz::rt::mv(name__arg);"), "{kept} has no binding:\n{b}");
+        assert!(b.contains("dz_drop__std_String(&name);"), "{kept} does not drop it:\n{b}");
     }
     let loud = body("shelve_loud");
-    assert!(loud.contains(" l = ::dz::rt::mv(l__arg);"), "a drop that prints, unbound:\n{loud}");
+    assert!(loud.contains("dz_drop__shelving_Loud(&l);"), "a drop that prints:\n{loud}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -2705,13 +2352,13 @@ fn whole_program_benchmarks_agree_with_their_cpp_halves() {
             .map(|flag| if msvc && flag == "-ffp-contract=off" { "/fp:precise" } else { flag })
             .collect();
         let mut build = Command::new(dz());
-        build.args(["build", "--backend", "cpp", dir.to_str().unwrap()]);
+        build.args(["build", dir.to_str().unwrap()]);
         if !flags.is_empty() {
-            let mut dz_flags = std::env::var("DZ_CXXFLAGS").unwrap_or_default();
+            let mut dz_flags = std::env::var("DZ_CFLAGS").unwrap_or_default();
             for f in &flags {
                 dz_flags = format!("{dz_flags} {f}");
             }
-            build.env("DZ_CXXFLAGS", dz_flags.trim());
+            build.env("DZ_CFLAGS", dz_flags.trim());
         }
         let built = build.output().unwrap();
         assert!(built.status.success(), "{name}: {}", String::from_utf8_lossy(&built.stderr));
@@ -2724,7 +2371,7 @@ fn whole_program_benchmarks_agree_with_their_cpp_halves() {
             .and_then(|rest| rest.split('"').nth(1))
             .unwrap_or(&name)
             .to_owned();
-        let exe = dir.join("build/bin").join(if cfg!(windows) {
+        let exe = dir.join("build/c/bin").join(if cfg!(windows) {
             format!("{module}.exe")
         } else {
             module.clone()
@@ -2807,29 +2454,29 @@ fn whole_program_benchmarks_agree_with_their_cpp_halves() {
     }
 }
 
-/// Which C++ compiler builds the generated code, and who gets the last word (spec §16.5).
+/// Which C compiler builds the generated code, and who gets the last word (spec §16.5).
 ///
 /// Four places may say. The test pins the *order* rather than any one of them, by naming a
 /// compiler that does not exist at the level being tested and checking that the build fails
 /// with that name — the only way to prove which one was actually consulted.
 #[test]
-fn the_cpp_compiler_can_be_chosen_at_four_levels() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+fn the_c_compiler_can_be_chosen_at_four_levels() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let src = "fn main() {\n    println!(\"ok\")\n}\n";
     let plain = "[module]\nname = \"cx\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
-    let with_cxx = format!("{plain}\n[build]\ncxx = \"dz-not-a-compiler\"\n");
+    let with_cc = format!("{plain}\n[build]\ncc = \"dz-not-a-compiler\"\n");
 
     let ran = |dir: &std::path::Path, args: &[&str]| -> (bool, String) {
         let mut c = Command::new(dz());
-        c.args(["build", "--backend", "cpp"]).arg(dir).args(args);
-        // `DZ_CXX` sits *above* the manifest in the precedence this test is checking, and
+        c.args(["build"]).arg(dir).args(args);
+        // `DZ_CC` sits *above* the manifest in the precedence this test is checking, and
         // CI sets it for the whole job to pin the matrix entry — so leaving it in the
         // environment made the manifest levels unobservable and the test passed only on a
         // machine that happened not to set it.
-        c.env_remove("DZ_CXX").env_remove("DZ_CXXFLAGS");
+        c.env_remove("DZ_CC").env_remove("DZ_CFLAGS");
         let out = c.output().expect("failed to run dz");
         let text = format!(
             "{}{}",
@@ -2840,15 +2487,16 @@ fn the_cpp_compiler_can_be_chosen_at_four_levels() {
     };
 
     // 3. The manifest names it, and is used when nothing nearer does.
-    let dir = scratch("dz_cxx_manifest", &with_cxx, src);
+    let dir = scratch("dz_cc_manifest", &with_cc, src);
     let (ok, text) = ran(&dir, &[]);
     assert!(!ok && text.contains("dz-not-a-compiler"), "the manifest should decide:\n{text}");
 
-    // 1. `--cxx` beats the manifest.
-    let (ok, text) = ran(&dir, &["--cxx", "clang++"]);
+    // 1. `--cc` beats the manifest.
+    let cc = c_compiler().unwrap();
+    let (ok, text) = ran(&dir, &["--cc", &cc]);
     assert!(
-        ok || !text.contains("dz-not-a-compiler"),
-        "`--cxx` should override the manifest:\n{text}"
+        ok && !text.contains("dz-not-a-compiler"),
+        "`--cc` should override the manifest:\n{text}"
     );
 
     // 2. `[build.target.<os>]` beats the plain `[build]`.
@@ -2859,8 +2507,8 @@ fn the_cpp_compiler_can_be_chosen_at_four_levels() {
     } else {
         "linux"
     };
-    let targeted = format!("{with_cxx}\n[build.target.{host}]\ncxx = \"dz-also-not-one\"\n");
-    let dir = scratch("dz_cxx_target", &targeted, src);
+    let targeted = format!("{with_cc}\n[build.target.{host}]\ncc = \"dz-also-not-one\"\n");
+    let dir = scratch("dz_cc_target", &targeted, src);
     let (ok, text) = ran(&dir, &[]);
     assert!(
         !ok && text.contains("dz-also-not-one"),
@@ -2878,8 +2526,8 @@ fn the_cpp_compiler_can_be_chosen_at_four_levels() {
 /// reach the compiler, and the library must still behave the same.
 #[test]
 fn a_recipe_can_pass_flags_to_the_compiler() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = copy_fixture("cinterop", "dz_lib_flags");
@@ -2894,16 +2542,14 @@ fn a_recipe_can_pass_flags_to_the_compiler() {
         .replace("defines      = [\"MINI_SCALE=3\"]", "flags        = [\"-DMINI_SCALE=3\"]");
     std::fs::write(&manifest, moved).unwrap();
 
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-        .output()
-        .expect("failed to run dz");
+    let out =
+        Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("failed to run dz");
     assert!(
         out.status.success(),
         "a flag from the recipe should reach the compiler\n{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let expected = normalise(&cpp_expected(dir));
+    let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), expected);
 }
 
@@ -2953,7 +2599,7 @@ fn a_module_named_after_a_build_directory_does_not_collide() {
 #[test]
 fn hello_world_runs() {
     // The M4 acceptance criterion, called out on its own so a failure names itself.
-    if !have_compiler() {
+    if c_compiler().is_none() {
         return;
     }
     // A scratch copy, for the reason `copy_fixture` gives: `tests/run/hello` is also built
@@ -2967,50 +2613,49 @@ fn hello_world_runs() {
 }
 
 #[test]
-fn generated_cpp_carries_line_directives_back_to_dazzle() {
-    // spec §16.3 — this is what makes breakpoints, stack traces and any C++ error that
+fn generated_c_carries_line_directives_back_to_dazzle() {
+    // spec §16.3 — this is what makes breakpoints, stack traces and any C error that
     // slips through point at `.dz` source.
     let dir = copy_fixture("hello", "dz_line_directives");
     let out =
-        Command::new(dz()).args(["cpp", dir.to_str().unwrap()]).output().expect("failed to run dz");
+        Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 
-    let cpp =
-        std::fs::read_to_string(dir.join("build/cpp/hello.cpp")).expect("generated hello.cpp");
-    assert!(cpp.contains("#line "), "no #line directives:\n{cpp}");
-    assert!(cpp.contains("main.dz"), "#line does not name the .dz file:\n{cpp}");
-    assert!(cpp.contains("namespace dz"), "output is not in the dz namespace:\n{cpp}");
+    let c = std::fs::read_to_string(dir.join("build/c/hello.c")).expect("generated hello.c");
+    assert!(c.contains("#line "), "no #line directives:\n{c}");
+    assert!(c.contains("main.dz"), "#line does not name the .dz file:\n{c}");
 }
 
 #[test]
-fn a_build_ignores_cpp_left_behind_by_a_module_that_is_gone() {
-    // T-0087 — `build/cpp/` keeps the `.cpp` of a module that has since been renamed or
+fn a_build_takes_away_c_left_behind_by_a_module_that_is_gone() {
+    // T-0087 — `build/c/` keeps the `.c` of a module that has since been renamed or
     // removed. Compiling it fails against a runtime it was not generated for, so a build
-    // compiles only what it emitted, and leaves the folder's other files where they are.
-    if !have_compiler() {
+    // compiles only what it emitted, and takes the rest of the C away with its object, so
+    // the folder holds this program's C; a file that is not C is left where it is.
+    if c_compiler().is_none() {
         return;
     }
-    let dir = copy_fixture("hello", "dz_stale_cpp");
-    let cpp = dir.join("build/cpp");
-    std::fs::create_dir_all(&cpp).unwrap();
-    let stale = cpp.join("removed_module.cpp");
+    let dir = copy_fixture("hello", "dz_stale_c");
+    let c = dir.join("build/c");
+    std::fs::create_dir_all(&c).unwrap();
+    let stale = c.join("removed_module.c");
     std::fs::write(&stale, "#error this module no longer exists\n").unwrap();
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-        .output()
-        .expect("failed to run dz");
+    let notes = c.join("notes.txt");
+    std::fs::write(&notes, "mine\n").unwrap();
+    let out =
+        Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "Hello, world!");
-    assert!(stale.exists(), "a file the build did not write was deleted");
+    assert!(!stale.exists(), "the C of a module that is gone was left");
+    assert!(notes.exists(), "a file that is not C was deleted");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn an_instance_has_only_the_methods_the_program_calls() {
-    // T-0199 — an instance's class is parsed by every file whose headers hold it, so it
-    // declares, and its module's file defines, only the methods something calls: called
-    // directly, or from a method that is. A `virtual` method stays, since a table of them
-    // names it.
+    // T-0199 — an instance's file defines only the methods something calls: called
+    // directly, or from a method that is. (A `virtual` method is defined where a table of
+    // them is built, and nothing here builds `Cell<i32>`'s.)
     const CELL: &str = "\
 pub struct Cell<T: Clone> {
     pub value: T
@@ -3042,22 +2687,19 @@ fn main() {
                     [dependencies]\nstd = { open = true }\n";
     let dir = scratch("dz_called_methods", manifest, MAIN);
     std::fs::write(dir.join("src/cell.dz"), CELL).unwrap();
-    let out = Command::new(dz()).args(["cpp", dir.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let read = |name: &str| std::fs::read_to_string(dir.join("build/cpp").join(name)).unwrap();
-    let (header, instances) = (read("t.h"), read("t.inst.cpp"));
-    for called in ["get(", "inner(", "describe("] {
-        assert!(header.contains(called), "`{called}` is declared\n{header}");
-        assert!(instances.contains(&format!("Cell__i32::{called}")), "`{called}` is defined");
+    let read = |name: &str| std::fs::read_to_string(dir.join("build/c").join(name)).unwrap();
+    let (own, instances) = (read("t.c"), read("t.inst.c"));
+    for called in ["get", "inner"] {
+        let def = format!("\nint32_t t_Cell_1_i32__{called}(t_Cell_1_i32* self) {{");
+        assert!(instances.contains(&def), "`{called}` is defined\n{instances}");
     }
-    assert!(!header.contains("unused("), "a method nothing calls is not declared\n{header}");
+    assert!(!own.contains("unused("), "a method nothing calls is not declared\n{own}");
     assert!(!instances.contains("unused("), "nor defined\n{instances}");
 
-    if have_compiler() {
-        let out = Command::new(dz())
-            .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-            .output()
-            .unwrap();
+    if c_compiler().is_some() {
+        let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "5");
     }
@@ -3067,7 +2709,7 @@ fn main() {
 #[test]
 fn a_body_edit_leaves_the_instance_file_unchanged() {
     // T-0191 — the bodies of the generic instances a module is the first to need are a file
-    // of their own, `<module>.inst.cpp`, so an edit to one of the module's own bodies leaves
+    // of their own, `<module>.inst.c`, so an edit to one of the module's own bodies leaves
     // it byte for byte as it was and its object is not compiled again. The edit below adds a
     // temporary to `main`, emitted before the instances: numbered on from the module's own
     // code, the instance's temporary would be renamed by it.
@@ -3105,15 +2747,15 @@ fn main() {
     std::fs::write(dir.join("src/pair.dz"), PAIR).unwrap();
     let generate = || {
         let out = Command::new(dz())
-            .args(["cpp", dir.to_str().unwrap()])
+            .args(["c", dir.to_str().unwrap()])
             .output()
             .expect("failed to run dz");
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-        let read = |name: &str| std::fs::read_to_string(dir.join("build/cpp").join(name)).unwrap();
-        (read("t.cpp"), read("t.inst.cpp"))
+        let read = |name: &str| std::fs::read_to_string(dir.join("build/c").join(name)).unwrap();
+        (read("t.c"), read("t.inst.c"))
     };
     let (own, instances) = generate();
-    let definition = "Pair__i32::repeat(";
+    let definition = "t_Pair_1_i32__repeat(DZ_UNUSED t_Pair_1_i32* self, int32_t n) {";
     assert!(instances.contains(definition), "the instance's body is in its file\n{instances}");
     assert!(!own.contains(definition), "the module's own file has no instance body\n{own}");
 
@@ -3123,87 +2765,14 @@ fn main() {
     assert_eq!(instances, after, "a body edit must leave the instance file as it was");
 
     // Two objects, one program.
-    if have_compiler() {
+    if c_compiler().is_some() {
         let out = Command::new(dz())
-            .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+            .args(["run", dir.to_str().unwrap()])
             .output()
             .expect("failed to run dz");
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "again\nagain\n3");
     }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn a_module_being_edited_compiles_from_its_own_header_precompiled() {
-    // T-0195 — a module's file starts with its own header, which includes every module header
-    // beneath it, and a body edit leaves it as it was. So once a module is being edited (its
-    // file compiled before, and again now), that header is precompiled alongside, and the
-    // next edit compiles from it. A build from clean precompiles none.
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
-        return;
-    }
-    let manifest = "[module]\nname = \"t\"\nsources = [\"src/**/*.dz\"]\n\n\
-                    [dependencies]\nstd = { open = true }\n";
-    let program = |n: u32| format!("fn main() {{\n    println!(\"{{}}\", {n})\n}}\n");
-    let dir = scratch(&format!("dz_module_pch_{}", std::process::id()), manifest, &program(1));
-    let objects = dir.join("build/obj/dz");
-    let run = || {
-        let out = Command::new(dz())
-            .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-            .output()
-            .expect("failed to run dz");
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-        normalise(&String::from_utf8_lossy(&out.stdout))
-    };
-    // The folders of the headers precompiled for this project (`std`'s is in the shared
-    // cache), each holding the header that includes the module's.
-    let module_headers = || -> Vec<PathBuf> {
-        std::fs::read_dir(&objects)
-            .unwrap()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("pch-")))
-            .filter(|p| {
-                std::fs::read_to_string(p.join("std.h")).is_ok_and(|t| t.contains("/t.h\""))
-            })
-            .collect()
-    };
-
-    assert_eq!(run(), "1");
-    assert!(module_headers().is_empty(), "a build from clean precompiles no module's header");
-
-    std::fs::write(dir.join("src/main.dz"), program(2)).unwrap();
-    assert_eq!(run(), "2");
-    let built = module_headers();
-    if selected_compiler().is_some_and(|cxx| is_cl(&cxx)) {
-        // MSVC currently rebuilds directly from the real headers.
-        assert!(built.is_empty());
-        std::fs::write(dir.join("src/main.dz"), program(3)).unwrap();
-        assert_eq!(run(), "3");
-        std::fs::remove_dir_all(dir).unwrap();
-        return;
-    }
-    assert_eq!(built.len(), 1, "the edited module's header is precompiled");
-    assert!(built[0].join("std.h.gch").exists());
-
-    std::fs::write(dir.join("src/main.dz"), program(3)).unwrap();
-    assert_eq!(run(), "3");
-    // The module's newest object was compiled from it: its depfile names the header.
-    let newest = std::fs::read_dir(&objects)
-        .unwrap()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| {
-            let name = p.file_name().unwrap().to_string_lossy().into_owned();
-            name.starts_with("t-") && name.ends_with(".d")
-        })
-        .max_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).unwrap())
-        .expect("the module's object has a depfile");
-    let depfile = std::fs::read_to_string(&newest).unwrap().replace('\\', "/");
-    let header = built[0].join("std.h").display().to_string().replace('\\', "/");
-    assert!(depfile.contains(&header), "{} does not name {header}:\n{depfile}", newest.display());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -3215,10 +2784,11 @@ fn a_module_being_edited_compiles_from_its_own_header_precompiled() {
 #[test]
 fn a_debug_build_links_with_a_faster_linker_when_one_works() {
     use std::os::unix::fs::PermissionsExt;
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    // The system's compiler: the TCC a debug build would take links by itself.
+    let Some(cc) = c_compiler() else {
+        eprintln!("skipping: no C compiler available");
         return;
-    }
+    };
     let manifest = "[module]\nname = \"t\"\nsources = [\"src/**/*.dz\"]\n\n\
                     [dependencies]\nstd = { open = true }\n";
     let dir = scratch(
@@ -3243,10 +2813,11 @@ fn a_debug_build_links_with_a_faster_linker_when_one_works() {
     .unwrap();
 
     let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
+        .args(["run", dir.to_str().unwrap()])
         .env("PATH", &path)
         .env("DZ_CACHE_DIR", dir.join("cache"))
-        .env_remove("DZ_CXXFLAGS")
+        .env("DZ_CC", &cc)
+        .env_remove("DZ_CFLAGS")
         .output()
         .expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -3259,60 +2830,57 @@ fn a_debug_build_links_with_a_faster_linker_when_one_works() {
 
 #[test]
 fn no_line_directives_leaves_out_the_directives_and_nothing_else() {
-    // spec §16.3 — for reading or debugging the generated C++ itself. Every file, the
+    // spec §16.3 — for reading or debugging the generated C itself. Every file, the
     // standard library's included, is the default output with its `#line`s taken out.
-    let with = copy_fixture("collections", "dz_with_line_directives");
-    let without = copy_fixture("collections", "dz_without_line_directives");
-    for (dir, extra) in [(&with, None), (&without, Some("--no-line-directives"))] {
-        let mut args = vec!["cpp", dir.to_str().unwrap()];
+    // Generated twice in one folder: a source location's constant is named by its path.
+    let dir = copy_fixture("collections", "dz_line_directives_or_not");
+    let generate = |extra: Option<&str>| {
+        let mut args = vec!["c", dir.to_str().unwrap()];
         args.extend(extra);
         let out = Command::new(dz()).args(&args).output().expect("failed to run dz");
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    }
-    let mut compared = 0;
-    for entry in std::fs::read_dir(without.join("build/cpp")).unwrap() {
-        let path = entry.unwrap().path();
-        if !path.extension().is_some_and(|e| e == "cpp" || e == "h") {
-            continue;
+        let mut files = std::collections::BTreeMap::new();
+        for entry in std::fs::read_dir(dir.join("build/c")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|e| e == "c" || e == "h") {
+                files.insert(path.clone(), std::fs::read_to_string(&path).unwrap());
+            }
         }
-        let plain = std::fs::read_to_string(&path).unwrap();
+        files
+    };
+    let with = generate(None);
+    let without = generate(Some("--no-line-directives"));
+    assert_eq!(with.keys().collect::<Vec<_>>(), without.keys().collect::<Vec<_>>());
+    for (path, plain) in &without {
         assert!(!plain.contains("#line "), "{} has a #line:\n{plain}", path.display());
-        let directed =
-            std::fs::read_to_string(with.join("build/cpp").join(path.file_name().unwrap()))
-                .unwrap()
-                .lines()
-                .filter(|l| !l.trim_start().starts_with("#line "))
-                .map(|l| format!("{l}\n"))
-                .collect::<String>()
-                // Source locations name the scratch copy each was built from.
-                .replace("dz_with_line_directives", "dz_without_line_directives");
-        assert_eq!(plain, directed, "{} differs by more than its #lines", path.display());
-        compared += 1;
+        let directed = with[path]
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("#line "))
+            .map(|l| format!("{l}\n"))
+            .collect::<String>();
+        assert_eq!(*plain, directed, "{} differs by more than its #lines", path.display());
     }
-    assert!(compared > 2, "nothing generated to compare");
-    // Nothing names the standard library's copies, so none is written.
-    assert!(!without.join("build/cpp/std").exists());
+    assert!(without.len() > 2, "nothing generated to compare");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn generated_cpp_snapshot() {
-    let scratch = copy_fixture("hello", "dz_cpp_snapshot");
+fn generated_c_snapshot() {
+    let scratch = copy_fixture("hello", "dz_c_snapshot");
     let out = Command::new(dz())
-        .args(["cpp", scratch.to_str().unwrap()])
+        .args(["c", scratch.to_str().unwrap()])
         .output()
         .expect("failed to run dz");
     assert!(out.status.success());
 
-    let dir = scratch.join("build/cpp");
-    let cpp = std::fs::read_to_string(dir.join("hello.cpp")).unwrap();
-    let header = std::fs::read_to_string(dir.join("hello.h")).unwrap();
+    let dir = scratch.join("build/c");
+    let c = std::fs::read_to_string(dir.join("hello.c")).unwrap();
     // `#line` names the `.dz` file by absolute path, which differs on every machine and
     // cannot be stripped by matching the repo root (`repo_root()` is not normalised, and
     // drive letters and case vary). Keep only the file name.
-    let cpp = cpp
-        .replace('\\', "/")
+    let c = c
         .lines()
-        .map(|l| match l.strip_prefix("#line ") {
+        .map(|l| match l.strip_prefix("#line ").map(|r| r.replace('\\', "/")) {
             Some(rest) => match (rest.find(" \""), rest.rfind('/')) {
                 (Some(n), Some(slash)) => format!("#line {}\"{}", &rest[..=n], &rest[slash + 1..]),
                 _ => l.to_owned(),
@@ -3322,7 +2890,7 @@ fn generated_cpp_snapshot() {
         .collect::<Vec<_>>()
         .join("\n")
         + "\n";
-    insta::assert_snapshot!("hello_cpp", format!("{header}\n// ---\n{cpp}"));
+    insta::assert_snapshot!("hello_c", c);
 }
 
 /// The run fixtures whose C++ is compiled alone, warnings as errors: every one that
@@ -3395,27 +2963,32 @@ const WARNING_CLEAN: &[&str] = &[
     "fallible_returns",
 ];
 
-#[test]
-fn the_generated_code_builds_clean_under_wall_wextra() {
-    // spec §16.5 — nothing generated may need exceptions or RTTI, and it must not warn.
-    // Every compiler present, not the first: the default build places values in regions,
-    // and that C++ must be clean on clang++ and g++ alike (invariant 7, T-0152).
-    let compilers: Vec<&str> = ["clang++", "g++"]
+/// The C compilers the warning checks use: every one of clang and gcc present.
+fn warning_compilers() -> Vec<&'static str> {
+    ["clang", "gcc"]
         .into_iter()
         .filter(
             |c| matches!(Command::new(c).arg("--version").output(), Ok(o) if o.status.success()),
         )
-        .collect();
+        .collect()
+}
+
+#[test]
+fn the_generated_code_builds_clean_under_wall_wextra() {
+    // Invariant 7: the generated C must not warn, on every compiler present rather than the
+    // first: the default build places values in regions, and that C must be clean on clang
+    // and gcc alike (T-0152).
+    let compilers = warning_compilers();
     if compilers.is_empty() {
         return;
     }
 
-    // A scratch copy per fixture and one `dz cpp` each, so the whole list goes at once.
+    // A scratch copy per fixture and one `dz c` each, so the whole list goes at once.
     parallel::for_each(WARNING_CLEAN, |fixture| check_warning_clean(&compilers, fixture));
 }
 
-/// Generate one fixture's C++, the default build, and compile every translation unit with
-/// warnings as errors on each compiler.
+/// Generate one fixture's C, the default build, and compile every file with each compiler,
+/// failing on any warning.
 fn check_warning_clean(compilers: &[&str], fixture: &str) {
     // Copied into a scratch project: the run test drives the same directories, and cargo
     // runs tests in parallel, so sharing a build directory would race.
@@ -3423,37 +2996,31 @@ fn check_warning_clean(compilers: &[&str], fixture: &str) {
     // test writes into.
     let dir = copy_fixture(fixture, &format!("dz_wall_wextra_{fixture}"));
     let out = Command::new(dz())
-        .args(["cpp", dir.to_str().unwrap()])
+        .args(["c", dir.to_str().unwrap()])
         .env_remove("DZ_REGIONS")
         .output()
         .expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    for cxx in compilers {
-        assert_cpp_warning_clean(cxx, &dir.join("build/cpp"));
+    for cc in compilers {
+        assert_c_warning_clean(cc, &dir.join("build/c"));
     }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Compile every translation unit in `dir` with warnings as errors (invariant 7).
-fn assert_cpp_warning_clean(cxx: &str, dir: &Path) {
+/// Compile every C file in `dir` as the C build does, failing on any warning (invariant 7).
+fn assert_c_warning_clean(cc: &str, dir: &Path) {
     for entry in std::fs::read_dir(dir).unwrap().flatten() {
         let p = entry.path();
-        if p.extension().is_some_and(|e| e == "cpp") {
-            let out = Command::new(cxx)
-                .args([
-                    "-std=c++17",
-                    "-fno-exceptions",
-                    "-fno-rtti",
-                    "-Wall",
-                    "-Wextra",
-                    "-fsyntax-only",
-                ])
+        if p.extension().is_some_and(|e| e == "c") {
+            let out = Command::new(cc)
+                .args(["-std=c11", "-fno-strict-aliasing", "-Wall", "-Wextra", "-fsyntax-only"])
                 .arg(&p)
                 .output()
-                .expect("failed to run the C++ compiler");
+                .expect("failed to run the C compiler");
             let stderr = String::from_utf8_lossy(&out.stderr);
             assert!(
                 out.status.success() && stderr.trim().is_empty(),
-                "{} is not warning-clean under {cxx}:\n{stderr}",
+                "{} is not warning-clean under {cc}:\n{stderr}",
                 p.display()
             );
         }
@@ -3482,7 +3049,7 @@ fn unsupported_constructs_are_reported_not_miscompiled() {
     .unwrap();
 
     let out =
-        Command::new(dz()).args(["cpp", dir.to_str().unwrap()]).output().expect("failed to run dz");
+        Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().expect("failed to run dz");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "expected codegen to refuse:\n{stderr}");
     assert!(stderr.contains("DZ0801"), "expected DZ0801:\n{stderr}");
@@ -3521,7 +3088,7 @@ fn a_project_without_main_is_reported() {
     std::fs::write(dir.join("src/a.dz"), "fn helper() -> i32 {\n    return 1\n}\n").unwrap();
 
     let out =
-        Command::new(dz()).args(["cpp", dir.to_str().unwrap()]).output().expect("failed to run dz");
+        Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().expect("failed to run dz");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("DZ0802"), "expected DZ0802:\n{stderr}");
     let _ = std::fs::remove_dir_all(&dir);
@@ -3533,7 +3100,7 @@ fn a_function_is_a_value() {
     // `R (*name)(A)`, with the name inside the parentheses. It reached the generated code
     // as `int32_t(*)(int32_t) g`, which does not compile; the shim's `dz::fn` alias is
     // what lets it be written where every other type goes.
-    if !have_compiler() {
+    if c_compiler().is_none() {
         return;
     }
     let dir = scratch(
@@ -3596,7 +3163,7 @@ fn copy_fixture(name: &str, scratch_name: &str) -> PathBuf {
 fn a_vendored_library_is_compiled_once_and_again_when_a_header_changes() {
     // spec §15.1, §16.6 — an object is rebuilt only when something that went into it
     // changed, and a header it includes is one of those things.
-    if !have_compiler() {
+    if c_compiler().is_none() {
         return;
     }
     let dir = copy_fixture("cinterop", "dz_vendored_cache");
@@ -3639,13 +3206,13 @@ fn a_vendored_library_is_compiled_once_and_again_when_a_header_changes() {
 fn a_cmake_library_is_built_once_and_again_when_its_source_changes() {
     // spec §15.1, D-0090 — CMake runs again only when something that went into the build
     // changed, judged by content, as a source recipe's objects are.
-    if !have_compiler() || !have_cmake() {
+    if !c_compiler().is_some() || !have_cmake() {
         return;
     }
     let dir = copy_fixture("cmake", "dz_cmake_cache");
     let build = |args: &[&str]| {
         let out = Command::new(dz())
-            .args(["build", "--backend", "cpp"])
+            .args(["build"])
             .args(args)
             .arg(dir.to_str().unwrap())
             .output()
@@ -3674,7 +3241,7 @@ fn a_cmake_library_is_built_again_when_its_project_moves() {
     // install's pkg-config file, so a build made in another folder, by a checkout moved or
     // copied, is built again rather than used: its headers would be looked for where the
     // project was.
-    if !have_compiler() || !have_cmake() {
+    if !c_compiler().is_some() || !have_cmake() {
         return;
     }
     fn copy_all(from: &Path, to: &Path) {
@@ -3689,7 +3256,7 @@ fn a_cmake_library_is_built_again_when_its_project_moves() {
         }
     }
     let build = |dir: &Path| {
-        let out = Command::new(dz()).args(["build", "--backend", "cpp"]).arg(dir).output().unwrap();
+        let out = Command::new(dz()).args(["build"]).arg(dir).output().unwrap();
         let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
         assert!(out.status.success(), "{stderr}");
         stderr.contains("building tally with CMake")
@@ -3722,7 +3289,7 @@ fn a_cmake_library_is_built_again_when_its_project_moves() {
 fn a_cmake_build_that_fails_is_reported_at_its_recipe() {
     // DZ0708, with CMake's own words in the note, and nothing after it: every header the
     // build should have installed would only be reported missing too (D-0090).
-    if !have_compiler() || !have_cmake() {
+    if !c_compiler().is_some() || !have_cmake() {
         return;
     }
     let dir = copy_fixture("cmake", "dz_cmake_broken");
@@ -3746,7 +3313,7 @@ fn a_cmake_build_that_fails_is_reported_at_its_recipe() {
 fn a_library_that_fails_to_compile_is_blamed_on_the_library() {
     // DZ0803 says "this is a bug in the Dazzle compiler"; a vendored library's own error
     // must never be reported that way (spec §15.1).
-    if !have_compiler() {
+    if c_compiler().is_none() {
         return;
     }
     let dir = scratch(
@@ -4073,32 +3640,31 @@ fn type_info_none_refuses_reflection_and_all_describes_everything() {
     assert!(!out.status.success() && stderr.contains("DZ0555"), "{stderr}");
     let _ = std::fs::remove_dir_all(&none);
 
-    let Some(cxx) = ["clang++", "g++"]
-        .iter()
-        .find(|c| matches!(Command::new(c).arg("--version").output(), Ok(o) if o.status.success()))
-    else {
-        return;
-    };
     let all = scratch(
         "dz_type_info_all",
         "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n\n[build]\ntype_info = \"all\"\n",
         source,
     );
-    let out = Command::new(dz()).args(["cpp", all.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz()).args(["c", all.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let table = all.join("build/cpp/dz_typeinfo.cpp");
+    // The table is in the glue the program's files share.
+    let table = all.join("build/c/dz_glue.c");
     let text = std::fs::read_to_string(&table).expect("the table is written");
     // Every declared type is in it, `Shape` included though nothing names it.
     for name in ["\"Probe\"", "\"Shape\"", "\"List<u8>\"", "\"TypeRow\""] {
         assert!(text.contains(name), "`{name}` missing from the table");
     }
-    let out = Command::new(cxx)
-        .args(["-std=c++17", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra", "-fsyntax-only"])
-        .arg(&table)
-        .output()
-        .unwrap();
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success() && stderr.trim().is_empty(), "{stderr}");
+    for cc in ["clang", "gcc"] {
+        let Ok(out) = Command::new(cc)
+            .args(["-std=c11", "-Wall", "-Wextra", "-fsyntax-only"])
+            .arg(&table)
+            .output()
+        else {
+            continue;
+        };
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success() && stderr.trim().is_empty(), "{cc}: {stderr}");
+    }
     let _ = std::fs::remove_dir_all(&all);
 }
 
@@ -4127,16 +3693,10 @@ fn a_type_knows_its_generic_and_a_default_one_names_none() {
     {
         return;
     }
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", own.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let out = Command::new(dz()).args(["run", own.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "false true");
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", unset.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let out = Command::new(dz()).args(["run", unset.to_str().unwrap()]).output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success() && stderr.contains("names no type"), "{stderr}");
     let _ = std::fs::remove_dir_all(&own);
@@ -4172,57 +3732,24 @@ fn main() {
 }
 ";
 
-/// A struct literal in C++20 names its fields. In C++17 it is the same braces by position
-/// where the fields written are the first ones, so the rest keep their defaults, and a
-/// lambda that assigns each where one in the middle is left out (T-0222).
+/// A struct literal names its fields, in declaration order, which C11 allows anywhere: a
+/// field left out is its default, which runs where the literal does (T-0222). The literals
+/// carry their `f32` type: the HIR records what the checker concluded.
 #[test]
-fn cpp20_uses_designated_initialisers_and_cpp17_does_not() {
-    for (std_name, expect_designated) in [("c++17", false), ("c++20", true)] {
-        let manifest = format!(
-            "[module]\nname = \"lit\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = {{ open = true }}\n\n\
-             [build]\noutput = \"executable\"\ncpp_standard = \"{std_name}\"\n"
-        );
-        let dir =
-            scratch(&format!("dz_lit_{}", std_name.replace("+", "p")), &manifest, LITERAL_SRC);
-        let out = Command::new(dz()).args(["cpp", dir.to_str().unwrap()]).output().unwrap();
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-
-        let cpp = std::fs::read_to_string(dir.join("build/cpp/lit.cpp")).unwrap();
-        if expect_designated {
-            // ...and reordered into declaration order, which C++20 requires.
-            // The literals carry their `f32` type: the HIR records what the checker
-            // concluded, so codegen no longer leans on a C++ implicit conversion.
-            assert!(
-                cpp.contains("Vec3{ .x = 1.0f, .y = 2.0f }"),
-                "expected designated init:\n{cpp}"
-            );
-            assert!(
-                cpp.contains("Tuned{ .a = 4.0f, .c = 5.0f }"),
-                "expected designated init:\n{cpp}"
-            );
-        } else {
-            // Match the designated form exactly: the lambda form legitimately contains
-            // `_dz_lit1.a = 4`, which has `.a = 4` as a substring.
-            assert!(!cpp.contains("Vec3{ ."), "C++17 cannot use designated init:\n{cpp}");
-            assert!(!cpp.contains("Tuned{ ."), "C++17 cannot use designated init:\n{cpp}");
-            assert!(cpp.contains("Vec3{1.0f, 2.0f}"), "expected the fields by position:\n{cpp}");
-            assert!(
-                cpp.contains("_dz_lit") && cpp.contains(".c = 5.0f"),
-                "expected the lambda form where `b` is left out:\n{cpp}"
-            );
-        }
-
-        // Whichever form is used, the program must behave the same.
-        if have_compiler() {
-            let run = Command::new(dz())
-                .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-                .output()
-                .unwrap();
-            assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
-            assert_eq!(normalise(&String::from_utf8_lossy(&run.stdout)), "1 2 4 2 5");
-        }
-        let _ = std::fs::remove_dir_all(&dir);
+fn a_struct_literal_names_its_fields() {
+    let manifest = "[module]\nname = \"lit\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
+    let dir = scratch("dz_lit_designated", manifest, LITERAL_SRC);
+    let out = Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let c = std::fs::read_to_string(dir.join("build/c/lit.c")).unwrap();
+    assert!(c.contains("(lit_Vec3){ .x = 1.0f, .y = 2.0f, .z = "), "{c}");
+    assert!(c.contains("(lit_Tuned){ .a = 4.0f, .b = lit_Tuned__default1(), .c = 5.0f }"), "{c}");
+    if c_compiler().is_some() {
+        let run = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+        assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+        assert_eq!(normalise(&String::from_utf8_lossy(&run.stdout)), "1 2 4 2 5");
     }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -4244,14 +3771,14 @@ fn the_access_helpers_cost_nothing_in_the_generated_code() {
         "fn sum(xs: &[]i32) -> i32 {\n    let mut total = 0\n    for i in 0..xs.len {\n        \
          total += xs[i]\n    }\n    return total\n}\n\nfn main() {\n    println!(\"{}\", 0)\n}\n",
     );
-    let out = Command::new(dz()).args(["cpp", dir.to_str().unwrap()]).output().unwrap();
+    let out = Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 
     for opt in ["-O0", "-O2"] {
         let asm = dir.join(format!("perf{opt}.s"));
         let out = Command::new(cxx)
             .args(["-std=c++17", "-fno-exceptions", "-fno-rtti", opt, "-S"])
-            .arg(dir.join("build/cpp/perf.cpp"))
+            .arg(dir.join("build/c/perf.c"))
             .arg("-o")
             .arg(&asm)
             .output()
@@ -4287,8 +3814,8 @@ fn the_access_helpers_cost_nothing_in_the_generated_code() {
 /// they print without it, which is the corpus holding std to its clauses.
 #[test]
 fn std_clauses_hold_under_check_trusted() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     for fixture in [
@@ -4313,14 +3840,12 @@ fn std_clauses_hold_under_check_trusted() {
             format!("{text}\n[build]\ncheck_trusted = true\n")
         };
         std::fs::write(&manifest, text).unwrap();
-        let out = Command::new(dz())
-            .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-            .output()
-            .expect("run dz");
+        let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("run dz");
         let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "{fixture} under check_trusted:\n{stderr}");
-        let expected = normalise(&cpp_expected(run_dir(fixture)));
+        let expected =
+            normalise(&std::fs::read_to_string(run_dir(fixture).join("expected.txt")).unwrap());
         assert_eq!(stdout, expected, "{fixture} under check_trusted");
         let _ = std::fs::remove_dir_all(&dir);
     }

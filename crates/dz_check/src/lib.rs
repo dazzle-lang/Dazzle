@@ -315,9 +315,10 @@ pub struct StructSig {
     /// An imported C `union`: its members are one piece of memory rather than fields beside
     /// each other, so a literal may set only one of them (spec §15.2, §18.41).
     pub is_union: bool,
-    /// An imported C++ class with a destructor of its own. C++ runs it, so Dazzle emits no
-    /// `drop` for one — but the type is move-only all the same, because copying it would
-    /// run that destructor twice (spec §15.2, §6.3).
+    /// An imported C++ class whose death runs code: a destructor, its own or a member's, or
+    /// a move constructor, which keeps it on the heap in C (T-0352). Its drop is that
+    /// destructor, through a wrapper, and the type is move-only, because copying its bytes
+    /// would run the destructor twice (spec §15.2, §6.3).
     pub cpp_owned: bool,
     /// An imported C++ class that declares constructors, none of which can be called with no
     /// arguments: nothing can build one at its default, so an element of one is never made
@@ -1123,8 +1124,10 @@ impl TypeTable {
             // Fields are read through the instantiation: `Pair<Owner>` needs a drop because
             // its `T` fields are `Owner`s, which the declaration alone cannot say.
             Ty::Named { sym: id, args } => match self.get(*id) {
+                // An imported C++ class's destructor is its drop (T-0352).
                 Some(ItemSig::Struct(s)) => {
                     s.drop.is_some()
+                        || s.cpp_owned
                         || self.field_types(*id, args, &s.fields).iter().any(|t| self.needs_drop(t))
                 }
                 Some(ItemSig::Union { variants, .. }) => variants
@@ -1382,6 +1385,7 @@ impl TypeTable {
                     !s.opaque
                         && !s.polymorphic
                         && s.drop.is_none()
+                        && !s.cpp_owned
                         && s.copy.is_none()
                         && !self.base_has_drop(*sym)
                         && self
@@ -1427,9 +1431,8 @@ impl TypeTable {
                     "its `impl Clone` does not apply to these type arguments (spec §8.2)".to_owned()
                 }
                 Some(ItemSig::Struct(s)) if s.cpp_owned => {
-                    "the C++ class it is imported from has a destructor and no copy \
-                     constructor, so copying it would destroy the same resource twice \
-                     (spec §15.2)"
+                    "the C++ class it is imported from has a destructor, so copying its \
+                     bytes would destroy the same resource twice (spec §15.2)"
                         .to_owned()
                 }
                 Some(ItemSig::Struct(s)) if s.drop.is_some() => {
@@ -1942,7 +1945,12 @@ impl Ctx<'_> {
                                 .collect(),
                             opaque: *opaque,
                             is_union: *is_union,
-                            cpp_owned: *move_only,
+                            // C bytes copy, so a class whose copy constructor is code is
+                            // moved, not copied, through C (T-0352).
+                            cpp_owned: match f.header.layouts.get(&d.cpp) {
+                                Some(l) if f.header.cpp => l.destructs || l.boxed,
+                                _ => *move_only,
+                            },
                             ..StructSig::default()
                         };
                         self.foreign_methods(module.id, f, &d.qualified(), methods, &mut sig);

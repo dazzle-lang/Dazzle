@@ -1,13 +1,12 @@
 # 15. C++ interoperability
 
-> **Changing (D-0145, r187).** Dazzle's foreign interface becomes the C ABI alone. Importing
-> C headers (§15.1, §15.2) stays; importing C++ headers, with overloads (§15.3), templates
-> (§15.4) and exporting to C++ (§15.5), goes with the C++ backend (T-0342), and a C++ library
-> is then reached through its C API. Until then this section describes 0.3, which emits C++.
-
-This is a headline feature, not an afterthought. Because Dazzle *emits* C++, calling C++ is
-a direct call in the generated source — no wrappers, no shims, no ABI marshalling, no
-overhead. The importer's only job is to teach the type checker what the header contains.
+This is a headline feature, not an afterthought. Dazzle emits C (§16), so **a C header is
+included and called directly** in the generated source: no wrappers, no shims, no ABI
+marshalling, no overhead. **A C++ header is reached through C** (D-0145, D-0146): `dz` writes
+an `extern "C"` wrapper over each of its functions, methods, constructors and destructors,
+compiles them with the C compiler's C++ mode, and the C output calls the wrappers (§15.6).
+Either way, a program writes the same thing: the importer's only job is to teach the type
+checker what the header contains.
 
 ## 15.1 Importing a header
 
@@ -52,7 +51,7 @@ defines = ["JPH_PROFILE_ENABLED=0"]
 - **`sources`** are paths or globs. A glob skips what is not `.c`, `.cc`, `.cpp` or `.cxx`;
   a path written out must be one. `.c` files are compiled as C. Each source becomes one
   object under `build/obj/`, rebuilt only when the source, a header it includes, or its
-  flags change — judged by content, as generated C++ is (§16.6).
+  flags change — judged by content, as generated C is (§16.6).
 - A library is compiled with **its own** `include_dirs` and `defines`, and with its
   module's `[cpp]` ones, at the build's optimisation level, with warnings off: its warnings
   are not the project's to fix.
@@ -78,7 +77,7 @@ defines = ["JPH_PROFILE_ENABLED=0"]
   `flags = ["-x", "objective-c"]`. A **library's** sources only: Dazzle's own output must
   compile under the fixed set above, and a manifest does not get to weaken that.
 - **A module's include dirs** — its `[cpp]`'s and every vendored library's — and **the
-  defines of its `[cpp]`** apply to its own generated C++, to the headers it imports, and to
+  defines of its `[cpp]`** apply to its own generated C, to the headers it imports, and to
   every module that depends on it. A header means what the shared defines say, so everything
   that includes it has to agree; it is also what lets a Dazzle module that wraps a library
   carry the recipe for its users. Two recipes for one library are an error.
@@ -131,7 +130,8 @@ defines = ["JPH_PROFILE_ENABLED=0"]
 - **`import`** lists the headers Dazzle code sees of the library: their declarations become
   a module of their own, which the manifest names like any dependency, `rl = { cpp =
   "raylib" }` (§3.2). A header is found as `#include <raylib.h>` would find it, through the
-  include dirs, and the generated C++ includes it by that same name. A library whose API
+  include dirs, and the generated C includes it by that same name (a C++ header, its
+  wrappers do, §15.6). A library whose API
   is spread over several headers lists them all — `import = ["raylib.h", "raymath.h"]` —
   and they are read together, as one module under one key. A library with no `import` is
   built and linked and nothing more. A system library needs no sources, only its link names
@@ -191,8 +191,8 @@ fn main() {
 
 The compiler runs **libclang** over the header with the configured include paths and
 defines, walks the resulting AST, and materialises Dazzle-visible declarations. The
-generated C++ contains `#include "raylib.h"` and calls `InitWindow(1280, 720, "Dazzle")`
-directly.
+generated C contains `#include "raylib.h"` and calls `InitWindow(1280, 720, "Dazzle")`
+directly. A C++ header's calls go through its wrappers instead (§15.6).
 
 A header's module opens like any dependency (§3.2): `rl = { cpp = "raylib", open = true }`
 lets the same program write `InitWindow(…)` and `RAYWHITE` bare, with `rl::` still available
@@ -217,7 +217,7 @@ libclang pass runs once and not on every build.
 | `const char*` | `^cstr`: C's pointer, untied; a parameter takes a `&cstr` or a `const &cstr` too (T-0112) |
 | `struct` / `class` | `struct`, public fields mapped, private and protected C++ members become opaque padding — they stay in the type, since Dazzle never redeclares it, but cannot be named. A field whose type Dazzle cannot name yet is left out the same way. Every field defaults to zero, as `{}` makes it, so a literal names only the fields it sets |
 | `typedef` of a struct or enum | a second name for the same type |
-| a field of a struct with no name, `struct { ma_format format; … } playback;` | an ordinary field: `config.playback.format = …`. The struct is imported as `ma_device_config_playback` (the owner's name and the field's), which C++ spells `decltype(::ma_device_config::playback)`; one nested inside it takes the same rule one level down. An anonymous `struct { … };` with no field name is different, and its members belong to the enclosing struct |
+| a field of a struct with no name, `struct { ma_format format; … } playback;` | an ordinary field: `config.playback.format = …`. The struct is imported as `ma_device_config_playback` (the owner's name and the field's); one nested inside it takes the same rule one level down. An anonymous `struct { … };` with no field name is different, and its members belong to the enclosing struct |
 | a `struct` the header only declares | a **handle**: used behind `^T` and `^mut T`, never by value (§18.40) |
 | C `union` | a type whose members are the same memory, as in C; a literal sets one of them (§18.41) |
 | an array member, `float m[16]` | `[16]f32` — indexed, iterated, `.len`, `.ptr`, bounds-checked. A whole one is not a value: C cannot copy an array either (`DZ0707`) |
@@ -227,8 +227,8 @@ libclang pass runs once and not on every build.
 | a function pointer, `void (*)(const RGFW_event *)` | `fn(^RGFW_event)` (§5.4): a Dazzle function is handed to C as a callback |
 | member function | method — `const` takes `&self`, any other `&mut self`. A `static` one needs associated functions, which Dazzle does not have yet, and is left out with that reason |
 | constructor | a constructor call, `Counter(10)`. A class whose constructors all take arguments has no default, so what builds an element at its default, `List::resize`, is refused for it (`DZ0590`); a `List` of it is otherwise like any other |
-| destructor | **C++ runs it.** Dazzle emits no `drop` for an imported type; the type is move-only instead, so it is never destroyed twice |
-| C++ copy constructor | what makes such a type copyable again: a class with a destructor *and* a public copy constructor is an ordinary value |
+| destructor | **C++ runs it**, through its wrapper, where Dazzle drops the value, as it runs a Dazzle type's `drop`. The type is move-only, so it is never destroyed twice |
+| C++ copy constructor | not called: a class with a destructor is move-only whether or not it has one (D-0146). A class with no destructor is plain data, and copies as C copies it |
 | `namespace A::B` | nested scope: `ns::A::B::thing`. An `inline` namespace adds no segment, as in C++ |
 | `enum` | `enum`, and each enumerator also an untyped integer constant at the header's scope (§18.38). Its variants are a closed set to `switch`, as a Dazzle enum's are, and reflection lists them with the values the header gave them (§13; D-0111) |
 | `enum class` | `enum`, its enumerators reached only through it |
@@ -268,8 +268,9 @@ with `via`. `[DECIDED — D-0109]`
 The full path stays valid, and is a hint (`DZ0319`) whose fix, which `dz fix` applies, drops
 the key: `imgui::ImGui::Begin` becomes `ImGui::Begin`.
 
-The importer only teaches the compiler what exists. A call into a header is emitted as the
-call it names (`::InitWindow(1280, 720, "Dazzle")`). **Whether it is safe to call depends on
+The importer only teaches the compiler what exists. A call into a C header is emitted as the
+call it names (`InitWindow(1280, 720, "Dazzle")`), and one into a C++ header as a call to its
+wrapper (§15.6). **Whether it is safe to call depends on
 what it can be handed, and on what its recipe vouches for** (§15.1). `[DECIDED — D-0094]`
 
 - **A function that takes only values is safe to call.** Numbers, enums, a C string, a
@@ -301,8 +302,11 @@ and an `^mut sdl::SDL_Window` passes where `imgui::ImGui_ImplSDL3_InitForOpenGL`
 `imgui`'s, with no cast. The import that defines the type describes it; one that only
 declares it adds a name for it.
 
-An imported type with a non-trivial C++ destructor is **move-only in Dazzle** unless it also
-has a copy constructor, which makes C++ RAII types obey Dazzle's rules automatically.
+An imported type with a non-trivial C++ destructor is **move-only in Dazzle**, which makes
+C++ RAII types obey Dazzle's rules automatically: Dazzle drops it once, and C++ runs the
+destructor. A copy constructor does not make it copyable, as it did before r188: through C,
+a copy would copy its bytes, and the destructor would then run on one resource twice
+(D-0146).
 
 Imported types can be marked owning at the use site:
 
@@ -366,7 +370,7 @@ let v: cppstd::StdVecF32
 ```
 
 The Dazzle name is a name of the header's module, whatever namespaces the C++ type sits in;
-the generated C++ writes the instantiation itself. The type's members are the template's,
+its wrappers write the instantiation itself (§15.6). The type's members are the template's,
 with its parameters bound to the arguments named here — so `Pair<int>`'s `sum()` returns
 `i32`. A member whose type does not follow from that binding (`typename T::value_type`) is
 left out with its reason, like any other unmappable declaration.
@@ -381,9 +385,51 @@ complexity of unifying two different generic systems. `[DECIDED]`
 pub fn dazzle_update(dt: f32) { ... }
 
 #[export(c)]
-pub fn dz_init() -> i32 { ... }     // extern "C", no mangling
+pub fn dz_init() -> i32 { ... }     // the same: a C function, no mangling
 ```
 
-`#[export]` emits the declaration into the module's generated header with a stable,
-documented name so an existing C++ codebase can call into Dazzle — the path for adopting
-Dazzle inside an engine you already have.
+`#[export]` emits the declaration into the module's generated header as a C function with a
+stable, documented name, so an existing C or C++ codebase can call into Dazzle: the path for
+adopting Dazzle inside an engine you already have. `#[export]` and `#[export(c)]` mean the
+same, since Dazzle's output is C and a C++ caller reaches it as it reaches any C library
+(D-0146). Neither is built yet (`DZ0316`).
+
+## 15.6 How a C++ header is reached
+
+A header is **C++** when it declares something only C++ has (a namespace, a class with
+methods, an `enum class`, a reference or a default argument, a function with C++ linkage, a
+template named in `[cpp.instantiate]`) and does not parse as C. A header that is C, or that
+parses as C whatever its extension, is included by the generated C and called directly. A
+C++ one never is: the C cannot read it. `[DECIDED — D-0146]`
+
+- **The whole header is wrapped.** `dz` writes an `extern "C"` function over each of its
+  functions, methods and constructors, one for each arity when there are default arguments,
+  and over each class's destructor and default constructor. Each is a file of its own,
+  compiled by the C compiler's C++ driver (`clang++` for `clang`; a C compiler with none,
+  such as TCC, leaves it to the C++ compiler `dz` would choose), with the recipe's include
+  dirs and defines, at the build's optimisation level.
+- **They are compiled once.** The objects are kept in the per-user cache, in a folder for the
+  compiler, its flags and the header's module. Another project importing the same library
+  reuses them, and so does this one when it calls a function it never called before: the
+  first build of ImGui compiles every wrapper, in parallel, and calling `ImGui::Button` for
+  the first time later compiles nothing. One is compiled again only when its text or a
+  header it reads has changed. The link takes only the wrappers the program calls, so a
+  declaration whose definition the recipe leaves out costs nothing until it is called.
+- **What crosses is what C has.** Numbers, enums, pointers, and references as pointers. A
+  class passed by value is passed as a pointer to it and moved from, and one returned is
+  built in the caller's place. A printf-like variadic is passed its text after a `"%s"`
+  (§15.2).
+- **A class is a C struct of the same layout**: the same size and alignment, its public
+  fields at their offsets, and the rest padding Dazzle cannot name, checked against C++'s
+  layout when its wrappers compile. So it is a value like any other, held in a field or a
+  `List`, and its fields are read without a call. A class C++ cannot move by copying its
+  bytes, one whose move constructor or a member's is code, is kept on the heap and held by
+  pointer instead. A program sees no difference but the allocation.
+- **A program that wraps a header is linked by the C++ driver**, so the C++ runtime the
+  library needs is there.
+
+Not reached yet, each left out of the import with its reason, as anything §15.2 cannot map:
+a reference or a pointer returned to a class kept on the heap; a bit-field of a C++ class,
+which a C struct of the same layout cannot place. A wrapper over a declaration that does not
+compile is an error only for a program that calls it, and it is a bug in `dz`, not in the
+program.

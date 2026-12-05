@@ -283,9 +283,9 @@ exposes its API as a Dazzle module: functions, structs, enums, constants and
 macros. raylib, SDL, RGFW, sokol, stb, miniaudio and Box2D are all used this way
 in the examples.
 
-0.3 also imports C++ headers (classes, overloads and named template instances),
-which the [SDL3 example](examples/sdl3) uses to call Dear ImGui. That goes in 0.4:
-a C++ library is reached through its C API, as it is from Odin or Zig.
+C++ headers are imported too (classes, overloads and named template instances),
+which the [SDL3 example](examples/sdl3) uses to call Dear ImGui. The C output
+reaches them through `extern "C"` wrappers `dz` writes and compiles once.
 
 [See how C interop works](https://dazzle-lang.github.io/tour/cpp-interop/)
 
