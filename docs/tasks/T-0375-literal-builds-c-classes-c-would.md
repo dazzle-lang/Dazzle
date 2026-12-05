@@ -7,7 +7,7 @@ kind: bug
 area: interop
 ---
 
-**Needs the user's call** before it is built: see the options. Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
+**Decided (the user, 2026-12-05):** both parts, and (b) for a true aggregate with default member initialisers: its literal value-initialises it through a wrapper (`T{}`, which runs the initialisers), then sets the named fields, so `hz::WithDefaults{ used: 1 }` has `cap` 16. Spec §15.2's "every field defaults to zero" is corrected for C++ classes, with a §21 row. **Needs no more input.** Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
 
 **What is wrong.** T-0367 refuses a literal of a class with a vtable, a virtual base or a
 declared constructor (`ctor_only`). C++ also builds these differently from a C literal:

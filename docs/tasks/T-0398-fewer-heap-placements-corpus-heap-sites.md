@@ -55,8 +55,9 @@ are the user's model as already decided; 5's two regions in turn is a new placem
 so it is the user's call before it is built.
 
 **Order (the user, 2026-12-05):** reasons 1, 2 and 6 next, once the probes' hole fixes
-(T-0374 to T-0397) have landed. Reasons 3 and 4 are looked at after them, and 5 waits for
-the user's call.
+(T-0374 to T-0397) have landed. Reasons 3 and 4 are looked at after them. Reason 5's two regions in turn: the user is
+"not sure about this one, will have to look further into" it, so it is not built until
+they decide.
 
 ## Where the code is
 

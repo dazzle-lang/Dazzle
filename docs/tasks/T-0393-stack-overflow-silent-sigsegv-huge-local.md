@@ -7,7 +7,7 @@ kind: bug
 area: codegen
 ---
 
-**Needs the user's call** before it is built: see the options. Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
+**Decided (the user, 2026-12-05):** the recommendation: a stack overflow is a panic that says so (a `SIGSEGV` handler on an alternate stack; `SetUnhandledExceptionFilter` on Windows), and the build uses `-fstack-clash-protection` where the compiler has it. Spec §1.1 says a stack overflow is a panic, with a §21 row. Moving a large local array off the stack is left for later, as a placement question. **Needs no more input.** Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
 
 **What is wrong.**
 

@@ -7,7 +7,7 @@ kind: bug
 area: language
 ---
 
-**Needs the user's call** before it is built: see the options. Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
+**Decided (the user, 2026-12-05):** option 1: `as char` from an integer is refused, and `char::from_u32(n) -> char?` is added to std. Spec §10.6 says so, with a §21 row and a `dz fix` rewrite if one is certain. **Needs no more input.** Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
 
 **What is wrong.**
 

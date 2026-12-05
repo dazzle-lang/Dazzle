@@ -7,7 +7,7 @@ kind: bug
 area: interop
 ---
 
-**Needs the user's call** before it is built: see the options. Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
+**Decided (the user, 2026-12-05):** *a non-`const` C++ `operator[]` kills `self`*, always, with no recipe key: "sounds good but there's no need for index_keeps. Simply invalidate self." So `g[i]` on an imported class with a non-`const` `operator[]` is a method that may kill `self`, and a view into `g` dies at it; a `const` `operator[]` kills nothing. Dazzle's own `IndexMut` (a `List`'s `xs[i] = v`) is unchanged. This is option 2 above. Spec §15.2's operator row and a §21 row say it when it is built. **Needs no more input.** Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
 
 **What is wrong.** A non-`const` C++ `operator[]` is imported as `IndexMut`, which kills
 nothing, but C++'s may grow the object (`std::map`'s inserts, and any `Grower` like this):

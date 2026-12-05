@@ -7,7 +7,7 @@ kind: bug
 area: interop
 ---
 
-**Needs the user's call** before it is built: see the options. Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
+**Decided (the user, 2026-12-05):** "yes probably need unsafe": the recommendation. Now: options 1 (a result tied only to raw-pointer arguments is untied, so `first_score` and `person_name` need `unsafe`) and 3 (`nonnull` / `_Nonnull` is honoured: `null` to one is refused). Then 4 and 5 as recipe keys (`frees`, `spans`). Option 2, every call with a handle `unsafe`, is not taken. D-0094 point 6 is revised to say so, with a §21 row. **Needs no more input.** Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
 
 **What is wrong.** With `keeps = []`, or with a handle, safe code can hand C or C++ a
 freed or null pointer, or a pointer and a length that disagree, and a result tied only to a

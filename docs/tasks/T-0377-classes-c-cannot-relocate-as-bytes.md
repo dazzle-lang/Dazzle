@@ -7,7 +7,7 @@ kind: bug
 area: interop
 ---
 
-**Needs the user's call** before it is built: see the options. Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
+**Decided (the user, 2026-12-05):** yes. A class is moved as bytes only when C++ says it is trivially copyable; any other is kept on the heap and moved as a pointer, and a constructor's result is built in place. D-0146's "a class whose move is code" is amended to say so, with a §21 row. **Needs no more input.** Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
 
 **What is wrong.** D-0146 keeps a class on the heap when its move is code, and moves
 the rest as bytes. Two kinds slip through:

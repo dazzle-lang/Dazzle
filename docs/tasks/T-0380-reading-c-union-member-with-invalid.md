@@ -7,7 +7,7 @@ kind: bug
 area: interop
 ---
 
-**Needs the user's call** before it is built: see the options. Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
+**Decided (the user, 2026-12-05):** yes. Reading a member of an imported C union whose type has invalid bit patterns (`bool`, an enum, any pointer, `^cstr`, `fn`, or a struct holding one) needs `unsafe`; a number member stays safe. D-0041 is revised to say so, with a §21 row. **Needs no more input.** Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
 
 **What is wrong.** D-0041 lets safe code read any member of an imported C union, "C's own
 bargain". For a member with invalid values that is undefined behaviour:
