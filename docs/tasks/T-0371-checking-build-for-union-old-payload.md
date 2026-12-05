@@ -7,7 +7,12 @@ kind: feature
 area: ownership
 ---
 
-**Needs the user's call** on which of the options below, if any, before it is built.
+**Decided, 2026-12-05, by the user: option 2**, "much more lightweight". On a variant change
+the old payload's bytes the new one does not cover are filled with `0xDD`, and so is a
+moved-from value's, in the checking build and under `--track-memory` only; a regular build
+is unchanged, and a correct program never reads those bytes, so it behaves the same in every
+build. Options 1 and 3 below are kept as the record of what was weighed.
+
 
 **What is missing.** T-0370's checking build catches a read of memory Dazzle released
 without freeing it in regions, arenas and containers' spare room, but not two of the places

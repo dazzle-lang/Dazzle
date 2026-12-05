@@ -1,11 +1,19 @@
 ---
 id: T-0373
-title: A clause is compared with its ceiling as written, not with its ties expanded
+title: "DZ0909 and DZ0573 say a base or trait method may say kills self"
 milestone: M22
 status: open
 kind: feature
 area: ownership
 ---
+
+**Decided, 2026-12-05, by the user: no expansion.** A base whose overrides need room says so
+in its own clause, `kills self` (D-0135: a clause is the most a function may kill), and an
+override within it is accepted whatever it names. A clause spelt differently from a narrower
+base's stays refused, as now. What is left to build: DZ0909's and DZ0573's help, when a
+clause is refused, also say that the base (or the trait's method) may say `kills self`, and
+that a clause spelt as the base spells it is compared as written. The expansion below is not
+built.
 
 **What is missing (found 2026-12-05, building T-0238).** An override's clauses are held to
 its base's (DZ0909), and an implementation's to its trait's (DZ0573), by comparing them as
