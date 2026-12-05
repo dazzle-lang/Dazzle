@@ -915,7 +915,9 @@ fn a_base_that_is_a_template_instance_gives_its_members() {
     // T-0010, spec §15.2 — Jolt's `class ShapeSettings : public RefTarget<ShapeSettings>`:
     // libclang shows an implicit instance with no members, so they are read from the
     // template with its parameters bound, and the base is named as the instance. A class's
-    // own `operator new` and `delete` are passed over without a word.
+    // own `operator new` and `delete` are passed over without a word. Its size is spelt
+    // `decltype(sizeof(0))`, `size_t` without a header, which is `unsigned long long` on
+    // Windows and `unsigned long` elsewhere.
     let header = "namespace pr {
 template <typename T> struct Counted {
     int count() const { return n; }
@@ -924,7 +926,7 @@ template <typename T> struct Counted {
 };
 struct Tallied : public Counted<Tallied> {
     int extra = 3;
-    static void* operator new(unsigned long size);
+    static void* operator new(decltype(sizeof(0)) size);
     static void operator delete(void* p);
 };
 }
