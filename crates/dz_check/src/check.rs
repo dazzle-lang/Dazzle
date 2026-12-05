@@ -5985,6 +5985,10 @@ impl<'a, 'c> Body<'a, 'c> {
     /// that name, the one whose first parameter the first argument fits (spec §18.27).
     /// The method `name` of `sym` that a call with `args` reaches, and its method key when
     /// the name has several, which a call records (`mark_method_key`, T-0017).
+    ///
+    /// `recv_mut` is whether the receiver can be written, for a method call: a C++ class's
+    /// `const` and non-`const` overloads with the same parameters are told apart by it, as
+    /// C++ tells them apart by the object's constness (spec §15.3).
     fn method_by_args(
         &mut self,
         sym: SymbolId,
@@ -5992,6 +5996,7 @@ impl<'a, 'c> Body<'a, 'c> {
         name: &str,
         args: &[Expr],
         span: Span,
+        recv_mut: Option<bool>,
     ) -> Option<(FnSig, Option<String>)> {
         let keys = self.cx.table.methods_sig(sym)?.overloads.get(name)?.clone();
         // A method of `Buffer<f32>` has `f32` wherever it wrote `T`.
@@ -6008,7 +6013,21 @@ impl<'a, 'c> Body<'a, 'c> {
         // arguments the call gives and then by their types (spec §15.3): C++ overloads on
         // arity, `widest(a, b)` and `widest(a, b, c)`, where Dazzle's own never do.
         let i = if self.cx.ws.module(self.cx.res.symbol(sym).module).foreign.is_some() {
-            self.pick_by_args(&sigs, args, span, &format!("`{name}`"), true)
+            // `GetBodyInterface()` and `GetBodyInterface() const`: the receiver chooses.
+            let twin = |i: usize| {
+                (0..sigs.len()).any(|j| {
+                    j != i
+                        && sigs[j].is_mut != sigs[i].is_mut
+                        && sigs[j].params.len() == sigs[i].params.len()
+                        && sigs[j].params.iter().zip(&sigs[i].params).all(|(a, b)| a.ty == b.ty)
+                })
+            };
+            let kept: Vec<usize> = match recv_mut {
+                Some(m) => (0..sigs.len()).filter(|&i| !twin(i) || sigs[i].is_mut == m).collect(),
+                None => (0..sigs.len()).collect(),
+            };
+            let narrowed: Vec<FnSig> = kept.iter().map(|&i| sigs[i].clone()).collect();
+            kept[self.pick_by_args(&narrowed, args, span, &format!("`{name}`"), true)]
         } else {
             let arg = args.first().map(|a| self.expr_quiet(a));
             self.pick_overload(&sigs, arg.as_ref(), span, name)
@@ -7199,7 +7218,7 @@ impl<'a, 'c> Body<'a, 'c> {
             Some(seg) if generic => self.cx.type_args(owner, seg),
             _ => Vec::new(),
         };
-        let Some((sig, key)) = self.method_by_args(owner, &type_args, &name.name, args, span)
+        let Some((sig, key)) = self.method_by_args(owner, &type_args, &name.name, args, span, None)
         else {
             for a in args {
                 self.expr(a, None);
@@ -7275,7 +7294,7 @@ impl<'a, 'c> Body<'a, 'c> {
             return self.mk(e, Ty::Error, hir::ExprKind::Error);
         }
 
-        let Some((sig, _)) = self.method_by_args(base, &[], &method.name, rest, span) else {
+        let Some((sig, _)) = self.method_by_args(base, &[], &method.name, rest, span, None) else {
             self.cx.error(
                 codes::NO_SUCH_METHOD,
                 method.span,
@@ -7756,9 +7775,15 @@ impl<'a, 'c> Body<'a, 'c> {
                     let owner = self.cx.table.method_owner(sym, &name.name).unwrap_or(sym);
                     // A generic base's method reads its `T` as the base's argument (T-0035).
                     let type_args = self.cx.table.args_as(sym, &type_args, owner);
-                    if let Some((sig, key)) =
-                        self.method_by_args(owner, &type_args, &name.name, args, span)
-                    {
+                    let recv_mut = self.receiver_mutable(base, &base_ty);
+                    if let Some((sig, key)) = self.method_by_args(
+                        owner,
+                        &type_args,
+                        &name.name,
+                        args,
+                        span,
+                        Some(recv_mut),
+                    ) {
                         self.check_member_visible(
                             owner, &name.name, sig.vis, sig.span, name.span, "method",
                         );
@@ -8272,6 +8297,17 @@ impl<'a, 'c> Body<'a, 'c> {
         };
         let callee = hir::Callee::Value(c.id);
         self.mk(e, ty, hir::ExprKind::Call { callee, args: arg_ids })
+    }
+
+    /// Whether a method called on `base` may take `&mut self`, as
+    /// [`Self::require_mutable_receiver`] decides, saying nothing.
+    fn receiver_mutable(&mut self, base: &Expr, base_ty: &Ty) -> bool {
+        match base_ty {
+            Ty::Ref { mutable, .. } | Ty::Ptr { mutable, .. } | Ty::OwnPtr { mutable, .. } => {
+                *mutable
+            }
+            _ => self.place_mutability(base).unwrap_or(true),
+        }
     }
 
     fn require_mutable_receiver(&mut self, base: &Expr, base_ty: &Ty, method: &str) {
@@ -9808,7 +9844,8 @@ impl<'a, 'c> Body<'a, 'c> {
             Some(s) if generic => self.cx.type_args(owner, s),
             _ => Vec::new(),
         };
-        let Some((sig, _)) = self.method_by_args(owner, &owner_args, &name, &[], seg.span) else {
+        let Some((sig, _)) = self.method_by_args(owner, &owner_args, &name, &[], seg.span, None)
+        else {
             return (Ty::Error, hir::ExprKind::Error);
         };
         self.check_member_visible(owner, &name, sig.vis, sig.span, seg.name.span, "method");

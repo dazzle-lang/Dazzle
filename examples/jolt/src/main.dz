@@ -1,0 +1,85 @@
+// A ball dropped on a floor, simulated by Jolt Physics, a C++ library, called as it is
+// written: its namespace, its classes and their constructors, overloaded methods and an
+// inherited one, and its math types by value. It runs without a window, printing where the
+// ball is as it falls, bounces and comes to rest.
+//
+// `layers` is the little C++ this needs beside Jolt: its three layer filters, which a Dazzle
+// struct cannot implement yet, and its factory, a class's static variable.
+
+/// The bodies' layers, as `layers.hpp` declares them.
+const NON_MOVING: u16 = 0
+
+const MOVING: u16 = 1
+
+fn main() {
+    JPH::RegisterDefaultAllocator()
+    layers::make_factory()
+    JPH::RegisterTypes()
+    simulate()
+    JPH::UnregisterTypes()
+    layers::free_factory()
+}
+
+/// The world, its two bodies and the steps, all gone before the factory is. Jolt is not
+/// marked `thread_safe`, so this runs on the main thread.
+#[main_thread]
+fn simulate() {
+    let mut temp = JPH::TempAllocatorImpl(10 * 1024 * 1024)
+    // One thread: the steps are the same on every run.
+    let mut jobs = JPH::JobSystemThreadPool(2048, 8, 0)
+
+    // The filters live as long as the program; the system keeps them.
+    let broad = unsafe {
+        layers::broad_phases() or unreachable
+    }
+    let vs_broad = unsafe {
+        layers::object_vs_broad_phase() or unreachable
+    }
+    let pairs = unsafe {
+        layers::object_pairs() or unreachable
+    }
+    let mut system = JPH::PhysicsSystem()
+    unsafe {
+        system.Init(1024, 0, 1024, 1024, broad, vs_broad, pairs)
+    }
+    // A call into Jolt that writes may free memory inside `system`, as far as Dazzle can
+    // tell, so the body interface is asked for again at each use rather than held (spec §6.7).
+
+    // A floor that does not move, its top at 0. A body's settings keep their shape, which
+    // lives until the function returns.
+    let mut floor_shape = JPH::BoxShapeSettings(JPH::Vec3(100.0, 1.0, 100.0))
+    floor_shape.SetEmbedded()
+    let floor_at = unsafe {
+        JPH::BodyCreationSettings(&floor_shape, JPH::Vec3(0.0, -1.0, 0.0), JPH::Quat::sIdentity(), JPH::EMotionType::Static, NON_MOVING)
+    }
+    let floor = system.GetBodyInterface().CreateAndAddBody(&floor_at, JPH::EActivation::DontActivate)
+
+    // A ball half a metre across, two metres up, thrown down.
+    let mut ball_shape = JPH::SphereShapeSettings(0.5)
+    ball_shape.SetEmbedded()
+    let ball_at = unsafe {
+        JPH::BodyCreationSettings(&ball_shape, JPH::Vec3(0.0, 2.0, 0.0), JPH::Quat::sIdentity(), JPH::EMotionType::Dynamic, MOVING)
+    }
+    let ball = system.GetBodyInterface().CreateAndAddBody(&ball_at, JPH::EActivation::Activate)
+    system.GetBodyInterface().SetLinearVelocity(&ball, JPH::Vec3(0.0, -5.0, 0.0))
+    system.OptimizeBroadPhase()
+
+    // Sixty steps a second until the ball sleeps, or ten seconds.
+    let mut step = 0
+    while system.GetBodyInterface().IsActive(&ball) && step < 600 {
+        step += 1
+        system.Update(1.0 / 60.0, 1, &mut temp, &mut jobs)
+        if step % 10 == 0 {
+            let at = system.GetBodyInterface().GetCenterOfMassPosition(&ball)
+            let v = system.GetBodyInterface().GetLinearVelocity(&ball)
+            println!("step {}: y {:.2}, falling at {:.2}", step, at.GetY(), v.GetY())
+        }
+    }
+    let rest = system.GetBodyInterface().GetCenterOfMassPosition(&ball)
+    println!("at rest after {} steps, y {:.2}", step, rest.GetY())
+
+    system.GetBodyInterface().RemoveBody(&ball)
+    system.GetBodyInterface().DestroyBody(&ball)
+    system.GetBodyInterface().RemoveBody(&floor)
+    system.GetBodyInterface().DestroyBody(&floor)
+}

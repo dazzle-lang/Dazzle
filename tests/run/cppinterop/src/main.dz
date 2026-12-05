@@ -139,6 +139,19 @@ fn main() {
     println!("global {} {} {}", before_global, after_global, shapes::tally_global())
     // A function template's instances, each by its own name.
     println!("biggest {} {}", shp::biggest_i32(3, 9), shp::biggest_f64(2.5, -1.0))
+    // A class kept on the heap, passed as its base; a `const` overload chosen by the
+    // receiver; a template base's members.
+    let k2 = shapes::Keeper2()
+    let k = shapes::Keeper()
+    println!("kept {} {}", shapes::which_of(&k2), shapes::which_of(&k))
+    let mut sides = shapes::Sides{}
+    let face = sides.face()
+    let read: &shapes::Sides = &sides
+    println!("sides {} {}", face, read.face())
+    let mut tallied = shapes::Tallied()
+    tallied.add()
+    tallied.add()
+    println!("tallied {} {}", tallied.count(), tallied.extra)
     // A member function template's instances, methods by their own names.
     let mut scaler = shapes::Scaler()
     scaler.add_f32(1.5)

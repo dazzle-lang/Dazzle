@@ -263,6 +263,54 @@ T biggest(T a, T b) {
     return a > b ? a : b;
 }
 
+// A class whose move is code of its own is kept on the heap, and is passed where its base
+// is wanted, the base kept so too: what Jolt's shape settings are (T-0010).
+class Keeper {
+public:
+    Keeper() : id(7) {}
+    Keeper(Keeper&& o) noexcept : id(o.id) { o.id = 0; }
+    virtual ~Keeper() {}
+    virtual int which() const { return id; }
+
+    int id;
+};
+
+class Keeper2 : public Keeper {
+public:
+    Keeper2() { id = 9; }
+    Keeper2(Keeper2&& o) noexcept : Keeper(static_cast<Keeper&&>(o)) {}
+    int which() const override { return id * 2; }
+};
+
+inline int which_of(const Keeper* k) { return k->which(); }
+
+// `const` and non-`const` overloads with the same parameters, as Jolt's
+// `GetBodyInterface()`: a receiver that can be written calls the non-`const` one, as C++
+// does (spec §15.3).
+class Sides {
+public:
+    int face() { return 1; }
+    int face() const { return 2; }
+};
+
+// A base that is a template's instance gives its members, as Jolt's `RefTarget<T>` gives
+// `SetEmbedded()` (spec §15.2).
+template <typename T>
+class Counted {
+public:
+    int count() const { return n; }
+    void add() { n++; }
+
+    int n = 0;
+};
+
+class Tallied : public Counted<Tallied> {
+public:
+    Tallied() {}
+
+    int extra = 3;
+};
+
 // A class's member function templates: each instance the manifest names is a method of the
 // class, or an associated function for a `static` one, by the name given there (spec §15.4,
 // T-0365). `mixed` is named nowhere, and is left out saying so.

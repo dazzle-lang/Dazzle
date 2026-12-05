@@ -106,7 +106,11 @@ defines = ["JPH_PROFILE_ENABLED=0"]
   `flags`. `dz` configures, builds and installs it with CMake and its own C and C++
   compilers, as a static library, into `build/cmake/<name>/`. The headers it installed are
   what `import` reads, and the pkg-config file it installed (`lib/pkgconfig/<name>.pc`)
-  gives the link line. `options` are its `-D` settings, with `true` and `false` passed as
+  gives the link line; one that installs none, as Jolt does, links every library it
+  installed. The defines its CMake package gives the code that uses it are given to every
+  file that includes its headers, as CMake would give them: `dz` asks CMake for them once
+  the library is installed. Jolt's Debug build gives `JPH_DEBUG`, without which its headers
+  and the library built from them disagree about a class's layout. `options` are its `-D` settings, with `true` and `false` passed as
   `ON` and `OFF`. `link_libs` and `frameworks` add to what the pkg-config file says, and a
   target section may add `options`. Debug builds CMake's `Debug` configuration; release
   and shipping build `Release`. A library is reconfigured and rebuilt only when a file
@@ -225,8 +229,8 @@ libclang pass runs once and not on every build.
 | a default argument, `int flags = 0` | the parameter may be left out, as a Dazzle default may (§7.2), and C++ supplies the header's value: `ImGui::Begin("Scene")` for `Begin(const char*, bool* = NULL, int = 0)` |
 | a bit-field, `unsigned on : 1` | an ordinary member to read and assign. It has no address, so `&` on one is refused (`DZ0706`) |
 | a function pointer, `void (*)(const RGFW_event *)` | `fn(^RGFW_event)` (§5.4): a Dazzle function is handed to C as a callback |
-| member function | method — `const` takes `&self`, any other `&mut self` |
-| `static` member function | an associated function (§7.3), called through the class: `shapes::Buffer::alive()` |
+| member function | method — `const` takes `&self`, any other `&mut self`. A class with both, `face()` and `face() const`, has one method of each, and the receiver chooses (§15.3) |
+| `static` member function | an associated function (§7.3), called through the class: `shapes::Buffer::alive()`. A class's own `operator new` and `operator delete` are neither imported nor listed as left out: they are how C++ allocates the class, and the C++ that makes and frees one for Dazzle calls them |
 | an operator, a member or a free one whose first operand is the class | the operator trait it stands for (§11.2), so `a + b` is written as on a Dazzle type: `+ - * / %` are `Add`, `Sub`, `Mul`, `Div`, `Rem` at the right operand's type, unary `-` is `Neg`, `+= -= *= /= %=` are `AddAssign` and its siblings, `==` with the class itself is `Eq`, `<` with `==` is `Ord`, `operator[]` returning `T&` is `IndexMut` and returning `const T&` is `Index`. `!=`, `<=`, `>` and `>=` are made from `Eq` and `Ord`, as for every type. The rest, `operator()`, `operator=`, a conversion, `<<` and the like, are left out with the reason. An operator is a method like any other to the recipe: from a header without `keeps` it is `unsafe`, and one not `thread_safe` runs on the main thread |
 | `static constexpr` or `static const` data member of a number, `bool` or enum type | an associated constant (§7.3) of the member's own type, with the value C++ gives it: `shapes::Buffer::MAX`. A static data member that is not constant is left out, with the reason |
 | constructor | a constructor call, `Counter(10)`. A class whose constructors all take arguments has no default, so what builds an element at its default, `List::resize`, is refused for it (`DZ0590`); a `List` of it is otherwise like any other |
@@ -237,7 +241,7 @@ libclang pass runs once and not on every build.
 | `enum` | `enum`, and each enumerator also an untyped integer constant at the header's scope (§18.38). Its variants are a closed set to `switch`, as a Dazzle enum's are, and reflection lists them with the values the header gave them (§13; D-0111) |
 | `enum class` | `enum`, its enumerators reached only through it |
 | overload set | see §15.3 |
-| a public base, `class Square : public Shape` | the derived class has the base's public methods and fields, and its bases' in turn, as its own: `sq.doubled()` calls `Shape::doubled`, `sq.tag` is `Shape`'s field. Its own hide the base's of the same name, and a name two bases both give is left out, as C++ cannot say which is meant. A `&Square` is a `&Shape` (§7.3), the pointer moved to wherever C++ put the base, so a second base of several is reached correctly. A field of a `virtual` base is left out with the reason, since C++ places it as the program runs; its methods are inherited. A private or protected base gives nothing. A `&Shape` is not converted back to a `&Square` |
+| a public base, `class Square : public Shape` | the derived class has the base's public methods and fields, and its bases' in turn, as its own: `sq.doubled()` calls `Shape::doubled`, `sq.tag` is `Shape`'s field. Its own hide the base's of the same name, and a name two bases both give is left out, as C++ cannot say which is meant. A `&Square` is a `&Shape` (§7.3), the pointer moved to wherever C++ put the base, so a second base of several is reached correctly. A field of a `virtual` base is left out with the reason, since C++ places it as the program runs; its methods are inherited. A private or protected base gives nothing. A base that is a template's instance, Jolt's `class ShapeSettings : public RefTarget<ShapeSettings>`, gives its members as any base does, with the template's parameters as the instance binds them: `settings.SetEmbedded()` is `RefTarget`'s. A class kept on the heap (§15.6) is passed as its base as any other is. A `&Shape` is not converted back to a `&Square` |
 | `virtual` method | callable normally, through the class's own vtable: `Shape::doubled` calling `area()` reaches `Square::area`. A Dazzle struct cannot inherit from an imported class (`DZ0541`) |
 | template, of a class or a function | not imported unless explicitly instantiated (§15.4) |
 | a C++ standard library type, `std::string`, `std::vector<T>`, `std::function`, `std::unique_ptr<T>` | **not imported**: a declaration whose type uses one by value or by reference is left out, with its reason shown, and a program reaches it through a shim of its own (§15.6). Three forms cross, since none carries ownership: `std::string_view` as a parameter takes a `str`; `std::span<T>` and `std::span<const T>` as parameters take `&mut []T` and `&[]T`; and a pointer to one, `std::string*`, is a handle (§18.40), named through the import's key, `lib::std::string`. A view returned or held in a field is left out, since what it points at lives as long as C++ says `[DECIDED — D-0147]` |
@@ -345,6 +349,11 @@ type its context gives. Several fitting is settled by exact types, as for a cons
 reaches the one whose items are a single string; `counter.add(5)` and `counter.add(point)`
 reach the two `add`s of one C++ class, and `Buffer::widest(a, b)` and
 `Buffer::widest(a, b, c)` its two `widest`s.
+
+A method with a `const` and a non-`const` overload taking the same parameters, as Jolt's
+`PhysicsSystem::GetBodyInterface()` has, is chosen by its receiver, as C++ chooses by the
+object's constness: a receiver that can be written, a `let mut` or a `&mut`, calls the
+non-`const` one, and one that can only be read, a `let` or a `&`, the `const` one.
 
 When two overloads both match exactly, or none does, the error lists the candidates with
 their parameter types and asks you to disambiguate:

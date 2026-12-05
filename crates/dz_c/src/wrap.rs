@@ -26,7 +26,7 @@
 use std::fmt::Write;
 
 use dz_check::ItemSig;
-use dz_cppimport::{CType, Decl, DeclKind, Header, Layout, Method, Param};
+use dz_cppimport::{CType, Decl, DeclKind, Header, Layout, Method, Param, Receiver};
 use dz_hir::ty::Ty;
 use dz_project::ModuleId;
 use dz_resolve::SymbolId;
@@ -209,16 +209,15 @@ pub fn units(module: &str, header: &Header) -> Vec<Unit> {
                 }
                 // A pointer to it as a pointer to each base: C++ moves it by where the base
                 // is, which only C++ knows under multiple or `virtual` inheritance (T-0018).
-                // Not for a class kept on the heap, whose C value is the box.
-                if !layout.boxed {
-                    for (b, base) in bases.iter().enumerate() {
-                        let sym = up_symbol(module, header, i, b);
-                        let _ = writeln!(
-                            text,
-                            "extern \"C\" void* {sym}(void* p) {{ return static_cast<{base}*>(static_cast<{t}*>(p)); }}"
-                        );
-                        symbols.push(sym);
-                    }
+                // The pointer is the object's, so for a class kept on the heap the C passes
+                // what its box holds, and makes a box of the base where that is kept so too.
+                for (b, base) in bases.iter().enumerate() {
+                    let sym = up_symbol(module, header, i, b);
+                    let _ = writeln!(
+                        text,
+                        "extern \"C\" void* {sym}(void* p) {{ return static_cast<{base}*>(static_cast<{t}*>(p)); }}"
+                    );
+                    symbols.push(sym);
                 }
                 if !symbols.is_empty() {
                     out.push(Unit {
@@ -448,10 +447,14 @@ impl<'h> Lib<'h> {
                 format!("{t}::{}({args})", m.cpp_name.as_deref().unwrap_or(&m.name))
             }
             (_, Some(m), Some((t, boxed))) if !m.is_ctor => {
+                // A `const` method's object is `const`, so that where the class has
+                // `face()` and `face() const` C++ calls the one the checker chose
+                // (spec §15.3).
+                let c = if m.receiver == Some(Receiver::Ref) { "const " } else { "" };
                 let object = if boxed {
-                    format!("(*static_cast<{t}**>(dzw_self))")
+                    format!("static_cast<{c}{t}*>(*static_cast<{t}**>(dzw_self))")
                 } else {
-                    format!("static_cast<{t}*>(dzw_self)")
+                    format!("static_cast<{c}{t}*>(dzw_self)")
                 };
                 match m.op {
                     // Written as C++ writes the operator, so a free one and a member one
@@ -671,22 +674,25 @@ impl Gen<'_> {
     /// The wrapper that turns a pointer to C++ class `derived` into one to its base `base`
     /// (T-0018), or `None` where there is none: a class the C keeps on the heap, whose C
     /// value is the box and not the object.
+    ///
+    /// The wrapper takes and gives the objects' own pointers: a class kept on the heap is
+    /// reached through its box first, and a base kept so is boxed after ([`Gen::is_boxed`]).
     pub(crate) fn upcast(&mut self, derived: SymbolId, base: SymbolId) -> Option<String> {
         let (_, base_header, j) = self.wrapped_decl(base)?;
         let base_cpp = base_header.decls[j].cpp.clone();
-        if base_header.layouts.get(&base_cpp).is_some_and(|l| l.boxed) {
-            return None;
-        }
         let (module, header, i) = self.wrapped_decl(derived)?;
         let d = &header.decls[i];
         let DeclKind::Struct { bases, .. } = &d.kind else { return None };
-        if !header.layouts.get(&d.cpp).is_some_and(|l| !l.boxed) {
-            return None;
-        }
         let b = bases.iter().position(|x| *x == base_cpp)?;
         let name = up_symbol(module, header, i, b);
         self.declare_wrapper(&name, "void*", &["void*".to_owned()]);
         Some(name)
+    }
+
+    /// Whether imported class `sym` is kept on the heap, its C value a box holding the
+    /// object's pointer (`Layout::boxed`).
+    pub(crate) fn is_boxed(&self, sym: SymbolId) -> bool {
+        matches!(self.wrapped_class(sym), Some(Some(layout)) if layout.boxed)
     }
 
     /// Declares a wrapper the C calls, `ret name(params)`.

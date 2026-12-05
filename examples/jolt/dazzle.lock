@@ -1,0 +1,7 @@
+# Written by `dz`: the commit each git source is pinned to (spec §3.2). Check it
+# in, so that every machine builds the same code. Delete an entry to resolve its
+# version again.
+
+git = [
+    { url = "https://github.com/jrouwe/JoltPhysics", version = "5.7.0", commit = "cf16769bb0ede9c45d57d06068ff0689e9702f5c" },
+]

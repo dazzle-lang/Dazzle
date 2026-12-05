@@ -525,6 +525,12 @@ pub fn build_cmake_libraries(ws: &Workspace, chosen: Option<&str>, diags: &mut D
         let stamp_path = build.stamp_path();
         let old = std::fs::read_to_string(&stamp_path).unwrap_or_default();
         if old == stamp && build.install_dir().is_dir() {
+            // An install made before `dz` asked CMake for its users' defines is asked now.
+            let install = build.install_dir();
+            if !install.join(dz_project::cmake::USAGE_FILE).exists() {
+                let query = (generator, cxx.as_str(), cc.as_deref(), build.config);
+                write_usage(&install, &build.dir, query);
+            }
             continue;
         }
         // A tree configured by another compiler or generator, or in another folder, cannot
@@ -615,6 +621,10 @@ pub fn build_cmake_libraries(ws: &Workspace, chosen: Option<&str>, diags: &mut D
             }
         }
         if ok {
+            // What CMake tells a consumer of the install that pkg-config would have, for a
+            // library that installs no pkg-config file (T-0010).
+            let query = (generator, cxx.as_str(), cc.as_deref(), build.config);
+            write_usage(&install_dir, &absolute(&build.dir), query);
             let _ = std::fs::write(&stamp_path, stamp);
         }
     }
@@ -624,6 +634,98 @@ pub fn build_cmake_libraries(ws: &Workspace, chosen: Option<&str>, diags: &mut D
 /// `clang` for `clang++`, `gcc` for `g++`, `cc` for `c++`, keeping any target prefix and
 /// version suffix (`x86_64-w64-mingw32-g++` → `x86_64-w64-mingw32-gcc`). `None` for a name
 /// that says neither, which leaves CMake to find one.
+/// The defines a CMake install's exported targets give whoever uses them, written into the
+/// install as [`dz_project::cmake::USAGE_FILE`], one to a line, for
+/// [`dz_project::cmake::read_install`] (spec §15.1, T-0010).
+///
+/// A library with no pkg-config file says them only to CMake, and often in a script:
+/// Jolt's `JoltConfig.cmake` adds `JPH_DEBUG` to a Debug install's target under an `if`, and
+/// without it a program's headers lay out Jolt's classes otherwise than the library did. So
+/// CMake is asked, as a consumer's build would: a small project in the build tree finds
+/// each package the install has, at the configuration `dz` built, and has CMake write every
+/// imported target's `INTERFACE_COMPILE_DEFINITIONS`. A library that exports no package
+/// writes nothing, and a query that fails leaves the install as it was.
+fn write_usage(
+    install: &Path,
+    tree: &Path,
+    (generator, cxx, cc, config): (Option<&str>, &str, Option<&str>, &str),
+) {
+    // CMake resolves a relative path against its own build tree.
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let (install, tree) = (&cwd.join(install), &cwd.join(tree));
+    let mut packages: Vec<String> = Vec::new();
+    for dir in ["lib/cmake", "share/cmake", "cmake"] {
+        for entry in std::fs::read_dir(install.join(dir)).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let path = entry.path();
+            let has_config = path.join(format!("{name}Config.cmake")).is_file()
+                || path.join(format!("{}-config.cmake", name.to_lowercase())).is_file();
+            if has_config && !packages.contains(&name) {
+                packages.push(name);
+            }
+        }
+    }
+    if packages.is_empty() {
+        return;
+    }
+    // Written empty first, so a query that fails is not run again on every build.
+    let file = install.join(dz_project::cmake::USAGE_FILE);
+    let _ = std::fs::write(&file, "");
+    let source = tree.join("usage");
+    let build = tree.join("usage-build");
+    let _ = std::fs::remove_dir_all(&build);
+    let mut script =
+        String::from("cmake_minimum_required(VERSION 3.21)\nproject(dz_usage LANGUAGES C CXX)\n");
+    for p in &packages {
+        script.push_str(&format!(
+            "find_package({p} CONFIG QUIET PATHS \"{}\" NO_DEFAULT_PATH)\n",
+            slashes(install)
+        ));
+    }
+    script.push_str(
+        "get_property(targets DIRECTORY PROPERTY IMPORTED_TARGETS)\n\
+         set(out \"\")\n\
+         foreach(t IN LISTS targets)\n  \
+         string(APPEND out \"$<TARGET_PROPERTY:${t},INTERFACE_COMPILE_DEFINITIONS>;\")\n\
+         endforeach()\n\
+         file(GENERATE OUTPUT \"${CMAKE_BINARY_DIR}/defines-$<CONFIG>.txt\" CONTENT \"${out}\")\n",
+    );
+    if std::fs::create_dir_all(&source).is_err()
+        || std::fs::write(source.join("CMakeLists.txt"), script).is_err()
+    {
+        return;
+    }
+    let mut configure = crate::toolchain::cmake_command(cxx, "cmake");
+    configure.arg("-S").arg(&source).arg("-B").arg(&build);
+    if let Some(g) = generator {
+        configure.args(["-G", g]);
+    }
+    configure.arg(format!("-DCMAKE_BUILD_TYPE={config}"));
+    configure.arg(format!("-DCMAKE_CXX_COMPILER={cxx}"));
+    if let Some(cc) = cc {
+        configure.arg(format!("-DCMAKE_C_COMPILER={cc}"));
+    }
+    if !configure.output().is_ok_and(|o| o.status.success()) {
+        return;
+    }
+    let Ok(text) = std::fs::read_to_string(build.join(format!("defines-{config}.txt"))) else {
+        return;
+    };
+    let mut defines: Vec<&str> = Vec::new();
+    for d in text.split(';').map(str::trim).filter(|d| !d.is_empty()) {
+        // A define CMake could not settle here is not one a compiler can take.
+        if !d.contains("$<") && !defines.contains(&d) {
+            defines.push(d);
+        }
+    }
+    let mut out = String::new();
+    for d in defines {
+        out.push_str(d);
+        out.push('\n');
+    }
+    let _ = std::fs::write(file, out);
+}
+
 fn c_compiler_for(cxx: &str) -> Option<String> {
     // `cl.exe` compiles C too.
     if crate::toolchain::is_msvc(cxx) {

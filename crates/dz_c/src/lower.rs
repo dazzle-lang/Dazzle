@@ -2484,12 +2484,24 @@ impl<'g, 'a> Lower<'g, 'a> {
                     {
                         let (d, b) = (*d, *b);
                         if self.g.wrapped(d).is_some() && self.g.wrapped(b).is_some() {
-                            return match self.g.upcast(d, b) {
-                                Some(up) => Expr::Cast(c, Box::new(Expr::call(up, vec![v]))),
-                                None => self.unsupported(
-                                    "a C++ class kept on the heap, passed as its base",
-                                ),
+                            let Some(up) = self.g.upcast(d, b) else {
+                                return self.unsupported("a C++ class passed as its base");
                             };
+                            // A class kept on the heap is reached through its box, and a base
+                            // kept so is passed in a box of its own, made here: it lends the
+                            // object, so nothing drops it.
+                            let object = if self.g.is_boxed(d) {
+                                Expr::cast("void* const*", v).deref()
+                            } else {
+                                v
+                            };
+                            let based = Expr::call(up, vec![object]);
+                            if !self.g.is_boxed(b) {
+                                return Expr::Cast(c, Box::new(based));
+                            }
+                            let boxed = self.g.c_ty(pointee(to));
+                            let init = Expr::Compound(boxed.clone(), vec![based]);
+                            return Expr::Cast(c, Box::new(self.temp_of(pointee(to), init).addr()));
                         }
                     }
                     Expr::Cast(c, Box::new(v))

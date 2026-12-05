@@ -144,8 +144,18 @@ pub fn read_install(install: &Path, lib_name: &str) -> Option<Usage> {
     Some(usage)
 }
 
-/// The install of a library with no pkg-config file: its headers and every library in it.
+/// The file in a CMake install where `dz` writes the defines CMake gives the install's users,
+/// one to a line, having asked it once the install was made (`dz`'s `native::write_usage`).
+pub const USAGE_FILE: &str = "dz-usage-defines.txt";
+
+/// The install of a library with no pkg-config file: its headers and every library in it,
+/// and the defines CMake gives its users ([`USAGE_FILE`]).
 fn installed_files(install: &Path, usage: &mut Usage) {
+    if let Ok(text) = std::fs::read_to_string(install.join(USAGE_FILE)) {
+        usage
+            .defines
+            .extend(text.lines().map(str::trim).filter(|d| !d.is_empty()).map(str::to_owned));
+    }
     let include = install.join("include");
     if include.is_dir() {
         usage.include_dirs.push(include);
@@ -467,6 +477,12 @@ mod tests {
         let usage = read_install(&dir, "anything").unwrap();
         assert_eq!(usage.include_dirs, [dir.join("include")]);
         assert_eq!(usage.link_libs, ["alpha", "beta", "zeta"]);
+        assert!(usage.defines.is_empty());
+        // The defines CMake gives the install's users, as `dz` asked it after the install
+        // (T-0010): Jolt's Debug install wants `JPH_DEBUG` of everything including it.
+        std::fs::write(dir.join(USAGE_FILE), "JPH_OBJECT_LAYER_BITS=16\nJPH_DEBUG\n\n").unwrap();
+        let usage = read_install(&dir, "anything").unwrap();
+        assert_eq!(usage.defines, ["JPH_OBJECT_LAYER_BITS=16", "JPH_DEBUG"]);
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(read_install(&dir, "anything"), None);
     }

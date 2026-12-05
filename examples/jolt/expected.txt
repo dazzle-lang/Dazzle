@@ -1,0 +1,5 @@
+step 10: y 1.02, falling at -6.59
+step 20: y 0.47, falling at 0.00
+step 30: y 0.48, falling at 0.00
+step 40: y 0.48, falling at 0.00
+at rest after 48 steps, y 0.48

@@ -1114,8 +1114,49 @@ struct Walker {
 impl Walker {
     unsafe fn walk(&mut self, tu: CXTranslationUnit) {
         let top = flatten(children(clang_getTranslationUnitCursor(tu)));
+        self.note_definitions(&top);
         self.scope(tu, top);
         self.finish_operators();
+    }
+
+    /// Which records the headers define, by their C++ paths, so a forward declaration of
+    /// one is passed over rather than taken for a handle. The whole unit is read first: the
+    /// definition may come later, and in another block of the same namespace, as a library
+    /// that opens `namespace JPH` in every header declares `class Vec3;` in one and defines
+    /// it in another. Only a definition the walk will read counts, so a forward declaration
+    /// of a type a system header defines stays a handle.
+    unsafe fn note_definitions(&mut self, top: &[CXCursor]) {
+        for &c in top {
+            match clang_getCursorKind(c) {
+                CXCursor_Namespace => {
+                    let name = string(clang_getCursorSpelling(c));
+                    if name.is_empty() {
+                        continue;
+                    }
+                    self.ns.push(name);
+                    self.note_definitions(&flatten(children(c)));
+                    self.ns.pop();
+                }
+                CXCursor_StructDecl | CXCursor_UnionDecl | CXCursor_ClassDecl
+                    if clang_isCursorDefinition(c) != 0 && !is_anonymous(c) && self.walked(c) =>
+                {
+                    let name = string(clang_getCursorSpelling(c));
+                    self.defined.insert(self.qualified(&name));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Whether the walk reads declaration `c`, as [`Walker::place`] decides, without
+    /// recording its file.
+    unsafe fn walked(&self, c: CXCursor) -> bool {
+        let loc = clang_getCursorLocation(c);
+        if clang_Location_isFromMainFile(loc) != 0 {
+            return false;
+        }
+        let Some((file, _)) = file_location(loc) else { return false };
+        clang_Location_isInSystemHeader(loc) == 0 || self.asked_system.contains(&file)
     }
 
     /// Member function template `cpp`'s instance `f`, named `name`, as a method of its class
@@ -1171,21 +1212,6 @@ impl Walker {
             {
                 if let Some(key) = position(decl) {
                     self.anon_names.insert(key, string(clang_getCursorSpelling(c)));
-                }
-            }
-        }
-
-        // Which records the header defines, so a forward declaration of one is passed over
-        // rather than taken for a handle — the definition may come later in the file.
-        for &c in &top {
-            let record = matches!(
-                clang_getCursorKind(c),
-                CXCursor_StructDecl | CXCursor_UnionDecl | CXCursor_ClassDecl
-            );
-            if record && clang_isCursorDefinition(c) != 0 {
-                let name = self.decl_name(c);
-                if let Some(name) = name {
-                    self.defined.insert(self.qualified(&name));
                 }
             }
         }
@@ -1708,6 +1734,11 @@ impl Walker {
             // An operator is spelled `operator+` in C++ and is not a name Dazzle can write:
             // the class implements the operator trait it stands for (spec §11.2, T-0358).
             // One with no trait is recorded with why, so `dz api` shows it was seen (T-0015).
+            // A class's own `operator new` and `delete` are how C++ allocates it, never a call
+            // a program writes, so they are passed over without a word (T-0010).
+            if !is_ctor && is_allocation(&mname) {
+                continue;
+            }
             let pending = if !is_ctor && is_operator(&mname) {
                 let operands = clang_Cursor_getNumArguments(m).max(0) as usize + 1;
                 match pending_operator(operator_symbol(&mname), operands) {
@@ -1853,6 +1884,20 @@ impl Walker {
             }
             let Some(path) = self.cpp_path(def) else { continue };
             let virt = through_virtual || clang_isVirtualBase(b) != 0;
+            // A base that is a template's instance, `RefTarget<ShapeSettings>`, has no members
+            // in libclang when it is implicit, so they are read from the template with its
+            // parameters bound, as `[cpp.instantiate]` reads one (spec §15.4).
+            let pattern = clang_getSpecializedCursorTemplate(def);
+            let (def, bound, path) =
+                if clang_Cursor_isNull(pattern) == 0 && children(def).is_empty() {
+                    // Named as the instance, `::JPH::RefTarget<JPH::ShapeSettings>`, which is
+                    // what C++ converts to.
+                    let path = format!("::{}", spelling(ty).trim_start_matches("::"));
+                    (pattern, bind_template_args(pattern, ty), path)
+                } else {
+                    (def, HashMap::new(), path)
+                };
+            let outer = std::mem::replace(&mut self.template_args, bound);
             // What a base would record about itself, it records where it is imported.
             let (skipped, operators) = (self.skipped.len(), self.operators.len());
             let mut own_fields = Vec::new();
@@ -1876,6 +1921,7 @@ impl Walker {
             }
             self.skipped.truncate(skipped);
             self.operators.truncate(operators);
+            self.template_args = outer;
             let (up_fields, up_methods, up_bases) = self.inherited(def, owner, virt, depth + 1);
             let field_names: HashSet<String> = own_fields.iter().map(|f| f.name.clone()).collect();
             let method_names: HashSet<String> =
@@ -2092,8 +2138,8 @@ impl Walker {
                 self.skip(
                     full,
                     vloc,
-                    "a static data member that is not constant, which is a global variable; \
-                     globals are not imported",
+                    "a static data member that is not constant; a class's variables are not \
+                     imported, a namespace's are (spec §15.2)",
                 );
                 continue;
             }
@@ -3373,6 +3419,15 @@ fn is_operator(name: &str) -> bool {
     name.strip_prefix("operator")
         .and_then(|rest| rest.chars().next())
         .is_some_and(|c| !(c.is_alphanumeric() || c == '_'))
+}
+
+/// `operator new`, `operator delete` and their array forms: how C++ allocates a class.
+fn is_allocation(name: &str) -> bool {
+    is_operator(name)
+        && matches!(
+            operator_symbol(name),
+            "new" | "delete" | "new[]" | "delete[]" | "new []" | "delete []"
+        )
 }
 
 /// `+` of `operator+`, `new` of `operator new`.

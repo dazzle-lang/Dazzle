@@ -663,7 +663,7 @@ public:
         let s = h.skipped.iter().find(|s| s.name == name);
         s.unwrap_or_else(|| panic!("`{name}` is not among the left out: {:#?}", h.skipped))
     };
-    assert!(skipped("Buffer::created").reason.contains("global variable"));
+    assert!(skipped("Buffer::created").reason.contains("not constant"));
     assert!(skipped("Buffer::NAME").reason.contains("not a number"));
 }
 
@@ -890,6 +890,60 @@ struct Holder {
     assert_eq!(params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["a", "b"]);
     assert_eq!(*ret, CType::Float { bits: 32 });
     assert!(h.decls.iter().all(|d| d.name != "biggest"), "the template is not imported");
+}
+
+#[test]
+fn a_class_declared_in_one_namespace_block_and_defined_in_another_is_a_value() {
+    // Jolt opens `namespace JPH` in every header, declaring `class Vec3;` in one block and
+    // defining it in a later one: the definition is what is imported, not a handle, and a
+    // function taking one by value is imported with it.
+    let header = "namespace pr { class V; float len(const V* v); }
+namespace pr { class V { public: float x; float y; }; }
+namespace pr { inline V twice(V v) { return V{v.x * 2, v.y * 2}; } }
+";
+    let Some(h) = import_text("defined", "probe.hpp", header) else { return };
+    let v = h.decls.iter().filter(|d| d.name == "V").collect::<Vec<_>>();
+    assert_eq!(v.len(), 1, "{h:#?}");
+    let DeclKind::Struct { opaque, fields, .. } = &v[0].kind else { panic!("{:?}", v[0].kind) };
+    assert!(!opaque, "`V` is defined, so it is no handle");
+    assert_eq!(fields.len(), 2);
+    assert!(h.decls.iter().any(|d| d.name == "twice"), "{:#?}", h.skipped);
+}
+
+#[test]
+fn a_base_that_is_a_template_instance_gives_its_members() {
+    // T-0010, spec §15.2 — Jolt's `class ShapeSettings : public RefTarget<ShapeSettings>`:
+    // libclang shows an implicit instance with no members, so they are read from the
+    // template with its parameters bound, and the base is named as the instance. A class's
+    // own `operator new` and `delete` are passed over without a word.
+    let header = "namespace pr {
+template <typename T> struct Counted {
+    int count() const { return n; }
+    T* self() { return static_cast<T*>(this); }
+    int n = 0;
+};
+struct Tallied : public Counted<Tallied> {
+    int extra = 3;
+    static void* operator new(unsigned long size);
+    static void operator delete(void* p);
+};
+}
+";
+    let Some(h) = import_text("tbase", "probe.hpp", header) else { return };
+    let t = h.decls.iter().find(|d| d.name == "Tallied").unwrap_or_else(|| panic!("{h:#?}"));
+    let DeclKind::Struct { methods, fields, bases, .. } = &t.kind else { panic!("{:?}", t.kind) };
+    let names: Vec<&str> = methods.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["count", "self"], "{methods:#?}");
+    let own_self = methods.iter().find(|m| m.name == "self").unwrap();
+    assert!(
+        matches!(&own_self.ret, CType::Ptr { pointee, .. } if **pointee == CType::Named("::pr::Tallied".into())),
+        "`T` is bound to the derived class: {:?}",
+        own_self.ret
+    );
+    let field_names: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(field_names, ["extra", "n"]);
+    assert_eq!(bases, &["::pr::Counted<pr::Tallied>"]);
+    assert!(h.skipped.iter().all(|s| !s.name.contains("operator")), "{:#?}", h.skipped);
 }
 
 #[test]

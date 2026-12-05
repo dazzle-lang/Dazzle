@@ -2,31 +2,38 @@
 id: T-0010
 title: Proof on real libraries: Dear ImGui and Jolt fixtures
 milestone: M7b
-status: open
+status: done
 kind: feature
 area: interop
 ---
 
-**Where it stands, 2026-12-05.** The ImGui half is done. It is a panel in `examples/sdl3`
-([T-0171](T-0171-dear-imgui-controls-in-sdl3-scene.md)), built since D-0146 through the C
-output and generated C wrappers, and `every_example_builds` keeps it built. Its overloads
-(T-0016) and printf-style variadics (T-0008) are done. **What is left is Jolt.** A probe of
-C++ import through the C output, on 2026-12-05, found what Jolt needs that does not cross
-yet:
+**Done, 2026-12-05 (r200).** The ImGui half is a panel in `examples/sdl3`
+([T-0171](T-0171-dear-imgui-controls-in-sdl3-scene.md)). The Jolt half is `examples/jolt`:
+Jolt 5.7.0 built by its own CMake, a world of a static floor and a dynamic ball, stepped
+headless until the ball sleeps, printing where it is. `every_example_builds` runs it and
+compares its output with its `expected.txt`, so the whole pipeline is checked on every
+platform CI has, from libclang reading Jolt's headers to the C++ wrappers and the link.
 
-- inheritance ([T-0018](T-0018-inheritance-between-imported-c-classes.md));
-- a Dazzle `ContactListener` ([T-0009](T-0009-dazzle-struct-implementing-imported-c-abstract.md));
-- static member functions ([T-0357](T-0357-c-static-member-functions-constants-as.md));
-- `Vec3`'s operators ([T-0358](T-0358-c-operators-as-dazzle-operator-traits.md));
-- nested types ([T-0360](T-0360-c-nested-types.md));
-- fields of its own templates, `JPH::Array` and `JPH::Ref`
-  ([T-0361](T-0361-c-fields-template-type-function-templates.md));
-- references to objects it owns, from `BodyLockWrite`
-  ([T-0362](T-0362-c-references-heap-kept-class-bit.md)).
+It uses Jolt's namespace, constructors, overloads, inherited methods through a template
+base (`SetEmbedded()` from `RefTarget<T>`), a class passed as its base, static member
+functions, enums, math types by value and their methods, and `keeps` for the two calls that
+hold what they are given. The `ContactListener` of Dazzle's own is
+[T-0009](T-0009-dazzle-struct-implementing-imported-c-abstract.md)'s, whose "done when" says
+this example then uses one; until then `examples/jolt/vendor/layers` implements Jolt's three
+layer filters in C++.
 
-Jolt builds with exceptions off, so [T-0355](T-0355-what-c-exception-becomes-when-it.md) does
-not block it. Do those first. What this task then adds is the Jolt fixture, below. The ImGui
-table rows stay as the record of what the panel proves.
+## Where the code is
+
+| What | Where |
+|---|---|
+| The example, its recipe and expected output | `examples/jolt/` |
+| Running an example with an `expected.txt` | `crates/dz/tests/run.rs`, `every_example_builds` |
+| A class defined in a later namespace block | `crates/dz_cppimport/src/clang.rs`, `note_definitions` |
+| A template instance's members as a base's | `crates/dz_cppimport/src/clang.rs`, `inherited` |
+| `const` twins chosen by the receiver | `crates/dz_check/src/check.rs`, `method_by_args`, `receiver_mutable`; `crates/dz_c/src/wrap.rs` (the `const` object) |
+| A boxed class passed as its base | `crates/dz_c/src/lower.rs` (the upcast), `crates/dz_c/src/wrap.rs`, `upcast` |
+| The defines a CMake package gives its users | `crates/dz/src/native.rs`, `write_usage`; `crates/dz_project/src/cmake.rs`, `USAGE_FILE` |
+| The fixture cases for each | `tests/run/cppinterop` (`Keeper`, `Sides`, `Tallied`); `crates/dz_cppimport/tests/import.rs` |
 
 **What is missing.** A `tests/run` fixture for **Dear ImGui** (over raylib or GLFW) and one
 for **Jolt**, each built from vendored source the way raylib already is, each a real program

@@ -801,15 +801,26 @@ fn every_example_builds() {
             eprintln!("skipping {name}: it builds a library with CMake, which is not installed");
             continue;
         }
+        // One that runs without a window, such as `jolt`, says what it prints in an
+        // `expected.txt`, and is run too (T-0010).
+        let expected = std::fs::read_to_string(dir.join("expected.txt")).ok();
+        let verb = if expected.is_some() { "run" } else { "build" };
         let out = Command::new(dz())
-            .args(["build", dir.to_str().unwrap()])
+            .args([verb, dir.to_str().unwrap()])
             .output()
             .expect("failed to run dz");
         assert!(
             out.status.success(),
-            "{name}: dz build failed\n{}",
+            "{name}: dz {verb} failed\n{}",
             String::from_utf8_lossy(&out.stderr)
         );
+        if let Some(expected) = expected {
+            assert_eq!(
+                normalise(&String::from_utf8_lossy(&out.stdout)),
+                normalise(&expected),
+                "{name}: its output is not its expected.txt"
+            );
+        }
     }
 }
 
