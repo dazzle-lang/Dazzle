@@ -48,6 +48,12 @@ the C++ one does on Linux and macOS (done 2026-12-03); once
   deletion comes.
 - **A debug build takes TCC**, and Dazzle carries it, so installing Dazzle is enough to build
   and run: [T-0347](T-0347-dz-ships-tcc-building-running-needs.md).
+- **The projects that use C++ are skipped, not ported (2026-12-05).** `examples/sdl3` and
+  `tests/run/cppinterop` are left as they are and no longer built or tested; `dz_cppimport`'s
+  C++ parsing is left untouched, not deleted. C++ support comes back as a generator of C
+  wrappers over C++ libraries: [T-0352](T-0352-c-libraries-through-generated-c-wrapper.md).
+  `tests/bench`'s C++ baseline stays: its header is C, and the C build compiles its `.cpp`
+  sources and links them through the C++ driver.
 
 **Done so far (2026-12-03).**
 

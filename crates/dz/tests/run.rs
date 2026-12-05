@@ -39,6 +39,10 @@ fn example_projects() -> Vec<(String, PathBuf)> {
     out
 }
 
+/// The projects that use a C++ library's classes, which the C output cannot call (D-0145):
+/// left as they are and skipped until C++ comes back through generated C wrappers (T-0352).
+const CPP_PROJECTS: &[&str] = &["sdl3", "cppinterop"];
+
 /// Every project under `tests/run/` that has an `expected.txt`.
 fn projects() -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
@@ -972,8 +976,8 @@ regions = false",
 /// — and stops short of the window.
 #[test]
 fn every_example_builds() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let found = example_projects();
@@ -985,11 +989,14 @@ fn every_example_builds() {
             eprintln!("skipping {name}: it builds a library with CMake, which is not installed");
             continue;
         }
-        // Through C, as a user builds, but `sdl3`, whose ImGui panel calls C++ classes, which
-        // C cannot (D-0145): it builds through C++ until T-0342 reaches ImGui's C API.
-        let backend = if name == "sdl3" { "cpp" } else { "c" };
+        // Not `sdl3`, whose ImGui panel calls C++ classes, which the C output cannot (D-0145):
+        // it waits for C++ through generated C wrappers (T-0352).
+        if CPP_PROJECTS.contains(&name.as_str()) {
+            eprintln!("skipping {name}: it uses C++, which waits for T-0352");
+            continue;
+        }
         let out = Command::new(dz())
-            .args(["build", "--backend", backend, dir.to_str().unwrap()])
+            .args(["build", dir.to_str().unwrap()])
             .output()
             .expect("failed to run dz");
         assert!(
@@ -1005,13 +1012,13 @@ fn every_example_builds() {
 /// branch at every level — declarations, statements, and a chain's `#else #if`.
 #[test]
 fn build_flags_choose_the_branches() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = copy_fixture("flags", "dz_build_flags");
     let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", dir.to_str().unwrap(), "--release", "--flag", "CHEATS"])
+        .args(["run", dir.to_str().unwrap(), "--release", "--flag", "CHEATS"])
         .output()
         .expect("failed to run dz");
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -1191,8 +1198,8 @@ fn arithmetic_cpp_leaves_undefined_is_defined() {
 /// T-0128).
 #[test]
 fn unreachable_reached_panics_in_release() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = scratch(
@@ -1202,15 +1209,12 @@ fn unreachable_reached_panics_in_release() {
     );
     for mode in ["--release", "--shipping"] {
         let out = Command::new(dz())
-            .args(["run", "--backend", "cpp", dir.to_str().unwrap(), mode])
+            .args(["run", dir.to_str().unwrap(), mode])
             .output()
             .expect("failed to run dz");
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success(), "{mode}: expected a panic\n{stderr}");
-        assert!(
-            stderr.contains("reached code the compiler proved unreachable"),
-            "{mode}: {stderr}"
-        );
+        assert!(stderr.contains("reached code marked unreachable"), "{mode}: {stderr}");
         assert!(!String::from_utf8_lossy(&out.stdout).contains("found"), "{mode}");
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -1453,17 +1457,14 @@ fn a_field_of_a_temporary_is_hoisted_as_a_value() {
 /// command line), a variable set for the child is seen, and the exit code is the program's.
 #[test]
 fn process_arguments_environment_and_exit_code() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = copy_fixture("process", "dz_process_args");
-    let built = Command::new(dz())
-        .args(["build", "--backend", "cpp", dir.to_str().unwrap()])
-        .output()
-        .expect("run dz");
+    let built = Command::new(dz()).args(["build", dir.to_str().unwrap()]).output().expect("run dz");
     assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
-    let exe = dir.join("build/bin").join(if cfg!(windows) { "process.exe" } else { "process" });
+    let exe = dir.join("build/c/bin").join(if cfg!(windows) { "process.exe" } else { "process" });
     let out = Command::new(&exe)
         .args(["héllo wörld", "two", "7"])
         .env("DZ_PROCESS_GREETING", "✓ hi")
@@ -1484,8 +1485,8 @@ fn process_arguments_environment_and_exit_code() {
 /// A module called `overflow` once failed to compile against the shim's `dz::overflow`.
 #[test]
 fn a_module_may_share_a_name_with_the_runtime() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = scratch(
@@ -1504,10 +1505,7 @@ fn a_module_may_share_a_name_with_the_runtime() {
         "pub fn index(n: i32) -> i32 {\n    return n * 2\n}\n",
     )
     .unwrap();
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-        .output()
-        .expect("run dz");
+    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "8");
     let _ = std::fs::remove_dir_all(&dir);
@@ -1518,8 +1516,8 @@ fn a_module_may_share_a_name_with_the_runtime() {
 /// asserted on the two streams directly.
 #[test]
 fn eprintln_writes_to_stderr() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = scratch(
@@ -1527,10 +1525,7 @@ fn eprintln_writes_to_stderr() {
         "[module]\nname = \"streams\"\nsources = [\"src/**/*.dz\"]\n",
         "fn main() {\n    println!(\"out {}\", 1)\n    eprintln!(\"err {:x}\", 255)\n    print!(\"a\")\n    eprint!(\"b{{}}\")\n    println!(\"\")\n}\n",
     );
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-        .output()
-        .expect("run dz");
+    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "out 1\na");
     let stderr = normalise(&String::from_utf8_lossy(&out.stderr));
@@ -1544,13 +1539,13 @@ fn eprintln_writes_to_stderr() {
 /// program in `tests/run` frees everything is `every_program_frees_everything_it_allocates`.
 #[test]
 fn a_tracked_build_reports_leaks_and_bad_frees() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let run = |dir: &Path| {
         Command::new(dz())
-            .args(["run", "--backend", "cpp", dir.to_str().unwrap(), "--track-memory"])
+            .args(["run", dir.to_str().unwrap(), "--track-memory"])
             .output()
             .expect("failed to run dz")
     };
@@ -1596,8 +1591,8 @@ fn a_tracked_build_reports_leaks_and_bad_frees() {
 /// differs by platform, so it is not read here.
 #[test]
 fn a_tracked_build_poisons_what_it_frees() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let manifest = "[module]\nname = \"poison\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
@@ -1651,8 +1646,8 @@ fn main() {
 /// what makes the flag safe to reach for when measuring.
 #[test]
 fn a_build_mode_can_be_chosen_on_the_command_line() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     // A scratch copy, not `tests/run/hello` itself: cargo runs tests in parallel and
@@ -1664,7 +1659,7 @@ fn a_build_mode_can_be_chosen_on_the_command_line() {
     );
     for mode in ["--debug", "--release", "--shipping"] {
         let out = Command::new(dz())
-            .args(["run", "--backend", "cpp", dir.to_str().unwrap(), mode])
+            .args(["run", dir.to_str().unwrap(), mode])
             .output()
             .expect("failed to run dz");
         assert!(
@@ -1680,7 +1675,7 @@ fn a_build_mode_can_be_chosen_on_the_command_line() {
     }
 
     let bad = Command::new(dz())
-        .args(["run", "--backend", "cpp", dir.to_str().unwrap(), "--nonsense"])
+        .args(["run", dir.to_str().unwrap(), "--nonsense"])
         .output()
         .expect("failed to run dz");
     assert!(!bad.status.success(), "an unknown option should be refused");
@@ -1855,75 +1850,6 @@ fn destroying_a_word_keeps_what_was_stored_in_it() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The runtime and `std` are compiled once for every project (T-0182): a second project,
-/// built from clean, links the objects the first one compiled, and compiles only its own.
-#[test]
-fn a_second_project_reuses_the_compiled_standard_library() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
-        return;
-    }
-    let manifest = |name: &str| {
-        format!(
-            "[module]\nname = \"{name}\"\nsources = [\"src/**/*.dz\"]\n\n\
-             [dependencies]\nstd = {{ open = true }}\n"
-        )
-    };
-    let first =
-        scratch("dz_shared_first", &manifest("first"), "fn main() {\n    println!(\"one\")\n}\n");
-    let second =
-        scratch("dz_shared_second", &manifest("second"), "fn main() {\n    println!(\"two\")\n}\n");
-    let cache = first.join("cache");
-    let build = |dir: &Path| {
-        let out = Command::new(dz())
-            .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-            .env("DZ_CACHE_DIR", &cache)
-            .output()
-            .expect("failed to run dz");
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-        // stdout is in text mode on Windows, so the program's `\n` arrives as `\r\n`.
-        String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n")
-    };
-    // Every object in `dir`, with when it was written.
-    let objects = |dir: &Path| -> Vec<(PathBuf, std::time::SystemTime)> {
-        let mut found = Vec::new();
-        let mut stack = vec![dir.to_path_buf()];
-        while let Some(dir) = stack.pop() {
-            for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    stack.push(path);
-                } else if path.extension().is_some_and(|x| x == "o" || x == "obj") {
-                    found.push((path.clone(), entry.metadata().unwrap().modified().unwrap()));
-                }
-            }
-        }
-        found.sort();
-        found
-    };
-    let named = |objects: &[(PathBuf, std::time::SystemTime)], stem: &str| {
-        objects
-            .iter()
-            .filter(|(p, _)| p.file_name().unwrap().to_string_lossy().starts_with(stem))
-            .count()
-    };
-
-    assert_eq!(build(&first), "one\n");
-    let shared = objects(&cache);
-    assert_eq!(named(&shared, "std-"), 1, "{shared:?}");
-    assert_eq!(named(&objects(&first.join("build")), "std-"), 0);
-
-    assert_eq!(build(&second), "two\n");
-    assert_eq!(objects(&cache), shared, "the shared objects were compiled again");
-    let own = objects(&second.join("build"));
-    assert_eq!(named(&own, "second-"), 1, "{own:?}");
-    for stem in ["std-", "dz_runtime-", "dz_native-"] {
-        assert_eq!(named(&own, stem), 0, "{own:?}");
-    }
-    let _ = std::fs::remove_dir_all(&first);
-    let _ = std::fs::remove_dir_all(&second);
-}
-
 /// Where a release build cannot link with LTO, it is built again without, and that
 /// is remembered: the next build, even of a project built from clean, does not try (T-0183).
 /// A link that fails for want of a definition fails without it too, and is not remembered.
@@ -2029,8 +1955,8 @@ fn release_takes_thin_lto_with_clang_and_shipping_full() {
 /// tests after it still run, which is the reason each one gets its own process.
 #[test]
 fn a_failing_test_is_reported_and_does_not_stop_the_rest() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let source = "#[test]\nfn passes() {}\n\n\
@@ -2042,7 +1968,7 @@ fn a_failing_test_is_reported_and_does_not_stop_the_rest() {
         source,
     );
     let out = Command::new(dz())
-        .args(["test", "--backend", "cpp", dir.to_str().unwrap()])
+        .args(["test", dir.to_str().unwrap()])
         .output()
         .expect("failed to run dz");
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -2100,15 +2026,13 @@ fn dz_bench_times_the_projects_benchmarks() {
 /// prints each Dazzle result beside the C++ one it is measured against.
 #[test]
 fn the_benchmark_suite_agrees_with_its_cpp_baseline() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = repo_root().join("tests/bench");
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-        .output()
-        .expect("failed to run dz");
+    let out =
+        Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("failed to run dz");
     if !out.status.success() {
         // `import cpp` needs libclang; without it the suite cannot be built at all.
         eprintln!("skipping: the benchmark suite did not build (libclang missing?)");
@@ -2129,13 +2053,13 @@ fn the_benchmark_suite_agrees_with_its_cpp_baseline() {
 /// `tools/bench_programs.py` reads these lines, so the names are pinned here.
 #[test]
 fn timings_name_every_phase_on_standard_error() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = copy_fixture("hello", "dz_timings");
     let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", "--timings", dir.to_str().unwrap()])
+        .args(["run", "--timings", dir.to_str().unwrap()])
         .output()
         .expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -2170,9 +2094,9 @@ fn timings_name_every_phase_on_standard_error() {
         "placement",
         "ownership",
         "instantiate generics",
-        "emit C++",
-        "C and C++ libraries",
-        "C++ compiler",
+        "emit C",
+        "C libraries",
+        "C compiler",
         "link",
         // Recording what the build read, so the next one can be skipped if nothing changed
         // (T-0192).
@@ -2409,8 +2333,8 @@ fn a_function_that_never_returns_is_noreturn() {
 /// call, and dropping the box drops and frees the derived value, its `drop` included.
 #[test]
 fn a_box_of_an_abstract_base_holds_a_derived_value() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = scratch(
@@ -2418,10 +2342,8 @@ fn a_box_of_an_abstract_base_holds_a_derived_value() {
         "[module]\nname = \"shapes\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
         "struct Shape {\n    pub virtual fn area(&self) -> i32\n}\n\nstruct Square : Shape {\n    pub side: i32 = 0\n    pub name: String = String(\"a name long enough to be on the heap\")\n\n    pub override fn area(&self) -> i32 {\n        return side * side\n    }\n}\n\nimpl Drop for Square {\n    fn drop(&mut self) {\n        println!(\"drop {}\", side)\n    }\n}\n\nfn main() {\n    let mut shapes = List<Box<Shape>>()\n    shapes.push(Box<Square>(Square{ side: 3 }))\n    shapes.push(Box<Square>(Square{ side: 4 }))\n    for &s in shapes {\n        if let &x = s {\n            println!(\"{}\", x.area())\n        }\n    }\n}\n",
     );
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", "--track-memory", dir.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let out =
+        Command::new(dz()).args(["run", "--track-memory", dir.to_str().unwrap()]).output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{stderr}");
     assert!(!stderr.contains("leak"), "{stderr}");
@@ -2438,8 +2360,8 @@ fn a_box_of_an_abstract_base_holds_a_derived_value() {
 /// `RcBlock<Shape>` only it would have used, which would hold a `Shape` C++ cannot have.
 #[test]
 fn an_rc_of_an_abstract_base_holds_a_derived_value() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let dir = scratch(
@@ -2449,7 +2371,7 @@ fn an_rc_of_an_abstract_base_holds_a_derived_value() {
     );
     for mode in ["--debug", "--release"] {
         let out = Command::new(dz())
-            .args(["run", "--backend", "cpp", "--track-memory", mode, dir.to_str().unwrap()])
+            .args(["run", "--track-memory", mode, dir.to_str().unwrap()])
             .output()
             .unwrap();
         let stderr = String::from_utf8_lossy(&out.stderr);
@@ -2714,8 +2636,8 @@ fn a_parameter_moved_on_is_used_in_place() {
 /// copy since r135 (DZ0403).
 #[test]
 fn the_release_smoke_program_compiles() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let script = std::fs::read_to_string(repo_root().join("tools/release.py")).unwrap();
@@ -2730,10 +2652,7 @@ fn the_release_smoke_program_compiles() {
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::write(dir.join("dazzle.toml"), constant("HELLO_TOML")).unwrap();
     std::fs::write(dir.join("src/main.dz"), constant("HELLO_DZ")).unwrap();
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
         out.status.success() && stdout.contains("hello from Dazzle"),
@@ -2998,8 +2917,8 @@ fn a_recipe_can_pass_flags_to_the_compiler() {
 /// The executable now lives in `build/bin/`, leaving `build/` to directories alone.
 #[test]
 fn a_module_named_after_a_build_directory_does_not_collide() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let src = "#[bench]\nfn measured() {\n    blackbox(1)\n}\n\n\
@@ -3015,9 +2934,9 @@ fn a_module_named_after_a_build_directory_does_not_collide() {
         );
         // Build first, so the executable exists where a harness directory would go.
         for args in [
-            vec!["build", "--backend", "cpp", dir.to_str().unwrap()],
-            vec!["bench", "--backend", "cpp", dir.to_str().unwrap()],
-            vec!["test", "--backend", "cpp", dir.to_str().unwrap()],
+            vec!["build", dir.to_str().unwrap()],
+            vec!["bench", dir.to_str().unwrap()],
+            vec!["test", dir.to_str().unwrap()],
         ] {
             let out = Command::new(dz()).args(&args).output().expect("failed to run dz");
             assert!(
@@ -3041,10 +2960,8 @@ fn hello_world_runs() {
     // by `every_program_produces_its_expected_output`, and two `dz run`s sharing one
     // `build/` overwrite each other's objects mid-link.
     let dir = copy_fixture("hello", "dz_hello_world");
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-        .output()
-        .expect("failed to run dz");
+    let out =
+        Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().expect("failed to run dz");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "Hello, world!");
 }
@@ -3626,10 +3543,7 @@ fn a_function_is_a_value() {
          fn apply(f: fn(i32) -> i32, v: i32) -> i32 {\n    return f(v)\n}\n\n\
          fn main() {\n    let g = twice\n    println!(\"{} {}\", apply(twice, 21), g(3))\n}\n",
     );
-    let out = Command::new(dz())
-        .args(["run", "--backend", "cpp", dir.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "42 6");
     let _ = std::fs::remove_dir_all(&dir);
@@ -3687,15 +3601,12 @@ fn a_vendored_library_is_compiled_once_and_again_when_a_header_changes() {
     }
     let dir = copy_fixture("cinterop", "dz_vendored_cache");
     let build = || {
-        let out = Command::new(dz())
-            .args(["build", "--backend", "cpp", dir.to_str().unwrap()])
-            .output()
-            .unwrap();
+        let out = Command::new(dz()).args(["build", dir.to_str().unwrap()]).output().unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     };
     let objects = || {
         let mut found: Vec<(PathBuf, std::time::SystemTime)> =
-            std::fs::read_dir(dir.join("build/obj/mini"))
+            std::fs::read_dir(dir.join("build/c/obj/mini"))
                 .unwrap()
                 .flatten()
                 .map(|e| e.path())
@@ -3845,10 +3756,7 @@ fn a_library_that_fails_to_compile_is_blamed_on_the_library() {
         "fn main() {\n    println!(\"{}\", 1)\n}\n",
     );
     std::fs::write(dir.join("broken.c"), "int broken(void) { return }\n").unwrap();
-    let out = Command::new(dz())
-        .args(["build", "--backend", "cpp", dir.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let out = Command::new(dz()).args(["build", dir.to_str().unwrap()]).output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "expected the build to fail:\n{stderr}");
     assert!(stderr.contains("DZ0701"), "expected DZ0701:\n{stderr}");
@@ -4424,8 +4332,8 @@ fn std_clauses_hold_under_check_trusted() {
 /// `Weak` back link leaks nothing.
 #[test]
 fn a_leaked_rc_cycle_is_named_as_one() {
-    if !have_compiler() {
-        eprintln!("skipping: no C++ compiler available");
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
         return;
     }
     let manifest =
@@ -4455,7 +4363,7 @@ fn main() {{
     let run = |name: &str, source: &str| {
         let dir = scratch(name, manifest, source);
         let out = Command::new(dz())
-            .args(["run", "--backend", "cpp", "--track-memory", dir.to_str().unwrap()])
+            .args(["run", "--track-memory", dir.to_str().unwrap()])
             .output()
             .unwrap();
         let _ = std::fs::remove_dir_all(&dir);

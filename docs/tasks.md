@@ -420,7 +420,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0336](tasks/T-0336-hover-says-which-by-value-parameters.md)** The hover says which by-value parameters stay in the call · feature, ownership
 - **[T-0340](tasks/T-0340-skip-drop-value-built-by-function.md)** Skip the drop of a value built by a function value, or by a trait default an implementation inherits · feature, ownership
 
-## none — not scheduled (20 open)
+## none — not scheduled (21 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -442,3 +442,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0342](tasks/T-0342-c-only-output-c-backend-c.md)** C is the only output: the C++ backend and C++ header import removed · feature, codegen
 - **[T-0343](tasks/T-0343-cranelift-backend-faster-builds-inside-dz.md)** A Cranelift backend: faster builds inside dz, and a JIT for hot reload · feature, codegen
 - **[T-0347](tasks/T-0347-dz-ships-tcc-building-running-needs.md)** dz ships TCC: building and running needs no compiler installed · feature, tooling
+- **[T-0352](tasks/T-0352-c-libraries-through-generated-c-wrapper.md)** C++ libraries through a generated C wrapper · feature, interop
