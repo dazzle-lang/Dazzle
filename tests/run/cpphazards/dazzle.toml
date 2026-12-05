@@ -1,0 +1,24 @@
+[module]
+name    = "cpphazards"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+lib = { cpp = "hazards", namespaces = ["hz"] }
+std = { open = true }
+
+# Each ends the program at a different panic instead of `operator+`'s (T-0369):
+[flags]
+CALLBACK_PANICS = false       # a Dazzle callback panics while C++ is calling it
+THROWS_AFTER_CALLBACK = false # C++ throws once the callback has returned
+THROWS_IN_EQ = false          # `operator==` throws
+THROWS_IN_DEFAULT = false     # a default constructor throws
+
+# The hazards at the C++ boundary T-0369 found defined (spec §1.1, §15). The recipe vouches
+# that nothing keeps a pointer past the call; what a recipe cannot vouch for is refused, in
+# `crates/dz/tests/run.rs`.
+[cpp.libs.hazards]
+root         = "vendor/hazards"
+sources      = ["*.cpp"]
+include_dirs = ["include"]
+import       = ["hazards.hpp"]
+keeps        = []

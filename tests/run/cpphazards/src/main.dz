@@ -1,0 +1,227 @@
+// Hazards at the C++ boundary that safe Dazzle meets and that are defined (T-0369, spec
+// §1.1, §15): each section is one, run under the sanitizers with the rest of `tests/run`.
+// It ends at a panic, a C++ exception from an operator (D-0149); `[flags]` picks another.
+
+struct Holder {
+    pub c: hz::Counted
+    pub n: hz::Named
+}
+
+union Slot {
+    Empty{}
+    Full{ c: hz::Counted }
+}
+
+#[main_thread]
+fn make(v: i32) -> hz::Counted {
+    let c = hz::Counted(v)
+    return c
+}
+
+#[main_thread]
+fn take(c: hz::Counted) -> i32 {
+    return c.value()
+}
+
+fn inc(x: i32) -> i32 {
+    return x + 1
+}
+
+fn double(x: i32) -> i32 {
+    return x * 2
+}
+
+// Called back by C++, and calling into C++ again while it is being called.
+#[main_thread]
+fn reenter(x: i32) -> i32 {
+    return hz::call_twice(double, x) + 1
+}
+
+fn refuse(x: i32) -> i32 {
+    if x > 1 {
+        panic!("callback refused {}", x)
+    }
+    return x + 1
+}
+
+#[main_thread]
+fn lifetimes() {
+    // A class whose move is code is built once and destroyed once, whether it is moved by a
+    // `let`, returned, put in a field, passed by value, kept in a `List` that grows,
+    // inserted into and removed from, or replaced in a union or an optional.
+    hz::reset_counts()
+    {
+        let a = hz::Counted(1)
+        let b = a
+        let r = make(2)
+        let h = Holder{ c: make(3), n: hz::Named(3) }
+        let mut xs = List<hz::Counted>()
+        for i in 0..20 {
+            xs.push(hz::Counted(i))
+        }
+        xs.insert(0, hz::Counted(100))
+        let gone = xs.remove(5)
+        let t = take(b)
+        println!(
+            "counted {} {} {} {} {} {} {} {}",
+            t,
+            r.value(),
+            h.c.value(),
+            xs[0].value(),
+            xs[19].value(),
+            gone.value(),
+            r.alive(),
+            xs[3].alive(),
+        )
+        let mut s = Slot::Full{ c: hz::Counted(5) }
+        s = Slot::Empty{}
+        s = Slot::Full{ c: hz::Counted(6) }
+        let mut o: hz::Counted? = hz::Counted(7)
+        o = none
+        o = hz::Counted(8)
+        let held = switch s {
+            case Full(&f) { f.c.value() }
+            case Empty { 0 }
+        }
+        if let &c = o {
+            println!("replaced {} {}", held, c.value())
+        }
+        println!("live inside {}", hz::live())
+    }
+    println!("counted live {} built {} destroyed {}", hz::live(), hz::built(), hz::destroyed())
+
+    // A class with only a destructor is moved as its bytes, and destroyed once.
+    hz::reset_counts()
+    {
+        let mut xs = List<hz::Owner>()
+        for i in 0..20 {
+            xs.push(hz::Owner(i))
+        }
+        let a = xs.remove(3)
+        let b = a
+        xs.swap_remove(0)
+        xs.truncate(5)
+        println!("owner {} {} {}", b.value(), xs[0].value(), xs.len())
+    }
+    println!("owner live {} built {} destroyed {}", hz::live(), hz::built(), hz::destroyed())
+
+    // A `std::string` member that points into its own object survives every move.
+    let mut names = List<hz::Named>()
+    for i in 0..20 {
+        names.push(hz::Named(i))
+    }
+    let first = names.remove(0)
+    let mut good = 0
+    for i in 1..20 {
+        if names[(i - 1) as usize].ok(i) {
+            good += 1
+        }
+    }
+    println!("named {} {}", first.ok(0), good)
+}
+
+#[main_thread]
+fn references() {
+    // `&mut x` and `&x` to one C++ function: legal, since it kills nothing (D-0094 point 1),
+    // and C++ sees the alias as C++ would.
+    let mut x = 3
+    println!("alias {}", hz::sum_both(&mut x, &x))
+    // A reference C++ returns into a temporary it was given lives as long as the temporary.
+    let big = hz::pick(&1, &(x + 4))
+    println!("temporary {} {}", hz::identity(&(x * 2)), big)
+    // A view of a field held across a non-`const` method: the method cannot move the field.
+    let mut f = hz::Field{ a: 1 }
+    let a = &f.a
+    f.bump()
+    println!("field {} {}", a, f.a)
+}
+
+#[main_thread]
+fn values() {
+    // An enum's underlying type is the header's, in a struct's layout and in its values.
+    let p = hz::small_pair()
+    let which = switch hz::big() {
+        case Low { 1 }
+        case High { 2 }
+    }
+    println!(
+        "enums {} {} {} {} {} {}",
+        p.s as i32,
+        p.tail,
+        hz::big() as i64,
+        hz::wide() as u32,
+        which,
+        hz::SmallB,
+    )
+    // Sizes cross at their own width, and narrowing one is a cast the program writes.
+    let h: u64 = hz::huge()
+    let s: usize = hz::huge_size()
+    let n: i64 = -1
+    println!("sizes {} {} {} {}", h, s, hz::takes_int(h as i32), hz::takes_unsigned(n as u32))
+    // An array of arrays is indexed with its bounds checked (spec §15.2).
+    let mut m = hz::Matrix{}
+    m.m[1][2] = 5
+    println!("matrix {} {}", m.at(1, 2), m.m.len)
+    // A type over-aligned for `malloc` keeps its alignment on the stack and in a `List`.
+    let one = hz::Aligned{ x: 2 }
+    let mut aligned = List<hz::Aligned>()
+    for i in 0..5 {
+        aligned.push(hz::Aligned{ x: i as f32 })
+    }
+    let mut off = one.misaligned_by()
+    for &a in aligned {
+        off += a.misaligned_by()
+    }
+    println!("aligned {}", off)
+    // A `const` method writing a `mutable` member, on a local and on a static.
+    let c = hz::Hits{ base: 2 }
+    println!("mutable {} {} {}", c.get(), c.get(), hz::Statics::K)
+}
+
+#[main_thread]
+fn callbacks() {
+    println!("callback {}", hz::call_twice(inc, 1))
+    println!("reentered {}", hz::call_twice(reenter, 1))
+    hz::store_callback(double)
+    println!("stored {}", hz::call_stored(21))
+    let handler = hz::Handler{ on_event: double, extra: 1 }
+    println!("handler {} {}", hz::fire(&handler, 3), (handler.on_event)(5))
+    // A virtual call through a base, on derived objects a `List` moved as it grew.
+    let mut ds = List<hz::Derived>()
+    for _ in 0..9 {
+        ds.push(hz::Derived())
+    }
+    let mut sum = 0
+    for &d in ds {
+        sum += hz::call_base(&d)
+    }
+    println!("virtual {} {}", sum, hz::call_base(&hz::VirtualBase()))
+}
+
+#[main_thread]
+fn main() {
+    lifetimes()
+    references()
+    values()
+    callbacks()
+
+    #if CALLBACK_PANICS {
+        println!("{}", hz::call_twice(refuse, 1))
+    }
+    #if THROWS_AFTER_CALLBACK {
+        println!("{}", hz::call_throwing_after(inc, 1))
+    }
+    #if THROWS_IN_EQ {
+        let neg = hz::ThrowsOps{ v: -1 }
+        println!("{}", neg == neg)
+    }
+    #if THROWS_IN_DEFAULT {
+        let t = hz::ThrowsDefault()
+        println!("{}", t.v)
+    }
+    let a = hz::ThrowsOps{ v: 60 }
+    let b = a + hz::ThrowsOps{ v: 1 }
+    println!("sum {}", b.v)
+    let c = a + b
+    println!("not reached {}", c.v)
+}

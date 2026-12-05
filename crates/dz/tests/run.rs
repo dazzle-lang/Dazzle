@@ -990,6 +990,50 @@ fn a_cpp_exception_that_is_not_a_std_exception_is_a_panic() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// T-0369: `tests/run/cpphazards` ends at an exception from `operator+`; each of its flags
+/// ends it at another panic at the C++ boundary instead, every one a Dazzle panic at the
+/// Dazzle call (D-0149): a callback that panics while C++ calls it, an exception thrown once
+/// a callback returned, one from `operator==`, and one from a default constructor.
+#[test]
+fn cpp_hazards_panic_where_each_flag_says() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let cases = [
+        ("CALLBACK_PANICS", "panic: callback refused 2", "src/main.dz:42"),
+        (
+            "THROWS_AFTER_CALLBACK",
+            "panic: C++ exception from `hz::call_throwing_after`: after the callback returned 2",
+            "src/main.dz:212",
+        ),
+        (
+            "THROWS_IN_EQ",
+            "panic: C++ exception from `hz::ThrowsOps::operator==`: a negative compared",
+            "src/main.dz:216",
+        ),
+        (
+            "THROWS_IN_DEFAULT",
+            "panic: C++ exception from `hz::ThrowsDefault`: no default today",
+            "src/main.dz:219",
+        ),
+    ];
+    let dir = copy_fixture("cpphazards", "dz_cpp_hazard_flags");
+    for (flag, message, at) in cases {
+        let out = Command::new(dz())
+            .args(["run", dir.to_str().unwrap(), "--flag", flag])
+            .output()
+            .expect("failed to run dz");
+        let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{flag}: expected a panic\n{stderr}");
+        assert!(stdout.ends_with("virtual 81 7"), "{flag}: the rest ran first\n{stdout}");
+        assert!(stderr.contains(message), "{flag}: {stderr}");
+        assert!(stderr.contains(at), "{flag}: {stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Integer overflow wraps in every build (spec §5.1, 18.63), including at `-O2`, where an
 /// optimiser assuming signed overflow never happens would fold `x + 1 > x` to `true`. And
 /// `or unreachable` panics in every build; only inside `unsafe`, a block or an `unsafe fn`,
@@ -3773,6 +3817,118 @@ fn a_cpp_class_with_virtual_functions_is_not_built_with_a_literal() {
     assert_eq!(stderr.matches("DZ0710").count(), 1, "expected the literal refused:\n{stderr}");
     assert!(stderr.contains("`pr::Poly()`"), "the help names the constructor:\n{stderr}");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// T-0369: the hazards at the C++ boundary that are refused at compile time, one program
+/// each, each refused once with its code. The ones that are defined at run time are
+/// `tests/run/cpphazards`.
+#[test]
+fn cpp_interop_hazards_are_refused() {
+    const HEADER: &str = "#pragma once
+namespace hz {
+class Grower {
+public:
+    Grower();
+    Grower(const Grower&) = delete;
+    ~Grower();
+    int& at(int i);
+    const int& peek(int i) const;
+    int* data_ptr();
+    void grow();
+private:
+    int* data;
+    int n;
+};
+void refill(Grower& g, const int& value);
+void fill_n(int* out, int n, int v);
+const int& identity(const int& x);
+const char* transient(int i);
+class Abstract {
+public:
+    virtual ~Abstract() = default;
+    virtual int g() const = 0;
+};
+class Base {
+public:
+    Base() {}
+    virtual int f() const { return 7; }
+};
+class Derived : public Base {
+public:
+    Derived() {}
+    int f() const override { return 9; }
+};
+class Kept {
+public:
+    explicit Kept(int v) : v(v) {}
+    Kept(Kept&& o) : v(o.v) {}
+    int v;
+};
+}
+";
+    let cases: &[(&str, &str, &str)] = &[
+        // An abstract class has no constructor to call, nor a literal (spec §15.2).
+        ("abstract_ctor", "    let a = hz::Abstract()\n    println!(\"{}\", a.g())\n", "DZ0503"),
+        ("abstract_literal", "    let a = hz::Abstract{}\n    println!(\"{}\", a.g())\n", "DZ0710"),
+        // A reference a method returns into its object, held across a method that may free
+        // what it points into: every C++ method may kill its object (D-0094).
+        (
+            "ref_across_method",
+            "    let mut g = hz::Grower()\n    let r = g.at(0)\n    g.grow()\n    r = 5\n",
+            "DZ0413",
+        ),
+        // A function killing through `T&` while reading through `const T&` into the same
+        // object: refused, though `&mut x` and `&x` to one that kills nothing are not.
+        (
+            "kill_and_read_one_object",
+            "    let mut g = hz::Grower()\n    hz::refill(&mut g, g.peek(0))\n",
+            "DZ0413",
+        ),
+        // A raw pointer into the object is tied to it as a reference is.
+        (
+            "pointer_across_method",
+            "    let mut g = hz::Grower()\n    let p = g.data_ptr()\n    g.grow()\n    \
+             hz::fill_n(p, 4, 7)\n",
+            "DZ0413",
+        ),
+        // A reference C++ hands back into an argument does not outlive the argument.
+        (
+            "ref_to_local_returned",
+            "    println!(\"{}\", get(&1))\n}\n\n#[main_thread]\nfn get(y: &i32) -> &i32 in y {\n    \
+             let x = 5\n    return hz::identity(&x)\n",
+            "DZ0413",
+        ),
+        // A C string C++ returns is tied to nothing, so it does not become a reference.
+        ("untied_c_string", "    let a = hz::transient(1) or \"none\"\n    println!(\"{}\", a)\n", "DZ0418"),
+        // A derived class is not its base by value: no slicing.
+        ("slice_to_base", "    let b: hz::Base = hz::Derived()\n    println!(\"{}\", b.f())\n", "DZ0501"),
+        // A class kept on the heap with no default constructor has no default.
+        ("heap_kept_no_default", "    let k: hz::Kept\n    println!(\"{}\", k.v)\n", "DZ0590"),
+        // Without `keeps`, a C++ constructor is `unsafe` to call: C++ hands it `this`, which it
+        // could keep (spec §15.2). The recipe of this case alone leaves `keeps` out.
+        ("unvouched_constructor", "    let k = hz::Kept(1)\n    println!(\"{}\", k.v)\n", "DZ0528"),
+    ];
+    for (name, body, code) in cases {
+        let keeps = if *name == "unvouched_constructor" { "" } else { "keeps = []\n" };
+        let dir = scratch(
+            &format!("dz_cpp_hazard_{name}"),
+            &format!(
+                "[module]\nname = \"h\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+                 std = {{ open = true }}\nlib = {{ cpp = \"api\", namespaces = [\"hz\"] }}\n\n\
+                 [cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.hpp\"]\n{keeps}"
+            ),
+            &format!("fn main() {{\n{body}}}\n"),
+        );
+        std::fs::write(dir.join("api.hpp"), HEADER).unwrap();
+        let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let _ = std::fs::remove_dir_all(&dir);
+        if stderr.contains("DZ0703") {
+            return; // no libclang here
+        }
+        assert_eq!(stderr.matches("error[").count(), 1, "{name}: expected one error:\n{stderr}");
+        assert!(stderr.contains(&format!("error[{code}]")), "{name}: expected {code}:\n{stderr}");
+    }
 }
 
 #[test]

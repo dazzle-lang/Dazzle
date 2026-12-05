@@ -1,0 +1,147 @@
+// What T-0369 probed at the C++ boundary and found defined: each class or function here is
+// one hazard a safe Dazzle program meets, and `src/main.dz` shows it handled. What was
+// refused is in `crates/dz/tests/run.rs`; what was neither is a bug task of its own.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+namespace hz {
+
+// Every special member of `Counted` and `Owner` counts, so the program can say each object
+// was built once and destroyed once, whatever Dazzle did with it in between.
+int live();
+int built();
+int destroyed();
+void reset_counts();
+
+// A move constructor that is code: kept on the heap behind the C (spec §15.6). It aborts on
+// a copy or move from, or a destruction of, an object already destroyed.
+class Counted {
+public:
+    explicit Counted(int v);
+    Counted(const Counted& o);
+    Counted(Counted&& o) noexcept;
+    ~Counted();
+    int value() const;
+    bool alive() const;
+
+private:
+    int v;
+    int magic;
+};
+
+// A destructor and nothing else: move-only, moved as its bytes (D-0146).
+class Owner {
+public:
+    explicit Owner(int v);
+    ~Owner();
+    int value() const;
+
+private:
+    int* p;
+};
+
+// A `std::string` member, which libstdc++ keeps inside the object when it is short and
+// points at: the class's move is its member's code, so it is kept on the heap too.
+class Named {
+public:
+    explicit Named(int i);
+    bool ok(int i) const;
+
+private:
+    std::string s;
+};
+
+// `T&` and `const T&` to one value: C++ allows the alias, and this kills nothing.
+int sum_both(int& a, const int& b);
+// A reference back into what it was given.
+const int& identity(const int& x);
+const int& pick(const int& a, const int& b);
+
+// A public field viewed across a non-`const` method of its object.
+struct Field {
+    int a;
+    void bump();
+};
+
+// Enums with a fixed underlying type, narrower and wider than `int`.
+enum Small : std::uint8_t { SmallA = 1, SmallB = 255 };
+enum class Big : std::int64_t { Low = -1, High = 1099511627776 };
+enum Wide : unsigned { WideTop = 0xFFFFFFFFu };
+struct SmallPair {
+    Small s;
+    std::uint8_t tail;
+};
+SmallPair small_pair();
+Big big();
+Wide wide();
+
+// Sizes at the edges of their types.
+std::uint64_t huge();
+std::size_t huge_size();
+int takes_int(int x);
+unsigned takes_unsigned(unsigned x);
+
+// An array of arrays, and a type over-aligned for `malloc`.
+struct Matrix {
+    int m[2][3];
+    int at(int r, int c) const;
+};
+struct alignas(32) Aligned {
+    float x;
+    int misaligned_by() const;  // how far `this` is from its alignment
+};
+
+// A `const` method that writes a `mutable` member.
+struct Hits {
+    int base;
+    mutable int hits;
+    int get() const { return base + ++hits; }
+};
+
+struct Statics {
+    static const int K = 3;
+};
+
+// Callbacks: called back during the call, kept and called later, held in a struct, and
+// called back into a library that is already running one.
+typedef int (*IntFn)(int);
+int call_twice(IntFn f, int x);
+void store_callback(IntFn f);
+int call_stored(int x);
+struct Handler {
+    IntFn on_event;
+    int extra;
+};
+int fire(const Handler& h, int x);
+int call_throwing_after(IntFn f, int x);  // calls `f`, then throws
+
+// A virtual call through a base, on a derived class held in a `List`.
+class VirtualBase {
+public:
+    VirtualBase() {}
+    virtual int f() const { return 7; }
+};
+class Derived : public VirtualBase {
+public:
+    Derived() {}
+    int f() const override { return 9; }
+    int extra = 1;
+};
+int call_base(const VirtualBase& b);
+
+// Exceptions from an operator and from a default constructor.
+struct ThrowsOps {
+    int v;
+    ThrowsOps operator+(const ThrowsOps& o) const;  // past 100
+    bool operator==(const ThrowsOps& o) const;      // a negative `v`
+};
+class ThrowsDefault {
+public:
+    ThrowsDefault();
+    int v;
+};
+
+}  // namespace hz
