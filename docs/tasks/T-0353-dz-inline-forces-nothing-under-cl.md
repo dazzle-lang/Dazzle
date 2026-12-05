@@ -2,7 +2,7 @@
 id: T-0353
 title: DZ_INLINE forces nothing under cl.exe: MSVC never defines __OPTIMIZE__
 milestone: M21
-status: open
+status: done
 kind: bug
 area: codegen
 ---
@@ -46,3 +46,7 @@ row builds with `/WX`.
 | Which functions are written `DZ_INLINE` | `crates/dz_c/src/lib.rs`, `copied_body` and its callers |
 | The MSVC flags of the C build | `crates/dz/src/cbuild.rs`, `build` (the `if msvc` branch) |
 | The test | `crates/dz/tests/run.rs`, `inline_forces_every_call_in_an_optimised_build` |
+
+**Done (2026-12-05).** The fix described above: `/DDZ_OPTIMIZE` in an optimised MSVC build,
+tested in `DZ_INLINE`, and C4714 off. The test's `cl` branch runs on CI's msvc row.
+`docs/log/m21-msvc.md` has the entry.

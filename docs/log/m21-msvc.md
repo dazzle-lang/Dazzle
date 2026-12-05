@@ -138,3 +138,26 @@ clang++ with `-fsanitize=signed-integer-overflow` and no `-fwrapv`, so nothing g
 or in the runtime still leaned on it. It is out of `generated_code`; spec §16.5 says how
 arithmetic wraps without it. `roguelike_frames` had stopped compiling as the roguelike grew,
 which nothing but the bench scripts would have shown, and is fixed.
+
+## `#[inline]` forces inlining under `cl.exe`, and the C output held to `/WX` (T-0353, 2026-12-05)
+
+- **`DZ_INLINE` was a hint under MSVC.** It became `__forceinline` only where
+  `__OPTIMIZE__` was defined, and `cl.exe` never defines it. Now an optimised MSVC build
+  passes `/DDZ_OPTIMIZE` (`cbuild.rs`), and the runtime tests that under `_MSC_VER`. GCC
+  and clang keep `__OPTIMIZE__`, which a user's `DZ_CFLAGS=-O2` on a debug build also sets.
+- **C4714 is off**, "`__forceinline` function not inlined". A body that reaches itself is
+  never marked, but `cl.exe` may still decline one, and that is no fault in the program.
+- **The C output under `/WX`.** CI's msvc row held the C++ output to `/WX`. Once it held
+  the C output to `/WX` too (T-0342), MSVC's C4701 and C4703, "potentially uninitialized
+  local variable", fired on a struct assigned in every `case` of a `switch`. Dazzle's own
+  check has proved such a local assigned before any read (spec §6), so they are off as well,
+  beside C4100, C4189 and C4702.
+- **The bounds checks are inlined at `-O0` again.** The C runtime's `dz_index` and
+  `dz_check_range` were plain `static inline`, where the C++ runtime's access helpers were
+  always-inline for a debug build's frame rate (`m0-m4.md`). They are `DZ_ACCESS` now.
+  The test that held this compiled the C as C++, matched C++'s mangled names, and so held
+  nothing on Linux; it now reads the C's own assembly.
+- **Tested:** `inline_forces_every_call_in_an_optimised_build` also runs where `DZ_CC` is
+  `cl`. It builds the release under `/WX` and reads a `/FAs` listing for a call to the
+  forced `twice`. That branch runs only on CI's msvc row, not on the Linux machine this was
+  written on.

@@ -255,11 +255,15 @@ pub fn build(
         // path returns, and a check the optimiser saw fail. C4701 and C4703, "potentially
         // uninitialized local variable": a guess, which takes a struct assigned in every
         // `case` of a `switch` for one that may not be, where Dazzle's own check has proved
-        // every local assigned before it is read (spec §6).
+        // every local assigned before it is read (spec §6). C4714, "function marked as
+        // `__forceinline` not inlined": `#[inline]` asks for every call to be inlined
+        // (T-0353), and a body that reaches itself is never marked, but `cl.exe` may still
+        // decline one for reasons of its own, its depth limit among them, as GCC's budget
+        // declines a plain `inline`. The program is the same either way.
         for f in ["/nologo", "/std:c11", "/experimental:c11atomics", "/utf-8", "/W4"] {
             flags.push(f.into());
         }
-        for w in ["/wd4100", "/wd4189", "/wd4701", "/wd4702", "/wd4703"] {
+        for w in ["/wd4100", "/wd4189", "/wd4701", "/wd4702", "/wd4703", "/wd4714"] {
             flags.push(w.into());
         }
     } else if !tcc {
@@ -277,7 +281,14 @@ pub fn build(
     let mut opt: Vec<String> = Vec::new();
     match optimize {
         // `cl.exe`'s, as the C++ build's: `/Z7` keeps each object's debug information in it.
-        _ if msvc => opt = crate::toolchain::optimisation(&cc, optimize),
+        // `DZ_OPTIMIZE` is what tells the runtime's `DZ_INLINE` the build optimises, which
+        // GCC and clang say with `__OPTIMIZE__` and `cl.exe` never does (T-0353).
+        _ if msvc => {
+            opt = crate::toolchain::optimisation(&cc, optimize);
+            if optimize != Optimize::Debug {
+                opt.push("/DDZ_OPTIMIZE".into());
+            }
+        }
         Optimize::Debug => {
             opt.push("-O0".into());
             // TCC's own `-g` writes stabs, which today's debuggers read poorly.

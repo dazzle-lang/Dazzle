@@ -81,10 +81,11 @@ dz_Error dz_make_error(uint32_t code, dz_SourceLocation where, dz_str fmt, size_
 dz_Error* dz_checked_error(dz_Error* e, bool message, dz_SourceLocation at);
 
 /* A body written `#[inline]` that cannot reach itself: every call inlines it in an optimised
-   build (spec §12.8, r137), as the C++ output's `DZ_INLINE`. A debug build forces nothing. */
+   build (spec §12.8, r137). A debug build forces nothing. GCC and clang define `__OPTIMIZE__`
+   in an optimised build; `cl.exe` defines nothing, so the build passes it `DZ_OPTIMIZE`. */
 #if defined(__OPTIMIZE__) && (defined(__GNUC__) || defined(__clang__))
 #define DZ_INLINE inline __attribute__((always_inline))
-#elif defined(__OPTIMIZE__) && defined(_MSC_VER)
+#elif defined(DZ_OPTIMIZE) && defined(_MSC_VER)
 #define DZ_INLINE __forceinline
 #else
 #define DZ_INLINE inline

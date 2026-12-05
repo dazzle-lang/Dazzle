@@ -1965,6 +1965,36 @@ fn inline_forces_every_call_in_an_optimised_build() {
             }
         }
     }
+    // `cl.exe` defines no `__OPTIMIZE__`, so an optimised build passes `/DDZ_OPTIMIZE`, which
+    // makes `DZ_INLINE` `__forceinline` (T-0353). Where `DZ_CC` is `cl` (CI's msvc row): the
+    // release build runs, warning-clean under `/WX`, and the C compiled as that build
+    // compiles it leaves no call to `twice` in the listing, while `fact`, never forced, may.
+    if let Some(cl) = c_compiler()
+        .filter(|c| Path::new(c).file_stem().is_some_and(|s| s.eq_ignore_ascii_case("cl")))
+    {
+        let out = Command::new(dz())
+            .args(["run", "--release", dir.to_str().unwrap()])
+            .env("DZ_CFLAGS", "/WX")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "cl --release: {}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "42 120 true");
+        let listing = dir.join("listing");
+        std::fs::create_dir_all(&listing).unwrap();
+        let out = Command::new(&cl)
+            .args(["/nologo", "/c", "/std:c11", "/experimental:c11atomics", "/utf-8", "/O2"])
+            .args(["/DDZ_OPTIMIZE", "/FAs"])
+            .arg(format!("/Fa{}\\", listing.display()))
+            .arg(format!("/Fo{}\\", listing.display()))
+            .arg(dir.join("build/c/inlined.c"))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "cl /FAs: {}", String::from_utf8_lossy(&out.stdout));
+        let asm = std::fs::read_to_string(listing.join("inlined.asm")).unwrap();
+        let calls: Vec<&str> =
+            asm.lines().filter(|l| l.contains("call") && l.contains("inlined__twice")).collect();
+        assert!(calls.is_empty(), "`twice` is forced, yet called:\n{}", calls.join("\n"));
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

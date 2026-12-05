@@ -3752,6 +3752,6 @@ across first, and the tests moved to C before the crate was removed.
   code, the C++ output kept the variant with its payload emptied and so ran that variant's
   `drop`. The C output resets the union to its default, as §6.4 says, and prints nothing.
   The row in §21 says so.
-- **Left over.** MSVC never defines `__OPTIMIZE__`, so `DZ_INLINE` never becomes
-  `__forceinline` under `cl.exe`, and `#[inline]` is a hint there. This could not be
-  checked on Linux, so it is noted rather than changed.
+- **Left over, and since done.** MSVC never defines `__OPTIMIZE__`, so `DZ_INLINE` never
+  became `__forceinline` under `cl.exe`, and `#[inline]` was a hint there. T-0353 fixed it
+  (`m21-msvc.md`).

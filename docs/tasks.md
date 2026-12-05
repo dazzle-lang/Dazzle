@@ -418,10 +418,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 - **[T-0330](tasks/T-0330-what-d-0142-narrower-clauses-body.md)** "What D-0142's narrower clauses and the body-kills hint leave: recursion, the fewest edits, the walk kept, clause order" · deferral, ownership
 
-## M21 — MSVC (1 open)
-
-- **[T-0353](tasks/T-0353-dz-inline-forces-nothing-under-cl.md)** DZ_INLINE forces nothing under cl.exe: MSVC never defines __OPTIMIZE__ · bug, codegen
-
 ## M22 — Placement finished (3 open)
 
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
