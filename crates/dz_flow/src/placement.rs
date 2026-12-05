@@ -301,6 +301,23 @@ pub fn result_functions(hir: &Hir, table: &TypeTable, res: &Resolution) -> HashS
             }
             continue;
         }
+        // A field's default builds into wherever its struct is placed, as a constructor
+        // does, when the field keeps an allocator and the default builds something:
+        // `from: ^mut Allocator = null` allocates nothing, so it has nothing to place (T-0398).
+        if let BodyOwner::FieldDefault { owner, index } = &body.owner {
+            let builds = body.exprs.iter().any(|e| {
+                matches!(e.kind, hir::ExprKind::Call { .. } | hir::ExprKind::StructLit { .. })
+            });
+            if builds
+                && table
+                    .struct_sig(*owner)
+                    .and_then(|s| s.fields.get(*index))
+                    .is_some_and(|f| holds(&f.ty))
+            {
+                out.insert(body.owner.clone());
+            }
+            continue;
+        }
         // A `copy` builds into wherever the copy is placed, as a constructor does (T-0140).
         if let BodyOwner::Copy(owner) = &body.owner {
             if placed_copy_kind(table, res, *owner) == Some(PlacedCopy::Written) {
@@ -1115,6 +1132,8 @@ fn place_body(inputs: &Inputs, body: &Body, proposer: Proposer) -> Option<BodyPl
         let e = ExprId(i as u32);
         if let Some(c) = callable(hir, table, res, results, body, e) {
             found.push((e, c));
+        } else if let Some(c) = placed_literal(table, res, results, body, e) {
+            found.push((e, c));
         } else if copied(table, res, body, e) {
             copies.push(e);
         }
@@ -1273,6 +1292,35 @@ fn lends_anything(table: &TypeTable, body: &Body) -> bool {
 
 /// `e`, when it is a site: a call to a result function, `std`'s `Rc(…)`, or a call whose
 /// callee has a parameter defaulting to `Allocators::Global` that the call leaves out.
+/// A struct literal that leaves out a field whose default takes its struct's placement
+/// (T-0398), `Storage<T>{}`: a site, as a constructor's call is, whose placement those
+/// defaults are built in.
+fn placed_literal(
+    table: &TypeTable,
+    res: &Resolution,
+    results: &HashSet<BodyOwner>,
+    body: &Body,
+    e: ExprId,
+) -> Option<Callable> {
+    let hir::ExprKind::StructLit { fields, .. } = &body.expr(e).kind else { return None };
+    let Ty::Named { sym, .. } = body.ty(e).peeled() else { return None };
+    let sig = table.struct_sig(*sym)?;
+    let placed = fields.iter().enumerate().any(|(i, given)| {
+        given.is_none()
+            && sig.fields.get(i).is_some_and(|f| {
+                let owner = f.declared_in.unwrap_or(*sym);
+                f.has_default && results.contains(&BodyOwner::FieldDefault { owner, index: i })
+            })
+    });
+    placed.then(|| Callable {
+        arg: 0,
+        std: true,
+        result: true,
+        rc: false,
+        name: format!("{}{{…}}", res.symbol(*sym).name),
+    })
+}
+
 fn callable(
     hir: &Hir,
     table: &TypeTable,
@@ -1765,6 +1813,12 @@ impl<'a> Cx<'a> {
         let what = match &self.body.owner {
             BodyOwner::Const(_) | BodyOwner::AssocConst { .. } => Some("a constant's value"),
             BodyOwner::Static(_) => Some("a static's value"),
+            // A field's default is built where the struct it is a field of is, which is
+            // where that struct's constructor or default was placed (T-0398): the default is
+            // the field's value, made once for each struct.
+            BodyOwner::FieldDefault { .. } if self.returns_result && self.is_body_value(e) => {
+                return Ok(Target::Result)
+            }
             BodyOwner::FieldDefault { .. } | BodyOwner::PayloadDefault { .. } => {
                 Some("a field's default")
             }
@@ -1964,6 +2018,22 @@ impl<'a> Cx<'a> {
                 }
                 _ => Ok(Target::Block(block)),
             },
+        }
+    }
+
+    /// Whether `e` is the value an initialiser's body is, or a part of it held by literals
+    /// and moves: its one statement, in its root block.
+    fn is_body_value(&self, mut e: ExprId) -> bool {
+        loop {
+            match self.up.get(&e) {
+                Some(Up::Expr(p)) if holds_part(self.body, self.res, *p, e) => e = *p,
+                Some(Up::Stmt(s)) => {
+                    let root = self.body.block(self.body.root);
+                    return root.stmts.as_slice() == [*s]
+                        && matches!(self.body.stmt(*s).kind, hir::StmtKind::Expr(v) if v == e);
+                }
+                _ => return false,
+            }
         }
     }
 

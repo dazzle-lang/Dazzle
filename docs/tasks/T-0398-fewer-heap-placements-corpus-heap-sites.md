@@ -44,7 +44,12 @@ itself; what follows is every site that is.
    local takes the new value the region holding the old one is reset. Bounded memory, no
    copy.
 6. *"a field's default"* (`ecs`, 7 of its 11 heap sites): a `List` field's default built
-   where the struct is made.
+   where the struct is made. **Built (2026-12-05):** a default that builds into a field
+   keeping an allocator takes its struct's placement, through the constructor or as a
+   literal's own site; `ecs` went from 166 heap allocations to 5 (the region chunks and
+   the output buffer), `generics` from 113 to 65, every benchmark otherwise unchanged
+   (`docs/log/m22-placement.md`). Left: a literal that leaves an owning field out still
+   runs its drop in a region (`release.rs`'s `parts` does not count it whole).
 
 **How to go about it (the user's rule: the concrete case first).** One reason at a time,
 largest first, starting from the program that shows it: make the case, measure it against
@@ -89,6 +94,7 @@ surely as one pushed alone, for 143.8 ms and 170.7 MiB; every other benchmark wi
 |---|---|
 | The proposer, and each heap reason's text | `crates/dz_flow/src/placement.rs` (`kept_in`, `stored_target`, `held_target`, `Refusal` texts) |
 | The region check | `crates/dz_flow/src/ties/body.rs` |
+| Field defaults placed (reason 6) | `placement.rs`'s `result_functions` and `placed_literal`; `dz_c/src/glue.rs`'s `default_except_in` and `field_default_in`; the constructor prologue and `struct_lit` in `dz_c/src/lower.rs` |
 | Counting it | `dz placements <dir>`; the corpus test in `crates/dz_flow/tests/placement.rs` prints "N of M sites placed" per bench program |
 
 **Done when** each reason above is built or decided against, and the table is measured again.

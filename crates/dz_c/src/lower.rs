@@ -717,9 +717,18 @@ impl<'g, 'a> Lower<'g, 'a> {
             // A field the constructor's opening assignments build is built once, from its
             // value: its default does not run first (T-0263, r149).
             let opening = self.ctor_opening(&value_ty);
+            let skip: Vec<usize> = opening.iter().map(|(i, _)| *i).collect();
+            // A constructor that takes a placement builds its fields' defaults there too,
+            // where its struct is placed (T-0398).
+            let placed = self.g.takes_result(&body.owner)
+                && matches!(&value_ty, Ty::Named { sym, .. }
+                    if self.g.defaults_take_placement(*sym, &skip));
             let init = match (&value_ty, opening.is_empty()) {
+                (Ty::Named { sym, args }, _) if placed => Expr::call(
+                    self.g.default_except_in(*sym, args, &skip, true),
+                    vec![Expr::raw(RESULT_PLACEMENT)],
+                ),
                 (Ty::Named { sym, args }, false) => {
-                    let skip: Vec<usize> = opening.iter().map(|(i, _)| *i).collect();
                     Expr::call(self.g.default_except(*sym, args, &skip), vec![])
                 }
                 _ => self.g.default_value(&value_ty),
@@ -3947,7 +3956,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             ExprKind::StructLit { ty: sym, fields } => {
                 let (sym, fields) = (*sym, fields.clone());
-                self.struct_lit(sym, &fields, &ty)
+                self.struct_lit(sym, &fields, &ty, Some(e))
             }
             ExprKind::Tuple(parts) => {
                 let parts = parts.clone();
@@ -4799,7 +4808,16 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
     }
 
-    fn struct_lit(&mut self, sym: SymbolId, fields: &[Option<ExprId>], ty: &Ty) -> Expr {
+    /// A struct literal. `at`, the literal's own expression, is a placement site when a field
+    /// it leaves out has a default that takes its struct's placement (T-0398): those defaults
+    /// are built where the site is placed.
+    fn struct_lit(
+        &mut self,
+        sym: SymbolId,
+        fields: &[Option<ExprId>],
+        ty: &Ty,
+        at: Option<ExprId>,
+    ) -> Expr {
         let c = self.g.c_ty(ty);
         let args = match ty {
             Ty::Named { args, .. } => args.clone(),
@@ -4816,6 +4834,17 @@ impl<'g, 'a> Lower<'g, 'a> {
         // A C header's struct leaves the fields a literal does not name to C, which makes
         // them zero (spec §15.2).
         let foreign = self.g.foreign_c_name(sym).is_some() || self.g.wrapped(sym).is_some();
+        // Where the defaults it leaves out are built, when the literal is a placed site: once,
+        // before any of them.
+        let placed = at.filter(|e| self.placement.and_then(|p| p.placed(*e)).is_some());
+        let place = match placed {
+            Some(e) => {
+                let p = self.call_placement(e);
+                let p = if p.is_simple() { p } else { self.temp_of(&self.g.allocator_ptr(), p) };
+                Some(p.text())
+            }
+            None => None,
+        };
         for (i, f) in fields.iter().enumerate() {
             let v = match f {
                 Some(e) => {
@@ -4824,7 +4853,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     self.coerce(v, &et, &field_tys[i])
                 }
                 None if foreign => continue,
-                None => self.g.field_default(sym, &args, i),
+                None => self.g.field_default_in(sym, &args, i, place.as_deref()),
             };
             parts.push(Expr::raw(format!(".{} = {}", names[i], v.text())));
         }
@@ -4887,7 +4916,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let Some(v) = variants.get(index) else { return self.unsupported("a union variant") };
         // A bare variant's payload is the fields of the struct it carries, built whole.
         if let Some(carried) = v.carries {
-            let value = self.struct_lit(carried, payload, &Ty::plain(carried));
+            let value = self.struct_lit(carried, payload, &Ty::plain(carried), None);
             return Expr::Compound(
                 c,
                 vec![

@@ -1,0 +1,106 @@
+// A field's default is built where its struct is placed (T-0398): in a scope's region, a
+// container's home, or wherever the caller keeps a result, through a constructor, a
+// generic struct and a default that is itself a struct with defaults.
+
+struct Bin {
+    pub items: List<i32> = List<i32>()
+    pub names: List<String> = List<String>()
+    pub count: i32 = 0
+}
+
+struct Outer {
+    pub inner: Bin = Bin{}
+    pub tag: String = String::from("outer")
+}
+
+struct Store<T> {
+    pub values: List<T> = List<T>()
+    pub keys: List<u32> = List<u32>()
+}
+
+struct Counted {
+    pub items: List<i32> = List<i32>()
+    pub n: i32
+
+    pub Counted(n: i32) {
+        self.n = n
+        for i in 0..n {
+            items.push(i)
+        }
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        println!("dropped counted {}", items.len())
+    }
+}
+
+fn local() -> usize {
+    let mut b = Bin{}
+    b.items.push(1)
+    b.names.push(String::from("local"))
+    let c = Counted(3)
+    return b.items.len() + b.names.len() + c.items.len()
+}
+
+fn returned(n: i32) -> List<Bin> {
+    let mut out = List<Bin>()
+    for i in 0..n {
+        out.push(Bin{ count: i })
+    }
+    for &mut b in &mut out {
+        b.items.push(b.count)
+        b.names.push(String::from("kept"))
+    }
+    return out
+}
+
+fn nested() -> Outer {
+    let mut o = Outer{}
+    o.inner.items.push(7)
+    o.inner.names.push(String::from("inner"))
+    return o
+}
+
+fn homed(n: u32) -> u64 {
+    let mut stores = HashMap<u32, Store<u64>>()
+    for i in 0..n {
+        stores.insert(i, Store<u64>{})
+        if let &mut s = stores.get_mut(&i) {
+            for j in 0..i {
+                s.values.push(j as u64)
+                s.keys.push(j)
+            }
+        }
+    }
+    let mut sum: u64 = 0
+    for i in 0..n {
+        if let &s = stores.get(&i) {
+            for v in &s.values {
+                sum += v
+            }
+        }
+    }
+    return sum
+}
+
+fn main() {
+    println!("local {}", local())
+    let bins = returned(4)
+    let mut total: i32 = 0
+    for &b in &bins {
+        total += b.items[0] + b.names.len() as i32
+    }
+    println!("returned {} {}", bins.len(), total)
+    let o = nested()
+    println!("nested {} {} {}", o.inner.items[0], o.inner.names[0], o.tag)
+    println!("homed {}", homed(50))
+    let mut each: usize = 0
+    for _ in 0..1000 {
+        let mut b = Bin{}
+        b.items.push(1)
+        each += b.items.len()
+    }
+    println!("each pass {}", each)
+}

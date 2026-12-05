@@ -1,0 +1,9 @@
+[module]
+name    = "region_defaults"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

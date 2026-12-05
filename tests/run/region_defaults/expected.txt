@@ -1,0 +1,6 @@
+dropped counted 3
+local 5
+returned 4 10
+nested 7 inner outer
+homed 19600
+each pass 1000

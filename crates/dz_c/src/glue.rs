@@ -527,6 +527,19 @@ impl Gen<'_> {
     /// A struct with every field but those of `skip` at its default, and those empty: what
     /// a constructor starts from whose opening assignments build those fields (T-0263).
     pub fn default_except(&mut self, sym: SymbolId, args: &[Ty], skip: &[usize]) -> String {
+        self.default_except_in(sym, args, skip, false)
+    }
+
+    /// [`Self::default_except`], and when `placed`, its form that takes the placement the
+    /// struct is built in, `dz_default__T__in(dz_result)`, and builds there each field whose
+    /// default takes one (T-0398): what a constructor that takes a placement starts from.
+    pub fn default_except_in(
+        &mut self,
+        sym: SymbolId,
+        args: &[Ty],
+        skip: &[usize],
+        placed: bool,
+    ) -> String {
         let t = Ty::Named { sym, args: args.to_vec() };
         let mut name = format!("dz_default__{}", self.mangle(&t));
         if !skip.is_empty() {
@@ -535,11 +548,22 @@ impl Gen<'_> {
                 let _ = write!(name, "_{i}");
             }
         }
+        if placed {
+            name.push_str("__in");
+        }
         if !self.helpers.insert(name.clone()) {
             return name;
         }
         let c = self.c_ty(&t);
-        let _ = writeln!(self.helper_protos, "static {c} {name}(void);");
+        let alloc = self.allocator_ptr();
+        let alloc_c = self.c_ty(&alloc);
+        // The parameter, its declaration, and the argument a field's default is given.
+        let (param, extra, at) = if placed {
+            (format!("{alloc_c} dz_result"), format!(", {alloc_c} dz_result"), Some("dz_result"))
+        } else {
+            ("void".to_owned(), String::new(), None)
+        };
+        let _ = writeln!(self.helper_protos, "static {c} {name}({param});");
         let Some(s) = self.table.struct_sig(sym) else { return name };
         // A large one is built where it goes, `{name}__o(&x)`: built in the function's own
         // `v` and returned, `format!`'s 664-byte `Formatter` was zeroed, filled in, then
@@ -578,7 +602,7 @@ impl Gen<'_> {
             if skip.contains(&i) {
                 continue;
             }
-            let d = self.field_default(sym, args, i);
+            let d = self.field_default_in(sym, args, i, at);
             if is_zero(&d) {
                 continue;
             }
@@ -591,16 +615,25 @@ impl Gen<'_> {
                 }
             }
         }
+        // Unused where no field's default here takes the placement.
+        if placed {
+            body.insert_str(0, "    (void)dz_result;\n");
+        }
+        let pass = if placed { ", dz_result" } else { "" };
         if in_place {
-            let _ = writeln!(self.helper_protos, "static void {name}__o({c}* p);");
+            let _ = writeln!(self.helper_protos, "static void {name}__o({c}* p{extra});");
             let _ = write!(
                 self.helper_defs,
-                "static void {name}__o({c}* p) {{\n{body}}}\n\nstatic {c} {name}(void) {{\n    {c} v;\n    {name}__o(&v);\n    return v;\n}}\n\n"
+                "static void {name}__o({c}* p{extra}) {{\n{body}}}\n\nstatic {c} {name}({param}) {{\n    {c} v;\n    {name}__o(&v{pass});\n    return v;\n}}\n\n"
             );
-            self.in_place_defaults.insert(name.clone());
+            // Only the form with no placement is built in place by its callers.
+            if !placed {
+                self.in_place_defaults.insert(name.clone());
+            }
             return name;
         }
-        let _ = write!(self.helper_defs, "static {c} {name}(void) {{\n{body}    return v;\n}}\n\n");
+        let _ =
+            write!(self.helper_defs, "static {c} {name}({param}) {{\n{body}    return v;\n}}\n\n");
         name
     }
 
@@ -750,6 +783,35 @@ impl Gen<'_> {
 
     /// Field `index` of `sym` at its default: the initialiser written for it, or its type's.
     pub fn field_default(&mut self, sym: SymbolId, args: &[Ty], index: usize) -> Expr {
+        self.field_default_in(sym, args, index, None)
+    }
+
+    /// Whether field `index` of `sym` has a default written for it that takes its struct's
+    /// placement (T-0398): one that builds what keeps an allocator.
+    fn field_default_placed(&self, sym: SymbolId, index: usize) -> bool {
+        let Some(f) = self.table.struct_sig(sym).and_then(|s| s.fields.get(index)) else {
+            return false;
+        };
+        let owner = f.declared_in.unwrap_or(sym);
+        f.has_default && self.takes_result(&BodyOwner::FieldDefault { owner, index })
+    }
+
+    /// Whether a struct's default but the fields of `skip` builds anything in its placement:
+    /// then a constructor that takes one starts from `default_except_in`'s placed form.
+    pub fn defaults_take_placement(&self, sym: SymbolId, skip: &[usize]) -> bool {
+        let n = self.table.struct_sig(sym).map_or(0, |s| s.fields.len());
+        (0..n).any(|i| !skip.contains(&i) && self.field_default_placed(sym, i))
+    }
+
+    /// [`Self::field_default`], built in `placement`, C text for a `^mut Allocator`, where
+    /// the default takes one; the heap's when `None`.
+    pub(crate) fn field_default_in(
+        &mut self,
+        sym: SymbolId,
+        args: &[Ty],
+        index: usize,
+        placement: Option<&str>,
+    ) -> Expr {
         let Some(s) = self.table.struct_sig(sym) else { return Expr::raw("0") };
         let Some(f) = s.fields.get(index) else { return Expr::raw("0") };
         if f.has_default {
@@ -760,8 +822,11 @@ impl Gen<'_> {
                 if owner == sym { args.to_vec() } else { self.table.args_as(sym, args, owner) };
             match self.member_name(owner, &owner_args, &member, &format!("default{index}")) {
                 Some(fname) => {
-                    let heap = self.heap_args(&fname);
-                    return Expr::call(fname, heap);
+                    let at = match placement {
+                        Some(p) if self.named_takes_result(&fname) => vec![Expr::raw(p)],
+                        _ => self.heap_args(&fname),
+                    };
+                    return Expr::call(fname, at);
                 }
                 None => {
                     self.unsupported(format!("the default of field `{}`", f.name));

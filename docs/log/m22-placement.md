@@ -705,3 +705,33 @@ Every benchmark in three builds, the same day (clang, median of nine, callgrind)
 
 The step's 8.5 MiB is outgrown member lists the block reuse does not catch; json is still
 under C++'s peak in the last recorded run (165-181 MiB).
+
+## A field's default built where its struct is (T-0398, 2026-12-05)
+
+`ecs` made all 166 of its heap allocations through field defaults: `World`'s and
+`Storage<T>`'s lists are `= List<u32>()`, and a default was compiled as a function of its
+own that took no placement, so a `World()` in a region still built its lists on the heap.
+§14.6 already said a value's owned parts live where the value lives; the defaults now do
+too. A default that builds something (a call or a literal) into a field that keeps an
+allocator takes its struct's placement, as a constructor does; `from: ^mut Allocator =
+null` builds nothing and takes none. A constructor that takes a placement starts from
+`dz_default__T__in(dz_result)`, which hands it to each such default, and a literal that
+leaves such a field out, `m_storages.insert(Storage<T>{})`, is a site of its own, placed
+like a call: the proposer gives it a region, a home or the caller's placement, and the
+region check follows it as it follows a call's result. A default that is itself a literal
+with defaults, `inner: Bin = Bin{}`, passes the placement on.
+
+A literal that leaves an owning field out is still not "built whole" for skipping its drop,
+so its drop runs and frees into the region: safe, and a small cost left for later.
+`tests/run/region_defaults` covers each case; `a_fields_default_is_built_where_its_struct_is_placed`
+pins the proposer and the check.
+
+Every benchmark before and after, the same day (clang, median of ten, callgrind, DHAT):
+
+| program | time (ms) | instructions | peak MiB | heap blocks |
+|---|---|---|---|---|
+| ecs | 126.0 → 124.5 (-1.2%) | 3397M, the same | 12.7, the same | **166 → 5** |
+| generics | 480.0 → 479.6 | 3753M → 3751M | 21.2 → 21.3 | **113 → 65** |
+| roguelike_frames, astar, words, expr, nbody, frame, raytrace, json | within 0.4% | the same | the same | the same |
+
+`ecs`'s five are the region chunks and the output buffer.

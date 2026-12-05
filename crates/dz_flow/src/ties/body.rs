@@ -958,7 +958,10 @@ pub(crate) fn analyse_regions(
         return Vec::new();
     };
     for (i, (site, _, _)) in sites.iter().enumerate() {
-        let copy = !matches!(body.expr(*site).kind, hir::ExprKind::Call { .. });
+        let copy = !matches!(
+            body.expr(*site).kind,
+            hir::ExprKind::Call { .. } | hir::ExprKind::StructLit { .. }
+        );
         if copy && !regions.seen.contains(&i) && regions.refused[i].is_none() {
             regions.refused[i] = Some(RegionRefusal {
                 why: Refusal::Unfollowed("a copy the check does not follow"),
@@ -5805,7 +5808,10 @@ impl Analysis<'_> {
                     let value = self.expr(e);
                     parts.push((e, value));
                 }
-                self.aggregate(&node.ty, parts, node.span)
+                // A literal whose omitted fields' defaults allocate is a site of its own,
+                // as a call is: the defaults are built in its placement (T-0398).
+                let value = self.aggregate(&node.ty, parts, node.span);
+                self.region_site(id, value)
             }
             hir::ExprKind::Tuple(parts) => {
                 // Each part is held while the next is evaluated, as a call's arguments

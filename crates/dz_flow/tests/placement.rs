@@ -2666,12 +2666,13 @@ fn main() {
     // Only `key`, which is copied from and keeps its own memory, skips its drop.
     assert_eq!(skipped("kept"), ["List<i32>"], "{:?}", decisions(&a, p, "kept"));
     // Each of them is in the region all the same, the copy of `key` too: it is the drop that
-    // is kept, not the heap.
+    // is kept, not the heap. `Half{…}` is a site of its own, since its omitted field's
+    // default is built where the literal is placed (T-0398).
     let regions = sites(&a, p, "kept")
         .iter()
         .filter(|s| matches!(s.decision, Decision::Region { .. }))
         .count();
-    assert_eq!(regions, 14, "{:?}", decisions(&a, p, "kept"));
+    assert_eq!(regions, 15, "{:?}", decisions(&a, p, "kept"));
     let labels: Vec<String> = sites(&a, p, "skipped").iter().map(|s| s.label()).collect();
     assert_eq!(labels[0], "region: `skipped`; drop skipped");
 }
@@ -3658,6 +3659,111 @@ fn main() {
     // Not the loop's region, which the `return` leaves: where the list it goes into lives.
     assert_eq!(decisions(&a, &p, "kept"), ["String::from: home: where `out` lives"]);
     assert!(body(&a, &p, "kept").demoted().is_empty());
+}
+
+/// A field's default that builds something is built where its struct is placed, as a
+/// constructor's body is (T-0398): a literal that leaves such a field out is a site of its
+/// own, in a region, a container's home or the caller's placement, and a constructor passes
+/// its placement on to the defaults it starts from. A default that builds nothing, `from:
+/// ^mut Allocator = null`, makes no site, and the region check agrees with all of it.
+#[test]
+fn a_fields_default_is_built_where_its_struct_is_placed() {
+    let a = analyse(
+        r#"
+struct Bin {
+    pub items: List<i32> = List<i32>()
+    pub names: List<String> = List<String>()
+    pub count: i32 = 0
+}
+
+struct Made {
+    pub items: List<i32> = List<i32>()
+    pub n: i32
+
+    pub Made(n: i32) {
+        self.n = n
+        items.push(n)
+    }
+}
+
+struct Lazy {
+    pub ptr: ^mut u8 = null
+    pub from: ^mut Allocator = null
+}
+
+fn local() -> usize {
+    let mut b = Bin{}
+    b.items.push(1)
+    let m = Made(2)
+    let l = Lazy{ ptr: null }
+    let given = Bin{ items: List<i32>(), names: List<String>() }
+    return b.items.len() + m.items.len() + given.items.len()
+}
+
+fn stored(n: i32) -> List<Bin> {
+    let mut out = List<Bin>()
+    for i in 0..n {
+        out.push(Bin{ count: i })
+    }
+    return out
+}
+
+fn made() -> Bin {
+    return Bin{ count: 2 }
+}
+
+fn main() {
+    println!("{} {} {}", local(), stored(3).len(), made().count)
+}
+"#,
+    );
+    let p = place(&a, Proposer::Rules);
+    assert_eq!(
+        decisions(&a, &p, "local"),
+        [
+            "Bin{…}: region: `local`",
+            "Made: region: `local`",
+            "List<i32>: region: `local`",
+            "List<String>: region: `local`",
+        ]
+    );
+    let stored = decisions(&a, &p, "stored");
+    assert_eq!(stored.len(), 2, "{stored:?}");
+    assert!(stored.iter().all(|s| s.contains("result: ")), "{stored:?}");
+    assert_eq!(decisions(&a, &p, "made"), ["Bin{…}: result: where `made`'s caller keeps it"]);
+    for f in ["local", "stored", "made"] {
+        assert!(body(&a, &p, f).demoted().is_empty(), "the check refused a placement in `{f}`");
+    }
+    // Each list default takes the struct's placement; `Lazy`'s and `count`'s build nothing.
+    let res = a.resolution.as_ref().unwrap();
+    let mut defaults: Vec<String> = p
+        .iter()
+        .filter_map(|(owner, b)| match owner {
+            BodyOwner::FieldDefault { owner, index }
+                if res.symbol(*owner).module != res.prelude =>
+            {
+                Some(
+                    b.sites
+                        .iter()
+                        .map(|s| {
+                            format!("{}.{index}: {}", res.symbol(*owner).name, s.decision.label())
+                        })
+                        .collect::<Vec<_>>(),
+                )
+            }
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    defaults.sort();
+    assert_eq!(
+        defaults,
+        [
+            "Bin.0: result: where `Bin`'s caller keeps it",
+            "Bin.1: result: where `Bin`'s caller keeps it",
+            "Made.0: result: where `Made`'s caller keeps it",
+        ]
+    );
 }
 
 /// A list filled on every pass of a loop and returned inside the value the body returns,
