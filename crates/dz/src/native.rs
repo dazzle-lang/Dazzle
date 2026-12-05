@@ -658,8 +658,9 @@ fn c_compiler_for(cxx: &str) -> Option<String> {
 /// its typeinfo vtables. A name already a C++ driver is kept; `None` for one that says
 /// neither, such as TCC, which cannot compile C++ anyway.
 pub(crate) fn cxx_driver_for(cc: &str) -> Option<String> {
-    let path = Path::new(cc);
-    let file = path.file_name()?.to_str()?;
+    // Either separator on every host: `Path` on Linux and macOS reads a Windows path, which
+    // `DZ_CC` may hold, as one file name.
+    let file = cc.rsplit(['/', '\\']).next()?;
     let (stem, ext) = match file.strip_suffix(".exe") {
         Some(s) => (s, ".exe"),
         None => (file, ""),
