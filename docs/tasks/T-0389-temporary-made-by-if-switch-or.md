@@ -2,10 +2,18 @@
 id: T-0389
 title: A temporary made by if, switch, or or format! is never dropped
 milestone: M5
-status: open
+status: done
 kind: bug
 area: ownership
 ---
+
+**Done (2026-12-05).** `place` asks the HIR whether its expression is control flow
+(`is_control`: a block, `if`, `if let`, `switch`, `or`, `format!`), whose value is a
+fresh local, and queues that local's drop on `stmt_drops` as a call's; `&` of one is
+`held` to its block's end, as `&call()` is. The probe prints `drop first` and each form's
+drop; `tests/run/hazards_drops`'s `temporaries` has the four forms and a thousand long
+`format!`s, which `every_program_frees_everything_it_allocates` and ASan with regions off
+find leak-free (each leaked before).
 
 **Needs no input:** the fix below is decided by the spec as it stands. Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
 
@@ -38,6 +46,6 @@ temporary's drop on `stmt_drops`.
 
 | What | Where |
 |---|---|
-| Where a temporary's drop is queued | `crates/dz_c/src/lower.rs`, `place`, `stmt_drops` |
+| Where a temporary's drop is queued | `crates/dz_c/src/lower.rs`, `place` and the `Ref` arm of `expr_value`, by `is_control` |
 
 **Done when** the probe prints `drop first` and each form's drop, `every_program_frees_everything_it_allocates` covers a long `format!` temporary, and regions off is leak-free.

@@ -194,6 +194,9 @@ DZ_NORETURN void dz_static_cycle(const char* name);
 DZ_NORETURN void dz_panic_bounds(size_t index, size_t length, const dz_SourceLocation* where);
 DZ_NORETURN void dz_panic_at(const char* message, const dz_SourceLocation* where);
 DZ_NORETURN void dz_panic_cpp(const char* function, const char* what, const void* where);
+/* An enum from C or C++ holding a value none of its variants has, reaching an exhaustive
+   `switch` (spec §15.2, T-0379). A signed one's value as a signed number. */
+DZ_NORETURN void dz_panic_enum(uint64_t value, bool is_signed, const char* name, const dz_SourceLocation* where);
 DZ_NORETURN void dz_unreachable(void);
 /* `or unreachable` inside `unsafe` in an optimised build: the path is assumed never taken
    (spec §9.4). A compiler with no way to say so checks it as everywhere else. */
@@ -472,6 +475,18 @@ void dz_panic_cpp(const char* function, const char* what, const void* where) {
     if (where) {
         dz_write_location(*(const dz_SourceLocation*)where);
     }
+    fflush(stderr);
+    abort();
+}
+
+void dz_panic_enum(uint64_t value, bool is_signed, const char* name, const dz_SourceLocation* where) {
+    fflush(stdout);
+    if (is_signed) {
+        fprintf(stderr, "panic: `%lld` is none of `%s`'s variants\n", (long long)(int64_t)value, name);
+    } else {
+        fprintf(stderr, "panic: `%llu` is none of `%s`'s variants\n", (unsigned long long)value, name);
+    }
+    dz_write_location(*where);
     fflush(stderr);
     abort();
 }

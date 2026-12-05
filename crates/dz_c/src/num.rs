@@ -84,6 +84,10 @@ impl Gen<'_> {
                     IntTy::I32 | IntTy::U32 => 32,
                     _ => 64,
                 };
+                // What the arithmetic is done in: C promotes an operand narrower than `int` to
+                // `int`, where `65535 * 65535` overflows (T-0388), so a narrow one is computed
+                // in `uint32_t`, as `*` is, and only its low bits kept.
+                let w = if bits < 32 { "uint32_t" } else { u };
                 let (min, max) = int_limits(*i);
                 let opt = self.c_ty(&Ty::Optional(Ty::Int(*i).into()));
                 let (ret, params, body): (String, String, String) = match name {
@@ -97,18 +101,18 @@ impl Gen<'_> {
                     "pow" => (
                         c.into(),
                         format!("{c} x, uint32_t e"),
-                        format!("{u} r = 1, b = ({u})x;\n    while (e) {{ if (e & 1u) {{ r = ({u})(r * b); }} b = ({u})(b * b); e >>= 1; }}\n    return ({c})r;"),
+                        format!("{w} r = 1, b = ({w})({u})x;\n    while (e) {{ if (e & 1u) {{ r = ({w})(r * b); }} b = ({w})(b * b); e >>= 1; }}\n    return ({c})({u})r;"),
                     ),
-                    "wrapping_add" => (c.into(), format!("{c} x, {c} a"), format!("return ({c})(({u})x + ({u})a);")),
-                    "wrapping_sub" => (c.into(), format!("{c} x, {c} a"), format!("return ({c})(({u})x - ({u})a);")),
-                    "wrapping_mul" => (c.into(), format!("{c} x, {c} a"), format!("return ({c})(({u})x * ({u})a);")),
+                    "wrapping_add" => (c.into(), format!("{c} x, {c} a"), format!("return ({c})({u})(({w})x + ({w})a);")),
+                    "wrapping_sub" => (c.into(), format!("{c} x, {c} a"), format!("return ({c})({u})(({w})x - ({w})a);")),
+                    "wrapping_mul" => (c.into(), format!("{c} x, {c} a"), format!("return ({c})({u})(({w})x * ({w})a);")),
                     "checked_add" | "checked_sub" | "checked_mul" | "saturating_add" | "saturating_sub" => {
                         let op = &name[name.find('_').unwrap() + 1..];
                         let check = overflow_check(op, c, u, signed, &min, &max);
                         let result = match op {
-                            "add" => format!("({c})(({u})x + ({u})a)"),
-                            "sub" => format!("({c})(({u})x - ({u})a)"),
-                            _ => format!("({c})(({u})x * ({u})a)"),
+                            "add" => format!("({c})({u})(({w})x + ({w})a)"),
+                            "sub" => format!("({c})({u})(({w})x - ({w})a)"),
+                            _ => format!("({c})({u})(({w})x * ({w})a)"),
                         };
                         if name.starts_with("checked") {
                             (opt.clone(), format!("{c} x, {c} a"), format!("{opt} r = {{ 0 }};\n    if ({check}) {{ return r; }}\n    r.has = true;\n    r.value = {result};\n    return r;"))

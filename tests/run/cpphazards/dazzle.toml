@@ -14,6 +14,7 @@ THROWS_IN_EQ = false          # `operator==` throws
 THROWS_IN_DEFAULT = false     # a default constructor throws
 THROWS_IN_DTOR = false        # a destructor throws where Dazzle drops the value
 THROWS_IN_DEFAULT_LET = false # a default constructor throws for a declaration with no value
+BAD_ENUM = false              # an enum holds a value none of its variants has
 
 # The hazards at the C++ boundary T-0369 found defined (spec §1.1, §15). The recipe vouches
 # that nothing keeps a pointer past the call; what a recipe cannot vouch for is refused, in

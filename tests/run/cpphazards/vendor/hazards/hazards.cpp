@@ -61,6 +61,7 @@ void Field::bump() { a++; }
 SmallPair small_pair() { return SmallPair{SmallB, 7}; }
 Big big() { return Big::High; }
 Wide wide() { return WideTop; }
+Color bad_color() { return static_cast<Color>(9); }
 
 std::uint64_t huge() { return (1ull << 40) + 7; }
 std::size_t huge_size() { return SIZE_MAX; }

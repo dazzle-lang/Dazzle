@@ -275,6 +275,14 @@ fn main() {
         let t: hz::ThrowsDefault
         println!("{}", t.v)
     }
+    #if BAD_ENUM {
+        let n = switch hz::bad_color() {
+            case Red { 1 }
+            case Green { 2 }
+            case Blue { 3 }
+        }
+        println!("{}", n)
+    }
     let a = hz::ThrowsOps{ v: 60 }
     let b = a + hz::ThrowsOps{ v: 1 }
     println!("sum {}", b.v)

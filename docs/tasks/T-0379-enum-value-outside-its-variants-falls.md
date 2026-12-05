@@ -2,10 +2,16 @@
 id: T-0379
 title: An enum value outside its variants falls through switch and reads an uninitialised result
 milestone: M7b
-status: open
+status: done
 kind: bug
 area: interop
 ---
+
+**Done (2026-12-05).** The lowering gives every `switch` on an enum with no `default` one that
+calls `dz_panic_enum(value, signed, name, &location)`, "`9` is none of `Color`'s
+variants", at the `switch`. `tests/run/cpphazards` has `hz::bad_color()` behind
+`BAD_ENUM`, run by `cpp_hazards_panic_where_each_flag_says`; it printed 0 under clang and
+32765 under GCC before. Spec §15.2 says so, r204.
 
 **Needs no input:** the fix below is decided by the spec as it stands. Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
 
@@ -31,7 +37,7 @@ default is unreachable and the C compiler drops it; for an imported one it is th
 
 | What | Where |
 |---|---|
-| A switch lowered | `crates/dz_c/src/lower.rs`, the `Switch` arm |
-| A panic with a location | `crates/dz_c/src/runtime.rs` |
+| A switch lowered, and its default | `crates/dz_c/src/lower.rs`, `switch` |
+| The panic, `dz_panic_enum` | `crates/dz_c/src/runtime.rs` |
 
 **Done when** the probe panics with that message under every compiler, and `tests/run/cpphazards` has it behind a flag.

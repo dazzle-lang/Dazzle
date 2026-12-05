@@ -331,14 +331,13 @@ the release workflow and installer (T-0076).
 **When asked what there is to work on**, answer from the 0.4 plan at the top of this
 section, in its order. Other milestones' open tasks come after.
 
-## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (4 open)
+## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (3 open)
 
-- **[T-0389](tasks/T-0389-temporary-made-by-if-switch-or.md)** A temporary made by if, switch, or or format! is never dropped · bug, ownership
 - **[T-0390](tasks/T-0390-index-check-ignores-wraparound.md)** The index check ignores wraparound · bug, ownership
 - **[T-0395](tasks/T-0395-kill-under-rc-payload-refuses-every.md)** A kill under an Rc's payload refuses every view into it · feature, ownership
 - **[T-0396](tasks/T-0396-reversed-slice-panic-names-wrong-index.md)** A reversed slice's panic names the wrong index, and some kills are reported twice · bug, diagnostics
 
-## M7b — Full C and C++ interop (11 open)
+## M7b — Full C and C++ interop (10 open)
 
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
@@ -348,7 +347,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0375](tasks/T-0375-literal-builds-c-classes-c-would.md)** A literal builds C++ classes C++ would build differently · bug, interop
 - **[T-0377](tasks/T-0377-classes-c-cannot-relocate-as-bytes.md)** Classes C++ cannot relocate as bytes are moved as bytes · bug, interop
 - **[T-0378](tasks/T-0378-raw-pointer-argument-validity-not-checked.md)** A raw pointer argument's validity is not checked through a C call · bug, interop
-- **[T-0379](tasks/T-0379-enum-value-outside-its-variants-falls.md)** An enum value outside its variants falls through switch and reads an uninitialised result · bug, interop
 - **[T-0380](tasks/T-0380-reading-c-union-member-with-invalid.md)** Reading a C union member with invalid bit patterns is safe · bug, interop
 - **[T-0381](tasks/T-0381-c-function-pointer-non-optional-fn.md)** A C function pointer is a non-optional fn, yet zero by default · bug, interop
 
@@ -371,7 +369,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (16 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (13 open)
 
 - **[T-0003](tasks/T-0003-handle-or-with-value-fallback.md)** A handle's `or` with a value fallback · feature, ownership
 - **[T-0041](tasks/T-0041-union-variant-carrying-struct-with-constructor.md)** A union variant carrying a struct with a constructor cannot be built · deferral, checker
@@ -384,9 +382,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0094](tasks/T-0094-function-pointers-casts-null-optional-fn.md)** Function pointers: casts, null, optional fn, and C's function-pointer typedefs and globals · design, interop
 - **[T-0170](tasks/T-0170-literal-passed-where-string-wanted-converts.md)** A literal passed where a String is wanted converts, and the converted copy is placed like a written one · feature, language
 - **[T-0386](tasks/T-0386-extend-insert-slice-fill-kill-nothing.md)** extend, insert_slice and fill kill nothing by their signature · bug, ownership
-- **[T-0387](tasks/T-0387-inclusive-range-ending-at-its-type.md)** An inclusive range ending at its type's MAX loops forever or overflows · bug, codegen
-- **[T-0388](tasks/T-0388-u16-wrapping-mul-pow-overflow-c.md)** u16 wrapping_mul and pow overflow C's int · bug, codegen
-- **[T-0391](tasks/T-0391-integer-literal-2-63-or-more.md)** An integer literal of 2^63 or more under as makes the C warn · bug, codegen
 - **[T-0393](tasks/T-0393-stack-overflow-silent-sigsegv-huge-local.md)** A stack overflow is a silent SIGSEGV, and a huge local array has no guard · bug, codegen
 - **[T-0394](tasks/T-0394-u32-as-char-makes-char-that.md)** u32 as char makes a char that is no Unicode scalar value · bug, language
 

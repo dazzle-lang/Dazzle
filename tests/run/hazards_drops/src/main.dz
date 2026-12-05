@@ -64,7 +64,34 @@ fn in_loop(n: i32) {
     println!("loop end {}", keep.name)
 }
 
+fn maybe_res(n: &str, yes: bool) -> Res? {
+    if yes {
+        return res(n)
+    }
+    return none
+}
+
+// A temporary made by `if`, `switch`, `or` or `format!` and only read is dropped as its
+// statement ends (spec §6.5, T-0389), as a call's is: each `drop` comes before the line
+// after it, and a long `format!` in a loop leaks nothing with regions off.
+fn temporaries(n: i32) {
+    let mut a = String::from("t")
+    a.push_str((if n > 0 { res("if-then") } else { res("if-else") }).name.as_str())
+    println!("after if")
+    a.push_str((switch n { case 0 { res("sw-zero") } default { res("sw-many") } }).name.as_str())
+    println!("after switch")
+    a.push_str((maybe_res("or-some", true) or res("or-unused")).name.as_str())
+    a.push_str((maybe_res("or-none", false) or res("or-fallback")).name.as_str())
+    println!("after or")
+    let mut s = String()
+    for i in 0..1000 {
+        s.push_str(format!("{} and a tail long enough to be kept on the heap", i).as_str())
+    }
+    println!("{} {}", a, s.byte_len())
+}
+
 fn main() {
+    temporaries(3)
     maybe_take(res("m1"), true)
     maybe_take(res("m2"), false)
     let ok = fallible(res("f1"), false) or res("f1-fallback")

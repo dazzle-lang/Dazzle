@@ -1592,11 +1592,28 @@ impl<'g, 'a> Lower<'g, 'a> {
                 l.out_loop_labels = Some(scope.lp.unwrap());
             });
             let info = self.out_loop_labels.take().unwrap();
-            let cmp = if inclusive { "<=" } else { "<" };
+            let (cond, step) = if inclusive {
+                // `a..=MAX` (spec §10.4): stepping past the end would wrap, or overflow a
+                // signed type, so the step is taken only below the end and the last pass
+                // clears a flag instead (T-0387).
+                let go = self.fresh("go");
+                self.push(Stmt::Decl {
+                    ty: "bool".into(),
+                    name: go.clone(),
+                    init: Some(Expr::raw("true")),
+                });
+                let e = end.text();
+                (
+                    Expr::raw(format!("{go} && {var} <= {e}")),
+                    Expr::raw(format!("{var} < {e} ? (void){var}++ : (void)({go} = false)")),
+                )
+            } else {
+                (Expr::binary("<", Expr::raw(var.clone()), end), Expr::raw(format!("{var}++")))
+            };
             self.push(Stmt::For {
                 init: Box::new(Stmt::Decl { ty: c, name: var.clone(), init: Some(start) }),
-                cond: Expr::binary(cmp, Expr::raw(var.clone()), end),
-                step: Expr::raw(format!("{var}++")),
+                cond,
+                step,
                 body: stmts,
                 brk: info.brk_used.then_some(info.brk),
                 cont: info.cont_used.then_some(info.cont),
@@ -1626,14 +1643,22 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let n = self.fresh("n");
                 let pass =
                     Pass { item: Expr::raw(n.clone()), ty: elem, owned: false, moved: false };
+                // Stepped only below the end, as a literal range is, so an inclusive one
+                // ending at its type's `MAX` neither wraps nor overflows (T-0387).
+                let go = self.fresh("go");
+                self.push(Stmt::Decl {
+                    ty: "bool".into(),
+                    name: go.clone(),
+                    init: Some(Expr::raw("true")),
+                });
                 (
                     Stmt::Decl {
                         ty: c,
                         name: n.clone(),
                         init: Some(Expr::raw(format!("{r}.start"))),
                     },
-                    Expr::raw(format!("({r}.inclusive ? {n} <= {r}.end : {n} < {r}.end)")),
-                    Expr::raw(format!("{n}++")),
+                    Expr::raw(format!("{go} && ({r}.inclusive ? {n} <= {r}.end : {n} < {r}.end)")),
+                    Expr::raw(format!("{n} < {r}.end ? (void){n}++ : (void)({go} = false)")),
                     pass,
                 )
             }
@@ -2983,7 +3008,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                 self.push(Stmt::If { cond: test, then: t, els: f });
             }
             ExprKind::Switch { subject, arms, default } => {
-                self.switch(*subject, arms, *default, dest)
+                let at = self.body.expr(e).span;
+                self.switch(*subject, arms, *default, dest, at)
             }
             ExprKind::Or { operand, clause } => self.or_expr(*operand, clause, &ty, dest),
             ExprKind::Formatted { args, params, body } => {
@@ -3017,7 +3043,14 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
     }
 
-    fn switch(&mut self, subject: ExprId, arms: &[hir::Arm], default: Option<BlockId>, dest: Dest) {
+    fn switch(
+        &mut self,
+        subject: ExprId,
+        arms: &[hir::Arm],
+        default: Option<BlockId>,
+        dest: Dest,
+        at: dz_span::Span,
+    ) {
         let sty = self.ty(subject).clone();
         let s = self.expr(subject);
         let s = if s.is_simple() { s } else { self.temp_of(&sty, s) };
@@ -3132,7 +3165,25 @@ impl<'g, 'a> Lower<'g, 'a> {
             });
             cases.push((values, stmts));
         }
-        let default = default.map(|b| self.nested(|l| l.block_into(b, dest.clone())));
+        let mut default = default.map(|b| self.nested(|l| l.block_into(b, dest.clone())));
+        // An enum's `switch` covers every variant (spec §10.3), but one from C or C++ can
+        // hold a value none of them has, which would fall through every case and leave the
+        // switch's result unset: it panics, naming the value and the enum (spec §15.2,
+        // T-0379). For a Dazzle enum the path is never taken.
+        if let (None, Ty::Named { sym, .. }) = (&default, &peeled) {
+            if let Some(ItemSig::Enum { backing, .. }) = self.g.table.get(*sym) {
+                let signed = backing.is_signed();
+                let name = self.g.res.symbol(*sym).name.clone();
+                let value = Expr::cast("uint64_t", tag.clone());
+                let flag = Expr::raw(if signed { "true" } else { "false" });
+                let at = self.location(at).addr();
+                let panic = Expr::call(
+                    "dz_panic_enum",
+                    vec![value, flag, Expr::raw(format!("\"{name}\"")), at],
+                );
+                default = Some(vec![Stmt::Expr(panic)]);
+            }
+        }
         self.c_switches -= 1;
         let closed = matches!(&peeled, Ty::Named { sym, .. }
             if matches!(self.g.table.get(*sym), Some(ItemSig::Union { .. })));
@@ -3590,19 +3641,22 @@ impl<'g, 'a> Lower<'g, 'a> {
         Expr::raw(name).addr()
     }
 
-    /// `e` as a place: something whose address can be taken.
+    /// `e` as a place: something whose address can be taken. A value that is no place is
+    /// a temporary, dropped as the statement ends (spec §6.5). Which it is comes from the
+    /// HIR, not the C's shape: `if`, `switch`, `or` and `format!` write their value into
+    /// a fresh local, a name like any place's, and were never dropped (T-0389).
     fn place(&mut self, e: ExprId) -> Expr {
         let v = self.expr(e);
-        if is_lvalue(&v) {
-            v
-        } else {
-            let ty = self.ty(e).clone();
-            let t = self.temp_of(&ty, v);
-            if let Some(glue) = self.g.drop_glue(&ty) {
-                self.stmt_drops.push((t.clone().addr(), glue));
-            }
-            t
+        let made = self.is_control(e);
+        if is_lvalue(&v) && !made {
+            return v;
         }
+        let ty = self.ty(e).clone();
+        let t = if is_lvalue(&v) { v } else { self.temp_of(&ty, v) };
+        if let Some(glue) = self.g.drop_glue(&ty) {
+            self.stmt_drops.push((t.clone().addr(), glue));
+        }
+        t
     }
 
     /// A pointer to the value of `e`, which is of type `T` (a place, or a temporary) or of
@@ -3841,7 +3895,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                     return self.place(place).addr();
                 }
                 let v = self.expr(place);
-                if is_lvalue(&v) {
+                // Control flow's value is in a fresh local, which only looks like a place
+                // (T-0389): it is held, as any other value is.
+                if is_lvalue(&v) && !self.is_control(place) {
                     // `&p[0].value` through a `^T` is a `T const*` to C, which the
                     // reference's type is not.
                     if self.through_read_only(place) {
@@ -6727,7 +6783,10 @@ fn int_literal(v: i128, ty: &Ty) -> Expr {
                     return Expr::raw("INT64_MIN");
                 }
                 Expr::raw(format!("(({c})({v}LL))"))
-            } else if int_bits(*i) == 64 && !i.is_signed() {
+            } else if v > i64::MAX as i128 || (int_bits(*i) == 64 && !i.is_signed()) {
+                // A literal past `i64`'s range has the type of what it is converted from, as
+                // `18446744073709551615 as u64`'s operand does: bare, C reads it as a signed
+                // type too small for it and warns (T-0391); unsigned, it is the value.
                 Expr::raw(format!("UINT64_C({v})"))
             } else if int_bits(*i) == 64 {
                 Expr::raw(format!("INT64_C({v})"))

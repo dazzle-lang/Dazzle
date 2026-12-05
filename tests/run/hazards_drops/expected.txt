@@ -1,3 +1,11 @@
+drop if-then
+after if
+drop sw-many
+after switch
+drop or-some
+drop or-fallback
+after or
+tif-thensw-manyor-someor-fallback 48890
 took m1
 drop m1
 maybe_take end true

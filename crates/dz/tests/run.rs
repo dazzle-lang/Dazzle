@@ -994,8 +994,9 @@ fn a_cpp_exception_that_is_not_a_std_exception_is_a_panic() {
 /// ends it at another panic at the C++ boundary instead, every one a Dazzle panic at the
 /// Dazzle call (D-0149): a callback that panics while C++ calls it, an exception thrown once
 /// a callback returned, one from `operator==`, one from a default constructor called, one
-/// from a destructor (T-0385), and one from a default constructor run for a declaration with
-/// no value (T-0368).
+/// from a destructor (T-0385), one from a default constructor run for a declaration with
+/// no value (T-0368), and an enum value none of its variants has, reaching a `switch`
+/// (T-0379).
 #[test]
 fn cpp_hazards_panic_where_each_flag_says() {
     if c_compiler().is_none() {
@@ -1031,6 +1032,9 @@ fn cpp_hazards_panic_where_each_flag_says() {
             "panic: C++ exception from `hz::ThrowsDefault`: no default today",
             None,
         ),
+        // T-0379: a value none of the enum's variants has panics at the `switch`, where it
+        // would fall through every case and leave the result unset.
+        ("BAD_ENUM", "panic: `9` is none of `Color`'s variants", Some("src/main.dz:279")),
     ];
     let dir = copy_fixture("cpphazards", "dz_cpp_hazard_flags");
     for (flag, message, at) in cases {
@@ -2060,7 +2064,8 @@ fn timings_name_every_phase_on_standard_error() {
 /// A `switch` on a union with no `default` makes its last arm C's `default` (T-0222): the
 /// checker proved the arms exhaustive, and testing the tag again gave the compiler a branch
 /// that cannot be taken, 3% of `raytrace`'s time. An enum's switch keeps its last test,
-/// since an enum from C can hold a value no variant names.
+/// since an enum from C can hold a value no variant names: that value reaches the default,
+/// which panics (T-0379).
 #[test]
 fn a_union_switch_ends_in_else() {
     if c_compiler().is_none() {
@@ -2089,7 +2094,10 @@ fn a_union_switch_ends_in_else() {
     let area = body("area");
     assert!(area.contains("    default:\n    case 2:"), "the last arm is the default:\n{area}");
     let sign = body("sign");
-    assert!(!sign.contains("default:"), "an enum's last arm is tested:\n{sign}");
+    let after = sign.split("default:").nth(1).unwrap_or("");
+    let panics =
+        after.trim_start().trim_start_matches('{').trim_start().starts_with("dz_panic_enum(");
+    assert!(sign.contains("case 1:") && panics, "an enum's last arm is tested:\n{sign}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

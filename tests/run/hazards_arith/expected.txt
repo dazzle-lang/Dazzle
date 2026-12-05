@@ -46,3 +46,22 @@ range in true
 range empty 2147483647 5
 float empty 1
 u8 1 1
+u8 wrap 254 1 1 pow 255
+u8 checked 7 7 7 255 sat 255 0
+i8 wrap -2 1 0 1 pow 1 0
+i8 checked 7 7 7 121 sat 127 -128
+u16 wrap 65534 1 1 pow 65535
+u16 checked 7 7 7 65535 sat 65535 0
+i16 wrap -2 1 1 pow 0 32767
+i16 checked 7 7 7 32761 sat 32767 -32768
+big 18446744073709551615 9223372036854775808 18446744073709551615 -1
+u8 253
+u8 254
+u8 255
+i32 2147483646
+i32 2147483647
+widths 16
+held 21 255
+indexed 0 254
+indexed 1 255
+edges 10

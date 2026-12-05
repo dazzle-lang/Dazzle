@@ -48,6 +48,22 @@ fn id_u16(x: u16) -> u16 {
     return x
 }
 
+fn id_u32(x: u32) -> u32 {
+    return x
+}
+
+fn id_u64(x: u64) -> u64 {
+    return x
+}
+
+fn id_usize(x: usize) -> usize {
+    return x
+}
+
+fn id_isize(x: isize) -> isize {
+    return x
+}
+
 fn id_f64(x: f64) -> f64 {
     return x
 }
@@ -191,10 +207,101 @@ fn methods() {
     println!("u8 {} {}", n * n, n.pow(2))
 }
 
+// Every `Integer` helper at 8 and 16 bits, where C promotes to `int` and `65535 * 65535`
+// overflows it (T-0388): wrapping, pow, and the result of checked and saturating.
+fn narrow_methods() {
+    let x = id_u8(255)
+    let z = id_u8(0)
+    println!("u8 wrap {} {} {} pow {}", x.wrapping_add(x), z.wrapping_sub(x), x.wrapping_mul(x), x.pow(3))
+    println!("u8 checked {} {} {} {} sat {} {}", x.checked_add(x) or 7, z.checked_sub(x) or 7, x.checked_mul(x) or 7, id_u8(15).checked_mul(id_u8(17)) or 7, x.saturating_add(x), z.saturating_sub(x))
+    let m = id_i8(-128)
+    let p = id_i8(127)
+    println!("i8 wrap {} {} {} {} pow {} {}", p.wrapping_add(p), m.wrapping_sub(p), m.wrapping_mul(m), p.wrapping_mul(p), p.pow(2), m.pow(3))
+    println!("i8 checked {} {} {} {} sat {} {}", p.checked_add(p) or 7, m.checked_sub(p) or 7, m.checked_mul(id_i8(-1)) or 7, id_i8(-11).checked_mul(id_i8(-11)) or 7, p.saturating_add(p), m.saturating_sub(p))
+    let d = id_u16(65535)
+    let o = id_u16(0)
+    println!("u16 wrap {} {} {} pow {}", d.wrapping_add(d), o.wrapping_sub(d), d.wrapping_mul(d), d.pow(3))
+    println!("u16 checked {} {} {} {} sat {} {}", d.checked_add(d) or 7, o.checked_sub(d) or 7, d.checked_mul(d) or 7, id_u16(255).checked_mul(id_u16(257)) or 7, d.saturating_add(d), o.saturating_sub(d))
+    let hm = id_i16(-32768)
+    let hp = id_i16(32767)
+    println!("i16 wrap {} {} {} pow {} {}", hp.wrapping_add(hp), hm.wrapping_sub(hp), hp.wrapping_mul(hp), hm.pow(2), hp.pow(3))
+    println!("i16 checked {} {} {} {} sat {} {}", hp.checked_add(hp) or 7, hm.checked_sub(hp) or 7, hm.checked_mul(id_i16(-1)) or 7, id_i16(-181).checked_mul(id_i16(-181)) or 7, hp.saturating_add(hp), hm.saturating_sub(hp))
+}
+
+// A literal of 2^63 or more converted with `as` is unsigned in the C, not a signed type too
+// small for it (T-0391).
+fn big_literals() {
+    let arr = [18446744073709551615 as u64, 1]
+    println!("big {} {} {} {}", 18446744073709551615 as u64, 9223372036854775808 as u64, arr[0], 18446744073709551615 as i64)
+}
+
+// An inclusive range ending at its type's `MAX` runs to it and stops, for every width,
+// written in the `for` or held in a variable, never wrapping round or overflowing (T-0387).
+fn ranges() {
+    let top = id_u8(255)
+    for i in top - 2..=top {
+        println!("u8 {}", i)
+    }
+    let m = id_i32(2147483647)
+    for j in m - 1..=m {
+        println!("i32 {}", j)
+    }
+    let mut n = 0
+    for _ in id_i8(126)..=id_i8(127) {
+        n += 1
+    }
+    for _ in id_u16(65534)..=id_u16(65535) {
+        n += 1
+    }
+    for _ in id_i16(32766)..=id_i16(32767) {
+        n += 1
+    }
+    for _ in id_u32(4294967294)..=id_u32(4294967295) {
+        n += 1
+    }
+    for _ in id_u64(18446744073709551614)..=id_u64(18446744073709551615) {
+        n += 1
+    }
+    for _ in id_i64(9223372036854775806)..=id_i64(9223372036854775807) {
+        n += 1
+    }
+    for _ in id_usize(18446744073709551614)..=id_usize(18446744073709551615) {
+        n += 1
+    }
+    for _ in id_isize(9223372036854775806)..=id_isize(9223372036854775807) {
+        n += 1
+    }
+    println!("widths {}", n)
+    let mut last = id_u8(0)
+    let held = id_u8(250)..=id_u8(255)
+    for i in held {
+        if i == id_u8(252) {
+            continue
+        }
+        last = i
+        n += 1
+    }
+    println!("held {} {}", n, last)
+    for i, x in (id_u8(254)..=id_u8(255)).indexed() {
+        println!("indexed {} {}", i, x)
+    }
+    let mut empty = 0
+    for _ in id_u8(5)..=id_u8(4) {
+        empty += 1
+    }
+    for _ in id_i64(-9223372036854775807 - 1)..=id_i64(-9223372036854775807 - 1) {
+        empty += 10
+    }
+    println!("edges {}", empty)
+}
+
 fn main() {
     wrapping()
     constants()
     narrow()
     casts()
     methods()
+    narrow_methods()
+    big_literals()
+    ranges()
 }

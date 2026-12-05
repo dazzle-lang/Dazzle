@@ -210,4 +210,8 @@ struct Bits {
 int bits_s(const Bits& b);
 unsigned bits_u(const Bits& b);
 
+// An enum value none of the enum's variants has, as C and C++ allow (T-0379).
+enum class Color { Red = 1, Green = 2, Blue = 3 };
+Color bad_color();  // 9
+
 }  // namespace hz
