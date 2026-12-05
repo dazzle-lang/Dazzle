@@ -331,12 +331,13 @@ the release workflow and installer (T-0076).
 **When asked what there is to work on**, answer from the 0.4 plan at the top of this
 section, in its order. Other milestones' open tasks come after.
 
-## M7b — Full C and C++ interop (4 open)
+## M7b — Full C and C++ interop (5 open)
 
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
 - **[T-0368](tasks/T-0368-c-class-with-virtual-functions-declared.md)** A C++ class with virtual functions declared with no value has no vtable · bug, interop
+- **[T-0369](tasks/T-0369-c-c-interop-hazards-each-pinned.md)** C and C++ interop hazards, each pinned to an outcome under the sanitizers · feature, interop
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (8 open)
 
@@ -408,10 +409,11 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 - **[T-0330](tasks/T-0330-what-d-0142-narrower-clauses-body.md)** "What D-0142's narrower clauses and the body-kills hint leave: recursion, the fewest edits, the walk kept, clause order" · deferral, ownership
 
-## M22 — Placement finished (2 open)
+## M22 — Placement finished (3 open)
 
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
 - **[T-0340](tasks/T-0340-skip-drop-value-built-by-function.md)** Skip the drop of a value built by a function value, or by a trait default an implementation inherits · feature, ownership
+- **[T-0370](tasks/T-0370-checking-build-that-never-reuses-memory.md)** A checking build that never reuses memory, so a read of released memory is caught · feature, ownership
 
 ## none — not scheduled (16 open)
 
