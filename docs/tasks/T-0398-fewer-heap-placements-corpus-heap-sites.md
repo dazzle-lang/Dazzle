@@ -79,10 +79,9 @@ its whole run, `json` 697,000. So two regions in turn could save the roguelike 1
 parse tree, placed on the heap because `keeps` read `return Json::Object{ members: members
 }` as letting the elements go; that is fixed, with a region reusing the blocks its lists
 outgrow, which kept the peak where the heap had it: 188.7 to 152.8 ms, 162.0 to 161.5 MiB
-(`docs/log/m22-placement.md`). **Left for the user's call:** a `let` and an `or return`
-between a value made each pass and its `push` (json's `key` and `v`) still keep the heap,
-though a path that leaves the loop drops one value at most. Placing them: 145.7 ms and
-172.1 MiB.
+(`docs/log/m22-placement.md`). Then, the user's call after seeing every benchmark: a
+value held by a `let` and pushed inside a literal (json's `key` and `v`) is stored as
+surely as one pushed alone, for 143.8 ms and 170.7 MiB; every other benchmark within 1%.
 
 ## Where the code is
 

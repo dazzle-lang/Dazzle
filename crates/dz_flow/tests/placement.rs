@@ -3663,7 +3663,10 @@ fn main() {
 /// A list filled on every pass of a loop and returned inside the value the body returns,
 /// `return Json::Object{ members: members }`, keeps every element as `return members` does:
 /// its elements go where the caller keeps the result, and the region check agrees (T-0398).
-/// Moved anywhere else, it may let elements go, and the loop's values keep the heap.
+/// Moved anywhere else, it may let elements go, and the loop's values keep the heap. A value
+/// held by a `let` and pushed inside a literal, `push(Entry{ key: key, value: v })`, is
+/// stored as surely as one pushed alone, an `or return` between them included, which leaves
+/// the loop with one value at most; a `continue` between them does not leave it.
 #[test]
 fn a_list_returned_inside_a_literal_keeps_what_each_pass_stores() {
     let a = analyse(
@@ -3679,6 +3682,40 @@ struct Wrap {
 union Tree {
     Leaf { text: String }
     Branch { kids: List<Tree> }
+}
+
+struct Entry {
+    pub key: String
+    pub value: Tree
+}
+
+fn check(i: i32) !-> void {
+    if i < 0 {
+        return error(Failure::Syntax, "negative")
+    }
+}
+
+fn keyed(n: i32) !-> List<Entry> {
+    let mut entries = List<Entry>()
+    for i in 0..n {
+        let key = format!("key number {} of many", i)
+        check(i) or return
+        let v = leaf(i) or return
+        entries.push(Entry{ key: key, value: v })
+    }
+    return entries
+}
+
+fn skipping(n: i32) -> List<Entry> {
+    let mut entries = List<Entry>()
+    for i in 0..n {
+        let key = format!("key number {} of many", i)
+        if i % 2 == 0 {
+            continue
+        }
+        entries.push(Entry{ key: key, value: Tree::Branch{ kids: List<Tree>() } })
+    }
+    return entries
 }
 
 fn plain(n: i32) -> List<String> {
@@ -3724,6 +3761,8 @@ fn main() {
     let a = plain(3)
     let b = wrapped(3)
     let c = branch(3) or panic!("no")
+    let d = keyed(3) or panic!("no")
+    let e = skipping(3)
     let mut out = List<Wrap>()
     handed(3, &mut out)
     println!("{} {} {}", a.len(), b.xs.len(), out.len())
@@ -3731,7 +3770,7 @@ fn main() {
 "#,
     );
     let p = place(&a, Proposer::Rules);
-    for f in ["plain", "wrapped", "branch"] {
+    for f in ["plain", "wrapped", "branch", "keyed"] {
         let d = decisions(&a, &p, f);
         assert!(d.iter().all(|s| s.contains("result: ")), "`{f}`: {d:?}");
         assert!(body(&a, &p, f).demoted().is_empty(), "the check refused a placement in `{f}`");
@@ -3740,4 +3779,7 @@ fn main() {
     // what the region would hold them for.
     let handed = decisions(&a, &p, "handed");
     assert!(handed[1].contains("heap: "), "{handed:?}");
+    // A pass may make the key and go on to the next without storing it.
+    let skipping = decisions(&a, &p, "skipping");
+    assert!(skipping[1].contains("heap: "), "{skipping:?}");
 }

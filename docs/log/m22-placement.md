@@ -688,3 +688,20 @@ Each benchmark, built both ways on the same day (clang, median of five): `json` 
 straight from a call would place the last of it, for 145.7 ms and 172.1 MiB: a `let` and an
 `or return` between a value and its `push` still keep the heap, though leaving the loop
 there drops one value at most. That is left for the user's call, in T-0398.
+
+**The user took it (same day), after seeing every benchmark.** `stored_after_let` now
+finds a `let`'s value moved into the call as part of a literal it is given,
+`push(Member{ key: key, value: v })`, as surely as `push(v)`: an `or return` between them
+already counted as sure, since it leaves the loop, and a `continue` still does not.
+Every benchmark in three builds, the same day (clang, median of nine, callgrind):
+
+| program | time: before, landed, with the step | instructions | peak MiB |
+|---|---|---|---|
+| json | 186.9, 152.7, 143.8 ms (-23.1%) | 1882M, 1784M, 1706M (-9.3%) | 162.3, 162.2, 170.7 |
+| roguelike_frames | 1321.5, 1323.4, 1340.0 ms | 22700M, 22712M, 22712M | 12.3 throughout |
+| frame | 193.5, 192.8, 192.8 ms | 2792M, 2792M, 2801M (+0.3%) | 12.7 throughout |
+| generics | 482.3, 480.0, 481.0 ms | 3753M throughout | 20.9, 21.7, 21.2 |
+| astar, words, expr, nbody, raytrace, ecs | within 1% | the same | the same |
+
+The step's 8.5 MiB is outgrown member lists the block reuse does not catch; json is still
+under C++'s peak in the last recorded run (165-181 MiB).

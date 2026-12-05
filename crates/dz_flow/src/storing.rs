@@ -839,11 +839,10 @@ pub(crate) fn stored_after_let(body: &Body, top: ExprId) -> Option<(ExprId, usiz
         if let hir::StmtKind::Expr(e) = body.stmt(t).kind {
             if let hir::ExprKind::Call { callee: Callee::Method { .. }, args } = &body.expr(e).kind
             {
-                // Only `move(x)`: `x` alone is a copy, and the original still dies here.
-                let given = args.iter().position(|a| {
-                    matches!(body.expr(*a).kind, hir::ExprKind::Move(inner)
-                        if matches!(body.expr(inner).kind, hir::ExprKind::Local(y) if y == x))
-                });
+                // Only `move(x)`: `x` alone is a copy, and the original still dies here. It may
+                // be moved in as part of a literal the call is given, `push(Member{ key: k,
+                // value: v })`, which holds it as surely (T-0398).
+                let given = args.iter().position(|a| moved_within(body, *a, x));
                 if let Some(i) = given {
                     return Some((e, i));
                 }
@@ -864,6 +863,23 @@ pub(crate) fn stored_after_let(body: &Body, top: ExprId) -> Option<(ExprId, usiz
         }
     }
     None
+}
+
+/// Whether `e` is `move(x)`, or a struct, variant, tuple or array literal one of whose
+/// parts is, at any depth.
+fn moved_within(body: &Body, e: ExprId, x: LocalId) -> bool {
+    match &body.expr(e).kind {
+        hir::ExprKind::Move(inner) => {
+            matches!(body.expr(*inner).kind, hir::ExprKind::Local(y) if y == x)
+        }
+        hir::ExprKind::StructLit { .. }
+        | hir::ExprKind::UnionVariant { .. }
+        | hir::ExprKind::Tuple(_)
+        | hir::ExprKind::ArrayLit(_) => {
+            children(body, e).into_iter().any(|c| moved_within(body, c, x))
+        }
+        _ => false,
+    }
 }
 
 // --- a local that grows from itself (T-0146) ---------------------------------------------
