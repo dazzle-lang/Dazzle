@@ -1,0 +1,66 @@
+// Values of an inner block moved, by assignment, out to what outlives the block.
+struct Holder {
+    pub name:  String
+    pub parts: List<String>
+    pub inner: Box<Holder>
+}
+
+union Tagged {
+    Text { s: String }
+    Nothing {}
+}
+
+fn churn() -> usize {
+    let mut junk = List<String>()
+    for _ in 0..100 {
+        junk.push(String::from("junk junk junk junk junk junk junk junk"))
+    }
+    return junk.len()
+}
+
+fn main() {
+    let mut outer = String::from("")
+    let mut h = Holder{ name: String::from(""), parts: List<String>(), inner: null }
+    let mut t = Tagged::Nothing{}
+    let mut pair = (String::from(""), 0)
+    let mut arr = [String::from(""), String::from("")]
+    let mut opt: List<String>? = none
+    {
+        let a = String::from("assigned to a local, long enough for the heap")
+        outer = a
+        let b = String::from("assigned to a field, long enough for the heap")
+        h.name = b
+        let mut c = List<String>()
+        c.push(String::from("in a list moved whole, long enough for the heap"))
+        h.parts = c
+        let d = String::from("a union payload, long enough for the heap")
+        t = Tagged::Text{ s: d }
+        let e = String::from("in a tuple, long enough for the heap")
+        pair = (e, 1)
+        let f = String::from("an array element, long enough for the heap")
+        arr[1] = f
+        let mut g = List<String>()
+        g.push(String::from("in an optional list, long enough for the heap"))
+        opt = g
+        let inner = Holder{ name: String::from("boxed holder, long enough for the heap"), parts: List<String>(), inner: null }
+        h.inner = Box<Holder>(inner)
+    }
+    churn()
+    println!("{}", outer)
+    println!("{}", h.name)
+    println!("{}", h.parts[0])
+    switch t {
+        case Text(&x) {
+            println!("{}", x.s)
+        }
+        case Nothing {}
+    }
+    println!("{} {}", pair.0, pair.1)
+    println!("{}", arr[1])
+    if let &o = opt {
+        println!("{}", o[0])
+    }
+    if let &i = h.inner {
+        println!("{}", i.name)
+    }
+}

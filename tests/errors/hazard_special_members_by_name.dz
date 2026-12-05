@@ -1,0 +1,28 @@
+// expect: DZ0520, DZ0520, DZ0520
+//
+// The special members called by name: a `drop` run twice, a `clone` over a live value.
+struct Res {
+    pub xs: List<i32>
+}
+
+impl Drop for Res {
+    fn drop(&mut self) {
+        println!("drop {}", xs.len())
+    }
+}
+
+fn main() {
+    let mut r = Res{ xs: List<i32>() }
+    r.xs.push(1)
+    r.drop()
+    let mut a = List<i32>()
+    a.push(1)
+    let b = List<i32>()
+    let v = &a[0]
+    a.clone(&b)
+    println!("{}", v)
+    let mut s = String::from("a string longer than fifteen bytes")
+    let t = s.as_str()
+    s.clone(&String::from("x"))
+    println!("{}", t)
+}

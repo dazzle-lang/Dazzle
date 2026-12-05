@@ -1,0 +1,34 @@
+// expect: DZ0424, DZ0424, DZ0413
+//
+// Two calls of one `parallel` block that reach the same list.
+struct World {
+    pub xs: List<i32>
+    pub ys: List<i32>
+}
+
+fn grow(xs: &mut List<i32>) kills xs@items {
+    xs.push(1)
+}
+
+fn read(xs: &List<i32>) {
+    println!("{}", xs.len())
+}
+
+fn main() {
+    let mut w = World{ xs: List<i32>(), ys: List<i32>() }
+    w.xs.push(1)
+    parallel {
+        grow(&mut w.xs)
+        read(&w.xs)
+    }
+    parallel {
+        grow(&mut w.xs)
+        grow(&mut w.xs)
+    }
+    let first = &w.xs[0]
+    parallel {
+        grow(&mut w.xs)
+        read(&w.ys)
+    }
+    println!("{}", first)
+}

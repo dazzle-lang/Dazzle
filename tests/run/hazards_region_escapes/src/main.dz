@@ -1,0 +1,155 @@
+// Values built in a function or a scope that escape it by every road placement must see
+// (spec §14.6): into a static, a container that outlives the scope, a `Box`, an `Rc`, a
+// generic container, through several returns, a trait method and a loop-carried local, with a
+// function that fills and frees its own region run between, so a value left in a released
+// region is read after it was freed.
+struct Store {
+    pub names:  List<String>
+    pub nested: List<List<String>>
+}
+
+struct Kept {
+    pub names: List<String> = List<String>()
+}
+
+static KEPT: Kept = Kept{}
+
+trait Namer {
+    fn name(&self) -> String
+}
+
+struct Fixed {
+    pub text: String
+}
+
+impl Namer for Fixed {
+    fn name(&self) -> String {
+        let mut s = String::from("fixed:")
+        s.push_str(text.as_str())
+        return s
+    }
+}
+
+struct Holder<T> {
+    pub items: List<T>
+}
+
+fn make(n: i32) -> String {
+    let mut s = String::from("made-")
+    // Bound first: a `format!` read in place is never dropped yet (a hole of its own).
+    let tail = format!("{}-with-a-long-enough-tail", n)
+    s.push_str(tail.as_str())
+    return s
+}
+
+fn make2(n: i32) -> String {
+    let t = make(n)
+    return t
+}
+
+fn make3(n: i32) -> String {
+    return make2(n)
+}
+
+fn churn() -> usize {
+    let mut junk = List<String>()
+    for _ in 0..200 {
+        junk.push(String::from("junk junk junk junk junk junk junk junk"))
+    }
+    return junk.len()
+}
+
+#[main_thread]
+fn to_static(n: i32) kills KEPT.names@items {
+    let s = make(n)
+    KEPT.names.push(s)
+}
+
+fn into_store(store: &mut Store, n: i32) kills store.names@items, store.nested@items {
+    let s = make3(n)
+    store.names.push(s)
+    let mut inner = List<String>()
+    inner.push(make(n + 100))
+    store.nested.push(inner)
+}
+
+fn boxed(n: i32) -> Box<String> {
+    let s = make(n)
+    return Box<String>(s)
+}
+
+fn shared(n: i32) -> Rc<String> {
+    let s = make(n)
+    return Rc<String>(s)
+}
+
+fn generic_keep<T>(h: &mut Holder<T>, v: T) kills h.items@items sends v to h {
+    h.items.push(v)
+}
+
+// Kept by a local the loop outlives, then used here. Returned instead, the proposer offers
+// the caller's region and the region check moves it to the heap (T-0397).
+fn loop_carried(n: i32) {
+    let mut acc = String::from("start")
+    for i in 0..n {
+        let piece = make(i)
+        if i % 2 == 0 {
+            acc = piece
+        }
+    }
+    churn()
+    println!("loop {}", acc)
+}
+
+fn swap_out(store: &mut Store) -> String in store@home kills store.names@items, store.names[*] {
+    let fresh = make(999)
+    let old = store.names.pop() or String::from("empty")
+    store.names.push(fresh)
+    return old
+}
+
+fn main() {
+    let mut store = Store{ names: List<String>(), nested: List<List<String>>() }
+    {
+        let s = make3(1)
+        store.names.push(s)
+    }
+    into_store(&mut store, 2)
+    to_static(3)
+    churn()
+    let b = boxed(4)
+    let r = shared(5)
+    let r2 = r
+    let mut h = Holder<String>{ items: List<String>() }
+    {
+        let s = make(6)
+        generic_keep(&mut h, s)
+    }
+    let namer: &Namer = &Fixed{ text: make(7) }
+    let n = namer.name()
+    let old = swap_out(&mut store)
+    churn()
+    for &s in store.names {
+        println!("store {}", s)
+    }
+    for &l in store.nested {
+        for &s in l {
+            println!("nested {}", s)
+        }
+    }
+    for &s in KEPT.names {
+        println!("static {}", s)
+    }
+    if let &v = b {
+        println!("box {}", v)
+    }
+    if let &v = r2 {
+        println!("rc {}", v)
+    }
+    for &s in h.items {
+        println!("generic {}", s)
+    }
+    println!("trait {}", n)
+    loop_carried(5)
+    println!("swapped {}", old)
+}

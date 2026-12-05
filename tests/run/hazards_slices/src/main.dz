@@ -1,0 +1,35 @@
+// Slicing and indexing at the edges, ending with a range whose start is past its end.
+fn id(x: usize) -> usize {
+    return x
+}
+
+fn main() {
+    let arr = [1, 2, 3, 4, 5]
+    let s = arr[id(1)..id(4)]
+    println!("{} {}", s.len(), s[2])
+    let e = arr[id(5)..id(5)]
+    println!("empty {}", e.len())
+    let mut xs = List<i32>()
+    xs.push(1)
+    xs.push(2)
+    let t = xs.as_slice()[id(2)..]
+    println!("tail {}", t.len())
+    println!("slice {}", xs.slice(id(2), id(1)) == none)
+    println!("slice past {}", xs.slice(id(0), id(3)) == none)
+    for i in id(3)..id(1) {
+        println!("never {}", i)
+    }
+    for i in id(1)..=id(0) {
+        println!("never2 {}", i)
+    }
+    let mut n: usize = 0
+    for i in id(0)..=id(0) {
+        n += 1 + i
+    }
+    println!("once {}", n)
+    println!("last {}", arr[id(4)])
+    let text = "héllo"
+    println!("{} {}", text.byte_len, text.slice_bytes(id(0), id(2)) == none)
+    let r = arr[id(3)..id(1)]
+    println!("not reached {}", r.len())
+}

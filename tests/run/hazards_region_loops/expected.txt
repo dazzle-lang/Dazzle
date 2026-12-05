@@ -1,0 +1,4 @@
+tree 31 node-at-depth-2-with-a-long-tail
+chain 1226
+groups 4 item-5-with-a-long-enough-tail item-9-with-a-long-enough-tail
+longest w13-the-longest-one-of-them-all

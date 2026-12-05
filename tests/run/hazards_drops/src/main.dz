@@ -1,0 +1,112 @@
+// Drops along every path: each value dropped exactly once, at the right time.
+struct Res {
+    pub name: String
+}
+
+impl Drop for Res {
+    fn drop(&mut self) {
+        println!("drop {}", name)
+    }
+}
+
+struct Pair {
+    pub a: Res
+    pub b: Res
+}
+
+union Either {
+    Left { r: Res }
+    Right { n: i32 }
+}
+
+fn take(r: Res) {
+    println!("took {}", r.name)
+}
+
+fn res(n: &str) -> Res {
+    return Res{ name: String::from(n) }
+}
+
+fn maybe_take(r: Res, yes: bool) {
+    if yes {
+        take(r)
+    }
+    println!("maybe_take end {}", yes)
+}
+
+fn fallible(r: Res, fail: bool) !-> Res in r@home {
+    if fail {
+        return error("failed")
+    }
+    return r
+}
+
+fn early(r: Res, n: i32) -> i32 {
+    if n > 0 {
+        return n
+    }
+    take(r)
+    return 0
+}
+
+fn in_loop(n: i32) {
+    let mut keep = res("loop-keep")
+    for i in 0..n {
+        let r = res(format!("pass{}", i).as_str())
+        if i == 1 {
+            keep = r
+            continue
+        }
+        if i == 2 {
+            break
+        }
+    }
+    println!("loop end {}", keep.name)
+}
+
+fn main() {
+    maybe_take(res("m1"), true)
+    maybe_take(res("m2"), false)
+    let ok = fallible(res("f1"), false) or res("f1-fallback")
+    println!("got {}", ok.name)
+    let bad = fallible(res("f2"), true) or res("f2-fallback")
+    println!("got {}", bad.name)
+    println!("early {}", early(res("e1"), 1))
+    println!("early {}", early(res("e2"), 0))
+    in_loop(4)
+    let p = Pair{ a: res("pa"), b: res("pb") }
+    take(p.b)
+    println!("after partial")
+    let mut xs = List<Res>()
+    xs.push(res("x0"))
+    xs.push(res("x1"))
+    xs.push(res("x2"))
+    let last = xs.pop() or res("none")
+    println!("popped {}", last.name)
+    let mid = xs.swap_remove(0)
+    println!("swap_removed {}", mid.name)
+    xs.clear()
+    println!("cleared")
+    let mut e = Either::Left{ r: res("left") }
+    e = Either::Right{ n: 3 }
+    println!("reassigned union")
+    e = Either::Left{ r: res("left2") }
+    let mut slot: Res? = res("opt")
+    slot = none
+    println!("opt cleared")
+    slot = res("opt2")
+    let mut over = res("over1")
+    over = res("over2")
+    if let &v = slot {
+        println!("slot {}", v.name)
+    }
+    switch e {
+        case Left(&l) {
+            println!("left {}", l.r.name)
+        }
+        case Right(&r) {
+            println!("right {}", r.n)
+        }
+    }
+    println!("end of main {}", over.name)
+}

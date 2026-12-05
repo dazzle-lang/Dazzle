@@ -1,0 +1,36 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+//
+// A loop's own view of its container, and views of arrays and view structs, held across
+// what frees them: each is to be refused.
+view struct Window {
+    pub items: &[]String
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    for &x in xs {
+        xs.push(x)
+    }
+    for &mut x in xs {
+        xs = List<i32>()
+        x += 1
+    }
+    let mut it = xs.iter_mut()
+    xs.clear()
+    println!("{}", it.valid())
+    let mut arr = [String::from("a"), String::from("b")]
+    let s = arr[0..1]
+    let moved = arr
+    println!("{} {}", s.len, moved[0])
+    let mut names = List<String>()
+    names.push(String::from("n"))
+    let w = Window{ items: names.as_slice() }
+    names.push(String::from("m"))
+    println!("{}", w.items.len)
+    let mut words = List<&str>()
+    let mut owner = String::from("owned text, long enough for the heap")
+    words.push(owner.as_str())
+    owner.push_str("grown")
+    println!("{}", words[0])
+}

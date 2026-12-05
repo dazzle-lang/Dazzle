@@ -1,0 +1,23 @@
+// expect: DZ0413, DZ0413, DZ0407
+//
+// A view out of a `MutexGuard` kept past the guard.
+struct Score {
+    pub points: List<i32>
+}
+
+fn first(m: &Mutex<Score>) -> &i32 {
+    let g = m.lock()
+    let s = g.get()
+    return &s.points[0]
+}
+
+fn main() {
+    let m = Mutex<Score>(Score{ points: List<i32>() })
+    let mut g = m.lock()
+    let v = g.get_mut()
+    v.points.push(1)
+    g = m.lock()
+    println!("{}", v.points.len())
+    let x = m.lock().get()
+    println!("{}", first(&m))
+}

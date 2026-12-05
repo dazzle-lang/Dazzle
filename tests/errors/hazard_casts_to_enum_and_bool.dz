@@ -1,0 +1,19 @@
+// expect: DZ0511, DZ0511
+//
+// A number cast to an enum or a `bool` could make a value the type does not have, and a
+// `switch` over it would match no arm: both casts are refused (spec §10.6).
+enum Color : u8 {
+    Red
+    Green
+    Blue
+}
+
+fn byte(x: u8) -> u8 {
+    return x
+}
+
+fn main() {
+    let c = byte(7) as Color
+    let d = byte(2) as bool
+    println!("{} {}", c as u8, d)
+}

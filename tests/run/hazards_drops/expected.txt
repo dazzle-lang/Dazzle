@@ -1,0 +1,51 @@
+took m1
+drop m1
+maybe_take end true
+drop 
+maybe_take end false
+drop m2
+drop 
+got f1
+drop f2
+got f2-fallback
+drop e1
+early 1
+took e2
+drop e2
+drop 
+early 0
+drop pass0
+drop loop-keep
+drop 
+drop pass2
+loop end pass1
+drop pass1
+took pb
+drop pb
+after partial
+drop 
+drop 
+drop 
+drop 
+popped x2
+drop 
+swap_removed x0
+drop x1
+cleared
+drop left
+reassigned union
+drop opt
+opt cleared
+drop over1
+slot opt2
+left left2
+end of main over2
+drop over2
+drop opt2
+drop left2
+drop x0
+drop x2
+drop 
+drop pa
+drop f2-fallback
+drop f1

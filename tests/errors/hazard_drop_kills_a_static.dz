@@ -1,0 +1,35 @@
+// expect: DZ0415
+//
+// A `drop` that grows a static: at exit it would refill a static already dropped, which
+// nothing frees again. `Drop::drop` says it kills nothing, so the body is refused (spec §6.7,
+// §7.7).
+struct Log {
+    pub lines: List<String> = List<String>()
+}
+
+struct Early {
+    pub n: i32 = 0
+}
+
+impl Drop for Early {
+    #[main_thread]
+    fn drop(&mut self) {
+        println!("early drop sees {} lines", LATE.lines.len())
+        LATE.lines.push(String::from("pushed by early's drop, long enough for the heap"))
+        println!("late refilled to {}", LATE.lines.len())
+    }
+}
+
+static EARLY: Early = Early{}
+static LATE: Log = Log{}
+
+#[main_thread]
+fn note(s: &str) kills LATE.lines@items {
+    LATE.lines.push(String::from(s))
+}
+
+fn main() {
+    note("one line long enough to need the heap")
+    EARLY.n = 1
+    println!("main done")
+}

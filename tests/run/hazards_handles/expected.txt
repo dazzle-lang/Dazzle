@@ -1,0 +1,18 @@
+drop node 
+weak null before false
+drop node first node, long enough for the heap
+weak null after true
+gone
+drop node 
+inside held node, long enough for the heap 1
+drop node held node, long enough for the heap
+after if let true
+drop derived 0
+derived 3 with 1
+drop node 
+drop node 
+counts 2 1
+drop node y
+drop node x
+drop derived 1
+drop derived 0

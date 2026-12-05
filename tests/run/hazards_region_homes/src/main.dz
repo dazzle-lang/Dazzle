@@ -1,0 +1,72 @@
+// A result in an input's home (`in x@home`, spec §6.7, §14.6), the input an inner block's local
+// and the result kept past the block: the local must be placed where the result goes. Each
+// `std` container's element taken out, and a function of the program's own taking a local's
+// value. (`take` and `replace` on a local are not here: they still leave it in the block.)
+fn mine(x: &mut String) -> String in x@home kills x {
+    let s = take(x)
+    return s
+}
+
+fn generic_take<T>(x: &mut T) -> T in x@home kills x {
+    return take(x)
+}
+
+fn main() {
+    let mut names = List<String>()
+    {
+        let mut xs = List<String>()
+        xs.push(String::from("popped, long enough for the heap"))
+        names.push(xs.pop() or String::from("none"))
+    }
+    println!("{}", names[0])
+    {
+        let mut tmp = String::from("mine, long enough for the heap")
+        names.push(mine(&mut tmp))
+    }
+    println!("{}", names[1])
+    {
+        let mut tmp = String::from("generic, long enough for the heap")
+        names.push(generic_take(&mut tmp))
+    }
+    println!("{}", names[2])
+
+    {
+        let mut xs = List<String>()
+        xs.push(String::from("removed, long enough for the heap"))
+        xs.push(String::from("swap-removed, long enough for the heap"))
+        names.push(xs.remove(0))
+        names.push(xs.swap_remove(0))
+    }
+    {
+        let mut m = HashMap<i32, String>()
+        m.insert(1, String::from("map-removed, long enough for the heap"))
+        m.insert(2, String::from("map-replaced, long enough for the heap"))
+        names.push(m.remove(&1) or String::from("none"))
+        names.push(m.replace(2, String::from("new")) or String::from("none"))
+    }
+    {
+        let mut d = Deque<String>()
+        d.push_back(String::from("front, long enough for the heap"))
+        d.push_back(String::from("back, long enough for the heap"))
+        names.push(d.pop_front() or String::from("none"))
+        names.push(d.pop_back() or String::from("none"))
+    }
+    {
+        let mut sm = SlotMap<String>()
+        let k = sm.insert(String::from("slot, long enough for the heap"))
+        names.push(sm.remove(k) or String::from("none"))
+    }
+    {
+        let mut o: String? = String::from("optional, long enough for the heap")
+        if let &mut v = o {
+            names.push(replace(&mut v, String::from("x")))
+        }
+    }
+    let mut junk = List<String>()
+    for _ in 0..100 {
+        junk.push(String::from("junk junk junk junk junk junk junk junk"))
+    }
+    for &n in names {
+        println!("{}", n)
+    }
+}

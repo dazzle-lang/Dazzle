@@ -1,0 +1,44 @@
+// expect: DZ0592, DZ0430, DZ0433, DZ0430, DZ0531
+//
+// Code run at the same time that would race: each is to be refused.
+struct World {
+    pub xs: List<i32>
+    pub ys: List<i32>
+}
+
+static PLAIN: i32 = 0
+
+fn grow(xs: &mut List<i32>) kills xs@items {
+    xs.push(1)
+}
+
+fn read(xs: &List<i32>) {
+    println!("{}", xs.len())
+}
+
+fn bump() {
+    PLAIN += 1
+}
+
+fn keep(r: Rc<i32>) {
+    if let &v = r {
+        println!("{}", v)
+    }
+}
+
+fn main() {
+    let mut w = World{ xs: List<i32>(), ys: List<i32>() }
+    w.xs.push(1)
+    let mut total = 0
+    parallel for &mut x in w.xs {
+        total += x
+    }
+    parallel for &mut x in w.xs {
+        x += w.xs.len() as i32
+    }
+    parallel for &x in w.ys {
+        w.xs.push(x)
+    }
+    let r = Rc<i32>(1)
+    let t = spawn(keep, r)
+}

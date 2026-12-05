@@ -1,0 +1,63 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+//
+// Views into maps, deques, strings, boxes, arrays and union payloads, each held across a
+// change that frees or moves what it points into: every use is to be refused.
+struct Node {
+    pub value: i32
+    pub name: String
+}
+
+union Shape {
+    Circle { r: f32, label: String }
+    Square { side: f32 }
+}
+
+fn main() {
+    let mut m = HashMap<i32, String>()
+    m.insert(1, String::from("one, a value past fifteen bytes"))
+    let v = m.get(&1) or return
+    m.insert(2, String::from("two"))
+    println!("{}", v)
+    let w = m.get_or_insert(3, String::from("three"))
+    let gone = m.remove(&1)
+    println!("{}", w)
+    let mut ks = m.keys()
+    m.clear()
+    println!("{}", ks.valid())
+    let mut dq = Deque<i32>()
+    dq.push_back(1)
+    let f = dq.front() or return
+    dq.push_front(0)
+    println!("{}", f)
+    let mut s = String::from("text past fifteen bytes long")
+    let t = s.as_str()
+    s += "more"
+    println!("{}", t)
+    let u = s.as_str()
+    s.truncate(2)
+    println!("{}", u)
+    let mut b = Box<Node>(Node{ value: 1, name: String::from("boxed") })
+    if let &n = b {
+        b = Box<Node>(Node{ value: 2, name: String::from("again") })
+        println!("{}", n.value)
+    }
+    let mut arr = [String::from("a"), String::from("b")]
+    let e = arr[0].as_str()
+    arr[0] = String::from("c")
+    println!("{}", e)
+    let mut sh = Shape::Circle{ r: 1.0, label: String::from("label past fifteen bytes") }
+    switch sh {
+        case Circle(&c) {
+            sh = Shape::Square{ side: 2.0 }
+            println!("{}", c.label)
+        }
+        case Square(&q) {
+            println!("{}", q.side)
+        }
+    }
+    let mut opt: String? = String::from("optional text past fifteen")
+    if let &o = opt {
+        opt = none
+        println!("{}", o)
+    }
+}

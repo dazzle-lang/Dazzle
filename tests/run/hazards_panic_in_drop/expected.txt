@@ -1,0 +1,6 @@
+panic!
+drop 
+leaving inner first last
+drop last
+drop in list
+panic: drop of in list failed

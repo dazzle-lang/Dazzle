@@ -1,0 +1,21 @@
+// expect: DZ0413, DZ0413
+//
+// A view through one `Rc`, then the value dropped through the other.
+struct Node {
+    pub value: i32
+    pub name: String
+}
+
+fn name_of(r: &Rc<Node>) -> &str {
+    let n = r or panic!("null")
+    return n.name.as_str()
+}
+
+fn main() {
+    let mut a = Rc<Node>(Node{ value: 7, name: String::from("a name longer than fifteen bytes") })
+    let mut b = a.clone()
+    let s = name_of(&a)
+    a = null
+    b = null
+    println!("{}", s)
+}

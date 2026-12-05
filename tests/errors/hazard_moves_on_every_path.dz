@@ -1,0 +1,70 @@
+// expect: DZ0401, DZ0401, DZ0401, DZ0401, DZ0404, DZ0401, DZ0402, DZ0401, DZ0401
+//
+// Uses after a move along every path: each use is to be refused.
+struct Res {
+    pub name: String
+}
+
+impl Drop for Res {
+    fn drop(&mut self) {
+        println!("drop {}", name)
+    }
+}
+
+struct Pair {
+    pub a: Res
+    pub b: Res
+}
+
+fn take(r: Res) {
+    println!("took {}", r.name)
+}
+
+fn fallible(r: Res, fail: bool) !-> i32 {
+    if fail {
+        return error("failed")
+    }
+    take(r)
+    return 1
+}
+
+fn res(n: &str) -> Res {
+    return Res{ name: String::from(n) }
+}
+
+fn main() {
+    let r1 = res("one")
+    if true {
+        take(r1)
+    }
+    println!("{}", r1.name)
+    let r2 = res("two")
+    for i in 0..2 {
+        take(r2)
+    }
+    let r3 = res("three")
+    loop {
+        take(r3)
+        break
+    }
+    println!("{}", r3.name)
+    let r4 = res("four")
+    let n = fallible(r4, true) or { e -> 0 }
+    println!("{} {}", n, r4.name)
+    let p = Pair{ a: res("a"), b: res("b") }
+    take(p.a)
+    let p2 = p
+    let r5 = res("five")
+    let q = Pair{ a: r5, b: r5 }
+    let mut xs = List<Res>()
+    xs.push(res("x"))
+    take(xs[0])
+    let r6 = res("six")
+    let opt: Res? = r6
+    println!("{}", r6.name)
+    let r7 = res("seven")
+    defer {
+        println!("{}", r7.name)
+    }
+    take(r7)
+}

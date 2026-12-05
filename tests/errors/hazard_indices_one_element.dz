@@ -1,0 +1,17 @@
+// expect: DZ0413, DZ0413
+//
+// Two indices that name one element though written apart (spec §6.7, T-0168): `i + 0` is
+// `i`, and `i + -1 as usize` is `i - 1`, so growing one frees the text the other views.
+fn main() {
+    let mut names = List<String>()
+    names.push(String::from("zero, a string long enough for the heap"))
+    names.push(String::from("one, a string long enough for the heap"))
+    names.push(String::from("two, a string long enough for the heap"))
+    let i: usize = 1
+    let a = names[i + 0].as_str()
+    names[i].push_str("-grown-past-its-capacity-for-sure-by-a-lot-of-text")
+    println!("{}", a)
+    let b = names[i + -1 as usize].as_str()
+    names[i - 1].push_str("-grown-past-its-capacity-for-sure-by-a-lot-of-text")
+    println!("{}", b)
+}

@@ -1,0 +1,75 @@
+// Handles at their edges: a `Weak` read after the last `Rc` went, an `Rc` released inside
+// its own `if let`, a `Box` of a derived struct dropped through its base, and a cycle.
+struct Node {
+    pub name: String
+    pub next: Rc<Node> = null
+    pub back: Weak<Node> = null
+    pub hits: i32 = 0
+}
+
+impl Drop for Node {
+    fn drop(&mut self) {
+        println!("drop node {}", name)
+    }
+}
+
+struct Base {
+    pub id: i32
+
+    pub virtual fn describe(&self) -> String {
+        return format!("base {}", id)
+    }
+}
+
+struct Derived : Base {
+    pub extra: List<String>
+
+    pub override fn describe(&self) -> String {
+        return format!("derived {} with {}", id, extra.len())
+    }
+}
+
+impl Drop for Derived {
+    fn drop(&mut self) {
+        println!("drop derived {}", extra.len())
+    }
+}
+
+struct Holder {
+    pub rc: Rc<Node> = null
+}
+
+fn main() {
+    let mut a = Rc<Node>(Node{ name: String::from("first node, long enough for the heap") })
+    let w = Weak<Node>(&a)
+    println!("weak null before {}", w == null)
+    a = null
+    println!("weak null after {}", w == null)
+    if let &n = w {
+        println!("still there {}", n.name)
+    } else {
+        println!("gone")
+    }
+    let mut h = Holder{ rc: Rc<Node>(Node{ name: String::from("held node, long enough for the heap") }) }
+    if let &mut n = h.rc {
+        h.rc = null
+        n.hits += 1
+        println!("inside {} {}", n.name, n.hits)
+    }
+    println!("after if let {}", h.rc == null)
+    let mut d = Derived{ id: 3, extra: List<String>() }
+    d.extra.push(String::from("extra"))
+    let b: Box<Base> = Box<Derived>(d)
+    if let &v = b {
+        println!("{}", v.describe())
+    }
+    let mut x = Rc<Node>(Node{ name: String::from("x") })
+    let mut y = Rc<Node>(Node{ name: String::from("y") })
+    if let &mut xn = x {
+        xn.back = Weak<Node>(&y)
+    }
+    if let &mut yn = y {
+        yn.next = x.clone()
+    }
+    println!("counts {} {}", x.count(), y.count())
+}

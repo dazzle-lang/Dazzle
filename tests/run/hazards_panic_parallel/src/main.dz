@@ -1,0 +1,24 @@
+// A panic on a worker, while other passes are building in their own memory.
+struct Cell {
+    pub items: List<String>
+}
+
+fn check(c: &mut Cell, i: usize) kills c.items@items {
+    for k in 0..20 {
+        c.items.push(format!("cell-{}-{}-with-a-long-enough-tail", i, k))
+    }
+    if i == 37 {
+        panic!("pass {} failed", i)
+    }
+}
+
+fn main() {
+    let mut cells = List<Cell>()
+    for _ in 0..64 {
+        cells.push(Cell{ items: List<String>() })
+    }
+    parallel for i, &mut c in cells.indexed() {
+        check(c, i)
+    }
+    println!("not reached")
+}

@@ -1,0 +1,20 @@
+// expect: DZ0413
+//
+// A view through a `Weak`, kept past the guard, then the last `Rc` dropped.
+struct Node {
+    pub value: i32
+    pub name: String
+}
+
+fn name_of(w: &Weak<Node>) -> &str {
+    let n = w or panic!("gone")
+    return n.name.as_str()
+}
+
+fn main() {
+    let mut a = Rc<Node>(Node{ value: 7, name: String::from("a name longer than fifteen bytes") })
+    let w = Weak<Node>(&a)
+    let s = name_of(&w)
+    a = null
+    println!("{}", s)
+}

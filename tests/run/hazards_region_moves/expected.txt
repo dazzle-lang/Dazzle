@@ -1,0 +1,8 @@
+assigned to a local, long enough for the heap
+assigned to a field, long enough for the heap
+in a list moved whole, long enough for the heap
+a union payload, long enough for the heap
+in a tuple, long enough for the heap 1
+an array element, long enough for the heap
+in an optional list, long enough for the heap
+boxed holder, long enough for the heap

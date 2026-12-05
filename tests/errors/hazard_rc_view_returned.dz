@@ -1,0 +1,25 @@
+// expect: DZ0413, DZ0413
+//
+// A view into an `Rc`'s value returned from a function, then the last `Rc` dropped
+// through another handle.
+struct Node {
+    pub value: i32
+    pub name: String
+}
+
+fn name_of(r: &Rc<Node>) -> &str {
+    let n = r or panic!("null")
+    return n.name.as_str()
+}
+
+fn consume(r: Rc<Node>) {
+    println!("count {}", r.count())
+}
+
+fn main() {
+    let a = Rc<Node>(Node{ value: 7, name: String::from("a name longer than fifteen bytes") })
+    let b = a
+    let s = name_of(&b)
+    consume(b)
+    println!("{}", s)
+}

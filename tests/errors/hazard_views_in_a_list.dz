@@ -1,0 +1,72 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+//
+// A view into a list held across every change that can move its array, directly, through a
+// helper, a generic helper, a whole-struct assignment, `append` and an iterator (spec §6.7).
+// (`extend` and `insert_slice` are left out: their trait says they kill nothing.)
+struct Holder {
+    pub xs: List<i32>
+}
+
+fn grow(xs: &mut List<i32>) kills xs@items {
+    xs.push(9)
+}
+
+fn grow_generic<T>(xs: &mut List<T>, v: T) kills xs@items sends v to xs {
+    xs.push(v)
+}
+
+fn big(x: &i32) -> bool {
+    return x > 5
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let a = &xs[0]
+    xs.reserve(100)
+    println!("{}", a)
+    let b = &xs[0]
+    xs.truncate(0)
+    println!("{}", b)
+    xs.push(1)
+    let c = &xs[0]
+    xs.retain(big)
+    println!("{}", c)
+    xs.push(1)
+    let d = &xs[0]
+    grow(&mut xs)
+    println!("{}", d)
+    let e = &xs[0]
+    grow_generic(&mut xs, 3)
+    println!("{}", e)
+    let mut h = Holder{ xs: List<i32>() }
+    h.xs.push(1)
+    let f = &h.xs[0]
+    h = Holder{ xs: List<i32>() }
+    println!("{}", f)
+    let mut ys = List<i32>()
+    ys.push(5)
+    let g = &ys[0]
+    xs.append(&mut ys)
+    println!("{}", g)
+    let it = xs.iter()
+    xs.push(4)
+    for v in it {
+        println!("{}", v)
+    }
+    let s = xs.as_slice()
+    xs = List<i32>()
+    println!("{}", s.len())
+    let o = &xs[0]
+    xs.shrink_to_fit()
+    println!("{}", o)
+    let p = &xs[0]
+    xs.resize(1000)
+    println!("{}", p)
+    let q = &xs[0]
+    xs.remove_range(0, 1)
+    println!("{}", q)
+    let r = &xs[0]
+    xs.sort()
+    println!("{}", r)
+}

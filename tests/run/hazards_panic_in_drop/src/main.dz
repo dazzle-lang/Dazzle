@@ -1,0 +1,27 @@
+// A panic inside a `drop`, while other values in the scope still need dropping.
+struct Loud {
+    pub name: String
+    pub bad:  bool
+}
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("drop {}", name)
+        if bad {
+            panic!("drop of {} failed", name)
+        }
+    }
+}
+
+fn inner() {
+    let a = Loud{ name: String::from("first"), bad: false }
+    let mut xs = List<Loud>()
+    xs.push(Loud{ name: String::from("in list"), bad: true })
+    let b = Loud{ name: String::from("last"), bad: false }
+    println!("leaving inner {} {}", a.name, b.name)
+}
+
+fn main() {
+    inner()
+    println!("not reached")
+}

@@ -1,0 +1,200 @@
+// Arithmetic and conversions that C leaves undefined, each defined by spec §5.1 and §10.6,
+// and run under UBSan by the sanitizer job: a C operator lowered as it is written would draw
+// a report here. Values come through functions, so the C compiler cannot fold them away.
+
+const BIG: i32 = 2147483647
+
+const SMALL: i32 = -2147483648
+
+const WRAPPED: i32 = BIG + 1
+
+const SHIFTED: i32 = 1 << 40
+
+const DIVIDED: i32 = SMALL / -1
+
+const REM: i32 = SMALL % -1
+
+const UNDER: usize = 3 - 5
+
+const NEG: i32 = -SMALL
+
+const SAT: i32 = 1e20 as i32
+
+const NARROW: i8 = 300 as i8
+
+static DOUBLED: i32 = BIG * 2
+
+fn id_i32(x: i32) -> i32 {
+    return x
+}
+
+fn id_i64(x: i64) -> i64 {
+    return x
+}
+
+fn id_i16(x: i16) -> i16 {
+    return x
+}
+
+fn id_i8(x: i8) -> i8 {
+    return x
+}
+
+fn id_u8(x: u8) -> u8 {
+    return x
+}
+
+fn id_u16(x: u16) -> u16 {
+    return x
+}
+
+fn id_f64(x: f64) -> f64 {
+    return x
+}
+
+fn id_f32(x: f32) -> f32 {
+    return x
+}
+
+// Overflow wraps for signed types too; `MIN / -1` is `MIN` and `MIN % -1` is 0; a shift
+// count is taken modulo the width, a negative one as a large one.
+fn wrapping() {
+    let max = id_i32(2147483647)
+    let min = id_i32(-2147483647 - 1)
+    let m1 = id_i32(-1)
+    println!("add {} sub {} mul {} neg {}", max + 1, min - 1, max * 2, -min)
+    println!("div {} rem {}", min / m1, min % m1)
+    let lmin = id_i64(-9223372036854775807 - 1)
+    let lm1 = id_i64(-1)
+    println!("i64 div {} rem {} neg {} mul {}", lmin / lm1, lmin % lm1, -lmin, lmin * lm1)
+    let bmin = id_i8(-128)
+    let bm1 = id_i8(-1)
+    println!("i8 div {} rem {} neg {} add {}", bmin / bm1, bmin % bm1, -bmin, bmin + bm1)
+    let hmin = id_i16(-32768)
+    let hm1 = id_i16(-1)
+    println!("i16 div {} rem {}", hmin / hm1, hmin % hm1)
+    let one = id_i32(1)
+    let s40 = id_i32(40)
+    let s32 = id_i32(32)
+    let sneg = id_i32(-1)
+    println!("shl40 {} shl32 {} shlneg {} shr40 {} shrneg {}", one << s40, one << s32, one << sneg, min >> s40, min >> sneg)
+    println!("neg shl {} max shl {}", m1 << 3, max << 1)
+    let k: u64 = 1
+    let s64: u64 = 64
+    let s65: u64 = 65
+    println!("u64 shl64 {} shl65 {}", k << s64, k << s65)
+    let a: usize = 3
+    let b: usize = 5
+    println!("usize under {}", a - b)
+    let mut acc = id_i32(2147483600)
+    acc += 100
+    println!("compound {}", acc)
+    acc *= 3
+    println!("compound mul {}", acc)
+    let mut d = min
+    d /= m1
+    let mut r = min
+    r %= m1
+    println!("compound div {} rem {}", d, r)
+}
+
+// The same, folded at compile time.
+#[main_thread]
+fn constants() {
+    let x: i32 = 2147483647 + 1
+    let y: i32 = 1 << 33
+    let z: i64 = -9223372036854775808 / -1
+    let w: u8 = 255 + 1
+    let v: i32 = -2147483648 % -1
+    let s: i32 = -1 >> 40
+    println!("{} {} {} {} {} {}", x, y, z, w, v, s)
+    println!("{} {} {} {} {} {} {} {} {} {}", BIG, SMALL, WRAPPED, SHIFTED, DIVIDED, REM, UNDER, NEG, SAT, NARROW)
+    println!("{}", DOUBLED)
+}
+
+// A narrow integer is promoted to `int` in C before an operator: every result must still
+// wrap at the narrow width, inside a comparison, a shift, a division or a cast.
+fn narrow() {
+    let a = id_u8(200)
+    let b = id_u8(100)
+    let s9 = id_u8(9)
+    println!("u8 add {} mul {} sub {} shl {} shr {}", a + b, a * b, b - a, a << s9, a >> s9)
+    println!("cmp {} {} {}", a + b > id_u8(250), a + b == id_u8(44), a * b < id_u8(40))
+    println!("bitnot {} {} {}", ~a, ~a == id_u8(55), ~a >> id_u8(1))
+    println!("shift {} {}", a << id_u8(1) >> id_u8(1), a << id_u8(1) == id_u8(144))
+    let c = id_i8(127)
+    println!("i8 {} {} {}", c + id_i8(1) < id_i8(0), (c + id_i8(1)) / id_i8(2), -(c + id_i8(1)))
+    let d = id_u16(65535)
+    println!("u16 {} {} {} {}", d + id_u16(1) == id_u16(0), d * d, d * d % id_u16(7), (d + id_u16(1)) / id_u16(2))
+    let e = id_u8(0)
+    println!("sub {} {}", e - id_u8(1) == id_u8(255), (e - id_u8(1)) as u32)
+    let arr = [1, 2, 3]
+    let bump = (id_u8(255) + id_u8(2)) as usize
+    println!("index {}", arr[bump])
+    let mut m = id_u8(250)
+    m += id_u8(10)
+    println!("compound {} {}", m, m == id_u8(4))
+    let mut n = id_u16(65535)
+    n *= d
+    println!("compound u16 {}", n)
+    println!("mixed {}", (a + b) as i32 * 2)
+}
+
+// A float out of an integer's range saturates, NaN becomes 0, a narrowing keeps the low bits.
+fn casts() {
+    let big = id_f64(1e20)
+    let neg = id_f64(-1e20)
+    let zero = id_f64(0.0)
+    let nan = zero / zero
+    let inf = id_f64(1.0) / zero
+    let ninf = id_f64(-1.0) / zero
+    println!("i32 {} {} {} {} {}", big as i32, neg as i32, nan as i32, inf as i32, ninf as i32)
+    println!("i64 {} {} {} {} {}", big as i64, neg as i64, nan as i64, inf as i64, ninf as i64)
+    println!("u8 {} {} {} {}", id_f64(-1.5) as u8, id_f64(300.7) as u8, nan as u8, inf as u8)
+    println!("u64 {} {} {}", big as u64, neg as u64, id_f64(1.8446744073709552e19) as u64)
+    println!("u32 {} {}", id_f64(4294967296.0) as u32, id_f64(-0.9) as u32)
+    println!("i8 {} {}", id_f64(127.9) as i8, id_f64(-128.9) as i8)
+    println!("i64 edge {} {}", id_f64(9223372036854775807.0) as i64, id_f64(-9223372036854775808.0) as i64)
+    let fb = id_f32(3e38)
+    let fz = id_f32(0.0)
+    println!("f32 {} {} {}", fb as i32, (fz / fz) as i32, fb as u16)
+    println!("f32 big {}", id_f64(1e300) as f32)
+    println!("isize {} usize {}", big as isize, neg as usize)
+    let n = id_i32(300)
+    let m = id_i32(-129)
+    println!("narrow {} {} {}", n as i8, m as i8, n as u8)
+    let w: i64 = 9007199254740993
+    println!("to f64 {}", w as f64)
+    let f = id_f64(1e300)
+    let g = f * f
+    println!("{} {} {}", g, g as i32, (zero / zero) as u32)
+}
+
+// `Integer`'s methods at the edges, those C would get wrong on a narrow type left out
+// (wrapping_mul and pow on a `u16`, which overflow C's `int`).
+fn methods() {
+    let a = id_u16(65535)
+    println!("u16 checked_mul {} saturating_add {}", a.checked_mul(a) or 0, a.saturating_add(a))
+    let b = id_i16(-32768)
+    println!("i16 mul {} wrapping_mul {} pow {} abs {}", b * b, b.wrapping_mul(b), b.pow(3), b.abs())
+    println!("i16 checked_mul {} checked_sub {}", b.checked_mul(id_i16(-1)) or 7, b.checked_sub(id_i16(1)) or 7)
+    let c = id_i32(-2147483647 - 1)
+    println!("i32 abs {} pow {} checked_mul {} sat_sub {}", c.abs(), c.pow(2), c.checked_mul(id_i32(-1)) or 7, c.saturating_sub(id_i32(1)))
+    println!("zeros {} {} {} {}", id_u16(0).trailing_zeros(), id_u16(0).leading_zeros(), id_i32(0).leading_zeros(), b.leading_zeros())
+    let lo = id_i32(-2147483647 - 1)
+    let hi = id_i32(2147483647)
+    let r = Random::range(lo, hi)
+    println!("range in {}", r >= lo && r < hi)
+    println!("range empty {} {}", Random::range(hi, lo), Random::range(id_i32(5), id_i32(5)))
+    println!("float empty {}", Random::range<f32>(1.0, 1.0))
+    let n = id_u8(255)
+    println!("u8 {} {}", n * n, n.pow(2))
+}
+
+fn main() {
+    wrapping()
+    constants()
+    narrow()
+    casts()
+    methods()
+}

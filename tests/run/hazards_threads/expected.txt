@@ -1,0 +1,5 @@
+cells 316800 3200
+lists 300 200 item-199-with-a-tail-past-fifteen
+rc 3000 3000 1001
+rc passes 3000 1001
+threads 5000 5000

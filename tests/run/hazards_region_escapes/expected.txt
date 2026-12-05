@@ -1,0 +1,10 @@
+store made-1-with-a-long-enough-tail
+store made-999-with-a-long-enough-tail
+nested made-102-with-a-long-enough-tail
+static made-3-with-a-long-enough-tail
+box made-4-with-a-long-enough-tail
+rc made-5-with-a-long-enough-tail
+generic made-6-with-a-long-enough-tail
+trait fixed:made-7-with-a-long-enough-tail
+loop made-4-with-a-long-enough-tail
+swapped made-2-with-a-long-enough-tail

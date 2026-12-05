@@ -1,0 +1,31 @@
+// expect: DZ0415, DZ0415
+//
+// A trait method that promises to kill nothing, implemented by a body that grows a list,
+// for a struct of the program's own and for std's `List`.
+trait Grow {
+    fn grow(&mut self)
+}
+
+struct Bag {
+    pub xs: List<i32>
+}
+
+impl Grow for Bag {
+    fn grow(&mut self) {
+        xs.push(1)
+    }
+}
+
+impl Grow for List<i32> {
+    fn grow(&mut self) {
+        self.push(1)
+    }
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let a = &xs[0]
+    xs.grow()
+    println!("{}", a)
+}

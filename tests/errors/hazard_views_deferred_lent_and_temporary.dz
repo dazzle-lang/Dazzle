@@ -1,0 +1,26 @@
+// expect: DZ0413, DZ0413, DZ0407
+//
+// A `defer` that reads a view killed before it runs, a view handed in beside what a call
+// kills, a view kept from a temporary.
+fn push_from(xs: &mut List<String>, s: &str) kills xs@items {
+    xs.push(String::from(s))
+}
+
+fn make() -> String {
+    return String::from("a temporary long enough for the heap")
+}
+
+fn main() {
+    let mut xs = List<String>()
+    xs.push(String::from("first, long enough for the heap"))
+    let s = xs[0].as_str()
+    defer {
+        println!("{}", s)
+    }
+    xs.clear()
+    push_from(&mut xs, xs[0].as_str())
+    let t = make().as_str()
+    let a = String::from("original, long enough for the heap")
+    let v = a.as_str()
+    println!("{} {}", t, v)
+}

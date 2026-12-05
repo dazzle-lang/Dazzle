@@ -1,0 +1,110 @@
+// Code that runs at the same time, accepted by the checks of spec §22: every pass and call
+// touches what is its own, counts shared through `Rc` change atomically, and what the
+// passes build lives in the worker's own memory.
+struct Cell {
+    pub items: List<String>
+    pub total: i64
+}
+
+struct Tex {
+    pub w: i32
+}
+
+struct Totals {
+    pub sum: i64
+}
+
+static HITS: Atomic<u32> = Atomic<u32>(0)
+
+static SHARED: Mutex<i64> = Mutex<i64>(0)
+
+fn fill(xs: &mut List<String>, n: i32) kills xs@items {
+    for i in 0..n {
+        xs.push(format!("item-{}-with-a-tail-past-fifteen", i))
+    }
+}
+
+fn count_tex(texs: &List<Rc<Tex>>, out: &mut Totals) {
+    for &t in texs {
+        if let &v = t {
+            out.sum += v.w as i64
+        }
+    }
+}
+
+fn worker(n: u32) {
+    for _ in 0..n {
+        HITS.add(1)
+        let mut g = SHARED.lock()
+        let v = g.get_mut()
+        v += 1
+    }
+}
+
+fn main() {
+    let mut cells = List<Cell>()
+    for _ in 0..64 {
+        cells.push(Cell{ items: List<String>(), total: 0 })
+    }
+    parallel for i, &mut c in cells.indexed() {
+        for k in 0..50 {
+            c.items.push(format!("cell-{}-item-{}-past-fifteen-bytes", i, k))
+        }
+        let mut scratch = List<i64>()
+        for k in 0..100 {
+            scratch.push(k as i64)
+        }
+        for &x in scratch {
+            c.total += x
+        }
+    }
+    let mut grand: i64 = 0
+    let mut texts: usize = 0
+    for &c in cells {
+        grand += c.total
+        texts += c.items.len()
+    }
+    println!("cells {} {}", grand, texts)
+
+    let mut a = List<String>()
+    let mut b = List<String>()
+    parallel {
+        fill(&mut a, 300)
+        fill(&mut b, 200)
+    }
+    println!("lists {} {} {}", a.len(), b.len(), b[199])
+
+    let tex = Rc<Tex>(Tex{ w: 3 })
+    let mut texs = List<Rc<Tex>>()
+    for _ in 0..1000 {
+        texs.push(tex.clone())
+    }
+    let mut t1 = Totals{ sum: 0 }
+    let mut t2 = Totals{ sum: 0 }
+    parallel {
+        count_tex(&texs, &mut t1)
+        count_tex(&texs, &mut t2)
+    }
+    println!("rc {} {} {}", t1.sum, t2.sum, tex.count())
+    let mut reads: i64 = 0
+    let mut sums = List<i64>()
+    for _ in 0..1000 {
+        sums.push(0)
+    }
+    parallel for i, &mut s in sums.indexed() {
+        if let &v = texs[i] {
+            s = v.w as i64
+        }
+    }
+    for &s in sums {
+        reads += s
+    }
+    println!("rc passes {} {}", reads, tex.count())
+
+    let mut t = spawn(worker, 2000 as u32)
+    let mut u = spawn(worker, 3000 as u32)
+    t.join()
+    u.join()
+    let g = SHARED.lock()
+    println!("threads {} {}", HITS.load(), g.get())
+}

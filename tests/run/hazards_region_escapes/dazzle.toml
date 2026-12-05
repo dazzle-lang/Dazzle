@@ -1,0 +1,9 @@
+[module]
+name    = "hazards_region_escapes"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

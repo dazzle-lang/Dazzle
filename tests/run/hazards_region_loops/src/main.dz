@@ -1,0 +1,96 @@
+// Values built on a loop's passes kept across them, a tree grown from itself, and a
+// recursive builder whose results pass up through every level.
+union Expr {
+    Num { v: i32 }
+    Add { lhs: Box<Expr>, rhs: Box<Expr> }
+}
+
+struct Tree {
+    pub label: String
+    pub kids:  List<Tree>
+}
+
+fn eval(e: &Expr) -> i32 {
+    switch e {
+        case Num(&n) {
+            return n.v
+        }
+        case Add(&a) {
+            let l = a.lhs or return 0
+            let r = a.rhs or return 0
+            return eval(l) + eval(r)
+        }
+    }
+}
+
+fn build(depth: i32) -> Tree {
+    let mut t = Tree{ label: format!("node-at-depth-{}-with-a-long-tail", depth), kids: List<Tree>() }
+    if depth > 0 {
+        for _ in 0..2 {
+            t.kids.push(build(depth - 1))
+        }
+    }
+    return t
+}
+
+fn count(t: &Tree) -> i32 {
+    let mut n = 1
+    // By index: a loop over an empty list's slice is T-0372.
+    for i in 0..t.kids.len() {
+        n += count(&t.kids[i])
+    }
+    return n
+}
+
+fn chain(n: i32) -> Expr {
+    let mut lhs = Expr::Num{ v: 1 }
+    for i in 0..n {
+        lhs = Expr::Add{ lhs: Box<Expr>(lhs), rhs: Box<Expr>(Expr::Num{ v: i }) }
+    }
+    return lhs
+}
+
+fn groups(n: i32) -> List<List<String>> {
+    let mut out = List<List<String>>()
+    let mut current = List<String>()
+    for i in 0..n {
+        current.push(format!("item-{}-with-a-long-enough-tail", i))
+        if i % 3 == 2 {
+            out.push(current)
+            current = List<String>()
+        }
+    }
+    out.push(current)
+    return out
+}
+
+// The best so far, a copy kept across passes, used here. Returned instead, the proposer
+// offers the caller's region and the region check moves it to the heap (T-0397).
+fn longest(words: &List<String>) {
+    let mut best = String::from("")
+    for &w in words {
+        let candidate = w.clone()
+        if candidate.byte_len() > best.byte_len() {
+            best = candidate
+        }
+    }
+    println!("longest {}", best)
+}
+
+fn main() {
+    let t = build(4)
+    println!("tree {} {}", count(&t), t.kids[1].kids[0].label)
+    let e = chain(50)
+    println!("chain {}", eval(&e))
+    let g = groups(10)
+    println!("groups {} {} {}", g.len(), g[1][2], g[3][0])
+    let mut words = List<String>()
+    for i in 0..20 {
+        words.push(format!("w{}{}", i, if i == 13 {
+            "-the-longest-one-of-them-all"
+        } else {
+            ""
+        }))
+    }
+    longest(&words)
+}

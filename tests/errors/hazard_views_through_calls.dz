@@ -1,0 +1,89 @@
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+//
+// Kills reached indirectly: a trait object, a default method, a generic bound, a function
+// value, a closure and a union changed through a `&mut` and a method.
+trait Store {
+    fn add(&mut self, v: i32) kills self
+    fn refill(&mut self) kills self {
+        self.add(1)
+    }
+}
+
+struct Bag {
+    pub xs: List<i32>
+}
+
+impl Store for Bag {
+    fn add(&mut self, v: i32) kills self.xs@items {
+        xs.push(v)
+    }
+}
+
+union Slot {
+    Full { text: String }
+    Empty {}
+}
+
+struct Holder {
+    pub slot: Slot
+    pub fn empty(&mut self) kills self.slot {
+        slot = Slot::Empty{}
+    }
+}
+
+fn set_empty(s: &mut Slot) kills s {
+    s = Slot::Empty{}
+}
+
+fn add_any<S: Store>(s: &mut S) kills s {
+    s.add(5)
+}
+
+fn call(f: fn(b: &mut Bag) kills b, b: &mut Bag) kills b {
+    f(b)
+}
+
+fn grow(b: &mut Bag) kills b.xs@items {
+    b.xs.push(2)
+}
+
+fn main() {
+    let mut bag = Bag{ xs: List<i32>() }
+    bag.xs.push(1)
+    let a = &bag.xs[0]
+    let st: &mut Store = &mut bag
+    st.add(3)
+    println!("{}", a)
+    let b = &bag.xs[0]
+    bag.refill()
+    println!("{}", b)
+    let c = &bag.xs[0]
+    add_any(&mut bag)
+    println!("{}", c)
+    let d = &bag.xs[0]
+    call(grow, &mut bag)
+    println!("{}", d)
+    let mut h = Holder{ slot: Slot::Full{ text: String::from("text past fifteen bytes long") } }
+    switch h.slot {
+        case Full(&f) {
+            h.empty()
+            println!("{}", f.text)
+        }
+        case Empty {}
+    }
+    switch h.slot {
+        case Full(&f) {
+            set_empty(&mut h.slot)
+            println!("{}", f.text)
+        }
+        case Empty {}
+    }
+    let r = &mut h
+    switch h.slot {
+        case Full(&f) {
+            r.slot = Slot::Empty{}
+            println!("{}", f.text)
+        }
+        case Empty {}
+    }
+}
