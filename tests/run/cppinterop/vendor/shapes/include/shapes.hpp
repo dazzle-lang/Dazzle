@@ -210,6 +210,25 @@ public:
     int tag;
 };
 
+// A function template: each instance the manifest names is a function of its own, by the
+// name given there (spec §15.4, T-0361).
+template <typename T>
+T biggest(T a, T b) {
+    return a > b ? a : b;
+}
+
+// A field of the library's own template, at an instantiation the manifest names: it is
+// that type, `IntPair`, to read and to assign (spec §15.4, T-0361).
+class Span2 {
+public:
+    Span2() : ends(0, 10), weight(1) {}
+    int width() const { return ends.sum() * weight; }
+
+    Pair<int> ends;
+    int weight;
+    Pair<int>* also;
+};
+
 // A member whose type the import does not bring, a nested struct its class keeps private
 // here, is left out with its reason, and the class is still built and used (T-0354).
 class Tally {

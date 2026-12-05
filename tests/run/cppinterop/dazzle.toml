@@ -26,3 +26,6 @@ cpp_standard = "c++20"
 # named here, and each becomes an ordinary concrete type (spec §15.4).
 [cpp.instantiate]
 "shapes::Pair<int>" = "IntPair"
+# A function template's instances are functions (spec §15.4).
+"shapes::biggest<int>"    = "biggest_i32"
+"shapes::biggest<double>" = "biggest_f64"

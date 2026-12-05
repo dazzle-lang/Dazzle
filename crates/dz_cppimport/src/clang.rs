@@ -440,6 +440,7 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
         w.direct = paths.iter().map(|p| absolute(p)).collect();
         type_macros(&mut w, index, &c_main, &c_args);
         instantiate(&mut w, index, &c_main, &c_args, req.instantiate);
+        w.finish();
         let path = paths.first().cloned().unwrap_or_default();
         // An anonymous struct a field holds has a name Dazzle made, not a typedef's.
         let mut typedef_named: Vec<String> = w
@@ -623,7 +624,20 @@ unsafe fn instantiate(
         return;
     }
     let Some(mut source) = w.header_includes() else { return };
+    // `pr::biggest<int>` names a function template's instance when what is before its
+    // arguments is one the walk saw. Its address is taken, which has clang instantiate it,
+    // and the function it refers to has the parameters and result for those arguments.
+    let is_fn = |cpp: &str| {
+        let base = cpp.split('<').next().unwrap_or(cpp).trim();
+        w.fn_templates.contains(&format!("::{}", base.trim_start_matches("::")))
+    };
+    let functions: HashSet<&str> =
+        wanted.iter().filter(|(cpp, _)| is_fn(cpp)).map(|(_, n)| n.as_str()).collect();
     for (cpp, name) in wanted {
+        if functions.contains(name.as_str()) {
+            source.push_str(&format!("static auto* const __dz_fn_{name} = &{cpp};\n"));
+            continue;
+        }
         source.push_str(&format!("using __dz_inst_{name} = {cpp};\n"));
         // An **explicit** instantiation definition, which is what puts the members in the
         // AST: libclang exposes no children for an implicit specialization, so merely
@@ -661,6 +675,26 @@ unsafe fn instantiate(
 
     let mut found: HashSet<String> = HashSet::new();
     for c in children(clang_getTranslationUnitCursor(tu)) {
+        if clang_getCursorKind(c) == CXCursor_VarDecl {
+            let var = string(clang_getCursorSpelling(c));
+            let Some(name) = var.strip_prefix("__dz_fn_") else { continue };
+            let Some(f) = referenced_function(c) else { continue };
+            found.insert(name.to_owned());
+            if !w.seen.insert(name.to_owned()) {
+                continue;
+            }
+            let cpp = wanted.iter().find(|(_, n)| n == name).map_or("", |(c, _)| c.as_str());
+            w.anchor = Some(anchor);
+            let kind = w.function_kind(f, name, anchor);
+            w.anchor = None;
+            if let Some(kind) = kind {
+                w.cpp = true;
+                let cpp = format!("::{}", cpp.trim().trim_start_matches("::"));
+                w.pending_docs = doc_comment(clang_getSpecializedCursorTemplate(f));
+                w.push_cpp(name.to_owned(), cpp, Vec::new(), anchor, kind);
+            }
+            continue;
+        }
         if !matches!(clang_getCursorKind(c), CXCursor_TypeAliasDecl | CXCursor_TypedefDecl) {
             continue;
         }
@@ -719,9 +753,29 @@ unsafe fn instantiate(
 
     for (cpp, name) in wanted {
         if !found.contains(name) {
-            w.skip(name.clone(), anchor, format!("`{cpp}` does not name a class"));
+            let what = match functions.contains(name.as_str()) {
+                true => "an instance of the function template, or names more than one",
+                false => "a class",
+            };
+            w.skip(name.clone(), anchor, format!("`{cpp}` does not name {what}"));
         }
     }
+}
+
+/// The function a variable's initialiser takes the address of: `&pr::biggest<int>`.
+unsafe fn referenced_function(c: CXCursor) -> Option<CXCursor> {
+    for e in children(c) {
+        if clang_getCursorKind(e) == CXCursor_DeclRefExpr {
+            let f = clang_getCursorReferenced(e);
+            if clang_getCursorKind(f) == CXCursor_FunctionDecl {
+                return Some(f);
+            }
+        }
+        if let Some(f) = referenced_function(e) {
+            return Some(f);
+        }
+    }
+    None
 }
 
 /// A constant expression's value, as clang folds it.
@@ -866,6 +920,9 @@ struct Walker {
     fn_usrs: HashSet<String>,
     /// The names, qualified, that functions hold, so a later overload joins its set.
     fn_names: HashSet<String>,
+    /// Function templates, qualified: what a `[cpp.instantiate]` key names when it is not
+    /// a class (spec §15.4, T-0361).
+    fn_templates: HashSet<String>,
     /// Records the header defines somewhere, so a forward declaration of one of them is
     /// passed over rather than imported as a handle.
     defined: HashSet<String>,
@@ -916,6 +973,11 @@ impl Walker {
         let top = flatten(children(clang_getTranslationUnitCursor(tu)));
         self.scope(tu, top);
         self.finish_operators();
+    }
+
+    /// After the walk and the instantiations: a type only an instantiation brings,
+    /// `Pair<int>`, is known by then to the members using it (spec §15.4).
+    fn finish(&mut self) {
         self.adopt_handles();
         self.drop_dangling();
     }
@@ -980,6 +1042,10 @@ impl Walker {
                 CXCursor_MacroDefinition => self.macro_def(tu, c, loc),
                 CXCursor_UnionDecl => self.record(c, loc),
                 CXCursor_VarDecl => self.variable(c, loc),
+                CXCursor_FunctionTemplate => {
+                    let name = self.qualified(&string(clang_getCursorSpelling(c)));
+                    self.fn_templates.insert(name);
+                }
                 _ => {}
             }
         }
@@ -1254,32 +1320,40 @@ impl Walker {
             return;
         }
         self.fn_names.insert(qualified);
+        if let Some(kind) = self.function_kind(c, &name, loc) {
+            self.push_at(c, name, loc, kind);
+        }
+    }
+
+    /// A function's parameters and result, or `None`, its reason recorded, when the import
+    /// cannot take it: what a declaration and a function template's instance share.
+    unsafe fn function_kind(&mut self, c: CXCursor, name: &str, loc: Loc) -> Option<DeclKind> {
+        let name = name.to_owned();
         // A variadic function is imported only when it is `printf`'s kind, its last fixed
         // parameter the format: Dazzle then passes one text argument there and the call
         // writes `"%s"` in its place, so no text is read as specifiers and nothing unchecked
         // crosses (spec §15.2, T-0008, D-0111). Any other is left out.
         let printf = clang_isFunctionTypeVariadic(clang_getCursorType(c)) != 0;
         if printf && !printf_format(c) {
-            return self.skip(
+            self.skip(
                 name,
                 loc,
                 "a variadic function that is not printf-style; spec §15.2 imports those and \
                  fixed-arity ones",
             );
+            return None;
         }
-        let Some(params) = self.parameters(c, &name, loc) else { return };
+        let params = self.parameters(c, &name, loc)?;
         if printf && !params.last().is_some_and(|p| p.ty == CType::CStr) {
-            return self.skip(
-                name,
-                loc,
-                "a printf-style function whose format is not a `const char*`",
-            );
+            self.skip(name, loc, "a printf-style function whose format is not a `const char*`");
+            return None;
         }
         let result = clang_getCursorResultType(c);
         let ret = self.map_type(result);
         if let Some(reason) = refused(&ret, Place::Result) {
             let help = (matches!(ret, CType::Std(_)) || ret.is_view()).then(|| self.shim_help(c));
-            return self.skip_with(name, loc, reason, help);
+            self.skip_with(name, loc, reason, help);
+            return None;
         }
         let ret_cast = self.mismatched_spelling(result).is_some();
         // A function with C++ linkage has a mangled name, which only C++ can call: `_Z` by
@@ -1287,7 +1361,7 @@ impl Walker {
         let mangled = string(clang_Cursor_getMangling(c));
         self.cpp |=
             mangled.starts_with("_Z") || mangled.starts_with("__Z") || mangled.starts_with('?');
-        self.push_at(c, name, loc, DeclKind::Fn { params, ret, ret_cast, printf });
+        Some(DeclKind::Fn { params, ret, ret_cast, printf })
     }
 
     unsafe fn record(&mut self, c: CXCursor, loc: Loc) {
@@ -2230,8 +2304,24 @@ impl Walker {
         if let Some(std) = self.standard(t) {
             return std;
         }
+        // A template's instance, `Pair<int>`, by the spelling `instantiate` gives the one
+        // `[cpp.instantiate]` names: both canonical, so default arguments are written out
+        // in each. Without that entry, `drop_dangling` takes what uses it away.
+        if matches!(t.kind, CXType_Record | CXType_Unexposed) {
+            let canonical = clang_getCanonicalType(t);
+            if canonical.kind == CXType_Record && clang_Type_getNumTemplateArguments(canonical) > 0
+            {
+                return CType::Named(format!("::{}", spelling(canonical).trim_start_matches("::")));
+            }
+        }
         match t.kind {
             CXType_Elaborated => return self.map_type(clang_Type_getNamedType(t)),
+            // A function template's instance has its parameters as the template wrote them,
+            // `T` substituted by `int`, which libclang does not expose: the type they stand
+            // for is the canonical one (T-0361).
+            CXType_Unexposed if clang_getCanonicalType(t).kind != CXType_Unexposed => {
+                return self.map_type(clang_getCanonicalType(t));
+            }
             CXType_Typedef => {
                 let name = string(clang_getCursorSpelling(clang_getTypeDeclaration(t)));
                 match name.as_str() {
@@ -2401,7 +2491,7 @@ impl Walker {
         }
 
         for (cpp, loc) in behind_pointer {
-            if by_value.contains(&cpp) || !self.seen.insert(cpp.clone()) {
+            if cpp.contains('<') || by_value.contains(&cpp) || !self.seen.insert(cpp.clone()) {
                 continue;
             }
             // The path is already qualified — it came from the type, not from the walk.
@@ -2455,6 +2545,10 @@ impl Walker {
             let hidden = &self.hidden;
             let why = |x: &str| match hidden.contains(x) {
                 true => format!("`{x}`, which its class keeps private"),
+                false if x.contains('<') => {
+                    let x = x.trim_start_matches("::");
+                    format!("`{x}`, a template's instance `[cpp.instantiate]` does not name")
+                }
                 false => format!("`{x}`, which was not imported"),
             };
             let mut changed = false;

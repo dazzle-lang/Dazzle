@@ -586,6 +586,16 @@ fn a_template_is_imported_only_where_an_instantiation_is_named() {
 
 /// A header written for one test, in a folder of its own under the temporary directory.
 fn import_text(test: &str, file: &str, text: &str) -> Option<std::sync::Arc<dz_cppimport::Header>> {
+    import_text_with(test, file, text, &[])
+}
+
+/// [`import_text`], with `[cpp.instantiate]`'s entries.
+fn import_text_with(
+    test: &str,
+    file: &str,
+    text: &str,
+    instantiate: &[(String, String)],
+) -> Option<std::sync::Arc<dz_cppimport::Header>> {
     let dir = std::env::temp_dir().join(format!("dz_cppimport_{test}"));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join(file), text).unwrap();
@@ -596,7 +606,7 @@ fn import_text(test: &str, file: &str, text: &str) -> Option<std::sync::Arc<dz_c
         defines: &[],
         cpp_standard: "c++17",
         from_dir: &std::env::temp_dir(),
-        instantiate: &[],
+        instantiate,
         cache: None,
     };
     match import(&req) {
@@ -812,6 +822,51 @@ constexpr const char* NAME = \"pr\";
     assert!(reason("NAME").contains("value"));
     assert!(h.skipped.iter().all(|s| s.name != "hidden"), "{:#?}", h.skipped);
     assert!(h.decls.iter().all(|d| d.name != "hidden" && d.name != "counter"));
+}
+
+#[test]
+fn a_template_instance_is_a_field_type_and_a_function() {
+    // T-0361, spec §15.4 — a field of the library's own template is the instantiation the
+    // manifest names, matched by its canonical spelling; one it does not name is left out
+    // saying so. A function template's instance is a function with the Dazzle name.
+    let header = "namespace pr {
+template <typename T> struct Box { T v; };
+template <typename T> T biggest(T a, T b) { return a > b ? a : b; }
+struct Holder {
+    Box<int> kept;
+    Box<long> unnamed;
+    Box<int>* pointed;
+};
+}
+";
+    let wanted = [
+        ("pr::Box<int>".to_owned(), "IntBox".to_owned()),
+        ("pr::biggest<float>".to_owned(), "biggest_f32".to_owned()),
+        ("pr::biggest<nothing>".to_owned(), "broken".to_owned()),
+    ];
+    let Some(h) = import_text_with("t0361", "probe.hpp", header, &wanted) else { return };
+    let holder = h.decls.iter().find(|d| d.name == "Holder").unwrap_or_else(|| panic!("{h:#?}"));
+    let DeclKind::Struct { fields, .. } = &holder.kind else { panic!("{:?}", holder.kind) };
+    let names: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["kept", "pointed"], "{fields:#?}");
+    let int_box = h.decls.iter().find(|d| d.name == "IntBox").unwrap();
+    assert_eq!(fields[0].ty, CType::Named(int_box.cpp.clone()));
+
+    let skipped = |name: &str| {
+        let s = h.skipped.iter().find(|s| s.name == name);
+        s.unwrap_or_else(|| panic!("`{name}` is not among the left out: {:#?}", h.skipped))
+            .reason
+            .clone()
+    };
+    assert!(skipped("Holder.unnamed").contains("`[cpp.instantiate]` does not name"));
+    assert!(skipped("broken").contains("function template"));
+
+    let f = h.decls.iter().find(|d| d.name == "biggest_f32").unwrap_or_else(|| panic!("{h:#?}"));
+    assert_eq!(f.cpp, "::pr::biggest<float>");
+    let DeclKind::Fn { params, ret, .. } = &f.kind else { panic!("{:?}", f.kind) };
+    assert_eq!(params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+    assert_eq!(*ret, CType::Float { bits: 32 });
+    assert!(h.decls.iter().all(|d| d.name != "biggest"), "the template is not imported");
 }
 
 #[test]

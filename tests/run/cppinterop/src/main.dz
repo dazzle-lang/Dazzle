@@ -104,6 +104,14 @@ fn main() {
     // A named template instantiation is an ordinary type (spec §15.4).
     let pair = shp::IntPair(3, 9)
     println!("pair {} {}", pair.first(), pair.sum())
+    // A class's field of that instantiation is one too, read and assigned.
+    let mut span = shapes::Span2()
+    let before = span.ends.sum()
+    span.ends = shp::IntPair(4, 6)
+    span.weight = 2
+    println!("span {} {} {}", before, span.ends.first(), span.width())
+    // A function template's instances, each by its own name.
+    println!("biggest {} {}", shp::biggest_i32(3, 9), shp::biggest_f64(2.5, -1.0))
 
     // Bit-fields are written by Dazzle and read back by C++ (spec §15.6).
     let mut packed = shp::shapes::Packed{ c: 1 }

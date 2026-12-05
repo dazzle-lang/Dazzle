@@ -13,6 +13,8 @@ nested 1 2 false
 anchored 8 128
 summed 10 11
 pair 3 12
+span 10 4 20
+biggest 9 2.5
 packed 15 63 7 87
 tagged 21 42
 tally 1

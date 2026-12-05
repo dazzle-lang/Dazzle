@@ -2,7 +2,7 @@
 id: T-0361
 title: C++ fields of a template type, and function templates
 milestone: M7b
-status: open
+status: done
 kind: feature
 area: interop
 where: `crates/dz_cppimport/src/clang.rs` (`instantiate`, `map_type`, `collect_fields`, `drop_dangling`)
@@ -42,3 +42,24 @@ where: `crates/dz_cppimport/src/clang.rs` (`instantiate`, `map_type`, `collect_f
   template, instantiated in the manifest. The program reads and writes the field.
 - A function template instantiated in `[cpp.instantiate]` is called by its Dazzle name.
 - §15.4 and §21 say so.
+
+**Done (2026-12-05).** Both, the member function templates split to T-0365.
+
+1. The field case failed earlier than the task guessed: `map_type` refused a template's
+   instance outright, and `drop_dangling` ran in `walk`, before `instantiate` made the
+   instance's type. `map_type` now names an instance by its canonical spelling, the one
+   `instantiate` gives the type it imports (`::shapes::Pair<int>`), and `adopt_handles` and
+   `drop_dangling` run in `Walker::finish`, after the instantiations. A field whose
+   instance is not named is left out with "a template's instance `[cpp.instantiate]` does
+   not name".
+2. A function template's instance: the walk records the function templates it sees
+   (`fn_templates`), and a key naming one is written into the instantiation file as
+   `static auto* const __dz_fn_<name> = &<key>;`, which has clang instantiate it.
+   `referenced_function` finds the specialization, and `function_kind`, shared with a
+   declaration, reads its parameters and result. `map_type` reads an unexposed type, the
+   substituted `T`, as its canonical type. The wrapper calls the key's spelling.
+
+The header cache format is 10. Tested by `tests/run/cppinterop` (`Span2`'s `Pair<int>`
+field read and assigned, `biggest_i32` and `biggest_f64`) and
+`a_template_instance_is_a_field_type_and_a_function` in
+`crates/dz_cppimport/tests/import.rs`.

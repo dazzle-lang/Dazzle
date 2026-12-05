@@ -238,7 +238,7 @@ libclang pass runs once and not on every build.
 | `enum class` | `enum`, its enumerators reached only through it |
 | overload set | see §15.3 |
 | `virtual` method | callable normally; Dazzle types cannot inherit from it |
-| template | not imported unless explicitly instantiated (§15.4) |
+| template, of a class or a function | not imported unless explicitly instantiated (§15.4) |
 | a C++ standard library type, `std::string`, `std::vector<T>`, `std::function`, `std::unique_ptr<T>` | **not imported**: a declaration whose type uses one by value or by reference is left out, with its reason shown, and a program reaches it through a shim of its own (§15.6). Three forms cross, since none carries ownership: `std::string_view` as a parameter takes a `str`; `std::span<T>` and `std::span<const T>` as parameters take `&mut []T` and `&[]T`; and a pointer to one, `std::string*`, is a handle (§18.40), named through the import's key, `lib::std::string`. A view returned or held in a field is left out, since what it points at lives as long as C++ says `[DECIDED — D-0147]` |
 | macro `#define X 1` | constant, emitted by its own name: an integer is untyped, a float `f32` when written with `f` and untyped otherwise (§18.38). A macro whose value is another expression clang can type keeps that type — raylib's `RAYWHITE` is a `Color` |
 | a `const` or `constexpr` variable of a number, `bool` or enum type, at a namespace's or the file's scope | a constant of the type it is declared with, as a Dazzle `const` is (§7.7), with the value the header gives it: `shapes::LIMIT` is an `i32`, `shapes::RATIO` an `f64`. One whose value the header does not give, or that is a pointer or a string, is left out with the reason |
@@ -378,6 +378,25 @@ its wrappers write the instantiation itself (§15.6). The type's members are the
 with its parameters bound to the arguments named here — so `Pair<int>`'s `sum()` returns
 `i32`. A member whose type does not follow from that binding (`typename T::value_type`) is
 left out with its reason, like any other unmappable declaration.
+
+A field, parameter or result whose type is an instance of the library's own template is the
+type named here for that instance: `Pair<int> ends;` in a class is an `IntPair`. One whose
+instance is not named here is left out, with the reason saying so.
+
+A function template's instance is named the same way, and is a function of the header's
+module:
+
+```toml
+"shapes::biggest<int>"    = "biggest_i32"
+"shapes::biggest<double>" = "biggest_f64"
+```
+
+```dz
+let most = shapes::biggest_i32(3, 9)
+```
+
+Its parameters and result are the template's, with its arguments bound. A member function
+template is not imported.
 
 This covers the real cases (a handful of instantiations per project) without the enormous
 complexity of unifying two different generic systems. `[DECIDED]`
