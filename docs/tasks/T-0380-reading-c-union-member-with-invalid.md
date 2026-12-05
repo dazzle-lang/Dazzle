@@ -1,0 +1,36 @@
+---
+id: T-0380
+title: Reading a C union member with invalid bit patterns is safe
+milestone: M7b
+status: open
+kind: bug
+area: interop
+---
+
+**Needs the user's call** before it is built: see the options. Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
+
+**What is wrong.** D-0041 lets safe code read any member of an imported C union, "C's own
+bargain". For a member with invalid values that is undefined behaviour:
+
+```c
+typedef union Overlap { uint32_t n; bool b; Mode mode; const char* text; uintptr_t addr; } Overlap;
+```
+
+```dz
+let u = c::Overlap{ n: 2 }
+println!("{}", u.b)                          // UBSan: load of value 2, not valid for bool
+c::name_len(c::Overlap{ addr: 16 }.text)     // SEGV in strlen
+```
+
+**The fix.** Reading a member whose type has invalid values (`bool`, an enum, any pointer,
+`^cstr`, `fn`, or a struct holding one) needs `unsafe`; a number member stays safe, since
+every bit pattern is a number. It revises D-0041, so the user's yes.
+
+## Where the code is
+
+| What | Where |
+|---|---|
+| A union member read | `crates/dz_check/src/check.rs`, the field access arm for a foreign union |
+| D-0041 | `docs/decisions/D-0041-*.md` |
+
+**Done when** the user has agreed, the two probes are refused outside `unsafe`, and reading `u.n` stays safe.

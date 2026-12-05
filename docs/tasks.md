@@ -331,13 +331,32 @@ the release workflow and installer (T-0076).
 **When asked what there is to work on**, answer from the 0.4 plan at the top of this
 section, in its order. Other milestones' open tasks come after.
 
-## M7b — Full C and C++ interop (5 open)
+## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (4 open)
+
+- **[T-0389](tasks/T-0389-temporary-made-by-if-switch-or.md)** A temporary made by if, switch, or or format! is never dropped · bug, ownership
+- **[T-0390](tasks/T-0390-index-check-ignores-wraparound.md)** The index check ignores wraparound · bug, ownership
+- **[T-0395](tasks/T-0395-kill-under-rc-payload-refuses-every.md)** A kill under an Rc's payload refuses every view into it · feature, ownership
+- **[T-0396](tasks/T-0396-reversed-slice-panic-names-wrong-index.md)** A reversed slice's panic names the wrong index, and some kills are reported twice · bug, diagnostics
+
+## M7b — Full C and C++ interop (17 open)
 
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
 - **[T-0368](tasks/T-0368-c-class-with-virtual-functions-declared.md)** A C++ class with virtual functions declared with no value has no vtable · bug, interop
 - **[T-0369](tasks/T-0369-c-c-interop-hazards-each-pinned.md)** C and C++ interop hazards, each pinned to an outcome under the sanitizers · feature, interop
+- **[T-0374](tasks/T-0374-c-operator-that-reallocates-indexmut-which.md)** A C++ operator[] that reallocates is IndexMut, which kills nothing · bug, interop
+- **[T-0375](tasks/T-0375-literal-builds-c-classes-c-would.md)** A literal builds C++ classes C++ would build differently · bug, interop
+- **[T-0376](tasks/T-0376-c-reference-data-member-breaks-c.md)** A C++ reference data member breaks the C layout · bug, interop
+- **[T-0377](tasks/T-0377-classes-c-cannot-relocate-as-bytes.md)** Classes C++ cannot relocate as bytes are moved as bytes · bug, interop
+- **[T-0378](tasks/T-0378-raw-pointer-argument-validity-not-checked.md)** A raw pointer argument's validity is not checked through a C call · bug, interop
+- **[T-0379](tasks/T-0379-enum-value-outside-its-variants-falls.md)** An enum value outside its variants falls through switch and reads an uninitialised result · bug, interop
+- **[T-0380](tasks/T-0380-reading-c-union-member-with-invalid.md)** Reading a C union member with invalid bit patterns is safe · bug, interop
+- **[T-0381](tasks/T-0381-c-function-pointer-non-optional-fn.md)** A C function pointer is a non-optional fn, yet zero by default · bug, interop
+- **[T-0382](tasks/T-0382-bit-field-assigned-constant-that-does.md)** A bit-field assigned a constant that does not fit makes the C warn · bug, interop
+- **[T-0383](tasks/T-0383-packed-c-class-breaks-c-layout.md)** A packed C++ class breaks the C layout · bug, interop
+- **[T-0384](tasks/T-0384-const-c-data-member-assignable.md)** A const C++ data member is assignable · bug, interop
+- **[T-0385](tasks/T-0385-exception-from-destructor-terminates-instead-panicking.md)** An exception from a destructor terminates instead of panicking · bug, interop
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (8 open)
 
@@ -358,7 +377,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (10 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (16 open)
 
 - **[T-0003](tasks/T-0003-handle-or-with-value-fallback.md)** A handle's `or` with a value fallback · feature, ownership
 - **[T-0041](tasks/T-0041-union-variant-carrying-struct-with-constructor.md)** A union variant carrying a struct with a constructor cannot be built · deferral, checker
@@ -370,6 +389,12 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0089](tasks/T-0089-show-where-implicit-conversions-happen-for.md)** Show where implicit conversions happen, for LLMs and debugging · feature, llm-tooling
 - **[T-0094](tasks/T-0094-function-pointers-casts-null-optional-fn.md)** Function pointers: casts, null, optional fn, and C's function-pointer typedefs and globals · design, interop
 - **[T-0170](tasks/T-0170-literal-passed-where-string-wanted-converts.md)** A literal passed where a String is wanted converts, and the converted copy is placed like a written one · feature, language
+- **[T-0386](tasks/T-0386-extend-insert-slice-fill-kill-nothing.md)** extend, insert_slice and fill kill nothing by their signature · bug, ownership
+- **[T-0387](tasks/T-0387-inclusive-range-ending-at-its-type.md)** An inclusive range ending at its type's MAX loops forever or overflows · bug, codegen
+- **[T-0388](tasks/T-0388-u16-wrapping-mul-pow-overflow-c.md)** u16 wrapping_mul and pow overflow C's int · bug, codegen
+- **[T-0391](tasks/T-0391-integer-literal-2-63-or-more.md)** An integer literal of 2^63 or more under as makes the C warn · bug, codegen
+- **[T-0393](tasks/T-0393-stack-overflow-silent-sigsegv-huge-local.md)** A stack overflow is a silent SIGSEGV, and a huge local array has no guard · bug, codegen
+- **[T-0394](tasks/T-0394-u32-as-char-makes-char-that.md)** u32 as char makes a char that is no Unicode scalar value · bug, language
 
 ## M13 — Hot reload (§17.6) (1 open)
 
@@ -408,12 +433,14 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 - **[T-0330](tasks/T-0330-what-d-0142-narrower-clauses-body.md)** "What D-0142's narrower clauses and the body-kills hint leave: recursion, the fewest edits, the walk kept, clause order" · deferral, ownership
 
-## M22 — Placement finished (4 open)
+## M22 — Placement finished (6 open)
 
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
 - **[T-0340](tasks/T-0340-skip-drop-value-built-by-function.md)** Skip the drop of a value built by a function value, or by a trait default an implementation inherits · feature, ownership
 - **[T-0371](tasks/T-0371-checking-build-for-union-old-payload.md)** The checking build for a union's old payload and a moved-from value's bytes · feature, ownership
 - **[T-0373](tasks/T-0373-clause-compared-with-its-ceiling-as.md)** "DZ0909 and DZ0573 say a base or trait method may say kills self" · feature, ownership
+- **[T-0392](tasks/T-0392-take-replace-leave-their-result-in.md)** take and replace leave their result in the block's region · bug, ownership
+- **[T-0397](tasks/T-0397-value-made-on-every-pass-returned.md)** A value made on every pass and returned through a local is offered the caller's region · feature, ownership
 
 ## none — not scheduled (16 open)
 
