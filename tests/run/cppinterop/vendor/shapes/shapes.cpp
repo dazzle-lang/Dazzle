@@ -4,6 +4,10 @@
 
 namespace shapes {
 
+int counter_global = 5;
+
+int tally_global() { return counter_global; }
+
 int area_of(Kind kind, int size) {
     return kind == Kind::Square ? size * size : 3 * size;
 }

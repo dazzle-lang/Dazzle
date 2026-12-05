@@ -149,3 +149,8 @@ static const int *watched;
 void mini_watch(const int *value) { watched = value; }
 
 int mini_watched(void) { return watched ? *watched : -1; }
+
+int mini_frames = 2;
+int mini_table[3] = {1, 2, 3};
+
+int mini_frames_seen(void) { return mini_frames + mini_table[1]; }

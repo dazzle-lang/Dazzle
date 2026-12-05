@@ -2,6 +2,13 @@
 // called directly — a namespace is a scope Dazzle reaches through, a class is a struct
 // with methods, and an overload set resolves by argument type (§15.3).
 
+// Touches a C++ global, so it is the main thread's (spec §22.5, T-0364).
+#[main_thread]
+fn bump_global(by: i32) -> i32 {
+    shapes::counter_global += by
+    return shapes::counter_global
+}
+
 fn main() {
     // A namespace is a nested scope: `shp` is the header, `shapes` the namespace in it.
     let a = shp::shapes::Point{ x: 1, y: 2 }
@@ -126,6 +133,10 @@ fn main() {
         shapes::size_of(&item),
         item.weight,
     )
+    // A C++ global variable, read, written, and read back by C++.
+    let before_global = shapes::counter_global
+    let after_global = bump_global(10)
+    println!("global {} {} {}", before_global, after_global, shapes::tally_global())
     // A function template's instances, each by its own name.
     println!("biggest {} {}", shp::biggest_i32(3, 9), shp::biggest_f64(2.5, -1.0))
 

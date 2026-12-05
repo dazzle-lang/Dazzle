@@ -331,7 +331,7 @@ the release workflow and installer (T-0076).
 **When asked what there is to work on**, answer from the 0.4 plan at the top of this
 section, in its order. Other milestones' open tasks come after.
 
-## M7b — Full C and C++ interop (9 open)
+## M7b — Full C and C++ interop (8 open)
 
 - **[T-0009](tasks/T-0009-dazzle-struct-implementing-imported-c-abstract.md)** A Dazzle struct implementing an imported C++ abstract class · design, interop
 - **[T-0010](tasks/T-0010-proof-on-real-libraries-dear-imgui.md)** Proof on real libraries: Dear ImGui and Jolt fixtures · feature, interop
@@ -340,7 +340,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0355](tasks/T-0355-what-c-exception-becomes-when-it.md)** What a C++ exception becomes when it reaches a wrapper · design, interop
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
 - **[T-0363](tasks/T-0363-what-pointer-standard-library-template-instance.md)** What a pointer to a standard library template's instance is called in Dazzle · design, interop
-- **[T-0364](tasks/T-0364-c-c-global-variables-imported-as.md)** C and C++ global variables: imported as statics, or left out · feature, interop
 - **[T-0365](tasks/T-0365-c-member-function-templates-through-cpp.md)** C++ member function templates through [cpp.instantiate] · feature, interop
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (8 open)

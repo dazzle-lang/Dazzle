@@ -3711,6 +3711,17 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             ExprKind::Static(sym) => {
                 let sym = *sym;
+                // A header's global: C++ owns it, so the C reaches it where it is (T-0364).
+                if self.g.ws.module(self.g.res.symbol(sym).module).foreign.is_some() {
+                    let c = self.g.c_ty(&ty);
+                    return match self.g.foreign_static(sym) {
+                        Some(at) => Expr::Cast(format!("{c}*"), Box::new(Expr::raw(at))).deref(),
+                        None => self.unsupported(format!(
+                            "the global variable `{}`",
+                            self.g.res.symbol(sym).name
+                        )),
+                    };
+                }
                 match self.g.static_place(sym, &ty) {
                     Some(global) if self.g.constant_statics.contains(&global) => Expr::raw(global),
                     Some(get) => Expr::call(get, vec![]).deref(),

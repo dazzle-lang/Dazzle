@@ -780,10 +780,11 @@ struct W {
 }
 
 #[test]
-fn a_namespace_constant_is_a_typed_const_and_a_variable_is_left_out() {
-    // T-0359, spec §15.2 — a `constexpr` or `const` the import can evaluate keeps its
-    // declared type; a global variable, or a constant with no value in the header, is left
-    // out saying why, and one the header keeps to itself is passed over.
+fn a_namespace_constant_is_a_typed_const_and_a_variable_a_static() {
+    // T-0359, T-0364, spec §15.2 — a `constexpr` or `const` the import can evaluate keeps
+    // its declared type; a global variable is a static of its type; a constant with no value
+    // in the header, or a global whose type does not cross, is left out saying why, and one
+    // the header keeps to itself is passed over.
     let header = "namespace pr {
 enum class Kind { A, B };
 constexpr int LIMIT = 64;
@@ -791,6 +792,9 @@ constexpr double RATIO = 2.5;
 const bool ON = true;
 constexpr Kind BEST = Kind::B;
 extern int counter;
+extern int table[4];
+extern int counter;
+extern int& alias;
 extern const int LATER;
 static int hidden;
 constexpr const char* NAME = \"pr\";
@@ -817,11 +821,28 @@ constexpr const char* NAME = \"pr\";
             .reason
             .clone()
     };
-    assert!(reason("counter").contains("global variable"));
+    let statics: Vec<(&str, &CType)> = h
+        .decls
+        .iter()
+        .filter_map(|d| match &d.kind {
+            DeclKind::Static { ty } => Some((d.name.as_str(), ty)),
+            _ => None,
+        })
+        .collect();
+    // Declared twice, imported once.
+    assert!(
+        matches!(statics.as_slice(), [("counter", &I32), ("table", CType::Array { len: 4, .. })]),
+        "{statics:#?}"
+    );
+    assert!(reason("alias").contains("reference"));
     assert!(reason("LATER").contains("value"));
     assert!(reason("NAME").contains("value"));
-    assert!(h.skipped.iter().all(|s| s.name != "hidden"), "{:#?}", h.skipped);
-    assert!(h.decls.iter().all(|d| d.name != "hidden" && d.name != "counter"));
+    assert!(
+        h.skipped.iter().all(|s| s.name != "hidden" && s.name != "counter"),
+        "{:#?}",
+        h.skipped
+    );
+    assert!(h.decls.iter().all(|d| d.name != "hidden"));
 }
 
 #[test]

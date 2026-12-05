@@ -92,6 +92,11 @@ pub fn reset_symbol(module: &str, header: &Header, decl: usize) -> String {
     format!("{}_{}_reset_{decl}", prefix(module), sanitize(&header.decls[decl].name))
 }
 
+/// The wrapper that gives the address of global variable `decl` (T-0364).
+pub fn static_symbol(module: &str, header: &Header, decl: usize) -> String {
+    format!("{}_{}_at_{decl}", prefix(module), sanitize(&header.decls[decl].name))
+}
+
 /// The wrapper that turns a pointer to class `decl` into one to its `base`th base (T-0018).
 pub fn up_symbol(module: &str, header: &Header, decl: usize, base: usize) -> String {
     format!("{}_{}_up{base}_{decl}", prefix(module), sanitize(&header.decls[decl].name))
@@ -142,6 +147,18 @@ pub fn units(module: &str, header: &Header) -> Vec<Unit> {
                         text: prelude.clone() + &text,
                     });
                 }
+            }
+            // A global variable's address: C cannot name it, C++ may have mangled it, and
+            // the program reads and writes it there (spec §7.7, T-0364).
+            DeclKind::Static { .. } => {
+                let sym = static_symbol(module, header, i);
+                let text =
+                    format!("extern \"C\" void* {sym}(void) {{ return (void*)&{}; }}\n", d.cpp);
+                out.push(Unit {
+                    name: format!("s{i}"),
+                    symbols: vec![sym],
+                    text: prelude.clone() + &text,
+                });
             }
             DeclKind::Struct { opaque: false, methods, bases, .. } => {
                 let Some(layout) = header.layouts.get(&d.cpp) else { continue };
@@ -635,6 +652,18 @@ impl Gen<'_> {
         let name = &self.table.struct_sig(sym)?.fields.get(index)?.name;
         let place = layout.fields.iter().find(|x| &x.name == name);
         Some(place.filter(|p| p.bits == 0 && p.offset_bits % 8 == 0).map(|p| p.offset_bits / 8))
+    }
+
+    /// A pointer to imported global variable `sym`, as C text (T-0364): the address C++
+    /// gives through its wrapper, or a C header's variable by its own name.
+    pub(crate) fn foreign_static(&mut self, sym: SymbolId) -> Option<String> {
+        if let Some((module, header, i)) = self.wrapped_decl(sym) {
+            let name = static_symbol(module, header, i);
+            self.declare_wrapper(&name, "void*", &[]);
+            return Some(format!("{name}()"));
+        }
+        let path = self.res.cpp_path(sym)?;
+        Some(format!("&{}", path.trim_start_matches("::")))
     }
 
     /// The wrapper that turns a pointer to C++ class `derived` into one to its base `base`

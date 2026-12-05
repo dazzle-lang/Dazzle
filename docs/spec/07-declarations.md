@@ -684,6 +684,10 @@ static SCRATCH: TempArena = TempArena{}
 `const` has no storage and is folded into its uses; `static` is one place in memory. The
 standard allocators (§14.2) are statics. `[DECIDED — §18.46]`
 
+A C or C++ header's global variable is a static too (§15.2), read, written and checked as
+one, `#[main_thread]` included. The library owns it: it is built and dropped by C or C++,
+not in the order above.
+
 ## 7.8 Closures
 
 `[DECIDED — D-0112; not built yet: T-0259]` A **closure** is a function without a name,

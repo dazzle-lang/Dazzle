@@ -2037,10 +2037,11 @@ impl Walker {
         Some((ty, evaluate(v)?))
     }
 
-    /// A variable at a namespace's or the file's scope (T-0359). A constant whose value the
-    /// import can read is a Dazzle `const` of its declared type, `pr::LIMIT`; any other is
-    /// left out with its reason. A variable a header keeps to itself, `static int n;`, is its
-    /// own business and is passed over without one.
+    /// A variable at a namespace's or the file's scope (T-0359, T-0364). A constant whose
+    /// value the import can read is a Dazzle `const` of its declared type, `pr::LIMIT`; any
+    /// other constant is left out with its reason, since a `static` may be written. A global
+    /// variable is a Dazzle `static` of its type, `pr::counter`, when its type crosses. One a
+    /// header keeps to itself, `static int n;`, is its own business and is passed over.
     unsafe fn variable(&mut self, c: CXCursor, loc: Loc) {
         let name = string(clang_getCursorSpelling(c));
         let t = clang_getCursorType(c);
@@ -2062,12 +2063,30 @@ impl Walker {
         {
             return;
         }
-        let reason = if constant {
-            "a constant whose value is not a number, `bool` or enumerator the import can read"
-        } else {
-            "a global variable; globals are not imported"
+        if constant {
+            let reason =
+                "a constant whose value is not a number, `bool` or enumerator the import can read";
+            return self.skip(name, loc, reason);
+        }
+        let ty = self.map_type(t);
+        let refusal = match &ty {
+            // A static is a place of its own; a reference is another's.
+            CType::Ref { .. } => Some(format!("its type is `{}`, a reference", spelling(t))),
+            _ => refused(&ty, Place::Field),
         };
-        self.skip(name, loc, reason);
+        if let Some(reason) = refusal {
+            let help = (matches!(ty, CType::Std(_)) || ty.is_view()).then(|| {
+                "reach it through functions of your own that read and write it, in a C++ file \
+                 the recipe's `sources` build, declared in a header the recipe imports (spec \
+                 §15.6)"
+                    .to_owned()
+            });
+            return self.skip_with(name, loc, reason, help);
+        }
+        // `extern int counter;` and then `int counter = 0;`: one variable.
+        if self.claim(&name) {
+            self.push_at(c, name, loc, DeclKind::Static { ty });
+        }
     }
 
     /// One function's parameters, or `None` when any of them is a type Dazzle cannot name —

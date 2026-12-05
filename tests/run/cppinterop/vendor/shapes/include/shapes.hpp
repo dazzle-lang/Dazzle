@@ -30,6 +30,11 @@ constexpr bool VERBOSE = false;
 constexpr Kind FAVOURITE = Kind::Square;
 const unsigned short PORT = 8080;
 
+// A global variable: a Dazzle `static` C++ owns, so a function touching it runs on the
+// main thread (spec §7.7, §22.5; T-0364). `tally_global()` reads it back on the C++ side.
+extern int counter_global;
+int tally_global();
+
 /**
  * @brief The area of a shape of the given kind.
  *

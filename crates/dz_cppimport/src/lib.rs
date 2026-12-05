@@ -147,7 +147,9 @@ impl Header {
 
     /// A [`CType::Named`] or an alias's target is the C++ path, `::MiniVec2`.
     fn decl_by_cpp(&self, cpp: &str) -> Option<&Decl> {
-        self.decls.iter().find(|d| d.cpp == cpp && !matches!(d.kind, DeclKind::Fn { .. }))
+        self.decls.iter().find(|d| {
+            d.cpp == cpp && !matches!(d.kind, DeclKind::Fn { .. } | DeclKind::Static { .. })
+        })
     }
 
     fn is_value(&self, ty: &CType, seen: &mut Vec<String>) -> bool {
@@ -181,7 +183,7 @@ impl Header {
                         self.is_value(&CType::Named(target.clone()), seen)
                     }
                     Some(DeclKind::Enum { .. } | DeclKind::Const { .. }) => true,
-                    Some(DeclKind::Fn { .. }) | None => false,
+                    Some(DeclKind::Fn { .. } | DeclKind::Static { .. }) | None => false,
                 }
             }
         }
@@ -283,6 +285,9 @@ pub enum DeclKind {
     Enum { scoped: bool, backing: CInt, variants: Vec<Enumerator> },
     /// `typedef Texture Texture2D`: a second name for a struct or enum.
     Alias { target: String },
+    /// A global variable, `extern int counter;`: a Dazzle `static` of its type, which C++
+    /// owns, builds and destroys (spec §7.7, §15.2; T-0364).
+    Static { ty: CType },
     /// An unscoped enumerator, an object-like macro that is a number, or a `const` or
     /// `constexpr` variable whose value libclang can read.
     Const {

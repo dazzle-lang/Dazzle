@@ -2032,6 +2032,8 @@ impl Ctx<'_> {
                         // own: raylib's `RAYWHITE` is a `Color` (spec §15.2).
                         ConstValue::Typed(t) => self.foreign_ty(module.id, t),
                     }),
+                    // A global variable: a static C++ owns, touched on the main thread (T-0364).
+                    DeclKind::Static { ty } => ItemSig::Static(self.foreign_ty(module.id, ty)),
                     // The alias's name already leads to its target's symbol.
                     DeclKind::Alias { .. } => continue,
                 };

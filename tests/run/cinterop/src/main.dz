@@ -127,4 +127,10 @@ fn main() {
     unsafe {
         mini::mini_watch(null)
     }
+
+    // A C global variable and a global array, statics of their types: `main` is on the
+    // main thread, which touching one needs (spec §22.5).
+    mini::mini_frames += 1
+    mini::mini_table[1] = 20
+    println!("frames {} {} {}", mini::mini_frames, mini::mini_table[2], mini::mini_frames_seen())
 }

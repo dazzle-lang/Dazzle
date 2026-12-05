@@ -120,6 +120,12 @@ extern MiniShoutProc mini_shout_ptr;
 void mini_watch(const int *value);
 int mini_watched(void);
 
+/* Global variables, which Dazzle reads and writes as statics of their types, by their C
+   names (spec §7.7, §15.2; T-0364). `mini_frames_seen` reads them back on C's side. */
+extern int mini_frames;
+extern int mini_table[3];
+int mini_frames_seen(void);
+
 #ifdef __cplusplus
 }
 
