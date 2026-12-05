@@ -73,6 +73,27 @@ int Buffer::sum() const {
     return total;
 }
 
+std::size_t letters(std::string_view text) { return text.size(); }
+
+float weigh(std::span<const float> xs) {
+    float sum = 0;
+    for (float x : xs) {
+        sum += x;
+    }
+    return sum;
+}
+
+void stamp(std::span<int> xs, int value) {
+    for (int& x : xs) {
+        x = value;
+    }
+}
+
+static std::string the_label = "shapes";
+std::string* label() { return &the_label; }
+std::size_t label_len(const std::string* s) { return s->size(); }
+std::string shout(const std::string& s) { return s + "!"; }
+
 void Buffer::fill(int value) {
     for (int i = 0; i < count; i++) {
         data[i] = value;

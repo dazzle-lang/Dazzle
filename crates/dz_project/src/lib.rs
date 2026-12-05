@@ -2733,11 +2733,31 @@ impl<'a> Loader<'a> {
                         self.cpp_section(file, table, &base, LIB_ROOT, LIB_KEYS, &mut libs[idx].2);
                     }
                 }
-                // `"std::vector<float>" = "StdVecF32"`: the instantiations this project
-                // wants, each imported as an ordinary concrete type (spec §15.4).
+                // `"JPH::Array<BodyID>" = "BodyIDs"`: the instantiations this project wants,
+                // each imported as an ordinary concrete type (spec §15.4). A template of
+                // C++'s standard library is not one: its types do not cross (D-0147).
                 ["cpp", "instantiate"] => {
                     for entry in &table.entries {
+                        let key = entry.key.trim().trim_start_matches("::");
                         match &entry.value {
+                            _ if key.starts_with("std::") => self.diags.push(
+                                Diagnostic::error(
+                                    codes::INSTANTIATE_STD,
+                                    format!(
+                                        "`{}` is from C++'s standard library, which is not \
+                                         imported",
+                                        entry.key
+                                    ),
+                                )
+                                .at(file, entry.key_span, "a standard library type")
+                                .with_help(
+                                    "C++'s standard library does not cross into Dazzle (spec \
+                                     §15.4, D-0147): reach what uses it through a C++ file of \
+                                     your own in the recipe's `sources`, whose header holds \
+                                     plain functions, views and handles (spec §15.6). A \
+                                     library's own templates are instantiated as before",
+                                ),
+                            ),
                             Value::Str(name, _) => {
                                 instantiate.push((entry.key.clone(), name.clone()))
                             }

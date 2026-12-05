@@ -96,4 +96,16 @@ fn main() {
     let mut tally = shp::shapes::Tally()
     tally.bump()
     println!("tally {}", tally.count)
+
+    // C++'s standard library stays in C++, but a view crosses as a parameter: a `str` or a
+    // `String` for a `std::string_view`, a slice for a `std::span`, neither copied. A
+    // pointer to a standard library type is a handle, held and passed back (D-0147).
+    let word = String("dazzle")
+    println!("letters {} {}", shapes::letters("abc"), shapes::letters(word))
+    let weights: [3]f32 = [1, 2, 0.5]
+    let mut marks: [2]i32 = [0, 0]
+    shapes::stamp(marks[..], 4)
+    println!("weigh {} stamp {} {}", shapes::weigh(weights[..]), marks[0], marks[1])
+    let name: ^mut shp::std::string = shapes::label()
+    println!("label {}", shapes::label_len(name))
 }

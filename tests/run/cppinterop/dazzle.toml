@@ -18,6 +18,10 @@ import       = ["shapes.hpp"]
 # call (spec §15.2).
 keeps        = []
 
+# `std::span` is C++20's (D-0147).
+[build]
+cpp_standard = "c++20"
+
 # A C++ template is not imported on its own: the instantiations this project wants are
 # named here, and each becomes an ordinary concrete type (spec §15.4).
 [cpp.instantiate]

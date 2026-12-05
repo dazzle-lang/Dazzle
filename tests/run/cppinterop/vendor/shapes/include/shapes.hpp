@@ -4,6 +4,11 @@
 #ifndef SHAPES_HPP
 #define SHAPES_HPP
 
+#include <cstddef>
+#include <span>
+#include <string>
+#include <string_view>
+
 namespace shapes {
 
 struct Point {
@@ -180,6 +185,16 @@ public:
     int count;
     Stats last;
 };
+
+// C++'s standard library stays in C++ (D-0147): its views cross as parameters, without a
+// copy, and a pointer to one of its types is a handle. A declaration that takes or gives
+// one by value or by reference is left out, with its reason and the shim to write.
+std::size_t letters(std::string_view text);
+float weigh(std::span<const float> xs);
+void stamp(std::span<int> xs, int value);
+std::string* label();
+std::size_t label_len(const std::string* s);
+std::string shout(const std::string& s);
 
 }  // namespace shapes
 

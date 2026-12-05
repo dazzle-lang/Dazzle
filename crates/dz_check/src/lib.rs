@@ -2107,8 +2107,15 @@ impl Ctx<'_> {
                 main_thread: ty::MainThread(true),
             },
             CType::Named(n) => self.res.foreign(module, n).map(Ty::plain).unwrap_or(Ty::Error),
+            // A view, which the importer keeps only as a parameter: `std::string_view` takes a
+            // `str` and `std::span<const T>` a `&[]T`, which the wrapper views without a copy
+            // (D-0147).
+            CType::StrView => Ty::Str,
+            CType::Span { mutable, elem } => {
+                Ty::Slice { mutable: *mutable, elem: Rc::new(self.foreign_ty(module, elem)) }
+            }
             // The importer leaves out whatever uses one, so this is never reached.
-            CType::Unsupported(_) => Ty::Error,
+            CType::Unsupported(_) | CType::Std(_) => Ty::Error,
         }
     }
 }

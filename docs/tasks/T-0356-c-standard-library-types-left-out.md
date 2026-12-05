@@ -2,7 +2,7 @@
 id: T-0356
 title: C++ standard library types left out, views and handles crossing (D-0147)
 milestone: M7b
-status: open
+status: done
 kind: feature
 area: interop
 where: `crates/dz_cppimport/src/clang.rs` (`map_type`, `instantiate`, `adopt_handles`); `crates/dz_c/src/wrap.rs` (`param`)
@@ -75,3 +75,24 @@ writes (§15.6), and the help prints that shim's start.
 - `"std::vector<float>"` in `[cpp.instantiate]` is refused with the new code.
 - The site's C++ interop tour (`../dazzle-lang.github.io`, `tour/cpp-interop.md`) shows the
   shim.
+
+**Done (2026-12-05).** `map_type` recognises a record in namespace `std` (or an inline one
+in it) before a typedef is seen through, so reasons name `std::string` as written. Three new
+`CType`s: `StrView` and `Span`, kept only as parameters (a `const&` to one too), and
+`Std`, which leaves its declaration out as `Unsupported` does, with the reason "… is a
+`std::string`, which Dazzle does not import (D-0147)". A view returned or in a field is
+left out as "a view of memory C++ owns". A pointer to a `Std` with a plain name is a
+handle, `::std::string`, declared by `adopt_handles` and written `lib::std::string`. The
+wrapper takes a view as `dzw_view { void* ptr; size_t len; }`, the layout of the C's `str`
+and slices, and builds the `std::string_view` or `std::span` from it. `Skipped::help`
+carries the shim (`shim_help`, `shim_param`, `shim_result`), which the resolver and
+checker add to their errors. `[cpp.instantiate]` refuses a `std::` key with DZ0009.
+
+Tested by `tests/run/cppinterop` (`letters`, `weigh`, `stamp`, `label`, with its
+manifest now at `cpp_standard = "c++20"` for `std::span`),
+`a_standard_library_type_crosses_only_as_a_view_or_a_handle` in
+`crates/dz_cppimport/tests/import.rs`, and `what_a_header_left_out_is_named_with_its_reason`
+and `a_standard_library_template_is_not_instantiated` in `crates/dz/tests/api.rs`.
+
+Not built: a pointer to a template's instance, `std::vector<int>*`, which D-0147 calls a
+handle but gives no Dazzle name. It is left out with its reason; T-0363 asks what to call it.

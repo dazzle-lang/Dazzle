@@ -231,7 +231,10 @@ impl<'h> Lib<'h> {
              // A class passed by value: the bytes the C moved there, destroyed once the call\n\
              // has moved them on.\n\
              template <class T> struct dzw_sink { void* p; ~dzw_sink() { dzw_destroy(static_cast<T*>(p)); } };\n\
-             template <class T> struct dzw_box_sink { void* p; ~dzw_box_sink() { delete *static_cast<T**>(p); } };\n",
+             template <class T> struct dzw_box_sink { void* p; ~dzw_box_sink() { delete *static_cast<T**>(p); } };\n\
+             // A `str` or a slice, as the C passes one: a pointer and a length, which a\n\
+             // `std::string_view` or a `std::span` parameter views without a copy (D-0147).\n\
+             struct dzw_view { void* ptr; std::size_t len; };\n",
         );
         s
     }
@@ -295,7 +298,12 @@ impl<'h> Lib<'h> {
                 let ps: Option<Vec<String>> = params.iter().map(|p| self.spell(p)).collect();
                 format!("{} (*)({})", self.spell(ret)?, ps?.join(", "))
             }
-            CType::Ref { .. } | CType::Array { .. } | CType::Unsupported(_) => return None,
+            CType::Ref { .. }
+            | CType::Array { .. }
+            | CType::Unsupported(_)
+            | CType::StrView
+            | CType::Span { .. }
+            | CType::Std(_) => return None,
         })
     }
 
@@ -333,7 +341,27 @@ impl<'h> Lib<'h> {
                 _ => (void, format!("({}){a}", self.spell(&p.ty)?), None),
             },
             CType::Fn { .. } => (void, format!("({}){a}", self.spell(&p.ty)?), None),
-            CType::Array { .. } | CType::Void | CType::Unsupported(_) => return None,
+            // A view of what the C passed, which C++ reads without a copy (D-0147).
+            CType::StrView => (
+                format!("dzw_view {a}"),
+                format!("std::string_view(static_cast<const char*>({a}.ptr), {a}.len)"),
+                None,
+            ),
+            CType::Span { mutable, elem } => {
+                // A slice of a class kept on the heap holds pointers, not the classes.
+                if self.class(elem).is_some_and(|(_, boxed)| boxed) {
+                    return None;
+                }
+                let t = format!("{}{}", if *mutable { "" } else { "const " }, self.spell(elem)?);
+                (
+                    format!("dzw_view {a}"),
+                    format!("std::span<{t}>(static_cast<{t}*>({a}.ptr), {a}.len)"),
+                    None,
+                )
+            }
+            CType::Array { .. } | CType::Void | CType::Unsupported(_) | CType::Std(_) => {
+                return None
+            }
             scalar => (format!("{} {a}", self.spell(scalar)?), a, None),
         })
     }
@@ -421,7 +449,14 @@ impl<'h> Lib<'h> {
                 Named::Enum(t) => (t.to_owned(), format!("return {call};")),
                 _ => return None,
             },
-            (None, CType::Array { .. } | CType::Unsupported(_)) => return None,
+            (
+                None,
+                CType::Array { .. }
+                | CType::Unsupported(_)
+                | CType::StrView
+                | CType::Span { .. }
+                | CType::Std(_),
+            ) => return None,
             (None, scalar) => (self.spell(scalar)?, format!("return {call};")),
         };
         let decls = if decls.is_empty() { "void".to_owned() } else { decls.join(", ") };

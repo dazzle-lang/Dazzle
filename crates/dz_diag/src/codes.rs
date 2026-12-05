@@ -113,6 +113,9 @@ pub const GIT_FETCH_FAILED: &str = "DZ0007";
 /// A git source the editor finds neither pinned nor in the cache: the editor never
 /// fetches, and a `dz build` or `dz check` does (spec §3.2).
 pub const GIT_NOT_FETCHED: &str = "DZ0008";
+/// A `[cpp.instantiate]` key naming a template of C++'s standard library, which does not
+/// cross into Dazzle (D-0147, spec §15.4).
+pub const INSTANTIATE_STD: &str = "DZ0009";
 
 // --- DZ03xx: name resolution and visibility ------------------------------------
 

@@ -66,3 +66,14 @@ touches the network, so it reads only what a build already fetched; `dz build` o
 (spec §3.2).
 
 No example: it is about what is on this machine, not about the program.
+
+## DZ0009
+
+`[cpp.instantiate]` names a template of C++'s standard library, `std::vector<float>` or
+`std::string`. Its types do not cross into Dazzle (spec §15.4, D-0147): a `std::vector` owns
+memory only C++'s allocator frees, and its layout differs between standard libraries. Write
+a C++ file of your own in the recipe's `sources`, whose header holds plain functions,
+views (`std::string_view`, `std::span`) and handles, and import that header (spec §15.6).
+A library's own templates, such as `JPH::Array<BodyID>`, are instantiated as before.
+
+No example: the mistake is in `dazzle.toml`, not in Dazzle source.

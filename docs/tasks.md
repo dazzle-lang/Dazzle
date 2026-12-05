@@ -339,13 +339,13 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
 - **[T-0355](tasks/T-0355-what-c-exception-becomes-when-it.md)** What a C++ exception becomes when it reaches a wrapper · design, interop
-- **[T-0356](tasks/T-0356-c-standard-library-types-left-out.md)** C++ standard library types left out, views and handles crossing (D-0147) · feature, interop
 - **[T-0357](tasks/T-0357-c-static-member-functions-constants-as.md)** C++ static member functions and constants as associated items · feature, interop
 - **[T-0358](tasks/T-0358-c-operators-as-dazzle-operator-traits.md)** C++ operators as Dazzle's operator traits · feature, interop
 - **[T-0359](tasks/T-0359-c-namespace-constants-global-variables.md)** C++ namespace constants and global variables · feature, interop
 - **[T-0360](tasks/T-0360-c-nested-types.md)** C++ nested types · feature, interop
 - **[T-0361](tasks/T-0361-c-fields-template-type-function-templates.md)** C++ fields of a template type, and function templates · feature, interop
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class, and bit-fields of a C++ class · deferral, interop
+- **[T-0363](tasks/T-0363-what-pointer-standard-library-template-instance.md)** What a pointer to a standard library template's instance is called in Dazzle · design, interop
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (8 open)
 

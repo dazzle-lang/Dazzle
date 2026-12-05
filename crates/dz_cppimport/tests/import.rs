@@ -362,7 +362,8 @@ fn import_shapes(instantiate: &[(String, String)]) -> Option<std::sync::Arc<dz_c
         headers: &["shapes.hpp".to_owned()],
         include_dirs: &dirs,
         defines: &[],
-        cpp_standard: "c++17",
+        // As the fixture's manifest says: its header takes a `std::span` (D-0147).
+        cpp_standard: "c++20",
         from_dir: &std::env::temp_dir(),
         instantiate,
         cache: None,
@@ -418,6 +419,43 @@ fn a_cpp_reference_is_a_dazzle_reference() {
         }
         other => panic!("{other:?}"),
     }
+}
+
+/// D-0147: C++'s standard library crosses as a view parameter and as a handle, and nothing
+/// else. A declaration taking a `std::string` is left out with the reason, and its help is
+/// the shim to write.
+#[test]
+fn a_standard_library_type_crosses_only_as_a_view_or_a_handle() {
+    let Some(h) = import_shapes(&[]) else { return };
+    let param = |name: &str| match &h.decl(name).unwrap_or_else(|| panic!("no `{name}`")).kind {
+        DeclKind::Fn { params, .. } => params[0].ty.clone(),
+        other => panic!("{other:?}"),
+    };
+    let f32 = Box::new(CType::Float { bits: 32 });
+    assert_eq!(param("letters"), CType::StrView);
+    assert_eq!(param("weigh"), CType::Span { mutable: false, elem: f32 });
+    assert!(matches!(param("stamp"), CType::Span { mutable: true, .. }));
+
+    // `std::string*` is a handle, under its own name in `std`.
+    let handle = CType::Named("::std::string".into());
+    match &h.decl("label").expect("label was not imported").kind {
+        DeclKind::Fn { ret, .. } => {
+            assert_eq!(*ret, CType::Ptr { mutable: true, pointee: Box::new(handle) })
+        }
+        other => panic!("{other:?}"),
+    }
+    let string = h.decls.iter().find(|d| d.cpp == "::std::string").expect("no handle");
+    assert_eq!((string.name.as_str(), string.scope.clone()), ("string", vec!["std".to_owned()]));
+    assert!(matches!(string.kind, DeclKind::Struct { opaque: true, .. }));
+
+    assert!(h.decl("shout").is_none(), "a `std::string` by reference crossed");
+    let s = h.skipped.iter().find(|s| s.name == "shout").expect("`shout` is not left out");
+    assert_eq!(
+        s.reason,
+        "its parameter `s` is a `std::string`, which Dazzle does not import (D-0147)"
+    );
+    let help = s.help.as_deref().unwrap_or_default();
+    assert!(help.contains("std::string* shout(std::string_view s);"), "{help}");
 }
 
 /// The parameters of `name`'s declarations, in the header's order.

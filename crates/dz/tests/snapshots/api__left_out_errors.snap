@@ -32,15 +32,35 @@ error[DZ0305]: namespace `lo` has no `ramp`
 5 │     let r = lib::lo::ramp(3)
   │                      ^^^^ not found in this namespace
   │
-  = note: `ramp` is in the header, but was left out of the import: it returns `vector<float>`
+  = note: `ramp` is in the header, but was left out of the import: it returns a `std::vector<float>`, which Dazzle does not import (D-0147)
+  = help: put a function of your own in front of it, in a C++ file the recipe's `sources` build, declared in a header the recipe imports (spec §15.6); to start from:
+        namespace shim {
+        struct RampList;
+        RampList* ramp(int n);
+        size_t count(const RampList* list);
+        const float* at(const RampList* list, size_t i);
+        void destroy(RampList* list);
+        }
 
-error[DZ0305]: namespace `lo` has no `logv`
+error[DZ0305]: namespace `lo` has no `greet`
   ┌─ src/main.dz:6:14
   │
-6 │     lib::lo::logv(1, 2)
+6 │     lib::lo::greet("ada")
+  │              ^^^^^ not found in this namespace
+  │
+  = note: `greet` is in the header, but was left out of the import: its parameter `who` is a `std::string`, which Dazzle does not import (D-0147)
+  = help: put a function of your own in front of it, in a C++ file the recipe's `sources` build, declared in a header the recipe imports (spec §15.6); to start from:
+        namespace shim {
+        int greet(std::string_view who, lo::Box* box);
+        }
+
+error[DZ0305]: namespace `lo` has no `logv`
+  ┌─ src/main.dz:7:14
+  │
+7 │     lib::lo::logv(1, 2)
   │              ^^^^ not found in this namespace
   │
   = note: `logv` is in the header, but was left out of the import: a variadic function that is not printf-style; spec §15.2 imports those and fixed-arity ones
 
 
-5 errors emitted
+6 errors emitted

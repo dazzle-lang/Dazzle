@@ -998,7 +998,12 @@ impl Walker {
     }
 
     fn skip(&mut self, name: String, loc: Loc, reason: impl Into<String>) {
-        self.skipped.push(Skipped { name, scope: self.ns.clone(), loc, reason: reason.into() });
+        self.skip_with(name, loc, reason.into(), None);
+    }
+
+    fn skip_with(&mut self, name: String, loc: Loc, reason: String, help: Option<String>) {
+        let scope = self.ns.clone();
+        self.skipped.push(Skipped { name, scope, loc, reason, help });
     }
 
     /// A struct's or enum's name, or the name its typedef gives it when it has none.
@@ -1236,9 +1241,9 @@ impl Walker {
         }
         let result = clang_getCursorResultType(c);
         let ret = self.map_type(result);
-        if let CType::Unsupported(what) = &ret {
-            let reason = format!("it returns `{what}`");
-            return self.skip(name, loc, reason);
+        if let Some(reason) = refused(&ret, Place::Result) {
+            let help = (matches!(ret, CType::Std(_)) || ret.is_view()).then(|| self.shim_help(c));
+            return self.skip_with(name, loc, reason, help);
         }
         let ret_cast = self.mismatched_spelling(result).is_some();
         // A function with C++ linkage has a mangled name, which only C++ can call: `_Z` by
@@ -1344,8 +1349,10 @@ impl Walker {
             let Some(params) = self.parameters(m, &full, mloc) else { continue };
             let result = clang_getCursorResultType(m);
             let ret = if is_ctor { CType::Void } else { self.map_type(result) };
-            if let CType::Unsupported(what) = &ret {
-                self.skip(full, mloc, format!("it returns `{what}`"));
+            if let Some(reason) = refused(&ret, Place::Result) {
+                let help =
+                    (matches!(ret, CType::Std(_)) || ret.is_view()).then(|| self.shim_help(m));
+                self.skip_with(full, mloc, reason, help);
                 continue;
             }
             // A `static` member function is called through the type, and Dazzle has no
@@ -1397,9 +1404,9 @@ impl Walker {
                 Some(found) => found,
                 None => (self.map_type(param_ty), self.mismatched_spelling(param_ty)),
             };
-            if let CType::Unsupported(w) = &ty {
-                let reason = format!("its parameter `{pname}` is `{w}`");
-                self.skip(what.to_owned(), loc, reason);
+            if let Some(reason) = refused(&ty, Place::Param(&pname)) {
+                let help = matches!(ty, CType::Std(_)).then(|| self.shim_help(c));
+                self.skip_with(what.to_owned(), loc, reason, help);
                 return None;
             }
             // A default argument is an expression below the parameter; its type is not
@@ -1479,8 +1486,17 @@ impl Walker {
             // C++, zeroed with the rest, so the layout stays C's own (spec §15.2).
             let bitfield = clang_Cursor_isBitField(f) != 0;
             match self.map_type(clang_getCursorType(f)) {
-                CType::Unsupported(what) => {
-                    self.skip(format!("{owner}.{fname}"), floc, format!("its type is `{what}`"))
+                ty if refused(&ty, Place::Field).is_some() => {
+                    let reason = refused(&ty, Place::Field).unwrap_or_default();
+                    // A field is reached through functions of the program's own, one that
+                    // reads it and one that writes it.
+                    let help = (matches!(ty, CType::Std(_)) || ty.is_view()).then(|| {
+                        "reach it through functions of your own that read and write it, in \
+                         a C++ file the recipe's `sources` build, declared in a header the \
+                         recipe imports (spec §15.6)"
+                            .to_owned()
+                    });
+                    self.skip_with(format!("{owner}.{fname}"), floc, reason, help)
                 }
                 ty => {
                     out.push(Field { name: fname, ty, loc: floc, docs: doc_comment(f), bitfield })
@@ -1652,16 +1668,193 @@ impl Walker {
         if clang_isFunctionTypeVariadic(signature) != 0 {
             return CType::Unsupported(spelling(whole));
         }
+        // A callback's parameters are values a C function pointer passes, which a view or
+        // a standard library type is not (D-0147).
+        let crosses = |ty: &CType| !ty.is_blocked() && !ty.is_view();
         let mut params = Vec::new();
         for i in 0..clang_getNumArgTypes(signature).max(0) as c_uint {
             match self.map_type(clang_getArgType(signature, i)) {
-                CType::Unsupported(_) => return CType::Unsupported(spelling(whole)),
-                ty => params.push(ty),
+                ty if crosses(&ty) => params.push(ty),
+                _ => return CType::Unsupported(spelling(whole)),
             }
         }
         match self.map_type(clang_getResultType(signature)) {
-            CType::Unsupported(_) => CType::Unsupported(spelling(whole)),
-            ret => CType::Fn { params, ret: Box::new(ret) },
+            ret if crosses(&ret) => CType::Fn { params, ret: Box::new(ret) },
+            _ => CType::Unsupported(spelling(whole)),
+        }
+    }
+
+    /// A type of C++'s standard library as D-0147 lets it cross: `std::string_view` as
+    /// [`CType::StrView`], a `std::span` of a type that crosses as [`CType::Span`], and any
+    /// other as [`CType::Std`], named as the header wrote it. `None` for any other type.
+    unsafe fn standard(&self, t: CXType) -> Option<CType> {
+        let canonical = clang_getCanonicalType(t);
+        if canonical.kind != CXType_Record {
+            return None;
+        }
+        let decl = clang_getTypeDeclaration(canonical);
+        if !in_std(decl) {
+            return None;
+        }
+        let arg = |i: c_uint| clang_Type_getTemplateArgumentAsType(canonical, i);
+        match string(clang_getCursorSpelling(decl)).as_str() {
+            "basic_string_view"
+                if matches!(clang_getCanonicalType(arg(0)).kind, CXType_Char_S | CXType_Char_U) =>
+            {
+                return Some(CType::StrView);
+            }
+            "span" => {
+                let elem_t = arg(0);
+                let elem = self.map_type(elem_t);
+                // What a slice holds: a number, a `bool`, or a struct or enum the import has.
+                if matches!(
+                    elem,
+                    CType::Bool
+                        | CType::Int(_)
+                        | CType::Size { .. }
+                        | CType::Float { .. }
+                        | CType::Named(_)
+                ) {
+                    let mutable = clang_isConstQualifiedType(elem_t) == 0;
+                    return Some(CType::Span { mutable, elem: Box::new(elem) });
+                }
+            }
+            _ => {}
+        }
+        Some(CType::Std(written(t)))
+    }
+
+    /// The help of a function, method or constructor left out because of a standard library
+    /// type: a shim to put in front of it, declared with what crosses (D-0147, spec §15.6).
+    /// A string goes in as a `std::string_view` and comes back as a handle with its text
+    /// beside it; a vector goes in as a `std::span` and comes back as a handle of the shim's
+    /// own with its count and elements; a `std::unique_ptr` comes back as what it owned.
+    /// Something to start from: the conversion, and its copy, are the program's to write.
+    unsafe fn shim_help(&self, c: CXCursor) -> String {
+        let kind = clang_getCursorKind(c);
+        let name = string(clang_getCursorSpelling(c));
+        // The class by its namespaces, since the shim is in a namespace of its own.
+        let parent = clang_getCursorSemanticParent(c);
+        let class = || {
+            let cpp = self.cpp_path(parent).unwrap_or_default();
+            cpp.trim_start_matches("::").to_owned()
+        };
+        let (mut before, mut after) = (Vec::new(), Vec::new());
+        let mut params = Vec::new();
+        // A member function takes the object it is called on, as a pointer.
+        if kind == CXCursor_CXXMethod && clang_CXXMethod_isStatic(c) == 0 {
+            let read_only = if clang_CXXMethod_isConst(c) != 0 { "const " } else { "" };
+            params.push(format!("{read_only}{}* self", class()));
+        }
+        for i in 0..clang_Cursor_getNumArguments(c).max(0) as c_uint {
+            let p = clang_Cursor_getArgument(c, i);
+            let mut pname = string(clang_getCursorSpelling(p));
+            if pname.is_empty() {
+                pname = format!("arg{i}");
+            }
+            params.push(format!("{} {pname}", self.shim_param(clang_getCursorType(p))));
+        }
+        let (ret, shim) = if kind == CXCursor_Constructor {
+            let short = string(clang_getCursorSpelling(parent)).to_ascii_lowercase();
+            (class(), format!("make_{short}"))
+        } else {
+            let ret = clang_getCursorResultType(c);
+            (self.shim_result(ret, &name, &mut before, &mut after), name)
+        };
+        let mut out = String::from(
+            "put a function of your own in front of it, in a C++ file the recipe's `sources` \
+             build, declared in a header the recipe imports (spec §15.6); to start from:\n    \
+             namespace shim {",
+        );
+        let declaration = format!("{ret} {shim}({});", params.join(", "));
+        for line in before.iter().chain(std::iter::once(&declaration)).chain(&after) {
+            out.push_str("\n    ");
+            out.push_str(line);
+        }
+        out.push_str("\n    }");
+        out
+    }
+
+    /// A shim's parameter for a C++ one of type `t`: a standard library string as a
+    /// `std::string_view`, a vector as a `std::span`, any other standard library type by
+    /// pointer, and the rest as it is.
+    unsafe fn shim_param(&self, t: CXType) -> String {
+        let (inner, read_only) = match t.kind {
+            CXType_LValueReference => {
+                let r = clang_getPointeeType(t);
+                (r, clang_isConstQualifiedType(r) != 0)
+            }
+            CXType_RValueReference => (clang_getPointeeType(t), true),
+            // By value: the callee's own copy, which the caller only reads from.
+            _ => (t, true),
+        };
+        let canonical = clang_getCanonicalType(inner);
+        let decl = clang_getTypeDeclaration(canonical);
+        if canonical.kind != CXType_Record || !in_std(decl) {
+            return shim_spelling(t);
+        }
+        let arg = written_arg(canonical, 0);
+        match string(clang_getCursorSpelling(decl)).as_str() {
+            "basic_string" | "basic_string_view" => "std::string_view".to_owned(),
+            "vector" | "span" | "array" if read_only => format!("std::span<const {arg}>"),
+            "vector" | "span" | "array" => format!("std::span<{arg}>"),
+            _ => format!("{}{}*", if read_only { "const " } else { "" }, written(inner)),
+        }
+    }
+
+    /// A shim's result for a C++ function `name` returning `t`, with the functions that go
+    /// with it: a string as a `std::string*` with its text and its `destroy`, a vector or a
+    /// span as a handle of the shim's own with its count and elements, a `std::unique_ptr`
+    /// as what it owns, and anything else of the standard library as a handle of the shim's.
+    unsafe fn shim_result(
+        &self,
+        t: CXType,
+        name: &str,
+        before: &mut Vec<String>,
+        after: &mut Vec<String>,
+    ) -> String {
+        let (inner, by_ref) = match t.kind {
+            CXType_LValueReference | CXType_RValueReference => (clang_getPointeeType(t), true),
+            _ => (t, false),
+        };
+        let canonical = clang_getCanonicalType(inner);
+        let decl = clang_getTypeDeclaration(canonical);
+        if canonical.kind != CXType_Record || !in_std(decl) {
+            return shim_spelling(t);
+        }
+        // A reference into something C++ keeps: the pointer to it, a handle.
+        if by_ref && plain_std_name(&written(inner)) {
+            let read_only = clang_isConstQualifiedType(inner) != 0;
+            if string(clang_getCursorSpelling(decl)) == "basic_string" {
+                after.push("const char* c_str(const std::string* s);".to_owned());
+            }
+            return format!("{}{}*", if read_only { "const " } else { "" }, written(inner));
+        }
+        let arg = written_arg(canonical, 0);
+        match string(clang_getCursorSpelling(decl)).as_str() {
+            "basic_string" | "basic_string_view" => {
+                after.push("const char* c_str(const std::string* s);".to_owned());
+                after.push("void destroy(std::string* s);".to_owned());
+                "std::string*".to_owned()
+            }
+            "vector" | "span" | "array" => {
+                let list = format!("{}List", capitalised(name));
+                before.push(format!("struct {list};"));
+                after.push(format!("size_t count(const {list}* list);"));
+                after.push(format!("const {arg}* at(const {list}* list, size_t i);"));
+                after.push(format!("void destroy({list}* list);"));
+                format!("{list}*")
+            }
+            "unique_ptr" => {
+                after.push(format!("void destroy({arg}* p);"));
+                format!("{arg}*")
+            }
+            _ => {
+                let handle = format!("{}Result", capitalised(name));
+                before.push(format!("struct {handle};"));
+                after.push(format!("void destroy({handle}* p);"));
+                format!("{handle}*")
+            }
         }
     }
 
@@ -1673,6 +1866,11 @@ impl Walker {
             if let Some(arg) = self.template_args.get(&spelling(t)) {
                 return self.map_type(*arg);
             }
+        }
+        // C++'s standard library (D-0147), taken before a typedef is seen through, so a
+        // reason names the `std::string` the header wrote and not what it stands for.
+        if let Some(std) = self.standard(t) {
+            return std;
         }
         match t.kind {
             CXType_Elaborated => return self.map_type(clang_Type_getNamedType(t)),
@@ -1713,7 +1911,17 @@ impl Walker {
                         self.function_pointer(canonical, t)
                     }
                     _ => match self.map_type(pointee) {
-                        CType::Unsupported(_) => CType::Unsupported(spelling(t)),
+                        // `std::string*`: a handle, which Dazzle holds and passes back and
+                        // never looks inside (D-0147, §18.40), through the import's key,
+                        // `lib::std::string`. A template's instance has no name Dazzle can
+                        // write, so a pointer to one is left out.
+                        CType::Std(x) if plain_std_name(&x) => CType::Ptr {
+                            mutable,
+                            pointee: Box::new(CType::Named(format!("::{x}"))),
+                        },
+                        inner if inner.is_blocked() || inner.is_view() => {
+                            CType::Unsupported(spelling(t))
+                        }
                         inner => CType::Ptr { mutable, pointee: Box::new(inner) },
                     },
                 }
@@ -1725,17 +1933,27 @@ impl Walker {
                 let referent = clang_getPointeeType(t);
                 let mutable = clang_isConstQualifiedType(referent) == 0;
                 match self.map_type(referent) {
-                    CType::Unsupported(_) => CType::Unsupported(spelling(t)),
+                    // A standard library type by reference is one by value (D-0147).
+                    CType::Std(x) => CType::Std(x),
+                    // `const std::string_view&` is the view; one C++ may write to is not.
+                    view if view.is_view() && !mutable => view,
+                    inner if inner.is_blocked() || inner.is_view() => {
+                        CType::Unsupported(spelling(t))
+                    }
                     inner => CType::Ref { mutable, referent: Box::new(inner) },
                 }
             }
+            CXType_RValueReference => match self.map_type(clang_getPointeeType(t)) {
+                CType::Std(x) => CType::Std(x),
+                _ => CType::Unsupported(spelling(t)),
+            },
             // `float m[16]` in a struct. A parameter written as an array is a pointer in C,
             // and `array_parameter` takes it before it gets here (spec §15.2).
             CXType_ConstantArray => {
                 let len = clang_getArraySize(t);
                 let elem = self.map_type(clang_getArrayElementType(t));
                 match (u64::try_from(len), elem) {
-                    (Ok(len), elem) if !matches!(elem, CType::Unsupported(_)) => {
+                    (Ok(len), elem) if !elem.is_blocked() && !elem.is_view() => {
                         CType::Array { len, elem: Box::new(elem) }
                     }
                     _ => CType::Unsupported(spelling(t)),
@@ -1861,7 +2079,9 @@ impl Walker {
                 match t {
                     CType::Ptr { pointee, .. } => first_missing(pointee, named),
                     CType::Ref { referent, .. } => first_missing(referent, named),
-                    CType::Array { elem, .. } => first_missing(elem, named),
+                    CType::Array { elem, .. } | CType::Span { elem, .. } => {
+                        first_missing(elem, named)
+                    }
                     CType::Fn { params, ret } => params
                         .iter()
                         .chain(std::iter::once(&**ret))
@@ -1887,6 +2107,7 @@ impl Walker {
                                 scope: d.scope.clone(),
                                 loc: d.loc,
                                 reason: format!("it uses `{x}`, which was not imported"),
+                                help: None,
                             });
                             changed = true;
                             false
@@ -1908,6 +2129,7 @@ impl Walker {
                                 scope: scope.clone(),
                                 loc: f.loc,
                                 reason: format!("its type uses `{x}`, which was not imported"),
+                                help: None,
                             });
                             changed = true;
                             false
@@ -1928,6 +2150,7 @@ impl Walker {
                                     scope: scope.clone(),
                                     loc: m.loc,
                                     reason: format!("it uses `{x}`, which was not imported"),
+                                    help: None,
                                 });
                                 changed = true;
                                 false
@@ -2171,6 +2394,116 @@ unsafe fn position(c: CXCursor) -> Option<(String, u32)> {
 unsafe fn is_anonymous(c: CXCursor) -> bool {
     let name = string(clang_getCursorSpelling(c));
     name.is_empty() || name.contains(' ') || clang_Cursor_isAnonymous(c) != 0
+}
+
+/// Where a type stands in a declaration, which decides whether a view may stand there.
+#[derive(Clone, Copy)]
+enum Place<'a> {
+    Param(&'a str),
+    Result,
+    Field,
+}
+
+/// Why a declaration with `ty` at `place` is left out of the import, if it is: a type
+/// Dazzle cannot name yet, a C++ standard library type, or a view anywhere but a parameter,
+/// since what it points at lives as long as C++ says (D-0147).
+fn refused(ty: &CType, place: Place) -> Option<String> {
+    let at = match place {
+        Place::Param(name) => format!("its parameter `{name}` is"),
+        Place::Result => "it returns".to_owned(),
+        Place::Field => "its type is".to_owned(),
+    };
+    let param = matches!(place, Place::Param(_));
+    match ty {
+        CType::Unsupported(what) => Some(format!("{at} `{what}`")),
+        CType::Std(what) => Some(format!("{at} a `{what}`, which Dazzle does not import (D-0147)")),
+        CType::StrView if !param => {
+            Some(format!("{at} a `std::string_view`, a view of memory C++ owns (D-0147)"))
+        }
+        CType::Span { .. } if !param => {
+            Some(format!("{at} a `std::span`, a view of memory C++ owns (D-0147)"))
+        }
+        _ => None,
+    }
+}
+
+/// `ramp` as a type's name: `Ramp`.
+fn capitalised(name: &str) -> String {
+    let mut out = String::new();
+    for part in name.split('_').filter(|p| !p.is_empty()) {
+        let mut chars = part.chars();
+        out.extend(chars.next().map(|c| c.to_ascii_uppercase()));
+        out.push_str(chars.as_str());
+    }
+    out
+}
+
+/// Whether `decl` is declared in C++'s standard library: in namespace `std`, directly or
+/// through an inline namespace in it, as `std::__1` and `std::__cxx11` are (D-0147).
+unsafe fn in_std(decl: CXCursor) -> bool {
+    let mut outermost = None;
+    let mut c = clang_getCursorSemanticParent(decl);
+    while clang_Cursor_isNull(c) == 0 {
+        match clang_getCursorKind(c) {
+            CXCursor_TranslationUnit => break,
+            CXCursor_Namespace => outermost = Some(string(clang_getCursorSpelling(c))),
+            _ => {}
+        }
+        let next = clang_getCursorSemanticParent(c);
+        if clang_equalCursors(next, c) != 0 {
+            break;
+        }
+        c = next;
+    }
+    outermost.as_deref() == Some("std")
+}
+
+/// A standard library type as the header wrote it, without `const`: `std::string`,
+/// `std::vector<int>`.
+unsafe fn written(t: CXType) -> String {
+    let mut s = spelling(t);
+    while let Some(rest) = s.strip_prefix("const ").or_else(|| s.strip_prefix("volatile ")) {
+        s = rest.to_owned();
+    }
+    if s.starts_with("std::") {
+        s
+    } else {
+        format!("std::{s}")
+    }
+}
+
+/// A type as a shim declared in a namespace of its own writes it: a struct, class or enum
+/// by its namespaces, `pr::Named*`, and anything else as the header wrote it, `size_t`.
+unsafe fn shim_spelling(t: CXType) -> String {
+    let mut leaf = clang_getCanonicalType(t);
+    while matches!(leaf.kind, CXType_Pointer | CXType_LValueReference | CXType_RValueReference) {
+        leaf = clang_getPointeeType(leaf);
+    }
+    let written = if matches!(leaf.kind, CXType_Record | CXType_Enum) {
+        spelling(clang_getCanonicalType(t))
+    } else {
+        spelling(t)
+    };
+    // clang prints `lo::Box *`; the rest of the shim writes `lo::Box*`.
+    written.replace(" *", "*").replace(" &", "&")
+}
+
+/// A template instance's argument `i` as C++ writes it, without `const`: `float` of
+/// `std::vector<float>`.
+unsafe fn written_arg(instance: CXType, i: c_uint) -> String {
+    let mut s = spelling(clang_Type_getTemplateArgumentAsType(instance, i));
+    while let Some(rest) = s.strip_prefix("const ") {
+        s = rest.to_owned();
+    }
+    s
+}
+
+/// Whether a standard library type's name is one Dazzle can write after the import's key:
+/// `std::string`, not `std::vector<int>` (D-0147).
+fn plain_std_name(written: &str) -> bool {
+    written
+        .strip_prefix("std::")
+        .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_alphanumeric() || c == '_'))
 }
 
 /// Whether a member function's name is an operator's: `operator+`, `operator[]`, a

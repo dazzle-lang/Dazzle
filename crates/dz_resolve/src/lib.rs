@@ -251,8 +251,9 @@ pub struct Resolution {
     pub overloads: HashMap<SymbolId, Vec<SymbolId>>,
     /// What an imported header left out, by where a program would look for it and its
     /// name, with the reason: a lookup that fails there says why rather than only that the
-    /// name does not exist (T-0015).
-    pub left_out: HashMap<(LeftOutIn, String), String>,
+    /// name does not exist (T-0015). With the help, where there is one: for a standard
+    /// library type, the shim to write (D-0147).
+    pub left_out: HashMap<(LeftOutIn, String), (String, Option<String>)>,
     /// The prelude (spec §3.2, §18.23), so an unqualified lookup can fall back to it.
     pub prelude: ModuleId,
     /// Each `DZ0313` warning in [`Self::diagnostics`], with the module it is about and the
@@ -303,14 +304,15 @@ impl Resolution {
         self.foreign_cpp.get(&(module, cpp.to_owned())).copied()
     }
 
-    /// Why an imported header left `name` out of `at`, if it did (T-0015).
-    pub fn left_out(&self, at: LeftOutIn, name: &str) -> Option<&str> {
-        self.left_out.get(&(at, name.to_owned())).map(String::as_str)
+    /// Why an imported header left `name` out of `at`, if it did, and what to do about it
+    /// where there is something (T-0015).
+    pub fn left_out(&self, at: LeftOutIn, name: &str) -> Option<(&str, Option<&str>)> {
+        self.left_out.get(&(at, name.to_owned())).map(|(why, help)| (why.as_str(), help.as_deref()))
     }
 
     /// Why an imported class's member `name` was left out, if it was: a field, a method, an
     /// operator (T-0015). `None` for a class that is not imported.
-    pub fn left_out_member(&self, class: SymbolId, name: &str) -> Option<&str> {
+    pub fn left_out_member(&self, class: SymbolId, name: &str) -> Option<(&str, Option<&str>)> {
         let cpp = self.cpp_path(class)?.to_owned();
         self.left_out(LeftOutIn::Class(cpp), name)
     }
@@ -1047,7 +1049,8 @@ fn collect_foreign(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId
                 None => LeftOutIn::Module(module),
             },
         };
-        r.left_out.entry((at, name.to_owned())).or_insert_with(|| s.reason.clone());
+        let found = || (s.reason.clone(), s.help.clone());
+        r.left_out.entry((at, name.to_owned())).or_insert_with(found);
     }
 }
 
@@ -1189,6 +1192,20 @@ fn struct_members(members: &[Member]) -> Vec<MemberSymbol> {
 /// it alike; a "did you mean" would point away from the cause, so neither adds one then.
 pub fn left_out_note(name: &str, reason: &str) -> String {
     format!("`{name}` is in the header, but was left out of the import: {reason}")
+}
+
+/// A failed lookup's diagnostic with the note and help of a name the header has and the
+/// import left out (T-0015).
+pub fn explain_left_out(
+    d: dz_diag::Diagnostic,
+    name: &str,
+    (why, help): (&str, Option<&str>),
+) -> dz_diag::Diagnostic {
+    let d = d.with_note(left_out_note(name, why));
+    match help {
+        Some(help) => d.with_help(help),
+        None => d,
+    }
 }
 
 /// Suggest the closest name from `candidates`, for "did you mean" help.

@@ -1603,7 +1603,7 @@ impl<'a, 'w> Walker<'a, 'w> {
         suggestion: Option<String>,
     ) -> Diagnostic {
         match (self.r.left_out(at, name), suggestion) {
-            (Some(why), _) => d.with_note(crate::left_out_note(name, why)),
+            (Some(found), _) => crate::explain_left_out(d, name, found),
             (None, Some(s)) => d.did_you_mean(&s),
             (None, None) => d,
         }

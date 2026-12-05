@@ -140,8 +140,9 @@ fn a_projects_own_modules_dependencies_and_c_header() {
 /// A header's declaration that the import left out is named with its reason, wherever a
 /// program or a person meets its absence (T-0015): its error says why and offers no "did you
 /// mean", and `dz api` lists it after what was brought. One of each kind: a static member
-/// function, an operator, a field and a method of a type not imported, a function returning
-/// a standard library type, and a variadic that is not printf's kind.
+/// function, an operator, a field and a method of a type not imported, functions taking and
+/// returning standard library types, whose help is the shim to write (D-0147), and a
+/// variadic that is not printf's kind.
 #[test]
 fn what_a_header_left_out_is_named_with_its_reason() {
     let dir = project(
@@ -157,18 +158,23 @@ fn what_a_header_left_out_is_named_with_its_reason() {
                 "src/main.dz",
                 "fn poke(b: &mut lib::lo::Box) {\n    let made = lib::lo::Box::make()\n    \
                  let inner = b.inner()\n    let last = b.last\n    let r = lib::lo::ramp(3)\n    \
-                 lib::lo::logv(1, 2)\n}\n\nfn main() {}\n",
+                 lib::lo::greet(\"ada\")\n    lib::lo::logv(1, 2)\n}\n\nfn main() {}\n",
             ),
             (
-                // `std::vector` declared rather than included, so the test reads no host's
-                // standard library.
+                // `std::vector` and `std::string` declared rather than included, so the test
+                // reads no host's standard library.
                 "vendor/lo.hpp",
-                "namespace std { template <class T> class vector; }\n\
+                "namespace std {\n\
+                 template <class T> class vector;\n\
+                 template <class C> class basic_string;\n\
+                 using string = basic_string<char>;\n\
+                 }\n\
                  namespace lo {\n\
                  class Box {\npublic:\n    struct Inner { int a; };\n    static Box make();\n    \
                  Box operator+(const Box& other) const;\n    Inner inner() const;\n    \
                  int size;\n    Inner last;\n};\n\
                  std::vector<float> ramp(int n);\n\
+                 int greet(const std::string& who, Box* box);\n\
                  void logv(int level, ...);\n\
                  }\n",
             ),
@@ -185,5 +191,31 @@ fn what_a_header_left_out_is_named_with_its_reason() {
     let class = prints(&dir, &["api", "lib::Box"]);
     assert!(class.contains("left out of the import:\n    make  // a static member"), "{class}");
     assert!(!class.contains("ramp"), "a free function is not the class's: {class}");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// `[cpp.instantiate]` refuses a template of C++'s standard library, on the manifest's line
+/// (D-0147, spec §15.4): its types do not cross into Dazzle.
+#[test]
+fn a_standard_library_template_is_not_instantiated() {
+    let dir = project(
+        "instantiate-std",
+        &[
+            (
+                "dazzle.toml",
+                "[module]\nname = \"game\"\nsources = [\"src/*.dz\"]\n\n\
+                 [dependencies]\nlib = { cpp = \"lo\" }\n\n\
+                 [cpp.libs.lo]\nimport = [\"lo.hpp\"]\ninclude_dirs = [\"vendor\"]\n\n\
+                 [cpp.instantiate]\n\"std::vector<float>\" = \"Floats\"\n\
+                 \"::std::string\" = \"Text\"\n",
+            ),
+            ("src/main.dz", "fn main() {}\n"),
+            ("vendor/lo.hpp", "int twice(int x);\n"),
+        ],
+    );
+    let (ok, errors) = dz(&dir, &["check", "."]);
+    assert!(!ok);
+    assert_eq!(errors.matches("error[DZ0009]").count(), 2, "{errors}");
+    assert!(errors.contains("dazzle.toml:13:1"), "on the key's line: {errors}");
     std::fs::remove_dir_all(dir).unwrap();
 }

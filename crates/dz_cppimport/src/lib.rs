@@ -160,7 +160,13 @@ impl Header {
             | CType::CStr
             | CType::Fn { .. } => true,
             CType::Ptr { pointee, .. } => self.is_handle(pointee),
-            CType::Ref { .. } | CType::Unsupported(_) => false,
+            // A view is a pointer and a length (D-0147), which C++ may keep as it may keep
+            // any pointer (spec §15.2).
+            CType::Ref { .. }
+            | CType::Unsupported(_)
+            | CType::StrView
+            | CType::Span { .. }
+            | CType::Std(_) => false,
             CType::Array { elem, .. } => self.is_value(elem, seen),
             CType::Named(name) => {
                 if seen.contains(name) {
@@ -384,6 +390,32 @@ pub enum CType {
     Named(String),
     /// Something Dazzle cannot name yet, as C spells it.
     Unsupported(String),
+    /// `std::string_view`, only as a parameter, by value or `const&`: Dazzle's `str`, which
+    /// the wrapper makes a view of without copying (D-0147).
+    StrView,
+    /// `std::span<T>` and `std::span<const T>`, only as a parameter: `&mut []T` and `&[]T`
+    /// (D-0147).
+    Span {
+        mutable: bool,
+        elem: Box<CType>,
+    },
+    /// A C++ standard library type by value or by reference, as written (`std::string`):
+    /// what uses one is left out of the import, as for [`CType::Unsupported`], with D-0147
+    /// as the reason. A pointer to one with a plain name is a handle instead.
+    Std(String),
+}
+
+impl CType {
+    /// What takes a declaration using it out of the import: a type Dazzle cannot name yet,
+    /// or a C++ standard library one (D-0147).
+    pub fn is_blocked(&self) -> bool {
+        matches!(self, CType::Unsupported(_) | CType::Std(_))
+    }
+
+    /// A standard library view, which crosses only as a parameter (D-0147).
+    pub fn is_view(&self) -> bool {
+        matches!(self, CType::StrView | CType::Span { .. })
+    }
 }
 
 /// A declaration left out of the import, and why (T-0015).
@@ -397,6 +429,10 @@ pub struct Skipped {
     pub scope: Vec<String>,
     pub loc: Loc,
     pub reason: String,
+    /// What to do about it, where there is something: for a declaration left out because
+    /// of a C++ standard library type, the shim to put in front of it (D-0147, spec §15.6).
+    #[serde(default)]
+    pub help: Option<String>,
 }
 
 impl Skipped {
