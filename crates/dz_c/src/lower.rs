@@ -4536,6 +4536,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                     _ => Expr::cast(c, Expr::binary(sym, a, b)),
                 }
             }
+            // `0.0 / 0.0` is NaN, but MSVC rejects a constant float division by zero (C2124).
+            Ty::Float(f) if op == BinaryOp::Div && is_zero_literal(&b) => {
+                let f = if *f == FloatTy::F32 { "dz_fdiv_f32" } else { "dz_fdiv_f64" };
+                Expr::call(f, vec![a, b])
+            }
             _ => Expr::binary(sym, a, b),
         }
     }
@@ -6692,6 +6697,14 @@ fn int_literal(v: i128, ty: &Ty) -> Expr {
         Ty::Float(_) => float_literal(v as f64, ty),
         _ => Expr::raw(format!("{v}")),
     }
+}
+
+/// Whether `e` is a float literal of value zero, `0.0`, `-0.0` or `0.0f`, as
+/// `float_literal` writes it.
+fn is_zero_literal(e: &Expr) -> bool {
+    let Expr::Raw(t) = e else { return false };
+    let t = t.trim_start_matches('(').trim_end_matches(')').trim_end_matches(['f', 'F']);
+    t.parse::<f64>().is_ok_and(|v| v == 0.0)
 }
 
 fn float_literal(v: f64, ty: &Ty) -> Expr {

@@ -546,9 +546,15 @@ pub fn emit_to_stderr(map: &SourceMap, diags: &Diagnostics) {
         termcolor::{ColorChoice, StandardStream},
     };
 
+    use std::io::IsTerminal;
+
     let files = MapFiles(map);
     let config = term::Config::default();
-    let mut stream = StandardStream::stderr(ColorChoice::Auto);
+    // `Auto` looks only at `TERM` and `NO_COLOR`: on Windows, where `TERM` is unset, it
+    // coloured output piped to a file or a test, so the terminal is checked here.
+    let choice =
+        if std::io::stderr().is_terminal() { ColorChoice::Auto } else { ColorChoice::Never };
+    let mut stream = StandardStream::stderr(choice);
     for d in diags.iter() {
         let _ = term::emit(&mut stream, &config, &files, &to_codespan(d));
     }

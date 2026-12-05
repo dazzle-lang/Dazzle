@@ -255,6 +255,11 @@ DZ_DIVISION(u32, uint32_t, uint32_t, 0)
 DZ_DIVISION(u64, uint64_t, uint64_t, 0)
 DZ_DIVISION(usize, size_t, size_t, 0)
 
+/// A float divided by a literal zero, IEEE's infinity or NaN (spec §5.1): MSVC refuses `x /
+/// 0.0` as a constant division by zero (C2124), which through a function it is not.
+static inline float dz_fdiv_f32(float a, float b) { return a / b; }
+static inline double dz_fdiv_f64(double a, double b) { return a / b; }
+
 /// A float converted to an integer, defined where C leaves it undefined (spec §11): out of
 /// range saturates, and NaN is 0. A `float` converts to `double` exactly, so one function
 /// serves both. The bounds are exact as doubles, or round up to the next power of two, which

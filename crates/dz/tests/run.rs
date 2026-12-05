@@ -166,6 +166,17 @@ fn c_compiler() -> Option<String> {
     }
 }
 
+/// A command running `cl`, `DZ_CC`'s spelling of it: CI's msvc row sets `DZ_CC=cl` with no
+/// Developer Prompt, so `cl.exe` is not on `PATH`, and `dz` finds it and the environment it
+/// needs (`INCLUDE`, `LIB`) with `find-msvc-tools`; this does the same.
+fn msvc_command(cl: &str) -> Command {
+    #[cfg(windows)]
+    if let Some(tool) = find_msvc_tools::find_tool(std::env::consts::ARCH, "cl.exe") {
+        return tool.to_command();
+    }
+    Command::new(cl)
+}
+
 /// Every program in `tests/run` prints its `expected.txt`, or panics as it says, built for
 /// debugging and optimised: an optimised build lays its files out differently, each with
 /// copies of the small functions it calls, though not of the generic instances, which only a
@@ -978,7 +989,7 @@ fn arithmetic_c_leaves_undefined_is_defined() {
         assert_eq!(
             normalise(&String::from_utf8_lossy(&out.stdout)),
             "-2147483648 0 -128 0\n256 2 -8 0\n2147483647 -2147483648 0\n255 0 3\n-2",
-            "{mode}"
+            "{mode}\n{stderr}"
         );
         assert!(stderr.contains("division by zero"), "{mode}: {stderr}");
         assert!(stderr.contains("main.dz:33:"), "{mode}: the panic names its line\n{stderr}");
@@ -1996,7 +2007,7 @@ fn inline_forces_every_call_in_an_optimised_build() {
         assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), "42 120 true");
         let listing = dir.join("listing");
         std::fs::create_dir_all(&listing).unwrap();
-        let out = Command::new(&cl)
+        let out = msvc_command(&cl)
             .args(["/nologo", "/c", "/std:c11", "/experimental:c11atomics", "/utf-8", "/O2"])
             .args(["/DDZ_OPTIMIZE", "/FAs"])
             .arg(format!("/Fa{}\\", listing.display()))
