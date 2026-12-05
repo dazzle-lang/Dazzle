@@ -452,9 +452,11 @@ C++ one never is: the C cannot read it. `[DECIDED — D-0146]`
 - **A program that wraps a header is linked by the C++ driver**, so the C++ runtime the
   library needs is there.
 
-Not reached yet, each left out of the import with its reason, as anything §15.2 cannot map:
-a reference or a pointer returned to a class kept on the heap; a bit-field of a C++ class,
-which a C struct of the same layout cannot place. A wrapper over a declaration that does not
+Not reached yet, left out of the import with its reason, as anything §15.2 cannot map: a
+reference or a pointer returned to a class kept on the heap. A C++ class's bit-fields are
+placed in its C struct as a C header's are (§15.2): C and C++ lay out the same bit-field
+declarations alike on each ABI Dazzle targets, and the layout check holds the two to it. A
+wrapper over a declaration that does not
 compile is an error only for a program that calls it, and it is a bug in `dz`, not in the
 program.
 

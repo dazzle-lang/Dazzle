@@ -338,7 +338,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
 - **[T-0355](tasks/T-0355-what-c-exception-becomes-when-it.md)** What a C++ exception becomes when it reaches a wrapper · design, interop
-- **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class, and bit-fields of a C++ class · deferral, interop
+- **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
 - **[T-0363](tasks/T-0363-what-pointer-standard-library-template-instance.md)** What a pointer to a standard library template's instance is called in Dazzle · design, interop
 - **[T-0364](tasks/T-0364-c-c-global-variables-imported-as.md)** C and C++ global variables: imported as statics, or left out · feature, interop
 - **[T-0365](tasks/T-0365-c-member-function-templates-through-cpp.md)** C++ member function templates through [cpp.instantiate] · feature, interop
