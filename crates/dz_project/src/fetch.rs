@@ -198,10 +198,15 @@ fn repo_dir(url: &str) -> String {
 }
 
 /// `git` with no prompt for a password, which would hang a build waiting on a terminal
-/// nobody is looking at.
+/// nobody is looking at, and none of the user's hooks: a fetched dependency is not their
+/// repository. A global `core.hooksPath` runs its `post-checkout` in the temporary
+/// checkout too, and one that starts an indexer in the background held its files open
+/// while the checkout was renamed into the cache, which on Windows then failed "being
+/// used by another process" (os error 32). A hooks folder that does not exist runs none.
 fn git() -> Command {
     let mut c = Command::new("git");
     c.env("GIT_TERMINAL_PROMPT", "0");
+    c.args(["-c", "core.hooksPath=.dz-no-hooks"]);
     c
 }
 
