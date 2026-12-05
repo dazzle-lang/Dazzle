@@ -408,6 +408,10 @@ impl<'h> Lib<'h> {
         let args = args.join(", ");
         let call = match (target, method, class) {
             (Target::Fn(i), ..) => format!("{}({args})", self.header.decls[i].cpp),
+            // A `static` member function, called through its class with no object.
+            (_, Some(m), Some((t, _))) if !m.is_ctor && m.receiver.is_none() => {
+                format!("{t}::{}({args})", m.name)
+            }
             (_, Some(m), Some((t, boxed))) if !m.is_ctor => {
                 let object = if boxed {
                     format!("(*static_cast<{t}**>(dzw_self))")
@@ -674,10 +678,7 @@ impl Gen<'_> {
     pub(crate) fn wrapped_const(&self, sym: SymbolId) -> Option<String> {
         let (_, header, i) = self.wrapped_decl(sym)?;
         match &header.decls[i].kind {
-            DeclKind::Const { value: dz_cppimport::ConstValue::Int(v), .. } => Some(format!("{v}")),
-            DeclKind::Const {
-                value: dz_cppimport::ConstValue::Float { value, single }, ..
-            } => Some(format!("{value:?}{}", if *single { "f" } else { "" })),
+            DeclKind::Const { value, .. } => value.c_literal(),
             _ => None,
         }
     }

@@ -225,7 +225,9 @@ libclang pass runs once and not on every build.
 | a default argument, `int flags = 0` | the parameter may be left out, as a Dazzle default may (§7.2), and C++ supplies the header's value: `ImGui::Begin("Scene")` for `Begin(const char*, bool* = NULL, int = 0)` |
 | a bit-field, `unsigned on : 1` | an ordinary member to read and assign. It has no address, so `&` on one is refused (`DZ0706`) |
 | a function pointer, `void (*)(const RGFW_event *)` | `fn(^RGFW_event)` (§5.4): a Dazzle function is handed to C as a callback |
-| member function | method — `const` takes `&self`, any other `&mut self`. A `static` one is left out: an associated function (§7) is what it should be, and is not built yet |
+| member function | method — `const` takes `&self`, any other `&mut self` |
+| `static` member function | an associated function (§7.3), called through the class: `shapes::Buffer::alive()` |
+| `static constexpr` or `static const` data member of a number, `bool` or enum type | an associated constant (§7.3) of the member's own type, with the value C++ gives it: `shapes::Buffer::MAX`. A static data member that is not constant is a global variable, and is left out |
 | constructor | a constructor call, `Counter(10)`. A class whose constructors all take arguments has no default, so what builds an element at its default, `List::resize`, is refused for it (`DZ0590`); a `List` of it is otherwise like any other |
 | destructor | **C++ runs it**, through its wrapper, where Dazzle drops the value, as it runs a Dazzle type's `drop`. The type is move-only, so it is never destroyed twice |
 | C++ copy constructor | not called: a class with a destructor is move-only whether or not it has one (D-0146). A class with no destructor is plain data, and copies as C copies it |
@@ -329,14 +331,15 @@ overload sets are resolved by argument types at the call site, using exact match
 no implicit conversions, no promotion, no SFINAE. A type's `ImplicitAs` (§7.2) is not tried
 either: it converts an argument once the function is known, and never chooses one.
 
-An overloaded **member function** resolves this way: `counter.add(5)` and
-`counter.add(point)` reach the two `add`s of one C++ class. So does an overloaded **free
-function**: every overload of a name is imported, and the call reaches the one that takes
+An overloaded **free function** or **member function**, `static` or not, resolves this
+way: every overload of a name is imported, and the call reaches the one that takes
 as many arguments as it gives, counting those its defaults supply, and whose parameters its
 arguments fit, each argument typed as that parameter would type it, so a literal takes the
 type its context gives. Several fitting is settled by exact types, as for a constructor
 (§7.2). ImGui's `Combo` has three overloads, and `Combo("Preset", &mut current, "A\0B\0")`
-reaches the one whose items are a single string.
+reaches the one whose items are a single string; `counter.add(5)` and `counter.add(point)`
+reach the two `add`s of one C++ class, and `Buffer::widest(a, b)` and
+`Buffer::widest(a, b, c)` its two `widest`s.
 
 When two overloads both match exactly, or none does, the error lists the candidates with
 their parameter types and asks you to disambiguate:

@@ -378,6 +378,9 @@ pub struct AssocConst {
     pub ty: Ty,
     pub vis: Vis,
     pub span: Span,
+    /// A C++ class's `static constexpr`, which has no body: the value the C is written
+    /// with, `1024` or `2.5f` (spec §15.2).
+    pub foreign: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -1928,7 +1931,7 @@ impl Ctx<'_> {
                         ret_home: Vec::new(),
                         ret_in_span: None,
                     }),
-                    DeclKind::Struct { fields, opaque, is_union, methods, move_only } => {
+                    DeclKind::Struct { fields, opaque, is_union, methods, move_only, consts } => {
                         let mut sig = StructSig {
                             fields: fields
                                 .iter()
@@ -1954,6 +1957,16 @@ impl Ctx<'_> {
                             ..StructSig::default()
                         };
                         self.foreign_methods(module.id, f, &d.qualified(), methods, &mut sig);
+                        sig.consts = consts
+                            .iter()
+                            .map(|c| AssocConst {
+                                name: c.name.clone(),
+                                ty: self.foreign_ty(module.id, &c.ty),
+                                vis: Vis::Public,
+                                span: span(c.loc),
+                                foreign: c.value.c_literal(),
+                            })
+                            .collect();
                         sig.no_default =
                             !sig.ctors.is_empty() && sig.ctors.iter().all(|c| c.required() > 0);
                         ItemSig::Struct(sig)
@@ -4563,6 +4576,7 @@ impl<'a> Ctx<'a> {
                         ty,
                         vis: m.vis,
                         span: c.name.span,
+                        foreign: None,
                     });
                 }
                 MemberKind::Field(f) => {

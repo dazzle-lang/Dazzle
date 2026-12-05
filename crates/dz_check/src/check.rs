@@ -5987,8 +5987,15 @@ impl<'a, 'c> Body<'a, 'c> {
             return found.into_iter().next().map(|(_, s)| (s, None));
         }
         let sigs: Vec<FnSig> = found.iter().map(|(_, s)| s.clone()).collect();
-        let arg = args.first().map(|a| self.expr_quiet(a));
-        let i = self.pick_overload(&sigs, arg.as_ref(), span, name);
+        // A C++ class's overloads are chosen as its free functions' are, by how many
+        // arguments the call gives and then by their types (spec §15.3): C++ overloads on
+        // arity, `widest(a, b)` and `widest(a, b, c)`, where Dazzle's own never do.
+        let i = if self.cx.ws.module(self.cx.res.symbol(sym).module).foreign.is_some() {
+            self.pick_by_args(&sigs, args, span, &format!("`{name}`"), true)
+        } else {
+            let arg = args.first().map(|a| self.expr_quiet(a));
+            self.pick_overload(&sigs, arg.as_ref(), span, name)
+        };
         found.into_iter().nth(i).map(|(k, s)| (s, Some(k)))
     }
 

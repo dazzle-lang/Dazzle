@@ -610,6 +610,52 @@ fn import_text(test: &str, file: &str, text: &str) -> Option<std::sync::Arc<dz_c
 }
 
 #[test]
+fn a_static_member_is_named_through_its_class() {
+    // T-0357, spec §15.2 — a `static` member function has no receiver and is called as an
+    // associated function; a constant one of a number, `bool` or enum type is an associated
+    // constant with the value C++ gives it; a variable one is a global, and left out.
+    let header = "namespace pr {
+enum class Mode { Off, On };
+class Buffer {
+public:
+    static int live();
+    static int live(int extra);
+    static constexpr int MAX = 1 << 10;
+    static constexpr unsigned short SMALL = 7;
+    static constexpr float RATE = 0.5f;
+    static constexpr double WIDE = 2.25;
+    static const bool ON = true;
+    static constexpr Mode START = Mode::On;
+    static constexpr const char* NAME = \"buf\";
+    static int created;
+};
+}
+";
+    let Some(h) = import_text("t0357", "probe.hpp", header) else { return };
+    let d = h.decls.iter().find(|d| d.name == "Buffer").unwrap_or_else(|| panic!("{h:#?}"));
+    let DeclKind::Struct { methods, consts, .. } = &d.kind else { panic!("{:?}", d.kind) };
+    let live: Vec<_> = methods.iter().filter(|m| m.name == "live").collect();
+    assert_eq!(live.len(), 2, "{methods:#?}");
+    assert!(live.iter().all(|m| m.receiver.is_none() && !m.is_ctor));
+    let value = |name: &str| {
+        let c = consts.iter().find(|c| c.name == name);
+        c.unwrap_or_else(|| panic!("`{name}` is not a constant: {consts:#?}")).value.clone()
+    };
+    assert_eq!(value("MAX"), ConstValue::Int(1024));
+    assert_eq!(value("SMALL"), ConstValue::Int(7));
+    assert_eq!(value("RATE"), ConstValue::Float { value: 0.5, single: true });
+    assert_eq!(value("WIDE"), ConstValue::Float { value: 2.25, single: false });
+    assert_eq!(value("ON"), ConstValue::Int(1));
+    assert_eq!(value("START"), ConstValue::Int(1));
+    let skipped = |name: &str| {
+        let s = h.skipped.iter().find(|s| s.name == name);
+        s.unwrap_or_else(|| panic!("`{name}` is not among the left out: {:#?}", h.skipped))
+    };
+    assert!(skipped("Buffer::created").reason.contains("global variable"));
+    assert!(skipped("Buffer::NAME").reason.contains("not a number"));
+}
+
+#[test]
 fn a_member_using_a_type_the_import_lacks_is_left_out_with_its_reason() {
     // T-0354: a nested class is not imported, so a method or field using it names nothing.
     // Kept, such a method reached the C output as DZ0801; it goes, and says why.

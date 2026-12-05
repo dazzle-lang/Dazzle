@@ -954,9 +954,22 @@ fn collect_foreign(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId
         let (kind, members) = match &d.kind {
             DeclKind::Fn { .. } => (SymbolKind::Fn, Vec::new()),
             DeclKind::Const { .. } => (SymbolKind::Const, Vec::new()),
-            DeclKind::Struct { fields, .. } => (
+            // A C++ class's `static` member functions and constants are named through it,
+            // `Buffer::make`, `Buffer::MAX` (spec §15.2); its other members are reached by
+            // `.`, which the checker resolves.
+            DeclKind::Struct { fields, methods, consts, .. } => (
                 SymbolKind::Struct,
-                fields.iter().map(|x| member(&x.name, MemberSort::Field, x.loc)).collect(),
+                fields
+                    .iter()
+                    .map(|x| member(&x.name, MemberSort::Field, x.loc))
+                    .chain(
+                        methods
+                            .iter()
+                            .filter(|m| !m.is_ctor && m.receiver.is_none())
+                            .map(|m| member(&m.name, MemberSort::Method, m.loc)),
+                    )
+                    .chain(consts.iter().map(|c| member(&c.name, MemberSort::Const, c.loc)))
+                    .collect(),
             ),
             DeclKind::Enum { variants, .. } => (
                 SymbolKind::Enum,

@@ -56,6 +56,23 @@ fn main() {
     buf.fill(3)
     println!("buffer {} {}", buf.len(), buf.sum())
 
+    // Its static members, named through the class (§15.2): an overload set chosen by the
+    // arguments, a default argument C++ supplies, and constants.
+    println!(
+        "static {} {} {} {} {}",
+        shapes::Buffer::alive(),
+        shapes::Buffer::widest(3, 9),
+        shapes::Buffer::widest(3, 9, 5),
+        shapes::Buffer::rounded(13),
+        shapes::Buffer::rounded(13, 4),
+    )
+    println!(
+        "constants {} {} {}",
+        shapes::Buffer::MAX,
+        shapes::Buffer::GROWTH,
+        shapes::Buffer::ZEROED,
+    )
+
     // A class whose move is C++ code is not moved as bytes: a growing list moves each one
     // through its move constructor, which keeps it pointing at itself (D-0105).
     let mut anchors = List<shp::shapes::Anchored>()

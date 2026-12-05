@@ -87,6 +87,16 @@ public:
     int sum() const;
     void fill(int value);
 
+    // Static members, which Dazzle names through the class (spec §15.2): functions, one
+    // overloaded and one with a default argument, and constants.
+    static constexpr int MAX = 1024;
+    static constexpr double GROWTH = 1.5;
+    static constexpr bool ZEROED = true;
+    static int alive();
+    static int widest(int a, int b);
+    static int widest(int a, int b, int c);
+    static int rounded(int n, int to = 8);
+
 private:
     int* data;
     int count;

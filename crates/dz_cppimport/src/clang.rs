@@ -687,6 +687,7 @@ unsafe fn instantiate(
         // unnamed, and fields of them are left out as before.
         w.collect_fields(source, name, None, &mut fields);
         let (methods, move_only) = w.collect_methods(source, name);
+        let consts = w.collect_consts(source, name);
         w.anchor = None;
         w.template_args.clear();
         // `::std::vector<float>` — the spelling the generated C++ writes, which is the
@@ -702,6 +703,7 @@ unsafe fn instantiate(
             is_union: clang_getCursorKind(decl) == CXCursor_UnionDecl,
             methods,
             move_only,
+            consts,
         };
         w.push_cpp(name.to_owned(), cpp, Vec::new(), anchor, kind);
     }
@@ -1271,6 +1273,7 @@ impl Walker {
                     is_union: clang_getCursorKind(c) == CXCursor_UnionDecl,
                     methods: Vec::new(),
                     move_only: false,
+                    consts: Vec::new(),
                 };
                 self.push_at(c, name, loc, kind);
             }
@@ -1285,10 +1288,11 @@ impl Walker {
         self.collect_fields(c, &name, Some(&cpp), &mut fields);
         let is_union = clang_getCursorKind(c) == CXCursor_UnionDecl;
         let (methods, move_only) = self.collect_methods(c, &name);
+        let consts = self.collect_consts(c, &name);
         if let Some(layout) = self.layout(c, clang_getCursorType(c)) {
             self.layouts.insert(cpp, layout);
         }
-        let kind = DeclKind::Struct { fields, opaque: false, is_union, methods, move_only };
+        let kind = DeclKind::Struct { fields, opaque: false, is_union, methods, move_only, consts };
         self.push_at(c, name, loc, kind);
     }
 
@@ -1355,18 +1359,9 @@ impl Walker {
                 self.skip_with(full, mloc, reason, help);
                 continue;
             }
-            // A `static` member function is called through the type, and Dazzle has no
-            // associated functions to call it with yet (spec §7) — so it is left out with
-            // the reason, rather than imported as something nothing can name.
-            if !is_ctor && clang_CXXMethod_isStatic(m) != 0 {
-                self.skip(
-                    full,
-                    mloc,
-                    "a static member function; Dazzle has no associated functions yet",
-                );
-                continue;
-            }
-            let receiver = if is_ctor {
+            // A `static` member function has no receiver: Dazzle calls it through the type,
+            // `Buffer::make(8)`, as an associated function (spec §7.3, §15.2).
+            let receiver = if is_ctor || clang_CXXMethod_isStatic(m) != 0 {
                 None
             } else if clang_CXXMethod_isConst(m) != 0 {
                 Some(Receiver::Ref)
@@ -1385,6 +1380,49 @@ impl Walker {
             });
         }
         (out, destructs && !copyable)
+    }
+
+    /// A class's public `static constexpr` and `static const` data members of a number,
+    /// `bool` or enum type, with the value libclang folds them to. A static member that is
+    /// not constant is a global variable, and is left out with the reason (spec §15.2).
+    unsafe fn collect_consts(&mut self, c: CXCursor, owner: &str) -> Vec<StaticConst> {
+        let mut out = Vec::new();
+        for v in children(c) {
+            if clang_getCursorKind(v) != CXCursor_VarDecl
+                || clang_getCXXAccessSpecifier(v) != CX_CXXPublic
+            {
+                continue;
+            }
+            let Some(vloc) = self.place(v) else { continue };
+            let name = string(clang_getCursorSpelling(v));
+            let full = format!("{owner}::{name}");
+            let t = clang_getCursorType(v);
+            if clang_isConstQualifiedType(t) == 0 {
+                self.skip(
+                    full,
+                    vloc,
+                    "a static data member that is not constant, which is a global variable; \
+                     globals are not imported",
+                );
+                continue;
+            }
+            let canonical = clang_getCanonicalType(t).kind;
+            let scalar = matches!(canonical, CXType_Bool | CXType_Enum)
+                || (CXType_Char_U..=CXType_LongDouble).contains(&canonical);
+            let ty = self.map_type(t);
+            let value = if scalar && !ty.is_blocked() { evaluate(v) } else { None };
+            let Some(value) = value else {
+                self.skip(
+                    full,
+                    vloc,
+                    "a static constant whose value is not a number, `bool` or enumerator \
+                     the import can read",
+                );
+                continue;
+            };
+            out.push(StaticConst { name, loc: vloc, ty, value, docs: doc_comment(v) });
+        }
+        out
     }
 
     /// One function's parameters, or `None` when any of them is a type Dazzle cannot name —
@@ -1541,6 +1579,7 @@ impl Walker {
             is_union,
             methods: Vec::new(),
             move_only: false,
+            consts: Vec::new(),
         };
         if let Some(layout) = self.layout(decl, clang_getCanonicalType(clang_getCursorType(f))) {
             self.layouts.insert(cpp.clone(), layout);
@@ -2054,6 +2093,7 @@ impl Walker {
                 is_union: false,
                 methods: Vec::new(),
                 move_only: false,
+                consts: Vec::new(),
             };
             self.push_cpp(name, cpp, scope, loc, kind);
         }

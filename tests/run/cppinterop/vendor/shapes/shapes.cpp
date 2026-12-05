@@ -59,9 +59,24 @@ Anchored::~Anchored() {}
 
 int Anchored::id() const { return self == this ? value : -1; }
 
-Buffer::Buffer(int count) : data((int*)calloc((size_t)count, sizeof(int))), count(count) {}
+static int buffers_alive = 0;
 
-Buffer::~Buffer() { free(data); }
+Buffer::Buffer(int count) : data((int*)calloc((size_t)count, sizeof(int))), count(count) {
+    buffers_alive++;
+}
+
+Buffer::~Buffer() {
+    free(data);
+    buffers_alive--;
+}
+
+int Buffer::alive() { return buffers_alive; }
+
+int Buffer::widest(int a, int b) { return a > b ? a : b; }
+
+int Buffer::widest(int a, int b, int c) { return widest(widest(a, b), c); }
+
+int Buffer::rounded(int n, int to) { return (n + to - 1) / to * to; }
 
 int Buffer::len() const { return count; }
 

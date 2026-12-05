@@ -266,6 +266,11 @@ pub enum DeclKind {
         /// The class has a destructor C++ runs itself, which makes it move-only in Dazzle
         /// unless it also has a copy constructor (spec §15.2).
         move_only: bool,
+        /// A C++ class's `static constexpr` and `static const` data members whose value
+        /// libclang can evaluate, which Dazzle names as associated constants,
+        /// `Buffer::MAX` (spec §7.3, §15.2).
+        #[serde(default)]
+        consts: Vec<StaticConst>,
     },
     /// An unscoped enum's enumerators are *also* imported as [`DeclKind::Const`]s at the
     /// header's scope, since C code uses them as plain integers (spec §15.2).
@@ -274,6 +279,18 @@ pub enum DeclKind {
     Alias { target: String },
     /// An unscoped enumerator, or an object-like macro that is a number.
     Const { value: ConstValue, from_macro: bool },
+}
+
+/// `static constexpr int MAX = 1024;` in a class: a value the C is written with, so it needs
+/// no wrapper. `ty` is the member's own type, which a Dazzle `const` declared in a type
+/// writes too (spec §7.3).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StaticConst {
+    pub name: String,
+    pub loc: Loc,
+    pub ty: CType,
+    pub value: ConstValue,
+    pub docs: String,
 }
 
 /// A C++ member function, which Dazzle calls as a method (spec §15.2).
@@ -342,6 +359,20 @@ pub enum ConstValue {
     /// A macro whose value is not a number but which clang can give a type — raylib's
     /// `RAYWHITE`, a `Color` compound literal. Emitted as the macro's own name (§15.2).
     Typed(CType),
+}
+
+impl ConstValue {
+    /// The value as C writes it, `1024` or `2.5f`; `None` for a macro with a type of its
+    /// own, which is written by its name.
+    pub fn c_literal(&self) -> Option<String> {
+        match self {
+            ConstValue::Int(v) => Some(format!("{v}")),
+            ConstValue::Float { value, single } => {
+                Some(format!("{value:?}{}", if *single { "f" } else { "" }))
+            }
+            ConstValue::Typed(_) => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

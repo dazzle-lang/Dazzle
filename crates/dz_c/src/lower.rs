@@ -2555,6 +2555,16 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     /// `Owner::NAME`, a constant declared in a type, as `ty` (spec §7.3).
     fn assoc_const(&mut self, owner: SymbolId, name: &str, ty: &Ty) -> Expr {
+        // A C++ class's `static constexpr`: its value, since C has no header to name it from
+        // (spec §15.2).
+        let foreign =
+            self.g.table.struct_sig(owner).and_then(|s| {
+                s.consts.iter().find(|c| c.name == name).and_then(|c| c.foreign.clone())
+            });
+        if let Some(v) = foreign {
+            let c = self.g.c_ty(ty);
+            return Expr::Cast(c, Box::new(Expr::raw(v)));
+        }
         match self.g.assoc_const_fn(owner, name) {
             Some((f, value_ty)) => self.coerce(Expr::call(f, vec![]), &value_ty, ty),
             None => self.unsupported(format!("the associated constant `{name}`")),
@@ -5457,6 +5467,27 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// (T-0352, `wrap.rs`): the receiver, a class by value and a class result go by pointer,
     /// everything else as C passes it, and the defaults a call leaves out are the wrapper's.
     /// `None` for any other call.
+    /// The overload of C++ class `owner`'s member `name` the call `e` reached, and its
+    /// wrapper's target. The checker keys overloads `name`, `name#1`, … in the order the
+    /// class declares them (spec §15.3), and the wrapper counts them the same way.
+    fn wrapped_overload(
+        &self,
+        e: ExprId,
+        owner: SymbolId,
+        name: &str,
+    ) -> Option<(dz_check::FnSig, Option<crate::wrap::Target>)> {
+        self.g.wrapped(owner)?;
+        let s = self.g.table.struct_sig(owner)?;
+        let key = match (self.body.method_key(e), s.overloads.get(name)) {
+            (Some(k), _) => k.to_owned(),
+            (None, Some(keys)) if keys.len() == 1 => keys[0].clone(),
+            _ => name.to_owned(),
+        };
+        let sig = s.methods.get(&key)?.clone();
+        let nth = key.split_once('#').map_or(0, |(_, n)| n.parse().unwrap_or(0));
+        Some((sig, self.g.wrapped_method(owner, Some(name), nth)))
+    }
+
     fn wrapped_call(
         &mut self,
         e: ExprId,
@@ -5467,24 +5498,18 @@ impl<'g, 'a> Lower<'g, 'a> {
         use crate::wrap::Target;
         use hir::Callee as C;
         let (owner, sig, target, recv) = match callee {
+            // `Buffer::make(8)`: a C++ class's `static` member function (spec §15.2).
+            C::Assoc { owner, name, .. } => {
+                let (sig, target) = self.wrapped_overload(e, *owner, name)?;
+                (*owner, sig, target, None)
+            }
             C::Fn { sym, .. } => {
                 let (_, i) = self.g.wrapped(*sym)?;
                 let Some(ItemSig::Fn(sig)) = self.g.table.get(*sym) else { return None };
                 (*sym, sig.clone(), Some(Target::Fn(i)), None)
             }
             C::Method { recv, owner, name, .. } => {
-                self.g.wrapped(*owner)?;
-                let s = self.g.table.struct_sig(*owner)?;
-                // The overload the checker chose, keyed `name`, `name#1`, … in the order the
-                // class declares them (spec §15.3).
-                let key = match (self.body.method_key(e), s.overloads.get(name)) {
-                    (Some(k), _) => k.to_owned(),
-                    (None, Some(keys)) if keys.len() == 1 => keys[0].clone(),
-                    _ => name.clone(),
-                };
-                let sig = s.methods.get(&key)?.clone();
-                let nth = key.split_once('#').map_or(0, |(_, n)| n.parse().unwrap_or(0));
-                let target = self.g.wrapped_method(*owner, Some(name), nth);
+                let (sig, target) = self.wrapped_overload(e, *owner, name)?;
                 (*owner, sig, target, Some(*recv))
             }
             C::Ctor { owner, index } => {

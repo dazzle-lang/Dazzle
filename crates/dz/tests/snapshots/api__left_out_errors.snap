@@ -2,13 +2,13 @@
 source: crates/dz/tests/api.rs
 expression: errors
 ---
-error[DZ0305]: `Box` has no member `make`
+error[DZ0305]: `Box` has no member `made`
   ┌─ src/main.dz:2:30
   │
-2 │     let made = lib::lo::Box::make()
+2 │     let made = lib::lo::Box::made
   │                              ^^^^ not found
   │
-  = note: `make` is in the header, but was left out of the import: a static member function; Dazzle has no associated functions yet
+  = note: `made` is in the header, but was left out of the import: a static data member that is not constant, which is a global variable; globals are not imported
 
 error[DZ0520]: `Box` has no method `inner`
   ┌─ src/main.dz:3:19

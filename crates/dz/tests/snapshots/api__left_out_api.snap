@@ -2,8 +2,8 @@
 source: crates/dz/tests/api.rs
 expression: section
 ---
-    lo::Box::make  // a static member function; Dazzle has no associated functions yet
     lo::Box::operator+  // a C++ operator; operators are not imported yet
+    lo::Box::made  // a static data member that is not constant, which is a global variable; globals are not imported
     lo::ramp  // it returns a `std::vector<float>`, which Dazzle does not import (D-0147)
     lo::greet  // its parameter `who` is a `std::string`, which Dazzle does not import (D-0147)
     lo::logv  // a variadic function that is not printf-style; spec §15.2 imports those and fixed-arity ones

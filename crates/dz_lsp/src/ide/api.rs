@@ -269,19 +269,38 @@ impl Query<'_> {
             let Some((head, docs, _, _)) = self.foreign_decl(id) else { continue };
             let mut members = Vec::new();
             if let Some(sig) = self.table.and_then(|t| t.methods_sig(id)) {
+                let member = |name: &str, kind, header| ApiItem {
+                    name: name.to_owned(),
+                    kind: Some(kind),
+                    header,
+                    docs: String::new(),
+                    at: None,
+                    members: Vec::new(),
+                    traits: Vec::new(),
+                    left_out: Vec::new(),
+                };
                 for key in &sig.method_keys {
                     let Some(m) = sig.methods.get(key) else { continue };
                     let name = ident_prefix(key);
-                    members.push(ApiItem {
-                        name: name.to_owned(),
-                        kind: Some(DeclKind::Method),
-                        header: self.signature(name, m),
-                        docs: String::new(),
-                        at: None,
-                        members: Vec::new(),
-                        traits: Vec::new(),
-                        left_out: Vec::new(),
-                    });
+                    // The receiver written as a Dazzle method writes it, so a `static`
+                    // member function, which has none, reads as the associated function it
+                    // is: `Buffer::alive()` (spec §15.2).
+                    let mut header = self.signature(name, m);
+                    if let (Some(_), Some(open)) = (m.takes_self, header.find('(')) {
+                        let recv = if m.is_mut { "&mut self" } else { "&self" };
+                        let sep = if m.params.is_empty() { "" } else { ", " };
+                        header.insert_str(open + 1, &format!("{recv}{sep}"));
+                    }
+                    members.push(member(name, DeclKind::Method, header));
+                }
+                for c in &sig.consts {
+                    let header = format!("const {}: {}", c.name, type_name(self.res, &c.ty));
+                    let header = match (&c.foreign, &c.ty) {
+                        (Some(v), Ty::Bool) => format!("{header} = {}", v != "0"),
+                        (Some(v), _) => format!("{header} = {}", v.trim_end_matches('f')),
+                        (None, _) => header,
+                    };
+                    members.push(member(&c.name, DeclKind::Const, header));
                 }
             }
             // A class's own left out members, found by the C++ path its declaration has,
