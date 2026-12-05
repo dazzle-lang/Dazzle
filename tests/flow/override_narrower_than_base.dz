@@ -1,0 +1,57 @@
+// Spec §6.7, §7.3, T-0238: an override's clauses are held to the method it overrides, and may
+// promise less. `Bookcase::file` kills only `books`, under `Shelf::file`'s `kills self`; its
+// result points into `self` alone, under `Shelf::pick`'s `in (self, other)`. A call through a
+// `&Shelf` reads the base's wider clauses, and one on a `Bookcase` its own narrower ones, so
+// a view of `notes` lives across `b.file()`, and one of `keep` across a change to `b`.
+// expect: (none)
+
+pub struct Shelf {
+    pub books: List<i32>
+    pub notes: List<i32>
+
+    pub virtual fn file(&mut self) kills self {
+        books.push(1)
+        notes.push(1)
+    }
+
+    pub virtual fn pick(&self, other: &List<i32>) -> &i32 in (self, other) {
+        return &other[0]
+    }
+}
+
+pub struct Bookcase : Shelf {
+    pub override fn file(&mut self) kills self.books@items {
+        books.push(2)
+    }
+
+    pub override fn pick(&self, _other: &List<i32>) -> &i32 in self {
+        return &notes[0]
+    }
+}
+
+fn through_the_base(s: &mut Shelf) kills s {
+    s.file()
+}
+
+fn notes_live(b: &mut Bookcase) -> i32 kills b.books@items {
+    let first = &b.notes[0]
+    b.file()
+    let n: i32 = first
+    return n
+}
+
+fn other_lives(b: &Bookcase, keep: &mut List<i32>) -> i32 kills keep@items {
+    keep.push(1)
+    let r = b.pick(keep)
+    keep.clear()
+    let n: i32 = r
+    return n
+}
+
+fn main() {
+    let mut b: Bookcase
+    b.notes.push(3)
+    through_the_base(&mut b)
+    let mut keep = List<i32>()
+    println!("{} {}", notes_live(&mut b), other_lives(&b, &mut keep))
+}

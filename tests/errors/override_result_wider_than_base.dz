@@ -1,0 +1,38 @@
+// expect: DZ0909
+//
+// A call through a `&Base` ties the result as the base's `in` says, so an override's result
+// points into no more than the method it overrides names (spec §6.7, §7.3, T-0238). Here
+// `Base::pick`'s result is in `other`, so `first` may clear `b.m_a` while holding it;
+// `Derived::pick`'s is in `self`, and the view would read the freed list.
+
+struct Base {
+    pub m_a: List<i32>
+
+    pub virtual fn pick(&self, other: &List<i32>) -> &i32 in other {
+        return &other[0]
+    }
+}
+
+struct Derived : Base {
+    pub override fn pick(&self, _other: &List<i32>) -> &i32 in (self, _other) {
+        return &m_a[0]
+    }
+}
+
+fn first(b: &mut Base) -> i32 kills b.m_a@items {
+    let mut keep = List<i32>()
+    keep.push(1)
+    let r = b.pick(&keep)
+    b.m_a.clear()
+    for i in 0..1000 {
+        b.m_a.push(i)
+    }
+    let v: i32 = r
+    return v
+}
+
+fn main() {
+    let mut d: Derived
+    d.m_a.push(5)
+    println!("{}", first(&mut d))
+}

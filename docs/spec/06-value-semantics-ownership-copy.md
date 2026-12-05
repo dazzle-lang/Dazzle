@@ -473,6 +473,31 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   call through the trait reads only the trait's, so `kills self@items` under a trait's
   `kills self`, or `in self@items` under a trait's elided `self`, is fine, and the reverse is
   not.
+- **An override is held to the method it overrides** the same way (§7.3). A call through a
+  `&Base` is compiled against the base's declaration, clauses and all, whichever body it
+  reaches, so an `override` may kill no more than the base's `kills` says, and its result may
+  point into no more than the base's `in` (`DZ0909` otherwise), whether or not the base's
+  method has a body: a `virtual fn` that kills nothing may still say `kills self` for its
+  overrides (D-0135). It may promise less, and a call on the derived type itself reads its
+  own clause:
+
+  ```dz
+  pub struct Shelf {
+      pub books: List<i32>
+      pub notes: List<i32>
+
+      pub virtual fn file(&mut self) kills self.books@items {}
+  }
+
+  pub struct Bookcase : Shelf {
+      pub override fn file(&mut self) kills self.notes@items {   // error: DZ0909
+          notes.push(1)
+      }
+  }
+  ```
+
+  `Shelf::file` promises that `notes` survives, so a caller holding `&s.notes[0]` across
+  `s.file()` is accepted, and a `Bookcase` there would free what it reads. (r203, T-0238)
 - **A clause names only what is visible wherever the function is.** A private method may
   name a private field (`kills self.m_things@items`); a `pub` one names a tie the struct
   declares for it (`tie @things = m_things@items`, then `kills self@things`).
@@ -833,8 +858,9 @@ memory (`DZ0582`). `[DECIDED — D-0097]`
 method's say the most an implementation may send and whose homes its result may be in, and
 a function type's the most a function stored in it may. A call through the trait, through a
 bound or through a value of the type places by those alone, so an implementation's own may
-say no more than its trait's (`DZ0573`), and a function fits a function type only when the
-type's cover its own (`DZ0584` for `sends`, `DZ0572` for `in`). A pair is covered by one
+say no more than its trait's (`DZ0573`), an override's no more than the method it overrides
+(`DZ0909`), and a function fits a function type only when the type's cover its own
+(`DZ0584` for `sends`, `DZ0572` for `in`). A pair is covered by one
 whose two paths are the same or above it, parameter by position; a home by the same input's
 or an owner's, since a part's home is never shorter. With none, a trait method or a function
 type promises to send nothing and to build its result for its caller. A function type writes

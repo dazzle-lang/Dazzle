@@ -696,3 +696,6 @@ pub const OPTIONAL_NULLABLE: &str = "DZ0907";
 /// An `impl` of `std`'s `Enum`, which every enum has with nothing written and nothing else
 /// may have (spec §7.4, D-0130).
 pub const ENUM_IMPL: &str = "DZ0908";
+/// An `override` whose `kills`, `sends` or result `in` says more than the method it overrides,
+/// which a call through the base relies on (spec §6.7, §7.3, T-0238).
+pub const OVERRIDE_CLAUSE_WIDER: &str = "DZ0909";

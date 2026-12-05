@@ -2349,3 +2349,54 @@ fn main() {
 }
 ```
 
+## DZ0909
+
+A call through a reference to a base, `&Base` or `&mut Base`, is compiled against the base's
+declaration, clauses and all: whichever override it reaches, the caller relies on the base's
+`kills` for what stays alive, on its `in` for where the result points, and on its `sends` and
+`in x@home` for where memory goes. So an `override` may kill, send and point into no more
+than the method it overrides says, as an implementation may say no more than its trait
+(DZ0573). It may promise less: `kills self.books@items` under a base's `kills self` is fine,
+and a call on the derived type itself reads the narrower clause (spec 6.7, 7.3).
+
+```dz
+pub struct Shelf {
+    pub books: List<i32>
+    pub notes: List<i32>
+
+    pub virtual fn file(&mut self) kills self.books@items {}
+}
+
+pub struct Bookcase : Shelf {
+    pub override fn file(&mut self) kills self.notes@items {
+        notes.push(1)
+    }
+}
+
+fn main() {
+    let mut b: Bookcase
+    b.file()
+    println!("{}", b.notes.len())
+}
+```
+
+```dz
+pub struct Shelf {
+    pub books: List<i32>
+    pub notes: List<i32>
+
+    pub virtual fn file(&mut self) kills self {}
+}
+
+pub struct Bookcase : Shelf {
+    pub override fn file(&mut self) kills self.notes@items {
+        notes.push(1)
+    }
+}
+
+fn main() {
+    let mut b: Bookcase
+    b.file()
+    println!("{}", b.notes.len())
+}
+```

@@ -297,7 +297,8 @@ the base is built before the constructor begins, so there is nothing yet to retu
 
 **`virtual` and `override`.** A method is dispatched statically unless it says otherwise.
 `virtual fn` opts one into runtime dispatch; `override fn` replaces one, and must match the
-base's signature exactly. Both are checked in both directions: an `override` with nothing
+base's signature exactly. Its `kills`, `sends` and result `in` may say less than the base's,
+never more, since a call through the base reads the base's (§6.7). Both are checked in both directions: an `override` with nothing
 to override is an error, and so is a method that redeclares a base's without saying
 `override`. A `virtual fn` **with no body** makes its struct **abstract** — there is
 nothing to call, so no value of it can exist, by value, in a field or as a parameter. An

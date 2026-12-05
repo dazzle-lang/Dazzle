@@ -6,6 +6,54 @@ T-0107. How it came about: the regions prototype (T-0104, T-0105, on the branch
 safety rested on rules a test had found. The user's own "ties" idea supplied the checker, and
 D-0091 was decided on 2026-10-27.
 
+## T-0238, r203: an override promises no more than the method it overrides (2026-12-05)
+
+A call through a `&Base` is compiled against the base's signature, clauses and all
+(`placement.rs`'s `virtual_root` says the same for placement), but `check_overrides` matched
+an override's types only, so an override's clauses were never compared with the base's.
+Four probes, each built by r202 and run, read or freed memory the base promised to leave
+alone:
+
+- **`kills`**: `Derived::grow` grew `m_b` under `Base::grow`'s `kills self.m_a@items`, and a
+  view of `m_b[0]` held across `b.grow()` was a heap-use-after-free under AddressSanitizer.
+- **result `in`**: `Derived::pick`'s result in `self` under `Base::pick`'s `in other`; the
+  caller cleared `b.m_a` while holding it, a heap-use-after-free.
+- **`sends`**: `Derived::take_from` moved a string out of a list the caller had lent, under a
+  base that sends nothing, so the caller built the list and its string in its own region;
+  the string outlived it in `d`. A segfault with regions on, a stack-use-after-return under
+  ASan, and correct output with `DZ_REGIONS=0`.
+- **`in x@home`**: `Derived::take` handed back an element still in `d`'s home, under a base
+  that builds its result for its caller, which passed it on as its own result while `d`'s
+  region ended. A stack-use-after-return under ASan.
+
+`lends` was already held to the base (`lends_within_ceiling`, DZ0429), and `#[main_thread]`
+too (`settle_main_thread`).
+
+The fix is the trait rule's: `clauses_within_trait` became `clauses_within`, worded by a
+`Ceiling` (a trait's method or the base's), and `check_overrides` calls it through
+`clauses_within_base` once the signature matches (`check_override_signature` now says
+whether it did). An override's report is **DZ0909** (`OVERRIDE_CLAUSE_WIDER`, new): DZ0573's
+words are a trait's, and the report points at the base's method as well, "the clauses a call
+through a `&Base` reads". It runs in the override's own file, an `impl` block's included. The
+nearest base declaring the method is the ceiling, instantiated at the derived type's
+arguments, so a chain is held link by link and a generic base's `T` is compared as written.
+
+Paths are compared as written, as for traits: a base's `kills self@things` and an override's
+`kills self.m_things@items`, the tie's own definition, are not seen as the same, so the
+override must spell it as the base does (or the base say `kills self`). Only a private
+method can name the field, so it is rare, and the refusal is safe; comparing the two after
+expanding ties would accept it, and is left undone.
+
+The ECS library's `AnyStorage::remove`, where the question started (T-0172), is gone since
+T-0246 (the world keeps storages by type, with function values), and no override in the
+repository carried a clause, so nothing that compiled is refused.
+
+Tests: four programs in `tests/errors` (`override_*`), one for each clause, each the probe
+above; `tests/flow/override_narrower_than_base.dz`, overrides that promise less and callers
+that rely on it, which also runs; `WidePantry` in `typeerrors` and `Pantry`/`Larder` in
+`typed`; `dz explain DZ0909`. The feature matrix takes statements in contexts, and an
+override's clause is a declaration, so it has no row.
+
 ## T-0330: what D-0142's narrower clauses left, rows 1–4 and 6 (2026-12-01)
 
 Compiler work only; what a valid program is did not change.

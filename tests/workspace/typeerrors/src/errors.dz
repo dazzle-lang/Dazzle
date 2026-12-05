@@ -833,6 +833,21 @@ pub struct DriftedSignature : Abstract {
     pub override fn label(&self, extra: i32) -> i32 { return extra }
 }
 
+// An override's clauses promise no more than the method it overrides (spec §6.7, T-0238): a
+// call through a `&Pantry` reads `Pantry::file`'s, which leaves `notes` alive (DZ0909).
+pub struct Pantry {
+    pub books: List<i32>
+    pub notes: List<i32>
+
+    pub virtual fn file(&mut self) kills self.books@items {}
+}
+
+pub struct WidePantry : Pantry {
+    pub override fn file(&mut self) kills self.notes@items {
+        notes.push(1)
+    }
+}
+
 // Redeclaring a base's method without `override` is a shadow, which Dazzle has not got.
 pub struct ShadowsAMethod : Abstract {
     pub override fn area(&self) -> i32 { return 1 }

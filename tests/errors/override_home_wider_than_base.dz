@@ -1,0 +1,35 @@
+// expect: DZ0909
+//
+// A call through a `&Base` keeps the result where the base's `in` says, so an override's
+// owned result is in no home the method it overrides does not name (spec §6.7, §7.3,
+// T-0238). Here `Base::take` builds its result for its caller, so `first` hands it on as its
+// own; `Derived::take` hands back a string still in `d`'s home, `grab`'s region, which is
+// gone when `grab` returns.
+
+struct Base {
+    pub items: List<String>
+
+    pub virtual fn take(&mut self) -> String? kills self {
+        return none
+    }
+}
+
+struct Derived : Base {
+    pub override fn take(&mut self) -> String? in self@home kills self {
+        return items.pop()
+    }
+}
+
+fn first(b: &mut Base) -> String kills b {
+    return b.take() or String::from("none")
+}
+
+fn grab() -> String {
+    let mut d: Derived
+    d.items.push(String::from("a string long enough that it is not kept inline in its value"))
+    return first(&mut d)
+}
+
+fn main() {
+    println!("{}", grab())
+}

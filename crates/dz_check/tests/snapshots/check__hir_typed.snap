@@ -23693,6 +23693,20 @@ body method Circle::label -> i32
           local _0 self: Circle
         call-method Drawable::bump: i32
           local _0 self: Circle
+body method Pantry::file -> void
+  param _0 self: Pantry
+  block
+    call-method List::push: void
+      field #1: List<i32>
+        local _0 self: Pantry
+      int 1: i32
+body method Larder::file -> void
+  param _0 self: Larder
+  block
+    call-method List::push: void
+      field #0: List<i32>
+        local _0 self: Larder
+      int 1: i32
 body method Gadget::weight -> i32
   param _0 self: Gadget
   block

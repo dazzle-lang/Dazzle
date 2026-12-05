@@ -2,10 +2,21 @@
 id: T-0238
 title: An override may kill more than its base's clause promises, so a call through the base frees what a caller holds
 milestone: M15
-status: open
+status: done
 kind: bug
 area: ownership
 ---
+
+**Done in r203, 2026-12-05.** An override's clauses are held to the method it overrides as
+an implementation's are to its trait's, refused at the `override` with `DZ0909` (new;
+DZ0573's words are a trait's). All four clauses a call through the base reads were holes,
+each shown at run time by a probe that r202 built: `kills` and the result's `in`
+(heap-use-after-free under AddressSanitizer), `sends` and the result's `in x@home` (a region
+freed under what it held: a segfault, a stack-use-after-return under ASan, and correct output
+with `DZ_REGIONS=0`). `lends` and `#[main_thread]` were already held to the base. An
+override that promises less is accepted. Paths are compared as written, as for traits, so a
+base's tie and an override's spelling of its fields do not match (the safe side). The ECS
+case is gone: `AnyStorage` went with T-0246. `docs/log/r81-ties.md` has the rest.
 
 **What is wrong (found 2026-12-05).** A call through a base reference trusts the base
 method's `kills` clause, but an `override` is not held to it: an override may kill what the
@@ -64,6 +75,10 @@ promises is refused"; it was not checked until 2026-12-05, and it is not.
 
 | What | Where |
 |---|---|
-| An override's signature against the base's | `check_overrides` in `crates/dz_check/src/check.rs` (`BAD_OVERRIDE`) |
-| An implementation's clause against its trait's, the rule to copy | `clauses_within_trait` in `crates/dz_check/src/check.rs` (`IMPL_CLAUSE_WIDER`, DZ0573) |
-| The ECS case that started it | `tests/bench_programs/ecs/libs/ecs/src/storage.dz`, `AnyStorage::remove` |
+| An override's signature against the base's | `check_overrides`, `check_override_signature` in `crates/dz_check/src/check.rs` (`BAD_OVERRIDE`) |
+| An override's clauses against the base's | `clauses_within_base` in `crates/dz_check/src/check.rs` (`OVERRIDE_CLAUSE_WIDER`, DZ0909) |
+| An implementation's clauses against its trait's, the rule shared | `clauses_within_trait`, `clauses_within`, `Ceiling` in `crates/dz_check/src/check.rs` (`IMPL_CLAUSE_WIDER`, DZ0573) |
+| Paths compared by parameter position | `FnKills::kills_within`, `results_within`, `sends_within`, `homes_within` in `crates/dz_hir/src/ty.rs` |
+| An override's `lends` against the base's (already held) | `lends_within_ceiling` in `crates/dz_check/src/check.rs` (DZ0429) |
+| Tests | `tests/errors/override_*.dz`, `tests/flow/override_narrower_than_base.dz`, `Pantry` in `tests/workspace/typed`, `WidePantry` in `typeerrors`, `DZ0909` in `crates/dz_diag/explain/check.md` |
+| The ECS case that started it (gone since T-0246) | `tests/bench_programs/ecs/libs/ecs/src/storage.dz` had `AnyStorage::remove` |

@@ -1,0 +1,32 @@
+// expect: DZ0909
+//
+// A call through a `&Base` places what it hands the method by the base's clauses, so an
+// override sends no more than the method it overrides says (spec §6.7, §7.3, T-0238). Here
+// `stash` builds `xs` and its string in its own region, since `Base::take_from` keeps nothing
+// of it; `Derived::take_from` moves the string into `d`, which outlives the region.
+
+struct Base {
+    pub items: List<String>
+
+    pub virtual fn take_from(&mut self, _xs: &mut List<String>) kills self, _xs {
+    }
+}
+
+struct Derived : Base {
+    pub override fn take_from(&mut self, xs: &mut List<String>) kills self.items@items, xs@items, xs[*] sends xs[*] to self {
+        let s = xs.pop() or return
+        items.push(s)
+    }
+}
+
+fn stash(b: &mut Base) kills b {
+    let mut xs = List<String>()
+    xs.push(String::from("a string long enough that it is not kept inline in its value"))
+    b.take_from(&mut xs)
+}
+
+fn main() {
+    let mut d: Derived
+    stash(&mut d)
+    println!("{}", d.items[0])
+}

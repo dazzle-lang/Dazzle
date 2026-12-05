@@ -375,10 +375,9 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0257](tasks/T-0257-panic-in-game-code-must-not.md)** A panic in game code must not take down an editor that runs the game in-process · design, tooling
 
-## M15 — `dz bench`, and the C++ comparison (2 open)
+## M15 — `dz bench`, and the C++ comparison (1 open)
 
 - **[T-0188](tasks/T-0188-panic-location-names-its-file-as.md)** A panic's location names its file as the project's path was spelled on the command line · design, tooling
-- **[T-0238](tasks/T-0238-virtual-method-with-body-cannot-promise.md)** An override may kill more than its base's clause promises, so a call through the base frees what a caller holds · bug, ownership
 
 ## M16 — Packages: dependencies that are fetched (1 open)
 

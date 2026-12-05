@@ -687,8 +687,12 @@ fn check_overrides(cx: &mut Ctx, sym: SymbolId) {
                              replace it (spec §7.3)"
                         )),
                     );
-                } else {
-                    check_override_signature(cx, &me, name, mine, b, &theirs);
+                } else if check_override_signature(cx, &me, name, mine, b, &theirs) {
+                    // Reported where the override is written, its `impl` block's file.
+                    let written = method_file(cx, sym, key);
+                    let here = std::mem::replace(&mut cx.file, written);
+                    clauses_within_base(cx, &me, name, b, &theirs, mine);
+                    cx.file = here;
                 }
             }
             _ => {}
@@ -724,7 +728,8 @@ fn dispatch_keyword_edit(cx: &Ctx, name: Span, old: &str, new: &str) -> Option<d
 
 /// An `override` must have the base's signature exactly. A call through a `&Base` is
 /// compiled against the base's declaration, so anything else would be a different method
-/// wearing its name (spec §7.3).
+/// wearing its name (spec §7.3). Whether it matches; its clauses are held to the base's
+/// apart, by [`clauses_within_base`].
 fn check_override_signature(
     cx: &mut Ctx,
     me: &str,
@@ -732,7 +737,7 @@ fn check_override_signature(
     mine: &FnSig,
     base: SymbolId,
     theirs: &FnSig,
-) {
+) -> bool {
     let bname = cx.res.symbol(base).name.clone();
     let mismatch = if mine.params.len() != theirs.params.len() {
         Some(format!(
@@ -766,7 +771,7 @@ fn check_override_signature(
         None
     };
 
-    let Some(detail) = mismatch else { return };
+    let Some(detail) = mismatch else { return true };
     cx.diags.push(
         dz_diag::Diagnostic::error(
             codes::BAD_OVERRIDE,
@@ -784,6 +789,7 @@ fn check_override_signature(
                 .to_owned(),
         ),
     );
+    false
 }
 
 fn report_duplicate_methods(cx: &mut Ctx, sym: SymbolId) {
@@ -817,6 +823,79 @@ fn report_duplicate_methods(cx: &mut Ctx, sym: SymbolId) {
 /// parameter position, `self` first; with no `in`, either side's result is in its one view
 /// input, as everywhere.
 fn clauses_within_trait(cx: &mut Ctx, method: &str, trait_name: &str, want: &FnSig, got: &FnSig) {
+    let ceiling = Ceiling {
+        code: codes::IMPL_CLAUSE_WIDER,
+        method,
+        mine: format!("`{method}`"),
+        theirs: format!("`{trait_name}::{method}`"),
+        owner: "the trait".to_owned(),
+        owners: "the trait's".to_owned(),
+        through: format!("`{trait_name}`"),
+        declared: None,
+    };
+    clauses_within(cx, &ceiling, want, got);
+}
+
+/// An override's clauses promise no more than the method it overrides (spec §6.7, §7.3,
+/// T-0238): a call through a `&Base` is compiled against the base's signature, clauses and
+/// all, so a kill, a send or a result's place the base does not name would go unseen by the
+/// caller, which reads freed memory after it. By the trait rule's measure, parameter by
+/// position. An override that promises less is fine.
+fn clauses_within_base(
+    cx: &mut Ctx,
+    me: &str,
+    name: &str,
+    base: SymbolId,
+    want: &FnSig,
+    got: &FnSig,
+) {
+    let bname = cx.res.symbol(base).name.clone();
+    let ceiling = Ceiling {
+        code: codes::OVERRIDE_CLAUSE_WIDER,
+        method: name,
+        mine: format!("`{me}::{name}`"),
+        theirs: format!("`{bname}::{name}`"),
+        owner: "the method it overrides".to_owned(),
+        owners: "the base's".to_owned(),
+        through: format!("a `&{bname}`"),
+        declared: Some((method_file(cx, base, name), want.span)),
+    };
+    clauses_within(cx, &ceiling, want, got);
+}
+
+/// What an implementation's or an override's clauses are held to, for the words of the
+/// report: a trait's method, or the base's method it overrides.
+struct Ceiling<'a> {
+    code: &'static str,
+    /// The method's name, as it is called.
+    method: &'a str,
+    /// The method held to the ceiling, quoted: `` `add` ``, `` `Derived::grow` ``.
+    mine: String,
+    /// The method whose clauses are the ceiling, quoted: `` `Tally::add` ``.
+    theirs: String,
+    /// What that is, in a label: "the trait", "the method it overrides".
+    owner: String,
+    /// Its possessive: "the trait's", "the base's".
+    owners: String,
+    /// What a call is made through: `` `Tally` ``, `` a `&Base` ``.
+    through: String,
+    /// Where the ceiling is declared, shown beside the report when it is a base's method.
+    declared: Option<(dz_span::FileId, Span)>,
+}
+
+/// Each clause of `got` within `want`'s, as [`clauses_within_trait`] says, reported in the
+/// words of `ceiling`.
+fn clauses_within(cx: &mut Ctx, ceiling: &Ceiling, want: &FnSig, got: &FnSig) {
+    let Ceiling { code, method, mine: me, theirs: them, owner, owners, through, .. } = ceiling;
+    let code = *code;
+    let report = |cx: &mut Ctx, span: Span, msg: String, label: &str, help: String| {
+        let mut d = Diagnostic::error(code, msg).at(cx.file, span, label).with_help(help);
+        if let Some((file, at)) = ceiling.declared {
+            let label = format!("the clauses a call through {through} reads");
+            d = d.with_label(dz_diag::Label::secondary(file, at, label));
+        }
+        cx.diags.push(d);
+    };
     let names = |s: &FnSig| -> Rc<[String]> {
         s.takes_self
             .map(|_| "self".to_owned())
@@ -851,14 +930,14 @@ fn clauses_within_trait(cx: &mut Ctx, method: &str, trait_name: &str, want: &FnS
     if !mine.kills_within(&theirs, &params) {
         let (may, allowed) = (listed(&got.kills), listed(&want.kills));
         let span = got.kills_span.unwrap_or(got.span);
-        cx.error_help(
-            codes::IMPL_CLAUSE_WIDER,
+        report(
+            cx,
             span,
-            format!("`{method}` kills {may}, and `{trait_name}::{method}` allows {allowed}"),
-            "kills more than the trait allows",
+            format!("{me} kills {may}, and {them} allows {allowed}"),
+            &format!("kills more than {owner} allows"),
             format!(
-                "a call through `{trait_name}` relies on the trait's clause: kill no more, or \
-                 widen `{trait_name}::{method}`'s `kills` (spec §6.7)"
+                "a call through {through} relies on {owners} clause: kill no more, or widen \
+                 {them}'s `kills` (spec §6.7)"
             ),
         );
     } else if !mine.results_within(&theirs, &params) {
@@ -867,17 +946,14 @@ fn clauses_within_trait(cx: &mut Ctx, method: &str, trait_name: &str, want: &FnS
             _ => listed(&s.ret_ties),
         };
         let (may, allowed) = (shown(got), shown(want));
-        cx.error_help(
-            codes::IMPL_CLAUSE_WIDER,
+        report(
+            cx,
             got.span,
+            format!("{me}'s result may point into {may}, and {them}'s into {allowed}"),
+            &format!("its result may point where {owners} may not"),
             format!(
-                "`{method}`'s result may point into {may}, and `{trait_name}::{method}`'s into \
-                 {allowed}"
-            ),
-            "its result may point where the trait's may not",
-            format!(
-                "a call through `{trait_name}` relies on the trait's `in`: point into no more, \
-                 or widen `{trait_name}::{method}`'s (spec §6.7)"
+                "a call through {through} relies on {owners} `in`: point into no more, or \
+                 widen {them}'s (spec §6.7)"
             ),
         );
     }
@@ -899,15 +975,14 @@ fn clauses_within_trait(cx: &mut Ctx, method: &str, trait_name: &str, want: &FnS
         got.sends.iter().find(|s| !only(std::slice::from_ref(s), &[]).sends_within(&theirs))
     {
         let pair = format!("{} to {}", shown(&send.what), shown(&send.to));
-        cx.error_help(
-            codes::IMPL_CLAUSE_WIDER,
+        report(
+            cx,
             send.span,
-            format!("`{method}` sends `{pair}`, and `{trait_name}::{method}` does not say so"),
-            "sends what the trait does not",
+            format!("{me} sends `{pair}`, and {them} does not say so"),
+            &format!("sends what {owner} does not"),
             format!(
-                "a call through `{trait_name}` places what it hands `{method}` by the trait's \
-                 clause: send no more, or add `sends {pair}` to `{trait_name}::{method}` \
-                 (spec §6.7)"
+                "a call through {through} places what it hands `{method}` by {owners} clause: \
+                 send no more, or add `sends {pair}` to {them} (spec §6.7)"
             ),
         );
     }
@@ -918,18 +993,14 @@ fn clauses_within_trait(cx: &mut Ctx, method: &str, trait_name: &str, want: &FnS
             0 => "is built for its caller".to_owned(),
             _ => format!("is in {}", listed(&want.ret_home)),
         };
-        cx.error_help(
-            codes::IMPL_CLAUSE_WIDER,
+        report(
+            cx,
             home.span,
+            format!("{me}'s result is in `{}`, and {them}'s {allowed}", shown(home)),
+            &format!("its result lives where {owners} does not"),
             format!(
-                "`{method}`'s result is in `{}`, and `{trait_name}::{method}`'s {allowed}",
-                shown(home)
-            ),
-            "its result lives where the trait's does not",
-            format!(
-                "a call through `{trait_name}` keeps the result where the trait's `in` says: \
-                 return a value built for the caller, or add `in {}` to \
-                 `{trait_name}::{method}`'s result (spec §6.7)",
+                "a call through {through} keeps the result where {owners} `in` says: return a \
+                 value built for the caller, or add `in {}` to {them}'s result (spec §6.7)",
                 shown(home)
             ),
         );

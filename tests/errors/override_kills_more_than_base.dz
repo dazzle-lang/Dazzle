@@ -1,0 +1,35 @@
+// expect: DZ0909
+//
+// A call through a `&Base` is compiled against the base's clauses, so an override kills no
+// more than the method it overrides says (spec §6.7, §7.3, T-0238). Here `poke` holds a view
+// of `m_b` across `b.grow()`, which `Base::grow` promises to leave alone; `Derived::grow`
+// grows `m_b`, so the view would read freed memory. Until T-0238 this built, and under
+// AddressSanitizer it was a heap-use-after-free at the `println!`.
+
+struct Base {
+    pub m_a: List<i32>
+    pub m_b: List<i32>
+
+    pub virtual fn grow(&mut self) kills self.m_a@items {
+    }
+}
+
+struct Derived : Base {
+    pub override fn grow(&mut self) kills self.m_b@items {
+        for i in 0..1000 {
+            m_b.push(i)
+        }
+    }
+}
+
+fn poke(b: &mut Base) kills b.m_a@items {
+    let r = &b.m_b[0]
+    b.grow()
+    println!("{}", r)
+}
+
+fn main() {
+    let mut d: Derived
+    d.m_b.push(5)
+    poke(&mut d)
+}

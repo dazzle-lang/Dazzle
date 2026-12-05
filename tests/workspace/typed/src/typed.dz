@@ -1139,6 +1139,23 @@ pub struct Circle : Drawable {
     }
 }
 
+// An override may promise less than the method it overrides (spec §6.7, T-0238): a call
+// through a `&Pantry` reads `Pantry::file`'s `kills self`, one on a `Larder` its own.
+pub struct Pantry {
+    pub books: List<i32>
+    pub notes: List<i32>
+
+    pub virtual fn file(&mut self) kills self {
+        notes.push(1)
+    }
+}
+
+pub struct Larder : Pantry {
+    pub override fn file(&mut self) kills self.books@items {
+        books.push(1)
+    }
+}
+
 // A `Box` of a type with a vtable holds anything deriving from it, and drops and frees
 // it as what it was made as (spec §14.5, D-0104).
 pub struct Gadget {
