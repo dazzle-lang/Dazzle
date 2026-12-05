@@ -460,7 +460,8 @@ void dz_panic_at(const char* message, const dz_SourceLocation* where) {
 }
 
 /// A C++ exception that reached a wrapper (D-0149): `what` is its `what()`, or null for one
-/// that is not a `std::exception`, and `where` the Dazzle call's location.
+/// that is not a `std::exception`, and `where` the Dazzle call's location, or null for a
+/// destructor or a default constructor the C runs where no call is written (T-0385, T-0368).
 void dz_panic_cpp(const char* function, const char* what, const void* where) {
     fflush(stdout);
     if (what) {
@@ -468,7 +469,9 @@ void dz_panic_cpp(const char* function, const char* what, const void* where) {
     } else {
         fprintf(stderr, "panic: C++ exception from `%s`, not a std::exception\n", function);
     }
-    dz_write_location(*(const dz_SourceLocation*)where);
+    if (where) {
+        dz_write_location(*(const dz_SourceLocation*)where);
+    }
     fflush(stderr);
     abort();
 }

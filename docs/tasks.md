@@ -338,25 +338,19 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0395](tasks/T-0395-kill-under-rc-payload-refuses-every.md)** A kill under an Rc's payload refuses every view into it · feature, ownership
 - **[T-0396](tasks/T-0396-reversed-slice-panic-names-wrong-index.md)** A reversed slice's panic names the wrong index, and some kills are reported twice · bug, diagnostics
 
-## M7b — Full C and C++ interop (17 open)
+## M7b — Full C and C++ interop (11 open)
 
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
-- **[T-0368](tasks/T-0368-c-class-with-virtual-functions-declared.md)** A C++ class with virtual functions declared with no value has no vtable · bug, interop
 - **[T-0369](tasks/T-0369-c-c-interop-hazards-each-pinned.md)** C and C++ interop hazards, each pinned to an outcome under the sanitizers · feature, interop
 - **[T-0374](tasks/T-0374-c-operator-that-reallocates-indexmut-which.md)** A C++ operator[] that reallocates is IndexMut, which kills nothing · bug, interop
 - **[T-0375](tasks/T-0375-literal-builds-c-classes-c-would.md)** A literal builds C++ classes C++ would build differently · bug, interop
-- **[T-0376](tasks/T-0376-c-reference-data-member-breaks-c.md)** A C++ reference data member breaks the C layout · bug, interop
 - **[T-0377](tasks/T-0377-classes-c-cannot-relocate-as-bytes.md)** Classes C++ cannot relocate as bytes are moved as bytes · bug, interop
 - **[T-0378](tasks/T-0378-raw-pointer-argument-validity-not-checked.md)** A raw pointer argument's validity is not checked through a C call · bug, interop
 - **[T-0379](tasks/T-0379-enum-value-outside-its-variants-falls.md)** An enum value outside its variants falls through switch and reads an uninitialised result · bug, interop
 - **[T-0380](tasks/T-0380-reading-c-union-member-with-invalid.md)** Reading a C union member with invalid bit patterns is safe · bug, interop
 - **[T-0381](tasks/T-0381-c-function-pointer-non-optional-fn.md)** A C function pointer is a non-optional fn, yet zero by default · bug, interop
-- **[T-0382](tasks/T-0382-bit-field-assigned-constant-that-does.md)** A bit-field assigned a constant that does not fit makes the C warn · bug, interop
-- **[T-0383](tasks/T-0383-packed-c-class-breaks-c-layout.md)** A packed C++ class breaks the C layout · bug, interop
-- **[T-0384](tasks/T-0384-const-c-data-member-assignable.md)** A const C++ data member is assignable · bug, interop
-- **[T-0385](tasks/T-0385-exception-from-destructor-terminates-instead-panicking.md)** An exception from a destructor terminates instead of panicking · bug, interop
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (8 open)
 

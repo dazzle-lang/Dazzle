@@ -993,29 +993,43 @@ fn a_cpp_exception_that_is_not_a_std_exception_is_a_panic() {
 /// T-0369: `tests/run/cpphazards` ends at an exception from `operator+`; each of its flags
 /// ends it at another panic at the C++ boundary instead, every one a Dazzle panic at the
 /// Dazzle call (D-0149): a callback that panics while C++ calls it, an exception thrown once
-/// a callback returned, one from `operator==`, and one from a default constructor.
+/// a callback returned, one from `operator==`, one from a default constructor called, one
+/// from a destructor (T-0385), and one from a default constructor run for a declaration with
+/// no value (T-0368).
 #[test]
 fn cpp_hazards_panic_where_each_flag_says() {
     if c_compiler().is_none() {
         eprintln!("skipping: no C compiler available");
         return;
     }
+    // A destructor or a default constructor the C runs where no call is written has no
+    // location to give (T-0385, T-0368).
     let cases = [
-        ("CALLBACK_PANICS", "panic: callback refused 2", "src/main.dz:42"),
+        ("CALLBACK_PANICS", "panic: callback refused 2", Some("src/main.dz:48")),
         (
             "THROWS_AFTER_CALLBACK",
             "panic: C++ exception from `hz::call_throwing_after`: after the callback returned 2",
-            "src/main.dz:212",
+            Some("src/main.dz:260"),
         ),
         (
             "THROWS_IN_EQ",
             "panic: C++ exception from `hz::ThrowsOps::operator==`: a negative compared",
-            "src/main.dz:216",
+            Some("src/main.dz:264"),
         ),
         (
             "THROWS_IN_DEFAULT",
             "panic: C++ exception from `hz::ThrowsDefault`: no default today",
-            "src/main.dz:219",
+            Some("src/main.dz:267"),
+        ),
+        (
+            "THROWS_IN_DTOR",
+            "panic: C++ exception from `hz::ThrowsInDtor::~ThrowsInDtor`: from a destructor",
+            None,
+        ),
+        (
+            "THROWS_IN_DEFAULT_LET",
+            "panic: C++ exception from `hz::ThrowsDefault`: no default today",
+            None,
         ),
     ];
     let dir = copy_fixture("cpphazards", "dz_cpp_hazard_flags");
@@ -1027,9 +1041,11 @@ fn cpp_hazards_panic_where_each_flag_says() {
         let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success(), "{flag}: expected a panic\n{stderr}");
-        assert!(stdout.ends_with("virtual 81 7"), "{flag}: the rest ran first\n{stdout}");
+        assert!(stdout.ends_with("destroyed 1"), "{flag}: the rest ran first\n{stdout}");
         assert!(stderr.contains(message), "{flag}: {stderr}");
-        assert!(stderr.contains(at), "{flag}: {stderr}");
+        if let Some(at) = at {
+            assert!(stderr.contains(at), "{flag}: {stderr}");
+        }
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -3864,6 +3880,24 @@ public:
     Kept(Kept&& o) : v(o.v) {}
     int v;
 };
+struct RefMember {
+    int& r;
+    int read() const { return r; }
+};
+struct ConstMember {
+    const int k;
+    int v;
+};
+struct Bits {
+    int s : 3;
+    unsigned u : 4;
+};
+#pragma pack(push, 1)
+struct Packed {
+    char c;
+    int i;
+};
+#pragma pack(pop)
 }
 ";
     let cases: &[(&str, &str, &str)] = &[
@@ -3904,6 +3938,34 @@ public:
         ("slice_to_base", "    let b: hz::Base = hz::Derived()\n    println!(\"{}\", b.f())\n", "DZ0501"),
         // A class kept on the heap with no default constructor has no default.
         ("heap_kept_no_default", "    let k: hz::Kept\n    println!(\"{}\", k.v)\n", "DZ0590"),
+        // Nor has an abstract class, which C++ makes only as a part of another (T-0368).
+        ("abstract_no_value", "    let a: hz::Abstract\n    println!(\"{}\", a.g())\n", "DZ0590"),
+        // A reference member is bound by a constructor, which this class has none of (T-0376).
+        ("reference_member_literal", "    let r = hz::RefMember{}\n    println!(\"{}\", r.read())\n", "DZ0710"),
+        // A `const` member is set by a literal and never written after (T-0384).
+        (
+            "const_member_assigned",
+            "    let mut k = hz::ConstMember{ k: 3, v: 1 }\n    k.k = 4\n    println!(\"{}\", k.v)\n",
+            "DZ0711",
+        ),
+        (
+            "const_member_mut_ref",
+            "    let mut k = hz::ConstMember{ k: 3, v: 1 }\n    let r = &mut k.k\n    println!(\"{}\", r)\n",
+            "DZ0711",
+        ),
+        // A constant that does not fit a bit-field, assigned or in a literal (T-0382).
+        (
+            "bitfield_constant_assigned",
+            "    let mut b = hz::Bits{ s: 3 }\n    b.u = 20\n    println!(\"{}\", b.u)\n",
+            "DZ0502",
+        ),
+        ("bitfield_constant_literal", "    let b = hz::Bits{ s: 7 }\n    println!(\"{}\", b.u)\n", "DZ0502"),
+        // A member of a packed class may sit at any byte: no reference to it (T-0383).
+        (
+            "packed_member_address",
+            "    let p = hz::Packed{ c: 1, i: 2 }\n    let r = &p.i\n    println!(\"{}\", r)\n",
+            "DZ0706",
+        ),
         // Without `keeps`, a C++ constructor is `unsafe` to call: C++ hands it `this`, which it
         // could keep (spec §15.2). The recipe of this case alone leaves `keeps` out.
         ("unvouched_constructor", "    let k = hz::Kept(1)\n    println!(\"{}\", k.v)\n", "DZ0528"),

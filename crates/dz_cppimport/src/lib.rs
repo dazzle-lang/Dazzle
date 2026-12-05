@@ -112,6 +112,17 @@ pub struct Layout {
     /// constructor does, so Dazzle builds one only by calling a constructor (T-0367).
     #[serde(default)]
     pub ctor_only: bool,
+    /// Its default constructor may do what zeroing it does not: it is no POD, as one with a
+    /// vtable, a constructor, or a member's initialiser (`int cap = 16;`) is not, nor one
+    /// holding such a class. Dazzle builds one at its default by that constructor, and where
+    /// it has none, it has no default (T-0368).
+    #[serde(default)]
+    pub constructs: bool,
+    /// C++ packs it, `__attribute__((packed))` or `#pragma pack(1)`: its fields sit at
+    /// bytes their types' alignment would not put them, and the C struct is packed to match
+    /// (T-0383). The only packing imported is to one byte; any other is left out.
+    #[serde(default)]
+    pub packed: bool,
 }
 
 /// A field of a [`Layout`]: where it starts, in bits from the class's start, and the size
@@ -480,6 +491,14 @@ pub struct Field {
     /// `unsigned flags : 3` — read and written like any other member, but C++ forbids
     /// taking its address, so Dazzle does too (spec §15.2).
     pub bitfield: bool,
+    /// A bit-field's width in bits, and 0 for any other field: a constant written to one
+    /// must fit it (T-0382).
+    #[serde(default)]
+    pub width: u32,
+    /// `const int k;`: a literal sets it, as C++'s aggregate initialisation does, and
+    /// nothing writes it after, since writing a `const` object is undefined (T-0384).
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -653,6 +653,10 @@ pub const CPP_NOT_BUILT: &str = "DZ0709";
 /// It is no C++ aggregate, and writing its fields would leave out its vtable or step around
 /// what its constructor does; it is built by calling a constructor (spec §15.2, T-0367).
 pub const CPP_CLASS_LITERAL: &str = "DZ0710";
+/// An imported `const` data member assigned, or taken as `&mut`: C++ makes writing a
+/// `const` object undefined. A literal sets it, as C++'s aggregate initialisation does
+/// (spec §15.2, T-0384).
+pub const CONST_MEMBER_WRITE: &str = "DZ0711";
 
 // --- DZ08xx: code generation ---------------------------------------------------
 

@@ -161,6 +161,9 @@ fn main() {
         shapes::call_poly(&poly),
         shapes::call_poly(&more),
     )
+    // Declared with no value, it is made by that constructor too, vtable and all (T-0368).
+    let blank: shapes::Poly
+    println!("blank {} {}", blank.f(), shapes::call_poly(&blank))
     let mut tallied = shapes::Tallied()
     tallied.add()
     tallied.add()

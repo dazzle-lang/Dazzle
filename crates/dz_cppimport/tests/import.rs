@@ -1255,3 +1255,61 @@ class Concrete : public Abstract { public: void h() override {} };
     assert_eq!(class("Holds"), (true, vec![]));
     assert_eq!(class("Fixed"), (true, vec![]));
 }
+
+#[test]
+fn members_and_layouts_say_what_c_must_respect() {
+    // T-0376, T-0383, T-0384, T-0382, T-0368 — what the import reads of a class beyond its
+    // fields' places: a reference member left out and the class made only by a constructor;
+    // a packing to a byte, said by the C struct, and any other left out; a `const` member
+    // read-only; a bit-field's width; and whether a class is made at its default by its
+    // default constructor, and has one.
+    let header = "namespace ml {
+struct Ref { int& r; int tag; };
+#pragma pack(push, 1)
+struct Packed { char c; int i; };
+#pragma pack(pop)
+#pragma pack(push, 2)
+struct Packed2 { char c; int i; };
+#pragma pack(pop)
+struct Plain { char c; int i; };
+struct Const { const int k; int v; };
+struct Bits { int s : 3; unsigned u : 4; };
+struct Inits { int cap = 16; };
+class Abstract { public: virtual int g() const = 0; };
+class Dtor { public: ~Dtor(); int v; };
+}
+";
+    let Some(h) = import_text("t0376", "probe.hpp", header) else { return };
+    let decl =
+        |name: &str| h.decls.iter().find(|d| d.name == name).unwrap_or_else(|| panic!("{h:#?}"));
+    let fields = |name: &str| match &decl(name).kind {
+        DeclKind::Struct { fields, .. } => fields.clone(),
+        k => panic!("{k:?}"),
+    };
+    let layout = |name: &str| h.layouts[&decl(name).cpp].clone();
+    // The reference is not a field, and says why; its bytes stay in the class's size.
+    let names: Vec<String> = fields("Ref").iter().map(|f| f.name.clone()).collect();
+    assert_eq!(names, ["tag"]);
+    assert!(h.skipped.iter().any(|s| s.name == "Ref.r"), "{:?}", h.skipped);
+    assert!(layout("Ref").ctor_only && !layout("Ref").default_ctor);
+    assert!(layout("Ref").fields.iter().all(|f| f.name != "r"));
+    // Packed to a byte is imported packed; to two bytes, a handle, saying why.
+    assert!(layout("Packed").packed && layout("Packed").size == 5);
+    assert!(!layout("Plain").packed);
+    assert!(matches!(decl("Packed2").kind, DeclKind::Struct { opaque: true, .. }));
+    assert!(!h.layouts.contains_key(&decl("Packed2").cpp));
+    assert!(h.skipped.iter().any(|s| s.name == "Packed2"), "{:?}", h.skipped);
+    // A `const` member is read-only; the other is not.
+    let c = fields("Const");
+    assert!(c[0].read_only && !c[1].read_only, "{c:?}");
+    // A bit-field's width.
+    let b = fields("Bits");
+    assert_eq!((b[0].width, b[1].width), (3, 4));
+    // Made at its default by its default constructor where it is no POD; with none, it has
+    // no default.
+    assert!(!layout("Plain").constructs && layout("Plain").default_ctor);
+    assert!(layout("Inits").constructs && layout("Inits").default_ctor);
+    assert!(layout("Dtor").constructs && layout("Dtor").default_ctor);
+    assert!(layout("Abstract").constructs && !layout("Abstract").default_ctor);
+    assert!(!layout("Const").default_ctor);
+}

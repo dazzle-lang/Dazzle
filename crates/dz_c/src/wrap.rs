@@ -92,6 +92,20 @@ pub fn reset_symbol(module: &str, header: &Header, decl: usize) -> String {
     format!("{}_{}_reset_{decl}", prefix(module), sanitize(&header.decls[decl].name))
 }
 
+/// The wrapper that makes a class `decl` at its default, by its default constructor
+/// (T-0368), given where for a panic.
+pub fn default_symbol(module: &str, header: &Header, decl: usize) -> String {
+    format!("{}_{}_default_{decl}", prefix(module), sanitize(&header.decls[decl].name))
+}
+
+/// A class's destructor as C++ names it, for a panic: `hz::Owner::~Owner`.
+fn dtor_name(cpp: &str) -> String {
+    let class = cpp.trim_start_matches("::");
+    let plain = class.split('<').next().unwrap_or(class);
+    let last = plain.rsplit("::").next().unwrap_or(plain);
+    format!("{class}::~{last}")
+}
+
 /// The wrapper that gives the address of global variable `decl` (T-0364).
 pub fn static_symbol(module: &str, header: &Header, decl: usize) -> String {
     format!("{}_{}_at_{decl}", prefix(module), sanitize(&header.decls[decl].name))
@@ -184,28 +198,54 @@ pub fn units(module: &str, header: &Header) -> Vec<Unit> {
                     }
                 }
                 let (mut text, mut symbols) = (String::new(), Vec::new());
+                // A destructor or a default constructor that throws is a panic, as any
+                // wrapped call's exception is (D-0149, T-0385): the drop's names the
+                // destructor, and the default's the class, as a constructor's does.
+                let dtor = dtor_name(t);
+                let class = t.trim_start_matches("::");
                 if layout.boxed {
                     let sym = drop_symbol(module, header, i);
                     let _ = writeln!(
                         text,
-                        "extern \"C\" void {sym}(void* p) {{ delete *static_cast<{t}**>(p); }}"
+                        "extern \"C\" void {sym}(void* p) {{ dzw_guard(\"{dtor}\", nullptr, [p] {{ delete *static_cast<{t}**>(p); }}); }}"
                     );
                     symbols.push(sym);
                 } else if layout.destructs {
                     let sym = drop_symbol(module, header, i);
                     let _ = writeln!(
                         text,
-                        "extern \"C\" void {sym}(void* p) {{ dzw_destroy(static_cast<{t}*>(p)); }}"
+                        "extern \"C\" void {sym}(void* p) {{ dzw_guard(\"{dtor}\", nullptr, [p] {{ dzw_destroy(static_cast<{t}*>(p)); }}); }}"
                     );
                     symbols.push(sym);
                     if layout.default_ctor {
                         let sym = reset_symbol(module, header, i);
                         let _ = writeln!(
                             text,
-                            "extern \"C\" void {sym}(void* p) {{ ::new (p) {t}(); }}"
+                            "extern \"C\" void {sym}(void* p) {{ dzw_guard(\"{class}\", nullptr, [p] {{ ::new (p) {t}(); }}); }}"
                         );
                         symbols.push(sym);
                     }
+                }
+                // The value a declaration with no value holds, and a field or an element
+                // built at its default: what the default constructor makes, over the zeroed
+                // bytes, for a class C++ does not make by zeroing it (T-0368). A class kept
+                // on the heap is made there. A unit of its own, so a default constructor
+                // that does not compile costs only a program that builds one at its default.
+                if layout.default_ctor && (layout.constructs || layout.boxed) {
+                    let sym = default_symbol(module, header, i);
+                    let make = if layout.boxed {
+                        format!("*static_cast<{t}**>(p) = new {t}();")
+                    } else {
+                        format!("::new (p) {t}();")
+                    };
+                    let text = format!(
+                        "extern \"C\" void {sym}(void* p, const void* where) {{ dzw_guard(\"{class}\", where, [p] {{ {make} }}); }}\n"
+                    );
+                    out.push(Unit {
+                        name: format!("d{i}"),
+                        symbols: vec![sym],
+                        text: prelude.clone() + &text,
+                    });
                 }
                 // A pointer to it as a pointer to each base: C++ moves it by where the base
                 // is, which only C++ knows under multiple or `virtual` inheritance (T-0018).
@@ -261,16 +301,28 @@ impl<'h> Lib<'h> {
             let _ = writeln!(s, "#include <{h}>");
         }
         s.push_str(
-            "template <class T> inline void dzw_destroy(T* p) { p->~T(); }\n\
+            "// The C runtime's panic for an exception that reached a wrapper (D-0149).\n\
+             extern \"C\" [[noreturn]] void dz_panic_cpp(const char* function, const char* what, const void* where);\n\
+             // `f` run with an exception that leaves it a panic naming `function`: what a\n\
+             // destructor or a default constructor run outside a wrapper's own `try` is\n\
+             // put in, as a destructor is implicitly `noexcept` and would end the program.\n\
+             template <class F> inline void dzw_guard(const char* function, const void* where, F f) {\n\
+             #if defined(__cpp_exceptions) || defined(_CPPUNWIND)\n\
+             \x20   try { f(); }\n\
+             \x20   catch (const std::exception& e) { dz_panic_cpp(function, e.what(), where); }\n\
+             \x20   catch (...) { dz_panic_cpp(function, nullptr, where); }\n\
+             #else\n\
+             \x20   (void)function; (void)where; f();\n\
+             #endif\n\
+             }\n\
+             template <class T> inline void dzw_destroy(T* p) { p->~T(); }\n\
              // A class passed by value: the bytes the C moved there, destroyed once the call\n\
-             // has moved them on.\n\
-             template <class T> struct dzw_sink { void* p; ~dzw_sink() { dzw_destroy(static_cast<T*>(p)); } };\n\
-             template <class T> struct dzw_box_sink { void* p; ~dzw_box_sink() { delete *static_cast<T**>(p); } };\n\
+             // has moved them on. Its destructor is named for a panic (T-0385).\n\
+             template <class T> struct dzw_sink { void* p; const char* dtor; const void* where; ~dzw_sink() { dzw_guard(dtor, where, [this] { dzw_destroy(static_cast<T*>(p)); }); } };\n\
+             template <class T> struct dzw_box_sink { void* p; const char* dtor; const void* where; ~dzw_box_sink() { dzw_guard(dtor, where, [this] { delete *static_cast<T**>(p); }); } };\n\
              // A `str` or a slice, as the C passes one: a pointer and a length, which a\n\
              // `std::string_view` or a `std::span` parameter views without a copy (D-0147).\n\
-             struct dzw_view { void* ptr; std::size_t len; };\n\
-             // The C runtime's panic for an exception that reached a wrapper (D-0149).\n\
-             extern \"C\" [[noreturn]] void dz_panic_cpp(const char* function, const char* what, const void* where);\n",
+             struct dzw_view { void* ptr; std::size_t len; };\n",
         );
         s
     }
@@ -355,12 +407,18 @@ impl<'h> Lib<'h> {
                 Named::Class(t, true) => (
                     void,
                     format!("std::move(**static_cast<{t}**>({a}))"),
-                    Some(format!("    dzw_box_sink<{t}> g{k}{{{a}}};\n")),
+                    Some(format!(
+                        "    dzw_box_sink<{t}> g{k}{{{a}, \"{}\", dzw_where}};\n",
+                        dtor_name(t)
+                    )),
                 ),
                 Named::Class(t, false) => (
                     void,
                     format!("std::move(*static_cast<{t}*>({a}))"),
-                    Some(format!("    dzw_sink<{t}> g{k}{{{a}}};\n")),
+                    Some(format!(
+                        "    dzw_sink<{t}> g{k}{{{a}, \"{}\", dzw_where}};\n",
+                        dtor_name(t)
+                    )),
                 ),
                 Named::Enum(t) => (format!("{t} {a}"), a, None),
                 Named::Handle(_) => return None,
@@ -617,9 +675,13 @@ impl Gen<'_> {
         let ctys: Vec<String> = fields.iter().map(|(_, t)| self.c_ty(t)).collect();
         // `_Alignas` goes on the first member, and a bit-field cannot take it: a mirror that
         // starts with one puts its body in a union with a member that can.
-        let wrap_body = matches!(lines.first(), Some(Line::Bits(..) | Line::Fill(..)));
+        // A packed class is packed to one byte (the importer leaves out any other packing),
+        // which `#pragma pack` says to GCC, Clang, MSVC and TCC alike; its alignment is a
+        // byte's, which needs no `_Alignas` (T-0383).
+        let wrap_body =
+            !layout.packed && matches!(lines.first(), Some(Line::Bits(..) | Line::Fill(..)));
         let align = format!("_Alignas({}) ", layout.align);
-        let align = if wrap_body { "" } else { align.as_str() };
+        let align = if wrap_body || layout.packed { "" } else { align.as_str() };
         let field = |i: usize| format!("{} {}", ctys[i], field_name(&names[i]));
         let mut body = String::new();
         for (n, line) in lines.iter().enumerate() {
@@ -653,6 +715,11 @@ impl Gen<'_> {
                 def,
                 "struct {name} {{\n    union {{\n        _Alignas({}) unsigned char dzw_align;\n        struct {{\n{body}        }};\n    }};\n}};",
                 layout.align
+            );
+        } else if layout.packed {
+            let _ = writeln!(
+                def,
+                "#pragma pack(push, 1)\nstruct {name} {{\n{body}}};\n#pragma pack(pop)"
             );
         } else {
             let _ = writeln!(def, "struct {name} {{\n{body}}};");
@@ -787,6 +854,20 @@ impl Gen<'_> {
         let (module, header, i) = self.wrapped_decl(sym)?;
         let name = reset_symbol(module, header, i);
         self.declare_wrapper(&name, "void", &["void*".to_owned()]);
+        Some(name)
+    }
+
+    /// The wrapper that makes C++ class `sym` at its default over zeroed bytes, `void
+    /// f(void* p, const void* where)`, where C++ does not make it by zeroing it and it has a
+    /// default constructor (T-0368). `None` leaves it zero, as a C header's struct is.
+    pub(crate) fn wrapper_default(&mut self, sym: SymbolId) -> Option<String> {
+        let layout = self.wrapped_class(sym)??;
+        if !layout.default_ctor || !(layout.constructs || layout.boxed) {
+            return None;
+        }
+        let (module, header, i) = self.wrapped_decl(sym)?;
+        let name = default_symbol(module, header, i);
+        self.declare_wrapper(&name, "void", &["void*".to_owned(), "const void*".to_owned()]);
         Some(name)
     }
 

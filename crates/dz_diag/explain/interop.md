@@ -79,3 +79,13 @@ call on what it built would jump through a null pointer. Call a constructor inst
 gives it (spec §15.2).
 
 No example: it takes a vendored C++ header.
+
+## DZ0711
+
+A C++ `const` data member, `const int k;`, is set once, when the object is made, and C++
+makes writing it afterwards undefined: the compiler may have kept its value anywhere. So
+it is read like any other member, and a literal sets it, as C++'s aggregate initialisation
+does, but assigning it or taking `&mut` of it is refused. To change it, build a new value
+(spec §15.2).
+
+No example: it takes a vendored C++ header.

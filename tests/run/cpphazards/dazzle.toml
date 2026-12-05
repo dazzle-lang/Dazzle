@@ -12,6 +12,8 @@ CALLBACK_PANICS = false       # a Dazzle callback panics while C++ is calling it
 THROWS_AFTER_CALLBACK = false # C++ throws once the callback has returned
 THROWS_IN_EQ = false          # `operator==` throws
 THROWS_IN_DEFAULT = false     # a default constructor throws
+THROWS_IN_DTOR = false        # a destructor throws where Dazzle drops the value
+THROWS_IN_DEFAULT_LET = false # a default constructor throws for a declaration with no value
 
 # The hazards at the C++ boundary T-0369 found defined (spec §1.1, §15). The recipe vouches
 # that nothing keeps a pointer past the call; what a recipe cannot vouch for is refused, in
@@ -21,4 +23,5 @@ root         = "vendor/hazards"
 sources      = ["*.cpp"]
 include_dirs = ["include"]
 import       = ["hazards.hpp"]
-keeps        = []
+# `RefHolder`'s constructor keeps the reference it is given, so calling it is `unsafe`.
+keeps        = ["hz::RefHolder::RefHolder"]

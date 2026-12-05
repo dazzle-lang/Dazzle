@@ -557,6 +557,16 @@ impl Gen<'_> {
         // §15.2).
         let n =
             if self.foreign_c_name(sym).is_some() || self.wrapped(sym).is_some() { 0 } else { n };
+        // A C++ class C++ does not make by zeroing it, one with a vtable, a constructor or
+        // a member's initialiser, is made by its default constructor over the zeroed bytes,
+        // as `T()` makes it in C++ (T-0368). One that has none has no default, which the
+        // checker refuses to build (`DZ0590`).
+        if self.wrapped(sym).is_some() {
+            if let Some(f) = self.wrapper_default(sym) {
+                let at = if in_place { "p" } else { "&v" };
+                let _ = writeln!(body, "    {f}({at}, NULL);");
+            }
+        }
         if self.is_poly(sym) {
             let table = self.poly_table(sym, args);
             let _ = writeln!(body, "    {v}.dz_vt = &{table};");

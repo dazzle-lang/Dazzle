@@ -144,4 +144,70 @@ public:
     int v;
 };
 
+// A destructor that throws, for a negative `v`: a panic where Dazzle drops it (T-0385).
+class ThrowsInDtor {
+public:
+    explicit ThrowsInDtor(int v);
+    ~ThrowsInDtor() noexcept(false);
+    int v;
+};
+
+// Built at its default, a class C++ does not make by zeroing it is made by its default
+// constructor: initialisers, a private one too, and a heap-kept class's (T-0368).
+struct WithDefaults {
+    int cap = 16;
+    int used = 0;
+};
+class PrivateInit {
+public:
+    int get() const { return secret; }
+
+private:
+    int secret = 42;
+};
+class Mover {
+public:
+    Mover();
+    Mover(Mover&& o) noexcept;
+    ~Mover();
+    int get() const;
+
+private:
+    int v;
+};
+
+// A reference member is bound by a constructor and is not a field Dazzle names: its bytes
+// stay in the class, which only the constructor makes (T-0376).
+struct RefHolder {
+    explicit RefHolder(int& r) : r(r), tag(5) {}
+    int& r;
+    int tag;
+    int read() const { return r + tag; }
+};
+
+// Packed to a byte: `i` sits at offset 1, and the C struct is packed alike (T-0383).
+#pragma pack(push, 1)
+struct Packed {
+    char c;
+    int i;
+    int sum() const { return c + i; }
+};
+#pragma pack(pop)
+
+// A `const` member, which a literal sets and nothing writes after (T-0384).
+struct ConstMember {
+    const int k;
+    int v;
+    int get_k() const { return k; }
+};
+
+// Bit-fields given a value known only as the program runs, which truncates (T-0382).
+struct Bits {
+    int s : 3;
+    unsigned u : 4;
+    bool b : 1;
+};
+int bits_s(const Bits& b);
+unsigned bits_u(const Bits& b);
+
 }  // namespace hz

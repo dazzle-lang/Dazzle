@@ -7,6 +7,12 @@ struct Holder {
     pub n: hz::Named
 }
 
+// A class C++ makes by its constructor, held where the struct's default builds it.
+struct WithBase {
+    pub v: hz::VirtualBase
+    pub n: i32
+}
+
 union Slot {
     Empty{}
     Full{ c: hz::Counted }
@@ -199,11 +205,53 @@ fn callbacks() {
 }
 
 #[main_thread]
+fn boundary() {
+    // Declared with no value, a field left to its default, an element `resize` builds: each
+    // is made by the class's default constructor, vtable, initialisers and all, and a class
+    // kept on the heap is made there (T-0368).
+    let v: hz::VirtualBase
+    let w = WithBase{ n: 1 }
+    let mut vs = List<hz::VirtualBase>()
+    vs.resize(2)
+    let p: hz::PrivateInit
+    let d: hz::WithDefaults
+    let m: hz::Mover
+    println!("defaults {} {} {} {}", v.f(), w.v.f(), w.n, vs[1].f())
+    println!("initialised {} {} {}", p.get(), d.cap, m.get())
+    // A reference member is the constructor's to bind (T-0376); a packed class is packed in
+    // C too (T-0383); a literal sets a `const` member (T-0384); a bit-field given a value
+    // known only as the program runs truncates, as C does (T-0382).
+    let mut x = 3
+    let r = unsafe { hz::RefHolder(&mut x) }
+    let pk = hz::Packed{ c: 1, i: 2 }
+    let k = hz::ConstMember{ k: 3, v: 1 }
+    let mut b = hz::Bits{ s: 3, u: 15 }
+    b.s = hz::takes_int(7)
+    b.u = hz::takes_unsigned(20)
+    println!(
+        "members {} {} {} {} {} {} {} {} {}",
+        r.read(),
+        r.tag,
+        pk.c,
+        pk.i,
+        pk.sum(),
+        k.k,
+        k.get_k(),
+        b.s,
+        hz::bits_u(&b),
+    )
+    // A destructor that does not throw this time.
+    let t = hz::ThrowsInDtor(1)
+    println!("destroyed {}", t.v)
+}
+
+#[main_thread]
 fn main() {
     lifetimes()
     references()
     values()
     callbacks()
+    boundary()
 
     #if CALLBACK_PANICS {
         println!("{}", hz::call_twice(refuse, 1))
@@ -217,6 +265,14 @@ fn main() {
     }
     #if THROWS_IN_DEFAULT {
         let t = hz::ThrowsDefault()
+        println!("{}", t.v)
+    }
+    #if THROWS_IN_DTOR {
+        let mut t = hz::ThrowsInDtor(-1)
+        t = hz::ThrowsInDtor(2)
+    }
+    #if THROWS_IN_DEFAULT_LET {
+        let t: hz::ThrowsDefault
         println!("{}", t.v)
     }
     let a = hz::ThrowsOps{ v: 60 }

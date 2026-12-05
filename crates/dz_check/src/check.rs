@@ -3230,17 +3230,33 @@ impl<'a, 'c> Body<'a, 'c> {
                             .missing_default(self.cx.res, d, self.cx.module, self.self_ty)
                         {
                             let name = self.cx.res.symbol(s).name.clone();
-                            self.cx.error_help(
-                                codes::NO_DEFAULT_TO_BUILD,
-                                l.pat.span,
-                                format!("`{name}` has no default to build here"),
-                                "declared with no value",
+                            let foreign =
+                                self.cx.ws.module(self.cx.res.symbol(s).module).foreign.is_some();
+                            // An imported class is made at its default by its default
+                            // constructor, which an abstract class, or one with a member
+                            // that cannot be made with none, does not have (T-0368).
+                            let help = if foreign {
+                                format!(
+                                    "C++ makes a `{name}` with no arguments by its default \
+                                     constructor, and it has none: it is abstract, or a member \
+                                     or constructor of it needs arguments; give the binding a \
+                                     value, `let x = …`, made by a constructor or function of \
+                                     `{name}` (spec §15.2)"
+                                )
+                            } else {
                                 format!(
                                     "a type with constructors is default-built only through one \
                                      that takes no arguments and is visible here; give the \
                                      binding a value, `let x = …`, made by a constructor or \
                                      function of `{name}` (spec §6.2)"
-                                ),
+                                )
+                            };
+                            self.cx.error_help(
+                                codes::NO_DEFAULT_TO_BUILD,
+                                l.pat.span,
+                                format!("`{name}` has no default to build here"),
+                                "declared with no value",
+                                help,
                             );
                         }
                         (d.clone(), None)
@@ -3318,6 +3334,9 @@ impl<'a, 'c> Body<'a, 'c> {
                 if *op == AssignOp::Assign {
                     self.expect(&t.ty, &v.ty, value.span);
                     self.reject_temporary_slice(&t.ty, value, &v.ty);
+                    if let Some(field) = self.bitfield_of(target) {
+                        self.check_bitfield_constant(&field, value);
+                    }
                 } else {
                     // Compound assignment desugars to `a = a op b` (spec §11.2).
                     if !t.ty.is_wildcard() && !t.ty.is_numeric() {
@@ -4088,6 +4107,9 @@ impl<'a, 'c> Body<'a, 'c> {
     /// Report if `e` is not something that can be assigned to.
     fn require_mutable(&mut self, e: &Expr) {
         self.parallel_write(e);
+        if self.refuse_const_member(e) {
+            return;
+        }
         match self.place_mutability(e) {
             Some(true) => {}
             Some(false) => {
@@ -4312,13 +4334,95 @@ impl<'a, 'c> Body<'a, 'c> {
             })
     }
 
-    /// The name of the imported C bit-field `e` reads, when it reads one.
+    /// The imported `const` member place `e` is, or is a part of, by its name: `k.k`, or
+    /// `k.inner.x` where `inner` is one. A place reached through a reference or a pointer
+    /// is another object, whose own members decide.
+    fn const_member(&mut self, e: &Expr) -> Option<String> {
+        match &e.kind {
+            ExprKind::Field { base, name, .. } => {
+                let base_ty = self.expr_quiet(base);
+                let own = base_ty.peeled().named().and_then(|sym| {
+                    let sig = self.cx.table.struct_sig(sym)?;
+                    sig.fields.iter().find(|f| f.name == name.name && f.read_only).map(|_| ())
+                });
+                if own.is_some() {
+                    return Some(name.name.clone());
+                }
+                match base_ty {
+                    Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. } => None,
+                    _ => self.const_member(base),
+                }
+            }
+            ExprKind::Index { base, .. } => match self.expr_quiet(base) {
+                Ty::Array { .. } => self.const_member(base),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// Refuses a write to an imported `const` member, which C++ makes undefined (spec
+    /// §15.2, T-0384): `true` where it did.
+    fn refuse_const_member(&mut self, e: &Expr) -> bool {
+        let Some(name) = self.const_member(e) else { return false };
+        self.cx.error_help(
+            codes::CONST_MEMBER_WRITE,
+            e.span,
+            format!("`{name}` is `const` in the header, so it cannot be written"),
+            "a `const` member",
+            "a literal sets it, as C++'s aggregate initialisation does; writing it afterwards \
+             is undefined in C++, so build a new value instead (spec §15.2)",
+        );
+        true
+    }
+
+    /// A constant written to an imported bit-field must fit its width, as one written to
+    /// an integer must fit the integer (spec §15.2, T-0382): C would truncate it, and warn.
+    /// A value known only as the program runs is truncated, as C does.
+    fn check_bitfield_constant(&mut self, field: &crate::FieldSig, value: &Expr) {
+        let w = field.bit_width;
+        let Ty::Int(it) = &field.ty else { return };
+        if w == 0 || w >= 64 {
+            return;
+        }
+        let Some(n) = self.cx.const_int(value) else { return };
+        let (lo, hi) = if it.is_signed() {
+            (-(1i128 << (w - 1)), (1i128 << (w - 1)) - 1)
+        } else {
+            (0, (1i128 << w) - 1)
+        };
+        if n < lo || n > hi {
+            let name = &field.name;
+            self.cx.error_help(
+                codes::LITERAL_OUT_OF_RANGE,
+                value.span,
+                format!("`{n}` does not fit in `{name}`, a {w}-bit field"),
+                format!("outside the range of a {w}-bit {}", it.name()),
+                format!("valid values are {lo} to {hi} (spec §15.2)"),
+            );
+        }
+    }
+
+    /// The imported bit-field place `e` is, with its declaration, where it is one.
+    fn bitfield_of(&mut self, e: &Expr) -> Option<crate::FieldSig> {
+        let ExprKind::Field { base, name, .. } = &e.kind else { return None };
+        let base_ty = self.expr_quiet(base);
+        let sym = base_ty.peeled().named()?;
+        let sig = self.cx.table.struct_sig(sym)?;
+        sig.fields.iter().find(|f| f.name == name.name && f.bit_width > 0).cloned()
+    }
+
+    /// The name of the imported member with no address `e` reads, when it reads one: a C
+    /// bit-field, or any member of a packed C++ class (spec §15.2, T-0383).
     fn bitfield_name(&mut self, e: &Expr) -> Option<String> {
         let ExprKind::Field { base, name, .. } = &e.kind else { return None };
         let base_ty = self.expr_quiet(base);
         let sym = base_ty.peeled().named()?;
         let sig = self.cx.table.struct_sig(sym)?;
-        sig.fields.iter().find(|f| f.name == name.name && f.bitfield).map(|f| f.name.clone())
+        sig.fields
+            .iter()
+            .find(|f| f.name == name.name && (f.bitfield || sig.packed))
+            .map(|f| f.name.clone())
     }
 
     /// A write through a `^T`, which promises its pointee is only read (spec §5.2, §18.37).
@@ -4625,15 +4729,29 @@ impl<'a, 'c> Body<'a, 'c> {
                     self.require_mutable(expr);
                 }
                 // A bit-field is a few bits inside a larger member: C++ has no pointer or
-                // reference to one, so neither has Dazzle (spec §15.2).
+                // reference to one, so neither has Dazzle (spec §15.2). A member of a packed
+                // class may sit at any byte, and a reference to it would be misaligned.
                 if let Some(name) = self.bitfield_name(expr) {
+                    let (what, help) = if self.bitfield_of(expr).is_some() {
+                        (
+                            "is a C bit-field",
+                            "read it or assign it directly; what it names is a few bits inside \
+                             another member (spec §15.2)",
+                        )
+                    } else {
+                        (
+                            "is a member of a packed C++ class",
+                            "read it or assign it directly; it may sit at a byte its type's \
+                             alignment does not allow, which no reference may point at \
+                             (spec §15.2)",
+                        )
+                    };
                     self.cx.error_help(
                         codes::BITFIELD_ADDRESS,
                         e.span,
-                        format!("`{name}` is a C bit-field, so it has no address"),
+                        format!("`{name}` {what}, so it has no address"),
                         "cannot be referenced",
-                        "read it or assign it directly; what it names is a few bits inside \
-                         another member (spec §15.2)",
+                        help,
                     );
                 }
                 // `&` of a reference refers to what that reference does, as reading through
@@ -8383,6 +8501,11 @@ impl<'a, 'c> Body<'a, 'c> {
 
     fn require_mutable_receiver(&mut self, base: &Expr, base_ty: &Ty, method: &str) {
         self.parallel_write(base);
+        if !matches!(base_ty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. })
+            && self.refuse_const_member(base)
+        {
+            return;
+        }
         let (ok, help) = match base_ty {
             Ty::Ref { mutable, .. } => (*mutable, None),
             Ty::Ptr { mutable, .. } | Ty::OwnPtr { mutable, .. } => (
@@ -10100,8 +10223,8 @@ impl<'a, 'c> Body<'a, 'c> {
                 }
                 None => crate::type_name_in_file(self.cx.res, self.cx.file, ty),
             };
-            let why = "a C++ class with virtual functions, a `virtual` base or a constructor \
-                       of its own is made only by running a constructor";
+            let why = "a C++ class with virtual functions, a `virtual` base, a reference \
+                       member or a constructor of its own is made only by running a constructor";
             let help = if sig.ctors.is_empty() {
                 format!(
                     "{why}, and this one has none Dazzle can call: write a C++ function that \
@@ -10135,6 +10258,13 @@ impl<'a, 'c> Body<'a, 'c> {
             );
         }
         let values = self.field_values(&instantiated, Some(sym), &owner, fields, span);
+        for f in fields {
+            let Some(name) = &f.name else { continue };
+            let field = instantiated.iter().find(|x| x.name == name.name && x.bit_width > 0);
+            if let Some(field) = field.cloned() {
+                self.check_bitfield_constant(&field, &f.value);
+            }
+        }
         hir::ExprKind::StructLit { ty: sym, fields: values }
     }
 

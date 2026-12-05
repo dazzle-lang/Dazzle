@@ -467,6 +467,9 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
                 }
             }
         }
+        if w.cpp {
+            unpackable(&mut w);
+        }
         let header = Header {
             requested: req.headers.to_vec(),
             paths,
@@ -486,6 +489,43 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
     clang_disposeTranslationUnit(tu);
     clang_disposeIndex(index);
     result
+}
+
+/// A C++ class packed other than to one byte, or packed with bit-fields, is a handle: the C
+/// struct the C output holds it as is packed by `#pragma pack(1)` (T-0383), and no other
+/// packing is said alike by every C compiler. Why is listed with what was left out.
+fn unpackable(w: &mut Walker) {
+    for d in &mut w.decls {
+        let DeclKind::Struct { fields, opaque, methods, consts, bases, .. } = &mut d.kind else {
+            continue;
+        };
+        let Some(l) = w.layouts.get(&d.cpp) else { continue };
+        if *opaque || !l.packed || (l.align == 1 && !fields.iter().any(|f| f.bitfield)) {
+            continue;
+        }
+        let reason = if l.align == 1 {
+            "a packed class with bit-fields, which C compilers place differently".to_owned()
+        } else {
+            format!("a class packed to {} bytes: the C struct says only a packing to one", l.align)
+        };
+        w.skipped.push(Skipped {
+            name: d.name.clone(),
+            scope: d.scope.clone(),
+            loc: d.loc,
+            reason,
+            help: Some(
+                "it is a handle, used behind a pointer; reach its members through functions \
+                 of your own in a C++ file the recipe's `sources` build (spec §15.6)"
+                    .to_owned(),
+            ),
+        });
+        w.layouts.remove(&d.cpp);
+        fields.clear();
+        methods.clear();
+        consts.clear();
+        bases.clear();
+        *opaque = true;
+    }
 }
 
 /// Whether the headers `contents` includes compile as C: the same search and defines, the
@@ -1451,7 +1491,12 @@ impl Walker {
         let mut fields = Vec::new();
         record_fields(ty, 0, &mut fields);
         let (destructs, boxed) = self.life(ty);
-        let default_ctor = default_constructible(decl);
+        // A class that declares no constructor has the one C++ gives it only where each
+        // member and base can be made with none: not with a reference or `const` member,
+        // nor one that has no default of its own (T-0368).
+        let default_ctor = default_constructible(decl)
+            && (declares_ctor(decl) || implicit_default(decl, ty, false, 0));
+        let ctor_only = ctor_only(decl, 0);
         Some(Layout {
             size: size as u64,
             align: align as u64,
@@ -1459,7 +1504,9 @@ impl Walker {
             destructs,
             boxed,
             default_ctor,
-            ctor_only: ctor_only(decl, 0),
+            ctor_only,
+            constructs: ctor_only || clang_isPODType(ty) == 0,
+            packed: packed(ty, align as u64),
         })
     }
 
@@ -2371,6 +2418,31 @@ impl Walker {
             // A field Dazzle cannot name is left out, not the struct: it is still there in
             // C++, zeroed with the rest, so the layout stays C's own (spec §15.2).
             let bitfield = clang_Cursor_isBitField(f) != 0;
+            let width = if bitfield { clang_getFieldDeclBitWidth(f).max(0) as u32 } else { 0 };
+            let fty = clang_getCanonicalType(clang_getCursorType(f));
+            // A reference member is bound once, by a constructor, and is no object of its
+            // own: as a field it would be a pointer Dazzle could write and C++ never reseats,
+            // and its bytes are not the referent's size, which is what libclang gives as its
+            // size. It stays in the class as bytes, as a private member does, and the class
+            // is made only by a constructor (T-0376).
+            if matches!(fty.kind, CXType_LValueReference | CXType_RValueReference) {
+                self.skip_with(
+                    format!("{owner}.{fname}"),
+                    floc,
+                    "a reference member is bound by a constructor, and is not a field to read \
+                     or write"
+                        .to_owned(),
+                    Some(
+                        "read it through a method of the class, or a function of your own in a \
+                         C++ file the recipe's `sources` build (spec §15.6)"
+                            .to_owned(),
+                    ),
+                );
+                continue;
+            }
+            let read_only = clang_isConstQualifiedType(fty) != 0
+                || (fty.kind == CXType_ConstantArray
+                    && clang_isConstQualifiedType(clang_getArrayElementType(fty)) != 0);
             match self.map_type(clang_getCursorType(f)) {
                 ty if refused(&ty, Place::Field).is_some() => {
                     let reason = refused(&ty, Place::Field).unwrap_or_default();
@@ -2384,9 +2456,15 @@ impl Walker {
                     });
                     self.skip_with(format!("{owner}.{fname}"), floc, reason, help)
                 }
-                ty => {
-                    out.push(Field { name: fname, ty, loc: floc, docs: doc_comment(f), bitfield })
-                }
+                ty => out.push(Field {
+                    name: fname,
+                    ty,
+                    loc: floc,
+                    docs: doc_comment(f),
+                    bitfield,
+                    width,
+                    read_only,
+                }),
             }
         }
     }
@@ -3476,7 +3554,9 @@ unsafe fn record_fields(ty: CXType, base: u64, out: &mut Vec<FieldAt>) {
             record_fields(fty, at, out);
             continue;
         }
-        if matches!(clang_getCXXAccessSpecifier(f), CX_CXXPrivate | CX_CXXProtected) {
+        if matches!(clang_getCXXAccessSpecifier(f), CX_CXXPrivate | CX_CXXProtected)
+            || matches!(fty.kind, CXType_LValueReference | CXType_RValueReference)
+        {
             continue;
         }
         let size = clang_Type_getSizeOf(fty);
@@ -3487,6 +3567,27 @@ unsafe fn record_fields(ty: CXType, base: u64, out: &mut Vec<FieldAt>) {
         let name = string(clang_getCursorSpelling(f));
         out.push(FieldAt { name, offset_bits: at, size: size as u64, bits: bits as u32 });
     }
+}
+
+/// Whether C++ packs record `ty`, of alignment `align` (see [`Layout::packed`]): a field,
+/// public or not, at a byte its type's alignment would not put it, or the record aligned
+/// less than a field's type is. A bit-field is placed by bits, so it says nothing either way.
+unsafe fn packed(ty: CXType, align: u64) -> bool {
+    fields_of(ty).into_iter().any(|f| {
+        let offset = clang_Cursor_getOffsetOfField(f);
+        let fty = clang_getCanonicalType(clang_getCursorType(f));
+        let fa = clang_Type_getAlignOf(fty);
+        // A reference's alignment is its referent's, not the pointer's the class holds.
+        if offset < 0
+            || fa <= 0
+            || clang_Cursor_isBitField(f) != 0
+            || matches!(fty.kind, CXType_LValueReference | CXType_RValueReference)
+        {
+            return false;
+        }
+        let fa = fa as u64;
+        offset as u64 % (fa * 8) != 0 || align < fa
+    })
 }
 
 /// Where a class's constructors and destructor are written: its definition, or for an
@@ -3557,6 +3658,16 @@ unsafe fn ctor_only(decl: CXCursor, depth: u32) -> bool {
     }
     for m in children(members_cursor(decl)) {
         if is_declared_ctor(m) {
+            return true;
+        }
+        // A reference member is bound only by a constructor: a literal could not bind it,
+        // and Dazzle does not see it (T-0376).
+        if clang_getCursorKind(m) == CXCursor_FieldDecl
+            && matches!(
+                clang_getCanonicalType(clang_getCursorType(m)).kind,
+                CXType_LValueReference | CXType_RValueReference
+            )
+        {
             return true;
         }
         match clang_getCursorKind(m) {

@@ -93,4 +93,17 @@ bool ThrowsOps::operator==(const ThrowsOps& o) const {
 
 ThrowsDefault::ThrowsDefault() : v(0) { throw std::runtime_error("no default today"); }
 
+ThrowsInDtor::ThrowsInDtor(int v) : v(v) {}
+ThrowsInDtor::~ThrowsInDtor() noexcept(false) {
+    if (v < 0) throw std::runtime_error("from a destructor");
+}
+
+Mover::Mover() : v(11) {}
+Mover::Mover(Mover&& o) noexcept : v(o.v) { o.v = 0; }
+Mover::~Mover() {}
+int Mover::get() const { return v; }
+
+int bits_s(const Bits& b) { return b.s; }
+unsigned bits_u(const Bits& b) { return b.u; }
+
 }  // namespace hz

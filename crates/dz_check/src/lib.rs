@@ -127,6 +127,12 @@ pub struct FieldSig {
     /// An imported C bit-field, `unsigned flags : 3`. Read and written like any other
     /// member; its address cannot be taken, in C++ or here (spec §15.2).
     pub bitfield: bool,
+    /// An imported bit-field's width in bits, 0 for any other field: a constant written to
+    /// one must fit it, as one written to an integer must (spec §15.2, T-0382).
+    pub bit_width: u32,
+    /// An imported `const` member: a literal sets it, and nothing writes it after (spec
+    /// §15.2, T-0384).
+    pub read_only: bool,
     /// The tie that stands for this whole field, without the `@`: `items` for `m_data`
     /// after `tie @items = m_data` (spec §6.7). Fields under one tie are one span of
     /// validity. A tie whose paths go further into a field leaves this `None`; those are
@@ -334,6 +340,10 @@ pub struct StructSig {
     /// literal of it is refused, since it would leave out its vtable or step around its
     /// constructor (spec §15.2, T-0367).
     pub ctor_only: bool,
+    /// An imported C++ class C++ packs to one byte: a member of it may sit at any address,
+    /// so, as a bit-field, it has no address to take, and is read by value (spec §15.2,
+    /// T-0383).
+    pub packed: bool,
     /// Keyed by method key: the name itself, or `name#1`, `name#2`… for a second and later
     /// method of the same name, which is allowed only for implementations of one trait at
     /// different arguments (spec §18.27).
@@ -1989,6 +1999,8 @@ impl Ctx<'_> {
                                     has_default: true,
                                     span: span(x.loc),
                                     bitfield: x.bitfield,
+                                    bit_width: x.width,
+                                    read_only: x.read_only,
                                     declared_in: None,
                                     tie: None,
                                 })
@@ -2003,6 +2015,8 @@ impl Ctx<'_> {
                             },
                             ctor_only: f.header.cpp
                                 && f.header.layouts.get(&d.cpp).is_some_and(|l| l.ctor_only),
+                            packed: f.header.cpp
+                                && f.header.layouts.get(&d.cpp).is_some_and(|l| l.packed),
                             ..StructSig::default()
                         };
                         sig.foreign_bases = bases
@@ -2029,8 +2043,17 @@ impl Ctx<'_> {
                                 foreign: c.value.c_literal(),
                             })
                             .collect();
-                        sig.no_default =
-                            !sig.ctors.is_empty() && sig.ctors.iter().all(|c| c.required() > 0);
+                        // A C++ class C++ does not make by zeroing it is made at its default
+                        // by its default constructor, so one with none has no default: an
+                        // abstract class, or one with a member that cannot be made with no
+                        // arguments (T-0368).
+                        let unmade = f.header.cpp
+                            && f.header
+                                .layouts
+                                .get(&d.cpp)
+                                .is_some_and(|l| (l.constructs || l.boxed) && !l.default_ctor);
+                        sig.no_default = unmade
+                            || !sig.ctors.is_empty() && sig.ctors.iter().all(|c| c.required() > 0);
                         ItemSig::Struct(sig)
                     }
                     DeclKind::Enum { backing, variants, .. } => ItemSig::Enum {
@@ -4988,6 +5011,8 @@ impl<'a> Ctx<'a> {
             span: f.name.span,
             // Dazzle has no bit-fields of its own; only an imported C struct brings them.
             bitfield: false,
+            bit_width: 0,
+            read_only: false,
             declared_in: None,
             // Filled in from the struct's `tie` declarations, once they are all read.
             tie: None,

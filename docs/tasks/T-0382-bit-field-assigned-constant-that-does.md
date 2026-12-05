@@ -2,12 +2,19 @@
 id: T-0382
 title: A bit-field assigned a constant that does not fit makes the C warn
 milestone: M7b
-status: open
+status: done
 kind: bug
 area: interop
 ---
 
-**Needs no input:** the fix below is decided by the spec as it stands. Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
+**Done** (2026-12-05, r205). The importer keeps a bit-field's width, `Field::width`,
+which becomes `FieldSig::bit_width`. The checker folds a value assigned to one, or given for
+one in a literal (`const_int`), and refuses one outside the width's range for the field's
+signedness with DZ0502 (`check_bitfield_constant`). A value known only at run time truncates,
+as C does: `b.s = hz::takes_int(7)` reads back -1 in `tests/run/cpphazards`. Tested by
+`bitfield_constant_assigned` and `bitfield_constant_literal` in
+`cpp_interop_hazards_are_refused`. A compound assignment, `b.u += 20`, is not checked: C
+does not warn on it either.
 
 **What is wrong.**
 
@@ -33,6 +40,6 @@ imported them).
 | What | Where |
 |---|---|
 | Bit-fields imported | `crates/dz_cppimport/src/clang.rs` (T-0362); the field's width in `lib.rs` |
-| A constant that does not fit | `crates/dz_check/src/check.rs`, DZ0502 |
+| A constant that does not fit | `crates/dz_check/src/check.rs`, `check_bitfield_constant`, called from the assignment and `struct_literal` |
 
 **Done when** the probe is refused at both lines, and a run-time value truncates, in `tests/run/cpphazards`.
