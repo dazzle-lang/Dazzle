@@ -433,7 +433,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 - **[T-0330](tasks/T-0330-what-d-0142-narrower-clauses-body.md)** "What D-0142's narrower clauses and the body-kills hint leave: recursion, the fewest edits, the walk kept, clause order" · deferral, ownership
 
-## M22 — Placement finished (6 open)
+## M22 — Placement finished (7 open)
 
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
 - **[T-0340](tasks/T-0340-skip-drop-value-built-by-function.md)** Skip the drop of a value built by a function value, or by a trait default an implementation inherits · feature, ownership
@@ -441,6 +441,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0373](tasks/T-0373-clause-compared-with-its-ceiling-as.md)** "DZ0909 and DZ0573 say a base or trait method may say kills self" · feature, ownership
 - **[T-0392](tasks/T-0392-take-replace-leave-their-result-in.md)** take and replace leave their result in the block's region · bug, ownership
 - **[T-0397](tasks/T-0397-value-made-on-every-pass-returned.md)** A value made on every pass and returned through a local is offered the caller's region · feature, ownership
+- **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 
 ## none — not scheduled (16 open)
 
