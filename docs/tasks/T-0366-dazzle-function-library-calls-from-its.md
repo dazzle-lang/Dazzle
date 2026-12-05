@@ -7,6 +7,14 @@ kind: design
 area: concurrency
 ---
 
+**Decided, 2026-12-05 (D-0151): option 2, named per callback.** A C function pointer is a
+plain `fn(…)`, so a `#[main_thread]` function handed to a library is refused; a recipe
+names, one by one, the callbacks its library calls only on the calling thread (the function
+that takes one, or the field that holds it), which stay `#[main_thread] fn`. To build: the
+recipe key (its spelling is part of building it, beside `keeps` and `thread_safe`), the
+type, a `tests/errors` case, the accepted case in `tests/run`, and the examples whose
+callbacks call their library given the recipe line.
+
 **The question, for the user.** A Dazzle function handed to C or C++ as a callback may be
 called on a thread the library owns: miniaudio's data callback runs on its audio thread,
 and a Jolt contact listener runs on Jolt's job threads when its job system has any. Spec
