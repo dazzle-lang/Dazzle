@@ -4770,7 +4770,21 @@ impl<'a, 'c> Body<'a, 'c> {
                 let reached_into = std::mem::replace(&mut self.reaching_into, true);
                 let b = self.expr(base, None);
                 self.reaching_into = reached_into;
-                let i = self.expr(index, Some(&Ty::Int(IntTy::Usize)));
+                // A literal index takes the type a user type's `Index` takes, when its
+                // implementations agree on one: `grid[1]` on an `Index<i32>` is an `i32`
+                // (spec §11.2). Anything else indexes with a `usize`.
+                let mut want = Ty::Int(IntTy::Usize);
+                if let Ty::Named { sym, .. } = b.ty.peeled_refs() {
+                    if !matches!(self.cx.table.get(*sym), Some(ItemSig::Enum { .. })) {
+                        let mut takes = self.assign_operands("Index", "index", &b.ty);
+                        takes.extend(self.assign_operands("IndexMut", "index_mut", &b.ty));
+                        takes.dedup();
+                        if let [one] = takes.as_slice() {
+                            want = one.clone();
+                        }
+                    }
+                }
+                let i = self.expr(index, Some(&want));
                 if !i.ty.is_wildcard() && !i.ty.is_integral() {
                     let n = self.cx.name_of(&i.ty);
                     self.cx.error(
@@ -6166,6 +6180,19 @@ impl<'a, 'c> Body<'a, 'c> {
         let (r, sig) =
             self.select_operator_impl(trait_name, method, &recv.ty, arg_ty.as_ref(), span)?;
         let trait_sym = r.trait_sym;
+        // A C++ operator from a header no recipe vouches for may keep the object it is
+        // given, as any C++ method may (spec §15.2, D-0094), and one its recipe does not
+        // mark `thread_safe` runs on the main thread only (§22.5). `sig` is the trait's, so
+        // the implementation says which.
+        let imp = self.cx.table.impl_of(&r, recv.ty.peeled()).and_then(|(idx, _)| {
+            let imp = &self.cx.table.impls()[idx];
+            imp.foreign.and(imp.methods.get(method).cloned())
+        });
+        if let Some(f) = imp {
+            let name = format!("{trait_name}::{method}");
+            self.require_unsafe_call(span, &f, &name);
+            self.note_main_thread_call(span, &f, &name);
+        }
 
         let mut arg_ids = Vec::new();
         if let (Some(a), Some(e)) = (arg, arg_expr) {

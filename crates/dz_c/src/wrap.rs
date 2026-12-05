@@ -418,7 +418,12 @@ impl<'h> Lib<'h> {
                 } else {
                     format!("static_cast<{t}*>(dzw_self)")
                 };
-                format!("{object}->{}({args})", m.name)
+                match m.op {
+                    // Written as C++ writes the operator, so a free one and a member one
+                    // are called alike (T-0358).
+                    Some(op) => op.cpp(&format!("*{object}"), &args),
+                    None => format!("{object}->{}({args})", m.name),
+                }
             }
             (_, Some(_), Some((t, _))) => format!("{t}({args})"),
             _ => return None,

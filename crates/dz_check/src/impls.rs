@@ -91,6 +91,7 @@ impl Ctx<'_> {
             file: self.file,
             span,
             block_span: item.span,
+            foreign: None,
         };
         // An implementation written where it may not be is reported and never registered:
         // one for every type would otherwise make every type satisfy the trait, and every

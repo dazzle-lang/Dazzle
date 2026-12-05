@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use dz_cppimport::{import, CInt, CType, ConstValue, DeclKind, ImportError, Request};
+use dz_cppimport::{import, CInt, CType, ConstValue, DeclKind, ImportError, Operator, Request};
 
 fn mini() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/cinterop/vendor/mini/include")
@@ -693,6 +693,97 @@ struct Outer { struct Inner { int a; } inner; };
     assert!(methods.iter().any(|m| m.name == "set"), "{methods:#?}");
     // C's inner struct is not nested: C names it `struct Inner`.
     assert!(h.decls.iter().all(|d| d.cpp != "::Outer::Inner"), "{:#?}", h.decls);
+}
+
+#[test]
+fn an_operator_is_the_trait_it_stands_for() {
+    // T-0358, spec §11.2 — each C++ operator with an operator trait is a method tagged with
+    // it; `Ord` is made from `<` and `==`, `!=` and the rest are Dazzle's own, and what has
+    // no trait, or does not have its trait's shape, is left out saying why.
+    let header = "namespace pr {
+struct V {
+    float x;
+    V operator+(const V& o) const;
+    V operator-() const;
+    V& operator*=(float k);
+    bool operator==(const V& o) const;
+    bool operator!=(const V& o) const;
+    bool operator<(const V& o) const;
+    bool operator>(const V& o) const;
+    float& operator[](int i);
+    float operator[](long i) const;
+    float operator()(int i) const;
+    V& operator=(const V& o);
+    explicit operator bool() const;
+};
+V operator-(const V& a, const V& b);
+struct W {
+    bool operator==(int i) const;
+    bool operator<(const W& o) const;
+    bool operator<=(const W& o) const;
+};
+}
+";
+    let Some(h) = import_text("t0358", "probe.hpp", header) else { return };
+    let ops = |name: &str| {
+        let d = h.decls.iter().find(|d| d.name == name).unwrap_or_else(|| panic!("{h:#?}"));
+        let DeclKind::Struct { methods, .. } = &d.kind else { panic!("{:?}", d.kind) };
+        methods.iter().filter_map(|m| m.op.map(|op| (op, m.clone()))).collect::<Vec<_>>()
+    };
+    let v = ops("V");
+    let has = |op: Operator| v.iter().find(|(o, _)| *o == op).map(|(_, m)| m.clone());
+    for op in [
+        Operator::Add,
+        Operator::Neg,
+        Operator::MulAssign,
+        Operator::Eq,
+        Operator::Cmp,
+        Operator::IndexMut,
+        Operator::Sub,
+    ] {
+        assert!(has(op).is_some(), "{op:?} missing: {v:#?}");
+    }
+    // `*=` changes the object and gives nothing back to Dazzle.
+    assert_eq!(has(Operator::MulAssign).unwrap().ret, CType::Void);
+    // The free `-`: its first operand is the receiver, the second the one parameter.
+    let sub = has(Operator::Sub).unwrap();
+    assert_eq!(sub.params.len(), 1);
+    assert_eq!(sub.receiver, Some(dz_cppimport::Receiver::Ref));
+    assert!(has(Operator::Index).is_none(), "the `[]` returning a value is no `Index`");
+
+    let reason = |name: &str| {
+        let s = h.skipped.iter().find(|s| s.name == name);
+        s.unwrap_or_else(|| panic!("`{name}` is not among the left out: {:#?}", h.skipped))
+            .reason
+            .clone()
+    };
+    assert!(reason("V::operator()").contains("call operator"));
+    assert!(reason("V::operator=").contains("assignment"));
+    assert!(reason("V::operator bool").contains("conversion"));
+    // `!=` and `>` are made from `==` and `Ord`, which `V` has: nothing is left out.
+    assert!(h.skipped.iter().all(|s| s.name != "V::operator!=" && s.name != "V::operator>"));
+    // `W`'s `==` compares with an `int`, so it has no `Eq`, and so no `Ord` either.
+    assert!(ops("W").is_empty(), "{:#?}", ops("W"));
+    assert!(reason("W::operator==").contains("another type"));
+    assert!(reason("W::operator<").contains("no `operator==`"));
+    assert!(reason("W::operator<=").contains("does not have"));
+}
+
+#[test]
+fn a_c_header_has_no_operators_of_its_cplusplus_part() {
+    // Box2D's `math_functions.h` gives `b2Vec2` its operators under `#ifdef __cplusplus`.
+    // The header is C's, which C includes and in which there is no operator to call, so
+    // `b2Vec2` stays a C struct, without them.
+    let header = "typedef struct V { float x; float y; } V;
+#ifdef __cplusplus
+inline V operator+(V a, V b) { return V{a.x + b.x, a.y + b.y}; }
+#endif
+";
+    let Some(h) = import_text("t0358_c", "probe.h", header) else { return };
+    assert!(!h.cpp, "C reads it, so it is C's");
+    let v = h.decls.iter().find(|d| d.name == "V").unwrap_or_else(|| panic!("{h:#?}"));
+    let DeclKind::Struct { methods, .. } = &v.kind else { panic!("{:?}", v.kind) };
+    assert!(methods.is_empty(), "{methods:#?}");
 }
 
 #[test]

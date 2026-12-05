@@ -62,5 +62,21 @@ error[DZ0305]: namespace `lo` has no `logv`
   │
   = note: `logv` is in the header, but was left out of the import: a variadic function that is not printf-style; spec §15.2 imports those and fixed-arity ones
 
+error[DZ0528]: calling `Add::add` is unsafe
+  ┌─ src/main.dz:8:16
+  │
+8 │     let both = b + b
+  │                ^^^^^ outside an `unsafe` block
+  │
+  = help: `Add::add` takes a pointer, and `[cpp.libs.lo]` does not say which of the library's functions keep one past the call. Once you know, write `keeps = […]` in that recipe naming the ones that do, `keeps = []` if none do; or wrap this call in `unsafe { … }` (spec §15.2)
 
-6 errors emitted
+error[DZ0592]: `poke` runs on the main thread only, and does not say so
+  ┌─ src/main.dz:8:16
+  │
+8 │     let both = b + b
+  │                ^^^^^ calls `Add::add`, which runs on the main thread only
+  │
+  = help: a function that touches a plain static, or calls one that does or C that needs the main thread, is written `#[main_thread]`, so no other thread ever runs it; or reach the static through a `Mutex` or an atomic (spec §22.5)
+
+
+8 errors emitted

@@ -19,3 +19,6 @@ tally 1
 letters 3 6
 weigh 3.5 stamp 4 4
 label 6
+ops 4 7 2 3 4 -1 5 8
+compare true false true true false
+grid 0 2.5 1

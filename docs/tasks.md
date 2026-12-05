@@ -331,7 +331,7 @@ the release workflow and installer (T-0076).
 **When asked what there is to work on**, answer from the 0.4 plan at the top of this
 section, in its order. Other milestones' open tasks come after.
 
-## M7b — Full C and C++ interop (11 open)
+## M7b — Full C and C++ interop (10 open)
 
 - **[T-0009](tasks/T-0009-dazzle-struct-implementing-imported-c-abstract.md)** A Dazzle struct implementing an imported C++ abstract class · design, interop
 - **[T-0010](tasks/T-0010-proof-on-real-libraries-dear-imgui.md)** Proof on real libraries: Dear ImGui and Jolt fixtures · feature, interop
@@ -339,7 +339,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
 - **[T-0355](tasks/T-0355-what-c-exception-becomes-when-it.md)** What a C++ exception becomes when it reaches a wrapper · design, interop
-- **[T-0358](tasks/T-0358-c-operators-as-dazzle-operator-traits.md)** C++ operators as Dazzle's operator traits · feature, interop
 - **[T-0359](tasks/T-0359-c-namespace-constants-global-variables.md)** C++ namespace constants and global variables · feature, interop
 - **[T-0361](tasks/T-0361-c-fields-template-type-function-templates.md)** C++ fields of a template type, and function templates · feature, interop
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class, and bit-fields of a C++ class · deferral, interop

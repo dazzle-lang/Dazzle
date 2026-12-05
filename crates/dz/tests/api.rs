@@ -140,9 +140,10 @@ fn a_projects_own_modules_dependencies_and_c_header() {
 /// A header's declaration that the import left out is named with its reason, wherever a
 /// program or a person meets its absence (T-0015): its error says why and offers no "did you
 /// mean", and `dz api` lists it after what was brought. One of each kind: a static data
-/// member that is not constant, an operator, a field and a method of a type its class keeps
-/// private, functions taking and returning standard library types, whose help is the shim
-/// to write (D-0147), and a variadic that is not printf's kind.
+/// member that is not constant, a field and a method of a type its class keeps private,
+/// functions taking and returning standard library types, whose help is the shim to write
+/// (D-0147), and a variadic that is not printf's kind. And one that is brought: an operator,
+/// whose trait asks for `unsafe` as any method of a recipe without `keeps` does (T-0358).
 #[test]
 fn what_a_header_left_out_is_named_with_its_reason() {
     let dir = project(
@@ -158,7 +159,7 @@ fn what_a_header_left_out_is_named_with_its_reason() {
                 "src/main.dz",
                 "fn poke(b: &mut lib::lo::Box) {\n    let made = lib::lo::Box::made\n    \
                  let inner = b.inner()\n    let last = b.last\n    let r = lib::lo::ramp(3)\n    \
-                 lib::lo::greet(\"ada\")\n    lib::lo::logv(1, 2)\n}\n\nfn main() {}\n",
+                 lib::lo::greet(\"ada\")\n    lib::lo::logv(1, 2)\n    let both = b + b\n}\n\nfn main() {}\n",
             ),
             (
                 // `std::vector` and `std::string` declared rather than included, so the test

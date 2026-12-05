@@ -132,4 +132,32 @@ void Buffer::fill(int value) {
     }
 }
 
+Vec2 Vec2::operator+(const Vec2& o) const { return Vec2{x + o.x, y + o.y}; }
+
+Vec2 Vec2::operator*(float k) const { return Vec2{x * k, y * k}; }
+
+Vec2 Vec2::operator-() const { return Vec2{-x, -y}; }
+
+Vec2& Vec2::operator+=(const Vec2& o) {
+    x += o.x;
+    y += o.y;
+    return *this;
+}
+
+bool Vec2::operator==(const Vec2& o) const { return x == o.x && y == o.y; }
+
+bool Vec2::operator!=(const Vec2& o) const { return !(*this == o); }
+
+bool Vec2::operator<(const Vec2& o) const { return x < o.x || (x == o.x && y < o.y); }
+
+float Vec2::operator()(int axis) const { return axis == 0 ? x : y; }
+
+Vec2 operator-(const Vec2& a, const Vec2& b) { return Vec2{a.x - b.x, a.y - b.y}; }
+
+Grid::Grid() {}
+
+float& Grid::operator[](int i) { return cells[i]; }
+
+const float& Grid::operator[](int i) const { return cells[i]; }
+
 }  // namespace shapes

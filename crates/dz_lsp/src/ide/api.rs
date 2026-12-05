@@ -303,6 +303,22 @@ impl Query<'_> {
                     members.push(member(&c.name, DeclKind::Const, header));
                 }
             }
+            // The operator traits a C++ class's operators give it, at their arguments:
+            // `Add<Vec2>`, `Mul<f32>` (spec §11.2, §15.2).
+            let mut traits: Vec<String> = Vec::new();
+            for imp in self.table.map(|t| t.impls()).unwrap_or_default() {
+                if imp.foreign.is_none() || imp.self_ty.named() != Some(id) {
+                    continue;
+                }
+                let name = self.res.symbol(imp.trait_ref.trait_sym).name.clone();
+                let args: Vec<String> =
+                    imp.trait_ref.args.iter().map(|a| type_name(self.res, a)).collect();
+                let shown =
+                    if args.is_empty() { name } else { format!("{name}<{}>", args.join(", ")) };
+                if !traits.contains(&shown) {
+                    traits.push(shown);
+                }
+            }
             // A class's own left out members, found by the C++ path its declaration has,
             // which is what the symbol carries whatever name the import gave it.
             let cpp = self.res.cpp_path(id);
@@ -327,7 +343,7 @@ impl Query<'_> {
                 docs,
                 at: Some((symbol.file, symbol.span)),
                 members,
-                traits: Vec::new(),
+                traits,
                 left_out,
             });
         }

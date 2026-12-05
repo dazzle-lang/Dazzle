@@ -420,6 +420,9 @@ pub struct ImplSig {
     /// The whole `impl … { … }`, braces included. `span` points at the trait name, which is
     /// where a reader should look; this is where a *fix* writes a method that is missing.
     pub block_span: Span,
+    /// A C++ class's operator, by its index among the class's methods: the implementation
+    /// has no body, and its method is that operator's wrapper (T-0358).
+    pub foreign: Option<usize>,
 }
 
 #[derive(Clone, Debug)]
@@ -1957,6 +1960,7 @@ impl Ctx<'_> {
                             ..StructSig::default()
                         };
                         self.foreign_methods(module.id, f, &d.qualified(), methods, &mut sig);
+                        self.foreign_operators(module.id, f, sym, &d.qualified(), methods);
                         sig.consts = consts
                             .iter()
                             .map(|c| AssocConst {
@@ -2017,8 +2021,37 @@ impl Ctx<'_> {
         methods: &[dz_project::cppimport::Method],
         sig: &mut StructSig,
     ) {
+        // An operator is no method a program names: its class implements a trait for it
+        // (`foreign_operators`).
+        for m in methods.iter().filter(|m| m.op.is_none()) {
+            let f = self.foreign_method_sig(module, foreign, owner, m);
+            if m.is_ctor {
+                sig.ctors.push(f);
+                continue;
+            }
+            // A second method of the same name is an overload, keyed the way §18.27 keys
+            // one, and resolved at the call site by its argument types (spec §15.3).
+            let existing = sig.overloads.entry(m.name.clone()).or_default();
+            let key = match existing.len() {
+                0 => m.name.clone(),
+                n => format!("{}#{n}", m.name),
+            };
+            existing.push(key.clone());
+            sig.method_keys.push(key.clone());
+            sig.methods.insert(key, f);
+        }
+    }
+
+    /// One C++ member function's signature as a Dazzle method's (spec §15.2).
+    fn foreign_method_sig(
+        &mut self,
+        module: ModuleId,
+        foreign: &dz_project::Foreign,
+        owner: &str,
+        m: &dz_project::cppimport::Method,
+    ) -> FnSig {
         use dz_project::cppimport::Receiver;
-        for m in methods {
+        {
             let span = Span::new(m.loc.start as usize, m.loc.end as usize);
             // A receiver is a pointer to the object, which C++ may keep as it may keep any
             // pointer it is given; a constructor's is the object being made.
@@ -2028,7 +2061,7 @@ impl Ctx<'_> {
                 &format!("{owner}::{}", m.name),
                 receives || foreign.header.takes_pointer(&m.params),
             );
-            let f = FnSig {
+            FnSig {
                 tie_keys: Vec::new(),
                 dispatch: Dispatch::Static,
                 variadic: None,
@@ -2071,21 +2104,98 @@ impl Ctx<'_> {
                 ret_span: None,
                 ret_home: Vec::new(),
                 ret_in_span: None,
-            };
-            if m.is_ctor {
-                sig.ctors.push(f);
-                continue;
             }
-            // A second method of the same name is an overload, keyed the way §18.27 keys
-            // one, and resolved at the call site by its argument types (spec §15.3).
-            let existing = sig.overloads.entry(m.name.clone()).or_default();
-            let key = match existing.len() {
-                0 => m.name.clone(),
-                n => format!("{}#{n}", m.name),
+        }
+    }
+
+    /// A C++ class's operators as implementations of the operator traits (spec §11.2,
+    /// §15.2, T-0358): `operator+` is `impl Add<Rhs> for Vec2`, whose `add` calls it through
+    /// its wrapper. Each records the operator's index among the class's methods, which is
+    /// how lowering finds that wrapper, since the implementation has no body.
+    fn foreign_operators(
+        &mut self,
+        module: ModuleId,
+        foreign: &dz_project::Foreign,
+        sym: SymbolId,
+        owner: &str,
+        methods: &[dz_project::cppimport::Method],
+    ) {
+        use dz_project::cppimport::Operator;
+        let self_ty = Ty::plain(sym);
+        for (k, m) in methods.iter().enumerate() {
+            let Some(op) = m.op else { continue };
+            let (trait_name, method) = op.trait_method();
+            let Some(trait_sym) = self.prelude_trait(trait_name) else { continue };
+            let mut f = self.foreign_method_sig(module, foreign, owner, m);
+            let span = f.span;
+            // The receiver is the trait's: `&mut self` for what changes the object.
+            f.is_mut = matches!(
+                op,
+                Operator::AddAssign
+                    | Operator::SubAssign
+                    | Operator::MulAssign
+                    | Operator::DivAssign
+                    | Operator::RemAssign
+                    | Operator::IndexMut
+            );
+            f.takes_self = Some(true);
+            // What it may end is what its trait says, as for any implementation (spec §6.7,
+            // §11.2): only the compound assignments declare `kills self`. A C++ method of no
+            // trait may end anything.
+            f.kills_unknown = f.is_mut && op != Operator::IndexMut;
+            let operand = || f.params.first().map(|p| p.ty.peeled().clone());
+            let (args, output) = match op {
+                Operator::Eq => (Vec::new(), None),
+                Operator::Cmp => {
+                    let Some(ordering) = self.prelude_enum("Ordering") else { continue };
+                    f.ret = Ty::plain(ordering);
+                    (Vec::new(), None)
+                }
+                Operator::Neg => (Vec::new(), Some(f.ret.clone())),
+                Operator::Index | Operator::IndexMut => {
+                    let Some(i) = f.params.first().map(|p| p.ty.clone()) else { continue };
+                    (vec![i], Some(f.ret.peeled().clone()))
+                }
+                Operator::AddAssign
+                | Operator::SubAssign
+                | Operator::MulAssign
+                | Operator::DivAssign
+                | Operator::RemAssign => {
+                    let Some(rhs) = operand() else { continue };
+                    (vec![rhs], None)
+                }
+                _ => {
+                    let Some(rhs) = operand() else { continue };
+                    (vec![rhs], Some(f.ret.clone()))
+                }
             };
-            existing.push(key.clone());
-            sig.method_keys.push(key.clone());
-            sig.methods.insert(key, f);
+            let assoc_types = output
+                .map(|ty| AssocType {
+                    name: "Output".into(),
+                    ty: Some(ty),
+                    bounds: Vec::new(),
+                    span,
+                    is_view: false,
+                })
+                .into_iter()
+                .collect();
+            let file = foreign.files.get(m.loc.file as usize).copied().unwrap_or(self.file);
+            let imp = ImplSig {
+                trait_ref: TraitRef { trait_sym, args, span },
+                self_ty: self_ty.clone(),
+                generics: Vec::new(),
+                methods: HashMap::from([(method.to_owned(), f)]),
+                method_order: vec![method.to_owned()],
+                assoc_types,
+                module,
+                file,
+                span,
+                block_span: span,
+                foreign: Some(k),
+            };
+            let idx = self.table.impls.len();
+            self.table.impls_by_head.entry(impls::impl_head(&imp.self_ty)).or_default().push(idx);
+            self.table.impls.push(imp);
         }
     }
 

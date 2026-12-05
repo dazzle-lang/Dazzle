@@ -308,12 +308,108 @@ pub struct Method {
     pub docs: String,
     /// A constructor, which Dazzle calls as `Class(args)` (spec §15.2).
     pub is_ctor: bool,
+    /// An operator, which is no method a program names: the class implements the operator
+    /// trait it stands for, whose method calls it (spec §11.2, §15.2). A free operator
+    /// whose first operand is the class is one too, that operand its receiver.
+    #[serde(default)]
+    pub op: Option<Operator>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Receiver {
     Ref,
     MutRef,
+}
+
+/// A C++ operator as the operator trait of spec §11.2 it becomes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Operator {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    Neg,
+    AddAssign,
+    SubAssign,
+    MulAssign,
+    DivAssign,
+    RemAssign,
+    Eq,
+    /// `Ord::cmp`, made from the class's `operator<` and `operator==`: C++ has no one
+    /// operator that answers it.
+    Cmp,
+    Index,
+    IndexMut,
+}
+
+impl Operator {
+    /// The operator for C++'s `operator<symbol>` taking `operands` operands, the object
+    /// included. `<` is not one: it is half of [`Operator::Cmp`].
+    pub fn of(symbol: &str, operands: usize) -> Option<Operator> {
+        use Operator::*;
+        Some(match (symbol, operands) {
+            ("+", 2) => Add,
+            ("-", 2) => Sub,
+            ("*", 2) => Mul,
+            ("/", 2) => Div,
+            ("%", 2) => Rem,
+            ("-", 1) => Neg,
+            ("+=", 2) => AddAssign,
+            ("-=", 2) => SubAssign,
+            ("*=", 2) => MulAssign,
+            ("/=", 2) => DivAssign,
+            ("%=", 2) => RemAssign,
+            ("==", 2) => Eq,
+            ("[]", 2) => Index,
+            _ => return None,
+        })
+    }
+
+    /// The prelude trait it implements, and that trait's method.
+    pub fn trait_method(self) -> (&'static str, &'static str) {
+        use Operator::*;
+        match self {
+            Add => ("Add", "add"),
+            Sub => ("Sub", "sub"),
+            Mul => ("Mul", "mul"),
+            Div => ("Div", "div"),
+            Rem => ("Rem", "rem"),
+            Neg => ("Neg", "neg"),
+            AddAssign => ("AddAssign", "add_assign"),
+            SubAssign => ("SubAssign", "sub_assign"),
+            MulAssign => ("MulAssign", "mul_assign"),
+            DivAssign => ("DivAssign", "div_assign"),
+            RemAssign => ("RemAssign", "rem_assign"),
+            Eq => ("Eq", "eq"),
+            Cmp => ("Ord", "cmp"),
+            Index => ("Index", "index"),
+            IndexMut => ("IndexMut", "index_mut"),
+        }
+    }
+
+    /// How C++ writes it with the object `a` and, for two operands, `b`.
+    pub fn cpp(self, a: &str, b: &str) -> String {
+        use Operator::*;
+        let infix = |o: &str| format!("({a}) {o} ({b})");
+        match self {
+            Add => infix("+"),
+            Sub => infix("-"),
+            Mul => infix("*"),
+            Div => infix("/"),
+            Rem => infix("%"),
+            Neg => format!("-({a})"),
+            AddAssign => infix("+="),
+            SubAssign => infix("-="),
+            MulAssign => infix("*="),
+            DivAssign => infix("/="),
+            RemAssign => infix("%="),
+            Eq => infix("=="),
+            // `Ordering`'s values, which is how C holds it.
+            Cmp => format!("(({a}) < ({b})) ? -1 : ((({a}) == ({b})) ? 0 : 1)"),
+            Index | IndexMut => format!("({a})[{b}]"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

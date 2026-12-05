@@ -5503,6 +5503,22 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let (sig, target) = self.wrapped_overload(e, *owner, name)?;
                 (*owner, sig, target, None)
             }
+            // `a + b` on a C++ class: the operator trait's implementation the checker made
+            // from its `operator+`, which has no body, only the operator's wrapper (T-0358).
+            C::Method { recv, owner, name, .. }
+                if self.g.res.symbol(*owner).kind == SymbolKind::Trait =>
+            {
+                let recv_ty = self.ty(*recv).peeled().clone();
+                let class = recv_ty.named()?;
+                let (_, i) = self.g.wrapped(class)?;
+                let arg = args.first().map(|a| self.ty(*a).clone());
+                let (imp, _) =
+                    self.g.table.resolve_impl(*owner, &recv_ty, name, arg.as_ref(), Some(ty))?;
+                let imp = &self.g.table.impls()[imp];
+                let k = imp.foreign?;
+                let sig = imp.methods.get(name)?.clone();
+                (class, sig, Some(Target::Method(i, k)), Some(*recv))
+            }
             C::Fn { sym, .. } => {
                 let (_, i) = self.g.wrapped(*sym)?;
                 let Some(ItemSig::Fn(sig)) = self.g.table.get(*sym) else { return None };

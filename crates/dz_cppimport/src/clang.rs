@@ -455,6 +455,14 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
         // itself: if C reads it, C includes it (T-0352).
         if w.cpp && parses_as_c(index, &contents, req, args) {
             w.cpp = false;
+            // What it shows C++ alone is not C's: Box2D's `b2Vec2` has `operator+` and
+            // the rest under `#ifdef __cplusplus`, and C, which includes the header, has
+            // no operator to call.
+            for d in &mut w.decls {
+                if let DeclKind::Struct { methods, .. } = &mut d.kind {
+                    methods.retain(|m| m.op.is_none());
+                }
+            }
         }
         let header = Header {
             requested: req.headers.to_vec(),
@@ -864,6 +872,9 @@ struct Walker {
     /// The C++ paths of the private and protected types classes nest, which are not
     /// imported: what uses one is left out saying so (T-0360).
     hidden: HashSet<String>,
+    /// The operators met so far, which `finish_operators` puts onto their classes once
+    /// every class is read (T-0358).
+    operators: Vec<PendingOp>,
     /// `typedef struct { … } Vector2`: an anonymous struct or enum takes the name of the
     /// typedef that names it, keyed by where it is declared.
     anon_names: HashMap<(String, u32), String>,
@@ -904,6 +915,7 @@ impl Walker {
     unsafe fn walk(&mut self, tu: CXTranslationUnit) {
         let top = flatten(children(clang_getTranslationUnitCursor(tu)));
         self.scope(tu, top);
+        self.finish_operators();
         self.adopt_handles();
         self.drop_dangling();
     }
@@ -1226,6 +1238,9 @@ impl Walker {
 
     unsafe fn function(&mut self, c: CXCursor, loc: Loc) {
         let name = string(clang_getCursorSpelling(c));
+        if is_operator(&name) {
+            return self.free_operator(c, name, loc);
+        }
         // A second declaration of a name is a redeclaration when clang gives it the same
         // USR, and an overload when it does not; every overload is imported, and the call
         // chooses among them (spec §15.3). A name a type has already taken stays the type's.
@@ -1389,6 +1404,20 @@ impl Walker {
                 // Dazzle's rules automatically" (spec §15.2).
                 copyable = true;
             }
+            // `operator bool()`: Dazzle converts only where `as` or an `ImplicitAs` says to.
+            if kind == CXCursor_ConversionFunction && clang_getCXXAccessSpecifier(m) == CX_CXXPublic
+            {
+                if let Some(mloc) = self.place(m) {
+                    let name = string(clang_getCursorSpelling(m));
+                    self.skip(
+                        format!("{owner}::{name}"),
+                        mloc,
+                        "a conversion operator; Dazzle converts with `as` and `ImplicitAs` \
+                         (spec §5.1, §7.2)",
+                    );
+                }
+                continue;
+            }
             if !matches!(kind, CXCursor_CXXMethod | CXCursor_Constructor) {
                 continue;
             }
@@ -1407,12 +1436,21 @@ impl Walker {
             let is_ctor = kind == CXCursor_Constructor;
             let mname = if is_ctor { owner.to_owned() } else { string(clang_getCursorSpelling(m)) };
             let full = format!("{owner}::{mname}");
-            // An operator is spelled `operator+` in C++ and is not a name Dazzle can write.
-            // It is recorded all the same, so `dz api` shows it was seen (T-0015).
-            if !is_ctor && is_operator(&mname) {
-                self.skip(full, mloc, "a C++ operator; operators are not imported yet");
-                continue;
-            }
+            // An operator is spelled `operator+` in C++ and is not a name Dazzle can write:
+            // the class implements the operator trait it stands for (spec §11.2, T-0358).
+            // One with no trait is recorded with why, so `dz api` shows it was seen (T-0015).
+            let pending = if !is_ctor && is_operator(&mname) {
+                let operands = clang_Cursor_getNumArguments(m).max(0) as usize + 1;
+                match pending_operator(operator_symbol(&mname), operands) {
+                    Ok(p) => Some(p),
+                    Err(reason) => {
+                        self.skip(full, mloc, reason);
+                        continue;
+                    }
+                }
+            } else {
+                None
+            };
             if clang_isFunctionTypeVariadic(clang_getCursorType(m)) != 0 {
                 self.skip(full, mloc, "a variadic function; spec §15.2 imports a fixed-arity one");
                 continue;
@@ -1435,7 +1473,7 @@ impl Walker {
             } else {
                 Some(Receiver::MutRef)
             };
-            out.push(Method {
+            let method = Method {
                 name: mname,
                 loc: mloc,
                 params,
@@ -1444,9 +1482,176 @@ impl Walker {
                 receiver,
                 docs: doc_comment(m),
                 is_ctor,
-            });
+                op: None,
+            };
+            match pending {
+                None => out.push(method),
+                Some(kind) => {
+                    let first = clang_getCursorType(clang_Cursor_getArgument(m, 0));
+                    let same = clang_Cursor_getNumArguments(m) == 1 && names_class(first, c);
+                    let class = OpClass::Named(self.ns.clone(), owner.to_owned());
+                    let scope = self.ns.clone();
+                    self.operators.push(PendingOp { class, kind, method, same, full, scope });
+                }
+            }
         }
         (out, destructs && !copyable)
+    }
+
+    /// `Vec2 operator+(const Vec2& a, const Vec2& b)` outside the class: an operator of the
+    /// class its first operand is, that operand its receiver, once the walk has met the
+    /// class (spec §11.2, T-0358).
+    unsafe fn free_operator(&mut self, c: CXCursor, name: String, loc: Loc) {
+        let operands = clang_Cursor_getNumArguments(c).max(0) as usize;
+        let kind = match pending_operator(operator_symbol(&name), operands) {
+            Ok(kind) => kind,
+            Err(reason) => return self.skip(name, loc, reason),
+        };
+        let first = clang_getCursorType(clang_Cursor_getArgument(c, 0));
+        let (class_ty, mutable) = match first.kind {
+            CXType_LValueReference => {
+                let r = clang_getPointeeType(first);
+                (r, clang_isConstQualifiedType(r) == 0)
+            }
+            CXType_RValueReference => (clang_getPointeeType(first), false),
+            _ => (first, false),
+        };
+        let decl = clang_getTypeDeclaration(clang_getCanonicalType(class_ty));
+        let class_cpp = match clang_getCursorKind(decl) {
+            CXCursor_StructDecl | CXCursor_ClassDecl | CXCursor_UnionDecl => self.cpp_path(decl),
+            _ => None,
+        };
+        let Some(class_cpp) = class_cpp else {
+            return self.skip(name, loc, "an operator whose first operand is not a class");
+        };
+        let Some(mut params) = self.parameters(c, &name, loc) else { return };
+        params.remove(0);
+        let result = clang_getCursorResultType(c);
+        let ret = self.map_type(result);
+        if let Some(reason) = refused(&ret, Place::Result) {
+            return self.skip(name, loc, reason);
+        }
+        let same =
+            operands == 2 && names_class(clang_getCursorType(clang_Cursor_getArgument(c, 1)), decl);
+        let method = Method {
+            name: name.clone(),
+            loc,
+            params,
+            ret_cast: self.mismatched_spelling(result).is_some(),
+            ret,
+            receiver: Some(if mutable { Receiver::MutRef } else { Receiver::Ref }),
+            docs: doc_comment(c),
+            is_ctor: false,
+            op: None,
+        };
+        let scope = self.ns.clone();
+        let class = OpClass::Cpp(class_cpp);
+        self.operators.push(PendingOp { class, kind, method, same, full: name, scope });
+    }
+
+    /// Each operator the walk met, onto its class: as the trait it stands for, `Ord`
+    /// from `<` and `==` together, and `!=`, `<=`, `>`, `>=` as nothing at all, since
+    /// Dazzle makes them from `Eq` and `Ord` (spec §11.2). What does not fit its trait's
+    /// shape is left out, saying why.
+    fn finish_operators(&mut self) {
+        let pending = std::mem::take(&mut self.operators);
+        let find = |decls: &[Decl], class: &OpClass| {
+            decls.iter().position(|d| {
+                matches!(d.kind, DeclKind::Struct { .. })
+                    && match class {
+                        OpClass::Named(scope, name) => d.scope == *scope && d.name == *name,
+                        OpClass::Cpp(cpp) => d.cpp == *cpp,
+                    }
+            })
+        };
+        let mut later = Vec::new();
+        for p in pending {
+            let Some(at) = find(&self.decls, &p.class) else {
+                self.skipped.push(Skipped {
+                    name: p.full,
+                    scope: p.scope,
+                    loc: p.method.loc,
+                    reason: "an operator of a class the import does not have".into(),
+                    help: None,
+                });
+                continue;
+            };
+            match p.kind {
+                Pending::Op(op) => match shape_operator(op, p.method.clone(), p.same) {
+                    Ok(m) => self.attach(at, m),
+                    Err(reason) => self.skipped.push(Skipped {
+                        name: p.full,
+                        scope: p.scope,
+                        loc: p.method.loc,
+                        reason,
+                        help: None,
+                    }),
+                },
+                _ => later.push((at, p)),
+            }
+        }
+        let has = |decls: &[Decl], at: usize, op: Operator| match &decls[at].kind {
+            DeclKind::Struct { methods, .. } => methods.iter().any(|m| m.op == Some(op)),
+            _ => false,
+        };
+        // `<` first, so `Ord` is there when `<=` asks for it.
+        later.sort_by_key(|(_, p)| matches!(p.kind, Pending::Derived(_)));
+        for (at, p) in later {
+            let reason = match &p.kind {
+                Pending::Lt if !p.same => Some(
+                    "an `operator<` with another type; `Ord` compares a type with itself \
+                          (spec §11.2)"
+                        .to_owned(),
+                ),
+                Pending::Lt if !has(&self.decls, at, Operator::Eq) => Some(
+                    "an `operator<` with no `operator==`; Dazzle's `Ord` is made from the two \
+                     (spec §11.2)"
+                        .to_owned(),
+                ),
+                Pending::Lt if has(&self.decls, at, Operator::Cmp) => None,
+                Pending::Lt => {
+                    let mut m = p.method.clone();
+                    m.ret = CType::Int(CInt { bits: 8, signed: true });
+                    m.ret_cast = false;
+                    m.receiver = Some(Receiver::Ref);
+                    m.op = Some(Operator::Cmp);
+                    self.attach(at, m);
+                    None
+                }
+                Pending::Derived(symbol) => {
+                    let (base, op) = match symbol.as_str() {
+                        "!=" => ("==", Operator::Eq),
+                        _ => ("<` and `==", Operator::Cmp),
+                    };
+                    (!has(&self.decls, at, op)).then(|| {
+                        format!(
+                            "Dazzle makes `{symbol}` from `{base}`, which the class does not \
+                             have (spec §11.2)"
+                        )
+                    })
+                }
+                Pending::Op(_) => None,
+            };
+            if let Some(reason) = reason {
+                let loc = p.method.loc;
+                self.skipped.push(Skipped {
+                    name: p.full,
+                    scope: p.scope,
+                    loc,
+                    reason,
+                    help: None,
+                });
+            }
+        }
+    }
+
+    /// `m` onto the class at `at` in [`Walker::decls`].
+    fn attach(&mut self, at: usize, m: Method) {
+        if let DeclKind::Struct { methods, .. } = &mut self.decls[at].kind {
+            methods.push(m);
+            // Only C++ has an operator, so the header is C++'s.
+            self.cpp = true;
+        }
     }
 
     /// A class's public `static constexpr` and `static const` data members of a number,
@@ -2658,6 +2863,103 @@ fn is_operator(name: &str) -> bool {
     name.strip_prefix("operator")
         .and_then(|rest| rest.chars().next())
         .is_some_and(|c| !(c.is_alphanumeric() || c == '_'))
+}
+
+/// `+` of `operator+`, `new` of `operator new`.
+fn operator_symbol(name: &str) -> &str {
+    name.strip_prefix("operator").unwrap_or(name).trim()
+}
+
+/// What an operator met in the walk becomes, once its class is known (T-0358).
+enum Pending {
+    /// Its own trait.
+    Op(Operator),
+    /// `<`: half of `Ord`, with `==`.
+    Lt,
+    /// `!=`, `<=`, `>`, `>=`, which Dazzle makes from `Eq` and `Ord`.
+    Derived(String),
+}
+
+/// The class an operator belongs to: the one being read, by where the walk declares it,
+/// or the one a free operator's first operand names, by its C++ path.
+enum OpClass {
+    Named(Vec<String>, String),
+    Cpp(String),
+}
+
+struct PendingOp {
+    class: OpClass,
+    kind: Pending,
+    method: Method,
+    /// Its other operand is the class itself, which `Eq` and `Ord` need.
+    same: bool,
+    /// The name and scope it is left out under, if it is.
+    full: String,
+    scope: Vec<String>,
+}
+
+/// `symbol` with `operands` operands as an operator trait, or why there is none.
+fn pending_operator(symbol: &str, operands: usize) -> Result<Pending, String> {
+    if let Some(op) = Operator::of(symbol, operands) {
+        return Ok(Pending::Op(op));
+    }
+    match (symbol, operands) {
+        ("<", 2) => Ok(Pending::Lt),
+        ("!=" | "<=" | ">" | ">=", 2) => Ok(Pending::Derived(symbol.to_owned())),
+        ("()", _) => Err("a call operator; Dazzle has no `operator()` (spec §11.2)".into()),
+        ("=", _) => Err("an assignment operator; assignment is Dazzle's own (spec §6)".into()),
+        _ => {
+            Err(format!("`operator{symbol}`, for which Dazzle has no operator trait (spec §11.2)"))
+        }
+    }
+}
+
+/// `m`, an operator of `op`'s kind, as its trait's method takes it, or why it cannot be.
+fn shape_operator(op: Operator, mut m: Method, same: bool) -> Result<Method, String> {
+    match op {
+        // `+=` changes the object; what C++ returns, the object again, is not Dazzle's.
+        Operator::AddAssign
+        | Operator::SubAssign
+        | Operator::MulAssign
+        | Operator::DivAssign
+        | Operator::RemAssign => {
+            m.ret = CType::Void;
+            m.ret_cast = false;
+        }
+        Operator::Eq if !same => {
+            return Err("an `operator==` with another type; `Eq` compares a type with itself \
+                        (spec §11.2)"
+                .into())
+        }
+        Operator::Eq if m.ret != CType::Bool => {
+            return Err("an `operator==` that does not return `bool`".into())
+        }
+        Operator::Index => {
+            m.op = Some(match &m.ret {
+                CType::Ref { mutable: true, .. } => Operator::IndexMut,
+                CType::Ref { mutable: false, .. } => Operator::Index,
+                _ => {
+                    return Err("an `operator[]` that returns a value, where `Index` gives a \
+                                reference (spec §11.2)"
+                        .into())
+                }
+            });
+            return Ok(m);
+        }
+        _ => {}
+    }
+    m.op = Some(op);
+    Ok(m)
+}
+
+/// Whether `t`, by value or reference, is the class `class`.
+unsafe fn names_class(t: CXType, class: CXCursor) -> bool {
+    let t = match t.kind {
+        CXType_LValueReference | CXType_RValueReference => clang_getPointeeType(t),
+        _ => t,
+    };
+    let decl = clang_getTypeDeclaration(clang_getCanonicalType(t));
+    clang_equalCursors(clang_getCanonicalCursor(decl), clang_getCanonicalCursor(class)) != 0
 }
 
 /// Whether the variadic free function `c` is declared `printf`'s kind with its last fixed

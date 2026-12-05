@@ -134,4 +134,25 @@ fn main() {
     println!("weigh {} stamp {} {}", shapes::weigh(weights[..]), marks[0], marks[1])
     let name: ^mut shp::std::string = shapes::label()
     println!("label {}", shapes::label_len(name))
+
+    // C++'s operators are its operator traits (§11.2): `+`, `*` and unary `-` members, a
+    // free `-`, `+=`, `==` with `!=` made from it, and `<` from `operator<` and `==`.
+    let va = shapes::Vec2{ x: 1, y: 2 }
+    let vb = shapes::Vec2{ x: 3, y: 5 }
+    let sum = va + vb
+    let diff = vb - va
+    let scaled = va * 2.0
+    let flipped = -va
+    let mut acc = va
+    acc += vb
+    acc += shapes::Vec2{ x: 1, y: 1 }
+    println!("ops {} {} {} {} {} {} {} {}", sum.x, sum.y, diff.x, diff.y, scaled.y, flipped.x, acc.x, acc.y)
+    println!("compare {} {} {} {} {}", va == va, va == vb, va != vb, va < vb, vb <= va)
+
+    // An array class: `[]` writes through `float& operator[](int)` and reads through the
+    // `const` one.
+    let mut grid = shapes::Grid()
+    grid[1] = 2.5
+    grid[2] += 1.0
+    println!("grid {} {} {}", grid[0], grid[1], grid[2])
 }

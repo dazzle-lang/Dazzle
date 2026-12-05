@@ -202,14 +202,15 @@ public:
     int tag;
 };
 
-// A member whose type the import does not bring, a nested struct here, is left out with
-// its reason, and the class is still built and used (T-0354).
+// A member whose type the import does not bring, a nested struct its class keeps private
+// here, is left out with its reason, and the class is still built and used (T-0354).
 class Tally {
-public:
     struct Stats {
         int reads;
         int writes;
     };
+
+public:
     Tally() : count(0), last{0, 0} {}
     void bump() {
         count++;
@@ -230,6 +231,34 @@ void stamp(std::span<int> xs, int value);
 std::string* label();
 std::size_t label_len(const std::string* s);
 std::string shout(const std::string& s);
+
+// Operators, which become Dazzle's operator traits (spec §11.2, §15.2): members, and free
+// ones whose first operand is the class.
+struct Vec2 {
+    float x;
+    float y;
+    Vec2 operator+(const Vec2& o) const;
+    Vec2 operator*(float k) const;
+    Vec2 operator-() const;
+    Vec2& operator+=(const Vec2& o);
+    bool operator==(const Vec2& o) const;
+    bool operator!=(const Vec2& o) const;
+    bool operator<(const Vec2& o) const;
+    float operator()(int axis) const;
+};
+
+Vec2 operator-(const Vec2& a, const Vec2& b);
+
+// An array class: `[]` reads through the `const` one and writes through the other.
+class Grid {
+public:
+    Grid();
+    float& operator[](int i);
+    const float& operator[](int i) const;
+
+private:
+    float cells[4] = {0, 0, 0, 0};
+};
 
 }  // namespace shapes
 
