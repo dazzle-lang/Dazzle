@@ -623,8 +623,21 @@ fn threaded_programs_are_clean_under_thread_sanitizer() {
         let out = thread_sanitized_run(&what, &copy, regions, *tracked);
         let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
         let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(out.status.success(), "{what}: dz run failed\n{stderr}");
-        assert_eq!(stdout, expected, "{what}: stdout differs");
+        // A program whose `expected.txt` starts `panic!` panics on purpose, as
+        // `every_program_produces_its_expected_output` reads it: a panic on another thread
+        // must still race with nothing (`hazards_panic_parallel`).
+        if let Some(lines) = expected.strip_prefix("panic!\n") {
+            assert!(!out.status.success(), "{what}: expected a panic\n{stderr}");
+            for line in lines.lines().filter(|l| !l.trim().is_empty()) {
+                assert!(
+                    stderr.contains(line.trim()) || stdout.contains(line.trim()),
+                    "{what}: expected {line:?}\nstdout:\n{stdout}\nstderr:\n{stderr}"
+                );
+            }
+        } else {
+            assert!(out.status.success(), "{what}: dz run failed\n{stderr}");
+            assert_eq!(stdout, expected, "{what}: stdout differs");
+        }
         let _ = std::fs::remove_dir_all(&copy);
     });
     // `ecs` runs its systems in parallel, M19's proof, and opens no window.
