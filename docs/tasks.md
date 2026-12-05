@@ -358,7 +358,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (10 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (11 open)
 
 - **[T-0003](tasks/T-0003-handle-or-with-value-fallback.md)** A handle's `or` with a value fallback · feature, ownership
 - **[T-0041](tasks/T-0041-union-variant-carrying-struct-with-constructor.md)** A union variant carrying a struct with a constructor cannot be built · deferral, checker
@@ -370,6 +370,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0089](tasks/T-0089-show-where-implicit-conversions-happen-for.md)** Show where implicit conversions happen, for LLMs and debugging · feature, llm-tooling
 - **[T-0094](tasks/T-0094-function-pointers-casts-null-optional-fn.md)** Function pointers: casts, null, optional fn, and C's function-pointer typedefs and globals · design, interop
 - **[T-0170](tasks/T-0170-literal-passed-where-string-wanted-converts.md)** A literal passed where a String is wanted converts, and the converted copy is placed like a written one · feature, language
+- **[T-0372](tasks/T-0372-as-slice-empty-list-adds-zero.md)** as_slice of an empty List adds zero to a null pointer, which UBSan reports · bug, codegen
 
 ## M13 — Hot reload (§17.6) (1 open)
 
@@ -408,11 +409,12 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 - **[T-0330](tasks/T-0330-what-d-0142-narrower-clauses-body.md)** "What D-0142's narrower clauses and the body-kills hint leave: recursion, the fewest edits, the walk kept, clause order" · deferral, ownership
 
-## M22 — Placement finished (3 open)
+## M22 — Placement finished (4 open)
 
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
 - **[T-0340](tasks/T-0340-skip-drop-value-built-by-function.md)** Skip the drop of a value built by a function value, or by a trait default an implementation inherits · feature, ownership
 - **[T-0371](tasks/T-0371-checking-build-for-union-old-payload.md)** The checking build for a union's old payload and a moved-from value's bytes · feature, ownership
+- **[T-0373](tasks/T-0373-clause-compared-with-its-ceiling-as.md)** A clause is compared with its ceiling as written, not with its ties expanded · feature, ownership
 
 ## none — not scheduled (16 open)
 

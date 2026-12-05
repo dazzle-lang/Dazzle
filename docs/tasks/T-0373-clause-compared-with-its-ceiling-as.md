@@ -1,0 +1,28 @@
+---
+id: T-0373
+title: A clause is compared with its ceiling as written, not with its ties expanded
+milestone: M22
+status: open
+kind: feature
+area: ownership
+---
+
+**What is missing (found 2026-12-05, building T-0238).** An override's clauses are held to
+its base's (DZ0909), and an implementation's to its trait's (DZ0573), by comparing them as
+written. A base that declares `tie @things = m_things@items` and says `kills self@things`
+refuses an override saying `kills self.m_things@items`, though the two name the same
+memory, and the reverse is refused too. The refusal is on the safe side, and only a private
+method can name the field, so the workaround is to spell the clause as the base does.
+
+**What it would take.** Expand each side's named ties to the places they stand for before
+`kills_within`, `results_within` and `sends_within` compare them, as the ties check does
+when it reads a call. One `tests/flow` case each way that is accepted after, and the
+`tests/errors` cases of T-0238 still refused.
+
+## Where the code is
+
+| What | Where |
+|---|---|
+| The comparison, for traits and overrides | `clauses_within` in `crates/dz_check/src/check.rs` |
+| A named tie's places | `tie_keys` in `crates/dz_check/src/lib.rs`; `key_at` in `crates/dz_check/src/ties.rs` |
+| The refusals it must keep | `tests/errors/override_*_than_base.dz` |
