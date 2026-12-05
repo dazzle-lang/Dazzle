@@ -337,7 +337,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0395](tasks/T-0395-kill-under-rc-payload-refuses-every.md)** A kill under an Rc's payload refuses every view into it · feature, ownership
 - **[T-0396](tasks/T-0396-reversed-slice-panic-names-wrong-index.md)** A reversed slice's panic names the wrong index, and some kills are reported twice · bug, diagnostics
 
-## M7b — Full C and C++ interop (10 open)
+## M7b — Full C and C++ interop (12 open)
 
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
@@ -349,6 +349,8 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0378](tasks/T-0378-raw-pointer-argument-validity-not-checked.md)** A raw pointer argument's validity is not checked through a C call · bug, interop
 - **[T-0380](tasks/T-0380-reading-c-union-member-with-invalid.md)** Reading a C union member with invalid bit patterns is safe · bug, interop
 - **[T-0381](tasks/T-0381-c-function-pointer-non-optional-fn.md)** A C function pointer is a non-optional fn, yet zero by default · bug, interop
+- **[T-0399](tasks/T-0399-packed-class-class-or-array-member.md)** A packed class's class or array member reaches C++ misaligned · bug, interop
+- **[T-0400](tasks/T-0400-c-class-with-initialised-const-member.md)** A C++ class with an initialised const member is refused a default C++ gives it · bug, interop
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (8 open)
 
@@ -397,7 +399,7 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M19 — Threads (14 open)
+## M19 — Threads (15 open)
 
 - **[T-0011](tasks/T-0011-threads-mutex-atomics-job-system.md)** Threads, a mutex, atomics and a job system · feature, concurrency
 - **[T-0259](tasks/T-0259-closures-for-parallel-loop-bodies-first.md)** Closures (D-0112, spec §7.8) · feature, language
@@ -413,6 +415,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0301](tasks/T-0301-port-ecs-benchmark-library-from-query2.md)** Port the ECS benchmark's library from query2 to the one query over a pack · feature, concurrency
 - **[T-0344](tasks/T-0344-fallible-method-named-as-value-has.md)** A fallible method named as a value has a function type that cannot fail · feature, checker
 - **[T-0366](tasks/T-0366-dazzle-function-library-calls-from-its.md)** A Dazzle function a library calls from its own thread is not checked · design, concurrency
+- **[T-0402](tasks/T-0402-parallel-for-pass-count-overflows-on.md)** parallel_for's pass count overflows on a range spanning its type · bug, codegen
 
 ## M20 — Working with an agent (5 open)
 
