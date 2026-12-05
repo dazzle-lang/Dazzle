@@ -1,0 +1,82 @@
+// A region reuses the blocks its lists outgrow (T-0398): a list that doubles where it
+// cannot grow in place leaves its old array on the region's free list, and the next list
+// growing into that size takes it. These lists grow side by side in one region, so each
+// one's old arrays are freed out of order and handed to the others; every value is read
+// back afterwards, and a block handed out twice would show as a wrong sum or a wrong
+// string. The same output with regions off (`DZ_REGIONS=0`) is the heap's.
+
+struct Pair {
+    pub a: i64
+    pub b: i64
+}
+
+/// Lists of three element sizes, grown a step at a time each, in turn.
+fn interleaved(rounds: i64) -> i64 {
+    let mut small = List<i32>()
+    let mut wide = List<Pair>()
+    let mut names = List<String>()
+    for i in 0..rounds {
+        small.push(i as i32)
+        wide.push(Pair{ a: i, b: i * 3 })
+        names.push(format!("a name long enough to need its own bytes, number {}", i))
+    }
+    let mut sum: i64 = 0
+    for &x in small {
+        sum += x as i64
+    }
+    for &p in wide {
+        sum += p.a + p.b
+    }
+    for &s in names {
+        sum += s.byte_len() as i64
+    }
+    return sum
+}
+
+/// Many short lists in one region, each grown past its first arrays: the arrays one
+/// outgrows are what the next one grows into.
+fn many(count: i64) -> i64 {
+    let mut lists = List<List<i64>>()
+    for i in 0..count {
+        let mut xs = List<i64>()
+        for j in 0..i % 37 {
+            xs.push(i * 100 + j)
+        }
+        lists.push(xs)
+    }
+    let mut sum: i64 = 0
+    for &xs in lists {
+        for &x in xs {
+            sum += x
+        }
+    }
+    return sum
+}
+
+/// A list emptied and refilled: what it gave back is taken again.
+fn refilled(passes: i64) -> i64 {
+    let mut keep = List<String>()
+    let mut sum: i64 = 0
+    for p in 0..passes {
+        let mut scratch = List<i64>()
+        for j in 0..p % 50 {
+            scratch.push(j)
+        }
+        for &x in scratch {
+            sum += x
+        }
+        if p % 10 == 0 {
+            keep.push(format!("kept at pass {}", p))
+        }
+    }
+    for &s in keep {
+        sum += s.byte_len() as i64
+    }
+    return sum
+}
+
+fn main() {
+    println!("interleaved {}", interleaved(5000))
+    println!("many {}", many(3000))
+    println!("refilled {}", refilled(2000))
+}

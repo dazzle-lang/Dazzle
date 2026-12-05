@@ -546,6 +546,10 @@ pub(crate) fn keeps_in(walk: &Walk<'_>, table: &TypeTable, res: &Resolution, l: 
         }
         let Some(&up) = walk.parent.get(&top) else { continue };
         match &body.expr(up).kind {
+            // The whole container moved into what the body returns, `return
+            // Json::Object{ members: members }` as `return members` is: every element goes
+            // with it, and the body ends (T-0398).
+            hir::ExprKind::Move(_) if top == u && moved_into_return(walk, res, up) => {}
             hir::ExprKind::Ref { mutable: true, .. } | hir::ExprKind::Move(_) => return false,
             hir::ExprKind::Builtin { name, args } | hir::ExprKind::Intrinsic { name, args }
                 if args.first() == Some(&top)
@@ -572,6 +576,22 @@ pub(crate) fn keeps_in(walk: &Walk<'_>, table: &TypeTable, res: &Resolution, l: 
         }
     }
     true
+}
+
+/// Whether `e` is part of the value of a `return`: held by literals, tuples and moves
+/// ([`crate::placement::holds_part`]) all the way up to it.
+fn moved_into_return(walk: &Walk<'_>, res: &Resolution, mut e: ExprId) -> bool {
+    let body = walk.body;
+    while let Some(&p) = walk.parent.get(&e) {
+        if matches!(body.expr(p).kind, hir::ExprKind::Return(Some(v)) if v == e) {
+            return true;
+        }
+        if !crate::placement::holds_part(body, res, p, e) {
+            return false;
+        }
+        e = p;
+    }
+    false
 }
 
 /// Whether `call`, `std`'s `HashMap::insert` or `HashSet::insert`, adds a key the body has

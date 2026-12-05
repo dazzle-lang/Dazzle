@@ -3659,3 +3659,85 @@ fn main() {
     assert_eq!(decisions(&a, &p, "kept"), ["String::from: home: where `out` lives"]);
     assert!(body(&a, &p, "kept").demoted().is_empty());
 }
+
+/// A list filled on every pass of a loop and returned inside the value the body returns,
+/// `return Json::Object{ members: members }`, keeps every element as `return members` does:
+/// its elements go where the caller keeps the result, and the region check agrees (T-0398).
+/// Moved anywhere else, it may let elements go, and the loop's values keep the heap.
+#[test]
+fn a_list_returned_inside_a_literal_keeps_what_each_pass_stores() {
+    let a = analyse(
+        r#"
+pub enum Failure : u32 {
+    Syntax = 1
+}
+
+struct Wrap {
+    pub xs: List<String>
+}
+
+union Tree {
+    Leaf { text: String }
+    Branch { kids: List<Tree> }
+}
+
+fn plain(n: i32) -> List<String> {
+    let mut xs = List<String>()
+    for i in 0..n {
+        xs.push(format!("item number {} of many", i))
+    }
+    return xs
+}
+
+fn wrapped(n: i32) -> Wrap {
+    let mut xs = List<String>()
+    for i in 0..n {
+        xs.push(format!("item number {} of many", i))
+    }
+    return Wrap{ xs: xs }
+}
+
+fn leaf(n: i32) !-> Tree {
+    if n < 0 {
+        return error(Failure::Syntax, "negative")
+    }
+    return Tree::Leaf{ text: format!("leaf number {} of many", n) }
+}
+
+fn branch(n: i32) !-> Tree {
+    let mut kids = List<Tree>()
+    for i in 0..n {
+        kids.push(leaf(i) or return)
+    }
+    return Tree::Branch{ kids: kids }
+}
+
+fn handed(n: i32, out: &mut List<Wrap>) kills out@items {
+    let mut xs = List<String>()
+    for i in 0..n {
+        xs.push(format!("item number {} of many", i))
+    }
+    out.push(Wrap{ xs: xs })
+}
+
+fn main() {
+    let a = plain(3)
+    let b = wrapped(3)
+    let c = branch(3) or panic!("no")
+    let mut out = List<Wrap>()
+    handed(3, &mut out)
+    println!("{} {} {}", a.len(), b.xs.len(), out.len())
+}
+"#,
+    );
+    let p = place(&a, Proposer::Rules);
+    for f in ["plain", "wrapped", "branch"] {
+        let d = decisions(&a, &p, f);
+        assert!(d.iter().all(|s| s.contains("result: ")), "`{f}`: {d:?}");
+        assert!(body(&a, &p, f).demoted().is_empty(), "the check refused a placement in `{f}`");
+    }
+    // Moved into a list that outlives the body, not returned: the loop's strings may outlive
+    // what the region would hold them for.
+    let handed = decisions(&a, &p, "handed");
+    assert!(handed[1].contains("heap: "), "{handed:?}");
+}

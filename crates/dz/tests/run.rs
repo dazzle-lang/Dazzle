@@ -1616,7 +1616,9 @@ fn main() {
 ";
     for (tracked, expected) in [
         (true, "region free 221\nregion end 221\ntemp free 221"),
-        (false, "region free 7\nregion end 8\ntemp free 9"),
+        // Untracked, a region keeps a block freed out of order for reuse, its first word the
+        // link to the next of its size, null here (T-0398); the rest read what was there.
+        (false, "region free 0\nregion end 8\ntemp free 9"),
     ] {
         let dir = scratch(&format!("dz_poison_{tracked}"), manifest, source);
         let mut args = vec!["run", dir.to_str().unwrap()];

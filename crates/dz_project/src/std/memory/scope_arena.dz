@@ -1,6 +1,6 @@
 /// Bytes at the start of every region chunk: the previous chunk, this one's capacity, and,
-/// in the region's current chunk, its first large block. A multiple of 16, so the memory
-/// after it is aligned to 16.
+/// in the region's current chunk, its first large block and its table of kept blocks. A
+/// multiple of 16, so the memory after it is aligned to 16.
 const SCOPE_HEADER: usize = 32
 
 /// The strictest alignment a large block's memory has: its header's, on the C heap's.
@@ -10,6 +10,10 @@ const SCOPE_LARGE_ALIGN: usize = 16
 /// memory tracking to overwrite it when the region ends (T-0131). A multiple of 16, so the
 /// memory after it is aligned to 16.
 const SCOPE_LARGE_HEADER: usize = 32
+
+/// The size classes of the small blocks a region keeps for reuse, one for each bit width
+/// below `SCOPE_LARGE`'s (T-0398).
+const SCOPE_CLASSES: usize = 14
 
 /// The smallest chunk a region asks the pool for.
 const SCOPE_CHUNK: usize = 65536
@@ -42,27 +46,37 @@ const SCOPE_LARGE: usize = 16384
 /// `m_chunk` alone.
 pub struct ScopeArena {
     m_chunk: ^mut u8 = null
-    m_used: usize = 0
-    m_cap: usize = 0
+    m_used:  usize = 0
+    m_cap:   usize = 0
 
     /// A new chunk big enough for `size` bytes at `align`, in front of the current one. Each
     /// is at least twice the last, so a container that keeps growing settles in a few chunks
     /// rather than taking one per resize (T-0099). The list of large blocks moves to it.
     fn grow(&mut self, size: usize, align: usize) {
         let wanted = SCOPE_HEADER + align + size
-        let mut cap = if m_cap * 2 > SCOPE_CHUNK { m_cap * 2 } else { SCOPE_CHUNK }
+        let mut cap = if m_cap * 2 > SCOPE_CHUNK {
+            m_cap * 2
+        } else {
+            SCOPE_CHUNK
+        }
         if wanted > cap || memory_checking() {
             cap = wanted
         }
         let large = self.large()
-        let chunk = unsafe { SCOPE_POOL.take(cap) }
+        let spare = self.spare()
+        let chunk = unsafe {
+            SCOPE_POOL.take(cap)
+        }
         unsafe {
             let header = chunk as ^mut ^mut u8
             header[0] = m_chunk
             header[2] = large
+            header[3] = spare
         }
         m_chunk = chunk
-        m_cap = unsafe { (chunk as ^mut usize)[1] }
+        m_cap = unsafe {
+            (chunk as ^mut usize)[1]
+        }
         m_used = SCOPE_HEADER
         if memory_checking() {
             // The checking build (T-0370): a chunk holds one allocation and has no room for
@@ -77,7 +91,66 @@ pub struct ScopeArena {
         if m_chunk == null {
             return null
         }
-        return unsafe { (m_chunk as ^mut ^mut u8)[2] }
+        return unsafe {
+            (m_chunk as ^mut ^mut u8)[2]
+        }
+    }
+
+    /// The table of small blocks given back out of order, one list per size class, in the
+    /// current chunk's header; null when nothing has been given back (T-0398). A list that
+    /// doubles where it cannot grow in place, because something was built after it, leaves
+    /// its old array here, and the next list growing into that size takes it: `json`'s
+    /// tree, built in its caller's region, took 19% more memory before, and takes none.
+    fn spare(&self) -> ^mut u8 {
+        if m_chunk == null {
+            return null
+        }
+        return unsafe {
+            (m_chunk as ^mut ^mut u8)[3]
+        }
+    }
+
+    /// Keep a freed small block for a later `realloc` of its class: its first word links to
+    /// the next block of the class. Class `k` holds blocks of at least `2^k` bytes.
+    fn keep_spare(&mut self, p: ^mut u8, size: usize) {
+        let mut table = self.spare()
+        if table == null {
+            table = self.alloc_slow(SCOPE_CLASSES * sizeof(usize), alignof(usize))
+            unsafe {
+                let heads = table as ^mut ^mut u8
+                for i in 0..SCOPE_CLASSES {
+                    heads[i] = null
+                }
+                (m_chunk as ^mut ^mut u8)[3] = table
+            }
+        }
+        let k = (63 - (size as u64).leading_zeros()) as usize
+        unsafe {
+            let heads = table as ^mut ^mut u8
+            (p as ^mut ^mut u8)[0] = heads[k]
+            heads[k] = p
+        }
+    }
+
+    /// A kept block of at least `size` bytes at `align`, or null.
+    fn take_spare(&mut self, size: usize, align: usize) -> ^mut u8 {
+        let table = self.spare()
+        if table == null || size < 16 {
+            return null
+        }
+        let k = (64 - ((size - 1) as u64).leading_zeros()) as usize
+        if k >= SCOPE_CLASSES {
+            return null
+        }
+        unsafe {
+            let heads = table as ^mut ^mut u8
+            let p = heads[k]
+            if p == null || p as usize % align != 0 {
+                return null
+            }
+            heads[k] = (p as ^mut ^mut u8)[0]
+            return p
+        }
     }
 
     /// Make `block` the first large block. There is a chunk: `alloc_large` takes one first.
@@ -116,8 +189,12 @@ pub struct ScopeArena {
             start = self.aligned(align)
         }
         m_used = start + size
-        let p: ^mut u8 = unsafe { &mut m_chunk[start] }
-        return unsafe { p }
+        let p: ^mut u8 = unsafe {
+            &mut m_chunk[start]
+        }
+        return unsafe {
+            p
+        }
     }
 
     /// A large block, listed first. A region with no chunk yet takes one, which lists it: a
@@ -138,7 +215,9 @@ pub struct ScopeArena {
             }
         }
         self.set_large(block)
-        return unsafe { &mut block[SCOPE_LARGE_HEADER] }
+        return unsafe {
+            &mut block[SCOPE_LARGE_HEADER]
+        }
     }
 
     /// A large block resized by the C library, which may move it: the blocks beside it in the
@@ -184,7 +263,9 @@ pub struct ScopeArena {
     /// Give a large block back to the heap, overwritten first under memory tracking.
     fn release_large(block: ^mut u8) {
         #if TRACK_MEMORY {
-            let size = unsafe { (block as ^mut usize)[2] }
+            let size = unsafe {
+                (block as ^mut usize)[2]
+            }
             poison(block, SCOPE_LARGE_HEADER, SCOPE_LARGE_HEADER + size)
         }
         c_free(block)
@@ -200,8 +281,12 @@ impl Allocator for ScopeArena {
             let start = self.aligned(align)
             if start + size <= m_cap {
                 m_used = start + size
-                let p: ^mut u8 = unsafe { &mut m_chunk[start] }
-                return unsafe { p }
+                let p: ^mut u8 = unsafe {
+                    &mut m_chunk[start]
+                }
+                return unsafe {
+                    p
+                }
             }
         }
         return self.alloc_slow(size, align)
@@ -213,7 +298,7 @@ impl Allocator for ScopeArena {
         old_size: usize,
         new_size: usize,
         align: usize,
-        loc: SourceLocation,
+        loc: SourceLocation
     ) -> ^mut u8 in (self, p) {
         if self.resize_in_place(p, old_size, new_size, align) {
             return p
@@ -225,10 +310,21 @@ impl Allocator for ScopeArena {
                 return self.realloc_large(p, new_size)
             }
         }
-        let q = self.alloc(new_size, align, loc)
+        // A block another value outgrew first: only `realloc` asks, so a pointer bump stays
+        // all `alloc` does.
+        let mut q = self.take_spare(new_size, align)
+        if q == null {
+            q = self.alloc(new_size, align, loc)
+        }
         if p != null {
-            let kept = if old_size < new_size { old_size } else { new_size }
-            unsafe { memcpy(q, p, kept) }
+            let kept = if old_size < new_size {
+                old_size
+            } else {
+                new_size
+            }
+            unsafe {
+                memcpy(q, p, kept)
+            }
             self.free(p, old_size, align, loc)
         }
         return q
@@ -247,12 +343,20 @@ impl Allocator for ScopeArena {
             // contents; a wrong placement reads it (T-0131).
             poison(p, 0, size)
         }
-        if m_chunk != null && (p as usize) >= (m_chunk as usize) {
+        if m_chunk != null && p as usize >= m_chunk as usize {
             // The last small allocation goes back: a value built and dropped at once - the
             // key `HashMap::insert` already had - costs the region nothing.
-            let offset = (p as usize) - (m_chunk as usize)
+            let offset = p as usize - m_chunk as usize
             if offset + size == m_used {
                 m_used = offset
+                return
+            }
+        }
+        // Kept for a later `realloc`, but not where a freed block must stay freed: memory
+        // tracking reads it for `0xDD`, and the checking build for AddressSanitizer.
+        #if !TRACK_MEMORY {
+            if size >= 16 && !memory_checking() {
+                self.keep_spare(p, size)
             }
         }
         let _ = loc.line
@@ -263,14 +367,20 @@ impl Allocator for ScopeArena {
     /// size must not take it for a large block. A `List` whose elements cannot move as bytes
     /// grows this way without moving them, where a fresh block would leave the old one
     /// behind until the region ends.
-    fn resize_in_place(&mut self, p: ^mut u8, old_size: usize, new_size: usize, align: usize) -> bool {
-        if p == null || m_chunk == null || (p as usize) < (m_chunk as usize) {
+    fn resize_in_place(
+        &mut self,
+        p: ^mut u8,
+        old_size: usize,
+        new_size: usize,
+        align: usize
+    ) -> bool {
+        if p == null || m_chunk == null || (p as usize) < m_chunk as usize {
             return false
         }
         if ScopeArena::is_large(old_size, align) || ScopeArena::is_large(new_size, align) {
             return false
         }
-        let offset = (p as usize) - (m_chunk as usize)
+        let offset = p as usize - m_chunk as usize
         if offset + old_size != m_used || offset + new_size > m_cap {
             return false
         }
@@ -316,7 +426,11 @@ impl ScopeArena {
                 let prev = (chunk as ^mut ^mut u8)[0]
                 #if TRACK_MEMORY {
                     // What the region held is dead: a value that outlived it reads `0xDD`.
-                    let used = if chunk == m_chunk { m_used } else { (chunk as ^mut usize)[1] }
+                    let used = if chunk == m_chunk {
+                        m_used
+                    } else {
+                        (chunk as ^mut usize)[1]
+                    }
                     poison(chunk, SCOPE_HEADER, used)
                 }
                 if memory_checking() {

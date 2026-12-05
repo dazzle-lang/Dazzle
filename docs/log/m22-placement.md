@@ -659,3 +659,32 @@ block while the receiver `&mut n` is held as an operand of the unfinished call, 
 how many values were held as it began (`Regions::active_held`), and a jump out of it counts
 only those. Found by the roguelike's `replay.dz` through
 `the_region_check_refuses_nothing_the_proposer_places_in_the_corpus`.
+
+## 2026-12-05: json's tree in its caller's region, and a region reuses outgrown blocks (T-0398)
+
+Counting heap allocations while each benchmark runs (valgrind's DHAT) showed where the
+heap is still used, which counting sites (`dz placements`) does not: the roguelike makes
+about one a turn (19,636 over 20,000 turns, log messages and new levels), `ecs` 166 in its
+whole run, and `json` 697,000, every one a list of an object's members. The parser returns
+each list inside the value, `return Json::Object{ members: members }`, and `storing::keeps`
+took that move as one that may let the elements go, so a value made on every pass of the
+loop could not go where the caller keeps the result, and each nested value is built where
+its caller keeps it, so the whole tree followed. A move of the whole container into what
+the body returns, through literals, tuples and moves, now keeps every element, as `return
+members` did; the proposer and the region check share the rule, so they still agree.
+
+In a region the tree is 20% faster and 19% bigger: a list that doubles where it cannot grow
+in place, because its children were built after it, left each old array in the region
+until it ended. A region now keeps a small block given back out of order on a free list by
+size class (a table of 14 lists, made in the region the first time, linked from the current
+chunk's header), and `realloc` takes from it before bumping. `alloc` is unchanged, so a
+value built and never grown costs what it did. The checking build and memory tracking turn
+reuse off, so a freed block is never handed out again there. `tests/run/region_reuse` pins
+it by summing everything back.
+
+Each benchmark, built both ways on the same day (clang, median of five): `json` 188.7 to
+152.8 ms at the same peak, 162.0 to 161.5 MiB; `ecs` 126.3 to 124.6 ms; the rest within 1%,
+`generics` 1 MiB more at its peak. Rewriting json's `object` so each member is pushed
+straight from a call would place the last of it, for 145.7 ms and 172.1 MiB: a `let` and an
+`or return` between a value and its `push` still keep the heap, though leaving the loop
+there drops one value at most. That is left for the user's call, in T-0398.
