@@ -91,12 +91,12 @@ function expect(dir, args, code, says = "") {
 expect(empty, ["--version"], 0, "dz ");
 // What the playground asks, in its own words.
 expect(project, ["fmt", "--stdout", "/p/src/main.dz"], 0, SOURCE);
-expect(project, ["cpp", "/p", "--no-line-directives"], 0, "generated ");
-if (!existsSync(join(project, "build", "cpp", "playground.cpp"))) {
-  console.log("FAIL  dz cpp wrote no playground.cpp");
+expect(project, ["c", "/p", "--no-line-directives"], 0, "generated ");
+if (!existsSync(join(project, "build", "c", "playground.c"))) {
+  console.log("FAIL  dz c wrote no playground.c");
   failed += 1;
 }
-expect(broken, ["cpp", "/p", "--no-line-directives"], 1, "error[DZ0501]");
+expect(broken, ["c", "/p", "--no-line-directives"], 1, "error[DZ0501]");
 expect(project, ["check", "/p"], 0, "checked ");
 expect(project, ["explain", "DZ0501"], 0, "DZ0501");
 expect(project, ["api", "--path", "/p", "File::read_text"], 0, "pub fn read_text");

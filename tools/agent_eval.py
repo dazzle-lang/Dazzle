@@ -277,7 +277,7 @@ COMMANDS = (
     "new agent run build cpp test bench check fix explain doc examples "
     "placements hir lex parse expand fmt lsp api query rename"
 ).split()
-COMPILES = {"run", "build", "cpp", "test", "bench", "check", "fix", "placements", "hir"}
+COMPILES = {"run", "build", "c", "test", "bench", "check", "fix", "placements", "hir"}
 
 # `dz` as a command, by any path: not `crates/dz --root`, and not `x.dz`.
 DZ_COMMAND = re.compile(r"(?<![\w.-])dz[ \t]+(" + "|".join(COMMANDS) + r")(?![\w-])([ \t]+search\b)?")

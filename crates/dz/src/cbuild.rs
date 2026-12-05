@@ -247,17 +247,19 @@ pub fn build(
         // the system's code page. No strict-aliasing flag: MSVC does no type-based alias
         // analysis.
         //
-        // `/W4`, warning-clean, as the C++ output is under it (invariant 7), with the warnings
-        // about a correct program off. C4100, "unreferenced parameter", and C4189, "local
-        // variable is initialized but not referenced": what `DZ_UNUSED` says to GCC and
-        // clang, which MSVC's C has no way to say; one Dazzle leaves unread has had its
-        // DZ0406, and one only the lowering leaves unread is no mistake. C4702, "unreachable
-        // code", off for the C++ output's reason (`toolchain.rs`): the trap after a body whose
-        // every path returns, and a check the optimiser saw fail.
+        // `/W4`, warning-clean (invariant 7), with the warnings about a correct program off.
+        // C4100, "unreferenced parameter", and C4189, "local variable is initialized but not
+        // referenced": what `DZ_UNUSED` says to GCC and clang, which MSVC's C has no way to
+        // say; one Dazzle leaves unread has had its DZ0406, and one only the lowering leaves
+        // unread is no mistake. C4702, "unreachable code": the trap after a body whose every
+        // path returns, and a check the optimiser saw fail. C4701 and C4703, "potentially
+        // uninitialized local variable": a guess, which takes a struct assigned in every
+        // `case` of a `switch` for one that may not be, where Dazzle's own check has proved
+        // every local assigned before it is read (spec §6).
         for f in ["/nologo", "/std:c11", "/experimental:c11atomics", "/utf-8", "/W4"] {
             flags.push(f.into());
         }
-        for w in ["/wd4100", "/wd4189", "/wd4702"] {
+        for w in ["/wd4100", "/wd4189", "/wd4701", "/wd4702", "/wd4703"] {
             flags.push(w.into());
         }
     } else if !tcc {

@@ -206,15 +206,26 @@ DZ_NORETURN void dz_unreachable(void);
 #endif
 void dz_process_start(int argc, char** argv);
 
+/// The bounds checks every `xs[i]` and `xs[lo..hi]` goes through, inlined in every build,
+/// a debug one too: at `-O0` an index was otherwise a call, which a game's frame rate in a
+/// debug build cannot afford. Only the cold `dz_panic_bounds` stays a call.
+/// `the_access_helpers_cost_nothing_in_the_generated_code` holds it. MSVC inlines nothing at
+/// `/Od`, forced or not, and TCC never does.
+#if defined(__GNUC__) || defined(__clang__)
+#define DZ_ACCESS static inline __attribute__((always_inline))
+#else
+#define DZ_ACCESS static inline
+#endif
+
 /// An index checked against its length (spec §5.3); a failure names `where`, a constant
 /// the caller declares, so the check passes a pointer and stores nothing until it fails.
-static inline size_t dz_index(size_t i, size_t len, const dz_SourceLocation* where) {
+DZ_ACCESS size_t dz_index(size_t i, size_t len, const dz_SourceLocation* where) {
     if (i >= len) { dz_panic_bounds(i, len, where); }
     return i;
 }
 
 /// `xs[lo..hi]`'s bounds, checked in every build as an index is (spec §5.3).
-static inline void dz_check_range(size_t lo, size_t hi, size_t len, const dz_SourceLocation* where) {
+DZ_ACCESS void dz_check_range(size_t lo, size_t hi, size_t len, const dz_SourceLocation* where) {
     if (hi > len) { dz_panic_bounds(hi, len, where); }
     if (lo > hi) { dz_panic_bounds(lo, hi, where); }
 }

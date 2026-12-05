@@ -3754,11 +3754,14 @@ fn a_struct_literal_names_its_fields() {
 
 #[test]
 fn the_access_helpers_cost_nothing_in_the_generated_code() {
-    // `dz::obj` and `dz::index` exist so codegen can emit one form for values, references
-    // and pointers. They are marked always-inline precisely so they do not survive into
-    // the object code — including at -O0, because a game has to stay playable in a debug
-    // build. This test fails if that guarantee is ever lost.
-    let Some(cxx) = ["clang++", "g++"]
+    // Every `xs[i]` goes through `dz_index`, and every `xs[lo..hi]` through
+    // `dz_check_range`. They are always-inline so that they do not survive into the object
+    // code, at -O0 too, because a game has to stay playable in a debug build. This test
+    // fails if that guarantee is ever lost. Inlined at every call, a `static` function is
+    // not emitted at all, so the assembly must not name either; only the cold
+    // `dz_panic_bounds` stays a call. Whatever the instruction is called (`call`, `bl`),
+    // a name in the assembly is a call or a definition, and both mean it was not inlined.
+    let Some(cc) = ["clang", "gcc"]
         .iter()
         .find(|c| matches!(Command::new(c).arg("--version").output(), Ok(o) if o.status.success()))
     else {
@@ -3773,34 +3776,29 @@ fn the_access_helpers_cost_nothing_in_the_generated_code() {
     );
     let out = Command::new(dz()).args(["c", dir.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let c = std::fs::read_to_string(dir.join("build/c/perf.c")).unwrap();
+    // Without a call to inline, the test would hold nothing.
+    assert!(c.contains("dz_index("), "the index is no longer checked through `dz_index`:\n{c}");
 
     for opt in ["-O0", "-O2"] {
         let asm = dir.join(format!("perf{opt}.s"));
-        let out = Command::new(cxx)
-            .args(["-std=c++17", "-fno-exceptions", "-fno-rtti", opt, "-S"])
+        let out = Command::new(cc)
+            .args(["-std=c11", "-fno-strict-aliasing", opt, "-S"])
             .arg(dir.join("build/c/perf.c"))
             .arg("-o")
             .arg(&asm)
             .output()
-            .expect("failed to run the C++ compiler");
+            .expect("failed to run the C compiler");
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 
         let text = std::fs::read_to_string(&asm).unwrap();
         let leaked: Vec<&str> = text
             .lines()
-            .filter(|l| l.contains("call"))
-            .filter(|l| {
-                // `panic_bounds` is the cold failure path and should stay a call.
-                (l.contains("obj@")
-                    || l.contains("3obj")
-                    || l.contains("index@")
-                    || l.contains("5index"))
-                    && !l.contains("panic")
-            })
+            .filter(|l| l.contains("dz_index") || l.contains("dz_check_range"))
             .collect();
         assert!(
             leaked.is_empty(),
-            "access helpers were not inlined at {opt} under {cxx}:\n{}",
+            "access helpers were not inlined at {opt} under {cc}:\n{}",
             leaked.join("\n")
         );
     }
