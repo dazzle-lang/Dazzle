@@ -1,0 +1,7 @@
+empty list: 0 0
+from zero: 0
+up to zero: 0
+from one: 11
+from zero: 15
+middle: 5
+empty text: []

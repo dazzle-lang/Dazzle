@@ -2,10 +2,16 @@
 id: T-0372
 title: as_slice of an empty List adds zero to a null pointer, which UBSan reports
 milestone: M12
-status: open
+status: done
 kind: bug
 area: codegen
 ---
+
+**Done (2026-12-05).** `slice_range` takes a start of `0` (or none) as the pointer itself,
+and any other as `(s ? p + s : p)`, a pointer read twice put in a temporary first.
+`tests/run/empty_slices` slices an empty list, at zero and at a start computed at run time,
+an empty slice's sub-slice and an empty string's bytes, and is clean under clang 19's UBSan,
+where master's compiler drew "applying zero offset to null pointer" at `list.dz:46`.
 
 **What is wrong (found 2026-12-05, by T-0370's agent).** An empty `List` has no array, so
 its `m_data` is null, and `as_slice` is `m_data[0..m_len]`, which `slice_range` lowers as

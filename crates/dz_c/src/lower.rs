@@ -4594,7 +4594,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let s = if b.is_simple() { b } else { self.temp_of(bty.peeled_refs(), b) };
                 (s.clone().field("ptr"), Some(s.field("len")))
             }
-            Ty::Ptr { .. } | Ty::OwnPtr { .. } => (b, None),
+            Ty::Ptr { .. } | Ty::OwnPtr { .. } => {
+                // Read twice below, where the start is not known to be zero.
+                let p = if b.is_simple() { b } else { self.temp_of(&bty, b) };
+                (p, None)
+            }
             other => {
                 let what = format!("a slice of {other:?}");
                 return self.unsupported(what);
@@ -4633,7 +4637,20 @@ impl<'g, 'a> Lower<'g, 'a> {
             Ty::Slice { elem, .. } | Ty::ConstSlice(elem) => format!("{}*", self.g.c_ty(elem)),
             _ => "void*".to_owned(),
         };
-        let ptr = Expr::cast(ptr_c, Expr::binary("+", data, s.clone()));
+        // An empty list's array, and an empty slice's pointer, may be null, and C leaves even
+        // `NULL + 0` undefined (C11 6.5.6; T-0372). A start of zero adds nothing, and any
+        // other adds only when it is not zero, which an optimising compiler folds back into
+        // the addition, the two being equal wherever both are defined.
+        let at = if matches!(&s, Expr::Raw(r) if r == "0") {
+            data
+        } else {
+            Expr::Cond(
+                Box::new(s.clone()),
+                Box::new(Expr::binary("+", data.clone(), s.clone())),
+                Box::new(data),
+            )
+        };
+        let ptr = Expr::cast(ptr_c, at);
         Expr::Compound(c, vec![ptr, Expr::binary("-", e, s)])
     }
 

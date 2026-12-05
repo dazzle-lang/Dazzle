@@ -1,0 +1,40 @@
+// Slices of empty lists and empty slices, whose pointer is null (T-0372): C leaves even
+// `NULL + 0` undefined, so a slice starting at zero adds nothing to it, and one whose start
+// is only known at run time adds it only when it is not zero. UBSan reports either mistake.
+
+fn sum(xs: &[]i32) -> i32 {
+    let mut total = 0
+    for x in xs {
+        total += x
+    }
+    return total
+}
+
+fn from(xs: &[]i32, start: usize) -> i32 {
+    return sum(&xs[start..])
+}
+
+fn main() {
+    let empty = List<i32>()
+    println!("empty list: {} {}", empty.as_slice().len(), sum(empty.as_slice()))
+
+    // A start computed at run time, zero here, on an empty list's slice.
+    let zero = empty.len()
+    let view = empty.as_slice()
+    println!("from zero: {}", from(view, zero))
+    println!("up to zero: {}", sum(&view[zero..zero]))
+
+    let mut some = List<i32>()
+    some.push(4)
+    some.push(5)
+    some.push(6)
+    let all = some.as_slice()
+    let one = some.len() - 2
+    println!("from one: {}", from(all, one))
+    println!("from zero: {}", from(all, zero))
+    println!("middle: {}", sum(&all[one..one + 1]))
+
+    let text = String()
+    let start = text.len()
+    println!("empty text: [{}]", text.cut_bytes(start, text.byte_len()))
+}
