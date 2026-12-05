@@ -5850,6 +5850,8 @@ impl<'a, 'c> Body<'a, 'c> {
                     "`{}` is a method — call it as `.{}()`",
                     name.name, name.name
                 ));
+            } else if let Some(why) = self.cx.res.left_out_member(sym, &name.name) {
+                d = d.with_note(dz_resolve::left_out_note(&name.name, why));
             } else if let Some(s) = suggestion {
                 d = d.did_you_mean(&s);
             }
@@ -7885,6 +7887,10 @@ impl<'a, 'c> Body<'a, 'c> {
                                  and not for this type (spec §7.6)",
                                 name.name
                             ));
+                        } else if let Some(why) = self.cx.res.left_out_member(sym, &name.name) {
+                            // An imported class's member the header has and the import left
+                            // out: its reason, and no "did you mean" (T-0015).
+                            d = d.with_note(dz_resolve::left_out_note(&name.name, why));
                         } else if let Some(s) = suggestion {
                             d = d.did_you_mean(&s);
                         }

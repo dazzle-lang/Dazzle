@@ -386,11 +386,28 @@ pub enum CType {
     Unsupported(String),
 }
 
+/// A declaration left out of the import, and why (T-0015).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Skipped {
+    /// As a program would write it below its namespace: `greet`, a member function
+    /// `Buffer::live`, a field `Named.numbers`.
     pub name: String,
+    /// The namespaces it was declared in, outermost first, as [`Decl::scope`].
+    #[serde(default)]
+    pub scope: Vec<String>,
     pub loc: Loc,
     pub reason: String,
+}
+
+impl Skipped {
+    /// The class it is a member of, and its own name: `(Some("Buffer"), "live")` for
+    /// `Buffer::live` or `Buffer.live`, `(None, "greet")` for a free one.
+    pub fn split(&self) -> (Option<&str>, &str) {
+        match self.name.split_once("::").or_else(|| self.name.split_once('.')) {
+            Some((owner, member)) => (Some(owner), member),
+            None => (None, &self.name),
+        }
+    }
 }
 
 /// Why a header could not be imported at all.

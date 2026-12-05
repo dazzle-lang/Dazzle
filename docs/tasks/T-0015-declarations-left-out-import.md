@@ -2,7 +2,7 @@
 id: T-0015
 title: Show why an imported declaration was left out
 milestone: M7b
-status: open
+status: done
 kind: feature
 area: interop
 where: `crates/dz_cppimport` (`Header::skipped`); `crates/dz_resolve/src/walk.rs`; `crates/dz_check/src/check.rs`; `crates/dz/src/api.rs`; `crates/dz_lsp/src/ide.rs`
@@ -60,3 +60,13 @@ away from the cause. C++ operators (`operator+`) are left out with no record at 
   variadic that is not printf's kind. Each error carries its note.
 - A test pins the "left out" section of `dz api` for the same header.
 - A test in `dz_lsp` pins the hover over one of them.
+
+**Done (2026-12-05).** Every left-out declaration is recorded with its namespace
+(`Skipped::scope`), operators included. The resolver keeps them as `Resolution::left_out`,
+keyed by `LeftOutIn` (the module, a namespace, or a class by its C++ path), and DZ0305,
+DZ0505 and DZ0520 carry `dz_resolve::left_out_note` in place of a "did you mean". `dz api`
+prints "left out of the import:" for a module and for a class. Hover over such a name shows
+the note, read off the error. Completion never offered them, as they are not symbols.
+Tested by `what_a_header_left_out_is_named_with_its_reason` in `crates/dz/tests/api.rs`
+(both snapshots) and `hover_on_a_left_out_member_says_why` in `crates/dz_lsp/tests/ide.rs`.
+The shim help for a standard library type is T-0356's.

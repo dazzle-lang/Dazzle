@@ -1454,3 +1454,22 @@ fn a_method_in_an_impl_block_is_found_in_its_own_file() {
     let block = outline(rules).into_iter().find(|d| d.kind == DeclKind::Impl).unwrap();
     assert_eq!(names(&block), ["new_game", "tick", "last"]);
 }
+
+/// Hovering a name an imported header has and the import left out says why, as its error
+/// does (T-0015). `Tally::stats` returns a class nested in `Tally`, which is not imported.
+#[test]
+fn hover_on_a_left_out_member_says_why() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/cppinterop");
+    let original = std::fs::read_to_string(dir.join("src").join("main.dz")).unwrap();
+    let text = original.replace("    tally.bump()\n", "    tally.bump()\n    tally.stats()\n");
+    assert_ne!(text, original, "the fixture no longer calls `tally.bump()`");
+    let main = Path::new("src").join("main.dz");
+    let overlay = |p: &Path| p.ends_with(&main).then(|| text.clone());
+    let a = analyse_with(&dir, &overlay, Mode::Editor);
+    let file = main_file(&a);
+    let hover = info(&a, file, "tally.stats()", 7).hover.unwrap_or_default();
+    assert!(
+        hover.starts_with("`stats` is in the header, but was left out of the import: it uses"),
+        "{hover}"
+    );
+}

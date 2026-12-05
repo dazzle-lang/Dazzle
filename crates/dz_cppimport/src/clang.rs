@@ -998,7 +998,7 @@ impl Walker {
     }
 
     fn skip(&mut self, name: String, loc: Loc, reason: impl Into<String>) {
-        self.skipped.push(Skipped { name, loc, reason: reason.into() });
+        self.skipped.push(Skipped { name, scope: self.ns.clone(), loc, reason: reason.into() });
     }
 
     /// A struct's or enum's name, or the name its typedef gives it when it has none.
@@ -1330,11 +1330,13 @@ impl Walker {
             let Some(mloc) = self.place(m) else { continue };
             let is_ctor = kind == CXCursor_Constructor;
             let mname = if is_ctor { owner.to_owned() } else { string(clang_getCursorSpelling(m)) };
+            let full = format!("{owner}::{mname}");
             // An operator is spelled `operator+` in C++ and is not a name Dazzle can write.
-            if !is_ctor && mname.starts_with("operator") {
+            // It is recorded all the same, so `dz api` shows it was seen (T-0015).
+            if !is_ctor && is_operator(&mname) {
+                self.skip(full, mloc, "a C++ operator; operators are not imported yet");
                 continue;
             }
-            let full = format!("{owner}::{mname}");
             if clang_isFunctionTypeVariadic(clang_getCursorType(m)) != 0 {
                 self.skip(full, mloc, "a variadic function; spec §15.2 imports a fixed-arity one");
                 continue;
@@ -1882,6 +1884,7 @@ impl Walker {
                         Some(x) => {
                             skipped.push(Skipped {
                                 name: d.name.clone(),
+                                scope: d.scope.clone(),
                                 loc: d.loc,
                                 reason: format!("it uses `{x}`, which was not imported"),
                             });
@@ -1897,10 +1900,12 @@ impl Walker {
                 // method kept with a type that names nothing reached the C output as DZ0801.
                 DeclKind::Struct { fields, methods, .. } => {
                     let owner = &d.name;
+                    let scope = &d.scope;
                     fields.retain(|f| match missing(&f.ty) {
                         Some(x) => {
                             skipped.push(Skipped {
                                 name: format!("{owner}.{}", f.name),
+                                scope: scope.clone(),
                                 loc: f.loc,
                                 reason: format!("its type uses `{x}`, which was not imported"),
                             });
@@ -1920,6 +1925,7 @@ impl Walker {
                             Some(x) => {
                                 skipped.push(Skipped {
                                     name: format!("{owner}::{}", m.name),
+                                    scope: scope.clone(),
                                     loc: m.loc,
                                     reason: format!("it uses `{x}`, which was not imported"),
                                 });
@@ -2165,6 +2171,14 @@ unsafe fn position(c: CXCursor) -> Option<(String, u32)> {
 unsafe fn is_anonymous(c: CXCursor) -> bool {
     let name = string(clang_getCursorSpelling(c));
     name.is_empty() || name.contains(' ') || clang_Cursor_isAnonymous(c) != 0
+}
+
+/// Whether a member function's name is an operator's: `operator+`, `operator[]`, a
+/// conversion `operator bool`. Not a method that only begins with the word, `operators()`.
+fn is_operator(name: &str) -> bool {
+    name.strip_prefix("operator")
+        .and_then(|rest| rest.chars().next())
+        .is_some_and(|c| !(c.is_alphanumeric() || c == '_'))
 }
 
 /// Whether the variadic free function `c` is declared `printf`'s kind with its last fixed

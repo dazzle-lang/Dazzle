@@ -736,6 +736,19 @@ pub fn info_at(a: &Analysis, file: FileId, offset: u32) -> Option<Info> {
         return Some(info);
     }
     let Some(target) = q.target_at(file, &tokens, text, i) else {
+        // A name an imported header has and the import left out: why, as its error says
+        // (T-0015). The error is the one place that worked out where it was looked for.
+        let name = tokens[i].text(text);
+        let said = dz_resolve::left_out_note(name, "");
+        let note = a.diags.iter().filter(|d| d.primary_span() == Some((file, tokens[i].span)));
+        let note = note
+            .flat_map(|d| &d.notes)
+            .filter_map(|n| n.strip_prefix("note: "))
+            .find(|n| n.starts_with(&said));
+        if let Some(note) = note {
+            let hover = Some(note.to_owned());
+            return Some(Info { span: tokens[i].span, definition: None, hover });
+        }
         // A member of a type the language provides (`e.message` on an `Error`) has no
         // declaration to show or go to, but the checker still typed it.
         let ty = member_access(&q, file, &tokens, i)?;

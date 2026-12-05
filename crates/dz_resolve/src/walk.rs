@@ -1466,9 +1466,8 @@ impl<'a, 'w> Walker<'a, 'w> {
                             seg.name.span,
                             "not found in this namespace",
                         );
-                        if let Some(s) = suggestion {
-                            d = d.did_you_mean(&s);
-                        }
+                        let at = crate::LeftOutIn::Namespace(current);
+                        d = self.left_out_or(d, at, &seg.name.name, suggestion);
                         self.error(d);
                         return;
                     }
@@ -1511,14 +1510,21 @@ impl<'a, 'w> Walker<'a, 'w> {
                 let names: Vec<String> = symbol.members.iter().map(|m| m.name.clone()).collect();
                 let suggestion = closest(&seg.name.name, names.iter().map(String::as_str));
                 let file = self.file;
-                let mut d = Diagnostic::error(
+                let d = Diagnostic::error(
                     codes::NO_SUCH_MEMBER,
                     format!("`{owner}` has no member `{}`", seg.name.name),
                 )
                 .at(file, seg.name.span, "not found");
-                if let Some(s) = suggestion {
-                    d = d.did_you_mean(&s);
-                }
+                let d = match self.r.cpp_path(current) {
+                    Some(cpp) => {
+                        let at = crate::LeftOutIn::Class(cpp.to_owned());
+                        self.left_out_or(d, at, &seg.name.name, suggestion)
+                    }
+                    None => match suggestion {
+                        Some(s) => d.did_you_mean(&s),
+                        None => d,
+                    },
+                };
                 self.error(d);
                 return;
             };
@@ -1583,10 +1589,24 @@ impl<'a, 'w> Walker<'a, 'w> {
             format!("module `{module_name}` has no `{name}`"),
         )
         .at(file, span, "not found in this module");
-        if let Some(s) = suggestion {
-            d = d.did_you_mean(&s);
-        }
+        d = self.left_out_or(d, crate::LeftOutIn::Module(target), name, suggestion);
         self.error(d);
+    }
+
+    /// A failed lookup's note when an imported header has the name and left it out, with
+    /// its reason; otherwise its "did you mean", which would point away from that (T-0015).
+    fn left_out_or(
+        &self,
+        d: Diagnostic,
+        at: crate::LeftOutIn,
+        name: &str,
+        suggestion: Option<String>,
+    ) -> Diagnostic {
+        match (self.r.left_out(at, name), suggestion) {
+            (Some(why), _) => d.with_note(crate::left_out_note(name, why)),
+            (None, Some(s)) => d.did_you_mean(&s),
+            (None, None) => d,
+        }
     }
 
     /// Report a leading segment that resolves to nothing.

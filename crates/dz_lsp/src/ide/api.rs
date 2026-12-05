@@ -18,6 +18,10 @@ pub struct ApiModule {
     /// An imported C or C++ header.
     pub foreign: bool,
     pub items: Vec<ApiItem>,
+    /// What an imported header has and the import left out, in the header's order: the
+    /// path below the module a program would write, `ui::Panel::draw` or `ui::Panel.items`,
+    /// and why (T-0015).
+    pub left_out: Vec<(String, String)>,
 }
 
 #[derive(Debug)]
@@ -35,6 +39,8 @@ pub struct ApiItem {
     pub members: Vec<ApiItem>,
     /// The traits it implements, by name.
     pub traits: Vec<String>,
+    /// An imported class's members the import left out, by name, and why (T-0015).
+    pub left_out: Vec<(String, String)>,
 }
 
 /// Every module of an analysed project, the project's own first. Empty when there is
@@ -65,11 +71,27 @@ pub fn api_modules(a: &Analysis) -> Vec<ApiModule> {
         };
         let own = m.id == ws.root;
         let items = match &m.foreign {
-            Some(_) => q.foreign_items(m.id),
+            Some(f) => q.foreign_items(m.id, &f.header),
             None => q.dazzle_items(m.id, own, &symbols),
         };
-        if !items.is_empty() {
-            out.push(ApiModule { key, own, foreign: m.foreign.is_some(), items });
+        let left_out: Vec<(String, String)> = match &m.foreign {
+            Some(f) => f
+                .header
+                .skipped
+                .iter()
+                .map(|s| {
+                    let mut path = s.scope.join("::");
+                    if !path.is_empty() {
+                        path.push_str("::");
+                    }
+                    path.push_str(&s.name);
+                    (path, s.reason.clone())
+                })
+                .collect(),
+            None => Vec::new(),
+        };
+        if !items.is_empty() || !left_out.is_empty() {
+            out.push(ApiModule { key, own, foreign: m.foreign.is_some(), items, left_out });
         }
     }
     out.sort_by_key(|m| (!m.own, m.key.clone()));
@@ -90,6 +112,7 @@ fn item(file: FileId, d: &Decl) -> ApiItem {
         at: Some((file, d.name_span)),
         members: Vec::new(),
         traits: Vec::new(),
+        left_out: Vec::new(),
     }
 }
 
@@ -205,6 +228,7 @@ impl Query<'_> {
                         at: None,
                         members: Vec::new(),
                         traits: Vec::new(),
+                        left_out: Vec::new(),
                     });
                     out.len() - 1
                 }
@@ -231,7 +255,11 @@ impl Query<'_> {
     }
 
     /// An imported header's declarations, as Dazzle names and types them (spec §15.2).
-    fn foreign_items(&self, module: ModuleId) -> Vec<ApiItem> {
+    fn foreign_items(
+        &self,
+        module: ModuleId,
+        header: &dz_project::cppimport::Header,
+    ) -> Vec<ApiItem> {
         let mut out = Vec::new();
         for (i, symbol) in self.res.symbols.iter().enumerate() {
             if symbol.module != module {
@@ -252,9 +280,26 @@ impl Query<'_> {
                         at: None,
                         members: Vec::new(),
                         traits: Vec::new(),
+                        left_out: Vec::new(),
                     });
                 }
             }
+            // A class's own left out members, found by the C++ path its declaration has,
+            // which is what the symbol carries whatever name the import gave it.
+            let cpp = self.res.cpp_path(id);
+            let left_out = header
+                .skipped
+                .iter()
+                .filter_map(|s| {
+                    let (Some(class), member) = s.split() else { return None };
+                    let owner = header.decls.iter().find(|d| {
+                        d.name == class
+                            && d.scope == s.scope
+                            && matches!(d.kind, dz_project::cppimport::DeclKind::Struct { .. })
+                    })?;
+                    (Some(owner.cpp.as_str()) == cpp).then(|| (member.to_owned(), s.reason.clone()))
+                })
+                .collect();
             out.push(ApiItem {
                 name: symbol.name.clone(),
                 kind: None,
@@ -264,6 +309,7 @@ impl Query<'_> {
                 at: Some((symbol.file, symbol.span)),
                 members,
                 traits: Vec::new(),
+                left_out,
             });
         }
         out

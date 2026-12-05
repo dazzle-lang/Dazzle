@@ -1,0 +1,46 @@
+---
+source: crates/dz/tests/api.rs
+expression: errors
+---
+error[DZ0305]: `Box` has no member `make`
+  ┌─ src/main.dz:2:30
+  │
+2 │     let made = lib::lo::Box::make()
+  │                              ^^^^ not found
+  │
+  = note: `make` is in the header, but was left out of the import: a static member function; Dazzle has no associated functions yet
+
+error[DZ0520]: `Box` has no method `inner`
+  ┌─ src/main.dz:3:19
+  │
+3 │     let inner = b.inner()
+  │                   ^^^^^ unknown method
+  │
+  = note: `inner` is in the header, but was left out of the import: it uses `::lo::Inner`, which was not imported
+
+error[DZ0505]: `Box` has no field `last`
+  ┌─ src/main.dz:4:18
+  │
+4 │     let last = b.last
+  │                  ^^^^ unknown field
+  │
+  = note: `last` is in the header, but was left out of the import: its type uses `::lo::Inner`, which was not imported
+
+error[DZ0305]: namespace `lo` has no `ramp`
+  ┌─ src/main.dz:5:22
+  │
+5 │     let r = lib::lo::ramp(3)
+  │                      ^^^^ not found in this namespace
+  │
+  = note: `ramp` is in the header, but was left out of the import: it returns `vector<float>`
+
+error[DZ0305]: namespace `lo` has no `logv`
+  ┌─ src/main.dz:6:14
+  │
+6 │     lib::lo::logv(1, 2)
+  │              ^^^^ not found in this namespace
+  │
+  = note: `logv` is in the header, but was left out of the import: a variadic function that is not printf-style; spec §15.2 imports those and fixed-arity ones
+
+
+5 errors emitted

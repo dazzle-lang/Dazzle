@@ -119,6 +119,18 @@ fn gist(docs: &str) -> String {
     }
 }
 
+/// What the header has and the import left out, with why, after what it brought: a name
+/// that is not listed is otherwise a mystery (T-0015).
+fn left_out(list: &[(String, String)]) {
+    if list.is_empty() {
+        return;
+    }
+    say!("\nleft out of the import:");
+    for (name, why) in list {
+        say!("    {name}  // {why}");
+    }
+}
+
 /// A header on one line: an imported struct's spans several, its fields kept when they fit.
 fn one_line(header: &str) -> String {
     let Some((first, _)) = header.split_once('\n') else { return header.to_owned() };
@@ -227,6 +239,7 @@ impl Printer<'_> {
             let gist = if gist.is_empty() { gist } else { format!("  // {gist}") };
             say!("{}{gist}", one_line(&item.header));
         }
+        left_out(&m.left_out);
         ExitCode::SUCCESS
     }
 
@@ -255,6 +268,7 @@ impl Printer<'_> {
                 }
             }
         }
+        left_out(&f.item.left_out);
     }
 
     fn brief(&self, f: &Found) {

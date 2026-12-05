@@ -293,8 +293,9 @@ seldom needed to make a call pleasant: a `String` or a `Path` is passed where th
 a `const char*` (§7.2), and the module carrying the recipe may give the header's types the
 language's traits, such as `+` on a vector struct (§7.6). A Dazzle module wrapping the header
 is for what a header cannot say, such as which call frees what it returned.
-What cannot be named in Dazzle yet — a variadic function,
-a union, a function pointer — is left out of the import rather than guessed at.
+What cannot be named in Dazzle yet is left out of the import rather than guessed at, and
+kept with its reason: a program that names it is told why rather than only that the name
+does not exist, and `dz api` lists it after what was brought.
 
 **One C++ type is one Dazzle type, whichever import reads it.** C++ has one type per
 qualified name in a program, so when two imports declare the same one, both names lead to

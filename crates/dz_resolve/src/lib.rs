@@ -209,6 +209,18 @@ pub enum Opened {
     Ambiguous(Vec<SymbolId>),
 }
 
+/// Where an imported header's left-out declaration would have been found (T-0015).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum LeftOutIn {
+    /// At the header's own scope: `lib::greet`.
+    Module(ModuleId),
+    /// In a C++ namespace: `lib::pr::ramp`.
+    Namespace(SymbolId),
+    /// A member of a class, by the class's C++ path, which every import of it shares:
+    /// `Buffer::live`, `named.numbers`.
+    Class(String),
+}
+
 pub struct Resolution {
     pub symbols: Vec<Symbol>,
     pub scopes: HashMap<ModuleId, ModuleScope>,
@@ -237,6 +249,10 @@ pub struct Resolution {
     /// An imported C++ overload set: the symbol its name resolves to, and every overload
     /// in the header's order, that one first. A call chooses among them (spec §15.3).
     pub overloads: HashMap<SymbolId, Vec<SymbolId>>,
+    /// What an imported header left out, by where a program would look for it and its
+    /// name, with the reason: a lookup that fails there says why rather than only that the
+    /// name does not exist (T-0015).
+    pub left_out: HashMap<(LeftOutIn, String), String>,
     /// The prelude (spec §3.2, §18.23), so an unqualified lookup can fall back to it.
     pub prelude: ModuleId,
     /// Each `DZ0313` warning in [`Self::diagnostics`], with the module it is about and the
@@ -285,6 +301,18 @@ impl Resolution {
     /// The symbol an imported header gave the C++ path `cpp` (spec §15.2).
     pub fn foreign(&self, module: ModuleId, cpp: &str) -> Option<SymbolId> {
         self.foreign_cpp.get(&(module, cpp.to_owned())).copied()
+    }
+
+    /// Why an imported header left `name` out of `at`, if it did (T-0015).
+    pub fn left_out(&self, at: LeftOutIn, name: &str) -> Option<&str> {
+        self.left_out.get(&(at, name.to_owned())).map(String::as_str)
+    }
+
+    /// Why an imported class's member `name` was left out, if it was: a field, a method, an
+    /// operator (T-0015). `None` for a class that is not imported.
+    pub fn left_out_member(&self, class: SymbolId, name: &str) -> Option<&str> {
+        let cpp = self.cpp_path(class)?.to_owned();
+        self.left_out(LeftOutIn::Class(cpp), name)
     }
 
     /// What the generated C++ writes for an imported symbol: `::InitWindow`, `::JPH::Body`,
@@ -514,6 +542,7 @@ pub fn resolve(ws: &Workspace, files: &HashMap<ModuleId, Vec<ParsedFile>>) -> Re
         foreign_path: HashMap::new(),
         foreign_decl: HashMap::new(),
         overloads: HashMap::new(),
+        left_out: HashMap::new(),
         names: HashMap::new(),
         used_deps: HashSet::new(),
         prelude: ws.prelude,
@@ -864,11 +893,15 @@ fn collect_foreign(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId
     // `eng::ui::draw` walks one per segment (spec §15.2). Built as declarations arrive, and
     // registered in whichever namespace encloses it.
     let mut namespaces: HashMap<Vec<String>, SymbolId> = HashMap::new();
-    for d in &f.header.decls {
-        let (file, span) = at(d.loc);
+    // A namespace holding only what was left out is made too, so a path into it reaches the
+    // reason (T-0015).
+    let scopes = f.header.decls.iter().map(|d| (&d.scope, d.loc));
+    let scopes = scopes.chain(f.header.skipped.iter().map(|s| (&s.scope, s.loc)));
+    for (decl_scope, loc) in scopes {
+        let (file, span) = at(loc);
         let mut path: Vec<String> = Vec::new();
         let mut parent: Option<SymbolId> = None;
-        for segment in &d.scope {
+        for segment in decl_scope {
             path.push(segment.clone());
             let id = match namespaces.get(&path) {
                 Some(id) => *id,
@@ -992,6 +1025,29 @@ fn collect_foreign(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId
                 scope.items.entry(name).or_insert(id);
             }
         }
+    }
+    // What was left out, where a lookup of it will fail. A member is keyed by its class's
+    // C++ path, the one every import of the class shares, since the checker meets the
+    // class as whichever import's symbol stands for it.
+    for s in &f.header.skipped {
+        let (class, name) = s.split();
+        let at = match class {
+            Some(class) => {
+                let Some(d) = f.header.decls.iter().find(|d| {
+                    d.name == class
+                        && d.scope == s.scope
+                        && matches!(d.kind, DeclKind::Struct { .. })
+                }) else {
+                    continue;
+                };
+                LeftOutIn::Class(d.cpp.clone())
+            }
+            None => match namespaces.get(&s.scope) {
+                Some(ns) => LeftOutIn::Namespace(*ns),
+                None => LeftOutIn::Module(module),
+            },
+        };
+        r.left_out.entry((at, name.to_owned())).or_insert_with(|| s.reason.clone());
     }
 }
 
@@ -1126,6 +1182,13 @@ fn struct_members(members: &[Member]) -> Vec<MemberSymbol> {
             })
         })
         .collect()
+}
+
+/// The note a failed lookup of an imported name carries when the header has the name and
+/// the import left it out (T-0015). The resolver and the checker both write it, so they say
+/// it alike; a "did you mean" would point away from the cause, so neither adds one then.
+pub fn left_out_note(name: &str, reason: &str) -> String {
+    format!("`{name}` is in the header, but was left out of the import: {reason}")
 }
 
 /// Suggest the closest name from `candidates`, for "did you mean" help.

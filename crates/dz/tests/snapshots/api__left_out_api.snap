@@ -1,0 +1,10 @@
+---
+source: crates/dz/tests/api.rs
+expression: section
+---
+    lo::Box::make  // a static member function; Dazzle has no associated functions yet
+    lo::Box::operator+  // a C++ operator; operators are not imported yet
+    lo::ramp  // it returns `vector<float>`
+    lo::logv  // a variadic function that is not printf-style; spec §15.2 imports those and fixed-arity ones
+    lo::Box.last  // its type uses `::lo::Inner`, which was not imported
+    lo::Box::inner  // it uses `::lo::Inner`, which was not imported
