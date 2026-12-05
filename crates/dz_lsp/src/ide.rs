@@ -766,10 +766,11 @@ pub fn info_at(a: &Analysis, file: FileId, offset: u32) -> Option<Info> {
         _ => None,
     }
     .or_else(|| callee_site(a, file, text, tokens[i].span));
+    let hover = with_memory(q.target_hover(&target), site);
     Some(Info {
         span: tokens[i].span,
         definition: q.target_definition(&target),
-        hover: with_memory(q.target_hover(&target), site),
+        hover: with_note(hover, staying_note(a, &q, &target)),
     })
 }
 
@@ -777,14 +778,82 @@ pub fn info_at(a: &Analysis, file: FileId, offset: u32) -> Option<Info> {
 // where memory goes, on hover
 // ---------------------------------------------------------------------------
 
-/// The allocations `body` makes and where each goes, when the project places memory at all:
-/// `[build] regions = false` puts every value on the heap, so there is nothing to say.
-fn sites_of<'a>(a: &'a Analysis, body: &Body) -> Option<&'a [Site]> {
+/// Where memory goes, when the project places it at all: `[build] regions = false` puts
+/// every value on the heap, so there is nothing to say.
+fn placed(a: &Analysis) -> Option<&dz_flow::placement::Placements> {
     let ws = a.ws.as_ref()?;
     if !ws.module(ws.root).build.regions {
         return None;
     }
-    Some(&a.placements()?.body(&body.owner)?.sites)
+    a.placements()
+}
+
+/// The allocations `body` makes and where each goes.
+fn sites_of<'a>(a: &'a Analysis, body: &Body) -> Option<&'a [Site]> {
+    Some(&placed(a)?.body(&body.owner)?.sites)
+}
+
+/// Which by-value parameters stay in the call, for a hover on a function or on one of its
+/// parameters (T-0336): the function only reads, borrows, copies or drops what it is given
+/// there, so a caller may build it in its own region (spec §14.6). Placement's own summary
+/// ([`dz_flow::placement::Staying`]), not worked out again here, so the hover says what the
+/// build does. A parameter the function keeps says nothing: its `sends`, its `in x@home`
+/// result or its storing into `self` already says where it goes.
+fn staying_note(a: &Analysis, q: &Query, target: &Target) -> Option<String> {
+    let table = q.table?;
+    let (body, only) = match target {
+        Target::Ref(Ref::Local(body, l)) if body.local(*l).kind == LocalKind::Param => {
+            (*body, Some(*l))
+        }
+        Target::Decl(_, d) if matches!(d.kind, DeclKind::Function | DeclKind::Method) => {
+            (function_body(q, q.target_definition(target)?)?, None)
+        }
+        Target::Ref(Ref::Symbol(s)) if q.res.symbol(*s).kind == SymbolKind::Fn => {
+            (function_body(q, q.target_definition(target)?)?, None)
+        }
+        Target::Ref(Ref::Method(..)) => (function_body(q, q.target_definition(target)?)?, None),
+        _ => return None,
+    };
+    let lines: Vec<String> = placed(a)?
+        .staying()
+        .staying_locals(table, body)
+        .into_iter()
+        .filter(|l| only.map_or(true, |o| o == *l))
+        .map(|l| {
+            format!(
+                "`{}`: stays in the call; what a caller passes keeps the caller's region",
+                body.local(l).name
+            )
+        })
+        .collect();
+    (!lines.is_empty()).then(|| lines.join("\n\n"))
+}
+
+/// The body of the function or method whose name is at `(file, name)`: the innermost one
+/// whose declaration holds it.
+fn function_body<'a>(q: &Query<'a>, (file, name): (FileId, Span)) -> Option<&'a Body> {
+    q.hir?
+        .bodies()
+        .map(|(_, b)| b)
+        .filter(|b| {
+            b.file == file
+                && b.span.start <= name.start
+                && name.end <= b.span.end
+                && matches!(
+                    b.owner,
+                    BodyOwner::Fn(_) | BodyOwner::Method { .. } | BodyOwner::ImplMethod { .. }
+                )
+        })
+        .min_by_key(|b| b.span.len())
+}
+
+/// `hover`, with `note` after it as a section of its own.
+fn with_note(hover: Option<String>, note: Option<String>) -> Option<String> {
+    let Some(note) = note else { return hover };
+    Some(match hover {
+        Some(h) => format!("{h}\n\n---\n\n{note}"),
+        None => note,
+    })
 }
 
 /// The allocation a `let` binds `local` to, when its initialiser is one.
@@ -847,16 +916,7 @@ fn with_memory(hover: Option<String>, site: Option<&Site>) -> Option<String> {
     } else if site.drop_skipped {
         note.push_str(" Its drop does not run: the region's release frees it.");
     }
-    Some(match hover {
-        Some(h) => format!(
-            "{h}
-
----
-
-{note}"
-        ),
-        None => note,
-    })
+    with_note(hover, Some(note))
 }
 
 /// A dependency key, or a public dependency along a path — `rl` in `rl::DrawLine`, `units`

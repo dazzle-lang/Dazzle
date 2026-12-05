@@ -568,6 +568,16 @@ impl Staying {
     pub fn param_stays(&self, owner: &BodyOwner, index: usize) -> bool {
         self.params.get(owner).is_some_and(|(_, params)| params.contains(&index))
     }
+
+    /// The parameters of `body` that stay in the call, as its locals, in order: what the
+    /// editor names on hover (T-0336). The summary counts parameters without `self`, and
+    /// this maps them back as [`staying_params`] does, so the two cannot disagree.
+    pub fn staying_locals(&self, table: &TypeTable, body: &Body) -> Vec<LocalId> {
+        let Some((_, params)) = self.params.get(&body.owner) else { return Vec::new() };
+        let written = owner_sig(table, &body.owner).map_or(0, |s| s.params.len());
+        let offset = body.params.len().saturating_sub(written);
+        params.iter().filter_map(|i| body.params.get(i + offset).copied()).collect()
+    }
 }
 
 /// Whether a body in `caller` may rely on the summary of a function in `callee`

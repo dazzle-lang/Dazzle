@@ -725,7 +725,9 @@ explicit allocator parameter (D-0010, §14.1) and `Allocators::Temp` in user cod
   a part of it. No program can tell. `[DECIDED — D-0091, T-0118]`
 - **The choice is shown, not written**: hovering an allocation, or the variable it
   initialises, names where it went and why ("heap: popped elements leave `queue`"), and
-  says when its drop is skipped; `dz placements` lists every one.
+  says when its drop is skipped; `dz placements` lists every one. Hovering a function, or a
+  by-value parameter of one, names each parameter that stays in the call, so that what a
+  caller passes keeps the caller's region.
 - **`#[no_heap]` on a function or a method: nothing it does, and nothing it calls, allocates
   on the heap** (DZ0437). Each placement that would be the heap is an error at the
   allocation, with the reason the editor shows for it, and so is a call that leads to one,

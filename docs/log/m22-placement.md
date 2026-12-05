@@ -6,6 +6,37 @@ regions (T-0139), result placement for `virtual` methods (T-0141), more skipped 
 (T-0201), and a memory budget or no heap (T-0143). The user moved them into 0.3 on
 2026-11-18, as M22 (spec §19).
 
+## The hover says which by-value parameters stay in the call (T-0336; 2026-12-05)
+
+T-0142 left open whether the summary of which by-value parameters stay in the call is shown
+to a reader; the user's call (2026-12-02) was the hover, not the source. Hovering a function,
+at its declaration or at a call, or one of its by-value parameters, where it is bound or
+used, adds a section after the signature:
+
+```text
+`xs`: stays in the call; what a caller passes keeps the caller's region
+```
+
+one line per parameter that stays, and nothing for one the function keeps (returned with
+`in x@home`, sent with `sends`, stored into `self`), whose clause already says where it goes,
+nor for one that owns no memory, which has no region to keep.
+
+The hover reads placement's own summary rather than working it out again:
+`Staying::staying_locals` maps the summary's indices, which leave out `self`, back to the
+body's parameters the way `staying_params` does, so the hover and the build cannot disagree.
+It goes through `Analysis::placements`, which the editor computes the first time a hover
+asks, as the `region:`/`heap:` line for an allocation already did, and says nothing with
+`[build] regions = false`. A function's body is found by its declaration holding the name, so
+a free function, a method and an `impl`'s method are all answered. Nothing in the language
+changed.
+
+`hover_says_which_by_value_parameters_stay_in_the_call` in `dz_lsp/tests/ide.rs` runs the
+editor's path on `tests/run/regions` with one function added that returns one parameter,
+sends another and drops a third: `weigh`'s `xs` is named on the function and the parameter,
+at the declaration, a call and a use, and of the added function only the dropped parameter is.
+VS Code shows it as the server writes it: the extension adds nothing to hover, and the server
+answers in Markdown.
+
 ## `#[no_heap]` (T-0143, D-0144, r186; 2026-12-01)
 
 The user chose `#[no_heap]` on a function, reaching into everything it calls, with no promise
@@ -96,7 +127,8 @@ checks, and `dz_driver/tests/placement_across_modules.rs` holds the editor to it
 edit of the callee's module and back.
 
 Left open: whether the summary is shown to a reader, as a clause is (a hover on the
-function, or `dz api`), is a design question for the user.
+function, or `dz api`), is a design question for the user. (On hover, the user's call:
+T-0336, above.)
 
 ## Drops skipped through a `&mut` lent, a trait method and a generic body (T-0147; 2026-12-01)
 

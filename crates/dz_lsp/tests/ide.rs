@@ -690,6 +690,67 @@ fn hover_shows_where_each_allocation_goes() {
     );
 }
 
+/// A function added to the regions fixture that keeps two of its by-value parameters, one
+/// returned and one sent into a list it is lent, and drops a third.
+const KEEPS_SOME: &str = "
+fn keep_some(
+    names: &mut List<String>,
+    name: String,
+    kept: List<i32>,
+    dropped: List<i32>
+) -> List<i32> in kept@home kills names@items sends name to names {
+    names.push(name)
+    println!(\"{}\", dropped.len())
+    return kept
+}
+";
+
+#[test]
+fn hover_says_which_by_value_parameters_stay_in_the_call() {
+    let main = Path::new("src").join("main.dz");
+    let original = std::fs::read_to_string(regions_fixture().join(&main)).unwrap();
+    let text = format!("{original}{KEEPS_SOME}");
+    let overlay = |p: &Path| p.ends_with(&main).then(|| text.clone());
+    // The editor's path, which places memory only when a hover asks (T-0023).
+    let a = analyse_with(&regions_fixture(), &overlay, Mode::Editor);
+    assert!(!a.diags.has_errors(), "{:?}", a.diags);
+    let f = main_file(&a);
+    let says = |name: &str| {
+        format!("`{name}`: stays in the call; what a caller passes keeps the caller's region")
+    };
+
+    // `weigh` only reads its list and drops it: on the function, at its declaration and at
+    // a call, and on the parameter, where it is bound and where it is used.
+    for hover in [
+        hover_nth(&a, f, &text, "fn weigh(", 0, 3),
+        hover_nth(&a, f, &text, "weigh(xs)", 0, 0),
+        hover_nth(&a, f, &text, "fn weigh(xs", 0, 9),
+        // `sum_squares` reads a list of its own the same way, first.
+        hover_nth(&a, f, &text, "in xs {\n        total += x", 1, 3),
+    ] {
+        assert!(hover.contains(&says("xs")), "{hover}");
+    }
+    // Under the signature or the parameter's type, as a section of its own.
+    let on_param = hover_nth(&a, f, &text, "fn weigh(xs", 0, 9);
+    assert!(on_param.starts_with("```dazzle\nxs: List<i32>\n```\n\n---\n\n"), "{on_param}");
+
+    // A function that keeps what it is given says so in its clauses, and nothing more.
+    let keep_some = hover_nth(&a, f, &text, "fn keep_some", 0, 3);
+    assert!(keep_some.contains(&says("dropped")), "{keep_some}");
+    let added = text.find(KEEPS_SOME).unwrap();
+    for kept in ["kept", "name", "names"] {
+        assert!(!keep_some.contains(&says(kept)), "{keep_some}");
+        let at = added + KEEPS_SOME.find(&format!("    {kept}: ")).unwrap() + 4;
+        let on_kept = ide::info_at(&a, f, at as u32).and_then(|i| i.hover).unwrap_or_default();
+        assert!(on_kept.starts_with(&format!("```dazzle\n{kept}: ")), "{on_kept}");
+        assert!(!on_kept.contains("stays in the call"), "{on_kept}");
+    }
+    // A function with no parameter taken by value has nothing to say.
+    let none = hover_nth(&a, f, &text, "fn sum_squares", 0, 3);
+    assert!(none.starts_with("```dazzle\nfn sum_squares"), "{none}");
+    assert!(!none.contains("stays in the call"), "{none}");
+}
+
 /// The line each place is on, 1-based, and its text there: what a reader of the result sees.
 fn lines_of(a: &Analysis, places: &[(FileId, Span)]) -> Vec<(usize, String)> {
     let mut out: Vec<(usize, String)> = places
