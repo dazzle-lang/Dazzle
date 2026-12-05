@@ -62,6 +62,12 @@ Same checksums with clang++ and g++, no ThreadSanitizer report, 16 cores:
 **Proposed to the user, undecided:** keep it as an opt-in mode of the same program
 (`battle 8000 20 parallel`), the default staying serial for the comparison.
 
+**Checked 2026-12-05:** still as above; `separate` and `fight` in `main.dz` are serial and
+the rewrite was not kept. The times in this file were taken when Dazzle compiled through
+C++, so "clang++" and "g++" in the tables are the compilers that built the Dazzle half then.
+Dazzle now builds through C (T-0342), so whoever picks this up measures again with clang and
+gcc; the C++ and Rust halves (`main.cpp`, `rust/`) are unchanged.
+
 ## Where the code is
 
 | Piece | Location |

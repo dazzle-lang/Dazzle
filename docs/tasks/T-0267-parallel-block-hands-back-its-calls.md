@@ -50,7 +50,7 @@ Why this over Rust's tuple, `let (mesh, path) = parallel { build_mesh(…) find_
    block ends only once the call has.
 3. **Where it is built.** A result that owns memory is made on a worker, whose region is its
    own (§22.6), so it goes on the heap, as what a pass makes does. A plain value is built in
-   the caller's frame: the C++ is one uninitialised slot per `let` in the block's function,
+   the caller's frame: the generated C is one uninitialised slot per `let` in the block's function,
    which the worker's call fills.
 4. **A fallible call** (`!->`) needs its `or` there, since a failure is not a value (§9):
    `let mesh = build_mesh(&chunk) or Mesh::empty()` runs the fallback on the worker. **`or

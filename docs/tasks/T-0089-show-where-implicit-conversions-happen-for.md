@@ -5,20 +5,21 @@ milestone: M12
 status: open
 kind: feature
 area: llm-tooling
-where: `dz_check` (the `ImplicitAs` call `Body::implicit_as` inserts), `dz` CLI, `dz_lsp`
+where: `dz_check` (the `ImplicitAs` call `implicit_as` in `check.rs` inserts), `dz` CLI, `dz_lsp`
 ---
 
 **What is missing.** Since r78 an argument may convert on its own through `ImplicitAs<T>`
 (§7.2, D-0089): `c_len(name)` is really `c_len(ImplicitAs::convert(&name))`. The source does
 not show it, and no tool does either. The checker records it, as a `Callee::Method` named
-`convert` on the trait, but nothing reads it back out except the C++, where it is
-`ImplicitAs_cstr__std_String__convert(name)`.
+`convert` on the trait, but nothing reads it back out except the generated C, where it is
+`std_String__ImplicitAs_cstr__convert(&name)` (checked 2026-12-05; `dz check --format=json`
+still lists no conversions).
 
 **Why it matters.** An implicit step is exactly what a reader, human or LLM, cannot see,
 and what makes a bug hard to find: a conversion that copies, or picks the wrong one of a
 type's two targets, or a `convert` with a side effect. An LLM working from the source alone
 will reason as if the argument were passed as written. It needs a way to ask "what does
-this call actually do with its arguments?" without reading generated C++.
+this call actually do with its arguments?" without reading generated C.
 
 **What it would take.** Three readers of the same fact, cheapest first:
 

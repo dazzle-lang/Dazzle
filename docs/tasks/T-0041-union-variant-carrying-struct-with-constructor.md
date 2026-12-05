@@ -14,16 +14,22 @@ a variant carrying a struct *is* that struct's literal. A struct that declares a
 one. So the two rules meet and the variant becomes unbuildable:
 
 ```dz
-struct Sound { Sound(id: i32) { … } }
-
-union Event {
-    Quit
-    Sound(Sound)
+struct Sound {
+    pub id: i32
+    pub Sound(id: i32) { self.id = id }
 }
 
-let e = Event::Sound(Sound{ id: 5 })    // DZ0543: Sound has a constructor
-let e = Event::Sound(5)                  // there is no spelling for this
+union Event {
+    Quit {}
+    Sound                               // a bare variant: it carries a `Sound` (§7.5)
+}
+
+let e = Event::Sound{ id: 5 }           // DZ0543: `Sound` has a constructor
+let e = Event::Sound(5)                 // DZ0503 "`Event` is not callable", and DZ0543
+let e: Event = Sound(5)                 // DZ0501: expected `Event`, found `Sound`
 ```
+
+(Checked 2026-12-05, with the variant spelling §7.5 has now; all three are refused as shown.)
 
 The union itself is fine: it compiles, it switches, and it drops its payload correctly
 (r47). It is only *constructing* that one shape that has no spelling.

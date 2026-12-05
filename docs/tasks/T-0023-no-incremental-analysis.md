@@ -143,11 +143,14 @@ layers says exactly what one with nothing kept says, after an edit to the root, 
 dependency, and with an imported C++ header (`kept_layers_are_what_checking_afresh_makes`).
 
 **What is left.** The editor's side is done: what a keystroke re-does whole now is the
-cheap part, and the expensive passes redo only the edited body. A build is still whole: it
-is one process, so it keeps nothing from the last one, and re-analysing what an edit did
-not touch is most of an edit's rebuild at scale (`docs/tasks/README.md`, the 0.3 plan).
-Keeping these caches on disk between builds runs into what T-0025 found: a checked body is
-made of `Rc`-shared types, and loading them back costs about what checking them does.
+cheap part, and the expensive passes redo only the edited body. A build keeps records on
+disk and re-runs ownership, instantiation and C lowering only for the modules an edit can
+affect (`crates/dz/src/reuse.rs`; for the C output, T-0349, 2026-12-03), but parsing,
+resolution, type checking and placement still run whole in every build: on the 100-module
+project a one-line edit's build is 1.53 s, of which placement 0.24 s and type checking
+0.19 s (T-0349). Keeping the type checker's caches on disk between builds runs into what
+T-0025 found: a checked body is made of `Rc`-shared types, and loading them back costs about
+what checking them does. (Checked against the code 2026-12-05.)
 - **Copying a kept layer out**, ~11 ms of a keystroke. Avoiding it needs a table and HIR
   the check can add to without changing what a kept layer holds (shared, persistent
   structures, or a check that can be rolled back to a layer's end): a design of its own.

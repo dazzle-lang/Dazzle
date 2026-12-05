@@ -363,14 +363,13 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (11 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (10 open)
 
 - **[T-0003](tasks/T-0003-handle-or-with-value-fallback.md)** A handle's `or` with a value fallback · feature, ownership
 - **[T-0041](tasks/T-0041-union-variant-carrying-struct-with-constructor.md)** A union variant carrying a struct with a constructor cannot be built · deferral, checker
-- **[T-0045](tasks/T-0045-methods-on-untyped-literal.md)** Methods on an untyped literal · deferral, checker
 - **[T-0046](tasks/T-0046-converting-mat4-raylib-matrix-copies-field.md)** Converting `Mat4` to raylib's `Matrix` is a transpose, not a cast · deferral, interop
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
-- **[T-0051](tasks/T-0051-open-ended-range-held-in-variable.md)** An open-ended range held in a variable · deferral, codegen
+- **[T-0051](tasks/T-0051-open-ended-range-held-in-variable.md)** An open-ended range held in a variable · bug, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
 - **[T-0088](tasks/T-0088-explicit-as-t-trait-user-defined.md)** An explicit As<T> trait: user-defined conversions written with as · feature, language
 - **[T-0089](tasks/T-0089-show-where-implicit-conversions-happen-for.md)** Show where implicit conversions happen, for LLMs and debugging · feature, llm-tooling
@@ -381,11 +380,10 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0257](tasks/T-0257-panic-in-game-code-must-not.md)** A panic in game code must not take down an editor that runs the game in-process · design, tooling
 
-## M15 — `dz bench`, and the C++ comparison (3 open)
+## M15 — `dz bench`, and the C++ comparison (2 open)
 
-- **[T-0184](tasks/T-0184-emit-only-standard-library-declarations-program.md)** Emit only the standard library declarations a program reaches · feature, tooling
 - **[T-0188](tasks/T-0188-panic-location-names-its-file-as.md)** A panic's location names its file as the project's path was spelled on the command line · design, tooling
-- **[T-0238](tasks/T-0238-virtual-method-with-body-cannot-promise.md)** A virtual method with a body cannot promise what its overrides kill · design, ownership
+- **[T-0238](tasks/T-0238-virtual-method-with-body-cannot-promise.md)** An override may kill more than its base's clause promises, so a call through the base frees what a caller holds · bug, ownership
 
 ## M16 — Packages: dependencies that are fetched (1 open)
 
@@ -425,12 +423,11 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0336](tasks/T-0336-hover-says-which-by-value-parameters.md)** The hover says which by-value parameters stay in the call · feature, ownership
 - **[T-0340](tasks/T-0340-skip-drop-value-built-by-function.md)** Skip the drop of a value built by a function value, or by a trait default an implementation inherits · feature, ownership
 
-## none — not scheduled (17 open)
+## none — not scheduled (16 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
-- **[T-0091](tasks/T-0091-static-cannot-hold-struct-with-array.md)** A static cannot hold a struct with an array field that has no default · design, language
 - **[T-0093](tasks/T-0093-recipe-for-library-several-single-headers.md)** A recipe for a library of several single headers is not documented · feature, llm-tooling
 - **[T-0138](tasks/T-0138-game-ten-thousand-lines-test-ties.md)** A game of ten thousand lines, to test ties and placement at scale · feature, language
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership

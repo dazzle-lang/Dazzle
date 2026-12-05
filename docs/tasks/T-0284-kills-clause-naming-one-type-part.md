@@ -17,4 +17,4 @@ limitation and not a hole (found attacking §22.8 on 2026-11-28).
 | Piece | Location |
 |---|---|
 | A function type's clauses | `FnKills::Known` (`crates/dz_hir/src/ty.rs`); `fn_type_sig` in `crates/dz_check/src/ties.rs` |
-| The keys a signature carries | `FnSig::tie_keys`, `Walker::key_at` |
+| The keys a signature carries | `tie_keys` in `crates/dz_check/src/lib.rs`; `key_at` in `crates/dz_check/src/ties.rs` |

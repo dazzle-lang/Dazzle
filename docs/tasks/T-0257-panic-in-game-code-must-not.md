@@ -22,17 +22,31 @@ it; a panic has to be stopped inside the process.
 1. **A panic handler** in `std`: code the engine registers that runs before the abort
    (flush the log, autosave, report). M17 already plans one for targets with no stdio.
    Needed under any answer; does not by itself keep the editor alive.
-2. **Panics that unwind, in development builds**, as Rust's `panic = "unwind"`: a panic
-   throws a C++ exception, caught by the engine around each system or frame. Dazzle's `drop`
-   is the C++ destructor, so unwinding runs every drop with no new code generation; and safe
-   code has no undefined behaviour (§1.1), so after a panic memory is intact and only the
-   game's own data may be half-updated, which the engine handles by dropping the frame or
-   restoring a snapshot (the type table, §13, already serialises any type). Shipping builds
-   keep `-fno-exceptions` and abort.
+2. **Panics that unwind, in development builds**, as Rust's `panic = "unwind"`: a panic is
+   caught by the engine around each system or frame. Safe code has no undefined behaviour
+   (§1.1), so after a panic memory is intact and only the game's own data may be
+   half-updated, which the engine handles by dropping the frame or restoring a snapshot (the
+   type table, §13, already serialises any type). Shipping builds abort.
 
-   Costs to decide against: development builds with exceptions on (size, build time); an
-   unwind must be caught before it crosses a C frame (a raylib callback), or the program
-   terminates anyway; and a worker's panic, which D-0096 has abort, would then come back out
-   of `join!`.
+   **Rewritten 2026-12-05 for the C output.** The 2026-11-18 discussion assumed Dazzle
+   compiled to C++, where a panic could throw a C++ exception and every `drop`, being a C++
+   destructor, would run on the way out with no new code generation. C has neither (D-0145,
+   T-0342): `dz_panic` (`crates/dz_c/src/runtime.rs`) prints and aborts, and a scope's drops
+   are calls the C output writes at each exit. So unwinding is now a code-generation choice:
+   - **`setjmp`/`longjmp` to the engine's catch**: cheap and portable, every C compiler
+     including TCC, but it skips the drops of every frame it leaves. Memory stays safe; what
+     those frames owned leaks, and a lock one held stays held.
+   - **Cleanups the unwinder runs**: the C output marks each owned local for cleanup and
+     builds development code with unwind tables, `__attribute__((cleanup))` with
+     `-fexceptions` on clang and GCC, `__try`/`__finally` under MSVC, and the panic raises a
+     forced unwind. Every drop runs; nothing for TCC, which would keep aborting.
+   - **Returning through every frame**: a panic sets a flag and every call checks it, as a
+     `!->` call's failure is checked. Portable and exact, and a branch after every call in a
+     development build.
+
+   Costs to decide against, whichever: an unwind must stop before it crosses a C library's
+   frame (a raylib callback), or the program is lost anyway; and a worker's panic, which
+   D-0096 has abort, would then come back out of the `parallel` block. A design for the
+   user, and a §21 row, since what a panic does changes.
 3. **What no in-process answer covers**: a segfault in a C library, a stack overflow, a
    driver fault. Unity has the same limit.

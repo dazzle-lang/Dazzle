@@ -2,11 +2,18 @@
 id: T-0045
 title: Methods on an untyped literal
 milestone: M12
-status: open
+status: done
+done: r173, 2026-11-30
 kind: deferral
 area: checker
 where: `dz_check/src/check.rs`, method lookup on a literal
 ---
+
+**Closed 2026-12-05: r173 did it** ([D-0134](../decisions/D-0134-slice-len-and-literal-receivers.md),
+the user's call). A method called on a literal, or on arithmetic of literals alone, takes the
+literal's default type (spec §2.5): `2.0.sqrt()` is an `f64`'s and `255.count_ones()` an
+`i32`'s. Both build through C and print `1.4142135623730951 8` (checked 2026-12-05);
+`tests/run/math` has `2.25.sqrt()` and `7.clamp(0, 3)`. What follows is the task as written.
 
 **What goes wrong.** A numeric literal is **untyped** until a context gives it a type — that
 is what lets `let x: u8 = 3` and `let y: f64 = 3` both work with no suffix and no conversion.

@@ -9,8 +9,22 @@ area: language
 
 **In the 0.3 plan since 2026-11-29**, as its seventh part, ahead of M21 and M22
 (`docs/tasks/README.md`). **The program is a roguelike**, the user's choice that day:
-`examples/roguelike`, about 5,100 lines of the 10,000 so far (with its sim). **What to build next, in order
-and with nothing left to ask, is "Next, from 2026-11-30" below.**
+`examples/roguelike`, about 5,300 lines of the 10,000 so far (with its sim, 2026-12-05).
+
+**Where it stands (checked 2026-12-05).** The three features of "Next, from 2026-11-30"
+below are all done (quests, aimed spells, menus and the replay). What that section left is
+still to do:
+
+1. **Measure the build** of the game, cold, warm and after a one-body edit, now through C,
+   the only output since T-0342. D-0145 and T-0341 timed one-function edits of
+   `tests/bench_programs/roguelike_frames` (the game's frame loop without the window), not
+   the game itself, and nothing is written here yet.
+2. **Write the next "Next"** toward 10,000 lines, chosen from what the three features found
+   (the section's "Where to stop").
+
+The game's history below was written while Dazzle compiled through C++; where it says a
+construct "did not compile to C++", that bug is fixed and the case is in the C build's tests
+too.
 
 ## Where the code is
 

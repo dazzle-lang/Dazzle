@@ -28,6 +28,11 @@ macro tally -> stmt {
 The second `count` is renamed along with the first, so it no longer names the module-level
 thing, and the error — if there is one — points at a name the user never wrote.
 
+**Checked 2026-12-05: still so.** With a function `count` and a macro (now written with a
+`pattern { ( ) }`, §12.1) whose expansion is `let mut count = 0` then `count += count()`,
+`dz expand` prints `count·1 += count·1()`, and the build says `count·1` is not a function,
+at the invocation.
+
 **Why it matters.** Rarely, because the shape is unusual: it needs a macro that writes the
 *same spelling* at two different scopes within one expansion. But when it happens it is the
 worst kind of failure — silent, or reported against an invented name — and it is not

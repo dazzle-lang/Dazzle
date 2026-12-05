@@ -37,7 +37,7 @@ left is the question below.
 |---|---|
 | The region check, two thirds of what is left | `analyse_regions`, `crates/dz_flow/src/ties/body.rs` |
 | Which modules a build finishes, and each module's record | `Records::select`, `Facts`, `crates/dz/src/reuse.rs` |
-| The full emit a build checks itself against | `DZ_INCREMENTAL=verify`, `verify_whole` in `crates/dz/src/main.rs` |
+| The full lowering a build checks itself against | `DZ_INCREMENTAL=verify`, `Reusing::verify` in `crates/dz/src/cbuild.rs` (the C build, T-0349) |
 
 **Question for the user: may placement run only for the modules an edit reaches?** What one
 body's placement reads of other modules' *bodies*, not their interfaces, is what T-0198's
@@ -73,3 +73,6 @@ and every generic body, against a per-module placement summary recorded with eac
 compared as its interface hash is, `whole_functions` seeded from the recorded answers, and
 `DZ_INCREMENTAL=verify` over a corpus of edit scenarios as the safety net in place of
 comparing every body. T-0142, whose summaries it carries, is done.
+
+**Checked 2026-12-05:** not built. Through the C output, T-0349 measured a one-line edit at
+100 modules at 1.53 s, of which placement is still 0.24 s, run whole.

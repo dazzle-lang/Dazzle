@@ -52,7 +52,7 @@ the user's call. **`spawn!` is not built:** the user chose type parameter packs 
 | Reference counts and memory tracker | `crates/dz_project/src/std/memory/` (`rc_block.dz`, `rc.dz`, `weak.dz`, `tracker.dz`) |
 | Type-keyed storage and milestone proof | `crates/dz_project/src/std/collections/type_map.dz` and `tests/bench_programs/ecs` |
 | `parallel { … }`: syntax | `crates/dz_lex/src/token.rs` (`Parallel`); `crates/dz_parse/src/stmt.rs` (`parse_stmt`); `StmtKind::Parallel` in `dz_ast` and `dz_hir` |
-| `parallel { … }`: one call each, main thread, `Send`/`Share` | `crates/dz_check/src/check/parallel.rs`; `parallel_call`/`parallel_needs` in `needs_main_thread` (`check.rs`); `holds_rc` in `threads.rs` |
+| `parallel { … }`: one call each, main thread, `Send`/`Share` | `crates/dz_check/src/check/parallel.rs`; `parallel_call`/`parallel_needs` in `needs_main_thread` (`check.rs`); `Send`/`Share` and the handles reached (`crosses`, `handles_reached`) in `threads.rs` |
 | `parallel { … }`: calls against each other | `crates/dz_flow/src/ties/body.rs` (`record_parallel`, `parallel_conflicts`, `moved_from`); `report.rs` (DZ0424, `call_name`) |
 | `parallel { … }`: placement, and `lends` | `crates/dz_flow/src/placement.rs` (`parallel_call`, `lent_shared_to`, `lends_anything`, `Cx::lent`); the rest of `lends` is in T-0265's table |
 | `parallel { … }`: emitted C and threads | `crates/dz_c/src/lower.rs` (`parallel`); `crates/dz_c/src/runtime.rs` (`dz_parallel_job`, `dz_native_parallel_run`) |

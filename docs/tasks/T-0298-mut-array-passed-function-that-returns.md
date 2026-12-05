@@ -27,4 +27,8 @@ bindings", which says nothing of the array's conversion to a slice in the argume
 
 ## Where the code is
 
-Not looked for. DZ0436 is reported from `crates/dz_flow/src/ties/`.
+Still refused as above on 2026-12-05.
+
+| Piece | Location |
+|---|---|
+| The refusal, "aggregate view bindings are not modeled yet" | `bind_views` in `crates/dz_flow/src/ties/body.rs` |

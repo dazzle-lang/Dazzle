@@ -26,7 +26,7 @@ every pass that it could avoid, each with the reason and the fix:
 Shown as `dz hints` on the command line, `--format=json` for tools and LLMs, and in the
 editor as hints on the loop, as placement's are.
 
-**And the time itself.** The generated C++ carries `#line` directives, so a sampling profiler
+**And the time itself.** The generated C carries `#line` directives, so a sampling profiler
 (perf, VTune, Instruments) already charges time to `.dz` lines. A `dz profile` could build
 with debug information, run one, and list the hottest loops beside their hints.
 

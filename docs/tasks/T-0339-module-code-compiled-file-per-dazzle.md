@@ -8,41 +8,50 @@ area: tooling
 ---
 
 Split out of [T-0338](T-0338-c-backend-measured-against-c.md) on 2026-12-02 so that the C
-prototype's numbers measure the language alone. This change shrinks what an edit recompiles
-whatever the output language, so it belongs to both backends and is measured on its own.
+prototype's numbers measure the language alone. Rewritten for the C output on 2026-12-05,
+after the C++ output was deleted (T-0342).
 
-**Why.** Today a module's code is one generated file plus its instances file (T-0191; a clean
-build compiles the two together, T-0199). In `roguelike_frames` (2026-12-01/02, debug build),
-editing one function in the game module recompiles `rogue.cpp`, 2.4 MB for ~4,200 lines of
-Dazzle across 21 source files: 0.75 s of clang in an edit that takes 1.09 s. With a file per
-Dazzle source file, the edit recompiles only the edited file's part. That is roughly the
-module's code divided by its file count, plus the module header each file parses (already
-precompiled, T-0195). Estimated, not measured.
+**What it is.** The C build writes one `.c` file per module and one `.inst.c` for its
+generic instances, and compiles each to one object (`build/c/obj/`). An edit to one function
+recompiles the whole of its module's `.c`. With a `.c` per Dazzle source file, it would
+recompile only the edited file's part.
+
+**Why.** In `tests/bench_programs/roguelike_frames` (checked 2026-12-05), the game module
+`rogue` is ~4,300 lines of Dazzle across 21 source files and becomes `rogue.c`, about 1.0 MB
+of C (1,174 `static` functions), plus `rogue.inst.c`, about 0.4 MB. Editing one function in
+`rng.dz` recompiles all of `rogue.c`. A one-function edit's build took ~1.7 s with a debug
+`dz` through the system's clang; D-0145's measurements, with a release `dz`, put the same
+edit at 511 ms through clang and 263 ms through TCC. How
+much a split saves is estimated, not measured: roughly the module's C divided by its file
+count, plus what each file then has to repeat.
 
 **What to work out first:**
 
-- **What a file's code needs from its siblings.** Today functions local to a file can be
-  `static` in the module's one file (`file_local_fns`). Split up, every cross-file call needs
-  a prototype in the module header, and the header must not change when only a body does,
-  or every file recompiles anyway.
-- **What the incremental build redoes.** Decisions are made per module (the fingerprints in
-  `docs/log/tooling.md`, T-0199's section onward). An edit has to mark only its own file's
-  object stale, not the whole module, unless something the other files read has changed:
-  a signature, a type, a placement decision another body reads, or the set of called
-  instance methods.
+- **What a file's C needs from its siblings.** A module's `.c` is self-contained: it
+  includes only `dz_rt.h` and writes every type definition and prototype it uses itself
+  (`pieces::assemble` puts it together from named pieces, T-0349), and most of its
+  functions are `static`. Split up, each file's C repeats the type
+  definitions it uses, and every function called across files becomes extern with a
+  prototype. A body edit must leave the other files' text unchanged, or they recompile too.
+- **What the incremental build redoes.** Lowering already works per piece and keeps what an
+  edit cannot affect (`crates/dz/src/reuse.rs`, T-0349), and a file whose text is unchanged
+  keeps its object (the `.key` beside each object). So an edit that changes only one source
+  file's pieces would recompile one file's C without new bookkeeping, if the pieces are
+  grouped by source file instead of by module.
 - **The instances file** stays one per module; an edit that changes no instance should not
   recompile it.
-- **Many small files from clean.** More translation units each parse the header. T-0199
-  measured this cost at 100 modules, so a clean build may need to combine files as T-0199
-  combines a module's pair.
+- **Many small files from clean.** More translation units, each repeating type definitions.
+  A clean build may want to combine them, as the C++ build combined a module's pair (T-0199).
 
 **Done means** `roguelike_frames`' one-function edit, and a clean build, measured before and
-after on the same day; the edit, run, and scale corpora pass; and the log entry written.
+after on the same day, with a release `dz` through clang and through TCC; the edit, run, and
+scale corpora pass; and the log entry written. Compiler work only, for `docs/log/`.
 
 **Where the code is**
 
 | Piece | Where |
 |---|---|
-| What a module emits | `crates/dz_c/src/lib.rs` (`emit`), `crates/dz_c/src/pieces.rs` (how a file is put together) |
-| The incremental build, combining, the compile | `crates/dz/src/build.rs` |
-| Why a module is two files and how they are combined | `docs/log/tooling.md`, T-0191, T-0195, T-0199 |
+| Lowering into named pieces, and a file put together from them | `crates/dz_c/src/lib.rs` (`emit`), `crates/dz_c/src/pieces.rs` (`assemble`) |
+| Which modules are lowered, the store of kept pieces | `crates/dz/src/reuse.rs` (`select`, `Records::store`) |
+| The C build: a file's object kept by its key, the compile, the link | `crates/dz/src/cbuild.rs` |
+| The C++ build's history of module files | `docs/log/tooling.md`, T-0191, T-0195, T-0199 |

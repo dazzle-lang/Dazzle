@@ -27,7 +27,10 @@ benchmark program went from 58–63 ms to 40–46 ms, ownership from 22–26 ms 
   reuse: its record names the shared folder its files were compiled from, which is what kept
   it emitted, and it is kept when its sources, the root manifest (which decides its `#if`s),
   its placement and the generic bodies are unchanged and the folder still holds its files.
-  Emitting went from 20 ms to 6 ms.
+  Emitting went from 20 ms to 6 ms. *(That was the C++ output. Since 0.4 `std`'s C is
+  lowered into pieces kept between builds like any module's (T-0349, `crates/dz/src/reuse.rs`),
+  and `std.c`, `std.inst.c` and the runtime are compiled once per user and shared by every
+  project (T-0350, `crates/dz/src/shared.rs`, `c_object_dir`).)*
 - **its checked layer is not copied.** `dz build` analyses once, so it hands `std`'s layer
   to the analysis (`dz_driver::analyse_once`, `dz_check::check_with`) rather than keeping
   it for a next analysis and copying it out: the type check 16 ms to 12 ms.
@@ -49,7 +52,7 @@ cache no second analysis would read), parsing ~13 ms, placement ~11 ms, instanti
 - **Every command that analyses once hands the layer over** (`analyse_once`): `check`,
   `placements`, `hir`, `test`, `bench`, `api` and `query`, as `build`, `cpp` and `run`
   already did. `fix` and `rename` analyse again after their edit, and keep it. ~8 ms.
-- **A command that makes no C++ places memory only if it reads it** (`generates_no_code`:
+- **A command that makes no C places memory only if it reads it** (`generates_no_code`:
   `check`, `placements`, `hir`, `api`, `query`), through `Analysis::placements`, as the
   editor does. ~11 ms on hello, ~180 ms on the roguelike.
 - **…and instantiates for its diagnostics only, leaving `std`'s own instances out**
@@ -85,4 +88,4 @@ built:
 | which commands analyse once, and which make no code | `crates/dz/src/main.rs`, `dz_main` |
 | placement and `std`'s instances skipped where no code is made | `crates/dz_driver/src/lib.rs`, `generates_no_code`, `NO_CODE` in `analyse_selecting`; `crates/dz_mono/src/lib.rs`, `diagnose_only` |
 | ownership leaving `std` out | `crates/dz_flow/src/lib.rs`, `check_files` and `check_std` |
-| `std`'s C++ kept between builds | `crates/dz/src/reuse.rs`, `select`, `kept_shared`; `crates/dz/src/shared.rs`, `Shared::kept` |
+| `std`'s C kept between builds, and compiled once per user | `crates/dz/src/reuse.rs`, `select`, `Records::store`; `crates/dz/src/shared.rs`, `c_object_dir` |

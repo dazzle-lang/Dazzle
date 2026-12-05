@@ -9,7 +9,7 @@ area: concurrency
 
 **Asked by the user on 2026-11-27**, after T-0266 made `Rc` and `Weak` counts atomic in any
 program with a `parallel` block, a `parallel for` or `spawn`. Then every `Rc` in such a
-program pays an atomic increment, about 20 cycles where a plain one is 1, and the C++
+program pays an atomic increment, about 20 cycles where a plain one is 1, and the C
 compiler can no longer cancel the count up and down every `or` and `if let` does, even for
 an `Rc` only ever used on one thread. The user asked for it to be decided per usage, not for
 the whole program. Not decided yet; the two options discussed:
@@ -27,9 +27,9 @@ the whole program. Not decided yet; the two options discussed:
    so it is atomic for every value of it; a container is two instances; a function given
    both kinds is compiled twice. Much more work, and invisible in the language.
 
-Per call site is not possible: a handle's drop is a C++ destructor, one per type, so the
-same `Rc<Texture>` cannot count plainly in one function and atomically in another without
-two C++ types or a check at run time. `spawn` needs neither, since it takes no `Rc`.
+Per call site is not possible: a handle's drop is one generated C function per type (the
+C++ output's destructor before T-0342), so the same `Rc<Texture>` cannot count plainly in
+one function and atomically in another without two C types or a check at run time. `spawn` needs neither, since it takes no `Rc`.
 
 The recommendation was per type first, per field built on it once a benchmark shows what it
 saves. A spec change to §22.4 either way.

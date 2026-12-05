@@ -21,7 +21,7 @@ The user's idea, from settling [T-0136](T-0136-writing-static-unsafe-so-mutable-
 **What it is.** A kill of a static ripples up every caller's `kills` clause and stops at an
 entry point, which nothing in Dazzle calls, so nothing outside it holds a reference into
 the static. Today the entry points are `main`, `#[test]` and `#[bench]`. A program has
-others: a callback C calls, a function exported to C++ (§15.5), a hot-reloaded module's
+others: a callback C calls, a function exported to C (§15.5), a hot-reloaded module's
 entry (M13). Such a function still has to name its static kills, or write them in
 `unsafe`.
 

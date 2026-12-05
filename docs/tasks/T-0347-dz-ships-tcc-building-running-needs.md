@@ -69,7 +69,8 @@ of Ninja on the machine); Linux has run only in CI.
   `crt1.o` and `libc.so`, from `libc6-dev` or `glibc-devel`. A machine without them needs
   them installed, or a bundled C library (musl) later.
 - **No compiler at all**, end to end: a Windows machine with no Visual Studio or LLVM running
-  `dz new hello && dz run hello`, once C is the default (T-0342).
+  `dz new hello && dz run hello`. Since T-0342 (2026-12-05) C is the only output, so
+  nothing stands in the way of trying it but the machine.
 
 **Done when** a machine with Dazzle installed and no C compiler runs `dz new hello && dz run
 hello`, and `tests/run` passes through the bundled TCC on Linux, Windows and macOS.

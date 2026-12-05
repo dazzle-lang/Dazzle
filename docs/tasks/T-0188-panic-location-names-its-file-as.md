@@ -10,8 +10,9 @@ where: `location` in `crates/dz_c/src/lower.rs` and `Gen::location` in `crates/d
 
 **What it is.** A `SourceLocation` (`#location`, `#file`, a panic's "at" line) names its
 file exactly as the project's path was given: `dz run game` prints `game/src/main.dz:13`,
-`dz run /home/me/game` prints the full path, and `dz run .` from inside it `./src/main.dz`.
-Spec §12.7 says only "the source file of the current call site".
+`dz run /home/me/game` prints the full path, and `dz run .` from inside it `src/main.dz`
+(checked through the C output on 2026-12-05). Spec §12.7 says only "the source file of the
+current call site".
 
 **Why it matters.** Every generated file holds these strings, so building one project by two
 spellings of its path changes every file and compiles every one again; T-0012 found it. The

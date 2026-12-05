@@ -2,10 +2,18 @@
 id: T-0091
 title: A static cannot hold a struct with an array field that has no default
 milestone: none
-status: open
+status: done
+done: r172, 2026-11-30
 kind: design
 area: language
 ---
+
+**Closed 2026-12-05: r172 did it** ([D-0132](../decisions/D-0132-three-small-conveniences.md),
+the user's call, 2026-11-30). A struct literal may leave out any field whose type has a
+default where it is written, not only fields with an `= …`, which is option 2 below. So
+`static APP: Fountain = Fountain{}`, with `m_parts: [4096]P`, checks, builds through C and
+runs, every particle at its default (checked 2026-12-05). Nothing was left to do here; the
+task was not named when r172 landed.
 
 **What it is.** A `static` needs a constant initialiser (§7.7), and a struct literal must
 name every field that has no declared default (`DZ0512`, §6.2). A fixed array has no

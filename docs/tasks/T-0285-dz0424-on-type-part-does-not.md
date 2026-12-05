@@ -17,4 +17,4 @@ type's part spell it the same way.
 | Piece | Location |
 |---|---|
 | A part as a step | `Index::Type`, `Index::Generic` (`crates/dz_flow/src/ties.rs`): a hash, which would need the type kept beside it |
-| Spelling a place | `show` in `crates/dz_flow/src/ties/report.rs` |
+| Spelling a place | `render` in `crates/dz_flow/src/ties/report.rs` |
