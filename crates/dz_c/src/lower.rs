@@ -2477,6 +2477,21 @@ impl<'g, 'a> Lower<'g, 'a> {
                         && self.g.mangle(pointee(from)) != self.g.mangle(pointee(to)) =>
                 {
                     let c = self.g.c_ty(to);
+                    // A C++ class's base may be anywhere in it: its wrapper moves the
+                    // pointer as C++ does (T-0018).
+                    if let (Ty::Named { sym: d, .. }, Ty::Named { sym: b, .. }) =
+                        (pointee(from), pointee(to))
+                    {
+                        let (d, b) = (*d, *b);
+                        if self.g.wrapped(d).is_some() && self.g.wrapped(b).is_some() {
+                            return match self.g.upcast(d, b) {
+                                Some(up) => Expr::Cast(c, Box::new(Expr::call(up, vec![v]))),
+                                None => self.unsupported(
+                                    "a C++ class kept on the heap, passed as its base",
+                                ),
+                            };
+                        }
+                    }
                     Expr::Cast(c, Box::new(v))
                 }
                 // A `&str` or `&[]T` is the view itself, but a raw pointer to one points at

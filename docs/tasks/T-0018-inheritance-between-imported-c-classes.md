@@ -2,7 +2,7 @@
 id: T-0018
 title: Inheritance between imported C++ classes
 milestone: M7b
-status: open
+status: done
 kind: feature
 area: interop
 where: `crates/dz_cppimport/src/clang.rs` (`record`, `collect_methods`, `collect_fields`); `crates/dz_check/src/lib.rs` (`collect_base`); `crates/dz_c/src/wrap.rs`
@@ -78,3 +78,32 @@ multiple-inheritance pair. A derived object calls a base method, reads a base fi
 passed where the base is wanted. In the multiple-inheritance pair, the second base's method
 sees the right `this`, which a test checks with a value that only the correct adjustment
 returns.
+
+**Done (2026-12-05).** As planned, with two departures. A base's method is not called
+through the base's wrapper after an upcast: the derived class's wrapper calls it on the
+derived object, `static_cast<Square*>(p)->doubled()`, and C++ moves `this` itself, which is
+correct under every kind of inheritance and needs no conversion in the C. And a base's
+offset is not read with `clang_getOffsetOfBase`, which is libclang 20's: each inherited
+field's offset in the derived class is asked of C++, `__builtin_offsetof(Square, tag)`,
+written beside the header and evaluated (`base_offsets`).
+
+`Walker::inherit` and `inherited` (`crates/dz_cppimport/src/clang.rs`) read the public
+`CXXBaseSpecifier`s, recursively, and give the class its bases' public fields and methods:
+its own hide theirs, a name two bases give is dropped as C++'s ambiguity, a base reached by
+two paths is not a base, and a field of a `virtual` base is left out with the reason. Their
+C++ paths are `DeclKind::Struct::bases`. An abstract class has no default constructor
+(`default_constructible`), since C++ cannot make one. The checker keeps the bases as
+`StructSig::foreign_bases`, apart from `base`, whose fields a Dazzle struct flattens at
+offset zero; `inherits_from` reads both, and `handle_upcast` refuses a C++ class, since an
+`Rc`'s pointer is not moved. Lowering calls `dz_w_<lib>_<Class>_up<k>_<i>`, a wrapper per
+base that is a `static_cast` (`Gen::upcast`, `up_symbol` in `crates/dz_c/src/wrap.rs`), where
+a `&Square` becomes a `&Shape`. A class the C keeps on the heap is not converted: its C value
+is the box, and the conversion is DZ0801.
+
+Downcasts are not part of it, and a Dazzle struct deriving from an imported class stays
+DZ0541 (T-0009). The header cache format is 11.
+
+Tested by `tests/run/cppinterop` (`Square : Shape`, whose `doubled()` reaches `area()` through
+the vtable; `Item : Named, Sized`, whose `grown()`, `size` and `size_of(&item)` read 3 only
+when the pointer is moved to `Sized`) and `a_derived_class_has_its_bases_members_and_converts_to_them`
+in `crates/dz_cppimport/tests/import.rs`.

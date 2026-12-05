@@ -331,11 +331,10 @@ the release workflow and installer (T-0076).
 **When asked what there is to work on**, answer from the 0.4 plan at the top of this
 section, in its order. Other milestones' open tasks come after.
 
-## M7b — Full C and C++ interop (10 open)
+## M7b — Full C and C++ interop (9 open)
 
 - **[T-0009](tasks/T-0009-dazzle-struct-implementing-imported-c-abstract.md)** A Dazzle struct implementing an imported C++ abstract class · design, interop
 - **[T-0010](tasks/T-0010-proof-on-real-libraries-dear-imgui.md)** Proof on real libraries: Dear ImGui and Jolt fixtures · feature, interop
-- **[T-0018](tasks/T-0018-inheritance-between-imported-c-classes.md)** Inheritance between imported C++ classes · feature, interop
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
 - **[T-0355](tasks/T-0355-what-c-exception-becomes-when-it.md)** What a C++ exception becomes when it reaches a wrapper · design, interop

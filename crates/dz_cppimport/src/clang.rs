@@ -440,6 +440,7 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
         w.direct = paths.iter().map(|p| absolute(p)).collect();
         type_macros(&mut w, index, &c_main, &c_args);
         instantiate(&mut w, index, &c_main, &c_args, req.instantiate);
+        base_offsets(&mut w, index, &c_main, &c_args);
         w.finish();
         let path = paths.first().cloned().unwrap_or_default();
         // An anonymous struct a field holds has a name Dazzle made, not a typedef's.
@@ -746,6 +747,7 @@ unsafe fn instantiate(
             methods,
             move_only,
             consts,
+            bases: Vec::new(),
         };
         w.push_cpp(name.to_owned(), cpp, Vec::new(), anchor, kind);
     }
@@ -758,6 +760,98 @@ unsafe fn instantiate(
                 false => "a class",
             };
             w.skip(name.clone(), anchor, format!("`{cpp}` does not name {what}"));
+        }
+    }
+}
+
+/// A field a class inherits, with its type as clang has it, for its size.
+struct Inherited {
+    field: Field,
+    cursor_ty: CXType,
+}
+
+/// The type of `c`'s field `name`, as clang has it.
+unsafe fn field_type(c: CXCursor, name: &str) -> CXType {
+    let found = children(c).into_iter().find(|f| {
+        clang_getCursorKind(*f) == CXCursor_FieldDecl && string(clang_getCursorSpelling(*f)) == name
+    });
+    match found {
+        Some(f) => clang_getCursorType(f),
+        None => clang_getCursorType(c),
+    }
+}
+
+/// Where each inherited field is in the class inheriting it (T-0018). libclang gives a
+/// field's offset only in the class declaring it, and a base's offset in a derived class
+/// only from version 20, so C++ is asked: `__builtin_offsetof(Square, tag)`, written beside
+/// the header and evaluated as a constant. A field it cannot place, a bit-field, is left
+/// out of the class, saying so.
+unsafe fn base_offsets(w: &mut Walker, index: CXIndex, main: &CString, args: &[CString]) {
+    if w.base_fields.is_empty() {
+        return;
+    }
+    let Some(mut source) = w.header_includes() else { return };
+    for (k, (cpp, field, _)) in w.base_fields.iter().enumerate() {
+        source.push_str(&format!(
+            "constexpr unsigned long long __dz_off_{k} = __builtin_offsetof({cpp}, {field});\n"
+        ));
+    }
+    let contents = cstring(&source);
+    let mut unsaved = CXUnsavedFile {
+        Filename: main.as_ptr(),
+        Contents: contents.as_ptr(),
+        Length: contents.as_bytes().len() as c_ulong,
+    };
+    let argv: Vec<*const c_char> = args.iter().map(|a| a.as_ptr()).collect();
+    let mut tu: CXTranslationUnit = std::ptr::null_mut();
+    let code = clang_parseTranslationUnit2(
+        index,
+        main.as_ptr(),
+        argv.as_ptr(),
+        argv.len() as c_int,
+        &mut unsaved,
+        1,
+        CXTranslationUnit_SkipFunctionBodies,
+        &mut tu,
+    );
+    let mut offsets: HashMap<usize, u64> = HashMap::new();
+    if code == CXError_Success && !tu.is_null() {
+        for c in children(clang_getTranslationUnitCursor(tu)) {
+            if clang_getCursorKind(c) != CXCursor_VarDecl {
+                continue;
+            }
+            let var = string(clang_getCursorSpelling(c));
+            let Some(k) = var.strip_prefix("__dz_off_").and_then(|k| k.parse().ok()) else {
+                continue;
+            };
+            if let Some(ConstValue::Int(v)) = evaluate(c) {
+                offsets.insert(k, v as u64);
+            }
+        }
+        clang_disposeTranslationUnit(tu);
+    }
+    for (k, (cpp, field, size)) in std::mem::take(&mut w.base_fields).into_iter().enumerate() {
+        match offsets.get(&k) {
+            Some(&at) => {
+                if let Some(layout) = w.layouts.get_mut(&cpp) {
+                    let at = FieldAt { name: field, offset_bits: at * 8, size, bits: 0 };
+                    layout.fields.push(at);
+                }
+            }
+            None => {
+                let Some(d) = w.decls.iter_mut().find(|d| d.cpp == cpp) else { continue };
+                let DeclKind::Struct { fields, .. } = &mut d.kind else { continue };
+                let Some(i) = fields.iter().position(|f| f.name == field) else { continue };
+                let f = fields.remove(i);
+                w.skipped.push(Skipped {
+                    name: format!("{}.{field}", d.name),
+                    scope: d.scope.clone(),
+                    loc: f.loc,
+                    reason: "a field of a base whose place in the class the import cannot read"
+                        .to_owned(),
+                    help: None,
+                });
+            }
         }
     }
 }
@@ -923,6 +1017,9 @@ struct Walker {
     /// Function templates, qualified: what a `[cpp.instantiate]` key names when it is not
     /// a class (spec §15.4, T-0361).
     fn_templates: HashSet<String>,
+    /// Each field a class inherits, by the class's C++ path, with its size: placed in the
+    /// class's layout once [`base_offsets`] has read where it is (T-0018).
+    base_fields: Vec<(String, String, u64)>,
     /// Records the header defines somewhere, so a forward declaration of one of them is
     /// passed over rather than imported as a handle.
     defined: HashSet<String>,
@@ -1382,6 +1479,7 @@ impl Walker {
                     methods: Vec::new(),
                     move_only: false,
                     consts: Vec::new(),
+                    bases: Vec::new(),
                 };
                 self.push_at(c, name, loc, kind);
             }
@@ -1395,12 +1493,18 @@ impl Walker {
         let cpp = self.qualified(&name);
         self.collect_fields(c, &name, Some(&cpp), &mut fields);
         let is_union = clang_getCursorKind(c) == CXCursor_UnionDecl;
-        let (methods, move_only) = self.collect_methods(c, &name);
+        let (mut methods, move_only) = self.collect_methods(c, &name);
         let consts = self.collect_consts(c, &name);
+        let bases = if is_cpp_record(c) {
+            self.inherit(c, &name, &cpp, loc, &mut fields, &mut methods)
+        } else {
+            Vec::new()
+        };
         if let Some(layout) = self.layout(c, clang_getCursorType(c)) {
             self.layouts.insert(cpp, layout);
         }
-        let kind = DeclKind::Struct { fields, opaque: false, is_union, methods, move_only, consts };
+        let kind =
+            DeclKind::Struct { fields, opaque: false, is_union, methods, move_only, consts, bases };
         self.push_at(c, name.clone(), loc, kind);
         if is_cpp_record(c) {
             self.nested(c, name);
@@ -1526,39 +1630,7 @@ impl Walker {
             } else {
                 None
             };
-            if clang_isFunctionTypeVariadic(clang_getCursorType(m)) != 0 {
-                self.skip(full, mloc, "a variadic function; spec §15.2 imports a fixed-arity one");
-                continue;
-            }
-            let Some(params) = self.parameters(m, &full, mloc) else { continue };
-            let result = clang_getCursorResultType(m);
-            let ret = if is_ctor { CType::Void } else { self.map_type(result) };
-            if let Some(reason) = refused(&ret, Place::Result) {
-                let help =
-                    (matches!(ret, CType::Std(_)) || ret.is_view()).then(|| self.shim_help(m));
-                self.skip_with(full, mloc, reason, help);
-                continue;
-            }
-            // A `static` member function has no receiver: Dazzle calls it through the type,
-            // `Buffer::make(8)`, as an associated function (spec §7.3, §15.2).
-            let receiver = if is_ctor || clang_CXXMethod_isStatic(m) != 0 {
-                None
-            } else if clang_CXXMethod_isConst(m) != 0 {
-                Some(Receiver::Ref)
-            } else {
-                Some(Receiver::MutRef)
-            };
-            let method = Method {
-                name: mname,
-                loc: mloc,
-                params,
-                ret_cast: !is_ctor && self.mismatched_spelling(result).is_some(),
-                ret,
-                receiver,
-                docs: doc_comment(m),
-                is_ctor,
-                op: None,
-            };
+            let Some(method) = self.method(m, mname, &full, mloc, is_ctor) else { continue };
             match pending {
                 None => out.push(method),
                 Some(kind) => {
@@ -1571,6 +1643,186 @@ impl Walker {
             }
         }
         (out, destructs && !copyable)
+    }
+
+    /// A member function as Dazzle calls it, or `None`, its reason recorded, when a type in
+    /// it does not cross.
+    unsafe fn method(
+        &mut self,
+        m: CXCursor,
+        name: String,
+        full: &str,
+        loc: Loc,
+        is_ctor: bool,
+    ) -> Option<Method> {
+        if clang_isFunctionTypeVariadic(clang_getCursorType(m)) != 0 {
+            self.skip(
+                full.to_owned(),
+                loc,
+                "a variadic function; spec §15.2 imports a fixed-arity one",
+            );
+            return None;
+        }
+        let params = self.parameters(m, full, loc)?;
+        let result = clang_getCursorResultType(m);
+        let ret = if is_ctor { CType::Void } else { self.map_type(result) };
+        if let Some(reason) = refused(&ret, Place::Result) {
+            let help = (matches!(ret, CType::Std(_)) || ret.is_view()).then(|| self.shim_help(m));
+            self.skip_with(full.to_owned(), loc, reason, help);
+            return None;
+        }
+        // A `static` member function has no receiver: Dazzle calls it through the type,
+        // `Buffer::make(8)`, as an associated function (spec §7.3, §15.2).
+        let receiver = if is_ctor || clang_CXXMethod_isStatic(m) != 0 {
+            None
+        } else if clang_CXXMethod_isConst(m) != 0 {
+            Some(Receiver::Ref)
+        } else {
+            Some(Receiver::MutRef)
+        };
+        Some(Method {
+            name,
+            loc,
+            params,
+            ret_cast: !is_ctor && self.mismatched_spelling(result).is_some(),
+            ret,
+            receiver,
+            docs: doc_comment(m),
+            is_ctor,
+            op: None,
+        })
+    }
+
+    /// What C++ class `c` inherits from its public bases (T-0018): their public fields and
+    /// methods join its own, which hide any of the same name, as in C++. A name two bases
+    /// both give is ambiguous to C++ and is not taken. The wrappers call an inherited
+    /// method on the derived class, `static_cast<Square*>(p)->doubled()`, so C++ moves the
+    /// pointer to the base itself. An inherited field is placed at its offset in the
+    /// derived class, which [`base_offsets`] reads after the walk; one of a `virtual` base
+    /// has no place C knows, and is left out saying so. Returns the class's bases.
+    unsafe fn inherit(
+        &mut self,
+        c: CXCursor,
+        owner: &str,
+        owner_cpp: &str,
+        loc: Loc,
+        fields: &mut Vec<Field>,
+        methods: &mut Vec<Method>,
+    ) -> Vec<String> {
+        let (from_fields, from_methods, bases) = self.inherited(c, owner, false, 0);
+        let own: HashSet<String> = fields.iter().map(|f| f.name.clone()).collect();
+        for (f, through_virtual) in from_fields {
+            if own.contains(&f.field.name) {
+                continue;
+            }
+            if through_virtual {
+                self.skip(
+                    format!("{owner}.{}", f.field.name),
+                    loc,
+                    "a field of a `virtual` base, whose place in the class C++ decides as the \
+                     program runs",
+                );
+                continue;
+            }
+            let size = clang_Type_getSizeOf(f.cursor_ty);
+            self.base_fields.push((owner_cpp.to_owned(), f.field.name.clone(), size.max(0) as u64));
+            fields.push(f.field);
+        }
+        let own: HashSet<String> =
+            methods.iter().filter(|m| !m.is_ctor).map(|m| m.name.clone()).collect();
+        methods.extend(from_methods.into_iter().filter(|m| !own.contains(&m.name)));
+        bases
+    }
+
+    /// The public fields and methods `c`'s public bases give it, each with whether it came
+    /// through a `virtual` base, and the bases' C++ paths. `owner` names the class they
+    /// are for, in what is recorded.
+    unsafe fn inherited(
+        &mut self,
+        c: CXCursor,
+        owner: &str,
+        through_virtual: bool,
+        depth: u32,
+    ) -> (Vec<(Inherited, bool)>, Vec<Method>, Vec<String>) {
+        let mut per_base = Vec::new();
+        let mut bases: Vec<String> = Vec::new();
+        if depth > 16 {
+            return (Vec::new(), Vec::new(), bases);
+        }
+        for b in children(c) {
+            if clang_getCursorKind(b) != CXCursor_CXXBaseSpecifier
+                || clang_getCXXAccessSpecifier(b) != CX_CXXPublic
+            {
+                continue;
+            }
+            let ty = clang_getCanonicalType(clang_getCursorType(b));
+            let def = clang_getCursorDefinition(clang_getTypeDeclaration(ty));
+            if clang_Cursor_isNull(def) != 0 {
+                continue;
+            }
+            let Some(path) = self.cpp_path(def) else { continue };
+            let virt = through_virtual || clang_isVirtualBase(b) != 0;
+            // What a base would record about itself, it records where it is imported.
+            let (skipped, operators) = (self.skipped.len(), self.operators.len());
+            let mut own_fields = Vec::new();
+            self.collect_fields(def, owner, None, &mut own_fields);
+            let mut own_methods = Vec::new();
+            for m in children(def) {
+                if clang_getCursorKind(m) != CXCursor_CXXMethod
+                    || clang_getCXXAccessSpecifier(m) != CX_CXXPublic
+                {
+                    continue;
+                }
+                let name = string(clang_getCursorSpelling(m));
+                if is_operator(&name) {
+                    continue;
+                }
+                let Some(mloc) = self.place(m) else { continue };
+                let full = format!("{owner}::{name}");
+                if let Some(method) = self.method(m, name, &full, mloc, false) {
+                    own_methods.push(method);
+                }
+            }
+            self.skipped.truncate(skipped);
+            self.operators.truncate(operators);
+            let (up_fields, up_methods, up_bases) = self.inherited(def, owner, virt, depth + 1);
+            let field_names: HashSet<String> = own_fields.iter().map(|f| f.name.clone()).collect();
+            let method_names: HashSet<String> =
+                own_methods.iter().map(|m| m.name.clone()).collect();
+            let mut f: Vec<(Inherited, bool)> = own_fields
+                .into_iter()
+                .map(|field| {
+                    let cursor_ty = field_type(def, &field.name);
+                    (Inherited { field, cursor_ty }, virt)
+                })
+                .collect();
+            f.extend(up_fields.into_iter().filter(|(x, _)| !field_names.contains(&x.field.name)));
+            own_methods.extend(up_methods.into_iter().filter(|m| !method_names.contains(&m.name)));
+            per_base.push((f, own_methods));
+            bases.push(path);
+            bases.extend(up_bases);
+        }
+        // A name given by two bases is ambiguous to C++, and so is a base reached twice.
+        let mut count: HashMap<String, usize> = HashMap::new();
+        for (f, m) in &per_base {
+            let names: HashSet<&String> =
+                f.iter().map(|(x, _)| &x.field.name).chain(m.iter().map(|m| &m.name)).collect();
+            for n in names {
+                *count.entry(n.clone()).or_default() += 1;
+            }
+        }
+        let once = |n: &String| count.get(n) == Some(&1);
+        let (mut fields, mut methods) = (Vec::new(), Vec::new());
+        for (f, m) in per_base {
+            fields.extend(f.into_iter().filter(|(x, _)| once(&x.field.name)));
+            methods.extend(m.into_iter().filter(|m| once(&m.name)));
+        }
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        for b in &bases {
+            *seen.entry(b.clone()).or_default() += 1;
+        }
+        bases.retain(|b| seen[b] == 1);
+        (fields, methods, bases)
     }
 
     /// `Vec2 operator+(const Vec2& a, const Vec2& b)` outside the class: an operator of the
@@ -1973,6 +2225,7 @@ impl Walker {
             methods: Vec::new(),
             move_only: false,
             consts: Vec::new(),
+            bases: Vec::new(),
         };
         if let Some(layout) = self.layout(decl, clang_getCanonicalType(clang_getCursorType(f))) {
             self.layouts.insert(cpp.clone(), layout);
@@ -2503,6 +2756,7 @@ impl Walker {
                 methods: Vec::new(),
                 move_only: false,
                 consts: Vec::new(),
+                bases: Vec::new(),
             };
             self.push_cpp(name, cpp, scope, loc, kind);
         }
@@ -2808,6 +3062,10 @@ unsafe fn members_cursor(decl: CXCursor) -> CXCursor {
 /// Whether a class can be made with no arguments: a public constructor that takes none,
 /// or none declared at all, which leaves C++ its implicit one.
 unsafe fn default_constructible(decl: CXCursor) -> bool {
+    // An abstract class is made only as a part of a class deriving from it (T-0018).
+    if clang_CXXRecord_isAbstract(members_cursor(decl)) != 0 {
+        return false;
+    }
     let mut declared = false;
     for m in children(members_cursor(decl)) {
         if clang_getCursorKind(m) != CXCursor_Constructor {

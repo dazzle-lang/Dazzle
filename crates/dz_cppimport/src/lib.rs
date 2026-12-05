@@ -271,6 +271,12 @@ pub enum DeclKind {
         /// `Buffer::MAX` (spec §7.3, §15.2).
         #[serde(default)]
         consts: Vec<StaticConst>,
+        /// The C++ paths of the classes it derives from publicly, its bases' bases too, each
+        /// once: what a `&` to it converts to (spec §15.2, T-0018). A base reached by two
+        /// paths is not one, since C++ cannot say which of the two is meant. Its fields and
+        /// methods already hold what it inherits.
+        #[serde(default)]
+        bases: Vec<String>,
     },
     /// An unscoped enum's enumerators are *also* imported as [`DeclKind::Const`]s at the
     /// header's scope, since C code uses them as plain integers (spec §15.2).

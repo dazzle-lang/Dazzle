@@ -92,6 +92,11 @@ pub fn reset_symbol(module: &str, header: &Header, decl: usize) -> String {
     format!("{}_{}_reset_{decl}", prefix(module), sanitize(&header.decls[decl].name))
 }
 
+/// The wrapper that turns a pointer to class `decl` into one to its `base`th base (T-0018).
+pub fn up_symbol(module: &str, header: &Header, decl: usize, base: usize) -> String {
+    format!("{}_{}_up{base}_{decl}", prefix(module), sanitize(&header.decls[decl].name))
+}
+
 fn methods(d: &Decl) -> &[Method] {
     match &d.kind {
         DeclKind::Struct { methods, .. } => methods,
@@ -138,7 +143,7 @@ pub fn units(module: &str, header: &Header) -> Vec<Unit> {
                     });
                 }
             }
-            DeclKind::Struct { opaque: false, methods, .. } => {
+            DeclKind::Struct { opaque: false, methods, bases, .. } => {
                 let Some(layout) = header.layouts.get(&d.cpp) else { continue };
                 let t = &d.cpp;
                 let _ = writeln!(
@@ -181,6 +186,19 @@ pub fn units(module: &str, header: &Header) -> Vec<Unit> {
                         let _ = writeln!(
                             text,
                             "extern \"C\" void {sym}(void* p) {{ ::new (p) {t}(); }}"
+                        );
+                        symbols.push(sym);
+                    }
+                }
+                // A pointer to it as a pointer to each base: C++ moves it by where the base
+                // is, which only C++ knows under multiple or `virtual` inheritance (T-0018).
+                // Not for a class kept on the heap, whose C value is the box.
+                if !layout.boxed {
+                    for (b, base) in bases.iter().enumerate() {
+                        let sym = up_symbol(module, header, i, b);
+                        let _ = writeln!(
+                            text,
+                            "extern \"C\" void* {sym}(void* p) {{ return static_cast<{base}*>(static_cast<{t}*>(p)); }}"
                         );
                         symbols.push(sym);
                     }
@@ -617,6 +635,27 @@ impl Gen<'_> {
         let name = &self.table.struct_sig(sym)?.fields.get(index)?.name;
         let place = layout.fields.iter().find(|x| &x.name == name);
         Some(place.filter(|p| p.bits == 0 && p.offset_bits % 8 == 0).map(|p| p.offset_bits / 8))
+    }
+
+    /// The wrapper that turns a pointer to C++ class `derived` into one to its base `base`
+    /// (T-0018), or `None` where there is none: a class the C keeps on the heap, whose C
+    /// value is the box and not the object.
+    pub(crate) fn upcast(&mut self, derived: SymbolId, base: SymbolId) -> Option<String> {
+        let (_, base_header, j) = self.wrapped_decl(base)?;
+        let base_cpp = base_header.decls[j].cpp.clone();
+        if base_header.layouts.get(&base_cpp).is_some_and(|l| l.boxed) {
+            return None;
+        }
+        let (module, header, i) = self.wrapped_decl(derived)?;
+        let d = &header.decls[i];
+        let DeclKind::Struct { bases, .. } = &d.kind else { return None };
+        if !header.layouts.get(&d.cpp).is_some_and(|l| !l.boxed) {
+            return None;
+        }
+        let b = bases.iter().position(|x| *x == base_cpp)?;
+        let name = up_symbol(module, header, i, b);
+        self.declare_wrapper(&name, "void*", &["void*".to_owned()]);
+        Some(name)
     }
 
     /// Declares a wrapper the C calls, `ret name(params)`.

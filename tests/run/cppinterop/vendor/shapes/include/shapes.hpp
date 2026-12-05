@@ -210,6 +210,47 @@ public:
     int tag;
 };
 
+// Inheritance (T-0018): a derived class has its public bases' methods and fields, and a `&`
+// to it is a `&` to each base. `Square` reaches `Shape::doubled`, which calls back into
+// `Square::area` through C++'s own vtable.
+class Shape {
+public:
+    virtual ~Shape() = default;
+    virtual float area() const = 0;
+    float doubled() const { return area() * 2; }
+    int tag = 0;
+};
+
+class Square : public Shape {
+public:
+    explicit Square(float s) : side(s) { tag = 4; }
+    float area() const override { return side * side; }
+    float side;
+};
+
+inline float area_of(const Shape& s) { return s.area(); }
+
+// Multiple inheritance: `Sized` is the second base, placed after `Named` in an `Item`, so
+// `grown()`, `size` and `size_of(&item)` each see 3 only when the pointer to an `Item` is
+// moved to its `Sized`; unmoved, they would read `Named`'s 7.
+struct Named {
+    int id = 7;
+    int ident() const { return id; }
+};
+
+struct Sized {
+    int size = 3;
+    int grown() const { return size * 2; }
+};
+
+class Item : public Named, public Sized {
+public:
+    Item() {}
+    int weight = 1;
+};
+
+inline int size_of(const Sized& s) { return s.size; }
+
 // A function template: each instance the manifest names is a function of its own, by the
 // name given there (spec §15.4, T-0361).
 template <typename T>

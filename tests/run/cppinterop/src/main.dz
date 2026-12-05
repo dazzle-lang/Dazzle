@@ -110,6 +110,22 @@ fn main() {
     span.ends = shp::IntPair(4, 6)
     span.weight = 2
     println!("span {} {} {}", before, span.ends.first(), span.width())
+    // A derived class: its own method, its base's, its base's field, and passed as its base.
+    let sq = shapes::Square(3)
+    println!("square {} {} {} {}", sq.area(), sq.doubled(), sq.tag, shapes::area_of(&sq))
+    // The second of two bases: each of these sees it only through the moved pointer.
+    let mut item = shapes::Item()
+    let first = item.grown()
+    item.size = 5
+    println!(
+        "item {} {} {} {} {} {}",
+        item.ident(),
+        first,
+        item.grown(),
+        item.size,
+        shapes::size_of(&item),
+        item.weight,
+    )
     // A function template's instances, each by its own name.
     println!("biggest {} {}", shp::biggest_i32(3, 9), shp::biggest_f64(2.5, -1.0))
 

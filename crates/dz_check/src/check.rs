@@ -1833,8 +1833,11 @@ impl<'a, 'c> Body<'a, 'c> {
             return false;
         }
         match (wa.as_slice(), ha.as_slice()) {
+            // A C++ class's base may be anywhere in it, so a handle's pointer to one is not
+            // a pointer to the other (T-0018): only a Dazzle struct's base converts.
             ([Ty::Named { sym: base, args: ba }], [Ty::Named { sym: derived, args: da }]) => {
                 self.is_base_of(*base, ba, *derived, da)
+                    && self.cx.table.with_bases(*derived).contains(base)
             }
             _ => false,
         }

@@ -870,6 +870,67 @@ struct Holder {
 }
 
 #[test]
+fn a_derived_class_has_its_bases_members_and_converts_to_them() {
+    // T-0018, spec §15.2 — a public base's public fields and methods are the derived
+    // class's, its own hiding theirs; a name two bases give is C++'s ambiguity and is not
+    // taken; an inherited field is placed where C++ put it in the derived class; one of a
+    // `virtual` base is left out saying why; a private base gives nothing.
+    let header = "namespace pr {
+struct A { int a = 1; int x = 0; int get() const { return a; } int both() const { return 0; } };
+struct B { int b = 2; int x = 0; int both() const { return 1; } };
+struct C : A, B { int c = 3; int get() const { return c; } };
+struct V { int v = 4; int seen() const { return v; } };
+struct D : virtual V { int d = 5; };
+struct E : private A { int e = 6; };
+struct F : C { int f = 7; };
+}
+";
+    let Some(h) = import_text("t0018", "probe.hpp", header) else { return };
+    let class = |name: &str| {
+        let d = h.decls.iter().find(|d| d.name == name).unwrap_or_else(|| panic!("{h:#?}"));
+        let DeclKind::Struct { fields, methods, bases, .. } = &d.kind else {
+            panic!("{:?}", d.kind)
+        };
+        let mut f: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
+        let mut m: Vec<String> = methods.iter().map(|m| m.name.clone()).collect();
+        f.sort();
+        m.sort();
+        (f, m, bases.clone(), d.cpp.clone())
+    };
+    let (fields, methods, bases, cpp) = class("C");
+    // `x` and `both` are in both bases; `get` is `C`'s own.
+    assert_eq!(fields, ["a", "b", "c"]);
+    assert_eq!(methods, ["get"]);
+    assert_eq!(bases, ["::pr::A", "::pr::B"]);
+    // `b` is in the second base, after `A`'s two `int`s.
+    let layout = &h.layouts[&cpp];
+    let at = |n: &str| layout.fields.iter().find(|f| f.name == n).map(|f| f.offset_bits / 8);
+    assert_eq!((at("a"), at("b"), at("c")), (Some(0), Some(8), Some(16)), "{layout:#?}");
+
+    // A base's base is a base too, and what it gives comes with it.
+    let (fields, _, bases, cpp) = class("F");
+    assert_eq!(fields, ["a", "b", "c", "f"]);
+    assert_eq!(bases, ["::pr::C", "::pr::A", "::pr::B"]);
+    assert_eq!(
+        h.layouts[&cpp].fields.iter().find(|f| f.name == "b").map(|f| f.offset_bits),
+        Some(64)
+    );
+
+    let (fields, methods, bases, _) = class("D");
+    assert_eq!(
+        (fields, methods, bases),
+        (vec!["d".to_owned()], vec!["seen".to_owned()], vec!["::pr::V".to_owned()])
+    );
+    let skipped =
+        h.skipped.iter().find(|s| s.name == "D.v").unwrap_or_else(|| panic!("{:#?}", h.skipped));
+    assert!(skipped.reason.contains("`virtual` base"), "{}", skipped.reason);
+
+    let (fields, methods, bases, _) = class("E");
+    assert_eq!((fields, methods), (vec!["e".to_owned()], Vec::<String>::new()));
+    assert!(bases.is_empty());
+}
+
+#[test]
 fn a_c_header_has_no_operators_of_its_cplusplus_part() {
     // Box2D's `math_functions.h` gives `b2Vec2` its operators under `#ifdef __cplusplus`.
     // The header is C's, which C includes and in which there is no operator to call, so

@@ -299,6 +299,11 @@ pub struct StructSig {
     pub fields: Vec<FieldSig>,
     /// `struct Button : UiElement` — the one struct this one inherits from (18.32).
     pub base: Option<SymbolId>,
+    /// An imported C++ class's public bases, its bases' bases too: what a `&` to it
+    /// converts to (spec §15.2, T-0018). Not [`StructSig::base`], whose fields a Dazzle
+    /// struct holds at offset zero and flattens into its own: the import has placed a C++
+    /// class's inherited fields already, wherever C++ put them.
+    pub foreign_bases: Vec<SymbolId>,
     /// The base's type arguments, `[i32]` for `struct Button : Panel<i32>` — written in
     /// terms of this type's own parameters, `[T]` for `struct Slider<T> : Panel<T>`. Empty
     /// for a base that is not generic (T-0035).
@@ -969,7 +974,9 @@ impl TypeTable {
     /// Does `sym` inherit from `base`, at any depth? A `&Derived` is usable as a `&Base`
     /// exactly when this is true (spec §7.3, 18.32).
     pub fn inherits_from(&self, sym: SymbolId, base: SymbolId) -> bool {
-        sym != base && self.with_bases(sym).contains(&base)
+        sym != base
+            && (self.with_bases(sym).contains(&base)
+                || self.struct_sig(sym).is_some_and(|s| s.foreign_bases.contains(&base)))
     }
 
     /// What stops code in `module`, inside the functions of `within`, from building a `t` at
@@ -1934,7 +1941,15 @@ impl Ctx<'_> {
                         ret_home: Vec::new(),
                         ret_in_span: None,
                     }),
-                    DeclKind::Struct { fields, opaque, is_union, methods, move_only, consts } => {
+                    DeclKind::Struct {
+                        fields,
+                        opaque,
+                        is_union,
+                        methods,
+                        move_only,
+                        consts,
+                        bases,
+                    } => {
                         let mut sig = StructSig {
                             fields: fields
                                 .iter()
@@ -1959,6 +1974,18 @@ impl Ctx<'_> {
                             },
                             ..StructSig::default()
                         };
+                        sig.foreign_bases = bases
+                            .iter()
+                            .filter_map(|b| {
+                                match self.foreign_ty(
+                                    module.id,
+                                    &dz_project::cppimport::CType::Named(b.clone()),
+                                ) {
+                                    Ty::Named { sym, .. } => Some(sym),
+                                    _ => None,
+                                }
+                            })
+                            .collect();
                         self.foreign_methods(module.id, f, &d.qualified(), methods, &mut sig);
                         self.foreign_operators(module.id, f, sym, &d.qualified(), methods);
                         sig.consts = consts
