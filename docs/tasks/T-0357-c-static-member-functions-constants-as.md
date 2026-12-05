@@ -1,0 +1,50 @@
+---
+id: T-0357
+title: C++ static member functions and constants as associated items
+milestone: M7b
+status: open
+kind: feature
+area: interop
+where: `crates/dz_cppimport/src/clang.rs` (`collect_methods`); `crates/dz_c/src/wrap.rs`; the checker's associated functions
+---
+
+**What is missing.** Probed 2026-12-05:
+
+```cpp
+class Buffer {
+public:
+    static int live();                 // left out: "a static member function; Dazzle has no associated functions yet"
+    static constexpr int MAX = 1024;   // left out, with no record
+};
+```
+
+`pr::Buffer::live()` and `pr::Buffer::MAX` are DZ0305, "`Buffer` has no member". The
+reason for leaving out the first is no longer true: Dazzle has associated functions
+(`Buffer<f32>::with_capacity(8)`, spec §3, §7), and the r190 row of §15.2 says that is what
+a static member function becomes. Jolt reaches much through static functions
+(`JPH::Factory::sInstance`, `JPH::RegisterTypes`), and so do engine singletons.
+
+## Where the code is
+
+| What | Where |
+|---|---|
+| A static method left out | `collect_methods` in `crates/dz_cppimport/src/clang.rs`, `clang_CXXMethod_isStatic` |
+| A class's members as Dazzle sees them | `Method` and `Receiver` in `crates/dz_cppimport/src/lib.rs`; `DeclKind::Struct { methods }` in `crates/dz_check/src/lib.rs` near line 1931 |
+| A wrapper over a method | `Gen::callable` in `crates/dz_c/src/wrap.rs`; `Target` names a free function or a class member |
+| Resolving `Type::name` | `crates/dz_resolve/src/walk.rs`, "`{owner}` has no member" |
+
+**What to build.**
+
+1. **Static functions.** Import a static method as a `Method` with `receiver: None` and
+   `is_ctor: false`, and give the checker an associated function on the class from it. The
+   wrapper calls `pr::Buffer::live(args…)`, and has no `this`. Overloads and default
+   arguments follow §15.3 as for any method.
+2. **Static constants.** A `static constexpr` or `static const` data member of integer,
+   float or enum type, which libclang can evaluate (`clang_Cursor_Evaluate`), becomes an
+   associated constant with that value, as a namespace's `constexpr` does in T-0359.
+3. **Static variables.** A `static` data member that is not constant is a global
+   variable, and follows T-0359's rule.
+
+**Done when** `tests/run/cppinterop` calls a static member function (one overloaded, one
+with a default argument) and reads a `static constexpr` member. A static variable is left out
+with T-0359's reason, and `dz api lib::Buffer` lists the static function under the class.

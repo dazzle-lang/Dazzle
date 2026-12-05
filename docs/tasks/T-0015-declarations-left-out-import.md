@@ -1,42 +1,62 @@
 ---
 id: T-0015
-title: Declarations left out of an import
+title: Show why an imported declaration was left out
 milestone: M7b
 status: open
-kind: deferral
+kind: feature
 area: interop
-where: `dz_cppimport`, `Header::skipped`
+where: `crates/dz_cppimport` (`Header::skipped`); `crates/dz_resolve/src/walk.rs`; `crates/dz_check/src/check.rs`; `crates/dz/src/api.rs`; `crates/dz_lsp/src/ide.rs`
 ---
 
-**What this row is.** The catalogue of what `import cpp` does *not* bring across. Each is
-recorded in `Header::skipped` with a reason, so nothing is silently dropped — but nothing
-surfaces the list to the user either, which is the first thing to fix.
+**Rewritten 2026-12-05** from a probe of C++ import through the C output. The October text
+listed what was skipped in 0.1. Function pointers, its main item, have since been imported:
+`int apply(int (*f)(int), int x)` takes a Dazzle `fn`.
 
-| Skipped | Why | Owed by |
-|---|---|---|
-| **Variadic functions** (`...`) | Dazzle has no varargs, by design (§12.9) | [T-0008](T-0008-variadic-c-functions.md) |
-| **Function pointers** as parameters or members | the Dazzle `fn` type and the C convention need matching up | this row |
-| A **`wchar_t` pointer** | no Dazzle type for it; its width is platform-dependent | this row |
-| An **rvalue reference** `T&&` | Dazzle's `move` is not C++'s, and there is nothing to map it to | probably never — document it |
-| A **`static` member function** | needs associated functions on a type (§7), which Dazzle does not have | §7 work, not interop |
-| A **member whose type does not follow from a template instantiation's argument binding** | the importer resolves template members by substituting the instantiation's arguments, and gives up where that does not determine the type | this row |
+**What is wrong.** The importer leaves out what Dazzle cannot map. It records each one, with
+its reason, in `Header::skipped`, and the per-user cache on disk keeps that list. Nothing
+reads it. So a program that names one is told only that the name does not exist:
 
-**Why it matters.** Function pointers are the one that bites: a C library's callback is a
-function pointer, so every C API that calls you back — raylib's `SetTraceLogCallback`, a
-sort comparator, an allocator hook — is unreachable. That is a large share of what makes a C
-library configurable. The `wchar_t` case bites on Windows-specific headers. The rest are
-genuinely rare.
+```
+error[DZ0305]: `Buffer` has no member `live`          (a static member function)
+error[DZ0305]: namespace `pr` has no `ramp`           (returns a std::vector<float>)
+error[DZ0505]: `Named` has no field `numbers`         (a field of type std::vector<int>)
+error[DZ0520]: `StrVec` has no method `push_back`     help: did you mean `pop_back`?
+```
 
-**What it would take.**
+`dz api lib` lists what was imported, and nothing of what was not. The last help points
+away from the cause. C++ operators (`operator+`) are left out with no record at all
+(`collect_methods`' `continue`). So are fields that `drop_dangling` removes (T-0354).
 
-1. **Surface the list.** `Header::skipped` already holds everything needed; nothing reads it.
-   A warning naming the count per header, and a full listing in
-   `dz api <module>` ([T-0061](T-0061-api-dump-dz-api-module.md)), turns "that function does
-   not exist" into "that function was skipped because it is variadic". This is small and
-   worth doing before any of the rest.
-2. **Function pointers**, the one real feature here: map a C function-pointer parameter to a
-   Dazzle `fn` type, with §15.2's pointer conventions in between, and decide what a Dazzle
-   function passed as one must satisfy (no captures, since a C function pointer has no
-   environment, and an `extern` calling convention on the emitted side).
-3. The rest get a line each in the spec saying they are not imported and what to do instead,
-   rather than being left to be discovered.
+## Where the code is
+
+| What | Where |
+|---|---|
+| The list | `Header::skipped` and `Skipped { name, loc, reason }` in `crates/dz_cppimport/src/lib.rs`; filled by `Walker::skip` and `drop_dangling` in `clang.rs` |
+| Operators left out without a record | `collect_methods` in `clang.rs`, "An operator is spelled `operator+`" |
+| A path that names nothing | `crates/dz_resolve/src/walk.rs`: "namespace `{owner}` has no", "`{owner}` has no member", "module `{module_name}` has no" |
+| A field or method that does not exist | `crates/dz_check/src/check.rs` ("has no field") and the method lookup that reports DZ0520 |
+| `dz api` | `crates/dz/src/api.rs` |
+| Hover and completion | `crates/dz_lsp/src/ide.rs`, `hover` |
+
+**What to build.**
+
+1. **Record everything left out.** That includes operators until T-0358 imports them, and
+   fields and methods (T-0354). Record each under the name a program would write it by,
+   `Buffer::live` or `Named.numbers`, so a lookup can find it.
+2. **Errors.** Where the resolver or checker fails to find a name, look it up among the
+   header's left-out names first. If it is there, keep the code (DZ0305, DZ0505, DZ0520) and
+   add a note: "`live` is in the header, but was left out of the import: a static member
+   function (§15.2)". Skip the "did you mean" in that case. A reason from D-0147 (a
+   standard library type) also gets T-0356's shim help.
+3. **`dz api`.** After a module's declarations, print "left out of the import:" and one line
+   for each, with its reason. `dz api lib::Buffer` prints the class's own.
+4. **The editor.** Completion after `Buffer::` does not offer a left-out name. Hovering an
+   unresolved one shows the reason, as the error does.
+
+**Done when**
+- A header with one declaration of each kind left out has a `crates/dz/tests` snapshot of
+  the errors. The kinds are: a static member function, an operator, a field of a missing
+  type, a method using a missing type, a function returning a standard library type, and a
+  variadic that is not printf's kind. Each error carries its note.
+- A test pins the "left out" section of `dz api` for the same header.
+- A test in `dz_lsp` pins the hover over one of them.

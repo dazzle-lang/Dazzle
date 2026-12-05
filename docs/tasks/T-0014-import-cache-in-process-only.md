@@ -2,7 +2,7 @@
 id: T-0014
 title: The import cache is in-process only
 milestone: M7a
-status: open
+status: done
 kind: deferral
 area: interop
 where: `dz_cppimport`, the header cache
@@ -43,3 +43,8 @@ importer produces from it (§15), which is a much smaller and more stable thing.
    — it may be faster to reload a PCH than to deserialise, but it ties the cache to the
    libclang version, which the shipped-beside-`dz` plan
    ([T-0076](T-0076-release-workflow-installer-with-libclang-bundled.md)) makes a moving part.
+
+**Done (closed 2026-12-05): T-0101 built it.** Imported headers are kept on disk between
+processes, in `crates/dz_cppimport/src/disk.rs`, keyed by the headers, flags, instantiations,
+the `dz` executable and `LIBCLANG_PATH`, and used while every file the parse read is
+unchanged. Found by the 2026-12-05 review of the C++ tasks.

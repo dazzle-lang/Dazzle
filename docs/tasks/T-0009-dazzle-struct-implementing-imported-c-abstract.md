@@ -3,58 +3,85 @@ id: T-0009
 title: A Dazzle struct implementing an imported C++ abstract class
 milestone: M7b
 status: open
-kind: feature
+kind: design
 area: interop
+where: `crates/dz_check/src/lib.rs` (`collect_base`, DZ0541); `crates/dz_c/src/wrap.rs`; `crates/dz/src/wrap.rs`
 ---
 
-**What is missing.** Subclassing an imported C++ class from Dazzle, and having C++ call back
-into the Dazzle methods through its vtable:
+**Rewritten 2026-12-05** for the C output. The October plan let C++ build the vtable "since
+Dazzle emits C++". It does not any more (D-0145), so `dz` has to write the C++ subclass
+itself, among the wrappers (D-0146).
 
-```dz
-struct MyListener : jolt::ContactListener {
-    fn OnContactAdded(&mut self, a: ^jolt::Body, b: ^jolt::Body) override { … }
-}
+**What is missing.** Probed 2026-12-05:
 
-physics.SetContactListener(&my_listener)      // C++ dispatches into Dazzle
+```cpp
+class Listener {
+public:
+    virtual ~Listener() = default;
+    virtual void on_event(int code) = 0;
+};
+void fire(Listener& l, int code);
 ```
 
-Today naming an imported class as a base is refused outright
-([T-0018](T-0018-inheritance-between-imported-c-classes.md), `DZ0541`), so this does not
-start.
+```dz
+struct Printer : pr::Listener {      // DZ0541: imported from C++, cannot be a base yet
+    pub seen: i32 = 0
+}
+```
 
-**Why it matters.** This is **how modern C++ libraries are extended**, and the libraries
-that matter for a game are extended this way or not at all. Jolt's `ContactListener`,
-`BroadPhaseLayerInterface` and `ObjectLayerPairFilter` are abstract classes the user is
-*required* to subclass — there is no function-pointer alternative — so a Dazzle game cannot
-use Jolt at all without this. ImGui's rendering and platform backends are the same shape.
-A C library's callback is a function pointer and already works; a C++ library's callback is
-usually a virtual method, and that is this row.
+Jolt cannot be used without this. `ContactListener`, `BroadPhaseLayerInterface`,
+`ObjectVsBroadPhaseLayerFilter` and `ObjectLayerPairFilter` are abstract classes a program
+must implement, and there is no function-pointer alternative. A C library's callback is a
+function pointer, and that already works (`apply(int (*)(int), int)` takes a Dazzle `fn`).
+A C++ library's callback is usually a virtual method, and that is this task.
 
-**What it would take, in order.**
+**How it would work.** For each Dazzle struct that names an imported abstract class as its
+base, `dz` writes a C++ class among the wrappers:
 
-1. [T-0018](T-0018-inheritance-between-imported-c-classes.md): the importer records the base
-   relation, `collect_base` accepts an imported class as a base, and `&Derived` → `&Base`
-   emits a C++ conversion. That alone gets the *layout* right.
-2. **Virtual dispatch in the other direction.** Dazzle's `override` currently overrides a
-   Dazzle `virtual`. Overriding an imported `virtual` means the generated C++ struct
-   genuinely deriving from the header's class and writing `override` on the method, so the
-   C++ compiler builds the vtable — which is the easy part, since Dazzle emits C++ and C++
-   already knows how to do this. The work is in the checker: matching a Dazzle method
-   against an imported virtual's signature, with the pointer and reference conventions of
-   §15.2 in between, and reporting a mismatch at the method rather than letting g++ report
-   it in generated code (invariant 5).
-3. **What a pure virtual means.** An abstract class has methods with no body, and an
-   implementer must provide all of them. That is what a Dazzle `trait` says, so the natural
-   mapping is "an imported abstract class is checked like a trait's required methods", and
-   the diagnostic for a missing one should read like the trait one does.
-4. **Lifetime and ownership at the boundary.** `SetContactListener(&my_listener)` hands C++
-   a pointer it will hold across frames, and a `&T` cannot be stored in a Dazzle field
-   (D-0003) precisely because Dazzle does not track that. Here the C++ side stores it. §1.1
-   says a dangling `^T` is the programmer's problem, so the answer is presumably that this
-   takes a `^mut T` and the programmer keeps the listener alive — but it should be said
-   deliberately rather than fallen into.
-5. [T-0010](T-0010-proof-on-real-libraries-dear-imgui.md) is how it gets proven: a Jolt
-   fixture with a real `ContactListener` is the test that this works, and nothing smaller
-   really is.
+```cpp
+struct dz_impl_game_Printer final : pr::Listener {
+    void* self;                                       // the Dazzle object
+    void on_event(int code) override { game__Printer__on_event(self, code); }
+};
+extern "C" pr::Listener* dz_impl_game_Printer_new(void* self) { return new dz_impl_game_Printer{ {}, self }; }
+extern "C" void dz_impl_game_Printer_delete(pr::Listener* p) { delete p; }
+```
 
-Steps 2–4 each want a decision recorded; step 1 is prerequisite work with no design in it.
+`game__Printer__on_event` is the C output's own function for the Dazzle method, declared
+`extern "C"` here. The C++ object is the one C++ holds. The Dazzle struct owns it, and its
+drop deletes it. Passing `&mut p` where a `pr::Listener&` is wanted passes that object.
+T-0018's inheritance supplies the base's other methods.
+
+**Decisions for the user**, each to record:
+
+1. **The syntax**: `struct Printer : pr::Listener`, Dazzle's own inheritance (r30), which
+   the probe tried; or `impl pr::Listener for Printer`, as if the abstract class were a
+   trait. The first matches C++ and Dazzle's inheritance. The second matches what the
+   check is: every pure virtual is a required method, as a trait's are, and its error
+   should read like the trait's.
+2. **Which methods**: only pure virtuals must be written. An overridable virtual with a
+   body may be written, and calls C++'s when it is not. That means a second forwarder
+   per virtual.
+3. **Lifetime at the boundary.** `physics.SetContactListener(&listener)` keeps the
+   pointer across frames. §15.2 makes that call `unsafe` unless the recipe's `keeps`
+   vouches for it, which is the rule for any pointer C keeps. So the programmer keeps the
+   listener alive, and the drop is the only safe way to free the C++ object. This should be
+   said in the spec, not fallen into.
+4. **Threads.** Jolt calls listeners from its job threads. A forwarder calling Dazzle on
+   another thread means the struct must be `Share` and its method may not be
+   `#[main_thread]` (§22). The check should require it where the recipe says the library
+   calls back from threads.
+
+## Where the code is
+
+| What | Where |
+|---|---|
+| An imported base refused | `collect_base` in `crates/dz_check/src/lib.rs`, "is imported from C++, and cannot be a base yet" |
+| The wrappers written and compiled | `crates/dz_c/src/wrap.rs` (`units`); `crates/dz/src/wrap.rs` |
+| A Dazzle method's C name | `impl_fn_name` in `crates/dz_c/src/lib.rs` |
+| Inheritance of imported classes | T-0018 |
+
+**Done when** the user has decided the four points. Then `tests/run/cppinterop` implements
+an abstract class with two pure virtuals and one virtual with a body, and passes it to a
+C++ function that calls each. A struct missing a pure virtual gets the trait-like error.
+T-0010's Jolt proof then uses a real `ContactListener`.

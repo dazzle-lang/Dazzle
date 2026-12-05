@@ -225,7 +225,7 @@ libclang pass runs once and not on every build.
 | a default argument, `int flags = 0` | the parameter may be left out, as a Dazzle default may (§7.2), and C++ supplies the header's value: `ImGui::Begin("Scene")` for `Begin(const char*, bool* = NULL, int = 0)` |
 | a bit-field, `unsigned on : 1` | an ordinary member to read and assign. It has no address, so `&` on one is refused (`DZ0706`) |
 | a function pointer, `void (*)(const RGFW_event *)` | `fn(^RGFW_event)` (§5.4): a Dazzle function is handed to C as a callback |
-| member function | method — `const` takes `&self`, any other `&mut self`. A `static` one needs associated functions, which Dazzle does not have yet, and is left out with that reason |
+| member function | method — `const` takes `&self`, any other `&mut self`. A `static` one is left out: an associated function (§7) is what it should be, and is not built yet |
 | constructor | a constructor call, `Counter(10)`. A class whose constructors all take arguments has no default, so what builds an element at its default, `List::resize`, is refused for it (`DZ0590`); a `List` of it is otherwise like any other |
 | destructor | **C++ runs it**, through its wrapper, where Dazzle drops the value, as it runs a Dazzle type's `drop`. The type is move-only, so it is never destroyed twice |
 | C++ copy constructor | not called: a class with a destructor is move-only whether or not it has one (D-0146). A class with no destructor is plain data, and copies as C copies it |
@@ -235,6 +235,7 @@ libclang pass runs once and not on every build.
 | overload set | see §15.3 |
 | `virtual` method | callable normally; Dazzle types cannot inherit from it |
 | template | not imported unless explicitly instantiated (§15.4) |
+| a C++ standard library type, `std::string`, `std::vector<T>`, `std::function`, `std::unique_ptr<T>` | **not imported**: a declaration whose type uses one by value or by reference is left out, with its reason shown, and a program reaches it through a shim of its own (§15.6). Three forms cross, since none carries ownership: `std::string_view` as a parameter takes a `str`; `std::span<T>` and `std::span<const T>` as parameters take `&mut []T` and `&[]T`; and a pointer to one, `std::string*`, is a handle (§18.40), named through the import's key, `lib::std::string`. A view returned or held in a field is left out, since what it points at lives as long as C++ says `[DECIDED — D-0147]` |
 | macro `#define X 1` | constant, emitted by its own name: an integer is untyped, a float `f32` when written with `f` and untyped otherwise (§18.38). A macro whose value is another expression clang can type keeps that type — raylib's `RAYWHITE` is a `Color` |
 | function-like macro | not imported |
 | variadic `...` | **printf's kind** — declared `format(printf, N, N+1)`, its format the last fixed parameter, as `ImGui::Text(const char* fmt, ...)` and `SDL_Log` are — takes one text where the format was: `ImGui::Text(format!("{} fps", fps))`. The call passes it after a `"%s"` format, so a `%` in it is printed, never read as a specifier, and nothing unchecked crosses. Any other variadic function is not imported; use a fixed-arity one (D-0111) |
@@ -353,21 +354,16 @@ want, and they are imported as ordinary concrete types:
 
 ```toml
 [cpp.instantiate]
-"std::vector<float>"           = "StdVecF32"
 "JPH::Array<JPH::BodyID>"      = "BodyIdArray"
-```
-
-```toml
-[cpp.libs.stdvector]
-import = ["vector"]
-
-[dependencies]
-cppstd = { cpp = "stdvector" }
+"JPH::Ref<JPH::Shape>"         = "ShapeRef"
 ```
 
 ```dz
-let v: cppstd::StdVecF32
+let bodies: jolt::BodyIdArray
 ```
+
+A template of the C++ standard library, `std::vector<float>`, is refused on the manifest's
+line: its types do not cross (§15.2, D-0147).
 
 The Dazzle name is a name of the header's module, whatever namespaces the C++ type sits in;
 its wrappers write the instantiation itself (§15.6). The type's members are the template's,
@@ -433,3 +429,26 @@ a reference or a pointer returned to a class kept on the heap; a bit-field of a 
 which a C struct of the same layout cannot place. A wrapper over a declaration that does not
 compile is an error only for a program that calls it, and it is a bug in `dz`, not in the
 program.
+
+**A shim reaches what does not cross.** A declaration that uses a C++ standard library
+type is left out (§15.2), and a program calls it through a C++ file of its own, listed in the
+recipe's `sources`, whose header holds plain functions, views and handles. The conversion,
+and any copy it makes, is then in code the programmer wrote. The help of a declaration left
+out for that reason prints its shim to start from. `[DECIDED — D-0147]`
+
+```cpp
+// shim.hpp, imported by the recipe: what the program sees
+namespace shim {
+struct Meshes;                                   // a handle: Dazzle never sees inside
+Meshes* load(std::string_view path);             // a view takes a `str`, uncopied
+size_t count(const Meshes* m);
+const Mesh* at(const Meshes* m, size_t i);
+void destroy(Meshes* m);
+}
+
+// shim.cpp, in the recipe's sources: where the library's std::vector stays
+struct shim::Meshes { std::vector<Mesh> list; };
+shim::Meshes* shim::load(std::string_view path) {
+    return new Meshes{ Importer::load(std::string(path)) };
+}
+```

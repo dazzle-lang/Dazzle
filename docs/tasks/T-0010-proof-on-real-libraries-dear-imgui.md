@@ -7,9 +7,26 @@ kind: feature
 area: interop
 ---
 
-**In 0.2** (planned with the user on 2026-11-09): the ImGui half becomes a real example, a
-panel in `examples/sdl3` ([T-0171](T-0171-dear-imgui-controls-in-sdl3-scene.md)). Jolt is
-not in 0.2.
+**Where it stands, 2026-12-05.** The ImGui half is done. It is a panel in `examples/sdl3`
+([T-0171](T-0171-dear-imgui-controls-in-sdl3-scene.md)), built since D-0146 through the C
+output and generated C wrappers, and `every_example_builds` keeps it built. Its overloads
+(T-0016) and printf-style variadics (T-0008) are done. **What is left is Jolt.** A probe of
+C++ import through the C output, on 2026-12-05, found what Jolt needs that does not cross
+yet:
+
+- inheritance ([T-0018](T-0018-inheritance-between-imported-c-classes.md));
+- a Dazzle `ContactListener` ([T-0009](T-0009-dazzle-struct-implementing-imported-c-abstract.md));
+- static member functions ([T-0357](T-0357-c-static-member-functions-constants-as.md));
+- `Vec3`'s operators ([T-0358](T-0358-c-operators-as-dazzle-operator-traits.md));
+- nested types ([T-0360](T-0360-c-nested-types.md));
+- fields of its own templates, `JPH::Array` and `JPH::Ref`
+  ([T-0361](T-0361-c-fields-template-type-function-templates.md));
+- references to objects it owns, from `BodyLockWrite`
+  ([T-0362](T-0362-c-references-heap-kept-class-bit.md)).
+
+Jolt builds with exceptions off, so [T-0355](T-0355-what-c-exception-becomes-when-it.md) does
+not block it. Do those first. What this task then adds is the Jolt fixture, below. The ImGui
+table rows stay as the record of what the panel proves.
 
 **What is missing.** A `tests/run` fixture for **Dear ImGui** (over raylib or GLFW) and one
 for **Jolt**, each built from vendored source the way raylib already is, each a real program
