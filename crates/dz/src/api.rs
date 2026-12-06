@@ -285,24 +285,33 @@ impl Printer<'_> {
             let text = text.to_lowercase();
             words.iter().all(|w| text.contains(w.as_str()))
         };
-        // Named for the words first, then in a type named for them, then saying them in the
-        // signature or the comment.
+        let whole = words.join("_");
+        // Named the word first, then named for the words, then in a type named for them,
+        // then saying them in the signature or the comment.
         let mut found: Vec<(u8, Found)> = all(modules)
             .into_iter()
             .filter_map(|f| {
-                let rank = if says(&f.item.name) {
+                let rank = if f.item.name.to_lowercase() == whole {
                     0
-                } else if says(&f.path) {
+                } else if says(&f.item.name) {
                     1
-                } else if says(&format!("{} {} {}", f.path, f.item.header, f.item.docs)) {
+                } else if says(&f.path) {
                     2
+                } else if says(&format!("{} {} {}", f.path, f.item.header, f.item.docs)) {
+                    3
                 } else {
                     return None;
                 };
                 Some((rank, f))
             })
             .collect();
-        found.sort_by_key(|(rank, f)| (*rank, f.path.matches("::").count()));
+        // A header's thousand constants come after `std` and the project's own when they
+        // fit as well: `sin` is `Float::sin` before `GL_SINGLE` (T-0414).
+        let foreign = |f: &Found| {
+            let key = f.path.split("::").next().unwrap_or("");
+            modules.iter().any(|m| m.foreign && m.key == key)
+        };
+        found.sort_by_key(|(rank, f)| (*rank, foreign(f), f.path.matches("::").count()));
         if self.as_json {
             let list: Vec<Value> =
                 found.iter().take(MOST).map(|(_, f)| self.json(f, false)).collect();

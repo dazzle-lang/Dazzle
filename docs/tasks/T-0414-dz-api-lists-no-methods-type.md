@@ -2,7 +2,7 @@
 id: T-0414
 title: dz api lists no methods a type gets from a built-in trait, and ranks a header's constants above std
 milestone: M20
-status: open
+status: done
 kind: bug
 area: llm-tooling
 ---
@@ -28,4 +28,7 @@ functions. Doc comments on `Float`'s methods that say what they compute in words
 
 | What | Where |
 |---|---|
-| The listing and search | `crates/dz/src/api.rs` (`traits`, `search`) |
+| The listing | `builtin_items`, `crates/dz_lsp/src/ide/api.rs`; which traits the language gives a built-in type, `dz_check::language_implements` over `primitive_implements` (`crates/dz_check/src/impls.rs`) |
+| The search and its ranking | `search`, `crates/dz/src/api.rs` |
+| `Float`'s doc comments | `crates/dz_project/src/std/math/float.dz` |
+| Tests | `std_is_answered_from_anywhere` and `a_projects_own_modules_dependencies_and_c_header`, `crates/dz/tests/api.rs` |

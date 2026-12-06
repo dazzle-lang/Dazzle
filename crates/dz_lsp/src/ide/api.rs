@@ -200,9 +200,52 @@ impl Query<'_> {
         out
     }
 
-    /// `str`, `i32`: types with no declaration, whose methods the `impl`s in `files` give.
+    /// `str`, `i32`: types with no declaration, whose methods the `impl`s in `files` give,
+    /// and the traits declared in `files` that the language gives them with no `impl`:
+    /// `f32`'s `sin` is `Float`'s (T-0414).
     fn builtin_items(&self, files: &[FileId]) -> Vec<ApiItem> {
         let mut out: Vec<ApiItem> = Vec::new();
+        let entry =
+            |out: &mut Vec<ApiItem>, name: &str| match out.iter().position(|i| i.name == name) {
+                Some(at) => at,
+                None => {
+                    out.push(ApiItem {
+                        name: name.to_owned(),
+                        kind: None,
+                        header: format!("{name}  // built into the language"),
+                        docs: String::new(),
+                        at: None,
+                        members: Vec::new(),
+                        traits: Vec::new(),
+                        left_out: Vec::new(),
+                    });
+                    out.len() - 1
+                }
+            };
+        // The operator traits are left out: an operator is written as one, `a + b`.
+        const GIVEN: &[&str] = &["Number", "Integer", "Float", "Eq", "Ord", "Hash"];
+        for &trait_name in GIVEN {
+            let Some(trait_sym) = self.table.and_then(|t| t.prelude_trait_named(trait_name)) else {
+                continue;
+            };
+            let Some((file, decl)) = self.decl_of(trait_sym) else { continue };
+            if !files.contains(&file) {
+                continue;
+            }
+            for &name in BUILTIN_TYPES {
+                if !dz_check::language_implements(name, trait_name) {
+                    continue;
+                }
+                let at = entry(&mut out, name);
+                let it = &mut out[at];
+                it.traits.push(trait_name.to_owned());
+                for d in &decl.children {
+                    if d.kind == DeclKind::Method && !it.members.iter().any(|m| m.name == d.name) {
+                        it.members.push(item(file, d));
+                    }
+                }
+            }
+        }
         for imp in self.table.map(|t| t.impls()).unwrap_or_default() {
             if !files.contains(&imp.file) || matches!(imp.self_ty, Ty::Named { .. } | Ty::Param(_))
             {
@@ -217,22 +260,7 @@ impl Query<'_> {
             let Some(block) = self.impl_decl(imp) else { continue };
             let trait_sym = imp.trait_ref.trait_sym;
             let trait_name = self.res.symbol(trait_sym).name.clone();
-            let at = match out.iter().position(|i| i.name == name) {
-                Some(at) => at,
-                None => {
-                    out.push(ApiItem {
-                        name: name.clone(),
-                        kind: None,
-                        header: format!("{name}  // built into the language"),
-                        docs: String::new(),
-                        at: None,
-                        members: Vec::new(),
-                        traits: Vec::new(),
-                        left_out: Vec::new(),
-                    });
-                    out.len() - 1
-                }
-            };
+            let at = entry(&mut out, &name);
             let it = &mut out[at];
             if !it.traits.contains(&trait_name) {
                 it.traits.push(trait_name);
@@ -250,6 +278,9 @@ impl Query<'_> {
                     it.members.push(item(file, &d));
                 }
             }
+        }
+        for it in &mut out {
+            it.traits.sort();
         }
         out
     }

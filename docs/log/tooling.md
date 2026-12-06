@@ -3845,3 +3845,16 @@ longer usage.
 
 From the same report. A project made in the current folder is run from there, so the steps
 `dz new` prints start at `dz run`; one made elsewhere still starts with `cd`.
+
+## `dz api f32` lists `sin`, and `std` comes before a header (T-0414, M20; 2026-12-06)
+
+From the same report. A built-in type's methods came only from `impl`s written in `std`; the
+traits the language gives it with no `impl` (`Number`, `Integer`, `Float`, `Eq`, `Ord`,
+`Hash`) are now asked of the checker (`dz_check::language_implements`, over the rule bounds
+already use) and their methods listed. The operator traits are left out, since an operator
+is written as one. `Float`'s methods have doc comments saying in words what they compute, so
+`tangent` finds `tan`.
+
+`dz api search` puts a declaration named the word before one whose name only contains it,
+and of two that fit as well, `std`'s or the project's before a header's: `sin` is
+`Float::sin` before GL's `GL_SINGLE_*`, and `lerp` is `Float::lerp` before a header's `lerp`.

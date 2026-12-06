@@ -1,8 +1,12 @@
 /// What `f32` and `f64` can do, beyond `+ - * /`. Angles are in radians.
 pub trait Float : Number {
+    /// The square root.
     fn sqrt(&self) -> Self
+    /// The absolute value: `self` without its sign.
     fn abs(&self) -> Self
+    /// Rounded down: the largest whole number not above `self`.
     fn floor(&self) -> Self
+    /// Rounded up: the smallest whole number not below `self`.
     fn ceil(&self) -> Self
     /// To the nearest whole number, halves away from zero.
     fn round(&self) -> Self
@@ -10,21 +14,34 @@ pub trait Float : Number {
     fn trunc(&self) -> Self
     /// What `floor` removes: always in `[0, 1)`.
     fn fract(&self) -> Self
+    /// The sine of an angle in radians.
     fn sin(&self) -> Self
+    /// The cosine of an angle in radians.
     fn cos(&self) -> Self
+    /// The tangent of an angle in radians.
     fn tan(&self) -> Self
+    /// The arcsine, the inverse of `sin`: in `[-PI/2, PI/2]`.
     fn asin(&self) -> Self
+    /// The arccosine, the inverse of `cos`: in `[0, PI]`.
     fn acos(&self) -> Self
+    /// The arctangent, the inverse of `tan`: in `(-PI/2, PI/2)`. `atan2` gives the angle
+    /// of a point.
     fn atan(&self) -> Self
     /// The angle of the point `(x, self)`: `y.atan2(x)`, in `(-PI, PI]`.
     fn atan2(&self, x: Self) -> Self
+    /// `self` to the power `exponent`.
     fn pow(&self, exponent: Self) -> Self
+    /// The exponential: e to the power `self`.
     fn exp(&self) -> Self
     /// The natural logarithm.
     fn ln(&self) -> Self
+    /// The base-2 logarithm.
     fn log2(&self) -> Self
+    /// The base-10 logarithm.
     fn log10(&self) -> Self
+    /// The smaller of the two, the minimum.
     fn min(&self, rhs: Self) -> Self
+    /// The larger of the two, the maximum.
     fn max(&self, rhs: Self) -> Self
     /// `self` held between `lo` and `hi`.
     fn clamp(&self, lo: Self, hi: Self) -> Self
@@ -32,9 +49,12 @@ pub trait Float : Number {
     fn lerp(&self, to: Self, t: Self) -> Self
     /// -1, 0 or 1.
     fn sign(&self) -> Self
+    /// Whether it is NaN, not a number.
     fn is_nan(&self) -> bool
     /// Neither infinite nor NaN.
     fn is_finite(&self) -> bool
+    /// An angle in degrees, in radians.
     fn to_radians(&self) -> Self
+    /// An angle in radians, in degrees.
     fn to_degrees(&self) -> Self
 }

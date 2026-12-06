@@ -427,7 +427,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0402](tasks/T-0402-parallel-for-pass-count-overflows-on.md)** parallel_for's pass count overflows on a range spanning its type · bug, codegen
 - **[T-0422](tasks/T-0422-unneeded-main-thread-error-not-warning.md)** An unneeded #[main_thread] is an error, not a warning · design, concurrency
 
-## M20 — Working with an agent (11 open)
+## M20 — Working with an agent (10 open)
 
 - **[T-0059](tasks/T-0059-diagnostics-for-habits-from-rust-c.md)** Diagnostics for habits from Rust and C++ · feature, llm-tooling
 - **[T-0065](tasks/T-0065-checking-game-without-looking-at-it.md)** Checking a game without looking at it · feature, llm-tooling
@@ -437,7 +437,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0411](tasks/T-0411-dz0593-does-not-say-that-any.md)** DZ0593 does not say that any function fits a #[main_thread] fn type · feature, llm-tooling
 - **[T-0412](tasks/T-0412-dz0517-on-text-field-does-not.md)** DZ0517 on a text field does not offer const &str · feature, llm-tooling
 - **[T-0413](tasks/T-0413-dz0514-comparing-c-enum-with-integer.md)** DZ0514 comparing a C enum with an integer does not offer the enumerator's untyped constant · feature, llm-tooling
-- **[T-0414](tasks/T-0414-dz-api-lists-no-methods-type.md)** dz api lists no methods a type gets from a built-in trait, and ranks a header's constants above std · bug, llm-tooling
 - **[T-0415](tasks/T-0415-dz-api-search-finds-nothing-unless.md)** dz api search finds nothing unless every word matches · feature, llm-tooling
 - **[T-0419](tasks/T-0419-primer-says-output-c-17-that.md)** The primer says the output is C++17, that Dazzle calls C only, and that dz builds libraries with no CMake · bug, llm-tooling
 

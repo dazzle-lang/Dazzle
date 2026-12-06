@@ -68,6 +68,20 @@ fn std_is_answered_from_anywhere() {
     let search = prints(&dir, &["api", "search", "read", "text"]);
     assert!(search.starts_with("std::File::read_text\n"), "a name first: {search}");
 
+    // What a built-in type gets from a trait the language gives it, with no `impl` written
+    // (T-0414): `f32`'s `sin` is `Float`'s, `i32`'s `cmp` is `Ord`'s.
+    let f32 = prints(&dir, &["api", "f32"]);
+    assert!(f32.contains("\nimplements Eq, Float, Format, Number, Ord\n"), "{f32}");
+    assert!(f32.contains("    fn sin(&self) -> Self\n"), "{f32}");
+    assert!(f32.contains("    fn clamp(&self, lo: Self, hi: Self) -> Self\n"), "{f32}");
+    assert!(!f32.contains("fn add("), "an operator is written as one: {f32}");
+    let i32 = prints(&dir, &["api", "i32"]);
+    assert!(i32.contains("    fn cmp(&self, rhs: &Self) -> Ordering\n"), "{i32}");
+    assert!(!i32.contains("fn sin("), "{i32}");
+    // And a word its comment says, not its name.
+    let tangent = prints(&dir, &["api", "search", "tangent"]);
+    assert!(tangent.starts_with("std::Float::tan\n"), "{tangent}");
+
     let (ok, missing) = dz(&dir, &["api", "Nothing"]);
     assert!(!ok && missing.contains("dz api search Nothing"), "{missing}");
     std::fs::remove_dir_all(dir).unwrap();
@@ -95,7 +109,9 @@ fn a_projects_own_modules_dependencies_and_c_header() {
                 "vendor/mini.h",
                 "typedef struct { int x; int y; } Point;\n\
                  /** @brief The distance. */\nint manhattan(Point a, Point b);\n\
-                 #define LIMIT 10\n",
+                 #define LIMIT 10\n\
+                 float lerp(float a, float b, float t);\n\
+                 #define SINGLE_STEP 1\n",
             ),
             ("shapes/dazzle.toml", "[module]\nname = \"shapes\"\nsources = [\"*.dz\"]\n"),
             (
@@ -123,6 +139,14 @@ fn a_projects_own_modules_dependencies_and_c_header() {
     assert!(c.contains("fn manhattan(a: Point, b: Point) -> i32  // The distance.\n"), "{c}");
     assert!(c.contains("struct Point { x: i32, y: i32 }\n"), "{c}");
     assert!(c.contains("\nconst LIMIT\n"), "{c}");
+
+    // `std` before a header when they fit as well, and a whole name before part of one:
+    // a header's `lerp` after `Float::lerp`, and `SINGLE_STEP` after `sin` (T-0414).
+    let lerp = prints(&dir, &["api", "search", "lerp"]);
+    assert!(lerp.starts_with("std::Float::lerp\n"), "{lerp}");
+    assert!(lerp.contains("\nc::lerp\n"), "{lerp}");
+    let sin = prints(&dir, &["api", "search", "sin"]);
+    assert!(sin.starts_with("std::Float::sin\n"), "{sin}");
 
     let json = prints(&dir, &["api", "--format=json", "Player::hit"]);
     assert!(json.contains("\"path\":\"game::Player::hit\""), "{json}");

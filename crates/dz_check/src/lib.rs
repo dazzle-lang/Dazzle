@@ -5341,6 +5341,13 @@ pub(crate) fn builtin_type(name: &str) -> Option<Ty> {
     })
 }
 
+/// Whether the built-in type `type_name` (`f32`, `u8`) implements the prelude trait
+/// `trait_name` with no `impl` written, as `Float` and `Ord` are (spec §11.2, §14.4). For
+/// `dz api`, which lists what such a type can be called with (T-0414).
+pub fn language_implements(type_name: &str, trait_name: &str) -> bool {
+    builtin_type(type_name).is_some_and(|t| impls::primitive_implements(&t, trait_name, &[]))
+}
+
 /// An integer written as a literal, with an optional leading `-` (spec §7.4).
 ///
 /// A signed enum needs `Less = -1`, and unary minus is an *operator* rather than part of
