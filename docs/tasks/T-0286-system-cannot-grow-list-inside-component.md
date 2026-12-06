@@ -2,10 +2,16 @@
 id: T-0286
 title: A system cannot grow a list inside a component its query is walking
 milestone: M19
-status: open
+status: dropped
 kind: feature
 area: checker
 ---
+
+**Dropped 2026-12-06, the user's call:** the refusal is right, and stays. A view a function
+returns `in self` or `in self@[T]` may be anything inside that memory (spec §22.8), so a change
+inside it ends the view. An ECS does not grow a component's contents while a query walks it:
+a system records what to change in a command buffer and the buffer is applied once the walk is
+over. T-0439 is the same question, dropped with it.
 
 `for &mut t, &a in query { t.points.push(x) }` is refused (DZ0413, "the loop goes on over memory
 its body killed"): a query hands out items tied to itself, so growing an element's own list ends

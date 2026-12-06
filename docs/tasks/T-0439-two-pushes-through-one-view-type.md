@@ -2,10 +2,16 @@
 id: T-0439
 title: Two pushes through one view of a type's part are refused
 milestone: M19
-status: open
+status: dropped
 kind: feature
 area: checker
 ---
+
+**Dropped 2026-12-06, the user's call:** the refusal is right, and stays. A view a function
+returns `in self` or `in self@[T]` may be anything inside that memory (spec §22.8), so a change
+inside it ends the view. An ECS does not grow a component's contents while a query walks it:
+a system records what to change in a command buffer and the buffer is applied once the walk is
+over. T-0286 is the same question, dropped with it.
 
 **Found by T-0284 on 2026-12-06.** With `Store` as in `tests/run/keyed_parts` (`tie @[T] =
 m_sets[T]`, `part<T>(&mut self) -> (&mut T)? in self@[T]`):
