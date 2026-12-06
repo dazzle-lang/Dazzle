@@ -1136,7 +1136,7 @@ fn analyse_for_build(
     options: &dz_driver::BuildOptions,
     compilers: cbuild::Compilers<'_>,
 ) -> build::Analysis {
-    analyse_selecting_for_build(entry, options, compilers, &|_| None)
+    analyse_selecting_for_build(entry, options, compilers, &dz_driver::Everything)
 }
 
 /// [`analyse_for_build`], with `select` choosing which modules to finish (T-0197).
@@ -1144,7 +1144,7 @@ fn analyse_selecting_for_build(
     entry: &str,
     options: &dz_driver::BuildOptions,
     compilers: cbuild::Compilers<'_>,
-    select: dz_driver::Select<'_>,
+    select: &dyn dz_driver::Selector,
 ) -> build::Analysis {
     let mut analysis = dz_driver::analyse_selecting(
         Path::new(entry),

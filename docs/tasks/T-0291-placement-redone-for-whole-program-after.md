@@ -2,7 +2,7 @@
 id: T-0291
 title: Placement is redone for the whole program after any edit
 milestone: M22
-status: open
+status: done
 kind: deferral
 area: ownership
 ---
@@ -76,3 +76,20 @@ comparing every body. T-0142, whose summaries it carries, is done.
 
 **Checked 2026-12-05:** not built. Through the C output, T-0349 measured a one-line edit at
 100 modules at 1.53 s, of which placement is still 0.24 s, run whole.
+
+**Done 2026-12-06.** A rebuild places only the modules whose sources changed and every generic
+body, against each module's recorded answers (what its bodies tell other bodies' placement)
+and a hash of the program-wide answers; any difference places everything, as before. At 100
+modules (release) a leaf edit's placement went from 160 to 37.5 ms, the rebuild from 780 to
+642 ms. `DZ_INCREMENTAL=verify` places everything too and fails on a difference, over four new
+edit scenarios. Why it is sound, and the numbers: `docs/log/m22-placement.md`, "Placement only
+for the modules an edit changed".
+
+| Now | Where the code is |
+|---|---|
+| Placing some bodies, seeding whole functions | `place_partly`, `Partly`, `crates/dz_flow/src/placement.rs`; `whole_functions`, `crates/dz_flow/src/release.rs` |
+| A module's answers, and the program-wide ones | `answers`, `shared_answers`, `crates/dz_flow/src/release.rs` |
+| The plan, then placing all when a comparison fails | `Selector`, `Plan`, `Planning`, the build block of `analyse_selecting`, `crates/dz_driver/src/lib.rs` |
+| Records' answers and whole lists; planning; the verify check | `Records::plan`, `Records::select`, `verify_placed`, `Answers`, `crates/dz/src/reuse.rs` |
+| Lowering a module that was not placed | `placements_for`, `crates/dz/src/cbuild.rs` |
+| The edit scenarios | `root_function_stops_building_whole` and the three after it, `crates/dz/tests/incremental.rs` |

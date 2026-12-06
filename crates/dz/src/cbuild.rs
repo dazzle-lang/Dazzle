@@ -74,15 +74,21 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     // ownership, instantiates and lowers: the ones an edit can affect (T-0197, T-0349).
     let reuse_mode = crate::reuse::mode();
     let records = reuse_mode.map(|_| crate::reuse::Records::load(&c_dir, &key));
-    let select =
-        |checked: &dz_driver::Checked<'_>| records.as_ref().and_then(|r| r.select(checked));
+    let select: &dyn dz_driver::Selector = match &records {
+        Some(r) => r,
+        None => &dz_driver::Everything,
+    };
     // Never freed, as the C++ build's (T-0187).
     let analysis = std::mem::ManuallyDrop::new(crate::analyse_selecting_for_build(
         args.entry,
         args.options,
         args.compilers,
-        &select,
+        select,
     ));
+    if let Some(failure) = records.as_ref().and_then(|r| r.failure()) {
+        eprintln!("{failure}");
+        return ExitCode::FAILURE;
+    }
     // The ownership warnings of the modules not checked again, as their last build gave them.
     let replayed = match (&records, &analysis.ws) {
         (Some(r), Some(ws)) => r.kept_warnings(ws, analysis.finished.as_ref()),
@@ -118,7 +124,14 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
         warnings.push_str(&replayed);
         crate::fresh::write(&c_dir, &key, &analysis, &b.cc, &b.exe, &b.libs, &warnings);
         if let Some(r) = &records {
-            r.write(&analysis, &b.pieces, &b.facts, b.reflects);
+            // What the modules lowered were placed with, and which modules that placed.
+            let (placements, placed) = match (&b.placements, &analysis.placements) {
+                (Some(all), _) => (Some(all), None),
+                (None, p) => (p.as_ref(), analysis.placed.as_ref()),
+            };
+            if let Some(placements) = placements {
+                r.write(&analysis, placements, placed, &b.pieces, &b.facts, b.reflects);
+            }
         }
         timings.lap("build stamp", started);
     }
@@ -160,7 +173,7 @@ fn emit_only(args: &CArgs<'_>, c_dir: &Path) -> ExitCode {
         crate::print_timings(&timings);
     }
     match written {
-        Ok((out, _)) => {
+        Ok((out, _, _)) => {
             let n = out.files.len();
             println!("generated {n} file{} in {}", if n == 1 { "" } else { "s" }, c_dir.display());
             ExitCode::SUCCESS
@@ -201,6 +214,9 @@ pub struct Built {
     pub pieces: dz_c::Pieces,
     pub facts: Vec<(dz_project::ModuleId, u64)>,
     pub reflects: bool,
+    /// Every body placed, when analysis placed only some modules and lowering needed more
+    /// (T-0291): what the modules lowered were placed with.
+    pub placements: Option<dz_flow::placement::Placements>,
 }
 
 /// The last build's records, which a build that analysed only some modules lowers the others
@@ -226,7 +242,8 @@ pub fn build(
     reusing: Option<Reusing<'_>>,
     timings: &mut dz_driver::Timings,
 ) -> Result<Built, ExitCode> {
-    let (out, started) = write(analysis, c_dir, mode, optimize, line_directives, reusing, timings)?;
+    let (out, started, placements) =
+        write(analysis, c_dir, mode, optimize, line_directives, reusing, timings)?;
     let ws = analysis.ws.as_ref().expect("written, so analysed");
     let obj_dir = c_dir.join("obj");
     let bin_dir = c_dir.join("bin");
@@ -515,6 +532,7 @@ pub fn build(
             pieces: out.pieces,
             facts: out.facts,
             reflects: out.reflects,
+            placements,
         });
     }
     // A library with C++ sources, or the wrappers over a C++ header, need the C++ runtime,
@@ -631,6 +649,7 @@ pub fn build(
             pieces: out.pieces,
             facts: out.facts,
             reflects: out.reflects,
+            placements,
         });
     }
     let exe = link_with(link, &driver, exe, ws, timings, started)?;
@@ -641,6 +660,7 @@ pub fn build(
         pieces: out.pieces,
         facts: out.facts,
         reflects: out.reflects,
+        placements,
     })
 }
 
@@ -654,7 +674,7 @@ pub fn write(
     line_directives: bool,
     reusing: Option<Reusing<'_>>,
     timings: &mut dz_driver::Timings,
-) -> Result<(dz_c::Emitted, Instant), ExitCode> {
+) -> Result<(dz_c::Emitted, Instant, Option<dz_flow::placement::Placements>), ExitCode> {
     let (Some(ws), Some(res), Some(table), Some(hir), Some(mono)) =
         (&analysis.ws, &analysis.resolution, &analysis.table, &analysis.hir, &analysis.mono)
     else {
@@ -663,6 +683,17 @@ pub fn write(
     };
 
     let started = Instant::now();
+    // What the modules lowered are placed with: what analysis placed, unless it placed only
+    // some modules and one not placed is lowered too, when every body is placed (T-0291).
+    let full = std::cell::OnceCell::new();
+    let placements_for = |lower: Option<&HashSet<ModuleId>>| {
+        let placed = analysis.placements.as_ref()?;
+        match (&analysis.placed, lower) {
+            (None, _) => Some(placed),
+            (Some(only), Some(lower)) if lower.is_subset(only) => Some(placed),
+            (Some(_), _) => Some(full.get_or_init(|| dz_flow::placement::place(hir, table, res))),
+        }
+    };
     let emit =
         |mono: &dz_mono::Mono, lower: Option<&HashSet<ModuleId>>, kept: Option<dz_c::Pieces>| {
             dz_c::emit(
@@ -682,7 +713,7 @@ pub fn write(
                 optimize == Optimize::Shipping,
                 // Memory is placed as the C++ build places it: unless the root manifest says
                 // `regions = false`, or `DZ_REGIONS=0` builds the heap-only program (spec §14.6).
-                analysis.placements.as_ref().filter(|_| {
+                placements_for(lower).filter(|_| {
                     ws.module(ws.root).build.regions
                         && !std::env::var_os("DZ_REGIONS").is_some_and(|v| v == "0")
                 }),
@@ -811,7 +842,7 @@ pub fn write(
         dz_diag::emit_to_stderr(&analysis.map, &out.diagnostics);
         return Err(crate::failure(&out.diagnostics));
     }
-    Ok((out, started))
+    Ok((out, started, full.into_inner()))
 }
 
 /// The warnings `cl.exe` gives about a correct program, which every compile of the C output

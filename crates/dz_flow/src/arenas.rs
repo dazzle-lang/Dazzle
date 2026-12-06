@@ -50,6 +50,12 @@ pub struct ArenaField {
 }
 
 impl OwnerArenas {
+    /// One line for each struct with fields that keep an arena, for telling whether any
+    /// changed since a build (T-0291).
+    pub(crate) fn entries(&self) -> impl Iterator<Item = String> + '_ {
+        self.fields.iter().map(|(owner, fields)| format!("arenas {owner:?} {fields:?}"))
+    }
+
     /// The fields of `owner` that keep an arena, in field order.
     pub fn of(&self, owner: SymbolId) -> &[ArenaField] {
         self.fields.get(&owner).map(Vec::as_slice).unwrap_or(&[])

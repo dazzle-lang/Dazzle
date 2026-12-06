@@ -2,17 +2,29 @@
 //! (T-0197, T-0349), stage 2a of the incremental build.
 //!
 //! The front end still reads the whole program every build: manifests, parsing, macros,
-//! names, types, and placement, whose whole-program passes read every function's body. What
-//! is left per module is checking its bodies for ownership, instantiating the generics it
-//! uses, and lowering it to C. A module none of whose inputs changed would come out the
-//! same, so its pieces are taken from the last build's, and its ownership warnings are
-//! printed from its record.
+//! names and types. What is left per module is placing memory in its bodies, checking them
+//! for ownership, instantiating the generics it uses, and lowering it to C. A module none of
+//! whose inputs changed would come out the same, so its pieces are taken from the last
+//! build's, and its ownership warnings are printed from its record.
 //!
 //! **A record per module**, in `build/c/obj/dz/modules-<key>/`, written after a build that
 //! succeeded, under the same key as the build stamp (`fresh::key`): another `dz`, option or
 //! setting starts with none. It holds a hash of the module's sources and manifest (an
 //! imported header's declarations, for one of those), what placement decided for its bodies,
-//! whether it read the type table, its *facts*, and its ownership warnings.
+//! what its bodies answer other bodies' placement, whether it read the type table, its
+//! *facts*, and its ownership warnings.
+//!
+//! **Only the modules whose sources changed are placed** (T-0291), with every generic body,
+//! while every module's interface is as its record says ([`Records::plan`]). Placing a body
+//! reads of other bodies only a few answers (`dz_flow::release::answers`): whether a function
+//! builds its result whole, whether it keeps what it is lent, whether a type's drop only
+//! frees and its methods leave its fields alone; and what every build works out from every
+//! body (`shared_answers`). A function not placed builds whole as its record says. When the
+//! placed modules answer as their records do, and the shared answers are the same, every
+//! module not placed would be placed as it was; otherwise every body is placed, and the
+//! modules are chosen again. A record's answers name functions by this build's ids, which a
+//! program whose interfaces are unchanged numbers the same, so a build that places every body
+//! writes every module's record.
 //!
 //! **The pieces** of the last build (`dz_c::Pieces`) are one store beside the records: every
 //! file is put together again from them each build, and the modules not lowered take theirs
@@ -40,9 +52,10 @@
 //! **Reflection** numbers types in the order modules first name them, across the program, so
 //! a program that reads the type table is lowered whole.
 //!
-//! `DZ_INCREMENTAL=0` turns this off. `DZ_INCREMENTAL=verify` also lowers the whole program
-//! and fails the build if any file differs from what was put together, which is how the
-//! edit corpus (`crates/dz/tests/incremental.rs`) holds this to a clean build.
+//! `DZ_INCREMENTAL=0` turns this off. `DZ_INCREMENTAL=verify` also places every body, and
+//! fails the build if a module not placed would have been placed differently, and lowers the
+//! whole program and fails the build if any file differs from what was put together, which
+//! is how the edit corpus (`crates/dz/tests/incremental.rs`) holds this to a clean build.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -53,7 +66,7 @@ use dz_span::SourceMap;
 
 use crate::native::fnv1a;
 
-const FORMAT: &str = "dz module record 1";
+const FORMAT: &str = "dz module record 2";
 
 /// What one module's last build left.
 #[derive(Default)]
@@ -63,6 +76,13 @@ struct Record {
     /// What placement decided for the module's bodies, and for every generic body.
     placement: u64,
     templates: u64,
+    /// What other bodies' placement reads of the module's (`dz_flow::release::answers`).
+    answers: u64,
+    /// What every body's placement reads that is worked out from the whole program, and
+    /// what the generic bodies answer (`dz_flow::release::shared_answers`).
+    shared: u64,
+    /// The module's functions that build their result whole, each as its owner prints.
+    whole: Vec<String>,
     reflects: bool,
     /// What its callers' C reads of it beyond its signatures (`dz_c::Emitted::facts`).
     facts: u64,
@@ -73,6 +93,13 @@ struct Record {
 pub struct Records {
     dir: PathBuf,
     by_name: HashMap<String, Record>,
+    /// `DZ_INCREMENTAL=verify`: placing only some modules is checked against placing all.
+    verify: bool,
+    /// What verifying found placed differently, to fail the build with.
+    failure: std::cell::RefCell<Option<String>>,
+    /// Each module's interface this build, worked out once for planning, choosing and
+    /// recording.
+    interfaces: std::cell::RefCell<HashMap<ModuleId, u64>>,
 }
 
 /// Whether this build may reuse, and whether it also checks itself.
@@ -96,7 +123,59 @@ impl Records {
                 by_name.insert(name, record);
             }
         }
-        Records { dir, by_name }
+        Records {
+            dir,
+            by_name,
+            verify: mode() == Some(true),
+            failure: Default::default(),
+            interfaces: Default::default(),
+        }
+    }
+
+    /// Module `m`'s interface, worked out the first time it is asked for.
+    fn interface(
+        &self,
+        ws: &Workspace,
+        map: &SourceMap,
+        files: &HashMap<ModuleId, Vec<ParsedFile>>,
+        m: ModuleId,
+    ) -> u64 {
+        *self.interfaces.borrow_mut().entry(m).or_insert_with(|| interface(ws, map, files, m))
+    }
+
+    /// What `DZ_INCREMENTAL=verify` found placing only some modules decided differently from
+    /// placing them all, if anything.
+    pub fn failure(&self) -> Option<String> {
+        self.failure.borrow().clone()
+    }
+
+    /// Which modules this build places (T-0291): the ones whose sources changed since their
+    /// record, or `None` for every module. Every module's interface must be as its record
+    /// says, so the program's declarations, and the ids they are numbered by, are the last
+    /// build's: a record's answers name functions by those ids. A function of a module not
+    /// placed builds whole as its record says.
+    pub fn plan(&self, c: &dz_driver::Planning<'_>) -> Option<dz_driver::Plan> {
+        let (ws, map, files) = (c.ws, c.map, c.files);
+        if self.by_name.is_empty() || self.by_name.values().any(|r| r.reflects) {
+            return None;
+        }
+        let mut modules = HashSet::new();
+        let mut whole = HashSet::new();
+        for m in ws.modules() {
+            let record = self.by_name.get(&m.name)?;
+            if record.interface != self.interface(ws, map, files, m.id) {
+                return None;
+            }
+            if m.foreign.is_some() {
+                continue;
+            }
+            if record.source == source_hash(ws, map, files, m.id) {
+                whole.extend(record.whole.iter().cloned());
+            } else {
+                modules.insert(m.id);
+            }
+        }
+        Some(dz_driver::Plan { modules, whole })
     }
 
     /// The store of every piece the last build's files were put together from (T-0349).
@@ -112,6 +191,22 @@ impl Records {
             return None;
         }
         let facts = Facts::of(c.files, c.res, c.hir, c.table, c.placements);
+        if let Some(placed) = c.placed {
+            // Only some modules were placed: the others would be placed as they were only if
+            // what they read of the placed ones, and of the whole program, is as it was.
+            let answers = Answers::of(c.files, c.res, c.hir, c.table, c.placements, placed);
+            let same = placed.iter().all(|m| {
+                let record = self.by_name.get(&ws.module(*m).name);
+                record.is_some_and(|r| r.answers == answers.of_module(*m))
+            }) && self.by_name.values().all(|r| r.shared == answers.shared);
+            if !same {
+                return None;
+            }
+            if self.verify {
+                self.verify_placed(c, placed, &facts);
+                c.place_all.set(true);
+            }
+        }
         // The modules whose interface changed, which every module above them must follow.
         let mut reached: HashSet<ModuleId> = HashSet::new();
         let mut changed: HashSet<ModuleId> = HashSet::new();
@@ -122,12 +217,14 @@ impl Records {
             };
             // A foreign module has no pieces; every other one's are in the store.
             let pieces_hold = m.foreign.is_some() || self.store_path().is_file();
-            if record.interface != facts.interface(ws, map, files, m.id) {
+            if record.interface != self.interface(ws, map, files, m.id) {
                 reached.insert(m.id);
             }
+            // A module not placed was placed as it was last time.
+            let placed = c.placed.map_or(true, |p| p.contains(&m.id));
             if record.source != source_hash(ws, map, files, m.id)
                 || !pieces_hold
-                || record.placement != facts.placement_of(m.id)
+                || (placed && record.placement != facts.placement_of(m.id))
                 || record.templates != facts.templates
             {
                 changed.insert(m.id);
@@ -146,6 +243,39 @@ impl Records {
         (affected.len() < all).then_some(affected)
     }
 
+    /// `DZ_INCREMENTAL=verify` (T-0291): every body placed as well, and each module not
+    /// placed must come out as its record says, each placed one as this build placed it.
+    fn verify_placed(&self, c: &dz_driver::Checked<'_>, placed: &HashSet<ModuleId>, facts: &Facts) {
+        let all = dz_flow::placement::place(c.hir, c.table, c.res);
+        let full = Facts::of(c.files, c.res, c.hir, c.table, &all);
+        let modules: HashSet<ModuleId> =
+            c.ws.modules().filter(|m| m.foreign.is_none()).map(|m| m.id).collect();
+        let answers = Answers::of(c.files, c.res, c.hir, c.table, &all, &modules);
+        let mut differ = Vec::new();
+        if full.templates != facts.templates {
+            differ.push("the generic bodies".to_owned());
+        }
+        for m in c.ws.modules().filter(|m| m.foreign.is_none()) {
+            let Some(record) = self.by_name.get(&m.name) else { continue };
+            let same = if placed.contains(&m.id) {
+                full.placement_of(m.id) == facts.placement_of(m.id)
+            } else {
+                full.placement_of(m.id) == record.placement
+                    && answers.of_module(m.id) == record.answers
+                    && answers.whole(m.id) == record.whole.as_slice()
+            };
+            if !same {
+                differ.push(format!("module `{}`", m.name));
+            }
+        }
+        if !differ.is_empty() {
+            *self.failure.borrow_mut() = Some(format!(
+                "error: DZ_INCREMENTAL=verify: placing only the modules an edit reached decided differently from placing every body, for {}",
+                differ.join(", ")
+            ));
+        }
+    }
+
     /// The ownership warnings the kept modules' last build printed, to print again.
     pub fn kept_warnings(&self, ws: &Workspace, selection: Option<&HashSet<ModuleId>>) -> String {
         let Some(selection) = selection else { return String::new() };
@@ -158,26 +288,53 @@ impl Records {
 
     /// Record what this build did, once it has succeeded (T-0349): every piece the files
     /// were put together from, in one store beside the records, then each module lowered, and
-    /// every imported header's declarations.
+    /// every imported header's declarations. `placements` is what the modules lowered were
+    /// placed with, and `placed` the modules whose bodies it placed, when not all were.
+    ///
+    /// A build that placed every body records every module, those not lowered too, with
+    /// their facts and warnings as they were: a record's answers name functions by this
+    /// build's ids, which are the next build's only while every record is this build's
+    /// (T-0291, [`Records::plan`]).
     pub fn write(
         &self,
         analysis: &crate::build::Analysis,
+        placements: &dz_flow::placement::Placements,
+        placed: Option<&HashSet<ModuleId>>,
         pieces: &dz_c::Pieces,
         lowered: &[(ModuleId, u64)],
         reflects: bool,
     ) -> Option<()> {
         let ws = analysis.ws.as_ref()?;
-        let facts = Facts::of_analysis(analysis)?;
+        let (res, hir, table) =
+            (analysis.resolution.as_ref()?, analysis.hir.as_ref()?, analysis.table.as_ref()?);
+        let facts = Facts::of(&analysis.files, res, hir, table, placements);
+        let mut written: HashMap<ModuleId, Option<u64>> =
+            lowered.iter().map(|(m, f)| (*m, Some(*f))).collect();
+        if placed.is_none() {
+            for m in ws.modules().filter(|m| m.foreign.is_none()) {
+                written.entry(m.id).or_insert(None);
+            }
+        }
+        let answered: HashSet<ModuleId> = written.keys().copied().collect();
+        let answers = Answers::of(&analysis.files, res, hir, table, placements, &answered);
         std::fs::create_dir_all(&self.dir).ok()?;
         crate::shared::write(&self.store_path(), pieces.to_text().as_bytes()).ok()?;
         for m in ws.modules().filter(|m| m.foreign.is_some()) {
-            let text = self.head(analysis, &facts, m.id, false);
+            let text = self.head(analysis, &facts, &answers, m.id, false);
             self.finish(analysis, m.id, text)?;
         }
-        for (m, c_facts) in lowered {
-            let mut text = self.head(analysis, &facts, *m, reflects);
+        for (m, c_facts) in written {
+            // A module not lowered keeps the facts its last lowering gave.
+            let c_facts = match c_facts {
+                Some(f) => f,
+                None => match self.by_name.get(&ws.module(m).name) {
+                    Some(r) => r.facts,
+                    None => continue,
+                },
+            };
+            let mut text = self.head(analysis, &facts, &answers, m, reflects);
             text.push_str(&format!("facts {c_facts:016x}\n"));
-            self.finish(analysis, *m, text)?;
+            self.finish(analysis, m, text)?;
         }
         Some(())
     }
@@ -187,6 +344,7 @@ impl Records {
         &self,
         analysis: &crate::build::Analysis,
         facts: &Facts,
+        answers: &Answers,
         m: ModuleId,
         reflects: bool,
     ) -> String {
@@ -194,9 +352,14 @@ impl Records {
             (analysis.ws.as_ref().expect("a workspace"), &analysis.map, &analysis.files);
         let mut text = format!("{FORMAT}\nname {}\n", ws.module(m).name);
         text.push_str(&format!("source {:016x}\n", source_hash(ws, map, files, m)));
-        text.push_str(&format!("interface {:016x}\n", facts.interface(ws, map, files, m)));
+        text.push_str(&format!("interface {:016x}\n", self.interface(ws, map, files, m)));
         text.push_str(&format!("placement {:016x}\n", facts.placement_of(m)));
         text.push_str(&format!("templates {:016x}\n", facts.templates));
+        text.push_str(&format!("answers {:016x}\n", answers.of_module(m)));
+        text.push_str(&format!("shared {:016x}\n", answers.shared));
+        for owner in answers.whole(m) {
+            text.push_str(&format!("whole {owner}\n"));
+        }
         text.push_str(&format!("reflects {reflects}\n"));
         text
     }
@@ -262,6 +425,16 @@ impl Records {
     }
 }
 
+impl dz_driver::Selector for Records {
+    fn plan(&self, c: &dz_driver::Planning<'_>) -> Option<dz_driver::Plan> {
+        Records::plan(self, c)
+    }
+
+    fn select(&self, c: &dz_driver::Checked<'_>) -> Option<HashSet<ModuleId>> {
+        Records::select(self, c)
+    }
+}
+
 /// A module's record, and its name.
 fn parse(text: &str) -> Option<(String, Record)> {
     let (head, warnings) = text.split_once("\nwarnings\n")?;
@@ -278,6 +451,9 @@ fn parse(text: &str) -> Option<(String, Record)> {
             "interface" => r.interface = u64::from_str_radix(rest, 16).ok()?,
             "placement" => r.placement = u64::from_str_radix(rest, 16).ok()?,
             "templates" => r.templates = u64::from_str_radix(rest, 16).ok()?,
+            "answers" => r.answers = u64::from_str_radix(rest, 16).ok()?,
+            "shared" => r.shared = u64::from_str_radix(rest, 16).ok()?,
+            "whole" => r.whole.push(rest.to_owned()),
             "reflects" => r.reflects = rest == "true",
             "facts" => r.facts = u64::from_str_radix(rest, 16).ok()?,
             _ => return None,
@@ -318,6 +494,65 @@ fn source_hash(
     fnv1a(&all)
 }
 
+/// What other bodies' placement reads of each module's bodies, and of the whole program
+/// (`dz_flow::release::answers`, `shared_answers`), hashed (T-0291).
+struct Answers {
+    by_module: HashMap<ModuleId, (u64, Vec<String>)>,
+    shared: u64,
+}
+
+impl Answers {
+    /// The answers of `modules`' bodies, generic ones aside, which are `shared`'s.
+    fn of(
+        files: &HashMap<ModuleId, Vec<ParsedFile>>,
+        res: &dz_resolve::Resolution,
+        hir: &dz_hir::Hir,
+        table: &dz_check::TypeTable,
+        placements: &dz_flow::placement::Placements,
+        modules: &HashSet<ModuleId>,
+    ) -> Answers {
+        let module_of: HashMap<dz_span::FileId, ModuleId> =
+            files.iter().flat_map(|(m, fs)| fs.iter().map(move |f| (f.file, *m))).collect();
+        let mut bodies: HashMap<ModuleId, Vec<&dz_hir::Body>> = HashMap::new();
+        let mut templates = Vec::new();
+        for (_, body) in hir.bodies() {
+            if dz_mono::is_template(table, &body.owner) {
+                templates.push(body);
+            } else if let Some(m) = module_of.get(&body.file).filter(|m| modules.contains(*m)) {
+                bodies.entry(*m).or_default().push(body);
+            }
+        }
+        let lines = |of: &[&dz_hir::Body]| -> Vec<String> {
+            dz_flow::release::answers(hir, table, res, placements, of)
+        };
+        let by_module = bodies
+            .iter()
+            .map(|(m, of)| {
+                let mut whole: Vec<String> = of
+                    .iter()
+                    .filter(|b| placements.whole().contains(&b.owner))
+                    .map(|b| format!("{:?}", b.owner))
+                    .collect();
+                whole.sort();
+                (*m, (fnv1a(lines(of).join("\n").as_bytes()), whole))
+            })
+            .collect();
+        let mut shared = dz_flow::release::shared_answers(hir, table, res, placements);
+        shared.extend(lines(&templates));
+        Answers { by_module, shared: fnv1a(shared.join("\n").as_bytes()) }
+    }
+
+    /// The hash of module `m`'s answers.
+    fn of_module(&self, m: ModuleId) -> u64 {
+        self.by_module.get(&m).map_or(0, |(h, _)| *h)
+    }
+
+    /// The functions of module `m` that build their result whole.
+    fn whole(&self, m: ModuleId) -> &[String] {
+        self.by_module.get(&m).map_or(&[], |(_, w)| w.as_slice())
+    }
+}
+
 /// What placement decided, by module, and for every generic body; and what makes up each
 /// module's interface.
 struct Facts {
@@ -326,16 +561,6 @@ struct Facts {
 }
 
 impl Facts {
-    fn of_analysis(analysis: &crate::build::Analysis) -> Option<Facts> {
-        Some(Facts::of(
-            &analysis.files,
-            analysis.resolution.as_ref()?,
-            analysis.hir.as_ref()?,
-            analysis.table.as_ref()?,
-            analysis.placements.as_ref()?,
-        ))
-    }
-
     fn of(
         files: &HashMap<ModuleId, Vec<ParsedFile>>,
         res: &dz_resolve::Resolution,
@@ -379,34 +604,33 @@ impl Facts {
     fn placement_of(&self, m: ModuleId) -> u64 {
         self.placement.get(&m).copied().unwrap_or(0)
     }
+}
 
-    /// What of module `m` other modules' C++ can be made from (see the module's comment).
-    fn interface(
-        &self,
-        ws: &Workspace,
-        map: &SourceMap,
-        files: &HashMap<ModuleId, Vec<ParsedFile>>,
-        m: ModuleId,
-    ) -> u64 {
-        let module = ws.module(m);
-        if module.foreign.is_some() {
-            return source_hash(ws, map, files, m);
-        }
-        let mut out = Interface { bytes: Vec::new(), file: map.get(module.manifest) };
-        out.whole(dz_span::Span::new(0, out.file.text().len()), false);
-        for pf in files.get(&m).into_iter().flatten() {
-            out.file = map.get(pf.file);
-            out.bytes.extend_from_slice(out.file.path().to_string_lossy().as_bytes());
-            out.bytes.push(0);
-            for import in &pf.ast.imports {
-                out.whole(import.span, false);
-            }
-            for item in &pf.ast.items {
-                out.item(item);
-            }
-        }
-        fnv1a(&out.bytes)
+/// What of module `m` other modules' C can be made from (see the module's comment).
+fn interface(
+    ws: &Workspace,
+    map: &SourceMap,
+    files: &HashMap<ModuleId, Vec<ParsedFile>>,
+    m: ModuleId,
+) -> u64 {
+    let module = ws.module(m);
+    if module.foreign.is_some() {
+        return source_hash(ws, map, files, m);
     }
+    let mut out = Interface { bytes: Vec::new(), file: map.get(module.manifest) };
+    out.whole(dz_span::Span::new(0, out.file.text().len()), false);
+    for pf in files.get(&m).into_iter().flatten() {
+        out.file = map.get(pf.file);
+        out.bytes.extend_from_slice(out.file.path().to_string_lossy().as_bytes());
+        out.bytes.push(0);
+        for import in &pf.ast.imports {
+            out.whole(import.span, false);
+        }
+        for item in &pf.ast.items {
+            out.item(item);
+        }
+    }
+    fnv1a(&out.bytes)
 }
 
 /// A module's interface being written down, one piece of source text at a time.

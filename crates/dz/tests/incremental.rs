@@ -229,6 +229,99 @@ const SCENARIOS: &[Scenario] = &[
         ],
         edit: &[Replace(M000, "println!(\"bell {}\", n)", "println!(\"bell {} rung\", n)")],
     },
+    // A body edit in `m000` after which `listed0` no longer builds its result whole, as
+    // `reset0` replaces the list with one on the heap: `m001`, which skipped the drop of what
+    // `listed0` gave it, must keep it now, though no interface changed. Placement is redone
+    // for every module, since what `m000` answers changed (T-0291).
+    Scenario {
+        name: "root_function_stops_building_whole",
+        project: Scale,
+        setup: &[
+            Replace(
+                M000,
+                "pub fn touch0(",
+                "pub fn reset0(xs: &mut List<i64>) kills xs {\n    xs = List<i64>()\n}\n\npub fn listed0(n: i64) -> List<i64> {\n    let mut xs = List<i64>()\n    xs.push(n)\n    return xs\n}\n\npub fn touch0(",
+            ),
+            Replace(
+                M001,
+                M001_END,
+                "    let l = listed0(acc)\n    acc = (acc + l.len() as i64) % 1000003\n    return acc\n}",
+            ),
+        ],
+        edit: &[Replace(
+            M000,
+            "    let mut xs = List<i64>()\n    xs.push(n)",
+            "    let mut xs = List<i64>()\n    reset0(&mut xs)\n    xs.push(n)",
+        )],
+    },
+    // And `fill0` no longer keeps the list it is lent where it was built: `m001`'s list,
+    // filled by it, keeps its drop.
+    Scenario {
+        name: "root_function_stops_keeping_what_it_is_lent",
+        project: Scale,
+        setup: &[
+            Replace(
+                M000,
+                "pub fn touch0(",
+                "pub fn fill0(xs: &mut List<i64>, n: i64) kills xs {\n    xs.push(n)\n}\n\npub fn touch0(",
+            ),
+            Replace(
+                M001,
+                M001_END,
+                "    let mut ys = List<i64>()\n    fill0(&mut ys, acc)\n    acc = (acc + ys.len() as i64) % 1000003\n    return acc\n}",
+            ),
+        ],
+        edit: &[Replace(M000, "    xs.push(n)\n}", "    xs = List<i64>()\n    xs.push(n)\n}")],
+    },
+    // And `Note0::reword`, which left its text alone, now replaces it with a `String` built
+    // on the heap: `m001`'s note, whose drop a region made unnecessary, must run it. What
+    // `m000` answers changes twice over: `Note0` is no longer sealed, and `reword` no
+    // longer keeps what its `&mut self` is lent.
+    Scenario {
+        name: "root_method_starts_replacing_a_field",
+        project: Scale,
+        setup: &[
+            Replace(
+                M000,
+                "pub fn touch0(",
+                "pub struct Note0 {\n    pub text: String\n\n    pub fn reword(&mut self) kills self.text {\n    }\n}\n\npub fn touch0(",
+            ),
+            Replace(
+                M001,
+                M001_END,
+                "    let note = Note0{ text: format!(\"a note long enough to allocate {}\", acc) }\n    acc = (acc + note.text.byte_len() as i64) % 1000003\n    return acc\n}",
+            ),
+        ],
+        edit: &[Replace(
+            M000,
+            "    pub fn reword(&mut self) kills self.text {\n    }",
+            "    pub fn reword(&mut self) kills self.text {\n        text = String::from(\"reworded\")\n    }",
+        )],
+    },
+    // And `keep0`, which only read the text it is given, now keeps it in a list of its own:
+    // the argument `m001` built for it no longer stays in the call, and goes to the heap.
+    // That is worked out from every body each build (`dz_flow::release::shared_answers`).
+    Scenario {
+        name: "root_parameter_stops_staying_in_the_call",
+        project: Scale,
+        setup: &[
+            Replace(
+                M000,
+                "pub fn touch0(",
+                "pub fn keep0(s: String) -> i64 {\n    return s.byte_len() as i64\n}\n\npub fn touch0(",
+            ),
+            Replace(
+                M001,
+                M001_END,
+                "    acc = (acc + keep0(format!(\"a text long enough to allocate {}\", acc))) % 1000003\n    return acc\n}",
+            ),
+        ],
+        edit: &[Replace(
+            M000,
+            "    return s.byte_len() as i64\n}",
+            "    let mut l = List<String>()\n    l.push(s)\n    return l[0].byte_len() as i64\n}",
+        )],
+    },
     Scenario {
         name: "reflected_type",
         project: Scale,

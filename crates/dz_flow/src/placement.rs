@@ -79,6 +79,12 @@ pub struct Placements {
     staying: Staying,
     /// The fields whose owner keeps an arena for them (T-0120).
     arenas: crate::arenas::OwnerArenas,
+    /// The functions that build their result wholly where it is placed
+    /// ([`crate::release::skipped_drops`]).
+    pub(crate) whole: HashSet<BodyOwner>,
+    /// The methods that may put into `self` a value they were not given
+    /// ([`crate::release::skipped_drops`]).
+    pub(crate) adders: HashSet<BodyOwner>,
 }
 
 impl Placements {
@@ -1022,6 +1028,28 @@ pub fn place(hir: &Hir, table: &TypeTable, res: &Resolution) -> Placements {
     place_with(hir, table, res, Proposer::Rules)
 }
 
+/// Which bodies a build places when it places only some (T-0291): the bodies of the modules
+/// an edit reached and every generic body. What the others' placement decided is what the
+/// last build recorded of them, which a build relies on only while nothing they read has
+/// changed ([`crate::release::answers`]).
+pub struct Partly<'a> {
+    /// Whether `body` is placed.
+    pub places: &'a dyn Fn(&Body) -> bool,
+    /// For a function a call can build its result in, whose body is not placed: whether
+    /// the last build found that it does, wholly ([`crate::release::skipped_drops`]).
+    pub whole: &'a dyn Fn(&BodyOwner) -> bool,
+}
+
+/// [`place`] for the bodies `partly` picks, or every body.
+pub fn place_partly(
+    hir: &Hir,
+    table: &TypeTable,
+    res: &Resolution,
+    partly: Option<&Partly<'_>>,
+) -> Placements {
+    place_inner(hir, table, res, Proposer::Rules, partly)
+}
+
 /// [`place`], with the proposals made by `proposer`.
 pub fn place_with(
     hir: &Hir,
@@ -1029,12 +1057,25 @@ pub fn place_with(
     res: &Resolution,
     proposer: Proposer,
 ) -> Placements {
+    place_inner(hir, table, res, proposer, None)
+}
+
+fn place_inner(
+    hir: &Hir,
+    table: &TypeTable,
+    res: &Resolution,
+    proposer: Proposer,
+    partly: Option<&Partly<'_>>,
+) -> Placements {
     let results = result_functions(hir, table, res);
     let mut staying = staying_params(hir, table, res, proposer);
     staying.stored = crate::storing::storing_params(hir, table, res, &staying);
     let arenas = crate::arenas::owner_arenas(hir, table, res);
     let mut out = Placements::default();
     for (_, body) in hir.bodies() {
+        if partly.is_some_and(|p| !(p.places)(body)) {
+            continue;
+        }
         let cx = Inputs { hir, table, res, results: &results, staying: &staying, arenas: &arenas };
         if let Some(placed) = place_body(&cx, body, proposer) {
             out.bodies.insert(body.owner.clone(), placed);
@@ -1043,12 +1084,30 @@ pub fn place_with(
     out.results = results;
     out.staying = staying;
     out.arenas = arenas;
-    crate::release::skipped_drops(hir, table, res, &mut out);
+    crate::release::skipped_drops(hir, table, res, &mut out, partly);
     out.inherit_defaults(table, res);
     out
 }
 
 impl Placements {
+    /// The functions that build their result wholly where it is placed.
+    pub fn whole(&self) -> &HashSet<BodyOwner> {
+        &self.whole
+    }
+
+    /// What placing one body reads of the others that is worked out from every body, the
+    /// placed or not, each build: the functions that take a placement, the parameters that
+    /// stay in a call or are stored, and the fields that keep an arena. One line each,
+    /// unsorted. See [`crate::release::shared_answers`].
+    pub(crate) fn shared(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        out.extend(self.results.iter().map(|o| format!("result {o:?}")));
+        out.extend(self.staying.params.iter().map(|(o, p)| format!("stays {o:?} {p:?}")));
+        out.extend(self.staying.stored.iter().map(|(o, p)| format!("stored {o:?} {p:?}")));
+        out.extend(self.arenas.entries());
+        out
+    }
+
     /// Give each trait default an implementation inherits the trait body's placement, under
     /// the implementation's owner (T-0340). `dz_mono` emits the inherited default as a copy
     /// of the trait's body owned by `ImplMethod`, with the same expression and local ids, its

@@ -109,6 +109,9 @@ pub struct Analysis {
     /// [`analyse_selecting`]); `None` when they ran for every module. `std` is always
     /// instantiated, since its C++ is written every build.
     pub finished: Option<HashSet<ModuleId>>,
+    /// The modules whose bodies were placed, when a build placed only some (T-0291); `None`
+    /// when every body was. Every generic body is placed either way.
+    pub placed: Option<HashSet<ModuleId>>,
     /// What ownership and instantiation said, also in `diags`: what a build that skips a
     /// module next time has to say again for it (T-0197).
     pub flow_diags: Diagnostics,
@@ -132,13 +135,72 @@ impl Analysis {
     }
 }
 
-/// Which modules to finish, asked once every module is type-checked and placed: `None` for
-/// all of them.
-/// A build answers from what its last build recorded, so a module an edit cannot affect is
-/// not checked for ownership or instantiated again (T-0197).
-pub type Select<'a> = &'a dyn Fn(&Checked<'_>) -> Option<HashSet<ModuleId>>;
+/// How a build chooses what to do again. It answers from what its last build recorded, so a
+/// module an edit cannot affect is not placed (T-0291), checked for ownership or
+/// instantiated again (T-0197).
+pub trait Selector {
+    /// Which modules' bodies to place, asked once every module is type-checked: `None` for
+    /// every body. Every generic body is placed either way.
+    fn plan(&self, _c: &Planning<'_>) -> Option<Plan> {
+        None
+    }
 
-/// What a build chooses from (see [`Select`]): every module checked and placed.
+    /// Which modules to finish, asked once memory is placed: `None` for all of them. When
+    /// only some modules were placed, `None` places every body and asks again.
+    fn select(&self, c: &Checked<'_>) -> Option<HashSet<ModuleId>>;
+}
+
+/// The [`Selector`] that does everything again.
+pub struct Everything;
+
+impl Selector for Everything {
+    fn select(&self, _: &Checked<'_>) -> Option<HashSet<ModuleId>> {
+        None
+    }
+}
+
+/// Which modules' bodies a build places (see [`Selector::plan`]).
+pub struct Plan {
+    pub modules: HashSet<ModuleId>,
+    /// Of the functions whose bodies are not placed, the ones the last build found build
+    /// their result whole, each as its owner prints with `{:?}`
+    /// (`dz_flow::placement::Partly`).
+    pub whole: HashSet<String>,
+}
+
+/// What a build plans from (see [`Selector::plan`]): every module checked.
+pub struct Planning<'a> {
+    pub ws: &'a Workspace,
+    pub map: &'a SourceMap,
+    pub files: &'a HashMap<ModuleId, Vec<ParsedFile>>,
+    pub res: &'a dz_resolve::Resolution,
+    pub hir: &'a dz_hir::Hir,
+    pub table: &'a dz_check::TypeTable,
+}
+
+impl<'a> Planning<'a> {
+    /// What a build chooses from once memory is placed.
+    fn placed<'b>(
+        &'b self,
+        placements: &'b dz_flow::placement::Placements,
+        placed: Option<&'b HashSet<ModuleId>>,
+        place_all: &'b std::cell::Cell<bool>,
+    ) -> Checked<'b> {
+        Checked {
+            ws: self.ws,
+            map: self.map,
+            files: self.files,
+            res: self.res,
+            hir: self.hir,
+            table: self.table,
+            placements,
+            placed,
+            place_all,
+        }
+    }
+}
+
+/// What a build chooses from (see [`Selector::select`]): every module checked, and placed.
 pub struct Checked<'a> {
     pub ws: &'a Workspace,
     pub map: &'a SourceMap,
@@ -147,6 +209,11 @@ pub struct Checked<'a> {
     pub hir: &'a dz_hir::Hir,
     pub table: &'a dz_check::TypeTable,
     pub placements: &'a dz_flow::placement::Placements,
+    /// The modules whose bodies were placed, when not all were ([`Selector::plan`]).
+    pub placed: Option<&'a HashSet<ModuleId>>,
+    /// Set to have every body placed after all, keeping the modules chosen:
+    /// `DZ_INCREMENTAL=verify` does, to build the whole program to compare with.
+    pub place_all: &'a std::cell::Cell<bool>,
 }
 
 /// Load a project from disk and run every analysis phase that the previous one left viable.
@@ -188,7 +255,7 @@ pub fn analyse_prepared(
     options: &BuildOptions,
     prepare: &mut dyn FnMut(&Workspace, &mut Diagnostics),
 ) -> Analysis {
-    analyse_selecting(entry, overlay, mode, options, prepare, &|_| None)
+    analyse_selecting(entry, overlay, mode, options, prepare, &Everything)
 }
 
 /// [`analyse_prepared`], with `select` choosing which modules ownership and instantiation
@@ -199,7 +266,7 @@ pub fn analyse_selecting(
     mode: Mode,
     options: &BuildOptions,
     prepare: &mut dyn FnMut(&Workspace, &mut Diagnostics),
-    select: Select<'_>,
+    select: &dyn Selector,
 ) -> Analysis {
     let mut map = SourceMap::new();
     let mut diags = Diagnostics::new();
@@ -239,6 +306,7 @@ pub fn analyse_selecting(
             placed_later: std::cell::OnceCell::new(),
             placeable: false,
             finished: None,
+            placed: None,
             flow_diags: Diagnostics::new(),
             diags,
             parsed_cleanly: false,
@@ -348,6 +416,7 @@ pub fn analyse_selecting(
     let mut placements = None;
     let mut placeable = false;
     let mut finished = None;
+    let mut placed_modules = None;
     let mut flow_diags = Diagnostics::new();
     if parsed_cleanly || tolerant {
         // A struct's methods written in `impl World { … }` blocks join its body before any
@@ -403,18 +472,49 @@ pub fn analyse_selecting(
             if checked_cleanly && mode != Mode::Editor && !no_code {
                 // Placement reads the same bodies, one at a time, as the editor can (§14.6).
                 // Before the choice: what each body's placement decided is part of what a
-                // build compares to choose (T-0198).
-                let placed = dz_flow::placement::place(&checked.hir, &checked.table, &r);
+                // build compares to choose (T-0198). Only the bodies of the modules an edit
+                // reached are placed, and every generic body (T-0291); `#[no_heap]` is held
+                // to every body's placement, so a program that marks one places them all.
+                let (hir, table) = (&checked.hir, &checked.table);
+                let planning = Planning { ws: &ws, map: &map, files: &files, res: &r, hir, table };
+                let plan =
+                    select.plan(&planning).filter(|_| !dz_flow::no_heap::any_marked(hir, table));
+                let place_all = std::cell::Cell::new(false);
+                let first = match &plan {
+                    Some(plan) => {
+                        let files_placed: HashSet<FileId> = plan
+                            .modules
+                            .iter()
+                            .flat_map(|m| files.get(m).into_iter().flatten().map(|f| f.file))
+                            .collect();
+                        let places = |b: &dz_hir::Body| {
+                            files_placed.contains(&b.file) || dz_mono::is_template(table, &b.owner)
+                        };
+                        let whole = |o: &dz_hir::BodyOwner| plan.whole.contains(&format!("{o:?}"));
+                        let partly = dz_flow::placement::Partly { places: &places, whole: &whole };
+                        dz_flow::placement::place_partly(hir, table, &r, Some(&partly))
+                    }
+                    None => dz_flow::placement::place(hir, table, &r),
+                };
+                let modules = plan.as_ref().map(|p| &p.modules);
+                finished = select.select(&planning.placed(&first, modules, &place_all));
+                let placed = match modules {
+                    None => first,
+                    // Verifying: the modules chosen stand, placed with everything.
+                    Some(_) if place_all.get() => dz_flow::placement::place(hir, table, &r),
+                    Some(m) if finished.as_ref().is_some_and(|f| f.is_subset(m)) => {
+                        placed_modules = Some(m.clone());
+                        first
+                    }
+                    // A module not placed is to be finished, or what the placed ones answer
+                    // changed: every body is placed, and the choice made again.
+                    Some(_) => {
+                        let all = dz_flow::placement::place(hir, table, &r);
+                        finished = select.select(&planning.placed(&all, None, &place_all));
+                        all
+                    }
+                };
                 lap = timings.lap("placement", lap);
-                finished = select(&Checked {
-                    ws: &ws,
-                    map: &map,
-                    files: &files,
-                    res: &r,
-                    hir: &checked.hir,
-                    table: &checked.table,
-                    placements: &placed,
-                });
                 placements = Some(placed);
             }
             // `#[no_heap]` is held to placement's decisions wherever the program is checked,
@@ -510,6 +610,7 @@ pub fn analyse_selecting(
         placed_later: std::cell::OnceCell::new(),
         placeable,
         finished,
+        placed: placed_modules,
         flow_diags,
         diags,
         parsed_cleanly,

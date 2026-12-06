@@ -33,7 +33,7 @@ use dz_hir::{self as hir, BlockId, Body, BodyOwner, Callee, ExprId, Hir, LocalId
 use dz_resolve::{Resolution, SymbolId};
 
 use crate::placement::{
-    boxes_argument, callee_owner, format_text, owner_sig, self_field, Decision, Placements,
+    boxes_argument, callee_owner, format_text, owner_sig, self_field, Decision, Partly, Placements,
 };
 
 /// What is known about drops, worked out once per type and kept.
@@ -934,9 +934,18 @@ impl Frees<'_, '_> {
 /// - its type is concrete and [`Drops::releasable`];
 /// - nothing in the body replaces it or an owning part of it: no assignment, no `&mut`
 ///   handed on (the receiver of its own methods aside), no `construct` into it.
-pub fn skipped_drops(hir: &Hir, table: &TypeTable, res: &Resolution, placements: &mut Placements) {
+///
+/// With `partly`, only the bodies it places are asked about, and a function whose body is
+/// not placed builds whole as the last build found (T-0291).
+pub fn skipped_drops(
+    hir: &Hir,
+    table: &TypeTable,
+    res: &Resolution,
+    placements: &mut Placements,
+    partly: Option<&Partly<'_>>,
+) {
     let d = Drops::new(hir, table, res);
-    let whole = whole_functions(hir, table, placements, &d);
+    let whole = whole_functions(hir, table, placements, &d, partly);
     let adders = foreign_adders(hir, table, res, placements.staying());
     for (_, body) in hir.bodies() {
         let Some(placed) = placements.body(&body.owner) else { continue };
@@ -1013,6 +1022,88 @@ pub fn skipped_drops(hir: &Hir, table: &TypeTable, res: &Resolution, placements:
             placements.mark_skipped_per_instance(&body.owner, per_instance, &instance_sites);
         }
     }
+    placements.whole = whole;
+    placements.adders = adders;
+}
+
+/// Whether `owner` is one a call can build its result in, and so one [`whole_functions`]
+/// asks about.
+fn result_candidate(placements: &Placements, owner: &BodyOwner) -> bool {
+    // A `copy` takes a placement too (T-0140), but no call reaches it by name: a copy is
+    // never built here, which keeps a copy's drop.
+    (placements.takes_result(owner) && !matches!(owner, BodyOwner::Copy(_)))
+        || matches!(owner, BodyOwner::Ctor { .. })
+}
+
+/// What placing another body reads of the bodies `of` (T-0291): whether each
+/// function among them builds its result whole, whether each keeps what each of its `&mut`
+/// parameters is lent, and, for each type whose `drop`, constructors or methods are among
+/// them, whether its drop only frees, whether a region may release it, and whether its
+/// methods leave its owning fields alone. One line each, sorted.
+///
+/// A body not placed reads of the others only these and [`shared_answers`], besides
+/// signatures. So when the bodies an edit changed answer as they did, and nothing shared
+/// changed, every body that was not placed again would be placed as it was: by induction
+/// on what each answer reads, and, for `whole_functions`' greatest fixpoint, because the
+/// largest set closed under its rules with the edited bodies' answers held fixed is the
+/// same set on both sides.
+pub fn answers(
+    hir: &Hir,
+    table: &TypeTable,
+    res: &Resolution,
+    placements: &Placements,
+    of: &[&Body],
+) -> Vec<String> {
+    let d = Drops::new(hir, table, res);
+    let mut out = Vec::new();
+    let mut types: HashSet<SymbolId> = HashSet::new();
+    for body in of {
+        let owner = &body.owner;
+        if result_candidate(placements, owner) {
+            out.push(format!("whole {owner:?} {}", placements.whole.contains(owner)));
+        }
+        for &p in &body.params {
+            if matches!(body.local(p).ty, Ty::Ref { mutable: true, .. }) {
+                out.push(format!("lent {owner:?} {p:?} {}", d.keeps_lent(body, p)));
+            }
+        }
+        if let BodyOwner::Drop(sym)
+        | BodyOwner::Copy(sym)
+        | BodyOwner::Ctor { owner: sym, .. }
+        | BodyOwner::Method { owner: sym, .. } = owner
+        {
+            if !table.is_generic(*sym) && res.symbol(*sym).kind != dz_resolve::SymbolKind::Trait {
+                types.insert(*sym);
+            }
+        }
+    }
+    for sym in types {
+        let ty = Ty::Named { sym, args: Vec::new() };
+        let (frees, releasable, sealed) = (d.only_frees(&ty), d.releasable(&ty), d.sealed(sym));
+        out.push(format!("type {sym:?} {frees} {releasable} {sealed}"));
+    }
+    out.sort();
+    out
+}
+
+/// What placing one body reads of the others that is worked out from every body each build,
+/// placed or not (T-0291): the functions that take a placement, the parameters that stay in
+/// a call or are stored, the fields that keep an arena, the methods that may put a value
+/// they were not given into `self`, and every function taken as a value. One line each,
+/// sorted. When these are as they were, a body not placed again reads what it read before
+/// ([`answers`]).
+pub fn shared_answers(
+    hir: &Hir,
+    table: &TypeTable,
+    res: &Resolution,
+    placements: &Placements,
+) -> Vec<String> {
+    let d = Drops::new(hir, table, res);
+    let mut out = placements.shared();
+    out.extend(placements.adders.iter().map(|o| format!("adds {o:?}")));
+    out.extend(d.function_values().iter().map(|v| format!("value {:?} {:?}", v.ret, v.owner)));
+    out.sort();
+    out
 }
 
 /// Whether `local`, which [`skipped_drops`] found built whole in its region and never
@@ -1462,18 +1553,21 @@ fn whole_functions(
     table: &TypeTable,
     placements: &Placements,
     d: &Drops<'_>,
+    partly: Option<&Partly<'_>>,
 ) -> HashSet<BodyOwner> {
     let mut whole: HashSet<BodyOwner> = HashSet::new();
-    let candidates: Vec<&Body> = hir
-        .bodies()
-        .map(|(_, b)| b)
-        // A `copy` takes a placement too (T-0140), but no call reaches it by name: a copy is
-        // never built here, which keeps a copy's drop.
-        .filter(|b| {
-            (placements.takes_result(&b.owner) && !matches!(b.owner, BodyOwner::Copy(_)))
-                || matches!(b.owner, BodyOwner::Ctor { .. })
-        })
-        .collect();
+    let mut candidates: Vec<&Body> =
+        hir.bodies().map(|(_, b)| b).filter(|b| result_candidate(placements, &b.owner)).collect();
+    // A body not placed answers as the last build found, and is not asked again (T-0291).
+    if let Some(p) = partly {
+        candidates.retain(|b| {
+            let placed = (p.places)(b);
+            if !placed && (p.whole)(&b.owner) {
+                whole.insert(b.owner.clone());
+            }
+            placed
+        });
+    }
     // A greatest fixpoint: every candidate is taken to build its result whole, and one that
     // does not, given the others, is dropped, until none is (T-0218). So a parser's
     // functions, each building its tree from the others' results, are whole together.

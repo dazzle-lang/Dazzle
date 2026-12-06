@@ -788,3 +788,49 @@ from a generic body. In a default's body a `Self` value is typed as the trait, w
 looked whole while its copy cloned a `String` onto the heap. Such a body is not followed
 (`holds_self`). Both guards and the function-value rule are mutation-checked by the placement
 test.
+
+## Placement only for the modules an edit changed (T-0291; 2026-12-06)
+
+The user's option (b) of 2026-12-02. A rebuild places the bodies of the modules whose sources
+changed, and every generic body (`dz_mono::is_template`), instead of every body in the program,
+as long as every module's interface is the one its record holds; a missing record, a changed
+interface, or `#[no_heap]` anywhere places everything, as before.
+
+What placing one body reads of another body, rather than of its signature, is a short list,
+and it is now written down as each module's *answers* (`release::answers`): whether each of
+its functions builds its result whole, whether each keeps what it is lent through each
+parameter, and, for each of its types, whether its drop only frees and whether its methods
+leave its fields alone. Some of what placement works out is one fixed point over the whole
+program, and that is the *shared* answers (`release::shared_answers`): which parameters stay
+in the call or are stored, every function's result placement, the owner arenas, which types
+add to a list, and the functions taken as values. A module's record keeps the hash of its
+answers, the shared hash, and the list of its functions that build whole, by id.
+
+A build then places the changed modules' bodies with `whole_functions` seeded from those lists
+for every function not placed (`Partly`), and compares. If every placed module answers as its
+record says, and the shared answers are the same, the build keeps what it placed; otherwise it
+places every body and chooses its modules again, as before T-0291. Why this is enough: a body
+not placed reads only answers, and each answer it reads is either from a module not placed,
+the same as last time by induction over the edits that wrote the records, or from a placed one,
+compared. `whole_functions` is a greatest fixed point, and a seed taken from the last build's
+answer only restricts it, so the placed bodies' answers come out as a full placement's would
+whenever the comparison passes. Ids in the lists are `BodyOwner`s, which a program with the
+same interfaces numbers the same, so a build that placed everything rewrites every record.
+
+`DZ_INCREMENTAL=verify` also places every body and fails the build if a module not placed
+would have been placed differently. Four edit scenarios change an answer from a root module's
+body: a function stops building its result whole, one stops keeping what it is lent, a method
+starts replacing a field, a parameter stops staying in the call. Each is mutation-checked:
+leaving out the answers comparison, the lent answers, the whole answers or the shared answers
+makes one fail. The type answers are not caught alone: every method that changes one also
+changes a lent answer, so they are kept as the cheaper statement of what is read.
+
+At 100 modules (`bench_scale.py`, release), a one-line edit to a leaf module:
+
+| | before | after |
+|---|---|---|
+| placement | 160 ms | 37.5 ms |
+| the rebuild | 780 ms | 642 ms |
+
+An edit to the root module places in 37 ms too. What placement still costs is the generic
+bodies, placed every build, and the answers of the changed modules.
