@@ -2,7 +2,7 @@
 id: T-0403
 title: Emitting C is a third of a 100-module debug build, and 458 ms after a one-module edit
 milestone: none
-status: open
+status: done
 kind: bug
 area: codegen
 ---
@@ -69,6 +69,41 @@ and allocation (`malloc`, `memcpy`) runs through all of it. Profile with callgri
 `--toggle-collect='dz_c::emit'` (`perf` is not allowed on the machine this was measured on),
 on a binary built with `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only`; build twice first,
 since a new binary's store key differs and its first build lowers everything.
+
+## Second round, and done (2026-12-06)
+
+| `emit C`, 100 modules, debug, the TCC | start | first round | second round |
+|---|---:|---:|---:|
+| from clean | 1,104 ms | 996 ms | 588 ms |
+| a leaf module changed | 385 ms | 225 ms | 165 ms |
+
+From clean is under the C++ emitter's 690 ms. The C is the same byte for byte throughout,
+in debug from clean and after an edit, and in release and shipping from clean.
+
+- No body is deep-copied: `request`, its queue, `Gen::bodies`, `fn_body`, `member_body`,
+  `requested_body` and a call's defaults hold a `BodyRef`, borrowed from the checker or an
+  instance, or made here behind an `Rc`. The copies were a third of a clean emit.
+- `moved::idents` looks behind each word by bytes, and `c_identifiers` counts in an Fx
+  map; a struct's signature is borrowed where it was cloned.
+- `assemble` reads the stored words in place, makes each location's and literal's line
+  once, and puts the files together on up to eight threads; `types::section` finds types
+  by hash.
+- `with_embedded_lines` jumps from `#line` to `#line`. Doing it on threads in `cbuild`
+  was slower, and is not done.
+
+Measuring it found the benchmark itself slowing the builds it timed: `build_memory.py`
+sampled memory every 10 ms during them, and reading `smaps_rollup` walks a process's page
+tables under its memory map's lock, which made `emit C` 50% slower at 100 modules. Builds are
+now timed unwatched, and their memory taken from one more build. The 1,562 and 458 ms above
+were measured that way; 1,104 and 385 ms is the same build unwatched.
+
+Dazzle at 100 modules, timed unwatched (`tests/bench_programs/SCALE.md`, 2026-12-06): with the
+TCC, 2.07 s from clean and 0.84 s after any edit, where the page said 3.2 and 1.20; release
+8.3 s and 1.41 s, where it said 9.7 and 1.84. The site's at-scale tables have these; Rust was
+not built again (the user's call, to save time), so its columns are from the watched run.
+
+An edit's `emit C` is still far from the changed module's 7 ms of lowering: every file is
+put together again. That is T-0424, which says where the 165 ms go.
 
 Done when `emit C` from clean is back at or under the C++ emitter's 690 ms, and after a leaf
 edit it costs what lowering one module costs, with the page's at-scale table measured again.

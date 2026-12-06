@@ -3800,3 +3800,34 @@ The median of three, the bundled TCC, one copy of the project: `emit C` from cle
 996 ms, after a leaf edit 385 to 225 ms. The C is the same byte for byte, from clean and after
 an edit. T-0403 stays open: assembling every file is still 120 ms of an edit, and lowering
 720 ms of a clean build; its file says where each goes.
+
+## Emitting C copies no body, and puts files together on every core (T-0403, done; 2026-12-06)
+
+The second round, from a callgrind profile of a clean emit at 100 modules: a third of it was
+`Body::clone`. A body was copied when it was asked for, twice (the `bodies` map and the
+queue), and again each time a call looked up its callee's (`fn_body`, `member_body`,
+`requested_body`, a call's defaults). They now hold a `BodyRef`: the checker's or an
+instance's body borrowed for the emit's lifetime, or one made here (a field default's value)
+behind an `Rc`. Then `moved::idents` decoding backwards through the text with `trim_end`
+for every word, a SipHash map counting every identifier of every body, and struct
+signatures cloned to read their fields.
+
+Putting the files together on up to eight threads (`pieces::in_parallel`, in order) took a
+leaf edit from 209 to 163 ms. Rewriting their `#line`s on threads in `cbuild` made it 187 ms,
+most likely glibc freeing across threads, so that stays sequential; it now jumps from
+directive to directive instead of trimming every line.
+
+`emit C`, 100 modules, debug, the TCC: from clean 1,104 ms at the start of the task, 588 ms
+now; after a leaf edit 385 ms, 165 ms now. The C is the same byte for byte, debug, release and
+shipping. What an edit still spends, every file put together again, is T-0424.
+
+**The benchmarks were slowing what they timed.** `build_memory.py` sampled each build's
+memory every 10 ms while it was timed, and reading `/proc/<pid>/smaps_rollup` walks the
+process's page tables under its memory map's lock: `dz` at 100 modules, allocating on several
+threads, spent 50% longer in `emit C` (590 ms against 880) and its whole TCC build took 2.55 s
+against 2.07. At 100 ms between samples it was still 6%. So `build_memory.run` takes
+`watch=False`, and `bench_scale.py` and `bench_programs.py` time every build unwatched and take
+its memory from one more build of each kind, watched. The small programs' builds were slowed
+by 0.01 s at most, inside the page's rounding; the at-scale times were not. Measured again,
+Dazzle alone (the user asked for no Rust builds, to save time): 2.07 s from clean with the TCC
+and 0.84 s after an edit, where the page said 3.2 and 1.20; release 8.3 s and 1.41 s.

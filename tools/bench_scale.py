@@ -596,14 +596,14 @@ def write_rust(n, root, one):
     (app / "src" / "main.rs").write_text("\n".join(main))
 
 
-def rust_build(project, name, folder, settings, mode):
-    """One `cargo build` in `mode`, into a target folder of its own: its wall time and the
-    most memory it held (`build_memory.py`)."""
+def rust_build(project, name, folder, settings, mode, watch=False):
+    """One `cargo build` in `mode`, into a target folder of its own: its wall time and, if
+    `watch`, the most memory it held (`build_memory.py`)."""
     cmd = ["cargo", "build", "--offline", "--manifest-path", str(project / folder / "Cargo.toml"),
            "--target-dir", str(project / f"target-{name}")]
     if mode == "release":
         cmd.append("--release")
-    wall, out, peak = build_memory.run(cmd, env={**os.environ, **settings})
+    wall, out, peak = build_memory.run(cmd, env={**os.environ, **settings}, watch=watch)
     if out.returncode != 0:
         sys.exit(f"cargo build failed in {project / folder}:\n{out.stderr}")
     return wall, peak
@@ -651,9 +651,10 @@ def bundled_tcc(dz):
     return None
 
 
-def dz_build(dz, root, cxx, mode, tcc=False):
-    """One `dz build`: its wall time, its phases in milliseconds, and the most memory it held.
-    With `tcc`, a debug build with no compiler named, which the bundled TCC builds."""
+def dz_build(dz, root, cxx, mode, tcc=False, watch=False):
+    """One `dz build`: its wall time, its phases in milliseconds, and, if `watch`, the most
+    memory it held. With `tcc`, a debug build with no compiler named, which the bundled TCC
+    builds."""
     if tcc:
         cmd = [str(dz), "build", "--debug", "--timings", str(root)]
         env = {k: v for k, v in os.environ.items()
@@ -661,7 +662,7 @@ def dz_build(dz, root, cxx, mode, tcc=False):
     else:
         cmd = [str(dz), "build", f"--{mode}", "--timings", "--cc", c_compiler(cxx), str(root)]
         env = None
-    wall, out, peak = build_memory.run(cmd, env=env)
+    wall, out, peak = build_memory.run(cmd, env=env, watch=watch)
     if out.returncode != 0:
         sys.exit(f"dz build failed in {root}:\n{out.stdout}{out.stderr}")
     phases = {}
@@ -672,14 +673,16 @@ def dz_build(dz, root, cxx, mode, tcc=False):
     return wall, phases, peak
 
 
-def cpp_build(root, cxx, mode):
+def cpp_build(root, cxx, mode, watch=False):
     """The C++ half, built as `make -j` builds a plain project: each .cpp compiled on its own
     when it or a header it includes is newer than its object, as many at once as there are
-    cores, then one link. Returns the wall time and the most memory the compilers held at
-    once."""
-    with build_memory.Watch() as watch:
+    cores, then one link. Returns the wall time and, if `watch`, the most memory the compilers
+    held at once."""
+    if not watch:
+        return cpp_build_watched(root, cxx, mode), None
+    with build_memory.Watch() as watching:
         wall = cpp_build_watched(root, cxx, mode)
-    return wall, watch.peak_kib
+    return wall, watching.peak_kib
 
 
 def cpp_build_watched(root, cxx, mode):
@@ -746,12 +749,6 @@ def checksum(binary):
 SCENARIOS = ["from clean", "nothing changed", "leaf module changed", "root module changed"]
 
 
-def median_of(values):
-    """The median, or None when any value is unknown."""
-    values = list(values)
-    return None if not values or None in values else statistics.median(values)
-
-
 def measure(dz, n, cxx, builds, rust, mode, tcc=False):
     """Every scenario for one size and one compiler: the median of `builds` of each. With
     `tcc`, in debug, Dazzle is built a second time, by the TCC a release ships, in a copy
@@ -773,24 +770,32 @@ def measure(dz, n, cxx, builds, rust, mode, tcc=False):
             phases[key] = statistics.median(p.get(key, 0.0) for _, p, _ in runs)
         return phases
 
+    def prepare(name):
+        if name == "from clean":
+            for root in (dzroot, tccroot, cpproot):
+                if root:
+                    shutil.rmtree(root / "build", ignore_errors=True)
+            for half, *_ in rust_builds:
+                shutil.rmtree(project / f"target-{half}", ignore_errors=True)
+        elif name != "nothing changed":
+            counter[0] += 1
+            edit(project, n, n - 1 if name.startswith("leaf") else 0, counter[0])
+
+    def build_all(watch):
+        d = dz_build(dz, dzroot, cxx, mode, watch=watch)
+        t = dz_build(dz, tccroot, cxx, mode, tcc=True, watch=watch) if tccroot else None
+        c = cpp_build(cpproot, cxx, mode, watch=watch)
+        r = {half: rust_build(project, half, folder, settings, mode, watch=watch)
+             for half, folder, _, settings in rust_builds}
+        return d, t, c, r
+
     def scenario(name):
         dz_runs, tcc_runs, cpp_runs = [], [], []
         rust_runs = {half: [] for half, *_ in rust_builds}
+        # Timed unwatched: sampling memory slows a build (`build_memory.py`).
         for run in range(builds + 1):
-            if name == "from clean":
-                for root in (dzroot, tccroot, cpproot):
-                    if root:
-                        shutil.rmtree(root / "build", ignore_errors=True)
-                for half in rust_runs:
-                    shutil.rmtree(project / f"target-{half}", ignore_errors=True)
-            elif name != "nothing changed":
-                counter[0] += 1
-                edit(project, n, n - 1 if name.startswith("leaf") else 0, counter[0])
-            d = dz_build(dz, dzroot, cxx, mode)
-            t = dz_build(dz, tccroot, cxx, mode, tcc=True) if tccroot else None
-            c = cpp_build(cpproot, cxx, mode)
-            r = {half: rust_build(project, half, folder, settings, mode)
-                 for half, folder, _, settings in rust_builds}
+            prepare(name)
+            d, t, c, r = build_all(watch=False)
             # The first build of an edit scenario only brings the previous one up to date.
             if run > 0 or name == "from clean":
                 dz_runs.append(d)
@@ -802,13 +807,16 @@ def measure(dz, n, cxx, builds, rust, mode, tcc=False):
         dz_runs = dz_runs[-builds:]
         tcc_runs = tcc_runs[-builds:]
         cpp_runs = cpp_runs[-builds:]
+        # The memory, from one build more of each, watched.
+        prepare(name)
+        dm, tm, cm, rm = build_all(watch=True)
         phases = phases_of(dz_runs)
         own = sum(v for k, v in phases.items() if k not in NOT_DAZZLE)
         record = {
             "dazzle": statistics.median(w for w, _, _ in dz_runs),
-            "dazzle_peak_kib": median_of(k for _, _, k in dz_runs),
+            "dazzle_peak_kib": dm[2],
             "cpp": statistics.median(w for w, _ in cpp_runs),
-            "cpp_peak_kib": median_of(k for _, k in cpp_runs),
+            "cpp_peak_kib": cm[1],
             "dazzle_phases_ms": own,
             "cxx_ms": (phases.get("C compiler", 0.0) + phases.get("C++ compiler", 0.0)
                        + phases.get("link", 0.0)),
@@ -816,10 +824,10 @@ def measure(dz, n, cxx, builds, rust, mode, tcc=False):
         }
         for half, runs in rust_runs.items():
             record[half] = statistics.median(w for w, _ in runs[-builds:])
-            record[f"{half}_peak_kib"] = median_of(k for _, k in runs[-builds:])
+            record[f"{half}_peak_kib"] = rm[half][1]
         if tcc_runs:
             record["dazzle_tcc"] = statistics.median(w for w, _, _ in tcc_runs)
-            record["dazzle_tcc_peak_kib"] = median_of(k for _, _, k in tcc_runs)
+            record["dazzle_tcc_peak_kib"] = tm[2]
             tcc_phases = phases_of(tcc_runs)
             record["dazzle_tcc_phases_ms"] = sum(
                 v for k, v in tcc_phases.items() if k not in NOT_DAZZLE)
@@ -895,7 +903,9 @@ def report(results, info):
         "and as cargo's default profile has it (`-O3`, no LTO). Dazzle is `dz build --cc` with "
         "the C compiler of the C++ one's family; in debug it is also built as `dz build` builds "
         "unasked, by the TCC a release ships. Memory is every process a build ran, summed "
-        "(proportional set sizes, sampled every 10 ms). C++ is the same program as one header "
+        "(proportional set sizes, sampled every 10 ms), in one build more of each scenario, "
+        "since watching a build slows it: the times are of builds nobody watched. C++ is the "
+        "same program as one header "
         "and one source per "
         "module, built as `make -j` builds a plain project: each source compiled on its own "
         "when it or a header it includes is newer than its object, one per core at once, with "

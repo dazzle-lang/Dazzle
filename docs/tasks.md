@@ -471,6 +471,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0339](tasks/T-0339-module-code-compiled-file-per-dazzle.md)** A module's code compiled a file per Dazzle source file, so an edit recompiles one file · feature, tooling
 - **[T-0343](tasks/T-0343-cranelift-backend-faster-builds-inside-dz.md)** A Cranelift backend: faster builds inside dz, and a JIT for hot reload · feature, codegen
 - **[T-0347](tasks/T-0347-dz-ships-tcc-building-running-needs.md)** dz ships TCC: building and running needs no compiler installed · feature, tooling
-- **[T-0403](tasks/T-0403-emitting-c-third-100-module-debug.md)** Emitting C is a third of a 100-module debug build, and 458 ms after a one-module edit · bug, codegen
 - **[T-0410](tasks/T-0410-c-compiler-error-on-function-first.md)** A C compiler error on a function's first line is placed at the function before it · bug, codegen
 - **[T-0423](tasks/T-0423-raw-string-cannot-hold-backtick-one.md)** A raw string cannot hold a backtick, and one that does ends it with a misleading error · design, language
+- **[T-0424](tasks/T-0424-edit-emit-c-still-remakes-every.md)** An edit's emit C still remakes every file: 165 ms at 100 modules where the module's lowering is 7 ms · bug, codegen

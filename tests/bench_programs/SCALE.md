@@ -2,6 +2,33 @@
 
 Written by `python tools/bench_scale.py --markdown tests/bench_programs/SCALE.md`, which generates a project of N modules and the same program in C++ and Rust (`target/scale/<N>/`).
 
+## Emitting C in half the time, and builds timed unwatched (2026-12-06, clang)
+
+After T-0403, which made emitting C about twice as fast without changing a byte of it. Dazzle
+alone, on the 100-module project generated before: the user asked for no Rust or C++ builds
+this time. Debug three builds a scenario, release one, the median, each timed with nothing
+watching it, and its memory from one more build, watched.
+
+**Timing was skewed before this run.** `build_memory.py` sampled every 10 ms during the timed
+builds, and reading a process's `smaps_rollup` walks its page tables under its memory map's
+lock: it made `dz`'s `emit C` 50% slower at 100 modules, and the whole TCC build 2.55 s where
+it is 2.07 s. Every time on this page before this section was taken that way, Rust's and
+C++'s too, by however much each was slowed. Builds are now timed unwatched (T-0403).
+
+| 100 modules, Dazzle | from clean | nothing changed | leaf module changed | root module changed |
+|---|---:|---:|---:|---:|
+| debug, its TCC | 2.07 s | 0.01 s | 0.84 s | 0.84 s |
+| debug, clang | 3.27 s | 0.01 s | 0.91 s | 0.90 s |
+| release, clang | 8.34 s | 0.01 s | 1.41 s | 1.43 s |
+| memory, debug, its TCC | 826 MiB | 14 MiB | 398 MiB | 398 MiB |
+| memory, debug, clang | 2037 MiB | 14 MiB | 443 MiB | 443 MiB |
+| memory, release, clang | 1576 MiB | 14 MiB | 523 MiB | 524 MiB |
+
+Dazzle's own phases are 1.72 s from clean and 0.72 s after an edit, in every mode; `emit C` is
+590 ms of the first and 165 ms of the second (T-0424 is what is left of it).
+
+- `dz`: commit 288ba746; AMD Ryzen 7 H 255 (16 threads), Linux 6.12, clang 19.1.7.
+
 ## C output, the bundled TCC, and build memory (2026-12-05, clang)
 
 The first run since Dazzle compiles to C (D-0145). In debug, Dazzle is built twice: with

@@ -9,6 +9,11 @@ processes sharing it). A process that lives less than a sample may be missed, so
 is also never below the largest single process's resident set, which `wait4` reports for
 the build and everything it waited for. Elsewhere only that is known; on Windows, nothing.
 
+Watching costs the build time: reading a process's `smaps_rollup` walks its page tables under
+its memory map's lock, and a large `dz` allocating on several threads waits for it. At 100
+modules every 10 ms made `emit C` 50% slower, and every 100 ms still 6% (T-0403). So a build
+that is timed is run with `watch=False`, and its memory is measured in a build of its own.
+
 Used by `bench_programs.py` and `bench_scale.py`.
 """
 
@@ -56,15 +61,16 @@ def _resident(pid):
         return 0
 
 
-def run(cmd, env=None, cwd=None):
+def run(cmd, env=None, cwd=None, watch=True):
     """Run `cmd` to its end. Returns (wall seconds, CompletedProcess with text output, peak
     KiB or None). The output goes to files, not pipes, so a build that writes a lot never
-    blocks on a full pipe while nobody reads it."""
+    blocks on a full pipe while nobody reads it. Unwatched, no sampling slows it, and the
+    peak is None."""
     with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as out, \
             tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as err:
         start = time.perf_counter()
         proc = subprocess.Popen(cmd, stdout=out, stderr=err, env=env, cwd=cwd)
-        if not hasattr(os, "wait4"):
+        if not watch or not hasattr(os, "wait4"):
             proc.wait()
             wall, code, peak = time.perf_counter() - start, proc.returncode, None
         else:

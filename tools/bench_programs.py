@@ -187,10 +187,11 @@ def load():
         return None
 
 
-def timed(cmd, env=None):
-    """Run `cmd`: its wall time and its result, whose `peak_kib` is the most memory its
-    processes held at once (`build_memory.py`), or None where that is not known."""
-    wall, out, peak = build_memory.run(cmd, env=env)
+def timed(cmd, env=None, watch=False):
+    """Run `cmd`: its wall time and its result, whose `peak_kib` is, if `watch`, the most
+    memory its processes held at once (`build_memory.py`), or None. A timed build is not
+    watched, since watching slows it; its memory is measured in a build of its own."""
+    wall, out, peak = build_memory.run(cmd, env=env, watch=watch)
     out.peak_kib = peak
     return wall, out
 
@@ -294,7 +295,7 @@ def c_compiler(cxx):
     sys.exit(f"no C compiler known for {cxx}")
 
 
-def dz_build(dz, project, cxx, mode, tcc=False):
+def dz_build(dz, project, cxx, mode, tcc=False, watch=False):
     """One `dz build` of `project`: its wall time, the phases `--timings` reported, and the
     most memory it held. With `tcc`, a debug build with no compiler named, which the TCC
     shipped beside `dz` builds, as someone working on a program builds it (T-0347); the
@@ -313,7 +314,7 @@ def dz_build(dz, project, cxx, mode, tcc=False):
             env["DZ_LDFLAGS"] = " ".join([os.environ.get("DZ_LDFLAGS", ""), *link_align]).strip()
         if flags:
             env["DZ_CFLAGS"] = " ".join([os.environ.get("DZ_CFLAGS", ""), *flags]).strip()
-    wall, out = timed(cmd, env=env)
+    wall, out = timed(cmd, env=env, watch=watch)
     if out.returncode != 0:
         which = "the bundled TCC" if tcc else cxx
         sys.exit(f"dz build --{mode} failed for {project.name} with {which}:\n{out.stdout}{out.stderr}")
@@ -327,6 +328,11 @@ def dz_build(dz, project, cxx, mode, tcc=False):
 
 def edited(text, line):
     return text.rstrip("\n") + "\n\n" + line + "\n"
+
+
+def with_peak(results, peak):
+    """`results`, each with the memory `peak` measured apart from them."""
+    return [(*r[:-1], peak) for r in results]
 
 
 def build_dazzle(dz, program, cxx, mode, work, builds, tcc=False):
@@ -348,6 +354,8 @@ def build_dazzle(dz, program, cxx, mode, work, builds, tcc=False):
     for _ in range(builds):
         shutil.rmtree(project / "build", ignore_errors=True)
         clean.append(dz_build(dz, project, cxx, mode, tcc))
+    shutil.rmtree(project / "build", ignore_errors=True)
+    clean = with_peak(clean, dz_build(dz, project, cxx, mode, tcc, watch=True)[2])
     binary = None
     if not tcc:
         binary = work / exe(f"{program}-dazzle-{cxx}-{mode}")
@@ -364,6 +372,8 @@ def build_dazzle(dz, program, cxx, mode, work, builds, tcc=False):
         result = dz_build(dz, project, cxx, mode, tcc)
         if n:
             rebuilt.append(result)
+    main.write_text(edited(original, EDIT["dazzle"].format(builds + 1)), encoding="utf-8")
+    rebuilt = with_peak(rebuilt, dz_build(dz, project, cxx, mode, tcc, watch=True)[2])
     return binary, clean, rebuilt
 
 
@@ -373,13 +383,13 @@ def build_cpp(program, cxx, mode, work, builds):
     invocation, so the change compiles all of it again. Return the binary and
     [(wall, peak KiB)] for each kind."""
 
-    def compile_(source, binary):
+    def compile_(source, binary, watch=False):
         # `-I`: the edited copy is compiled elsewhere, and finds a header beside `main.cpp`
         # (`ecs`'s library) there.
         compile_align, link_align = align_flags(cxx, mode)
         cmd = [cxx, *CXX_FLAGS, *FLAGS[mode], *program_flags(program), *compile_align,
                *link_align, "-I", str(SUITE / program), str(source), "-o", str(binary)]
-        seconds, out = timed(cmd)
+        seconds, out = timed(cmd, watch=watch)
         if out.returncode != 0:
             sys.exit(f"{cxx} failed on {program}/main.cpp:\n{out.stderr}")
         return seconds, out.peak_kib
@@ -387,6 +397,7 @@ def build_cpp(program, cxx, mode, work, builds):
     source = SUITE / program / "main.cpp"
     binary = work / exe(f"{program}-cpp-{cxx}-{mode}")
     clean = [compile_(source, binary) for _ in range(builds)]
+    clean = with_peak(clean, compile_(source, binary, watch=True)[1])
     copy = work / f"{program}-edited.cpp"
     original = source.read_text(encoding="utf-8")
     rebuilt = []
@@ -395,6 +406,9 @@ def build_cpp(program, cxx, mode, work, builds):
         seconds = compile_(copy, work / exe(f"{program}-cpp-{cxx}-{mode}-edited"))
         if n:
             rebuilt.append(seconds)
+    copy.write_text(edited(original, EDIT["cpp"].format(builds + 1)), encoding="utf-8")
+    edited_binary = work / exe(f"{program}-cpp-{cxx}-{mode}-edited")
+    rebuilt = with_peak(rebuilt, compile_(copy, edited_binary, watch=True)[1])
     return binary, clean, rebuilt
 
 
@@ -508,8 +522,8 @@ def build_rust(program, crate, version, mode, work, builds):
         env = {**os.environ,
                "RUSTFLAGS": " ".join([os.environ.get("RUSTFLAGS", ""), *RUST_ALIGN]).strip()}
 
-    def build():
-        seconds, out = timed(cmd, env=env)
+    def build(watch=False):
+        seconds, out = timed(cmd, env=env, watch=watch)
         if out.returncode != 0:
             sys.exit(f"cargo build failed for {program}/rust:\\n{out.stderr}")
         return seconds, out.peak_kib
@@ -518,6 +532,8 @@ def build_rust(program, crate, version, mode, work, builds):
     for _ in range(builds):
         shutil.rmtree(target, ignore_errors=True)
         clean.append(build())
+    shutil.rmtree(target, ignore_errors=True)
+    clean = with_peak(clean, build(watch=True)[1])
     binary = work / exe(f"{program}-rust-{version}-{mode}")
     shutil.copy2(target / profile / exe(version), binary)
 
@@ -529,6 +545,8 @@ def build_rust(program, crate, version, mode, work, builds):
         result = build()
         if n:
             rebuilt.append(result)
+    source.write_text(edited(original, EDIT["rust"].format(builds + 1)), encoding="utf-8")
+    rebuilt = with_peak(rebuilt, build(watch=True)[1])
 
     def kind(results):
         return statistics.median(s for s, _ in results), median_of(k for _, k in results)
