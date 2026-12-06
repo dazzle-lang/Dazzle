@@ -1,0 +1,8 @@
+// expect: DZ0301
+// Rust's `None` is `none` (spec §9), with the fix (T-0059).
+
+fn find(xs: &List<i32>, want: i32) -> usize? {
+    return None
+}
+
+fn main() {}

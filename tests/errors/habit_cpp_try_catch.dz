@@ -1,0 +1,15 @@
+// expect: DZ0201
+// C++'s `try`/`catch`: a failure is handled where the call is, with `or` (spec §9.4). One
+// diagnostic for the whole of it, not one for each token the parser could not read (T-0059).
+
+fn read() !-> i32 {
+    return 1
+}
+
+fn main() {
+    try {
+        let n = read()
+    } catch (e) {
+        println!("failed")
+    }
+}

@@ -1,0 +1,10 @@
+// expect: DZ0201
+// `^` as xor, C's and Rust's: Dazzle's is `^^` (spec §11.1). Read as xor, with the fix (T-0059).
+
+fn mix(seed: u64) -> u64 {
+    return seed ^ 0x9e3779b97f4a7c15
+}
+
+fn main() {
+    println!("{}", mix(3))
+}

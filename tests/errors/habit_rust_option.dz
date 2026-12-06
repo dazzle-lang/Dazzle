@@ -1,0 +1,8 @@
+// expect: DZ0301
+// Rust's `Option<T>` is `T?` (spec §9), which the help says (T-0059).
+
+fn first(xs: &List<i32>) -> Option<i32> {
+    return xs[0]
+}
+
+fn main() {}

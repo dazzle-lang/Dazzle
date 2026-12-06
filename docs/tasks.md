@@ -429,11 +429,11 @@ section, in its order. Other milestones' open tasks come after.
 
 ## M20 — Working with an agent (5 open)
 
-- **[T-0059](tasks/T-0059-diagnostics-for-habits-from-rust-c.md)** Diagnostics for habits from Rust and C++ · feature, llm-tooling
 - **[T-0065](tasks/T-0065-checking-game-without-looking-at-it.md)** Checking a game without looking at it · feature, llm-tooling
 - **[T-0067](tasks/T-0067-doc-tests.md)** Doc tests · design, language
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 - **[T-0330](tasks/T-0330-what-d-0142-narrower-clauses-body.md)** "What D-0142's narrower clauses and the body-kills hint leave: recursion, the fewest edits, the walk kept, clause order" · deferral, ownership
+- **[T-0425](tasks/T-0425-rust-closure-p-says-dazzle-fn.md)** A Rust closure |p| … says Dazzle's is fn(p) { … } · feature, llm-tooling
 
 ## M22 — Placement finished (7 open)
 

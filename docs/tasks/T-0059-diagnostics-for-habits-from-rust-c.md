@@ -2,7 +2,7 @@
 id: T-0059
 title: Diagnostics for habits from Rust and C++
 milestone: M20
-status: open
+status: done
 kind: feature
 area: llm-tooling
 ---
@@ -47,3 +47,38 @@ One diagnostic per position (invariant 6). Each one gets a `tests/errors` file.
 **Checked 2026-12-05:** the xor and closure cases are still as described (`seed ^ 0x9e37`
 gives `DZ0201` "expected end of statement", and `|p: i32| -> i32 { p }` still gives
 `DZ0203` and `DZ0201`).
+
+**Done 2026-12-06.** Each habit is named at the diagnostic it already got, with no new code,
+and `dz fix` makes the respellings that are only that:
+
+| Written | Code | Says, and the fix |
+|---|---|---|
+| `Result<T, E>`, `Option<T>` | DZ0301 | `!-> T` and `or`; `T?` |
+| `Vec<T>`, `std::vector` and C++'s other `std` names | DZ0301 | `List<T>` (offered), and `std`'s own name for each |
+| `nullptr`, `NULL`, `None`, `Some`, `Ok`, `Err` | DZ0301 | `null` or `none`; `None` to `none` (certain); a plain `return x`; `return error(…)` |
+| `x?` | DZ0201 | `or return` (certain, where the statement ends there); inside an expression, the parenthesised form |
+| `try { … } catch (e) { … }` | DZ0201 | `or { e -> … }` after the call; one diagnostic for the whole |
+| `match x { … }` | DZ0201 | `switch` with `case`; one diagnostic for the whole |
+| `auto x = …` | DZ0201 | `let` (certain), and read as the `let` |
+| `p->x` | DZ0201 | `.` (certain), and read as `.` |
+| `a ^ b` | DZ0201 | `^^` (certain), and read as xor; `p^ - 1` and `p^(x)` stay dereferences |
+| `use std::…` | DZ0202 | `dazzle.toml`'s dependencies, and `import a::{ B }` |
+| `#include`, `#pragma`, `#import`, `#define` | DZ0601 | the recipe's `import`; `const` or a `macro` |
+| `Foo::new()` | DZ0305 | `Foo(…)` or `Foo{ … }` |
+| `map.get("k")` on a `HashMap<String, V>` | DZ0501 | `get_str`, `contains_str`, `remove_str` |
+
+The closure case is [T-0425](T-0425-rust-closure-p-says-dazzle-fn.md): closures were being
+built in another session ([T-0259](T-0259-closures-for-parallel-loop-bodies-first.md)), and the habit names their syntax.
+
+## Where the code is
+
+| What | Where |
+|---|---|
+| `?`, `auto`, `match`, `try` | `parse_stmt` and `expect_statement_end`, `crates/dz_parse/src/stmt.rs`; `?` inside an expression, `expect_in`, `lib.rs` |
+| `->`, `^` as xor | `parse_postfix`, `caret_is_xor` and the infix loop, `crates/dz_parse/src/expr.rs` |
+| `use` | the top-level loop, `crates/dz_parse/src/item.rs` |
+| Names: `Result`, `Vec`, `nullptr`, `std::vector`, `Foo::new` | `habit` and `cpp_std`, `unresolved`, `unknown_member_of_module` and `check_members`, `crates/dz_resolve/src/walk.rs` |
+| `#include` | DZ0601, `crates/dz_macro/src/lib.rs` |
+| `get("k")` | `expect`, `crates/dz_check/src/check.rs` |
+| Tests | `tests/errors/habit_*.dz`; `habits_from_rust_and_cpp_are_respelled`, `crates/dz/tests/fix.rs` |
+

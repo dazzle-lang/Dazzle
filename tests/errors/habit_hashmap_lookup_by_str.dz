@@ -1,0 +1,9 @@
+// expect: DZ0501
+// Rust's `map.contains("k")` on a `HashMap<String, V>`: Dazzle looks text up with
+// `contains_str` and `get_str` (spec §14.4), which the help names (T-0059).
+
+fn main() {
+    let mut ages = HashMap<String, i32>()
+    ages.insert(String("ada"), 36)
+    println!("{}", ages.contains("ada"))
+}

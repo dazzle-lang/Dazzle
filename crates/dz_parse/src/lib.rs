@@ -399,6 +399,22 @@ impl<'a> Parser<'a> {
         self.text_at(self.pos)
     }
 
+    /// Whether a line ends between the current token and the next, read from the file: a
+    /// token such as `?` keeps the lexer from writing a terminator after it (§2.2). False in
+    /// an expansion, whose tokens come from more than one place.
+    pub(crate) fn line_ends_after_current(&self) -> bool {
+        if self.texts.is_some() || self.pending_gt.is_some() {
+            return false;
+        }
+        match (self.tokens.get(self.pos), self.tokens.get(self.pos + 1)) {
+            (Some(t), Some(next)) => self
+                .src
+                .get(t.span.end as usize..next.span.start as usize)
+                .is_some_and(|between| between.contains(['\n', '\r'])),
+            _ => true,
+        }
+    }
+
     /// The text of the token just consumed.
     pub(crate) fn prev_text(&self) -> &'a str {
         self.text_at(self.pos.wrapping_sub(1))
@@ -512,6 +528,18 @@ impl<'a> Parser<'a> {
         }
         let found = self.describe_current();
         let span = self.peek_token().span;
+        // `f(g()?)`: Rust's `?` inside an expression (T-0059).
+        if self.at(TokenKind::Question) {
+            self.error_help(
+                codes::EXPECTED_TOKEN,
+                span,
+                format!("expected `{}` {context}, found Rust's `?`", kind.name()),
+                "Rust's `?`",
+                "Dazzle passes a failure up with `or return`: `(g() or return)`, or bind it \
+                 first, `let x = g() or return` (spec §9.5)",
+            );
+            return false;
+        }
         self.error_labeled(
             codes::EXPECTED_TOKEN,
             span,

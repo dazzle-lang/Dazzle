@@ -3902,3 +3902,24 @@ through generated C wrappers (D-0146), and builds a library from its sources or 
 (D-0090), with SDL's recipe beside raylib's. The agent guide and the README said "no CMake" too;
 the README's 0.4 paragraph now says C output is done. On the website only `why-dazzle` was
 stale.
+
+## Habits from Rust and C++ named, with the Dazzle spelling (T-0059, M20; 2026-12-06)
+
+An agent, or a person, writes what Rust and C++ taught them: `Result<T, E>`, `x?`, `match`,
+`try`/`catch`, `use`, `#include`, `nullptr`, `auto`, `Foo::new()`, `p->x`, `a ^ b`. Each got a
+diagnostic that said what the parser or resolver could not read ("expected end of statement,
+found `?`"), `try` four of them. Each is now named where it was reported, with no new code:
+the message says whose habit it is and the help what Dazzle writes. Where the Dazzle spelling
+is a respelling, the fix is certain and `dz fix` makes it: `auto` to `let`, `?` to `or return`,
+`->` to `.`, `^` to `^^`, `None` to `none`; `Vec` to `List` is offered only, since it may have
+meant a `Vec3`. The parser reads the respelled form after reporting, so `p->x` is a field
+access and `a ^ b` a xor, and nothing else is said about the line; `match` and `try` are
+skipped whole, one diagnostic each.
+
+Two details. `?` keeps the lexer from writing a terminator after it (§2.2, for `T?` at a line's
+end), so the statement's end after `x?` is read from the source text
+(`line_ends_after_current`); without it the next line was swallowed. And `^` after a value is
+a dereference, so it is read as xor only when an operand follows it directly (`seed ^ 3`,
+`a ^ b`): `p^ - 1` and `p^(x)` are still what they were. The resolver's habits are said only
+for a name nothing in scope declares, so a program's own `Result` is untouched. A Rust closure
+is T-0425, since closures were being built at the same time (T-0259).

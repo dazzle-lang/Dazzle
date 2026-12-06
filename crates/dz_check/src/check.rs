@@ -2422,8 +2422,23 @@ impl<'a, 'c> Body<'a, 'c> {
             span,
             format!("this is `{a}`"),
         );
-        if let (d, true) = self.with_c_enumerator_constant(d, (span, &actual, &expected)) {
+        let (d, said) = self.with_c_enumerator_constant(d, (span, &actual, &expected));
+        if said {
             self.cx.diags.push(d);
+            return;
+        }
+        // `names.get("k")` on a `HashMap<String, V>`: Rust's `get(&str)` through `Borrow`
+        // (T-0059). The text is looked up as it is, with no `String` built.
+        let string = self.cx.prelude_decl("String", SymbolKind::Struct);
+        let wants_string = matches!(&expected, Ty::Ref { inner, .. }
+            if matches!(&**inner, Ty::Named { sym, .. } if Some(*sym) == string));
+        if wants_string && matches!(actual, Ty::Str | Ty::ConstStr) {
+            self.cx.diags.push(d.with_help(
+                "a `&str` is not a `&String`: a `HashMap<String, V>` or a `HashSet<String>` is \
+                 looked up by text with `get_str`, `get_mut_str`, `contains_str` and \
+                 `remove_str`, and `String(text)` makes a `String` where one is wanted (spec \
+                 §14.4)",
+            ));
             return;
         }
         // A numeric mismatch is almost always someone expecting an implicit widening.

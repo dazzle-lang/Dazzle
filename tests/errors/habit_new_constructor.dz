@@ -1,0 +1,11 @@
+// expect: DZ0305
+// `Foo::new()`, Rust's and C++'s: a struct is made by calling its type (spec §7.3) (T-0059).
+
+struct Foo {
+    pub n: i32 = 0
+}
+
+fn main() {
+    let f = Foo::new()
+    println!("{}", f.n)
+}

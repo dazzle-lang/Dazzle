@@ -1,0 +1,13 @@
+// expect: DZ0201
+// Rust's `?` is `or return` (spec §9.5): one diagnostic naming it, with the fix (T-0059).
+
+fn read() !-> i32 {
+    return 1
+}
+
+fn twice() !-> i32 {
+    let n = read()?
+    return n * 2
+}
+
+fn main() {}

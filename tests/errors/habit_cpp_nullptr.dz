@@ -1,0 +1,6 @@
+// expect: DZ0301
+// C++'s `nullptr` is `null` for a pointer, `none` for an optional (spec §5.2, §9) (T-0059).
+
+fn main() {
+    let p: ^i32 = nullptr
+}

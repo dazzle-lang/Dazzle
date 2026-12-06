@@ -970,3 +970,33 @@ fn a_c_enumerator_compared_with_an_integer_is_its_constant() {
     assert!(text.contains("ev::Event{ type: ev::EV_KEY }"), "{text}");
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{}", source(&dir));
 }
+
+/// The habits from Rust and C++ whose Dazzle spelling is a respelling are mended by `dz fix`:
+/// `auto`, `?`, `->`, `^` as xor and `None` (T-0059). Each diagnostic names the habit.
+#[test]
+fn habits_from_rust_and_cpp_are_respelled() {
+    let dir = project(
+        "habits",
+        "struct P {\n    pub x: u64 = 0\n}\n\n\
+         fn read() !-> u64 {\n    return 1\n}\n\n\
+         fn mixed(p: &P) !-> u64 {\n    auto n = read()?\n    return p->x ^ n\n}\n\n\
+         fn nothing() -> u64? {\n    return None\n}\n\n\
+         fn main() {\n    let p = P{}\n    println!(\"{}\", mixed(&p) or 0)\n    println!(\"{}\", nothing() == none)\n}\n",
+    );
+    let v = json(&dir);
+    let said = v["diagnostics"].to_string();
+    for habit in [
+        "C++'s; Dazzle declares a variable with `let`",
+        "`?` is Rust's",
+        "`->` is C++'s",
+        "xor is `^^`",
+    ] {
+        assert!(said.contains(habit), "{habit}: {v}");
+    }
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    let text = source(&dir);
+    assert!(text.contains("    let n = read() or return\n    return p.x ^^ n\n"), "{text}");
+    assert!(text.contains("    return none\n"), "{text}");
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{text}");
+}

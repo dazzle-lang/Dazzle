@@ -28,6 +28,22 @@ impl<'a> Parser<'a> {
                 None => {
                     let span = self.peek_token().span;
                     let found = self.describe_current();
+                    // `use std::collections::HashMap`: Rust's `use` (T-0059).
+                    if self.at(TokenKind::Ident) && self.cur_text() == "use" {
+                        self.error_help(
+                            codes::EXPECTED_ITEM,
+                            span,
+                            "`use` is Rust's; Dazzle's modules are named in `dazzle.toml`",
+                            "Rust's `use`",
+                            "a dependency `open = true` there, as `std` is, is written bare in \
+                             every file (`HashMap`, `List`), and any other by its key \
+                             (`rl::DrawText`); to name a path bare in one file, write \
+                             `import phys::{ Vec3, Body }` (spec §3.2)",
+                        );
+                        self.bump();
+                        self.recover_to_item();
+                        continue;
+                    }
                     self.error_help(
                         codes::EXPECTED_ITEM,
                         span,

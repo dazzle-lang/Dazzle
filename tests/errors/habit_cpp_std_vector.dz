@@ -1,0 +1,8 @@
+// expect: DZ0301
+// C++'s `std::vector`: Dazzle's `std` has `List<T>` (spec §14) (T-0059).
+
+fn total(xs: &std::vector<i32>) -> i32 {
+    return 0
+}
+
+fn main() {}

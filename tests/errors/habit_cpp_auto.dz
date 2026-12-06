@@ -1,0 +1,7 @@
+// expect: DZ0201
+// C++'s `auto` is `let`, with the fix, and the rest is read as the `let` it means (T-0059).
+
+fn main() {
+    auto x = 3
+    println!("{}", x)
+}

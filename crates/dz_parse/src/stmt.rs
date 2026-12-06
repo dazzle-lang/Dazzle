@@ -126,6 +126,60 @@ impl<'a> Parser<'a> {
                     StmtKind::Error
                 }
             },
+            // Habits from C++ and Rust, each named with its Dazzle spelling (T-0059).
+            TokenKind::Ident
+                if self.cur_text() == "auto" && self.peek_at(1) == TokenKind::Ident =>
+            {
+                let span = self.peek_token().span;
+                if self.report_help(
+                    codes::EXPECTED_TOKEN,
+                    span,
+                    "`auto` is C++'s; Dazzle declares a variable with `let`",
+                    "C++'s `auto`",
+                    "write `let x = …`, or `let mut x = …` to assign it again; its type is the \
+                     value's (spec §7.1)",
+                ) {
+                    self.fix_last("write `let`", span, "let");
+                }
+                StmtKind::Let(self.parse_let())
+            }
+            TokenKind::Ident if self.cur_text() == "match" && self.match_habit_here() => {
+                let span = self.peek_token().span;
+                self.error_help(
+                    codes::EXPECTED_TOKEN,
+                    span,
+                    "`match` is Rust's; Dazzle's is `switch`",
+                    "Rust's `match`",
+                    "write `switch x { case 1 { … } case 2, 3 { … } default { … } }`: an arm \
+                     is `case` and its values, then a block (spec §10.3)",
+                );
+                self.recover_to_statement_end();
+                StmtKind::Error
+            }
+            TokenKind::Ident
+                if self.cur_text() == "try" && self.peek_at(1) == TokenKind::LBrace =>
+            {
+                let span = self.peek_token().span;
+                self.error_help(
+                    codes::EXPECTED_TOKEN,
+                    span,
+                    "Dazzle has no `try`: a call that can fail is handled where it is made",
+                    "C++'s `try`",
+                    "write `or` after the call: `let f = File::open(path) or { e -> … }` to \
+                     handle its error, `or return` to pass it up, or `or fallback` (spec §9.4)",
+                );
+                self.bump(); // `try`
+                self.parse_block();
+                // `catch (e) { … }`, on this line or the next, goes with it.
+                let catch_next = |p: &Self, at: usize| {
+                    p.peek_at(at) == TokenKind::Ident && p.text_after(at) == "catch"
+                };
+                if catch_next(self, 0) || (self.at(TokenKind::Terminator) && catch_next(self, 1)) {
+                    self.skip_terminators();
+                    self.recover_to_statement_end();
+                }
+                StmtKind::Error
+            }
             _ => {
                 let expr = self.parse_expr();
                 if let Some(op) = assign_op(self.peek()) {
@@ -143,6 +197,19 @@ impl<'a> Parser<'a> {
         Stmt { span, docs, kind }
     }
 
+    /// `match x {` or `match self.state {`: Rust's `match`, a word with no meaning in Dazzle,
+    /// followed by a subject and a `{` on the same line. A function called `match` is
+    /// `match(…)`, which this is not.
+    fn match_habit_here(&self) -> bool {
+        if !matches!(self.peek_at(1), TokenKind::Ident | TokenKind::SelfValue) {
+            return false;
+        }
+        (2..64)
+            .map(|n| self.peek_at(n))
+            .take_while(|k| !matches!(k, TokenKind::Terminator | TokenKind::Eof))
+            .any(|k| k == TokenKind::LBrace)
+    }
+
     /// A statement ends at a terminator, a `}`, or end of file.
     fn expect_statement_end(&mut self) {
         match self.peek() {
@@ -150,6 +217,33 @@ impl<'a> Parser<'a> {
                 self.bump();
             }
             TokenKind::RBrace | TokenKind::Eof => {}
+            // `let x = f()?`: Rust's `?` (T-0059).
+            TokenKind::Question => {
+                let span = self.peek_token().span;
+                let ends = self.line_ends_after_current()
+                    || matches!(
+                        self.peek_at(1),
+                        TokenKind::Terminator | TokenKind::RBrace | TokenKind::Eof
+                    );
+                if self.report_help(
+                    codes::EXPECTED_TOKEN,
+                    span,
+                    "`?` is Rust's; Dazzle passes a failure up with `or return`",
+                    "Rust's `?`",
+                    "write `f() or return`, which returns the error from a `!->` function and \
+                     `none` from one returning `T?`; inside an expression, `(f() or return).x` \
+                     (spec §9.5)",
+                ) && ends
+                {
+                    self.fix_last("write `or return`", span, " or return");
+                }
+                // The statement ends with the line, which the `?` hid from the lexer.
+                self.bump();
+                if !ends {
+                    self.recover_to_statement_end();
+                }
+                self.eat(TokenKind::Terminator);
+            }
             _ => {
                 let span = self.peek_token().span;
                 let found = self.describe_current();

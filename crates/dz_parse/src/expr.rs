@@ -75,7 +75,27 @@ impl<'a> Parser<'a> {
         lhs = self.parse_casts(lhs);
 
         loop {
-            let op_kind = self.peek();
+            let mut op_kind = self.peek();
+            // `a ^ b` is xor in C, C++ and Rust; in Dazzle `^` after a value dereferences it,
+            // and xor is `^^` (spec §11.1). Named, mended, and read as the xor it was meant
+            // to be (T-0059).
+            if self.caret_is_xor() {
+                if infix_bp(TokenKind::CaretCaret).is_some_and(|(l, _)| l < min_bp) {
+                    break;
+                }
+                let span = self.peek_token().span;
+                if self.report_help(
+                    codes::EXPECTED_TOKEN,
+                    span,
+                    "`^` is not xor in Dazzle: xor is `^^`",
+                    "xor in C, C++ and Rust",
+                    "write `a ^^ b`; `^` after a value dereferences a pointer, `p^`, and before \
+                     one takes its address, `^x` (spec §11.1)",
+                ) {
+                    self.fix_last("write `^^`", span, "^^");
+                }
+                op_kind = TokenKind::CaretCaret;
+            }
             let Some((l_bp, r_bp)) = infix_bp(op_kind) else { break };
             if l_bp < min_bp {
                 break;
@@ -282,6 +302,22 @@ impl<'a> Parser<'a> {
         self.parse_postfix(e)
     }
 
+    /// A `^` after a value, with an operand straight after it on the same line: `seed ^ 3`,
+    /// `a ^ b`. As a dereference, `p^`, nothing could follow it but an operator, a call, an
+    /// index or the end of the expression, so this can only be xor as C writes it. `p^ - 1`
+    /// and `p^(x)` stay a dereference.
+    pub(crate) fn caret_is_xor(&self) -> bool {
+        self.peek() == TokenKind::Caret
+            && matches!(
+                self.peek_at(1),
+                TokenKind::Int
+                    | TokenKind::Float
+                    | TokenKind::Char
+                    | TokenKind::Ident
+                    | TokenKind::SelfValue
+            )
+    }
+
     // --- postfix ----------------------------------------------------------
 
     fn parse_postfix(&mut self, mut lhs: Expr) -> Expr {
@@ -330,6 +366,30 @@ impl<'a> Parser<'a> {
                         kind: ExprKind::Index { base: Box::new(lhs), index: Box::new(index) },
                     };
                 }
+                // `p->x`: C's and C++'s `->`, which after an expression has no meaning in
+                // Dazzle; `.` reads through a reference or a pointer (T-0059). Read as `.`,
+                // so the rest of the expression is checked.
+                TokenKind::Arrow if self.peek_at(1) == TokenKind::Ident => {
+                    let span = self.peek_token().span;
+                    if self.report_help(
+                        codes::EXPECTED_TOKEN,
+                        span,
+                        "`->` is C++'s; in Dazzle `.` reads a field through a pointer too",
+                        "C++'s `->`",
+                        "write `p.x`: `.` reaches a field or a method through a reference or a \
+                         pointer as it does on a value (spec §3.3)",
+                    ) {
+                        self.fix_last("write `.`", span, ".");
+                    }
+                    self.bump();
+                    let name = self.parse_ident_or_error();
+                    lhs = Expr {
+                        span: self.span_from(start),
+                        kind: ExprKind::Field { base: Box::new(lhs), name, generics: Vec::new() },
+                    };
+                }
+                // `seed ^ 0x9e37`: xor written as C writes it, left to the infix loop.
+                TokenKind::Caret if self.caret_is_xor() => break,
                 // Postfix `^` is dereference; xor is `^^`, so there is no ambiguity.
                 TokenKind::Caret => {
                     self.bump();

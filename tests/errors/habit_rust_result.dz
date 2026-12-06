@@ -1,0 +1,9 @@
+// expect: DZ0301
+// Rust's `Result<T, E>`: a function that can fail is `!-> T` in Dazzle (spec §9). The help
+// says so (T-0059).
+
+fn parse(text: &str) -> Result<i32, String> {
+    return 1
+}
+
+fn main() {}

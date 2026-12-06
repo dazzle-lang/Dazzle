@@ -1,0 +1,6 @@
+// expect: DZ0601
+// C's `#include`: a header is imported by its recipe in `dazzle.toml` (spec §15.1) (T-0059).
+
+#include <stdio.h>
+
+fn main() {}

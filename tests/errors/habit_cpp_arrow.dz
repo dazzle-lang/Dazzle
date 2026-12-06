@@ -1,0 +1,16 @@
+// expect: DZ0201
+// C++'s `p->x`: `.` reads through a reference or a pointer too (spec §3.3). Read as `.`, so
+// nothing else is reported (T-0059).
+
+struct P {
+    pub x: i32 = 0
+}
+
+fn show(p: &P) {
+    println!("{}", p->x)
+}
+
+fn main() {
+    let p = P{}
+    show(&p)
+}

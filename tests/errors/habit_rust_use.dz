@@ -1,0 +1,6 @@
+// expect: DZ0202
+// Rust's `use`: a module's dependencies are named in `dazzle.toml` (spec §3.2) (T-0059).
+
+use std::collections::HashMap
+
+fn main() {}

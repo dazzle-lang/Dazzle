@@ -1526,6 +1526,13 @@ impl<'a, 'w> Walker<'a, 'w> {
                         let at = crate::LeftOutIn::Class(cpp.to_owned());
                         self.left_out_or(d, at, &seg.name.name, suggestion)
                     }
+                    // `Foo::new()`, Rust's and C++'s habit (T-0059).
+                    None if seg.name.name == "new" && symbol.kind == crate::SymbolKind::Struct => d
+                        .with_help(format!(
+                            "Dazzle has no `new`: a struct is made by calling its type, \
+                             `{owner}(…)`, which runs its constructor, or with a literal, \
+                             `{owner}{{ … }}` (spec §7.3)"
+                        )),
                     None => match suggestion {
                         Some(s) => d.did_you_mean(&s),
                         None => d,
@@ -1595,6 +1602,14 @@ impl<'a, 'w> Walker<'a, 'w> {
             format!("module `{module_name}` has no `{name}`"),
         )
         .at(file, span, "not found in this module");
+        // `std::vector<i32>`: C++'s standard library named in Dazzle's (T-0059).
+        if let (true, Some(ours)) = (target == self.ws.prelude, cpp_std(name)) {
+            d = d.with_help(format!(
+                "`std::{name}` is C++'s; Dazzle's standard library has {ours} (spec §14)"
+            ));
+            self.error(d);
+            return;
+        }
         d = self.left_out_or(d, crate::LeftOutIn::Module(target), name, suggestion);
         self.error(d);
     }
@@ -1721,6 +1736,20 @@ impl<'a, 'w> Walker<'a, 'w> {
                     }],
                 )
             }
+            // `Result`, `Vec`, `nullptr`, `None`: a habit from Rust or C++ (T-0059).
+            _ if habit(&name.name, use_kind).is_some() => {
+                let (help, word) = habit(&name.name, use_kind).unwrap_or_default();
+                let d = d.with_help(help);
+                let edit = |word: &str| {
+                    vec![dz_diag::Edit { file, span: name.span, text: word.to_owned() }]
+                };
+                // `None` is `none` whatever was meant; a `Vec` may have meant a `Vec3`.
+                match word {
+                    Some("none") => d.with_fix("write `none`", edit("none")),
+                    Some(word) => d.with_suggestion(format!("write `{word}`"), edit(word)),
+                    None => d,
+                }
+            }
             (None, Some(s)) => d.did_you_mean(&s),
             (None, None) => d.with_help(
                 "declare it in this module, or list the module that exports it in dazzle.toml \
@@ -1777,6 +1806,60 @@ fn last_segment(name: &str) -> &str {
 }
 
 /// What to write instead of a name reflection had before r168 (spec §13.1).
+/// A name from Rust or C++ that Dazzle spells otherwise, with what to write, and the word
+/// that replaces it where the respelling is the whole of the fix (T-0059). Only for a name
+/// nothing in scope declares: a program may well have its own `Result`.
+fn habit(name: &str, use_kind: PathUse) -> Option<(&'static str, Option<&'static str>)> {
+    Some(match (name, use_kind) {
+        ("Result", _) => (
+            "Dazzle has no `Result`: a function that can fail is written `fn f() !-> T`, gives \
+             `error(\"…\")` when it does, and its caller writes `or` after the call (spec §9)",
+            None,
+        ),
+        ("Option", _) => (
+            "Rust's `Option<T>` is written `T?` in Dazzle, empty when it is `none` (spec §9)",
+            None,
+        ),
+        ("Vec", _) => (
+            "a growable array is `List<T>` in Dazzle: `let mut xs = List<i32>()` (spec §14)",
+            Some("List"),
+        ),
+        ("nullptr" | "NULL", PathUse::Value) => (
+            "a pointer `^T` that points at nothing is `null`, and an optional `T?` that holds \
+             nothing is `none` (spec §5.2, §9)",
+            None,
+        ),
+        ("None", PathUse::Value) => (
+            "Rust's `None` is `none` in Dazzle, an optional that holds nothing (spec §9)",
+            Some("none"),
+        ),
+        ("Some" | "Ok", PathUse::Value) => (
+            "a function returning `T?` or `!-> T` returns a plain `T` for success, with no \
+             wrapping: `return x` (spec §9.1)",
+            None,
+        ),
+        ("Err", PathUse::Value) => {
+            ("a function marked `!-> T` fails with `return error(\"…\")` (spec §9.1)", None)
+        }
+        _ => return None,
+    })
+}
+
+/// What Dazzle's `std` has where C++'s has `name`.
+fn cpp_std(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "vector" => "`List<T>`",
+        "string" | "string_view" => "`String`, and `&str` to view text",
+        "map" | "unordered_map" => "`HashMap<K, V>`",
+        "set" | "unordered_set" => "`HashSet<T>`",
+        "unique_ptr" => "`Box<T>`",
+        "shared_ptr" => "`Rc<T>`",
+        "optional" => "`T?`, an optional, in the language itself",
+        "cout" | "cerr" | "endl" | "printf" => "`println!(\"{}\", x)`",
+        _ => return None,
+    })
+}
+
 fn removed_reflection(name: &str) -> Option<&'static str> {
     match name {
         "typeid_of" | "typeinfo_of" => Some("`typeof<T>()` gives `T`'s `Type` (spec §13.1)"),

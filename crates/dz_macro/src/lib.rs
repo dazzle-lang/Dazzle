@@ -498,6 +498,19 @@ impl<'a> Expander<'a> {
                             text: String::new(),
                         }],
                     );
+            } else if !call.bang && matches!(name, "include" | "define" | "pragma" | "import") {
+                // `#include <stdio.h>`: C's preprocessor (T-0059).
+                d = d.with_help(match name {
+                    "define" => {
+                        "`#define` is C's: a constant is `const N: i32 = 10`, and code written \
+                         at compile time is a `macro` (spec §7.1, §12)"
+                    }
+                    _ => {
+                        "C's preprocessor has no place in a Dazzle file: `dazzle.toml` names a \
+                         module's files and dependencies, and a C header is imported by its \
+                         `[cpp.libs.<name>]` recipe, `import = [\"stdio.h\"]` (spec §3.2, §15.1)"
+                    }
+                });
             } else if INTRINSICS.contains(&name) && pos != Position::Expr {
                 let written = macro_spelling(FORMAT_MACROS.contains(&name), name);
                 d = d.with_help(format!(
