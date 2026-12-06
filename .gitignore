@@ -18,3 +18,8 @@
 /examples/stb/render.png
 # The Rust half of a benchmark, when cargo is run in it rather than by tools/bench_programs.py.
 /tests/bench_programs/*/rust/target/
+# What tools/release.py builds: build/tcc, build/llvm and dist/ (T-0347).
+/build/
+/dist/
+# Python's bytecode cache, left by running anything in tools/.
+__pycache__/

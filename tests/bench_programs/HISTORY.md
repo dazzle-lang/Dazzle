@@ -2,6 +2,30 @@
 
 Written by `python tools/bench_history.py render` from [`history.jsonl`](history.jsonl); do not edit it by hand. Each row is a run of `tools/bench_programs.py` recorded with `--record` (the rows up to 2026-11-17 are the runs `RESULTS.md` held in git, read back by `bench_history.py backfill`). Each cell is Dazzle's half against the C++ half of the same run, below 1.00× where Dazzle is faster: compare a column down the page, not the absolute times, which move by 10–20% between sittings. [`README.md`](README.md) says what each program is and how the halves are built; a program's column is empty before it existed.
 
+## Run time: Debian clang version 19.1.7 (3+b1), AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C
+
+| Date | Commit | astar | ecs | expr | frame | generics | json | nbody | raytrace | words |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2026-12-06 | 8e97ffa6 | 0.75× | 0.71× | 0.81× | 0.69× | 0.88× | 0.65× | 0.96× | 1.03× | 0.80× |
+
+## Build from clean: Debian clang version 19.1.7 (3+b1), AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C
+
+| Date | Commit | astar | ecs | expr | frame | generics | json | nbody | raytrace | words |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2026-12-06 | 8e97ffa6 | 0.75× | 0.87× | 0.62× | 0.93× | 0.99× | 1.01× | 0.82× | 0.90× | 0.78× |
+
+## Run time: g++ (Debian 14.2.0-19) 14.2.0, AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C
+
+| Date | Commit | astar | ecs | expr | frame | generics | json | nbody | raytrace | words |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2026-12-06 | 8e97ffa6 | 0.85× | 0.83× | 0.79× | 0.74× | 0.94× | 0.72× | 0.97× | 0.98× | 0.78× |
+
+## Build from clean: g++ (Debian 14.2.0-19) 14.2.0, AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C
+
+| Date | Commit | astar | ecs | expr | frame | generics | json | nbody | raytrace | words |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2026-12-06 | 8e97ffa6 | 1.56× | 1.31× | 1.64× | 1.63× | 1.02× | 1.23× | 1.57× | 1.67× | 1.67× |
+
 ## Run time: Debian clang version 19.1.7 (3+b1), AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C++
 
 | Date | Commit | astar | ecs | expr | frame | generics | json | nbody | raytrace | words |
