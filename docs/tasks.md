@@ -337,7 +337,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0395](tasks/T-0395-kill-under-rc-payload-refuses-every.md)** A kill under an Rc's payload refuses every view into it · feature, ownership
 - **[T-0396](tasks/T-0396-reversed-slice-panic-names-wrong-index.md)** A reversed slice's panic names the wrong index, and some kills are reported twice · bug, diagnostics
 
-## M7b — Full C and C++ interop (12 open)
+## M7b — Full C and C++ interop (20 open)
 
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
@@ -351,6 +351,14 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0381](tasks/T-0381-c-function-pointer-non-optional-fn.md)** A C function pointer is a non-optional fn, yet zero by default · bug, interop
 - **[T-0399](tasks/T-0399-packed-class-class-or-array-member.md)** A packed class's class or array member reaches C++ misaligned · bug, interop
 - **[T-0400](tasks/T-0400-c-class-with-initialised-const-member.md)** A C++ class with an initialised const member is refused a default C++ gives it · bug, interop
+- **[T-0404](tasks/T-0404-c-struct-with-no-name-its.md)** A C struct with no name of its own, typedef struct { … } Event, is spelled struct Event in the C output · bug, interop
+- **[T-0405](tasks/T-0405-c-header-read-as-c-so.md)** A C header is read as C++, so C that C++ refuses fails the import · bug, interop
+- **[T-0406](tasks/T-0406-cmake-library-built-by-another-compiler.md)** A CMake library is built by another compiler than the one that links the program · bug, interop
+- **[T-0407](tasks/T-0407-missing-library-reported-as-symbol-nothing.md)** A missing library is reported as a symbol nothing defines · bug, tooling
+- **[T-0408](tasks/T-0408-pkg-config-file-l-that-names.md)** A pkg-config file's -l that names no installed library is linked anyway · feature, interop
+- **[T-0409](tasks/T-0409-two-dz-processes-building-one-cmake.md)** Two dz processes building one CMake tree: DZ0709 after a build that just ran · bug, tooling
+- **[T-0418](tasks/T-0418-first-cmake-build-takes-minutes-with.md)** A first CMake build takes minutes with no warning, and there is no command that only builds dependencies · feature, tooling
+- **[T-0420](tasks/T-0420-sdl2-renames-main-unless-sdl-main.md)** SDL2 renames main unless SDL_MAIN_HANDLED is defined, and nothing says so · feature, interop
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (8 open)
 
@@ -371,7 +379,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (13 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (14 open)
 
 - **[T-0003](tasks/T-0003-handle-or-with-value-fallback.md)** A handle's `or` with a value fallback · feature, ownership
 - **[T-0041](tasks/T-0041-union-variant-carrying-struct-with-constructor.md)** A union variant carrying a struct with a constructor cannot be built · deferral, checker
@@ -386,6 +394,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0386](tasks/T-0386-extend-insert-slice-fill-kill-nothing.md)** extend, insert_slice and fill kill nothing by their signature · bug, ownership
 - **[T-0393](tasks/T-0393-stack-overflow-silent-sigsegv-huge-local.md)** A stack overflow is a silent SIGSEGV, and a huge local array has no guard · bug, codegen
 - **[T-0394](tasks/T-0394-u32-as-char-makes-char-that.md)** u32 as char makes a char that is no Unicode scalar value · bug, language
+- **[T-0421](tasks/T-0421-c-text-that-never-dies-cannot.md)** C's text that never dies cannot be a const &str, even in unsafe · design, interop
 
 ## M13 — Hot reload (§17.6) (1 open)
 
@@ -399,7 +408,7 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M19 — Threads (15 open)
+## M19 — Threads (16 open)
 
 - **[T-0011](tasks/T-0011-threads-mutex-atomics-job-system.md)** Threads, a mutex, atomics and a job system · feature, concurrency
 - **[T-0259](tasks/T-0259-closures-for-parallel-loop-bodies-first.md)** Closures (D-0112, spec §7.8) · feature, language
@@ -416,14 +425,23 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0344](tasks/T-0344-fallible-method-named-as-value-has.md)** A fallible method named as a value has a function type that cannot fail · feature, checker
 - **[T-0366](tasks/T-0366-dazzle-function-library-calls-from-its.md)** A Dazzle function a library calls from its own thread is not checked · design, concurrency
 - **[T-0402](tasks/T-0402-parallel-for-pass-count-overflows-on.md)** parallel_for's pass count overflows on a range spanning its type · bug, codegen
+- **[T-0422](tasks/T-0422-unneeded-main-thread-error-not-warning.md)** An unneeded #[main_thread] is an error, not a warning · design, concurrency
 
-## M20 — Working with an agent (5 open)
+## M20 — Working with an agent (13 open)
 
 - **[T-0059](tasks/T-0059-diagnostics-for-habits-from-rust-c.md)** Diagnostics for habits from Rust and C++ · feature, llm-tooling
 - **[T-0065](tasks/T-0065-checking-game-without-looking-at-it.md)** Checking a game without looking at it · feature, llm-tooling
 - **[T-0067](tasks/T-0067-doc-tests.md)** Doc tests · design, language
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 - **[T-0330](tasks/T-0330-what-d-0142-narrower-clauses-body.md)** "What D-0142's narrower clauses and the body-kills hint leave: recursion, the fewest edits, the walk kept, clause order" · deferral, ownership
+- **[T-0411](tasks/T-0411-dz0593-does-not-say-that-any.md)** DZ0593 does not say that any function fits a #[main_thread] fn type · feature, llm-tooling
+- **[T-0412](tasks/T-0412-dz0517-on-text-field-does-not.md)** DZ0517 on a text field does not offer const &str · feature, llm-tooling
+- **[T-0413](tasks/T-0413-dz0514-comparing-c-enum-with-integer.md)** DZ0514 comparing a C enum with an integer does not offer the enumerator's untyped constant · feature, llm-tooling
+- **[T-0414](tasks/T-0414-dz-api-lists-no-methods-type.md)** dz api lists no methods a type gets from a built-in trait, and ranks a header's constants above std · bug, llm-tooling
+- **[T-0415](tasks/T-0415-dz-api-search-finds-nothing-unless.md)** dz api search finds nothing unless every word matches · feature, llm-tooling
+- **[T-0416](tasks/T-0416-dz-new-help-error.md)** dz new --help is an error · bug, tooling
+- **[T-0417](tasks/T-0417-dz-new-in-current-folder-says.md)** dz new in the current folder says to cd . · bug, tooling
+- **[T-0419](tasks/T-0419-primer-says-output-c-17-that.md)** The primer says the output is C++17, that Dazzle calls C only, and that dz builds libraries with no CMake · bug, llm-tooling
 
 ## M22 — Placement finished (7 open)
 
@@ -435,7 +453,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0397](tasks/T-0397-value-made-on-every-pass-returned.md)** A value made on every pass and returned through a local is offered the caller's region · feature, ownership
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 
-## none — not scheduled (17 open)
+## none — not scheduled (18 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -454,3 +472,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0343](tasks/T-0343-cranelift-backend-faster-builds-inside-dz.md)** A Cranelift backend: faster builds inside dz, and a JIT for hot reload · feature, codegen
 - **[T-0347](tasks/T-0347-dz-ships-tcc-building-running-needs.md)** dz ships TCC: building and running needs no compiler installed · feature, tooling
 - **[T-0403](tasks/T-0403-emitting-c-third-100-module-debug.md)** Emitting C is a third of a 100-module debug build, and 458 ms after a one-module edit · bug, codegen
+- **[T-0410](tasks/T-0410-c-compiler-error-on-function-first.md)** A C compiler error on a function's first line is placed at the function before it · bug, codegen

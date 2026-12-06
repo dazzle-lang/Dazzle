@@ -21,7 +21,16 @@ Everything else a C programmer does with function pointers is missing. Found wri
 | An optional function, which §20 spells `(fn(i32) -> bool)?` | `let f: (fn(i32, i32) -> i32)? = add` | **DZ0501**: `(fn…)` parses as a one-element **tuple**, so neither storing nor unwrapping works. This is a bug, whatever is decided |
 | A function pointer to or from a raw pointer, in `unsafe` | `p as ^void` | **DZ0511** |
 | A C function-pointer typedef by name, `PFNGLCLEARPROC`, `GLADloadfunc` | `let f: c::AddProc` | **DZ0301**: not imported, deliberately (`typedef()` imports only struct, enum and union aliases) |
-| A header's global variable, glad's `glad_glClear` or a library's `extern int counter` | `c::add_ptr(1, 2)` | **DZ0301**: global variables are not imported at all |
+| A header's global variable, glad's `glad_glClear` or a library's `extern int counter` | `c::add_ptr(1, 2)` | **Done** since r198 (T-0364): a header's global is a `static` |
+
+**Met again on 2026-12-06**, by an agent building an SDL2 + OpenGL 3.3 game. SDL3's
+`SDL_GL_GetProcAddress` returns a function pointer, which is why `examples/sdl3` hands it to
+glad directly. **SDL2's returns `void*`**, so `gladLoadGL`, which takes
+`#[main_thread] fn(^cstr) -> #[main_thread] fn() -> void`, cannot be given it: passing it is
+DZ0501, and a wrapper with `unsafe { sdl::SDL_GL_GetProcAddress(name) as #[main_thread]
+fn() -> void }` is DZ0511 (the fifth row). The agent wrote a five-line C file as a
+`sources` recipe to do the cast. `dlsym`, Win32's `GetProcAddress` and
+`vkGetInstanceProcAddr` hit the same row.
 
 A loader written in Dazzle today has to pun pointers, as `examples/sdl3`'s first `gl.dz` did:
 
@@ -48,8 +57,8 @@ also makes any optional callback field impossible in Dazzle's own structs.
 past that was needed until now. `check_cast` allows only numeric and pointer casts.
 [T-0015](T-0015-declarations-left-out-import.md) lists function pointers as left out of
 imports; parameters and fields of function-pointer type are now imported (spec §15.2 table,
-`a_callback_imports_as_a_function_type`), so that row is out of date. Typedefs and globals are
-still left out.
+`a_callback_imports_as_a_function_type`), so that row is out of date. Typedefs are still
+left out; globals are imported since r198.
 
 **What it would take.** A language change: a decision file and a §21 row, written when this
 is implemented. Settled so far, and what is still the user's:
