@@ -621,6 +621,17 @@ pub fn build_cmake_libraries(
             let query = (generator, cxx.as_str(), cc.as_deref(), build.config);
             write_usage(&install_dir, &absolute(&build.dir), query);
             let _ = std::fs::write(&stamp_path, stamp);
+            // A Debug postfix the pkg-config file leaves out is linked as installed
+            // (T-0408), and said once, when the install is made.
+            let usage = dz_project::cmake::read_install(&install_dir, &lib.name);
+            for (named, found) in usage.map(|u| u.renamed).unwrap_or_default() {
+                eprintln!(
+                    "note: `{}`'s pkg-config file links `{named}`, which its {} build installed \
+                     as `{found}`; that is what is linked. The library's debug postfix option, \
+                     set empty in the recipe's `options`, would make the two agree",
+                    lib.name, build.config
+                );
+            }
         }
     }
 }

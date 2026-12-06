@@ -2,7 +2,7 @@
 id: T-0408
 title: A pkg-config file's -l that names no installed library is linked anyway
 milestone: M7b
-status: open
+status: done
 kind: feature
 area: interop
 ---
@@ -29,9 +29,22 @@ consider passing `-DCMAKE_DEBUG_POSTFIX=` by default, which is harmless for libr
 not use it but does not reach SDL2's own variable. Unit test in `dz_project::cmake` over an
 install folder written by the test.
 
+**Done (2026-12-06): linked by the file that exists, with a note.** After reading a
+pkg-config file, `debug_postfixed` checks each `-l` against the install's own library
+folders; one the install holds no file for, where it holds one with a `d`, `_d` or `-d`
+postfix, is linked by that one and recorded in `Usage::renamed`. A name the install holds
+nothing like (`m`, `pthread`) is the system's and left alone, and only the install's own
+folders are looked in, since a system one may hold `libmd.a` beside a `-lm`. `dz` says each
+rename once, when it builds the install, naming the library's postfix option as the fix.
+`-DCMAKE_DEBUG_POSTFIX=` is not passed: it does not reach SDL2's own variable, and the check
+answers every postfix anyway. Unit test `a_debug_postfix_the_pc_file_leaves_out_is_found` in
+`crates/dz_project/src/cmake.rs`, over an install the test writes, and
+`a_debug_postfix_the_pc_file_leaves_out_still_links` in `crates/dz/tests/run.rs`, which builds
+the CMake fixture with `DEBUG_POSTFIX d` and runs it.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
-| Reading the install | `read_install`, `read_pc`, `crates/dz_project/src/cmake.rs` |
-| The configure line | `build_cmake_libraries`, `crates/dz/src/native.rs` |
+| Reading the install | `read_install`, `read_pc`, `debug_postfixed`, `crates/dz_project/src/cmake.rs` |
+| The configure line, and the note | `build_cmake_libraries`, `crates/dz/src/native.rs` |

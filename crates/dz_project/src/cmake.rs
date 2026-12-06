@@ -101,6 +101,10 @@ pub struct Usage {
     /// Everything else on the link line, in order: `-pthread`, a library named by its
     /// path, a `-Wl,` option.
     pub link_flags: Vec<String>,
+    /// Each library the pkg-config file names that the install does not hold, with the
+    /// file it does hold under that name and a Debug postfix, which is linked instead
+    /// ([`debug_postfixed`], T-0408).
+    pub renamed: Vec<(String, String)>,
 }
 
 /// Read what the library installed into `install`, or `None` when nothing is there yet.
@@ -138,10 +142,48 @@ pub fn read_install(install: &Path, lib_name: &str) -> Option<Usage> {
         Some(pc) => {
             let mut seen = HashSet::new();
             read_pc(pc, &pc_dirs, &mut seen, &mut usage);
+            debug_postfixed(install, &mut usage);
         }
         None => installed_files(install, &mut usage),
     }
     Some(usage)
+}
+
+/// The postfixes a Debug build adds to a library's name, `CMAKE_DEBUG_POSTFIX` and its
+/// like, that its pkg-config file may not: SDL2's Debug build installs `SDL2-staticd.lib`
+/// while its `sdl2.pc` says `-lSDL2-static`.
+const DEBUG_POSTFIXES: &[&str] = &["d", "_d", "-d"];
+
+/// Each `-l` the pkg-config file names that no file in the install answers to, where one
+/// of that name and a Debug postfix does, is linked by that one, and recorded in
+/// [`Usage::renamed`] for `dz` to say (T-0408). `dz` chose the configuration, so the
+/// mismatch is not the user's to find from a link error. A name the install holds nothing
+/// like, `m` or `pthread`, is the system's and left alone.
+fn debug_postfixed(install: &Path, usage: &mut Usage) {
+    // Only the install's own folders: a system one may hold anything, `libmd.a` beside a
+    // `-lm`. The pkg-config file writes them absolute, and the install may be named
+    // relatively, so both are made canonical.
+    let canonical = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let root = canonical(install);
+    let dirs: Vec<PathBuf> =
+        usage.lib_dirs.iter().map(|d| canonical(d)).filter(|d| d.starts_with(&root)).collect();
+    let holds = |name: &str| {
+        dirs.iter().any(|d| {
+            [format!("lib{name}.a"), format!("{name}.lib"), format!("{name}.a")]
+                .iter()
+                .any(|f| d.join(f).is_file())
+        })
+    };
+    for lib in &mut usage.link_libs {
+        if lib.starts_with(':') || holds(lib) {
+            continue;
+        }
+        let found = DEBUG_POSTFIXES.iter().map(|p| format!("{lib}{p}")).find(|n| holds(n));
+        if let Some(found) = found {
+            usage.renamed.push((lib.clone(), found.clone()));
+            *lib = found;
+        }
+    }
 }
 
 /// The file in a CMake install where `dz` writes the defines CMake gives the install's users,
@@ -427,6 +469,7 @@ mod tests {
                 link_libs: vec!["SDL3".into(), "m".into()],
                 frameworks: vec!["Cocoa".into()],
                 link_flags: vec!["-pthread".into()],
+                renamed: vec![],
             }
         );
     }
@@ -485,5 +528,29 @@ mod tests {
         assert_eq!(usage.defines, ["JPH_OBJECT_LAYER_BITS=16", "JPH_DEBUG"]);
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(read_install(&dir, "anything"), None);
+    }
+
+    /// T-0408: SDL2's Debug install holds `libSDL2-staticd.a` (`SDL2-staticd.lib` with
+    /// MSVC) while its `sdl2.pc` says `-lSDL2-static`; the file that is there is linked, and
+    /// the rename recorded. A library the install holds as named, and one it holds nothing
+    /// like, are left as they are.
+    #[test]
+    fn a_debug_postfix_the_pc_file_leaves_out_is_found() {
+        let dir = std::env::temp_dir().join(format!("dz-cmake-postfix-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("lib/pkgconfig")).unwrap();
+        std::fs::write(
+            dir.join("lib/pkgconfig/sdl2.pc"),
+            "prefix=${pcfiledir}/../..\nlibdir=${prefix}/lib\n\
+             Libs: -L${libdir} -lSDL2-static -lSDL2main\nLibs.private: -lm\n",
+        )
+        .unwrap();
+        for f in ["libSDL2-staticd.a", "SDL2-staticd.lib", "libSDL2main.a", "libSDL2maind.a"] {
+            std::fs::write(dir.join("lib").join(f), "").unwrap();
+        }
+        let usage = read_install(&dir, "sdl2").unwrap();
+        assert_eq!(usage.link_libs, ["SDL2-staticd", "SDL2main", "m"]);
+        assert_eq!(usage.renamed, [("SDL2-static".to_owned(), "SDL2-staticd".to_owned())]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

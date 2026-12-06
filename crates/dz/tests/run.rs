@@ -3614,6 +3614,29 @@ fn a_cmake_library_is_built_by_the_compilers_that_link_the_program() {
 }
 
 #[test]
+fn a_debug_postfix_the_pc_file_leaves_out_still_links() {
+    // T-0408: SDL2's Debug build installs `SDL2-staticd.lib` while its `sdl2.pc` says
+    // `-lSDL2-static`. Here the fixture's library takes a `d` in Debug and its pkg-config
+    // file still says `-ltally`: the file that is there is linked, and the build says so.
+    if !c_compiler().is_some() || !have_cmake() {
+        return;
+    }
+    let dir = copy_fixture("cmake", "dz_cmake_postfix");
+    let lists = dir.join("vendor/tally/CMakeLists.txt");
+    let text = std::fs::read_to_string(&lists).unwrap();
+    std::fs::write(
+        &lists,
+        format!("{text}\nset_target_properties(tally PROPERTIES DEBUG_POSTFIX d)\n"),
+    )
+    .unwrap();
+    let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert!(stderr.contains("links `tally`") && stderr.contains("as `tallyd`"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_cmake_build_that_fails_is_reported_at_its_recipe() {
     // DZ0708, with CMake's own words in the note, and nothing after it: every header the
     // build should have installed would only be reported missing too (D-0090).
