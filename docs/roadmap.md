@@ -30,7 +30,7 @@ Dazzle gets two backends, C and Cranelift, and its foreign interface becomes C's
 | An optimised build as fast as the C++ output: 0.68 to 0.99 of its time on the nine benchmarks | T-0341 |
 | A release build after an edit to a function compiles only the file it is in | T-0341 |
 | Windows: the C output built by MSVC and clang, with the runtime's files, clocks and threads Windows' own | T-0345 |
-| Installing Dazzle is enough to build and run: TCC ships with `dz`, and a debug build uses it when no compiler is named | T-0347 |
+| Installing Dazzle is enough to build and run on Linux and Windows: TCC ships with `dz`, and a debug build uses it when no compiler is named (macOS builds with Xcode's clang) | T-0347 |
 | C is the default: `dz build`, `dz run` and the editor's Run and F5 build through C | T-0351 |
 | C++ headers through generated C wrappers: `sdl3`'s Dear ImGui panel built through C | T-0352 |
 | C is the only output: the C++ backend removed, and `[build] cc` names a project's C compiler | T-0342 |

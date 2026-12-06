@@ -109,15 +109,11 @@ system's compiler there.
 
 **What is left.**
 
-- **macOS: the user's call, since "Done when" names it.** Options:
-  1. *Leave macOS on clang, and drop macOS from "Done when"* (recommended): installing nothing
-     is out of reach on macOS anyway, since the SDK and libclang come with the tools that
-     bring clang, and nothing else is gained but a faster debug build.
-  2. *The runtime avoids `_Thread_local` under `__TINYC__` on macOS*: its own thread-locals
-     and the `#[thread_local]` statics through `pthread_getspecific` keys, a call per access
-     and a second path for thread statics' drops, then macOS added to `cmd_tcc` and CI.
-  3. *Mach-O thread-locals in TinyCC*, upstream: TLV descriptors in the code generators and
-     `tccmacho.c`; then macOS as 2's last step, with nothing in Dazzle's runtime.
+- ~~**macOS**~~: **decided 2026-12-06 (the user): no TCC on macOS; every build there uses
+  the clang of Xcode's command line tools**, which a Mac needs for the SDK and libclang
+  anyway. macOS is out of "Done when". Turned down: the runtime keeping its thread-locals
+  through `pthread_getspecific` under TCC on macOS (a call per access, and a second path for
+  thread statics' drops, to spare no install), and Mach-O thread-locals in TinyCC upstream.
 - **Whether to bundle a C library on Linux, the user's call.** Without `libc6-dev` a build
   now says what to install (above). Options:
   1. *No: the message is enough* (recommended): it is one command, which most machines that
@@ -139,7 +135,8 @@ system's compiler there.
   checked against, and so worth asking.
 
 **Done when** a machine with Dazzle installed and no C compiler runs `dz new hello && dz run
-hello`, and `tests/run` passes through the bundled TCC on Linux, Windows and macOS.
+hello` on Linux or Windows, and `tests/run` passes through the bundled TCC on both. macOS
+builds with Xcode's clang (the user, 2026-12-06).
 
 ## Where the code is
 
