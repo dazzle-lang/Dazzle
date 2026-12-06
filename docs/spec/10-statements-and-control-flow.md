@@ -180,7 +180,7 @@ the iterator into it. `[DECIDED — D-0106]`
 `for e in xs` desugars to the three `Iterate` methods, with the iterator in a scope of its
 own so the loop variable may shadow anything outside it:
 
-```dz
+```dz sketch
 {
     let mut it = <xs as an iterator>
     while it.valid() {

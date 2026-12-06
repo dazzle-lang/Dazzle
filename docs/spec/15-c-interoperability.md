@@ -325,7 +325,7 @@ a copy would copy its bytes, and the destructor would then run on one resource t
 
 Imported types can be marked owning at the use site:
 
-```dz
+```dz sketch
 struct Texture {
     handle: own rl::Texture2D
 }
@@ -360,7 +360,7 @@ non-`const` one, and one that can only be read, a `let` or a `&`, the `const` on
 When two overloads both match exactly, or none does, the error lists the candidates with
 their parameter types and asks you to disambiguate:
 
-```dz
+```dz sketch
 rl::DrawTextureEx@(Texture2D, Vector2, f32, f32, Color)(tex, pos, 0, 1, tint)
 ```
 

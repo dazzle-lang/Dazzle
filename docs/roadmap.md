@@ -1,5 +1,5 @@
 ---
-description: What is planned for Dazzle 0.4 and what has landed so far, including C as Dazzle's output, the rest of threads, tools for coding agents, doc tests, a faster editor and a large program.
+description: What is planned for Dazzle 0.4 and what has landed so far, including C as Dazzle's output, the rest of threads, tools for coding agents, documentation whose examples are checked, a faster editor and a large program.
 ---
 
 # The road to 0.4
@@ -58,13 +58,16 @@ An agent given the repository's URL installs `dz`, makes a project, and works wi
 | Checking a game without looking at it | T-0065 |
 | An evaluation that measures how well agents do | T-0252 |
 
-## Doc tests
+## Checked documentation
 
-Every snippet in the documentation compiles, checked by `dz`, since agents copy from it.
+Every example in the documents `dz` ships, the primer, the agent's guide, the specification
+and the standard library's comments, is checked by the compiler's own tests, since agents
+copy from them. A program's own documentation comments are not compiled: they are its own
+business.
 
 | What | Tasks |
 |---|---|
-| Doc tests, whose syntax is still to be designed | T-0067 |
+| The shipped documents' examples checked, programs by `dz check` and fragments by the parser | T-0067 |
 
 ## Editor speed
 

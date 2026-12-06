@@ -3962,3 +3962,24 @@ a dereference, so it is read as xor only when an operand follows it directly (`s
 `a ^ b`): `p^ - 1` and `p^(x)` are still what they were. The resolver's habits are said only
 for a name nothing in scope declares, so a program's own `Result` is untouched. A Rust closure
 is T-0425, since closures were being built at the same time (T-0259).
+
+## The shipped documents' examples are checked (T-0067, M20; 2026-12-06)
+
+T-0067 was "doc tests": `///` examples compiled and run by `dz test`. The user's call was that
+a program's documentation comments are its own business, so it became a check of what `dz`
+ships, in the compiler's own suite: `crates/dz/tests/doc_examples.rs` reads every ` ```dz `
+block of the agent's guide, the spec and `std`'s `///` comments. The primer's were already
+held by `primer.rs` (T-0064), more tightly: whole programs, checked and formatted.
+
+Outside the primer almost nothing is a whole program, so a block is held to what it can be: a
+program with `fn main` checks, unless it names raylib or elides with `…`; anything else must
+parse, as a file of declarations or as a function's statements, with `…` filled in (a line of
+it dropped, `{ … }` an empty body, anywhere else a name). The primer's `error=DZ…` fence works
+here too. A block that is notation, not code, the spec's tables of type spellings and its
+two-column layouts among them, is fenced ` ```dz sketch `: still highlighted on the site, as
+Expressive Code takes the word for metadata, and skipped. 21 of the spec's 160 blocks are.
+
+It found three examples that were wrong, now fixed: §9.1 returned `^p` for a reference, §7.6's
+`TraitPtr` separated fields with a comma, and §7.6's `Allocator` impl was older than `std`'s.
+Two more show what the compiler refuses, `or { ignore; return }` and `own rl::Texture2D`, and
+which side is right is the user's call (T-0433); they are sketches until then.

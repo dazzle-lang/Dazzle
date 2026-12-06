@@ -32,7 +32,9 @@ open, moved as it stood, and C as Dazzle's output.
    checking a game headless (T-0065, done 2026-12-06, as a pattern in the agent's guide),
    T-0330 (closed 2026-12-06), Rust's closure named (T-0425, done 2026-12-06), and the eval
    (T-0252), waiting on a hand run by the user.
-4. **Doc tests (T-0067)**, a design task: its syntax is the user's call.
+4. **Doc tests (T-0067)**, done 2026-12-06 as a check in the compiler's own suite, not a
+   `dz test` feature: every `dz` block in the documents `dz` ships is valid Dazzle. Two
+   spec examples the compiler refuses wait on the user (T-0433).
 5. **Editor speed (M9):** T-0023 (incremental analysis, done 2026-12-06: a keystroke on the
    roguelike ~31 ms to 13.5 ms release), then T-0428 (the program's own generics instantiated
    on every keystroke), T-0429 (a kept layer can say less than checking afresh) and T-0025
@@ -81,7 +83,7 @@ hot reload (M13), the web (M18) and a voxel game as the release's proof.
    covers the driver, T-0254 the runtime, T-0255 arithmetic and loop semantics, and T-0256
    the Windows CI job. T-0260 tracks the remaining dependency on named return value optimisation.
 4. **Doc tests (T-0067)**, in M20: once the docs ship inside `dz` for agents to copy from,
-   every snippet in them compiles. A design task: its syntax is the user's call.
+   every snippet in them compiles. Done 2026-12-06, as a check in the compiler's own suite.
 5. **Editor speed (M9):** T-0023 (incremental analysis, done 2026-12-06: a keystroke on the
    roguelike ~31 ms to 13.5 ms release), then T-0428 (the program's own generics instantiated
    on every keystroke), T-0429 (a kept layer can say less than checking afresh) and T-0025
@@ -381,7 +383,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (15 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (16 open)
 
 - **[T-0003](tasks/T-0003-handle-or-with-value-fallback.md)** A handle's `or` with a value fallback · feature, ownership
 - **[T-0041](tasks/T-0041-union-variant-carrying-struct-with-constructor.md)** A union variant carrying a struct with a constructor cannot be built · deferral, checker
@@ -398,6 +400,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0421](tasks/T-0421-c-text-that-never-dies-cannot.md)** C's text that never dies cannot be a const &str, even in unsafe · design, interop
 - **[T-0431](tasks/T-0431-function-type-kept-so-fn-value.md)** A function type's !-> is kept, so a fn value and a closure may be fallible · bug, language
 - **[T-0432](tasks/T-0432-iterator-map-filter-taking-closure.md)** Iterator map and filter, taking a closure · feature, std
+- **[T-0433](tasks/T-0433-two-spec-examples-compiler-refuses-ignore.md)** Two spec examples the compiler refuses: ignore as a statement, own on a value · design, language
 
 ## M13 — Hot reload (§17.6) (1 open)
 
@@ -429,9 +432,8 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0402](tasks/T-0402-parallel-for-pass-count-overflows-on.md)** parallel_for's pass count overflows on a range spanning its type · bug, codegen
 - **[T-0422](tasks/T-0422-unneeded-main-thread-error-not-warning.md)** An unneeded #[main_thread] is an error, not a warning · design, concurrency
 
-## M20 — Working with an agent (2 open)
+## M20 — Working with an agent (1 open)
 
-- **[T-0067](tasks/T-0067-doc-tests.md)** Doc tests · design, language
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 
 ## M22 — Placement finished (7 open)

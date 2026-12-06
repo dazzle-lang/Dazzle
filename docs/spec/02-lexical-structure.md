@@ -31,7 +31,7 @@ Semicolons are legal but never required, and `dz fmt` removes them. `[PROPOSED]`
 
 ## 2.3 Comments
 
-```dz
+```dz sketch
 // line comment
 /* block comment /* which nests */ still a comment */
 /// doc comment, attaches to the next declaration, surfaced by the LSP on hover

@@ -184,7 +184,7 @@ out under a tie it cannot back, `return ctx.world` from `-> ^mut World in ctx` (
 An `unsafe fn` is one whose callers must uphold something the compiler cannot see; its body
 is an `unsafe` block, and calling it needs one:
 
-```dz
+```dz sketch
 unsafe fn poke(p: ^mut i32, v: i32) { p^ = v }
 
 unsafe { poke(slot, 3) }
@@ -208,7 +208,7 @@ can modify the argument. `[PROPOSED]`
 
 ## 5.3 Arrays, slices, and strings
 
-```dz
+```dz sketch
 [8]f32          fixed-size array; a value type, copied on assignment
 &[]f32          slice: { ptr: ^f32, len: usize }; a read-only view, never owns
 &mut []f32      the same view, through which elements may be written
@@ -278,7 +278,7 @@ gives four `f32`s rather than four `i32`s converted (there are no implicit conve
 §5.1). With no annotation the elements must agree, and an untyped literal defaults as §2.5
 says. `[DECIDED — §18.24]`
 
-```dz
+```dz sketch
 &str            UTF-8 text borrowed from what owns it: { ptr: ^u8, byte_len: usize }. Never
                 owns. Not null-terminated. Immutable.
 const &str      text whose bytes are in static storage: a literal's, a constant's.
@@ -391,7 +391,7 @@ be absent is `(&[]T)?`, a reference or nothing, as text that may be absent is `(
 
 ## 5.4 Compound types
 
-```dz
+```dz sketch
 (i32, f32)              tuple
 T?                      optional  — see §5.6; built in, not a library type
 fn(i32, f32) -> bool    function pointer
@@ -408,7 +408,7 @@ A tuple may have any number of elements.
 Every type answers a set of queries via `::`, evaluated during checking and usable in `if`
 conditions that the compiler then folds away:
 
-```dz
+```dz sketch
 T::size                    usize, like sizeof(T)
 T::align                   usize
 T::name                    str, the source-level name
@@ -438,7 +438,7 @@ into unreadable stacks.
 
 Access is prefix, modality is postfix, and they never compete for the same position:
 
-```dz
+```dz sketch
 T?              an optional T
 (&T)?           a reference or nothing: what a lookup hands back
 ^T              C's pointer, which may be null

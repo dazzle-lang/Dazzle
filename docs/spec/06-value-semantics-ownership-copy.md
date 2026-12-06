@@ -634,7 +634,7 @@ with `view` on the type parameter, and its body treats a value of it as one; a t
 associated type that an implementation may choose a view for is a `view type`, as
 `Iterate::Item` and `Iterable::Iter` are. A plain type parameter is never a view.
 
-```dz
+```dz sketch
 view struct Numbered<view I: Iterate> {
     pub inner: I
     m_index: usize = 0
@@ -818,7 +818,7 @@ heap, and moving `store` whole by the region. `[DECIDED — D-0097]`
 **A `sends` clause** says what a function hands from one input to another, after the return
 type with its `kills`, in either order:
 
-```dz
+```dz sketch
 fn give(from: &mut List<String>, store: &mut Store)
     kills from@items, from[*], store.names@items
     sends from[*] to store

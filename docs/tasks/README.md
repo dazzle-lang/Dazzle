@@ -43,7 +43,9 @@ open, moved as it stood, and C as Dazzle's output.
    checking a game headless (T-0065, done 2026-12-06, as a pattern in the agent's guide),
    T-0330 (closed 2026-12-06), Rust's closure named (T-0425, done 2026-12-06), and the eval
    (T-0252), waiting on a hand run by the user.
-4. **Doc tests (T-0067)**, a design task: its syntax is the user's call.
+4. **Doc tests (T-0067)**, done 2026-12-06 as a check in the compiler's own suite, not a
+   `dz test` feature: every `dz` block in the documents `dz` ships is valid Dazzle. Two
+   spec examples the compiler refuses wait on the user (T-0433).
 5. **Editor speed (M9):** T-0023 (incremental analysis, done 2026-12-06: a keystroke on the
    roguelike ~31 ms to 13.5 ms release), then T-0428 (the program's own generics instantiated
    on every keystroke), T-0429 (a kept layer can say less than checking afresh) and T-0025
@@ -92,7 +94,7 @@ hot reload (M13), the web (M18) and a voxel game as the release's proof.
    covers the driver, T-0254 the runtime, T-0255 arithmetic and loop semantics, and T-0256
    the Windows CI job. T-0260 tracks the remaining dependency on named return value optimisation.
 4. **Doc tests (T-0067)**, in M20: once the docs ship inside `dz` for agents to copy from,
-   every snippet in them compiles. A design task: its syntax is the user's call.
+   every snippet in them compiles. Done 2026-12-06, as a check in the compiler's own suite.
 5. **Editor speed (M9):** T-0023 (incremental analysis, done 2026-12-06: a keystroke on the
    roguelike ~31 ms to 13.5 ms release), then T-0428 (the program's own generics instantiated
    on every keystroke), T-0429 (a kept layer can say less than checking afresh) and T-0025

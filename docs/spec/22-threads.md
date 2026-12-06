@@ -299,7 +299,7 @@ but the `TypeMap`.
   takes those and only those, is a `view` parameter (§6.7), and `A::Target` is what it
   points at.
 
-```dz
+```dz sketch
 view struct Query<view ..A: Access> { pools: (..A::Pool) … }
 
 pub fn query<view ..A: Access>(&mut self) -> Query<..A> in self@[..SparseSet<A::Component>] {

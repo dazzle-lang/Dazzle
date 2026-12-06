@@ -358,7 +358,7 @@ none of these functions. `[DECIDED — D-0130]`
 **A variant may be written `.Selected` wherever the enum is already known**, which is most
 places worth writing one:
 
-```dz
+```dz sketch
 let s: Sprite = .Selected
 fn draw(s: Sprite) { ... }        draw(.Pressed)
 if s == .Default { ... }          if .Default == s { ... }
@@ -501,9 +501,10 @@ pub struct Arena {
 }
 
 impl Allocator for Arena {
-    fn alloc(&self, size: usize, align: usize) -> ^mut u8 { ... }
-    fn realloc(...) -> ^mut u8 { ... }
-    fn free(...) { }
+    fn alloc(&mut self, size: usize, align: usize, loc: SourceLocation) -> ^mut u8 { … }
+    fn realloc(&mut self, p: ^mut u8, old_size: usize, new_size: usize, align: usize,
+               loc: SourceLocation) -> ^mut u8 in (self, p) { … }
+    fn free(&mut self, p: ^mut u8, size: usize, align: usize, loc: SourceLocation) { }
 }
 ```
 
@@ -559,7 +560,7 @@ implement the trait for that.
 associated types and receiverless functions are never reached through a value. It is how
 generic code asks what it was given, a reference to read or one to write (§22.8):
 
-```dz
+```dz sketch
 trait Access { view type Pool  fn wrap(pool: &mut Set) -> Pool in pool }
 impl<T> Access for &T     { type Pool = Read<T>  … }
 impl<T> Access for &mut T { type Pool = Write<T> … }
@@ -607,7 +608,10 @@ monomorphized and direct.
 **Dynamic dispatch** happens through `^Trait` or `&Trait`, which is a **fat pointer**:
 
 ```dz
-struct TraitPtr { data: ^mut void, vtable: ^VTable }
+struct TraitPtr {
+    data: ^mut void
+    vtable: ^VTable
+}
 ```
 
 The vtable lives in static storage; **the object carries nothing** — no vptr, no header, no

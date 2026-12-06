@@ -22,7 +22,7 @@ there is no wrapping step. The failure case has its own literal:
 ```dz
 fn find_player(&mut self, id: EntityId) -> ^Player {
     for &mut p in m_players {
-        if p.id == id { return ^p }
+        if p.id == id { return &p }
     }
     return null
 }
@@ -268,7 +268,7 @@ Reserving bare `or return` for propagation is what keeps "I passed this up" and 
 this away" from sharing a spelling. A non-fallible function that wants to bail on failure
 writes the discard out:
 
-```dz
+```dz sketch
 fn update_hud(&mut self) {
     let cfg = load_config() or { ignore; return }               // explicit drop
     let cfg = load_config() or { e -> log::debug("{}", e.message); return }   // better
@@ -346,7 +346,7 @@ no unwinding, so nothing a program calls needs exceptions.
 each one — batch validation, asset manifests, anything where you want every error rather
 than the first:
 
-```dz
+```dz sketch
 let mut errs: List<Error>
 for path in manifest { load_asset(path) collect errs }
 ```

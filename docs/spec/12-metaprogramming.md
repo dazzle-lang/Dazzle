@@ -224,7 +224,7 @@ fit, saying what the pattern expected there.
 
 A macro may reject an invocation deliberately:
 
-```dz
+```dz sketch
 expand {
     #if !$states {
         #error($name, "a state machine needs at least one state")
@@ -254,7 +254,7 @@ parameter position. Unlike a user macro they are resolved during checking,
 since what they produce depends on where they end up, and become constants in the C++
 output.
 
-```dz
+```dz sketch
 #file            str    the source file of the current call site
 #line            u32
 #column          u32
@@ -285,14 +285,14 @@ fn update() {
 The generated C passes a pre-built static `SourceLocation` at each call site: zero runtime
 cost, no `__FILE__` macro trickery.
 
-```dz
+```dz sketch
 #expr_text(e)    str    the literal source text of expression `e`
 ```
 
 is what lets an assertion macro print `assert(hp > 0)` rather than `assert(false)`.
 `[PROPOSED]`
 
-```dz
+```dz sketch
 #placement       ^mut Allocator   where the value this function makes is placed (§14.6)
 ```
 
