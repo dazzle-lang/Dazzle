@@ -30,6 +30,18 @@ pub trait Iterable {
     fn indexed(&self) -> Indexed<Iter> {
         return Indexed<Iter>(self.iter())
     }
+
+    /// Each element passed through `f`, `Map(xs.iter(), f)`: `xs.map(fn(x) { return x * 2 })`
+    /// (§10.4). An iterator is mapped by handing it to `Map` itself.
+    fn map<U>(&self, f: view fn(Iter::Item) -> U) -> Map<Iter, U> in (self, f) {
+        return Map<Iter, U>(self.iter(), f)
+    }
+
+    /// The elements `keep` returns `true` for, `Filter(xs.iter(), keep)` (§10.4). An iterator
+    /// is filtered by handing it to `Filter` itself.
+    fn filter(&self, keep: view fn(Iter::Item) -> bool) -> Filter<Iter> in (self, keep) {
+        return Filter<Iter>(self.iter(), keep)
+    }
 }
 
 /// A container whose elements a loop may change: `for &mut e in xs` calls `iter_mut()`.

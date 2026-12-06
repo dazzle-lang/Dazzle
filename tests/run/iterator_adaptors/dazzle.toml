@@ -1,0 +1,9 @@
+[module]
+name    = "iterator_adaptors"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

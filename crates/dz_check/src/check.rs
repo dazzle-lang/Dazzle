@@ -1528,6 +1528,12 @@ struct Body<'a, 'c> {
     /// In a view struct's constructor, the reference fields its opening statements have yet
     /// to bind, by index and name (spec §6.7). Empty everywhere else.
     unbound: Vec<(usize, String)>,
+    /// Set by a generic call's inference for the closure argument it probes next: its result,
+    /// where none is written, is the type its body returns (spec §7.8, §8.1). Taken by that
+    /// closure, so a closure inside it is not affected.
+    closure_ret_from_body: bool,
+    /// In a closure whose result comes from its body, the types its `return`s give.
+    body_returns: Option<Vec<Ty>>,
     /// What this body does outside `unsafe` that needs the main thread, and why, in
     /// order: held to the function's `#[main_thread]` when it ends (spec §22.5).
     main_thread_needs: Vec<(Span, String)>,
@@ -1670,6 +1676,8 @@ impl<'a, 'c> Body<'a, 'c> {
             loops: Vec::new(),
             next_loop: 0,
             unbound: Vec::new(),
+            closure_ret_from_body: false,
+            body_returns: None,
             main_thread_needs: Vec::new(),
             parallel_call: None,
             spread_leads: HashMap::new(),
@@ -5645,6 +5653,9 @@ impl<'a, 'c> Body<'a, 'c> {
                         let c = self.expr(expr, Some(&want));
                         value = Some(c.id);
                         let t = c.ty;
+                        if let Some(seen) = &mut self.body_returns {
+                            seen.push(t.clone());
+                        }
                         // `return error(...)` is the failure case of a `!->` function
                         // (spec §9.1); its payload is `Never`, so it unifies with any
                         // success type and only the signature has to be checked.
@@ -5723,6 +5734,9 @@ impl<'a, 'c> Body<'a, 'c> {
     /// captured by reference, `&` where it only reads and `&mut` where it writes, and the
     /// closure's value is a `view fn` holding a reference to each.
     fn closure(&mut self, c: &dz_ast::Closure, e: &Expr, expected: Option<&Ty>) -> Checked {
+        // A generic call inferring its type arguments asks what this closure returns: with no
+        // result written, it is what the body's `return`s give, not the expected type's.
+        let from_body = std::mem::take(&mut self.closure_ret_from_body) && c.ret.is_none();
         let wanted = match expected.map(|t| self.subst(t)) {
             Some(Ty::Fn { params, ret, kills, main_thread, .. }) => {
                 Some((params, ret, kills, main_thread))
@@ -5762,6 +5776,8 @@ impl<'a, 'c> Body<'a, 'c> {
             (None, None) if params.contains(&Ty::Error) => (Ty::Error, c.fallible),
             (None, None) => (Ty::Void, c.fallible),
         };
+        // Read from the body below; until then any `return` fits.
+        let ret = if from_body { Ty::Error } else { ret };
         let (kills, main_thread) = match &wanted {
             Some((_, _, k, m)) => (k.clone(), *m),
             None => (ty::FnKills::none(), ty::MainThread(false)),
@@ -5818,11 +5834,40 @@ impl<'a, 'c> Body<'a, 'c> {
         let stmt_position = std::mem::replace(&mut self.stmt_position, false);
         let pending_nones = std::mem::take(&mut self.pending_nones);
         let or_blocks = std::mem::take(&mut self.or_blocks);
+        let body_returns = std::mem::replace(&mut self.body_returns, from_body.then(Vec::new));
 
         for (p, ty) in c.params.iter().zip(&params) {
             self.bind(&p.name.name, ty.clone(), false, LocalKind::Param, p.name.span);
         }
         let root = self.block(&c.body, None).id;
+
+        let returned = std::mem::replace(&mut self.body_returns, body_returns);
+        let fn_ty = match returned {
+            // The first `return` with a value says the result: `error(…)` gives none, and a
+            // fallible call returned from a fallible closure gives its success type.
+            Some(seen) => {
+                let ret = seen
+                    .into_iter()
+                    .map(|t| match t {
+                        Ty::Fallible(inner) => (*inner).clone(),
+                        t => t,
+                    })
+                    .find(|t| !matches!(t, Ty::Never | Ty::Error))
+                    .map(|t| t.defaulted())
+                    .unwrap_or(Ty::Void);
+                match fn_ty {
+                    Ty::Fn { params, kills, main_thread, view, .. } => Ty::Fn {
+                        params,
+                        ret: std::rc::Rc::new(if fallible { Ty::fallible(ret) } else { ret }),
+                        kills,
+                        main_thread,
+                        view,
+                    },
+                    other => other,
+                }
+            }
+            None => fn_ty,
+        };
 
         self.pending_nones = pending_nones;
         self.or_blocks = or_blocks;
@@ -7233,11 +7278,25 @@ impl<'a, 'c> Body<'a, 'c> {
         } else {
             // Each argument is checked once, without an expected type, and its type is
             // matched against the parameter's to solve for the parameters it mentions.
+            // A closure is looked at last, with the types solved by then: its parameters'
+            // types come from where it is passed, and its result, when it writes none, from
+            // its body, `it.map(fn(x) { return x * 2 })` solving `U` (spec §7.8, §8.1).
+            let is_closure = |a: &Expr| matches!(a.kind, ExprKind::Closure(_));
             for (a, p) in args.iter().zip(&sig.params) {
-                if !p.ty.has_params() {
+                if !p.ty.has_params() || is_closure(a) {
                     continue;
                 }
                 let actual = self.expr_quiet(a);
+                unify(&p.ty, &actual.defaulted(), &mut map);
+            }
+            for (a, p) in args.iter().zip(&sig.params) {
+                if !p.ty.has_params() || !is_closure(a) {
+                    continue;
+                }
+                let want = self.cx.table.subst(&p.ty, &map);
+                self.closure_ret_from_body = true;
+                let actual = self.expr_quiet_as(a, &want);
+                self.closure_ret_from_body = false;
                 unify(&p.ty, &actual.defaulted(), &mut map);
             }
         }

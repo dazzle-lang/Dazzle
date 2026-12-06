@@ -589,6 +589,13 @@ impl<'a, 'w> Walker<'a, 'w> {
                 self.push_scope();
                 self.bind_generics(&t.generics);
                 self.bind_assoc_types(&t.items);
+                // In the trait, an associated type is a parameter as its generic ones are, so
+                // `Iter::Item` is a projection on it, as `C::Iter::Item` is on a `C` (§8.5).
+                for m in &t.items {
+                    if let MemberKind::TypeAlias { name, .. } = &m.kind {
+                        self.generic_spans.push(name.span);
+                    }
+                }
                 for b in &t.supertraits {
                     self.path(b, PathUse::Type);
                 }

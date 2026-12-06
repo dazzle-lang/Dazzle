@@ -1326,6 +1326,8 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ),
     ("<std>/collections/hash_set.dz", include_str!("std/collections/hash_set.dz")),
     ("<std>/collections/indexed.dz", include_str!("std/collections/indexed.dz")),
+    ("<std>/collections/mapped.dz", include_str!("std/collections/mapped.dz")),
+    ("<std>/collections/filtered.dz", include_str!("std/collections/filtered.dz")),
     ("<std>/collections/key.dz", include_str!("std/collections/key.dz")),
     ("<std>/collections/list.dz", include_str!("std/collections/list.dz")),
     ("<std>/collections/search.dz", include_str!("std/collections/search.dz")),

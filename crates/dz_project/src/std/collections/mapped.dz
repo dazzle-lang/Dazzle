@@ -1,0 +1,33 @@
+/// Another iterator's items, each passed through a function: `xs.map(fn(x) { return x * 2 })`
+/// hands out what the function returns for each of `xs`'s items, in order (spec §10.4).
+///
+/// It holds the iterator and the function, a `view fn` that may be a closure, so it is a view
+/// as both are. The function is called each time an item is asked for.
+pub view struct Map<view I: Iterate, U> {
+    m_inner: I
+    m_f: view fn(I::Item) -> U
+
+    pub Map(inner: I, f: view fn(I::Item) -> U) {
+        m_inner = inner
+        m_f = f
+    }
+}
+
+impl<view I: Iterate, U> Iterate for Map<I, U> {
+    type Item = U
+
+    #[inline]
+    fn valid(&self) -> bool {
+        return m_inner.valid()
+    }
+
+    #[inline]
+    fn get(&mut self) -> U {
+        return m_f(m_inner.get())
+    }
+
+    #[inline]
+    fn advance(&mut self) {
+        m_inner.advance()
+    }
+}

@@ -708,7 +708,10 @@ units.sort_by(fn(a, b) { return a.at.distance(target) < b.at.distance(target) })
 
 - **Its parameters' types come from where it is used**, the `view fn` type it is passed as,
   and may be written, `fn(a: &Enemy, b: &Enemy) -> bool { … }`. So may the result. A `return`
-  in the body returns from the closure. One whose body may fail writes `!->`, `fn(r: i64) !->
+  in the body returns from the closure. Passed to a generic function whose type parameter
+  only its result mentions, `xs.map(fn(x) { return x * 2 })` for `map<U>(…, f: view fn(Item)
+  -> U)`, a closure that writes no result gives the type its `return`s give (§8.1, §10.4).
+  One whose body may fail writes `!->`, `fn(r: i64) !->
   i64 { … }`, and is a `view fn(i64) !-> i64` (§8.1).
 - **What it captures is worked out from use**: a local the body reads is captured as `&`,
   one it writes as `&mut`. Nothing is copied. The editor shows the captures on hover.

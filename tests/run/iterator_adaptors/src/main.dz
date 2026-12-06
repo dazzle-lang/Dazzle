@@ -1,0 +1,39 @@
+struct Unit {
+    pub id: i32
+    pub hp: i32
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    xs.push(2)
+    xs.push(3)
+    xs.push(4)
+    for x in xs.map(fn(x) { return x * 10 }) {
+        print!("{} ", x)
+    }
+    println!("")
+    let floor = 2
+    for x in xs.filter(fn(x) { return x > floor }) {
+        print!("{} ", x)
+    }
+    println!("")
+    let halves = xs.map(fn(x) { return x as f64 / 2.0 })
+    for h in halves {
+        print!("{} ", h)
+    }
+    println!("")
+    let mut sum = 0
+    for x in Map(Filter(xs.iter(), fn(x) { return x % 2 == 0 }), fn(x) { return x * x }) {
+        sum += x
+    }
+    println!("{}", sum)
+    let mut units = List<Unit>()
+    units.push(Unit{ id: 1, hp: 5 })
+    units.push(Unit{ id: 2, hp: 0 })
+    units.push(Unit{ id: 3, hp: 9 })
+    for id in Map(units.filter(fn(u) { return u.hp > 0 }), fn(u) { return u.id }) {
+        print!("{} ", id)
+    }
+    println!("")
+}

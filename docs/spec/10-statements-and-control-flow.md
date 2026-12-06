@@ -171,6 +171,17 @@ later. A loop's head that names `indexed()` makes the same passes and binds the 
 as a loop over that `Indexed`, and in addition may write through `&mut e`, number an array or
 a range, and number an iterator in place.
 
+**Mapping and filtering** are values the same way: `xs.map(f)`, of `std`'s **`Map<I, U>`**,
+hands out `f`'s result for each element, and `xs.filter(keep)`, of **`Filter<I>`**, the
+elements `keep` returns `true` for, each a method of `Iterable` over a fresh `xs.iter()`.
+`f` and `keep` are `view fn`s, so a closure that reads the locals around it is what is
+usually passed: `for e in enemies.filter(fn(e) { return e.hp > floor }) { … }`. `U` is what
+the closure returns (§7.8). An iterator, or another adaptor, is mapped or filtered by handing
+it to `Map(it, f)` or `Filter(it, keep)`: `Map(xs.filter(alive), fn(e) { return e.id })`.
+Each is a view of the container and the closure (§6.7). An element `keep` keeps is asked of
+the iterator again when it is handed out, so a `Filter` over a `Map` calls `f` twice for it.
+`[DECIDED — T-0432, r214]`
+
 **Consuming.** `for e in entities` over an array the function owns — a local, a by-value
 parameter, a field of either — whose elements are not plain moves each element out into
 `e` and leaves `entities` moved-from (§6.4): a value used by value moves, and the loop uses

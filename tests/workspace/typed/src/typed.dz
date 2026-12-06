@@ -3522,3 +3522,15 @@ fn fallible_values_type_check() -> i64 {
     let view_ok: view fn(r: i64) !-> i64 = fallible_value_triple
     return total + (halve(2) or 0) + (view_ok(1) or 0) + (fallible_value_apply(fallible_value_triple, 1) or 0)
 }
+
+// Iterator adaptors (spec §10.4): `U` read off a closure's result, `Map` and `Filter` chained.
+fn adaptors_type_check(xs: &List<i32>) -> f64 {
+    let mut sum = 0.0
+    for h in xs.map(fn(x) { return x as f64 / 2.0 }) {
+        sum += h
+    }
+    for x in Map(xs.filter(fn(x) { return x > 1 }), fn(x) { return x as f64 }) {
+        sum += x
+    }
+    return sum
+}

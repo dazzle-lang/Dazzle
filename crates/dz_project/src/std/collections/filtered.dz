@@ -1,0 +1,43 @@
+/// The items of another iterator that a function keeps: `xs.filter(fn(x) { return x > 2 })`
+/// hands out each of `xs`'s items for which it returns `true`, in order (spec §10.4).
+///
+/// It holds the iterator and the function, a `view fn` that may be a closure, so it is a view
+/// as both are. An item the function keeps is asked of the iterator again when it is handed
+/// out, so over a `Map` its function runs twice for that item.
+pub view struct Filter<view I: Iterate> {
+    m_inner: I
+    m_keep: view fn(I::Item) -> bool
+
+    pub Filter(inner: I, keep: view fn(I::Item) -> bool) {
+        m_inner = inner
+        m_keep = keep
+        self.skip()
+    }
+
+    /// Steps past the items the function does not keep, to the next it does or the end.
+    fn skip(&mut self) {
+        while m_inner.valid() && !m_keep(m_inner.get()) {
+            m_inner.advance()
+        }
+    }
+}
+
+impl<view I: Iterate> Iterate for Filter<I> {
+    type Item = I::Item
+
+    #[inline]
+    fn valid(&self) -> bool {
+        return m_inner.valid()
+    }
+
+    #[inline]
+    fn get(&mut self) -> I::Item {
+        return m_inner.get()
+    }
+
+    #[inline]
+    fn advance(&mut self) {
+        m_inner.advance()
+        self.skip()
+    }
+}

@@ -2,7 +2,7 @@
 id: T-0432
 title: Iterator map and filter, taking a closure
 milestone: M12
-status: open
+status: done
 kind: feature
 area: std
 where: `crates/dz_project/src/std/core/iterate.dz` (`Iterate`, `Iterable`), `crates/dz_project/src/std/collections/indexed.dz` (`Indexed`, the adaptor to copy); `crates/dz_check/src/check.rs` `fn closure` (a closure's result type) and `fn unify` (a type parameter inferred from an argument)
@@ -33,3 +33,19 @@ API a program spells.
 
 **Tests.** A run fixture mapping and filtering a `List` in a `for`, including a closure that
 captures a local; a `typed/` case for `U` inferred from a closure.
+
+**Done 2026-12-06 (r214).** `map` and `filter` hang off `Iterable`, as `indexed` does, since a
+method has no by-value receiver to move an iterator into an adaptor; an iterator is handed to
+`Map(it, f)` and `Filter(it, keep)`. `U` is read off a closure's `return`s in `solve_call`.
+A trait's associated type may head a path, `Iter::Item`, which the methods' signatures need.
+Tests: `tests/run/iterator_adaptors`, `adaptors_type_check` in `typed/`.
+
+## Where the code is
+
+| Piece | Where |
+|---|---|
+| The adaptors | `Map` in `crates/dz_project/src/std/collections/mapped.dz`, `Filter` in `filtered.dz`; listed in `STD_SOURCES`, `crates/dz_project/src/lib.rs` |
+| `xs.map(f)`, `xs.filter(keep)` | `Iterable` in `crates/dz_project/src/std/core/iterate.dz` |
+| A closure's result read off its body in a generic call | `Checker::solve_call` (the closure pass), `closure_ret_from_body` and `body_returns` in `Checker::closure` and the `Return` arm, `crates/dz_check/src/check.rs` |
+| An associated type heading a path in its trait | the `ItemKind::Trait` arm of the walk, `generic_spans`, `crates/dz_resolve/src/walk.rs` |
+
