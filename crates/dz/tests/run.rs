@@ -3620,7 +3620,8 @@ fn a_cmake_library_is_built_by_the_compilers_that_link_the_program() {
     // the build names, so the library and the program agree on runtime and ABI. Once CMake
     // took `clang++` and `clang` while the program was linked by `cc`, MinGW's gcc. Each of
     // gcc and clang there is builds the library in turn, `DZ_CC` and `DZ_CXX` cleared so
-    // only `--cc` chooses.
+    // only `--cc` chooses, and `DZ_CFLAGS` too: CI's are for its row's compiler, `/WX` on the
+    // msvc row, which clang reads as a file.
     if !have_cmake() {
         return;
     }
@@ -3636,6 +3637,7 @@ fn a_cmake_library_is_built_by_the_compilers_that_link_the_program() {
             .args(["build", dir.to_str().unwrap(), "--cc", cc])
             .env_remove("DZ_CC")
             .env_remove("DZ_CXX")
+            .env_remove("DZ_CFLAGS")
             .output()
             .unwrap();
         assert!(out.status.success(), "{cc}: {}", String::from_utf8_lossy(&out.stderr));
