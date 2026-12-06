@@ -1,0 +1,3 @@
+panic!
+small 4
+panic: parallel for: an inclusive range over every value of a 64-bit type has more passes than can be counted

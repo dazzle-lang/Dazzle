@@ -2,7 +2,7 @@
 id: T-0402
 title: parallel_for's pass count overflows on a range spanning its type
 milestone: M19
-status: open
+status: done
 kind: bug
 area: codegen
 ---
@@ -27,3 +27,10 @@ such a loop is refused at run time with a panic, since no machine runs 2^64 pass
 | A probe to extend | `tests/run/hazards_arith` (`ranges`), or a `parallel_for` fixture under `tests/run` |
 
 **Done when** an `i32` range spanning the type runs its passes with UBSan clean.
+
+**Done 2026-12-06.** The count subtracts the ends as `uint64_t`; an inclusive range over every
+value of a 64-bit type panics before any pass (`dz_passes_inclusive` in the runtime). The
+fixture is `tests/run/hazards_panic_parallel_range`, over `i64` rather than `i32`: a spanning
+`i32` range is four billion passes, and the old count overflowed `int64_t` the same way. A pass
+binding `_` had emitted its item as a statement with no effect, which compilers warn of; it is
+cast to `void` now.

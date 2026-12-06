@@ -1188,3 +1188,19 @@ query's state on the stack and a flag tested per row, neither unswitched by the 
 compilers. The user kept the general query and left the rest to codegen: T-0436 for the
 query, T-0437 for the optional's layout. T-0436 won it back the same day
 (`docs/log/tooling.md`).
+
+## A `parallel for` over a range spanning its type (T-0402; 2026-12-06)
+
+A `parallel for` over a range counted its passes as `(size_t)(end - start)`, the
+subtraction in the element's type, which overflows a signed one when the range spans more
+than half of it: undefined in C. The ends are now subtracted as `uint64_t`, which is exact
+for every integer width once `end > start` is known. An inclusive range over every value of
+a 64-bit type is one pass more than a `size_t` counts; `dz_passes_inclusive` in the
+runtime refuses it with a panic before any pass runs, since no machine would finish it. The
+same holds for a `Range` value's count.
+
+The fixture, `tests/run/hazards_panic_parallel_range`, met a second bug on its way: a pass
+binding `_` emitted its item as a statement, `(int32_t)(t_1 + dz_k);`, which clang and gcc
+warn has no effect (invariant 7). An unused item is cast to `void` now. An `i32` range
+spanning its type is four billion passes, too slow for a test, so the fixture spans `i64`,
+which the old count overflowed the same way.

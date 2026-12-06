@@ -416,7 +416,7 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M19 — Threads (9 open)
+## M19 — Threads (8 open)
 
 - **[T-0011](tasks/T-0011-threads-mutex-atomics-job-system.md)** Threads, a mutex, atomics and a job system · feature, concurrency
 - **[T-0284](tasks/T-0284-kills-clause-naming-one-type-part.md)** A kills clause naming one type's part is not followed through a function value (DZ0436) · feature, checker
@@ -425,7 +425,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0298](tasks/T-0298-mut-array-passed-function-that-returns.md)** &mut of an array passed to a function that returns a view of it is DZ0436 · deferral, checker
 - **[T-0344](tasks/T-0344-fallible-method-named-as-value-has.md)** A fallible method named as a value has a function type that cannot fail · feature, checker
 - **[T-0366](tasks/T-0366-dazzle-function-library-calls-from-its.md)** A Dazzle function a library calls from its own thread is not checked · design, concurrency
-- **[T-0402](tasks/T-0402-parallel-for-pass-count-overflows-on.md)** parallel_for's pass count overflows on a range spanning its type · bug, codegen
 - **[T-0422](tasks/T-0422-unneeded-main-thread-error-not-warning.md)** An unneeded #[main_thread] is an error, not a warning · design, concurrency
 
 ## M20 — Working with an agent (1 open)

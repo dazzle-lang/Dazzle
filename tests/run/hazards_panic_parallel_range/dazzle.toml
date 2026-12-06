@@ -1,0 +1,9 @@
+[module]
+name    = "hazards_panic_parallel_range"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

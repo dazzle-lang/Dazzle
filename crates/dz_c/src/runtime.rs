@@ -203,6 +203,13 @@ DZ_NORETURN void dz_panic_cpp(const char* function, const char* what, const void
    `switch` (spec §15.2, T-0379). A signed one's value as a signed number. */
 DZ_NORETURN void dz_panic_enum(uint64_t value, bool is_signed, const char* name, const dz_SourceLocation* where);
 DZ_NORETURN void dz_unreachable(void);
+/* The passes of a `parallel for` over an inclusive range whose ends are `apart`: from MIN to
+   MAX of a 64-bit type that is one more than any machine counts, so it is refused (spec §22.3,
+   T-0402). */
+static inline size_t dz_passes_inclusive(uint64_t apart) {
+    if (apart == UINT64_MAX) dz_panic("parallel for: an inclusive range over every value of a 64-bit type has more passes than can be counted");
+    return (size_t)apart + 1;
+}
 /* `or unreachable` inside `unsafe` in an optimised build: the path is assumed never taken
    (spec §9.4). A compiler with no way to say so checks it as everywhere else. */
 #if defined(__TINYC__)

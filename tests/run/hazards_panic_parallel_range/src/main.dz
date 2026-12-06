@@ -1,0 +1,30 @@
+// A `parallel for` over a range counts its passes with its ends apart in unsigned arithmetic,
+// so a range spanning its type is no overflow (spec §22.3, T-0402). Every value of a 64-bit
+// type, inclusive, is one more pass than can be counted: refused before any pass runs. The
+// ends come through functions, so the C compiler cannot fold them away.
+
+static SEEN: Atomic<u64> = Atomic<u64>(0)
+
+fn id_i32(x: i32) -> i32 {
+    return x
+}
+
+fn id_i64(x: i64) -> i64 {
+    return x
+}
+
+fn main() {
+    let top = id_i32(2147483647)
+    parallel for _ in top - 3..=top {
+        SEEN.add(1)
+    }
+    println!("small {}", SEEN.load())
+    let lo = id_i64(-9223372036854775807) - 1
+    let hi = id_i64(9223372036854775807)
+    parallel for i in lo..=hi {
+        if i == 0 {
+            SEEN.add(1)
+        }
+    }
+    println!("not reached")
+}

@@ -1903,10 +1903,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let (st, et) = (s.text(), e.text());
                 held.push((st.clone(), c.clone()));
                 held.push((et.clone(), c.clone()));
+                // Apart in unsigned arithmetic of 64 bits: the subtraction in the element's own
+                // type overflows on a range spanning it, which C leaves undefined (T-0402).
+                let apart = format!("((uint64_t){et} - (uint64_t){st})");
                 let count = if inclusive {
-                    format!("({et} >= {st} ? (size_t)({et} - {st}) + 1 : 0)")
+                    format!("({et} >= {st} ? dz_passes_inclusive({apart}) : 0)")
                 } else {
-                    format!("({et} > {st} ? (size_t)({et} - {st}) : 0)")
+                    format!("({et} > {st} ? (size_t){apart} : 0)")
                 };
                 let item = Expr::raw(format!("({c})({st} + {k})"));
                 (count, Head::Index(Pass { item, ty: elem, owned: false, moved: false }))
@@ -1920,7 +1923,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let r = self.temp_of(&looked, v).text();
                 held.push((r.clone(), rc));
                 let count = format!(
-                    "({r}.end > {r}.start || ({r}.inclusive && {r}.end == {r}.start) ? (size_t)({r}.end - {r}.start) + ({r}.inclusive ? 1 : 0) : 0)"
+                    "({r}.end > {r}.start || ({r}.inclusive && {r}.end == {r}.start) ? ({r}.inclusive ? dz_passes_inclusive((uint64_t){r}.end - (uint64_t){r}.start) : (size_t)((uint64_t){r}.end - (uint64_t){r}.start)) : 0)"
                 );
                 let item = Expr::raw(format!("({c})({r}.start + {k})"));
                 (count, Head::Index(Pass { item, ty: elem, owned: false, moved: false }))
@@ -2278,7 +2281,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let t = self.temp_of(&pass.ty, pass.item);
                 self.push(Stmt::Expr(Expr::call(glue, vec![t.addr()])));
             }
-            _ if !is_lvalue(&pass.item) => self.push(Stmt::Expr(pass.item)),
+            // Cast to `void`: a range's item is a pure expression, `(int32_t)(st + k)`, which
+            // compilers warn is a statement with no effect (invariant 7).
+            _ if !is_lvalue(&pass.item) => {
+                self.push(Stmt::Expr(Expr::raw(format!("(void)({})", pass.item.text()))))
+            }
             _ => {}
         }
     }
