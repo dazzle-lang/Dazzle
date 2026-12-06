@@ -11,14 +11,11 @@ area: language
 (`docs/tasks/README.md`). **The program is a roguelike**, the user's choice that day:
 `examples/roguelike`, about 5,300 lines of the 10,000 so far (with its sim, 2026-12-05).
 
-**Where it stands (checked 2026-12-05).** The three features of "Next, from 2026-11-30"
-below are all done (quests, aimed spells, menus and the replay). What that section left is
-still to do:
+**Where it stands (checked 2026-12-06).** The three features of "Next, from 2026-11-30"
+below are all done (quests, aimed spells, menus and the replay). What that section left:
 
-1. **Measure the build** of the game, cold, warm and after a one-body edit, now through C,
-   the only output since T-0342. D-0145 and T-0341 timed one-function edits of
-   `tests/bench_programs/roguelike_frames` (the game's frame loop without the window), not
-   the game itself, and nothing is written here yet.
+1. **Measure the build** of the game, cold, warm and after a one-body edit, now through C.
+   **Done 2026-12-06**, "The build, measured" below.
 2. **Write the next "Next"** toward 10,000 lines, chosen from what the three features found
    (the section's "Where to stop").
 
@@ -213,6 +210,54 @@ warm, and one edit to a body then a rebuild, with the numbers beside
 that, toward 10,000, is chosen from what those three found: write it as the next "Next".
 If a feature finds that D-0142 hurts (a caller that wanted the list, an offer that was
 wrong), stop growing and write that up first, since the user decided it from 4,500 lines.
+
+## The build, measured (2026-12-06)
+
+`dz build examples/roguelike --timings`, a release `dz` (commit 8dbb5040), on 4 of the 16
+threads of the Ryzen 7 H 255 (`taskset -c 0-3`, another build ran beside it): from clean (no
+`build/`, so raylib's seven C files are compiled too), with nothing changed, and after a
+one-line edit to one body (`act`'s `turn % 10` to `% 11`, in `game/src/world.dz`, the module
+`rogue`). The median of three each; the script, which puts the line back, was
+`measure.py` in the session's scratchpad. The game is 4,990 lines of Dazzle in two modules
+(the rules, 4,199, and the window, 791), and 47,000 lines of C with its `#line`s, `rogue.c`
+17,500 of them.
+
+| `dz build` of the game | from clean | nothing changed | one body changed |
+|---|---:|---:|---:|
+| debug, the TCC a release ships (what `dz` picks with one) | 0.42 s | 0.004 s | 0.30 s |
+| debug, clang (`--cc clang`) | 2.27 s | 0.004 s | 0.57 s |
+| debug, gcc (what a `cargo build` `dz`, which ships no TCC, picks) | 3.19 s | 0.004 s | 0.67 s |
+| release, clang (`--release --cc clang`) | 10.50 s | 0.005 s | 2.77 s |
+
+Where the time goes, from `--timings`:
+
+- **Dazzle's own phases are about 260 ms from clean and 230 ms after an edit**, in every
+  mode: lexing and parsing 12, resolving 7, checking types 45, placement 40, ownership 67 (59
+  after the edit), instantiating 24 (19), emitting C 60 (46). The whole program is analysed
+  again after any edit (the CLI keeps no analysis between runs; T-0023's layers are the
+  editor's), so this is the floor of every rebuild.
+- **raylib is most of a build from clean**: 2.38 s of gcc's 3.19, 1.60 s of clang's 2.27,
+  7.6 s of clang's release 10.5, and 92 ms through TCC. It lives in `build/c/obj/raylib`, so
+  only a build from clean pays it; `dz fetch` can pay it ahead (T-0418).
+- **After the edit, the C compiler rebuilds the module the body is in**, `rogue.c` with its
+  17,500 lines, whatever the edit: 16 ms through TCC, 276 ms clang, 392 ms gcc, 760 ms clang
+  `--release`. A release build then links with ThinLTO, 1.75 s of its 2.77, from clean or not.
+- With nothing changed the build stamp answers in 2 ms.
+
+**Beside [T-0012](T-0012-measure-compile-time-at-scale.md)'s.** Its generated project of 10
+modules is about this size (5,100 lines), and of 100 modules, 51,000 lines, is ten times it.
+Per line, the game costs Dazzle's phases what the generated project does: 260 ms for 5,000
+lines here, 1.72 s for 51,000 there (SCALE.md, 2026-12-06). An edit there, 0.84 s through
+TCC at 100 modules, is 0.30 s here. What the game has that the generated project lacks is a
+C library: from clean it is two thirds of every build but TCC's. The window's frame loop
+alone, timed by D-0145 and T-0341 (`roguelike_frames`, a one-function edit, 263 ms through
+TCC, 511 ms through clang), is in the same place as the whole game.
+
+**What it says for 10,000 lines.** A debug rebuild through TCC is the analysis plus one
+module's C. At twice the lines, if the analysis stays linear, an edit is about 0.5 s through
+TCC and about 1 s through clang; the C compiler's part grows with the module edited, not
+the program, so splitting the rules into more than one module would keep it down. Measure
+again at 10,000 lines.
 
 ## Menus and the replay (2026-12-01)
 
