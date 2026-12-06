@@ -24,6 +24,27 @@ took 1
 drop 1
 took 2
 drop 2
+drop 0
+drop 0
+took 3
+drop 3
+drop 4
+drop 5
+drop 0
+drop 0
+broke at 4
+drop 0
+drop 0
+drop 0
+drop 6
+drop 7
+drop 8
+drop 0
+drop 0
+drop 0
+drop 0
+drop 0
+found true
 end
 drop 0
 drop 0

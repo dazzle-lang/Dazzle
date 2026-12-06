@@ -239,5 +239,31 @@ fn main() {
     for r in rs {
         println!("took {}", r.n)
     }
+    until(4)
+    println!("found {}", found(7))
     println!("end")
+}
+
+/// A consuming loop left by `break`: what it did not reach is dropped with the array, at the
+/// end of the scope around the loop, each once (T-0440).
+fn until(stop: i32) {
+    let rs = [Res{ n: 3 }, Res{ n: 4 }, Res{ n: 5 }]
+    for r in rs {
+        if r.n == stop {
+            break
+        }
+        println!("took {}", r.n)
+    }
+    println!("broke at {}", stop)
+}
+
+/// And by `return`, which drops it on the way out.
+fn found(want: i32) -> bool {
+    let rs = [Res{ n: 6 }, Res{ n: 7 }, Res{ n: 8 }]
+    for r in rs {
+        if r.n == want {
+            return true
+        }
+    }
+    return false
 }

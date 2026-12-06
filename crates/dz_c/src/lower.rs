@@ -1746,22 +1746,32 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let s = self.expr(subject);
                 let s = if behind && is_array { s.deref() } else { s };
                 // The subject is evaluated once.
+                let mut in_place = false;
                 let s = if s.is_simple() {
                     s
                 } else if is_array && is_lvalue(&s) {
+                    in_place = true;
                     let p = self.pointer_temp(&looked, s);
                     p.deref()
                 } else {
                     self.temp_of(&looked, s)
                 };
+                // A consuming loop is given the array, moved out of its place, and so drops
+                // it: each pass moves its element out, leaving it empty, so the drop at the
+                // end of the scope around the loop drops only what a `break` or a `return`
+                // left (spec §10.4, §6.5; T-0440).
+                if consuming && !in_place {
+                    if let Some(glue) = self.g.drop_glue(&looked) {
+                        let at = s.clone().addr();
+                        self.scopes.last_mut().expect("a scope").drops.push((at, glue));
+                    }
+                }
                 let (data, len) = match &looked {
                     Ty::Array { len, .. } => (s.clone().field("v"), Expr::raw(format!("{len}"))),
                     _ => (s.clone().field("ptr"), s.clone().field("len")),
                 };
                 let idx = self.fresh("i");
                 let at = Expr::Index(Box::new(data), Box::new(Expr::raw(idx.clone())));
-                // A consuming loop moves each element out, leaving it empty, so the array's
-                // own drop after the loop drops only what a `break` left (spec §10.4).
                 let pass = Pass { item: at, ty: elem, owned: consuming, moved: consuming };
                 (
                     Stmt::Decl {
