@@ -407,10 +407,9 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0257](tasks/T-0257-panic-in-game-code-must-not.md)** A panic in game code must not take down an editor that runs the game in-process · design, tooling
 
-## M15 — `dz bench`, and the C++ comparison (3 open)
+## M15 — `dz bench`, and the C++ comparison (2 open)
 
 - **[T-0188](tasks/T-0188-panic-location-names-its-file-as.md)** A panic's location names its file as the project's path was spelled on the command line · design, tooling
-- **[T-0436](tasks/T-0436-ecs-query-over-pack-costs-1.md)** The ECS query over a pack costs 1.35x the time of the query2 it replaced · feature, codegen
 - **[T-0437](tasks/T-0437-optional-small-struct-laid-out-so.md)** An optional of a small struct is laid out so clang stalls reading it back · feature, codegen
 
 ## M16 — Packages: dependencies that are fetched (1 open)

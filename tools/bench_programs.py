@@ -750,8 +750,8 @@ def report(info, results, mode, runs, rust_results=()):
     lines += [
         f"- Mode: `--{mode}`. C++ flags: `{flags}`; Dazzle's generated code gets the same "
         "and `-fno-finite-loops -fno-strict-aliasing`, and with g++ in an optimised "
-        "build `--param max-inline-insns-auto=70` (T-0190) and `--param inline-unit-growth=100` "
-        "(T-0234). A program's `cxx_flags.txt` adds "
+        "build `--param max-inline-insns-auto=70` (T-0190), `--param inline-unit-growth=100` "
+        "(T-0234) and `-funswitch-loops` (T-0436). A program's `cxx_flags.txt` adds "
         "flags to both of its halves: `raytrace` and `ecs` have `-ffp-contract=off` (T-0174).",
         "- Layout: " + ("every function and loop aligned to 64 bytes, in all three languages "
                         "(T-0346)." if ALIGNED else "as each compiler lays it out "

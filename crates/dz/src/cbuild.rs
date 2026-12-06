@@ -859,11 +859,18 @@ fn optimisation_flags(cc: &str, optimize: Optimize) -> Vec<String> {
     // stops once the program, which always carries `std`, has grown by 40%. Without them
     // `Random::next_u64` stayed a call in `random`'s loop that C++ inlined. In `opt`, so the
     // link, where link-time optimisation inlines, has them too.
+    //
+    // And its loop unswitching, which GCC runs only at -O3 and clang at -O2: a loop that tests
+    // something it never changes becomes one loop per answer. A generic iterator's choice
+    // made when it starts, such as which storage an ECS query over a pack walks, is such a
+    // test, in every row; without it the battle took 1.45x the time of a query written for
+    // two components, and with it no other benchmark moved by 1% (T-0436).
     if !tcc && !msvc && optimize != Optimize::Debug && crate::build::is_gcc(cc) {
         for p in ["max-inline-insns-auto=70", "inline-unit-growth=100"] {
             opt.push("--param".into());
             opt.push(p.into());
         }
+        opt.push("-funswitch-loops".into());
     }
     opt
 }

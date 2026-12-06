@@ -45,7 +45,8 @@ first with clang: `Fetch::entity_if` returned an `Entity?`, and the optional's l
 stalled load a row (T-0437), so it answers a sentinel, `NOBODY`. Then the walked storage
 was found once, in `start` (`Fetch::mark`), not by comparing lengths every row, and it is
 not probed. What is left is the query's state kept in memory and a flag tested per row, which
-the user chose to leave to a codegen task, T-0436, keeping the general query.
+the user chose to leave to a codegen task, T-0436, keeping the general query. T-0436 won it
+back the same day: level with `query2` on both compilers.
 
 ## Where the code is
 

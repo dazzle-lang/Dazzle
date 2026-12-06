@@ -123,8 +123,8 @@ the smallest of its storages and probes the others; a resource is a component of
 own entity. C++'s and Rust's query takes two component types; Dazzle's, since T-0301, takes
 any number, each `&T` to read or `&mut T` to write (`world.query<&Position, &mut Velocity>()`),
 which is what lets two systems on different components run side by side in a `parallel`
-block. It costs Dazzle about a third more time than its own two-component query did
-([T-0436](../../docs/tasks/T-0436-ecs-query-over-pack-costs-1.md)). Dazzle's is `libs/ecs`, a module of its own; C++'s is `ecs.hpp`; Rust's is
+block. It runs in the time Dazzle's own two-component query did, once gcc was given loop
+unswitching ([T-0436](../../docs/tasks/T-0436-ecs-query-over-pack-costs-1.md)). Dazzle's is `libs/ecs`, a module of its own; C++'s is `ecs.hpp`; Rust's is
 `rust/src/ecs.rs`. Each keeps its storages behind its language's handle to a base: a
 `Box` of an abstract `AnyStorage` in Dazzle, a `unique_ptr<AnyStorage>` in C++, a
 `Box<dyn AnyStorage>` in Rust, and turns one back into the component's storage the
@@ -260,9 +260,10 @@ What the first runs showed (2026-10-24, Ryzen 7 H 255, clang 23 and GCC 16, `-O2
   127 ms, against 187 and 125). Against Rust, Dazzle is about half the time of the versions
   that keep the nested queries' shape, collecting and `Cell`s (241 ms each), and 1.13–1.16×
   the one written as index loops with `get_disjoint_mut` (113). On 2026-12-06 its library
-  moved to one query for any number of components (T-0301), which C++ and Rust do not have,
-  and as C it is 0.92× on clang and 1.20× on gcc (169 and 151 ms, against 184 and 126): the
-  query costs a third more time than the two-component one it replaced
+  moved to one query for any number of components (T-0301), which C++ and Rust do not have.
+  It first cost 1.35× the time of the two-component one it replaced; the query now reads the
+  walked storage's entities straight, and gcc unswitches the loop on which storage that is,
+  as clang already did, which put it back level
   ([T-0436](../../docs/tasks/T-0436-ecs-query-over-pack-costs-1.md)).
 - **`json`** (added 2026-11-14, T-0173) is 0.92× its C++ half on clang++ and 1.01× on g++
   (2026-11-17, at r140), where T-0225, what kept it behind, was closed: the g++ side went

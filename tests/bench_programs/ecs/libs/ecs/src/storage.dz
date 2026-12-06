@@ -26,6 +26,12 @@ pub struct Storage<T> {
         return m_entities.len()
     }
 
+    /// The entity in each row.
+    #[inline]
+    pub fn entities(&self) -> &[]Entity in self@items {
+        return m_entities.as_slice()
+    }
+
     #[inline]
     pub fn entity_at(&self, row: usize) -> Entity {
         return m_entities[row]

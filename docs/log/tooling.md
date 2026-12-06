@@ -4008,3 +4008,19 @@ a `[0]T` has the one element C needs. And a field's default returned the array w
 field is a slice; the checker gives that default the field's type to return, so its own
 function makes the slice while the constant is still the static object, rather than the
 struct literal viewing a copy that is gone at the end of its statement.
+
+## The ECS query over a pack as fast as query2 (T-0436, M15; 2026-12-06)
+
+T-0301 left the general query at 1.35x `query2`'s time. Measured as the benchmark builds
+it, aligned, it ran 1.49x the instructions with the same cache misses: work, not stalls.
+Which storage a query walks is chosen once, when it starts, and every row tested it through
+each storage's `walks` flag; `query2` made the same choice outside its loop, by hand. With
+the choice fixed in the generated C by hand, gcc ran the battle in 0.78x `query2`'s time.
+
+So the query keeps the walked storage's entities as a slice and loops to its length, which
+lets the C compiler drop the check of `walked[row]`; that needed an empty constant slice,
+which the compiler could not build (T-0438). And gcc gets `-funswitch-loops` in an
+optimised build, which it runs only at `-O3` where clang unswitches at `-O2`: the battle
+went from 150 to 103 ms with gcc, and no other benchmark program moved by 1%. Against
+`query2` as it was: gcc 0.97-0.98x, clang 1.02-1.03x, the rest on clang being the checked
+read, level with an unchecked one inside `unsafe`.

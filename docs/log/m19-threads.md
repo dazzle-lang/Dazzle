@@ -1186,4 +1186,5 @@ it to 1.7x; finding the walked storage once, when the query starts, and not prob
 1.35x (clang 119 against 163 ms, gcc 106 against 140, same checksums). What is left is the
 query's state on the stack and a flag tested per row, neither unswitched by the C
 compilers. The user kept the general query and left the rest to codegen: T-0436 for the
-query, T-0437 for the optional's layout.
+query, T-0437 for the optional's layout. T-0436 won it back the same day
+(`docs/log/tooling.md`).

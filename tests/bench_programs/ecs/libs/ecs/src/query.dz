@@ -14,11 +14,8 @@ pub trait Fetch {
     /// storage before it is, once, when the query starts; answers whether it did.
     fn mark(&mut self, length: usize, taken: &mut bool) -> bool
 
-    /// The entity at `row` if this is the storage the query walks, and `NOBODY` if not. Not
-    /// an `Entity?`: once a row, through every storage, an optional of a small struct cost
-    /// clang a stalled load each, 8 times the time of the two-component query this replaced
-    /// (T-0301, T-0437).
-    fn entity_if(&self, row: usize) -> Entity
+    /// The entity in each row if this is the storage the query walks, and none if not.
+    fn entities_if(&self) -> &[]Entity in self
 
     /// Whether this storage has `entity`, the one at row `at` of the storage the query walks,
     /// keeping its row for `fetch`. The walked storage has it at `at`, with no probe.
@@ -60,11 +57,11 @@ impl<T> Fetch for Read<T> {
     }
 
     #[inline]
-    fn entity_if(&self, row: usize) -> Entity {
+    fn entities_if(&self) -> &[]Entity in self {
         if !walks {
-            return NOBODY
+            return NO_ENTITIES
         }
-        return storage.entity_at(row)
+        return storage.entities()
     }
 
     #[inline]
@@ -99,11 +96,11 @@ impl<T> Fetch for Write<T> {
     }
 
     #[inline]
-    fn entity_if(&self, row: usize) -> Entity {
+    fn entities_if(&self) -> &[]Entity in self {
         if !walks {
-            return NOBODY
+            return NO_ENTITIES
         }
-        return storage.entity_at(row)
+        return storage.entities()
     }
 
     #[inline]
@@ -158,22 +155,31 @@ impl<T> Access for &mut T {
 pub view struct Query<view ..A: Access> {
     pub(module) pools: (..A::Pool)
     row:               usize = 0
-    /// How many rows the storage walked has: no storage can change while the query holds it.
-    length: usize = 0
-    entity: Entity = Entity{ index: 0, generation: 0 }
+    entity:            Entity = Entity{ index: 0, generation: 0 }
+    /// The entity in each row of the storage walked, found once, when the query starts. No
+    /// storage can change while the query holds it, so its length is how many rows there
+    /// are; reading it from here, not from a copy, lets the C compiler drop the check of
+    /// `walked[row]`.
+    walked: &[]Entity = NO_ENTITIES
 
+    tie @items = pools
+
+    #[inline]
     pub(module) fn start(&mut self) {
-        length = shortest(..pools.len())
+        let length = shortest(..pools.len())
         let mut taken = false
         let _ = any(..pools.mark(length, &mut taken))
+        walked = longest(..pools.entities_if())
         self.seek()
     }
 
-    /// Move to the first row at or after `row` whose entity every storage has.
+    /// Move to the first row at or after `row` whose entity every storage has. Each storage's
+    /// `find` tests whether it is the one walked, which never changes in the loop: the C
+    /// compiler makes one loop per answer, gcc since `dz` asks it to (T-0436).
     #[inline]
     pub(module) fn seek(&mut self) {
-        while row < length {
-            entity = entity_of(..pools.entity_if(row))
+        while row < walked.len() {
+            entity = walked[row]
             if every(..pools.find(entity, row)) {
                 return
             }
@@ -187,7 +193,7 @@ impl<view ..A: Access> Iterate for Query<..A> {
 
     #[inline]
     fn valid(&self) -> bool {
-        return row < length
+        return row < walked.len()
     }
 
     #[inline]
@@ -213,19 +219,19 @@ fn shortest(lengths: ..usize) -> usize {
     return least or 0
 }
 
-/// What `Fetch::entity_if` answers for a storage the query does not walk: no slot is ever
-/// this high, since an entity's index is a `u32` below the number of slots.
-const NOBODY: Entity = Entity{ index: 4294967295, generation: 0 }
+/// What a storage the query does not walk answers for its entities.
+const NO_ENTITIES: [0]Entity = []
 
+/// The longest of `slices`: the walked storage's entities, since every other is empty.
 #[inline]
-fn entity_of(found: ..Entity) -> Entity {
-    let mut first = NOBODY
-    for f in found {
-        if first.index == NOBODY.index {
-            first = f
+fn longest(slices: ..&[]Entity) -> &[]Entity in slices {
+    let mut found: &[]Entity = NO_ENTITIES
+    for s in slices {
+        if s.len() > found.len() {
+            found = s
         }
     }
-    return first
+    return found
 }
 
 #[inline]
