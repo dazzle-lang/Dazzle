@@ -1,0 +1,19 @@
+#[test]
+fn holding_left_moves_the_paddle_left() {
+    let mut game = Game(800, 600)
+    let start = game.paddle.x
+    for _ in 0..30 {
+        game.update(1.0 / 60.0, Input{ left: true })
+    }
+    assert(game.paddle.x < start)
+}
+
+#[test]
+fn a_launched_ball_leaves_the_paddle() {
+    let mut game = Game(800, 600)
+    game.update(1.0 / 60.0, Input{ launch: true })
+    let launched = game.ball.y
+    game.update(0.5, Input{})
+    assert(game.phase == Phase::Playing)
+    assert(game.ball.y < launched)
+}

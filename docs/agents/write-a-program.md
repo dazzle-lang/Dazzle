@@ -136,6 +136,76 @@ fn main() {
 `examples/breakout` is a whole game on raylib (`dz examples show breakout`); it builds raylib
 from this repository's copy, so give its recipe the `git` lines above.
 
+`dz fetch` fetches raylib and compiles it, and nothing else. A library with its own CMake
+build, SDL's for one, takes minutes the first time, so start `dz fetch` in the background
+while you write the code; `dz check` and `dz build` then find it built.
+
+## Checking a game you cannot see
+
+You cannot look at the window, so "move the player left" is checked without one, in three
+ways:
+
+1. **Keep the rules in a module of their own, with no window.** The game's state, and an
+   `update` that takes the time step and the player's input as a value, use only `std`;
+   `main` draws the state and reads the keys into that value. `examples/breakout` does
+   this: `game/` is Breakout's rules, and its `main` only draws them (`dz examples show
+   breakout`).
+2. **Write what should happen as a test of the rules.** `dz test` runs it with no window:
+
+   ```dz
+   #[test]
+   fn holding_left_moves_the_paddle_left() {
+       let mut game = Game(800, 600)
+       let start = game.paddle.x
+       for _ in 0..30 {
+           game.update(1.0 / 60.0, Input{ left: true })
+       }
+       assert(game.paddle.x < start)
+   }
+   ```
+
+   To check much of the state at once, print it in a program that plays the rules with no
+   window and compare the output with the text it should be.
+3. **Let the game stop itself**, to check that the real program starts and draws without
+   failing. Nothing in `dz` knows about frames: the program reads its own argument and
+   counts its own loop. `dz build`, then run `./build/c/bin/mygame --frames 120`:
+
+   ```dz
+   // `--frames 120`: draw that many frames and stop, so a run can be checked with no one
+   // watching. With no argument, the game runs until its window is closed.
+   fn frames_to_run() -> i64 {
+       let args = Process::args()
+       let mut i: usize = 1
+       while i + 1 < args.len() {
+           if args[i].as_str() == "--frames" {
+               return args[i + 1].parse_i64() or -1
+           }
+           i += 1
+       }
+       return -1
+   }
+
+   fn main() {
+       let limit = frames_to_run()
+       rl::InitWindow(800, 450, "Dazzle + raylib")
+       defer rl::CloseWindow()
+       rl::SetTargetFPS(60)
+
+       let mut frame: i64 = 0
+       while !rl::WindowShouldClose() && frame != limit {
+           rl::BeginDrawing()
+           rl::ClearBackground(rl::RAYWHITE)
+           rl::DrawText("Hello from Dazzle", 190, 200, 40, rl::DARKGRAY)
+           rl::EndDrawing()
+           frame += 1
+       }
+       println!("drew {} frames", frame)
+   }
+   ```
+
+   On a machine with no display at all, a window cannot open; there, points 1 and 2 are
+   the check.
+
 ## When something is wrong with Dazzle itself
 
 An error from the C compiler in a build is a compiler bug, not yours. Say so to your user, with the code that

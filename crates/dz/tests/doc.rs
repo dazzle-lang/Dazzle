@@ -101,7 +101,7 @@ fn the_guide_names_only_what_exists() {
         // Prose about the tool, "`dz` builds", is not a command.
         let known = [
             "doc", "new", "run", "check", "explain", "fix", "test", "fmt", "examples", "api",
-            "query", "rename", "lsp",
+            "query", "rename", "lsp", "fetch", "build",
         ];
         if known.contains(&word.as_str()) {
             assert!(usage.contains(&format!("dz {word}")), "the guide says `dz {word}`");

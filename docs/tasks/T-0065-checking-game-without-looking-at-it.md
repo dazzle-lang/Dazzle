@@ -2,7 +2,8 @@
 id: T-0065
 title: Checking a game without looking at it
 milestone: M20
-status: open
+status: done
+done: 2026-12-06
 kind: feature
 area: llm-tooling
 ---
@@ -46,11 +47,24 @@ files (new API, a §21 row), or a test prints the state it cares about and compa
 `breakout_sim`'s `expected.txt` already does, which needs nothing new. Points 1 to 3 do not
 wait for this.
 
+**Done (2026-12-06).** `docs/agents/write-a-program.md` has "Checking a game you cannot see",
+after the raylib section: the rules in a module with no window, checks as `#[test]`s of
+them, and a game that reads `--frames N` from `Process::args()` and stops itself, a complete
+program built and run here (120 frames on raylib, then it exits). `examples/breakout/game`
+gained the two tests the section's point 2 is taken from, so the example shows the pattern.
+The primer is left as it is: the pattern is more than a line or two.
+
+**State snapshots are not built.** By the user's rule of the same day, nothing goes into
+`dz` or `std` for one kind of program: a test that prints the state it cares about and
+compares the text, as `tests/run/breakout_sim` does, covers it with what exists, and the
+guide says so.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
 | The rules with no window | `examples/breakout/game/` |
 | Played headless | `tests/run/breakout_sim/src/main.dz`, `expected.txt` |
-| The agent's guide | `docs/agents/write-a-program.md`, "A window and drawing: raylib" |
+| The agent's guide | `docs/agents/write-a-program.md`, "Checking a game you cannot see" |
+| The rules' tests | `examples/breakout/game/src/game_test.dz` |
 | Arguments and environment | `Process::args`, `Process::env`, `crates/dz_project/src/std/io/process.dz` |
