@@ -2,7 +2,7 @@
 id: T-0420
 title: SDL2 renames main unless SDL_MAIN_HANDLED is defined, and nothing says so
 milestone: M7b
-status: open
+status: done
 kind: feature
 area: interop
 ---
@@ -21,3 +21,8 @@ agent finds it (the primer's C section, or an example's `dazzle.toml` comment), 
 know about SDL2. A generic guard is possible (the C file with the entry point `#undef`s
 `main` after its includes), but it would skip what `SDL_main` does on some platforms, so it
 is not recommended.
+
+**Done (2026-12-06), docs only.** The primer's C section, which `write-a-program.md` sends an
+agent to before it writes anything, says it beside the SDL3 recipe: `[cpp] defines =
+["SDL_MAIN_HANDLED"]` and `SDL_SetMainReady()` before `SDL_Init`, and that SDL3 renames
+`main` only where `SDL_main.h` is included. `dz` knows nothing of SDL2.

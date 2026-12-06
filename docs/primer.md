@@ -558,6 +558,17 @@ options = { SDL_SHARED = false, SDL_STATIC = true }
 import  = ["SDL3/SDL.h"]
 ```
 
+SDL2's `SDL.h` renames `main` to `SDL_main` unless `SDL_MAIN_HANDLED` is defined, and a
+Dazzle program's `main` is C too, so the link fails. Define it for the program's C, and
+call `SDL_SetMainReady()` first in `main`, before `SDL_Init`:
+
+```text
+[cpp]
+defines = ["SDL_MAIN_HANDLED"]
+```
+
+SDL3 renames `main` only where a file includes `SDL_main.h`.
+
 A C++ header is imported too, its classes, overloads and named template instances: the C
 reaches them through `extern "C"` wrappers `dz` generates and compiles with a C++
 compiler, as `examples/sdl3` does for Dear ImGui (D-0146).
