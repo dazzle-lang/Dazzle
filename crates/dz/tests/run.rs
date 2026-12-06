@@ -3637,6 +3637,46 @@ fn a_debug_postfix_the_pc_file_leaves_out_still_links() {
 }
 
 #[test]
+fn two_dz_processes_build_one_cmake_tree_once() {
+    // T-0409: two `dz check` on one fresh project, the second started while the first is
+    // configuring. Both once ran CMake in the same tree, each removing what the other was
+    // building, and one then said the library had not been built (DZ0709). The second now
+    // waits for the first and finds the install current.
+    if !c_compiler().is_some() || !have_cmake() {
+        return;
+    }
+    let dir = copy_fixture("cmake", "dz_cmake_two_processes");
+    // A configure slow enough for the second to arrive while the first holds the tree.
+    let lists = dir.join("vendor/tally/CMakeLists.txt");
+    let text = std::fs::read_to_string(&lists).unwrap();
+    std::fs::write(
+        &lists,
+        format!("{text}\nexecute_process(COMMAND ${{CMAKE_COMMAND}} -E sleep 2)\n"),
+    )
+    .unwrap();
+    let spawn = || {
+        Command::new(dz())
+            .args(["check", dir.to_str().unwrap()])
+            .stderr(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    let first = spawn();
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    let second = spawn();
+    let mut built = 0;
+    for child in [first, second] {
+        let out = child.wait_with_output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "{stderr}");
+        built += stderr.matches("building tally with CMake").count();
+    }
+    assert_eq!(built, 1, "the library was built by both processes");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_cmake_build_that_fails_is_reported_at_its_recipe() {
     // DZ0708, with CMake's own words in the note, and nothing after it: every header the
     // build should have installed would only be reported missing too (D-0090).

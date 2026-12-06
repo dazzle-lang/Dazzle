@@ -517,6 +517,11 @@ pub fn build_cmake_libraries(
         // The location also as written, so analysis can tell an install made here from one
         // made elsewhere without knowing the compilers (`CmakeBuild::built_here`).
         let stamp = format!("{:016x}\n{:016x}\n{location}\n", fnv1a(setup.as_bytes()), fnv1a(&key));
+        // One `dz` at a time per tree (T-0409): another building it meanwhile, a `dz check`
+        // left running, removed the install under this one, which then said the library
+        // was not built. Held until this library is built, so a second `dz` waits and then
+        // finds the stamp current.
+        let _held = TreeLock::take(&build.dir.with_extension("lock"), &lib.name);
         let stamp_path = build.stamp_path();
         let old = std::fs::read_to_string(&stamp_path).unwrap_or_default();
         if old == stamp && build.install_dir().is_dir() {
@@ -726,6 +731,70 @@ fn write_usage(
         out.push('\n');
     }
     let _ = std::fs::write(file, out);
+}
+
+/// A CMake build tree held by this process (T-0409): a file beside the tree, made only if
+/// none is there, and removed when dropped. `std`'s file locks are newer than the Rust this
+/// workspace promises to build with, so it is a file that exists, kept fresh by a thread
+/// while it is held: one left by a `dz` that was killed goes stale and is taken over.
+struct TreeLock {
+    path: PathBuf,
+    done: std::sync::mpsc::Sender<()>,
+    beat: Option<std::thread::JoinHandle<()>>,
+}
+
+impl TreeLock {
+    /// How often a held lock is touched, and how long untouched before it is stale.
+    const BEAT: std::time::Duration = std::time::Duration::from_secs(2);
+    const STALE: std::time::Duration = std::time::Duration::from_secs(20);
+
+    /// Wait until `path` is this process's. `None` when the folder cannot hold the file, and
+    /// the build goes on unguarded, as it did before there was a lock.
+    fn take(path: &Path, lib: &str) -> Option<TreeLock> {
+        std::fs::create_dir_all(path.parent()?).ok()?;
+        let mut said = false;
+        loop {
+            match std::fs::OpenOptions::new().write(true).create_new(true).open(path) {
+                Ok(_) => break,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    let age = std::fs::metadata(path)
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|t| t.elapsed().ok());
+                    if age.is_some_and(|a| a > Self::STALE) {
+                        let _ = std::fs::remove_file(path);
+                        continue;
+                    }
+                    if !said {
+                        eprintln!("   waiting for another `dz`, which is building {lib}");
+                        said = true;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                }
+                Err(_) => return None,
+            }
+        }
+        let (done, stop) = std::sync::mpsc::channel::<()>();
+        let file = path.to_path_buf();
+        let beat = std::thread::spawn(move || {
+            while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
+                stop.recv_timeout(Self::BEAT)
+            {
+                let _ = std::fs::write(&file, std::process::id().to_string());
+            }
+        });
+        Some(TreeLock { path: path.to_path_buf(), done, beat: Some(beat) })
+    }
+}
+
+impl Drop for TreeLock {
+    fn drop(&mut self) {
+        let _ = self.done.send(());
+        if let Some(beat) = self.beat.take() {
+            let _ = beat.join();
+        }
+        let _ = std::fs::remove_file(&self.path);
+    }
 }
 
 /// The C++ driver of the same family as the C compiler `cc`: `clang++` for `clang`, `g++`
