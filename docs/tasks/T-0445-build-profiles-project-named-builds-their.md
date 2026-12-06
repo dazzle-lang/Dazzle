@@ -63,3 +63,5 @@ profile may inherit another's flags.
 | Build modes and `[flags]` in the manifest | `crates/dz_project/src/lib.rs` |
 | `#if` and the built-in flags | spec §12.10; `crates/dz_driver/src/cfg.rs` |
 | What the language server reads of `dazzle.toml` | `crates/dz_lsp/src/lib.rs` (`dazzle/manifestLinks`) |
+
+**The user's rule (2026-12-06): the compiler does not check flags.** A switch that only `std`'s code reads (`#if` inside `std`) is a flag, `std::PROFILE` as `std::TRACK_MEMORY`; a switch that makes the compiler itself work differently is a key of the profile. So the first profiling API (T-0442) is `std`'s alone, a flag; drop time per type and allocations charged to the program's own lines, which need the compiler, would come later as a key.

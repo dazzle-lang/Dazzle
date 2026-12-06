@@ -42,3 +42,5 @@ are merged (the allocator already counts per thread for `--track-memory`).
 |---|---|
 | The memory tracker `--track-memory` uses | `crates/dz_project/src/std/memory/tracker.dz` |
 | What placement decided, per site | `dz placements`, `crates/dz/src/main.rs`; `crates/dz_flow/src/placement.rs` |
+
+**Scope, settled with the user on 2026-12-06 (T-0445):** first what `std` can do behind its own flag, `std::PROFILE`, the compiler unaware: allocation counts and bytes (heap against regions), memory in use and peaks, named zones. Time spent dropping per type, and allocations charged to the program's line rather than `std`'s, need the compiler to emit more; they come later, as a profile key, if the zones are not enough (a slow drop already shows in its zone's time).
