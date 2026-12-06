@@ -2,11 +2,16 @@
 id: T-0046
 title: Converting `Mat4` to raylib's `Matrix` is a transpose, not a cast
 milestone: M12
-status: open
+status: dropped
+dropped: 2026-12-06
 kind: deferral
 area: interop
 where: a game's raylib binding code, not `std`, which knows nothing of raylib
 ---
+
+**Dropped, 2026-12-06, by the user's choice.** The conversion belongs to the code that binds
+raylib, as the task itself concludes below: nothing in the language, `std` or `dz` is for one
+library's matrix layout.
 
 **What goes wrong.** Handing a `std::Mat4` to raylib (`DrawMesh`, `rlPushMatrix`, a shader
 uniform) means converting it to raylib's `Matrix`, and that conversion moves all sixteen
