@@ -50,6 +50,11 @@ itself; what follows is every site that is.
    the output buffer), `generics` from 113 to 65, every benchmark otherwise unchanged
    (`docs/log/m22-placement.md`). Left: a literal that leaves an owning field out still
    runs its drop in a region (`release.rs`'s `parts` does not count it whole).
+7. *A value at its default* (`frame`'s `m_commands`, `raytrace`'s `let mut pixels:
+   List<u8>`): not a site at all, so `dz placements` never showed it. **Built (r206,
+   2026-12-05):** the checker writes `let x: T` as `T()` and a field left without `= …`
+   as a default body calling the same constructor (D-0115, the user's call), or `T{}` for
+   a struct with no constructors; `frame` and `raytrace` now make no heap allocation.
 
 **How to go about it (the user's rule: the concrete case first).** One reason at a time,
 largest first, starting from the program that shows it: make the case, measure it against
@@ -95,6 +100,7 @@ surely as one pushed alone, for 143.8 ms and 170.7 MiB; every other benchmark wi
 | The proposer, and each heap reason's text | `crates/dz_flow/src/placement.rs` (`kept_in`, `stored_target`, `held_target`, `Refusal` texts) |
 | The region check | `crates/dz_flow/src/ties/body.rs` |
 | Field defaults placed (reason 6) | `placement.rs`'s `result_functions` and `placed_literal`; `dz_c/src/glue.rs`'s `default_except_in` and `field_default_in`; the constructor prologue and `struct_lit` in `dz_c/src/lower.rs` |
+| A value at its default written as `T()` or `T{}` (reason 7) | `dz_check/src/check.rs`: `default_ctor`, `default_literal`, `Body::default_built`, the `let` with no value and `MemberKind::Field` |
 | Counting it | `dz placements <dir>`; the corpus test in `crates/dz_flow/tests/placement.rs` prints "N of M sites placed" per bench program |
 
 **Done when** each reason above is built or decided against, and the table is measured again.

@@ -1309,7 +1309,7 @@ fn placed_literal(
         given.is_none()
             && sig.fields.get(i).is_some_and(|f| {
                 let owner = f.declared_in.unwrap_or(*sym);
-                f.has_default && results.contains(&BodyOwner::FieldDefault { owner, index: i })
+                results.contains(&BodyOwner::FieldDefault { owner, index: i })
             })
     });
     placed.then(|| Callable {

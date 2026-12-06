@@ -1,0 +1,78 @@
+// A value built at its default, `let x: T` or a field left without `= …`, is built by
+// T's constructor that takes no arguments, a defaulted parameter included (spec §6.2,
+// D-0115), and is placed as that call would be (T-0398): a list at its default grows in
+// the region of the scope that holds it.
+
+struct Tally {
+    pub count: i32
+    pub step: i32
+
+    pub Tally(step: i32 = 1) {
+        self.step = step
+        println!("tally built, step {}", step)
+    }
+
+    pub fn bump(&mut self) {
+        count += step
+    }
+}
+
+struct Board {
+    pub tally: Tally
+    pub marks: List<i32>
+    pub title: String
+}
+
+struct Shelf {
+    pub board: Board
+    pub size: i32 = 3
+}
+
+struct Ledger {
+    pub lines: List<String>
+    pub total: i32
+
+    pub Ledger() {
+        total = 10
+    }
+}
+
+fn filled(n: i32) -> List<i32> {
+    let mut out: List<i32>
+    for i in 0..n {
+        out.push(i * i)
+    }
+    return out
+}
+
+fn main() {
+    let mut t: Tally
+    t.bump()
+    println!("tally {}", t.count)
+
+    let mut b: Board
+    b.tally.bump()
+    b.tally.bump()
+    b.marks.push(4)
+    b.title.push_str("board")
+    println!("{} {} {}", b.title, b.tally.count, b.marks.len())
+
+    let mut s = Shelf{ size: 5 }
+    s.board.marks.push(1)
+    println!("shelf {} {}", s.size, s.board.marks.len())
+
+    let mut l = Ledger()
+    l.lines.push(String::from("one"))
+    println!("ledger {} {}", l.total, l.lines.len())
+
+    let squares = filled(5)
+    println!("squares {}", squares[4])
+
+    let mut sum: usize = 0
+    for _ in 0..1000 {
+        let mut xs: List<u8>
+        xs.push(1)
+        sum += xs.len()
+    }
+    println!("each pass {}", sum)
+}

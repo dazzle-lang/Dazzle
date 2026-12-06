@@ -3,6 +3,9 @@ source: crates/dz_check/tests/check.rs
 assertion_line: 314
 expression: r.hir
 ---
+body field-default BinaryHeap.0 -> void
+  block
+    call-ctor List#0: List<T>
 body ctor BinaryHeap#0 -> void
   param _0 self: BinaryHeap<T>
   param _1 capacity: usize
@@ -253,6 +256,9 @@ body method BinaryHeap::sift_down -> void
         assign =
           local _3 at: usize
           local _5 larger: usize
+body field-default BitSet.0 -> void
+  block
+    call-ctor List#0: List<u64>
 body ctor BitSet#0 -> void
   param _0 self: BitSet
   param _1 capacity: usize
@@ -3834,6 +3840,9 @@ body impl#22 method advance -> void
           field #1: usize
             local _0 self: HashMapValuesMut<K, V>
           int 1: usize
+body field-default HashSet.0 -> void
+  block
+    call-ctor HashMap#0: HashMap<T, bool>
 body ctor HashSet#0 -> void
   param _0 self: HashSet<T>
   param _1 capacity: usize
@@ -6469,6 +6478,15 @@ body impl#42 method part -> SliceIter<T>
             field #1: usize
               local _0 self: SliceIter<T>
             local _2 end: usize
+body field-default SlotMap.0 -> void
+  block
+    call-ctor List#0: List<T>
+body field-default SlotMap.1 -> void
+  block
+    call-ctor List#0: List<u32>
+body field-default SlotMap.2 -> void
+  block
+    call-ctor List#0: List<SlotMapSlot>
 body field-default SlotMap.3 -> void
   block
     const NO_SLOT: u32
@@ -9289,6 +9307,9 @@ body fn dir_close -> void
   param _0 handle: usize
   block
     (empty)
+body field-default Path.0 -> void
+  block
+    call-ctor String#0: String
 body ctor Path#0 -> void
   param _0 self: Path
   param _1 text: &str
@@ -21936,6 +21957,9 @@ body fn element_reads -> u64
         cast: u64
           call-method String::byte_len: usize
             local _4 s: &String
+body field-default Docket.0 -> void
+  block
+    call-ctor List#0: List<T>
 body method Docket::count -> usize
   param _0 self: Docket<T>
   block
@@ -22094,6 +22118,12 @@ body fn use_docket -> String
                 str "": &str
           move: String
             local _6 text·: String
+body field-default Bookcase.0 -> void
+  block
+    call-ctor List#0: List<String>
+body field-default Bookcase.1 -> void
+  block
+    call-ctor String#0: String
 body method Bookcase::clear_out -> List<String>
   param _0 self: Bookcase
   block
@@ -24383,6 +24413,12 @@ body method Circle::label -> i32
           local _0 self: Circle
         call-method Drawable::bump: i32
           local _0 self: Circle
+body field-default Pantry.0 -> void
+  block
+    call-ctor List#0: List<i32>
+body field-default Pantry.1 -> void
+  block
+    call-ctor List#0: List<i32>
 body method Pantry::file -> void
   param _0 self: Pantry
   block
@@ -26687,6 +26723,15 @@ body fn conversions -> f32
             cast: f32
               call-method String::byte_len: usize
                 local _1 owned: String
+body field-default Roster.0 -> void
+  block
+    call-ctor List#0: List<String>
+body field-default Roster.1 -> void
+  block
+    call-ctor List#0: List<i32>
+body field-default Roster.2 -> void
+  block
+    call-ctor HashMap#0: HashMap<String, i32>
 body method Roster::reset_index -> void
   param _0 self: Roster
   block
@@ -26861,6 +26906,12 @@ body fn picks -> usize
             call-value: &Roster
               local _3 only: fn(&Roster) -> &Roster
               local _1 b: &Roster
+body field-default Record.0 -> void
+  block
+    call-ctor List#0: List<String>
+body field-default Record.1 -> void
+  block
+    call-ctor List#0: List<String>
 body method Record::forget -> void
   param _0 self: Record
   block
@@ -26881,6 +26932,9 @@ body method Record::rename -> void
         call-method String::push_str: void
           local _1 w: &mut String
           str "!": &str
+body field-default Bookshelf.0 -> void
+  block
+    call-ctor List#0: List<String>
 body field-default Bookshelf.1 -> void
   block
     null: own ^mut i32
@@ -28447,6 +28501,9 @@ body ctor DefaultBuilt#0 -> void
       field #0: i32
         local _0 self: DefaultBuilt
       int 1: i32
+body field-default HoldsSealed.0 -> void
+  block
+    call-ctor Sealed#1: Sealed
 body ctor HoldsSealed#0 -> void
   param _0 self: HoldsSealed
   param _1 start: i32
@@ -28459,7 +28516,7 @@ body ctor HoldsSealed#0 -> void
 body fn defaults_that_exist -> i32
   block
     let _0 a: DefaultBuilt
-      (uninitialised)
+      call-ctor DefaultBuilt#0: DefaultBuilt
     let _1 b: [2]DefaultBuilt
       (uninitialised)
     let _2 c: Box<DefaultBuilt>
@@ -29145,6 +29202,9 @@ body fn appends_and_adds -> usize
         cast: usize
           field #0: i32
             local _7 m: Meters
+body field-default PickPanel.1 -> void
+  block
+    call-ctor List#0: List<String>
 body field-default PickPanel.2 -> void
   block
     none: usize?

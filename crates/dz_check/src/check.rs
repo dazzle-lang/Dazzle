@@ -1240,6 +1240,25 @@ fn check_member(
                     let checked = body.expr(default, Some(&expected));
                     body.expect(&expected, &checked.ty, default.span);
                     body.finish_value(default.span, checked);
+                } else if let Some(index) = cx
+                    .table
+                    .struct_sig(sym)
+                    .and_then(|s| s.fields.iter().position(|x| x.name == f.name.name))
+                {
+                    // A field of a type with constructors, left at its default, is built by
+                    // the one that takes no arguments, as `let x: T` is (spec §6.2, D-0115):
+                    // a default of its own, written by the compiler, `items: List<u8> =
+                    // List<u8>()`, placed as a written one is.
+                    let t = cx.table.struct_sig(sym).map(|s| s.fields[index].ty.clone());
+                    let built =
+                        |t: &Ty| default_ctor(cx, t, Some(sym)).is_some() || default_literal(cx, t);
+                    if let Some(t) = t.filter(built) {
+                        let owner = BodyOwner::FieldDefault { owner: sym, index };
+                        let mut body = Body::new(cx, Some(sym), Ty::Void, owner, f.ty.span);
+                        if let Some(checked) = body.default_built(&t, f.ty.span) {
+                            body.finish_value(f.ty.span, checked);
+                        }
+                    }
                 }
             }
             MemberKind::Fn(f) => {
@@ -1521,6 +1540,51 @@ struct LoopFrame {
     parallel: bool,
 }
 
+/// The constructor `t` is default-built through, by its index: one callable with no
+/// arguments and visible from `within`'s module and type (spec §6.2, D-0115). `None` when
+/// `t` has no constructors and is built from its fields' defaults; for a union; for `Box`,
+/// `Rc` and `Weak`, whose default is `null`; and for a C or C++ type, which C++'s own
+/// default constructor makes.
+fn default_ctor(cx: &Ctx, t: &Ty, within: Option<SymbolId>) -> Option<usize> {
+    let Ty::Named { sym, .. } = t else { return None };
+    let sig = cx.table.struct_sig(*sym)?;
+    if sig.is_union || sig.ctors.is_empty() || cx.is_prelude_handle(*sym) {
+        return None;
+    }
+    let symbol = cx.res.symbol(*sym);
+    if cx.ws.module(symbol.module).foreign.is_some() {
+        return None;
+    }
+    let reachable = |c: &FnSig| {
+        within == Some(*sym)
+            || match c.vis {
+                Vis::Public => true,
+                Vis::Protected => within.is_some_and(|w| cx.table.inherits_from(w, *sym)),
+                Vis::Module => symbol.module == cx.module,
+                Vis::Private => false,
+            }
+    };
+    sig.ctors.iter().position(|c| c.required() == 0 && reachable(c))
+}
+
+/// Whether `t` at its default is built as the literal `T{}`: a struct of the program's or
+/// `std`'s with no constructors, and a field whose type is a struct, whose default may
+/// build what a placement is wanted for. One of numbers and pointers stays its fields'
+/// defaults, which never allocate.
+fn default_literal(cx: &Ctx, t: &Ty) -> bool {
+    let Ty::Named { sym, .. } = t else { return false };
+    let Some(sig) = cx.table.struct_sig(*sym) else { return false };
+    if sig.is_union || sig.no_default || !sig.ctors.is_empty() || cx.is_prelude_handle(*sym) {
+        return false;
+    }
+    if cx.ws.module(cx.res.symbol(*sym).module).foreign.is_some() {
+        return false;
+    }
+    sig.fields.iter().any(|f| {
+        matches!(&f.ty, Ty::Named { sym, .. } if cx.table.struct_sig(*sym).is_some_and(|s| !s.is_union))
+    })
+}
+
 impl<'a, 'c> Body<'a, 'c> {
     fn new(
         cx: &'c mut Ctx<'a>,
@@ -1681,6 +1745,30 @@ impl<'a, 'c> Body<'a, 'c> {
         let stmt = self.hir.stmt(span, hir::StmtKind::Expr(value.id));
         let root = self.hir.block(span, vec![stmt]);
         self.finish(root);
+    }
+
+    /// `t` built at its default, when `t` has constructors: a call of the one that takes no
+    /// arguments, as `t()` would be, so it runs, and is placed, as that call is (spec §6.2,
+    /// D-0115). `let xs: List<u8>` is `List<u8>()`, and so is a field `items: List<u8>`
+    /// left at its default. `None` for a type built from its fields' defaults.
+    fn default_built(&mut self, t: &Ty, span: Span) -> Option<Checked> {
+        let Ty::Named { sym, args } = t else { return None };
+        let Some(index) = default_ctor(self.cx, t, self.self_ty) else {
+            // One with no constructors, and a field of a struct's type, is `T{}`: each field
+            // at its default, built where the literal is placed (T-0398).
+            if !default_literal(self.cx, t) {
+                return None;
+            }
+            let n = self.cx.table.struct_sig(*sym)?.fields.len();
+            let kind = hir::ExprKind::StructLit { ty: *sym, fields: vec![None; n] };
+            return Some(self.hir.expr(span, t.clone(), kind));
+        };
+        let sig = self.cx.table.struct_sig(*sym)?.ctors[index].clone();
+        let sig = self.cx.instantiate_sig(*sym, args, &sig);
+        let name = self.cx.res.symbol(*sym).name.clone();
+        let args = self.check_args(&sig, &[], span, &name);
+        let callee = hir::Callee::Ctor { owner: *sym, index };
+        Some(self.hir.expr(span, t.clone(), hir::ExprKind::Call { callee, args }))
     }
 
     /// Register the finished body. Called once per body, at the end of checking it.
@@ -3259,7 +3347,9 @@ impl<'a, 'c> Body<'a, 'c> {
                                 help,
                             );
                         }
-                        (d.clone(), None)
+                        // Built by the constructor that takes no arguments, when it has one.
+                        let init = self.default_built(d, l.pat.span).map(|c| c.id);
+                        (d.clone(), init)
                     }
                     (None, Some(init)) => {
                         // The binding takes the value's own type: a `const &str` stays one (§5.3).

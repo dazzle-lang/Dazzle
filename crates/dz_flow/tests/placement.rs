@@ -3766,6 +3766,67 @@ fn main() {
     );
 }
 
+/// A value at its default is built as the checker writes it (spec §6.2, D-0115): `let xs:
+/// List<i32>` by List's constructor that takes no arguments, a field left without `= …`
+/// by the same, and a struct with no constructors as `T{}`. Each is a site, placed as the
+/// call or the literal would be, and the region check agrees (T-0398). One of numbers
+/// only stays its fields' defaults, and is no site.
+#[test]
+fn a_value_at_its_default_is_placed_as_its_constructor_would_be() {
+    let a = analyse(
+        r#"
+struct Bare {
+    pub items: List<i32>
+    pub n: i32
+}
+
+struct Made {
+    pub items: List<i32>
+
+    pub Made() {}
+}
+
+struct Flat {
+    pub x: f32
+    pub y: f32
+}
+
+fn local() -> usize {
+    let mut xs: List<i32>
+    xs.push(1)
+    let mut b: Bare
+    b.items.push(2)
+    let mut m: Made
+    m.items.push(3)
+    let f: Flat
+    return xs.len() + b.items.len() + m.items.len() + (f.x as usize)
+}
+
+fn returned() -> List<i32> {
+    let mut out: List<i32>
+    out.push(1)
+    return out
+}
+
+fn main() {
+    println!("{} {}", local(), returned().len())
+}
+"#,
+    );
+    let p = place(&a, Proposer::Rules);
+    assert_eq!(
+        decisions(&a, &p, "local"),
+        ["List<i32>: region: `local`", "Bare{…}: region: `local`", "Made: region: `local`"]
+    );
+    assert_eq!(
+        decisions(&a, &p, "returned"),
+        ["List<i32>: result: where `returned`'s caller keeps it"]
+    );
+    for f in ["local", "returned"] {
+        assert!(body(&a, &p, f).demoted().is_empty(), "the check refused a placement in `{f}`");
+    }
+}
+
 /// A list filled on every pass of a loop and returned inside the value the body returns,
 /// `return Json::Object{ members: members }`, keeps every element as `return members` does:
 /// its elements go where the caller keeps the result, and the region check agrees (T-0398).

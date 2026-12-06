@@ -1,0 +1,9 @@
+tally built, step 1
+tally 1
+tally built, step 1
+board 2 1
+tally built, step 1
+shelf 5 1
+ledger 10 1
+squares 16
+each pass 1000

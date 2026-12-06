@@ -789,21 +789,27 @@ fn dz_placements_prints_each_site() {
     let text = normalise(&String::from_utf8_lossy(&out.stdout));
     let lines: Vec<&str> = text.lines().collect();
     assert!(lines.iter().all(|l| !l.contains("<std>")), "{text}");
+    // A field left at its default is built by List's constructor, where `Store` is placed
+    // (spec §6.2, T-0398).
     assert!(
-        lines[0].ends_with("src/main.dz:14:18: List<i32>  region: `sum_squares`; drop skipped"),
+        lines[0].ends_with("src/main.dz:8:16: List<i32>  result: where `Store`'s caller keeps it"),
         "{text}"
     );
     assert!(
-        lines[1].ends_with("src/main.dz:27:18: List<i32>  result: where `evens`'s caller keeps it"),
+        lines[2].ends_with("src/main.dz:14:18: List<i32>  region: `sum_squares`; drop skipped"),
         "{text}"
     );
     assert!(
-        lines[8].ends_with("src/main.dz:82:22: String::from  home: where `store.names` lives"),
+        lines[3].ends_with("src/main.dz:27:18: List<i32>  result: where `evens`'s caller keeps it"),
+        "{text}"
+    );
+    assert!(
+        lines[10].ends_with("src/main.dz:82:22: String::from  home: where `store.names` lives"),
         "{text}"
     );
     assert_eq!(
         lines.last().copied(),
-        Some("105 allocations, 76 in a region, 4 in a lent container's home"),
+        Some("113 allocations, 77 in a region, 4 in a lent container's home"),
         "{text}"
     );
 
@@ -814,19 +820,19 @@ fn dz_placements_prints_each_site() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON on stdout");
     let sites = doc["sites"].as_array().unwrap();
-    assert_eq!(sites.len(), 105);
-    assert_eq!(sites[0]["placement"], "region");
-    assert_eq!(sites[0]["scope"], "`sum_squares`");
-    assert_eq!(sites[0]["line"], 14);
+    assert_eq!(sites.len(), 113);
+    assert_eq!(sites[2]["placement"], "region");
+    assert_eq!(sites[2]["scope"], "`sum_squares`");
+    assert_eq!(sites[2]["line"], 14);
     // Its region frees the list whole, so its drop is skipped (T-0118).
-    assert_eq!(sites[0]["drop_skipped"], true);
-    assert_eq!(sites[1]["placement"], "result");
-    assert_eq!(sites[1]["function"], "`evens`");
+    assert_eq!(sites[2]["drop_skipped"], true);
+    assert_eq!(sites[3]["placement"], "result");
+    assert_eq!(sites[3]["function"], "`evens`");
     // Built in the home of a container the function was lent (D-0097).
-    assert_eq!(sites[8]["placement"], "home");
-    assert_eq!(sites[8]["container"], "store.names");
-    assert_eq!(sites[8]["label"], "home: where `store.names` lives");
-    assert_eq!(sites[8]["drop_skipped"], false);
+    assert_eq!(sites[10]["placement"], "home");
+    assert_eq!(sites[10]["container"], "store.names");
+    assert_eq!(sites[10]["label"], "home: where `store.names` lives");
+    assert_eq!(sites[10]["drop_skipped"], false);
     let why = "assigned to `store.saved`; only a `let` gets a region";
     let heap = sites.iter().find(|s| s["why"] == why).expect("a heap site");
     assert_eq!(heap["placement"], "heap");

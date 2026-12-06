@@ -61,6 +61,12 @@ in C++ (`DZ0590`) `[DECIDED — D-0115]`:
 - an array or a tuple needs one for each element;
 - `Box`, `Rc` and `Weak` default to `null` (§14.5).
 
+**A value built at its default, of a type with constructors, is built by that one**: `let x:
+T`, and a field left without `= …`, run the constructor callable with no arguments, its
+parameters at their defaults, as `T()` would, and so are placed where that call would be
+(§14.6): `items: List<u8>` is `items: List<u8> = List<u8>()`. A type without constructors
+is built from its fields' defaults, as `T{}` would be. `[DECIDED — D-0115, r206]`
+
 A generic body is checked once, so its `let x: T` is asked of each instance. A constructor
 assigns, at its top level and before any `return`, every field with no declared default whose
 type has no default there, a field of a type parameter included.

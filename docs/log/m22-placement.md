@@ -735,3 +735,37 @@ Every benchmark before and after, the same day (clang, median of ten, callgrind,
 | roguelike_frames, astar, words, expr, nbody, frame, raytrace, json | within 0.4% | the same | the same | the same |
 
 `ecs`'s five are the region chunks and the output buffer.
+
+## A value at its default runs its constructor, and is placed (r206, T-0398, 2026-12-05)
+
+The heap-block counts above were mostly region memory, since a region takes its chunks
+from `malloc`. Split by what asked for each block, three benchmarks still used the heap,
+and two of them (`frame`'s `m_commands: List<Command>`, a field with no `= …`, and
+`raytrace`'s `let mut pixels: List<u8>`) through no site at all: a value at its default
+was `dz_default__T()`, whose `m_allocator` is `Allocators::Global`, and `dz placements`
+never listed it. D-0115 says such a value is built through the constructor callable with
+no arguments, but the backend ran one only when it had no parameters (List's are all
+defaulted) and never for a field. The user's call: run it, as written.
+
+The checker now writes the value out. `let x: T` with no value gets `T()` as its value,
+a call of that constructor with its parameters at their defaults, and a field left
+without `= …` gets a default body of the same call, as if it had been written. A struct
+with no constructors that has a field of a struct's type is `T{}`, a literal leaving
+every field out, so its fields' defaults are placed with it. One of numbers and pointers
+keeps `dz_default__T()`. Placement, the region check and the backend needed nothing new
+beyond reading the checker's default bodies as they read written ones.
+
+Every benchmark before and after, the same day (clang, median of ten, callgrind, DHAT,
+blocks split by what asked for them):
+
+| program | heap blocks, before → after | time | instructions |
+|---|---|---|---|
+| frame | 14 (1.1 MiB) → **0** | 193.4 → 193.8 ms | 2801M, the same |
+| raytrace | 4 (1.5 MiB) → **0** | 475.9 → 476.0 ms | 5697M → 5696M |
+| roguelike_frames | 19,630 (7.5 MiB) → 14,823 (5.4 MiB) | 1318.1 → 1318.0 ms | 22712M → 22713M |
+| json | 29,174 → 29,164 (0.9 MiB) | 144.7 → 144.3 ms | 1706M, the same |
+| astar, words, expr, nbody, generics, ecs | none before | within 0.4% (nbody 1.8%, same instructions) | the same |
+
+What is left on the heap: the roguelike's `World`, replaced on a new game, and what it
+keeps (reason 1 of T-0398, the pair of regions measured as not worth it), and json's
+`name = text_of(…)` on every pass of a loop (reason 5, the user's call).

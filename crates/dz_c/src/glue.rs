@@ -786,14 +786,14 @@ impl Gen<'_> {
         self.field_default_in(sym, args, index, None)
     }
 
-    /// Whether field `index` of `sym` has a default written for it that takes its struct's
-    /// placement (T-0398): one that builds what keeps an allocator.
+    /// Whether field `index` of `sym` has a default, written or the checker's, that takes
+    /// its struct's placement (T-0398): one that builds what keeps an allocator.
     fn field_default_placed(&self, sym: SymbolId, index: usize) -> bool {
         let Some(f) = self.table.struct_sig(sym).and_then(|s| s.fields.get(index)) else {
             return false;
         };
         let owner = f.declared_in.unwrap_or(sym);
-        f.has_default && self.takes_result(&BodyOwner::FieldDefault { owner, index })
+        self.takes_result(&BodyOwner::FieldDefault { owner, index })
     }
 
     /// Whether a struct's default but the fields of `skip` builds anything in its placement:
@@ -814,9 +814,14 @@ impl Gen<'_> {
     ) -> Expr {
         let Some(s) = self.table.struct_sig(sym) else { return Expr::raw("0") };
         let Some(f) = s.fields.get(index) else { return Expr::raw("0") };
-        if f.has_default {
+        // A default written for it, or the one the checker writes for a field of a type with
+        // constructors: a call of the one that takes no arguments (spec §6.2, D-0115).
+        let declared = f.declared_in.unwrap_or(sym);
+        if f.has_default
+            || self.hir.find(&BodyOwner::FieldDefault { owner: declared, index }).is_some()
+        {
             // The field may be declared in a base (spec §7.3): its default is the base's.
-            let owner = f.declared_in.unwrap_or(sym);
+            let owner = declared;
             let member = BodyOwner::FieldDefault { owner, index };
             let owner_args =
                 if owner == sym { args.to_vec() } else { self.table.args_as(sym, args, owner) };
