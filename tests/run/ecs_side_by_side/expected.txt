@@ -1,0 +1,3 @@
+moved 15000 times, healed 7500
+positions sum to 4503500, 12500
+health sums to 17500

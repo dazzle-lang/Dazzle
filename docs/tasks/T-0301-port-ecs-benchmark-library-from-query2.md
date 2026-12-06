@@ -2,7 +2,7 @@
 id: T-0301
 title: Port the ECS benchmark's library from query2 to the one query over a pack
 milestone: M19
-status: open
+status: done
 kind: feature
 area: concurrency
 ---
@@ -28,6 +28,24 @@ before the loop can be walked inside each pass is untried.
 **To find out on the way.** `examples/ecs`'s query has no `ParallelIterate`. The bench's
 `query2` was tuned for speed (T-0240), and the benchmark compares with C++ and Rust, so
 measure the general query against it before keeping it.
+
+## What was done (2026-12-06)
+
+The bench library has one query, `world.query<&Position, &mut Velocity>()`, as
+`examples/ecs`'s, and the world a tie per component type, `tie @[T] = m_storages[T]`;
+`query`, `query2` and their `ParallelIterate`s are gone (nothing walks a query in a
+`parallel for`: T-0295's mode splits lists made before the loop). `storage<T>` and
+`resource<T>` are `in self@[Storage<T>]`. `tests/run/ecs_side_by_side` is the criterion's
+program: two systems in a `parallel` block, one writing `Position`, one `Health`, both
+reading `Velocity`, clean under ThreadSanitizer with clang and gcc.
+
+**Measured against `query2`**, the user's condition for keeping it: same checksums, and 1.35x
+the time (`battle 600 100`: clang 119 against 163 ms, gcc 106 against 140). It was 7.8x at
+first with clang: `Fetch::entity_if` returned an `Entity?`, and the optional's layout cost a
+stalled load a row (T-0437), so it answers a sentinel, `NOBODY`. Then the walked storage
+was found once, in `start` (`Fetch::mark`), not by comparing lengths every row, and it is
+not probed. What is left is the query's state kept in memory and a flag tested per row, which
+the user chose to leave to a codegen task, T-0436, keeping the general query.
 
 ## Where the code is
 

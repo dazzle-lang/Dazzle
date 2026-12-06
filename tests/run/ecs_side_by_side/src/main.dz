@@ -1,0 +1,87 @@
+// Two systems side by side in a `parallel` block, on the ECS benchmark's own library (T-0301,
+// M19's criterion in spec §19). Each asks the world for a query of the components it needs:
+// `&T` to read one, `&mut T` to write it. The world has a tie per component type (spec
+// §22.8), so a system writing `Position` and one writing `Health` touch nothing in common,
+// and both may read `Velocity` at once. One writing what the other reads would not compile.
+//
+// Not every entity has every component, so each query also skips the entities it does not
+// match. CI runs this under ThreadSanitizer.
+
+struct Position {
+    pub x: i32
+    pub y: i32
+}
+
+struct Velocity {
+    pub x: i32
+    pub y: i32
+}
+
+struct Health {
+    pub hp: i32
+}
+
+/// Moves what moves, and answers how many.
+fn move_all(moving: Query<&mut Position, &Velocity>) -> u32 {
+    let mut count: u32 = 0
+    for _, &mut p, &v in moving {
+        p.x += v.x
+        p.y += v.y
+        count += 1
+    }
+    return count
+}
+
+/// Heals what is standing still, and answers how much in all.
+fn rest(resting: Query<&mut Health, &Velocity>) -> i32 {
+    let mut healed = 0
+    for _, &mut h, &v in resting {
+        if v.x == 0 && v.y == 0 {
+            h.hp += 3
+            healed += 3
+        }
+    }
+    return healed
+}
+
+fn main() {
+    let mut world = World()
+    // Every entity has a position; one in two moves or stands, one in three has health.
+    for i in 0..3000 {
+        let e = world.spawn()
+        world.insert(e, Position{ x: i, y: 0 })
+        if i % 12 == 6 {
+            world.insert(e, Velocity{ x: 0, y: 0 })
+        } else if i % 2 == 0 {
+            world.insert(e, Velocity{ x: i % 4 / 2, y: 1 })
+        }
+        if i % 3 == 0 {
+            world.insert(e, Health{ hp: 10 })
+        }
+    }
+
+    let mut moved: u32 = 0
+    let mut healed = 0
+    for _ in 0..10 {
+        parallel {
+            let m = move_all(world.query<&mut Position, &Velocity>())
+            let h = rest(world.query<&mut Health, &Velocity>())
+        }
+        moved += m
+        healed += h
+    }
+
+    let mut x_sum = 0
+    let mut y_sum = 0
+    for _, &p in world.query<&Position>() {
+        x_sum += p.x
+        y_sum += p.y
+    }
+    let mut hp_sum = 0
+    for _, &h, &_ in world.query<&Health, &Position>() {
+        hp_sum += h.hp
+    }
+    println!("moved {} times, healed {}", moved, healed)
+    println!("positions sum to {}, {}", x_sum, y_sum)
+    println!("health sums to {}", hp_sum)
+}

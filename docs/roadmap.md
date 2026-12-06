@@ -47,6 +47,7 @@ A program with no `unsafe` has no data race, checked at compile time, and single
 | A way for a `parallel for` to collect, such as two units striking one target | T-0011 |
 | Jobs a program hands the pool of workers itself, with dependencies between them | T-0011 |
 | The proof: the ECS benchmark's systems splitting their loops across cores | T-0295 |
+| Systems on different components side by side in a `parallel` block, on the benchmark's own library | T-0301 |
 
 ## Working with a coding agent
 

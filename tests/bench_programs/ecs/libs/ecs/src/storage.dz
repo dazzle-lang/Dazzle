@@ -32,6 +32,11 @@ pub struct Storage<T> {
     }
 
     #[inline]
+    pub fn value(&self, row: usize) -> &T in self@items {
+        return m_values[row]
+    }
+
+    #[inline]
     pub fn value_at(&mut self, row: usize) -> &mut T in self@items {
         return m_values[row]
     }

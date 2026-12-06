@@ -13,6 +13,10 @@ pub struct World {
     m_resource:    Entity = Entity{ index: 0, generation: 0 }
 
     tie @entities = m_generations@items, m_alive@items, m_free@items
+    // One tie per component type, the map's own (spec §22.8): what a query or a system holds
+    // of one storage is apart from every other, so systems on different components may run
+    // side by side in a `parallel` block.
+    tie @[T] = m_storages[T]
     tie @components = m_storages@items, m_storages@values, m_removers@items
     tie @systems = m_systems@items
     tie @stored = m_storages@values
@@ -56,7 +60,7 @@ pub struct World {
     /// The storage of component type `T`, which some entity must have been given. Finding it
     /// moves nothing, so a query may hold one storage while another is found.
     #[inline]
-    pub fn storage<T>(&mut self) -> &mut Storage<T> in self@components {
+    pub fn storage<T>(&mut self) -> &mut Storage<T> in self@[Storage<T>] {
         return m_storages.get_mut<Storage<T>>() or panic!("no entity has this component")
     }
 
@@ -96,7 +100,7 @@ pub struct World {
         }
     }
 
-    pub fn resource<T>(&mut self) -> &mut T in self@components {
+    pub fn resource<T>(&mut self) -> &mut T in self@[Storage<T>] {
         let r = m_resource
         return self.storage<T>().get_mut(r) or panic!("no such resource")
     }
@@ -105,18 +109,12 @@ pub struct World {
         m_systems.push(system)
     }
 
+    /// A view of each component asked for, `&T` to read it or `&mut T` to write it, and the
+    /// entities that have all of them: `world.query<&mut Position, &Velocity>()`.
     #[inline]
-    pub fn query2<A, B>(&mut self) -> Query2<A, B> in self@components {
-        let a = self.storage<A>()
-        let b = self.storage<B>()
-        let scan_first = a.len() <= b.len()
-        let end = if scan_first {
-            a.len()
-        } else {
-            b.len()
-        }
-        let mut q = Query2<A, B>{ first: a, second: b, scan_first: scan_first, end: end }
-        q.seek()
+    pub fn query<view ..A: Access>(&mut self) -> Query<..A> in self@[..Storage<A::Component>] {
+        let mut q = Query<..A>{ pools: (..A::wrap(self.storage<A::Component>()),) }
+        q.start()
         return q
     }
 
@@ -139,13 +137,6 @@ pub struct World {
             return none
         }
         return Entity{ index: index as u32, generation: m_generations[index] }
-    }
-
-    #[inline]
-    pub fn query<A>(&mut self) -> Query<A> in self@components {
-        let storage = self.storage<A>()
-        let end = storage.len()
-        return Query<A>{ storage: storage, end: end }
     }
 }
 

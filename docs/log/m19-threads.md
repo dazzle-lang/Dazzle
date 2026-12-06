@@ -1168,3 +1168,22 @@ need but the counts do: a pass reaching an `Rc<Scene>` may clone the `Rc<Mesh>` 
 The plain counts moved from the C runtime into `std` itself, so the C compiler sees them;
 `DZ_PARALLEL` is gone. The incremental test's first `parallel` block reached no `Rc`, so it
 no longer turned anything atomic; it reads through one now.
+
+## The ECS benchmark on one query over a pack (T-0301; 2026-12-06)
+
+The bench library's `query<A>` and `query2<A, B>` became one `world.query<&Position, &mut
+Velocity>()`, as `examples/ecs` has, and the world a tie per component type, so
+`tests/run/ecs_side_by_side` can run two systems of the battle's library side by side in a
+`parallel` block, the half of M19's criterion that was left. It is clean under
+ThreadSanitizer with clang and gcc, and a block where one system writes what the other reads
+is DZ0424.
+
+The task said to measure it against `query2` before keeping it. At first it took 7.8x as
+long with clang: each storage answered the entity at a row as an `Entity?`, and the
+optional, 12 bytes with the value at offset 4, was written a field at a time and read back
+whole, a store-forwarding stall every row (IPC 1.35 against 5.8). A sentinel entity took
+it to 1.7x; finding the walked storage once, when the query starts, and not probing it, to
+1.35x (clang 119 against 163 ms, gcc 106 against 140, same checksums). What is left is the
+query's state on the stack and a flag tested per row, neither unswitched by the C
+compilers. The user kept the general query and left the rest to codegen: T-0436 for the
+query, T-0437 for the optional's layout.

@@ -1,0 +1,10 @@
+[module]
+name    = "ecs_side_by_side"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+ecs = { path = "../../bench_programs/ecs/libs/ecs", open = true }
+
+[build]
+output = "executable"

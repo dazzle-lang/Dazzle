@@ -25,7 +25,8 @@ open, moved as it stood, and C as Dazzle's output.
 2. **Threads, the rest of M19.** Closures (T-0259, done 2026-12-06); a `parallel for` that collects, and jobs
    with dependencies (T-0011); results handed back by a `parallel` block (T-0267, done
    2026-12-06, D-0153); `Once<T>` and a channel (T-0296, done 2026-12-06, D-0152); the ECS
-   proof (T-0295, done 2026-12-06, as an opt-in mode; T-0301); per-type atomic counts (T-0278,
+   proof (T-0295, done 2026-12-06, as an opt-in mode; T-0301, done 2026-12-06, the battle on
+   one query over a pack, its 1.35x cost left to T-0436); per-type atomic counts (T-0278,
    done 2026-12-06, D-0154); and what the ties check refuses that it could follow (T-0284,
    T-0285, T-0286, T-0298; T-0297 settled 2026-12-06 as a spec change, r210).
 3. **Working with an agent, the rest of M20.** Diagnostics for habits from Rust and C++
@@ -406,22 +407,23 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0257](tasks/T-0257-panic-in-game-code-must-not.md)** A panic in game code must not take down an editor that runs the game in-process · design, tooling
 
-## M15 — `dz bench`, and the C++ comparison (1 open)
+## M15 — `dz bench`, and the C++ comparison (3 open)
 
 - **[T-0188](tasks/T-0188-panic-location-names-its-file-as.md)** A panic's location names its file as the project's path was spelled on the command line · design, tooling
+- **[T-0436](tasks/T-0436-ecs-query-over-pack-costs-1.md)** The ECS query over a pack costs 1.35x the time of the query2 it replaced · feature, codegen
+- **[T-0437](tasks/T-0437-optional-small-struct-laid-out-so.md)** An optional of a small struct is laid out so clang stalls reading it back · feature, codegen
 
 ## M16 — Packages: dependencies that are fetched (1 open)
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M19 — Threads (10 open)
+## M19 — Threads (9 open)
 
 - **[T-0011](tasks/T-0011-threads-mutex-atomics-job-system.md)** Threads, a mutex, atomics and a job system · feature, concurrency
 - **[T-0284](tasks/T-0284-kills-clause-naming-one-type-part.md)** A kills clause naming one type's part is not followed through a function value (DZ0436) · feature, checker
 - **[T-0285](tasks/T-0285-dz0424-on-type-part-does-not.md)** DZ0424 on a type's part does not say which type: it names m_entries[*] · feature, checker
 - **[T-0286](tasks/T-0286-system-cannot-grow-list-inside-component.md)** A system cannot grow a list inside a component its query is walking · feature, checker
 - **[T-0298](tasks/T-0298-mut-array-passed-function-that-returns.md)** &mut of an array passed to a function that returns a view of it is DZ0436 · deferral, checker
-- **[T-0301](tasks/T-0301-port-ecs-benchmark-library-from-query2.md)** Port the ECS benchmark's library from query2 to the one query over a pack · feature, concurrency
 - **[T-0344](tasks/T-0344-fallible-method-named-as-value-has.md)** A fallible method named as a value has a function type that cannot fail · feature, checker
 - **[T-0366](tasks/T-0366-dazzle-function-library-calls-from-its.md)** A Dazzle function a library calls from its own thread is not checked · design, concurrency
 - **[T-0402](tasks/T-0402-parallel-for-pass-count-overflows-on.md)** parallel_for's pass count overflows on a range spanning its type · bug, codegen

@@ -1,108 +1,198 @@
-/// Every entity that has an `A`, in the storage's order.
-pub view struct Query<A> {
-    pub(module) storage: &mut Storage<A>
-    /// How many rows to walk: the storage cannot change while the query holds it.
-    pub(module) end: usize
-    row:             usize = 0
+// One query for any number of components: `world.query<&mut Position, &Velocity>()`.
+//
+// Each `&T` or `&mut T` asked for becomes a `Read<T>` or a `Write<T>`, holding a reference to
+// that component's storage. So a component asked for to read cannot be written through the
+// query, and two systems in a `parallel` block may read one component at once (spec §22.8).
+
+/// What a query needs of each component's storage.
+pub trait Fetch {
+    view type Item
+
+    fn len(&self) -> usize
+
+    /// Makes this the storage the query walks if it is `length` long and `taken` says no
+    /// storage before it is, once, when the query starts; answers whether it did.
+    fn mark(&mut self, length: usize, taken: &mut bool) -> bool
+
+    /// The entity at `row` if this is the storage the query walks, and `NOBODY` if not. Not
+    /// an `Entity?`: once a row, through every storage, an optional of a small struct cost
+    /// clang a stalled load each, 8 times the time of the two-component query this replaced
+    /// (T-0301, T-0437).
+    fn entity_if(&self, row: usize) -> Entity
+
+    /// Whether this storage has `entity`, the one at row `at` of the storage the query walks,
+    /// keeping its row for `fetch`. The walked storage has it at `at`, with no probe.
+    fn find(&mut self, entity: Entity, at: usize) -> bool
+
+    /// The value in the row `find` kept.
+    fn fetch(&mut self) -> Item in self
+}
+
+pub view struct Read<T> {
+    pub(module) storage: &Storage<T>
+    pub(module) row:     usize = 0
+    pub(module) walks:   bool = false
 
     tie @items = storage
 }
 
-impl<A> Iterate for Query<A> {
-    type Item = (Entity, &mut A)
+pub view struct Write<T> {
+    pub(module) storage: &mut Storage<T>
+    pub(module) row:     usize = 0
+    pub(module) walks:   bool = false
+
+    tie @items = storage
+}
+
+impl<T> Fetch for Read<T> {
+    type Item = &T
 
     #[inline]
-    fn valid(&self) -> bool {
-        return row < end
+    fn len(&self) -> usize {
+        return storage.len()
     }
 
     #[inline]
-    fn get(&mut self) -> (Entity, &mut A) in self@items {
-        return (storage.entity_at(row), storage.value_at(row))
+    fn mark(&mut self, length: usize, taken: &mut bool) -> bool {
+        walks = !taken && storage.len() == length
+        taken = taken || walks
+        return walks
     }
 
     #[inline]
-    fn advance(&mut self) {
-        row += 1
+    fn entity_if(&self, row: usize) -> Entity {
+        if !walks {
+            return NOBODY
+        }
+        return storage.entity_at(row)
+    }
+
+    #[inline]
+    fn find(&mut self, entity: Entity, at: usize) -> bool {
+        if walks {
+            row = at
+            return true
+        }
+        row = storage.row_of(entity) or return false
+        return true
+    }
+
+    #[inline]
+    fn fetch(&mut self) -> &T in self {
+        return storage.value(row)
     }
 }
 
-/// `parallel for` over a query (spec §22.3): each part walks rows no other part walks, and a
-/// row is one entity, so no two parts hand out one component. Built from `&self`, since the
-/// parts are made at once, one per thread, which is why this is `unsafe`.
-impl<A> ParallelIterate for Query<A> {
-    fn passes(&self) -> usize {
-        return end - row
+impl<T> Fetch for Write<T> {
+    type Item = &mut T
+
+    #[inline]
+    fn len(&self) -> usize {
+        return storage.len()
     }
 
-    fn part(&self, start: usize, stop: usize) -> Query<A> {
-        let shared: ^Storage<A> = storage
-        let all = unsafe {
-            shared as ^mut Storage<A>
+    #[inline]
+    fn mark(&mut self, length: usize, taken: &mut bool) -> bool {
+        walks = !taken && storage.len() == length
+        taken = taken || walks
+        return walks
+    }
+
+    #[inline]
+    fn entity_if(&self, row: usize) -> Entity {
+        if !walks {
+            return NOBODY
         }
-        return unsafe {
-            Query<A>{ storage: &mut all[0], end: row + stop, row: row + start }
+        return storage.entity_at(row)
+    }
+
+    #[inline]
+    fn find(&mut self, entity: Entity, at: usize) -> bool {
+        if walks {
+            row = at
+            return true
         }
+        row = storage.row_of(entity) or return false
+        return true
+    }
+
+    #[inline]
+    fn fetch(&mut self) -> &mut T in self {
+        return storage.value_at(row)
     }
 }
 
-/// Every entity that has both an `A` and a `B`: the smaller storage walked in order, the
-/// other probed by entity. Holds views of both storages, so nothing that could move them may
+/// What a query may be asked for. A reference implements a trait whose functions take no
+/// `self` (spec §7.6), so `&T` and `&mut T` each say which of `Read` and `Write` they become.
+pub trait Access {
+    type Component
+    view type Pool: Fetch
+
+    fn wrap(storage: &mut Storage<Component>) -> Pool in storage
+}
+
+impl<T> Access for &T {
+    type Component = T
+    type Pool = Read<T>
+
+    #[inline]
+    fn wrap(storage: &mut Storage<T>) -> Read<T> in storage {
+        return Read<T>{ storage: storage }
+    }
+}
+
+impl<T> Access for &mut T {
+    type Component = T
+    type Pool = Write<T>
+
+    #[inline]
+    fn wrap(storage: &mut Storage<T>) -> Write<T> in storage {
+        return Write<T>{ storage: storage }
+    }
+}
+
+/// Every entity that has each component asked for: the shortest storage walked in order, the
+/// others probed by entity. Holds views of the storages, so nothing that could move them may
 /// run while it is in use; reading and writing through it moves nothing, so two queries over
 /// the same storages may be nested (spec §6.7).
-pub view struct Query2<A, B> {
-    pub(module) first:      &mut Storage<A>
-    pub(module) second:     &mut Storage<B>
-    pub(module) scan_first: bool
-    /// How many rows the storage walked has: neither storage can change while the query
-    /// holds them, since anything that could would end it.
-    pub(module) end: usize
-    /// The row walked, and what `seek` found there: the entity, and its row in each.
-    row:    usize = 0
+pub view struct Query<view ..A: Access> {
+    pub(module) pools: (..A::Pool)
+    row:               usize = 0
+    /// How many rows the storage walked has: no storage can change while the query holds it.
+    length: usize = 0
     entity: Entity = Entity{ index: 0, generation: 0 }
-    in_a:   usize = 0
-    in_b:   usize = 0
 
-    tie @items = first, second
+    pub(module) fn start(&mut self) {
+        length = shortest(..pools.len())
+        let mut taken = false
+        let _ = any(..pools.mark(length, &mut taken))
+        self.seek()
+    }
 
-    /// Move to the first row at or after `row` whose entity the other storage has too.
+    /// Move to the first row at or after `row` whose entity every storage has.
     #[inline]
     pub(module) fn seek(&mut self) {
-        if scan_first {
-            while row < end {
-                entity = first.entity_at(row)
-                if let found = second.row_of(entity) {
-                    in_a = row
-                    in_b = found
-                    return
-                }
-                row += 1
+        while row < length {
+            entity = entity_of(..pools.entity_if(row))
+            if every(..pools.find(entity, row)) {
+                return
             }
-        } else {
-            while row < end {
-                entity = second.entity_at(row)
-                if let found = first.row_of(entity) {
-                    in_a = found
-                    in_b = row
-                    return
-                }
-                row += 1
-            }
+            row += 1
         }
     }
 }
 
-impl<A, B> Iterate for Query2<A, B> {
-    type Item = (Entity, &mut A, &mut B)
+impl<view ..A: Access> Iterate for Query<..A> {
+    type Item = (Entity, ..A::Pool::Item)
 
     #[inline]
     fn valid(&self) -> bool {
-        return row < end
+        return row < length
     }
 
     #[inline]
-    fn get(&mut self) -> (Entity, &mut A, &mut B) in self@items {
-        return (entity, first.value_at(in_a), second.value_at(in_b))
+    fn get(&mut self) -> Item in self {
+        return (entity, ..pools.fetch())
     }
 
     #[inline]
@@ -112,26 +202,46 @@ impl<A, B> Iterate for Query2<A, B> {
     }
 }
 
-/// As `Query`'s: the parts cut the rows of the storage walked. A part hands out an item for
-/// only those of its rows the other storage has too, so `passes` counts rows, not matches.
-impl<A, B> ParallelIterate for Query2<A, B> {
-    fn passes(&self) -> usize {
-        return end - row
+#[inline]
+fn shortest(lengths: ..usize) -> usize {
+    let mut least: usize? = none
+    for n in lengths {
+        if least == none || n < (least or 0) {
+            least = n
+        }
     }
+    return least or 0
+}
 
-    fn part(&self, start: usize, stop: usize) -> Query2<A, B> {
-        let shared_a: ^Storage<A> = first
-        let shared_b: ^Storage<B> = second
-        let a = unsafe {
-            shared_a as ^mut Storage<A>
-        }
-        let b = unsafe {
-            shared_b as ^mut Storage<B>
-        }
-        unsafe {
-            let mut part = Query2<A, B>{ first: &mut a[0], second: &mut b[0], scan_first: scan_first, end: row + stop, row: row + start }
-            part.seek()
-            return part
+/// What `Fetch::entity_if` answers for a storage the query does not walk: no slot is ever
+/// this high, since an entity's index is a `u32` below the number of slots.
+const NOBODY: Entity = Entity{ index: 4294967295, generation: 0 }
+
+#[inline]
+fn entity_of(found: ..Entity) -> Entity {
+    let mut first = NOBODY
+    for f in found {
+        if first.index == NOBODY.index {
+            first = f
         }
     }
+    return first
+}
+
+#[inline]
+fn every(answers: ..bool) -> bool {
+    let mut all = true
+    for yes in answers {
+        all = all && yes
+    }
+    return all
+}
+
+#[inline]
+fn any(answers: ..bool) -> bool {
+    let mut some = false
+    for yes in answers {
+        some = some || yes
+    }
+    return some
 }
