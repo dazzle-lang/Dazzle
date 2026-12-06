@@ -184,10 +184,14 @@ pub(crate) fn interface(
 /// line, a comment, a doc comment, indentation (T-0023). A newline is a token, since it
 /// ends a statement, so a run of them counts as one. Nothing kept depends on where the
 /// interface's text lies: a kept body points only inside its own text, and is moved with
-/// it. `std`'s files are the compiler's and never change, and manifests are short, so they
-/// are hashed as text; imported headers are left to the salt, which names each one.
+/// it. `std`'s files are compiled into the compiler, so their names stand for their text;
+/// manifests are short, and are hashed as text; imported headers are left to the salt, which
+/// names each one.
+///
+/// Each file's tokens are hashed once per text and cuts on a thread, and that hash kept: a
+/// keystroke changes one file, and both editor caches ask, so lexing every file twice was
+/// about a seventh of a keystroke on the roguelike (T-0023).
 pub fn hash_cut(map: &SourceMap, mut cuts: HashMap<FileId, Vec<Span>>, salt: u64) -> u64 {
-    use dz_lex::TokenKind;
     let mut h = DefaultHasher::new();
     salt.hash(&mut h);
     for file in map.iter() {
@@ -201,35 +205,75 @@ pub fn hash_cut(map: &SourceMap, mut cuts: HashMap<FileId, Vec<Span>>, salt: u64
         if !name.ends_with(".dz") && !name.ends_with(".toml") && !name.ends_with(".lock") {
             continue;
         }
-        if name.starts_with("<std>") || !name.ends_with(".dz") {
+        if name.starts_with("<std>") {
+            continue;
+        }
+        if !name.ends_with(".dz") {
             text.hash(&mut h);
             continue;
         }
-        let mut spans: Vec<Span> = cuts
+        let mut spans: Vec<(u32, u32)> = cuts
             .remove(&file.id())
             .unwrap_or_default()
             .into_iter()
             .filter(|s| text.get(s.range()).is_some_and(|t| t.starts_with('{')))
+            .map(|s| (s.start, s.end))
             .collect();
-        spans.sort_by_key(|s| s.start);
-        let mut cut = spans.iter().peekable();
-        let mut ended = false;
-        for token in dz_lex::lex(file.id(), text).tokens {
-            while cut.peek().is_some_and(|c| c.end <= token.span.start) {
-                cut.next();
-            }
-            if cut.peek().is_some_and(|c| c.start <= token.span.start) {
-                continue;
-            }
-            match token.kind {
-                TokenKind::DocComment => continue,
-                TokenKind::Terminator if ended => continue,
-                _ => {}
-            }
-            ended = token.kind == TokenKind::Terminator;
-            token.kind.hash(&mut h);
-            text.get(token.span.range()).hash(&mut h);
+        spans.sort_unstable();
+        let mut th = DefaultHasher::new();
+        text.hash(&mut th);
+        let key = (th.finish(), spans);
+        let kept = TOKENS_HASHED.with_borrow(|kept| kept.get(&key).copied());
+        let digest = kept.unwrap_or_else(|| {
+            let digest = hash_tokens(file.id(), text, &key.1);
+            TOKENS_HASHED.with_borrow_mut(|kept| {
+                if kept.len() >= TOKENS_HASHED_KEPT {
+                    kept.clear();
+                }
+                kept.insert(key, digest);
+            });
+            digest
+        });
+        digest.hash(&mut h);
+    }
+    h.finish()
+}
+
+/// How many files' token hashes a thread keeps before it starts again: the editor's
+/// project is a few hundred files at most, a test thread analyses thousands.
+const TOKENS_HASHED_KEPT: usize = 4096;
+
+/// A file's text's hash and the cuts in it, sorted.
+type TokensKey = (u64, Vec<(u32, u32)>);
+
+thread_local! {
+    /// [`hash_tokens`] of a file, by its text's hash and its cuts.
+    static TOKENS_HASHED: std::cell::RefCell<HashMap<TokensKey, u64>> =
+        std::cell::RefCell::new(HashMap::new());
+}
+
+/// `text`'s tokens hashed, with those inside `cuts` (sorted), doc comments and repeated
+/// newlines left out.
+fn hash_tokens(file: FileId, text: &str, cuts: &[(u32, u32)]) -> u64 {
+    use dz_lex::TokenKind;
+    let mut h = DefaultHasher::new();
+    let mut cut = cuts.iter().peekable();
+    let mut ended = false;
+    for token in dz_lex::lex(file, text).tokens {
+        while cut.peek().is_some_and(|c| c.1 <= token.span.start) {
+            cut.next();
         }
+        if cut.peek().is_some_and(|c| c.0 <= token.span.start) {
+            continue;
+        }
+        match token.kind {
+            TokenKind::DocComment => continue,
+            TokenKind::Terminator if ended => continue,
+            _ => {}
+        }
+        ended = token.kind == TokenKind::Terminator;
+        token.kind.hash(&mut h);
+        text.get(token.span.range()).hash(&mut h);
     }
     h.finish()
 }

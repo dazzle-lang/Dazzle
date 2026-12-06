@@ -73,6 +73,7 @@ Analysis runs on every keystroke in an editor, and constantly under an agent.
 | What | Tasks |
 |---|---|
 | Incremental analysis | T-0023 |
+| A keystroke instantiates only what the edited body reaches | T-0428 |
 | The standard library checked once, not in every process | T-0025 |
 
 ## Memory placement

@@ -61,7 +61,7 @@ cache no second analysis would read), parsing ~13 ms, placement ~11 ms, instanti
 
 `dz check` on hello went from ~95 ms to ~80 ms; the roguelike's from ~750 ms to ~600 ms.
 
-**Measured again and done (2026-12-06).** The editor no longer
+**Measured again and done (2026-12-06, with T-0023's stage 6).** The editor no longer
 type-checks `std` per analysis at all (its layer is kept, since stage 5), so what this task
 is about now is each *process*: every `dz check` an agent runs, and the editor's first
 analysis. Same day, same machine, the unchanged compiler and this one interleaved, on
@@ -85,7 +85,8 @@ analysis. Same day, same machine, the unchanged compiler and this one interleave
 
 `dz check tests/run/hello`, the whole process (median of 15): release 49.0 → 41.8 ms, debug
 152 → 135 ms; `--timings`' total, release ~40 → ~37 ms, debug ~137 → ~126 ms; callgrind,
-263M → 210M instructions.
+263M → 210M instructions. An editor keystroke on hello, where `std` is no longer checked,
+went from 11.4 to 3.8 ms release and ~29 to ~10 ms debug (T-0023).
 
 **What is left: `std`'s body pass, ~24 ms a process release, ~90 ms debug** (~115M
 instructions, most of what a `dz check` of hello does now), and parsing `std`'s files, ~5 ms.

@@ -121,12 +121,16 @@ fn same_as_afresh(dir: &Path, text: &str) -> ((usize, usize), (usize, usize), Ve
 }
 
 /// The editor's analysis of `dir` with `edited` standing for its file `file`, against one
-/// with nothing kept; returns how many kept layers the first started from, in all.
-fn layered_same_as_afresh(dir: &Path, file: &Path, edited: &str) -> usize {
+/// with nothing kept; returns how many kept layers the first started from, in all, and how
+/// many files' trees and walked layers it took from the analysis before (T-0023).
+fn layered_same_as_afresh(dir: &Path, file: &Path, edited: &str) -> (usize, usize, usize) {
     let overlay = |p: &Path| p.ends_with(file).then(|| edited.to_owned());
     let before = dz_driver::prelude_reuses();
+    let (parses, walks) = dz_driver::parse_and_walk_reuses();
     let kept = analyse_with(dir, &overlay, Mode::Editor);
     let reused = dz_driver::prelude_reuses() - before;
+    let (parses_now, walks_now) = dz_driver::parse_and_walk_reuses();
+    let reused = (reused, parses_now - parses, walks_now - walks);
     let (diags, bodies) = snapshot(&kept);
     forget_editor_caches();
     let fresh = analyse_with(dir, &overlay, Mode::Editor);
@@ -178,10 +182,63 @@ fn kept_layers_are_what_checking_afresh_makes() {
         for i in 0..3 {
             let edited =
                 original.replacen(line, &format!("{line}\n        let _typed{i} = {i}"), 1);
-            let reused = layered_same_as_afresh(&dir, at, &edited);
-            assert!(reused > 0, "{}: no kept layer was started from", file.display());
+            let (layers, parses, walks) = layered_same_as_afresh(&dir, at, &edited);
+            assert!(layers > 0, "{}: no kept layer was started from", file.display());
+            assert!(walks > 0, "{}: no walked layer was started from", file.display());
+            // `cppinterop` has one file, the one edited.
+            if dir.ends_with("roguelike_sim") {
+                assert!(parses > 0, "{}: no unchanged file's tree was kept", file.display());
+            }
         }
     }
+}
+
+/// Name resolution starts from a layer walked before only when nothing past the layer could
+/// change what its walk says: one rule reads past it (a member no type declares may be a
+/// trait's function, and every module's traits are asked, D-0123), so a trait added to the
+/// root withdraws a dependency's mistake, and removing it brings the mistake back. Either
+/// way the kept analysis must say what analysing afresh says (T-0023). The checker then
+/// reports the same call with the same code whichever phase leaves it, so this guards the
+/// equality rather than pinning which walk was redone; the value form, `Thing::conjure`
+/// without a call, differs today, because the checker asks every module too (T-0429).
+#[test]
+fn a_walk_a_later_module_decides_is_walked_again() {
+    let dir = std::env::temp_dir().join(format!("dz_editor_walks_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let lib = dir.join("libs").join("conjured");
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::create_dir_all(lib.join("src")).unwrap();
+    let manifest = |name: &str, deps: &str| {
+        format!(
+            "[module]\nname = \"{name}\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+             std = {{ open = true }}\n{deps}"
+        )
+    };
+    std::fs::write(
+        dir.join("dazzle.toml"),
+        manifest("root", "conjured = { path = \"libs/conjured\", open = true }\n"),
+    )
+    .unwrap();
+    std::fs::write(lib.join("dazzle.toml"), manifest("conjured", "")).unwrap();
+    std::fs::write(
+        lib.join("src").join("lib.dz"),
+        "pub struct Thing {\n    pub x: i32\n}\n\npub fn make() -> Thing {\n    return Thing::conjure()\n}\n",
+    )
+    .unwrap();
+    let main = "fn main() {\n    let t = make()\n    println!(\"{}\", t.x)\n}\n";
+    std::fs::write(dir.join("src").join("main.dz"), main).unwrap();
+    let at = Path::new("main.dz");
+
+    let traited = format!("trait Conjure {{\n    fn conjure() -> Self\n}}\n\n{main}");
+    for (first, then) in [(main, traited.as_str()), (traited.as_str(), main)] {
+        forget_editor_caches();
+        layered_same_as_afresh(&dir, at, first);
+        let (_, _, walks) = layered_same_as_afresh(&dir, at, then);
+        let (_, _, walks_back) = layered_same_as_afresh(&dir, at, first);
+        // `std`'s layer, which nothing past it decides, is still started from.
+        assert!(walks > 0 && walks_back > 0, "{walks} {walks_back}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A layer is not kept while it is being edited: copying one out costs about what checking

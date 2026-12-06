@@ -2,10 +2,10 @@
 id: T-0023
 title: No incremental analysis
 milestone: M9
-status: open
+status: done
 kind: deferral
 area: editor
-where: `dz_driver/src/lib.rs`, `check` and `ownership_kept`; `dz_check/src/reuse.rs`; `dz_check/src/lib.rs`, `check_layered`; `dz_project/src/lib.rs`, `order_in_layers`; `dz_flow/src/cache.rs`
+where: `dz_driver/src/lib.rs`, `parsed_kept`, `resolve`, `check` and `ownership_kept`; `dz_resolve/src/lib.rs`, `resolve_from`; `dz_check/src/reuse.rs`; `dz_check/src/lib.rs`, `check_layered`; `dz_project/src/lib.rs`, `order_in_layers`; `dz_flow/src/cache.rs`
 ---
 
 **What happens now.** Every time the language server settles after a keystroke, it analyses
@@ -142,22 +142,67 @@ it in place, and the kept one must stay as it was. An editor analysis starting f
 layers says exactly what one with nothing kept says, after an edit to the root, to a
 dependency, and with an imported C++ header (`kept_layers_are_what_checking_afresh_makes`).
 
-**What is left.** The editor's side is done: what a keystroke re-does whole now is the
-cheap part, and the expensive passes redo only the edited body. A build keeps records on
-disk and re-runs ownership, instantiation and C lowering only for the modules an edit can
-affect (`crates/dz/src/reuse.rs`; for the C output, T-0349, 2026-12-03), but parsing,
-resolution, type checking and placement still run whole in every build: on the 100-module
-project a one-line edit's build is 1.53 s, of which placement 0.24 s and type checking
-0.19 s (T-0349). Keeping the type checker's caches on disk between builds runs into what
-T-0025 found: a checked body is made of `Rc`-shared types, and loading them back costs about
-what checking them does. (Checked against the code 2026-12-05.)
-- **Copying a kept layer out**, ~11 ms of a keystroke. Avoiding it needs a table and HIR
-  the check can add to without changing what a kept layer holds (shared, persistent
-  structures, or a check that can be rolled back to a layer's end): a design of its own.
-- **Parsing (~15 ms) and resolution (~8 ms)** still run over every module. A layer kept
-  means its modules' checking is skipped, not their parsing or resolution.
-- **Placement** is still whole-program when hover asks; it reads callees' bodies, so it
-  cannot be kept by body the way ownership is.
+**Stage 6, done (2026-12-06): parsing and resolution kept, and nothing copied that did not
+change.** Measured first, with a harness that times a keystroke as the language server makes
+one (`crates/dz_driver/examples/keystroke.rs`: analyse, then edit inside `main`'s body N
+times) and callgrind's instruction counts, since the machine is shared. On hello, a
+keystroke re-parsed, deep-copied and rewrote every one of `std`'s trees, and walked every
+one of `std`'s bodies to resolve their names (a third of the analysis); on the roguelike,
+instantiation was half the keystroke, most of it asking which `impl` an operator reaches.
+
+- **A file's parse is kept** while its text is unchanged (`parsed_kept`, `PARSES`, the
+  editor only; a file with a syntax error is parsed again, so its diagnostics stay where
+  they are). It builds on T-0025's commit just before: trees are `Arc`s
+  (`ParsedFile::ast`), and a pass copies one only if it has something to change in it, so
+  a kept tree is shared with the last analysis rather than copied.
+- **Resolution is kept per layer**, under the same keys as the checked layers
+  (`resolve`, `WALKS`; `dz_resolve::resolve_from`, `WalkedLayer`): which dependencies were
+  used and each file's imports. A layer is kept only if walking it said nothing, and every
+  `Type::name` it left to the checker because some trait declares `name` is declared by a
+  trait below the layer's end. Without that, adding such a trait to the root changes what
+  a dependency's walk says; the same question asked by the checker is a bug of its own,
+  T-0429.
+- **The interface's hash is kept per file** (`hash_tokens`, `TOKENS_HASHED`): only the
+  edited file is lexed again. `std`'s files are not hashed at all; their names stand for
+  their text.
+- **A kept layer's bodies are shared**: `Hir` holds each `Rc<Body>`, so copying a layer
+  out no longer copies every body in it.
+- With T-0025: `std`'s trees shared rather than copied and rewritten, `std`'s texts
+  indexed once per process, and which `impl` a call reaches asked of that trait's
+  implementations alone (`TypeTable::impls_of`), which was most of instantiation's cost.
+
+A keystroke inside `main`'s body, same day, the compiler before both commits and after them
+interleaved (median of 30, wall; callgrind, instructions):
+
+| Project | Release | Debug | Instructions |
+|---|---|---|---|
+| `tests/run/hello` | 11.4 → 3.8 ms | ~29 → ~10 ms | 77M → 20M |
+| `examples/roguelike` | ~31 → 13.5 ms | ~112 → ~46 ms | 232M → 85M |
+| `examples/sdl3` | ~17 → 8.4 ms | ~55 → ~32 ms | 133M → 67M |
+
+The roguelike's first analysis went from 1 963M to 1 572M instructions. Every editor
+analysis starting from kept parses, walks and layers says exactly what one with nothing kept
+says (`kept_layers_are_what_checking_afresh_makes`, which now also asserts that parses and
+walks were reused; `a_walk_a_later_module_decides_is_walked_again`, which adds and removes a
+root trait a dependency's path depends on, both ways round, and asserts the kept analysis's
+diagnostics equal a fresh one's).
+
+**Closed (2026-12-06).** The language server no longer analyses the whole project again: a
+keystroke re-parses the edited file, re-walks and re-checks the edited layer's interface and
+the edited body, and reuses the rest. What a roguelike keystroke still spends (85M
+instructions, release): instantiation ~28M, the program's own bodies and templates walked
+again (T-0428, the largest); type checking ~12M, of which copying the kept layer's table and
+symbols out ~11M (avoiding it needs a table the check can add to without changing the kept
+one: persistent structures, or a check rolled back to a layer's end, a design of its own);
+resolution ~11M, most of it making symbols for raylib's header again (`collect_foreign`:
+symbols are collected whole, only the walk is kept); dropping the last
+analysis ~9M; ownership ~7M. Elsewhere:
+
+- **A build** keeps none of this, being a new process each time: T-0430. Its C output is
+  T-0424.
+- **Placement** is still whole-program when hover asks: T-0291.
+- **`std` in a one-shot process**, every `dz check` an agent runs: T-0025.
+- **Whether some trait declares a name** is asked of later layers too: T-0429.
 
 **Where the code is**
 
@@ -178,4 +223,11 @@ what checking them does. (Checked against the code 2026-12-05.)
 | Headers not read again: `unchanged` (a folder listed once); `kept_text`, `keep_text`; `SourceMap::add_shared`, `SourceFile::shared` | `dz_cppimport/src/clang.rs`, `dz_project/src/lib.rs`, `dz_span/src/lib.rs` |
 | A recipe source with no wildcard: `glob_entries` | `dz_project/src/lib.rs` |
 | Placement when asked: `Analysis::placements`, `placed_later`, `placeable`; read by hover's `sites_of` | `dz_driver/src/lib.rs`, `dz_lsp/src/ide.rs` |
-| Tests: `kept_bodies_are_what_checking_afresh_makes` (nothing changed, a body grown above another's error, an ownership error and a type error typed, a `T?` in a body, a blank line, comment and doc comment between functions (all kept), a signature changed and a declaration added (none kept)): every diagnostic and every body's tree against an analysis with nothing kept; `kept_layers_are_what_checking_afresh_makes` (root, dependency, C++ header); `a_layer_being_edited_is_not_kept` | `dz_driver/tests/editor_caches.rs` |
+| A file's parse kept while its text is: `parsed_kept`, `PARSES`; `std`'s trees shared, `std_trees` | `dz_driver/src/lib.rs` |
+| Trees shared as `Arc`s and copied only by a pass with something to change: `ParsedFile::ast`; `SourceFileAst::has_cfg_if`, `has_macro_calls`, set by the parser; `strip`, `expand`, `join_module` (`Arc::make_mut`) | `dz_resolve/src/lib.rs`, `dz_ast/src/lib.rs`, `dz_parse/src/{lib,item,cfg,macros}.rs`, `dz_driver/src/cfg.rs`, `dz_macro/src/lib.rs`, `dz_resolve/src/methods.rs` |
+| Resolution kept per layer: `resolve`, `WALKS`, `LayerKey`; `resolve_from`, `WalkedLayer`, `silent`; the names left to the checker, `Walker::trait_fns` | `dz_driver/src/lib.rs`, `dz_resolve/src/lib.rs`, `dz_resolve/src/walk.rs` |
+| The interface's hash kept per file: `hash_tokens`, `TOKENS_HASHED` | `dz_check/src/reuse.rs` |
+| A kept layer's bodies shared: `Hir::bodies` as `Rc<Body>` | `dz_hir/src/lib.rs` |
+| An `impl` asked of one trait's implementations: `impls_of`, `impl_of`, `resolve_impl` | `dz_check/src/impls.rs` |
+| Measuring a keystroke: `keystroke`; `parse_and_walk_reuses` for tests | `dz_driver/examples/keystroke.rs`, `dz_driver/src/lib.rs` |
+| Tests: `kept_bodies_are_what_checking_afresh_makes` (nothing changed, a body grown above another's error, an ownership error and a type error typed, a `T?` in a body, a blank line, comment and doc comment between functions (all kept), a signature changed and a declaration added (none kept)): every diagnostic and every body's tree against an analysis with nothing kept; `kept_layers_are_what_checking_afresh_makes` (root, dependency, C++ header; parses and walks reused); `a_layer_being_edited_is_not_kept`; `a_walk_a_later_module_decides_is_walked_again` | `dz_driver/tests/editor_caches.rs` |

@@ -30,7 +30,10 @@ open, moved as it stood, and C as Dazzle's output.
 3. **Working with an agent, the rest of M20.** Diagnostics for habits from Rust and C++
    (T-0059), checking a game headless (T-0065), the eval (T-0252), and T-0330's last row.
 4. **Doc tests (T-0067)**, a design task: its syntax is the user's call.
-5. **Editor speed (M9):** T-0023 (incremental analysis) and T-0025 (`std` checked once).
+5. **Editor speed (M9):** T-0023 (incremental analysis, done 2026-12-06: a keystroke on the
+   roguelike ~31 ms to 13.5 ms release), then T-0428 (the program's own generics instantiated
+   on every keystroke), T-0429 (a kept layer can say less than checking afresh) and T-0025
+   (`std` checked once per process, not in every one).
 6. **Placement, the rest of M22:** T-0340 (T-0147's last two cases), T-0291 (placement redone
    for the whole program after any edit) and T-0336 (the hover says which parameters stay in
    the call).
@@ -76,7 +79,10 @@ hot reload (M13), the web (M18) and a voxel game as the release's proof.
    the Windows CI job. T-0260 tracks the remaining dependency on named return value optimisation.
 4. **Doc tests (T-0067)**, in M20: once the docs ship inside `dz` for agents to copy from,
    every snippet in them compiles. A design task: its syntax is the user's call.
-5. **Editor speed (M9):** T-0023 (incremental analysis) and T-0025 (`std` checked once).
+5. **Editor speed (M9):** T-0023 (incremental analysis, done 2026-12-06: a keystroke on the
+   roguelike ~31 ms to 13.5 ms release), then T-0428 (the program's own generics instantiated
+   on every keystroke), T-0429 (a kept layer can say less than checking afresh) and T-0025
+   (`std` checked once per process, not in every one).
    Agents and the LSP both run analysis constantly.
 6. **Placement finished (M22)**, added by the user the same day: what §14.6 still says is
    not done, so that it no longer says "not yet". T-0120 (owner arenas for a container
@@ -360,16 +366,17 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0418](tasks/T-0418-first-cmake-build-takes-minutes-with.md)** A first CMake build takes minutes with no warning, and there is no command that only builds dependencies · feature, tooling
 - **[T-0420](tasks/T-0420-sdl2-renames-main-unless-sdl-main.md)** SDL2 renames main unless SDL_MAIN_HANDLED is defined, and nothing says so · feature, interop
 
-## M9 — LSP: diagnostics, hover, go-to-definition, completion (8 open)
+## M9 — LSP: diagnostics, hover, go-to-definition, completion (9 open)
 
 - **[T-0022](tasks/T-0022-more-code-actions-inlay-hints-for.md)** More code actions, and inlay hints for implicit `drop`s · deferral, editor
-- **[T-0023](tasks/T-0023-no-incremental-analysis.md)** No incremental analysis · deferral, editor
 - **[T-0025](tasks/T-0025-std-type-checked-in-every-analysis.md)** `std` is type-checked in every process · deferral, editor
 - **[T-0027](tasks/T-0027-dependency-pub-dependency-inside-names-value.md)** A dependency's `pub` dependency inside a `[names]` value · deferral, resolve
 - **[T-0028](tasks/T-0028-completion-from-macro-grammar.md)** Completion from a macro's grammar · deferral, editor
 - **[T-0071](tasks/T-0071-size-alignment-on-hover.md)** Size and alignment on hover · feature, editor
 - **[T-0072](tasks/T-0072-doxygen-comment-generation-in-vs-code.md)** Doxygen comment generation in the VS Code extension · feature, editor
 - **[T-0074](tasks/T-0074-debugging-next-steps.md)** Debugging, next steps · feature, editor
+- **[T-0428](tasks/T-0428-editor-keystroke-instantiates-program-own-generics.md)** An editor keystroke instantiates the program's own generics again · deferral, editor
+- **[T-0429](tasks/T-0429-whether-some-trait-declares-name-asked.md)** Whether some trait declares a name is asked of every module, so a kept layer can say what checking afresh does not · bug, editor
 
 ## M10 — Macros (5 open)
 
@@ -445,7 +452,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0397](tasks/T-0397-value-made-on-every-pass-returned.md)** A value made on every pass and returned through a local is offered the caller's region · feature, ownership
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 
-## none — not scheduled (19 open)
+## none — not scheduled (20 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -466,3 +473,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0410](tasks/T-0410-c-compiler-error-on-function-first.md)** A C compiler error on a function's first line is placed at the function before it · bug, codegen
 - **[T-0423](tasks/T-0423-raw-string-cannot-hold-backtick-one.md)** A raw string cannot hold a backtick, and one that does ends it with a misleading error · design, language
 - **[T-0424](tasks/T-0424-edit-emit-c-still-remakes-every.md)** An edit's emit C still remakes every file: 165 ms at 100 modules where the module's lowering is 7 ms · bug, codegen
+- **[T-0430](tasks/T-0430-build-parses-resolves-type-checks-whole.md)** A build parses, resolves and type-checks the whole program again after an edit · deferral, driver

@@ -41,7 +41,10 @@ open, moved as it stood, and C as Dazzle's output.
 3. **Working with an agent, the rest of M20.** Diagnostics for habits from Rust and C++
    (T-0059), checking a game headless (T-0065), the eval (T-0252), and T-0330's last row.
 4. **Doc tests (T-0067)**, a design task: its syntax is the user's call.
-5. **Editor speed (M9):** T-0023 (incremental analysis) and T-0025 (`std` checked once).
+5. **Editor speed (M9):** T-0023 (incremental analysis, done 2026-12-06: a keystroke on the
+   roguelike ~31 ms to 13.5 ms release), then T-0428 (the program's own generics instantiated
+   on every keystroke), T-0429 (a kept layer can say less than checking afresh) and T-0025
+   (`std` checked once per process, not in every one).
 6. **Placement, the rest of M22:** T-0340 (T-0147's last two cases), T-0291 (placement redone
    for the whole program after any edit) and T-0336 (the hover says which parameters stay in
    the call).
@@ -87,7 +90,10 @@ hot reload (M13), the web (M18) and a voxel game as the release's proof.
    the Windows CI job. T-0260 tracks the remaining dependency on named return value optimisation.
 4. **Doc tests (T-0067)**, in M20: once the docs ship inside `dz` for agents to copy from,
    every snippet in them compiles. A design task: its syntax is the user's call.
-5. **Editor speed (M9):** T-0023 (incremental analysis) and T-0025 (`std` checked once).
+5. **Editor speed (M9):** T-0023 (incremental analysis, done 2026-12-06: a keystroke on the
+   roguelike ~31 ms to 13.5 ms release), then T-0428 (the program's own generics instantiated
+   on every keystroke), T-0429 (a kept layer can say less than checking afresh) and T-0025
+   (`std` checked once per process, not in every one).
    Agents and the LSP both run analysis constantly.
 6. **Placement finished (M22)**, added by the user the same day: what §14.6 still says is
    not done, so that it no longer says "not yet". T-0120 (owner arenas for a container

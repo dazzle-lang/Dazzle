@@ -27,10 +27,10 @@ pub use methods::join_methods;
 pub struct ParsedFile {
     pub file: FileId,
     /// Shared, since a tree holds byte offsets and no file ids: `std`'s are parsed once per
-    /// process, and each analysis that reads them shares them rather than copying them. A
-    /// phase that rewrites a file (`#if`, macros, `impl` blocks) copies it first, if
-    /// anything else holds it (`Arc::make_mut`), and only when it has something to rewrite
-    /// (T-0025).
+    /// process and an unchanged file's once per editing session, and each analysis that
+    /// reads them shares them rather than copying them. A phase that rewrites a file
+    /// (`#if`, macros, `impl` blocks) copies it first, if anything else holds it
+    /// (`Arc::make_mut`), and only when it has something to rewrite (T-0023, T-0025).
     pub ast: std::sync::Arc<SourceFileAst>,
 }
 
@@ -184,7 +184,7 @@ pub struct ModuleScope {
 ///
 /// Recorded so the type checker resolves a leading path segment exactly the way name
 /// resolution did, instead of reimplementing the rules and drifting from them.
-#[derive(Default, Debug)]
+#[derive(Default, Debug, Clone)]
 pub struct FileImports {
     /// `import engine::render as gfx` → "gfx".
     pub module_aliases: HashMap<String, ModuleId>,
@@ -539,6 +539,44 @@ pub const TYPE_QUERIES: &[&str] = &[
 
 /// Resolve every module in the workspace.
 pub fn resolve(ws: &Workspace, files: &HashMap<ModuleId, Vec<ParsedFile>>) -> Resolution {
+    resolve_from(ws, files, None, None)
+}
+
+/// What resolving the uses in the modules below one of the workspace's layer ends found
+/// (pass 2, the walk over every body), when it found no mistake: the dependencies each
+/// module named, and each file's imports (T-0023).
+///
+/// A module's uses resolve against its own declarations and its dependencies', and a layer
+/// holds every module its modules depend on (`Workspace::layer_ends`), so this is the same
+/// in every analysis whose modules below the end are the same: the same text, `#if` flags
+/// and imported headers. That is what the type checker's kept layers rest on too. The one
+/// rule that reads further, whether any trait declares a name (D-0123), is why only a walk
+/// that said nothing, and found each such name declared below the end, is kept.
+#[derive(Clone)]
+pub struct WalkedLayer {
+    end: u32,
+    used_deps: Vec<(ModuleId, String)>,
+    imports: Vec<(FileId, FileImports)>,
+}
+
+impl WalkedLayer {
+    /// How many modules are below it.
+    pub fn end(&self) -> u32 {
+        self.end
+    }
+}
+
+/// [`resolve`], starting from a layer whose uses were resolved before, when `start` is given:
+/// its modules' bodies are not walked again. The caller vouches that `start` was made from
+/// the same modules below its end; one that ends at none of the workspace's layer ends is
+/// not used. Each layer walked past `start` is handed to `keep`, if given, with everything
+/// below it.
+pub fn resolve_from(
+    ws: &Workspace,
+    files: &HashMap<ModuleId, Vec<ParsedFile>>,
+    start: Option<&WalkedLayer>,
+    mut keep: Option<&mut dyn FnMut(WalkedLayer)>,
+) -> Resolution {
     let mut r = Resolution {
         symbols: Vec::new(),
         scopes: HashMap::new(),
@@ -597,12 +635,60 @@ pub fn resolve(ws: &Workspace, files: &HashMap<ModuleId, Vec<ParsedFile>>) -> Re
     }
     r.diagnostics.truncate(before);
 
-    // Pass 2: resolve uses.
-    for module in ws.modules() {
-        if let Some(module_files) = files.get(&module.id) {
-            for pf in module_files {
-                walk::resolve_file(&mut r, ws, module.id, pf);
+    // Pass 2: resolve uses, layer by layer, from what `start` already found.
+    let walked_from = r.diagnostics.len();
+    let ends = ws.layer_ends();
+    let mut at = 0;
+    if let Some(s) = start.filter(|s| ends.contains(&s.end)) {
+        r.used_deps.extend(s.used_deps.iter().cloned());
+        r.imports.extend(s.imports.iter().map(|(f, i)| (*f, i.clone())));
+        at = s.end;
+    }
+    let n = ws.len() as u32;
+    // The names this walk let through because some trait declares one.
+    let mut trait_fns: Vec<String> = Vec::new();
+    for end in ends.iter().copied().chain([n]) {
+        if end <= at {
+            continue;
+        }
+        for module in ws.modules().filter(|m| (at..end).contains(&m.id.0)) {
+            if let Some(module_files) = files.get(&module.id) {
+                for pf in module_files {
+                    trait_fns.extend(walk::resolve_file(&mut r, ws, module.id, pf));
+                }
             }
+        }
+        at = end;
+        // One rule reads past the layer: a member no type has may be a trait's function,
+        // and every module's traits are asked (D-0123). So a layer is kept only when its
+        // walk said nothing, and every such name it let through is declared by a trait
+        // below its end: a module after it could otherwise add or withdraw a mistake.
+        let silent = || {
+            if r.diagnostics.len() != walked_from {
+                return false;
+            }
+            let declared: HashSet<&str> = r
+                .symbols
+                .iter()
+                .filter(|s| s.module.0 < end && s.kind == SymbolKind::Trait)
+                .flat_map(|s| s.members.iter())
+                .filter(|m| m.sort == MemberSort::Method)
+                .map(|m| m.name.as_str())
+                .collect();
+            trait_fns.iter().all(|name| declared.contains(name.as_str()))
+        };
+        if let Some(keep) = keep.as_mut().filter(|_| end < n && silent()) {
+            let below = |m: &ModuleId| m.0 < end;
+            keep(WalkedLayer {
+                end,
+                used_deps: r.used_deps.iter().filter(|(m, _)| below(m)).cloned().collect(),
+                imports: r
+                    .imports
+                    .iter()
+                    .filter(|(f, _)| r.file_module.get(f).is_some_and(below))
+                    .map(|(f, i)| (*f, i.clone()))
+                    .collect(),
+            });
         }
     }
 

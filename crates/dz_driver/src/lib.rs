@@ -297,12 +297,12 @@ pub fn analyse_selecting(
                     continue;
                 }
             };
-            let text = map.get(id).text().to_owned();
-            let lexed = dz_lex::lex(id, &text);
-            let parsed_file = dz_parse::parse(id, &text, &lexed.tokens);
-            diags.extend(lexed.diagnostics);
-            diags.extend(parsed_file.diagnostics);
-            parsed.push(ParsedFile { file: id, ast: parsed_file.ast.into() });
+            let ast = if mode == Mode::Editor {
+                parsed_kept(path, map.get(id).text(), id, &mut diags)
+            } else {
+                parse(map.get(id).text(), id, &mut diags).0.into()
+            };
+            parsed.push(ParsedFile { file: id, ast });
         }
         files.insert(module.id, parsed);
     }
@@ -357,7 +357,12 @@ pub fn analyse_selecting(
         if parsed_cleanly {
             diags.extend(joined);
         }
-        let r = dz_resolve::resolve(&ws, &files);
+        // What the modules below each layer end are made of: what a layer kept from an
+        // earlier analysis on this thread is found by. A process that analyses once keeps
+        // nothing.
+        let keys = (!ONCE.load(std::sync::atomic::Ordering::Relaxed))
+            .then(|| layer_keys(&ws, &files, &map, flags.as_ref()));
+        let r = resolve(&ws, &files, keys.as_deref());
         lap = timings.lap("resolve names", lap);
         let resolved_cleanly = parsed_cleanly && !r.diagnostics.has_errors();
         if parsed_cleanly {
@@ -381,7 +386,7 @@ pub fn analyse_selecting(
         // A *parse* error still suppresses, and must: the tree itself is then a guess.
         if parsed_cleanly || tolerant {
             let editor = (mode == Mode::Editor).then_some(entry);
-            let checked = check(&ws, &r, &files, &map, flags.as_ref(), editor);
+            let checked = check(&ws, &r, &files, &map, flags.as_ref(), editor, keys.as_deref());
             lap = timings.lap("type check", lap);
             let checked_cleanly = resolved_cleanly && !checked.diagnostics.has_errors();
             if parsed_cleanly {
@@ -580,6 +585,8 @@ pub fn forget_editor_caches() {
     KEPT.with_borrow_mut(HashMap::clear);
     LAYERS.with_borrow_mut(Vec::clear);
     SEEN.with_borrow_mut(HashMap::clear);
+    PARSES.with_borrow_mut(HashMap::clear);
+    WALKS.with_borrow_mut(Vec::clear);
 }
 
 /// What decides what a program's text means, besides the text: every module's `#if`
@@ -629,6 +636,14 @@ fn ownership_kept(
 #[doc(hidden)]
 pub fn prelude_reuses() -> usize {
     REUSED.get()
+}
+
+/// How many files' trees editor analyses on this thread have taken from an earlier one, and
+/// how many name resolutions started from a layer an earlier one walked (T-0023): for the
+/// tests that hold those to what parsing and resolving afresh give.
+#[doc(hidden)]
+pub fn parse_and_walk_reuses() -> (usize, usize) {
+    (PARSES_REUSED.get(), WALKS_REUSED.get())
 }
 
 static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -683,6 +698,66 @@ pub fn kept_layer_ends() -> Vec<u32> {
 /// thousands of projects, the editor a handful.
 const SEEN_ENDS: usize = 1024;
 
+/// A layer end, what the modules below it are made of (see [`layer_keys`]), and the headers
+/// among them.
+type LayerKey = (u32, u64, Vec<std::sync::Arc<dz_project::cppimport::Header>>);
+
+/// What resolving the uses below a layer end found, kept on this thread for the next
+/// analysis whose modules below it are the same (T-0023), with the headers it was made from
+/// held as [`KeptLayer`] holds them.
+struct KeptWalk {
+    key: u64,
+    walked: std::rc::Rc<dz_resolve::WalkedLayer>,
+    _headers: Vec<std::sync::Arc<dz_project::cppimport::Header>>,
+}
+
+thread_local! {
+    static WALKS: std::cell::RefCell<Vec<KeptWalk>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Name resolution, starting from the deepest layer this thread resolved before for modules
+/// made of the same things ([`layer_keys`]): `std` for every project, and every module but
+/// the root while only the root is edited. Its bodies are then not walked again: on a
+/// keystroke in hello, walking `std`'s was a third of the analysis. Each layer walked is
+/// kept for the next; one costs a copy of its diagnostics and its files' imports, so even a
+/// layer being edited is kept.
+fn resolve(
+    ws: &Workspace,
+    files: &HashMap<ModuleId, Vec<ParsedFile>>,
+    keys: Option<&[LayerKey]>,
+) -> Resolution {
+    let Some(keys) = keys else {
+        return dz_resolve::resolve(ws, files);
+    };
+    let start = WALKS.with_borrow(|kept| {
+        keys.iter().rev().find_map(|(end, key, _)| {
+            kept.iter().find(|k| k.walked.end() == *end && k.key == *key).map(|k| k.walked.clone())
+        })
+    });
+    if start.is_some() {
+        WALKS_REUSED.set(WALKS_REUSED.get() + 1);
+    }
+    let mut made = Vec::new();
+    let mut keep = |walked: dz_resolve::WalkedLayer| made.push(walked);
+    let r = dz_resolve::resolve_from(ws, files, start.as_deref(), Some(&mut keep));
+    WALKS.with_borrow_mut(|kept| {
+        for walked in made {
+            let Some((_, key, headers)) = keys.iter().find(|(e, _, _)| *e == walked.end()) else {
+                continue;
+            };
+            kept.retain(|k| !(k.walked.end() == walked.end() && k.key == *key));
+            kept.push(KeptWalk {
+                key: *key,
+                walked: std::rc::Rc::new(walked),
+                _headers: headers.clone(),
+            });
+        }
+        let over = kept.len().saturating_sub(KEPT_LAYERS);
+        kept.drain(..over);
+    });
+    r
+}
+
 /// For each of `ws`'s layer ends, what the modules below it are made of, hashed, and the
 /// headers among them: every module's name, manifest and dependencies, its `#if` flags, each
 /// of its files (number, path and text), and for an imported header which import it is and
@@ -693,7 +768,7 @@ fn layer_keys(
     files: &HashMap<ModuleId, Vec<ParsedFile>>,
     map: &SourceMap,
     flags: Option<&cfg::Flags>,
-) -> Vec<(u32, u64, Vec<std::sync::Arc<dz_project::cppimport::Header>>)> {
+) -> Vec<LayerKey> {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     format!("{:?}", ws.module(ws.root).build.type_info).hash(&mut h);
@@ -748,12 +823,12 @@ fn check(
     map: &SourceMap,
     flags: Option<&cfg::Flags>,
     editor: Option<&Path>,
+    keys: Option<&[LayerKey]>,
 ) -> dz_check::CheckResult {
     // One analysis and out: nothing is kept, and nothing is copied to be.
-    if ONCE.load(std::sync::atomic::Ordering::Relaxed) {
+    let Some(keys) = keys else {
         return dz_check::check_from(ws, r, files, map, None);
-    }
-    let keys = layer_keys(ws, files, map, flags);
+    };
     let start = LAYERS.with_borrow(|kept| {
         keys.iter().rev().find_map(|(end, key, _)| {
             kept.iter().find(|k| k.end == *end && k.key == *key).map(|k| k.layer.clone())
@@ -843,7 +918,7 @@ fn check(
 /// another was 7 of the 10 ms a small program's build spent lexing and parsing. Each
 /// analysis used to copy every tree, since the phases after parsing rewrite them in place;
 /// they now copy only a file they rewrite (see [`ParsedFile::ast`]), which spared a sixth
-/// of a `dz check` of hello (T-0025).
+/// of a `dz check` of hello and a twelfth of a keystroke on the roguelike (T-0025).
 ///
 /// A process that analyses once keeps no cache, so the trees are that analysis's alone, and a
 /// file rewritten is not copied first.
@@ -866,6 +941,60 @@ fn std_trees() -> HashMap<&'static str, std::sync::Arc<dz_ast::SourceFileAst>> {
     }
     static TREES: OnceLock<Trees> = OnceLock::new();
     TREES.get_or_init(parse_all).clone()
+}
+
+/// `text` lexed and parsed, its mistakes added to `diags`; and whether it had none.
+fn parse(text: &str, id: FileId, diags: &mut Diagnostics) -> (dz_ast::SourceFileAst, bool) {
+    let lexed = dz_lex::lex(id, text);
+    let parsed = dz_parse::parse(id, text, &lexed.tokens);
+    let clean = lexed.diagnostics.is_empty() && parsed.diagnostics.is_empty();
+    diags.extend(lexed.diagnostics);
+    diags.extend(parsed.diagnostics);
+    (parsed.ast, clean)
+}
+
+/// How many files' trees the editor keeps on a thread before it starts again: a project is
+/// a few hundred files at most, a test thread analyses thousands.
+const PARSES_KEPT: usize = 4096;
+
+thread_local! {
+    static PARSES_REUSED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static WALKS_REUSED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The tree each file parsed to without a mistake, by its path, with the text it was.
+    static PARSES: std::cell::RefCell<HashMap<std::path::PathBuf, (String, std::sync::Arc<dz_ast::SourceFileAst>)>> =
+        std::cell::RefCell::new(HashMap::new());
+}
+
+/// `text`'s tree, for the editor: the one the last analysis on this thread parsed it to,
+/// when the file at `path` is unchanged since, and otherwise parsed. A keystroke changes one
+/// file, and every other is the same text, so the same tree (T-0023): a tree holds no file
+/// id, and only one without a mistake is kept, since a mistake names the file it is in.
+fn parsed_kept(
+    path: &Path,
+    text: &str,
+    id: FileId,
+    diags: &mut Diagnostics,
+) -> std::sync::Arc<dz_ast::SourceFileAst> {
+    let kept = PARSES.with_borrow(|kept| {
+        kept.get(path).filter(|(was, _)| was == text).map(|(_, ast)| ast.clone())
+    });
+    if let Some(ast) = kept {
+        PARSES_REUSED.set(PARSES_REUSED.get() + 1);
+        return ast;
+    }
+    let (ast, clean) = parse(text, id, diags);
+    let ast = std::sync::Arc::new(ast);
+    PARSES.with_borrow_mut(|kept| {
+        if !clean {
+            kept.remove(path);
+            return;
+        }
+        if kept.len() >= PARSES_KEPT {
+            kept.clear();
+        }
+        kept.insert(path.to_owned(), (text.to_owned(), ast.clone()));
+    });
+    ast
 }
 
 /// Resolution reports a dependency no `::` path names (DZ0313), but a call can reach one

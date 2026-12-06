@@ -68,7 +68,9 @@ id!(BodyId, "One function, method or constructor body in the whole program.");
 /// Every body in the workspace, plus the lookup consumers need to find one.
 #[derive(Default, Clone)]
 pub struct Hir {
-    bodies: Vec<Body>,
+    /// Shared, so that copying a checked layer (`dz_check::Layer`) copies pointers rather
+    /// than every body: a body is never changed once pushed (T-0023).
+    bodies: Vec<std::rc::Rc<Body>>,
     index: HashMap<BodyOwner, BodyId>,
 }
 
@@ -76,7 +78,7 @@ impl Hir {
     pub fn push(&mut self, body: Body) -> BodyId {
         let id = BodyId(self.bodies.len() as u32);
         self.index.insert(body.owner.clone(), id);
-        self.bodies.push(body);
+        self.bodies.push(std::rc::Rc::new(body));
         id
     }
 
@@ -89,7 +91,7 @@ impl Hir {
     }
 
     pub fn bodies(&self) -> impl Iterator<Item = (BodyId, &Body)> {
-        self.bodies.iter().enumerate().map(|(i, b)| (BodyId(i as u32), b))
+        self.bodies.iter().enumerate().map(|(i, b)| (BodyId(i as u32), &**b))
     }
 
     pub fn len(&self) -> usize {
@@ -98,7 +100,7 @@ impl Hir {
 
     /// The body pushed last.
     pub fn last(&self) -> Option<&Body> {
-        self.bodies.last()
+        self.bodies.last().map(|b| &**b)
     }
 
     pub fn is_empty(&self) -> bool {
