@@ -13,8 +13,8 @@ ended.
 dz run examples/roguelike
 ```
 
-The title starts a new game with `n`, takes up the saved one with `c`, and quits with
-Escape. In play:
+The title starts a new game with `n`, takes up the saved one with `c`, watches the
+autopilot play eight games at once with `w`, and quits with Escape. In play:
 
 | Key | |
 |---|---|
@@ -36,6 +36,10 @@ Escape. In play:
 
 Once the game is over, Space pauses its replay, the left and right arrows step it back and
 on, `R` starts a new game and Enter goes back to the title.
+
+Watching, the eight games each take a few turns a frame, side by side on as many cores
+(`parallel for`), drawn small: Space pauses, `R` deals eight more, and Enter or Escape goes
+back to the title.
 
 The rules are the module `rogue`, in [`game/`](game), plain Dazzle over `std` with no window:
 entities in a `SlotMap`, a monster's mind a `union`, effects that last a list on each actor,

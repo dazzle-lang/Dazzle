@@ -9,7 +9,7 @@ area: language
 
 **In the 0.3 plan since 2026-11-29**, as its seventh part, ahead of M21 and M22
 (`docs/tasks/README.md`). **The program is a roguelike**, the user's choice that day:
-`examples/roguelike`, about 5,800 lines of the 10,000 so far (with its sim and frame loop, 2026-12-06).
+`examples/roguelike`, about 5,900 lines of the 10,000 so far (with its sim and frame loop, 2026-12-06).
 
 **Where it stands (checked 2026-12-06).** The three features of "Next, from 2026-11-30"
 below are all done (quests, aimed spells, menus and the replay). What that section left:
@@ -19,6 +19,14 @@ below are all done (quests, aimed spells, menus and the replay). What that secti
 2. **Write the next "Next"** toward 10,000 lines, chosen from what the three features found
    (the section's "Where to stop"). **Done 2026-12-06**: "Next, from 2026-12-06" below, six
    features, built in its order.
+3. **Features 1 and 2 of it are done** (2026-12-06). **Next is feature 3, the console of
+   commands**, then 4 to 6, each as that section's "How" says. Not done for feature 2,
+   since it did not touch the frame loop: `tools/bench_regions.py --quick roguelike_frames`
+   and the sim under ASan and UBSan (the command is in "Steering by maps"); run both once at
+   the start of feature 3. `cargo test -p dz --test run` has one failure that predates
+   T-0452 and is not the game's: `dz_fetch_builds_the_libraries_a_check_and_a_build_then_reuse`,
+   "`dz build` ran CMake again", on this machine; look at it before feature 3 if `master`'s
+   CI has it too.
 
 The game's history below was written while Dazzle compiled through C++; where it says a
 construct "did not compile to C++", that bug is fixed and the case is in the C build's tests
@@ -30,8 +38,8 @@ too.
 |---|---|
 | The rules, over `std` only: module `rogue` | `examples/roguelike/game/src/` — `world.dz` (the `World`, a turn), `combat.dz` (blows), `effect.dz` (what lasts: poison, haste, …), `ranged.dz` (bows, arrows, wands, a missile's flight), `shop.dz`, `trap.dz`, `replay.dz` (a game as its seed and actions), `describe.dz` (a cell, and the quests, in words), `quest.dz` (goals, their progress noted where things happen, rewards), `grid.dz` (a value per cell; the scent and safety maps, flooded over a closure), `ai.dz`, `pack.dz` (items and spells), `save.dz` (a game as text, and read back), `fov.dz`, `dungeon.dz`, `map.dz`, `actor.dz`, `item.dz`, `log.dz`, `rng.dz`, `point.dz` |
 | An autopilot that knows only what the player has seen, steering by closures | `examples/roguelike/game/src/pilot.dz` |
-| The window, with raylib: a pack screen, a look command, aiming | `examples/roguelike/src/main.dz` |
-| Whole games played headless, the world checked after every turn and each game replayed to the same world; games saved on levels 1 to 5, read back, replayed, and played on beside the ones never put down | `tests/run/roguelike_sim/` |
+| The window, with raylib: a pack screen, a look command, aiming, eight games watched at once | `examples/roguelike/src/main.dz` |
+| Whole games played headless, eight at once in a `parallel for`, the world checked after every turn and each game replayed to the same world; games saved on levels 1 to 5, read back, replayed, and played on beside the ones never put down | `tests/run/roguelike_sim/` |
 | The window's loop without the window, for `tools/bench_regions.py` | `tests/bench_programs/roguelike_frames/` |
 
 ## Next, from 2026-12-06: six features toward 10,000 lines
@@ -77,7 +85,8 @@ what it found about the language under a heading of its own.
    program, generic code of the program's own beside `std`'s, and a container of views held
    across a decision of 100 lines.
 
-2. **A tournament on every core** (about 300 lines). *In the game:* the sim's eight games
+2. **A tournament on every core** (about 300 lines). **Done 2026-12-06**, "A tournament on
+   every core" above. *In the game:* the sim's eight games
    play at once, a `parallel for` over a `List` of games (a seed in, the finished `World`
    and its summary out), printed in order after, with the same `expected.txt`. The window's
    title gains `w`, watching the autopilot play eight seeds at once, each a small map
@@ -309,6 +318,46 @@ warm, and one edit to a body then a rebuild, with the numbers beside
 that, toward 10,000, is chosen from what those three found: write it as the next "Next".
 If a feature finds that D-0142 hurts (a caller that wanted the list, an offer that was
 wrong), stop growing and write that up first, since the user decided it from 4,500 lines.
+
+## A tournament on every core (2026-12-06)
+
+Feature 2 of "Next, from 2026-12-06". The sim's eight games play at once: `play(seed, turns)`
+returns its lines as a `String` instead of printing them, a `List<Game>` of seeds goes
+through `parallel for &mut g in games { g.said = play(g.seed, 6000) }`, and the lines are
+printed in order after, with the same `expected.txt`. A save checked against the game never
+put down plays both on at once, `parallel { let on = advance(&mut first, 200) let back =
+advance(&mut second, 200) }`, the turns each reached handed back by the `let`s and compared.
+The window's title gains `w`: eight new games drawn small, four to a row, each taking three
+turns a frame in a `parallel for &mut g in w.games`, with Space to pause and `R` for eight
+more. Seen on display `:0`: it holds 60 frames a second, 180 turns a second a game, and pauses,
+deals and goes back to the title. 154 lines added, 16 changed; about 5,900 with the sim and
+frame loop. The plan's `parallel { }` block in the window, checking the leader's replay, went
+to the sim's saves instead, where there are two worlds to advance and an answer to compare.
+
+**The time.** The sim (release, clang): **1.05 s** with the eight games one after another,
+**0.62 s** on four cores, and still 0.62 s on sixteen: it is the longest game (seed 1, 2,327
+turns) plus the saves after, not the cores.
+
+**For the clauses.** The window 30 to 33 functions, 7 with a clause, as before: `update`'s
+grew `lends screen`, which `dz fix` wrote for the `parallel for` over `w.games`, the games
+reached through `screen` (`DZ0425`). `deal(seed: &mut u64) -> List<World>` needs none. The
+sim 16 functions, clauses 1, unchanged: `advance` returning the turn kept its `kills world`.
+The three questions since r183: no `kills self` written; no `DZ0413`; no field changed
+anything.
+
+**What it met.**
+
+- **The whole of the rules runs on worker threads with no complaint.** A `World` is `Send`
+  (no `DZ0599`), nothing in the 4,000 lines of rules needs the main thread (no `DZ0598`;
+  only the window's drawing is `#[main_thread]`, and the `parallel for` sits inside
+  `update`, which is), and a pass that allocates a whole game (§22.6) checks as any other.
+  The checker said nothing about either `parallel` until the one `lends` clause.
+- **A compiler bug**, [T-0452](T-0452-temporary-right-side-or-makes-dropped.md), fixed:
+  `on == back && first.save_text().as_str() == second.save_text().as_str()` did not compile
+  to C: the right side of `&&` is run in an `if`, and the `String`s it made were dropped after
+  it, out of their scope. Any `&&` or `||` whose right side makes a value to drop met it.
+- Testing the window by `xdotool key`, a press and release in one frame is missed by raylib's
+  `IsKeyPressed`; a held key works. Not the game's or the language's.
 
 ## Steering by maps (2026-12-06)
 

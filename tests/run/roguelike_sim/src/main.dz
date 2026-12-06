@@ -147,7 +147,15 @@ fn casts(world: &World) -> usize {
     return count
 }
 
-fn play(seed: u64, turns: i32) {
+/// A game the autopilot plays on a thread of its own, and how it went, to print in order.
+struct Game {
+    pub seed: u64
+    pub said: String
+}
+
+/// How a whole game went, in lines: the world checked after every turn, and the game
+/// replayed from its seed to the same world. Run on a worker, so it says, and does not print.
+fn play(seed: u64, turns: i32) -> String {
     let mut world = World(seed)
     let mut fault = broken(&world)
     while world.phase == Phase::Playing && world.turn < turns && fault.is_empty() {
@@ -169,18 +177,19 @@ fn play(seed: u64, turns: i32) {
         case Won { "won" }
     }
     let hero = world.hero()
-    println!("seed {}: {} on level {} after {} turns, {} slain, level {}, {} gold, {} cast, {} lines", seed, end, world.depth, world.turn, world.slain, hero.level, hero.gold, casts(&world), world.log.total())
-    println!("  quests done: {}", quests_done(&world))
+    let mut said = format!("seed {}: {} on level {} after {} turns, {} slain, level {}, {} gold, {} cast, {} lines\n", seed, end, world.depth, world.turn, world.slain, hero.level, hero.gold, casts(&world), world.log.total())
+    said += format!("  quests done: {}\n", quests_done(&world))
     if !fault.is_empty() {
-        println!("  broken: {}", fault)
+        said += format!("  broken: {}\n", fault)
     }
     if !replays(&world) {
-        println!("  the replay ends elsewhere")
+        said += "  the replay ends elsewhere\n"
     }
+    return said
 }
 
-/// Up to `turns` more turns of the autopilot.
-fn advance(world: &mut World, turns: i32) kills world {
+/// Up to `turns` more turns of the autopilot; the turn it got to.
+fn advance(world: &mut World, turns: i32) -> i32 kills world {
     let until = world.turn + turns
     while world.phase == Phase::Playing && world.turn < until {
         let before = world.turn
@@ -189,6 +198,7 @@ fn advance(world: &mut World, turns: i32) kills world {
             break
         }
     }
+    return world.turn
 }
 
 /// A game saved part of the way through, at `at`, reads back as the same text; the game read
@@ -216,9 +226,12 @@ fn saves(seed: u64, at: i32) {
     }
     let same_text = second.save_text().as_str() == text.as_str()
     let replayed = replays(&second)
-    advance(&mut first, 200)
-    advance(&mut second, 200)
-    let same_game = first.save_text().as_str() == second.save_text().as_str()
+    // The one never put down and the one read back play on at once, each on a thread.
+    parallel {
+        let on = advance(&mut first, 200)
+        let back = advance(&mut second, 200)
+    }
+    let same_game = on == back && first.save_text().as_str() == second.save_text().as_str()
     println!("seed {}: saved on level {} at turn {} with {} effects, {} traps, a shop {}, {} quests begun, {} cast: reads back the same {}, replays {}, plays on the same {} to turn {}", seed, level, saved_at, effects, traps, shop, quests, cast, same_text, replayed, same_game, first.turn)
 }
 
@@ -334,8 +347,16 @@ fn replay_refused(text: &str) -> bool {
 }
 
 fn main() {
+    // The eight games at once, one a pass on every core (T-0138), printed in order after.
+    let mut games = List<Game>()
     for seed in 1..9 {
-        play(seed as u64, 6000)
+        games.push(Game{ seed: seed as u64, said: String() })
+    }
+    parallel for &mut g in games {
+        g.said = play(g.seed, 6000)
+    }
+    for &g in games {
+        print!("{}", g.said)
     }
     for seed in 5..8 {
         saves(seed as u64, 120)

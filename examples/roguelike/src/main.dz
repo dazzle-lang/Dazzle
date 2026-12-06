@@ -1,7 +1,8 @@
 // A roguelike, drawn with raylib. The rules are `rogue`, in `game/`, plain Dazzle over
 // `std`, which `tests/run/roguelike_sim` plays headless.
 //
-// The title offers a new game (`n`), the saved one (`c`) and quitting (Escape). In play,
+// The title offers a new game (`n`), the saved one (`c`), eight games the autopilot plays
+// at once to watch (`w`) and quitting (Escape). In play,
 // arrows or `hjkl yubn` walk and strike, `.` waits, `g` picks up, `1` to `9` use what is in
 // the pack, Shift with a number drops it, Enter or `>` takes the stairs down and `<` back
 // up, to a level as it was left, Tab lets the autopilot take turns while it is held, and F5
@@ -25,6 +26,14 @@ const HEIGHT: i32 = MAP_HEIGHT * CELL + LOG_LINES as i32 * 18 + 30
 /// How many of a finished game's actions its replay plays a frame.
 const REPLAY_SPEED: usize = 4
 
+/// How many games the watch screen plays at once, and how many turns each takes a frame.
+const WATCHED: i32 = 8
+
+const WATCH_SPEED: i32 = 3
+
+/// The size of a cell of a game drawn small, on the watch screen.
+const MINI: i32 = 4
+
 /// Which screen is up. The game is `main`'s; a finished game's replay is a second one, here.
 union Screen {
     /// A new game, the saved one, or quitting.
@@ -37,6 +46,8 @@ union Screen {
     /// How the game ended, over the game played again from its seed: `replay` has had the
     /// first `step` of its actions.
     Over { replay: World, step: usize, paused: bool }
+    /// Games the autopilot plays, all at once, drawn small.
+    Watch { games: List<World>, paused: bool }
 }
 
 /// What the keys do in play.
@@ -314,7 +325,85 @@ fn draw_title(saved: bool) {
     } else {
         rl::DrawText("c   the saved game (there is none)", 204, 322, 22, rl::DARKGRAY)
     }
-    rl::DrawText("Escape   quit", 204, 354, 22, rl::RAYWHITE)
+    rl::DrawText("w   watch the autopilot play eight games at once", 204, 354, 22, rl::RAYWHITE)
+    rl::DrawText("Escape   quit", 204, 386, 22, rl::RAYWHITE)
+}
+
+/// A game drawn small, its top left at `left`, `top`: what its hero has seen, and who stands
+/// where the hero can see.
+#[main_thread]
+fn draw_small(world: &World, left: i32, top: i32) {
+    for y in 0..world.map.height {
+        for x in 0..world.map.width {
+            let p = Point{ x: x, y: y }
+            if !world.map.is_seen(p) {
+                continue
+            }
+            let color = switch world.map.tile(p) {
+                case Wall { rl::Color{ r: 90, g: 84, b: 110, a: 255 } }
+                case Door { rl::Color{ r: 190, g: 130, b: 60, a: 255 } }
+                case Stairs, Upstairs { rl::WHITE }
+                default { rl::Color{ r: 64, g: 64, b: 70, a: 255 } }
+            }
+            rl::DrawRectangle(left + x * MINI, top + y * MINI, MINI, MINI, shade(color, world.map.is_visible(p)))
+        }
+    }
+    for &a in world.actors.values() {
+        if world.map.is_visible(a.at) {
+            let color = if a.is_player() {
+                rl::RAYWHITE
+            } else if a.is_peaceful() {
+                rl::Color{ r: 120, g: 170, b: 230, a: 255 }
+            } else {
+                rl::Color{ r: 230, g: 90, b: 80, a: 255 }
+            }
+            rl::DrawRectangle(left + a.at.x * MINI, top + a.at.y * MINI, MINI, MINI, color)
+        }
+    }
+}
+
+/// The games being watched, four to a row, each with a line on how it goes.
+#[main_thread]
+fn draw_watch(games: &List<World>, paused: bool) {
+    if paused {
+        rl::DrawText("Eight games the autopilot plays at once, paused: Space plays on, R deals eight more, Enter for the title", 40, 24, 18, rl::LIGHTGRAY)
+    } else {
+        rl::DrawText("Eight games the autopilot plays at once, one on each core: Space pauses, R deals eight more, Enter for the title", 40, 24, 18, rl::LIGHTGRAY)
+    }
+    for i, &g in games.indexed() {
+        let left = 40 + i as i32 % 4 * (MAP_WIDTH * MINI + 40)
+        let top = 70 + i as i32 / 4 * (MAP_HEIGHT * MINI + 120)
+        rl::DrawRectangleLines(left - 2, top - 2, MAP_WIDTH * MINI + 4, MAP_HEIGHT * MINI + 4, rl::DARKGRAY)
+        draw_small(&g, left, top)
+        let how = switch g.phase {
+            case Won { "won" }
+            case Dead { "died" }
+            default { "playing" }
+        }
+        let hero = g.hero()
+        let lines = [
+            format!("seed {}: {}", g.seed, how),
+            format!("level {} of the dungeon, turn {}", g.depth, g.turn),
+            format!("hero level {}, {} slain, {} gold", hero.level, g.slain, hero.gold),
+        ]
+        for j, &line in lines.indexed() {
+            rl::DrawText(line.as_cstr(), left, top + MAP_HEIGHT * MINI + 10 + j as i32 * 20, 16, if j == 0 {
+                rl::RAYWHITE
+            } else {
+                rl::LIGHTGRAY
+            })
+        }
+    }
+}
+
+/// `WATCHED` new games, from the seeds after `seed`.
+fn deal(seed: &mut u64) -> List<World> {
+    let mut games = List<World>()
+    for _ in 0..WATCHED {
+        seed += 1
+        games.push(World(seed))
+    }
+    return games
 }
 
 /// The line that ended the game: what struck the last blow, or the effect that finished it.
@@ -407,6 +496,9 @@ fn draw(world: &World, ui: &Ui, screen: &Screen, save_path: &Path) {
         case Over(&o) {
             draw_game(&o.replay)
             draw_over(world, o.step, o.paused)
+        }
+        case Watch(&w) {
+            draw_watch(&w.games, w.paused)
         }
     }
     rl::EndDrawing()
@@ -691,7 +783,7 @@ fn update(
     ui: &mut Ui,
     seed: &mut u64,
     save_path: &Path
-) -> bool kills world, ui, screen {
+) -> bool kills world, ui, screen lends screen {
     let mut next: Screen? = none
     switch screen {
         case Title {
@@ -709,6 +801,8 @@ fn update(
                 load_or_say(world, save_path)
                 ui = Ui{}
                 next = Screen::Playing{}
+            } else if ch == 'w' {
+                next = Screen::Watch{ games: deal(seed), paused: false }
             }
         }
         case Playing {
@@ -778,6 +872,25 @@ fn update(
                 world = World(seed)
                 ui = Ui{}
                 next = Screen::Playing{}
+            }
+        }
+        case Watch(&mut w) {
+            if rl::IsKeyPressed(rl::KEY_ENTER) || rl::IsKeyPressed(rl::KEY_ESCAPE) {
+                next = Screen::Title{}
+            } else if rl::IsKeyPressed(rl::KEY_R) {
+                w.games = deal(seed)
+            } else if rl::IsKeyPressed(rl::KEY_SPACE) {
+                w.paused = !w.paused
+            }
+            if !w.paused {
+                // The games share nothing, so each takes its turns on a core of its own.
+                parallel for &mut g in w.games {
+                    for _ in 0..WATCH_SPEED {
+                        if g.phase == Phase::Playing {
+                            g.act(g.autopilot())
+                        }
+                    }
+                }
             }
         }
     }
