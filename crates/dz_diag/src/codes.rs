@@ -179,6 +179,9 @@ pub const IMPL_BLOCK_MEMBER: &str = "DZ0322";
 /// `impl<U> Grid<U> { … }` for `struct Grid<T>`: the block repeats the struct's type
 /// parameters, by name and in order, with no bounds of its own (spec §7.3, D-0139).
 pub const IMPL_BLOCK_PARAMETERS: &str = "DZ0323";
+/// A line of `parallel { … }` naming what another line's `let` binds: every call starts
+/// before any has finished, so a result is there only after the block (spec §22.3, T-0267).
+pub const PARALLEL_RESULT_USED: &str = "DZ0324";
 
 // --- DZ04xx: ownership and flow analysis (spec §6) -----------------------------
 

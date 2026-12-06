@@ -277,6 +277,9 @@ struct Lower<'g, 'a> {
     out_value: bool,
     /// The local this body returns, which is `*dz_out` itself ([`nrv_local`]).
     nrv: Option<LocalId>,
+    /// The locals a `parallel` block's calls wrote their results into, whose drops are in
+    /// their scope until the `let` after the block moves each out (T-0267).
+    parallel_results: Vec<LocalId>,
     /// What the `or` being lowered asks of its call, taken by the call.
     out_req: Option<OutReq>,
     /// Whether the call took `out_req` and is in the out form, a `bool`.
@@ -376,6 +379,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         out_form: false,
         out_value: false,
         nrv: None,
+        parallel_results: Vec::new(),
         out_req: None,
         out_used: false,
         last_line: 0,
@@ -1038,6 +1042,39 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.stmt_scope_depth = self.scopes.len();
         self.stmt_inner(id);
         (self.stmt_out_depth, self.stmt_scope_depth) = outer;
+        self.parallel_result_taken(id);
+    }
+
+    /// Once the `let` after a `parallel` block has moved a call's result out of the local
+    /// the call wrote it into, that local's drop leaves its scope: it would run on the value
+    /// the move left, and a program's own `drop` would be seen to run on nothing. An `or`
+    /// clause that leaves before this still drops what the later lines made.
+    fn parallel_result_taken(&mut self, id: StmtId) {
+        if self.parallel_results.is_empty() {
+            return;
+        }
+        let init = match self.body.stmt(id).kind {
+            StmtKind::Let { init: Some(e), .. } | StmtKind::LetTuple { init: e, .. } => e,
+            _ => return,
+        };
+        let mut e = init;
+        let read = loop {
+            match &self.body.expr(e).kind {
+                ExprKind::Move(inner) => e = *inner,
+                ExprKind::Or { operand, .. } => e = *operand,
+                ExprKind::Local(l) => break *l,
+                _ => return,
+            }
+        };
+        let Some(at) = self.parallel_results.iter().position(|r| *r == read) else { return };
+        self.parallel_results.swap_remove(at);
+        let place = Expr::raw(self.names[read.index()].clone()).addr().text();
+        for scope in self.scopes.iter_mut().rev() {
+            if let Some(i) = scope.drops.iter().position(|(p, _)| p.text() == place) {
+                scope.drops.remove(i);
+                return;
+            }
+        }
     }
 
     fn stmt_inner(&mut self, id: StmtId) {
@@ -1142,9 +1179,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 self.defers.push(stmts);
                 self.scopes.last_mut().unwrap().drops.push((Expr::raw("0"), format!("{DEFER}{k}")));
             }
-            StmtKind::Parallel { calls } => {
-                let calls = calls.clone();
-                self.parallel(&calls);
+            StmtKind::Parallel { calls, results } => {
+                let (calls, results) = (calls.clone(), results.clone());
+                self.parallel(&calls, &results);
             }
             StmtKind::Item(_) | StmtKind::Error => {}
         }
@@ -6177,9 +6214,14 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// `dz_glue.c` that makes the call from its struct, and the runtime runs the first on
     /// this thread and the others on its workers, returning once all have. What the
     /// arguments made is dropped after that, as the statement ends.
-    fn parallel(&mut self, calls: &[ExprId]) {
+    ///
+    /// A call with a result writes it, by value, into the local `results` names, declared
+    /// here and dropped with this scope unless the `let` after the block moves it out
+    /// (T-0267). A body in an out form is called through its by-value wrapper, so a fallible
+    /// call's local holds its whole result, and the `or` that reads it there sees no call.
+    fn parallel(&mut self, calls: &[ExprId], results: &[Option<LocalId>]) {
         let mut jobs = Vec::new();
-        for &c in calls {
+        for (i, &c) in calls.iter().enumerate() {
             if !matches!(self.body.expr(c).kind, ExprKind::Call { .. }) {
                 continue;
             }
@@ -6188,30 +6230,56 @@ impl<'g, 'a> Lower<'g, 'a> {
             let call = self.expr(c);
             self.want_arg_tys = false;
             let tys = self.call_arg_tys.take();
-            let (f, vals, tys) = match (call, tys) {
-                (Expr::Call(f, vals), Some(tys)) if tys.len() == vals.len() => (f, vals, tys),
+            let (f, vals, mut tys) = match (call, tys) {
+                (Expr::Call(f, vals), Some(tys))
+                    if tys.len() == vals.len() || tys.len() + 1 == vals.len() =>
+                {
+                    (f, vals, tys)
+                }
                 _ => {
                     self.unsupported("a call in a `parallel` block other than of a function");
                     continue;
                 }
             };
+            // The result placement a function that takes one is passed last: the heap,
+            // since what a call in `parallel` makes is built on another thread (§22.6).
+            if tys.len() < vals.len() {
+                let placement = self.g.allocator_ptr();
+                tys.push(self.g.c_ty(&placement));
+            }
+            let result = results.get(i).copied().flatten().map(|r| {
+                let ty = self.body.local(r).ty.clone();
+                let c = self.g.c_ty(&ty);
+                let name = self.names[r.index()].clone();
+                self.push(Stmt::Decl { ty: c.clone(), name: name.clone(), init: None });
+                if let Some(glue) = self.g.drop_glue(&ty) {
+                    let place = Expr::raw(name.clone()).addr();
+                    self.scopes.last_mut().unwrap().drops.push((place, glue));
+                    self.parallel_results.push(r);
+                }
+                (c, name)
+            });
             // Named after the function it is in, not numbered across the program, so that a
             // module's C does not depend on what was lowered before it (T-0348).
             let job = format!("{}__job{}", self.fn_c_name, self.lifted_count);
             self.lifted_count += 1;
-            let fields: String =
+            let mut fields: String =
                 tys.iter().enumerate().map(|(i, t)| format!(" {t} a{i};")).collect();
+            if let Some((c, _)) = &result {
+                let _ = write!(fields, " {c}* out;");
+            }
             let fields = if fields.is_empty() { " char unused;".to_owned() } else { fields };
             let passed: Vec<String> = (0..tys.len()).map(|i| format!("c->a{i}")).collect();
             // A type like any other, defined in each file that names it, after the types its
-            // fields hold by value.
+            // fields hold by value; what it points to need not be complete.
             let entry = self.g.types.entry(&job);
             entry.def = format!("typedef struct {job} {{{fields} }} {job};\n");
             entry.holds = tys.iter().map(|t| t.trim_end_matches('*').trim().to_owned()).collect();
+            let store = if result.is_some() { "*c->out = " } else { "" };
             let _ = writeln!(self.g.helper_protos, "static void {job}_run(void* context);");
             let _ = write!(
                 self.g.helper_defs,
-                "static void {job}_run(void* context) {{\n    {job}* c = ({job}*)context;\n    (void)c;\n    {f}({});\n}}\n\n",
+                "static void {job}_run(void* context) {{\n    {job}* c = ({job}*)context;\n    (void)c;\n    {store}{f}({});\n}}\n\n",
                 passed.join(", ")
             );
             let ctx = self.fresh("job");
@@ -6219,6 +6287,10 @@ impl<'g, 'a> Lower<'g, 'a> {
             for (i, v) in vals.into_iter().enumerate() {
                 let place = Expr::raw(format!("{ctx}.a{i}"));
                 self.push(Stmt::Assign { place, op: "=", value: v });
+            }
+            if let Some((_, name)) = result {
+                let place = Expr::raw(format!("{ctx}.out"));
+                self.push(Stmt::Assign { place, op: "=", value: Expr::raw(name).addr() });
             }
             jobs.push(format!("{{{job}_run, &{ctx}}}"));
         }

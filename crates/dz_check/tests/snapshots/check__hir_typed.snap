@@ -28819,6 +28819,140 @@ body fn parallel_calls -> void
             field #2: [2]i32
               local _0 t: Teams
             int 1: usize
+body fn typed_count -> i32
+  param _0 xs: &List<i32>
+  block
+    return: !
+      cast: i32
+        call-method List::len: usize
+          local _0 xs: &List<i32>
+body fn typed_ends -> (i32, i32)
+  param _0 xs: &List<i32>
+  block
+    return: !
+      tuple: (i32, i32)
+        int 0: i32
+        cast: i32
+          call-method List::len: usize
+            local _0 xs: &List<i32>
+body fn typed_parse !-> i32
+  param _0 text: &str
+  block
+    if: void
+      binary ==: bool
+        len: usize
+          local _0 text: &str
+        int 0: usize
+      block
+        return: !
+          builtin error: !-> !
+            str "empty": &str
+    return: !
+      int 1: i32
+body fn typed_names -> List<String>
+  param _0 n: i32
+  block
+    let _1 names: List<String>
+      call-ctor List#0: List<String>
+    for _2 i
+      range: i32..i32
+        int 0: i32
+        local _0 n: i32
+      block
+        call-method List::push: void
+          local _1 names: List<String>
+          formatted: String
+            bind _3 arg·
+              ref: &i32
+                local _2 i: i32
+            block
+              let _5 text·: String
+                call-ctor String#0: String
+                  str "": &str
+              block-value: void
+                block
+                  let _4 fmt·: Formatter
+                    call-assoc Formatter::string: Formatter
+                      ref mut: &mut String
+                        local _5 text·: String
+                  call-method Formatter::begin_arg: void
+                    local _4 fmt·: Formatter
+                    str "unit ": &str
+                    str "": &str
+                  call-method Format::format: void
+                    deref: i32
+                      local _3 arg·: &i32
+                    ref mut: &mut Formatter
+                      local _4 fmt·: Formatter
+                  call-method Formatter::finish: void
+                    local _4 fmt·: Formatter
+                    str "": &str
+              move: String
+                local _5 text·: String
+    return: !
+      local _1 names: List<String>
+body fn parallel_results !-> i32
+  param _0 t: &Teams
+  block
+    let _1 a: i32
+      int 0: i32
+    parallel
+      into _2 result·: i32
+      call typed_count: i32
+        ref: &List<i32>
+          field #0: List<i32>
+            local _0 t: &Teams
+      into _3 result·: (i32, i32)
+      call typed_ends: (i32, i32)
+        ref: &List<i32>
+          field #1: List<i32>
+            local _0 t: &Teams
+      into _4 result·: List<String>
+      call typed_names: List<String>
+        int 3: i32
+      into _5 result·: !-> i32
+      call typed_parse: !-> i32
+        str "1": &str
+      into _6 result·: !-> i32
+      call typed_parse: !-> i32
+        str "2": &str
+      call typed_sum: void
+        ref: &List<i32>
+          field #0: List<i32>
+            local _0 t: &Teams
+        ref mut: &mut i32
+          local _1 a: i32
+    let _7 red: i32
+      local _2 result·: i32
+    let (_8 lo, _9 hi)
+      local _3 result·: (i32, i32)
+    let _10 names: List<String>
+      move: List<String>
+        local _4 result·: List<String>
+    let _11 parsed: i32
+      or: i32
+        local _5 result·: !-> i32
+        int 0: i32
+    let _12 passed: i32
+      or: i32
+        local _6 result·: !-> i32
+        return: !
+    return: !
+      binary +: i32
+        binary +: i32
+          binary +: i32
+            binary +: i32
+              binary +: i32
+                binary +: i32
+                  local _7 red: i32
+                  local _8 lo: i32
+                local _9 hi: i32
+              cast: i32
+                call-method List::len: usize
+                  local _10 names: List<String>
+            local _11 parsed: i32
+          local _12 passed: i32
+        local _1 a: i32
 body fn typed_parallel_for -> void
   param _0 t: &mut Teams
   param _1 scale: i32

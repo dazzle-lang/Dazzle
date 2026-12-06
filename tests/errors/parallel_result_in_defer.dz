@@ -1,0 +1,19 @@
+// expect: DZ0597
+// A `defer`red `parallel` block runs as its scope ends, after everything that could read
+// what a `let` line would bind, so it binds nothing (spec §6.5, §22.3).
+
+fn six() -> i32 {
+    return 6
+}
+
+fn note(n: i32) {
+    println!("{}", n)
+}
+
+fn main() {
+    defer parallel {
+        let n = six()
+        note(1)
+    }
+    println!("start")
+}

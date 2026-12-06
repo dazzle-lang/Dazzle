@@ -1,0 +1,24 @@
+// expect: DZ0324
+// The calls of `parallel { … }` all start before any has finished, so what one line's `let`
+// binds is there only after the block (spec §22.3).
+
+fn total(xs: &List<i32>) -> i32 {
+    let mut sum = 0
+    for &x in xs {
+        sum += x
+    }
+    return sum
+}
+
+fn scale(n: i32) -> i32 {
+    return n * 2
+}
+
+fn main() {
+    let xs = List<i32>()
+    parallel {
+        let sum = total(&xs)
+        let twice = scale(sum)
+    }
+    println!("{} {}", sum, twice)
+}

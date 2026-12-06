@@ -2099,10 +2099,11 @@ fn main() {
 
 ## DZ0597
 
-Each line of `parallel { … }` is one call to a function or a method, and the calls run at
-the same time (spec §22.3). A `let`, an assignment or a loop is not a call, and a call that
-returns a value would lose it, since the block does not hand results back yet. Work out what
-the calls need before the block, and have a call write its result through a `&mut` argument.
+Each line of `parallel { … }` is one call to a function or a method, or a `let` that binds
+what one returns, and the calls run at the same time (spec §22.3). An assignment, a loop or a
+`let` of anything but a call is not a call, and a call whose value no `let` binds would lose
+it. Work out what the calls need before the block, and bind a result with `let`: the name is
+there after the block.
 
 ```dz
 fn square(n: i32) -> i32 {
@@ -2117,16 +2118,14 @@ fn main() {
 ```
 
 ```dz
-fn square(n: i32, out: &mut i32) {
-    out = n * n
+fn square(n: i32) -> i32 {
+    return n * n
 }
 
 fn main() {
-    let mut a = 0
-    let mut b = 0
     parallel {
-        square(3, &mut a)
-        square(4, &mut b)
+        let a = square(3)
+        let b = square(4)
     }
     println!("{} {}", a, b)
 }

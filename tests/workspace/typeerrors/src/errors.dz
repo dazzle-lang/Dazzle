@@ -1956,6 +1956,26 @@ fn parallel_mistakes() {
     }
 }
 
+// §22.3: what a call in `parallel` returns is handed back from another thread, so it is
+// `Send`; and a fallible call's `let` takes its `or` there, as anywhere.
+fn points() -> Pointing {
+    return Pointing{}
+}
+
+fn parses(text: &str) !-> i32 {
+    if text.byte_len == 0 {
+        return error("empty")
+    }
+    return 1
+}
+
+fn parallel_result_mistakes() {
+    parallel {
+        let p = points()
+        let n = parses("1")
+    }
+}
+
 // §22.3: a pass of `parallel for` writes only its own element, ends only at the end of the
 // body or by `continue`, runs on any thread, and loops over what splits between threads.
 fn parallel_for_mistakes(xs: &mut [4]i32) {

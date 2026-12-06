@@ -1,0 +1,124 @@
+// What a `parallel { … }` block's calls hand back (spec §22.3, T-0267): a `let` line binds a
+// call's result, there after the block; an `or` clause runs after every call has finished,
+// in written order.
+
+struct Mesh {
+    pub name: String
+    pub vertices: List<i32>
+}
+
+/// Says when it is dropped, so what a block that leaves early made can be seen to go.
+struct Noisy {
+    pub name: String
+
+    fn drop(&mut self) {
+        println!("drop {}", name)
+    }
+}
+
+fn sum(xs: &List<i32>) -> i64 {
+    let mut total: i64 = 0
+    for &x in xs {
+        total += x as i64
+    }
+    return total
+}
+
+fn build(name: &str, n: i32) -> Mesh {
+    let mut vertices = List<i32>()
+    for i in 0..n {
+        vertices.push(i)
+    }
+    return Mesh{ name: String(name), vertices: vertices }
+}
+
+fn bounds(xs: &List<i32>) -> (i32, i32) {
+    let mut lo = 1000000
+    let mut hi = -1000000
+    for &x in xs {
+        if x < lo {
+            lo = x
+        }
+        if x > hi {
+            hi = x
+        }
+    }
+    return (lo, hi)
+}
+
+fn parse(text: &str) !-> i32 {
+    if text.byte_len == 0 {
+        return error("empty")
+    }
+    let mut n = 0
+    for c in text.chars() {
+        if c < '0' || c > '9' {
+            return error("not a number")
+        }
+        n = n * 10 + (c as i32 - '0' as i32)
+    }
+    return n
+}
+
+fn noisy(name: &str) -> Noisy {
+    return Noisy{ name: String(name) }
+}
+
+fn count(n: &mut i32) {
+    n += 1
+}
+
+fn results(xs: &List<i32>) {
+    let mut calls = 0
+    parallel {
+        let total = sum(xs)
+        let (lo, hi) = bounds(xs)
+        let mesh: Mesh = build("hill", 100)
+        count(&mut calls)
+    }
+    println!("total {} bounds {} {} mesh {} {} calls {}", total, lo, hi, mesh.name, mesh.vertices.len(), calls)
+}
+
+fn fallbacks() {
+    parallel {
+        let a = parse("123") or -1
+        let b = parse("x7") or -1
+        let c = parse("") or { e -> println!("failed: {}", e.message); 0 }
+    }
+    println!("parsed {} {} {}", a, b, c)
+}
+
+/// `or return` passes on the first failure in written order, once every call has finished;
+/// what the other calls made is dropped.
+fn first_failure() !-> i32 {
+    parallel {
+        let kept = noisy("kept")
+        let a = parse("12") or return
+        let b = parse("bad") or return
+        let c = parse("") or return
+        let later = noisy("later")
+    }
+    println!("not reached {} {} {} {} {}", kept.name, a, b, c, later.name)
+    return 0
+}
+
+fn all_well() !-> i32 {
+    parallel {
+        let a = parse("20") or return
+        let b = parse("22") or return
+    }
+    return a + b
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    for i in 0..1000 {
+        xs.push(i * 3 - 500)
+    }
+    results(&xs)
+    fallbacks()
+    let n = first_failure() or { e -> println!("passed on: {}", e.message); -1 }
+    println!("first failure {}", n)
+    let m = all_well() or -1
+    println!("all well {}", m)
+}

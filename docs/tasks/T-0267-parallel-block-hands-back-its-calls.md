@@ -2,7 +2,7 @@
 id: T-0267
 title: A parallel block hands back its calls' results
 milestone: M19
-status: open
+status: done
 kind: feature
 area: concurrency
 ---
@@ -69,9 +69,35 @@ it; the ties walk binds the local after the block from the call's result, as `le
 **The other way, if positions are preferred**: the block as an expression whose value is the
 tuple of its calls' results, unit calls left out. Rules 1 to 4 are the same.
 
+## Built (2026-12-06, r211)
+
+The user chose the `let` over the tuple (D-0153): positions let a call added later, or a
+`bool` read from the wrong place, go unnoticed. `or return` is allowed, first failure in
+written order. One change from the proposal: an `or` clause runs after the block on the
+block's thread, not on the worker, so a fallback needs nothing of §22.2 and the clauses run in
+written order, which is what picks `or return`'s failure.
+
+How it is built: the checker gives each `let` line's call a hidden local, `result·`, which
+the block's statement declares (`StmtKind::Parallel`'s `results`), and places an ordinary
+`let` after the block that reads it, with the line's pattern and `or` clause. So ownership,
+moves, placement and ties see a `let` as anywhere; only the ties walk binds the hidden local
+to its call's value, so a returned view is tied. The C job writes its call's result through a
+pointer into that local, a fallible one through the body's by-value wrapper, whole. The
+local's drop is in scope until its `let` moves it out, so an `or return` drops what later
+lines made. A `T!` got drop glue for this.
+
+ThreadSanitizer found the runtime's ring of four error messages shared between threads
+(`g_error_text`), which a `parallel for` making errors in its passes could already race on;
+it is each thread's own now. T-0435 records a bug met on the way: a struct's own `drop` that
+prints is skipped for a value in a region.
+
 ## Where the code is
 
 | Piece | Location |
 |---|---|
-| The refusal | `crates/dz_check/src/check/parallel.rs`: `parallel_stmt` |
-| The emitted block | `crates/dz_c/src/lower.rs`: `parallel`; the runtime's `dz_native_parallel_run` in `crates/dz_c/src/runtime.rs` |
+| Names bound after the block, DZ0324 | `crates/dz_resolve/src/walk.rs`: `parallel`, `parallel_result_named` |
+| The lines, the hidden locals and the `let`s after | `crates/dz_check/src/check/parallel.rs`: `parallel_stmt`; `or_on` and `parallel_after` in `check.rs` |
+| The node | `StmtKind::Parallel { calls, results }` in `crates/dz_hir/src/lib.rs` |
+| Ties of a result | `crates/dz_flow/src/ties/body.rs`, the `Parallel` arm |
+| The emitted block | `crates/dz_c/src/lower.rs`: `parallel`, `parallel_result_taken`; `Ty::Fallible` in `make_drop_glue` (`glue.rs`); the runtime's `dz_native_parallel_run` in `crates/dz_c/src/runtime.rs` |
+| Tests | `tests/run/parallel_results`, `tests/errors/parallel_result_*.dz`, `parallel_results` in `tests/workspace/typed`, `parallel_result_mistakes` in `typeerrors` |

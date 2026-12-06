@@ -1,0 +1,18 @@
+// expect: DZ0599
+// What a call in `parallel` returns is made on another thread and handed back, so its type
+// is `Send`; one holding a raw pointer that is not `own` is not (spec §22.2, §22.3).
+
+struct Borrowed {
+    pub at: ^i32
+}
+
+fn point() -> Borrowed {
+    return Borrowed{ at: null }
+}
+
+fn main() {
+    parallel {
+        let b = point()
+    }
+    println!("{}", b.at == null)
+}

@@ -5,7 +5,7 @@
 //! says: as `&T` when `T` is `Share`, as `&mut T` or by value when `T` is `Send`. Whether two
 //! calls reach the same place is the ties analysis's question, asked in `dz_flow`.
 
-use dz_ast::{Block, ExprKind, StmtKind};
+use dz_ast::{Block, ExprKind, PatKind, StmtKind};
 use dz_diag::{codes, Diagnostic};
 use dz_hir::{self as hir, ExprId};
 use dz_span::Span;
@@ -17,17 +17,58 @@ use crate::ty::Ty;
 impl Body<'_, '_> {
     pub(super) fn parallel_stmt(&mut self, b: &Block) -> hir::StmtKind {
         let mut calls = Vec::new();
+        let mut results = Vec::new();
+        let mut lets = Vec::new();
         for s in &b.stmts {
-            let call = match &s.kind {
-                StmtKind::Expr(e) if matches!(e.kind, ExprKind::Call { .. }) => e,
+            // A line is a call, or a `let` of one, which may take an `or` clause: the clause
+            // runs after the block, on this thread, as the `let` does (spec §22.3).
+            let (call, line) = match &s.kind {
+                StmtKind::Expr(e) if matches!(e.kind, ExprKind::Call { .. }) => (e, None),
+                StmtKind::Let(l) => match l.init.as_ref().map(|i| (i, &i.kind)) {
+                    Some((init, ExprKind::Call { .. })) => (init, Some((l, init, None))),
+                    Some((init, ExprKind::Or { expr, clause }))
+                        if matches!(expr.kind, ExprKind::Call { .. }) =>
+                    {
+                        (&**expr, Some((l, init, Some(clause))))
+                    }
+                    Some((init, _)) => {
+                        self.not_a_call(init.span, "this is not a call");
+                        continue;
+                    }
+                    None => {
+                        self.not_a_call(s.span, "a `let` here binds what a call returns");
+                        continue;
+                    }
+                },
                 _ => {
                     self.not_a_call(s.span, "this is not a call");
                     continue;
                 }
             };
+            if line.is_some() && self.deferred {
+                self.cx.error_help(
+                    codes::PARALLEL_NOT_A_CALL,
+                    s.span,
+                    "a deferred `parallel` block binds nothing",
+                    "this runs as the scope ends",
+                    "a `defer`red block runs as its scope ends, after everything that could \
+                     read what it binds; bind the result in a block that is not deferred (spec \
+                     §6.5, §22.3)",
+                );
+                continue;
+            }
+            let declared = line.and_then(|(l, _, _)| l.ty.as_ref()).map(|t| {
+                let t = self.cx.lower_type(t);
+                self.subst(&t)
+            });
+            // A declared type is what the call is to return, unless an `or` comes between.
+            let expected = match line {
+                Some((_, _, None)) => declared.clone(),
+                _ => None,
+            };
             let saved = self.parallel_call.replace(call.span);
-            self.stmt_position = true;
-            let c = self.expr(call, None);
+            self.stmt_position = line.is_none();
+            let c = self.expr(call, expected.as_ref());
             self.stmt_position = false;
             self.parallel_call = saved;
             for (span, why) in std::mem::take(&mut self.parallel_needs) {
@@ -45,22 +86,92 @@ impl Body<'_, '_> {
                 self.not_a_call(call.span, "this is not a call of a function");
                 continue;
             }
-            if !matches!(c.ty, Ty::Void | Ty::Error | Ty::Never) {
-                let ty = self.cx.name_of(&c.ty);
-                self.cx.error_help(
-                    codes::PARALLEL_NOT_A_CALL,
+            let Some((l, init, clause)) = line else {
+                if !matches!(c.ty, Ty::Void | Ty::Error | Ty::Never) {
+                    let ty = self.cx.name_of(&c.ty);
+                    self.cx.error_help(
+                        codes::PARALLEL_NOT_A_CALL,
+                        call.span,
+                        "a call in `parallel` whose result is lost",
+                        format!("this returns `{ty}`"),
+                        "bind what it returns with `let`, which is there after the block: \
+                         `let x = f(…)` (spec §22.3)",
+                    );
+                    continue;
+                }
+                self.parallel_crossings(c.id);
+                calls.push(c.id);
+                results.push(None);
+                continue;
+            };
+            if matches!(c.ty, Ty::Void) {
+                self.cx.error(
+                    codes::TYPE_MISMATCH,
                     call.span,
-                    "a call in `parallel` returns nothing",
-                    format!("this returns `{ty}`"),
-                    "`parallel` does not hand results back yet, so each call returns nothing; \
-                     write the result through a `&mut` argument instead (spec §22.3)",
+                    "cannot bind a value of type `void`",
+                    "this call returns nothing",
                 );
                 continue;
             }
+            // As anywhere else, a failure is handled where the call is (spec §9.7).
+            if matches!(c.ty, Ty::Fallible(_)) && clause.is_none() {
+                self.cx.error_help(
+                    codes::UNUSED_RESULT,
+                    call.span,
+                    "fallible call not consumed",
+                    "a failure cannot be stored, only handled",
+                    "add an `or` clause: `let v = f() or return`, or `let v = f() or \
+                     <fallback>` (spec §9.7)",
+                );
+                continue;
+            }
+            // What the call returns is made on the thread that ran it and read on this one.
+            let made = match &c.ty {
+                Ty::Fallible(inner) => (**inner).clone(),
+                t => t.clone(),
+            };
+            self.crossing(call.span, &made, Crossing::Send, "result");
             self.parallel_crossings(c.id);
+            let result =
+                self.hir.local("result·", c.ty.clone(), false, call.span, hir::LocalKind::Let);
             calls.push(c.id);
+            results.push(Some(result));
+            lets.push((l, init, clause, result, c.ty.clone(), declared));
         }
-        hir::StmtKind::Parallel { calls }
+        // Each `let`, in written order, once every call has finished: the first failure an
+        // `or return` passes on is the first line's that failed, and what the others made is
+        // dropped as the `let`s that would have bound it are left (spec §22.3).
+        // Handed to the block around once all are made: a clause's own block takes what is
+        // pending when it ends.
+        let mut after = Vec::new();
+        for (l, init, clause, result, ty, declared) in lets {
+            let read = self.hir.expr(init.span, ty, hir::ExprKind::Local(result));
+            let value = match clause {
+                Some(clause) => self.or_on(read, init.span, clause, init, false),
+                None => read,
+            };
+            let ty = match &declared {
+                Some(d) => {
+                    if clause.is_some() {
+                        self.expect(d, &value.ty, init.span);
+                    }
+                    d.clone()
+                }
+                None => value.ty.defaulted(),
+            };
+            let locals = self.bind_pattern(&l.pat, &ty, l.mutable, hir::LocalKind::Let);
+            let kind = match &l.pat.kind {
+                PatKind::Tuple(_) => hir::StmtKind::LetTuple { locals, init: value.id },
+                _ => hir::StmtKind::Let {
+                    local: locals.into_iter().next().flatten(),
+                    init: Some(value.id),
+                },
+            };
+            let id = self.hir.stmt(l.pat.span, kind);
+            after.push(id);
+        }
+        self.parallel_after = after;
+        hir::StmtKind::Parallel { calls, results }
     }
 
     fn not_a_call(&mut self, span: Span, label: &str) {
@@ -139,15 +250,21 @@ impl Body<'_, '_> {
             ),
         };
         let held = self.cx.describe_blocker(&blocker);
-        let lent =
-            if how == "value" { "given by value".to_owned() } else { format!("lent as {how}") };
+        let rule = if how == "result" {
+            "a call's result is made on another thread and handed back to this one, so its \
+             type is `Send`"
+        } else {
+            rule
+        };
         let help = format!("{rule}; `{name}` is not, since {held} (spec §22.2, §22.3)");
-        let d = Diagnostic::error(
-            codes::PARALLEL_NOT_SEND,
-            format!("`{name}` may not cross to another thread {lent}"),
-        )
-        .at(self.cx.file, span, format!("`{name}` is not `{trait_name}`"))
-        .with_help(help);
+        let message = match how {
+            "value" => format!("`{name}` may not cross to another thread given by value"),
+            "result" => format!("`{name}` may not cross back from another thread as a result"),
+            _ => format!("`{name}` may not cross to another thread lent as {how}"),
+        };
+        let d = Diagnostic::error(codes::PARALLEL_NOT_SEND, message)
+            .at(self.cx.file, span, format!("`{name}` is not `{trait_name}`"))
+            .with_help(help);
         self.cx.diags.push(d);
     }
 }

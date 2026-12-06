@@ -1,6 +1,6 @@
 // expect: DZ0597
-// `parallel` hands no results back yet, so a call in it returns nothing; a result is written
-// through a `&mut` argument instead (spec §22.3).
+// A call in `parallel` whose result nothing binds loses it: a line that wants it is a `let`,
+// `let s = square(3)`, there after the block (spec §22.3).
 
 fn square(n: i32) -> i32 {
     return n * n

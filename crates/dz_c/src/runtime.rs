@@ -1204,13 +1204,17 @@ static void dz_write_spec(dz_sink* s, const dz_fmt_arg* a, const uint8_t* spec, 
     for (size_t j = chars; j < width; ++j) { dz_sink_put(s, ' '); }
 }
 
-static char g_error_text[4][256];
-static dz_SourceLocation g_error_where[4];
+// Each thread's own, since a pass of a `parallel for` or a call in `parallel` makes errors on
+// a worker while another thread makes its own. An `Error` a worker made and a `parallel`
+// block hands back reads the worker's slot, which nothing overwrites until that worker has
+// made four more, as on one thread.
+static _Thread_local char g_error_text[4][256];
+static _Thread_local dz_SourceLocation g_error_where[4];
 // Which error last took each slot, as the error remembers its stamp, so reading an older one
 // is caught rather than answered with another's text. Stamps count from 1: an `Error` with
 // stamp 0 was not built here and is never checked.
-static uint32_t g_error_stamps[4];
-static uint32_t g_error_taken;
+static _Thread_local uint32_t g_error_stamps[4];
+static _Thread_local uint32_t g_error_taken;
 
 dz_Error* dz_checked_error(dz_Error* e, bool message, dz_SourceLocation at) {
 #ifndef NDEBUG

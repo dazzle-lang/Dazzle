@@ -513,7 +513,7 @@ impl Reader<'_, '_> {
                 self.bind(body);
             }
             hir::StmtKind::Defer(inner) => self.bind_stmt(inner),
-            hir::StmtKind::Parallel { calls } => {
+            hir::StmtKind::Parallel { calls, .. } => {
                 for c in calls {
                     self.bind_expr(c);
                 }
@@ -723,7 +723,7 @@ impl Reader<'_, '_> {
                 self.block(body, false);
             }
             hir::StmtKind::Defer(inner) => self.stmt(inner, false),
-            hir::StmtKind::Parallel { calls } => {
+            hir::StmtKind::Parallel { calls, .. } => {
                 for c in calls {
                     self.expr(c);
                 }

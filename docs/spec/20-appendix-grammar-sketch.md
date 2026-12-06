@@ -116,7 +116,7 @@ or_clause     = "{" [ ident "->" ] { statement } "}"
               | expr ;
 return_stmt   = "return" [ expr ] TERM ;
 defer_stmt    = "defer" ( statement | block ) ;
-parallel_stmt = "parallel" block ;          (* each statement one call: §22.3 *)
+parallel_stmt = "parallel" block ;          (* each statement one call, or a `let` of one: §22.3 *)
 
 expr          = assign_free_expr ;   (* precedence per §11.1; includes `or` *)
 primary       = literal | "none" | path | struct_lit | call | index | field_access

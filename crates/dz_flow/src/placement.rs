@@ -1625,7 +1625,7 @@ impl<'a> Cx<'a> {
                 self.walk_block(*body, Kind::Loop, Some(b), None);
             }
             hir::StmtKind::Defer(inner) => self.walk_stmt(*inner, b),
-            hir::StmtKind::Parallel { calls } => {
+            hir::StmtKind::Parallel { calls, .. } => {
                 for c in calls.clone() {
                     self.walk_expr(c, up, b);
                 }

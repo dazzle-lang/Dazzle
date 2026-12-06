@@ -2876,6 +2876,45 @@ fn parallel_calls() {
     }
 }
 
+// §22.3: a `let` line binds what its call returns, there after the block, a tuple taken apart
+// included; an `or` clause runs after every call has finished, and `or return` passes on the
+// first failure in written order.
+fn typed_count(xs: &List<i32>) -> i32 {
+    return xs.len() as i32
+}
+
+fn typed_ends(xs: &List<i32>) -> (i32, i32) {
+    return (0, xs.len() as i32)
+}
+
+fn typed_parse(text: &str) !-> i32 {
+    if text.byte_len == 0 {
+        return error("empty")
+    }
+    return 1
+}
+
+fn typed_names(n: i32) -> List<String> {
+    let mut names = List<String>()
+    for i in 0..n {
+        names.push(format!("unit {}", i))
+    }
+    return names
+}
+
+fn parallel_results(t: &Teams) !-> i32 {
+    let mut a = 0
+    parallel {
+        let red = typed_count(&t.red)
+        let (lo, hi) = typed_ends(&t.blue)
+        let names: List<String> = typed_names(3)
+        let parsed = typed_parse("1") or 0
+        let passed = typed_parse("2") or return
+        typed_sum(&t.red, &mut a)
+    }
+    return red + lo + hi + names.len() as i32 + parsed + passed + a
+}
+
 // §22.3: a `parallel for` gives each pass an element of its own, with a pass count if asked,
 // reads what it shares with the other passes, and a pass may end early by `continue`; a loop
 // inside a pass may `break` out of itself.

@@ -90,7 +90,7 @@ impl Walk<'_> {
                 self.block(body);
             }
             hir::StmtKind::Defer(inner) => self.stmt(inner),
-            hir::StmtKind::Parallel { calls } => {
+            hir::StmtKind::Parallel { calls, .. } => {
                 for c in calls {
                     self.value(c);
                 }

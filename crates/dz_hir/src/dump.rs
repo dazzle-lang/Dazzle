@@ -194,10 +194,15 @@ impl<'a> Dumper<'a> {
                 self.line(format_args!("defer"));
                 self.nest(|d| d.stmt(inner));
             }
-            StmtKind::Parallel { calls } => {
+            StmtKind::Parallel { calls, results } => {
                 self.line(format_args!("parallel"));
                 self.nest(|d| {
-                    for c in calls {
+                    for (c, r) in calls.into_iter().zip(results) {
+                        if let Some(r) = r {
+                            let name = d.local_name(r);
+                            let ty = d.names.name_of_type(&body.local(r).ty);
+                            d.line(format_args!("into {name}: {ty}"));
+                        }
                         d.expr(c);
                     }
                 });

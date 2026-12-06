@@ -1,0 +1,8 @@
+total 998500 bounds -500 2497 mesh hill 100 calls 1
+failed: empty
+parsed 123 -1 0
+drop kept
+drop later
+passed on: not a number
+first failure -1
+all well 42

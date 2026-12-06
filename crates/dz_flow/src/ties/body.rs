@@ -5196,13 +5196,21 @@ impl Analysis<'_> {
             // arguments: every argument is evaluated before any call starts, but a place one
             // call kills is one it writes, which no other call may reach (spec §22.3), so
             // the order cannot show.
-            hir::StmtKind::Parallel { calls } => {
+            // A call's result is bound to the local it is written into as a `let` binds one:
+            // a view it returns is tied as its signature says, and the `let` after the block
+            // takes it from there (T-0267).
+            hir::StmtKind::Parallel { calls, results } => {
                 let mut reached = Vec::new();
-                for call in calls {
+                for (i, call) in calls.into_iter().enumerate() {
                     let saved = self.parallel.replace((call, Vec::new()));
-                    self.expr(call);
+                    let value = self.expr(call);
                     let found = std::mem::replace(&mut self.parallel, saved);
                     reached.push((call, found.map(|(_, f)| f).unwrap_or_default()));
+                    if let Some(result) = results.get(i).copied().flatten() {
+                        let value = self.passed(call, value);
+                        self.bind(result, value);
+                        self.scopes.last_mut().unwrap().push(Exit::Drop(result));
+                    }
                 }
                 if self.regions.is_none() && self.homes.is_none() {
                     self.parallel_conflicts(&reached);

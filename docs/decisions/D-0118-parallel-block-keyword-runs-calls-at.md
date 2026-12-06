@@ -29,7 +29,8 @@ programs; `parallel` appeared only in two comments, and says what the block does
 **What the block is.**
 
 - Each statement is one call to a function or a method, returning nothing (DZ0597). Results
-  are not handed back yet, the user's choice for this step (T-0267).
+  are not handed back yet, the user's choice for this step (T-0267). Since r211 a line may be
+  a `let` of a call, bound after the block (D-0153).
 - Every argument, receiver and default is evaluated first, in order, on the thread running the
   block; then the first call runs there and each other on a thread of its own, the user's
   choice over a persistent pool, which comes with the job system (T-0011); the block ends when

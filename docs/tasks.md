@@ -23,10 +23,11 @@ open, moved as it stood, and C as Dazzle's output.
    (D-0146, T-0352, done 2026-12-05), and `dz_cpp` is gone: C is the only output (T-0342,
    done 2026-12-05, r189).
 2. **Threads, the rest of M19.** Closures (T-0259, done 2026-12-06); a `parallel for` that collects, and jobs
-   with dependencies (T-0011); results handed back by a `parallel` block (T-0267); `Once<T>`
-   and a channel (T-0296, done 2026-12-06, D-0152); the ECS proof (T-0295, T-0301); per-type
-   atomic counts (T-0278); and what the ties check refuses that it could follow (T-0284,
-   T-0285, T-0286, T-0298; T-0297 settled 2026-12-06 as a spec change, r210).
+   with dependencies (T-0011); results handed back by a `parallel` block (T-0267, done
+   2026-12-06, D-0153); `Once<T>` and a channel (T-0296, done 2026-12-06, D-0152); the ECS
+   proof (T-0295, T-0301); per-type atomic counts (T-0278); and what the ties check refuses
+   that it could follow (T-0284, T-0285, T-0286, T-0298; T-0297 settled 2026-12-06 as a spec
+   change, r210).
 3. **Working with an agent, the rest of M20.** Diagnostics for habits from Rust and C++
    (T-0059, done 2026-12-06, with what an agent's SDL2 game met: T-0411 to T-0417, T-0419),
    checking a game headless (T-0065, done 2026-12-06, as a pattern in the agent's guide),
@@ -413,10 +414,9 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M19 — Threads (13 open)
+## M19 — Threads (12 open)
 
 - **[T-0011](tasks/T-0011-threads-mutex-atomics-job-system.md)** Threads, a mutex, atomics and a job system · feature, concurrency
-- **[T-0267](tasks/T-0267-parallel-block-hands-back-its-calls.md)** A parallel block hands back its calls' results · feature, concurrency
 - **[T-0278](tasks/T-0278-rc-counts-atomic-per-type-or.md)** Rc counts atomic per type or per field, not for the whole program · design, concurrency
 - **[T-0284](tasks/T-0284-kills-clause-naming-one-type-part.md)** A kills clause naming one type's part is not followed through a function value (DZ0436) · feature, checker
 - **[T-0285](tasks/T-0285-dz0424-on-type-part-does-not.md)** DZ0424 on a type's part does not say which type: it names m_entries[*] · feature, checker
@@ -443,7 +443,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0397](tasks/T-0397-value-made-on-every-pass-returned.md)** A value made on every pass and returned through a local is offered the caller's region · feature, ownership
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 
-## none — not scheduled (21 open)
+## none — not scheduled (22 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -466,3 +466,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0424](tasks/T-0424-edit-emit-c-still-remakes-every.md)** An edit's emit C still remakes every file: 165 ms at 100 modules where the module's lowering is 7 ms · bug, codegen
 - **[T-0430](tasks/T-0430-build-parses-resolves-type-checks-whole.md)** A build parses, resolves and type-checks the whole program again after an edit · deferral, driver
 - **[T-0434](tasks/T-0434-dz0415-help-suggests-kills-p-for.md)** DZ0415's help suggests kills p[*] for a pointer to a struct, which DZ0562 refuses · bug, ownership
+- **[T-0435](tasks/T-0435-struct-own-drop-that-prints-skipped.md)** A struct's own drop that prints is skipped when the value is built in a region · bug, ownership

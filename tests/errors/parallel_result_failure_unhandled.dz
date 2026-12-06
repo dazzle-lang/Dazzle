@@ -1,0 +1,18 @@
+// expect: DZ0510
+// A failure is handled where the call is, in a `parallel` block as anywhere: a `let` of a
+// fallible call takes an `or` clause, which runs after the block (spec §9.7, §22.3).
+
+fn parse(text: &str) !-> i32 {
+    if text.byte_len == 0 {
+        return error("empty")
+    }
+    return 1
+}
+
+fn main() {
+    parallel {
+        let a = parse("1")
+        let b = parse("") or 0
+    }
+    println!("{} {}", a, b)
+}

@@ -57,6 +57,7 @@ pub(crate) fn link_bases(r: &mut Resolution, ws: &Workspace, module: ModuleId, p
         exported: None,
         self_methods: Vec::new(),
         trait_fns: Vec::new(),
+        parallel_results: Vec::new(),
     };
     w.imports(&pf.ast);
     let links: Vec<(SymbolId, SymbolId)> = pf
@@ -105,6 +106,7 @@ pub(crate) fn resolve_file(
         exported: None,
         self_methods: Vec::new(),
         trait_fns: Vec::new(),
+        parallel_results: Vec::new(),
     };
     w.imports(&pf.ast);
     for item in &pf.ast.items {
@@ -147,6 +149,10 @@ struct Walker<'a, 'w> {
     /// declares one (D-0123). The only answer here that reads past the module's
     /// dependencies, so what keeping a walk between analyses has to check (T-0023).
     trait_fns: Vec<String>,
+    /// While a `parallel { … }` block is walked: what each of its earlier lines' `let`s
+    /// binds, with the binding's span, and how many scopes were open around the block. A
+    /// line naming one is DZ0324, since its result is there only after the block.
+    parallel_results: Vec<(String, Span, usize)>,
 }
 
 impl<'a, 'w> Walker<'a, 'w> {
@@ -422,6 +428,7 @@ impl<'a, 'w> Walker<'a, 'w> {
     }
 
     fn bind_pattern(&mut self, p: &Pat) {
+        // `pattern_names` reads the same shapes.
         match &p.kind {
             PatKind::Ident(i) => self.bind(&i.name, i.span),
             PatKind::Tuple(elems) => {
@@ -926,6 +933,65 @@ impl<'a, 'w> Walker<'a, 'w> {
         self.pop_scope();
     }
 
+    /// `parallel { … }` opens no scope: its `let`s bind into the block around it, after the
+    /// block, since every call starts before any has finished (spec §22.3, T-0267).
+    fn parallel(&mut self, b: &Block) {
+        let depth = self.scopes.len();
+        let saved = std::mem::take(&mut self.parallel_results);
+        let mut lets = Vec::new();
+        for s in &b.stmts {
+            match &s.kind {
+                StmtKind::Let(l) => {
+                    if let Some(t) = &l.ty {
+                        self.ty(t);
+                    }
+                    if let Some(init) = &l.init {
+                        self.expr(init);
+                    }
+                    let mut names = Vec::new();
+                    pattern_names(&l.pat, &mut names);
+                    for (name, span) in names {
+                        self.parallel_results.push((name, span, depth));
+                    }
+                    lets.push(&l.pat);
+                }
+                _ => self.stmt(s),
+            }
+        }
+        self.parallel_results = saved;
+        for pat in lets {
+            self.bind_pattern(pat);
+        }
+    }
+
+    /// A line of a `parallel` block naming an earlier line's result, which no scope opened
+    /// since the block binds again: DZ0324. True when reported.
+    fn parallel_result_named(&mut self, name: &Ident) -> bool {
+        let Some(&(_, bound, depth)) =
+            self.parallel_results.iter().rev().find(|(n, ..)| *n == name.name)
+        else {
+            return false;
+        };
+        if self.scopes[depth.min(self.scopes.len())..].iter().any(|s| s.contains_key(&name.name)) {
+            return false;
+        }
+        let file = self.file;
+        self.error(
+            Diagnostic::error(
+                codes::PARALLEL_RESULT_USED,
+                format!("`{}` is not there until the `parallel` block ends", name.name),
+            )
+            .at(file, name.span, "another call of the block makes this")
+            .with_label(dz_diag::Label::secondary(file, bound, "bound here"))
+            .with_help(
+                "the calls of `parallel { … }` all start before any has finished, so a \
+                 result is bound only after the block; make the call that needs it after \
+                 the block (spec §22.3)",
+            ),
+        );
+        true
+    }
+
     fn stmt(&mut self, s: &Stmt) {
         match &s.kind {
             // Expanded or stripped before resolution (spec §12.5, §12.10).
@@ -960,7 +1026,7 @@ impl<'a, 'w> Walker<'a, 'w> {
                 self.pop_scope();
             }
             StmtKind::Defer(inner) => self.stmt(inner),
-            StmtKind::Parallel(b) => self.block(b),
+            StmtKind::Parallel(b) => self.parallel(b),
             StmtKind::Item(item) => self.item(item),
             StmtKind::Ignore | StmtKind::Error => {}
         }
@@ -1413,6 +1479,9 @@ impl<'a, 'w> Walker<'a, 'w> {
     }
 
     fn resolve_head(&mut self, name: &Ident, use_kind: PathUse, qualified: bool) -> Head {
+        if !qualified && !self.parallel_results.is_empty() && self.parallel_result_named(name) {
+            return Head::Local;
+        }
         if !qualified && self.is_local(&name.name) {
             return Head::Local;
         }
@@ -1894,5 +1963,18 @@ fn removed_reflection(name: &str) -> Option<&'static str> {
         "typeinfo" => Some("a `Type` answers for itself: `t.name()`, `t.fields()` (spec §13.1)"),
         "TypeId" | "TypeInfo" => Some("`Type` replaced it, from `typeof<T>()` (spec §13.1)"),
         _ => None,
+    }
+}
+
+/// The names a `let` pattern binds, with their spans, as `bind_pattern` binds them.
+fn pattern_names(p: &Pat, out: &mut Vec<(String, Span)>) {
+    match &p.kind {
+        PatKind::Ident(i) if i.name != "_" => out.push((i.name.clone(), i.span)),
+        PatKind::Tuple(elems) => {
+            for e in elems {
+                pattern_names(e, out);
+            }
+        }
+        _ => {}
     }
 }

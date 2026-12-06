@@ -459,8 +459,14 @@ pub enum StmtKind {
     /// Every argument of every call is evaluated first, in order, on this thread; then the
     /// calls run at the same time, and the statement ends when all of them have. A call the
     /// checker refused is an `Error` node, so the list keeps one entry per statement.
+    ///
+    /// `results` has one entry per call: the local a `let` line's call writes its value
+    /// into, declared by this statement, or `None` for a call that returns nothing. Each
+    /// such local is read once, by the `let` the checker places after this statement, which
+    /// binds the line's pattern and runs its `or` clause, in written order (T-0267).
     Parallel {
         calls: Vec<ExprId>,
+        results: Vec<Option<LocalId>>,
     },
     /// A declaration nested in a body. It is checked and emitted as an item; the statement
     /// position only records where it appeared.

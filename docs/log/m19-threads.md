@@ -1116,3 +1116,24 @@ The user took the spec change over a second trait: a query keeps `indexed()` in 
 is the spec, `ParallelIterate`'s doc, and a case in `tests/run/parallel_for` that writes
 each pass's count into its element and checks the counts are distinct and below `passes()`,
 the two things that do not depend on how many cores the machine has.
+
+## What a `parallel` block hands back (T-0267, r211; 2026-12-06)
+
+The user chose a `let` per line over a tuple-valued block (D-0153), since positions let a
+call added later or a `bool` read from the wrong place go unnoticed, and allowed `or return`,
+the first failure in written order. The `or` clauses run after the block, on its thread,
+rather than on the workers: in written order, and held to nothing of §22.2.
+
+The block keeps one HIR statement; a `let` line's call writes into a hidden local the
+statement declares, and the checker places an ordinary `let` after the block that reads it.
+Every later phase then sees the `let` it always saw, moves and placement included, and only
+the ties walk learned to bind the hidden local from its call, which ties a returned view. The
+resolver binds the names after the block, and a line naming an earlier line's result is
+DZ0324. Two details came out of running it. A clause's own block took the pending `let`s
+into itself, so they are handed over only when all are made. And the hidden local, dropped as
+a moved-from value at the end of its scope, ran a program's own `drop` on nothing, so its
+drop leaves the scope once its `let` has moved it out.
+
+ThreadSanitizer, on the test's `or return` case, found two workers making errors at once
+into the runtime's one ring of four messages; it is each thread's own now. T-0435 records a
+region skipping a `drop` that prints, met writing the test.

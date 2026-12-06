@@ -1,6 +1,6 @@
 # 22. Threads
 
-`[DECIDED — D-0096, D-0112, D-0118, D-0119, D-0120; partly built: §22.2, §22.5, §22.6, §22.9 to §22.11 and §22.12 are, and so are `parallel { … }` and `parallel for`, `Rc` in them included, and §22.8, but for results (T-0267)]` Threads keep the promise Dazzle makes on
+`[DECIDED — D-0096, D-0112, D-0118, D-0119, D-0120; partly built: §22.2, §22.5, §22.6, §22.9 to §22.11 and §22.12 are, and so are `parallel { … }` and `parallel for`, `Rc` in them included, and §22.8]` Threads keep the promise Dazzle makes on
 one thread (§1.1): **a program with no `unsafe` has no undefined behaviour**, data races
 included. They do it without changing single-threaded code: everything §5 to §14 allow on one
 thread stays allowed, a `&mut` beside a `&` included (D-0094). The stricter rule of this
@@ -118,7 +118,7 @@ own per pass and is merged after; how `std` helps with that is not designed yet.
 consumes an array it owns, moving each element out, is not supported yet.
 
 **`parallel { … }`** runs a few calls at the same time, and ends when every one has
-`[DECIDED — D-0118]`:
+`[DECIDED — D-0118, D-0153]`:
 
 ```dz
 parallel {
@@ -127,9 +127,32 @@ parallel {
 }
 ```
 
-- **Each line is one call**, to a function or a method, that returns nothing (DZ0597). A
-  `let`, an assignment or a loop is worked out before the block; a result is written through a
-  `&mut` argument. Handing results back is not designed yet.
+- **Each line is one call**, to a function or a method, or a `let` of one (DZ0597). An
+  assignment, a loop or a value that is not a call is worked out before the block, and a call
+  whose result no `let` binds must return nothing. A block a `defer` runs (§6.5) binds
+  nothing, since it runs after everything that could read a result.
+- **A `let` binds what its call returns** after the block: the name is a local of the block
+  around it from the next statement on, and no line of the block may name it (DZ0324), since
+  every call starts before any has finished. A pattern takes a tuple apart, `let (lo, hi) =
+  bounds(&xs)`, and a declared type is what the call returns. The result is made on the
+  thread that ran the call and read on this one, so its type is `Send` (DZ0599), and what it
+  owns is on the heap (§22.6); a view a call returns, `-> &T in xs`, is tied as its signature
+  says, as after any call.
+- **A fallible call's `let` takes its `or`** there, as anywhere (§9.7). The clause runs after
+  every call has finished, on this thread, one `let` after another in the order written: `or
+  return` passes on the first line's failure in that order, and what the other lines made is
+  dropped as the function leaves.
+
+```dz
+parallel {
+    let mesh = build_mesh(&chunk)
+    let path = find_path(&grid, start, goal) or Path::empty()
+    let count = load_count("units.txt") or return
+    log_frame(&stats)
+}
+draw(&mesh, &path, count)
+```
+
 - **Every argument is evaluated first**, in order, on the thread that runs the block, the
   receiver and default arguments included; then the calls start. So what the arguments make
   and what they move is done before any call runs.
@@ -144,7 +167,7 @@ parallel {
   `Rc` or a `Weak` crosses as §22.4 says.
 
 A block may be in any function, `main` and a call of another block included; it opens no
-scope of its own, since it declares nothing.
+scope of its own, and its `let`s declare into the block around it.
 
 **`spawn`** starts a thread that lives on its own, `spawn(physics_thread, inbox, outbox)`,
 and gives back a handle that joins it (§22.11). It is a plain generic function: its

@@ -150,6 +150,13 @@ impl<'a> Gen<'a> {
                     let _ = writeln!(body, "    if (v->has) {{ {g}(&v->value); }}");
                 }
             }
+            // Held only by a `parallel` block's call until the `let` after it reads it: the
+            // value if it succeeded (T-0267). An `Error` owns nothing.
+            Ty::Fallible(inner) => {
+                if let Some(g) = self.drop_glue(inner) {
+                    let _ = writeln!(body, "    if (v->ok) {{ {g}(&v->value); }}");
+                }
+            }
             Ty::Tuple(ts) => {
                 for (i, t) in ts.iter().enumerate().rev() {
                     if let Some(g) = self.drop_glue(t) {

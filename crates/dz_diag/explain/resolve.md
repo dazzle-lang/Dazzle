@@ -530,3 +530,47 @@ fn main() {
     println!("{}", p.first())
 }
 ```
+
+## DZ0324
+
+The calls of `parallel { … }` all start before any of them has finished, so what one line's
+`let` binds is not there for another line: it is bound after the block (spec §22.3). A call
+that needs another's result is made after the block.
+
+```dz
+fn count(xs: &List<i32>) -> i32 {
+    return xs.len() as i32
+}
+
+fn twice(n: i32) -> i32 {
+    return n * 2
+}
+
+fn main() {
+    let xs = List<i32>()
+    parallel {
+        let n = count(&xs)
+        let d = twice(n)
+    }
+    println!("{}", d)
+}
+```
+
+```dz
+fn count(xs: &List<i32>) -> i32 {
+    return xs.len() as i32
+}
+
+fn twice(n: i32) -> i32 {
+    return n * 2
+}
+
+fn main() {
+    let xs = List<i32>()
+    parallel {
+        let n = count(&xs)
+    }
+    let d = twice(n)
+    println!("{}", d)
+}
+```

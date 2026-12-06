@@ -1528,6 +1528,12 @@ struct Body<'a, 'c> {
     parallel_call: Option<Span>,
     /// What that call needs of the main thread, and why.
     parallel_needs: Vec<(Span, String)>,
+    /// The `let`s of the `parallel` block just checked, which the block around it places
+    /// after the block's statement (spec §22.3, T-0267).
+    parallel_after: Vec<hir::StmtId>,
+    /// Set while the statement a `defer` runs at scope exit is checked: a `parallel` block
+    /// there binds nothing, since nothing after it could read a result (spec §22.3).
+    deferred: bool,
     /// The first node built for each spread of a tuple holding a pack, by the spread's span:
     /// the rest of its elements are `SpreadRest`s of it, so the tuple is taken once (§8.7).
     spread_leads: HashMap<(u32, u32), hir::ExprId>,
@@ -1658,6 +1664,8 @@ impl<'a, 'c> Body<'a, 'c> {
             parallel_call: None,
             spread_leads: HashMap::new(),
             parallel_needs: Vec::new(),
+            parallel_after: Vec::new(),
+            deferred: false,
             parallel_loops: Vec::new(),
             binding_prefix: false,
             read_only_fields: Vec::new(),
@@ -3467,6 +3475,8 @@ impl<'a, 'c> Body<'a, 'c> {
                 _ => self.stmt(s),
             };
             stmts.push(id);
+            // A `parallel` block's `let`s, bound after it (spec §22.3).
+            stmts.append(&mut self.parallel_after);
         }
         self.pop();
         CheckedBlock { ty: result, id: self.hir.block(b.span, stmts) }
@@ -3652,7 +3662,12 @@ impl<'a, 'c> Body<'a, 'c> {
                 hir::StmtKind::While { cond: c.id, body, label, forever: w.is_loop && !left }
             }
             StmtKind::For(f) => self.for_stmt(f),
-            StmtKind::Defer(inner) => hir::StmtKind::Defer(self.stmt(inner)),
+            StmtKind::Defer(inner) => {
+                let outer = std::mem::replace(&mut self.deferred, true);
+                let inner = self.stmt(inner);
+                self.deferred = outer;
+                hir::StmtKind::Defer(inner)
+            }
             StmtKind::Parallel(b) => self.parallel_stmt(b),
             // Nested declarations are checked by the top-level walk.
             StmtKind::Ignore => {
@@ -12138,6 +12153,19 @@ impl<'a, 'c> Body<'a, 'c> {
             Some((guarded, _, _)) => guarded,
             None => subject,
         };
+        self.or_on(subject, operand.span, clause, e, stmt_position)
+    }
+
+    /// `or` on an operand already checked: what a `parallel` block's `let` line applies to
+    /// the result its call left (spec §22.3), and the rest of [`Self::or_expr`].
+    pub(super) fn or_on(
+        &mut self,
+        subject: Checked,
+        operand_span: Span,
+        clause: &OrClause,
+        e: &Expr,
+        stmt_position: bool,
+    ) -> Checked {
         // `b or 5` with `b: &u32?` — what `^u32? or return` gives — reads the optional the
         // reference refers to, as a reference reads as its value wherever one is wanted
         // (18.35). Only a copy: taking a move-only payload out would move out of a borrow.
@@ -12147,7 +12175,7 @@ impl<'a, 'c> Body<'a, 'c> {
                     let n = self.cx.name_of(inner);
                     self.cx.error_help(
                         codes::MOVE_OUT_OF_BORROW,
-                        operand.span,
+                        operand_span,
                         format!("`or` would move the value out of this `&{n}`"),
                         "a reference to an optional that cannot be copied",
                         "refer to the value instead: `if let &v = …` (spec §9.4)",
@@ -12178,7 +12206,7 @@ impl<'a, 'c> Body<'a, 'c> {
                 let n = self.cx.name_of(t);
                 self.cx.error_help(
                     codes::NOT_FALLIBLE,
-                    operand.span,
+                    operand_span,
                     format!("`or` needs something that can fail, found `{n}`"),
                     "this cannot fail",
                     "`or` applies to a fallible call, a `T?`, or a `^T` (spec §9.4)",

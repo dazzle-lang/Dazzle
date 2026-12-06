@@ -42,7 +42,7 @@ A program with no `unsafe` has no data race, checked at compile time, and single
 | What | Tasks |
 |---|---|
 | `Once` and a channel in the standard library | T-0296 |
-| Results handed back by a `parallel` block: today each call returns nothing, and writes its result through a `&mut` argument | T-0267 |
+| Results handed back by a `parallel` block, each line's bound by a `let` after the block | T-0267 |
 | [Closures](spec/07-declarations.md) (D-0112) | T-0259 |
 | A way for a `parallel for` to collect, such as two units striking one target | T-0011 |
 | Jobs a program hands the pool of workers itself, with dependencies between them | T-0011 |
