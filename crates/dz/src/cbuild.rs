@@ -539,7 +539,7 @@ pub fn build(
     if msvc {
         let link =
             msvc_link(&cc, &opt, lto.is_some(), optimize, &objects, &lib_objects, &exe, &inputs);
-        let exe = link_with(link, &cc, exe, timings, started)?;
+        let exe = link_with(link, &cc, exe, ws, timings, started)?;
         return Ok(Built {
             exe,
             cc,
@@ -637,8 +637,10 @@ pub fn build(
         };
         if !o.status.success() {
             let stderr = String::from_utf8_lossy(&o.stderr);
-            if !crate::build::linker_failure(&stderr) {
-                link_failed(&driver, &o);
+            if !crate::build::linker_failure(&stderr)
+                || crate::build::missing_library(&stderr).is_some()
+            {
+                link_failed(&driver, &o, ws);
                 return Err(ExitCode::FAILURE);
             }
             let why = stderr.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
@@ -663,7 +665,7 @@ pub fn build(
             reflects: out.reflects,
         });
     }
-    let exe = link_with(link, &driver, exe, timings, started)?;
+    let exe = link_with(link, &driver, exe, ws, timings, started)?;
     Ok(Built {
         exe,
         cc,
@@ -1012,8 +1014,12 @@ fn msvc_link(
 /// Says why a link failed. A link error is almost never the compiler's: the code was
 /// accepted, and what is missing is a definition, most often a library's that nothing
 /// compiles, so that is told apart from the rest, as the C++ build did.
-fn link_failed(cc: &str, o: &std::process::Output) {
+fn link_failed(cc: &str, o: &std::process::Output, ws: &dz_project::Workspace) {
     let text = crate::toolchain::complaints(cc, o);
+    if let Some(name) = crate::build::missing_library(&text) {
+        eprintln!("{}", missing_library(cc, text.trim(), &name, ws));
+        return;
+    }
     if !crate::build::linker_failure(&text) {
         eprintln!("error: linking failed:\n{text}");
         return;
@@ -1029,17 +1035,84 @@ fn link_failed(cc: &str, o: &std::process::Output) {
     );
 }
 
+/// What to say of a library the linker could not find, `name` as the program named it
+/// (T-0407): who asked for it, where it was looked for, and a file of nearly that name
+/// there, which is how a Debug postfix or a misspelt name shows.
+fn missing_library(cc: &str, text: &str, name: &str, ws: &dz_project::Workspace) -> String {
+    let mut out = format!(
+        "error: the linker could not find the library `{name}`\n  = note: using {cc}\n{text}\n"
+    );
+    let asked = ws.cpp_libs().into_iter().find(|(_, l)| l.link_libs.iter().any(|n| n == name));
+    let module = ws.modules().find(|m| m.cpp.link_libs.iter().any(|n| n == name));
+    match (asked, module) {
+        (Some((_, lib)), _) if lib.cmake.is_some() => out.push_str(&format!(
+            "  = note: `{}` asks for it: the pkg-config file its CMake build installed, or \
+             its recipe's `link_libs`\n",
+            lib.name
+        )),
+        (Some((m, lib)), _) => out.push_str(&format!(
+            "  = note: `[cpp.libs.{}]` asks for it in its `link_libs` ({})\n",
+            lib.name,
+            m.manifest_path.display()
+        )),
+        (None, Some(m)) => out.push_str(&format!(
+            "  = note: `[cpp] link_libs` asks for it ({})\n",
+            m.manifest_path.display()
+        )),
+        (None, None) => {}
+    }
+    let dirs = ws.link_inputs().dirs;
+    if dirs.is_empty() {
+        out.push_str(
+            "  = note: no `lib_dirs` were given: only the linker's own folders were searched\n",
+        );
+    } else {
+        let list: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
+        out.push_str(&format!(
+            "  = note: searched {}, then the linker's own folders\n",
+            list.join(", ")
+        ));
+    }
+    // `libSDL2-staticd.a` beside a missing `-lSDL2-static`: a Debug postfix (T-0408), or a
+    // name that is nearly right.
+    let stem = name.strip_prefix(':').unwrap_or(name).to_lowercase();
+    let near: Vec<String> = dirs
+        .iter()
+        .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|f| {
+            let f = f.to_lowercase();
+            let bare = f.strip_prefix("lib").unwrap_or(&f);
+            (f.ends_with(".a")
+                || f.ends_with(".lib")
+                || f.ends_with(".so")
+                || f.ends_with(".dylib"))
+                && (bare.starts_with(&stem) || f.starts_with(&stem))
+        })
+        .collect();
+    if !near.is_empty() {
+        out.push_str(&format!("  = note: nearly that name, there: {}\n", near.join(", ")));
+    }
+    out.push_str(
+        "  = help: a library file is missing, not a definition: check the name (no `lib` \
+         prefix, no extension), that the library was built, and that its folder is in the \
+         recipe's `lib_dirs` (spec §15.1)",
+    );
+    out
+}
+
 fn link_with(
     mut link: Command,
     cc: &str,
     exe: PathBuf,
+    ws: &dz_project::Workspace,
     timings: &mut dz_driver::Timings,
     started: Instant,
 ) -> Result<PathBuf, ExitCode> {
     match link.output() {
         Ok(o) if o.status.success() => {}
         Ok(o) => {
-            link_failed(cc, &o);
+            link_failed(cc, &o, ws);
             return Err(ExitCode::FAILURE);
         }
         Err(e) => {

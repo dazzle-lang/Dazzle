@@ -2,7 +2,7 @@
 id: T-0407
 title: A missing library is reported as a symbol nothing defines
 milestone: M7b
-status: open
+status: done
 kind: bug
 area: tooling
 ---
@@ -28,9 +28,19 @@ GNU link.
 recipe asked for it if one did (its `link_libs`, or its install's pkg-config file), and the
 folders searched. Unit tests over each linker's text, as `linker_failure` would have.
 
+**Done (2026-12-06).** `build::missing_library` finds the library a failed link could not
+find, in GNU ld's, lld's, mold's, Apple ld's (both spellings), `link.exe`'s and lld-link's
+words,
+before the link is counted an unresolved symbol. `link_failed` then says "the linker could not
+find the library `SDL2-static`", which recipe asks for it (a CMake recipe's install or
+`link_libs`, a source recipe's `link_libs`, or `[cpp] link_libs`), the `lib_dirs` searched,
+and any file of nearly that name there, which is how a Debug postfix shows (T-0408). An
+optimised build no longer tries the link again without LTO for a missing library. Unit test
+`a_missing_library_is_named_in_every_linkers_words` in `crates/dz/src/build.rs`.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
-| The classifier | `linker_failure`, `crates/dz/src/build.rs` |
-| The message | `link_failed`, `crates/dz/src/cbuild.rs` |
+| The classifier | `linker_failure`, `missing_library`, `crates/dz/src/build.rs` |
+| The message | `link_failed`, `missing_library`, `crates/dz/src/cbuild.rs` |

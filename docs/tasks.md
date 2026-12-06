@@ -344,7 +344,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0395](tasks/T-0395-kill-under-rc-payload-refuses-every.md)** A kill under an Rc's payload refuses every view into it · feature, ownership
 - **[T-0396](tasks/T-0396-reversed-slice-panic-names-wrong-index.md)** A reversed slice's panic names the wrong index, and some kills are reported twice · bug, diagnostics
 
-## M7b — Full C and C++ interop (17 open)
+## M7b — Full C and C++ interop (16 open)
 
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
@@ -358,7 +358,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0381](tasks/T-0381-c-function-pointer-non-optional-fn.md)** A C function pointer is a non-optional fn, yet zero by default · bug, interop
 - **[T-0399](tasks/T-0399-packed-class-class-or-array-member.md)** A packed class's class or array member reaches C++ misaligned · bug, interop
 - **[T-0400](tasks/T-0400-c-class-with-initialised-const-member.md)** A C++ class with an initialised const member is refused a default C++ gives it · bug, interop
-- **[T-0407](tasks/T-0407-missing-library-reported-as-symbol-nothing.md)** A missing library is reported as a symbol nothing defines · bug, tooling
 - **[T-0408](tasks/T-0408-pkg-config-file-l-that-names.md)** A pkg-config file's -l that names no installed library is linked anyway · feature, interop
 - **[T-0409](tasks/T-0409-two-dz-processes-building-one-cmake.md)** Two dz processes building one CMake tree: DZ0709 after a build that just ran · bug, tooling
 - **[T-0418](tasks/T-0418-first-cmake-build-takes-minutes-with.md)** A first CMake build takes minutes with no warning, and there is no command that only builds dependencies · feature, tooling

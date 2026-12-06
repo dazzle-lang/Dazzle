@@ -239,6 +239,60 @@ pub(crate) fn linker_failure(stderr: &str) -> bool {
     MARKS.iter().any(|m| stderr.contains(m))
 }
 
+/// The library a failed link could not find, as the program named it (`SDL2` for `-lSDL2`
+/// or `SDL2.lib`), if that is why it failed (T-0407). A missing library file is another
+/// mistake from a missing definition, though a GNU link ends both with "ld returned", so
+/// it is looked for first. Each linker says it its own way:
+///
+/// - GNU ld: `cannot find -lSDL2` (newer ones add `: No such file or directory`);
+/// - lld: `unable to find library -lSDL2`, and mold `library not found: SDL2`;
+/// - Apple's ld: `library not found for -lSDL2`, and since Xcode 15 `library 'SDL2' not found`;
+/// - `link.exe`: `LNK1181: cannot open input file 'SDL2.lib'`, and lld-link
+///   `could not open 'SDL2.lib': no such file or directory`.
+pub(crate) fn missing_library(text: &str) -> Option<String> {
+    // After `-l`: up to the end of the word, less a colon ld puts after it. `-l:file.a`,
+    // GNU's way to name a file, keeps its own colon.
+    let after_l = |rest: &str| -> Option<String> {
+        let word = rest.trim_start().strip_prefix("-l")?.split_whitespace().next()?;
+        let name = word.strip_suffix(':').unwrap_or(word).trim_matches(['\'', '"', '`']);
+        (!name.is_empty()).then(|| name.to_owned())
+    };
+    // Between quotes, a `.lib` file: an object file that cannot be opened is not a library.
+    let quoted_lib = |rest: &str| -> Option<String> {
+        let rest = rest.trim_start().strip_prefix(['\'', '"', '`'])?;
+        let file = &rest[..rest.find(['\'', '"', '`'])?];
+        let name = Path::new(file).file_name()?.to_string_lossy().into_owned();
+        let stem = name.strip_suffix(".lib").or_else(|| name.strip_suffix(".LIB"))?;
+        Some(stem.to_owned())
+    };
+    for line in text.lines() {
+        for mark in ["cannot find", "unable to find library", "library not found for"] {
+            if let Some(name) = line.find(mark).and_then(|i| after_l(&line[i + mark.len()..])) {
+                return Some(name);
+            }
+        }
+        // mold, which a debug build links with where it is installed.
+        if let Some(i) = line.find("library not found: ") {
+            let name = line[i + "library not found: ".len()..].split_whitespace().next();
+            if let Some(name) = name.filter(|n| !n.is_empty()) {
+                return Some(name.to_owned());
+            }
+        }
+        if let Some(i) = line.find("library '") {
+            let rest = &line[i + "library '".len()..];
+            if let Some(end) = rest.find("' not found") {
+                return Some(rest[..end].to_owned());
+            }
+        }
+        for mark in ["cannot open input file", "could not open"] {
+            if let Some(name) = line.find(mark).and_then(|i| quoted_lib(&line[i + mark.len()..])) {
+                return Some(name);
+            }
+        }
+    }
+    None
+}
+
 /// `text` with every `#line N "path"` whose path `renames` holds naming its replacement
 /// instead: `std`'s pseudo-paths their real copies, and relative paths absolute ones.
 pub(crate) fn with_embedded_lines(
@@ -278,4 +332,37 @@ pub(crate) fn with_embedded_lines(
     }
     out.push_str(&text[copied..]);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{linker_failure, missing_library};
+
+    /// T-0407: a missing library file is told apart from a missing definition, in each
+    /// linker's words, and named as the program named it.
+    #[test]
+    fn a_missing_library_is_named_in_every_linkers_words() {
+        let cases = [
+            ("/usr/bin/ld: cannot find -lSDL2-static: No such file or directory\ncollect2: error: ld returned 1 exit status", "SDL2-static"),
+            ("ld: cannot find -lSDL2-static\nclang: error: linker command failed with exit code 1", "SDL2-static"),
+            ("/usr/bin/ld: cannot find -l:libtally.a: No such file or directory", ":libtally.a"),
+            ("ld.lld: error: unable to find library -lSDL2", "SDL2"),
+            ("mold: fatal: library not found: SDL2\ncollect2: error: ld returned 1 exit status", "SDL2"),
+            ("ld: library not found for -lSDL2\nclang: error: linker command failed", "SDL2"),
+            ("ld: library 'SDL2' not found\nclang: error: linker command failed", "SDL2"),
+            ("LINK : fatal error LNK1181: cannot open input file 'SDL2-static.lib'", "SDL2-static"),
+            ("lld-link: error: could not open 'C:/x/lib/SDL2.lib': no such file or directory", "SDL2"),
+        ];
+        for (text, name) in cases {
+            assert_eq!(missing_library(text).as_deref(), Some(name), "{text}");
+        }
+        // An unresolved symbol, and an object file that cannot be opened, are not.
+        let undefined = "/usr/bin/ld: main.o: undefined reference to `SDL_Init'\ncollect2: error: ld returned 1 exit status";
+        assert!(linker_failure(undefined));
+        assert_eq!(missing_library(undefined), None);
+        assert_eq!(
+            missing_library("lld-link: error: could not open 'main.obj': no such file"),
+            None
+        );
+    }
 }
