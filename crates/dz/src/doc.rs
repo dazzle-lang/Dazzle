@@ -4,6 +4,8 @@
 
 use std::process::ExitCode;
 
+use crate::words;
+
 #[cfg(not(target_family = "wasm"))]
 include!(concat!(env!("OUT_DIR"), "/embedded.rs"));
 
@@ -185,17 +187,23 @@ fn find(wanted: &str) -> Vec<Section> {
 }
 
 /// A section that says every one of `words`, with how much it is about them.
-fn score(s: &Section, words: &[String]) -> Option<(usize, String)> {
+/// How many of the words `s` says, how much, and the line that says most of them; `None`
+/// when it says none.
+fn score(s: &Section, words: &[Vec<String>]) -> Option<(usize, usize, String)> {
     let title = s.title.to_lowercase();
     let body = s.own.to_lowercase();
     let mut total = 0;
-    for w in words {
-        let said = body.matches(w.as_str()).count().min(5);
-        let named = if title.contains(w.as_str()) { 10 } else { 0 };
-        if said + named == 0 {
-            return None;
+    let mut has = 0;
+    for spelt in words {
+        let said = spelt.iter().map(|w| body.matches(w.as_str()).count()).sum::<usize>().min(5);
+        let named = if words::says(&title, spelt) { 10 } else { 0 };
+        if said + named > 0 {
+            has += 1;
         }
         total += said + named;
+    }
+    if has == 0 {
+        return None;
     }
     // The line that says most of them, past the heading.
     let line = s
@@ -204,15 +212,17 @@ fn score(s: &Section, words: &[String]) -> Option<(usize, String)> {
         .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
         .max_by_key(|l| {
             let l = l.to_lowercase();
-            words.iter().filter(|w| l.contains(w.as_str())).count()
+            words.iter().filter(|spelt| words::says(&l, spelt)).count()
         })
         .unwrap_or("");
     let line: String = line.trim().chars().take(100).collect();
-    Some((total, line))
+    Some((has, total, line))
 }
 
-fn search(words: &[String]) -> Vec<(String, String, String)> {
-    let words: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
+/// The sections that say the most of `words`, best first, and how many of them that is: all
+/// of them when any section says them all (T-0415).
+fn search(words: &[String]) -> (Vec<(String, String, String)>, usize) {
+    let words: Vec<Vec<String>> = words.iter().map(|w| words::spellings(w)).collect();
     // The changelog says everything once more, as history: not what a search is after.
     let mut all: Vec<Section> =
         spec().into_iter().filter(|s| !s.reference.starts_with("§21")).collect();
@@ -225,18 +235,20 @@ fn search(words: &[String]) -> Vec<(String, String, String)> {
             all.push(Section { reference, title, own: body.clone(), whole: body });
         }
     }
-    let mut hits: Vec<(usize, String, String, String)> = all
+    let mut hits: Vec<(usize, usize, String, String, String)> = all
         .into_iter()
         .filter_map(|s| {
-            let (score, line) = score(&s, &words)?;
+            let (has, score, line) = score(&s, &words)?;
             // What the language is, before why it was decided or how it is used.
             let first = s.reference.starts_with('§') || s.reference == "primer";
-            Some((score + if first { 5 } else { 0 }, s.reference, s.title, line))
+            Some((has, score + if first { 5 } else { 0 }, s.reference, s.title, line))
         })
         .collect();
+    let most = hits.iter().map(|h| h.0).max().unwrap_or(0);
+    hits.retain(|h| h.0 == most);
     // Stable, so equal scores keep the order above: specification first.
-    hits.sort_by_key(|h| std::cmp::Reverse(h.0));
-    hits.into_iter().take(12).map(|(_, r, t, l)| (r, t, l)).collect()
+    hits.sort_by_key(|h| std::cmp::Reverse(h.1));
+    (hits.into_iter().take(12).map(|(_, _, r, t, l)| (r, t, l)).collect(), most)
 }
 
 fn json(value: serde_json::Value) {
@@ -262,7 +274,7 @@ pub fn doc(args: &[String]) -> ExitCode {
                 eprintln!("error: `dz doc search` needs the words to look for");
                 return ExitCode::FAILURE;
             }
-            let hits = search(&args[1..]);
+            let (hits, most) = search(&args[1..]);
             if as_json {
                 let hits: Vec<_> = hits
                     .iter()
@@ -270,6 +282,10 @@ pub fn doc(args: &[String]) -> ExitCode {
                     .collect();
                 json(serde_json::Value::Array(hits));
             } else {
+                let asked = args.len() - 1;
+                if !hits.is_empty() && most < asked {
+                    println!("nothing says all {asked} of those words; these say {most}:\n");
+                }
                 for (reference, title, line) in &hits {
                     let read = match reference.strip_prefix("examples ") {
                         Some(rest) => format!("dz examples {rest}"),
@@ -279,7 +295,7 @@ pub fn doc(args: &[String]) -> ExitCode {
                 }
             }
             if hits.is_empty() {
-                eprintln!("nothing says all of those words");
+                eprintln!("nothing says any of those words");
                 return ExitCode::FAILURE;
             }
         }

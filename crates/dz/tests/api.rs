@@ -82,6 +82,16 @@ fn std_is_answered_from_anywhere() {
     let tangent = prints(&dir, &["api", "search", "tangent"]);
     assert!(tangent.starts_with("std::Float::tan\n"), "{tangent}");
 
+    // Nothing has every word: the most of them first, then fewer, and `seconds` finds
+    // `secs` (T-0415).
+    let partly = prints(&dir, &["api", "search", "seconds", "since", "instant"]);
+    assert!(partly.starts_with("nothing says all 3 of those words; these say 2"), "{partly}");
+    let since = partly.find("std::Instant::since\n").expect(&partly);
+    let secs = partly.find("std::Duration::as_secs_f32\n").expect(&partly);
+    assert!(since < secs, "two words before one: {partly}");
+    let none = prints(&dir, &["api", "search", "zzzzqqqq"]);
+    assert!(none.starts_with("nothing says any of those words"), "{none}");
+
     let (ok, missing) = dz(&dir, &["api", "Nothing"]);
     assert!(!ok && missing.contains("dz api search Nothing"), "{missing}");
     std::fs::remove_dir_all(dir).unwrap();

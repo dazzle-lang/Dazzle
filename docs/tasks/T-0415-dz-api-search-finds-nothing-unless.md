@@ -2,7 +2,7 @@
 id: T-0415
 title: dz api search finds nothing unless every word matches
 milestone: M20
-status: open
+status: done
 kind: feature
 area: llm-tooling
 ---
@@ -23,4 +23,6 @@ has the same rule and might take the same change.
 | What | Where |
 |---|---|
 | `dz api search` | `search`, `crates/dz/src/api.rs` |
-| `dz doc search` | `crates/dz/src/doc.rs` |
+| `dz doc search` | `search` and `score`, `crates/dz/src/doc.rs` |
+| A word's other spellings and a name's parts | `crates/dz/src/words.rs` |
+| Tests | `std_is_answered_from_anywhere`, `crates/dz/tests/api.rs`; `search_finds_the_section_that_says_it`, `crates/dz/tests/doc.rs` |

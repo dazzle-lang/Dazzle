@@ -11,6 +11,7 @@ use dz_lsp::ide::{api_modules, ApiItem, ApiModule};
 use serde_json::{json, Value};
 
 use crate::project::Loaded;
+use crate::words;
 
 const USAGE: &str = "usage:
     dz api                       the modules, and how many declarations each has
@@ -280,49 +281,70 @@ impl Printer<'_> {
     }
 
     fn search(&self, modules: &[ApiModule], words: &[&str]) -> ExitCode {
-        let words: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
-        let says = |text: &str| {
-            let text = text.to_lowercase();
-            words.iter().all(|w| text.contains(w.as_str()))
+        let spellings: Vec<Vec<String>> = words.iter().map(|w| words::spellings(w)).collect();
+        // How well one word fits a declaration: its whole name, one of the name's words, part
+        // of the name, the type it is in, then its signature or comment (T-0415).
+        let fit = |f: &Found, spelt: &[String]| -> u32 {
+            let name = f.item.name.to_lowercase();
+            let parts = words::parts(&f.item.name);
+            if spelt.contains(&name) {
+                5
+            } else if spelt.iter().any(|s| parts.contains(s)) {
+                4
+            } else if words::says(&name, spelt) {
+                3
+            } else if words::says(&f.path.to_lowercase(), spelt) {
+                2
+            } else if words::says(
+                &format!("{} {}", f.item.header, f.item.docs).to_lowercase(),
+                spelt,
+            ) {
+                1
+            } else {
+                0
+            }
         };
-        let whole = words.join("_");
-        // Named the word first, then named for the words, then in a type named for them,
-        // then saying them in the signature or the comment.
-        let mut found: Vec<(u8, Found)> = all(modules)
-            .into_iter()
-            .filter_map(|f| {
-                let rank = if f.item.name.to_lowercase() == whole {
-                    0
-                } else if says(&f.item.name) {
-                    1
-                } else if says(&f.path) {
-                    2
-                } else if says(&format!("{} {} {}", f.path, f.item.header, f.item.docs)) {
-                    3
-                } else {
-                    return None;
-                };
-                Some((rank, f))
-            })
-            .collect();
         // A header's thousand constants come after `std` and the project's own when they
         // fit as well: `sin` is `Float::sin` before `GL_SINGLE` (T-0414).
         let foreign = |f: &Found| {
             let key = f.path.split("::").next().unwrap_or("");
             modules.iter().any(|m| m.foreign && m.key == key)
         };
-        found.sort_by_key(|(rank, f)| (*rank, foreign(f), f.path.matches("::").count()));
+        let mut found: Vec<(usize, u32, Found)> = all(modules)
+            .into_iter()
+            .filter_map(|f| {
+                let fits: Vec<u32> = spellings.iter().map(|s| fit(&f, s)).collect();
+                let has = fits.iter().filter(|&&n| n > 0).count();
+                (has > 0).then(|| (has, fits.iter().sum(), f))
+            })
+            .collect();
+        // Every word, when anything says them all. Otherwise the most of them first, then
+        // the best fit: `seconds since instant` is `Instant::since`, then `as_secs`.
+        let most = found.iter().map(|(has, _, _)| *has).max().unwrap_or(0);
+        if most == words.len() {
+            found.retain(|(has, _, _)| *has == most);
+        }
+        found.sort_by_key(|(has, fit, f)| {
+            let depth = f.path.matches("::").count();
+            (std::cmp::Reverse(*has), std::cmp::Reverse(*fit), foreign(f), depth)
+        });
         if self.as_json {
             let list: Vec<Value> =
-                found.iter().take(MOST).map(|(_, f)| self.json(f, false)).collect();
+                found.iter().take(MOST).map(|(_, _, f)| self.json(f, false)).collect();
             say!("{}", json!(list));
             return ExitCode::SUCCESS;
         }
         if found.is_empty() {
-            say!("nothing says all of those words; `dz doc search` reads the documents");
+            say!("nothing says any of those words; `dz doc search` reads the documents");
             return ExitCode::SUCCESS;
         }
-        for (_, f) in found.iter().take(MOST) {
+        if most < words.len() {
+            say!(
+                "nothing says all {} of those words; these say {most}, then fewer:\n",
+                words.len()
+            );
+        }
+        for (_, _, f) in found.iter().take(MOST) {
             self.brief(f);
         }
         if found.len() > MOST {

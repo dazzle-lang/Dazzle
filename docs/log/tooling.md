@@ -3858,3 +3858,13 @@ is written as one. `Float`'s methods have doc comments saying in words what they
 `dz api search` puts a declaration named the word before one whose name only contains it,
 and of two that fit as well, `std`'s or the project's before a header's: `sin` is
 `Float::sin` before GL's `GL_SINGLE_*`, and `lerp` is `Float::lerp` before a header's `lerp`.
+
+## `dz api search` and `dz doc search` show what says the most words (T-0415, M20; 2026-12-06)
+
+From the same report. Both searches found nothing unless one declaration or section said
+every word. `dz api search` now weighs each word by how it fits: a whole name, then one of
+the name's words (`as_secs_f32` is `as`, `secs`, `f32`), then part of it, then the path, then
+the signature or comment; a declaration that says more of the words comes first. A word also
+stands for its usual short or long form and its singular (`seconds` for `secs`,
+`crates/dz/src/words.rs`). When nothing says every word, `dz api search` and `dz doc search`
+show those that say the most, and say so; when nothing says any, they say that.

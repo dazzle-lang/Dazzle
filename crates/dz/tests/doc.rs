@@ -84,6 +84,10 @@ fn search_finds_the_section_that_says_it() {
     assert!(hits.as_array().is_some_and(|h| h.iter().any(|h| h["reference"] == "§6.7")), "{json}");
     let (ok, _) = dz(&["doc", "search", "zzzzqqqq"]);
     assert!(!ok);
+    // A word nothing says leaves what the others find, said so (T-0415).
+    let partly = prints(&["doc", "search", "kills", "clause", "zzzzqqqq"]);
+    assert!(partly.starts_with("nothing says all 3 of those words; these say 2"), "{partly}");
+    assert!(partly.contains("§6.7"), "{partly}");
 }
 
 /// Every `dz` command the guide tells an agent to run is one `dz` has, the program it gives
