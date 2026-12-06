@@ -162,8 +162,9 @@ fn remember(key: String, header: Arc<Header>, inputs: &[PathBuf]) -> Arc<Header>
 }
 
 fn arguments(req: &Request<'_>) -> Vec<String> {
-    // Parsed as C++, because the generated C++ is what includes it: a C header has to
-    // survive that anyway, and its `extern "C"` guard is only visible this way.
+    // Parsed as C++ first: a C++ header needs it, its wrappers being C++ (D-0146), and a C
+    // header's `extern "C"` guard is only visible this way. One C++ refuses is read again
+    // as C, which is what includes it (`parse`, T-0405).
     let mut args = vec!["-x".to_owned(), "c++".to_owned(), format!("-std={}", req.cpp_standard)];
     if let Some(sdk) = macos_sysroot() {
         // On macOS the C and C++ standard headers live inside the active SDK rather than
@@ -384,8 +385,7 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
     let index = clang_createIndex(0, 0);
     // The header is reached through an `#include` in a file that does not exist, placed
     // where the generated C++ will be, so the search is the C++ compiler's search.
-    let main = req.from_dir.join("__dz_import__.cpp");
-    let c_main = cstring(&main.to_string_lossy());
+    let mut c_main = cstring(&req.from_dir.join("__dz_import__.cpp").to_string_lossy());
     // Angle brackets, for the reason `dz_cpp` emits them: the generated C++ lives in
     // `from_dir`, and a quoted include is searched from there first — so a module named
     // after the library it imports (`raylib`) would have the importer read the *generated*
@@ -393,33 +393,41 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
     // The two sides must name the same file or the compiler would check one header and
     // compile against another (spec §15.1).
     let contents = cstring(&includes(req.headers.iter().map(|h| format!("<{h}>"))));
-    let mut unsaved = CXUnsavedFile {
-        Filename: c_main.as_ptr(),
-        Contents: contents.as_ptr(),
-        Length: contents.as_bytes().len() as c_ulong,
+    let mut c_args: Vec<CString> = args.iter().map(|a| cstring(a)).collect();
+    let flags =
+        CXTranslationUnit_DetailedPreprocessingRecord | CXTranslationUnit_SkipFunctionBodies;
+    let mut tu = match parse_unit(index, &c_main, &contents, &c_args, flags) {
+        Ok(tu) => tu,
+        Err(code) => {
+            clang_disposeIndex(index);
+            return Err(ImportError::Failed(vec![format!(
+                "libclang could not parse `{}` (error {code})",
+                req.headers.join("`, `")
+            )]));
+        }
     };
-    let c_args: Vec<CString> = args.iter().map(|a| cstring(a)).collect();
-    let argv: Vec<*const c_char> = c_args.iter().map(|a| a.as_ptr()).collect();
-    let mut tu: CXTranslationUnit = std::ptr::null_mut();
-    let code = clang_parseTranslationUnit2(
-        index,
-        c_main.as_ptr(),
-        argv.as_ptr(),
-        argv.len() as c_int,
-        &mut unsaved,
-        1,
-        CXTranslationUnit_DetailedPreprocessingRecord | CXTranslationUnit_SkipFunctionBodies,
-        &mut tu,
-    );
-    if code != CXError_Success || tu.is_null() {
-        clang_disposeIndex(index);
-        return Err(ImportError::Failed(vec![format!(
-            "libclang could not parse `{}` (error {code})",
-            req.headers.join("`, `")
-        )]));
-    }
 
-    let errors = diagnostics(tu);
+    let mut errors = diagnostics(tu);
+    // A header C++ refuses may be C that C accepts, which is all that includes it now that
+    // the output is C (T-0405): SDL2's `SDL_endian.h` defines the builtin `_m_prefetch` on
+    // an MSVC target, an error to C++ alone, and C lets `int *p = malloc(n);` through. So
+    // C reads it, and what C reads is imported. The C++ errors stand when C fails too. A
+    // header both read stays C++'s reading, as before: C's is the same header with
+    // `__cplusplus` unset, which the walk below already accounts for.
+    let mut as_c = false;
+    if !errors.is_empty() {
+        let main = cstring(&req.from_dir.join("__dz_import__.c").to_string_lossy());
+        let args = c_arguments(args);
+        if let Ok(c_tu) = parse_unit(index, &main, &contents, &args, flags) {
+            if diagnostics(c_tu).is_empty() {
+                clang_disposeTranslationUnit(tu);
+                (tu, c_main, c_args, as_c) = (c_tu, main, args, true);
+                errors.clear();
+            } else {
+                clang_disposeTranslationUnit(c_tu);
+            }
+        }
+    }
     let result = if errors.is_empty() {
         let mut w = Walker { asked_system: asked_system_files(tu), ..Walker::default() };
         w.walk(tu);
@@ -439,7 +447,7 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
             })
             .collect();
         w.direct = paths.iter().map(|p| absolute(p)).collect();
-        type_macros(&mut w, index, &c_main, &c_args);
+        type_macros(&mut w, index, &c_main, &c_args, as_c);
         instantiate(&mut w, index, &c_main, &c_args, req.instantiate);
         base_offsets(&mut w, index, &c_main, &c_args);
         w.finish();
@@ -456,7 +464,7 @@ unsafe fn parse(req: &Request<'_>, args: &[String]) -> Result<(Header, Vec<PathB
         // Read as C++, a C header can show C++ of its own — libstdc++'s configuration puts
         // `std::` functions beside `<stdlib.h>`'s — so one that looks C++ is asked of C
         // itself: if C reads it, C includes it (T-0352).
-        if w.cpp && parses_as_c(index, &contents, req, args) {
+        if w.cpp && !as_c && parses_as_c(index, &contents, req, args) {
             w.cpp = false;
             // What it shows C++ alone is not C's: Box2D's `b2Vec2` has `operator+` and
             // the rest under `#ifdef __cplusplus`, and C, which includes the header, has
@@ -528,6 +536,49 @@ fn unpackable(w: &mut Walker) {
     }
 }
 
+/// The unsaved file `main`, holding `contents`, parsed with `args`; libclang's error code
+/// when it could not be.
+unsafe fn parse_unit(
+    index: CXIndex,
+    main: &CString,
+    contents: &CString,
+    args: &[CString],
+    flags: c_int,
+) -> Result<CXTranslationUnit, CXErrorCode> {
+    let mut unsaved = CXUnsavedFile {
+        Filename: main.as_ptr(),
+        Contents: contents.as_ptr(),
+        Length: contents.as_bytes().len() as c_ulong,
+    };
+    let argv: Vec<*const c_char> = args.iter().map(|a| a.as_ptr()).collect();
+    let mut tu: CXTranslationUnit = std::ptr::null_mut();
+    let code = clang_parseTranslationUnit2(
+        index,
+        main.as_ptr(),
+        argv.as_ptr(),
+        argv.len() as c_int,
+        &mut unsaved,
+        1,
+        flags,
+        &mut tu,
+    );
+    if code != CXError_Success || tu.is_null() {
+        return Err(code);
+    }
+    Ok(tu)
+}
+
+/// `args`, which read C++, made to read C11 with the same search and defines.
+fn c_arguments(args: &[String]) -> Vec<CString> {
+    args.iter()
+        .map(|a| match a.as_str() {
+            "c++" => cstring("c"),
+            a if a.starts_with("-std=") => cstring("-std=c11"),
+            a => cstring(a),
+        })
+        .collect()
+}
+
 /// Whether the headers `contents` includes compile as C: the same search and defines, the
 /// language C11.
 unsafe fn parses_as_c(
@@ -537,34 +588,15 @@ unsafe fn parses_as_c(
     args: &[String],
 ) -> bool {
     let main = cstring(&req.from_dir.join("__dz_import__.c").to_string_lossy());
-    let mut unsaved = CXUnsavedFile {
-        Filename: main.as_ptr(),
-        Contents: contents.as_ptr(),
-        Length: contents.as_bytes().len() as c_ulong,
-    };
-    let c_args: Vec<CString> = args
-        .iter()
-        .map(|a| match a.as_str() {
-            "c++" => cstring("c"),
-            a if a.starts_with("-std=") => cstring("-std=c11"),
-            a => cstring(a),
-        })
-        .collect();
-    let argv: Vec<*const c_char> = c_args.iter().map(|a| a.as_ptr()).collect();
-    let mut tu: CXTranslationUnit = std::ptr::null_mut();
-    let code = clang_parseTranslationUnit2(
+    let Ok(tu) = parse_unit(
         index,
-        main.as_ptr(),
-        argv.as_ptr(),
-        argv.len() as c_int,
-        &mut unsaved,
-        1,
+        &main,
+        contents,
+        &c_arguments(args),
         CXTranslationUnit_SkipFunctionBodies,
-        &mut tu,
-    );
-    if code != CXError_Success || tu.is_null() {
+    ) else {
         return false;
-    }
+    };
     let clean = diagnostics(tu).is_empty();
     clang_disposeTranslationUnit(tu);
     clean
@@ -581,14 +613,17 @@ unsafe fn parses_as_c(
 /// Every candidate goes into the one parse, however many there are: a loader such as glad
 /// is a thousand `#define glClear glad_glClear`, and a cap on them once dropped every GL
 /// function past the 512th without a word.
-unsafe fn type_macros(w: &mut Walker, index: CXIndex, main: &CString, args: &[CString]) {
+unsafe fn type_macros(w: &mut Walker, index: CXIndex, main: &CString, args: &[CString], c: bool) {
     let candidates: Vec<(String, Loc)> = std::mem::take(&mut w.macro_candidates);
     if candidates.is_empty() {
         return;
     }
     let Some(mut source) = w.header_includes() else { return };
+    // A header read as C (T-0405) is asked in C, where `auto` deduces nothing and GNU's
+    // `__auto_type`, which clang has, does.
+    let auto = if c { "__auto_type" } else { "auto" };
     for (name, _) in &candidates {
-        source.push_str(&format!("auto __dz_macro_{name} = ({name});\n"));
+        source.push_str(&format!("{auto} __dz_macro_{name} = ({name});\n"));
     }
 
     let contents = cstring(&source);
@@ -1014,7 +1049,9 @@ unsafe fn inclusions(tu: CXTranslationUnit) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let mut out: (Vec<PathBuf>, Vec<PathBuf>) = (Vec::new(), Vec::new());
     clang_getInclusions(tu, visit, &mut out as *mut (Vec<PathBuf>, Vec<PathBuf>) as CXClientData);
     // The unsaved main file is not on disk and cannot change under the cache.
-    out.0.retain(|p| p.file_name().map_or(true, |n| n != "__dz_import__.cpp"));
+    out.0.retain(|p| {
+        p.file_name().map_or(true, |n| n != "__dz_import__.cpp" && n != "__dz_import__.c")
+    });
     out
 }
 

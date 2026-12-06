@@ -1,0 +1,14 @@
+[module]
+name    = "c_only"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+conly = { cpp = "conly" }
+std = { open = true }
+
+# A header-only C library that C++ cannot read (T-0405): only C includes it, so it imports.
+[cpp.libs.conly]
+root         = "vendor/conly"
+include_dirs = ["."]
+import       = ["conly.h"]
+keeps        = []

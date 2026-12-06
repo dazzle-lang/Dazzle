@@ -1,0 +1,3 @@
+sum 46
+class 1 sides 4 square 4
+triangle 2 3

@@ -1,0 +1,13 @@
+// A C header C++ refuses is read as C, since only C includes it (spec §15.1, T-0405): its
+// functions, its struct, whose field is named `class`, and its macro all import.
+
+fn main() {
+    let xs = unsafe { conly::conly_fill(4, 10) }
+    println!("sum {}", unsafe { conly::conly_sum(xs, 4) })
+    unsafe { conly::conly_free(xs) }
+
+    let s = conly::conly_square()
+    println!("class {} sides {} square {}", s.class, s.sides, conly::CONLY_SQUARE)
+    let t = conly::CONLY_TRIANGLE
+    println!("triangle {} {}", t.class, t.sides)
+}

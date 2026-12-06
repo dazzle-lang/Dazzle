@@ -2,7 +2,7 @@
 id: T-0405
 title: A C header is read as C++, so C that C++ refuses fails the import
 milestone: M7b
-status: open
+status: done
 kind: bug
 area: interop
 ---
@@ -44,10 +44,24 @@ be C. The import cache's key must say which. A `tests/run` or importer test over
 C++ refuses and C accepts (`int *p = malloc(4);` in a `static inline` function will do, and
 defining a builtin) pins it. Check T-0020's target triple work does not assume C++.
 
+**Done (2026-12-06), the second way.** A header is still parsed as C++ first, and one C++
+refuses is parsed again as C (`-x c -std=c11`, the same search and defines); if C reads it,
+what C read is walked and imported, and the header is C's (`Header::cpp` false). When C
+fails too, the C++ errors are reported, as before. A header both read is still walked as
+C++, as it was, so no import that worked changes: reading every C header as C would change
+details of many (a macro's type, `__cplusplus` branches) for no header that fails now, and
+is not worth it until one does. The macro probe asks C with `__auto_type` where C++ has
+`auto`. No cache change was needed: the key holds `dz`'s own build, and the choice is a
+pure function of the header. `tests/run/c_only` imports and calls a header with
+`int *p = malloc(…)` in a `static inline` function, a `restrict` parameter and a field
+named `class`. T-0020's target triple is not built yet; whichever parse it adds the triple
+to, `c_arguments` carries it over.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
-| The arguments | `arguments`, `crates/dz_cppimport/src/clang.rs` |
+| The arguments | `arguments` (C++), `c_arguments` (the same, as C11), `crates/dz_cppimport/src/clang.rs` |
+| Parsing again as C | `parse`, after the first `diagnostics`; `parse_unit`; the macro probe's `__auto_type` in `type_macros` |
 | Whether a header is C++ | `Header::cpp`, `crates/dz_cppimport/src/lib.rs`; set in `clang.rs` after the walk |
 | The cache key | `full_key`, `crates/dz_cppimport/src/disk.rs` |
