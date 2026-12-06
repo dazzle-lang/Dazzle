@@ -510,6 +510,10 @@ impl<'a> Parser<'a> {
             }
             TokenKind::If => return self.parse_if(),
             TokenKind::Switch => return self.parse_switch(),
+            // `fn(a, b) { … }`: a closure (spec §7.8).
+            TokenKind::Fn if self.peek_at(1) == TokenKind::LParen => {
+                ExprKind::Closure(Box::new(self.parse_closure()))
+            }
             TokenKind::LBrace => {
                 let block = self.parse_block();
                 ExprKind::Block(block)
@@ -798,6 +802,45 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// `fn(a, b: &Enemy) -> bool { … }`, at its `fn` (spec §7.8). A parameter's type and the
+    /// result may be left out, to come from the `view fn` type it is used as.
+    fn parse_closure(&mut self) -> Closure {
+        self.bump(); // `fn`
+        let mut params = Vec::new();
+        if self.expect_in(TokenKind::LParen, "in a closure") {
+            let saved = std::mem::replace(&mut self.no_struct_literal, 0);
+            loop {
+                self.skip_terminators();
+                if self.at(TokenKind::RParen) || self.at_end() {
+                    break;
+                }
+                if self.stalled() {
+                    continue;
+                }
+                let name = self.parse_ident_or_error();
+                let ty = if self.eat(TokenKind::Colon) { Some(self.parse_type()) } else { None };
+                params.push(ClosureParam { name, ty });
+                if !self.eat(TokenKind::Comma) {
+                    break;
+                }
+            }
+            self.no_struct_literal = saved;
+            self.expect_in(TokenKind::RParen, "to close a closure's parameters");
+        }
+        let fallible = self.at(TokenKind::BangArrow);
+        let ret = if self.eat(TokenKind::Arrow) || self.eat(TokenKind::BangArrow) {
+            Some(self.parse_type())
+        } else {
+            None
+        };
+        // A closure's body is a block wherever it is written, even where a `{` would
+        // otherwise end an `if`'s condition.
+        let saved = std::mem::replace(&mut self.no_struct_literal, 0);
+        let body = self.parse_block();
+        self.no_struct_literal = saved;
+        Closure { params, ret, fallible, body }
+    }
+
     /// Look for `{ name ->` and consume `{ name ->` if present, leaving the block body.
     ///
     /// Returns `None` for `{ ... }`, where the binding is the implicit `it`.
@@ -857,5 +900,7 @@ impl<'a> Parser<'a> {
                 | Continue
                 | Unsafe
         ) || (self.peek() == LBrace && self.no_struct_literal == 0)
+            // A closure, `fn(a) { … }` (spec §7.8).
+            || (self.peek() == Fn && self.peek_at(1) == LParen)
     }
 }

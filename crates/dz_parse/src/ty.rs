@@ -145,9 +145,13 @@ impl<'a> Parser<'a> {
                          without arguments (spec §12.8, §22.5)",
                     );
                 }
+                let view = self.at_view_fn();
+                if view {
+                    self.bump(); // `view`
+                }
                 if self.at(TokenKind::Fn) {
                     self.bump();
-                    self.fn_type(main_thread)
+                    self.fn_type(main_thread, view)
                 } else {
                     let span = self.peek_token().span;
                     let found = self.describe_current();
@@ -165,7 +169,15 @@ impl<'a> Parser<'a> {
             // `fn(i32, f32) -> bool`, or `fn(world: &mut World) kills world` (spec §6.7)
             TokenKind::Fn => {
                 self.bump();
-                self.fn_type(false)
+                self.fn_type(false, false)
+            }
+            // `view fn(a: &T, b: &T) -> bool`: a closure's type, which a function converts to
+            // (spec §7.8). `view` is a word only here and before `struct`, `type` and a type
+            // parameter, so it stays a name everywhere else.
+            TokenKind::Ident if self.at_view_fn() => {
+                self.bump(); // `view`
+                self.bump(); // `fn`
+                self.fn_type(false, true)
             }
             TokenKind::SelfType => {
                 self.bump();
@@ -198,8 +210,13 @@ impl<'a> Parser<'a> {
         self.finish_type(start, kind)
     }
 
+    /// Whether the next tokens are `view fn`, a closure's type (spec §7.8).
+    fn at_view_fn(&self) -> bool {
+        self.at(TokenKind::Ident) && self.cur_text() == "view" && self.peek_at(1) == TokenKind::Fn
+    }
+
     /// A function type after its `fn`: `(params) -> T in … kills … sends … lends …`.
-    fn fn_type(&mut self, main_thread: bool) -> TypeKind {
+    fn fn_type(&mut self, main_thread: bool, view: bool) -> TypeKind {
         {
             {
                 let mut params = Vec::new();
@@ -266,6 +283,7 @@ impl<'a> Parser<'a> {
                     sends: sends.unwrap_or_default(),
                     lends: lends.unwrap_or_default(),
                     main_thread,
+                    view,
                 }
             }
         }

@@ -1185,6 +1185,46 @@ the recipe's to vouch for, and are not refused.
 No example: every shape the corpus and the examples use is modeled, so this is the check's
 backstop; T-0275 lists what it guards.
 
+## DZ0438
+
+A closure captures by reference what its body uses (spec §7.8), so it is a view of each of
+them, and a kill of any of them would end the closure while it runs: pushing onto a captured
+list may move the list's elements, and a reference the closure or its caller holds into them
+would point at freed memory. So a closure kills nothing it captured. A write that kills
+nothing, `total += x`, is fine; to collect into a list, do it after the call, or pass the
+list to the function that takes the closure and let it push.
+
+```dz
+fn each(xs: &List<i32>, f: view fn(i32)) {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let mut ys = List<i32>()
+    each(&xs, fn(x) { ys.push(x) })
+}
+```
+
+```dz
+fn each(xs: &List<i32>, f: view fn(i32)) {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    let mut total = 0
+    each(&xs, fn(x) { total += x })
+    println!("{}", total)
+}
+```
+
 ## DZ0437
 
 A `#[no_heap]` function allocates on the heap, itself or in something it calls (spec §14.6,

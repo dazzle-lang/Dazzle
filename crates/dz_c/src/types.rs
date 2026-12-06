@@ -69,9 +69,10 @@ impl Gen<'_> {
                 format!("tup{}_{}", ts.len(), parts.join("_"))
             }
             Ty::Range(inner) => format!("range_{}", self.mangle(inner)),
-            Ty::Fn { params, ret, .. } => {
+            Ty::Fn { params, ret, view, .. } => {
                 let parts: Vec<String> = params.iter().map(|t| self.mangle(t)).collect();
-                format!("fn{}_{}_{}", params.len(), parts.join("_"), self.mangle(ret))
+                let kind = if *view { "vfn" } else { "fn" };
+                format!("{kind}{}_{}_{}", params.len(), parts.join("_"), self.mangle(ret))
             }
             Ty::Named { sym, args } => {
                 if let Some(m) = self.wrapped_mangle(*sym) {
@@ -105,6 +106,9 @@ impl Gen<'_> {
             Ty::Float(FloatTy::F64) => "double".into(),
             Ty::Str | Ty::ConstStr => "dz_str".into(),
             Ty::CStr | Ty::ConstCStr | Ty::RawCStr => "const char*".into(),
+            // One C type for every signature, so a function taking one is one function
+            // (spec §7.8); the call casts its code pointer to the signature.
+            Ty::Fn { view: true, .. } => "dz_view_fn".into(),
             Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. } | Ty::Ref { inner, .. } => {
                 if let Some(trait_sym) = self.trait_object(t) {
                     let name = self.dyn_type(trait_sym);

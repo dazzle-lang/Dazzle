@@ -5828,6 +5828,15 @@ impl Analysis<'_> {
                 }
                 Value { parts, ..Value::default() }
             }
+            // A closure is in every view its captures are, taken as one (spec §7.8).
+            hir::ExprKind::Closure { env, .. } => {
+                let mut values = Vec::new();
+                for e in env {
+                    let value = self.expr(e);
+                    values.push((e, value));
+                }
+                self.aggregate(&node.ty, values, node.span)
+            }
             hir::ExprKind::ArrayLit(parts) => {
                 // An array is in every view its elements hold, taken as one: a kill of what
                 // any element views ends the whole array.
@@ -6162,6 +6171,35 @@ pub(super) fn body_signature(
                     _ => None,
                 },
                 which: Which::Impl(*at),
+            });
+        }
+        // A closure's signature is its parameters, its captures first, and no clause: it
+        // kills nothing it captured (spec §7.8).
+        BodyOwner::Closure { .. } => {
+            // Its own parameters are named as its type names them, which its clause's paths
+            // are rooted at; its captures, before them, by their own names.
+            let declared: Vec<Ty> =
+                body.params[body.captures..].iter().map(|l| body.local(*l).ty.clone()).collect();
+            let kills = body.closure_kills.clone().unwrap_or_else(ty::FnKills::none);
+            let own = dz_check::ties::fn_type_sig(&declared, &body.ret, &kills);
+            let params: Vec<Ty> = body.params.iter().map(|l| body.local(*l).ty.clone()).collect();
+            let mut sig = dz_check::ties::fn_type_sig(&params, &body.ret, &kills);
+            for (i, (p, l)) in sig.params.iter_mut().zip(&body.params).enumerate() {
+                let named = i.checked_sub(body.captures).map(|j| own.params[j].name.clone());
+                p.name = match named {
+                    Some(n) if !n.is_empty() => n,
+                    _ => body.local(*l).name.clone(),
+                };
+            }
+            sig.fallible = body.fallible;
+            sig.has_body = true;
+            return Some(Signature {
+                sig,
+                module: res.module_of_file(body.file)?,
+                name: "the closure".to_owned(),
+                self_ty: None,
+                owner: None,
+                which: Which::Plain,
             });
         }
         _ => return None,

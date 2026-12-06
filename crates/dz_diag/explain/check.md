@@ -2400,3 +2400,26 @@ fn main() {
     println!("{}", b.notes.len())
 }
 ```
+
+## DZ0910
+
+A closure's parameters take their types from where it is used: passed where a `view fn(&Enemy,
+&Enemy) -> bool` is wanted, `fn(a, b) { … }` has `a` and `b` of type `&Enemy` (spec §7.8).
+Where nothing says what they are, bound to a `let` with no type, say, each one is written,
+as a function's are.
+
+```dz
+fn main() {
+    let k = 2
+    let times = fn(x) { return x * k }
+    println!("{}", times(3))
+}
+```
+
+```dz
+fn main() {
+    let k = 2
+    let times = fn(x: i32) -> i32 { return x * k }
+    println!("{}", times(3))
+}
+```

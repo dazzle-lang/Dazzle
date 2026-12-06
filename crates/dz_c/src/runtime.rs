@@ -19,6 +19,11 @@ typedef struct dz_SourceLocation { const char* file; const char* function; uint3
 // is, for `dyn_sizeof`, and how to drop it.
 typedef struct dz_ptable_head { size_t dz_size; size_t dz_align; void (*dz_drop)(void* self); } dz_ptable_head;
 typedef struct dz_Error { uint32_t code; uint32_t stamp; dz_str message; dz_SourceLocation* location; } dz_Error;
+// A `view fn` of any signature (spec §7.8): a closure's function, which takes `env` first,
+// or with `env` null, a plain function converted, which takes only its own parameters. A
+// call casts `code` to whichever it is. Function pointers convert to one another in C, so
+// `code` is stored as one of no particular signature.
+typedef struct dz_view_fn { void (*code)(void); void* env; } dz_view_fn;
 
 static inline dz_str dz_str_of(const char* p, size_t n) { dz_str s; s.ptr = (const uint8_t*)p; s.len = n; return s; }
 static inline int dz_str_cmp(dz_str a, dz_str b) {

@@ -691,7 +691,7 @@ not in the order above.
 
 ## 7.8 Closures
 
-`[DECIDED — D-0112; not built yet: T-0259]` A **closure** is a function without a name,
+`[DECIDED — D-0112]` A **closure** is a function without a name,
 written where it is used, that may use the locals around it:
 
 ```dz

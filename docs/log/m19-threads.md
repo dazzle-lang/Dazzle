@@ -2,6 +2,67 @@
 
 The 0.3 milestone for threads (spec §19, §22). Newest first.
 
+## Closures (§7.8, D-0112, T-0259; 2026-12-06)
+
+`fn(a, b) { … }` is built end to end: parsed, formatted, checked, owned, tied, placed,
+lowered to C and shown in the editor. Asked for to write a parallel loop's body inline, it
+landed after `for` over a parallel iterator had taken that job, so its first use is
+`List::sort_by`, which now takes a `view fn(&T, &T) -> bool`.
+
+**The HIR.** A closure is a body of its own, nested in the one it is written in
+(`Body.closures`, owned by `BodyOwner::Closure { parent, index }`), so every walk that takes
+a body takes a closure's unchanged; the ones that walk a whole module recurse
+(`Hir::bodies_and_closures`, `Body::with_closures`). Its parameters are its captures first,
+then the ones it declares (`Body.captures` counts the first), each capture a `&T` or
+`&mut T` of what it names, and a use of it in the body is `Deref(Local(cap))`. The parent
+holds `ExprKind::Closure { index, env }`, `env` one `Ref` per capture, so the ownership walk,
+ties and placement see the closure's value as an aggregate of references, as they see a
+view struct, and the rules for a view hold of it with no code of their own: it is not
+stored outside a view, not returned past what it captured (`DZ0413`), and a kill of what it
+captured ends it (`DZ0420`, through `sort_by`'s `kills self@items` when the closure reads the
+list).
+
+**Captures from use.** At a closure the checker shadows every name in sight with
+`Slot::Capture(k)` in a fresh base scope, and makes a capture's parameter the first time the
+body names it (`capture_local`), which `Mark` and `rollback` undo with the rest of a
+speculative check. A write marks it `&mut`: `place_mutability` sees the capture slot, and
+answers with the outer binding's mutability, so writing a capture of a `let` is `DZ0507` as
+writing the `let` is. `receiver_mutable`, which only asks, sets `asking_mutability` so a
+method call that turns out to take `&self` captures `&`. `settle_captures` gives each
+capture its type and moves the captures to the front once the body is checked. A field of
+`self`, named bare in a method, is captured as any name is.
+
+**Types.** Parameter types come from what is written, else the expected `view fn` type;
+with neither, `DZ0910`, and the result is the error type, so nothing after it cascades.
+`Ty::Fn` gained `view`; a plain `fn` converts to a `view fn`, never the other way
+(`DZ0501`). The closure's kills are its type's clause (`Body.closure_kills`): `ties` builds
+its signature from its parameters with that clause, and reports a kill of a capture as
+`DZ0438` and a kill through its own parameters beyond the clause as `DZ0568`. `points()`, in
+the checker's ties and in flow's, counts a `view fn` as a reference, which is what made the
+`sort_by` case above an error.
+
+**C.** A `view fn` is `dz_view_fn { code, env }`, `env` an array of `void*` made in place
+(`(void*[n]){ &a, &b }`); a closure is a `static` C function taking `void* dz_env` first and
+reading each capture from it, lifted out of the function it is written in
+(`Lower.lifted`, named `<fn>__closureN`). One that captures nothing takes no `dz_env`. A
+closure whose result is placed takes the placement parameter as a function does. A plain
+function given where a `view fn` is wanted is wrapped with a `NULL` env. Warning-clean on
+gcc and clang.
+
+**Editor.** Hover on a closure shows its type and its captures ("captures `&mut total`"), and
+on a captured name inside it, the binding around the closure. `dz fmt` keeps a closure of
+one short statement on one line.
+
+**Not in it.** A function type's `!->` is parsed and dropped, so no closure is fallible
+(T-0431); a type parameter is not inferred from a closure's result, which iterator `map`
+and `filter` need (T-0432). A closure's `#[main_thread]` needs are counted as its parent's.
+
+**Tests.** `tests/run/closures` (captures read and written, nested closures, a closure in a
+generic function, fields of `self`, a `String` result, a closure killing through its own
+parameter, `sort_by`); nine `tests/errors/closure_*.dz`, one per mistake; `typed/` and
+`typeerrors/` a case each; the feature matrix a construct and a mistake; two `dz_lsp` hover
+tests; the parser and formatter corpora.
+
 ## A function type says `lends` (D-0129, r169), and clauses no longer dropped (T-0300; 2026-11-29)
 
 `fn(…) … lends w` is parsed, formatted and lowered into `FnKills::Known`, where `within`

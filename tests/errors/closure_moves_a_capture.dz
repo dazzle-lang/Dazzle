@@ -1,0 +1,19 @@
+// expect: DZ0402
+//
+// What a closure captured is held by reference, so it cannot be moved out (spec §6.4, §7.8).
+
+fn each(xs: &List<i32>, f: view fn(i32)) {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn take(s: String) {
+    println!("{}", s)
+}
+
+fn main() {
+    let xs = List<i32>()
+    let s = String::from("a")
+    each(&xs, fn(x) { take(s) })
+}

@@ -178,6 +178,8 @@ fn every_rule_has_a_failing_case() {
         OPTIONAL_NULLABLE,
         // r170 — `Enum` is every enum's, with no `impl` (D-0130).
         ENUM_IMPL,
+        // Closures (spec §7.8).
+        CLOSURE_PARAM_TYPE,
         // r13 — implementations (spec §6.1, §7.6).
         ORPHAN_IMPL,
         OVERLAPPING_IMPL,

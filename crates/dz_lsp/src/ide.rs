@@ -726,10 +726,11 @@ pub fn info_at(a: &Analysis, file: FileId, offset: u32) -> Option<Info> {
         let (body, e) = q.exprs_at(file, offset).into_iter().next()?;
         let expr = body.expr(e);
         let site = sites_of(a, body).and_then(|sites| sites.iter().find(|s| s.call == e));
+        let hover = Some(code(&type_name_in_file(q.res, file, &expr.ty)));
         return Some(Info {
             span: expr.span,
             definition: None,
-            hover: with_memory(Some(code(&type_name_in_file(q.res, file, &expr.ty))), site),
+            hover: with_note(with_memory(hover, site), captures(body, e)),
         });
     };
     if let Some(info) = module_info(&q, file, &tokens, text, i) {
@@ -833,7 +834,7 @@ fn staying_note(a: &Analysis, q: &Query, target: &Target) -> Option<String> {
 /// whose declaration holds it.
 fn function_body<'a>(q: &Query<'a>, (file, name): (FileId, Span)) -> Option<&'a Body> {
     q.hir?
-        .bodies()
+        .bodies_and_closures()
         .map(|(_, b)| b)
         .filter(|b| {
             b.file == file
@@ -845,6 +846,26 @@ fn function_body<'a>(q: &Query<'a>, (file, name): (FileId, Span)) -> Option<&'a 
                 )
         })
         .min_by_key(|b| b.span.len())
+}
+
+/// What the closure at `e` captures, and how, for its hover (spec §7.8).
+fn captures(body: &Body, e: ExprId) -> Option<String> {
+    let ExprKind::Closure { index, .. } = &body.expr(e).kind else { return None };
+    let c = body.closures.get(*index)?;
+    let names: Vec<String> =
+        c.params[..c.captures].iter().map(|l| capture_name(c.local(*l))).collect();
+    Some(match names.is_empty() {
+        true => "captures nothing".to_owned(),
+        false => format!("captures {}", names.join(", ")),
+    })
+}
+
+/// A capture as the closure holds it, `&total` or `&mut total`.
+fn capture_name(l: &dz_hir::Local) -> String {
+    match &l.ty {
+        Ty::Ref { mutable: true, .. } => format!("`&mut {}`", l.name),
+        _ => format!("`&{}`", l.name),
+    }
 }
 
 /// `hover`, with `note` after it as a section of its own.
@@ -871,7 +892,7 @@ fn local_site<'a>(a: &'a Analysis, body: &Body, local: LocalId) -> Option<&'a Si
 /// `String::from(s)`, `push_new` in `xs.push_new()` — not an argument, nor a type argument.
 fn callee_site<'a>(a: &'a Analysis, file: FileId, text: &str, name: Span) -> Option<&'a Site> {
     let hir = a.hir.as_ref()?;
-    for (_, body) in hir.bodies().filter(|(_, b)| b.file == file) {
+    for (_, body) in hir.bodies_and_closures().filter(|(_, b)| b.file == file) {
         let Some(sites) = sites_of(a, body) else { continue };
         for site in sites {
             if !(site.span.start <= name.start && name.end <= site.span.end) {
@@ -1107,7 +1128,7 @@ fn function_at<'a>(q: &Query<'a>, file: FileId, offset: u32) -> Option<&'a Body>
     let i = name_token_at(&tokens, offset)?;
     let (def_file, def_span) =
         q.target_at(file, &tokens, text, i).and_then(|t| q.target_definition(&t))?;
-    q.hir?.bodies().map(|(_, b)| b).find(|b| {
+    q.hir?.bodies_and_closures().map(|(_, b)| b).find(|b| {
         b.file == def_file
             && b.span == def_span
             && matches!(
@@ -1138,7 +1159,7 @@ pub fn incoming_calls(a: &Analysis, file: FileId, offset: u32) -> Vec<(CallItem,
         return Vec::new();
     };
     let mut out = Vec::new();
-    for (_, body) in hir.bodies() {
+    for (_, body) in hir.bodies_and_closures() {
         let calls: Vec<Span> = body
             .exprs
             .iter()
@@ -1176,7 +1197,7 @@ pub fn outgoing_calls(a: &Analysis, file: FileId, offset: u32) -> Vec<(CallItem,
     for c in order {
         // Its own body where it has one. A trait's function is the trait's declaration of
         // it, not one of the implementations a call through the trait may reach.
-        let declared = hir.bodies().map(|(_, b)| b).find(|b| {
+        let declared = hir.bodies_and_closures().map(|(_, b)| b).find(|b| {
             !matches!(b.owner, BodyOwner::ImplMethod { .. })
                 && callable_of(table, &b.owner).as_ref() == Some(&c)
         });
@@ -1264,7 +1285,7 @@ pub fn implementations(a: &Analysis, file: FileId, offset: u32) -> Vec<(FileId, 
     // A function: a trait's, implemented in each `impl`; a struct's, overridden below it.
     let Some(def) = q.target_definition(&target) else { return Vec::new() };
     let member = hir
-        .bodies()
+        .bodies_and_closures()
         .map(|(_, b)| b)
         .find(|b| (b.file, b.span) == def)
         .and_then(|b| callable_of(table, &b.owner))
@@ -1280,7 +1301,7 @@ pub fn implementations(a: &Analysis, file: FileId, offset: u32) -> Vec<(FileId, 
         });
     let Some(Callable::Member(owner, name)) = member else { return Vec::new() };
     let below = derived(owner);
-    hir.bodies()
+    hir.bodies_and_closures()
         .map(|(_, b)| b)
         .filter(|b| match &b.owner {
             BodyOwner::ImplMethod { imp, name: n } => {
@@ -1417,7 +1438,7 @@ impl<'a> Query<'a> {
     fn exprs_at(&self, file: FileId, offset: u32) -> Vec<(&'a Body, ExprId)> {
         let Some(hir) = self.hir else { return Vec::new() };
         let mut found = Vec::new();
-        for (_, body) in hir.bodies().filter(|(_, b)| b.file == file) {
+        for (_, body) in hir.bodies_and_closures().filter(|(_, b)| b.file == file) {
             for (i, e) in body.exprs.iter().enumerate() {
                 let inside = e.span.start <= offset && offset <= e.span.end;
                 if inside && !e.span.is_empty() && !matches!(e.kind, ExprKind::Error) {
@@ -1508,7 +1529,7 @@ impl<'a> Query<'a> {
 
         // A local where it is bound.
         if let Some(hir) = self.hir {
-            for (_, body) in hir.bodies().filter(|(_, b)| b.file == file) {
+            for (_, body) in hir.bodies_and_closures().filter(|(_, b)| b.file == file) {
                 for (li, l) in body.locals.iter().enumerate() {
                     if l.name == name && l.span.start <= offset && offset <= l.span.end {
                         return Some(Target::Ref(Ref::Local(body, LocalId(li as u32))));
@@ -1704,6 +1725,16 @@ impl<'a> Query<'a> {
     fn hover(&self, r: &Ref<'a>) -> Option<String> {
         if let Ref::Local(b, l) = r {
             let local = b.local(*l);
+            // A name a closure captured is the binding around it, held by reference.
+            if b.params[..b.captures].contains(l) {
+                let held = match &local.ty {
+                    Ty::Ref { inner, .. } => (**inner).clone(),
+                    other => other.clone(),
+                };
+                let ty = type_name(self.res, &held);
+                let note = format!("captured by the closure as {}", capture_name(local));
+                return Some(format!("{}\n\n{note}", code(&format!("{}: {ty}", local.name))));
+            }
             let ty = type_name(self.res, &local.ty);
             return Some(code(&match local.kind {
                 LocalKind::Param => format!("{}: {ty}", local.name),
@@ -1919,7 +1950,7 @@ impl<'a> Query<'a> {
     /// The innermost body whose block contains `offset`.
     fn body_at(&self, file: FileId, offset: u32) -> Option<&'a Body> {
         self.hir?
-            .bodies()
+            .bodies_and_closures()
             .map(|(_, b)| b)
             .filter(|b| b.file == file)
             .filter(|b| {
@@ -1933,7 +1964,7 @@ impl<'a> Query<'a> {
     /// This is the half-written line itself, checked, so `a.b().` is as easy as `a.`.
     fn receiver(&self, file: FileId, dot: u32) -> Option<(&'a Body, Ty)> {
         let hir = self.hir?;
-        hir.bodies()
+        hir.bodies_and_closures()
             .map(|(_, b)| b)
             .filter(|b| b.file == file)
             .flat_map(|b| b.exprs.iter().map(move |e| (b, e)))
@@ -2658,7 +2689,7 @@ pub fn inlay_hints_with(
     let text = a.map.get(file).text();
     let mut seen = HashSet::new();
     let mut out = Vec::new();
-    for (_, body) in hir.bodies().filter(|(_, b)| b.file == file) {
+    for (_, body) in hir.bodies_and_closures().filter(|(_, b)| b.file == file) {
         for l in &body.locals {
             if l.kind == LocalKind::Param
                 || l.name == "_"

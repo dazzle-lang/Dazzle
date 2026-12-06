@@ -3392,3 +3392,26 @@ fn last_word(line: &str) -> &str in line {
     let first: &str = words[0]
     return if first < "m" && first <= first { larger(first, line) } else { words[words.len() - 1] }
 }
+
+// Closures (spec §7.8): parameters typed from the `view fn` they are passed as, or written;
+// captures by reference, `&` read and `&mut` written; a plain function is a `view fn` too.
+fn closure_apply(f: view fn(i32) -> i32, x: i32) -> i32 {
+    return f(x)
+}
+
+fn closure_double(x: i32) -> i32 {
+    return x * 2
+}
+
+fn closures_type_check(xs: &mut List<i32>) -> i32 kills xs@items {
+    let step = 3
+    let mut seen = 0
+    let a = closure_apply(fn(x) {
+        seen += 1
+        return x + step
+    }, 1)
+    let times = fn(x: i32) -> i32 { return x * step }
+    xs.sort_by(fn(l, r) { return l > r })
+    return a + times(2) + closure_apply(closure_double, 4) + seen
+}
+

@@ -609,6 +609,8 @@ impl TypeTable {
             // A C string is borrowed too, `&cstr` (T-0112); C's `^cstr` is untied, and a
             // literal's `const &cstr` never dies, so neither is a view.
             Ty::Str | Ty::Slice { .. } | Ty::CStr => true,
+            // A closure holds the addresses of what it captured (spec §7.8).
+            Ty::Fn { view: true, .. } => true,
             Ty::Named { sym, args } => self.is_view_struct(*sym) || self.view_by_args(*sym, args),
             Ty::Param(p) => p.view,
             Ty::Assoc(p) => {
@@ -2316,6 +2318,7 @@ impl Ctx<'_> {
                 // where it may run: called from Dazzle, it is on the main thread (§22.5).
                 kills: FnKills::Unknown,
                 main_thread: ty::MainThread(true),
+                view: false,
             },
             CType::Named(n) => self.res.foreign(module, n).map(Ty::plain).unwrap_or(Ty::Error),
             // `std::vector<int>`, behind a pointer: the handle with its arguments (D-0150).
@@ -2577,7 +2580,7 @@ fn type_name_at(res: &Resolution, file: Option<FileId>, t: &Ty) -> String {
         }
         // With its clauses, as written: two function types that differ only there must not
         // read the same in a mismatch (T-0300).
-        Ty::Fn { params, ret, kills, main_thread } => {
+        Ty::Fn { params, ret, kills, main_thread, view } => {
             let (names, clauses) = match kills {
                 FnKills::Known { names, results, paths, sends, homes, lends, .. } => {
                     let tied: Vec<_> = results.iter().chain(homes.iter()).cloned().collect();
@@ -2601,8 +2604,9 @@ fn type_name_at(res: &Resolution, file: Option<FileId>, t: &Ty) -> String {
                 })
                 .collect();
             format!(
-                "{}fn({}) -> {}{clauses}",
+                "{}{}fn({}) -> {}{clauses}",
                 if main_thread.0 { "#[main_thread] " } else { "" },
+                if *view { "view " } else { "" },
                 params.join(", "),
                 name_of(ret)
             )
@@ -3471,6 +3475,7 @@ impl<'a> Ctx<'a> {
                 sends,
                 lends,
                 main_thread,
+                view,
             } => {
                 let names: Vec<String> = param_names
                     .iter()
@@ -3497,6 +3502,7 @@ impl<'a> Ctx<'a> {
                         lends: lends.iter().cloned().collect(),
                     },
                     main_thread: ty::MainThread(*main_thread),
+                    view: *view,
                 }
             }
             // `const &str`, and nothing else yet: static slices wait for a program that

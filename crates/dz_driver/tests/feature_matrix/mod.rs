@@ -141,12 +141,18 @@ pub fn apply<..A>(f: fn(..A) -> i32, args: ..A) -> i32 {
 pub fn add3(a: i32, b: i32, c: i32) -> i32 {
     return a + b + c
 }
+
+pub fn each_of(xs: &[]i32, f: view fn(i32)) {
+    for x in xs {
+        f(x)
+    }
+}
 ";
 
 /// The names `DECLS` exports, for a selective import from the other module.
 pub const EXPORTS: &str = "Step, Ctx, Shape, Choice, Res, Pt, LIMIT, NAME, none_i32, some_i32, \
                            fails, take, keep, sum, add_to, pair, first_of, count_of, Counter, \
-                           apply, add3, Tag, Tagged";
+                           apply, add3, Tag, Tagged, each_of";
 
 /// `(name, body, value left in r)`.
 pub const CONSTRUCTS: &[(&str, &str, i32)] = &[
@@ -279,12 +285,16 @@ pub const CONSTRUCTS: &[(&str, &str, i32)] = &[
         5,
     ),
     // A pack inferred from the arguments, one of them a spread tuple (spec §8.7).
+    // A closure capturing a local by `&` and `r` by `&mut` (spec §7.8).
+    ("closure_captures", "let k = 2\nlet xs = [1, 2, 3]\neach_of(xs, fn(x) { r += x * k })", 12),
     ("pack_call_and_spread", "let t = (1, 2)\nr = apply(add3, ..t, 3) + apply(add3, 4, 5, 6)", 21),
 ];
 
 /// `(name, body, the one diagnostic it must produce)`.
 pub const MISTAKES: &[(&str, &str, &str)] = &[
     ("spread_of_a_call", "r = add3(..pair(), 3)", "DZ0903"),
+    // A closure writing what it captured needs the binding to allow it (spec §7.8).
+    ("closure_writes_immutable", "let n = 0\nlet xs = [1]\neach_of(xs, fn(x) { n += x })", "DZ0507"),
     ("write_to_copy_binding", "let xs = [1]\nfor x in xs {\n    x = 2\n}", "DZ0507"),
     ("mut_binding_on_read_only", "let xs = [1]\nfor &mut x in xs {\n    x = 2\n}", "DZ0507"),
     (

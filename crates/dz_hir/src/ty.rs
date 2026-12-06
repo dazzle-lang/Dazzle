@@ -575,6 +575,10 @@ pub enum Ty {
         kills: FnKills,
         /// `#[main_thread] fn(…)` (spec §22.5), likewise not part of its identity.
         main_thread: MainThread,
+        /// `view fn(…)`: a closure or a function, a code pointer and the captures' address
+        /// (spec §7.8). Part of the identity, since it is another C type; a plain function
+        /// converts to the `view fn` of its signature, never the reverse.
+        view: bool,
     },
     /// A struct, union, enum or trait, with its type arguments (spec §8.1).
     ///
@@ -851,11 +855,12 @@ pub fn substitute_with(
         Ty::Tuple(parts) => Ty::Tuple(list(parts)),
         Ty::Named { sym, args } => Ty::Named { sym: *sym, args: list(args) },
         Ty::Variant(sym, index, args) => Ty::Variant(*sym, *index, list(args)),
-        Ty::Fn { params, ret, kills, main_thread } => Ty::Fn {
+        Ty::Fn { params, ret, kills, main_thread, view } => Ty::Fn {
             params: list(params),
             ret: rc(ret),
             kills: kills.clone(),
             main_thread: *main_thread,
+            view: *view,
         },
         // The base may become concrete here, and then the projection has an answer — but
         // only the checker's type table knows the implementations, so finding it is
@@ -972,11 +977,12 @@ pub fn map_parts(t: &Ty, f: &dyn Fn(&Ty) -> Ty) -> Ty {
         Ty::Tuple(parts) => Ty::Tuple(parts.iter().map(f).collect()),
         Ty::Named { sym, args } => Ty::Named { sym: *sym, args: args.iter().map(f).collect() },
         Ty::Variant(sym, index, args) => Ty::Variant(*sym, *index, args.iter().map(f).collect()),
-        Ty::Fn { params, ret, kills, main_thread } => Ty::Fn {
+        Ty::Fn { params, ret, kills, main_thread, view } => Ty::Fn {
             params: params.iter().map(f).collect(),
             ret: rc(ret),
             kills: kills.clone(),
             main_thread: *main_thread,
+            view: *view,
         },
         other => other.clone(),
     }
@@ -1016,11 +1022,12 @@ pub fn replace(t: &Ty, from: &Ty, to: &Ty) -> Ty {
         Ty::Tuple(parts) => Ty::Tuple(parts.iter().map(r).collect()),
         Ty::Named { sym, args } => Ty::Named { sym: *sym, args: args.iter().map(r).collect() },
         Ty::Variant(sym, index, args) => Ty::Variant(*sym, *index, args.iter().map(r).collect()),
-        Ty::Fn { params, ret, kills, main_thread } => Ty::Fn {
+        Ty::Fn { params, ret, kills, main_thread, view } => Ty::Fn {
             params: params.iter().map(r).collect(),
             ret: rc(ret),
             kills: kills.clone(),
             main_thread: *main_thread,
+            view: *view,
         },
         Ty::Assoc(p) => Ty::Assoc(Rc::new(Proj {
             on: replace(&p.on, from, to),
@@ -1130,10 +1137,12 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| assignable(x, y))
         }
         // A function fits a function type that promises at least what it kills (§6.7), and
-        // one that runs on the main thread only fits only a type that says so (§22.5).
+        // one that runs on the main thread only fits only a type that says so (§22.5). A
+        // plain function fits a `view fn` of its signature, which may hold a closure too,
+        // but a `view fn` is no plain function (§7.8).
         (
-            Ty::Fn { params: p1, ret: r1, kills: k1, main_thread: m1 },
-            Ty::Fn { params: p2, ret: r2, kills: k2, main_thread: m2 },
+            Ty::Fn { params: p1, ret: r1, kills: k1, main_thread: m1, view: v1 },
+            Ty::Fn { params: p2, ret: r2, kills: k2, main_thread: m2, view: v2 },
         ) => {
             // Each parameter is the same type both ways. A caller through the value passes
             // what the type's parameter says, so a function wanting more, `&mut Counter` where
@@ -1145,6 +1154,7 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
                 && assignable(r1, r2)
                 && k2.within(k1, p1)
                 && (m1.0 || !m2.0)
+                && (*v1 || !*v2)
         }
         // Anything else is invariant: `List<fn() kills x>` is not a `List<fn()>`, whose
         // reader would call what it holds as killing nothing (T-0300).
@@ -1160,8 +1170,8 @@ pub fn same_clauses(a: &Ty, b: &Ty) -> bool {
     let all = |x: &[Ty], y: &[Ty]| x.iter().zip(y).all(|(x, y)| same_clauses(x, y));
     match (a, b) {
         (
-            Ty::Fn { params: p1, ret: r1, kills: k1, main_thread: m1 },
-            Ty::Fn { params: p2, ret: r2, kills: k2, main_thread: m2 },
+            Ty::Fn { params: p1, ret: r1, kills: k1, main_thread: m1, .. },
+            Ty::Fn { params: p2, ret: r2, kills: k2, main_thread: m2, .. },
         ) => {
             m1.0 == m2.0
                 && k1.within(k2, p1)

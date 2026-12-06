@@ -327,6 +327,53 @@ fn unsafe_blocks(p: ^i32) -> i32
             path p
     return
       path n
+fn closures(xs: &mut List<i32>, f: view fn(a: &i32, b: &i32) -> bool) -> i32
+  block
+    let k
+      int 2
+    call
+      field .sort_by
+        path xs
+      closure fn(a, b)
+        block
+          return
+            binary <
+              path a
+              path b
+    let times
+      closure fn(x: i32) -> i32
+        block
+          return
+            binary *
+              path x
+              path k
+    let long
+      closure fn(x: i32)
+        block
+          let y
+            binary +
+              path x
+              int 1
+          intrinsic println!
+            str "{}"
+            path y
+    let apply
+      closure fn(g: view fn(i32) -> i32, x: i32) -> i32
+        block
+          return
+            call
+              path g
+              path x
+    return
+      call
+        path apply
+        closure fn(x)
+          block
+            return
+              path x
+        call
+          path times
+          int 1
 
 === DIAGNOSTICS ===
 (none)

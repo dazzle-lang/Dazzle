@@ -309,7 +309,7 @@ pub struct List<view T> {
     /// quicksort goes too deep. So no memory is allocated and no input takes more than
     /// `n log n` steps; equal elements may change places. `xs.sort()` does the same by `<`
     /// for elements that are `Ord`.
-    pub fn sort_by(&mut self, before: fn(&T, &T) -> bool) kills self@items {
+    pub fn sort_by(&mut self, before: view fn(&T, &T) -> bool) kills self@items {
         if m_len < 2 {
             return
         }
@@ -325,7 +325,7 @@ pub struct List<view T> {
 
     /// Sort the elements in `lo..hi`. The smaller side of each split is sorted by a call,
     /// the larger by the loop, so the calls nest no deeper than log2(n).
-    fn introsort(&mut self, start: usize, end: usize, levels: usize, before: fn(&T, &T) -> bool) kills self@items {
+    fn introsort(&mut self, start: usize, end: usize, levels: usize, before: view fn(&T, &T) -> bool) kills self@items {
         let mut lo = start
         let mut hi = end
         let mut depth = levels
@@ -352,7 +352,7 @@ pub struct List<view T> {
     /// the pivot, which is at that index, and every element after it is not before it.
     /// Elements equal to the pivot stop both scans, so a run of equal elements splits in
     /// the middle rather than to one side.
-    fn partition(&mut self, lo: usize, hi: usize, before: fn(&T, &T) -> bool) -> usize kills self@items {
+    fn partition(&mut self, lo: usize, hi: usize, before: view fn(&T, &T) -> bool) -> usize kills self@items {
         let mid = lo + (hi - lo) / 2
         let last = hi - 1
         unsafe {
@@ -391,7 +391,7 @@ pub struct List<view T> {
     }
 
     /// Sort a short run `lo..hi`, each element moved back past the ones after it.
-    fn insertion_sort(&mut self, lo: usize, hi: usize, before: fn(&T, &T) -> bool) kills self@items {
+    fn insertion_sort(&mut self, lo: usize, hi: usize, before: view fn(&T, &T) -> bool) kills self@items {
         let mut i = lo + 1
         while i < hi {
             let mut j = i
@@ -405,7 +405,7 @@ pub struct List<view T> {
 
     /// Heapsort `lo..hi`: build a heap with the greatest element first, then move the
     /// greatest to the end one at a time.
-    fn heapsort(&mut self, lo: usize, hi: usize, before: fn(&T, &T) -> bool) kills self@items {
+    fn heapsort(&mut self, lo: usize, hi: usize, before: view fn(&T, &T) -> bool) kills self@items {
         let len = hi - lo
         let mut start = len / 2
         while start > 0 {
@@ -421,7 +421,7 @@ pub struct List<view T> {
     }
 
     /// Restore the heap below `root`, among the `len` elements from `base` on.
-    fn sift_down(&mut self, base: usize, root: usize, len: usize, before: fn(&T, &T) -> bool) kills self@items {
+    fn sift_down(&mut self, base: usize, root: usize, len: usize, before: view fn(&T, &T) -> bool) kills self@items {
         let mut at = root
         loop {
             let left = at * 2 + 1

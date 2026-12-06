@@ -3604,6 +3604,7 @@ fn owner_module(owner: &BodyOwner, a: &Analysis) -> dz_project::ModuleId {
         BodyOwner::ImplMethod { imp, .. } => {
             return a.table.as_ref().unwrap().impls()[*imp as usize].module;
         }
+        BodyOwner::Closure { parent, .. } => return owner_module(parent, a),
     };
     res.symbol(sym).module
 }

@@ -1350,7 +1350,7 @@ error[DZ0531]: `List<Plain>` has `sort` only when `Plain` implements `Ord`
      │
      = help: `sort` comes from `Sort`, implemented for `List<Plain>` when its argument is `Ord`: implement `Ord` for `Plain` (spec §7.6)
 
-error[DZ0501]: expected `fn(&i32, &i32) -> bool`, found `fn(i32, i32) -> bool`
+error[DZ0501]: expected `view fn(&i32, &i32) -> bool`, found `fn(i32, i32) -> bool`
      ┌─ typeerrors/src/errors.dz:1117:16
      │
 1117 │     ys.sort_by(by_value)
@@ -2739,3 +2739,11 @@ error[DZ0403]: `s` would be a copy of a `String`, which is not plain data
      │             ^^^^^^^^ a copy of the element
      │
      = help: refer to the element with `&`, or `&mut` to change it, and write `.clone()` where a copy is wanted (spec §6.3, §11.2)
+
+error[DZ0910]: the type of `word` is not known here
+     ┌─ typeerrors/src/errors.dz:2288:20
+     │
+2288 │     let shout = fn(word) { println!("{}", word) }
+     │                    ^^^^ nothing says what this parameter is
+     │
+     = help: a closure's parameters take their types from the `view fn` it is passed as; where there is none, write it: `fn(word: T)` (spec §7.8)

@@ -1,0 +1,16 @@
+// expect: DZ0507
+//
+// A closure writing a name around it captures it as `&mut`, which the binding must allow
+// (spec §7.8).
+
+fn each(xs: &List<i32>, f: view fn(i32)) {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn main() {
+    let xs = List<i32>()
+    let total = 0
+    each(&xs, fn(x) { total += x })
+}

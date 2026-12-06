@@ -98,6 +98,12 @@ impl Hir {
         self.bodies.len()
     }
 
+    /// Every body and every closure written in one, at any depth, each with the id of the
+    /// body it is written in (spec §7.8).
+    pub fn bodies_and_closures(&self) -> impl Iterator<Item = (BodyId, &Body)> {
+        self.bodies().flat_map(|(id, b)| b.with_closures().into_iter().map(move |c| (id, c)))
+    }
+
     /// The body pushed last.
     pub fn last(&self) -> Option<&Body> {
         self.bodies.last().map(|b| &**b)
@@ -161,6 +167,13 @@ pub enum BodyOwner {
         imp: u32,
         name: String,
     },
+    /// A closure written in `parent`'s body, its `index`th there (spec §7.8). It is
+    /// `parent`'s [`Body::closures`] entry, not a body of the program's of its own: it is
+    /// copied, instantiated and emitted with the body it is written in.
+    Closure {
+        parent: Box<BodyOwner>,
+        index: usize,
+    },
 }
 
 /// One function body: its locals and its statement/expression arenas.
@@ -210,28 +223,59 @@ pub struct Body {
     /// per element and builds at the top of the body, so that the function is called, and
     /// taken as a value, with the elements as its arguments.
     pub pack_param: Option<LocalId>,
+    /// The closures written in this body, each a body of its own (spec §7.8): an
+    /// [`ExprKind::Closure`] names one by its index here.
+    pub closures: Vec<Body>,
+    /// For a closure's body, how many of its first `params` are its captures: each a
+    /// reference to a place of the body it is written in, passed in its environment rather
+    /// than by the caller. 0 for any other body.
+    pub captures: usize,
+    /// For a closure's body, the `kills` clause of the `view fn` type it was made as, which
+    /// is the most it may kill through its own parameters (spec §7.8); and the names that
+    /// type gives them, which the clause's paths are rooted at.
+    pub closure_kills: Option<ty::FnKills>,
 }
 
 impl Body {
     /// Every span in the body, by where it is stored: what [`Body::relocate`] moves, and
     /// all of it, so a body moved to where its text now is points where a fresh check
     /// would (T-0023).
-    pub fn spans(&self) -> impl Iterator<Item = Span> + '_ {
+    pub fn spans(&self) -> Box<dyn Iterator<Item = Span> + '_> {
         let arms = self.exprs.iter().flat_map(|e| match &e.kind {
             ExprKind::Switch { arms, .. } => arms.as_slice(),
             _ => &[],
         });
-        std::iter::once(self.span)
-            .chain(self.locals.iter().map(|l| l.span))
-            .chain(self.exprs.iter().map(|e| e.span))
-            .chain(self.stmts.iter().map(|s| s.span))
-            .chain(self.blocks.iter().map(|b| b.span))
-            .chain(arms.map(|a| a.span))
+        Box::new(
+            std::iter::once(self.span)
+                .chain(self.locals.iter().map(|l| l.span))
+                .chain(self.exprs.iter().map(|e| e.span))
+                .chain(self.stmts.iter().map(|s| s.span))
+                .chain(self.blocks.iter().map(|b| b.span))
+                .chain(arms.map(|a| a.span))
+                .chain(self.closures.iter().flat_map(|c| c.spans())),
+        )
+    }
+
+    /// The body and every closure written in it, at any depth: what a check of each body
+    /// on its own walks (spec §7.8).
+    pub fn with_closures(&self) -> Vec<&Body> {
+        let mut out = vec![self];
+        let mut i = 0;
+        while i < out.len() {
+            let b = out[i];
+            out.extend(b.closures.iter());
+            i += 1;
+        }
+        out
     }
 
     /// The body, in `file`, with every span passed through `at`: a body kept from an
     /// earlier analysis, put where its unchanged text now is (T-0023).
     pub fn relocate(&mut self, file: FileId, at: impl Fn(Span) -> Span) {
+        self.relocate_dyn(file, &at);
+    }
+
+    fn relocate_dyn(&mut self, file: FileId, at: &dyn Fn(Span) -> Span) {
         self.file = file;
         self.span = at(self.span);
         for l in &mut self.locals {
@@ -250,6 +294,9 @@ impl Body {
         }
         for b in &mut self.blocks {
             b.span = at(b.span);
+        }
+        for c in &mut self.closures {
+            c.relocate_dyn(file, at);
         }
     }
 
@@ -642,6 +689,13 @@ pub enum ExprKind {
         params: Vec<LocalId>,
         body: BlockId,
     },
+    /// A closure (spec §7.8, D-0112): a `view fn` whose code is [`Body::closures`]`[index]`
+    /// and whose environment is `env`, one reference per capture, in the order of that
+    /// body's first parameters, each a `Ref` of a place of this body.
+    Closure {
+        index: usize,
+        env: Vec<ExprId>,
+    },
     /// `e or clause` — the one failure eliminator (spec §9.4). `operand` is fallible: a
     /// call to a `!->` function, a `T?`, or a `^T`. The node's own type is the success
     /// type, so consumers never see the failure shape.
@@ -721,7 +775,12 @@ pub fn substitute_body_with(body: &Body, map: &HashMap<u32, Ty>, self_ty: Option
 /// A copy of `body` with `f` applied to every type in it: each node's and local's own type,
 /// the return type, and the two node kinds that carry a type inside them.
 pub fn map_body_types(body: &Body, f: impl Fn(&Ty) -> Ty) -> Body {
+    map_body_types_dyn(body, &f)
+}
+
+fn map_body_types_dyn(body: &Body, f: &dyn Fn(&Ty) -> Ty) -> Body {
     let mut b = body.clone();
+    b.closures = body.closures.iter().map(|c| map_body_types_dyn(c, f)).collect();
     let s = |t: &Ty| f(t);
     b.ret = s(&b.ret);
     for l in &mut b.locals {
@@ -947,6 +1006,7 @@ pub fn remap_children(kind: &ExprKind, f: &mut dyn FnMut(ExprId) -> ExprId) -> O
         K::Builtin { name, args } => K::Builtin { name: name.clone(), args: all(args, f) },
         K::Intrinsic { name, args } => K::Intrinsic { name: name.clone(), args: all(args, f) },
         K::Move(x) => K::Move(f(*x)),
+        K::Closure { index, env } => K::Closure { index: *index, env: all(env, f) },
         K::Len(x) => K::Len(f(*x)),
         K::DataPtr(x) => K::DataPtr(f(*x)),
         K::Spread { base, from, to } => K::Spread { base: f(*base), from: *from, to: *to },

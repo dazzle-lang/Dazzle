@@ -180,6 +180,11 @@ fn check_body(
     // What the body does with its inputs' memory, against `sends` and `in x@home` (D-0097).
     let homes = ties::analyse_homes(body, table, res);
     ties::report_homes(body, table, res, &homes, &analysis.view_sends, diags);
+    // A closure's body is checked as a function's, its captures its first parameters
+    // (spec §7.8).
+    for c in &body.closures {
+        check_body(hir, c, table, res, map, diags);
+    }
 }
 
 /// Unread bindings, gathered over every body before any is reported.
@@ -210,7 +215,15 @@ impl Unread {
 /// it is not an error; but an unread `let` is usually a leftover or a typo, and a parameter
 /// nothing reads is a signature worth a second look.
 fn unused(body: &hir::Body, unread: &mut Unread) {
+    for c in &body.closures {
+        unused(c, unread);
+    }
+    // A closure's captures are made by using them, so each is used.
+    let captures = &body.params[..body.captures];
     for (i, (l, u)) in body.locals.iter().zip(hir::local_uses(body)).enumerate() {
+        if captures.iter().any(|c| c.index() == i) {
+            continue;
+        }
         // `self` is part of a method's shape; a leading `_` says "unused on purpose"; a
         // local whose span is not its own name — an implicit `it` — was written by no one;
         // and one a macro's hygiene renamed is the macro author's (spec §12.6).
@@ -903,7 +916,9 @@ impl<'a> Flow<'a> {
                 }
                 false
             }
-            hir::ExprKind::Tuple(parts) | hir::ExprKind::ArrayLit(parts) => {
+            hir::ExprKind::Tuple(parts)
+            | hir::ExprKind::ArrayLit(parts)
+            | hir::ExprKind::Closure { env: parts, .. } => {
                 for p in parts {
                     self.value(p);
                 }

@@ -101,13 +101,20 @@ impl<'a> Parser<'a> {
                     StmtKind::For(self.parse_for(label))
                 }
             }
-            k if item_starts_here(k) && !self.at(TokenKind::Hash) => match self.parse_item() {
-                Some(item) => StmtKind::Item(Box::new(item)),
-                None => {
-                    self.recover_to_statement_end();
-                    StmtKind::Error
+            // `fn(a) { … }(1)` begins with a closure, not a nested function, which has a name
+            // (spec §7.8).
+            k if item_starts_here(k)
+                && !self.at(TokenKind::Hash)
+                && !(k == TokenKind::Fn && self.peek_at(1) == TokenKind::LParen) =>
+            {
+                match self.parse_item() {
+                    Some(item) => StmtKind::Item(Box::new(item)),
+                    None => {
+                        self.recover_to_statement_end();
+                        StmtKind::Error
+                    }
                 }
-            },
+            }
             // `#record Size(…)` — a `decl` macro in a body, to the end of the line (spec
             // §12.5). `#location` is an intrinsic, and so an expression.
             TokenKind::Hash if self.at_macro_call() => {

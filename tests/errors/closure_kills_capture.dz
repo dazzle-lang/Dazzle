@@ -1,0 +1,17 @@
+// expect: DZ0438
+//
+// A closure kills nothing it captured: pushing onto a captured list would end the closure
+// while it runs (spec §7.8).
+
+fn each(xs: &List<i32>, f: view fn(i32)) {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn main() {
+    let xs = List<i32>()
+    let mut ys = List<i32>()
+    each(&xs, fn(x) { ys.push(x) })
+    println!("{}", ys.len())
+}

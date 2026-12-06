@@ -220,6 +220,42 @@ fn queries_still_answer_beside_a_syntax_error() {
     assert!(copied.contains("Buffer<i32>"), "{copied}");
 }
 
+// --- closures (spec §7.8) ------------------------------------------------------------------
+
+fn closures() -> (Analysis, FileId) {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/run/closures");
+    let a = analyse(&dir);
+    assert!(!a.diags.has_errors(), "the fixture must check cleanly");
+    let file = main_file(&a);
+    (a, file)
+}
+
+/// The editor shows what a closure captures, and how, on its `fn`.
+#[test]
+fn hover_on_a_closure_shows_its_type_and_captures() {
+    let (a, f) = closures();
+    let hover = info(&a, f, "fn(x) { total += x }", 0).hover.unwrap();
+    assert!(hover.contains("view fn(i32)"), "{hover}");
+    assert!(hover.contains("captures `&mut total`"), "{hover}");
+    let hover = info(&a, f, "fn(x) { return x + step }", 0).hover.unwrap();
+    assert!(hover.contains("captures `&step`"), "{hover}");
+}
+
+/// A captured name inside the closure is the binding around it.
+#[test]
+fn a_captured_name_is_the_binding_around_the_closure() {
+    let (a, f) = closures();
+    let step = info(&a, f, "x + step }", 4);
+    let hover = step.hover.as_deref().unwrap_or_default();
+    assert!(hover.contains("captured by the closure as `&step`"), "{hover}");
+    let (start, text) = definition_text(&a, &step);
+    assert_eq!(text, "step");
+    assert_eq!(start, at(&a, f, "let step = 3", 4));
+    // The closure's own parameter is its own.
+    let hover = info(&a, f, "total += x }", 9).hover.unwrap();
+    assert!(hover.contains("x: i32"), "{hover}");
+}
+
 // --- references and rename -----------------------------------------------------------------
 
 /// How many times `name` is written as a name (not in a string or comment) in the fixture.

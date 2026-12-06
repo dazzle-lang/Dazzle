@@ -1,0 +1,17 @@
+// expect: DZ0550
+//
+// A closure's body is a function's: `break` cannot leave a loop around the closure (spec
+// §7.8, §10.2).
+
+fn each(xs: &List<i32>, f: view fn(i32)) {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn main() {
+    let xs = List<i32>()
+    loop {
+        each(&xs, fn(x) { break })
+    }
+}

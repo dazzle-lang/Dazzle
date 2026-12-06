@@ -2281,3 +2281,10 @@ fn element_not_plain(names: &List<String>) -> usize {
     let s = names[0]
     return s.byte_len()
 }
+
+// A closure's parameter with no type written and none to take from where it is used
+// (spec §7.8, DZ0910).
+fn closure_param_unknown() {
+    let shout = fn(word) { println!("{}", word) }
+}
+

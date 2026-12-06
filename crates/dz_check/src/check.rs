@@ -1434,6 +1434,28 @@ enum Slot {
     SelfField {
         index: usize,
     },
+    /// Inside a closure, a name of the body around it: entry `k` of the innermost
+    /// closure's [`ClosureFrame::sources`], captured by reference where it is used (spec
+    /// §7.8).
+    Capture(usize),
+}
+
+/// A closure being checked (spec §7.8): what each name around it is, and the body it is
+/// written in, whose arena is set aside until the closure's own is finished.
+struct ClosureFrame {
+    sources: Vec<CaptureSource>,
+    parent: BodyBuilder,
+}
+
+/// A name the closure may capture, as the body around it has it.
+struct CaptureSource {
+    name: String,
+    slot: Slot,
+    ty: Ty,
+    /// Where the name is bound, which the capture's parameter takes as its own, so that
+    /// going to its definition from inside the closure reaches the binding. A field of
+    /// `self` has none in the body; its capture is where it is first used.
+    span: Option<Span>,
 }
 
 struct Body<'a, 'c> {
@@ -1513,6 +1535,11 @@ struct Body<'a, 'c> {
     /// Field accesses typed `&` where the field is a `&mut`, because they were reached
     /// through a `&`: what the help for writing through one points at.
     read_only_views: HashSet<Span>,
+    /// The closures being checked, innermost last (spec §7.8).
+    closure_frames: Vec<ClosureFrame>,
+    /// Set while a place's mutability is asked rather than needed: choosing between a
+    /// method's `&self` and `&mut self` overloads writes nothing a closure captured.
+    asking_mutability: bool,
     hir: BodyBuilder,
 }
 
@@ -1624,6 +1651,8 @@ impl<'a, 'c> Body<'a, 'c> {
             binding_prefix: false,
             read_only_fields: Vec::new(),
             read_only_views: HashSet::new(),
+            closure_frames: Vec::new(),
+            asking_mutability: false,
             hir,
         }
     }
@@ -1905,11 +1934,12 @@ impl<'a, 'c> Body<'a, 'c> {
             Ty::Named { sym, args } => {
                 Ty::Named { sym: *sym, args: args.iter().map(|a| self.subst(a)).collect() }
             }
-            Ty::Fn { params, ret, kills, main_thread } => Ty::Fn {
+            Ty::Fn { params, ret, kills, main_thread, view } => Ty::Fn {
                 params: params.iter().map(|p| self.subst(p)).collect(),
                 ret: rc(ret),
                 kills: kills.clone(),
                 main_thread: *main_thread,
+                view: *view,
             },
             Ty::Assoc(p) => self.cx.table.normalize(&Ty::Assoc(Rc::new(ty::Proj {
                 on: self.subst(&p.on),
@@ -2122,10 +2152,27 @@ impl<'a, 'c> Body<'a, 'c> {
             );
             return;
         }
+        // A `view fn` where a plain function is wanted (spec §7.8).
+        if let (Ty::Fn { view: false, .. }, Ty::Fn { view: true, .. }) = (&expected, &actual) {
+            self.cx.error_help(
+                codes::TYPE_MISMATCH,
+                span,
+                format!(
+                    "expected `{}`, found `{}`",
+                    self.cx.name_of(&expected),
+                    self.cx.name_of(&actual)
+                ),
+                "this may be a closure",
+                "a `view fn` may hold a closure, which views the locals it captured, so it \
+                 is no plain function: make the parameter, field or local a `view fn` too, \
+                 or pass a named function (spec §7.8)",
+            );
+            return;
+        }
         // A function that runs on the main thread only, where any thread may call it
         // (spec §22.5).
         if let (
-            Ty::Fn { params, ret, kills, main_thread: MainThread(false) },
+            Ty::Fn { params, ret, kills, main_thread: MainThread(false), .. },
             Ty::Fn { main_thread: MainThread(true), .. },
         ) = (&expected, &actual)
         {
@@ -2134,6 +2181,8 @@ impl<'a, 'c> Body<'a, 'c> {
                 ret: ret.clone(),
                 kills: kills.clone(),
                 main_thread: MainThread(true),
+                // Probes ask one thing each: whether a function or a closure fits is not it.
+                view: true,
             };
             if assignable(&on_main, &actual) {
                 self.cx.error_help(
@@ -2151,8 +2200,10 @@ impl<'a, 'c> Body<'a, 'c> {
         }
         // A function that would fit but for what it lends (spec §22.12). Asked first, since
         // the probe below stands for any clauses at all, and no such type allows a `lends`.
-        if let (Ty::Fn { kills: wider, .. }, Ty::Fn { params, ret, kills: narrow, main_thread }) =
-            (&expected, &actual)
+        if let (
+            Ty::Fn { kills: wider, .. },
+            Ty::Fn { params, ret, kills: narrow, main_thread, .. },
+        ) = (&expected, &actual)
         {
             let mut unlent = narrow.clone();
             if let FnKills::Known { lends, .. } = &mut unlent {
@@ -2163,6 +2214,7 @@ impl<'a, 'c> Body<'a, 'c> {
                 ret: ret.clone(),
                 kills: unlent,
                 main_thread: *main_thread,
+                view: false,
             };
             if !narrow.lends_within(wider) && assignable(&expected, &rest) {
                 let listed = |k: &FnKills| match k {
@@ -2197,6 +2249,7 @@ impl<'a, 'c> Body<'a, 'c> {
                 ret: ret.clone(),
                 kills: FnKills::Unknown,
                 main_thread: MainThread(true),
+                view: true,
             };
             let listed = |paths: &[dz_ast::TiePath]| {
                 paths
@@ -4317,6 +4370,14 @@ impl<'a, 'c> Body<'a, 'c> {
                     // through it — `for &mut e in xs { e += 1 }` (spec §5.2, §10.4).
                     // A view struct's reference field, unqualified, is the same (6.7).
                     Some(Local { ty: Ty::Ref { mutable, .. }, .. }) => Some(*mutable),
+                    // A closure writing a name around it captures it as `&mut`, which the
+                    // name must allow (spec §7.8).
+                    Some(&Local { slot: Slot::Capture(k), mutable, .. }) => {
+                        if !self.asking_mutability {
+                            self.capture_written(k, e.span);
+                        }
+                        Some(mutable)
+                    }
                     Some(l) => Some(l.mutable),
                     // A `static` is a variable, written inside `unsafe` (§7.7); a
                     // module-level `const` is never assignable.
@@ -5340,6 +5401,7 @@ impl<'a, 'c> Body<'a, 'c> {
                 let kind = self.dot_infer(&want, name, init.as_deref(), e.span);
                 self.mk(e, want, kind)
             }
+            ExprKind::Closure(c) => self.closure(c, e, expected),
             ExprKind::Block(b) => {
                 let wanted = self.value_wanted(expected);
                 let c = self.block_valued(b, expected, wanted);
@@ -5550,6 +5612,203 @@ impl<'a, 'c> Body<'a, 'c> {
     }
 
     /// Push the node the checker just decided on, tagged with its source expression.
+    /// A closure (spec §7.8, D-0112): its body checked as a function's, in an arena of its
+    /// own, with every name around it in scope as a capture. What the body uses of them is
+    /// captured by reference, `&` where it only reads and `&mut` where it writes, and the
+    /// closure's value is a `view fn` holding a reference to each.
+    fn closure(&mut self, c: &dz_ast::Closure, e: &Expr, expected: Option<&Ty>) -> Checked {
+        let wanted = match expected.map(|t| self.subst(t)) {
+            Some(Ty::Fn { params, ret, kills, main_thread, .. }) => {
+                Some((params, ret, kills, main_thread))
+            }
+            _ => None,
+        };
+        let mut params = Vec::new();
+        for (i, p) in c.params.iter().enumerate() {
+            let given = wanted.as_ref().and_then(|w| w.0.get(i).cloned());
+            let ty = match (&p.ty, given) {
+                (Some(t), _) => self.cx.lower_type(t),
+                (None, Some(t)) => t,
+                (None, None) => {
+                    self.cx.error_help(
+                        codes::CLOSURE_PARAM_TYPE,
+                        p.name.span,
+                        format!("the type of `{}` is not known here", p.name.name),
+                        "nothing says what this parameter is",
+                        format!(
+                            "a closure's parameters take their types from the `view fn` it is \
+                             passed as; where there is none, write it: `fn({}: T)` (spec §7.8)",
+                            p.name.name
+                        ),
+                    );
+                    Ty::Error
+                }
+            };
+            params.push(ty);
+        }
+        let (ret, fallible) = match (&c.ret, wanted.as_ref().map(|w| (*w.1).clone())) {
+            (Some(t), _) => (self.cx.lower_type(t), c.fallible),
+            (None, Some(Ty::Fallible(t))) => ((*t).clone(), true),
+            (None, Some(t)) => (t, c.fallible),
+            // Nothing says the result: it is none, as a function's with no `->`, unless a
+            // parameter's type was not known either, when what the call gives is unknown too
+            // and the mistake is reported once, there.
+            (None, None) if params.contains(&Ty::Error) => (Ty::Error, c.fallible),
+            (None, None) => (Ty::Void, c.fallible),
+        };
+        let (kills, main_thread) = match &wanted {
+            Some((_, _, k, m)) => (k.clone(), *m),
+            None => (ty::FnKills::none(), ty::MainThread(false)),
+        };
+        let fn_ty = Ty::Fn {
+            params: params.clone(),
+            ret: std::rc::Rc::new(if fallible { Ty::fallible(ret.clone()) } else { ret.clone() }),
+            kills,
+            main_thread,
+            view: true,
+        };
+
+        // Every name in scope, as the closure may capture it. One scope holds them all, and
+        // the parameters after them, which shadow any of the same name.
+        let mut visible: HashMap<String, Local> = HashMap::new();
+        for scope in &self.scopes {
+            for (name, local) in scope {
+                visible.insert(name.clone(), local.clone());
+            }
+        }
+        let mut sources = Vec::new();
+        let mut scope = HashMap::new();
+        for (name, local) in visible {
+            let k = sources.len();
+            let span = match local.slot {
+                Slot::Local(id) => Some(self.hir.local_span(id)),
+                Slot::Capture(k) => self.closure_frames.last().and_then(|f| f.sources[k].span),
+                Slot::SelfField { .. } => None,
+            };
+            let source =
+                CaptureSource { name: name.clone(), slot: local.slot, ty: local.ty.clone(), span };
+            sources.push(source);
+            scope.insert(
+                name,
+                Local { ty: local.ty, mutable: local.mutable, slot: Slot::Capture(k) },
+            );
+        }
+
+        let index = self.hir.closures.len();
+        let owner = BodyOwner::Closure { parent: Box::new(self.hir.owner().clone()), index };
+        let file = self.cx.file;
+        let parent =
+            std::mem::replace(&mut self.hir, BodyBuilder::new(owner, file, e.span, ret.clone()));
+        self.closure_frames.push(ClosureFrame { sources, parent });
+        let scopes = std::mem::replace(&mut self.scopes, vec![scope]);
+        let saved_ret = std::mem::replace(&mut self.ret, ret);
+        let saved_fallible = std::mem::replace(&mut self.fallible, fallible);
+        let loops = std::mem::take(&mut self.loops);
+        let self_local = self.self_local.take();
+        let self_local_ty = self.self_local_ty.take();
+        let unbound = std::mem::take(&mut self.unbound);
+        let binding_prefix = std::mem::replace(&mut self.binding_prefix, false);
+        let in_base_init = std::mem::replace(&mut self.in_base_init, false);
+        let stmt_position = std::mem::replace(&mut self.stmt_position, false);
+        let pending_nones = std::mem::take(&mut self.pending_nones);
+
+        for (p, ty) in c.params.iter().zip(&params) {
+            self.bind(&p.name.name, ty.clone(), false, LocalKind::Param, p.name.span);
+        }
+        let root = self.block(&c.body, None).id;
+
+        self.pending_nones = pending_nones;
+        self.stmt_position = stmt_position;
+        self.in_base_init = in_base_init;
+        self.binding_prefix = binding_prefix;
+        self.unbound = unbound;
+        self.self_local_ty = self_local_ty;
+        self.self_local = self_local;
+        self.loops = loops;
+        self.fallible = saved_fallible;
+        self.ret = saved_ret;
+        self.scopes = scopes;
+        let frame = self.closure_frames.pop().expect("the closure's own frame");
+        let mut own = std::mem::replace(&mut self.hir, frame.parent);
+        own.settle_captures();
+        if let Ty::Fn { kills, .. } = &fn_ty {
+            own.closure_kills = Some(kills.clone());
+        }
+        let captured = own.captured.clone();
+        let mut body = own.finish(root, fallible);
+        crate::moves::insert(&mut body, &self.cx.table);
+
+        // The environment, built here, in the body around the closure: a reference to each
+        // place captured, in the order of the closure's parameters for them.
+        // Its nodes are the compiler's, at the closure's first byte, which no name or type
+        // the editor is asked about is at.
+        let at = Span { start: e.span.start, end: e.span.start };
+        let mut env = Vec::new();
+        for cap in &captured {
+            let source = &frame.sources[cap.source];
+            let ty = source.ty.clone();
+            let place = match source.slot {
+                Slot::Local(id) => self.hir.expr(at, ty.clone(), hir::ExprKind::Local(id)).id,
+                Slot::SelfField { index } => {
+                    let self_ty = self.self_local_ty.clone().unwrap_or(Ty::Error);
+                    let kind = match self.self_local {
+                        Some(me) => {
+                            let base = self.hir.expr(at, self_ty, hir::ExprKind::Local(me));
+                            hir::ExprKind::Field { base: base.id, index }
+                        }
+                        None => hir::ExprKind::Error,
+                    };
+                    self.hir.expr(at, ty.clone(), kind).id
+                }
+                Slot::Capture(k) => {
+                    if cap.written {
+                        self.capture_written(k, at);
+                    }
+                    let outer = self.capture(k, at);
+                    self.hir.expr(at, ty.clone(), hir::ExprKind::Deref(outer)).id
+                }
+            };
+            let ref_ty = Ty::Ref { mutable: cap.written, inner: std::rc::Rc::new(ty) };
+            let kind = hir::ExprKind::Ref { mutable: cap.written, place, temporary: false };
+            env.push(self.hir.expr(at, ref_ty, kind).id);
+        }
+        self.hir.closures.push(body);
+        self.mk(e, fn_ty, hir::ExprKind::Closure { index, env })
+    }
+
+    /// A node naming the innermost closure's capture `k`, typed `&T` until the body is seen
+    /// to write it.
+    fn capture(&mut self, k: usize, span: Span) -> hir::ExprId {
+        let cap = self.capture_local(k, span);
+        let ty = self.hir.local_ty(cap).clone();
+        self.hir.expr(span, ty, hir::ExprKind::Local(cap)).id
+    }
+
+    /// The parameter holding the innermost closure's capture `k`, made if it is not yet.
+    fn capture_local(&mut self, k: usize, span: Span) -> hir::LocalId {
+        match self.hir.captured.iter().find(|c| c.source == k) {
+            Some(c) => c.local,
+            None => {
+                let frame = self.closure_frames.last().expect("a capture inside a closure");
+                let source = &frame.sources[k];
+                let name = source.name.clone();
+                let ty = Ty::Ref { mutable: false, inner: std::rc::Rc::new(source.ty.clone()) };
+                let at = source.span.unwrap_or(span);
+                let local = self.hir.local(&name, ty, false, at, LocalKind::Param);
+                self.hir.captured.push(crate::build::Captured { source: k, local, written: false });
+                local
+            }
+        }
+    }
+
+    /// The innermost closure writes its capture `k`, which it therefore holds as `&mut`.
+    fn capture_written(&mut self, k: usize, span: Span) {
+        self.capture_local(k, span);
+        if let Some(c) = self.hir.captured.iter_mut().find(|c| c.source == k) {
+            c.written = true;
+        }
+    }
+
     fn mk(&mut self, e: &Expr, ty: Ty, kind: hir::ExprKind) -> Checked {
         if matches!(kind, hir::ExprKind::Call { .. } | hir::ExprKind::StructLit { .. }) {
             self.note_main_thread_value(e.span, &ty);
@@ -8676,7 +8935,12 @@ impl<'a, 'c> Body<'a, 'c> {
             Ty::Ref { mutable, .. } | Ty::Ptr { mutable, .. } | Ty::OwnPtr { mutable, .. } => {
                 *mutable
             }
-            _ => self.place_mutability(base).unwrap_or(true),
+            _ => {
+                let asking = std::mem::replace(&mut self.asking_mutability, true);
+                let m = self.place_mutability(base).unwrap_or(true);
+                self.asking_mutability = asking;
+                m
+            }
         }
     }
 
@@ -9995,6 +10259,10 @@ impl<'a, 'c> Body<'a, 'c> {
                         }
                         None => hir::ExprKind::Error,
                     },
+                    Slot::Capture(k) => {
+                        let cap = self.capture(k, e.span);
+                        hir::ExprKind::Deref(cap)
+                    }
                 };
                 return self.mk(e, l.ty.clone(), kind);
             }
@@ -10076,6 +10344,7 @@ impl<'a, 'c> Body<'a, 'c> {
                                 },
                                 // Where it may run, held to the type as its clauses are (§22.5).
                                 main_thread: MainThread(sig.main_thread),
+                                view: false,
                             },
                             hir::ExprKind::FnItem { sym, type_args },
                         )
@@ -10273,6 +10542,7 @@ impl<'a, 'c> Body<'a, 'c> {
                 }
             },
             main_thread: MainThread(sig.main_thread),
+            view: false,
         };
         (ty, hir::ExprKind::MethodItem { owner, owner_args, name, method_args })
     }

@@ -837,7 +837,16 @@ fn mutable_input(ty: &Ty) -> bool {
 }
 
 fn points(ty: &Ty) -> bool {
-    matches!(ty, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::Slice { .. } | Ty::Str | Ty::CStr)
+    // A closure points at what it captured (spec §7.8).
+    matches!(
+        ty,
+        Ty::Ref { .. }
+            | Ty::Ptr { .. }
+            | Ty::Slice { .. }
+            | Ty::Str
+            | Ty::CStr
+            | Ty::Fn { view: true, .. }
+    )
 }
 
 /// A pointer `or` turns into a reference: `^T`, `own ^T`, C's `^cstr`, and the text and slice

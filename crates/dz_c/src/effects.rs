@@ -100,7 +100,11 @@ pub(crate) fn expr_effects(body: &hir::Body, e: ExprId) -> bool {
         K::Binary { lhs, rhs, .. } => one(*lhs) || one(*rhs),
         K::Range { start, end, .. } => opt(start) || opt(end),
         K::StructLit { fields: fs, .. } | K::UnionVariant { payload: fs, .. } => fields(fs),
-        K::Tuple(es) | K::ArrayLit(es) | K::Expanded(es) | K::Intrinsic { args: es, .. } => all(es),
+        K::Tuple(es)
+        | K::ArrayLit(es)
+        | K::Expanded(es)
+        | K::Closure { env: es, .. }
+        | K::Intrinsic { args: es, .. } => all(es),
         K::Expand { .. } => true,
         K::Return(v) => opt(v),
         K::Block(b) => block_effects(body, *b),

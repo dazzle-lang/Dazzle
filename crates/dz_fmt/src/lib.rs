@@ -993,10 +993,12 @@ impl<'a> Printer<'a> {
                 sends,
                 lends,
                 main_thread,
+                view,
             } => {
                 format!(
-                    "{}fn({}){}{}{}{}{}",
+                    "{}{}fn({}){}{}{}{}{}",
                     if *main_thread { "#[main_thread] " } else { "" },
+                    if *view { "view " } else { "" },
                     params
                         .iter()
                         .zip(param_names)
@@ -1137,6 +1139,33 @@ impl<'a> Printer<'a> {
             }
             ExprKind::Block(b) => self.render_block(b),
             ExprKind::Unsafe(b) => format!("unsafe {}", self.render_block(b)),
+            ExprKind::Closure(c) => {
+                let params: Vec<String> = c
+                    .params
+                    .iter()
+                    .map(|p| match &p.ty {
+                        Some(t) => format!("{}: {}", p.name.name, self.ty(t)),
+                        None => p.name.name.clone(),
+                    })
+                    .collect();
+                let arrow = if c.fallible { "!->" } else { "->" };
+                let ret =
+                    c.ret.as_ref().map(|r| format!(" {arrow} {}", self.ty(r))).unwrap_or_default();
+                let head = format!("fn({}){ret}", params.join(", "));
+                let block = self.render_block(&c.body);
+                // One statement, `fn(a, b) { return a.hp < b.hp }`, stays on its line when
+                // it fits, as a short arm does (spec §7.8, D-0133).
+                let lines: Vec<&str> = block.lines().collect();
+                let one = (c.body.stmts.len() == 1
+                    && lines.len() == 3
+                    && !self.comment_inside(c.body.span))
+                .then(|| format!("{{ {} }}", lines[1].trim()));
+                let width = |b: &str| (self.indent + 1) * INDENT.len() + head.len() + 1 + b.len();
+                match one {
+                    Some(b) if width(&b) <= self.style.max_width => format!("{head} {b}"),
+                    _ => format!("{head} {block}"),
+                }
+            }
             ExprKind::If(i) => {
                 let head = match &i.binding {
                     Some(b) => format!(

@@ -48,6 +48,9 @@ pub struct Lowered {
 /// What a body in its out form is named after its own name.
 pub const OUT_SUFFIX: &str = "__o";
 
+/// A closure's function's first parameter: the array of its captures' addresses (spec §7.8).
+const CLOSURE_ENV: &str = "dz_env";
+
 /// How a body in its out form returns ([`out_kind`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum OutKind {
@@ -624,8 +627,21 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.scopes.push(Scope { drops: Vec::new(), lp: None });
         let is_ctor = matches!(body.owner, BodyOwner::Ctor { .. });
         let self_behind = self_behind_pointer(body);
-        for &p in &body.params {
+        for (i, &p) in body.params.iter().enumerate() {
             let local = body.local(p);
+            if i < body.captures {
+                // A closure's capture is read from its environment, an array of addresses
+                // in the order of its first parameters (spec §7.8).
+                if i == 0 {
+                    params.push(format!("void* {CLOSURE_ENV}"));
+                    args.push(CLOSURE_ENV.to_owned());
+                }
+                let c = self.g.c_ty(&local.ty);
+                let init = Expr::raw(format!("({c})((void**){CLOSURE_ENV})[{i}]"));
+                let name = self.names[p.index()].clone();
+                self.push(Stmt::Decl { ty: c, name, init: Some(init) });
+                continue;
+            }
             if is_ctor && local.name == "self" {
                 continue;
             }
@@ -651,11 +667,20 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
         }
         // Where the caller wants the result built, past the parameters it writes (spec §14.6).
+        let closure = matches!(body.owner, BodyOwner::Closure { .. });
         if self.g.takes_result(&body.owner) {
             let c = self.g.c_ty(&self.g.allocator_ptr());
             params.push(format!("{c} {RESULT_PLACEMENT}"));
             args.push(RESULT_PLACEMENT.to_owned());
+        } else if closure && self.g.passes_result(&ret) {
+            // A call through a `view fn` passes one for a result that keeps its allocator;
+            // a closure builds its result on the heap, as nothing placed it.
+            let c = self.g.c_ty(&self.g.allocator_ptr());
+            params.push(format!("{c} dz_unplaced"));
+            args.push("dz_unplaced".to_owned());
         }
+        // A closure's function is named only by the function it is written in.
+        let linkage = if closure { "static " } else { "" };
         let wrapper_params = if params.is_empty() { "void".to_owned() } else { params.join(", ") };
         let has_value = !matches!(body.ret, Ty::Void);
         if self.out_form {
@@ -671,7 +696,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let never = never_returns(body);
         let value_wrapper = self.out_value.then(|| {
             let rc = &self.ret_c;
-            let wproto = format!("{rc} {name}({wrapper_params})");
+            let wproto = format!("{linkage}{rc} {name}({wrapper_params})");
             let mut pass = args.clone();
             pass.push("&dz_r".to_owned());
             // `dz_r`: a parameter may be named `r`.
@@ -683,7 +708,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         });
         let wrapper = value_wrapper.or_else(|| self.out_form.then(|| {
             let rc = &self.ret_c;
-            let wproto = format!("{rc} {name}({wrapper_params})");
+            let wproto = format!("{linkage}{rc} {name}({wrapper_params})");
             let mut pass = args.clone();
             if has_value {
                 pass.push("&dz_r.value".to_owned());
@@ -852,11 +877,11 @@ impl<'g, 'a> Lower<'g, 'a> {
         // `astar`'s `List::swap` ran eight times the instructions of the C++ output's.
         let noreturn = if never { "DZ_NORETURN " } else { "" };
         let proto = if self.out_form {
-            format!("{noreturn}bool {name}{OUT_SUFFIX}({params})")
+            format!("{linkage}{noreturn}bool {name}{OUT_SUFFIX}({params})")
         } else if self.out_value {
-            format!("{noreturn}void {name}{OUT_SUFFIX}({params})")
+            format!("{linkage}{noreturn}void {name}{OUT_SUFFIX}({params})")
         } else {
-            format!("{noreturn}{} {name}({params})", self.ret_c)
+            format!("{linkage}{noreturn}{} {name}({params})", self.ret_c)
         };
         // What was lifted out of the body comes first, so the body can name it.
         let mut def = std::mem::take(&mut self.lifted);
@@ -2433,12 +2458,84 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.push(Stmt::Return(Some(x)));
     }
 
+    /// A call through a `view fn` (spec §7.8): a closure's function takes the captures'
+    /// address first, a plain function converted to one takes only its parameters, and a
+    /// null `env` says which. `vals` are the C arguments, the result's placement included.
+    fn call_view_fn(&mut self, fv: Expr, params: &[Ty], ret: &Ty, vals: Vec<Expr>) -> Expr {
+        let fv = if fv.is_simple() {
+            fv
+        } else {
+            let ty = Ty::Fn {
+                params: params.to_vec(),
+                ret: std::rc::Rc::new(ret.clone()),
+                kills: dz_hir::ty::FnKills::Unknown,
+                main_thread: dz_hir::ty::MainThread(false),
+                view: true,
+            };
+            self.temp_of(&ty, fv)
+        };
+        let r = self.g.c_ty(ret);
+        let mut list: Vec<String> = params.iter().map(|p| self.g.c_ty(p)).collect();
+        if self.g.passes_result(ret) {
+            let a = self.g.allocator_ptr();
+            list.push(self.g.c_ty(&a));
+        }
+        let plain = if list.is_empty() { "void".to_owned() } else { list.join(", ") };
+        let with_env = std::iter::once("void*".to_owned()).chain(list).collect::<Vec<_>>();
+        let code = fv.clone().field("code");
+        let env = fv.field("env");
+        let mut env_args = vec![env.clone()];
+        env_args.extend(vals.iter().cloned());
+        let closure = Expr::CallPtr(
+            Box::new(Expr::cast(format!("{r} (*)({})", with_env.join(", ")), code.clone())),
+            env_args,
+        );
+        let function = Expr::CallPtr(Box::new(Expr::cast(format!("{r} (*)({plain})"), code)), vals);
+        Expr::Cond(Box::new(env), Box::new(closure), Box::new(function))
+    }
+
+    /// A closure (spec §7.8): its body a C function of its own, written before this one, and
+    /// its value that function with the address of an array of its captures' addresses. The
+    /// array is a local of the block the closure is made in, which a view never outlives.
+    fn closure(&mut self, index: usize, env: &[ExprId]) -> Expr {
+        let parent: &'g Body = self.body;
+        let body = &parent.closures[index];
+        let name = format!("{}__closure{}", self.fn_c_name, self.lifted_count);
+        self.lifted_count += 1;
+        let lowered = lower(self.g, body, &name);
+        self.lifted.push_str(&lowered.def);
+        self.lifted.push('\n');
+        if let Some((_, def)) = lowered.wrapper {
+            self.lifted.push_str(&def);
+            self.lifted.push('\n');
+        }
+        let code = Expr::cast("void (*)(void)", Expr::raw(name));
+        let env = if env.is_empty() {
+            Expr::raw("NULL")
+        } else {
+            let vals: Vec<Expr> = env.iter().map(|e| Expr::cast("void*", self.expr(*e))).collect();
+            let n = self.fresh("dz_env");
+            let array = Expr::Compound(format!("void*[{}]", vals.len()), vals);
+            self.push(Stmt::Decl { ty: "void**".to_owned(), name: n.clone(), init: Some(array) });
+            Expr::raw(n)
+        };
+        Expr::Compound("dz_view_fn".into(), vec![code, env])
+    }
+
     // --- values into destinations ------------------------------------------------------------
 
     /// `v`, of type `from`, where a `to` is wanted: a value becomes an optional holding it
     /// (spec §5.6), which C++ did by a converting constructor.
     fn coerce(&mut self, v: Expr, from: &Ty, to: &Ty) -> Expr {
         match to {
+            // A plain function where a `view fn` is wanted (spec §7.8): its pointer, with no
+            // captures, which a call through the `view fn` tells apart by the null `env`.
+            Ty::Fn { view: true, .. } if matches!(from, Ty::Fn { view: false, .. }) => {
+                Expr::Compound(
+                    "dz_view_fn".into(),
+                    vec![Expr::cast("void (*)(void)", v), Expr::raw("NULL")],
+                )
+            }
             // `T` into `T?`, including where `T` is itself optional: `List<String?>::pop`.
             Ty::Optional(inner)
                 if !matches!(from, Ty::Optional(_) | Ty::Never | Ty::Error)
@@ -3712,6 +3809,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let ty = ex.ty.clone();
         match &ex.kind {
             ExprKind::Error => self.unsupported("an expression the checker refused"),
+            ExprKind::Closure { index, env } => self.closure(*index, env),
             ExprKind::Int(v) => int_literal(*v, &ty),
             ExprKind::Float(v) => float_literal(*v, &ty),
             ExprKind::Bool(b) => Expr::raw(if *b { "true" } else { "false" }),
@@ -5393,10 +5491,14 @@ impl<'g, 'a> Lower<'g, 'a> {
                         _ => vals,
                     };
                     let mut vals = vals;
-                    if let Ty::Fn { ret, .. } = self.ty(f).peeled().clone() {
-                        if self.g.passes_result(&ret) {
+                    let fty = self.ty(f).peeled().clone();
+                    if let Ty::Fn { ret, .. } = &fty {
+                        if self.g.passes_result(ret) {
                             vals.push(self.call_placement(e));
                         }
+                    }
+                    if let Ty::Fn { params, ret, view: true, .. } = &fty {
+                        return self.call_view_fn(fv, params, ret, vals);
                     }
                     return Expr::CallPtr(Box::new(fv), vals);
                 }

@@ -33,6 +33,8 @@ pub(crate) struct Mark {
     stmts: usize,
     blocks: usize,
     locals: usize,
+    closures: usize,
+    captured: usize,
 }
 
 /// The arenas of one body under construction.
@@ -52,6 +54,24 @@ pub(crate) struct BodyBuilder {
     clones: Vec<ExprId>,
     method_keys: Vec<(ExprId, String)>,
     pub(crate) pack_param: Option<LocalId>,
+    /// The closures checked in this body so far (spec §7.8).
+    pub(crate) closures: Vec<hir::Body>,
+    /// For a closure's body, how many of its first parameters are captures.
+    pub(crate) captures: usize,
+    /// For a closure's body, what it has captured so far: which name of the closure's
+    /// table of the places around it (`Slot::Capture`), the parameter that holds it, and
+    /// whether the body writes it (spec §7.8).
+    pub(crate) captured: Vec<Captured>,
+    /// For a closure's body, its type's clauses.
+    pub(crate) closure_kills: Option<dz_hir::ty::FnKills>,
+}
+
+/// One place a closure captured.
+#[derive(Clone, Copy)]
+pub(crate) struct Captured {
+    pub(crate) source: usize,
+    pub(crate) local: LocalId,
+    pub(crate) written: bool,
 }
 
 impl BodyBuilder {
@@ -72,6 +92,10 @@ impl BodyBuilder {
             pack_param: None,
             clones: Vec::new(),
             method_keys: Vec::new(),
+            closures: Vec::new(),
+            captures: 0,
+            captured: Vec::new(),
+            closure_kills: None,
         }
     }
 
@@ -136,6 +160,11 @@ impl BodyBuilder {
     /// How a local was introduced.
     pub(crate) fn local_kind(&self, id: LocalId) -> LocalKind {
         self.locals[id.index()].kind
+    }
+
+    /// Where a local is bound.
+    pub(crate) fn local_span(&self, id: LocalId) -> Span {
+        self.locals[id.index()].span
     }
 
     /// A local's type, as it was declared.
@@ -208,6 +237,31 @@ impl BodyBuilder {
         id
     }
 
+    /// A closure's captures made its first parameters, each typed `&T`, or `&mut T` where the
+    /// body writes it, and every node naming one typed as its parameter now is (spec §7.8).
+    pub(crate) fn settle_captures(&mut self) {
+        let caps: Vec<LocalId> = self.captured.iter().map(|c| c.local).collect();
+        for c in &self.captured {
+            let ty = match &self.locals[c.local.index()].ty {
+                Ty::Ref { inner, .. } => Ty::Ref { mutable: c.written, inner: inner.clone() },
+                other => other.clone(),
+            };
+            self.locals[c.local.index()].ty = ty;
+        }
+        for e in &mut self.exprs {
+            if let hir::ExprKind::Local(l) = e.kind {
+                if caps.contains(&l) {
+                    e.ty = self.locals[l.index()].ty.clone();
+                }
+            }
+        }
+        let rest: Vec<LocalId> =
+            self.params.iter().copied().filter(|p| !caps.contains(p)).collect();
+        self.params = caps.iter().copied().chain(rest).collect();
+        self.param_defaults = vec![None; self.params.len()];
+        self.captures = caps.len();
+    }
+
     /// Record a parameter's default-argument expression, in parameter order.
     pub(crate) fn param_default(&mut self, default: Option<ExprId>) {
         self.param_defaults.push(default);
@@ -230,6 +284,8 @@ impl BodyBuilder {
             stmts: self.stmts.len(),
             blocks: self.blocks.len(),
             locals: self.locals.len(),
+            closures: self.closures.len(),
+            captured: self.captured.len(),
         }
     }
 
@@ -245,6 +301,9 @@ impl BodyBuilder {
         self.stmts.truncate(mark.stmts);
         self.blocks.truncate(mark.blocks);
         self.locals.truncate(mark.locals);
+        self.closures.truncate(mark.closures);
+        self.captured.truncate(mark.captured);
+        self.params.retain(|l| l.index() < mark.locals);
         self.clones.retain(|e| e.index() < mark.exprs);
         self.method_keys.retain(|(e, _)| e.index() < mark.exprs);
     }
@@ -284,6 +343,9 @@ impl BodyBuilder {
             clones: self.clones,
             method_keys: self.method_keys,
             pack_param: self.pack_param,
+            closures: self.closures,
+            captures: self.captures,
+            closure_kills: self.closure_kills,
         }
     }
 }

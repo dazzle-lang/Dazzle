@@ -1045,6 +1045,22 @@ impl<'a, 'w> Walker<'a, 'w> {
                 }
             }
             ExprKind::Block(b) | ExprKind::Unsafe(b) => self.block(b),
+            // A closure's parameters are locals of its body, which also sees the locals
+            // around it (spec §7.8).
+            ExprKind::Closure(c) => {
+                self.push_scope();
+                for p in &c.params {
+                    if let Some(t) = &p.ty {
+                        self.ty(t);
+                    }
+                    self.bind(&p.name.name, p.name.span);
+                }
+                if let Some(r) = &c.ret {
+                    self.ty(r);
+                }
+                self.block(&c.body);
+                self.pop_scope();
+            }
             ExprKind::If(i) => {
                 self.expr(&i.cond);
                 // `if let x = v`: `x` exists in the `then` block and nowhere else.

@@ -499,6 +499,7 @@ pub fn owner_module(table: &TypeTable, res: &Resolution, owner: &BodyOwner) -> M
         | BodyOwner::PayloadDefault { owner, .. }
         | BodyOwner::TraitDefaults { owner, .. } => *owner,
         BodyOwner::ImplMethod { imp, .. } => return table.impls()[*imp as usize].module,
+        BodyOwner::Closure { parent, .. } => return owner_module(table, res, parent),
     };
     res.symbol(sym).module
 }
@@ -1729,6 +1730,7 @@ impl<'a> Cx<'a> {
             hir::ExprKind::Tuple(parts)
             | hir::ExprKind::ArrayLit(parts)
             | hir::ExprKind::Expanded(parts)
+            | hir::ExprKind::Closure { env: parts, .. }
             | hir::ExprKind::Builtin { args: parts, .. }
             | hir::ExprKind::Intrinsic { args: parts, .. } => {
                 for x in parts {
@@ -2987,6 +2989,7 @@ impl<'a> Cx<'a> {
             BodyOwner::FieldDefault { owner, .. } | BodyOwner::PayloadDefault { owner, .. } => {
                 format!("`{}`", sym(owner))
             }
+            BodyOwner::Closure { .. } => "the closure".to_owned(),
         }
     }
 

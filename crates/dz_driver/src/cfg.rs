@@ -453,6 +453,7 @@ impl Stripper<'_> {
                 }
             }
             ExprKind::Block(b) | ExprKind::Unsafe(b) => self.block(b),
+            ExprKind::Closure(c) => self.block(&mut c.body),
             ExprKind::If(i) => {
                 self.expr(&mut i.cond);
                 self.block(&mut i.then);

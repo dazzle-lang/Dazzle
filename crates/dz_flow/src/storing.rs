@@ -316,6 +316,7 @@ pub(crate) fn children(body: &Body, e: ExprId) -> Vec<ExprId> {
         K::Tuple(parts)
         | K::ArrayLit(parts)
         | K::Expanded(parts)
+        | K::Closure { env: parts, .. }
         | K::Builtin { args: parts, .. }
         | K::Intrinsic { args: parts, .. }
         | K::Formatted { args: parts, .. } => parts.clone(),

@@ -179,7 +179,9 @@ impl Walk<'_> {
                     self.value(f);
                 }
             }
-            hir::ExprKind::Tuple(parts) | hir::ExprKind::ArrayLit(parts) => {
+            hir::ExprKind::Tuple(parts)
+            | hir::ExprKind::ArrayLit(parts)
+            | hir::ExprKind::Closure { env: parts, .. } => {
                 for p in parts {
                     self.value(p);
                 }

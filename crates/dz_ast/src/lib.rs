@@ -734,6 +734,9 @@ pub enum TypeKind {
         /// `#[main_thread] fn(…)`: may hold a function that runs on the main thread only
         /// (spec §22.5).
         main_thread: bool,
+        /// `view fn(…)`: may hold a closure as well as a function, and is placed as a
+        /// reference is (spec §7.8).
+        view: bool,
     },
     /// `const str`: text in static storage (spec §5.3). Only `str` may follow `const`; the
     /// checker reports anything else.
@@ -1029,7 +1032,27 @@ pub enum ExprKind {
         name: Ident,
         value: Box<Expr>,
     },
+    /// `fn(a, b) { … }`: a function without a name, which may use the locals around it
+    /// (spec §7.8).
+    Closure(Box<Closure>),
     Error,
+}
+
+/// A closure (spec §7.8). Its parameters' types and its result may be left to where it is
+/// used, the `view fn` type it is passed as.
+#[derive(Clone, Debug)]
+pub struct Closure {
+    pub params: Vec<ClosureParam>,
+    pub ret: Option<Type>,
+    /// `!->`: the closure may fail (spec §9.1).
+    pub fallible: bool,
+    pub body: Block,
+}
+
+#[derive(Clone, Debug)]
+pub struct ClosureParam {
+    pub name: Ident,
+    pub ty: Option<Type>,
 }
 
 /// The right-hand side of an `or` (spec §9.4). The single rule governing all of these is

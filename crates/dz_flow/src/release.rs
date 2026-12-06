@@ -732,6 +732,7 @@ impl Frees<'_, '_> {
             K::Tuple(parts) | K::ArrayLit(parts) => {
                 self.d.only_frees(self.body.ty(e)) && all(parts)
             }
+            K::Closure { env, .. } => all(env),
             K::Move(inner) | K::Spread { base: inner, .. } => {
                 self.d.only_frees(self.body.ty(e)) && self.expr(*inner)
             }
@@ -1304,6 +1305,7 @@ fn children(body: &Body, e: ExprId) -> Vec<ExprId> {
         K::Tuple(parts)
         | K::ArrayLit(parts)
         | K::Expanded(parts)
+        | K::Closure { env: parts, .. }
         | K::Builtin { args: parts, .. }
         | K::Intrinsic { args: parts, .. }
         | K::Formatted { args: parts, .. } => parts.clone(),

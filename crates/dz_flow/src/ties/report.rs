@@ -475,7 +475,8 @@ pub fn report(
             )
             .at(file, *at, format!("`{t}` views `{f}` from here, and the caller keeps it"))
             .with_help(format!(
-                "a container the caller lent outlives this call, and `{f}` does not: hand it a                  view of something the caller passed in, and say so with `sends` (T-0313)"
+                "a container the caller lent outlives this call, and `{f}` does not: hand it a \
+                 view of something the caller passed in, and say so with `sends` (T-0313)"
             )),
         );
     }
@@ -511,6 +512,46 @@ pub fn report(
         }
     }
     if a.mismatches.is_empty() {
+        return;
+    }
+    // A closure has no clause to write: it may kill nothing it captured (spec §7.8).
+    if matches!(body.owner, dz_hir::BodyOwner::Closure { .. }) {
+        let captures = &body.params[..body.captures];
+        for Mismatch::Missing { actual } in &a.mismatches {
+            let place = &a.actual[*actual];
+            let root = super::local_ty(body, table, place.local);
+            let shown = show(&canonical_place(table, res, &root, place));
+            let name = body.local(place.local).name.clone();
+            let at = a.kills.iter().find(|k| place.covers(&k.place)).map_or(body.span, |k| k.span);
+            if !captures.contains(&place.local) {
+                // Through its own parameter: the most it may kill is what its type says.
+                diags.push(
+                    Diagnostic::error(
+                        codes::FN_KILLS_TOO_MUCH,
+                        format!("this closure kills `{shown}`, which its type does not allow"),
+                    )
+                    .at(file, at, format!("kills `{shown}` through `{name}`"))
+                    .with_help(
+                        "a closure kills through its parameters at most what the `kills` clause \
+                         of the `view fn` type it is passed as says, since its callers rely on \
+                         that: add the path to that type's clause (spec §6.7, §7.8)",
+                    ),
+                );
+                continue;
+            }
+            diags.push(
+                Diagnostic::error(
+                    codes::CLOSURE_KILLS_CAPTURE,
+                    format!("this closure kills `{shown}`, which it captured"),
+                )
+                .at(file, at, format!("kills `{shown}`"))
+                .with_help(format!(
+                    "a closure is a view of what it captures, so it kills none of it: change \
+                     `{name}` after the call instead, or pass it to the function that takes \
+                     the closure (spec §7.8)"
+                )),
+            );
+        }
         return;
     }
     let Some(signature) = body_signature(body, table, res) else { return };

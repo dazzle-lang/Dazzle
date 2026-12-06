@@ -1,0 +1,9 @@
+// expect: DZ0501
+//
+// A closure is a `view fn`: it views what it captured, so it is no plain function (spec
+// §7.8).
+
+fn main() {
+    let k = 2
+    let f: fn(i32) -> i32 = fn(x) { return x * k }
+}

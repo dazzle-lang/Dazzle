@@ -540,6 +540,21 @@ impl<'a> Dumper<'a> {
                 });
             }
             ExprKind::Block(b) => self.block(b),
+            ExprKind::Closure(c) => {
+                let params: Vec<String> = c
+                    .params
+                    .iter()
+                    .map(|p| match &p.ty {
+                        Some(t) => format!("{}: {}", p.name.name, type_str(t)),
+                        None => p.name.name.clone(),
+                    })
+                    .collect();
+                let arrow = if c.fallible { "!->" } else { "->" };
+                let ret =
+                    c.ret.as_ref().map(|r| format!(" {arrow} {}", type_str(r))).unwrap_or_default();
+                self.line(format_args!("closure fn({}){ret}", params.join(", ")));
+                self.nest(|d| d.block(&c.body));
+            }
             ExprKind::Unsafe(b) => {
                 self.line(format_args!("unsafe"));
                 self.nest(|d| d.block(b));
@@ -832,10 +847,21 @@ pub fn type_str(t: &Type) -> String {
             format!("({})", elems.iter().map(type_str).collect::<Vec<_>>().join(", "))
         }
         TypeKind::Expand(inner) => format!("..{}", type_str(inner)),
-        TypeKind::Fn { params, param_names, ret, ret_ties, kills, sends, lends, main_thread } => {
+        TypeKind::Fn {
+            params,
+            param_names,
+            ret,
+            ret_ties,
+            kills,
+            sends,
+            lends,
+            main_thread,
+            view,
+        } => {
             format!(
-                "{}fn({}){}{}{}{}{}",
+                "{}{}fn({}){}{}{}{}{}",
                 if *main_thread { "#[main_thread] " } else { "" },
+                if *view { "view " } else { "" },
                 params
                     .iter()
                     .zip(param_names)

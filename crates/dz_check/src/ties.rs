@@ -399,7 +399,16 @@ pub fn check_struct(table: &TypeTable, res: &Resolution, sym: SymbolId) -> Vec<E
 /// Whether a `T` points into memory something else owns: a reference, a pointer, a slice
 /// or a `str`.
 fn points(t: &Ty) -> bool {
-    matches!(t, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::Slice { .. } | Ty::Str | Ty::CStr)
+    // A closure holds the addresses of what it captured (spec §7.8).
+    matches!(
+        t,
+        Ty::Ref { .. }
+            | Ty::Ptr { .. }
+            | Ty::Slice { .. }
+            | Ty::Str
+            | Ty::CStr
+            | Ty::Fn { view: true, .. }
+    )
 }
 
 /// Whether a value of `t` holds a view: it points itself, or it is a struct, tuple,

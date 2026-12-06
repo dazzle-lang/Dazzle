@@ -1,0 +1,136 @@
+// Closures (spec §7.8): written where they are used, capturing by reference what their body
+// uses, `&` where it reads and `&mut` where it writes, and passed as `view fn`.
+
+fn twice(f: view fn(i32) -> i32, x: i32) -> i32 {
+    return f(f(x))
+}
+
+fn each(xs: &List<i32>, f: view fn(i32)) {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn count_if<T>(xs: &List<T>, keep: view fn(&T) -> bool) -> i32 {
+    let mut n = 0
+    for &x in xs {
+        if keep(x) {
+            n += 1
+        }
+    }
+    return n
+}
+
+// A closure inside a generic body, calling the `view fn` it was given.
+fn sum_with<T>(xs: &List<T>, weight: i32, f: view fn(&T) -> i32) -> i32 {
+    let mut total = 0
+    let add = fn(x: &T) { total += f(x) * weight }
+    for &x in xs {
+        add(x)
+    }
+    return total
+}
+
+// A closure may kill through its own parameters what its type's clause allows.
+fn refill(xs: &mut List<i32>, f: view fn(a: &mut List<i32>) kills a@items) kills xs@items {
+    f(xs)
+}
+
+fn name_all(n: i32, f: view fn(i32) -> String) {
+    let mut i = 0
+    while i < n {
+        println!("{}", f(i))
+        i += 1
+    }
+}
+
+fn add_one(x: i32) -> i32 {
+    return x + 1
+}
+
+pub struct Unit {
+    pub hp: i32
+    pub x:  f32
+}
+
+pub struct Board {
+    pub m_cells: List<i32>
+    m_limit:     i32 = 2
+
+    pub fn push(&mut self, v: i32) kills self.m_cells@items {
+        m_cells.push(v)
+    }
+
+    // A field of `self` is captured as any name around the closure is.
+    pub fn big(&self) -> i32 {
+        return count_if(&m_cells, fn(c) { return c > m_limit })
+    }
+
+    pub fn bump_all(&mut self) {
+        let by = m_limit
+        for &mut c in m_cells {
+            let add = fn(x: i32) -> i32 { return x + by }
+            c = add(c)
+        }
+    }
+}
+
+fn main() {
+    // A named function is a `view fn` too.
+    println!("{}", twice(add_one, 5))
+    let step = 3
+    println!("{}", twice(fn(x) { return x + step }, 5))
+
+    let mut xs: List<i32>
+    xs.push(4)
+    xs.push(1)
+    xs.push(3)
+    let mut total = 0
+    each(&xs, fn(x) { total += x })
+    println!("total {}", total)
+
+    xs.sort_by(fn(a, b) { return a < b })
+    println!("{} {} {}", xs[0], xs[1], xs[2])
+
+    let target: f32 = 2.0
+    let mut units: List<Unit>
+    units.push(Unit{ hp: 3, x: 5.0 })
+    units.push(Unit{ hp: 1, x: 1.5 })
+    units.push(Unit{ hp: 2, x: 2.25 })
+    units.sort_by(fn(a, b) { return (a.x - target).abs() < (b.x - target).abs() })
+    println!("{} {} {}", units[0].hp, units[1].hp, units[2].hp)
+
+    // A closure in a closure captures through the one around it.
+    let mut calls = 0
+    let nested = twice(fn(x) {
+        calls += 1
+        return twice(fn(y) {
+            calls += 1
+            return y * step
+        }, x)
+    }, 1)
+    println!("nested {} calls {}", nested, calls)
+
+    let mut b = Board{}
+    b.push(1)
+    b.push(3)
+    b.push(5)
+    println!("big {}", b.big())
+    b.bump_all()
+    println!("big {}", b.big())
+
+    let limit = 1
+    println!("count {}", count_if(&xs, fn(x) { return x > limit }))
+    println!("sum {}", sum_with(&xs, 10, fn(x) { return x * 2 }))
+
+    // With nothing to take them from, the parameters are written.
+    let k = 4
+    let times = fn(x: i32) -> i32 { return x * k }
+    println!("times {}", times(3))
+
+    refill(&mut xs, fn(list) { list.push(9) })
+    println!("len {}", xs.len())
+
+    let prefix = String::from("n")
+    name_all(2, fn(i) { return format!("{}{}", prefix, i) })
+}

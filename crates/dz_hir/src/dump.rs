@@ -83,6 +83,7 @@ impl<'a> Dumper<'a> {
                 format!("payload-default {}.{variant}.{index}", self.names.name_of_symbol(*owner))
             }
             BodyOwner::ImplMethod { imp, name } => format!("impl#{imp} method {name}"),
+            BodyOwner::Closure { index, .. } => format!("closure #{index}"),
             BodyOwner::TraitDefaults { owner, name } => {
                 format!("defaults {}::{name}", self.names.name_of_symbol(*owner))
             }
@@ -469,6 +470,18 @@ impl<'a> Dumper<'a> {
                     d.expr(init);
                     d.expr(value);
                 });
+            }
+            ExprKind::Closure { index, env } => {
+                node!("closure #{index}");
+                self.nest(|d| {
+                    for e in &env {
+                        d.expr(*e);
+                    }
+                    if let Some(c) = body.closures.get(index) {
+                        d.body(c);
+                    }
+                });
+                self.body = Some(body);
             }
             ExprKind::Formatted { args, params, body } => {
                 node!("formatted");

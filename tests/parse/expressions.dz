@@ -96,3 +96,17 @@ fn unsafe_blocks(p: ^i32) -> i32 {
     let n = unsafe { p^ }
     return n
 }
+
+// Closures (spec §7.8): parameters and result typed or left to where it is used; a `view fn`
+// type, with names and clauses as a function type has.
+fn closures(xs: &mut List<i32>, f: view fn(a: &i32, b: &i32) -> bool) -> i32 {
+    let k = 2
+    xs.sort_by(fn(a, b) { return a < b })
+    let times = fn(x: i32) -> i32 { return x * k }
+    let long = fn(x: i32) {
+        let y = x + 1
+        println!("{}", y)
+    }
+    let apply = fn(g: view fn(i32) -> i32, x: i32) -> i32 { return g(x) }
+    return apply(fn(x) { return x }, times(1))
+}

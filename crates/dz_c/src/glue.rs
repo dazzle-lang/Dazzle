@@ -1055,7 +1055,10 @@ impl<'a> Gen<'a> {
             ExprKind::Cast { operand, .. } | ExprKind::Spread { base: operand, .. } => {
                 self.runs_code(body, *operand)
             }
-            ExprKind::Tuple(parts) | ExprKind::ArrayLit(parts) | ExprKind::Expanded(parts) => {
+            ExprKind::Tuple(parts)
+            | ExprKind::ArrayLit(parts)
+            | ExprKind::Expanded(parts)
+            | ExprKind::Closure { env: parts, .. } => {
                 parts.iter().any(|p| self.runs_code(body, *p))
             }
             ExprKind::StructLit { ty, fields } => fields.iter().enumerate().any(|(i, f)| match f {

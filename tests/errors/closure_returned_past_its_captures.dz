@@ -1,0 +1,14 @@
+// expect: DZ0413
+//
+// A closure is a view of what it captured, so it is never returned past it (spec §6.7,
+// §7.8).
+
+fn make() -> view fn(i32) -> i32 {
+    let k = 1
+    return fn(x) { return x + k }
+}
+
+fn main() {
+    let f = make()
+    println!("{}", f(1))
+}

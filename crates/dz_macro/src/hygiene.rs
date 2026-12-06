@@ -97,6 +97,7 @@ impl Hooks for Widen {
 fn expr_blocks(e: &Expr, add: &mut impl FnMut(&Block)) {
     match &e.kind {
         ExprKind::Block(b) | ExprKind::Unsafe(b) => add(b),
+        ExprKind::Closure(c) => add(&c.body),
         ExprKind::If(i) => {
             add(&i.then);
             if let Some(x) = &i.else_branch {

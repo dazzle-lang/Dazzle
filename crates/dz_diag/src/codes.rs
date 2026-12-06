@@ -285,6 +285,9 @@ pub const UNFOLLOWED: &str = "DZ0436";
 /// A `#[no_heap]` function allocates on the heap, itself or in something it calls (spec
 /// §14.6, D-0144).
 pub const NO_HEAP_ALLOCATES: &str = "DZ0437";
+/// A closure that kills what it captured: pushing onto a captured list, say. The closure is
+/// a view of what it captured, so the kill would end the closure itself (spec §7.8).
+pub const CLOSURE_KILLS_CAPTURE: &str = "DZ0438";
 
 // --- DZ05xx: type checking -----------------------------------------------------
 
@@ -703,3 +706,6 @@ pub const ENUM_IMPL: &str = "DZ0908";
 /// An `override` whose `kills`, `sends` or result `in` says more than the method it overrides,
 /// which a call through the base relies on (spec §6.7, §7.3, T-0238).
 pub const OVERRIDE_CLAUSE_WIDER: &str = "DZ0909";
+/// A closure's parameter whose type nothing says: neither written nor given by the `view fn`
+/// type the closure is passed as (spec §7.8).
+pub const CLOSURE_PARAM_TYPE: &str = "DZ0910";

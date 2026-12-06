@@ -455,6 +455,7 @@ pub fn called_methods(res: &Resolution, table: &TypeTable, hir: &Hir) -> Called 
         }
     }
     while let Some(b) = queue.pop() {
+        queue.extend(b.closures.iter());
         for e in &b.exprs {
             let (owner, name) = match &e.kind {
                 ExprKind::Call {
@@ -500,6 +501,7 @@ pub fn owner_sym(owner: &BodyOwner) -> Option<SymbolId> {
         | BodyOwner::TraitDefaults { owner, .. }
         | BodyOwner::AssocConst { owner, .. } => Some(*owner),
         BodyOwner::ImplMethod { .. } => None,
+        BodyOwner::Closure { parent, .. } => owner_sym(parent),
     }
 }
 
@@ -897,6 +899,10 @@ impl Worklist<'_> {
     /// Everything a concrete body mentions: the types of its locals and expressions, the
     /// generic functions it calls, and the generic implementations its calls reach.
     fn visit_body(&mut self, b: &Body) {
+        // A closure's body is emitted with the body it is written in (spec §7.8).
+        for c in &b.closures {
+            self.visit_body(c);
+        }
         let at = (b.file, b.span);
         self.visit_ty(&b.ret, at);
         for l in &b.locals {

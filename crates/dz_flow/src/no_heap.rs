@@ -623,7 +623,9 @@ impl Reader<'_, '_> {
             | hir::ExprKind::UnionVariant { payload: fields, .. } => {
                 fields.iter().flatten().fold(Root::default(), |r, f| r.join(self.root(*f)))
             }
-            hir::ExprKind::Tuple(parts) | hir::ExprKind::ArrayLit(parts) => {
+            hir::ExprKind::Tuple(parts)
+            | hir::ExprKind::ArrayLit(parts)
+            | hir::ExprKind::Closure { env: parts, .. } => {
                 parts.iter().fold(Root::default(), |r, p| r.join(self.root(*p)))
             }
             _ => Root::bad("a value this cannot tell is off the heap"),
@@ -753,7 +755,9 @@ impl Reader<'_, '_> {
             | hir::ExprKind::UnionVariant { payload: fields, .. } => {
                 self.by_value.extend(fields.iter().flatten().copied())
             }
-            hir::ExprKind::Tuple(parts) | hir::ExprKind::ArrayLit(parts) => {
+            hir::ExprKind::Tuple(parts)
+            | hir::ExprKind::ArrayLit(parts)
+            | hir::ExprKind::Closure { env: parts, .. } => {
                 self.by_value.extend(parts.iter().copied())
             }
             hir::ExprKind::Return(Some(v)) => self.by_value.push(*v),
@@ -1053,6 +1057,7 @@ fn children(kind: &hir::ExprKind) -> Vec<ExprId> {
         K::Tuple(parts)
         | K::ArrayLit(parts)
         | K::Expanded(parts)
+        | K::Closure { env: parts, .. }
         | K::Builtin { args: parts, .. }
         | K::Intrinsic { args: parts, .. } => parts.clone(),
         K::Call { callee, args } => {

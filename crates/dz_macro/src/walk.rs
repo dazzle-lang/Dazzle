@@ -378,6 +378,19 @@ pub(crate) fn expr<H: Hooks>(h: &mut H, e: &mut Expr) {
             }
         }
         ExprKind::Block(b) | ExprKind::Unsafe(b) => block(h, b),
+        // A closure's parameters bind names its body uses (spec §7.8).
+        ExprKind::Closure(c) => {
+            for p in &mut c.params {
+                h.binder(&mut p.name);
+                if let Some(t) = &mut p.ty {
+                    ty(h, t);
+                }
+            }
+            if let Some(r) = &mut c.ret {
+                ty(h, r);
+            }
+            block(h, &mut c.body);
+        }
         ExprKind::If(i) => {
             expr(h, &mut i.cond);
             if let Some(b) = &mut i.binding {
