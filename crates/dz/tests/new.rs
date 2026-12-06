@@ -68,6 +68,39 @@ fn new_in_the_current_folder() {
     assert!(manifest.contains("name    = \"hello\""), "{manifest}");
 }
 
+/// `--help` and `-h` after any command print that command's usage and succeed, as every
+/// other tool takes them (T-0416).
+#[test]
+fn every_command_takes_help() {
+    let dir = scratch("help");
+    for command in ["new", "run", "build", "c", "test", "bench", "check", "fix", "fmt", "explain"] {
+        for flag in ["--help", "-h"] {
+            let out = dz(&[command, flag], &dir);
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(
+                out.status.success(),
+                "`dz {command} {flag}`: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert!(said.contains(&format!("dz {command} ")), "`dz {command} {flag}`: {said}");
+        }
+    }
+    // Only its own lines, not the whole usage.
+    let said = String::from_utf8_lossy(&dz(&["new", "--help"], &dir).stdout).into_owned();
+    assert!(said.contains("dz new --agent <path>"), "{said}");
+    assert!(!said.contains("dz run"), "{said}");
+    // And nothing was made of the flag.
+    assert!(std::fs::read_dir(&dir).unwrap().next().is_none(), "`dz new --help` made a folder");
+    for command in ["api", "query", "doc", "agent", "examples", "lsp", "rename"] {
+        let out = dz(&[command, "--help"], &dir);
+        assert!(
+            out.status.success(),
+            "`dz {command} --help`: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}
+
 #[test]
 fn new_refuses_what_it_cannot_name_or_would_overwrite() {
     let dir = scratch("refused");

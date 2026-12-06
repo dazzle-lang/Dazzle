@@ -150,6 +150,18 @@ fn dz_main() -> ExitCode {
     ) {
         dz_driver::generates_no_code();
     }
+    // `dz <command> --help` is that command's part of the usage, on standard output, and
+    // success, as every other tool takes it (T-0416). `api`, `query` and `rename` print
+    // their own, longer usage.
+    if let [command, rest @ ..] = args.as_slice() {
+        let own_usage = matches!(command.as_str(), "api" | "query" | "rename");
+        if !own_usage && rest.iter().any(|a| a == "--help" || a == "-h") {
+            if let Some(help) = command_help(command) {
+                println!("{help}");
+                return ExitCode::SUCCESS;
+            }
+        }
+    }
     match args.first().map(String::as_str) {
         Some("check") => match build_args(&args) {
             Ok(b) if b.json => cmd_check_json(&b.path, &b.options, b.cxx.as_deref()),
@@ -205,6 +217,37 @@ fn dz_main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// `command`'s lines of [`USAGE`], each with the lines that continue it, or `None` for a
+/// word that is no command. Taken from the one usage text so the two cannot disagree.
+fn command_help(command: &str) -> Option<String> {
+    let mut lines = Vec::new();
+    let mut taking = false;
+    for line in USAGE.lines().skip_while(|l| *l != "usage:").skip(1) {
+        if line.is_empty() {
+            break;
+        }
+        let mut words = line.split_whitespace();
+        if words.next() == Some("dz") {
+            taking = words.next() == Some(command);
+        }
+        if taking {
+            lines.push(line);
+        }
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    let mut help = format!("usage:\n{}", lines.join("\n"));
+    let builds = ["run", "build", "c", "test", "bench", "check", "fix", "placements", "hir"];
+    if builds.contains(&command) {
+        help.push_str(
+            "\n\n`dz --help` has the rest: the build modes (`--release`), the build flags \
+             (`--flag`) and how the C compiler is chosen (`--cc`).",
+        );
+    }
+    Some(help)
 }
 
 fn with_file(args: &[String], f: impl Fn(&str) -> ExitCode) -> ExitCode {

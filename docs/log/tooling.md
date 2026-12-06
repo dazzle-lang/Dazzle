@@ -3831,3 +3831,12 @@ its memory from one more build of each kind, watched. The small programs' builds
 by 0.01 s at most, inside the page's rounding; the at-scale times were not. Measured again,
 Dazzle alone (the user asked for no Rust builds, to save time): 2.07 s from clean with the TCC
 and 0.84 s after an edit, where the page said 3.2 and 1.20; release 8.3 s and 1.41 s.
+
+## `--help` after any command (T-0416, M20; 2026-12-06)
+
+From the report of an agent that built an SDL2 + OpenGL game. `dz <command> --help`, or
+`-h`, prints that command's lines of the usage and succeeds; `dz new --help` was an error
+that printed all of it, and `dz lsp --help` started the server. The lines are taken from the
+one usage text (`command_help`), so the two cannot disagree; a build command's adds that
+`dz --help` has the modes and flags they share. `api`, `query` and `rename` keep their own
+longer usage.

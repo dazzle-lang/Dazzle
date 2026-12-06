@@ -2,7 +2,7 @@
 id: T-0416
 title: dz new --help is an error
 milestone: M20
-status: open
+status: done
 kind: bug
 area: tooling
 ---
@@ -20,3 +20,4 @@ help and exit 0; check the other subcommands take it too. A test in `crates/dz/t
 | What | Where |
 |---|---|
 | `dz new`'s flags | `crates/dz/src/main.rs`, "`dz new` has no" |
+| `--help` after any command | `command_help` and its call in `dz_main`, `crates/dz/src/main.rs`; `every_command_takes_help` in `crates/dz/tests/new.rs` |
