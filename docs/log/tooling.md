@@ -3780,3 +3780,23 @@ how much memory a build needs.
   1.20 s, which is worse than 0.3's 0.81 s through C++: Dazzle's own phases are 1.08 s of it,
   and emitting the C is 458 ms of those, 1,562 ms from clean where the C++ emitter took
   690 ms. That is T-0403. The numbers are in `tests/bench_programs/SCALE.md`.
+
+## Emitting C reads each function's words once (T-0403, first round; 2026-12-05)
+
+At 100 modules, emitting the C was a third of a debug build, and 385 ms after a one-module
+edit whose lowering takes 7 ms. Measured with callgrind (`perf` is not allowed here), most
+of an edit's time was `pieces::assemble` and `Pieces::kept` scanning the store's megabytes
+of C for identifiers again, once for every file, and looking each one up in SipHash maps and
+`BTreeMap`s.
+
+- **A function's words are found when it is lowered** (`FnPiece::words`: its identifiers,
+  sorted, each once) and kept in the store as a fifth field. A store written before has four,
+  and is read as no store, so that build lowers everything.
+- **Fx hashing** (`crates/dz_c/src/fast.rs`) for the sets and maps asked per identifier;
+  `Pieces::reach` looks each name up once, in a map that says which kinds of piece hold it.
+- `types::sanitize` asks a `match` whether a name is a C keyword.
+
+The median of three, the bundled TCC, one copy of the project: `emit C` from clean 1,104 to
+996 ms, after a leaf edit 385 to 225 ms. The C is the same byte for byte, from clean and after
+an edit. T-0403 stays open: assembling every file is still 120 ms of an edit, and lowering
+720 ms of a clean build; its file says where each goes.

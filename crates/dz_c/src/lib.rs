@@ -34,6 +34,7 @@ use dz_span::SourceMap;
 
 mod dyns;
 mod effects;
+mod fast;
 mod glue;
 mod ir;
 mod lower;
@@ -341,7 +342,7 @@ pub fn emit(
         };
         let instance = file.ends_with(".inst.c");
         let module = file.trim_end_matches(".c").trim_end_matches(".inst").to_owned();
-        fresh.fns.insert(name, FnPiece { module, instance, proto, def, inline });
+        fresh.fns.insert(name, FnPiece::new(module, instance, proto, def, inline));
     }
     let mut helper_protos: BTreeMap<String, String> = BTreeMap::new();
     for line in g.helper_protos.lines() {

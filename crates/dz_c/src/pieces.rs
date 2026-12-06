@@ -12,11 +12,12 @@
 //! build lowered and what the program makes each build (its statics, `main`), that is every
 //! piece a whole build makes.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write;
 
 use dz_project::{ModuleId, Workspace};
 
+use crate::fast::{FastMap, FastSet};
 use crate::idents;
 use crate::types::{section, TypeDef, TypeDeps};
 
@@ -31,6 +32,25 @@ pub struct FnPiece {
     pub def: String,
     /// Copied `static inline` into each file that names it: 1, or 2 forced inline.
     pub inline: u8,
+    /// Every word its prototype and definition hold, each once, sorted, separated by spaces:
+    /// found when it is lowered and kept with it in the store, so that a build which keeps it
+    /// never scans its text again (T-0403).
+    pub words: String,
+}
+
+impl FnPiece {
+    pub fn new(module: String, instance: bool, proto: String, def: String, inline: u8) -> Self {
+        // Each once, then sorted: a body repeats its words many times over.
+        let mut found: Vec<&str> =
+            idents(&proto).chain(idents(&def)).collect::<FastSet<&str>>().into_iter().collect();
+        found.sort_unstable();
+        let words = found.join(" ");
+        FnPiece { module, instance, proto, def, inline, words }
+    }
+
+    pub fn words(&self) -> impl Iterator<Item = &str> {
+        self.words.split(' ').filter(|w| !w.is_empty())
+    }
 }
 
 /// A helper made per type (a drop, a copy, a default, a trait table's entry), as lowering
@@ -95,33 +115,46 @@ impl Pieces {
         &'a self,
         roots: impl IntoIterator<Item = &'a str>,
         skip: &dyn Fn(&FnPiece) -> bool,
-    ) -> HashSet<&'a str> {
+    ) -> FastSet<&'a str> {
         // Every name once, in one set: a store holds megabytes of text, and each identifier in
         // it is looked up.
-        let known: HashSet<&str> = (self.fns.keys())
-            .chain(self.helpers.keys())
+        // Each name with its function, if it is one, and whether another kind of piece has it.
+        let mut known: FastMap<&str, (Option<&FnPiece>, bool)> = FastMap::default();
+        for (n, f) in &self.fns {
+            known.insert(n, (Some(f), false));
+        }
+        for n in (self.helpers.keys())
             .chain(self.tables.keys())
             .chain(self.natives.keys())
             .chain(self.types.keys())
             .chain(self.strings.keys())
             .chain(self.locations.keys())
-            .map(String::as_str)
-            .collect();
-        let mut seen: HashSet<&str> = HashSet::new();
+        {
+            known.entry(n).or_insert((None, true)).1 = true;
+        }
+        let mut seen: FastSet<&str> = FastSet::default();
         let mut todo: Vec<&str> = roots.into_iter().collect();
         let mut texts: Vec<&str> = Vec::new();
         while let Some(n) = todo.pop() {
             if seen.contains(n) {
                 continue;
             }
-            texts.clear();
-            if let Some(f) = self.fns.get(n) {
+            let Some(&(f, other)) = known.get(n) else {
+                seen.insert(n);
+                continue;
+            };
+            if let Some(f) = f {
                 if skip(f) {
                     continue;
                 }
-                texts.extend([f.proto.as_str(), f.def.as_str()]);
+                // Its words, found when it was lowered: most of the store's text is functions.
+                todo.extend(f.words().filter_map(|w| known.get_key_value(w).map(|(k, _)| *k)));
             }
             seen.insert(n);
+            if !other {
+                continue;
+            }
+            texts.clear();
             if let Some(h) = self.helpers.get(n) {
                 texts.extend([h.proto.as_str(), h.def.as_str()]);
             }
@@ -134,7 +167,9 @@ impl Pieces {
             texts.extend(self.locations.get(n).map(String::as_str));
             for t in &texts {
                 todo.extend(
-                    idents(t).filter_map(|w| known.get(w).copied()).filter(|w| !seen.contains(w)),
+                    idents(t)
+                        .filter_map(|w| known.get_key_value(w).map(|(k, _)| *k))
+                        .filter(|w| !seen.contains(w)),
                 );
             }
         }
@@ -152,8 +187,8 @@ impl Pieces {
     }
 
     /// These pieces, but those `names` does not hold.
-    fn only(self, names: &HashSet<&str>) -> Pieces {
-        fn keep<V>(map: BTreeMap<String, V>, names: &HashSet<&str>) -> BTreeMap<String, V> {
+    fn only(self, names: &FastSet<&str>) -> Pieces {
+        fn keep<V>(map: BTreeMap<String, V>, names: &FastSet<&str>) -> BTreeMap<String, V> {
             map.into_iter().filter(|(k, _)| names.contains(k.as_str())).collect()
         }
         Pieces {
@@ -177,7 +212,7 @@ impl Pieces {
             .iter()
             .filter(|(_, f)| !f.instance && !lowered.contains(f.module.as_str()))
             .map(|(n, _)| n.as_str());
-        let names: HashSet<String> = self
+        let names: FastSet<String> = self
             .reach(roots, &|f| !f.instance && f.inline == 0 && lowered.contains(f.module.as_str()))
             .into_iter()
             .map(str::to_owned)
@@ -200,7 +235,7 @@ impl Pieces {
         };
         for (n, f) in &self.fns {
             let flags = format!("{}{}", u8::from(f.instance), f.inline);
-            piece(&mut out, "fn", n, &[&f.module, &flags, &f.proto, &f.def]);
+            piece(&mut out, "fn", n, &[&f.module, &flags, &f.proto, &f.def, &f.words]);
         }
         for (n, h) in &self.helpers {
             let copied = if h.copied { "1" } else { "0" };
@@ -256,7 +291,7 @@ impl Pieces {
             let name = name.to_owned();
             let flag = |s: &str, i: usize| s.as_bytes().get(i).map(|b| *b == b'1');
             match (kind, fields.as_slice()) {
-                ("fn", [module, flags, proto, def]) => {
+                ("fn", [module, flags, proto, def, words]) => {
                     let inline = flags.as_bytes().get(1).map(|b| b.wrapping_sub(b'0'))?;
                     out.fns.insert(
                         name,
@@ -266,6 +301,7 @@ impl Pieces {
                             proto: proto.clone(),
                             def: def.clone(),
                             inline,
+                            words: words.clone(),
                         },
                     );
                 }
@@ -309,10 +345,10 @@ impl Pieces {
 /// each instance in the `.inst.c` of the first module, in `order`, whose code needs it, and
 /// the glue. Each file declares and defines what it names, and nothing else, so each module's
 /// files are a pure function of its own code, what it uses and the build's options (T-0348).
-pub fn assemble(
+pub fn assemble<'p>(
     ws: &Workspace,
     order: &[ModuleId],
-    p: &Pieces,
+    p: &'p Pieces,
     program: &Program,
 ) -> (Vec<(String, String)>, Vec<String>) {
     // The functions, trait tables and statics a file can name are declared in the file
@@ -391,7 +427,7 @@ pub fn assemble(
     // one is another module's business, and every optimised build is link-time optimised,
     // which makes `static` what nothing else calls.
     let mut own: BTreeMap<String, Vec<(&str, &str)>> = BTreeMap::new();
-    let mut instances: HashMap<&str, &str> = HashMap::new();
+    let mut instances: FastMap<&str, &str> = FastMap::default();
     for (name, f) in &p.fns {
         if f.inline != 0 {
             let kw = if f.inline == 2 { "DZ_INLINE" } else { "inline" };
@@ -404,29 +440,37 @@ pub fn assemble(
             own.entry(format!("{}.c", f.module)).or_default().push((name, &f.def));
         }
     }
-    // Each instance's and each copy's text: the instances and copies it names, and the
-    // other names and types it holds, found once.
-    let linked = |text: &str| -> Vec<&str> {
-        let mut found: Vec<&str> = idents(text)
-            .filter_map(|w| {
-                instances
-                    .get_key_value(w)
-                    .map(|(k, _)| *k)
-                    .or_else(|| inline_defs.get_key_value(w).map(|(k, _)| *k))
-            })
-            .collect();
-        found.sort_unstable();
-        found.dedup();
-        found
-    };
-    let links: HashMap<&str, Vec<&str>> = (instances.iter().map(|(n, def)| (*n, linked(def))))
-        .chain(inline_defs.iter().map(|(n, (_, def))| (*n, linked(def))))
+    // Every function's words, found once (T-0403): the program's C is megabytes, and each of
+    // its texts is asked which instances and copies it names, then which names, types and
+    // declarations its file needs. A text's words are the same wherever it is put, and a
+    // function's were found when it was lowered (`FnPiece::words`).
+    fn words_of<'t>(texts: &[&'t str]) -> FastSet<&'t str> {
+        texts.iter().flat_map(|t| idents(t)).collect()
+    }
+    let words: FastMap<&str, Vec<&str>> =
+        p.fns.iter().map(|(n, f)| (n.as_str(), f.words().collect())).collect();
+    // What a word names of the instances and the copies.
+    let linked: FastSet<&'p str> = instances.keys().chain(inline_defs.keys()).copied().collect();
+    let link_of = |w: &str| -> Option<&'p str> { linked.get(w).copied() };
+    let helper_words: FastMap<&str, Vec<&str>> = inline_defs
+        .iter()
+        .filter(|(n, _)| !words.contains_key(**n))
+        .map(|(n, (proto, def))| (*n, words_of(&[proto, def]).into_iter().collect()))
         .collect();
-    // The instances `texts` name, through other instances and through the copies they hold.
-    let needs = |texts: &[&str]| -> BTreeSet<&str> {
+    // Every word of each copy, for the declarations and types of a file that holds it.
+    let inline_words = |n: &str| -> &[&str] {
+        words.get(n).or_else(|| helper_words.get(n)).map_or(&[], Vec::as_slice)
+    };
+    let links: FastMap<&str, Vec<&str>> = (instances.keys().copied())
+        .chain(inline_defs.keys().copied())
+        .map(|n| (n, inline_words(n).iter().filter_map(|&w| link_of(w)).collect()))
+        .collect();
+    // The instances a file whose words are `names` needs, through other instances and through
+    // the copies they hold.
+    let needs = |names: &FastSet<&str>| -> BTreeSet<&str> {
         let mut found = BTreeSet::new();
-        let mut copied: HashSet<&str> = HashSet::new();
-        let mut todo: Vec<&str> = texts.iter().flat_map(|t| linked(t)).collect();
+        let mut copied: FastSet<&str> = FastSet::default();
+        let mut todo: Vec<&str> = names.iter().filter_map(|&w| link_of(w)).collect();
         while let Some(n) = todo.pop() {
             let first = if instances.contains_key(n) { found.insert(n) } else { copied.insert(n) };
             if first {
@@ -435,16 +479,20 @@ pub fn assemble(
         }
         found
     };
-    let mut owner: HashMap<&str, String> = HashMap::new();
+    // The words of a file of functions, which say what instances it needs and, below, what
+    // the file declares.
+    let file_words = |fns: &[(&str, &str)]| -> FastSet<&str> {
+        fns.iter().flat_map(|(n, _)| words[*n].iter().copied()).collect()
+    };
+    let mut owner: FastMap<&str, String> = FastMap::default();
     for &m in order {
         let stem = ws.module(m).name.replace("::", "_");
         let Some(fns) = own.get(&format!("{stem}.c")) else { continue };
-        let texts: Vec<&str> = fns.iter().map(|(_, def)| *def).collect();
-        for inst in needs(&texts) {
+        for inst in needs(&file_words(fns)) {
             owner.entry(inst).or_insert_with(|| format!("{stem}.inst.c"));
         }
     }
-    for inst in needs(&[glue.as_str()]) {
+    for inst in needs(&words_of(&[&glue])) {
         owner.entry(inst).or_insert_with(|| "dz_glue.c".to_owned());
     }
     let mut by_file: BTreeMap<String, Vec<(&str, &str)>> = own;
@@ -496,44 +544,52 @@ pub fn assemble(
     for t in tags {
         let _ = writeln!(prelude, "{t}");
     }
-    // Every word of each copy, for the declarations and types of a file that holds it.
-    let inline_words: HashMap<&str, Vec<&str>> = inline_defs
-        .iter()
-        .map(|(n, (proto, def))| {
-            let mut words: Vec<&str> = idents(proto).chain(idents(def)).collect();
-            words.sort_unstable();
-            words.dedup();
-            (*n, words)
-        })
-        .collect();
-    let assemble_file = |body: String| -> String {
-        let mut names: HashSet<&str> = idents(&body).collect();
+    // Each declaration by the name it declares, so a file finds those it names by its names
+    // rather than by asking every declaration of the program; those with no name found go in
+    // every file.
+    let mut decl_at: FastMap<&str, Vec<usize>> = FastMap::default();
+    let mut everywhere: Vec<usize> = Vec::new();
+    for (i, (name, _)) in decls.iter().enumerate() {
+        match name {
+            Some(n) => decl_at.entry(n).or_default().push(i),
+            None => everywhere.push(i),
+        }
+    }
+    let locations: FastSet<&str> = p.locations.keys().map(String::as_str).collect();
+    let strings: FastSet<&str> = p.strings.keys().map(String::as_str).collect();
+    // A file: `body`, whose words are `names`.
+    let assemble_file = one_lifetime(|body: &str, mut names: FastSet<&str>| -> String {
         // The copies the file's text needs, declared, then defined, ahead of the rest of it.
         let mut needed: BTreeSet<&str> = BTreeSet::new();
         let mut todo: Vec<&str> =
-            names.iter().filter_map(|w| inline_defs.get_key_value(w).map(|(k, _)| *k)).collect();
+            names.iter().filter_map(|&w| inline_defs.get_key_value(w).map(|(k, _)| *k)).collect();
         while let Some(n) = todo.pop() {
             if needed.insert(n) {
                 todo.extend(links[n].iter().copied().filter(|w| inline_defs.contains_key(w)));
             }
         }
         for n in &needed {
-            names.extend(inline_words[n].iter().copied());
+            names.extend(inline_words(n).iter().copied());
         }
         let mut text = String::new();
         let mut types: Vec<&str> = names.iter().filter_map(|w| type_deps.key(w)).collect();
         // The declarations the file names, in the order sorted above.
-        for ((name, line), named) in decls.iter().zip(&decl_types) {
-            if name.map_or(true, |n| names.contains(n)) {
-                text.push_str(line);
-                text.push('\n');
-                types.extend(named.iter().copied());
+        let mut named_decls: Vec<usize> = everywhere.clone();
+        for n in &names {
+            if let Some(at) = decl_at.get(n) {
+                named_decls.extend(at.iter().copied());
             }
+        }
+        named_decls.sort_unstable();
+        named_decls.dedup();
+        for i in named_decls {
+            text.push_str(decls[i].1);
+            text.push('\n');
+            types.extend(decl_types[i].iter().copied());
         }
         // The source locations this file names, each defined once in it, after the strings
         // they point at (`Gen::location`).
-        let mut locs: Vec<&str> =
-            names.iter().copied().filter(|w| p.locations.contains_key(*w)).collect();
+        let mut locs: Vec<&str> = names.iter().copied().filter(|w| locations.contains(w)).collect();
         locs.sort_unstable();
         let loc_text: String = locs
             .iter()
@@ -542,7 +598,7 @@ pub fn assemble(
         // The literals this file names, each defined once in it.
         let mut used: Vec<&str> = (names.iter().copied())
             .chain(idents(&loc_text))
-            .filter(|w| p.strings.contains_key(*w))
+            .filter(|w| strings.contains(w))
             .collect();
         used.sort_unstable();
         used.dedup();
@@ -566,23 +622,30 @@ pub fn assemble(
             text.push_str(&inline_defs[*n].1);
             text.push('\n');
         }
-        text.push_str(&body);
+        text.push_str(body);
         // Then the types all of that names, ahead of it.
         format!("{prelude}{}\n{text}", section(&p.types, &type_deps, types))
-    };
+    });
     for (file, mut fns) in by_file {
         fns.sort_by(|a, b| a.0.cmp(b.0));
+        let words = file_words(&fns);
         let mut body = String::new();
         for (_, def) in fns {
             body.push_str(def);
             body.push('\n');
         }
-        files.push((file.clone(), assemble_file(body)));
+        files.push((file.clone(), assemble_file(&body, words)));
         sources.push(file);
     }
-    files.push(("dz_glue.c".to_owned(), assemble_file(glue)));
+    files.push(("dz_glue.c".to_owned(), assemble_file(&glue, words_of(&[&glue]))));
     sources.push("dz_glue.c".to_owned());
     (files, sources)
+}
+
+/// `f`, its names all of one lifetime: a closure's parameters are each of any lifetime
+/// otherwise, which the names a file gathers from the pieces and from its own text are not.
+fn one_lifetime<'a, F: Fn(&str, FastSet<&'a str>) -> String>(f: F) -> F {
+    f
 }
 
 #[cfg(test)]
@@ -594,14 +657,15 @@ mod tests {
         let mut p = Pieces::default();
         p.fns.insert(
             "m__f".into(),
-            FnPiece {
-                module: "m".into(),
-                instance: false,
-                proto: "int32_t m__f(void)".into(),
-                def: "int32_t m__f(void) {\n    return dz_s_1;\n}\n".into(),
-                inline: 2,
-            },
+            FnPiece::new(
+                "m".into(),
+                false,
+                "int32_t m__f(void)".into(),
+                "int32_t m__f(void) {\n    return dz_s_1;\n}\n".into(),
+                2,
+            ),
         );
+        assert_eq!(p.fns["m__f"].words, "dz_s_1 int32_t m__f return void");
         p.helpers.insert(
             "dz_drop__T".into(),
             Helper {
@@ -630,14 +694,10 @@ mod tests {
     #[test]
     fn a_closure_follows_the_names_texts_name() {
         let mut p = Pieces::default();
-        let f = |module: &str, def: &str| FnPiece {
-            module: module.into(),
-            instance: false,
-            proto: String::new(),
-            def: def.into(),
-            inline: 0,
+        let f = |module: &str, def: &str| {
+            FnPiece::new(module.into(), false, String::new(), def.into(), 0)
         };
-        p.fns.insert("a__f".into(), f("a", "void a__f(void) { b__g(); }"));
+        p.fns.insert("a__f".into(), f("a", "void a__f(void) { b__g(); i__x(); }"));
         p.fns.insert("b__g".into(), f("b", "void b__g(void) { T t; }"));
         p.fns.insert("b__h".into(), f("b", "void b__h(void) { }"));
         p.types.insert(
@@ -648,7 +708,6 @@ mod tests {
             "i__x".into(),
             FnPiece { instance: true, ..f("b", "void i__x(void) { T t; }") },
         );
-        p.fns.get_mut("a__f").unwrap().def.push_str(" i__x();");
         let all = p.closure(["a__f"], &|_| false);
         assert_eq!(all.fns.keys().collect::<Vec<_>>(), ["a__f", "b__g", "i__x"]);
         assert!(all.types.contains_key("T"));

@@ -448,11 +448,11 @@ impl Types {
 }
 
 /// The types each of `defs`' definitions names, found once for every file that needs them.
-pub struct TypeDeps<'a>(HashMap<&'a str, Vec<&'a str>>);
+pub struct TypeDeps<'a>(crate::fast::FastMap<&'a str, Vec<&'a str>>);
 
 impl<'a> TypeDeps<'a> {
     pub fn of(defs: &'a BTreeMap<String, TypeDef>) -> TypeDeps<'a> {
-        let names: HashMap<&str, &str> = defs.keys().map(|k| (k.as_str(), k.as_str())).collect();
+        let names: crate::fast::FastSet<&str> = defs.keys().map(String::as_str).collect();
         TypeDeps(
             defs.iter()
                 .map(|(k, d)| {
@@ -548,16 +548,24 @@ pub fn sanitize(name: &str) -> String {
     if s.is_empty() || s.starts_with(|c: char| c.is_ascii_digit()) {
         s.insert(0, '_');
     }
-    if C_KEYWORDS.contains(&s.as_str()) {
+    if is_c_keyword(&s) {
         s.push('_');
     }
     s
 }
 
-const C_KEYWORDS: &[&str] = &[
-    "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else",
-    "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long", "register",
-    "restrict", "return", "short", "signed", "sizeof", "static", "struct", "switch", "typedef",
-    "union", "unsigned", "void", "volatile", "while", "bool", "true", "false", "main", "errno",
-    "stdin", "stdout", "stderr", "assert", "NULL", "abs", "exit", "free", "malloc", "printf",
-];
+/// The words a name of the program's must not be in C. A `match`, not a list searched in
+/// order: every name lowered is asked, millions of times in a large program (T-0403).
+#[rustfmt::skip]
+fn is_c_keyword(s: &str) -> bool {
+    matches!(
+        s,
+        "auto" | "break" | "case" | "char" | "const" | "continue" | "default" | "do"
+            | "double" | "else" | "enum" | "extern" | "float" | "for" | "goto" | "if"
+            | "inline" | "int" | "long" | "register" | "restrict" | "return" | "short"
+            | "signed" | "sizeof" | "static" | "struct" | "switch" | "typedef" | "union"
+            | "unsigned" | "void" | "volatile" | "while" | "bool" | "true" | "false"
+            | "main" | "errno" | "stdin" | "stdout" | "stderr" | "assert" | "NULL" | "abs"
+            | "exit" | "free" | "malloc" | "printf"
+    )
+}

@@ -15,6 +15,10 @@ With the TCC, a build from clean at 100 modules is 3.2 s, from 7.8 s through C++
 Emitting the C is most of it: 1,562 ms from clean, where the C++ emitter took 690 ms, and
 458 ms after a leaf edit (T-0403). Release from clean is 9.7 s, from 18.0 s.
 
+Later the same day, T-0403's first round, measured like for like on one copy of the project
+rather than by this script: `emit C` from clean 1,104 to 996 ms, after a leaf edit 385 to
+225 ms, with the TCC. The tables below are from before it.
+
 **Debug:**
 
 | Modules | Lines | Build | from clean | nothing changed | leaf module changed | root module changed |
