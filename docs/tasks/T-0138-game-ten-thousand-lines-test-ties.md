@@ -17,7 +17,8 @@ below are all done (quests, aimed spells, menus and the replay). What that secti
 1. **Measure the build** of the game, cold, warm and after a one-body edit, now through C.
    **Done 2026-12-06**, "The build, measured" below.
 2. **Write the next "Next"** toward 10,000 lines, chosen from what the three features found
-   (the section's "Where to stop").
+   (the section's "Where to stop"). **Done 2026-12-06**: "Next, from 2026-12-06" below, six
+   features, built in its order.
 
 The game's history below was written while Dazzle compiled through C++; where it says a
 construct "did not compile to C++", that bug is fixed and the case is in the C build's tests
@@ -32,6 +33,103 @@ too.
 | The window, with raylib: a pack screen, a look command, aiming | `examples/roguelike/src/main.dz` |
 | Whole games played headless, the world checked after every turn and each game replayed to the same world; games saved on levels 1 to 5, read back, replayed, and played on beside the ones never put down | `tests/run/roguelike_sim/` |
 | The window's loop without the window, for `tools/bench_regions.py` | `tests/bench_programs/roguelike_frames/` |
+
+## Next, from 2026-12-06: six features toward 10,000 lines
+
+**Chosen from what the last three found.** Quests, aimed spells and the menus each came to
+about 130 lines of rules and taught the clauses nothing new: every body they changed already
+killed most of the world, `look` gained the one-path clause D-0142's measurement predicted,
+and two worlds in one function cost nothing. **D-0142 did not hurt**: no `kills self` a
+reader wanted listed, no `DZ0413`, no signature changed by a field of `World`. So there is
+no reason to stop and write it up, and little left to learn from more of the same kind of
+feature. What the three met instead was what the language did not have yet: a closure for a
+helper reading a function's locals (Aimed spells, T-0259, built since), a `for` over what a
+call returned (Quests, `DZ0403`), and a frame that allocates (T-0334, fixed since). Since
+then the language has grown what no program of this size has tried: closures (r207), `map`
+and `filter` (r214), function types that may fail (r213), `parallel` blocks that hand back
+results (r211), per-type atomic counts (r212), `Once` and channels (r209), and `#[no_heap]`
+(r186). Each feature below is aimed at one of those, or at ties and placement where the game
+has not yet gone. The game is about 5,500 lines with its sim and frame loop; the six come to
+about 3,500, and the sim and `roguelike_frames` grow with each.
+
+**How**, for each: as "Next, from 2026-11-30" says (clauses counted before and after with
+`tools/clause_count.py`, bodies written without clauses and `dz fix` left to write them, the
+three questions since r183, the sim covering the feature headless with the world checked
+every turn and each game replayed and saved). Add to that: `dz check` of the game with no
+warning, `tests/bench_programs/roguelike_frames` still building, and
+`python3 tools/bench_regions.py --quick roguelike_frames` showing a frame allocates nothing
+on the heap, or why not. The window is checked by eye on display `:0`. Each feature records
+what it found about the language under a heading of its own.
+
+1. **Steering by maps, with closures** (about 500 lines). *In the game:* a generic `Grid<T>`
+   over the level (`game/src/grid.dz`) with a Dijkstra flood, `flood(sources, passable)`,
+   taking where to walk as a closure. The scent monsters follow becomes one; a fleeing
+   monster walks a safety map, the scent turned over and flooded again, so it runs to open
+   ground instead of the nearest corner; an archer keeps its range. The autopilot's
+   `first_step_to` takes a `view fn(Point) -> bool` instead of `fn(&World, Point) -> bool`,
+   so its three free helpers become closures over `self`, and the autopilot begins to chase
+   quests: a `Find` quest's name, a `Slay` quest's kind, captured by a closure. The pilot's
+   foes are gathered with `filter` and kept as a `List<&Actor>`, a container of views
+   (r175), where it now keeps keys. *In the language:* closures capturing `self` and locals
+   while `self` is borrowed, a closure given to a user generic's method, `view fn` in a
+   generic's signature, `map` and `filter` over a `SlotMap`'s values in a 5,000-line
+   program, generic code of the program's own beside `std`'s, and a container of views held
+   across a decision of 100 lines.
+
+2. **A tournament on every core** (about 300 lines). *In the game:* the sim's eight games
+   play at once, a `parallel for` over a `List` of games (a seed in, the finished `World`
+   and its summary out), printed in order after, with the same `expected.txt`. The window's
+   title gains `w`, watching the autopilot play eight seeds at once, each a small map
+   advanced a turn a frame by a `parallel for &mut g in games`, and a `parallel { }` block
+   checking the leader's replay beside it, its result handed back by a `let` (r211). The
+   time of eight games one after another against the same on four cores is recorded.
+   *In the language:* the whole of the rules on worker threads: whether a `World` is `Send`
+   (`DZ0599`), whether anything in 4,000 lines needs the main thread (`DZ0598`), what a pass
+   that allocates a whole game does under placement (§22.6), and a `parallel` block's `let`
+   at this size.
+
+3. **A console of commands** (about 400 lines). *In the game:* `:` in the window opens a
+   line; `give`, `goto`, `reveal`, `heal`, `summon`, `quest` and `help` are a table in
+   `game/src/console.dz`, each a `struct Command { name, help, run }` whose `run` is a
+   `fn(w: &mut World, args: &str) kills w !-> String`: an argument that does not parse is an
+   `Error` the console prints. A command is an action (`Action::Command { text }`), so the
+   replay and the save carry it and a game played with it plays again the same; the sim
+   drives it headless. *In the language:* function types that may fail (r213), stored in a
+   struct in a `List`, called with `or`; a function type's `kills` clause (D-0129) on a
+   value held in a table; what fits such a type and what is refused.
+
+4. **Breeds and items from data, shared in `Rc`** (about 600 lines, a third of it data).
+   *In the game:* the 160-line `breed(kind)` switch and the items' tables become text
+   (`game/data/`), read once into a `Bestiary` of `Rc<Breed>`, which every `Actor` holds;
+   reading it is fallible line by line, a wrong line an `Error` naming it. The save writes
+   a breed's name, so the save's version rises. *In the language:* `Rc` in a `SlotMap`'s
+   entries and in kept levels, a `World` cloned for a replay sharing them, a text read by
+   `#load` if T-0441 is built by then (else read from the file), and r212's counts: the
+   tournament's passes reach a `Breed`, so its counts turn atomic; time a game before and
+   after.
+
+5. **Animations from a turn's events, in frames that allocate nothing** (about 500 lines).
+   *In the game:* a turn records what happened as `List<Event>` (a blow, a missile's path, a
+   death, a spell's cells, a level's change), which the window plays over a few frames, an
+   arrow crossing the map, a flash where a blow landed, before it takes the next action;
+   `roguelike_frames` plays them too. Then the window's per-frame functions are marked
+   `#[no_heap]` (r186). *In the language:* a container of events cleared every frame
+   (T-0120's case at last in a real program), placement over a long loop, and `#[no_heap]`
+   on 800 lines of drawing: each allocation it refuses is the finding, kept or fixed.
+
+6. **Allies** (about 700 lines). *In the game:* a companion, a dog found asleep or a hireling
+   bought in a shop, that follows the player (`Mind::Follow { leader: Key<Actor> }`), fights
+   what the player fights, comes along when the player takes the stairs (`leave_level` and
+   `enter_kept` carry it), is saved, and is shown on the panel; the autopilot keeps it near.
+   *In the language:* ties again, on what the first 5,000 lines did not do: an entity naming
+   another by key across levels, a monster's mind holding a key the level's change
+   invalidates, and a view struct over parts of `World` (`struct Party` holding the player
+   and the ally at once, `&mut` to two entries of one `SlotMap`): what it takes to hold
+   both is the finding.
+
+**Where to stop.** After the six, measure the build again ("The build, measured") at about
+9,000 lines and the frame loop's memory, and write the next "Next". As before: if a feature
+finds that D-0142 hurts, stop growing and write that up first.
 
 ## What it has found (2026-11-29, at 2,500 lines)
 
