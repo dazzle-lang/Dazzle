@@ -3884,3 +3884,12 @@ From the same report. DZ0517 on a field of type `&str` now leads with `const &st
 field may hold (spec §5.3), and offers the edit; a `String` or a `view struct` comes second.
 Offered, not certain: a field given text that is not static would then be refused at that
 value. A field of any other view type keeps the help it had.
+
+## A C enum's variant against an integer names its constant (T-0413, M20; 2026-12-06)
+
+From the same report. DZ0514 and DZ0501 on a C enum's variant against an integer name the
+untyped constant the unscoped enumerator also is, `sdl::SDL_QUIT` for
+`sdl::SDL_EventType::SDL_QUIT` (spec §15.2), and `dz fix` writes it; the help said only "cast
+one side", so the agent cast at every comparison. The written path is read from the source,
+so the one helper (`c_enumerator_constant`) serves a comparison and `expect`, which has only
+a span.

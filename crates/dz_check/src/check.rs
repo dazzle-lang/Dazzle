@@ -2416,6 +2416,16 @@ impl<'a, 'c> Body<'a, 'c> {
                 return;
             }
         }
+        // `SDL_PushEvent`'s `u32` given `sdl::SDL_EventType::SDL_QUIT` (T-0413).
+        let d = Diagnostic::error(codes::TYPE_MISMATCH, format!("expected `{e}`, found `{a}`")).at(
+            self.cx.file,
+            span,
+            format!("this is `{a}`"),
+        );
+        if let (d, true) = self.with_c_enumerator_constant(d, (span, &actual, &expected)) {
+            self.cx.diags.push(d);
+            return;
+        }
         // A numeric mismatch is almost always someone expecting an implicit widening.
         if expected.is_numeric() && actual.is_numeric() {
             self.cx.error_help(
@@ -2730,6 +2740,56 @@ impl<'a, 'c> Body<'a, 'c> {
             span: Span::new(first, first),
             text: format!("#[main_thread]\n{indent}"),
         })
+    }
+
+    /// `sdl::SDL_EventType::SDL_QUIT` written at `span` where an integer is wanted or
+    /// compared: the untyped constant the header's unscoped enumerator also is,
+    /// `sdl::SDL_QUIT`, which an integer takes as it is (spec §15.2, T-0413). `None` unless
+    /// `ty` is an imported enum, `other` an integer, the text a path to one of its variants,
+    /// and the header has that constant beside the enum.
+    fn c_enumerator_constant(&self, span: Span, ty: &Ty, other: &Ty) -> Option<String> {
+        let (Ty::Named { sym, .. }, Ty::Int(_)) = (ty, other) else { return None };
+        let res = self.cx.res;
+        let enum_sym = res.symbol(*sym);
+        if enum_sym.kind != SymbolKind::Enum || res.cpp_path(*sym).is_none() {
+            return None;
+        }
+        let file = self.cx.map.try_get(self.cx.file)?;
+        let text = file.text().get(span.start as usize..span.end as usize)?;
+        let segments: Vec<&str> = text.split("::").collect();
+        let named = |s: &&str| {
+            s.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_')
+                && s.chars().all(|c| c.is_alphanumeric() || c == '_')
+        };
+        let [head @ .., _, variant] = segments.as_slice() else { return None };
+        if !segments.iter().all(named) || enum_sym.member(variant).is_none() {
+            return None;
+        }
+        let constant = res.lookup(enum_sym.module, variant)?;
+        if res.symbol(constant).kind != SymbolKind::Const {
+            return None;
+        }
+        Some(head.iter().chain([variant]).copied().collect::<Vec<_>>().join("::"))
+    }
+
+    /// [`Self::c_enumerator_constant`] said on `d` as a help and the edit that writes it;
+    /// `d` as it was when there is none.
+    fn with_c_enumerator_constant(
+        &self,
+        d: Diagnostic,
+        at: (Span, &Ty, &Ty),
+    ) -> (Diagnostic, bool) {
+        let (span, ty, other) = at;
+        let Some(constant) = self.c_enumerator_constant(span, ty, other) else { return (d, false) };
+        let wanted = self.cx.name_of(other);
+        let edit = dz_diag::Edit { file: self.cx.file, span, text: constant.clone() };
+        let d = d
+            .with_help(format!(
+                "a C enum's enumerator is also an untyped integer constant, `{constant}`, which \
+                 is a `{wanted}` as it is (spec §15.2); or cast it"
+            ))
+            .with_fix(format!("write `{constant}`"), vec![edit]);
+        (d, true)
     }
 
     /// The written `#[main_thread]` gone, with the space after it up to the next token.
@@ -5591,13 +5651,20 @@ impl<'a, 'c> Body<'a, 'c> {
                     } else {
                         "Dazzle has no implicit conversions (spec §5.1) — cast one side"
                     };
-                    self.cx.error_help(
+                    let d = Diagnostic::error(
                         codes::INVALID_OPERANDS,
-                        span,
                         format!("cannot compare `{x}` with `{y}`"),
-                        "operands have different types",
-                        help,
-                    );
+                    )
+                    .at(self.cx.file, span, "operands have different types");
+                    // `ev.type == sdl::SDL_EventType::SDL_QUIT`: the enumerator is also a
+                    // constant, untyped, that compares with the integer as it is (T-0413).
+                    let (d, said) = self.with_c_enumerator_constant(d, (lhs.span, &a.ty, &b.ty));
+                    let (d, said) = match said {
+                        true => (d, true),
+                        false => self.with_c_enumerator_constant(d, (rhs.span, &b.ty, &a.ty)),
+                    };
+                    let d = if said { d } else { d.with_help(help) };
+                    self.cx.diags.push(d);
                     return self.mk(e, Ty::Bool, hir::ExprKind::Error);
                 }
                 // A `T?` is compared only with `none`, which asks whether it is empty (spec

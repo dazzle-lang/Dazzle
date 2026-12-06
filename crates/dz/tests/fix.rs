@@ -925,3 +925,48 @@ fn a_text_field_is_offered_const_str() {
     assert!(source(&dir).contains("    pub name: const &str = \"\"\n"), "{}", source(&dir));
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{}", source(&dir));
 }
+
+/// DZ0514 comparing an integer with a C enum's variant, and DZ0501 giving one where an
+/// integer is wanted, name the untyped constant the enumerator also is, and `dz fix` writes
+/// it (T-0413, spec §15.2).
+#[test]
+fn a_c_enumerator_compared_with_an_integer_is_its_constant() {
+    let dir = std::env::temp_dir().join("dz_fix_c_enum");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::create_dir_all(dir.join("vendor")).unwrap();
+    std::fs::write(
+        dir.join("dazzle.toml"),
+        "[module]\nname = \"fixme\"\nsources = [\"src/**/*.dz\"]\n\n\
+         [dependencies]\nev = { cpp = \"ev\" }\nstd = { open = true }\n\n\
+         [cpp.libs.ev]\nimport = [\"ev.h\"]\ninclude_dirs = [\"vendor\"]\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("vendor/ev.h"),
+        "typedef enum { EV_QUIT = 256, EV_KEY = 768 } EventType;\n\
+         typedef struct { unsigned int type; } Event;\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/main.dz"),
+        "fn quits(e: &ev::Event) -> bool {\n    return e.type == ev::EventType::EV_QUIT\n}\n\n\
+         fn main() {\n    println!(\"{}\", quits(&ev::Event{ type: ev::EventType::EV_KEY }))\n}\n",
+    )
+    .unwrap();
+    let v = json(&dir);
+    let d = &v["diagnostics"][0];
+    assert_eq!(d["code"], "DZ0514", "{v}");
+    assert!(d["help"][0].as_str().unwrap().contains("`ev::EV_QUIT`"), "{v}");
+    assert_eq!(d["fix"]["certain"], true, "{v}");
+    // And where an integer is given one, a field or an argument: DZ0501.
+    let d = &v["diagnostics"][1];
+    assert_eq!(d["code"], "DZ0501", "{v}");
+    assert!(d["help"][0].as_str().unwrap().contains("`ev::EV_KEY`"), "{v}");
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    let text = source(&dir);
+    assert!(text.contains("return e.type == ev::EV_QUIT\n"), "{text}");
+    assert!(text.contains("ev::Event{ type: ev::EV_KEY }"), "{text}");
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{}", source(&dir));
+}

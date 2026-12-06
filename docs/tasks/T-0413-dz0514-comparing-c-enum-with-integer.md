@@ -2,7 +2,7 @@
 id: T-0413
 title: DZ0514 comparing a C enum with an integer does not offer the enumerator's untyped constant
 milestone: M20
-status: open
+status: done
 kind: feature
 area: llm-tooling
 ---
@@ -24,3 +24,6 @@ it. A test with a C enum in `tests/run` or the importer's tests.
 | What | Where |
 |---|---|
 | DZ0514 | `crates/dz_check/src/check.rs`, "cannot compare" |
+| DZ0501 | `expect`, `crates/dz_check/src/check.rs` |
+| The constant and its edit | `c_enumerator_constant`, `with_c_enumerator_constant`, `crates/dz_check/src/check.rs` |
+| Test | `a_c_enumerator_compared_with_an_integer_is_its_constant`, `crates/dz/tests/fix.rs` (a C header, so not `tests/errors`) |
