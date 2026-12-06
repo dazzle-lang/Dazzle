@@ -39,9 +39,13 @@ design for review, not built yet):
   profile and shows the `doc` on hover (it reads `dazzle.toml` already, for its links,
   `crates/dz_lsp/src/lib.rs`); a misspelt flag in a profile is an error, as in `#if`.
 - **`debug`, `release` and `shipping` stay as built-in profiles** a project may override.
-- **`std`'s switches follow the profile, so code never writes `#if`**: with profiling off,
-  `Profile::zone(…)` compiles to nothing and `Profile::now()` reads zeros (T-0442); memory
-  tracking the same.
+- **`std`'s switches are `std`'s flags, turned on as any dependency's are**:
+  `flags = ["CHEATS", "engine::DEBUG_DRAW", "std::PROFILE", "std::TRACK_MEMORY"]`. One rule:
+  a profile turns on flags, whoever declares them (the user, 2026-12-06: "why is profiling a
+  key and not in flags?"). `TRACK_MEMORY` is a `std` flag already (§12.10). Code never writes
+  `#if` for them: with `std::PROFILE` off, `Profile::zone(…)` compiles to nothing and
+  `Profile::now()` reads zeros (T-0442). The **log level** stays a key of the profile,
+  `log = "warn"`, since it picks one of five and a flag holds no value.
 - **`println!` is never removed**: a command-line tool's or a web service's output is its job.
   Developer output is a **logging** macro instead, which `std` has none of today. As Odin's
   `core:log`: five levels (`log::debug!`, `info!`, `warn!`, `error!`, `fatal!`), format
