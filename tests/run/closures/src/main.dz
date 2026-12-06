@@ -133,4 +133,14 @@ fn main() {
 
     let prefix = String::from("n")
     name_all(2, fn(i) { return format!("{}{}", prefix, i) })
+
+    // A capture of a local that is a view: text, which C holds by value, and a reference to a
+    // struct, whose own address the closure reads through (T-0450).
+    let word = prefix.as_str()
+    name_all(1, fn(i) { return format!("{}-{}", word, i) })
+    let mut squad = List<Unit>()
+    squad.push(Unit{ hp: 3, x: 0.0 })
+    squad.push(Unit{ hp: 8, x: 1.0 })
+    let first = &squad[0]
+    println!("tougher {}", count_if(&squad, fn(u) { return u.hp > first.hp }))
 }

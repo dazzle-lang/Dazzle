@@ -12,3 +12,5 @@ times 12
 len 4
 n0
 n1
+n-0
+tougher 1
