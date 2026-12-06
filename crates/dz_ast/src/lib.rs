@@ -47,6 +47,12 @@ pub struct PathSegment {
 pub struct SourceFileAst {
     pub imports: Vec<Import>,
     pub items: Vec<Item>,
+    /// Whether the file holds an `#if` anywhere, or a macro invocation: what `#if`
+    /// stripping and macro expansion rewrite. A file with neither is left as it is, so a tree
+    /// shared between analyses, as `std`'s and an unchanged file's in the editor are, is not
+    /// copied for them (T-0023, T-0025).
+    pub has_cfg_if: bool,
+    pub has_macro_calls: bool,
 }
 
 #[derive(Clone, Debug)]

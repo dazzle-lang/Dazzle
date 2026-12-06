@@ -50,6 +50,7 @@ impl<'a> Parser<'a> {
             self.pos = save;
             None
         };
+        self.saw_cfg_if = true;
         CfgIf { span: self.span_from(start), cond, then, then_span, otherwise }
     }
 

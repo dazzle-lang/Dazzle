@@ -364,7 +364,7 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0022](tasks/T-0022-more-code-actions-inlay-hints-for.md)** More code actions, and inlay hints for implicit `drop`s · deferral, editor
 - **[T-0023](tasks/T-0023-no-incremental-analysis.md)** No incremental analysis · deferral, editor
-- **[T-0025](tasks/T-0025-std-type-checked-in-every-analysis.md)** `std` is type-checked in every analysis · deferral, editor
+- **[T-0025](tasks/T-0025-std-type-checked-in-every-analysis.md)** `std` is type-checked in every process · deferral, editor
 - **[T-0027](tasks/T-0027-dependency-pub-dependency-inside-names-value.md)** A dependency's `pub` dependency inside a `[names]` value · deferral, resolve
 - **[T-0028](tasks/T-0028-completion-from-macro-grammar.md)** Completion from a macro's grammar · deferral, editor
 - **[T-0071](tasks/T-0071-size-alignment-on-hover.md)** Size and alignment on hover · feature, editor

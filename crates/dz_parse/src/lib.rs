@@ -240,6 +240,9 @@ pub(crate) struct Parser<'a> {
     last_error_at: Option<usize>,
     /// Guards against a recovery path that fails to consume input.
     fuel: u32,
+    /// An `#if` or a macro invocation was parsed: see [`SourceFileAst::has_cfg_if`].
+    pub(crate) saw_cfg_if: bool,
+    pub(crate) saw_macro_call: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -260,6 +263,8 @@ impl<'a> Parser<'a> {
             pending_gt: None,
             last_error_at: None,
             fuel: 0,
+            saw_cfg_if: false,
+            saw_macro_call: false,
         }
     }
 

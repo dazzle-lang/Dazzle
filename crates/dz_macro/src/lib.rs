@@ -58,7 +58,8 @@ pub fn expand(
     ids.sort();
     for module in ids {
         let Some(parsed) = files.get_mut(&module) else { continue };
-        for pf in parsed.iter_mut() {
+        // A file with no invocation is left as it is, and so not copied if it is shared.
+        for pf in parsed.iter_mut().filter(|pf| pf.ast.has_macro_calls) {
             let mut x = Expander {
                 table: &table,
                 module,
@@ -68,8 +69,11 @@ pub fn expand(
                 records: &mut records,
                 diags,
             };
-            let items = std::mem::take(&mut pf.ast.items);
-            pf.ast.items = x.items(items);
+            let ast = std::sync::Arc::make_mut(&mut pf.ast);
+            let items = std::mem::take(&mut ast.items);
+            ast.items = x.items(items);
+            // What an expansion wrote may hold an `#if`, which is stripped after (§12.11).
+            ast.has_cfg_if = true;
         }
     }
     records

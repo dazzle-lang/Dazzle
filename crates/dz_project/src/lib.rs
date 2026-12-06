@@ -1511,9 +1511,16 @@ impl<'a> Loader<'a> {
     fn add_prelude(&mut self) -> ModuleId {
         let id = ModuleId(self.modules.len() as u32);
         let sources: Vec<PathBuf> = STD_SOURCES.iter().map(|(p, _)| PathBuf::from(p)).collect();
+        // Copied and indexed once per process, not once per analysis: the editor analyses on
+        // every pause in typing (T-0025).
+        static TEXTS: std::sync::OnceLock<Vec<dz_span::Shared>> = std::sync::OnceLock::new();
+        let texts = TEXTS.get_or_init(|| {
+            STD_SOURCES.iter().map(|(_, text)| dz_span::Shared::new(text)).collect()
+        });
         let embedded_files: Vec<FileId> = STD_SOURCES
             .iter()
-            .map(|(p, text)| self.map.add(PathBuf::from(p), (*text).to_owned()))
+            .zip(texts)
+            .map(|((p, _), shared)| self.map.add_shared(PathBuf::from(p), shared.clone()))
             .collect();
         // A module needs a "manifest" file for diagnostics about it; the standard library has
         // none, so it is the first source.

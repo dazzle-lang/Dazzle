@@ -190,6 +190,13 @@ pub struct Shared {
     line_starts: std::sync::Arc<[u32]>,
 }
 
+impl Shared {
+    /// `text`, indexed, for any number of maps to share.
+    pub fn new(text: &str) -> Shared {
+        Shared { text: text.into(), line_starts: compute_line_starts(text).into() }
+    }
+}
+
 /// Every file in one compilation.
 #[derive(Default)]
 pub struct SourceMap {

@@ -322,7 +322,9 @@ fn cmd_check(
     cxx: Option<&str>,
     show_timings: bool,
 ) -> ExitCode {
-    let analysis = analyse_for_build(entry, options, cxx);
+    // Never freed: the process exits next, and freeing every tree and type one at a time
+    // was a twentieth of a `dz check` of a small program (T-0025).
+    let analysis = std::mem::ManuallyDrop::new(analyse_for_build(entry, options, cxx));
     if show_timings {
         print_timings(&analysis.timings);
     }

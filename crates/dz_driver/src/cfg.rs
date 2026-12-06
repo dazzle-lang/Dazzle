@@ -154,10 +154,12 @@ pub fn strip(
     files: &mut [ParsedFile],
     diags: &mut Diagnostics,
 ) {
-    for pf in files.iter_mut() {
+    // A file with no `#if` is left as it is, and so not copied if it is shared.
+    for pf in files.iter_mut().filter(|pf| pf.ast.has_cfg_if) {
         let mut s = Stripper { ws, flags, module, file: pf.file, diags };
-        let items = std::mem::take(&mut pf.ast.items);
-        pf.ast.items = s.items(items);
+        let ast = std::sync::Arc::make_mut(&mut pf.ast);
+        let items = std::mem::take(&mut ast.items);
+        ast.items = s.items(items);
     }
 }
 

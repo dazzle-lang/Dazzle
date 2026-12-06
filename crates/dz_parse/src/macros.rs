@@ -146,6 +146,7 @@ impl<'a> Parser<'a> {
         } else {
             self.collect_to_line_end(&mut tokens);
         }
+        self.saw_macro_call = true;
         MacroCall { span: self.span_from(start), name_span, path, bang, tokens }
     }
 

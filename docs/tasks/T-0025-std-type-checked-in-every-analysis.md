@@ -1,11 +1,11 @@
 ---
 id: T-0025
-title: `std` is type-checked in every analysis
+title: `std` is type-checked in every process
 milestone: M9
 status: open
 kind: deferral
 area: editor
-where: `dz_driver`, `analyse_for` and `check`; `dz_flow::check_files`
+where: `dz_driver/src/lib.rs`, `analyse_selecting`, `std_trees` and `check`; `dz_check/src/lib.rs`, `check_layered`; `dz_flow::check_files`
 ---
 
 **`std` is type-checked in every analysis.** Its trees are parsed once per process (`dz_driver::std_tree`), which took a debug-build analysis of `tests/run/hello` from ~75 ms to ~61 ms (release: ~22 ms before). What remains is checking its ~2 200 lines each time, ~40 ms of the debug figure: symbols, the type table and HIR are whole-program, so reusing `std`'s needs the per-module analysis cache §17.2 already asks of M9
@@ -61,8 +61,35 @@ cache no second analysis would read), parsing ~13 ms, placement ~11 ms, instanti
 
 `dz check` on hello went from ~95 ms to ~80 ms; the roguelike's from ~750 ms to ~600 ms.
 
-**What is left: `std`'s body pass, ~34 ms a process.** Two ways were looked at and neither
-built:
+**Measured again and done (2026-12-06).** The editor no longer
+type-checks `std` per analysis at all (its layer is kept, since stage 5), so what this task
+is about now is each *process*: every `dz check` an agent runs, and the editor's first
+analysis. Same day, same machine, the unchanged compiler and this one interleaved, on
+`tests/run/hello`:
+
+- **`std`'s trees are shared, not copied.** The editor's analysis took a deep copy of every
+  `std` tree each time, and `#if` stripping and macro expansion then rewrote each one; the
+  trees are now `Arc`s, and a pass that changes a file copies it only if it has something to
+  change (the parser records whether a file has an `#if` or a macro call:
+  `SourceFileAst::has_cfg_if`, `has_macro_calls`). A one-shot process parses `std` into trees
+  it owns, so nothing is copied there either.
+- **`std`'s texts are indexed once per process** (`SourceMap::add_shared` with a
+  `dz_span::Shared` made once, in `add_prelude`), rather than their line starts counted on
+  every analysis.
+- **Which `impl` a call reaches is asked of that trait's implementations alone**
+  (`dz_check::impls_of`), rather than testing whether every implementation for the type
+  applies and then keeping the trait's: instantiation and the checker resolve every operator
+  and trait call this way.
+- **`dz check` does not drop its analysis** before exiting (`ManuallyDrop` in `cmd_check`):
+  freeing every tree, symbol and body is work a process about to end does not need.
+
+`dz check tests/run/hello`, the whole process (median of 15): release 49.0 → 41.8 ms, debug
+152 → 135 ms; `--timings`' total, release ~40 → ~37 ms, debug ~137 → ~126 ms; callgrind,
+263M → 210M instructions.
+
+**What is left: `std`'s body pass, ~24 ms a process release, ~90 ms debug** (~115M
+instructions, most of what a `dz check` of hello does now), and parsing `std`'s files, ~5 ms.
+Two ways were looked at and neither built:
 
 - **The checked layer on disk.** Copying a checked layer in memory, which shares its
   `Rc` types, already takes ~8 ms; loading one from disk would allocate every one of them
@@ -83,7 +110,12 @@ built:
 |---|---|
 | the analysis pipeline | `crates/dz_driver/src/lib.rs`, `analyse_selecting` |
 | `std`'s checked layer, reused per thread: since T-0023's stage 5 the first of a project's layers (`Layer`), kept with the others | `crates/dz_driver/src/lib.rs`, `check`, `layer_keys`; `crates/dz_check/src/lib.rs`, `Layer`, `check_layered` |
-| `std`'s parsed trees, per process, on every core | `crates/dz_driver/src/lib.rs`, `std_trees`, `on_every_core` |
+| `std`'s parsed trees, per process, on every core; shared as `Arc`s, or owned in a one-shot process | `crates/dz_driver/src/lib.rs`, `std_trees`, `on_every_core`; `crates/dz_resolve/src/lib.rs`, `ParsedFile::ast` |
+| a tree copied only by a pass with something to change in it | `crates/dz_ast/src/lib.rs`, `SourceFileAst::has_cfg_if`, `has_macro_calls`; `crates/dz_driver/src/cfg.rs`, `strip`; `crates/dz_macro/src/lib.rs`, `expand`; `crates/dz_resolve/src/methods.rs`, `join_module` |
+| `std`'s texts indexed once per process | `crates/dz_project/src/lib.rs`, `add_prelude`; `crates/dz_span/src/lib.rs`, `Shared::new` |
+| which `impl` a call reaches, asked of one trait's implementations | `crates/dz_check/src/impls.rs`, `impls_of`, `resolve_impl`, `impl_of` |
+| `dz check` leaving its analysis undropped | `crates/dz/src/main.rs`, `cmd_check` |
+| `std`'s body pass, what is left | `crates/dz_check/src/lib.rs`, `check_layered`; `crates/dz_check/src/check.rs`, `function_body` |
 | the layer handed over in a one-shot build | `crates/dz_driver/src/lib.rs`, `analyse_once`; `crates/dz_check/src/lib.rs`, `check_with` |
 | which commands analyse once, and which make no code | `crates/dz/src/main.rs`, `dz_main` |
 | placement and `std`'s instances skipped where no code is made | `crates/dz_driver/src/lib.rs`, `generates_no_code`, `NO_CODE` in `analyse_selecting`; `crates/dz_mono/src/lib.rs`, `diagnose_only` |

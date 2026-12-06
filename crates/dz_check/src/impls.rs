@@ -574,9 +574,23 @@ impl TypeTable {
     /// destructor as part of the derived one, and reporting the base's `impl Drop` as the
     /// derived type's would emit a second destructor that ran the same body twice.
     pub fn impls_for(&self, ty: &Ty) -> Vec<(usize, TraitRef, HashMap<u32, Ty>)> {
+        self.impls_of(ty, None)
+    }
+
+    /// [`impls_for`](Self::impls_for), of one trait when `only` names it. Each
+    /// implementation of another trait is passed over before asking whether it applies,
+    /// which is most of the asking: instantiation resolves every operator and call this way,
+    /// and was half of an editor's keystroke on the roguelike (T-0023).
+    fn impls_of(
+        &self,
+        ty: &Ty,
+        only: Option<SymbolId>,
+    ) -> Vec<(usize, TraitRef, HashMap<u32, Ty>)> {
+        let wanted = |i: &usize| only.map_or(true, |t| self.impls[*i].trait_ref.trait_sym == t);
         let direct: Vec<(usize, TraitRef, HashMap<u32, Ty>)> = self
             .impls_that_might_apply(ty)
             .into_iter()
+            .filter(wanted)
             .filter_map(|i| {
                 let imp = &self.impls[i];
                 let map = self.impl_applies(imp, ty)?;
@@ -598,7 +612,7 @@ impl TypeTable {
         for base in chain.into_iter().skip(1) {
             // A generic base is the instance this type inherits (T-0035).
             let base_ty = Ty::Named { sym: base, args: self.args_as(sym, &args, base) };
-            for i in self.impls_that_might_apply(&base_ty) {
+            for i in self.impls_that_might_apply(&base_ty).into_iter().filter(wanted) {
                 let imp = &self.impls[i];
                 if Some(imp.trait_ref.trait_sym) == self.drop_trait
                     || Some(imp.trait_ref.trait_sym) == self.copy_trait
@@ -642,7 +656,7 @@ impl TypeTable {
 
     /// The implementation of exactly `r` for `ty`.
     pub fn impl_of(&self, r: &TraitRef, ty: &Ty) -> Option<(usize, HashMap<u32, Ty>)> {
-        self.impls_for(ty)
+        self.impls_of(ty, Some(r.trait_sym))
             .into_iter()
             .find(|(_, x, _)| x.trait_sym == r.trait_sym && x.args == r.args)
             .map(|(i, _, m)| (i, m))
@@ -742,8 +756,7 @@ impl TypeTable {
         arg: Option<&Ty>,
         ret: Option<&Ty>,
     ) -> Option<(usize, HashMap<u32, Ty>)> {
-        let found: Vec<(usize, TraitRef, HashMap<u32, Ty>)> =
-            self.impls_for(recv).into_iter().filter(|(_, r, _)| r.trait_sym == trait_sym).collect();
+        let found: Vec<(usize, TraitRef, HashMap<u32, Ty>)> = self.impls_of(recv, Some(trait_sym));
         if found.len() > 1 {
             let by = |pick: &dyn Fn(&crate::FnSig) -> bool| {
                 found.iter().position(|(_, r, _)| {

@@ -69,7 +69,7 @@ fn check(entry: &Path) -> Checked {
             let p = dz_parse::parse(id, &text, &lexed.tokens);
             diags.extend(lexed.diagnostics);
             diags.extend(p.diagnostics);
-            parsed.push(dz_resolve::ParsedFile { file: id, ast: p.ast });
+            parsed.push(dz_resolve::ParsedFile { file: id, ast: p.ast.into() });
         }
         files.insert(module.id, parsed);
     }

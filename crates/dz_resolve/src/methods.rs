@@ -80,7 +80,8 @@ fn join_module(parsed: &mut [ParsedFile], diags: &mut Diagnostics) {
         }
     }
     for ((f, i), methods) in gained {
-        if let ItemKind::Struct(s) = &mut parsed[f].ast.items[i].kind {
+        let ast = std::sync::Arc::make_mut(&mut parsed[f].ast);
+        if let ItemKind::Struct(s) = &mut ast.items[i].kind {
             s.members.extend(methods);
         }
     }

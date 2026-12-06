@@ -255,7 +255,7 @@ pub fn analyse_selecting(
         let mut parsed = Vec::new();
         for (n, path) in module.sources.iter().enumerate() {
             // The standard library's text never changes within a process, so its tree is
-            // parsed once and copied into each analysis — the editor analyses on every
+            // parsed once and shared by each analysis — the editor analyses on every
             // pause in typing, and `std` is most of what a small program parses (§14.4).
             // Its files are already in the map, put there first by `dz_project::load`.
             if let Some(&id) = module.embedded_files.get(n) {
@@ -266,7 +266,7 @@ pub fn analyse_selecting(
                     let parsed_file = dz_parse::parse(id, &text, &lexed.tokens);
                     diags.extend(lexed.diagnostics);
                     diags.extend(parsed_file.diagnostics);
-                    parsed_file.ast
+                    parsed_file.ast.into()
                 });
                 parsed.push(ParsedFile { file: id, ast });
                 continue;
@@ -302,7 +302,7 @@ pub fn analyse_selecting(
             let parsed_file = dz_parse::parse(id, &text, &lexed.tokens);
             diags.extend(lexed.diagnostics);
             diags.extend(parsed_file.diagnostics);
-            parsed.push(ParsedFile { file: id, ast: parsed_file.ast });
+            parsed.push(ParsedFile { file: id, ast: parsed_file.ast.into() });
         }
         files.insert(module.id, parsed);
     }
@@ -832,28 +832,40 @@ fn check(
 }
 
 /// The parsed tree of every standard-library file, by pseudo-path, from a process-wide cache,
-/// copied for one analysis to own.
+/// shared by every analysis.
 ///
 /// A tree holds byte offsets and no file ids, so one parse serves every source map it is
 /// added to. A file that lexed or parsed with a diagnostic is not cached — those carry the
 /// id they were reported against — and falls back to being parsed where it is used, where
 /// the mistake is reported as usual (it would be a compiler bug either way).
 ///
-/// Parsing and copying both run on every core: the files are independent, and doing them one
-/// after another was 7 of the 10 ms a small program's build spent lexing and parsing.
-fn std_trees() -> HashMap<&'static str, dz_ast::SourceFileAst> {
+/// Parsing runs on every core: the files are independent, and parsing them one after
+/// another was 7 of the 10 ms a small program's build spent lexing and parsing. Each
+/// analysis used to copy every tree, since the phases after parsing rewrite them in place;
+/// they now copy only a file they rewrite (see [`ParsedFile::ast`]), which spared a sixth
+/// of a `dz check` of hello (T-0025).
+///
+/// A process that analyses once keeps no cache, so the trees are that analysis's alone, and a
+/// file rewritten is not copied first.
+fn std_trees() -> HashMap<&'static str, std::sync::Arc<dz_ast::SourceFileAst>> {
     use std::sync::OnceLock;
-    static TREES: OnceLock<Vec<(&'static str, dz_ast::SourceFileAst)>> = OnceLock::new();
-    let trees = TREES.get_or_init(|| {
+    type Trees = HashMap<&'static str, std::sync::Arc<dz_ast::SourceFileAst>>;
+    fn parse_all() -> Trees {
         on_every_core(dz_project::STD_SOURCES, |(path, text)| {
             let file = FileId(0);
             let lexed = dz_lex::lex(file, text);
             let parsed = dz_parse::parse(file, text, &lexed.tokens);
             (lexed.diagnostics.is_empty() && parsed.diagnostics.is_empty())
-                .then_some((*path, parsed.ast))
+                .then(|| (*path, std::sync::Arc::new(parsed.ast)))
         })
-    });
-    on_every_core(trees, |(path, ast)| Some((*path, ast.clone()))).into_iter().collect()
+        .into_iter()
+        .collect()
+    }
+    if ONCE.load(std::sync::atomic::Ordering::Relaxed) {
+        return parse_all();
+    }
+    static TREES: OnceLock<Trees> = OnceLock::new();
+    TREES.get_or_init(parse_all).clone()
 }
 
 /// Resolution reports a dependency no `::` path names (DZ0313), but a call can reach one

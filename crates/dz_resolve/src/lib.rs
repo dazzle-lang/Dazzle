@@ -26,7 +26,12 @@ pub use methods::join_methods;
 /// A parsed source file belonging to some module.
 pub struct ParsedFile {
     pub file: FileId,
-    pub ast: SourceFileAst,
+    /// Shared, since a tree holds byte offsets and no file ids: `std`'s are parsed once per
+    /// process, and each analysis that reads them shares them rather than copying them. A
+    /// phase that rewrites a file (`#if`, macros, `impl` blocks) copies it first, if
+    /// anything else holds it (`Arc::make_mut`), and only when it has something to rewrite
+    /// (T-0025).
+    pub ast: std::sync::Arc<SourceFileAst>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
