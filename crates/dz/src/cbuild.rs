@@ -285,39 +285,7 @@ pub fn build(
         flags.push("-Wall".into());
         flags.push("-Wextra".into());
     }
-    let mut opt: Vec<String> = Vec::new();
-    match optimize {
-        // `cl.exe`'s, as the C++ build's: `/Z7` keeps each object's debug information in it.
-        // `DZ_OPTIMIZE` is what tells the runtime's `DZ_INLINE` the build optimises, which
-        // GCC and clang say with `__OPTIMIZE__` and `cl.exe` never does (T-0353).
-        _ if msvc => {
-            opt = crate::toolchain::optimisation(&cc, optimize);
-            if optimize != Optimize::Debug {
-                opt.push("/DDZ_OPTIMIZE".into());
-            }
-        }
-        Optimize::Debug => {
-            opt.push("-O0".into());
-            // TCC's own `-g` writes stabs, which today's debuggers read poorly.
-            opt.push(if tcc { "-gdwarf".into() } else { "-g".into() });
-        }
-        Optimize::Release => opt.push("-O2".into()),
-        Optimize::Shipping => {
-            opt.push("-O3".into());
-            opt.push("-DNDEBUG".into());
-        }
-    }
-    // GCC's inlining budget, as the C++ build sets it (`build.rs`, T-0190, T-0234): at -O2 a
-    // function not declared `inline` is inlined only up to 15 instructions, and inlining
-    // stops once the program, which always carries `std`, has grown by 40%. Without them
-    // `Random::next_u64` stayed a call in `random`'s loop that C++ inlined. In `opt`, so the
-    // link, where link-time optimisation inlines, has them too.
-    if !tcc && !msvc && optimize != Optimize::Debug && crate::build::is_gcc(&cc) {
-        for p in ["max-inline-insns-auto=70", "inline-unit-growth=100"] {
-            opt.push("--param".into());
-            opt.push(p.into());
-        }
-    }
+    let opt = optimisation_flags(&cc, optimize);
     flags.extend(opt.iter().cloned());
     // An optimised build is optimised across files too, as the C++ build is (T-0154): each
     // module is a file, and without it a call into `std` is never inlined. The same kind as
@@ -857,6 +825,65 @@ const MSVC_QUIET: [&str; 8] =
 /// else the system's ([`system_c_compiler`]). An optimised build never takes TCC unless
 /// asked: it barely optimises. Nor does a project with a library TCC cannot build, which
 /// says so and builds with the system's compiler.
+/// The optimisation flags of a build by `cc` in this mode: the generated code's, and the
+/// libraries' its recipes compile, so a debug build is debuggable into a library. One
+/// function, so `dz fetch` compiles the libraries with what a build passes and the build
+/// finds them up to date.
+fn optimisation_flags(cc: &str, optimize: Optimize) -> Vec<String> {
+    let tcc = Path::new(cc).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("tcc"));
+    let msvc = crate::toolchain::is_msvc(cc);
+    let mut opt: Vec<String> = Vec::new();
+    match optimize {
+        // `cl.exe`'s, as the C++ build's: `/Z7` keeps each object's debug information in it.
+        // `DZ_OPTIMIZE` is what tells the runtime's `DZ_INLINE` the build optimises, which
+        // GCC and clang say with `__OPTIMIZE__` and `cl.exe` never does (T-0353).
+        _ if msvc => {
+            opt = crate::toolchain::optimisation(cc, optimize);
+            if optimize != Optimize::Debug {
+                opt.push("/DDZ_OPTIMIZE".into());
+            }
+        }
+        Optimize::Debug => {
+            opt.push("-O0".into());
+            // TCC's own `-g` writes stabs, which today's debuggers read poorly.
+            opt.push(if tcc { "-gdwarf".into() } else { "-g".into() });
+        }
+        Optimize::Release => opt.push("-O2".into()),
+        Optimize::Shipping => {
+            opt.push("-O3".into());
+            opt.push("-DNDEBUG".into());
+        }
+    }
+    // GCC's inlining budget, as the C++ build sets it (`build.rs`, T-0190, T-0234): at -O2 a
+    // function not declared `inline` is inlined only up to 15 instructions, and inlining
+    // stops once the program, which always carries `std`, has grown by 40%. Without them
+    // `Random::next_u64` stayed a call in `random`'s loop that C++ inlined. In `opt`, so the
+    // link, where link-time optimisation inlines, has them too.
+    if !tcc && !msvc && optimize != Optimize::Debug && crate::build::is_gcc(cc) {
+        for p in ["max-inline-insns-auto=70", "inline-unit-growth=100"] {
+            opt.push("--param".into());
+            opt.push(p.into());
+        }
+    }
+    opt
+}
+
+/// `dz fetch`: the project's C and C++ libraries built from their recipes' sources, into
+/// `build/c/obj/` with the compiler and flags a build in this mode uses, so the build that
+/// follows compiles none of them again (T-0418). The ones with a CMake build were built
+/// while the workspace loaded.
+pub fn build_libraries_for(
+    ws: &dz_project::Workspace,
+    c_dir: &Path,
+    optimize: Optimize,
+    compilers: Compilers<'_>,
+) -> Result<(), dz_diag::Diagnostics> {
+    let cc = c_compiler(compilers.cc, optimize, ws);
+    let opt = optimisation_flags(&cc, optimize);
+    let standard = ws.module(ws.root).build.cpp_standard.clone();
+    crate::native::build_libraries(ws, &cc, c_dir, &opt, &standard).map(|_| ())
+}
+
 fn c_compiler(chosen: Option<&str>, optimize: Optimize, ws: &dz_project::Workspace) -> String {
     if let Some(cc) = named_c_compiler(chosen, ws) {
         return cc;

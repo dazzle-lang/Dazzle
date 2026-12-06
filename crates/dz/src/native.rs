@@ -428,6 +428,10 @@ fn depfile_inputs(text: &str) -> Vec<PathBuf> {
 /// A library is configured, built and installed again only when its stamp says something
 /// that went into it changed: a file under its source folder (by content, as for every
 /// other input), an option, a compiler, the generator or the configuration.
+/// Set by `dz fetch`, whose whole job is the build the first-build note below announces, so
+/// the note does not point at `dz fetch` itself.
+pub static FETCHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn build_cmake_libraries(
     ws: &Workspace,
     chosen: crate::cbuild::Compilers<'_>,
@@ -554,10 +558,16 @@ pub fn build_cmake_libraries(
         // more a `dz check` meant to be quick looked hung (T-0418). Later ones reuse it.
         if build_dir.join("CMakeCache.txt").is_file() {
             eprintln!("   building {} with CMake ({})", lib.name, build.config);
-        } else {
+        } else if FETCHING.load(std::sync::atomic::Ordering::Relaxed) {
             eprintln!(
                 "   building {} with CMake ({}): the first build of a library can take \
                  minutes; later ones reuse it",
+                lib.name, build.config
+            );
+        } else {
+            eprintln!(
+                "   building {} with CMake ({}): the first build of a library can take \
+                 minutes; later ones reuse it, and `dz fetch` does this up front",
                 lib.name, build.config
             );
         }

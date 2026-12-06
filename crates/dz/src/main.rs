@@ -35,6 +35,7 @@ usage:
     dz c     [path]             generate C only, no compilation
     dz test  [path]             build the project's `#[test]` functions and run them
     dz bench [path]             build the project's `#[bench]` functions and time them
+    dz fetch [path]             fetch the dependencies and build their C and C++ libraries
     dz check [path]             load a project and check it without generating code
     dz check --format=json      the same, every diagnostic as JSON on stdout
     dz fix   [path]             apply the fixes the compiler is certain of
@@ -186,6 +187,10 @@ fn dz_main() -> ExitCode {
             eprintln!("error: `dz cpp` is gone: Dazzle's output is C (D-0145); `dz c` writes it");
             ExitCode::FAILURE
         }
+        Some("fetch") => match build_args(&args) {
+            Ok(b) => cmd_fetch(&b),
+            Err(code) => code,
+        },
         Some("build") => with_mode(&args, Stage::Build),
         Some("run") => with_mode(&args, Stage::Run),
         Some("test") => cmd_harness(&args, dz_c::Mode::Tests),
@@ -241,7 +246,8 @@ fn command_help(command: &str) -> Option<String> {
         return None;
     }
     let mut help = format!("usage:\n{}", lines.join("\n"));
-    let builds = ["run", "build", "c", "test", "bench", "check", "fix", "placements", "hir"];
+    let builds =
+        ["run", "build", "c", "test", "bench", "check", "fix", "placements", "hir", "fetch"];
     if builds.contains(&command) {
         help.push_str(
             "\n\n`dz --help` has the rest: the build modes (`--release`), the build flags \
@@ -344,6 +350,56 @@ fn cmd_check(
         "checked {modules} module{}, {files} file{}",
         if modules == 1 { "" } else { "s" },
         if files == 1 { "" } else { "s" }
+    );
+    ExitCode::SUCCESS
+}
+
+/// `dz fetch`: what a first build of this mode does before it reads a line of Dazzle, and
+/// nothing else (T-0418): every git source fetched at the commit `dazzle.lock` pins, every
+/// library with a CMake build configured, built and installed, and every one built from its
+/// recipe's sources compiled, by the compilers the build would use. A build or check that
+/// follows finds it all up to date; one that runs first still does it itself, so a fresh
+/// checkout builds with one command. Its point is doing the slow part up front, or in the
+/// background: SDL's first CMake build takes minutes.
+fn cmd_fetch(b: &BuildArgs) -> ExitCode {
+    native::FETCHING.store(true, std::sync::atomic::Ordering::Relaxed);
+    let compilers = b.compilers();
+    let mut map = SourceMap::new();
+    let mut diags = dz_diag::Diagnostics::new();
+    let loaded = dz_project::load_for(
+        Path::new(&b.path),
+        &mut map,
+        &mut diags,
+        b.options.optimize,
+        true,
+        &mut |ws, diags| native::build_cmake_libraries(ws, compilers, diags),
+    );
+    let ws = match loaded {
+        Some(ws) if !diags.has_errors() => ws,
+        _ => {
+            dz_diag::emit_to_stderr(&map, &diags);
+            return failure(&diags);
+        }
+    };
+    if !diags.is_empty() {
+        dz_diag::emit_to_stderr(&map, &diags);
+    }
+    let optimize = ws.module(ws.root).build.optimize;
+    let c_dir = project_root(&b.path).join("build").join("c");
+    if let Err(lib_diags) = cbuild::build_libraries_for(&ws, &c_dir, optimize, compilers) {
+        dz_diag::emit_to_stderr(&map, &lib_diags);
+        return failure(&lib_diags);
+    }
+    let libs =
+        ws.cpp_libs().iter().filter(|(_, l)| l.cmake.is_some() || !l.sources.is_empty()).count();
+    println!(
+        "fetched: {libs} librar{} built for a {} build",
+        if libs == 1 { "y" } else { "ies" },
+        match optimize {
+            Optimize::Debug => "debug",
+            Optimize::Release => "release",
+            Optimize::Shipping => "shipping",
+        }
     );
     ExitCode::SUCCESS
 }

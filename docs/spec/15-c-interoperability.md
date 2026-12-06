@@ -116,7 +116,9 @@ defines = ["JPH_PROFILE_ENABLED=0"]
   and shipping build `Release`. A library is reconfigured and rebuilt only when a file
   under `cmake`, an option, the compilers or the configuration changed, or the project is
   no longer where it was built: CMake writes absolute paths into its build and its install,
-  so a moved or copied checkout builds the library again. CMake is needed only by a project
+  so a moved or copied checkout builds the library again. `dz check` builds it too, since it
+  reads the headers a build would; `dz fetch` builds every library and nothing else, so a
+  first build's minutes can be spent ahead of it. CMake is needed only by a project
   that has such a recipe. The editor never runs it, so a library's headers can be read only
   once a build has installed them in the project's folder. `[DECIDED — D-0090]`
 

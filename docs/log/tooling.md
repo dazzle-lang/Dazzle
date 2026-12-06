@@ -2,6 +2,32 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## `dz fetch` (T-0418; 2026-12-06)
+
+`dz fetch [path]` does what a first build does before it reads a line of Dazzle: every git
+source fetched at the commit `dazzle.lock` pins, every CMake library configured, built and
+installed, every library built from its recipe's sources compiled. It takes the build's
+options, so `dz fetch --release` prepares a release build. The user's call, asked whether
+`dz check` should stop building libraries: no, a check reads the headers a build installs
+(D-0090), so it still builds what is missing and a fresh checkout checks with one command;
+`dz fetch` is for doing the slow part ahead, SDL's first CMake build taking minutes.
+
+It is `dz_project::load_for` online with `build_cmake_libraries` as its `prepare`, as an
+analysis loads, then `cbuild::build_libraries_for`, which compiles the source recipes with
+the compiler and flags `cbuild::build` would. The flags were inline in `build`; they are
+`optimisation_flags` now, one function for both, so the build finds the objects up to date
+rather than compiling them again under flags that differ by one.
+
+It found an older bug. In a project named `.` with no `build/` yet, `cmake::location` walked
+the relative build folder up to an empty path, could not make that canonical, and returned
+the path as written; once the build had made the folder it returned the canonical one, so
+the stamp a first `dz check .` wrote never matched again and every later command rebuilt
+the library. The tests name projects by absolute path, which is why they never saw it. An
+empty parent is now the current folder (`a_relative_location_whose_folders_do_not_exist_is_
+made_canonical`), and `dz_fetch_builds_the_libraries_a_check_and_a_build_then_reuse` runs
+`fetch`, `check`, `build` and `check` in the project's folder as `.` and asserts none after
+`fetch` runs CMake or compiles a library.
+
 ## The docs by version, and decisions that say when they were changed (2026-11-30)
 
 The user saw D-0015 on the website saying `?` may not wrap a reference, the day r179 made

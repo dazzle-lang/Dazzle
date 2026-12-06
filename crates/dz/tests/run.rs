@@ -3527,6 +3527,44 @@ fn a_cmake_library_is_built_once_and_again_when_its_source_changes() {
 }
 
 #[test]
+fn dz_fetch_builds_the_libraries_a_check_and_a_build_then_reuse() {
+    // T-0418: `dz fetch` does a first build's slow part and nothing else, so neither a check
+    // nor a build that follows runs CMake or compiles a library again. Run in the project's
+    // folder and named `.`, as a person types it: a first `dz check .` once wrote a stamp
+    // that no later command matched, and built the library on every run.
+    if !c_compiler().is_some() {
+        return;
+    }
+    let run = |dir: &Path, command: &str| {
+        let out = Command::new(dz()).args([command, "."]).current_dir(dir).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "`dz {command}` failed:\n{stderr}");
+        (String::from_utf8_lossy(&out.stdout).into_owned(), stderr)
+    };
+    // A library built from its recipe's sources: compiled by `fetch` alone.
+    let dir = copy_fixture("cinterop", "dz_fetch_sources");
+    let (stdout, stderr) = run(&dir, "fetch");
+    assert!(stderr.contains("compiling mini"), "`dz fetch` compiled no library:\n{stderr}");
+    assert!(stdout.contains("fetched: 1 library built for a debug build"), "{stdout}");
+    let (_, stderr) = run(&dir, "build");
+    assert!(!stderr.contains("compiling mini"), "the build compiled the library again:\n{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    if !have_cmake() {
+        return;
+    }
+    let dir = copy_fixture("cmake", "dz_fetch_cmake");
+    let (_, stderr) = run(&dir, "fetch");
+    assert!(stderr.contains("building tally with CMake"), "`dz fetch` ran no CMake:\n{stderr}");
+    assert!(!stderr.contains("dz fetch` does this"), "`dz fetch` pointed at itself:\n{stderr}");
+    for command in ["check", "build", "check"] {
+        let (_, stderr) = run(&dir, command);
+        assert!(!stderr.contains("with CMake"), "`dz {command}` ran CMake again:\n{stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_cmake_library_is_built_again_when_its_project_moves() {
     // spec §15.1, D-0090 — CMake writes absolute paths into its cache and into the
     // install's pkg-config file, so a build made in another folder, by a checkout moved or

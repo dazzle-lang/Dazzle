@@ -152,7 +152,9 @@ noise = { git = "https://github.com/someone/noise", rev = "6e9f4c…" }        #
   also the content's hash. `dz` writes it when a source is new or no longer used; the
   lockfiles of dependencies are not read.
 - **`dz build`, `dz run` and `dz check` fetch** what is not yet in the per-user cache, by
-  running `git`; each commit is checked out once and shared by every project. The editor
+  running `git`; each commit is checked out once and shared by every project. `dz fetch`
+  does only that, and builds the C and C++ libraries (§15.1), so the slow part of a first
+  build can be done ahead of it. The editor
   never fetches: a source not yet fetched is `DZ0008` there, and one that cannot be is
   `DZ0007`.
 - **Fetched source is source.** The repository's `dazzle.toml`, at its root, is read like

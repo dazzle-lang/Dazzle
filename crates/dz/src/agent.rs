@@ -30,6 +30,7 @@ mislead you.
 | what a working program looks like | `dz examples`, `dz examples show <name>` |
 | what the compiler can fix by itself | `dz fix --dry-run`, then `dz fix` |
 | whether it works | `dz test --format=json` (exit 1: did not build, 2: a test failed), `dz run` |
+| the C and C++ libraries built ahead, a CMake one taking minutes (start it in the background) | `dz fetch` |
 | how it should be laid out | `dz fmt` (the project), `dz fmt <file.dz>` |
 | what a macro expands to | `dz expand <file.dz>` |
 | where memory is placed | `dz placements --format=json` |

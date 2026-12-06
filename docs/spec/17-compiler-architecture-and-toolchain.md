@@ -57,6 +57,7 @@ Two properties are load-bearing:
 dz new <name>          scaffold a project
 dz new --agent <name>  the same, with the files that tell an agent the language
 dz agent init [path]   add those files to a project, overwriting none
+dz fetch               fetch the dependencies and build their C and C++ libraries
 dz build               generate C and compile
 dz run                 build and execute
 dz check               type-check only, no codegen (what the editor calls)

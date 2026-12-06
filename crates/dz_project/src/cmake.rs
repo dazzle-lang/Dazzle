@@ -70,9 +70,13 @@ pub fn location(dir: &Path) -> String {
             return out.to_string_lossy().into_owned();
         }
         match (at.file_name(), at.parent()) {
+            // A relative path's last parent is empty, which names no folder; it means the
+            // current one. Without this, `build/cmake/…` in a project with no `build/` yet
+            // came back as written, and once the build made the folder, canonical: the stamp
+            // a first `dz check .` wrote never matched again (T-0418).
             (Some(name), Some(parent)) => {
                 rest.push(name.to_owned());
-                at = parent;
+                at = if parent.as_os_str().is_empty() { Path::new(".") } else { parent };
             }
             _ => return dir.to_string_lossy().into_owned(),
         }
@@ -506,6 +510,18 @@ mod tests {
         assert_eq!(location(&dotted), before);
         assert_ne!(location(&base.join("elsewhere")), before);
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// `dz check .` in a project with no `build/` yet names the build folder relatively,
+    /// and none of it exists: the location is still the canonical one, the current folder
+    /// with the rest after it, which the build's own folder will have once it exists.
+    #[test]
+    fn a_relative_location_whose_folders_do_not_exist_is_made_canonical() {
+        let rest = PathBuf::from(format!("dz-no-build-{}", std::process::id()))
+            .join("cmake")
+            .join("Debug");
+        let expected = std::fs::canonicalize(".").unwrap().join(&rest);
+        assert_eq!(location(&rest), expected.to_string_lossy());
     }
 
     #[test]

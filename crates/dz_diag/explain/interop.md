@@ -64,7 +64,7 @@ No example: it takes a vendored CMake project.
 ## DZ0709
 
 A library with a CMake build has headers only once a build has installed them, and the
-editor never runs CMake. Run `dz build` or `dz check` once, and its headers can be read
+editor never runs CMake. Run `dz fetch`, `dz build` or `dz check` once, and its headers can be read
 (spec §15.1).
 
 No example: it takes a vendored CMake project.

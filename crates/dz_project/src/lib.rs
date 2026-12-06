@@ -1156,8 +1156,8 @@ fn import_headers(
                     )
                     .at(pf_file, header, "its build installs this header")
                     .with_help(
-                        "`dz build` or `dz check` builds and installs it, after which its \
-                         headers can be read here too (spec §15.1)",
+                        "`dz fetch`, `dz build` or `dz check` builds and installs it, after \
+                         which its headers can be read here too (spec §15.1)",
                     ),
                 );
                 continue;
