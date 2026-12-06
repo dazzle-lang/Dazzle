@@ -1081,7 +1081,7 @@ pub fn replace(t: &Ty, from: &Ty, to: &Ty) -> Ty {
         Ty::Fn { params, ret, kills, main_thread, view } => Ty::Fn {
             params: params.iter().map(r).collect(),
             ret: rc(ret),
-            kills: kills.map_keys(&r),
+            kills: kills.map_keys(r),
             main_thread: *main_thread,
             view: *view,
         },
