@@ -157,7 +157,7 @@ impl Gen<'_> {
                 continue;
             };
             let body = self.requested_body(&f);
-            let by_ref = body.as_ref().map_or(true, crate::lower::self_behind_pointer);
+            let by_ref = body.as_deref().map_or(true, crate::lower::self_behind_pointer);
             let (ret, params) = self.poly_slot_sig(sym, args, decl, &key);
             let ic = self.c_ty(&Ty::Named { sym: imp, args: iargs });
             let thunk = format!("{name}__{}", sanitize(&key));

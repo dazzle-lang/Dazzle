@@ -26,6 +26,7 @@ use dz_hir::{
 };
 use dz_resolve::{SymbolId, SymbolKind};
 
+use crate::fast::FastMap;
 use crate::ir::{print_block, Expr, Stmt};
 use crate::types::{field_name, int_name, sanitize, unsigned_of};
 use crate::Gen;
@@ -293,7 +294,7 @@ struct Lower<'g, 'a> {
     /// The defaults of the call whose arguments are being lowered, for an argument it left
     /// out before one passed by name: the callee's body, the trait's, and the name each
     /// default's function takes.
-    call_defaults: Option<CallDefaults>,
+    call_defaults: Option<CallDefaults<'a>>,
     /// Each `defer`'s statement, lowered; a scope's entry `DEFER` and its index runs it.
     defers: Vec<Vec<Stmt>>,
     /// The C `switch`es open around what is being lowered.
@@ -334,9 +335,9 @@ const HELD: &str = "\u{2}held";
 const HELD_GLUE: char = '\u{3}';
 
 #[derive(Clone)]
-struct CallDefaults {
-    callee: Option<(Body, String)>,
-    from_trait: Option<(Body, String)>,
+struct CallDefaults<'a> {
+    callee: Option<(crate::BodyRef<'a>, String)>,
+    from_trait: Option<(crate::BodyRef<'a>, String)>,
 }
 
 pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
@@ -760,7 +761,8 @@ impl<'g, 'a> Lower<'g, 'a> {
             let v = self.expr(init);
             let t = self.temp_of(&bt, v);
             if let Ty::Named { sym: bsym, args: bargs } = bt.peeled().clone() {
-                if let Some(bsig) = self.g.table.struct_sig(bsym).cloned() {
+                let table = self.g.table;
+                if let Some(bsig) = table.struct_sig(bsym) {
                     let tys = self.g.table.field_types(bsym, &bargs, &bsig.fields);
                     for (f, ft) in bsig.fields.iter().zip(&tys) {
                         let place = target.clone().field(field_name(&f.name));
@@ -1716,7 +1718,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     ));
                     return;
                 };
-                let Some(item_ty) = self.g.requested_body(&get).map(|b| b.ret) else {
+                let Some(item_ty) = self.g.requested_body(&get).map(|b| b.ret.clone()) else {
                     self.unsupported(format!("a `for` over {}", self.g.mangle(&iterated)));
                     return;
                 };
@@ -1900,7 +1902,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     ));
                     return;
                 };
-                let Some(item_ty) = self.g.requested_body(&get).map(|b| b.ret) else {
+                let Some(item_ty) = self.g.requested_body(&get).map(|b| b.ret.clone()) else {
                     self.unsupported(format!("a `parallel for` over {}", self.g.mangle(&iterated)));
                     return;
                 };
@@ -5161,7 +5163,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         if let Some(v) = self.wrapped_call(e, callee, args, ty) {
             return v;
         }
-        let (fname, recv, callee_body): (Option<String>, Option<ExprId>, Option<Body>) =
+        let (fname, recv, callee_body): (Option<String>, Option<ExprId>, Option<crate::BodyRef>) =
             match callee {
                 C::Fn { sym, type_args } => {
                     let f = self.g.fn_name(*sym, type_args);
@@ -5411,7 +5413,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let mut vals = Vec::new();
         if let Some(r) = recv {
             // The receiver: by pointer when the method takes `&self` or `&mut self`.
-            let by_ref = callee_body.as_ref().map(self_behind_pointer);
+            let by_ref = callee_body.as_deref().map(self_behind_pointer);
             let rv = match by_ref {
                 // A method called through a pointer is given the pointer (spec §5.2). A `^T`
                 // is `T const*` to C, and `self` a plain pointer: `p^.format(…)`.
@@ -5449,7 +5451,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             } else {
                 // The receiver is evaluated before the arguments.
                 let rt = self.ty(recv.unwrap()).clone();
-                let by_ref = callee_body.as_ref().is_some_and(self_behind_pointer);
+                let by_ref = callee_body.as_deref().is_some_and(self_behind_pointer);
                 let rc = if by_ref {
                     format!("{}*", self.g.c_ty(rt.peeled()))
                 } else {
@@ -5490,12 +5492,11 @@ impl<'g, 'a> Lower<'g, 'a> {
             _ => None,
         }
         .and_then(|(owner, name)| {
-            let b = self
-                .g
-                .hir
+            let hir = self.g.hir;
+            let b = hir
                 .find(&BodyOwner::TraitDefaults { owner, name: name.clone() })
-                .or_else(|| self.g.hir.find(&BodyOwner::Method { owner, name: name.clone() }))
-                .cloned()?;
+                .or_else(|| hir.find(&BodyOwner::Method { owner, name: name.clone() }))
+                .map(crate::BodyRef::from)?;
             let tname = self.g.mangle(&Ty::Named { sym: owner, args: Vec::new() });
             Some((b, format!("{tname}__{}", sanitize(&name))))
         });
@@ -5794,7 +5795,8 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
         }
         for (param, c, sym) in inputs {
-            let Some(s) = self.g.table.struct_sig(sym).cloned() else { continue };
+            let table = self.g.table;
+            let Some(s) = table.struct_sig(sym) else { continue };
             let arrays: Vec<(String, String)> = s
                 .fields
                 .iter()
@@ -6327,7 +6329,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 if !self.g.value_fns.contains(fn_name) {
                     self.g.value_fns.insert(fn_name.to_owned());
                     let body = default_body(callee, d);
-                    self.g.request(fn_name.to_owned(), &body);
+                    self.g.request(fn_name.to_owned(), body);
                 }
                 Expr::call(fn_name.to_owned(), vec![])
             }
@@ -6657,8 +6659,8 @@ fn each_decl<'s>(stmts: &'s [Stmt], f: &mut impl FnMut(&'s str)) {
 
 /// How often each of the names `params` and `stmts` declare appears in `text`, the printed
 /// body: a local's own declaration is one.
-fn c_identifiers(text: &str, params: &[String], stmts: &[Stmt]) -> HashMap<String, usize> {
-    let mut counts: HashMap<String, usize> = HashMap::new();
+fn c_identifiers(text: &str, params: &[String], stmts: &[Stmt]) -> FastMap<String, usize> {
+    let mut counts: FastMap<String, usize> = FastMap::default();
     for p in params {
         if let Some(n) = last_identifier(p) {
             counts.insert(n.to_owned(), 0);
@@ -6681,7 +6683,7 @@ fn print_marked(
     stmts: &mut [Stmt],
     params: &[String],
     unread: &HashSet<String>,
-) -> (String, HashMap<String, usize>) {
+) -> (String, FastMap<String, usize>) {
     let mut text = String::new();
     print_block(stmts, 1, &mut text);
     let named = c_identifiers(&text, params, stmts);
@@ -6698,7 +6700,7 @@ fn print_marked(
 /// it marked any.
 fn mark_unused(
     stmts: &mut [Stmt],
-    named: &HashMap<String, usize>,
+    named: &FastMap<String, usize>,
     unread: &HashSet<String>,
 ) -> bool {
     let mut any = false;

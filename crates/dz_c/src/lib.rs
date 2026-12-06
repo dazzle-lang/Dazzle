@@ -85,10 +85,41 @@ pub enum Mode {
     Benches,
 }
 
+/// A body to lower: the checker's or an instance's, borrowed, or one made here, shared.
+/// Never a copy: a body is asked for, looked up by every call to it and lowered, and copying
+/// it each time was a third of emitting a large program's C from clean (T-0403).
+#[derive(Clone)]
+pub(crate) enum BodyRef<'a> {
+    Borrowed(&'a Body),
+    Made(std::rc::Rc<Body>),
+}
+
+impl std::ops::Deref for BodyRef<'_> {
+    type Target = Body;
+    fn deref(&self) -> &Body {
+        match self {
+            BodyRef::Borrowed(b) => b,
+            BodyRef::Made(b) => b,
+        }
+    }
+}
+
+impl<'a> From<&'a Body> for BodyRef<'a> {
+    fn from(b: &'a Body) -> Self {
+        BodyRef::Borrowed(b)
+    }
+}
+
+impl From<Body> for BodyRef<'_> {
+    fn from(b: Body) -> Self {
+        BodyRef::Made(std::rc::Rc::new(b))
+    }
+}
+
 /// A function to emit: its C name and the concrete body it is made from.
-struct Request {
+struct Request<'a> {
     name: String,
-    body: Body,
+    body: BodyRef<'a>,
     /// The file it goes in: its module's, or its module's instances file.
     file: String,
     /// The body is a method whose receiver is passed by pointer.
@@ -108,10 +139,10 @@ pub struct Gen<'a> {
     mono: &'a dz_mono::Mono,
     map: &'a SourceMap,
     types: Types,
-    queue: VecDeque<Request>,
+    queue: VecDeque<Request<'a>>,
     requested: HashSet<String>,
     /// Every body asked for, by C name, so a call can read its callee's parameters.
-    bodies: HashMap<String, Body>,
+    bodies: HashMap<String, BodyRef<'a>>,
     /// Prototypes of every function, so any may call any.
     protos: Vec<String>,
     /// Each function's file, name, definition and prototype.
@@ -936,14 +967,15 @@ impl<'a> Gen<'a> {
     }
 
     /// Asks for `body` to be emitted under `name`, once.
-    fn request(&mut self, name: String, body: &Body) -> String {
+    fn request(&mut self, name: String, body: impl Into<BodyRef<'a>>) -> String {
         if self.requested.insert(name.clone()) {
+            let body = body.into();
             // A body the checker wrote is the module's own, emitted in its file whoever calls
             // it (`request_modules` asks for every one); one `dz_mono` made from a generic is an
             // instance. So is the value of a constant or of a field's default, made where it is
             // needed: what it is, is part of its module's interface (`reuse.rs`), so a module
             // using it is lowered again when it changes (T-0349).
-            let own = self.hir.find(&body.owner).is_some_and(|b| std::ptr::eq(b, body))
+            let own = self.hir.find(&body.owner).is_some_and(|b| std::ptr::eq(b, &*body))
                 && matches!(
                     body.owner,
                     BodyOwner::Fn(_)
@@ -963,12 +995,7 @@ impl<'a> Gen<'a> {
             if own && self.lower_only.as_ref().is_some_and(|l| !l.contains(&module)) {
                 return name;
             }
-            self.queue.push_back(Request {
-                name: name.clone(),
-                body: body.clone(),
-                file,
-                kind: FnKind::Plain,
-            });
+            self.queue.push_back(Request { name: name.clone(), body, file, kind: FnKind::Plain });
         }
         name
     }
@@ -1043,8 +1070,7 @@ impl<'a> Gen<'a> {
             return Some(cname);
         }
         let inst = self.mono.method_instance(owner, owner_args, name, method_args)?;
-        let body = inst.body.clone();
-        Some(self.request(cname, &body))
+        Some(self.request(cname, &inst.body))
     }
 
     /// The function implementation `imp` has for `method`, with the implementation's
@@ -1109,7 +1135,7 @@ impl<'a> Gen<'a> {
                     })?
                 }
             };
-            mi.body.clone()
+            &mi.body
         } else if sig.generics.is_empty() {
             let hir = self.hir;
             match hir.find(&owner) {
@@ -1121,13 +1147,12 @@ impl<'a> Gen<'a> {
                     .by_module
                     .values()
                     .flat_map(|m| m.defaults.iter())
-                    .find(|b| b.owner == owner)?
-                    .clone(),
+                    .find(|b| b.owner == owner)?,
             }
         } else {
-            self.mono.impl_instance(imp, &impl_args)?.find(&owner)?.clone()
+            self.mono.impl_instance(imp, &impl_args)?.find(&owner)?
         };
-        Some(self.request(name, &body))
+        Some(self.request(name, body))
     }
 
     /// Whether `owner` is a function declared `unsafe`, whose whole body is unsafe code.
@@ -1338,7 +1363,7 @@ impl<'a> Gen<'a> {
     /// Emits one function: its prototype, and its definition lowered from its body. A body
     /// in its out form is two: itself, and the function under its own name that returns its
     /// result struct, each copied where the body would be.
-    fn function(&mut self, req: Request) {
+    fn function(&mut self, req: Request<'a>) {
         let _ = req.kind;
         let lowered = lower::lower(self, &req.body, &req.name);
         let mut fns = Vec::new();

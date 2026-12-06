@@ -2,13 +2,14 @@
 //! and result type the program uses, where `dz_cpp` instantiated the runtime's templates,
 //! written before anything that holds one by value.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 
 use dz_check::ItemSig;
 use dz_hir::ty::{FloatTy, IntTy, Ty};
 use dz_resolve::{SymbolId, SymbolKind};
 
+use crate::fast::{FastMap, FastSet};
 use crate::Gen;
 
 pub fn int_name(i: IntTy) -> &'static str {
@@ -447,12 +448,13 @@ impl Types {
     }
 }
 
-/// The types each of `defs`' definitions names, found once for every file that needs them.
-pub struct TypeDeps<'a>(crate::fast::FastMap<&'a str, Vec<&'a str>>);
+/// The types each of `defs`' definitions names, found once for every file that needs them,
+/// with the definition itself: each file's section asks for both by name, by hash.
+pub struct TypeDeps<'a>(FastMap<&'a str, (&'a TypeDef, Vec<&'a str>)>);
 
 impl<'a> TypeDeps<'a> {
     pub fn of(defs: &'a BTreeMap<String, TypeDef>) -> TypeDeps<'a> {
-        let names: crate::fast::FastSet<&str> = defs.keys().map(String::as_str).collect();
+        let names: FastSet<&str> = defs.keys().map(String::as_str).collect();
         TypeDeps(
             defs.iter()
                 .map(|(k, d)| {
@@ -462,7 +464,7 @@ impl<'a> TypeDeps<'a> {
                         .collect();
                     named.sort_unstable();
                     named.dedup();
-                    (k.as_str(), named)
+                    (k.as_str(), (d, named))
                 })
                 .collect(),
         )
@@ -474,62 +476,63 @@ impl<'a> TypeDeps<'a> {
     }
 }
 
-/// The type definitions a file needs, of `defs`: every type of `roots`, which the file names,
-/// and every type their definitions name, the forward declarations first, then each
-/// definition after what it holds by value, in an order fixed by their names, then the trait
-/// tables.
-pub fn section<'a>(
-    defs: &'a BTreeMap<String, TypeDef>,
-    deps: &TypeDeps<'a>,
-    roots: impl IntoIterator<Item = &'a str>,
-) -> String {
-    let mut needed: BTreeSet<&str> = BTreeSet::new();
+/// The type definitions a file needs, of those `deps` holds: every type of `roots`, which the
+/// file names, and every type their definitions name, the forward declarations first, then
+/// each definition after what it holds by value, in an order fixed by their names, then the
+/// trait tables.
+pub fn section<'a>(deps: &TypeDeps<'a>, roots: impl IntoIterator<Item = &'a str>) -> String {
+    let mut needed: FastSet<&str> = FastSet::default();
     let mut todo: Vec<&str> = roots.into_iter().collect();
     while let Some(n) = todo.pop() {
-        if let Some(named) = deps.0.get(n) {
-            if needed.insert(n) {
+        if let Some((k, (_, named))) = deps.0.get_key_value(n) {
+            if needed.insert(k) {
                 todo.extend(named.iter().copied().filter(|w| !needed.contains(w)));
             }
         }
     }
+    let mut order: Vec<&str> = needed.iter().copied().collect();
+    order.sort_unstable();
+    let def = |n: &str| deps.0[n].0;
     let mut out = String::new();
-    for n in &needed {
-        if let Some(f) = &defs[*n].forward {
+    for n in &order {
+        if let Some(f) = &def(n).forward {
             out.push_str(f);
             out.push('\n');
         }
     }
     fn visit<'a>(
-        defs: &'a BTreeMap<String, TypeDef>,
+        deps: &TypeDeps<'a>,
         n: &'a str,
-        needed: &BTreeSet<&'a str>,
-        state: &mut HashMap<&'a str, bool>,
+        needed: &FastSet<&'a str>,
+        state: &mut FastMap<&'a str, bool>,
         out: &mut String,
     ) {
         if state.contains_key(n) {
             return;
         }
         state.insert(n, false);
-        let Some((key, d)) = defs.get_key_value(n) else { return };
+        let Some((key, (d, _))) = deps.0.get_key_value(n) else { return };
         let mut holds: Vec<&str> = d.holds.iter().map(String::as_str).collect();
         holds.sort_unstable();
         for h in holds {
-            let declared = defs.get(h).is_some_and(|x| x.forward.is_some());
+            let declared = deps.0.get(h).is_some_and(|(x, _)| x.forward.is_some());
             if needed.contains(h) && !(d.declares_only && declared) {
-                visit(defs, h, needed, state, out);
+                if let Some((hk, _)) = deps.0.get_key_value(h) {
+                    visit(deps, hk, needed, state, out);
+                }
             }
         }
         if !d.late {
             out.push_str(&d.def);
         }
-        state.insert(key.as_str(), true);
+        state.insert(key, true);
     }
-    let mut state: HashMap<&str, bool> = HashMap::new();
-    for n in &needed {
-        visit(defs, n, &needed, &mut state, &mut out);
+    let mut state: FastMap<&str, bool> = FastMap::default();
+    for n in &order {
+        visit(deps, n, &needed, &mut state, &mut out);
     }
-    for n in &needed {
-        let d = &defs[*n];
+    for n in &order {
+        let d = def(n);
         if d.late {
             out.push_str(&d.def);
         }

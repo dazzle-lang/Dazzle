@@ -257,7 +257,18 @@ pub(crate) fn idents(text: &str) -> impl Iterator<Item = &str> {
                 while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
                     i += 1;
                 }
-                let before = text[..start].trim_end();
+                // What comes before it, but spaces: by bytes, as `trim_end` decoding back
+                // through the text was most of the scan (T-0403); a byte beyond ASCII, never
+                // in what lowering writes outside a literal, asks `trim_end`.
+                let mut j = start;
+                while j > 0 && matches!(b[j - 1], b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c) {
+                    j -= 1;
+                }
+                let before = if j > 0 && !b[j - 1].is_ascii() {
+                    text[..start].trim_end()
+                } else {
+                    &text[..j]
+                };
                 if !before.ends_with('.') && !before.ends_with("->") {
                     return Some(&text[start..i]);
                 }

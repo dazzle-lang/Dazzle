@@ -245,21 +245,37 @@ pub(crate) fn with_embedded_lines(
     text: &str,
     renames: &std::collections::HashMap<String, String>,
 ) -> String {
+    // From directive to directive, copying the text between them whole: a large program's C
+    // is tens of megabytes, and looking at each of its lines was a tenth of an edit's build
+    // (T-0403).
     let mut out = String::with_capacity(text.len());
-    for line in text.split_inclusive('\n') {
-        // A directive may be indented, inside a statement expression.
-        let renamed = line.trim_start().strip_prefix("#line ").and_then(|rest| {
+    let mut copied = 0;
+    let mut from = 0;
+    while let Some(i) = text[from..].find("#line ") {
+        let at = from + i;
+        let start = text[..at].rfind('\n').map_or(0, |n| n + 1);
+        let end = text[at..].find('\n').map_or(text.len(), |n| at + n + 1);
+        from = end;
+        // A directive may be indented, inside a statement expression, but is all its line.
+        if !text[start..at].trim_start().is_empty() {
+            continue;
+        }
+        let line = &text[start..end];
+        let renamed = (|| {
+            let rest = &text[at + "#line ".len()..end];
             let bare = line.trim_end();
             let path = rest.trim_end().split_once(' ')?.1.strip_prefix('"')?.strip_suffix('"')?;
             let real = renames.get(path)?;
             // Everything before the quoted path, which ends the line.
             let head = &bare[..bare.len() - path.len() - 2];
             Some(format!("{head}\"{real}\"\n"))
-        });
-        match renamed {
-            Some(new_line) => out.push_str(&new_line),
-            None => out.push_str(line),
+        })();
+        if let Some(new_line) = renamed {
+            out.push_str(&text[copied..start]);
+            out.push_str(&new_line);
+            copied = end;
         }
     }
+    out.push_str(&text[copied..]);
     out
 }

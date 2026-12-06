@@ -447,23 +447,26 @@ pub fn assemble<'p>(
     fn words_of<'t>(texts: &[&'t str]) -> FastSet<&'t str> {
         texts.iter().flat_map(|t| idents(t)).collect()
     }
-    let words: FastMap<&str, Vec<&str>> =
-        p.fns.iter().map(|(n, f)| (n.as_str(), f.words().collect())).collect();
+    let words: FastMap<&str, &str> =
+        p.fns.iter().map(|(n, f)| (n.as_str(), f.words.as_str())).collect();
     // What a word names of the instances and the copies.
     let linked: FastSet<&'p str> = instances.keys().chain(inline_defs.keys()).copied().collect();
     let link_of = |w: &str| -> Option<&'p str> { linked.get(w).copied() };
-    let helper_words: FastMap<&str, Vec<&str>> = inline_defs
+    let helper_words: FastMap<&str, String> = inline_defs
         .iter()
         .filter(|(n, _)| !words.contains_key(**n))
-        .map(|(n, (proto, def))| (*n, words_of(&[proto, def]).into_iter().collect()))
+        .map(|(n, (proto, def))| {
+            (*n, words_of(&[proto, def]).into_iter().collect::<Vec<_>>().join(" "))
+        })
         .collect();
     // Every word of each copy, for the declarations and types of a file that holds it.
-    let inline_words = |n: &str| -> &[&str] {
-        words.get(n).or_else(|| helper_words.get(n)).map_or(&[], Vec::as_slice)
+    let inline_words = |n: &str| {
+        let text = words.get(n).copied().or_else(|| helper_words.get(n).map(String::as_str));
+        text.unwrap_or("").split(' ').filter(|w| !w.is_empty())
     };
     let links: FastMap<&str, Vec<&str>> = (instances.keys().copied())
         .chain(inline_defs.keys().copied())
-        .map(|n| (n, inline_words(n).iter().filter_map(|&w| link_of(w)).collect()))
+        .map(|n| (n, inline_words(n).filter_map(link_of).collect()))
         .collect();
     // The instances a file whose words are `names` needs, through other instances and through
     // the copies they hold.
@@ -482,7 +485,7 @@ pub fn assemble<'p>(
     // The words of a file of functions, which say what instances it needs and, below, what
     // the file declares.
     let file_words = |fns: &[(&str, &str)]| -> FastSet<&str> {
-        fns.iter().flat_map(|(n, _)| words[*n].iter().copied()).collect()
+        fns.iter().flat_map(|(n, _)| words[*n].split(' ').filter(|w| !w.is_empty())).collect()
     };
     let mut owner: FastMap<&str, String> = FastMap::default();
     for &m in order {
@@ -555,8 +558,29 @@ pub fn assemble<'p>(
             None => everywhere.push(i),
         }
     }
-    let locations: FastSet<&str> = p.locations.keys().map(String::as_str).collect();
-    let strings: FastSet<&str> = p.strings.keys().map(String::as_str).collect();
+    // Each source location's and literal's line, with the literals and types it names, made
+    // once rather than in each of the files that name it.
+    struct Line<'t> {
+        text: String,
+        strings: Vec<&'t str>,
+        types: Vec<&'t str>,
+    }
+    let strings: FastMap<&str, Line> = (p.strings.iter())
+        .map(|(n, s)| {
+            let text = format!("static const char {n}[] = \"{s}\";\n");
+            let types = type_words(&text);
+            (n.as_str(), Line { text, strings: Vec::new(), types })
+        })
+        .collect();
+    let locations: FastMap<&str, Line> = (p.locations.iter())
+        .map(|(n, l)| {
+            let text = format!("static const dz_SourceLocation {n} = {l};\n");
+            let names: Vec<&str> =
+                idents(l).filter_map(|w| strings.get_key_value(w).map(|(k, _)| *k)).collect();
+            let types = type_words(&text);
+            (n.as_str(), Line { text, strings: names, types })
+        })
+        .collect();
     // A file: `body`, whose words are `names`.
     let assemble_file = one_lifetime(|body: &str, mut names: FastSet<&str>| -> String {
         // The copies the file's text needs, declared, then defined, ahead of the rest of it.
@@ -569,7 +593,7 @@ pub fn assemble<'p>(
             }
         }
         for n in &needed {
-            names.extend(inline_words(n).iter().copied());
+            names.extend(inline_words(n));
         }
         let mut text = String::new();
         let mut types: Vec<&str> = names.iter().filter_map(|w| type_deps.key(w)).collect();
@@ -589,27 +613,24 @@ pub fn assemble<'p>(
         }
         // The source locations this file names, each defined once in it, after the strings
         // they point at (`Gen::location`).
-        let mut locs: Vec<&str> = names.iter().copied().filter(|w| locations.contains(w)).collect();
-        locs.sort_unstable();
-        let loc_text: String = locs
-            .iter()
-            .map(|n| format!("static const dz_SourceLocation {n} = {};\n", p.locations[*n]))
-            .collect();
+        let mut locs: Vec<(&str, &Line)> =
+            names.iter().filter_map(|w| locations.get_key_value(w).map(|(k, l)| (*k, l))).collect();
+        locs.sort_unstable_by_key(|(n, _)| *n);
         // The literals this file names, each defined once in it.
-        let mut used: Vec<&str> = (names.iter().copied())
-            .chain(idents(&loc_text))
-            .filter(|w| strings.contains(w))
+        let mut used: Vec<(&str, &Line)> = (names.iter().copied())
+            .chain(locs.iter().flat_map(|(_, l)| l.strings.iter().copied()))
+            .filter_map(|w| strings.get_key_value(w).map(|(k, l)| (*k, l)))
             .collect();
-        used.sort_unstable();
-        used.dedup();
-        let mut literals = String::new();
-        for n in used {
-            let _ = writeln!(literals, "static const char {n}[] = \"{}\";", p.strings[n]);
+        used.sort_unstable_by_key(|(n, _)| *n);
+        used.dedup_by_key(|(n, _)| *n);
+        for (_, l) in &used {
+            text.push_str(&l.text);
+            types.extend(l.types.iter().copied());
         }
-        types.extend(type_words(&literals));
-        types.extend(type_words(&loc_text));
-        text.push_str(&literals);
-        text.push_str(&loc_text);
+        for (_, l) in &locs {
+            text.push_str(&l.text);
+            types.extend(l.types.iter().copied());
+        }
         text.push('\n');
         for n in &needed {
             text.push_str(&inline_defs[*n].0);
@@ -624,22 +645,65 @@ pub fn assemble<'p>(
         }
         text.push_str(body);
         // Then the types all of that names, ahead of it.
-        format!("{prelude}{}\n{text}", section(&p.types, &type_deps, types))
+        format!("{prelude}{}\n{text}", section(&type_deps, types))
     });
-    for (file, mut fns) in by_file {
+    // Each file is put together on its own, from what is above, so the files are made on
+    // every core: they are tens of megabytes of C in a large program (T-0403).
+    let mut by_file: Vec<(String, Vec<(&str, &str)>)> = by_file.into_iter().collect();
+    for (_, fns) in &mut by_file {
         fns.sort_by(|a, b| a.0.cmp(b.0));
-        let words = file_words(&fns);
+    }
+    let made = in_parallel(&by_file, |(_, fns)| {
         let mut body = String::new();
         for (_, def) in fns {
             body.push_str(def);
             body.push('\n');
         }
-        files.push((file.clone(), assemble_file(&body, words)));
+        assemble_file(&body, file_words(fns))
+    });
+    for ((file, _), text) in by_file.into_iter().zip(made) {
+        files.push((file.clone(), text));
         sources.push(file);
     }
     files.push(("dz_glue.c".to_owned(), assemble_file(&glue, words_of(&[&glue]))));
     sources.push("dz_glue.c".to_owned());
     (files, sources)
+}
+
+/// `f` of each of `items`, in order, on up to eight threads, each taking every n-th item so
+/// that large ones spread out. The web build has no threads, and runs them in turn.
+fn in_parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let threads = if cfg!(target_family = "wasm") {
+        1
+    } else {
+        std::thread::available_parallelism().map_or(1, |n| n.get()).min(8).min(items.len())
+    };
+    if threads <= 1 {
+        return items.iter().map(f).collect();
+    }
+    let f = &f;
+    let mut made: Vec<(usize, R)> = std::thread::scope(|scope| {
+        let parts: Vec<_> = (0..threads)
+            .map(|i| {
+                let work = move || {
+                    (items.iter().enumerate().skip(i).step_by(threads))
+                        .map(|(at, item)| (at, f(item)))
+                        .collect::<Vec<_>>()
+                };
+                // Where no thread can be had, this part runs here instead.
+                std::thread::Builder::new().spawn_scoped(scope, work).map_err(|_| work())
+            })
+            .collect();
+        parts
+            .into_iter()
+            .flat_map(|p| match p {
+                Ok(thread) => thread.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+                Err(done) => done,
+            })
+            .collect()
+    });
+    made.sort_unstable_by_key(|(at, _)| *at);
+    made.into_iter().map(|(_, r)| r).collect()
 }
 
 /// `f`, its names all of one lifetime: a closure's parameters are each of any lifetime

@@ -11,9 +11,9 @@ use dz_resolve::SymbolId;
 
 use crate::ir::Expr;
 use crate::types::{field_name, sanitize};
-use crate::Gen;
+use crate::{BodyRef, Gen};
 
-impl Gen<'_> {
+impl<'a> Gen<'a> {
     /// The function that drops a `t` through a pointer to it, made the first time it is
     /// needed; `None` for a type with nothing to drop.
     pub fn drop_glue(&mut self, t: &Ty) -> Option<String> {
@@ -348,7 +348,8 @@ impl Gen<'_> {
                 }
             },
             PlacedCopy::Memberwise => {
-                let s = self.table.struct_sig(*sym).cloned()?;
+                let table = self.table;
+                let s = table.struct_sig(*sym)?;
                 let fields = self.table.field_types(*sym, args, &s.fields);
                 let mut body = format!("    {c} v = *src;\n    (void)at;\n");
                 for (f, ft) in s.fields.iter().zip(&fields) {
@@ -1245,24 +1246,33 @@ impl Gen<'_> {
     }
 
     /// The body of free function `sym` at `args`.
-    pub fn fn_body(&self, sym: SymbolId, args: &[Ty]) -> Option<Body> {
-        if args.is_empty() {
-            self.hir.find(&BodyOwner::Fn(sym)).cloned()
+    pub(crate) fn fn_body(&self, sym: SymbolId, args: &[Ty]) -> Option<BodyRef<'a>> {
+        let (hir, mono) = (self.hir, self.mono);
+        let body = if args.is_empty() {
+            hir.find(&BodyOwner::Fn(sym))
         } else {
-            self.mono.instance(sym, args)?.find(&BodyOwner::Fn(sym)).cloned()
-        }
+            mono.instance(sym, args)?.find(&BodyOwner::Fn(sym))
+        };
+        body.map(BodyRef::from)
     }
 
-    pub fn member_body(&self, owner: SymbolId, args: &[Ty], member: &BodyOwner) -> Option<Body> {
-        if args.is_empty() || !self.table.is_generic(owner) {
-            self.hir.find(member).cloned()
+    pub(crate) fn member_body(
+        &self,
+        owner: SymbolId,
+        args: &[Ty],
+        member: &BodyOwner,
+    ) -> Option<BodyRef<'a>> {
+        let (hir, mono) = (self.hir, self.mono);
+        let body = if args.is_empty() || !self.table.is_generic(owner) {
+            hir.find(member)
         } else {
-            self.mono.instance(owner, args)?.find(member).cloned()
-        }
+            mono.instance(owner, args)?.find(member)
+        };
+        body.map(BodyRef::from)
     }
 
     /// The body asked for under C name `name`.
-    pub fn requested_body(&self, name: &str) -> Option<Body> {
+    pub(crate) fn requested_body(&self, name: &str) -> Option<BodyRef<'a>> {
         self.bodies.get(name).cloned()
     }
 }
