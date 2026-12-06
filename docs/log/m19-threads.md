@@ -1218,3 +1218,20 @@ m_entries[T]@value`, against the place in two forms: a place that names the part
 path may go on into (`m@[Position].x`), and one that ends in it, below the container keeping
 it, which is what a query's conflict is found as. A suggested clause names the part the same
 way.
+
+## A keyed clause through a function value (T-0284; 2026-12-06)
+
+`let f = grow<i32>`, with `grow<T>` saying `kills s@[List<T>]@items`, then `f(&mut s, 1)`, was
+DZ0436: a function value kept its clauses as written, and a call through it read them with no
+type for the keyed step to name. A function type's clauses now carry the type each keyed step
+names, by the step's span, as a signature's `tie_keys` do: substituted for the type arguments
+a function was named with, lowered where a function type is written, and handed to the call
+through `fn_type_sig`.
+
+Storing such a function in a written type was refused too, with DZ0568: two clauses were
+compared step by step as text, and a keyed step never matched another. It is compared by the
+type it names now, so `@[List<T>]` read for `T = i32` is the type's `@[List<i32>]`, and
+another type's part is still refused.
+
+Writing the fixture met another limitation, T-0439: two pushes in a row through one view of a
+type's part are refused.

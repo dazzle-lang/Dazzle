@@ -911,6 +911,7 @@ fn clauses_within(cx: &mut Ctx, ceiling: &Ceiling, want: &FnSig, got: &FnSig) {
         sends: s.sends.iter().cloned().collect(),
         homes: s.ret_home.iter().cloned().collect(),
         lends: s.lends.iter().cloned().collect(),
+        keys: s.tie_keys.iter().cloned().collect(),
     };
     let params: Vec<Ty> = got
         .takes_self
@@ -969,6 +970,7 @@ fn clauses_within(cx: &mut Ctx, ceiling: &Ceiling, want: &FnSig, got: &FnSig) {
         sends: sends.into(),
         homes: homes.into(),
         lends: Rc::from([]),
+        keys: got.tie_keys.iter().cloned().collect(),
     };
     let shown = |p: &dz_ast::TiePath| dz_ast::dump::tie_path_str(p);
     if let Some(send) =
@@ -10431,6 +10433,13 @@ impl<'a, 'c> Body<'a, 'c> {
                                         sends: sig.sends.iter().cloned().collect(),
                                         homes: sig.ret_home.iter().cloned().collect(),
                                         lends: sig.lends.iter().cloned().collect(),
+                                        // For the type arguments it is named with, so a
+                                        // call through it resolves `m@[List<T>]` (T-0284).
+                                        keys: sig
+                                            .tie_keys
+                                            .iter()
+                                            .map(|(s, k)| (*s, self.cx.table.subst(k, &map)))
+                                            .collect(),
                                     }
                                 },
                                 // Where it may run, held to the type as its clauses are (§22.5).
@@ -10630,6 +10639,11 @@ impl<'a, 'c> Body<'a, 'c> {
                     sends: sig.sends.iter().cloned().collect(),
                     homes: sig.ret_home.iter().cloned().collect(),
                     lends: sig.lends.iter().cloned().collect(),
+                    keys: sig
+                        .tie_keys
+                        .iter()
+                        .map(|(s, k)| (*s, self.cx.table.subst(k, &map)))
+                        .collect(),
                 }
             },
             main_thread: MainThread(sig.main_thread),

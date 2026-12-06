@@ -1265,7 +1265,7 @@ impl Walker<'_> {
 pub fn fn_type_sig(params: &[Ty], ret: &Ty, kills: &FnKills) -> FnSig {
     type Statics = [(Vec<String>, SymbolId)];
     #[allow(clippy::type_complexity)]
-    let (names, results, paths, statics, sends, homes, lends, unknown): (
+    let (names, results, paths, statics, sends, homes, lends, keys, unknown): (
         &[String],
         &[TiePath],
         &[TiePath],
@@ -1273,15 +1273,16 @@ pub fn fn_type_sig(params: &[Ty], ret: &Ty, kills: &FnKills) -> FnSig {
         &[dz_ast::Send],
         &[TiePath],
         &[TiePath],
+        &[(Span, Ty)],
         bool,
     ) = match kills {
-        FnKills::Known { names, results, paths, statics, sends, homes, lends } => {
-            (names, results, paths, statics, sends, homes, lends, false)
+        FnKills::Known { names, results, paths, statics, sends, homes, lends, keys } => {
+            (names, results, paths, statics, sends, homes, lends, keys, false)
         }
-        FnKills::Unknown => (&[], &[], &[], &[], &[], &[], &[], true),
+        FnKills::Unknown => (&[], &[], &[], &[], &[], &[], &[], &[], true),
     };
     FnSig {
-        tie_keys: Vec::new(),
+        tie_keys: keys.to_vec(),
         params: params
             .iter()
             .enumerate()

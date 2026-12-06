@@ -1,0 +1,48 @@
+// expect: DZ0413
+// A call through a function value ends what its clause kills, for the types it was named with:
+// `grow_in<i32>` grows `List<i32>`'s part, so a view into it is gone after the call (spec
+// §6.7, §22.8). One into `List<f32>`'s part survives it, in `tests/run/keyed_parts`.
+
+struct Store {
+    m_sets: TypeMap
+
+    tie @[T] = m_sets[T]
+
+    pub Store() {
+        m_sets = TypeMap()
+    }
+
+    pub fn put<T>(&mut self, value: T) kills self@sets sends value to self {
+        m_sets.insert(value)
+    }
+
+    tie @sets = m_sets@items, m_sets@values
+
+    pub fn part<T>(&mut self) -> (&mut T)? in self@[T] {
+        return m_sets.get_mut<T>()
+    }
+
+    pub fn wrapped<T>(&mut self) -> (&mut T)? in self@[T] {
+        return self.part<T>()
+    }
+
+    pub fn grow<T>(&mut self, n: T) kills self@[List<T>]@items sends n to self {
+        if let &mut xs = self.part<List<T>>() {
+            xs.push(n)
+        }
+    }
+}
+
+fn grow_in<T>(s: &mut Store, n: T) kills s@[List<T>]@items sends n to s {
+    s.grow(n)
+}
+
+fn main() {
+    let mut store = Store()
+    store.put(List<i32>())
+    let f = grow_in<i32>
+    if let &mut xs = store.part<List<i32>>() {
+        f(&mut store, 1)
+        xs.push(2)
+    }
+}

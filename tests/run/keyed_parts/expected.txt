@@ -1,3 +1,4 @@
 position 100000
 velocity -100000
 stored 42
+grown 3 8 0.75

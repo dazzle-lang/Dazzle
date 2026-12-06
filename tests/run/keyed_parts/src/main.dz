@@ -59,6 +59,12 @@ struct Store {
     }
 }
 
+// A function value keeps the parts its clause names, for the types it was named with: a call
+// through it ends `List<i32>`'s part and leaves `List<f32>`'s alone (T-0284).
+fn grow_in<T>(s: &mut Store, n: T) kills s@[List<T>]@items sends n to s {
+    s.grow(n)
+}
+
 fn main() {
     let mut m = TypeMap()
     m.insert(Position{ x: 0 })
@@ -82,5 +88,18 @@ fn main() {
     store.grow(41)
     if let &mut xs = store.wrapped<List<i32>>() {
         println!("stored {}", xs[0] + 1)
+    }
+    store.put(List<f32>())
+    let named = grow_in<i32>
+    let written: fn(s: &mut Store, n: i32) kills s@[List<i32>]@items sends n to s = grow_in<i32>
+    if let &mut fs = store.part<List<f32>>() {
+        named(&mut store, 7)
+        written(&mut store, 8)
+        fs.push(0.75)
+    }
+    if let &xs = store.part<List<i32>>() {
+        if let &fs = store.part<List<f32>>() {
+            println!("grown {} {} {}", xs.len(), xs[2], fs[0])
+        }
     }
 }

@@ -3487,6 +3487,8 @@ impl<'a> Ctx<'a> {
                 // declaration's does (D-0097); the rest say where a view points.
                 let (homes, results): (Vec<_>, Vec<_>) =
                     ret_ties.iter().cloned().partition(ties::ends_at_home);
+                let sent = sends.iter().flat_map(|s| [&s.what, &s.to]);
+                let keys = self.tie_keys(kills.iter().chain(ret_ties).chain(sent).chain(lends));
                 Ty::Fn {
                     params: self.lower_type_list(params),
                     ret: Rc::new(
@@ -3500,6 +3502,7 @@ impl<'a> Ctx<'a> {
                         sends: sends.iter().cloned().collect(),
                         homes: homes.into(),
                         lends: lends.iter().cloned().collect(),
+                        keys: keys.into(),
                     },
                     main_thread: ty::MainThread(*main_thread),
                     view: *view,

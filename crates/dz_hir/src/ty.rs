@@ -258,6 +258,10 @@ pub enum FnKills {
         /// `lends w`: the parameters a function stored in it may let another thread
         /// change (spec §22.12). None is a promise to lend nothing.
         lends: Rc<[dz_ast::TiePath]>,
+        /// The type each keyed step of its paths names, `m@[List<T>]`, by the step's span,
+        /// as its signature's `tie_keys` are, for the type arguments the value was named
+        /// with: a call through it resolves those steps by them (spec §22.8, T-0284).
+        keys: Rc<[(dz_span::Span, Ty)]>,
     },
     /// A pointer to a C or C++ function, whose header says nothing: a call through it kills
     /// everything reachable through its `&mut` and `^mut` arguments.
@@ -275,6 +279,30 @@ impl FnKills {
             sends: Rc::from([]),
             homes: Rc::from([]),
             lends: Rc::from([]),
+            keys: Rc::from([]),
+        }
+    }
+
+    /// The clauses with each keyed step's type mapped by `f`, as a function type's
+    /// parameters are when it is substituted.
+    /// Its clauses as [`covered`] reads them; none for a pointer from C.
+    fn side(&self) -> Side<'_> {
+        match self {
+            FnKills::Known { names, statics, keys, .. } => Side { names, statics, keys },
+            FnKills::Unknown => Side { names: &[], statics: &[], keys: &[] },
+        }
+    }
+
+    pub fn map_keys(&self, f: impl Fn(&Ty) -> Ty) -> FnKills {
+        match self {
+            FnKills::Known { keys, .. } if !keys.is_empty() => {
+                let mut out = self.clone();
+                if let FnKills::Known { keys: k, .. } = &mut out {
+                    *k = keys.iter().map(|(span, ty)| (*span, f(ty))).collect();
+                }
+                out
+            }
+            _ => self.clone(),
         }
     }
 
@@ -295,11 +323,11 @@ impl FnKills {
     /// §22.12). A caller through `wider` places and keeps apart by its clause alone, and
     /// a pointer to a C function has none, so only what lends nothing fits there.
     pub fn lends_within(&self, wider: &FnKills) -> bool {
-        let FnKills::Known { names: mine, lends: narrow, .. } = self else { return true };
+        let FnKills::Known { lends: narrow, .. } = self else { return true };
         match wider {
             FnKills::Unknown => narrow.is_empty(),
-            FnKills::Known { names: theirs, lends: broad, .. } => {
-                covered((mine, &[]), narrow, (theirs, &[]), broad)
+            FnKills::Known { lends: broad, .. } => {
+                covered(self.side().unstatic(), narrow, wider.side().unstatic(), broad)
             }
         }
     }
@@ -308,18 +336,17 @@ impl FnKills {
     /// parameter by position (D-0097, T-0202). A pointer from C sends nothing a clause can
     /// name, and fits only where nothing can be killed, which `kills_within` holds it to.
     pub fn sends_within(&self, wider: &FnKills) -> bool {
-        let (
-            FnKills::Known { names: mine, statics: s1, sends: narrow, .. },
-            FnKills::Known { names: theirs, statics: s2, sends: broad, .. },
-        ) = (self, wider)
+        let (FnKills::Known { sends: narrow, .. }, FnKills::Known { sends: broad, .. }) =
+            (self, wider)
         else {
             return true;
         };
         let one = std::slice::from_ref;
+        let (mine, theirs) = (self.side(), wider.side());
         narrow.iter().all(|n| {
             broad.iter().any(|b| {
-                covered((mine, s1), one(&n.what), (theirs, s2), one(&b.what))
-                    && covered((mine, s1), one(&n.to), (theirs, s2), one(&b.to))
+                covered(mine, one(&n.what), theirs, one(&b.what))
+                    && covered(mine, one(&n.to), theirs, one(&b.to))
             })
         })
     }
@@ -329,15 +356,13 @@ impl FnKills {
     /// `xs.items@home`. With none, a result is built where its caller keeps it, which fits
     /// any type.
     pub fn homes_within(&self, wider: &FnKills) -> bool {
-        let (
-            FnKills::Known { names: mine, statics: s1, homes: narrow, .. },
-            FnKills::Known { names: theirs, statics: s2, homes: broad, .. },
-        ) = (self, wider)
+        let (FnKills::Known { homes: narrow, .. }, FnKills::Known { homes: broad, .. }) =
+            (self, wider)
         else {
             return true;
         };
         let broad: Vec<dz_ast::TiePath> = broad.iter().map(without_home).collect();
-        narrow.iter().all(|n| covered((mine, s1), &[without_home(n)], (theirs, s2), &broad))
+        narrow.iter().all(|n| covered(self.side(), &[without_home(n)], wider.side(), &broad))
     }
 
     /// Whether every path `self` kills is one `wider` names, or under one. Unknown kills
@@ -353,10 +378,9 @@ impl FnKills {
                         | Ty::Slice { mutable: true, .. }
                 )
             }),
-            (
-                FnKills::Known { names: mine, paths: narrow, statics: s1, .. },
-                FnKills::Known { names: theirs, paths: broad, statics: s2, .. },
-            ) => covered((mine, s1), narrow, (theirs, s2), broad),
+            (FnKills::Known { paths: narrow, .. }, FnKills::Known { paths: broad, .. }) => {
+                covered(self.side(), narrow, wider.side(), broad)
+            }
         }
     }
 
@@ -366,8 +390,8 @@ impl FnKills {
     /// has its own error, or points into C's memory, which no tie names.
     pub fn results_within(&self, wider: &FnKills, params: &[Ty]) -> bool {
         let (
-            FnKills::Known { names: mine, results: narrow, .. },
-            FnKills::Known { names: theirs, results: broad, .. },
+            FnKills::Known { names: mine, results: narrow, keys: k1, .. },
+            FnKills::Known { names: theirs, results: broad, keys: k2, .. },
         ) = (self, wider)
         else {
             return true;
@@ -377,7 +401,7 @@ impl FnKills {
                 broad.iter().any(|(there, wide)| {
                     at == there
                         && wide.len() <= steps.len()
-                        && wide.iter().zip(*steps).all(|(a, b)| same_step(a, b))
+                        && wide.iter().zip(*steps).all(|(a, b)| same_step((a, k2), (b, k1)))
                 })
             }),
             _ => true,
@@ -414,20 +438,39 @@ fn root_of(
 /// Whether every path in `narrow`, rooted at a parameter in `mine` or a static, is under one
 /// in `broad` rooted at the same parameter's position in `theirs`, or the same static.
 fn covered(
-    mine: (&[String], &[(Vec<String>, SymbolId)]),
+    mine: Side<'_>,
     narrow: &[dz_ast::TiePath],
-    theirs: (&[String], &[(Vec<String>, SymbolId)]),
+    theirs: Side<'_>,
     broad: &[dz_ast::TiePath],
 ) -> bool {
     narrow.iter().all(|p| {
-        let at = root_of(mine.0, mine.1, p);
+        let at = root_of(mine.names, mine.statics, p);
         broad.iter().any(|q| {
             at.is_some()
-                && root_of(theirs.0, theirs.1, q) == at
+                && root_of(theirs.names, theirs.statics, q) == at
                 && q.steps.len() <= p.steps.len()
-                && q.steps.iter().zip(&p.steps).all(|(a, b)| same_step(a, b))
+                && q.steps
+                    .iter()
+                    .zip(&p.steps)
+                    .all(|(a, b)| same_step((a, theirs.keys), (b, mine.keys)))
         })
     })
+}
+
+/// One function type's clauses, as [`covered`] reads them: what their paths are rooted at, and
+/// the type each keyed step names.
+#[derive(Clone, Copy)]
+struct Side<'a> {
+    names: &'a [String],
+    statics: &'a [(Vec<String>, SymbolId)],
+    keys: &'a [(dz_span::Span, Ty)],
+}
+
+impl Side<'_> {
+    /// Paths rooted at parameters only, as a `lends` clause is.
+    fn unstatic(self) -> Self {
+        Side { statics: &[], ..self }
+    }
 }
 
 /// Where a result may point, as parameter positions and the steps below them: each `in`
@@ -468,11 +511,24 @@ pub fn without_home(path: &dz_ast::TiePath) -> dz_ast::TiePath {
     p
 }
 
-fn same_step(a: &dz_ast::TieStep, b: &dz_ast::TieStep) -> bool {
+/// Whether two steps are the same, each with the keys of the clauses it is in: a keyed step,
+/// `@[List<T>]`, by the type it names there, so a generic function's clause read for `T =
+/// i32` is the one a function type writes as `@[List<i32>]` (spec §22.8, T-0284).
+fn same_step(
+    (a, ka): (&dz_ast::TieStep, &[(dz_span::Span, Ty)]),
+    (b, kb): (&dz_ast::TieStep, &[(dz_span::Span, Ty)]),
+) -> bool {
     use dz_ast::TieStep::*;
+    let key = |keys: &[(dz_span::Span, Ty)], at: &dz_span::Span| {
+        keys.iter().find(|(s, _)| s == at).map(|(_, t)| t.clone())
+    };
     match (a, b) {
         (Field(x), Field(y)) | (Tie(x), Tie(y)) => x.name == y.name,
         (Elements(_), Elements(_)) => true,
+        (Keyed(_, x, _), Keyed(_, y, _)) => match (key(ka, x), key(kb, y)) {
+            (Some(x), Some(y)) => x == y,
+            _ => false,
+        },
         _ => false,
     }
 }
@@ -858,7 +914,7 @@ pub fn substitute_with(
         Ty::Fn { params, ret, kills, main_thread, view } => Ty::Fn {
             params: list(params),
             ret: rc(ret),
-            kills: kills.clone(),
+            kills: kills.map_keys(|k| substitute(k)),
             main_thread: *main_thread,
             view: *view,
         },
@@ -980,7 +1036,7 @@ pub fn map_parts(t: &Ty, f: &dyn Fn(&Ty) -> Ty) -> Ty {
         Ty::Fn { params, ret, kills, main_thread, view } => Ty::Fn {
             params: params.iter().map(f).collect(),
             ret: rc(ret),
-            kills: kills.clone(),
+            kills: kills.map_keys(|k| f(k)),
             main_thread: *main_thread,
             view: *view,
         },
@@ -1025,7 +1081,7 @@ pub fn replace(t: &Ty, from: &Ty, to: &Ty) -> Ty {
         Ty::Fn { params, ret, kills, main_thread, view } => Ty::Fn {
             params: params.iter().map(r).collect(),
             ret: rc(ret),
-            kills: kills.clone(),
+            kills: kills.map_keys(&r),
             main_thread: *main_thread,
             view: *view,
         },
