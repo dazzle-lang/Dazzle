@@ -1235,3 +1235,13 @@ another type's part is still refused.
 
 Writing the fixture met another limitation, T-0439: two pushes in a row through one view of a
 type's part are refused.
+
+## An array given as a slice to a function returning a view of it (T-0298; 2026-12-06)
+
+`let mut found = evens(&mut xs)`, with `xs` an array and `evens(slice: &mut []i32) -> Evens in
+slice`, was DZ0436, "aggregate view bindings are not modeled yet", where binding `xs[..]`
+first was accepted. The checker hands the call the array itself, typed as the array, and the
+ties check binds a slice parameter by what its argument views: an array views nothing, so the
+result was in nothing, and a view struct in nothing is what the binding cannot follow. An
+array argument for a slice parameter is now the place the slice views. A view of a local
+array returned through it is refused, DZ0413, as one of a local slice is.

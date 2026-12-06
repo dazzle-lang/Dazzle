@@ -168,11 +168,11 @@ fn main() {
     }
     println!("swarm {} {}", swarm.speeds[9], TICKS.load())
 
-    // A program's own iterator, which skips rows: each part seeks within its own.
+    // A program's own iterator, which skips rows: each part seeks within its own. The array
+    // is given as the slice the iterator views, with no slice bound first (T-0298).
     let mut mixed = [1, 2, 4, 5, 7, 9, 10, 11, 13, 14, 16, 17, 19, 21, 23, 24]
-    let mut whole = mixed[..]
-    let count = whole.len
-    let mut found = evens(&mut whole, 0, count)
+    let count = mixed.len
+    let mut found = evens(&mut mixed, 0, count)
     parallel for &mut x in found {
         x *= 100
     }

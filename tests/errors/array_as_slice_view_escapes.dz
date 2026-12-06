@@ -1,0 +1,24 @@
+// expect: DZ0413
+// An array given where a slice is wanted is what the slice views: a view struct a call makes
+// over it is in the array, and cannot outlive it (spec §5.3, §6.7, T-0298). The same call
+// whose result stays in the function is `tests/run/parallel_for`.
+
+view struct Evens {
+    pub(module) slice: &mut []i32
+    tie @items = slice
+}
+
+fn evens(slice: &mut []i32) -> Evens in slice {
+    return Evens{ slice: slice }
+}
+
+fn escape(other: &mut []i32) -> Evens in other {
+    other[0] = 0
+    let mut ys = [2, 4]
+    return evens(&mut ys)
+}
+
+fn main() {
+    let mut xs = [1, 2]
+    let _ = escape(&mut xs)
+}

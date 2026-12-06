@@ -1649,7 +1649,8 @@ impl Analysis<'_> {
         }
         let mut held = self.held.split_off(held_start).into_iter();
         let recv = if has_recv { held.next() } else { None };
-        let values = held.collect::<Vec<_>>();
+        let mut values = held.collect::<Vec<_>>();
+        self.arrays_as_slices(callee, args, expression, &mut values);
         // A call given a `&mut` to the handle of a watched guard may replace it, which no
         // clause says, since replacing an `Rc` kills nothing the ties check follows (T-0002).
         if !self.guard_watch.is_empty() {
@@ -2451,6 +2452,37 @@ impl Analysis<'_> {
             held.extend(value.views.iter().cloned());
         }
         Some(held)
+    }
+
+    /// An array given where a slice is wanted, `evens(&mut xs)`, is the place the slice points
+    /// into: the argument is the array itself, which views nothing, and a slice parameter is
+    /// bound by what its argument views, so a result `in` it would point nowhere (T-0298).
+    fn arrays_as_slices(
+        &self,
+        callee: &Callee,
+        args: &[ExprId],
+        expression: ExprId,
+        values: &mut [Value],
+    ) {
+        if !args.iter().any(|a| matches!(self.body.ty(*a), Ty::Array { .. })) {
+            return;
+        }
+        let params: Vec<Ty> = match callee {
+            Callee::Value(value) => match self.body.ty(*value) {
+                Ty::Fn { params, .. } => params.clone(),
+                _ => return,
+            },
+            _ => match call_signature(self.body, callee, args, expression, self.table, self.res) {
+                Some(s) => s.sig.params.iter().map(|p| p.ty.clone()).collect(),
+                None => return,
+            },
+        };
+        for ((arg, value), param) in args.iter().zip(values.iter_mut()).zip(&params) {
+            let slice = matches!(param, Ty::Slice { .. } | Ty::ConstSlice(_));
+            if slice && matches!(self.body.ty(*arg), Ty::Array { .. }) && value.views.is_empty() {
+                value.views = value.places.clone();
+            }
+        }
     }
 
     fn invoke(
