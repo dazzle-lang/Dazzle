@@ -1,0 +1,15 @@
+[module]
+name    = "c_untagged"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+untagged = { cpp = "untagged" }
+std = { open = true }
+
+# A header-only C library whose structs have no tag, `typedef struct { … } Event;`
+# (T-0404): the generated C names them by the typedef alone.
+[cpp.libs.untagged]
+root         = "vendor/untagged"
+include_dirs = ["."]
+import       = ["untagged.h"]
+keeps        = []

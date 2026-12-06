@@ -2,7 +2,7 @@
 id: T-0404
 title: A C struct with no name of its own, typedef struct { … } Event, is spelled struct Event in the C output
 milestone: M7b
-status: open
+status: done
 kind: bug
 area: interop
 ---
@@ -54,10 +54,21 @@ machine settles it.
    `typedef union { … } Name;` that takes one by pointer, by value, and builds one with a
    literal, so the C output is compiled and not only the import listed.
 
+**Done (2026-12-06).** Not the C++ parse: libclang 19 here spells the struct `Event` and
+says it is not anonymous **read as C too** (`c-index-test -test-load-source all -x c`), so
+T-0405 alone would not have fixed it. `Walker::scope` now also takes a struct as
+typedef-named when it has no tag token, which `untagged` reads from where it stands: a
+declaration's location is its tag, and with none it is the `struct` keyword that begins its
+extent. A tagged struct a macro writes may look untagged, since both places are the
+macro's; that is harmless, as only the typedef's name joins the list and the struct is
+still named, and spelled, by its tag. `tests/run/c_untagged` takes a struct
+and a union with no tag by reference, by value and as a return, builds both with literals,
+and keeps a tagged struct beside them spelled `struct Tagged`.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
-| Which structs a typedef names | `Walker::scope` and `is_anonymous`, `crates/dz_cppimport/src/clang.rs`; `typedef_named` filled after `w.finish()` |
+| Which structs a typedef names | `Walker::scope`, `is_anonymous` and `untagged` (no tag: the location is the extent's start), `crates/dz_cppimport/src/clang.rs`; `typedef_named` filled after `w.finish()` |
 | How C spells the struct | `crates/dz_c/src/types.rs`, the `typedef_named` check |
-| The test that missed it | `crates/dz/tests/api.rs`, `vendor/mini.h` |
+| The test that missed it | `crates/dz/tests/api.rs`, `vendor/mini.h` (lists the API only); `tests/run/c_untagged` now builds and runs one |

@@ -1,0 +1,19 @@
+// A C struct or union with no tag, named only by its typedef, is spelled by that name in
+// the generated C (spec §15.2, T-0404): taken by reference, returned and passed by value,
+// and built with a literal.
+
+fn quits(ev: &untagged::Event) -> bool {
+    return ev.type == untagged::EV_QUIT
+}
+
+fn main() {
+    let quit = untagged::Event{ type: 1, key: 7 }
+    println!("quits {} kind {} key {}", quits(&quit), untagged::untagged_kind(&quit), quit.key)
+    let made = untagged::untagged_make(3)
+    println!("made {} {} quits {}", made.type, made.key, quits(&made))
+
+    let v = untagged::Value{ u: 5 }
+    println!("bits {}", untagged::untagged_bits(v))
+
+    println!("tagged {}", untagged::untagged_tagged(untagged::Tagged{ n: 41 }))
+}

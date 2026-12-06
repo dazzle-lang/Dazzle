@@ -1257,7 +1257,7 @@ impl Walker {
             if matches!(
                 clang_getCursorKind(decl),
                 CXCursor_StructDecl | CXCursor_EnumDecl | CXCursor_ClassDecl | CXCursor_UnionDecl
-            ) && is_anonymous(decl)
+            ) && (is_anonymous(decl) || untagged(decl))
             {
                 if let Some(key) = position(decl) {
                     self.anon_names.insert(key, string(clang_getCursorSpelling(c)));
@@ -3836,6 +3836,16 @@ unsafe fn is_cpp_record(c: CXCursor) -> bool {
 unsafe fn is_anonymous(c: CXCursor) -> bool {
     let name = string(clang_getCursorSpelling(c));
     name.is_empty() || name.contains(' ') || clang_Cursor_isAnonymous(c) != 0
+}
+
+/// A struct written with no tag, `typedef struct { … } Event;`, which C can only name by
+/// its typedef (T-0404). libclang 19 and 21 spell such a struct by the typedef's name,
+/// in C as in C++, and do not call it anonymous, so [`is_anonymous`] misses it; but a tag
+/// is where a declaration's location is, and without one the location is the `struct`
+/// keyword that begins it.
+unsafe fn untagged(c: CXCursor) -> bool {
+    let at = position(c);
+    at.is_some() && at == file_location(clang_getRangeStart(clang_getCursorExtent(c)))
 }
 
 /// Where a type stands in a declaration, which decides whether a view may stand there.
