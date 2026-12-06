@@ -37,15 +37,15 @@ open, moved as it stood, and C as Dazzle's output.
    with dependencies (T-0011); results handed back by a `parallel` block (T-0267); `Once<T>`
    and a channel (T-0296, done 2026-12-06, D-0152); the ECS proof (T-0295, T-0301); per-type
    atomic counts (T-0278); and what the ties check refuses that it could follow (T-0284,
-   T-0285, T-0286, T-0297, T-0298).
+   T-0285, T-0286, T-0298; T-0297 settled 2026-12-06 as a spec change, r210).
 3. **Working with an agent, the rest of M20.** Diagnostics for habits from Rust and C++
    (T-0059, done 2026-12-06, with what an agent's SDL2 game met: T-0411 to T-0417, T-0419),
    checking a game headless (T-0065, done 2026-12-06, as a pattern in the agent's guide),
    T-0330 (closed 2026-12-06), Rust's closure named (T-0425, done 2026-12-06), and the eval
    (T-0252), waiting on a hand run by the user.
 4. **Doc tests (T-0067)**, done 2026-12-06 as a check in the compiler's own suite, not a
-   `dz test` feature: every `dz` block in the documents `dz` ships is valid Dazzle. Two
-   spec examples the compiler refuses wait on the user (T-0433).
+   `dz test` feature: every `dz` block in the documents `dz` ships is valid Dazzle. The two
+   spec examples the compiler refused were settled by the user the same day (T-0433, r208).
 5. **Editor speed (M9):** T-0023 (incremental analysis, done 2026-12-06: a keystroke on the
    roguelike ~31 ms to 13.5 ms release), then T-0428 (the program's own generics instantiated
    on every keystroke), T-0429 (a kept layer can say less than checking afresh) and T-0025

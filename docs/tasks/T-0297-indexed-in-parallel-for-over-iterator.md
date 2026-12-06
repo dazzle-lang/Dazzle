@@ -2,7 +2,7 @@
 id: T-0297
 title: indexed() in a parallel for over an iterator that skips counts rows, not places
 milestone: M19
-status: open
+status: done
 kind: design
 area: concurrency
 ---
@@ -25,6 +25,14 @@ compiler cannot tell. `SliceIter` and `SliceIterMut` do.
    second trait an iterator implements to say so.
 3. `passes`' contract becomes "every part hands out exactly `stop - start` items", and a
    filtering iterator may not implement it. That rules out queries, so not this one.
+
+## Settled (2026-12-06): option 1
+
+The user took the spec change (r210): §22.3 now says a count is its own pass's and below
+`passes()`, and is the element's place only over an iterator whose parts hand out every pass
+they cover. The compiler already did this, so nothing in it changed. `ParallelIterate`'s doc
+says a part may hand out fewer elements than it covers, and `tests/run/parallel_for` pins the
+two promises over `Evens`, printing only what does not depend on the number of cores.
 
 ## Where the code is
 

@@ -1108,3 +1108,11 @@ Two things followed from writing them. A `static` may start as a function's name
 `&self`, since `let (tx, mut rx)` is not Dazzle: `mut` goes on the whole `let`. A test that
 held its own sender in `let _mine = tx` waited forever, as it should: the binding keeps the
 sender alive to the end of the scope.
+
+## A pass count over an iterator that skips (T-0297, r210; 2026-12-06)
+
+The user took the spec change over a second trait: a query keeps `indexed()` in a
+`parallel for`, and its counts have gaps. The compiler was already doing that, so the change
+is the spec, `ParallelIterate`'s doc, and a case in `tests/run/parallel_for` that writes
+each pass's count into its element and checks the counts are distinct and below `passes()`,
+the two things that do not depend on how many cores the machine has.

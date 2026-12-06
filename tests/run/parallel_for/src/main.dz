@@ -181,4 +181,26 @@ fn main() {
         total += x
     }
     println!("evens {}", total)
+
+    // Over an iterator that skips, a pass count is still its own pass's, and below `passes()`,
+    // but a part counts from the row it starts at, so the counts may have gaps (§22.3). How
+    // many cores cut the rows changes which, so only that much is printed.
+    let before = mixed
+    let mut again = mixed[..]
+    let mut skipping = evens(&mut again, 0, count)
+    parallel for i, &mut x in skipping.indexed() {
+        x = i as i32
+    }
+    let mut distinct = true
+    let mut below = true
+    for i in 0..count {
+        if before[i] % 2 != 0 {
+            continue
+        }
+        below = below && (mixed[i] as usize) < count
+        for j in i + 1..count {
+            distinct = distinct && (before[j] % 2 != 0 || mixed[j] != mixed[i])
+        }
+    }
+    println!("evens counted {} {}", distinct, below)
 }

@@ -82,8 +82,13 @@ The head is a `for`'s (§10.4), bindings and all, and it loops over what `for` w
 an array, a slice, or a container through the iterator it hands out. That iterator splits
 between threads only if it implements `std`'s **`ParallelIterate`**, as a `List`'s does
 (DZ0432): `passes()` counts what is left, and `part(start, end)` is an iterator of its own
-over those passes alone. The passes are cut into one range per core, in order, so a pass count
-from `indexed()` is the element's place in the whole loop. The loop ends when every pass has,
+over those passes alone. The passes are cut into one range per core, in order, and a pass
+count from `indexed()` counts each range from the pass it starts at: every pass's count is its
+own, and below `passes()`. Over an iterator whose parts hand out every pass they cover (a
+range, an array, a slice, a `List`), it is the element's place in the whole loop, what a plain
+`for` counts. One that skips, a query past entities it does not match or a filter, hands out
+fewer elements than passes, so its counts have gaps, and which ones depends on how many cores
+cut the loop `[DECIDED — T-0297]`. The loop ends when every pass has,
 and what follows sees every pass's writes. Since the passes run at once:
 
 - each pass's element is its own, so `&mut e` writes it freely; the element crosses to the

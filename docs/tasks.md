@@ -26,15 +26,15 @@ open, moved as it stood, and C as Dazzle's output.
    with dependencies (T-0011); results handed back by a `parallel` block (T-0267); `Once<T>`
    and a channel (T-0296, done 2026-12-06, D-0152); the ECS proof (T-0295, T-0301); per-type
    atomic counts (T-0278); and what the ties check refuses that it could follow (T-0284,
-   T-0285, T-0286, T-0297, T-0298).
+   T-0285, T-0286, T-0298; T-0297 settled 2026-12-06 as a spec change, r210).
 3. **Working with an agent, the rest of M20.** Diagnostics for habits from Rust and C++
    (T-0059, done 2026-12-06, with what an agent's SDL2 game met: T-0411 to T-0417, T-0419),
    checking a game headless (T-0065, done 2026-12-06, as a pattern in the agent's guide),
    T-0330 (closed 2026-12-06), Rust's closure named (T-0425, done 2026-12-06), and the eval
    (T-0252), waiting on a hand run by the user.
 4. **Doc tests (T-0067)**, done 2026-12-06 as a check in the compiler's own suite, not a
-   `dz test` feature: every `dz` block in the documents `dz` ships is valid Dazzle. Two
-   spec examples the compiler refuses wait on the user (T-0433).
+   `dz test` feature: every `dz` block in the documents `dz` ships is valid Dazzle. The two
+   spec examples the compiler refused were settled by the user the same day (T-0433, r208).
 5. **Editor speed (M9):** T-0023 (incremental analysis, done 2026-12-06: a keystroke on the
    roguelike ~31 ms to 13.5 ms release), then T-0428 (the program's own generics instantiated
    on every keystroke), T-0429 (a kept layer can say less than checking afresh) and T-0025
@@ -413,7 +413,7 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M19 — Threads (14 open)
+## M19 — Threads (13 open)
 
 - **[T-0011](tasks/T-0011-threads-mutex-atomics-job-system.md)** Threads, a mutex, atomics and a job system · feature, concurrency
 - **[T-0267](tasks/T-0267-parallel-block-hands-back-its-calls.md)** A parallel block hands back its calls' results · feature, concurrency
@@ -422,7 +422,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0285](tasks/T-0285-dz0424-on-type-part-does-not.md)** DZ0424 on a type's part does not say which type: it names m_entries[*] · feature, checker
 - **[T-0286](tasks/T-0286-system-cannot-grow-list-inside-component.md)** A system cannot grow a list inside a component its query is walking · feature, checker
 - **[T-0295](tasks/T-0295-ecs-battle-separate-fight-write-other.md)** The ECS battle's separate and fight write other units, so no parallel for can take them · design, concurrency
-- **[T-0297](tasks/T-0297-indexed-in-parallel-for-over-iterator.md)** indexed() in a parallel for over an iterator that skips counts rows, not places · design, concurrency
 - **[T-0298](tasks/T-0298-mut-array-passed-function-that-returns.md)** &mut of an array passed to a function that returns a view of it is DZ0436 · deferral, checker
 - **[T-0301](tasks/T-0301-port-ecs-benchmark-library-from-query2.md)** Port the ECS benchmark's library from query2 to the one query over a pack · feature, concurrency
 - **[T-0344](tasks/T-0344-fallible-method-named-as-value-has.md)** A fallible method named as a value has a function type that cannot fail · feature, checker

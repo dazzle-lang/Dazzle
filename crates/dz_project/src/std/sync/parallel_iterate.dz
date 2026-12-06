@@ -6,7 +6,9 @@
 /// iterator of its own from `part`.
 ///
 /// The promise an implementation makes is that two parts over ranges that do not overlap hand
-/// out no element in common, so each pass is given an element no other pass is given. An
+/// out no element in common, so each pass is given an element no other pass is given. A part
+/// may hand out fewer elements than it covers, as a query that skips does, and then the counts
+/// `indexed()` gives in the loop have gaps, since each part counts from its `start`. An
 /// iterator that hands out `&mut` keeps it inside `unsafe`, as a container keeps its `kills`.
 ///
 /// ```dz
