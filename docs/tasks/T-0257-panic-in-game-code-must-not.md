@@ -50,3 +50,5 @@ it; a panic has to be stopped inside the process.
    user, and a §21 row, since what a panic does changes.
 3. **What no in-process answer covers**: a segfault in a C library, a stack overflow, a
    driver fault. Unity has the same limit.
+
+**Decided 2026-12-06 (the user):** **stays open** until hot reload is tried.

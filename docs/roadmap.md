@@ -44,8 +44,6 @@ A program with no `unsafe` has no data race, checked at compile time, and single
 | `Once` and a channel in the standard library | T-0296 |
 | Results handed back by a `parallel` block, each line's bound by a `let` after the block | T-0267 |
 | [Closures](spec/07-declarations.md) (D-0112) | T-0259 |
-| A way for a `parallel for` to collect, such as two units striking one target | T-0011 |
-| Jobs a program hands the pool of workers itself, with dependencies between them | T-0011 |
 | The proof: the ECS benchmark's systems splitting their loops across cores | T-0295 |
 | Systems on different components side by side in a `parallel` block, on the benchmark's own library | T-0301 |
 
@@ -78,7 +76,6 @@ Analysis runs on every keystroke in an editor, and constantly under an agent.
 |---|---|
 | Incremental analysis | T-0023 |
 | A keystroke instantiates only what the edited body reaches | T-0428 |
-| The standard library checked once, not in every process | T-0025 |
 
 ## Memory placement
 
@@ -104,6 +101,7 @@ The safety rules have been checked on programs of a few thousand lines. One of t
 - **The Cranelift backend**, beside C: code generated inside `dz`, with no C compiler, for faster builds and debug builds that run faster than unoptimised C, and a JIT that compiles straight into memory.
 - **Hot reload:** a rebuilt module swapped into a running game, keeping its state, through Cranelift's JIT or a shared library the C backend rebuilds.
 - **The editor:** the rest of the quick fixes.
+- **Threads:** a `parallel for` whose passes add to one result, such as two units striking one target, and jobs a program hands the pool of workers itself, with dependencies between them.
 - **Microcontrollers:** builds with no heap and no operating system, for boards such as an Arduino Uno and an STM32.
 - **The web:** the same game running in a browser, through Emscripten.
 

@@ -49,3 +49,5 @@ whether it finished, the turns taken, the compile errors met and which codes, an
 got better.
 
 The codes met most often are the input to T-0059 (diagnostics for habits from Rust and C++).
+
+**Decided 2026-12-06 (the user):** **keep the eval, drop the sandboxed harness and its proxy**: the eval reads and records hand runs. Next is still the user's hand run.

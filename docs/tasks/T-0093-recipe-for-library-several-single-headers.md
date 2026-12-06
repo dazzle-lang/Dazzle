@@ -71,3 +71,5 @@ user's call:
 
 Related: [T-0061](T-0061-api-dump-dz-api-module.md) (`dz api`), which would show what an
 import produced, enum types included, without reading anything else.
+
+**Decided 2026-12-06 (the user):** a recipe's **`header` takes a list**, included in order in one unit (a manifest change).

@@ -34,3 +34,5 @@ extends it. One spelling for every conversion would also give the help in
 
 Then: the checker's `as` (`check.rs`, the cast arm), §10's cast table, §7.2, §14.4, a §21
 row, and a case each in `typed/` and `typeerrors/`.
+
+**Decided 2026-12-06 (the user):** **yes**: `As<T>` in `std`, called by `x as T` when no built-in cast applies, and **`ImplicitAs<T>` requires `As<T>`** (Carbon's choice).

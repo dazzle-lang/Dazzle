@@ -58,3 +58,5 @@ optional end and the branch paid only by code that holds a range as a value, the
 keeping its current direct lowering. The second keeps the type count down and the common
 path free, and is probably the one to build — but it is a decision about what `std` exposes
 and what a valid program is, so it wants the user's view first (a §21 row).
+
+**Decided 2026-12-06 (the user):** **restore the refusal now** (the silent `3..0` is a regression), and end an open range at a newline. Whether a range held as a value may have an optional end is left until something needs it.

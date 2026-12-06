@@ -56,3 +56,5 @@ Option 1 fits "one word, one job" ([T-0070](T-0070-one-word-one-job.md)) better.
 a `tests/workspace` fixture with a public dependency and a name conflict pins it, and the
 error case belongs in the manifest-diagnostics corpus rather than `tests/errors` since it is
 not a `.dz` mistake.
+
+**Decided 2026-12-06 (the user):** option 1, **keys only**, with a message that says so.

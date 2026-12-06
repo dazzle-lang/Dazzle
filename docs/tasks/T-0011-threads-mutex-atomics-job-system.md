@@ -2,7 +2,7 @@
 id: T-0011
 title: Threads, a mutex, atomics and a job system
 milestone: M19
-status: open
+status: done
 kind: feature
 area: concurrency
 ---
@@ -137,3 +137,5 @@ another thread sees is owned, frozen or synchronised; `join`, `for_each` and `sp
 in `std`, not syntax; and a world keyed by component type gets a tie per type, so ECS
 systems run in parallel with their access checked from their signatures. It answers
 items 1–4 above, and lists the programs that must be refused before it is decided.
+
+**Decided 2026-12-06 (the user):** **closed**: threads are built. What was left is two tasks of its own, both parked until a program needs them: a `parallel for` whose passes add to one shared result, and jobs with dependencies handed to the pool.

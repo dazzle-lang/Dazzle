@@ -2,7 +2,7 @@
 id: T-0031
 title: User-written attribute macros
 milestone: M10
-status: open
+status: dropped
 kind: deferral
 area: resolve
 where: `dz_resolve`, attribute validation
@@ -56,3 +56,5 @@ whether the attribute spelling earns its place:
 So: revisit with §13.4's macro as the model, as the original note says, and settle whether
 the spelling is worth having at all. It needs a decision file either way, since it changes
 what a valid program looks like.
+
+**Decided 2026-12-06 (the user):** **no user attributes.** `#[name]` stays the compiler's own and `#name` a macro someone wrote (§12.8). What `#[derive(…)]` is wanted for is settled in T-0029: a trait's default method walks `Self::fields` with `#for`, and a type opts in with an empty `impl Serialize for User {}`, so no derive, attribute or `#serializable` macro is needed.

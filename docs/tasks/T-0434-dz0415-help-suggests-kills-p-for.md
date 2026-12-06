@@ -36,3 +36,5 @@ typed/typeerrors pair.
 | The kill reported, and its help | `KILL_NOT_DECLARED` in `crates/dz_flow/src/ties/report.rs` |
 | The clause's path refused | "has no elements" (`DZ0562`) in `crates/dz_check/src/ties.rs` |
 | The code that met it | `Sender`'s and `Receiver`'s `drop`, `crates/dz_project/src/std/sync/` |
+
+**Decided 2026-12-06 (the user):** **`state[*]`**, accepted on a pointer to a value that is not a container, as the help already teaches.

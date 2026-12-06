@@ -58,3 +58,5 @@ Option 2 looks like a bug fix rather than a design change — `union_variant_lit
 a *literal* specifically is the arbitrary part — in which case it needs no §21 row and only a
 `typed/` case plus a `tests/run` case that drops the payload. Worth confirming that reading
 with the user before building it.
+
+**Decided 2026-12-06 (the user):** **`Event::Sound(5)`**: a variant carrying a struct is built as its struct is, so `Event::Sound(5)` mirrors `Sound(5)` as `Event::Sound{ id: 5 }` mirrors `Sound{ id: 5 }`; several constructors resolve as `Sound(…)` does (T-0036). A `Sound` already made is wrapped with `Event::Sound(s)` when the one argument is already the payload's type.

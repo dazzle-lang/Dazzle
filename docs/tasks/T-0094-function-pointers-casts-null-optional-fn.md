@@ -80,3 +80,5 @@ is implemented. Settled so far, and what is still the user's:
 Files: `dz_check/src/check.rs` (`check_cast`, comparison with `null`/`none`), `dz_parse`
 (the parenthesised type), `dz_cppimport/src/clang.rs` (`typedef`, a `CXCursor_VarDecl` arm in
 the walk), `dz_c` (a cast to the function pointer's C type).
+
+**Decided 2026-12-06 (the user):** **a function type to and from a raw pointer is a cast inside `unsafe`** (`p as fn(i32) -> i32`, `f as ^void`), as `p as ^T` is for data: the programmer's promise that the address is that function, which no language can check (C's `dlsym`, Rust's `transmute`). `none` stays the way to write a missing one; no `null` literal for functions. A C function-pointer typedef imports as an alias of its `fn` type. `(fn…)?` parsing as a tuple is a bug, fixed with it.

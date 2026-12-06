@@ -24,3 +24,5 @@ to the package (`src/main.rs:13`). Relative to the root project's directory woul
 same however `dz` was run, and short. Since it changes what programs print, it is a
 decision and a §21 row, not a compiler fix.
 
+
+**Decided 2026-12-06 (the user):** a location prints its path **relative to the root project's directory**, the same however `dz` was run, and short. A §21 row when built.

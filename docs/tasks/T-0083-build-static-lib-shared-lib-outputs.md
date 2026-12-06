@@ -43,3 +43,5 @@ Raised on 2026-10-22; rewritten for the C output on 2026-12-05.
 | The manifest's output kind | `crates/dz_project/src/lib.rs`, `OutputKind` |
 | The C build | `crates/dz/src/cbuild.rs`, `build`; the shared `std` and runtime objects in `crates/dz/src/shared.rs` |
 | The missing-`main` error | `crates/dz_c/src/lib.rs`, `g.no_main` → DZ0802 |
+
+**Decided 2026-12-06 (the user):** only **`#[export]`** functions are a library's C surface. A library's `main` is its setup: the build generates an init function that makes the statics and then runs `main` (`MyLib_Init() { statics(); main() }`), and a shutdown that drops them. Both names are set in the manifest (a key such as `[build] init = "MyLib_Init"`, `shutdown = "MyLib_Shutdown"`), defaulting to names made from the module's. A library with no `main` still gets both. In a checking build, an exported function called before the init panics.

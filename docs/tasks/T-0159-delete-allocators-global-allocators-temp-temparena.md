@@ -31,3 +31,5 @@ two in the spec), and the decisions it revises (D-0047, D-0091's "kept for raw m
 own container that takes `#placement` (r104), or becomes `std`'s alone; and what a program
 that wants raw memory of its own does then (import `stdlib.h` with a recipe, as
 `examples/ownership` and spec §14 describe).
+
+**Decided 2026-12-06 (the user):** **delete `Allocators::Global`, `Allocators::Temp` and `TempArena`**, and make the `Allocator` trait `std`'s alone: "we proved before that allocators were a really big issue in Dazzle's memory architecture due to ties". `std` keeps its own heap underneath, which no program names; a program that wants raw memory imports `stdlib.h` with a recipe.

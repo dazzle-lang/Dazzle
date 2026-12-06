@@ -34,7 +34,8 @@ open, moved as it stood, and C as Dazzle's output.
    (D-0146, T-0352, done 2026-12-05), and `dz_cpp` is gone: C is the only output (T-0342,
    done 2026-12-05, r189).
 2. **Threads, the rest of M19.** Closures (T-0259, done 2026-12-06); a `parallel for` that collects, and jobs
-   with dependencies (T-0011); results handed back by a `parallel` block (T-0267, done
+   with dependencies (T-0443, T-0444: parked by the user on 2026-12-06 until a program needs
+   them, and T-0011 closed); results handed back by a `parallel` block (T-0267, done
    2026-12-06, D-0153); `Once<T>` and a channel (T-0296, done 2026-12-06, D-0152); the ECS
    proof (T-0295, done 2026-12-06, as an opt-in mode; T-0301, done 2026-12-06, the battle on
    one query over a pack, as fast as query2 since T-0436); per-type atomic counts (T-0278,
@@ -50,13 +51,24 @@ open, moved as it stood, and C as Dazzle's output.
    spec examples the compiler refused were settled by the user the same day (T-0433, r208).
 5. **Editor speed (M9):** T-0023 (incremental analysis, done 2026-12-06: a keystroke on the
    roguelike ~31 ms to 13.5 ms release), then T-0428 (the program's own generics instantiated
-   on every keystroke), T-0429 (a kept layer can say less than checking afresh) and T-0025
-   (`std` checked once per process, not in every one).
+   on every keystroke), T-0429 (a kept layer can say less than checking afresh), both done
+   2026-12-06, and T-0025 (`std` checked once per process, dropped by the user on 2026-12-06:
+   about 24 ms a command, which the editor no longer pays).
 6. **Placement, the rest of M22:** T-0340 (T-0147's last two cases), T-0291 (placement redone
-   for the whole program after any edit) and T-0336 (the hover says which parameters stay in
-   the call).
+   for the whole program after any edit), both done 2026-12-06, and T-0336 (the hover says
+   which parameters stay in the call).
 7. **A large program (T-0138)**: the roguelike toward ten thousand lines, by the user's call
    of 2026-12-02 (it is about 5,000 today).
+8. **What the user settled on 2026-12-06**, each decision in its task file, built in this
+   order: the small fixes and interop that needed no decision (T-0366, T-0374, T-0375, T-0377,
+   T-0378, T-0380, T-0381, T-0371, T-0373, T-0386, T-0390, T-0392, T-0393, T-0394, T-0397)
+   and those now decided (T-0003, T-0027, T-0041, T-0051's refusal, T-0093, T-0094, T-0188,
+   T-0421, T-0423, T-0434); the allocators deleted (T-0159); `#load` (T-0441); `#for` over a
+   type's fields, a trait's default walking them in place of derive, measured on
+   serialization (T-0029); `As<T>` (T-0088); libraries with an init and a shutdown (T-0083);
+   two regions in turn, measured against the heap before landing (T-0398); an edit's C files
+   reused (T-0424). Designs written for the user before building: named arguments (T-0068)
+   and the profiling API (T-0442).
 
 **0.3 is released (2026-12-02, `v0.3.0`, at r186)**, the user's call: what its plan had done
 by then, the rest moved to 0.4 above. Its notes are `docs/releases/v0.3.0.md`. What follows

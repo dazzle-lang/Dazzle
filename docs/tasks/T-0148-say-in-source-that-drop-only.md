@@ -2,7 +2,7 @@
 id: T-0148
 title: Say in the source that a drop only frees, checked by the compiler
 milestone: none
-status: open
+status: dropped
 kind: design
 area: ownership
 ---
@@ -38,3 +38,5 @@ marker adds no power, only a promise the compiler enforces.
 **What it would take.** A decision (D-NNNN) and a §21 row, since it is new syntax; then the
 check reusing `dz_flow/src/release.rs`'s `Drops::only_frees`, a diagnostic for a marked type
 whose drop does more, and the marker on std's containers.
+
+**Decided 2026-12-06 (the user):** **not wanted**: the compiler proves for any type, per instance, whether its drop only frees, and the hover says so; a marker in the source adds nothing the tools do not show.

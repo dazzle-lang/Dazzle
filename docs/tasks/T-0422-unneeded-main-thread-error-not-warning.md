@@ -2,7 +2,7 @@
 id: T-0422
 title: An unneeded #[main_thread] is an error, not a warning
 milestone: M19
-status: open
+status: dropped
 kind: design
 area: concurrency
 ---
@@ -34,3 +34,5 @@ Options:
 What the agent met was mostly [T-0411](T-0411-dz0593-does-not-say-that-any.md): it marked the
 function because it wrongly thought the type required it. That is fixed by the message
 whichever is chosen here.
+
+**Decided 2026-12-06 (the user):** option 1, **keep the error**. What the agent met was the message, which T-0411 fixed; `dz fix` removes an unneeded mark.

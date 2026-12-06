@@ -49,3 +49,5 @@ written source, not the unrolling — spec principle 4 and invariant 5).
 That is a large change, and worth weighing against simply making §13.4's declaration macro
 the documented answer and saying so in §13.4 rather than leaving the deferral open-ended.
 The user's call which.
+
+**Decided 2026-12-06 (the user):** **build `#for` over `Self::fields`** (and `T::fields`), unrolled per instance at compile time, each copy type-checked, errors pointing at the loop as written. Its main use is a trait's **default method** that walks the fields of whatever implements it, which replaces derive: `impl Serialize for User {}` takes the default, as `impl Format for User {}` would if `Format` gains one (`Clone` needs nothing: it is already worked out from the fields, §6.3). **Measure it on serialization** against a hand-written `impl` and the `#serializable` macro; it should match the hand-written one. `#` keeps meaning "the compiler does this at compile time" (§12.8): `#for` is not a macro, it runs after types exist. Not to grow into compile-time function evaluation (`const fn`, a `pure` mark) without the user: noted as where such a mark would earn its place.

@@ -2,7 +2,7 @@
 id: T-0025
 title: `std` is type-checked in every process
 milestone: M9
-status: open
+status: dropped
 kind: deferral
 area: editor
 where: `dz_driver/src/lib.rs`, `analyse_selecting`, `std_trees` and `check`; `dz_check/src/lib.rs`, `check_layered`; `dz_flow::check_files`
@@ -135,3 +135,5 @@ Two ways were looked at and neither built:
 | placement and `std`'s instances skipped where no code is made | `crates/dz_driver/src/lib.rs`, `generates_no_code`, `NO_CODE` in `analyse_selecting`; `crates/dz_mono/src/lib.rs`, `diagnose_only` |
 | ownership leaving `std` out | `crates/dz_flow/src/lib.rs`, `check_files` and `check_std` |
 | `std`'s C kept between builds, and compiled once per user | `crates/dz/src/reuse.rs`, `select`, `Records::store`; `crates/dz/src/shared.rs`, `c_object_dir` |
+
+**Decided 2026-12-06 (the user):** **closed.** What is left saves about 24 ms per command-line process, and the editor no longer pays it.

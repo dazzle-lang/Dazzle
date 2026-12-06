@@ -29,3 +29,5 @@ entry (M13). Such a function still has to name its static kills, or write them i
 call: a call to one is an error, and it may not be stored where Dazzle code could call it
 through a value, except as the C callback or export it exists to be. Its static kills then
 need no clause, as `main`'s do. Whether `#[export]` implies it is part of the design.
+
+**Decided 2026-12-06 (the user):** **parked** until hot reload (M13) or a real program needs it.

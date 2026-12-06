@@ -59,3 +59,5 @@ its right-hand side.
 so it gets a `docs/decisions/D-NNNN` file, a §21 revision row, and matched cases in
 `tests/workspace/typed/` and `typeerrors/` (invariant 8). Option 1 needs only the
 diagnostic and its `tests/errors` file.
+
+**Decided 2026-12-06 (the user):** option 1, **keep the refusal**, and teach `if let` in the help.

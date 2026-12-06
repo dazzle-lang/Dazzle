@@ -104,3 +104,5 @@ surely as one pushed alone, for 143.8 ms and 170.7 MiB; every other benchmark wi
 | Counting it | `dz placements <dir>`; the corpus test in `crates/dz_flow/tests/placement.rs` prints "N of M sites placed" per bench program |
 
 **Done when** each reason above is built or decided against, and the table is measured again.
+
+**Decided 2026-12-06 (the user):** **build reason 5's two regions in turn** for a value replaced as a whole (consistency: every value a home), then measure it against the heap on every benchmark on a same-day baseline: time, instructions, peak and steady memory. If it costs time or memory, it goes back to the user before landing.

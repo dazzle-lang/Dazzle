@@ -23,7 +23,8 @@ open, moved as it stood, and C as Dazzle's output.
    (D-0146, T-0352, done 2026-12-05), and `dz_cpp` is gone: C is the only output (T-0342,
    done 2026-12-05, r189).
 2. **Threads, the rest of M19.** Closures (T-0259, done 2026-12-06); a `parallel for` that collects, and jobs
-   with dependencies (T-0011); results handed back by a `parallel` block (T-0267, done
+   with dependencies (T-0443, T-0444: parked by the user on 2026-12-06 until a program needs
+   them, and T-0011 closed); results handed back by a `parallel` block (T-0267, done
    2026-12-06, D-0153); `Once<T>` and a channel (T-0296, done 2026-12-06, D-0152); the ECS
    proof (T-0295, done 2026-12-06, as an opt-in mode; T-0301, done 2026-12-06, the battle on
    one query over a pack, as fast as query2 since T-0436); per-type atomic counts (T-0278,
@@ -39,13 +40,24 @@ open, moved as it stood, and C as Dazzle's output.
    spec examples the compiler refused were settled by the user the same day (T-0433, r208).
 5. **Editor speed (M9):** T-0023 (incremental analysis, done 2026-12-06: a keystroke on the
    roguelike ~31 ms to 13.5 ms release), then T-0428 (the program's own generics instantiated
-   on every keystroke), T-0429 (a kept layer can say less than checking afresh) and T-0025
-   (`std` checked once per process, not in every one).
+   on every keystroke), T-0429 (a kept layer can say less than checking afresh), both done
+   2026-12-06, and T-0025 (`std` checked once per process, dropped by the user on 2026-12-06:
+   about 24 ms a command, which the editor no longer pays).
 6. **Placement, the rest of M22:** T-0340 (T-0147's last two cases), T-0291 (placement redone
-   for the whole program after any edit) and T-0336 (the hover says which parameters stay in
-   the call).
+   for the whole program after any edit), both done 2026-12-06, and T-0336 (the hover says
+   which parameters stay in the call).
 7. **A large program (T-0138)**: the roguelike toward ten thousand lines, by the user's call
    of 2026-12-02 (it is about 5,000 today).
+8. **What the user settled on 2026-12-06**, each decision in its task file, built in this
+   order: the small fixes and interop that needed no decision (T-0366, T-0374, T-0375, T-0377,
+   T-0378, T-0380, T-0381, T-0371, T-0373, T-0386, T-0390, T-0392, T-0393, T-0394, T-0397)
+   and those now decided (T-0003, T-0027, T-0041, T-0051's refusal, T-0093, T-0094, T-0188,
+   T-0421, T-0423, T-0434); the allocators deleted (T-0159); `#load` (T-0441); `#for` over a
+   type's fields, a trait's default walking them in place of derive, measured on
+   serialization (T-0029); `As<T>` (T-0088); libraries with an init and a shutdown (T-0083);
+   two regions in turn, measured against the heap before landing (T-0398); an edit's C files
+   reused (T-0424). Designs written for the user before building: named arguments (T-0068)
+   and the profiling API (T-0442).
 
 **0.3 is released (2026-12-02, `v0.3.0`, at r186)**, the user's call: what its plan had done
 by then, the rest moved to 0.4 above. Its notes are `docs/releases/v0.3.0.md`. What follows
@@ -365,25 +377,23 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0399](tasks/T-0399-packed-class-class-or-array-member.md)** A packed class's class or array member reaches C++ misaligned · bug, interop
 - **[T-0400](tasks/T-0400-c-class-with-initialised-const-member.md)** A C++ class with an initialised const member is refused a default C++ gives it · bug, interop
 
-## M9 — LSP: diagnostics, hover, go-to-definition, completion (7 open)
+## M9 — LSP: diagnostics, hover, go-to-definition, completion (6 open)
 
 - **[T-0022](tasks/T-0022-more-code-actions-inlay-hints-for.md)** More code actions, and inlay hints for implicit `drop`s · deferral, editor
-- **[T-0025](tasks/T-0025-std-type-checked-in-every-analysis.md)** `std` is type-checked in every process · deferral, editor
 - **[T-0027](tasks/T-0027-dependency-pub-dependency-inside-names-value.md)** A dependency's `pub` dependency inside a `[names]` value · deferral, resolve
 - **[T-0028](tasks/T-0028-completion-from-macro-grammar.md)** Completion from a macro's grammar · deferral, editor
 - **[T-0071](tasks/T-0071-size-alignment-on-hover.md)** Size and alignment on hover · feature, editor
 - **[T-0072](tasks/T-0072-doxygen-comment-generation-in-vs-code.md)** Doxygen comment generation in the VS Code extension · feature, editor
 - **[T-0074](tasks/T-0074-debugging-next-steps.md)** Debugging, next steps · feature, editor
 
-## M10 — Macros (5 open)
+## M10 — Macros (4 open)
 
 - **[T-0029](tasks/T-0029-t-fields-type-parameter.md)** `T::fields` of a type parameter · deferral, checker
 - **[T-0030](tasks/T-0030-type-macro.md)** A `type` macro · deferral, macros
-- **[T-0031](tasks/T-0031-user-written-attribute-macros.md)** User-written attribute macros · deferral, resolve
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (13 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (14 open)
 
 - **[T-0003](tasks/T-0003-handle-or-with-value-fallback.md)** A handle's `or` with a value fallback · feature, ownership
 - **[T-0041](tasks/T-0041-union-variant-carrying-struct-with-constructor.md)** A union variant carrying a struct with a constructor cannot be built · deferral, checker
@@ -398,10 +408,15 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0393](tasks/T-0393-stack-overflow-silent-sigsegv-huge-local.md)** A stack overflow is a silent SIGSEGV, and a huge local array has no guard · bug, codegen
 - **[T-0394](tasks/T-0394-u32-as-char-makes-char-that.md)** u32 as char makes a char that is no Unicode scalar value · bug, language
 - **[T-0421](tasks/T-0421-c-text-that-never-dies-cannot.md)** C's text that never dies cannot be a const &str, even in unsafe · design, interop
+- **[T-0441](tasks/T-0441-load-load-bytes-file-contents-as.md)** '#load and #load_bytes: a file''s contents as a constant' · design, language
 
 ## M13 — Hot reload (§17.6) (1 open)
 
 - **[T-0257](tasks/T-0257-panic-in-game-code-must-not.md)** A panic in game code must not take down an editor that runs the game in-process · design, tooling
+
+## M14 — `dz test` — tests as a language feature (1 open)
+
+- **[T-0442](tasks/T-0442-profiling-api-running-program-reads-allocations.md)** 'A profiling API a running program reads: allocations, memory, drops, zones' · feature, tooling
 
 ## M15 — `dz bench`, and the C++ comparison (2 open)
 
@@ -414,9 +429,9 @@ section, in its order. Other milestones' open tasks come after.
 
 ## M19 — Threads (3 open)
 
-- **[T-0011](tasks/T-0011-threads-mutex-atomics-job-system.md)** Threads, a mutex, atomics and a job system · feature, concurrency
 - **[T-0366](tasks/T-0366-dazzle-function-library-calls-from-its.md)** A Dazzle function a library calls from its own thread is not checked · design, concurrency
-- **[T-0422](tasks/T-0422-unneeded-main-thread-error-not-warning.md)** An unneeded #[main_thread] is an error, not a warning · design, concurrency
+- **[T-0443](tasks/T-0443-parallel-for-whose-passes-add-one.md)** A parallel for whose passes add to one shared result · design, concurrency
+- **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 
 ## M20 — Working with an agent (1 open)
 
@@ -430,15 +445,13 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0397](tasks/T-0397-value-made-on-every-pass-returned.md)** A value made on every pass and returned through a local is offered the caller's region · feature, ownership
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 
-## none — not scheduled (22 open)
+## none — not scheduled (20 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
-- **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
 - **[T-0093](tasks/T-0093-recipe-for-library-several-single-headers.md)** A recipe for a library of several single headers is not documented · feature, llm-tooling
 - **[T-0138](tasks/T-0138-game-ten-thousand-lines-test-ties.md)** A game of ten thousand lines, to test ties and placement at scale · feature, language
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
-- **[T-0148](tasks/T-0148-say-in-source-that-drop-only.md)** Say in the source that a drop only frees, checked by the compiler · design, ownership
 - **[T-0159](tasks/T-0159-delete-allocators-global-allocators-temp-temparena.md)** "Delete Allocators::Global, Allocators::Temp and TempArena: nothing outside std names an allocator" · feature, stdlib
 - **[T-0162](tasks/T-0162-entry-point-function-no-dazzle-code.md)** "#[entry_point]: a function no Dazzle code calls, which names no static's kills" · feature, ownership
 - **[T-0219](tasks/T-0219-loop-hints-what-loop-does-on.md)** "Loop hints: what a loop does on every pass that it could avoid" · feature, tooling

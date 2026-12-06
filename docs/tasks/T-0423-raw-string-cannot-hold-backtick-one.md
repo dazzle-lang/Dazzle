@@ -74,3 +74,5 @@ in `crates/dz_lex/src/lexer.rs` stops at the first one.
 | The lexer | `raw_string`, `crates/dz_lex/src/lexer.rs`; `TokenKind::RawStr` |
 | The rule | spec §2.5, `docs/spec/02-lexical-structure.md` |
 | DZ0202 | the parser's top-level declaration loop, `crates/dz_parse` |
+
+**Decided 2026-12-06 (the user):** **hashes**, Rust's way: `` #`…`# `` holds a backtick, more hashes for more. Part 1, the better error, is built with it.
