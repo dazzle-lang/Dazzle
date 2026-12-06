@@ -58,7 +58,24 @@ TCC inside, `dz new` then `dz run` works on any machine, and a one-function edit
   `expected.txt`, but `cmake`, which says why it is not.
 
 On Windows, every program of the list passed through the bundled TCC (but `cmake`, for want
-of Ninja on the machine); Linux has run only in CI.
+of Ninja on the machine); on Linux every one did (2026-12-06, Debian 13), `cmake` through
+the system's compiler with its note.
+
+**Linux without the C library's development files (2026-12-06).** Tried under `bwrap`,
+with an empty `/usr/include` and only the run-time libraries in the multiarch folder. The
+build never reached TCC: `std` imports `stdlib.h` through libclang, and `DZ0702` said the
+headers "come with the C++ compiler", which no longer needs installing and on Debian does
+not bring them. Its help is now `dz_project::libc_dev_help`, per system: on Linux `sudo apt
+install libc6-dev` (Debian, Ubuntu), `sudo dnf install glibc-devel` (Fedora), `sudo pacman -S
+glibc` (Arch); on macOS `xcode-select --install`. With the headers there but not `crt1.o` or
+`libc.so`, the link said "linking failed", or that the program's library `m` was missing;
+`build::libc_missing` tells the C library's own files apart, and `cbuild::link_failed` says
+they are not installed, with the same help. No fallback to a system compiler: the analysis
+needs the headers before any compiler runs, and a GCC there has no `crt1.o` either. Tests:
+`a_missing_c_library_is_told_apart`, `the_c_librarys_files_are_named_per_system` (unit, any
+host), and `the_bundled_tcc_says_what_to_install_without_the_c_librarys_files` (Linux with the
+bundled TCC, which `-Wl,-nostdlib` keeps from `libm.so`); CI's bundled-TCC step runs both
+bundled-TCC tests.
 
 **macOS: TinyCC cannot build Dazzle there (2026-12-06).** Read in TinyCC's sources at
 `TCC_COMMIT`, which is still `mob`'s newest commit (2026-11-28), so no newer one changes it:
@@ -101,12 +118,25 @@ system's compiler there.
      and a second path for thread statics' drops, then macOS added to `cmd_tcc` and CI.
   3. *Mach-O thread-locals in TinyCC*, upstream: TLV descriptors in the code generators and
      `tccmacho.c`; then macOS as 2's last step, with nothing in Dazzle's runtime.
-- **Linux without the C library's development files**: TCC uses the system's headers,
-  `crt1.o` and `libc.so`, from `libc6-dev` or `glibc-devel`. A machine without them needs
-  them installed, or a bundled C library (musl) later.
+- **Whether to bundle a C library on Linux, the user's call.** Without `libc6-dev` a build
+  now says what to install (above). Options:
+  1. *No: the message is enough* (recommended): it is one command, which most machines that
+     have built anything have run, and the program links against the same glibc as every
+     system library it uses (X11, OpenGL, ALSA, through raylib or SDL).
+  2. *Bundle musl's headers, `crt1.o` and `libc.a` beside TCC*, and point both TCC and the
+     `std` import's libclang at them: a static program, but one that cannot link a system
+     library built against glibc, so a game would still need the system's; and a release
+     larger by musl.
 - **No compiler at all**, end to end: a Windows machine with no Visual Studio or LLVM running
   `dz new hello && dz run hello`. Since T-0342 (2026-12-05) C is the only output, so
-  nothing stands in the way of trying it but the machine.
+  nothing stands in the way of trying it but the machine, which must be the user's own: CI's
+  Windows runners have Visual Studio. Expected, not tried: as on Linux above, `std`'s import
+  of `stdlib.h` comes first, and the release's libclang looks for MSVC's and the Windows SDK's
+  headers (`crates/dz_cppimport/src/clang.rs`, `arguments`, passes no system folders on
+  Windows), so with neither installed it is likely `DZ0702` before TCC runs. If so, the
+  import would need the bundled TCC's own `include/` (its C library's and Windows API
+  headers) when no Visual Studio is found, which is a choice of which headers `std` is
+  checked against, and so worth asking.
 
 **Done when** a machine with Dazzle installed and no C compiler runs `dz new hello && dz run
 hello`, and `tests/run` passes through the bundled TCC on Linux, Windows and macOS.
@@ -119,6 +149,11 @@ hello`, and `tests/run` passes through the bundled TCC on Linux, Windows and mac
 | Finding the bundled TCC, and its `-B` | `crates/dz/src/toolchain.rs` (`bundled_tcc`, `command`) |
 | The runtime's TCC-on-Windows parts | `crates/dz_c/src/runtime.rs` (`__TINYC__`: declarations, `dz_tell`, `dz_exact_fixed`) |
 | Building TinyCC, packaging it, the smoke test | `tools/release.py` (`cmd_tcc`, `cmd_package`, `cmd_smoke`) |
-| The release and CI steps | `.github/workflows/release.yml` (Build TCC), `.github/workflows/ci.yml` (Bundled TCC) |
-| The test | `crates/dz/tests/run.rs` (`the_bundled_tcc_builds_every_c_program`) |
+| What to install for the C library's files, per system | `crates/dz_project/src/lib.rs` (`libc_dev_help`, used by the `std` import's `DZ0702`) |
+| A link missing the C library's own files | `crates/dz/src/build.rs` (`libc_missing`), `crates/dz/src/cbuild.rs` (`link_failed`) |
+| Where libclang finds the system headers `std` imports | `crates/dz_cppimport/src/clang.rs` (`arguments`, `macos_sysroot`) |
+| The release and CI steps | `.github/workflows/release.yml` (Build TCC), `.github/workflows/ci.yml` (Bundled TCC, which runs every `the_bundled_tcc_*` test) |
+| The tests | `crates/dz/tests/run.rs` (`the_bundled_tcc_builds_every_c_program`, `the_bundled_tcc_says_what_to_install_without_the_c_librarys_files`), `crates/dz/src/build.rs` (`a_missing_c_library_is_told_apart`, `the_c_librarys_files_are_named_per_system`) |
+| Trying Linux without `libc6-dev` | `bwrap --bind / / --dev /dev --proc /proc --tmpfs /usr/include --tmpfs /usr/lib/x86_64-linux-gnu`, then `--ro-bind` back each run-time `.so` that `dz`, libclang and the program load (`ldd` lists them) |
+| TinyCC's macOS evidence | its `tccmacho.c`, `x86_64-gen.c` (`gen_modrm_impl`), `arm64-gen.c` (`arm64_sym`), `tests/tests2/Makefile` (`CONFIG_OSX` skips) |
 | D-0145's measurements of TCC | `docs/decisions/D-0145-c-is-the-foreign-interface-and.md` |
