@@ -117,5 +117,18 @@ fn closures(xs: &mut List<i32>, f: view fn(a: &i32, b: &i32) -> bool, g: fn(i32)
         println!("{}", y)
     }
     let apply = fn(g: view fn(i32) -> i32, x: i32) -> i32 { return g(x) }
+    // A closure of more than one line in a loop's head keeps its body indented (T-0447).
+    for x in xs.filter(fn(x) {
+        let y = x + k
+        return y > 3
+    }) {
+        println!("{}", x)
+    }
+    while apply(fn(x) {
+        let y = x
+        return y
+    }, 0) > 1 {
+        break
+    }
     return apply(fn(x) { return x }, times(1))
 }

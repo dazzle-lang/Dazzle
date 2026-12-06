@@ -880,7 +880,8 @@ impl<'a> Printer<'a> {
                 } else {
                     format!("{label}while {} {{", self.expr(&w.cond))
                 };
-                self.line(&text);
+                // A closure in the condition may span lines, each at the statement's indent.
+                self.emit_multiline(&text);
                 self.indent += 1;
                 self.block_body(&w.body);
                 self.indent -= 1;
@@ -895,7 +896,8 @@ impl<'a> Printer<'a> {
                     binds.join(", "),
                     self.expr(&f.iter)
                 );
-                self.line(&text);
+                // A closure in the head, `xs.filter(fn(x) { … })`, may span lines (T-0447).
+                self.emit_multiline(&text);
                 self.indent += 1;
                 self.block_body(&f.body);
                 self.indent -= 1;
