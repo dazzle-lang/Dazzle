@@ -2,7 +2,8 @@
 id: T-0330
 title: "What D-0142's narrower clauses and the body-kills hint leave: recursion, the fewest edits, the walk kept, clause order"
 milestone: M20
-status: open
+status: done
+done: 2026-12-06
 kind: deferral
 area: ownership
 ---
@@ -15,6 +16,12 @@ time spent twice. **None needs a decision from the user.**
 **Rows 1, 2, 3, 4 and 6 were built on 2026-12-01** (`docs/log/r81-ties.md`, "T-0330"), and
 row 5 was looked at the same day, in VS Code on Windows (T-0320 says what was seen). What is
 left is row 7, which needs nothing until a program outside the repository meets it.
+
+**Closed 2026-12-06** with row 7 not built. No program outside the repository has met it,
+the agents' SDL2 and roguelike games included, and a `dz fix` option for a one-time move
+from before r183 is a feature for one situation, which the user's rule of the same day
+keeps out of `dz` until there is a real need. If one turns up, a new task names it and
+points here.
 
 | # | What is left | What happens today | What it would take |
 |---|---|---|---|

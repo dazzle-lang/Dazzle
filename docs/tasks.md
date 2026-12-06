@@ -29,7 +29,9 @@ open, moved as it stood, and C as Dazzle's output.
    T-0285, T-0286, T-0297, T-0298).
 3. **Working with an agent, the rest of M20.** Diagnostics for habits from Rust and C++
    (T-0059, done 2026-12-06, with what an agent's SDL2 game met: T-0411 to T-0417, T-0419),
-   checking a game headless (T-0065), the eval (T-0252), and T-0330's last row.
+   checking a game headless (T-0065, done 2026-12-06, as a pattern in the agent's guide),
+   T-0330 (closed 2026-12-06), Rust's closure named (T-0425, done 2026-12-06), and the eval
+   (T-0252), waiting on a hand run by the user.
 4. **Doc tests (T-0067)**, a design task: its syntax is the user's call.
 5. **Editor speed (M9):** T-0023 (incremental analysis, done 2026-12-06: a keystroke on the
    roguelike ~31 ms to 13.5 ms release), then T-0428 (the program's own generics instantiated
@@ -427,11 +429,10 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0402](tasks/T-0402-parallel-for-pass-count-overflows-on.md)** parallel_for's pass count overflows on a range spanning its type · bug, codegen
 - **[T-0422](tasks/T-0422-unneeded-main-thread-error-not-warning.md)** An unneeded #[main_thread] is an error, not a warning · design, concurrency
 
-## M20 — Working with an agent (3 open)
+## M20 — Working with an agent (2 open)
 
 - **[T-0067](tasks/T-0067-doc-tests.md)** Doc tests · design, language
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
-- **[T-0330](tasks/T-0330-what-d-0142-narrower-clauses-body.md)** "What D-0142's narrower clauses and the body-kills hint leave: recursion, the fewest edits, the walk kept, clause order" · deferral, ownership
 
 ## M22 — Placement finished (7 open)
 
