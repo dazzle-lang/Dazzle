@@ -262,6 +262,10 @@ pub fn build(
         // declines a plain `inline`. The program is the same either way. C4723, "potential
         // divide by 0": a float divided by zero is infinity or NaN, as IEEE 754 says and
         // Dazzle defines it, and an integer divisor is checked before C divides by it.
+        // C4756, "overflow in constant arithmetic", for the same reason: an optimised build
+        // carries a constant such as `INT64_MIN / -1` or `1e20 as i32` into `dz_div_*` or
+        // `dz_f2i_*` and folds the C operation in the branch their guard rules out. Under
+        // `/GL` it is reported at the link, on a line of whatever was inlined beside it.
         for f in ["/nologo", "/std:c11", "/experimental:c11atomics", "/utf-8", "/W4"] {
             flags.push(f.into());
         }
@@ -840,8 +844,8 @@ pub fn write(
 /// The warnings `cl.exe` gives about a correct program, which every compile of the C output
 /// turns off, and its link too, where an optimised build's code is generated. Why each is in
 /// the comment where the flags are built.
-const MSVC_QUIET: [&str; 7] =
-    ["/wd4100", "/wd4189", "/wd4701", "/wd4702", "/wd4703", "/wd4714", "/wd4723"];
+const MSVC_QUIET: [&str; 8] =
+    ["/wd4100", "/wd4189", "/wd4701", "/wd4702", "/wd4703", "/wd4714", "/wd4723", "/wd4756"];
 
 /// The C compiler: `--cc`, else `DZ_CC`, else the manifest's `cc` (its
 /// `[build.target.<os>]` first), else for a debug build the TCC shipped with `dz` (T-0347),

@@ -179,3 +179,8 @@ the push after it, so the windows and msvc rows first ran them at `323e05b`, and
   `let s: usize = hz::huge_size()` was DZ0501. An unexposed type is now matched by its
   spelling's last name first. `a_size_t_reached_through_a_using_declaration_is_usize` pins
   it with a header of its own, so it holds on Linux as well.
+- **C4756, "overflow in constant arithmetic", is off,** beside C4723 and for the same
+  reason. With the casts gone, `hazards_arith`'s release build reached the link, where `/GL`
+  carries `INT64_MIN / -1` and `1e20 as i32` into `dz_div_*` and `dz_f2i_*` and folds the C
+  operation in the branch the helper's guard rules out. The warning named a line of
+  `std::String` inlined beside it, not the arithmetic.
