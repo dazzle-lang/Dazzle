@@ -3918,6 +3918,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
                 self.held(place, v)
             }
+            ExprKind::Unary { .. } | ExprKind::Binary { .. } | ExprKind::Cast { .. }
+                if let Some(v) = folded_int(self.body, e) =>
+            {
+                int_literal(v, &ty)
+            }
             ExprKind::Unary { op, operand } => {
                 let (op, operand) = (*op, *operand);
                 let v = self.expr(operand);
@@ -6444,6 +6449,63 @@ fn literal_tree(body: &Body, e: ExprId) -> bool {
     }
 }
 
+/// The value of `e` when it is integer arithmetic on literals alone, wrapped to its type as
+/// Dazzle's integers wrap (spec §5.1). MSVC warns on a narrowing cast of a constant that
+/// does not fit (C4310), which `/WX` makes an error, so `300 as i8` and a `u8`'s `255 + 1`
+/// are written as the value they make rather than as the cast. Division and remainder are
+/// left out: they can panic, and the runtime names where.
+fn folded_int(body: &Body, e: ExprId) -> Option<i128> {
+    let ex = body.expr(e);
+    let wrapped = |v: i128| match ex.ty {
+        Ty::Int(i) => Some(wrap_int(v, i)),
+        _ => None,
+    };
+    match &ex.kind {
+        ExprKind::Int(v) => match ex.ty {
+            Ty::Int(_) | Ty::IntLit => Some(*v),
+            _ => None,
+        },
+        ExprKind::Unary { op: UnaryOp::Neg, operand } => wrapped(-folded_int(body, *operand)?),
+        ExprKind::Unary { op: UnaryOp::BitNot, operand } => wrapped(!folded_int(body, *operand)?),
+        ExprKind::Cast { operand, .. } => match body.expr(*operand).ty {
+            Ty::Int(_) | Ty::IntLit => wrapped(folded_int(body, *operand)?),
+            _ => None,
+        },
+        ExprKind::Binary { op, lhs, rhs } => {
+            let Ty::Int(i) = ex.ty else { return None };
+            let (a, b) = (folded_int(body, *lhs)?, folded_int(body, *rhs)?);
+            // Wrapping in 128 bits keeps the low 64 exact, which is all `wrap_int` keeps.
+            let count = (b & (int_bits(i) as i128 - 1)) as u32;
+            let v = match op {
+                BinaryOp::Add => a.wrapping_add(b),
+                BinaryOp::Sub => a.wrapping_sub(b),
+                BinaryOp::Mul => a.wrapping_mul(b),
+                BinaryOp::BitAnd => a & b,
+                BinaryOp::BitOr => a | b,
+                BinaryOp::BitXor => a ^ b,
+                // The count is taken modulo the width, as `arith` writes it; `>>` is
+                // arithmetic on a signed value and logical on an unsigned one, as in C.
+                BinaryOp::Shl => ((wrap_int(a, i) as u128) << count) as i128,
+                BinaryOp::Shr => wrap_int(a, i) >> count,
+                _ => return None,
+            };
+            Some(wrap_int(v, i))
+        }
+        _ => None,
+    }
+}
+
+/// `v` wrapped to `i`'s width, read as `i`'s sign.
+fn wrap_int(v: i128, i: IntTy) -> i128 {
+    let bits = int_bits(i);
+    let u = v & ((1i128 << bits) - 1);
+    if i.is_signed() && u >= 1i128 << (bits - 1) {
+        u - (1i128 << bits)
+    } else {
+        u
+    }
+}
+
 /// Whether `e`, `-operand`, is a negative number written as a literal: of a signed integer
 /// type or a float, the operand a literal of the same type.
 fn negated_literal(body: &Body, e: ExprId, operand: ExprId) -> bool {
@@ -6775,9 +6837,10 @@ fn is_lvalue(e: &Expr) -> bool {
                 !p.is_empty()
                     && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
                     && !p.starts_with(|c: char| c.is_ascii_digit())
-            }) && s != "true"
-                && s != "false"
-                && s != "NULL"
+            }) && !matches!(s.as_str(), "true" | "false" | "NULL")
+                // The macros `int_literal` and `float_literal` write for a value no
+                // literal spells, which `folded_int` makes of `-9223372036854775807 - 1`.
+                && !matches!(s.as_str(), "INT64_MIN" | "INFINITY" | "NAN")
         }
         Expr::Field(b, _) => is_lvalue(b),
         Expr::Arrow(..) | Expr::Index(..) | Expr::Deref(_) => true,

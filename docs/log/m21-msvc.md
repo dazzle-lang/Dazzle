@@ -161,3 +161,21 @@ which nothing but the bench scripts would have shown, and is fixed.
   `cl`. It builds the release under `/WX` and reads a `/FAs` listing for a call to the
   forced `twice`. That branch runs only on CI's msvc row, not on the Linux machine this was
   written on.
+
+## The hazard probes on Windows: a constant cast, and `size_t` by a using-declaration (2026-12-06)
+
+`cpphazards` and `hazards_arith` (T-0369, T-0370) landed while every CI run was cancelled by
+the push after it, so the windows and msvc rows first ran them at `323e05b`, and both failed.
+
+- **C4310, "cast truncates constant value".** `300 as i8` was written `(int8_t)300`, and a
+  `u8`'s `255 + 1` `(uint8_t)(255u + 1u)`: MSVC warns on a narrowing cast of a constant
+  that does not fit, and `/WX` makes it an error. `dz_c` now folds integer arithmetic on
+  literals alone (`folded_int`: `+ - * & | ^ << >>`, negation, `~` and integer casts) to the
+  value it wraps to, and writes that. Division and remainder are left to the runtime, which
+  names where they panic.
+- **`size_t` was `u64` on Windows.** MSVC's `<cstddef>` gives `std::size_t` as
+  `using ::size_t;`, and clang marks a type reached that way with a `UsingType` sugar
+  libclang does not expose. The importer took its canonical type, `unsigned long long`, and
+  `let s: usize = hz::huge_size()` was DZ0501. An unexposed type is now matched by its
+  spelling's last name first. `a_size_t_reached_through_a_using_declaration_is_usize` pins
+  it with a header of its own, so it holds on Linux as well.

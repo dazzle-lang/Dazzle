@@ -2950,19 +2950,26 @@ impl Walker {
         }
         match t.kind {
             CXType_Elaborated => return self.map_type(clang_Type_getNamedType(t)),
-            // A function template's instance has its parameters as the template wrote them,
-            // `T` substituted by `int`, which libclang does not expose: the type they stand
-            // for is the canonical one (T-0361).
-            CXType_Unexposed if clang_getCanonicalType(t).kind != CXType_Unexposed => {
-                return self.map_type(clang_getCanonicalType(t));
+            // Two sugars libclang does not expose. A typedef reached through a
+            // using-declaration, as MSVC's `<cstddef>` gives `std::size_t` (`using
+            // ::size_t;`), is a `UsingType`: its spelling still names it, where the canonical
+            // type would make `size_t` a `u64` on Windows alone. A function template's
+            // instance has its parameters as the template wrote them, `T` substituted by
+            // `int`: the type they stand for is the canonical one (T-0361).
+            CXType_Unexposed => {
+                let spelled = spelling(t);
+                let name = spelled.rsplit("::").next().unwrap_or_default();
+                if let Some(size) = size_type(name.rsplit(' ').next().unwrap_or_default()) {
+                    return size;
+                }
+                if clang_getCanonicalType(t).kind != CXType_Unexposed {
+                    return self.map_type(clang_getCanonicalType(t));
+                }
             }
             CXType_Typedef => {
                 let name = string(clang_getCursorSpelling(clang_getTypeDeclaration(t)));
-                match name.as_str() {
-                    "size_t" | "uintptr_t" => return CType::Size { signed: false },
-                    "ptrdiff_t" | "intptr_t" | "ssize_t" => return CType::Size { signed: true },
-                    _ => return self.map_type(clang_getCanonicalType(t)),
-                }
+                return size_type(&name)
+                    .unwrap_or_else(|| self.map_type(clang_getCanonicalType(t)));
             }
             _ => {}
         }
@@ -3423,6 +3430,16 @@ unsafe fn string(s: CXString) -> String {
         if p.is_null() { String::new() } else { CStr::from_ptr(p).to_string_lossy().into_owned() };
     clang_disposeString(s);
     out
+}
+
+/// `size_t` and `uintptr_t` (unsigned), `ptrdiff_t`, `intptr_t` and `ssize_t` (signed), by
+/// the typedef's name: Dazzle's `usize` and `isize`, whatever width they have here.
+fn size_type(name: &str) -> Option<CType> {
+    match name {
+        "size_t" | "uintptr_t" => Some(CType::Size { signed: false }),
+        "ptrdiff_t" | "intptr_t" | "ssize_t" => Some(CType::Size { signed: true }),
+        _ => None,
+    }
 }
 
 unsafe fn spelling(t: CXType) -> String {

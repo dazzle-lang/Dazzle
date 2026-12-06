@@ -911,6 +911,28 @@ namespace pr { inline V twice(V v) { return V{v.x * 2, v.y * 2}; } }
 }
 
 #[test]
+fn a_size_t_reached_through_a_using_declaration_is_usize() {
+    // MSVC's `<cstddef>` gives `std::size_t` as `using ::size_t;`, which libclang shows as a
+    // type it does not expose: by its canonical type, `size_t` was a `u64` on Windows alone
+    // and `usize` everywhere else (spec §15.2).
+    let header = "#include <stddef.h>
+namespace pr { using ::size_t; using ::ptrdiff_t; }
+pr::size_t count();
+const pr::size_t* first();
+pr::ptrdiff_t gap();
+";
+    let Some(h) = import_text("using_size", "probe.hpp", header) else { return };
+    let ret = |name: &str| match &h.decl(name).unwrap_or_else(|| panic!("{h:#?}")).kind {
+        DeclKind::Fn { ret, .. } => ret.clone(),
+        other => panic!("{other:?}"),
+    };
+    let size = CType::Size { signed: false };
+    assert_eq!(ret("count"), size);
+    assert_eq!(ret("first"), CType::Ptr { mutable: false, pointee: Box::new(size) });
+    assert_eq!(ret("gap"), CType::Size { signed: true });
+}
+
+#[test]
 fn a_base_that_is_a_template_instance_gives_its_members() {
     // T-0010, spec §15.2 — Jolt's `class ShapeSettings : public RefTarget<ShapeSettings>`:
     // libclang shows an implicit instance with no members, so they are read from the
