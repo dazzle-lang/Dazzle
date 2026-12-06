@@ -1,0 +1,21 @@
+// expect: DZ0911
+//
+// `ignore` as a statement drops the failure an `or` clause was given (spec §9.4, D-0019).
+// Outside one there is nothing for it to drop, and a closure inside the clause is a body of
+// its own.
+
+fn may_fail() !-> i32 {
+    return 1
+}
+
+fn main() {
+    let v = may_fail() or {
+        ignore
+        return
+    }
+    let run = fn() {
+        ignore
+    }
+    run()
+    println!("{}", v)
+}

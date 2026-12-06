@@ -22682,6 +22682,59 @@ body fn ignored_deliberately -> void
       call may_fail: !-> i32
         int 1: i32
       ignore
+body fn ignored_in_a_block !-> i32
+  block
+    let _0 a: i32
+      or: i32
+        call may_fail: !-> i32
+          int 1: i32
+        clause _
+          block
+            return: !
+              int 0: i32
+    let _4 b: i32
+      or: i32
+        call may_fail: !-> i32
+          int 2: i32
+        clause _1 e
+          block
+            formatted: void
+              bind _2 arg·
+                ref: &&str
+                  field #1: &str
+                    local _1 e: Error
+              block
+                let _3 fmt·: Formatter
+                  call-assoc Formatter::stream: Formatter
+                    int 0: i32
+                call-method Formatter::begin_arg: void
+                  local _3 fmt·: Formatter
+                  str "": &str
+                  str "": &str
+                call-method Format::format: void
+                  deref: &str
+                    local _2 arg·: &&str
+                  ref mut: &mut Formatter
+                    local _3 fmt·: Formatter
+                call-method Formatter::finish: void
+                  local _3 fmt·: Formatter
+                  str "\n": &str
+            return: !
+              int 0: i32
+    let _5 c: i32
+      or: i32
+        call maybe_find: i32?
+          int 3: i32
+        clause _
+          block
+            return: !
+              int 0: i32
+    return: !
+      binary +: i32
+        binary +: i32
+          local _0 a: i32
+          local _4 b: i32
+        local _5 c: i32
 body fn takes_ref -> i32
   param _0 x: &i32
   block

@@ -421,6 +421,7 @@ impl<'a> Dumper<'a> {
             }
             StmtKind::Item(item) => self.item(item),
             StmtKind::Macro(c) => self.macro_call(c),
+            StmtKind::Ignore => self.line(format_args!("ignore")),
             StmtKind::Error => self.line(format_args!("<error stmt>")),
         }
     }

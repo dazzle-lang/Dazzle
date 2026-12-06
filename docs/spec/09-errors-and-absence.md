@@ -187,9 +187,10 @@ file.write(data) or ignore              // ok
 let x = f() or ignore                   // error[DZ0524]: `ignore` produces no value
 ```
 
-`ignore` is also valid as a bare statement inside a block clause, where it marks a
-deliberate drop (§9.5). `[PROPOSED — this dual role is the part of the design least
-supported by real code; revisit after the M12 stdlib pass.]`
+`ignore` is also a statement inside a block clause, where it marks a deliberate drop
+(§9.5): `f() or { ignore; return }`. It does nothing else, and anywhere but an `or` clause it
+is an error (`DZ0911`). A closure is a body of its own, so an `ignore` in one belongs to no
+clause around it. `[DECIDED — D-0019]`
 
 **`if let`** is for when both outcomes carry on — "do this if it is there, that if it is
 not, then continue" — which an `or` clause cannot say, since it must produce a value or
@@ -268,7 +269,7 @@ Reserving bare `or return` for propagation is what keeps "I passed this up" and 
 this away" from sharing a spelling. A non-fallible function that wants to bail on failure
 writes the discard out:
 
-```dz sketch
+```dz
 fn update_hud(&mut self) {
     let cfg = load_config() or { ignore; return }               // explicit drop
     let cfg = load_config() or { e -> log::debug("{}", e.message); return }   // better
@@ -277,6 +278,12 @@ fn update_hud(&mut self) {
 
 Any clause that binds and uses the error is self-evidently deliberate, so neither form
 warns. `[DECIDED — 18.8]`
+
+A block clause given an `Error` that leaves by `return` and does neither drops the error
+without saying so, and that **warns** (`DZ0912`). In a `!->` function it is the trap the
+braces set: `f() or return` passes the error on, and `f() or { return }` returns success
+with the error gone. A `T?` or a `^T` has no error to drop, and a fallback value, `or { 0 }`,
+is not a `return`, so neither warns. `[DECIDED — D-0019]`
 
 ## 9.6 Fallback
 

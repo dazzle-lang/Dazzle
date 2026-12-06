@@ -3983,3 +3983,17 @@ It found three examples that were wrong, now fixed: §9.1 returned `^p` for a re
 `TraitPtr` separated fields with a comma, and §7.6's `Allocator` impl was older than `std`'s.
 Two more show what the compiler refuses, `or { ignore; return }` and `own rl::Texture2D`, and
 which side is right is the user's call (T-0433); they are sketches until then.
+
+## `ignore` in a block clause, and an error dropped unsaid (T-0433, r208; 2026-12-06)
+
+The docs check (T-0067) found §9.5's `or { ignore; return }` refused by the parser, though
+D-0019 had kept the form on 2026-11-30. What it buys turned on a trap found while asking: in a
+`!->` function `or { return }` returns success and drops the error, where `or return` passes
+it on, and nothing warned. The user chose to keep `ignore` and warn, so the bare form is what
+silences the warning. `ignore` parses as a statement anywhere (the parser never bails, and a
+misplaced one is better named than refused as an expression), and the checker holds it to an
+`or` clause through a stack of the clauses being checked, `OrBlock`, which a closure sets
+aside since its `return` leaves itself. A `return` marks the innermost clause. The statement
+leaves no HIR behind, as it does nothing. Nothing in `std`, the examples or the corpora wrote
+`or { return }` on a fallible call; `dz explain DZ0529`'s right example did, printing
+"failed" and returning, and now binds the error.

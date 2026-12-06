@@ -285,6 +285,23 @@ fn ignored_deliberately() {
     may_fail(1) or ignore
 }
 
+/// A block clause that leaves by `return` says what becomes of the error: `ignore` drops it
+/// on purpose, a binding hands it on, and a `T?` carries none (spec §9.4, §9.5, D-0019).
+fn ignored_in_a_block() !-> i32 {
+    let a = may_fail(1) or {
+        ignore
+        return 0
+    }
+    let b = may_fail(2) or { e ->
+        println!("{}", e.message)
+        return 0
+    }
+    let c = maybe_find(3) or {
+        return 0
+    }
+    return a + b + c
+}
+
 /// `^T` → `&T` goes through an `or` clause, because a pointer may be null (spec §5.2).
 fn takes_ref(x: &i32) -> i32 {
     return 0

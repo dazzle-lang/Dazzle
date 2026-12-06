@@ -2,10 +2,19 @@
 id: T-0433
 title: Two spec examples the compiler refuses: ignore as a statement, own on a value
 milestone: M12
-status: open
+status: done
 kind: design
 area: language
 ---
+
+**Done, 2026-12-06 (r208), both as the user chose.** `ignore` stays a statement in an `or`
+clause (D-0019) and is built: `StmtKind::Ignore`, checked by `ignore_stmt`, `DZ0911`
+outside one. Asked what it buys, the user took the warning that gives it a purpose: a block
+clause given an `Error` that leaves by `return`, neither binding nor ignoring it, is `DZ0912`
+(`warn_error_dropped`), since in a `!->` function `or { return }` returns success where
+`or return` propagates. It caught one example, DZ0529's in `dz explain`, which printed and
+returned. §15.2 now holds a C handle by value with a `drop`, no `own`. Both blocks are
+checked again.
 
 **design: two examples in the spec say what the compiler refuses.** Found by the check of
 the shipped documents' examples (T-0067, 2026-12-06), which marks both blocks
@@ -37,5 +46,7 @@ its block so the check holds it, and close this.
 |---|---|
 | The two blocks | `docs/spec/09-errors-and-absence.md` (§9.5), `docs/spec/15-c-interoperability.md` (§15.2) |
 | `or ignore` parsed | `crates/dz_parse/src/expr.rs` (the `or` clause's `Ignore`) |
+| `ignore` as a statement | `crates/dz_parse/src/stmt.rs`; `ignore_stmt`, `OrBlock` and `warn_error_dropped` in `crates/dz_check/src/check.rs` |
+| Their tests | `tests/errors/ignore_outside_an_or.dz`, `tests/errors/or_block_drops_the_error_unsaid.dz`, the typed/typeerrors pair |
 | `own` parsed | `crates/dz_parse/src/ty.rs` ("expected `^` after `own`") |
 | The check | `crates/dz/tests/doc_examples.rs` |

@@ -71,6 +71,11 @@ impl<'a> Parser<'a> {
                 self.bump();
                 StmtKind::Parallel(self.parse_block())
             }
+            // `or { ignore; return }`: the checker holds it to an `or` clause (spec §9.4).
+            TokenKind::Ignore => {
+                self.bump();
+                StmtKind::Ignore
+            }
             TokenKind::Defer => {
                 self.bump();
                 // The inner statement consumes its own terminator, so return directly

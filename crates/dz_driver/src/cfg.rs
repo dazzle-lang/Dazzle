@@ -398,7 +398,7 @@ impl Stripper<'_> {
                 // A nested `#if` item was spliced by the statement list; this is one item.
                 self.item(item);
             }
-            StmtKind::CfgIf(_) | StmtKind::Macro(_) | StmtKind::Error => {}
+            StmtKind::CfgIf(_) | StmtKind::Macro(_) | StmtKind::Ignore | StmtKind::Error => {}
         }
     }
 

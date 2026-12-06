@@ -962,7 +962,7 @@ impl<'a, 'w> Walker<'a, 'w> {
             StmtKind::Defer(inner) => self.stmt(inner),
             StmtKind::Parallel(b) => self.block(b),
             StmtKind::Item(item) => self.item(item),
-            StmtKind::Error => {}
+            StmtKind::Ignore | StmtKind::Error => {}
         }
     }
 

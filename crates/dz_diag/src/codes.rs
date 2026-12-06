@@ -709,3 +709,10 @@ pub const OVERRIDE_CLAUSE_WIDER: &str = "DZ0909";
 /// A closure's parameter whose type nothing says: neither written nor given by the `view fn`
 /// type the closure is passed as (spec §7.8).
 pub const CLOSURE_PARAM_TYPE: &str = "DZ0910";
+/// `ignore` as a statement outside an `or { … }` clause, where there is no failure for it to
+/// drop (spec §9.4, D-0019).
+pub const IGNORE_OUTSIDE_OR: &str = "DZ0911";
+/// A warning: an `or { … }` clause given an `Error` leaves by `return` without binding the
+/// error or saying `ignore`, so the error is dropped unsaid; in a `!->` function it reads as
+/// `or return`, which passes it on (spec §9.5, D-0019).
+pub const ERROR_DROPPED_UNSAID: &str = "DZ0912";

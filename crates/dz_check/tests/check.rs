@@ -180,6 +180,9 @@ fn every_rule_has_a_failing_case() {
         ENUM_IMPL,
         // Closures (spec §7.8).
         CLOSURE_PARAM_TYPE,
+        // r208 — `ignore` in an `or { … }` clause, and an error dropped unsaid (D-0019).
+        IGNORE_OUTSIDE_OR,
+        ERROR_DROPPED_UNSAID,
         // r13 — implementations (spec §6.1, §7.6).
         ORPHAN_IMPL,
         OVERLAPPING_IMPL,

@@ -1,0 +1,56 @@
+// expect: DZ0912, DZ0912
+//
+// A block clause given an `Error` that leaves by `return`, neither binding the error nor
+// saying `ignore`, drops it unsaid (spec §9.5, D-0019): in a `!->` function `or { return }`
+// returns success where `or return` passes the error on. A warning each. A `T?` has no error
+// to drop, a binding hands it on, `ignore` says it is dropped on purpose, and a fallback
+// value is not a `return`.
+
+fn may_fail() !-> i32 {
+    return error("no")
+}
+
+fn maybe() -> i32? {
+    return none
+}
+
+fn looks_like_propagation() !-> void {
+    let v = may_fail() or {
+        return
+    }
+    println!("{}", v)
+}
+
+fn in_a_plain_function() {
+    let v = may_fail() or {
+        if true {
+            return
+        }
+        0
+    }
+    println!("{}", v)
+}
+
+fn all_said() !-> void {
+    let a = may_fail() or {
+        ignore
+        return
+    }
+    let b = may_fail() or { e ->
+        println!("{}", e.message)
+        return
+    }
+    let c = maybe() or {
+        return
+    }
+    let d = may_fail() or {
+        0
+    }
+    println!("{} {} {} {}", a, b, c, d)
+}
+
+fn main() {
+    looks_like_propagation() or ignore
+    in_a_plain_function()
+    all_said() or ignore
+}

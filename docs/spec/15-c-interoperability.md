@@ -323,11 +323,14 @@ destructor. A copy constructor does not make it copyable, as it did before r188:
 a copy would copy its bytes, and the destructor would then run on one resource twice
 (D-0146).
 
-Imported types can be marked owning at the use site:
+A C handle held by value, such as raylib's `Texture2D`, is plain data: Dazzle copies it, as
+C does. A struct that holds one and frees it declares a `drop`, and the `drop` makes it
+move-only (§6.3), so the handle is freed once. `own` is for a pointer, `own ^T` (§6.3), which
+a struct holding C's allocation by pointer writes instead:
 
-```dz sketch
+```dz
 struct Texture {
-    handle: own rl::Texture2D
+    handle: rl::Texture2D
 }
 
 impl Drop for Texture {

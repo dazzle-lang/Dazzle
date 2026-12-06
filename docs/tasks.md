@@ -383,7 +383,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (16 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (15 open)
 
 - **[T-0003](tasks/T-0003-handle-or-with-value-fallback.md)** A handle's `or` with a value fallback · feature, ownership
 - **[T-0041](tasks/T-0041-union-variant-carrying-struct-with-constructor.md)** A union variant carrying a struct with a constructor cannot be built · deferral, checker
@@ -400,7 +400,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0421](tasks/T-0421-c-text-that-never-dies-cannot.md)** C's text that never dies cannot be a const &str, even in unsafe · design, interop
 - **[T-0431](tasks/T-0431-function-type-kept-so-fn-value.md)** A function type's !-> is kept, so a fn value and a closure may be fallible · bug, language
 - **[T-0432](tasks/T-0432-iterator-map-filter-taking-closure.md)** Iterator map and filter, taking a closure · feature, std
-- **[T-0433](tasks/T-0433-two-spec-examples-compiler-refuses-ignore.md)** Two spec examples the compiler refuses: ignore as a statement, own on a value · design, language
 
 ## M13 — Hot reload (§17.6) (1 open)
 

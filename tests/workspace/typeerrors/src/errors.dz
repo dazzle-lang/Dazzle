@@ -182,6 +182,21 @@ fn ignore_in_value_position() -> i32 {
     return 0
 }
 
+// `ignore` as a statement drops the failure an `or` was given, so it is written in an `or`
+// clause and nowhere else (spec §9.4, D-0019).
+fn ignore_outside_an_or() {
+    ignore
+}
+
+// A block clause that returns drops the error without saying so, and in a `!->` function
+// looks like `or return`, which passes it on (spec §9.5, D-0019). A warning.
+fn error_dropped_unsaid() !-> i32 {
+    let v = may_fail() or {
+        return 0
+    }
+    return v
+}
+
 // `^T` → `&T` is not implicit: a pointer may be null (spec §5.2).
 fn pointer_where_reference_wanted() {
     takes_ref(a_pointer())

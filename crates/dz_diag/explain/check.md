@@ -754,8 +754,8 @@ fn load() !-> i32 {
 }
 
 fn main() {
-    let n = load() or {
-        println!("failed")
+    let n = load() or { e ->
+        println!("failed: {}", e.message)
         return
     }
     println!("{}", n)
@@ -2421,5 +2421,75 @@ fn main() {
     let k = 2
     let times = fn(x: i32) -> i32 { return x * k }
     println!("{}", times(3))
+}
+```
+
+## DZ0911
+
+`ignore` as a statement says that the failure an `or` clause was given is dropped on purpose:
+`f() or ignore`, or, in a block, `f() or { ignore; return }` (spec §9.4). Outside an `or`
+clause there is no failure for it to drop. A closure is a body of its own, so an `ignore` in
+one belongs to no clause around it.
+
+```dz
+fn save() !-> void {
+    return
+}
+
+fn main() {
+    save() or ignore
+    ignore
+}
+```
+
+```dz
+fn save() !-> void {
+    return
+}
+
+fn main() {
+    save() or ignore
+}
+```
+
+## DZ0912
+
+A warning. An `or { … }` clause given an `Error` that leaves by `return`, and neither binds
+the error nor says `ignore`, drops the error without saying so (spec §9.5). In a `!->`
+function it reads as `or return`, which passes the error on, and does the opposite: it
+returns success, and the error is gone. Write `or return` to pass it on, `ignore` in the
+block to drop it on purpose, or bind it, `or { e -> … }`, to use it.
+
+```dz
+fn load() !-> i32 {
+    return error("missing")
+}
+
+fn start() !-> void {
+    let v = load() or {
+        return
+    }
+    println!("{}", v)
+}
+
+fn main() {
+    start() or ignore
+}
+```
+
+```dz
+fn load() !-> i32 {
+    return error("missing")
+}
+
+fn start() !-> void {
+    let v = load() or return
+    println!("{}", v)
+}
+
+fn main() {
+    start() or { e ->
+        println!("{}", e.message)
+    }
 }
 ```

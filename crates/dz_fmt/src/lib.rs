@@ -928,6 +928,7 @@ impl<'a> Printer<'a> {
                 }
             }
             StmtKind::Item(item) => self.item(item),
+            StmtKind::Ignore => self.line("ignore"),
             StmtKind::Error => self.line("/* <error> */"),
         }
     }

@@ -93,7 +93,8 @@ spell an optional function pointer.
 statement     = let_stmt | assign | expr_stmt | if_stmt | while_stmt | loop_stmt | for_stmt
               | switch_stmt | return_stmt | defer_stmt | parallel_stmt | block | "unsafe" block
               | macro_invoke
-              | "break" [ ident ] | "continue" [ ident ] ;   (* no value after `break` *)
+              | "break" [ ident ] | "continue" [ ident ]   (* no value after `break` *)
+              | "ignore" ;                  (* in an `or` clause only: §9.4 *)
 
 let_stmt      = "let" [ "mut" ] pattern [ ":" type ] [ "=" expr ] TERM ;
 assign        = place ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ) expr TERM ;

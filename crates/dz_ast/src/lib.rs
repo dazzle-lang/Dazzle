@@ -785,6 +785,10 @@ pub enum StmtKind {
     /// `trace!("here")` — a macro invocation in statement position, replaced by its
     /// expansion's statements before resolution (spec §12.5).
     Macro(MacroCall),
+    /// `ignore` as a statement, inside an `or { … }` clause: the error the clause was given
+    /// is dropped on purpose (spec §9.4, D-0019). It does nothing; it is what a reader, and
+    /// the warning for an error dropped unsaid, look for.
+    Ignore,
     Error,
 }
 

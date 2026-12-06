@@ -1440,6 +1440,14 @@ enum Slot {
     Capture(usize),
 }
 
+/// An `or { … }` clause being checked: whether it says `ignore`, and the first `return` in
+/// it, which is how it drops an `Error` it neither binds nor ignores (spec §9.5, D-0019).
+#[derive(Default)]
+struct OrBlock {
+    ignored: bool,
+    returns: Option<Span>,
+}
+
 /// A closure being checked (spec §7.8): what each name around it is, and the body it is
 /// written in, whose arena is set aside until the closure's own is finished.
 struct ClosureFrame {
@@ -1537,6 +1545,9 @@ struct Body<'a, 'c> {
     read_only_views: HashSet<Span>,
     /// The closures being checked, innermost last (spec §7.8).
     closure_frames: Vec<ClosureFrame>,
+    /// The `or { … }` clauses being checked, innermost last: what an `ignore` statement
+    /// belongs to, and what a `return` inside one leaves by (spec §9.4, D-0019).
+    or_blocks: Vec<OrBlock>,
     /// Set while a place's mutability is asked rather than needed: choosing between a
     /// method's `&self` and `&mut self` overloads writes nothing a closure captured.
     asking_mutability: bool,
@@ -1652,6 +1663,7 @@ impl<'a, 'c> Body<'a, 'c> {
             read_only_fields: Vec::new(),
             read_only_views: HashSet::new(),
             closure_frames: Vec::new(),
+            or_blocks: Vec::new(),
             asking_mutability: false,
             hir,
         }
@@ -2873,6 +2885,42 @@ impl<'a, 'c> Body<'a, 'c> {
     /// §10.2, D-0102): a warning, with `while true` rewritten as `loop` (T-0226). Only where
     /// both are written as such in this file, since a `while` a macro wrote has its tokens
     /// at the invocation (§12) and no edit could reach it.
+    /// `ignore` as a statement: legal inside an `or { … }` clause, where it says the error
+    /// is dropped on purpose, and nowhere else (spec §9.4, D-0019).
+    fn ignore_stmt(&mut self, span: Span) {
+        match self.or_blocks.last_mut() {
+            Some(clause) => clause.ignored = true,
+            None => self.cx.error_help(
+                codes::IGNORE_OUTSIDE_OR,
+                span,
+                "`ignore` is only written in an `or` clause",
+                "no failure is being handled here",
+                "`ignore` drops the failure an `or` was given: `f() or ignore`, or \
+                 `f() or { ignore; return }` (spec §9.4)",
+            ),
+        }
+    }
+
+    /// An `or { … }` clause given an `Error` that leaves by `return` and neither binds the
+    /// error nor says `ignore`. In a `!->` function it reads as `or return` and does the
+    /// opposite: it returns success and the error is gone (spec §9.5, D-0019).
+    fn warn_error_dropped(&mut self, at: Span) {
+        let help = if self.fallible {
+            "to pass the error on, write `or return`; to drop it on purpose, say so with \
+             `or { ignore; return }`; or bind it, `or { e -> … }` (spec §9.5)"
+        } else {
+            "to drop it on purpose, say so with `or { ignore; return }`, or bind it and use \
+             it, `or { e -> … }` (spec §9.5)"
+        };
+        let d = dz_diag::Diagnostic::warning(
+            codes::ERROR_DROPPED_UNSAID,
+            "this `return` drops the error without saying so",
+        )
+        .at(self.cx.file, at, "the error is dropped here")
+        .with_help(help);
+        self.cx.diags.push(d);
+    }
+
     fn warn_while_true(&mut self, w: &dz_ast::WhileStmt) {
         if w.is_loop || !matches!(w.cond.kind, ExprKind::Bool(true)) {
             return;
@@ -3370,6 +3418,11 @@ impl<'a, 'c> Body<'a, 'c> {
             // Only the constructor's own opening statements bind: taken here, so a block
             // nested in one of them, or anything after the first other statement, does not.
             let binding = std::mem::take(&mut self.binding_prefix);
+            // `ignore` does nothing, so it has no place in the tree: it is checked, and gone.
+            if let StmtKind::Ignore = s.kind {
+                self.ignore_stmt(s.span);
+                continue;
+            }
             if i == last {
                 if let StmtKind::Expr(e) = &s.kind {
                     // The final expression is the block's value only when something wants
@@ -3602,6 +3655,10 @@ impl<'a, 'c> Body<'a, 'c> {
             StmtKind::Defer(inner) => hir::StmtKind::Defer(self.stmt(inner)),
             StmtKind::Parallel(b) => self.parallel_stmt(b),
             // Nested declarations are checked by the top-level walk.
+            StmtKind::Ignore => {
+                self.ignore_stmt(s.span);
+                hir::StmtKind::Error
+            }
             StmtKind::Item(_) | StmtKind::Error => hir::StmtKind::Error,
         };
         self.hir.stmt(s.span, kind)
@@ -5523,6 +5580,9 @@ impl<'a, 'c> Body<'a, 'c> {
             ExprKind::Switch(s) => self.switch(s, e, expected),
             ExprKind::Or { expr, clause } => self.or_expr(expr, clause, e, expected),
             ExprKind::Return(v) => {
+                if let Some(clause) = self.or_blocks.last_mut() {
+                    clause.returns.get_or_insert(e.span);
+                }
                 self.refuse_return_in_base_init(e.span);
                 self.leaves_pass(e.span, "return", None);
                 let ret = self.ret.clone();
@@ -5711,6 +5771,7 @@ impl<'a, 'c> Body<'a, 'c> {
         let in_base_init = std::mem::replace(&mut self.in_base_init, false);
         let stmt_position = std::mem::replace(&mut self.stmt_position, false);
         let pending_nones = std::mem::take(&mut self.pending_nones);
+        let or_blocks = std::mem::take(&mut self.or_blocks);
 
         for (p, ty) in c.params.iter().zip(&params) {
             self.bind(&p.name.name, ty.clone(), false, LocalKind::Param, p.name.span);
@@ -5718,6 +5779,7 @@ impl<'a, 'c> Body<'a, 'c> {
         let root = self.block(&c.body, None).id;
 
         self.pending_nones = pending_nones;
+        self.or_blocks = or_blocks;
         self.stmt_position = stmt_position;
         self.in_base_init = in_base_init;
         self.binding_prefix = binding_prefix;
@@ -12205,9 +12267,16 @@ impl<'a, 'c> Body<'a, 'c> {
                     }
                     None => None,
                 };
+                self.or_blocks.push(OrBlock::default());
                 let c = self.block(body, Some(&success));
+                let marks = self.or_blocks.pop().expect("this clause's own entry");
                 if !matches!(c.ty, Ty::Never | Ty::Void) {
                     self.expect_or_clause(&success, &c.ty, body.span);
+                }
+                if let (Ty::Fallible(_), None, Some(at), false) =
+                    (&subject.ty, binding, marks.returns, marks.ignored)
+                {
+                    self.warn_error_dropped(at);
                 }
                 self.pop();
                 hir::OrClause::Block { binding: local, body: c.id }
