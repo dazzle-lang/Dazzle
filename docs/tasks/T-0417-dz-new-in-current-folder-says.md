@@ -2,7 +2,7 @@
 id: T-0417
 title: dz new in the current folder says to cd .
 milestone: M20
-status: open
+status: done
 kind: bug
 area: tooling
 ---
@@ -20,3 +20,4 @@ current folder. A test in `crates/dz/tests`.
 | What | Where |
 |---|---|
 | The message | `crates/dz/src/main.rs`, "run it, or its test, with" |
+| Its test | `new_in_the_current_folder`, `crates/dz/tests/new.rs` |

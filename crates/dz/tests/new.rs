@@ -66,6 +66,19 @@ fn new_in_the_current_folder() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let manifest = std::fs::read_to_string(dir.join("dazzle.toml")).unwrap();
     assert!(manifest.contains("name    = \"hello\""), "{manifest}");
+    // The project is here, so the steps start at `dz run`, not `cd .` (T-0417).
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(!said.contains("cd ."), "{said}");
+    assert!(said.contains("    dz run\n"), "{said}");
+}
+
+/// A project made elsewhere still says to go there first.
+#[test]
+fn new_elsewhere_says_where_to_go() {
+    let dir = scratch("elsewhere");
+    let out = dz(&["new", "game"], &dir);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("    cd game\n    dz run\n"));
 }
 
 /// `--help` and `-h` after any command print that command's usage and succeed, as every

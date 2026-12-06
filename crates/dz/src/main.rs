@@ -1219,7 +1219,16 @@ fn greets_by_name() {
         eprintln!("error: cannot create `{path}`: {e}");
         return ExitCode::FAILURE;
     }
-    println!("created `{name}` in {path}; run it, or its test, with:\n\n    cd {path}\n    dz run\n    dz test");
+    // `cd .` is no step: the project made here is run from here (T-0417).
+    let here = std::env::current_dir().and_then(std::fs::canonicalize).ok();
+    let cd = if here.is_some() && std::fs::canonicalize(dir).ok() == here {
+        String::new()
+    } else {
+        format!("    cd {path}\n")
+    };
+    println!(
+        "created `{name}` in {path}; run it, or its test, with:\n\n{cd}    dz run\n    dz test"
+    );
     if with_agent {
         warn_inside_the_compiler(dir);
     }

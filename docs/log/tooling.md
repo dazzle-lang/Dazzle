@@ -3840,3 +3840,8 @@ that printed all of it, and `dz lsp --help` started the server. The lines are ta
 one usage text (`command_help`), so the two cannot disagree; a build command's adds that
 `dz --help` has the modes and flags they share. `api`, `query` and `rename` keep their own
 longer usage.
+
+## `dz new .` no longer says `cd .` (T-0417, M20; 2026-12-06)
+
+From the same report. A project made in the current folder is run from there, so the steps
+`dz new` prints start at `dz run`; one made elsewhere still starts with `cd`.
