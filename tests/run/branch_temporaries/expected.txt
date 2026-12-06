@@ -7,4 +7,10 @@ made fallback two
 kept fallback two
 dropped fallback two
 block done
+made and
+dropped and
+true true
+made or
+dropped or
+false true
 dropped kept

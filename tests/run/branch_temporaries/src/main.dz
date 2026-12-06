@@ -57,4 +57,12 @@ fn main() {
         println!("{} {}", hit.name, miss.name)
     }
     println!("block done")
+
+    // What the right side of `&&` or `||` makes is made, and dropped, only when it runs
+    // (T-0452).
+    for flag in [true, false] {
+        let both = flag && Noisy("and").name.len() == 3
+        let either = flag || Noisy("or").name.len() == 2
+        println!("{} {}", both, either)
+    }
 }

@@ -4654,6 +4654,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         if matches!(op, BinaryOp::And | BinaryOp::Or) {
             let a = self.expr(lhs);
             let before = self.out.last().map_or(0, Vec::len);
+            let drops_before = self.stmt_drops.len();
             let b = self.expr(rhs);
             if self.out.last().map_or(0, Vec::len) == before {
                 return Expr::binary(if op == BinaryOp::And { "&&" } else { "||" }, a, b);
@@ -4663,6 +4664,13 @@ impl<'g, 'a> Lower<'g, 'a> {
             let t = self.temp_of(&Ty::Bool, a);
             let mut then = lifted;
             then.push(Stmt::Assign { place: t.clone(), op: "=", value: b });
+            // Its temporaries are made only there, so they are dropped there too, once the
+            // answer is taken: at the end of the statement they are out of scope, and on the
+            // path that skipped the right side they were never made (T-0452).
+            let drops = self.stmt_drops.split_off(drops_before.min(self.stmt_drops.len()));
+            for (place, glue) in drops.into_iter().rev() {
+                then.push(Stmt::Expr(Expr::call(glue, vec![place])));
+            }
             let cond =
                 if op == BinaryOp::And { t.clone() } else { Expr::Unary("!", Box::new(t.clone())) };
             self.push(Stmt::If { cond, then, els: Vec::new() });
