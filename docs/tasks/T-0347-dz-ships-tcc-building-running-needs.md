@@ -60,11 +60,47 @@ TCC inside, `dz new` then `dz run` works on any machine, and a one-function edit
 On Windows, every program of the list passed through the bundled TCC (but `cmake`, for want
 of Ninja on the machine); Linux has run only in CI.
 
+**macOS: TinyCC cannot build Dazzle there (2026-12-06).** Read in TinyCC's sources at
+`TCC_COMMIT`, which is still `mob`'s newest commit (2026-11-28), so no newer one changes it:
+
+- TinyCC does target macOS: `configure` on Darwin builds `arm64-osx` or `x86_64-osx`
+  (`TCC_TARGET_MACHO`, `tccmacho.c`), links against the SDK's `.tbd` stubs, found at run time
+  through `libxcselect` (`tcc_add_macos_sdkpath`), and signs what it links with `codesign -s
+  -`. Its `configure` bakes in the include folder `xcrun --show-sdk-path` gives on the machine
+  that builds it, a versioned Xcode on GitHub's runners, so a release would have to name the
+  command line tools' and `/Applications/Xcode.app`'s, as Linux's names each distribution's.
+- **But its Mach-O output has no thread-local storage.** The code generator emits ELF's
+  local-exec sequence on every non-Windows target: `%fs:`-relative with `R_X86_64_TPOFF32`
+  (`x86_64-gen.c`, `gen_modrm_impl`), `mrs tpidr_el0` with `R_AARCH64_TLSLE_*` (`arm64-gen.c`,
+  `arm64_sym`). Darwin has no TLS block there; its thread-locals go through TLV descriptors in
+  `__thread_vars`, `__thread_data` and `__thread_bss`, none of which `tccmacho.c` writes. Its
+  only TLS line is `case STT_TLS:` in `convert_symbol` (commit `256b4ef6`, 2026-05-13, "fix:
+  TLS test failures on osx"), which lets such an object link, its variables laid out as
+  ordinary data. TinyCC's own TLS tests are skipped there: `tests/tests2/Makefile`, `ifeq
+  ($(CONFIG_OSX),yes)`, `SKIP += 144_tls.test 146_tls_extern.test # TLS runtime not supported
+  on Mach-O`.
+- **Every Dazzle program uses it**: the runtime's `_Thread_local` error text, error stamps
+  and last error, and `dz_thread_statics_registered` (`crates/dz_c/src/runtime.rs`, which on
+  macOS also calls dyld's `_tlv_atexit`), and every `#[thread_local]` static (`glue.rs`).
+- **And on macOS a bundled TCC would not spare an install.** It reads the SDK's headers and
+  links its `libSystem.tbd`, and `dz` loads libclang, all from Xcode's command line tools
+  (the release carries no libclang there), which bring clang with them: a Mac that could
+  build with TCC already has a compiler. TCC there would only make a debug build faster.
+
+So the release carries no TCC on macOS (`cmd_tcc` says why), and Xcode's clang is the
+system's compiler there.
+
 **What is left.**
 
-- **macOS**: whether TCC's Mach-O output builds Dazzle. Until then the release carries no TCC
-  there (`cmd_tcc` says so), and Xcode's clang, which any Mac that builds anything has, is
-  the system's compiler.
+- **macOS: the user's call, since "Done when" names it.** Options:
+  1. *Leave macOS on clang, and drop macOS from "Done when"* (recommended): installing nothing
+     is out of reach on macOS anyway, since the SDK and libclang come with the tools that
+     bring clang, and nothing else is gained but a faster debug build.
+  2. *The runtime avoids `_Thread_local` under `__TINYC__` on macOS*: its own thread-locals
+     and the `#[thread_local]` statics through `pthread_getspecific` keys, a call per access
+     and a second path for thread statics' drops, then macOS added to `cmd_tcc` and CI.
+  3. *Mach-O thread-locals in TinyCC*, upstream: TLV descriptors in the code generators and
+     `tccmacho.c`; then macOS as 2's last step, with nothing in Dazzle's runtime.
 - **Linux without the C library's development files**: TCC uses the system's headers,
   `crt1.o` and `libc.so`, from `libc6-dev` or `glibc-devel`. A machine without them needs
   them installed, or a bundled C library (musl) later.

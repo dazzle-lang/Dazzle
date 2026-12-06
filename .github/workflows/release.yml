@@ -69,7 +69,7 @@ jobs:
         run: python tools/release.py llvm --target ${{ matrix.target }} --out build/llvm
 
       # TinyCC, which a C build for debugging uses when no compiler is named (T-0347). macOS
-      # carries none yet: the step says so and leaves the folder empty.
+      # carries none: TinyCC has no thread-local storage on Mach-O; the step says so.
       - name: Build TCC
         run: python tools/release.py tcc --target ${{ matrix.target }} --out build/tcc
 

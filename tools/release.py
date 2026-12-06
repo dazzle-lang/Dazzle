@@ -15,7 +15,8 @@ What a release holds, so that the only thing `dz` asks of the machine is a C++ c
       lib/libclang.so            (Linux)
       lib/clang/<major>/include  clang's own headers (stddef.h, ...), which glibc's include
       lib/tcc/                   TinyCC, which a C build for debugging uses when no compiler
-                                 is named (T-0347; Linux and Windows)
+                                 is named (T-0347; Linux and Windows: on macOS TinyCC has no
+                                 thread-local storage)
       LICENSE, LICENSE-LLVM.txt, LICENSE-TCC.txt
 
 `dz` looks for libclang beside itself or in a `lib/` next to it before anywhere else, and
@@ -191,8 +192,9 @@ def cmd_tcc(args):
     if out.exists():
         shutil.rmtree(out)
     if args.target not in LINUX_TRIPLETS and not is_windows(args.target):
-        # Whether TCC's Mach-O output builds Dazzle is T-0347's open question. Until then
-        # macOS builds with Xcode's clang, which every Mac that builds anything has.
+        # TinyCC targets macOS, but its Mach-O output has no thread-local storage, which
+        # every Dazzle program's runtime uses (T-0347 has the evidence). macOS builds with
+        # Xcode's clang, which comes with the SDK and the libclang a build needs there.
         print(f"{args.target}: no TCC to bundle")
         out.mkdir(parents=True)
         return
