@@ -114,15 +114,11 @@ system's compiler there.
   anyway. macOS is out of "Done when". Turned down: the runtime keeping its thread-locals
   through `pthread_getspecific` under TCC on macOS (a call per access, and a second path for
   thread statics' drops, to spare no install), and Mach-O thread-locals in TinyCC upstream.
-- **Whether to bundle a C library on Linux, the user's call.** Without `libc6-dev` a build
-  now says what to install (above). Options:
-  1. *No: the message is enough* (recommended): it is one command, which most machines that
-     have built anything have run, and the program links against the same glibc as every
-     system library it uses (X11, OpenGL, ALSA, through raylib or SDL).
-  2. *Bundle musl's headers, `crt1.o` and `libc.a` beside TCC*, and point both TCC and the
-     `std` import's libclang at them: a static program, but one that cannot link a system
-     library built against glibc, so a game would still need the system's; and a release
-     larger by musl.
+- ~~**A C library bundled on Linux**~~: **decided 2026-12-06 (the user): no.** Without
+  `libc6-dev` a build says what to install (above), one command. Turned down: musl's
+  headers, `crt1.o` and `libc.a` beside TCC, which cannot link a system library built
+  against glibc (X11, OpenGL, ALSA, through raylib or SDL), would check `std` against
+  different headers in a debug build than in a release one, and grow the release.
 - **No compiler at all**, end to end: a Windows machine with no Visual Studio or LLVM running
   `dz new hello && dz run hello`. Since T-0342 (2026-12-05) C is the only output, so
   nothing stands in the way of trying it but the machine, which must be the user's own: CI's
