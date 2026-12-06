@@ -414,9 +414,10 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0257](tasks/T-0257-panic-in-game-code-must-not.md)** A panic in game code must not take down an editor that runs the game in-process · design, tooling
 
-## M14 — `dz test` — tests as a language feature (1 open)
+## M14 — `dz test` — tests as a language feature (2 open)
 
 - **[T-0442](tasks/T-0442-profiling-api-running-program-reads-allocations.md)** 'A profiling API a running program reads: allocations, memory, drops, zones' · feature, tooling
+- **[T-0445](tasks/T-0445-build-profiles-project-named-builds-their.md)** 'Build profiles: a project''s named builds, their flags, and log levels' · design, tooling
 
 ## M15 — `dz bench`, and the C++ comparison (2 open)
 
