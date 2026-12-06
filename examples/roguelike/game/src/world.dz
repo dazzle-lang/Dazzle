@@ -64,7 +64,11 @@ pub struct World {
     pub slain:  i32 = 0
     /// Steps to the player from each cell, `-1` where there is no way: what monsters walk
     /// down, worked out once a turn.
-    pub scent: List<i32>
+    pub scent: Grid<i32> = Grid<i32>(MAP_WIDTH, MAP_HEIGHT, UNREACHED)
+    /// Where a creature afraid of the player runs: down this, worked out from the scent when
+    /// one first asks in a round (`fresh`).
+    pub safety:       Grid<i32> = Grid<i32>(MAP_WIDTH, MAP_HEIGHT, UNREACHED)
+    pub safety_fresh: bool = false
     /// The level's shop, if it has one.
     pub shop: Shop? = none
     /// The level's traps, found and not.
@@ -130,10 +134,8 @@ pub struct World {
             map.set(level.start, Tile::Upstairs)
         }
         self.lay_traps(level.start, level.stairs)
-        scent.clear()
-        for _ in 0..(MAP_WIDTH * MAP_HEIGHT) as usize {
-            scent.push(-1)
-        }
+        scent.fill(UNREACHED)
+        safety_fresh = false
     }
 
     pub fn hero(&self) -> &Actor in self.actors@items {
@@ -371,9 +373,7 @@ pub struct World {
         }
         traps = level.traps
         map = level.map
-        scent.clear()
-        for _ in 0..(MAP_WIDTH * MAP_HEIGHT) as usize {
-            scent.push(-1)
-        }
+        scent.fill(UNREACHED)
+        safety_fresh = false
     }
 }

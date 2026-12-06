@@ -1,0 +1,160 @@
+// A value for every cell of a level, and the maps creatures steer by: how many steps each
+// cell is from somewhere, flooded outward over the cells a closure says may be walked
+// (T-0138). The map's tiles and what the player has seen are grids too.
+
+/// A value for each cell of a `width` by `height` level, row by row.
+pub struct Grid<T: Clone> {
+    pub width:  i32 = 0
+    pub height: i32 = 0
+    m_cells:    List<T>
+
+    /// What a cell owns, which writing the cell ends: nothing for a number or a tile, but a
+    /// grid of anything may be written.
+    tie @cells = m_cells[*]
+
+    /// Every cell `value`.
+    pub Grid(width: i32, height: i32, value: T) {
+        self.width = width
+        self.height = height
+        let cells = (width * height) as usize
+        m_cells.reserve(cells)
+        for _ in 0..cells {
+            m_cells.push(value.clone())
+        }
+    }
+
+    pub fn contains(&self, p: Point) -> bool {
+        return p.x >= 0 && p.y >= 0 && p.x < width && p.y < height
+    }
+
+    fn index(&self, p: Point) -> usize {
+        return (p.y * width + p.x) as usize
+    }
+
+    /// The value at `p`, which must be on the grid.
+    pub fn get(&self, p: Point) -> T {
+        return m_cells[self.index(p)].clone()
+    }
+
+    /// The value at `p`, or `outside` off the grid.
+    pub fn get_or(&self, p: Point, outside: T) -> T in outside@home {
+        if !self.contains(p) {
+            return outside
+        }
+        return m_cells[self.index(p)].clone()
+    }
+
+    /// Set the value at `p`; off the grid, nothing.
+    pub fn set(&mut self, p: Point, value: T) kills self@cells {
+        if self.contains(p) {
+            let i = self.index(p)
+            m_cells[i] = value
+        }
+    }
+
+    /// Every cell `value`.
+    pub fn fill(&mut self, value: T) kills self@cells {
+        for &mut c in m_cells {
+            c = value.clone()
+        }
+    }
+
+    /// The cell at a place in the row-by-row order, and back.
+    pub fn point_at(&self, i: usize) -> Point {
+        return Point{ x: i as i32 % width, y: i as i32 / width }
+    }
+
+    pub fn cells(&self) -> &List<T> {
+        return &m_cells
+    }
+}
+
+/// No way there: a cell a flood has not reached. Greater than any distance, so going down a
+/// field never steps onto one, and not negative, since a safety map's values are.
+pub const UNREACHED: i32 = 1000000
+
+/// How many steps each cell is from the nearest of `sources`, over cells `passable` says may
+/// be walked, as far as `reach`; `UNREACHED` for the rest. A source is reached whether or not
+/// it may be walked, so a flood may start where a monster stands.
+pub fn flood(
+    steps: &mut Grid<i32>,
+    sources: &[]Point,
+    reach: i32,
+    passable: view fn(Point) -> bool
+) {
+    steps.fill(UNREACHED)
+    let mut frontier = Deque<Point>()
+    for &s in sources {
+        if steps.contains(s) && steps.get(s) == UNREACHED {
+            steps.set(s, 0)
+            frontier.push_back(s)
+        }
+    }
+    loop {
+        let p = frontier.pop_front() or break
+        let here = steps.get(p)
+        if here >= reach {
+            continue
+        }
+        for n in NEIGHBOURS {
+            let q = p + n
+            if steps.contains(q) && steps.get(q) == UNREACHED && passable(q) {
+                steps.set(q, here + 1)
+                frontier.push_back(q)
+            }
+        }
+    }
+}
+
+/// The scent turned over: from each cell, how far it is to safety from what `steps` measures
+/// the distance to, in tenths of a step. Each reached cell starts at -1.2 times its distance,
+/// so the far side of a room is better than the corner nearest; then every cell is settled to
+/// at most a step more than its best neighbour, so a fleeing creature walks downhill round
+/// walls to open ground rather than into the nearest dead end (the "safety map" of Brogue).
+/// Cells `passable` says no to, and those `steps` did not reach, keep `UNREACHED`.
+pub fn safety_from(safety: &mut Grid<i32>, steps: &Grid<i32>, passable: view fn(Point) -> bool) {
+    safety.fill(UNREACHED)
+    let mut open = Deque<Point>()
+    for i, &d in steps.cells().indexed() {
+        let p = steps.point_at(i)
+        if d != UNREACHED && passable(p) {
+            safety.set(p, -d * 12)
+            open.push_back(p)
+        }
+    }
+    // Settle: a cell more than one above a neighbour comes down to it, and its own
+    // neighbours are looked at again. Values only go down, so it ends.
+    loop {
+        let p = open.pop_front() or break
+        let v = safety.get(p) + 10
+        for n in NEIGHBOURS {
+            let q = p + n
+            if safety.contains(q) && safety.get(q) != UNREACHED && safety.get(q) > v {
+                safety.set(q, v)
+                open.push_back(q)
+            }
+        }
+    }
+}
+
+/// The step from `from` to the neighbour with the least value in `field`, among those `free`
+/// allows, if it is less than `from`'s own: down the field. A zero step when none is.
+pub fn downhill(field: &Grid<i32>, from: Point, free: view fn(Point) -> bool) -> Point {
+    let mut best = Point{}
+    let mut least = field.get_or(from, UNREACHED)
+    if least == UNREACHED {
+        return best
+    }
+    for n in NEIGHBOURS {
+        let q = from + n
+        let v = field.get_or(q, UNREACHED)
+        if v == UNREACHED || !free(q) {
+            continue
+        }
+        if v < least {
+            best = n
+            least = v
+        }
+    }
+    return best
+}

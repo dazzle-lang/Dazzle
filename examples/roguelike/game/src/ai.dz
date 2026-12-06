@@ -1,60 +1,36 @@
 const SCENT_REACH: i32 = 24
 
 impl World {
-    fn scent_at(&self, p: Point) -> i32 {
-        if !self.map.contains(p) {
-            return -1
-        }
-        return self.scent[(p.y * self.map.width + p.x) as usize]
-    }
-
     /// Work out how many steps each cell is from the player, as far as `SCENT_REACH`, by
-    /// spreading outward from where they stand.
+    /// spreading outward from where they stand. The safety map, made from it, is out of date.
     pub fn spread_scent(&mut self) {
-        for &mut s in self.scent {
-            s = -1
-        }
-        let width = self.map.width
         let origin = self.hero().at
-        let mut frontier = Deque<Point>()
-        self.scent[(origin.y * width + origin.x) as usize] = 0
-        frontier.push_back(origin)
-        loop {
-            let p = frontier.pop_front() or break
-            let here = self.scent_at(p)
-            if here >= SCENT_REACH {
-                continue
-            }
-            for n in NEIGHBOURS {
-                let q = p + n
-                if self.map.walkable(q) && self.scent_at(q) < 0 {
-                    self.scent[(q.y * width + q.x) as usize] = here + 1
-                    frontier.push_back(q)
-                }
-            }
-        }
+        flood(&mut self.scent, [origin], SCENT_REACH, fn(p) { return self.map.walkable(p) })
+        self.safety_fresh = false
     }
 
-    /// The neighbouring step that best follows the scent: down it when `closer`, up it
-    /// otherwise. A zero step when no free neighbour is any better than staying.
-    fn follow_scent(&self, from: Point, closer: bool) -> Point {
-        let mut best = Point{}
-        let mut best_scent = self.scent_at(from)
-        if best_scent < 0 {
-            return best
+    /// The safety map, made from the scent the first time a monster asks for it this round:
+    /// most rounds nobody is afraid.
+    fn ensure_safety(&mut self) {
+        if self.safety_fresh {
+            return
         }
-        for n in NEIGHBOURS {
-            let q = from + n
-            let s = self.scent_at(q)
-            if s < 0 || !self.is_free(q) && s != 0 {
-                continue
-            }
-            if closer && s < best_scent || !closer && s > best_scent {
-                best = n
-                best_scent = s
-            }
-        }
-        return best
+        safety_from(&mut self.safety, &self.scent, fn(p) { return self.map.walkable(p) })
+        self.safety_fresh = true
+    }
+
+    /// The neighbouring step down the scent to the player, onto a free cell or the player's
+    /// own, which is a blow. A zero step when no neighbour is any closer.
+    fn follow_scent(&self, from: Point) -> Point {
+        let hero_at = self.hero().at
+        return downhill(&self.scent, from, fn(q) { return q == hero_at || self.is_free(q) })
+    }
+
+    /// The step down the safety map, away from the player towards open ground. A zero step
+    /// when every free neighbour is worse.
+    fn flee_step(&mut self, from: Point) -> Point {
+        self.ensure_safety()
+        return downhill(&self.safety, from, fn(q) { return self.is_free(q) })
     }
 
     /// Every monster's turn, in the order they were made.
@@ -144,7 +120,7 @@ impl World {
                         return
                     }
                 }
-                let mut dir = self.follow_scent(me.at, true)
+                let mut dir = self.follow_scent(me.at)
                 if dir.is_zero() {
                     // The scent is gone: towards where the player was last seen, and past
                     // it, where this one has not been.
@@ -153,7 +129,7 @@ impl World {
                 let _ = self.step(who, dir)
             }
             case Fleeing {
-                let dir = self.follow_scent(me.at, false)
+                let dir = self.flee_step(me.at)
                 if dir.is_zero() {
                     // Cornered: it turns and bites.
                     if apart == 1 {

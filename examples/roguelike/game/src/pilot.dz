@@ -1,29 +1,30 @@
 // A player that plays by itself, knowing only what the player has seen: the test plays
 // whole games with it, and the front end's `A` key hands it the turn.
 
-/// A seen, walkable cell beside one not yet seen: somewhere exploring can go on from.
-fn is_frontier(world: &World, p: Point) -> bool {
-    if !world.map.is_seen(p) || !world.map.walkable(p) {
-        return false
-    }
-    for n in NEIGHBOURS {
-        let q = p + n
-        if world.map.contains(q) && !world.map.is_seen(q) {
-            return true
-        }
-    }
-    return false
-}
-
-fn has_loot(world: &World, p: Point) -> bool {
-    if !world.map.is_seen(p) {
-        return false
-    }
-    let key = world.loot_at(p) or return false
-    return world.affordable(key)
-}
-
 impl World {
+    /// A seen, walkable cell beside one not yet seen: somewhere exploring can go on from.
+    fn is_frontier(&self, p: Point) -> bool {
+        if !self.map.is_seen(p) || !self.map.walkable(p) {
+            return false
+        }
+        for n in NEIGHBOURS {
+            let q = p + n
+            if self.map.contains(q) && !self.map.is_seen(q) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Something lying at `p` the player has seen and could take.
+    fn has_loot(&self, p: Point) -> bool {
+        if !self.map.is_seen(p) {
+            return false
+        }
+        let key = self.loot_at(p) or return false
+        return self.affordable(key)
+    }
+
     /// Whether the player could take `key` now: free, or priced within their purse.
     pub(module) fn affordable(&self, key: Key<Loot>) -> bool {
         let l = self.loot.get(key) or return false
@@ -32,53 +33,59 @@ impl World {
 
     /// The first step of the shortest way, over cells the player has seen, to the nearest cell
     /// `wanted` says yes to; `none` when there is none to reach. Monsters are walked around.
-    fn first_step_to(&self, wanted: fn(&World, Point) -> bool, over_traps: bool) -> Point? {
-        let width = self.map.width
+    fn first_step_to(&self, wanted: view fn(Point) -> bool, over_traps: bool) -> Point? {
         let origin = self.hero().at
-        // For each cell, the cell it was reached from, as a place in this list; -1 not reached.
-        // Sized once: grown a push at a time it would double past the map's 9 KiB to 16 KiB,
-        // a block the region takes from the heap, on every search (T-0334).
-        let cells = (width * self.map.height) as usize
-        let mut from = List<i32>()
-        from.reserve(cells)
-        for _ in 0..cells {
-            from.push(-1)
-        }
-        let start = origin.y * width + origin.x
-        from[start as usize] = start
+        // For each cell, the cell it was reached from, as a place in the grid's order; -1 not
+        // reached. Made at the map's size once: grown a push at a time it would double past the
+        // map's 9 KiB to 16 KiB, a block the region takes from the heap, on every search
+        // (T-0334).
+        let mut from = Grid<i32>(self.map.width, self.map.height, -1)
+        let start = origin.y * from.width + origin.x
+        from.set(origin, start)
         let mut frontier = Deque<Point>()
         frontier.push_back(origin)
         loop {
             let p = frontier.pop_front() or break
-            if p != origin && wanted(&self, p) {
+            if p != origin && wanted(p) {
                 // Walk back to the cell reached straight from the origin.
-                let mut at = p.y * width + p.x
-                while from[at as usize] != start {
-                    at = from[at as usize]
+                let mut at = p
+                while from.get(at) != start {
+                    at = from.point_at(from.get(at) as usize)
                 }
-                return Point{ x: at % width, y: at / width } - origin
+                return at - origin
             }
             for n in NEIGHBOURS {
                 let q = p + n
-                if !self.map.is_seen(q) || !self.map.walkable(q) {
-                    continue
-                }
-                let i = (q.y * width + q.x) as usize
-                if from[i] >= 0 {
+                if !self.map.is_seen(q) || !self.map.walkable(q) || from.get(q) >= 0 {
                     continue
                 }
                 // Someone standing in the way is walked around, unless they stand on the goal.
                 // So is a trap it knows of, unless that is where it is going, or there is no
                 // other way on (`over_traps`).
                 let trap = !over_traps && self.known_trap(q)
-                if (self.actor_at(q) != none || trap) && !wanted(&self, q) {
+                if (self.actor_at(q) != none || trap) && !wanted(q) {
                     continue
                 }
-                from[i] = p.y * width + p.x
+                from.set(q, p.y * from.width + p.x)
                 frontier.push_back(q)
             }
         }
         return none
+    }
+
+    /// The monsters in sight that are not at peace, nearest the player first. Kept by key:
+    /// a `List<&Actor>` checks, but does not compile to C yet (T-0449).
+    fn foes_in_sight(&self) -> List<Key<Actor>> {
+        let at = self.hero().at
+        let mut foes = List<Key<Actor>>()
+        for key, _ in self.actors.filter(fn(entry) {
+            let (_, a) = entry
+            return !a.is_player() && !a.is_peaceful() && self.map.is_visible(a.at)
+        }) {
+            foes.push(key)
+        }
+        foes.sort_by(fn(a, b) { return self.distance_to(a, at) < self.distance_to(b, at) })
+        return foes
     }
 
     /// Whether a foe in `foes` is one the pilot should get ready for: strong, or many.
@@ -86,11 +93,12 @@ impl World {
         if foes.len() >= 3 {
             return true
         }
-        for &who in foes {
-            let a = self.actors.get(who) or continue
-            if breed(a.kind).xp >= 25 {
-                return true
-            }
+        let strong = fn(who: &Key<Actor>) -> bool {
+            let a = self.actors.get(who) or return false
+            return breed(a.kind).xp >= 25
+        }
+        for _ in foes.filter(strong) {
+            return true
         }
         return false
     }
@@ -103,10 +111,8 @@ impl World {
         for &who in foes {
             let centre = self.actors.get(who) or continue
             let mut burnt = 0
-            for &other in foes {
-                if self.distance_to(other, centre.at) <= 2 {
-                    burnt += 1
-                }
+            for _ in foes.filter(fn(other) { return self.distance_to(other, centre.at) <= 2 }) {
+                burnt += 1
             }
             if burnt > most {
                 most = burnt
@@ -144,11 +150,8 @@ impl World {
     /// How far the nearest of `foes` stands from `p`.
     fn nearest_of(&self, foes: &List<Key<Actor>>, p: Point) -> i32 {
         let mut nearest = 1000
-        for &who in foes {
-            let d = self.distance_to(who, p)
-            if d < nearest {
-                nearest = d
-            }
+        for d in foes.map(fn(who) { return self.distance_to(who, p) }) {
+            nearest = nearest.min(d)
         }
         return nearest
     }
@@ -160,6 +163,44 @@ impl World {
             let a = self.actors.get(who) or continue
             if self.in_line_of_fire(at, a.at, range) {
                 return a.at
+            }
+        }
+        return none
+    }
+
+    /// A step toward something a quest still wants, if one is in reach and the player is fit
+    /// for it: a creature of the kind a `Slay` quest counts, in sight, or the thing a `Find`
+    /// quest names, lying where the player has seen it.
+    fn quest_step(&self) -> Point? {
+        let hero = self.hero()
+        for &q in self.quests.filter(fn(q) { return !q.done }) {
+            switch q.goal {
+                case Slay(s) {
+                    if hero.hp * 3 < hero.max_hp * 2 {
+                        continue
+                    }
+                    let kind = s.kind
+                    let quarry = fn(p: Point) -> bool {
+                        let who = self.actor_at(p) or return false
+                        let a = self.actors.get(who) or return false
+                        return a.kind == kind && self.map.is_visible(p)
+                    }
+                    if let dir = self.first_step_to(quarry, false) {
+                        return dir
+                    }
+                }
+                case Find(&f) {
+                    let name = f.name.as_str()
+                    let wanted = fn(p: Point) -> bool {
+                        let key = self.loot_at(p) or return false
+                        let l = self.loot.get(key) or return false
+                        return self.map.is_seen(p) && l.item.name.as_str() == name && self.affordable(key)
+                    }
+                    if let dir = self.first_step_to(wanted, false) {
+                        return dir
+                    }
+                }
+                default {}
             }
         }
         return none
@@ -182,7 +223,7 @@ impl World {
         if let slot = scroll_slot(hero, Spell::Mapping) {
             return Action::Use{ slot: slot }
         }
-        let foes = self.monsters_in_sight()
+        let foes = self.foes_in_sight()
         if self.hard_fight(&foes) {
             for effect in [Effect::Hasted, Effect::Mighty, Effect::Shielded] {
                 if let slot = elixir_slot(hero, effect) {
@@ -247,37 +288,55 @@ impl World {
                 }
             }
         }
-        let room = hero.pack.len() < PACK_SIZE
-        if room && has_loot(&self, hero.at) {
-            return Action::PickUp{}
-        }
-        if room {
-            if let dir = self.first_step_to(has_loot, false) {
+        // One that shoots or casts from afar is gone after, rather than left to wear the player
+        // down while it explores: what the pilot did until it could follow a closure.
+        if foes.len() > 0 {
+            let shooter = fn(p: Point) -> bool {
+                let who = self.actor_at(p) or return false
+                let a = self.actors.get(who) or return false
+                let b = breed(a.kind)
+                return !a.is_peaceful() && self.map.is_visible(p) && (b.reach > 1 || b.bolt != none)
+            }
+            if let dir = self.first_step_to(shooter, false) {
                 return Action::Step{ dir: dir }
             }
         }
-        if let dir = self.first_step_to(is_frontier, false) {
+        let room = hero.pack.len() < PACK_SIZE
+        if room && self.has_loot(hero.at) {
+            return Action::PickUp{}
+        }
+        // What a quest asks for, before anything else lying about.
+        if room {
+            if let dir = self.quest_step() {
+                return Action::Step{ dir: dir }
+            }
+        }
+        let loot = fn(p: Point) -> bool { return self.has_loot(p) }
+        let frontier = fn(p: Point) -> bool { return self.is_frontier(p) }
+        let stairs = fn(p: Point) -> bool { return self.map.is_seen(p) && self.map.tile(p) == Tile::Stairs }
+        if room {
+            if let dir = self.first_step_to(loot, false) {
+                return Action::Step{ dir: dir }
+            }
+        }
+        if let dir = self.first_step_to(frontier, false) {
             return Action::Step{ dir: dir }
         }
         if self.map.tile(hero.at) == Tile::Stairs {
             return Action::Descend{}
         }
-        if let dir = self.first_step_to(is_stairs, false) {
+        if let dir = self.first_step_to(stairs, false) {
             return Action::Step{ dir: dir }
         }
         // A trap it knows of stands in the only way on: over it, rather than waiting for ever.
-        if let dir = self.first_step_to(is_frontier, true) {
+        if let dir = self.first_step_to(frontier, true) {
             return Action::Step{ dir: dir }
         }
-        if let dir = self.first_step_to(is_stairs, true) {
+        if let dir = self.first_step_to(stairs, true) {
             return Action::Step{ dir: dir }
         }
         return Action::Wait{}
     }
-}
-
-fn is_stairs(world: &World, p: Point) -> bool {
-    return world.map.is_seen(p) && world.map.tile(p) == Tile::Stairs
 }
 
 fn potion_slot(hero: &Actor) -> usize? {

@@ -67,6 +67,8 @@ struct Ui {
     pub aiming: Aiming = Aiming::Bow{}
     /// Which of the targets the mark is on, when cycling with Tab.
     pub target: usize = 0
+    /// Whether the map shows the scent monsters follow (F3).
+    pub fields: bool = false
 }
 
 fn shade(c: rl::Color, lit: bool) -> rl::Color {
@@ -144,6 +146,23 @@ fn draw_map(world: &World) {
             }
             rl::DrawRectangle(a.at.x * CELL, a.at.y * CELL, CELL, CELL, rl::Color{ r: 18, g: 18, b: 28, a: 255 })
             glyph(breed(a.kind).glyph, a.at, color)
+        }
+    }
+}
+
+/// The scent monsters walk down, over the cells the player has seen: the nearer the player, the
+/// stronger the tint. What `flood` worked out for the monsters' last round.
+#[main_thread]
+fn draw_fields(world: &World) {
+    for y in 0..world.scent.height {
+        for x in 0..world.scent.width {
+            let p = Point{ x: x, y: y }
+            let d = world.scent.get(p)
+            if d == UNREACHED || !world.map.is_seen(p) {
+                continue
+            }
+            let strength = (24 - d).max(0) * 6
+            rl::DrawRectangle(x * CELL, y * CELL, CELL, CELL, rl::Color{ r: 60, g: 200, b: 120, a: strength as u8 })
         }
     }
 }
@@ -364,6 +383,9 @@ fn draw(world: &World, ui: &Ui, screen: &Screen, save_path: &Path) {
         }
         case Playing {
             draw_game(world)
+            if ui.fields {
+                draw_fields(world)
+            }
             switch ui.mode {
                 case Look, Aim {
                     draw_mark(world, ui)
@@ -696,6 +718,9 @@ fn update(
             if rl::IsKeyPressed(rl::KEY_F9) {
                 load_or_say(world, save_path)
                 ui = Ui{}
+            }
+            if rl::IsKeyPressed(rl::KEY_F3) {
+                ui.fields = !ui.fields
             }
             if let action = read_action(world, ui, &mut next) {
                 world.act(action)

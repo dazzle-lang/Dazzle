@@ -13,54 +13,37 @@ pub enum Tile {
 pub struct Map {
     pub width:  i32 = 0
     pub height: i32 = 0
-    m_tiles:    List<Tile>
-    m_visible:  List<bool>
-    m_seen:     List<bool>
+    m_tiles:    Grid<Tile>
+    m_visible:  Grid<bool>
+    m_seen:     Grid<bool>
 
     /// A level of solid rock.
     pub Map(width: i32, height: i32) {
         self.width = width
         self.height = height
-        let cells = (width * height) as usize
-        m_tiles.reserve(cells)
-        m_visible.reserve(cells)
-        m_seen.reserve(cells)
-        for _ in 0..cells {
-            m_tiles.push(Tile::Wall)
-            m_visible.push(false)
-            m_seen.push(false)
-        }
+        m_tiles = Grid<Tile>(width, height, Tile::Wall)
+        m_visible = Grid<bool>(width, height, false)
+        m_seen = Grid<bool>(width, height, false)
     }
 
     pub fn contains(&self, p: Point) -> bool {
-        return p.x >= 0 && p.y >= 0 && p.x < width && p.y < height
-    }
-
-    fn at(&self, p: Point) -> usize {
-        return (p.y * width + p.x) as usize
+        return m_tiles.contains(p)
     }
 
     /// The cell at `p`, and rock anywhere off the map.
     pub fn tile(&self, p: Point) -> Tile {
-        if !self.contains(p) {
-            return Tile::Wall
-        }
-        return m_tiles[self.at(p)]
+        return m_tiles.get_or(p, Tile::Wall)
     }
 
     pub fn set(&mut self, p: Point, tile: Tile) {
-        if self.contains(p) {
-            m_tiles[self.at(p)] = tile
-        }
+        m_tiles.set(p, tile)
     }
 
     /// The first cell of `tile`, row by row.
     pub fn find(&self, tile: Tile) -> Point? {
-        for y in 0..height {
-            for x in 0..width {
-                if self.tile(Point{ x: x, y: y }) == tile {
-                    return Point{ x: x, y: y }
-                }
+        for i, &t in m_tiles.cells().indexed() {
+            if t == tile {
+                return m_tiles.point_at(i)
             }
         }
         return none
@@ -77,42 +60,33 @@ pub struct Map {
     }
 
     pub fn is_visible(&self, p: Point) -> bool {
-        return self.contains(p) && m_visible[self.at(p)]
+        return m_visible.get_or(p, false)
     }
 
     pub fn is_seen(&self, p: Point) -> bool {
-        return self.contains(p) && m_seen[self.at(p)]
+        return m_seen.get_or(p, false)
     }
 
     /// Nothing is in sight, before a field of view is worked out again.
     pub fn hide_all(&mut self) {
-        for &mut v in m_visible {
-            v = false
-        }
+        m_visible.fill(false)
     }
 
     /// `p` is in sight, and remembered from now on.
     pub fn reveal(&mut self, p: Point) {
-        if self.contains(p) {
-            let i = self.at(p)
-            m_visible[i] = true
-            m_seen[i] = true
-        }
+        m_visible.set(p, true)
+        m_seen.set(p, true)
     }
 
     /// Put back what a saved game remembered of `p`.
     pub fn remember(&mut self, p: Point) {
-        if self.contains(p) {
-            m_seen[self.at(p)] = true
-        }
+        m_seen.set(p, true)
     }
 
     pub fn seen_count(&self) -> i32 {
         let mut n = 0
-        for &s in m_seen {
-            if s {
-                n += 1
-            }
+        for _ in m_seen.cells().filter(fn(s) { return s }) {
+            n += 1
         }
         return n
     }

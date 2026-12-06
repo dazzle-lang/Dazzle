@@ -1,28 +1,35 @@
-seed 1: died on level 1 after 28 turns, 0 slain, level 1, 0 gold, 0 cast, 13 lines
-  quests done: none
-seed 2: won on level 6 after 2360 turns, 106 slain, level 12, 96 gold, 1 cast, 828 lines
+seed 1: won on level 6 after 2327 turns, 137 slain, level 15, 79 gold, 1 cast, 999 lines
+  quests done: slay 4 of the goblin; reach level 5; see 2900 places
+seed 2: died on level 4 after 1160 turns, 44 slain, level 6, 56 gold, 1 cast, 342 lines
   quests done: slay 6 of the bat; reach level 3; see 2400 places; find a potion of speed
-seed 3: died on level 2 after 495 turns, 13 slain, level 3, 7 gold, 0 cast, 110 lines
-  quests done: find a healing potion
-seed 4: died on level 1 after 111 turns, 5 slain, level 2, 0 gold, 0 cast, 42 lines
+seed 3: died on level 5 after 1453 turns, 77 slain, level 9, 35 gold, 1 cast, 640 lines
+  quests done: slay 5 of the cave spider; see 2400 places; find a healing potion
+seed 4: died on level 1 after 121 turns, 3 slain, level 1, 0 gold, 0 cast, 31 lines
   quests done: none
-seed 5: died on level 1 after 110 turns, 2 slain, level 1, 22 gold, 0 cast, 21 lines
-  quests done: none
-seed 6: won on level 6 after 2206 turns, 113 slain, level 13, 132 gold, 2 cast, 950 lines
-  quests done: slay 4 of the goblin; reach level 6; see 2800 places; find a scroll of fire
-seed 7: won on level 6 after 2011 turns, 91 slain, level 11, 168 gold, 1 cast, 681 lines
+seed 5: died on level 2 after 300 turns, 10 slain, level 2, 52 gold, 1 cast, 78 lines
+  quests done: find a potion of might
+seed 6: died on level 3 after 865 turns, 42 slain, level 5, 132 gold, 0 cast, 283 lines
+  quests done: slay 4 of the goblin; see 2800 places; find a scroll of fire
+seed 7: won on level 6 after 2234 turns, 119 slain, level 13, 145 gold, 1 cast, 833 lines
   quests done: slay 4 of the goblin; reach level 5; see 3000 places
-seed 8: won on level 6 after 2318 turns, 119 slain, level 13, 216 gold, 2 cast, 1077 lines
+seed 8: won on level 6 after 2227 turns, 116 slain, level 13, 143 gold, 1 cast, 852 lines
   quests done: slay 4 of the goblin; reach level 3; see 2500 places; find a healing potion
-seed 5: saved on level 1 at turn 110 with 1 effects, 0 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 110
+seed 5: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 300
 seed 6: saved on level 1 at turn 120 with 0 effects, 0 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320
 seed 7: saved on level 1 at turn 120 with 0 effects, 1 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 320
+field:    1    1    1    2    #    9    9    9    9    9   10   11   12   13     -16  -16  -16  -24    # -108 -108 -108 -108 -116 -126 -136 -146 -156
+field:    1    0    1    2    #    8    8    8    8    9   10   11   12   13     -26  -26  -26  -26    #  -98  -98  -98 -106 -116 -126 -136 -146 -156
+field:    1    1    1    2    #    7    7    7    8    9   10   11   12   13     -26  -36  -36  -36    #  -88  -88  -96 -106 -116 -126 -136 -146 -156
+field:    2    2    2    2    #    6    6    7    8    9   10   11   12   13     -28  -36  -46  -46    #  -78  -86  -96 -106 -116 -126 -136 -146 -156
+field:    3    3    3    3    #    5    6    7    8    9   10   11   12   13     -38  -38  -46  -56    #  -76  -86  -96 -106 -116 -126 -136 -146 -156
+field:    4    4    4    4    4    5    6    7    8    9   10   11   12   13     -48  -48  -48  -56  -66  -76  -86  -96 -106 -116 -126 -136 -146 -156
+flees: (2, 2) (2, 3) (3, 4) (4, 5) (5, 5) (6, 5) (7, 5) (8, 5) (9, 5) (10, 5) (11, 5) (12, 5)
 seed 2: up again true, as it was true, reads back true, down again true, as it was true, replays true
 seed 6: up again true, as it was true, reads back true, down again true, as it was true, replays true
 seed 8: up again true, as it was true, reads back true, down again true, as it was true, replays true
-seed 6: saved on level 3 at turn 900 with 0 effects, 2 traps, a shop true, 4 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 1100
-seed 2: saved on level 4 at turn 1300 with 0 effects, 0 traps, a shop true, 4 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 1500
-seed 8: saved on level 5 at turn 1700 with 1 effects, 2 traps, a shop false, 4 quests begun, 1 cast: reads back the same true, replays true, plays on the same true to turn 1900
+seed 7: saved on level 3 at turn 900 with 0 effects, 0 traps, a shop false, 3 quests begun, 1 cast: reads back the same true, replays true, plays on the same true to turn 1100
+seed 1: saved on level 4 at turn 1300 with 0 effects, 2 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 1500
+seed 8: saved on level 5 at turn 1700 with 0 effects, 0 traps, a shop true, 4 quests begun, 1 cast: reads back the same true, replays true, plays on the same true to turn 1900
 refused: nothing true, another version true, half a save true, a whole one false
 replays refused: nothing true, a wrong action true, a short one true
 looked: You. On a doorway.

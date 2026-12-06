@@ -9,7 +9,7 @@ area: language
 
 **In the 0.3 plan since 2026-11-29**, as its seventh part, ahead of M21 and M22
 (`docs/tasks/README.md`). **The program is a roguelike**, the user's choice that day:
-`examples/roguelike`, about 5,300 lines of the 10,000 so far (with its sim, 2026-12-05).
+`examples/roguelike`, about 5,800 lines of the 10,000 so far (with its sim and frame loop, 2026-12-06).
 
 **Where it stands (checked 2026-12-06).** The three features of "Next, from 2026-11-30"
 below are all done (quests, aimed spells, menus and the replay). What that section left:
@@ -28,8 +28,8 @@ too.
 
 | Piece | Location |
 |---|---|
-| The rules, over `std` only: module `rogue` | `examples/roguelike/game/src/` — `world.dz` (the `World`, a turn), `combat.dz` (blows), `effect.dz` (what lasts: poison, haste, …), `ranged.dz` (bows, arrows, wands, a missile's flight), `shop.dz`, `trap.dz`, `replay.dz` (a game as its seed and actions), `describe.dz` (a cell, and the quests, in words), `quest.dz` (goals, their progress noted where things happen, rewards), `ai.dz`, `pack.dz` (items and spells), `save.dz` (a game as text, and read back), `fov.dz`, `dungeon.dz`, `map.dz`, `actor.dz`, `item.dz`, `log.dz`, `rng.dz`, `point.dz` |
-| An autopilot that knows only what the player has seen | `examples/roguelike/game/src/pilot.dz` |
+| The rules, over `std` only: module `rogue` | `examples/roguelike/game/src/` — `world.dz` (the `World`, a turn), `combat.dz` (blows), `effect.dz` (what lasts: poison, haste, …), `ranged.dz` (bows, arrows, wands, a missile's flight), `shop.dz`, `trap.dz`, `replay.dz` (a game as its seed and actions), `describe.dz` (a cell, and the quests, in words), `quest.dz` (goals, their progress noted where things happen, rewards), `grid.dz` (a value per cell; the scent and safety maps, flooded over a closure), `ai.dz`, `pack.dz` (items and spells), `save.dz` (a game as text, and read back), `fov.dz`, `dungeon.dz`, `map.dz`, `actor.dz`, `item.dz`, `log.dz`, `rng.dz`, `point.dz` |
+| An autopilot that knows only what the player has seen, steering by closures | `examples/roguelike/game/src/pilot.dz` |
 | The window, with raylib: a pack screen, a look command, aiming | `examples/roguelike/src/main.dz` |
 | Whole games played headless, the world checked after every turn and each game replayed to the same world; games saved on levels 1 to 5, read back, replayed, and played on beside the ones never put down | `tests/run/roguelike_sim/` |
 | The window's loop without the window, for `tools/bench_regions.py` | `tests/bench_programs/roguelike_frames/` |
@@ -61,7 +61,8 @@ warning, `tests/bench_programs/roguelike_frames` still building, and
 on the heap, or why not. The window is checked by eye on display `:0`. Each feature records
 what it found about the language under a heading of its own.
 
-1. **Steering by maps, with closures** (about 500 lines). *In the game:* a generic `Grid<T>`
+1. **Steering by maps, with closures** (about 500 lines). **Done 2026-12-06**, "Steering by
+   maps" above. *In the game:* a generic `Grid<T>`
    over the level (`game/src/grid.dz`) with a Dijkstra flood, `flood(sources, passable)`,
    taking where to walk as a closure. The scent monsters follow becomes one; a fleeing
    monster walks a safety map, the scent turned over and flooded again, so it runs to open
@@ -308,6 +309,86 @@ warm, and one edit to a body then a rebuild, with the numbers beside
 that, toward 10,000, is chosen from what those three found: write it as the next "Next".
 If a feature finds that D-0142 hurts (a caller that wanted the list, an offer that was
 wrong), stop growing and write that up first, since the user decided it from 4,500 lines.
+
+## Steering by maps (2026-12-06)
+
+Feature 1 of "Next, from 2026-12-06". `game/src/grid.dz`: a `Grid<T: Clone>`, a value for
+each cell, and three free functions that take where to walk as a `view fn(Point) -> bool`:
+`flood` (steps from the nearest of some cells), `safety_from` (the scent turned over, in tenths
+of a step, settled so a creature runs round walls to open ground) and `downhill`. The `Map` is
+three grids, `Grid<Tile>` and two `Grid<bool>`; the scent monsters follow is a `Grid<i32>`
+flooded with `fn(p) { return self.map.walkable(p) }`, and a fleeing monster walks down a
+safety map worked out the first time one asks in a round. The autopilot's `first_step_to`
+takes a `view fn(Point) -> bool`, so its three free helpers became closures over `self`; it
+chases what its quests want (a `Slay` quest's kind in sight, a `Find` quest's name lying
+seen), each a closure capturing the quest's own data; it goes after what shoots or casts at
+it from afar, which it never did; and it gathers its foes with `filter` over the `SlotMap`,
+counts with `filter` over a `List` and finds the nearest with `map`. The window shows the
+scent on F3. The sim prints a small room's step and safety fields and a creature's flight
+round a wall, headless; seen on display `:0`, the scent fading from the player through the
+doors. 5,536 lines to 5,777 with the sim and frame loop: `grid.dz` is 160, and `map.dz` lost
+40 to it.
+
+**For the clauses.** The game, functions 199 to 211, with a clause 54 to 57, all three in
+`grid.dz`: `get_or`'s `in outside@home` and `set`'s and `fill`'s `kills self@cells`, which
+`dz fix` wrote once the grid declared `tie @cells = m_cells[*]`, as `DZ0415`'s help said to
+(the tie by hand, as `Log`'s was). Writing an element of a `Grid<T>` kills what it owned, but
+**on `Grid<Tile>` and `Grid<bool>` the clause cost `Map` nothing**: `Map::set` and `reveal` call
+`m_tiles.set` and have no clause, since a plain element owns nothing. No existing signature
+changed. `World` gained two fields (`safety`, `safety_fresh`) and `scent` changed type: no
+signature changed. The window 29 to 30 functions, clauses 7; the sim 15 to 16, clauses 1. The
+three questions since r183: no `kills self` written; no `DZ0413`; `World`'s new fields changed
+nothing.
+
+**Closures at this size.** Eleven closures, every one capturing `self` and most a local too,
+in five files. **They cost nothing in the checker**: a closure reading `self.map` handed
+beside `&mut self.scent` is accepted (`flood(&mut self.scent, [origin], SCENT_REACH, fn(p) {
+return self.map.walkable(p) })`), and so is one capturing the `&str` of a quest's name while
+`first_step_to` walks. What failed was below the checker.
+
+**What it met.**
+
+- **A compiler bug, a crash**, [T-0450](T-0450-closure-capturing-local-that-view-text.md),
+  fixed: a closure capturing a local that is a reference to a struct read the struct's first
+  bytes as the reference, and the sim crashed in `storm_centre` on its first `filter`; one
+  capturing a `&str` did not compile to C. The checker had passed both.
+- **A compiler bug**, [T-0446](T-0446-tuple-holding-view-as-parameter-not.md), fixed: `filter`
+  over a `SlotMap` hands its closure `(Key<Actor>, &Actor)`, and both ways to read the actor,
+  `entry.1` and `let (_, a) = entry`, were refused as code the ties check cannot follow
+  (`DZ0436`). So `filter` and `map` over any keyed container could not be written.
+- **A compiler bug, open**, [T-0449](T-0449-list-references-struct-does-not-compile.md): a
+  `List<&Actor>` of foes, the container of views the plan asked for, checks and does not
+  compile to C (a reference to a reference is one pointer in some places and two in others).
+  The foes stay keys, as before.
+- **A compiler bug, open**, [T-0448](T-0448-named-function-passed-filter-or-map.md): a
+  function's name handed to `filter` is refused (`DZ0436`); a closure calling it is not.
+- **A formatter bug**, [T-0447](T-0447-dz-fmt-put-multi-line-closure.md), fixed: a closure of
+  two lines in a `for` head was put at column 0.
+- **The bundled TCC warns**, [T-0451](T-0451-bundled-tcc-warns-function-whose-switch.md),
+  open, that the window's `read_action`, one `switch` returning on every arm, might return no
+  value. It did before this feature.
+- **A slice has no `map` or `filter`.** `SlotMap::values()` and the grid's cells were slices,
+  and `cells.filter(…)` said "`&[]bool` has no field `filter`: not a struct", which calls a
+  method a field. A `List` and a `SlotMap` have them, as `Iterable`s; a slice is not one, though
+  `indexed()` works on it in a loop's head. The grid hands out `&List<T>` instead. For the user:
+  whether a slice should be `Iterable`.
+- **A `filter` over a `SlotMap` is tied to the map whole**, where `get` is tied to its
+  `@items`: `foes_in_sight(&self) -> List<&Actor> in self.actors@items`, written as `hero()`'s
+  is, was `DZ0414`, "points into `self.actors`". With no `in` it is accepted, tied to `self`.
+- `{:>3}` from Rust is `DZ0526`, whose help says `{:3}` pads: right.
+- **The games end differently**, for the feature's reasons, each read in its log: a fleeing
+  monster that reaches open ground lives to come back; making archers step back from the
+  player, tried first, killed the autopilot in two of its four winning games, since it never
+  went after an archer, so archers do not, and the autopilot now goes after what shoots at
+  it; seed 1, which died to an archer on turn 28, now wins, and seed 2 dies chasing a kobold
+  shaman while slowed. Seeds 1, 7 and 8 win. The deep saves moved to seeds 7 and 1, and seed
+  8's at turn 1700 still holds a shop.
+- `roguelike_frames` builds; under valgrind (clang `--release`) 6,000 turns allocate 3,034
+  times on the heap with no frames and with four a turn: **a frame allocates nothing**.
+  `tools/bench_regions.py --quick roguelike_frames` agrees, heap and regions, peak 1.8 MiB; it
+  looked for the program in `build/bin`, where C puts it in `build/c/bin` (fixed; its
+  `--cxx` names only the C++ compiler now). The sim under ASan and UBSan, regions on and off,
+  prints its `expected.txt` with no report, and `--track-memory` finds no leak.
 
 ## The build, measured (2026-12-06)
 

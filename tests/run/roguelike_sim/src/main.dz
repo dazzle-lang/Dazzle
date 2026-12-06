@@ -277,6 +277,52 @@ fn goes_back_up(seed: u64) {
     println!("seed {}: up again {}, as it was {}, reads back {}, down again {}, as it was {}, replays {}", seed, up, same_above, reads, down, same_below, replays(&world))
 }
 
+/// The maps creatures steer by (T-0138), on a small room with a wall half across it: the
+/// steps from the player at its left, the safety map made from them, and where a creature
+/// beside the player runs to, step by step, down the safety map: round the wall to the far
+/// side, not into the corner nearest.
+fn fields() {
+    let wall = fn(p: Point) -> bool { return p.x == 4 && p.y < 5 }
+    let open = fn(p: Point) -> bool { return !wall(p) }
+    let player = Point{ x: 1, y: 1 }
+    let mut steps = Grid<i32>(14, 6, UNREACHED)
+    flood(&mut steps, [player], 20, open)
+    let mut safety = Grid<i32>(14, 6, UNREACHED)
+    safety_from(&mut safety, &steps, open)
+    for y in 0..steps.height {
+        let mut row = String()
+        for x in 0..steps.width {
+            let p = Point{ x: x, y: y }
+            row += if wall(p) {
+                String("    #")
+            } else {
+                format!("{:5}", steps.get(p))
+            }
+        }
+        row += "   "
+        for x in 0..safety.width {
+            let p = Point{ x: x, y: y }
+            row += if wall(p) {
+                String("    #")
+            } else {
+                format!("{:5}", safety.get(p))
+            }
+        }
+        println!("field:{}", row)
+    }
+    let mut at = Point{ x: 2, y: 1 }
+    let mut path = String()
+    for _ in 0..12 {
+        let dir = downhill(&safety, at, fn(q) { return open(q) && q != player })
+        if dir.is_zero() {
+            break
+        }
+        at = at + dir
+        path += format!(" ({}, {})", at.x, at.y)
+    }
+    println!("flees:{}", path)
+}
+
 fn refused(text: &str) -> bool {
     let _ = load_text(text) or return true
     return false
@@ -294,14 +340,15 @@ fn main() {
     for seed in 5..8 {
         saves(seed as u64, 120)
     }
-    // Seed 1 was the third until scrolls could be aimed (T-0138): its player now dies in
-    // the first room, so seed 6 climbs and is saved deep instead.
+    fields()
+    // Which seeds climb and are saved deep changes as the game does (T-0138): since the
+    // autopilot goes after what shoots at it, seed 1 wins and seeds 2 and 6 do not.
     for seed in [2, 6, 8] {
         goes_back_up(seed as u64)
     }
     // Deeper, where there are shops, traps and more on the go.
-    saves(6, 900)
-    saves(2, 1300)
+    saves(7, 900)
+    saves(1, 1300)
     saves(8, 1700)
     let mut world = World(6)
     advance(&mut world, 50)

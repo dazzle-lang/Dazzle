@@ -32,6 +32,7 @@ Escape. In play:
 | Escape | put the pack, the quests or the mark away |
 | Tab, held | let the autopilot play |
 | F5, F9 | save the game to `saves/roguelike.txt`, and take it up again |
+| F3 | show the scent monsters follow, the nearer the player the brighter |
 
 Once the game is over, Space pauses its replay, the left and right arrows step it back and
 on, `R` starts a new game and Enter goes back to the title.

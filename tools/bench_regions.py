@@ -155,7 +155,12 @@ def build(dz, project, name, cxx, mode, regions, dest):
     out = subprocess.run(cmd, capture_output=True, text=True, check=False, env=env)
     if out.returncode != 0:
         sys.exit(f"dz build failed for {name} with {cxx}:\n{out.stdout}{out.stderr}")
-    shutil.copy2(project / "build" / "bin" / bp.exe(name), dest)
+    # Since C is the output (T-0342) the binary is under `build/c/bin`; a `--hand-dz` from
+    # before it put it under `build/bin`.
+    built = project / "build" / "c" / "bin" / bp.exe(name)
+    if not built.exists():
+        built = project / "build" / "bin" / bp.exe(name)
+    shutil.copy2(built, dest)
     return dest
 
 
