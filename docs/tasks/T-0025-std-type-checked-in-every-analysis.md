@@ -105,6 +105,19 @@ Two ways were looked at and neither built:
   needs that set worked out without them (for instance, kept per process from `std`'s own
   calls, which never change): a design of its own.
 
+  **Looked at again (2026-12-06): `called_methods` is not the only reader.** `diagnose_only`
+  walks `std`'s templates too, at each argument list the program asks for, and `DZ0590`
+  comes from inside one: `take(&mut s)` of a type with no default is refused in `std`'s
+  `take`, reported at the program's call (`kept_instantiation_is_what_afresh_makes` in
+  `crates/dz_driver/tests/editor_caches.rs`). So `dz check` needs the checked bodies of the
+  `std` templates the program reaches, and the methods those call. What would save the body
+  pass is **checking `std`'s bodies on demand**: signatures for the whole layer, then a body
+  only when instantiation or `called_methods` asks for it (a hello program reaches a few
+  dozen of `std`'s bodies). That changes the checker's layer from "every body checked" to
+  "bodies checked when asked", which everything reading `Hir::bodies()` assumes (placement,
+  ownership in the test suite, emission of `std`'s shared C), so it was not built with
+  T-0428; ~24 ms a process release is what it would save.
+
 ## Where the code is
 
 | What | Where |
