@@ -14450,7 +14450,7 @@ body method Rc::count -> usize
     return: !
       block-value: usize
         block
-          call rc_count_load: usize
+          call rc_load: usize
             ref: &usize
               field #0: usize
                 local _1 h: &mut RcHeader
@@ -14469,7 +14469,7 @@ body method Rc::weak_count -> usize
       binary -: usize
         block-value: usize
           block
-            call rc_count_load: usize
+            call rc_load: usize
               ref: &usize
                 field #1: usize
                   local _1 h: &mut RcHeader
@@ -14488,7 +14488,7 @@ body drop Rc -> void
       unary !: bool
         block-value: bool
           block
-            call rc_count_release: bool
+            call rc_release: bool
               ref mut: &mut usize
                 field #0: usize
                   local _1 h: &mut RcHeader
@@ -14507,7 +14507,7 @@ body drop Rc -> void
     if: void
       block-value: bool
         block
-          call rc_count_release: bool
+          call rc_release: bool
             ref mut: &mut usize
               field #1: usize
                 local _1 h: &mut RcHeader
@@ -14553,7 +14553,7 @@ body copy Rc -> void
             return: !
     block-value: void
       block
-        call rc_count_add: void
+        call rc_add: void
           ref mut: &mut usize
             field #0: usize
               local _2 h: &mut RcHeader
@@ -14609,6 +14609,80 @@ body fn rc_count_add_unless_zero -> bool
   param _0 count: ^mut usize
   block
     (empty)
+body fn rc_add -> void
+  param _0 count: ^mut usize
+  block
+    if: void
+      type-query T::counted_across_threads: bool
+      block
+        call rc_count_add: void
+          local _0 count: ^mut usize
+      block
+        block-value: void
+          block
+            assign +=
+              index: usize
+                local _0 count: ^mut usize
+                int 0: usize
+              int 1: usize
+body fn rc_release -> bool
+  param _0 count: ^mut usize
+  block
+    if: void
+      type-query T::counted_across_threads: bool
+      block
+        return: !
+          call rc_count_release: bool
+            local _0 count: ^mut usize
+    assign -=
+      index: usize
+        local _0 count: ^mut usize
+        int 0: usize
+      int 1: usize
+    return: !
+      binary ==: bool
+        index: usize
+          local _0 count: ^mut usize
+          int 0: usize
+        int 0: usize
+body fn rc_load -> usize
+  param _0 count: ^usize
+  block
+    if: void
+      type-query T::counted_across_threads: bool
+      block
+        return: !
+          call rc_count_load: usize
+            local _0 count: ^usize
+    return: !
+      index: usize
+        local _0 count: ^usize
+        int 0: usize
+body fn rc_add_unless_zero -> bool
+  param _0 count: ^mut usize
+  block
+    if: void
+      type-query T::counted_across_threads: bool
+      block
+        return: !
+          call rc_count_add_unless_zero: bool
+            local _0 count: ^mut usize
+    if: void
+      binary ==: bool
+        index: usize
+          local _0 count: ^mut usize
+          int 0: usize
+        int 0: usize
+      block
+        return: !
+          bool false: bool
+    assign +=
+      index: usize
+        local _0 count: ^mut usize
+        int 0: usize
+      int 1: usize
+    return: !
+      bool true: bool
 body fn drop_value_as -> void
   param _0 block: ^mut u8
   block
@@ -16810,7 +16884,7 @@ body ctor Weak#0 -> void
             return: !
     block-value: void
       block
-        call rc_count_add: void
+        call rc_add: void
           ref mut: &mut usize
             field #1: usize
               local _2 h: &mut RcHeader
@@ -16827,7 +16901,7 @@ body drop Weak -> void
     if: void
       block-value: bool
         block
-          call rc_count_release: bool
+          call rc_release: bool
             ref mut: &mut usize
               field #1: usize
                 local _1 h: &mut RcHeader
@@ -16873,7 +16947,7 @@ body copy Weak -> void
             return: !
     block-value: void
       block
-        call rc_count_add: void
+        call rc_add: void
           ref mut: &mut usize
             field #1: usize
               local _2 h: &mut RcHeader
@@ -16892,7 +16966,7 @@ body impl#131 method is_null -> bool
       binary ==: bool
         block-value: usize
           block
-            call rc_count_load: usize
+            call rc_load: usize
               ref: &usize
                 field #0: usize
                   local _1 h: &mut RcHeader
@@ -16914,7 +16988,7 @@ body impl#131 method guard -> Rc<T>
       unary !: bool
         block-value: bool
           block
-            call rc_count_add_unless_zero: bool
+            call rc_add_unless_zero: bool
               ref mut: &mut usize
                 field #0: usize
                   local _2 h: &mut RcHeader
@@ -16948,7 +17022,7 @@ body impl#131 method ptr -> ^mut T
       binary ==: bool
         block-value: usize
           block
-            call rc_count_load: usize
+            call rc_load: usize
               ref: &usize
                 field #0: usize
                   local _1 h: &mut RcHeader

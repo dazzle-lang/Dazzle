@@ -13,8 +13,8 @@
 /// An `Rc<Button>` is accepted where an `Rc<UiElement>` is wanted, when `Button` inherits
 /// `UiElement`: both share one count, and the last drops the whole `Button` (18.64).
 ///
-/// The counts are atomic in a program that runs anything at the same time, and plain
-/// integers in one that does not (spec §22.4).
+/// The counts are atomic when code running at the same time may reach a `T`'s value, and
+/// plain integers when none can (spec §22.4).
 pub struct Rc<T> {
     pub(module) m_header: ^mut RcHeader = null
     pub(module) m_value: ^mut T = null
@@ -49,21 +49,21 @@ pub struct Rc<T> {
     /// How many `Rc`s share the value; 0 for a null one.
     pub fn count(&self) -> usize {
         let h = unsafe { m_header or return 0 }
-        return unsafe { rc_count_load(&h.strong) }
+        return unsafe { rc_load<T>(&h.strong) }
     }
 
     /// How many `Weak`s refer to the value; 0 for a null `Rc`.
     pub fn weak_count(&self) -> usize {
         let h = unsafe { m_header or return 0 }
         // Less the share every `Rc` holds together, which this one keeps.
-        return unsafe { rc_count_load(&h.weak) } - 1
+        return unsafe { rc_load<T>(&h.weak) } - 1
     }
 }
 
 impl<T> Drop for Rc<T> {
     fn drop(&mut self) {
         let h = unsafe { m_header or return }
-        if !unsafe { rc_count_release(&mut h.strong) } {
+        if !unsafe { rc_release<T>(&mut h.strong) } {
             return
         }
         // The value goes with its last owner, as the type it was made as. Given the block,
@@ -73,7 +73,7 @@ impl<T> Drop for Rc<T> {
         drop_value(unsafe { m_header as ^mut u8 })
         // Then the `Rc`s' share of `weak`: a `Weak` may still hold the allocation to read
         // `strong`, so it is freed by whichever of this and the last `Weak` goes second.
-        if unsafe { rc_count_release(&mut h.weak) } {
+        if unsafe { rc_release<T>(&mut h.weak) } {
             let a = unsafe { h.allocator or return }
             a.free(unsafe { m_header as ^mut u8 }, h.size, h.align)
         }
@@ -86,7 +86,7 @@ impl<T> Clone for Rc<T> {
         m_value = other.m_value
         let h = unsafe { m_header or return }
         unsafe {
-            rc_count_add(&mut h.strong)
+            rc_add<T>(&mut h.strong)
         }
     }
 }

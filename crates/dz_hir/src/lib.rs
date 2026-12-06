@@ -1070,6 +1070,10 @@ pub enum TypeQuery {
     /// monomorphization makes one of known length (spec §8.7). There is no `A::count`: a
     /// name after `::` could be an element's own.
     Count,
+    /// `counted_across_threads(T)`, which only `std` may ask: whether code running at the
+    /// same time may count an `Rc<T>`'s value, so `Rc` and `Weak` count it with atomics
+    /// (spec §22.4, T-0278). A whole-program answer, so no type query a program writes.
+    CountedAcrossThreads,
 }
 
 impl TypeQuery {
@@ -1096,6 +1100,7 @@ impl TypeQuery {
             TypeQuery::IsCopyable => "is_copyable",
             TypeQuery::HasDrop => "has_drop",
             TypeQuery::Count => "count",
+            TypeQuery::CountedAcrossThreads => "counted_across_threads",
         }
     }
 
@@ -1107,7 +1112,8 @@ impl TypeQuery {
             TypeQuery::IsTriviallyCopyable
             | TypeQuery::IsRelocatable
             | TypeQuery::IsCopyable
-            | TypeQuery::HasDrop => Ty::Bool,
+            | TypeQuery::HasDrop
+            | TypeQuery::CountedAcrossThreads => Ty::Bool,
         }
     }
 }

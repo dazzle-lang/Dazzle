@@ -2519,6 +2519,131 @@ fn main() {
 }
 ";
 
+const SHARED_COUNTS_SRC: &str = r#"struct Texture {
+    pub width: i32
+}
+
+struct Mesh {
+    pub points: i32
+}
+
+/// Reached only through an `Rc<Scene>`'s value, whose handles a pass may clone.
+struct Scene {
+    pub mesh: Rc<Mesh>
+}
+
+/// Used on one thread only.
+struct Icon {
+    pub size: i32
+}
+
+struct Sprite {
+    pub texture: Rc<Texture>
+    pub x: i32
+}
+
+fn main() {
+    let tex = Rc<Texture>(Texture{ width: 4 })
+    let mut sprites = List<Sprite>()
+    for i in 0..4 {
+        sprites.push(Sprite{ texture: tex.clone(), x: i })
+    }
+    let scene = Rc<Scene>(Scene{ mesh: Rc<Mesh>(Mesh{ points: 3 }) })
+    let mut sums = List<i64>()
+    for _ in 0..4 {
+        sums.push(0)
+    }
+    parallel for k, &mut s in sums.indexed() {
+        if let &t = sprites[k].texture {
+            s = (t.width + sprites[k].x) as i64
+        }
+        if let &sc = scene {
+            if let &m = sc.mesh {
+                s += m.points as i64
+            }
+        }
+    }
+    let icon = Rc<Icon>(Icon{ size: 2 })
+    let again = icon.clone()
+    let size = if let &i = again { i.size } else { 0 }
+    println!("{} {} {} {}", sums[0], sums[3], size, icon.count())
+}
+"#;
+
+const SHARED_COUNTS_GENERIC_SRC: &str = r#"struct Icon {
+    pub size: i32
+}
+
+/// What each pass is lent is a `T`, which may hold any `Rc`.
+fn touch<T: Send>(xs: &mut List<T>) lends xs {
+    parallel for &mut x in xs {
+        blackbox(&mut x)
+    }
+}
+
+fn main() {
+    let icon = Rc<Icon>(Icon{ size: 2 })
+    let mut xs = List<i32>()
+    xs.push(1)
+    touch(&mut xs)
+    let size = if let &i = icon { i.size } else { 0 }
+    println!("{} {}", size, icon.count())
+}
+"#;
+
+/// An `Rc`'s counts are atomic only for a type whose values parallel code reaches (spec
+/// §22.4, T-0278): through a pass's own reads, and through another `Rc`'s value, but not a
+/// type used on one thread only. A generic body's pass reaching a type parameter makes every
+/// count atomic, since what each instance holds is not worked out. Read from the C, where
+/// each instance's `counted_across_threads(T)` is a literal; ThreadSanitizer's run of
+/// `tests/run/parallel_rc` is what shows the atomic ones are enough.
+#[test]
+fn rc_counts_are_atomic_only_for_what_parallel_code_reaches() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let manifest = |name: &str| {
+        format!(
+            "[module]\nname = \"{name}\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = {{ open = true }}\n"
+        )
+    };
+    let atomic = |dir: &Path, module: &str, ty: &str| -> bool {
+        let head = format!("bool std__rc_release__{module}_{ty}(size_t* count) {{");
+        let c: String = std::fs::read_dir(dir.join("build/c"))
+            .unwrap()
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|x| x == "c"))
+            .map(|e| std::fs::read_to_string(e.path()).unwrap())
+            .collect();
+        let at = c.find(&head).unwrap_or_else(|| panic!("no {head}"));
+        let branch = c[at..].lines().find(|l| l.trim_start().starts_with("if (")).unwrap();
+        match branch.trim() {
+            "if (true) {" => true,
+            "if (false) {" => false,
+            other => panic!("{ty}: {other}"),
+        }
+    };
+    let run = |name: &str, source: &str, expected: &str| -> PathBuf {
+        let dir = scratch(&format!("dz_{name}"), &manifest(name), source);
+        let out = Command::new(dz()).args(["run", dir.to_str().unwrap()]).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{name}: {stderr}");
+        assert_eq!(normalise(&String::from_utf8_lossy(&out.stdout)), expected, "{name}");
+        dir
+    };
+
+    let dir = run("shared_counts", SHARED_COUNTS_SRC, "7 10 2 2");
+    for (ty, want) in [("Texture", true), ("Scene", true), ("Mesh", true), ("Icon", false)] {
+        assert_eq!(atomic(&dir, "shared_counts", ty), want, "{ty}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let dir = run("shared_counts_generic", SHARED_COUNTS_GENERIC_SRC, "2 1");
+    assert!(atomic(&dir, "shared_counts_generic", "Icon"), "a generic pass leaves Icon plain");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A by-value parameter the body moves on, on every path, is used where it is (T-0234):
 /// the body's own binding, which fixes when a parameter drops under every ABI, cost a
 /// second move of every element pushed to a `List`. Not one the body only reads or moves on

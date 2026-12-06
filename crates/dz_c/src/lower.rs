@@ -4942,6 +4942,9 @@ impl<'g, 'a> Lower<'g, 'a> {
             hir::TypeQuery::IsRelocatable => flag(self.g.table.relocatable(t)),
             hir::TypeQuery::IsCopyable => flag(self.g.table.copyable(t)),
             hir::TypeQuery::HasDrop => flag(self.g.table.needs_drop(t)),
+            hir::TypeQuery::CountedAcrossThreads => {
+                flag(self.g.shared_counts.counted_across_threads(self.g.table, t))
+            }
             hir::TypeQuery::Count => match t {
                 Ty::Tuple(ts) => Expr::raw(format!("{}", ts.len())),
                 _ => Expr::raw("1"),

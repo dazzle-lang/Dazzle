@@ -25,9 +25,9 @@ open, moved as it stood, and C as Dazzle's output.
 2. **Threads, the rest of M19.** Closures (T-0259, done 2026-12-06); a `parallel for` that collects, and jobs
    with dependencies (T-0011); results handed back by a `parallel` block (T-0267, done
    2026-12-06, D-0153); `Once<T>` and a channel (T-0296, done 2026-12-06, D-0152); the ECS
-   proof (T-0295, done 2026-12-06, as an opt-in mode; T-0301); per-type atomic counts (T-0278);
-   and what the ties check refuses that it could follow (T-0284, T-0285, T-0286, T-0298; T-0297
-   settled 2026-12-06 as a spec change, r210).
+   proof (T-0295, done 2026-12-06, as an opt-in mode; T-0301); per-type atomic counts (T-0278,
+   done 2026-12-06, D-0154); and what the ties check refuses that it could follow (T-0284,
+   T-0285, T-0286, T-0298; T-0297 settled 2026-12-06 as a spec change, r210).
 3. **Working with an agent, the rest of M20.** Diagnostics for habits from Rust and C++
    (T-0059, done 2026-12-06, with what an agent's SDL2 game met: T-0411 to T-0417, T-0419),
    checking a game headless (T-0065, done 2026-12-06, as a pattern in the agent's guide),
@@ -414,10 +414,9 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M19 — Threads (11 open)
+## M19 — Threads (10 open)
 
 - **[T-0011](tasks/T-0011-threads-mutex-atomics-job-system.md)** Threads, a mutex, atomics and a job system · feature, concurrency
-- **[T-0278](tasks/T-0278-rc-counts-atomic-per-type-or.md)** Rc counts atomic per type or per field, not for the whole program · design, concurrency
 - **[T-0284](tasks/T-0284-kills-clause-naming-one-type-part.md)** A kills clause naming one type's part is not followed through a function value (DZ0436) · feature, checker
 - **[T-0285](tasks/T-0285-dz0424-on-type-part-does-not.md)** DZ0424 on a type's part does not say which type: it names m_entries[*] · feature, checker
 - **[T-0286](tasks/T-0286-system-cannot-grow-list-inside-component.md)** A system cannot grow a list inside a component its query is walking · feature, checker

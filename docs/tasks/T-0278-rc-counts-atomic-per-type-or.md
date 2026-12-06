@@ -2,7 +2,7 @@
 id: T-0278
 title: Rc counts atomic per type or per field, not for the whole program
 milestone: M19
-status: open
+status: done
 kind: design
 area: concurrency
 ---
@@ -73,10 +73,39 @@ benchmark (`dz bench`, a draw loop of `Rc<Texture>` sprites in a program that al
 Per field (option 2) stays out until a benchmark shows that one type being atomic
 everywhere costs a real program something per type cannot fix.
 
+## Built (2026-12-06)
+
+The user chose to measure, then go per type if the cost was real. In
+two programs of 20000 sprites sharing 8 `Rc<Texture>`s, 200 frames, with one
+`parallel for` over a list of `i32` elsewhere, cloning each texture into a batch took 4.43 ms
+with plain counts and 20.6 ms with atomic ones (clang; gcc 4.38 and 20.2), and reading
+through each with `if let`, which T-0002 leaves without a count, 1.40 against 1.47. So per
+type was built, as proposed above, with two changes:
+
+- **What is reached** is worked out from the bodies as written, before monomorphization
+  (`SharedCounts::of`), since `dz build` must tell whether it changed before it decides what
+  to build again, which is before instances exist. A generic body whose parallel code reaches
+  a type parameter makes every count atomic. It follows an `Rc`'s own value too, which
+  `handles_reached` does not: a pass that reaches an `Rc<Scene>` may clone its `Rc<Mesh>`.
+  It takes every expression under a `parallel` block or `parallel for`, what a pass makes
+  for itself included: more atomics than needed, never fewer.
+- **The spelling** is a builtin only `std` may call, `counted_across_threads(T)`, beside
+  `dyn_sizeof`, lowered as a type query answered for each instance, rather than an
+  `#[intrinsic]` attribute, which nothing else has. `std`'s plain path is Dazzle
+  (`count[0] += 1`), which the C compiler sees through; the atomic one stays in the runtime.
+  `DZ_PARALLEL` and `runs_in_parallel` are gone.
+
+After: 4.48 ms against 4.44 for the batch, 1.43 against 1.40 for the reads (clang), gcc the
+same. Every threaded program in `tests/run` is clean under ThreadSanitizer with clang and gcc.
+`dz build`'s fingerprint holds the set by type name, so a `parallel for` that reaches one
+more `Rc` redoes every module, as the first `parallel` did before.
+
 ## Where the code is
 
 | Piece | Location |
 |---|---|
-| The whole-program switch | `runs_in_parallel` in `crates/dz_check/src/threads.rs`; `parallel` in `crates/dz_c/src/lib.rs`; `DZ_PARALLEL` in `crates/dz_c/src/runtime.rs`, set by `crates/dz_c/src/pieces.rs`; the fingerprint in `Facts::of` (`crates/dz/src/reuse.rs`) |
-| The counts | `crates/dz_project/src/std/memory/rc_block.dz` (`rc_count_*`), `rc.dz`, `weak.dz` |
+| What parallel code reaches | `SharedCounts` in `crates/dz_check/src/threads.rs`; held by `Gen` in `crates/dz_c/src/lib.rs`, answered in `type_query` (`crates/dz_c/src/lower.rs`); the fingerprint in `Facts::of` (`crates/dz/src/reuse.rs`) |
+| The builtin | `STD_BUILTIN_FNS` in `crates/dz_resolve/src/lib.rs`; `TypeQuery::CountedAcrossThreads` in `crates/dz_hir/src/lib.rs`; `type_argument_query` in `crates/dz_check/src/check.rs` |
+| The counts | `crates/dz_project/src/std/memory/rc_block.dz` (`rc_add<T>` and the rest, over the runtime's atomic `rc_count_*`), `rc.dz`, `weak.dz` |
+| The tests | `rc_counts_are_atomic_only_for_what_parallel_code_reaches` in `crates/dz/tests/run.rs`; `first_parallel_block` in `crates/dz/tests/incremental.rs`; `tests/run/parallel_rc` under ThreadSanitizer |
 | What reaches parallel code, by type | `handles_reached` in `crates/dz_check/src/threads.rs`; `record_parallel` in `crates/dz_flow/src/ties/body.rs` |

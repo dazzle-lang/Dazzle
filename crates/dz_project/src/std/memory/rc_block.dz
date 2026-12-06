@@ -9,8 +9,8 @@
 /// so whichever of the last `Rc` and the last `Weak` goes second frees the allocation, on
 /// whichever thread that is, with no moment where both or neither do (spec §22.4).
 ///
-/// Every count goes through the functions below, which are atomic in a program that runs
-/// anything at the same time and plain integers in one that does not (spec §22.4).
+/// Every count goes through the functions below, which are atomic for a value code running
+/// at the same time may reach and plain integers for any other (spec §22.4).
 pub struct RcHeader {
     pub(module) strong: usize = 0
     /// The `Weak`s, plus one while any `Rc` is left.
@@ -35,6 +35,49 @@ extern fn rc_count_load(count: ^usize) -> usize
 
 /// One more owner in `count` unless it is zero, the value already gone; whether it was.
 extern fn rc_count_add_unless_zero(count: ^mut usize) -> bool
+
+// The counts of a `T`'s block, as `Rc<T>` and `Weak<T>` take them: with the atomic functions
+// above when code running at the same time may reach a `T`'s value, and as plain integers
+// otherwise, which the C compiler can see through and cancel (spec §22.4, T-0278). The
+// answer is known for each instance, so the branch not taken is folded away.
+
+/// One more owner in `count`.
+unsafe fn rc_add<T>(count: ^mut usize) {
+    if counted_across_threads(T) {
+        rc_count_add(count)
+    } else {
+        count[0] += 1
+    }
+}
+
+/// One fewer owner in `count`, and whether that was the last.
+unsafe fn rc_release<T>(count: ^mut usize) -> bool {
+    if counted_across_threads(T) {
+        return rc_count_release(count)
+    }
+    count[0] -= 1
+    return count[0] == 0
+}
+
+/// What `count` holds.
+unsafe fn rc_load<T>(count: ^usize) -> usize {
+    if counted_across_threads(T) {
+        return rc_count_load(count)
+    }
+    return count[0]
+}
+
+/// One more owner in `count` unless it is zero; whether it was.
+unsafe fn rc_add_unless_zero<T>(count: ^mut usize) -> bool {
+    if counted_across_threads(T) {
+        return rc_count_add_unless_zero(count)
+    }
+    if count[0] == 0 {
+        return false
+    }
+    count[0] += 1
+    return true
+}
 
 /// The one allocation behind an `Rc`: the header, then the value.
 pub struct RcBlock<T> {

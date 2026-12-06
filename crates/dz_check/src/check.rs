@@ -8886,7 +8886,9 @@ impl<'a, 'c> Body<'a, 'c> {
                 }
                 // `sizeof(T)` and `alignof(T)` take a *type*, and are spellings of `T::size`
                 // and `T::align` (spec §5.5).
-                if matches!(name.as_str(), "sizeof" | "alignof") && args.len() == 1 {
+                if matches!(name.as_str(), "sizeof" | "alignof" | "counted_across_threads")
+                    && args.len() == 1
+                {
                     if let Some(q) = self.type_argument_query(&name, &args[0]) {
                         return self.mk(e, q.0, q.1);
                     }
@@ -10289,7 +10291,11 @@ impl<'a, 'c> Body<'a, 'c> {
         }
         let ty = self.cx.lower_type(&Type { span: tp.span, kind: TypeKind::Path(tp.clone()) });
         let ty = self.subst(&ty);
-        let query = if name == "sizeof" { hir::TypeQuery::Size } else { hir::TypeQuery::Align };
+        let query = match name {
+            "sizeof" => hir::TypeQuery::Size,
+            "alignof" => hir::TypeQuery::Align,
+            _ => hir::TypeQuery::CountedAcrossThreads,
+        };
         Some((query.result(), hir::ExprKind::TypeQuery { ty, query }))
     }
 
@@ -12741,8 +12747,15 @@ pub(crate) fn is_source_location(t: &Ty) -> bool {
 /// variadic formatting calls, which §12.9's format-string checking will cover.
 fn builtin_arity(name: &str) -> Option<(usize, usize)> {
     Some(match name {
-        "destroy" | "move_out" | "sizeof" | "alignof" | "countof" | "blackbox" | "dyn_sizeof"
-        | "dyn_alignof" => (1, 1),
+        "destroy"
+        | "move_out"
+        | "sizeof"
+        | "alignof"
+        | "countof"
+        | "blackbox"
+        | "dyn_sizeof"
+        | "dyn_alignof"
+        | "counted_across_threads" => (1, 1),
         // `construct(dst)` default-constructs; `construct(dst, v)` copies or moves in.
         "construct" => (1, 2),
         "memcpy" | "memmove" => (3, 3),
@@ -12756,6 +12769,7 @@ fn builtin_call_type(name: &str) -> Ty {
         // `error(...)` is the failure case of whatever `!->` signature encloses it, so its
         // payload is `Never` and unifies with any success type (spec §9.1).
         "error" => Ty::Fallible(Rc::new(Ty::Never)),
+        "counted_across_threads" => Ty::Bool,
         _ => Ty::Void,
     }
 }

@@ -36,9 +36,9 @@ open, moved as it stood, and C as Dazzle's output.
 2. **Threads, the rest of M19.** Closures (T-0259, done 2026-12-06); a `parallel for` that collects, and jobs
    with dependencies (T-0011); results handed back by a `parallel` block (T-0267, done
    2026-12-06, D-0153); `Once<T>` and a channel (T-0296, done 2026-12-06, D-0152); the ECS
-   proof (T-0295, done 2026-12-06, as an opt-in mode; T-0301); per-type atomic counts (T-0278);
-   and what the ties check refuses that it could follow (T-0284, T-0285, T-0286, T-0298; T-0297
-   settled 2026-12-06 as a spec change, r210).
+   proof (T-0295, done 2026-12-06, as an opt-in mode; T-0301); per-type atomic counts (T-0278,
+   done 2026-12-06, D-0154); and what the ties check refuses that it could follow (T-0284,
+   T-0285, T-0286, T-0298; T-0297 settled 2026-12-06 as a spec change, r210).
 3. **Working with an agent, the rest of M20.** Diagnostics for habits from Rust and C++
    (T-0059, done 2026-12-06, with what an agent's SDL2 game met: T-0411 to T-0417, T-0419),
    checking a game headless (T-0065, done 2026-12-06, as a pattern in the agent's guide),

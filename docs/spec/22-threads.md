@@ -228,10 +228,16 @@ parallel {
 - **A pass reads no `Rc` whose value may hold what the passes write** (DZ0433): a loop over
   `bag.items`, where `bag` is an `Rc<Bag>`'s value, reads no other `Rc<Bag>` in its body.
 
-Their counts are **atomic in a program that runs anything at the same time**, one where a
-parallel loop, a `parallel` block or `spawn` appears, and plain integers in any other, so a
-single-threaded program pays nothing; the compiler sees the whole program (§8.4). Where nothing
-in an `if let` or `or` body can release the handle, no count is taken at all (T-0002).
+`[DECIDED — D-0154]` An `Rc<T>`'s counts are **atomic when code running at the same time may reach a `T`'s
+value**, and plain integers otherwise (D-0154), so a program pays for atomics only on the
+handles its parallel code touches; the compiler sees the whole program (§8.4). What a
+parallel loop's passes or a `parallel` block's calls reach is what they read and are given,
+followed through fields, type arguments, an `Rc`'s own value and the structs that inherit a
+polymorphic one: a pass that reaches an `Rc<Scene>` may clone the scene's `Rc<Mesh>`, so both
+count with atomics. An `Rc<Button>` and an `Rc<UiElement>` share one count, so either reached
+makes both atomic. Parallel code in a generic body that reaches a type parameter makes every
+count atomic. `spawn` makes none so, since it takes no `Rc`. Where nothing in an `if let` or
+`or` body can release the handle, no count is taken at all (T-0002).
 
 **`spawn` takes no `Rc` or `Weak`**, in any value it is given: nothing waits for its thread,
 so no scope lets the compiler see who writes when. A spawned thread shares through a channel,

@@ -2,29 +2,317 @@
 //! type's fields as copyability is, with `std`'s hand-written exceptions.
 
 use dz_hir::ty::Ty;
-use dz_hir::Hir;
+use dz_hir::{BlockId, Body, ExprId, ExprKind, Hir, StmtId, StmtKind};
 use dz_resolve::{Resolution, SymbolId};
 
 use crate::{ItemSig, TypeTable};
 
-/// Whether the program runs anything at the same time: a `parallel` block, a `parallel for`,
-/// or a call of `spawn`, anywhere in it (spec §22.4). Such a program's `Rc` and `Weak` count
-/// with atomics; any other's with plain integers. A whole-program fact, as instantiation is
-/// (§8.4): one body that appears is enough, whether or not it is ever called.
-pub fn runs_in_parallel(res: &Resolution, hir: &Hir) -> bool {
-    let spawn = res.lookup(res.prelude, "spawn");
-    hir.bodies().any(|(_, body)| {
-        body.stmts.iter().any(|s| {
-            matches!(
-                s.kind,
-                dz_hir::StmtKind::Parallel { .. } | dz_hir::StmtKind::For { parallel: true, .. }
-            )
-        }) || body.exprs.iter().any(|e| match &e.kind {
-            dz_hir::ExprKind::Call { callee: dz_hir::Callee::Fn { sym, .. }, .. }
-            | dz_hir::ExprKind::FnItem { sym, .. } => Some(*sym) == spawn,
-            _ => false,
-        })
-    })
+/// Which `Rc` and `Weak` counts code running at the same time may touch (spec §22.4,
+/// T-0278): those of the values a `parallel` block's calls or a `parallel for`'s passes
+/// reach. Those count with atomics, and every other with plain integers, so an `Rc<Texture>`
+/// only ever used on one thread pays nothing for a `parallel for` over a program's physics.
+///
+/// A whole-program fact, as instantiation is (§8.4): every body that appears counts, whether
+/// or not it is ever called. It is worked out from the bodies as written, before
+/// monomorphization, so that `dz build` can tell whether it changed before deciding what to
+/// build again: a generic body whose parallel code reaches a type parameter makes every
+/// count atomic, as the walk cannot say what each instance holds.
+///
+/// `spawn` adds nothing: what it is given holds no `Rc` (§22.4), so its thread only counts
+/// `Rc`s it made itself, which no other thread reaches.
+#[derive(Clone, Debug, Default)]
+pub struct SharedCounts {
+    /// Every count: parallel code reached something the walk cannot follow.
+    all: bool,
+    /// The `Rc` types whose values parallel code reaches, a `Weak<T>` written `Rc<T>`.
+    handles: Vec<Ty>,
+}
+
+impl SharedCounts {
+    /// What every `parallel` block and `parallel for` in `hir` reaches: the type of every
+    /// expression under it, and of each pass's bindings. That counts what a pass makes and
+    /// drops itself too, which no other thread sees: more atomics than needed, never fewer.
+    /// A function a pass calls reaches only what it is given, what it makes, and statics,
+    /// and a static a function on another thread may touch holds no `Rc` (§22.5).
+    pub fn of(table: &TypeTable, hir: &Hir) -> SharedCounts {
+        let mut walk = CountWalk { table, reach: Reach::default(), seen: Vec::new() };
+        for (_, top) in hir.bodies() {
+            for body in top.with_closures() {
+                for (i, s) in body.stmts.iter().enumerate() {
+                    match &s.kind {
+                        StmtKind::Parallel { .. } | StmtKind::For { parallel: true, .. } => {
+                            walk.stmt(body, StmtId(i as u32));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        // A `view fn` reached may be a closure, whose captures its type does not say: every
+        // closure's captures count then, since any of them may be the one called.
+        if walk.reach.views {
+            for (_, top) in hir.bodies() {
+                for body in top.with_closures() {
+                    for e in &body.exprs {
+                        if let ExprKind::Closure { env, .. } = &e.kind {
+                            for x in env {
+                                walk.ty(body.ty(*x));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        SharedCounts { all: walk.reach.unknown, handles: walk.reach.handles }
+    }
+
+    /// Whether an `Rc<value>`'s counts are atomic: parallel code reaches an `Rc` whose value
+    /// may be the same one, of `value` or of a struct it inherits or that inherits it, since
+    /// an `Rc<Button>` and an `Rc<UiElement>` share one count (spec §14.5, 18.64).
+    pub fn counted_across_threads(&self, table: &TypeTable, value: &Ty) -> bool {
+        if self.all {
+            return true;
+        }
+        let Some(&rc) = table.handles.first() else { return true };
+        let mine = Ty::Named { sym: rc, args: vec![value.clone()] };
+        self.handles.iter().any(|h| table.handles_meet(&mine, h))
+    }
+
+    /// The whole answer, for telling whether it changed since a build: the types by name,
+    /// in order, since symbol ids move as declarations are added.
+    pub fn fingerprint(&self, res: &Resolution) -> Vec<u8> {
+        if self.all {
+            return b"all".to_vec();
+        }
+        let mut names: Vec<String> =
+            self.handles.iter().map(|t| crate::type_name(res, t)).collect();
+        names.sort();
+        names.join("\n").into_bytes()
+    }
+}
+
+#[derive(Default)]
+struct Reach {
+    handles: Vec<Ty>,
+    /// A `view fn` was reached.
+    views: bool,
+    /// A type parameter was reached, in a generic body or a generic struct inheriting one.
+    unknown: bool,
+}
+
+struct CountWalk<'t> {
+    table: &'t TypeTable,
+    reach: Reach,
+    /// The named types already followed, by any expression: each once for the whole program.
+    seen: Vec<Ty>,
+}
+
+impl CountWalk<'_> {
+    fn stmt(&mut self, body: &Body, s: StmtId) {
+        match &body.stmt(s).kind {
+            StmtKind::Let { init, .. } => {
+                if let Some(e) = init {
+                    self.expr(body, *e);
+                }
+            }
+            StmtKind::LetTuple { init, .. } | StmtKind::Expr(init) => self.expr(body, *init),
+            StmtKind::Assign { target, value, .. } => {
+                self.expr(body, *target);
+                self.expr(body, *value);
+            }
+            StmtKind::While { cond, body: b, .. } => {
+                self.expr(body, *cond);
+                self.block(body, *b);
+            }
+            StmtKind::For { bindings, subject, body: b, .. } => {
+                for l in bindings.iter().flatten() {
+                    self.ty(&body.local(*l).ty);
+                }
+                self.expr(body, *subject);
+                self.block(body, *b);
+            }
+            StmtKind::Defer(inner) => self.stmt(body, *inner),
+            StmtKind::Parallel { calls, .. } => {
+                for c in calls {
+                    self.expr(body, *c);
+                }
+            }
+            StmtKind::Item(_) | StmtKind::Error => {}
+        }
+    }
+
+    fn block(&mut self, body: &Body, b: BlockId) {
+        for s in &body.block(b).stmts {
+            self.stmt(body, *s);
+        }
+    }
+
+    fn expr(&mut self, body: &Body, e: ExprId) {
+        use dz_hir::{Callee, OrClause};
+        self.ty(body.ty(e));
+        let mut blocks: Vec<BlockId> = Vec::new();
+        let parts: Vec<ExprId> = match &body.expr(e).kind {
+            ExprKind::Field { base, .. }
+            | ExprKind::TupleIndex { base, .. }
+            | ExprKind::Deref(base)
+            | ExprKind::Len(base)
+            | ExprKind::DataPtr(base)
+            | ExprKind::Move(base)
+            | ExprKind::Spread { base, .. }
+            | ExprKind::SpreadRest { of: base, .. }
+            | ExprKind::Ref { place: base, .. }
+            | ExprKind::Unary { operand: base, .. }
+            | ExprKind::Cast { operand: base, .. } => vec![*base],
+            ExprKind::Index { base, index } => vec![*base, *index],
+            ExprKind::SliceRange { base, start, end } => {
+                [Some(base), start.as_ref(), end.as_ref()].into_iter().flatten().copied().collect()
+            }
+            ExprKind::Binary { lhs, rhs, .. } => vec![*lhs, *rhs],
+            ExprKind::Range { start, end, .. } => {
+                [start, end].into_iter().flatten().copied().collect()
+            }
+            ExprKind::StructLit { fields, .. } | ExprKind::UnionVariant { payload: fields, .. } => {
+                fields.iter().flatten().copied().collect()
+            }
+            ExprKind::Tuple(parts)
+            | ExprKind::ArrayLit(parts)
+            | ExprKind::Expanded(parts)
+            | ExprKind::Closure { env: parts, .. }
+            | ExprKind::Builtin { args: parts, .. }
+            | ExprKind::Intrinsic { args: parts, .. } => parts.clone(),
+            ExprKind::Formatted { args, body: b, .. } => {
+                blocks.push(*b);
+                args.clone()
+            }
+            ExprKind::Expand { over, pattern, .. } => {
+                over.iter().copied().chain([*pattern]).collect()
+            }
+            ExprKind::Call { callee, args } => {
+                let mut out = match callee {
+                    Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } => vec![*recv],
+                    Callee::Value(v) => vec![*v],
+                    _ => Vec::new(),
+                };
+                out.extend(args.iter().copied());
+                out
+            }
+            ExprKind::Block(b) => {
+                blocks.push(*b);
+                Vec::new()
+            }
+            ExprKind::If { cond: x, then, else_branch }
+            | ExprKind::IfLet { operand: x, then, else_branch, .. } => {
+                blocks.push(*then);
+                blocks.extend(else_branch.iter().copied());
+                vec![*x]
+            }
+            ExprKind::Switch { subject, arms, default } => {
+                blocks.extend(arms.iter().map(|a| a.body));
+                blocks.extend(default.iter().copied());
+                let mut out = vec![*subject];
+                out.extend(arms.iter().flat_map(|a| a.values.iter().copied()));
+                out
+            }
+            ExprKind::Guarded { init, value, .. } => vec![*init, *value],
+            ExprKind::Or { operand, clause } => match clause {
+                OrClause::Value(v) => vec![*operand, *v],
+                OrClause::Block { body: b, .. } => {
+                    blocks.push(*b);
+                    vec![*operand]
+                }
+                OrClause::Ignore | OrClause::Unreachable => vec![*operand],
+            },
+            ExprKind::Return(v) => v.iter().copied().collect(),
+            ExprKind::Error
+            | ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Char(_)
+            | ExprKind::Str(_)
+            | ExprKind::Null
+            | ExprKind::NoneOpt
+            | ExprKind::Local(_)
+            | ExprKind::Const(_)
+            | ExprKind::Static(_)
+            | ExprKind::AssocConst { .. }
+            | ExprKind::FnItem { .. }
+            | ExprKind::MethodItem { .. }
+            | ExprKind::EnumVariant { .. }
+            | ExprKind::TypeQuery { .. }
+            | ExprKind::Reflect { .. }
+            | ExprKind::DefaultArg(_)
+            | ExprKind::Break(_)
+            | ExprKind::Continue(_) => Vec::new(),
+        };
+        for p in parts {
+            self.expr(body, p);
+        }
+        for b in blocks {
+            self.block(body, b);
+        }
+    }
+
+    /// The `Rc`s a value of `ty` reaches: through its fields, its type arguments (a
+    /// container's elements are behind a raw pointer), an `Rc`'s own value, which a pass
+    /// may clone the handles of, and the structs that inherit a polymorphic one, which a
+    /// pointer to it may really hold.
+    fn ty(&mut self, ty: &Ty) {
+        match ty {
+            Ty::OwnPtr { inner, .. }
+            | Ty::Ptr { inner, .. }
+            | Ty::Ref { inner, .. }
+            | Ty::Optional(inner)
+            | Ty::Fallible(inner)
+            | Ty::Slice { elem: inner, .. }
+            | Ty::ConstSlice(inner)
+            | Ty::Array { elem: inner, .. } => self.ty(inner),
+            Ty::Tuple(parts) => parts.iter().for_each(|t| self.ty(t)),
+            Ty::Fn { view, .. } => self.reach.views |= *view,
+            Ty::Param(_) | Ty::Assoc(_) => self.reach.unknown = true,
+            Ty::Named { sym, args } => {
+                if self.seen.contains(ty) {
+                    return;
+                }
+                self.seen.push(ty.clone());
+                let table = self.table;
+                if table.is_handle(*sym) {
+                    let rc = Ty::Named { sym: table.handles[0], args: args.clone() };
+                    if !self.reach.handles.contains(&rc) {
+                        self.reach.handles.push(rc);
+                    }
+                }
+                for a in args {
+                    self.ty(a);
+                }
+                if table.is_handle(*sym) {
+                    return;
+                }
+                match table.get(*sym) {
+                    Some(ItemSig::Struct(_)) => {
+                        for owner in table.with_bases(*sym) {
+                            let Some(s) = table.struct_sig(owner) else { continue };
+                            let own_args = table.args_as(*sym, args, owner);
+                            for t in table.field_types(owner, &own_args, &s.fields) {
+                                self.ty(&t);
+                            }
+                        }
+                        for (d, d_args) in table.derived_from(*sym) {
+                            self.ty(&Ty::Named { sym: d, args: d_args });
+                        }
+                    }
+                    Some(ItemSig::Union { variants, .. }) => {
+                        for v in variants {
+                            for t in table.payload_types(*sym, args, v) {
+                                self.ty(&t);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 thread_local! {

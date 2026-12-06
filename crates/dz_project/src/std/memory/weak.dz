@@ -21,7 +21,7 @@ pub struct Weak<T> {
         m_value = rc.m_value
         let h = unsafe { m_header or return }
         unsafe {
-            rc_count_add(&mut h.weak)
+            rc_add<T>(&mut h.weak)
         }
     }
 }
@@ -31,7 +31,7 @@ impl<T> Drop for Weak<T> {
         let h = unsafe { m_header or return }
         // The last `Weak` after the last `Rc`, which gave back its share once the value was
         // dropped (see `RcHeader`).
-        if unsafe { rc_count_release(&mut h.weak) } {
+        if unsafe { rc_release<T>(&mut h.weak) } {
             let a = unsafe { h.allocator or return }
             a.free(unsafe { m_header as ^mut u8 }, h.size, h.align)
         }
@@ -44,7 +44,7 @@ impl<T> Clone for Weak<T> {
         m_value = other.m_value
         let h = unsafe { m_header or return }
         unsafe {
-            rc_count_add(&mut h.weak)
+            rc_add<T>(&mut h.weak)
         }
     }
 }
@@ -55,7 +55,7 @@ impl<T> Nullable for Weak<T> {
 
     fn is_null(&self) -> bool {
         let h = unsafe { m_header or return true }
-        return unsafe { rc_count_load(&h.strong) } == 0
+        return unsafe { rc_load<T>(&h.strong) } == 0
     }
 
     /// A strong `Rc` to the value, or a null one when it is gone. On another thread the last
@@ -63,7 +63,7 @@ impl<T> Nullable for Weak<T> {
     fn guard(&self) -> Rc<T> {
         let mut r: Rc<T> = null
         let h = unsafe { m_header or return r }
-        if !unsafe { rc_count_add_unless_zero(&mut h.strong) } {
+        if !unsafe { rc_add_unless_zero<T>(&mut h.strong) } {
             return r
         }
         r.m_header = m_header
@@ -73,7 +73,7 @@ impl<T> Nullable for Weak<T> {
 
     fn ptr(&self) -> ^mut T {
         let h = unsafe { m_header or return null }
-        if unsafe { rc_count_load(&h.strong) } == 0 {
+        if unsafe { rc_load<T>(&h.strong) } == 0 {
             return null
         }
         return unsafe { m_value }

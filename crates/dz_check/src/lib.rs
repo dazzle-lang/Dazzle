@@ -36,7 +36,7 @@ pub mod ties;
 /// The type model lives in `dz_hir`, since the HIR stores a `Ty` on every node and
 /// `dz_hir` sits below this crate. Re-exported so `dz_check::ty::Ty` keeps working.
 pub use dz_hir::ty;
-pub use threads::runs_in_parallel;
+pub use threads::SharedCounts;
 
 use check::plural;
 use ty::{FloatTy, FnKills, IntTy, Ty};

@@ -166,6 +166,8 @@ pub struct Gen<'a> {
     placements: Option<&'a dz_flow::placement::Placements>,
     /// The natives (`extern fn` of `std`) the program calls, by name.
     natives: HashSet<String>,
+    /// Which `Rc`s count with atomics, for `counted_across_threads(T)` (spec §22.4).
+    shared_counts: dz_check::SharedCounts,
     /// Drop glue and other helpers made per type, by name.
     helpers: HashSet<String>,
     /// The drop glue of types whose drop runs only `std`'s code (`drop_is_std_only`): on a
@@ -279,6 +281,7 @@ pub fn emit(
         copy_instances,
         placements,
         natives: HashSet::new(),
+        shared_counts: dz_check::SharedCounts::of(table, hir),
         helpers: HashSet::new(),
         silent_drops: HashSet::new(),
         in_place_defaults: HashSet::new(),
@@ -474,8 +477,6 @@ pub fn emit(
         externs: g.static_externs.clone(),
         type_table,
         tail,
-        // A program that runs anything at the same time counts `Rc`s with atomics (spec §22.4).
-        parallel: dz_check::runs_in_parallel(res, hir),
     };
 
     // What the modules not lowered now are made of, from the last build's pieces (T-0349).

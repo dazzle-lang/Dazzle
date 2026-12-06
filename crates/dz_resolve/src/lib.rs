@@ -520,7 +520,11 @@ pub const BUILTIN_FNS: &[&str] = &[
 /// holding a `Button` frees a whole `Button` (spec §14.5, T-0229). Not the language's: a
 /// program asks `T::size`. `dz_type_row` is the type table's entry for an index, which only
 /// `Type`'s own functions read (spec §13.5).
-pub const STD_BUILTIN_FNS: &[&str] = &["dyn_sizeof", "dyn_alignof", "dz_type_row"];
+/// `counted_across_threads(T)` is whether `Rc<T>` counts with atomics (spec §22.4), which
+/// depends on the whole program, so a library that branched on it could behave differently
+/// in each program using it: `std`'s counts only change speed.
+pub const STD_BUILTIN_FNS: &[&str] =
+    &["dyn_sizeof", "dyn_alignof", "dz_type_row", "counted_across_threads"];
 
 /// The compile-time queries every type answers through `::` (spec §5.5), so resolution can
 /// accept `T::size` and `Vec3::is_copyable` without mistaking them for members.

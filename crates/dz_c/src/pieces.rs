@@ -88,8 +88,6 @@ pub struct Program {
     pub type_table: String,
     /// The glue's end: the statics built and dropped, and `main`.
     pub tail: String,
-    /// Whether anything runs at the same time, which makes `Rc`'s counts atomic.
-    pub parallel: bool,
 }
 
 impl Pieces {
@@ -515,11 +513,7 @@ pub fn assemble<'p>(
         glue.push_str(def);
     }
 
-    let rt_c = if program.parallel {
-        crate::runtime::RT_C.replacen("#define DZ_PARALLEL 0\n", "#define DZ_PARALLEL 1\n", 1)
-    } else {
-        crate::runtime::RT_C.to_owned()
-    };
+    let rt_c = crate::runtime::RT_C.to_owned();
     let mut files =
         vec![("dz_rt.h".to_owned(), crate::runtime::RT_H.to_owned()), ("dz_rt.c".to_owned(), rt_c)];
     let mut sources = vec!["dz_rt.c".to_owned()];

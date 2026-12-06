@@ -1149,3 +1149,22 @@ the program is still the one compared with them. 8000 units and 20 steps go from
 0.35 s with clang and from 3.4 s to 0.37 s with gcc, on 16 cores; `movement`, linear, stays
 serial. The test suite runs the battle again with `parallel_args.txt` and requires the same
 checksum.
+
+## `Rc` counts atomic per type (T-0278, r212; 2026-12-06)
+
+The user asked for a measurement first. With one `parallel for` over a list of `i32` in a
+program, cloning 20000 `Rc<Texture>`s into a batch, 200 times, took 20.6 ms with the
+whole-program atomic counts and 4.4 ms with plain ones; reads through `if let` barely moved,
+since T-0002 takes no count there. So the counts are atomic per type now (D-0154): `std`'s
+`Rc<T>` and `Weak<T>` ask `counted_across_threads(T)`, a builtin only `std` may call, which
+each instance answers from `SharedCounts`, the `Rc` types any `parallel` block or `parallel
+for` reaches.
+
+The set is worked out from the bodies as written, not from monomorphization's instances,
+because `dz build` fingerprints it before deciding what to rebuild, and instances come after
+that. A generic body whose parallel code reaches a type parameter makes every count atomic.
+The walk follows an `Rc`'s value as well as its fields, which the checks of §22.4 do not
+need but the counts do: a pass reaching an `Rc<Scene>` may clone the `Rc<Mesh>` it holds.
+The plain counts moved from the C runtime into `std` itself, so the C compiler sees them;
+`DZ_PARALLEL` is gone. The incremental test's first `parallel` block reached no `Rc`, so it
+no longer turned anything atomic; it reads through one now.
