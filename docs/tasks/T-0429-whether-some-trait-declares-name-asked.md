@@ -2,7 +2,7 @@
 id: T-0429
 title: Whether some trait declares a name is asked of every module, so a kept layer can say what checking afresh does not
 milestone: M9
-status: open
+status: done
 kind: bug
 area: editor
 where: `dz_check/src/check.rs`, `assoc_item`; `dz_resolve/src/lib.rs`, `Resolution::some_trait_declares`, `resolve_from`; `dz_resolve/src/walk.rs`, the `some_trait_declares` call
@@ -48,13 +48,20 @@ fresh one's both ways round. Today that assertion fails with the value form.
 Done when the dependency's diagnostics depend only on its own layer and those below, and the
 test above passes.
 
+**Done 2026-12-06.** Both phases ask only the traits below the asking module's layer end,
+`Workspace::layer_end`, passed to `Resolution::some_trait_declares`. `trait_fns` and its check
+in `resolve_from` are gone. The test, renamed `a_later_module_trait_does_not_change_a_dependency`,
+has the value form; it fails when resolution asks every module. The checker's own question is
+now reached only after resolution found such a trait below the layer, so the two agree.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
 | The question, over every symbol | `crates/dz_resolve/src/lib.rs`, `Resolution::some_trait_declares` |
-| The resolver asking it, and recording the name | `crates/dz_resolve/src/walk.rs`, the `is_type && self.r.some_trait_declares` branch; `Walker::trait_fns` |
-| The editor's guard on a kept walk | `crates/dz_resolve/src/lib.rs`, `resolve_from`, `silent` |
-| The checker asking it, unguarded | `crates/dz_check/src/check.rs`, `assoc_item` |
+| The resolver asking it | `crates/dz_resolve/src/walk.rs`, the `is_type && self.r.some_trait_declares` branch |
+| A kept walk: one that said nothing | `crates/dz_resolve/src/lib.rs`, `resolve_from`, `silent` |
+| The checker asking it | `crates/dz_check/src/check.rs`, `assoc_item` |
+| A module's layer end | `Workspace::layer_end`, `crates/dz_project/src/lib.rs` |
 | Layers and where each ends | `crates/dz_project/src/lib.rs`, `Workspace::layer_ends`; `crates/dz_check/src/lib.rs`, `check_layered` |
-| The test to extend | `crates/dz_driver/tests/editor_caches.rs`, `a_walk_a_later_module_decides_is_walked_again` |
+| The test to extend | `crates/dz_driver/tests/editor_caches.rs`, `a_later_module_trait_does_not_change_a_dependency` |

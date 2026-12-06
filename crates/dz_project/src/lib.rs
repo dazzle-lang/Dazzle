@@ -679,6 +679,12 @@ impl Workspace {
         &self.layer_ends
     }
 
+    /// Where the layer `m` is in ends: every module below it is one `m`'s layer is checked
+    /// with, and none at or past it is (T-0023, T-0429).
+    pub fn layer_end(&self, m: ModuleId) -> u32 {
+        self.layer_ends.iter().copied().find(|&e| m.0 < e).unwrap_or(self.modules.len() as u32)
+    }
+
     pub fn module(&self, id: ModuleId) -> &Module {
         &self.modules[id.0 as usize]
     }

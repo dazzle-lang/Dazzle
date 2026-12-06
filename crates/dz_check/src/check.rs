@@ -10598,7 +10598,7 @@ impl<'a, 'c> Body<'a, 'c> {
         let symbol = self.cx.res.symbol(owner);
         if symbol.member(&seg.name.name).is_none()
             && !dz_resolve::TYPE_QUERIES.contains(&seg.name.name.as_str())
-            && self.cx.res.some_trait_declares(&seg.name.name)
+            && self.cx.res.some_trait_declares(&seg.name.name, self.cx.ws.layer_end(self.cx.module))
         {
             let shown = symbol.name.clone();
             self.cx.error_help(

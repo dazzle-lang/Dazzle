@@ -288,9 +288,15 @@ impl Resolution {
     /// `Type::name` may be a trait's function with no receiver, which only the checker can
     /// tell, by the type's implementations; resolution leaves such a path to it, and the
     /// checker reports one that is not (spec §7.6, D-0123).
-    pub fn some_trait_declares(&self, name: &str) -> bool {
+    ///
+    /// Only the traits of modules below `end`, the asking module's layer end
+    /// (`Workspace::layer_end`), are asked: a body is checked before any later layer's
+    /// `impl` is known, so a later trait could never give it the function, and asking it
+    /// would make a kept layer depend on modules after it (T-0429).
+    pub fn some_trait_declares(&self, name: &str, end: u32) -> bool {
         self.symbols.iter().any(|s| {
             s.kind == SymbolKind::Trait
+                && s.module.0 < end
                 && s.members.iter().any(|m| m.name == name && m.sort == MemberSort::Method)
         })
     }
@@ -553,9 +559,9 @@ pub fn resolve(ws: &Workspace, files: &HashMap<ModuleId, Vec<ParsedFile>>) -> Re
 /// A module's uses resolve against its own declarations and its dependencies', and a layer
 /// holds every module its modules depend on (`Workspace::layer_ends`), so this is the same
 /// in every analysis whose modules below the end are the same: the same text, `#if` flags
-/// and imported headers. That is what the type checker's kept layers rest on too. The one
-/// rule that reads further, whether any trait declares a name (D-0123), is why only a walk
-/// that said nothing, and found each such name declared below the end, is kept.
+/// and imported headers. That is what the type checker's kept layers rest on too; whether a
+/// trait declares a name (D-0123) asks only the traits below the layer's end too (T-0429).
+/// Only a walk that said nothing is kept.
 #[derive(Clone)]
 pub struct WalkedLayer {
     end: u32,
@@ -649,8 +655,6 @@ pub fn resolve_from(
         at = s.end;
     }
     let n = ws.len() as u32;
-    // The names this walk let through because some trait declares one.
-    let mut trait_fns: Vec<String> = Vec::new();
     for end in ends.iter().copied().chain([n]) {
         if end <= at {
             continue;
@@ -658,30 +662,16 @@ pub fn resolve_from(
         for module in ws.modules().filter(|m| (at..end).contains(&m.id.0)) {
             if let Some(module_files) = files.get(&module.id) {
                 for pf in module_files {
-                    trait_fns.extend(walk::resolve_file(&mut r, ws, module.id, pf));
+                    walk::resolve_file(&mut r, ws, module.id, pf);
                 }
             }
         }
         at = end;
-        // One rule reads past the layer: a member no type has may be a trait's function,
-        // and every module's traits are asked (D-0123). So a layer is kept only when its
-        // walk said nothing, and every such name it let through is declared by a trait
-        // below its end: a module after it could otherwise add or withdraw a mistake.
-        let silent = || {
-            if r.diagnostics.len() != walked_from {
-                return false;
-            }
-            let declared: HashSet<&str> = r
-                .symbols
-                .iter()
-                .filter(|s| s.module.0 < end && s.kind == SymbolKind::Trait)
-                .flat_map(|s| s.members.iter())
-                .filter(|m| m.sort == MemberSort::Method)
-                .map(|m| m.name.as_str())
-                .collect();
-            trait_fns.iter().all(|name| declared.contains(name.as_str()))
-        };
-        if let Some(keep) = keep.as_mut().filter(|_| end < n && silent()) {
+        // A walk reads only its own layer and those below, the traits a `Type::name` may
+        // be a function of included (T-0429); one that said something is not kept, as its
+        // diagnostics are not.
+        let silent = r.diagnostics.len() == walked_from;
+        if let Some(keep) = keep.as_mut().filter(|_| end < n && silent) {
             let below = |m: &ModuleId| m.0 < end;
             keep(WalkedLayer {
                 end,

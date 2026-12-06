@@ -56,7 +56,6 @@ pub(crate) fn link_bases(r: &mut Resolution, ws: &Workspace, module: ModuleId, p
         imports: Vec::new(),
         exported: None,
         self_methods: Vec::new(),
-        trait_fns: Vec::new(),
         parallel_results: Vec::new(),
     };
     w.imports(&pf.ast);
@@ -84,14 +83,8 @@ pub(crate) fn link_bases(r: &mut Resolution, ws: &Workspace, module: ModuleId, p
     }
 }
 
-/// Resolve every use in `pf`, and say which names it let through only because some trait
-/// declares one (see [`Walker::trait_fns`]).
-pub(crate) fn resolve_file(
-    r: &mut Resolution,
-    ws: &Workspace,
-    module: ModuleId,
-    pf: &ParsedFile,
-) -> Vec<String> {
+/// Resolve every use in `pf`.
+pub(crate) fn resolve_file(r: &mut Resolution, ws: &Workspace, module: ModuleId, pf: &ParsedFile) {
     let mut w = Walker {
         r: &mut *r,
         ws,
@@ -105,7 +98,6 @@ pub(crate) fn resolve_file(
         imports: Vec::new(),
         exported: None,
         self_methods: Vec::new(),
-        trait_fns: Vec::new(),
         parallel_results: Vec::new(),
     };
     w.imports(&pf.ast);
@@ -118,9 +110,7 @@ pub(crate) fn resolve_file(
         module_aliases: w.module_aliases.iter().map(|(k, (m, _))| (k.clone(), *m)).collect(),
         unqualified: w.unqualified.iter().map(|(k, (s, _))| (k.clone(), *s)).collect(),
     };
-    let trait_fns = std::mem::take(&mut w.trait_fns);
     r.imports.insert(pf.file, record);
-    trait_fns
 }
 
 struct Walker<'a, 'w> {
@@ -145,10 +135,6 @@ struct Walker<'a, 'w> {
     /// The methods of the type whose method is being walked, which are not in scope bare as
     /// its fields are (spec §7.3): a bare call of one gets a hint that says `self.` (T-0305).
     self_methods: Vec<String>,
-    /// Every `name` a `Type::name` was let through for because some trait in the program
-    /// declares one (D-0123). The only answer here that reads past the module's
-    /// dependencies, so what keeping a walk between analyses has to check (T-0023).
-    trait_fns: Vec<String>,
     /// While a `parallel { … }` block is walked: what each of its earlier lines' `let`s
     /// binds, with the binding's span, and how many scopes were open around the block. A
     /// line naming one is DZ0324, since its result is there only after the block.
@@ -1616,8 +1602,8 @@ impl<'a, 'w> Walker<'a, 'w> {
                 // `Small::zero()` may be a trait's function with no receiver, which only the
                 // checker can find, by the type's implementations (spec §7.6, D-0123). It
                 // reports the name when no trait gives the type one.
-                if is_type && self.r.some_trait_declares(&seg.name.name) {
-                    self.trait_fns.push(seg.name.name.clone());
+                let end = self.ws.layer_end(self.module);
+                if is_type && self.r.some_trait_declares(&seg.name.name, end) {
                     return;
                 }
                 let owner = symbol.name.clone();

@@ -193,16 +193,14 @@ fn kept_layers_are_what_checking_afresh_makes() {
     }
 }
 
-/// Name resolution starts from a layer walked before only when nothing past the layer could
-/// change what its walk says: one rule reads past it (a member no type declares may be a
-/// trait's function, and every module's traits are asked, D-0123), so a trait added to the
-/// root withdraws a dependency's mistake, and removing it brings the mistake back. Either
-/// way the kept analysis must say what analysing afresh says (T-0023). The checker then
-/// reports the same call with the same code whichever phase leaves it, so this guards the
-/// equality rather than pinning which walk was redone; the value form, `Thing::conjure`
-/// without a call, differs today, because the checker asks every module too (T-0429).
+/// A member no type declares may be a trait's function (D-0123), and only the traits below
+/// the asking module's layer are asked, in resolution and in the checker alike (T-0429): a
+/// trait added to the root, a later layer, changes nothing a dependency is told. The kept
+/// analysis says what analysing afresh says, with the trait and without, for the call and
+/// for the value form, `Thing::conjure` with no call, which until T-0429 the checker
+/// answered from every module's traits (T-0023).
 #[test]
-fn a_walk_a_later_module_decides_is_walked_again() {
+fn a_later_module_trait_does_not_change_a_dependency() {
     let dir = std::env::temp_dir().join(format!("dz_editor_walks_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let lib = dir.join("libs").join("conjured");
@@ -222,7 +220,7 @@ fn a_walk_a_later_module_decides_is_walked_again() {
     std::fs::write(lib.join("dazzle.toml"), manifest("conjured", "")).unwrap();
     std::fs::write(
         lib.join("src").join("lib.dz"),
-        "pub struct Thing {\n    pub x: i32\n}\n\npub fn make() -> Thing {\n    return Thing::conjure()\n}\n",
+        "pub struct Thing {\n    pub x: i32\n}\n\npub fn make() -> Thing {\n    return Thing::conjure()\n}\n\npub fn grab() {\n    let _f = Thing::conjure\n}\n",
     )
     .unwrap();
     let main = "fn main() {\n    let t = make()\n    println!(\"{}\", t.x)\n}\n";
