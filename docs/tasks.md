@@ -427,13 +427,12 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0402](tasks/T-0402-parallel-for-pass-count-overflows-on.md)** parallel_for's pass count overflows on a range spanning its type · bug, codegen
 - **[T-0422](tasks/T-0422-unneeded-main-thread-error-not-warning.md)** An unneeded #[main_thread] is an error, not a warning · design, concurrency
 
-## M20 — Working with an agent (5 open)
+## M20 — Working with an agent (4 open)
 
 - **[T-0065](tasks/T-0065-checking-game-without-looking-at-it.md)** Checking a game without looking at it · feature, llm-tooling
 - **[T-0067](tasks/T-0067-doc-tests.md)** Doc tests · design, language
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 - **[T-0330](tasks/T-0330-what-d-0142-narrower-clauses-body.md)** "What D-0142's narrower clauses and the body-kills hint leave: recursion, the fewest edits, the walk kept, clause order" · deferral, ownership
-- **[T-0425](tasks/T-0425-rust-closure-p-says-dazzle-fn.md)** A Rust closure |p| … says Dazzle's is fn(p) { … } · feature, llm-tooling
 
 ## M22 — Placement finished (7 open)
 

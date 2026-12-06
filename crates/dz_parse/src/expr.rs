@@ -3,6 +3,7 @@
 use dz_ast::*;
 use dz_diag::codes;
 use dz_lex::TokenKind;
+use dz_span::Span;
 
 use crate::Parser;
 
@@ -514,6 +515,10 @@ impl<'a> Parser<'a> {
             TokenKind::Fn if self.peek_at(1) == TokenKind::LParen => {
                 ExprKind::Closure(Box::new(self.parse_closure()))
             }
+            // `|p| …` or `|| …`: Rust's closure, where `|` cannot begin an expression.
+            TokenKind::Pipe | TokenKind::PipePipe => {
+                ExprKind::Closure(Box::new(self.parse_rust_closure()))
+            }
             TokenKind::LBrace => {
                 let block = self.parse_block();
                 ExprKind::Block(block)
@@ -839,6 +844,89 @@ impl<'a> Parser<'a> {
         let body = self.parse_block();
         self.no_struct_literal = saved;
         Closure { params, ret, fallible, body }
+    }
+
+    /// `|a, b: &Enemy| a.hp < b.hp`, `|x| -> i32 { … }` or `|| { … }`: Rust's closure
+    /// (T-0425). One diagnostic, and the closure read as the `fn(…) { … }` it means, so the
+    /// rest of the program is checked: an expression body is the block `{ return … }`. The
+    /// fix rewrites it so.
+    fn parse_rust_closure(&mut self) -> Closure {
+        let start = self.peek_token().span.start;
+        let reported = self.report_help(
+            codes::EXPECTED_TOKEN,
+            self.peek_token().span,
+            "`|p| …` is Rust's closure; Dazzle's is `fn(p) { … }`",
+            "Rust's closure",
+            "write `fn(a, b) { return a < b }`: the parameters in parentheses after `fn`, each \
+             with a type where the `view fn` it is passed as does not give one, and the body a \
+             block (spec §7.8)",
+        );
+        let mut params = Vec::new();
+        let inner;
+        if self.eat(TokenKind::PipePipe) {
+            inner = Span { start: self.prev_end(), end: self.prev_end() };
+        } else {
+            self.bump(); // `|`
+            let from = self.prev_end();
+            let saved = std::mem::replace(&mut self.no_struct_literal, 0);
+            while !self.at(TokenKind::Pipe) && !self.at_end() && !self.at(TokenKind::Terminator) {
+                if self.stalled() {
+                    continue;
+                }
+                let name = self.parse_ident_or_error();
+                let ty = if self.eat(TokenKind::Colon) { Some(self.parse_type()) } else { None };
+                params.push(ClosureParam { name, ty });
+                if !self.eat(TokenKind::Comma) {
+                    break;
+                }
+            }
+            self.no_struct_literal = saved;
+            inner = Span { start: from, end: self.peek_token().span.start.max(from) };
+            self.expect_in(TokenKind::Pipe, "to close a closure's parameters");
+        }
+        let ret = if self.eat(TokenKind::Arrow) { Some(self.parse_type()) } else { None };
+        let header = Span { start, end: self.prev_end() };
+        let saved = std::mem::replace(&mut self.no_struct_literal, 0);
+        let (body, edits) = if self.at(TokenKind::LBrace) {
+            (self.parse_block(), Vec::new())
+        } else {
+            let value = self.parse_expr();
+            let span = value.span;
+            let ret = Expr { span, kind: ExprKind::Return(Some(Box::new(value))) };
+            let stmt = Stmt { span, docs: Vec::new(), kind: StmtKind::Expr(ret) };
+            let close = Span { start: span.end, end: span.end };
+            (Block { span, stmts: vec![stmt] }, vec![(close, " }".to_owned())])
+        };
+        self.no_struct_literal = saved;
+        if reported && self.texts.is_none() {
+            let params_text = self.src[inner.range()].trim();
+            let ret_text = match &ret {
+                Some(_) => {
+                    let arrow = self.src[header.range()].rfind("->").unwrap_or(0);
+                    format!(
+                        " {}",
+                        self.src[header.start as usize + arrow..header.end as usize].trim()
+                    )
+                }
+                None => String::new(),
+            };
+            let opening = if edits.is_empty() { "" } else { " { return" };
+            let mut all = vec![(header, format!("fn({params_text}){ret_text}{opening}"))];
+            all.extend(edits);
+            let edits = all
+                .into_iter()
+                .map(|(span, text)| dz_diag::Edit { file: self.file, span, text })
+                .collect();
+            if let Some(d) = self.diags.iter_mut().last() {
+                d.fix = Some(dz_diag::Fix {
+                    title: "write it as Dazzle's closure".into(),
+                    edits,
+                    certain: true,
+                    revises_fix: false,
+                });
+            }
+        }
+        Closure { params, ret, fallible: false, body }
     }
 
     /// Look for `{ name ->` and consume `{ name ->` if present, leaving the block body.

@@ -2,6 +2,19 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## Rust's closure is named, and read as Dazzle's (T-0425; 2026-12-06)
+
+The habit T-0059 left for after closures landed. `|a, b| …` used to be `DZ0203` at the `|`
+and `DZ0201` at the parameter, neither saying what `|…|` was. `|` and `||` cannot begin an
+expression in Dazzle, so in `parse_primary` they start `parse_rust_closure`, which reports
+one `DZ0201` naming Rust's closure and Dazzle's spelling, then reads the parameters between
+the pipes, a `-> T`, and the body: a block as written, an expression as `{ return … }`. The
+closure is the AST's own `Closure`, so the checker sees what the fix will write and reports
+nothing more. The fix, certain, replaces `|…| -> T` with `fn(…) -> T`, and for an expression
+body adds ` { return` before it and ` }` after it; `dz fix` then leaves a program that
+checks clean (`a_rust_closure_is_respelled_as_dazzle_s`). Half-typed closures, `f(|`,
+`f(|x`, `|x: |`, were parsed by hand for a hang or a crash and gave neither.
+
 ## `dz fetch` (T-0418; 2026-12-06)
 
 `dz fetch [path]` does what a first build does before it reads a line of Dazzle: every git

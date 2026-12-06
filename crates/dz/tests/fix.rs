@@ -1000,3 +1000,28 @@ fn habits_from_rust_and_cpp_are_respelled() {
     assert!(text.contains("    return none\n"), "{text}");
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{text}");
 }
+
+#[test]
+fn a_rust_closure_is_respelled_as_dazzle_s() {
+    // T-0425: one diagnostic per closure and nothing after it, since the closure is read as
+    // the `fn(…) { … }` it means; the fix writes that, the body made a block where it was an
+    // expression, and the program then checks clean.
+    let dir = project(
+        "rust_closures",
+        "fn twice(f: view fn(i32) -> i32, x: i32) -> i32 {\n    return f(f(x))\n}\n\n\
+         fn main() {\n    let step = 3\n    println!(\"{}\", twice(|x| x + step, 1))\n    \
+         let mut xs: List<i32>\n    xs.push(2)\n    xs.sort_by(|a, b| { return a < b })\n    \
+         let apart = |p: i32| -> i32 { return p * 2 }\n    println!(\"{}\", apart(xs[0]))\n}\n",
+    );
+    let v = json(&dir);
+    let all = v["diagnostics"].as_array().unwrap();
+    assert_eq!(all.len(), 3, "{v}");
+    assert!(all.iter().all(|d| d["code"] == "DZ0201"), "{v}");
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    let text = source(&dir);
+    assert!(text.contains("twice(fn(x) { return x + step }, 1)"), "{text}");
+    assert!(text.contains("xs.sort_by(fn(a, b) { return a < b })"), "{text}");
+    assert!(text.contains("let apart = fn(p: i32) -> i32 { return p * 2 }"), "{text}");
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{text}");
+}

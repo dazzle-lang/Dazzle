@@ -1,0 +1,11 @@
+// expect: DZ0201
+// Rust's closure, `|a, b| …`: Dazzle's is `fn(a, b) { … }` (spec §7.8). Read as that, so the
+// one diagnostic is all that is said (T-0425).
+
+fn main() {
+    let mut xs: List<i32>
+    xs.push(2)
+    xs.push(1)
+    xs.sort_by(|a, b| a < b)
+    println!("{}", xs[0])
+}
