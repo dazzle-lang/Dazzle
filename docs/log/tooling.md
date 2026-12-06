@@ -3877,3 +3877,10 @@ answer. DZ0593 (`#[main_thread]` that nothing needs) now notes that any function
 wanted. The agent had marked glad's loader to fit that type, read DZ0593 as a catch-22, and
 wrote it in C. Said on every DZ0593 but an entry point's: whether the function is used as a
 value is not known when its own body is checked.
+
+## DZ0517 on a `&str` field offers `const &str` (T-0412, M20; 2026-12-06)
+
+From the same report. DZ0517 on a field of type `&str` now leads with `const &str`, which a
+field may hold (spec §5.3), and offers the edit; a `String` or a `view struct` comes second.
+Offered, not certain: a field given text that is not static would then be refused at that
+value. A field of any other view type keeps the help it had.

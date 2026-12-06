@@ -907,3 +907,21 @@ fn an_unneeded_main_thread_says_any_function_fits_the_type() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{}", source(&dir));
 }
+
+/// DZ0517 on a `&str` field leads with `const &str`, which a field may hold, and offers it;
+/// a guess, since a value that is not static text would then be refused (T-0412).
+#[test]
+fn a_text_field_is_offered_const_str() {
+    let dir = project(
+        "const_str_field",
+        "struct Item {\n    pub name: &str = \"\"\n}\n\nfn main() {\n    let i = Item{ name: \"sword\" }\n    println!(\"{}\", i.name)\n}\n",
+    );
+    let v = json(&dir);
+    let d = &v["diagnostics"][0];
+    assert_eq!(d["code"], "DZ0517", "{v}");
+    assert!(d["help"][0].as_str().unwrap().contains("`const &str`, which a field may hold"), "{v}");
+    assert_eq!(d["fix"]["certain"], false, "{v}");
+    take(&dir, &d["fix"]);
+    assert!(source(&dir).contains("    pub name: const &str = \"\"\n"), "{}", source(&dir));
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{}", source(&dir));
+}

@@ -4816,19 +4816,47 @@ impl<'a> Ctx<'a> {
                     {
                         let shown = self.name_of(&field.ty);
                         let owner = self.res.symbol(sym).name.clone();
-                        self.error_help(
+                        let mut d = Diagnostic::error(
                             codes::REF_IN_FIELD,
-                            f.ty.span,
                             format!(
                                 "a struct field cannot hold `{shown}`, which {}",
                                 self.table.stored_view_word(&field.ty)
                             ),
+                        )
+                        .at(
+                            self.file,
+                            f.ty.span,
                             "a view lives only where a reference does",
-                            format!(
+                        );
+                        // Text a literal gives is usually what a `&str` field was for, and
+                        // the type that holds it is there (T-0412). A suggestion, not certain:
+                        // a value that is not static text would then be refused elsewhere.
+                        if field.ty == Ty::Str {
+                            d = d
+                                .with_help(
+                                    "text that never dies, a literal's or a constant's, is \
+                                     `const &str`, which a field may hold (spec §5.3)",
+                                )
+                                .with_help(format!(
+                                    "otherwise store a `String`, declare `{owner}` a `view \
+                                     struct`, which is itself placed as a reference is, or keep \
+                                     the text in a local (spec §6.7)"
+                                ))
+                                .with_suggestion(
+                                    "write `const &str`",
+                                    vec![Edit {
+                                        file: self.file,
+                                        span: f.ty.span,
+                                        text: "const &str".to_owned(),
+                                    }],
+                                );
+                        } else {
+                            d = d.with_help(format!(
                                 "declare `{owner}` a `view struct`, which is itself placed as a \
                                  reference is, or keep the view in a local (spec §6.7)"
-                            ),
-                        );
+                            ));
+                        }
+                        self.diags.push(d);
                     }
                     // A reference cannot be stored in a field (spec §5.2, §18.3). This one
                     // rule is what lets Dazzle skip lifetime analysis entirely. A `view

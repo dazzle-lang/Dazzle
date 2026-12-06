@@ -1,0 +1,13 @@
+// expect: DZ0517
+// A field holding the text a literal gives is `const &str`, which a field may hold (spec
+// §5.3); `&str` is a view, which lives only where a reference does. The help leads with
+// `const &str` and the editor offers it (T-0412).
+
+struct Item {
+    pub name: &str = ""
+}
+
+fn main() {
+    let i = Item{ name: "sword" }
+    println!("{}", i.name)
+}

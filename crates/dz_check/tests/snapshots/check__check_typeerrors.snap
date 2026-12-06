@@ -2050,7 +2050,8 @@ error[DZ0517]: a struct field cannot hold `&str`, which is a view
 1669 │     pub text: &str
      │               ^^^^ a view lives only where a reference does
      │
-     = help: declare `Note` a `view struct`, which is itself placed as a reference is, or keep the view in a local (spec §6.7)
+     = help: text that never dies, a literal's or a constant's, is `const &str`, which a field may hold (spec §5.3)
+     = help: otherwise store a `String`, declare `Note` a `view struct`, which is itself placed as a reference is, or keep the text in a local (spec §6.7)
 
 error[DZ0517]: `&str` is a view, and `T` is not a `view` parameter
      ┌─ typeerrors/src/errors.dz:1674:17
