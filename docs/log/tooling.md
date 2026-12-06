@@ -4024,3 +4024,22 @@ optimised build, which it runs only at `-O3` where clang unswitches at `-O2`: th
 went from 150 to 103 ms with gcc, and no other benchmark program moved by 1%. Against
 `query2` as it was: gcc 0.97-0.98x, clang 1.02-1.03x, the rest on clang being the checked
 read, level with an unchecked one inside `unsafe`.
+
+## The agent eval, by hand (T-0252; 2026-12-06)
+
+The user chose runs by hand over the sandbox: a sandboxed run needs a token and costs money
+each time, and no run had been made in a week. `tools/agent_eval.py` lost the sandbox, the
+proxy and its relay, and `run` (from 770 lines to 416). What is left reads a session as
+Claude Code saves it, as well as the `stream-json` it read before: the model is on each
+message, and the time is the first event to the last, since a saved session has no result
+event. A subagent's events, marked `isSidechain`, are not the agent's turns.
+
+`prompt NAME` prints the message to send, the request with the URL before it, so a hand run
+says no more than the sandbox said. `record NAME SESSION FOLDER` judges the folder with a
+`dz` on this machine (check, build, test, then the program on the request's files) and adds
+a line to `history.jsonl`; `--note` says what a run by hand leaves unsealed. The requests
+lost `allow`, which only the network cut needed. C compiler errors replace C++ ones, and
+`.c` files are matched, since the backend is C.
+
+The judging is tested with a stand-in `dz` whose build is a shell word count, which the
+sandbox never could be without an agent. Next is the user's first run: the paddle request.

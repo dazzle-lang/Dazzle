@@ -45,7 +45,8 @@ open, moved as it stood, and C as Dazzle's output.
    (T-0059, done 2026-12-06, with what an agent's SDL2 game met: T-0411 to T-0417, T-0419),
    checking a game headless (T-0065, done 2026-12-06, as a pattern in the agent's guide),
    T-0330 (closed 2026-12-06), Rust's closure named (T-0425, done 2026-12-06), and the eval
-   (T-0252), waiting on a hand run by the user.
+   (T-0252, done 2026-12-06 as runs by hand that a script judges and records; its first run,
+   the paddle request in a fresh session, is the last step of 0.4).
 4. **Doc tests (T-0067)**, done 2026-12-06 as a check in the compiler's own suite, not a
    `dz test` feature: every `dz` block in the documents `dz` ships is valid Dazzle. The two
    spec examples the compiler refused were settled by the user the same day (T-0433, r208).

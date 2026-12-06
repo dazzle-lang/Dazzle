@@ -34,7 +34,8 @@ open, moved as it stood, and C as Dazzle's output.
    (T-0059, done 2026-12-06, with what an agent's SDL2 game met: T-0411 to T-0417, T-0419),
    checking a game headless (T-0065, done 2026-12-06, as a pattern in the agent's guide),
    T-0330 (closed 2026-12-06), Rust's closure named (T-0425, done 2026-12-06), and the eval
-   (T-0252), waiting on a hand run by the user.
+   (T-0252, done 2026-12-06 as runs by hand that a script judges and records; its first run,
+   the paddle request in a fresh session, is the last step of 0.4).
 4. **Doc tests (T-0067)**, done 2026-12-06 as a check in the compiler's own suite, not a
    `dz test` feature: every `dz` block in the documents `dz` ships is valid Dazzle. The two
    spec examples the compiler refused were settled by the user the same day (T-0433, r208).
@@ -433,10 +434,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0366](tasks/T-0366-dazzle-function-library-calls-from-its.md)** A Dazzle function a library calls from its own thread is not checked · design, concurrency
 - **[T-0443](tasks/T-0443-parallel-for-whose-passes-add-one.md)** A parallel for whose passes add to one shared result · design, concurrency
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
-
-## M20 — Working with an agent (1 open)
-
-- **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 
 ## M22 — Placement finished (5 open)
 
