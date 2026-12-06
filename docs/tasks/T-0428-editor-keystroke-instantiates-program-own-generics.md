@@ -2,7 +2,7 @@
 id: T-0428
 title: An editor keystroke instantiates the program's own generics again
 milestone: M9
-status: open
+status: done
 kind: deferral
 area: editor
 where: `dz_mono/src/lib.rs`, `Memo`, `Worklist::walk`, `monomorphize_with`; `dz_driver/src/lib.rs`, `instantiation_kept`
@@ -46,13 +46,22 @@ unchanged keystroke.
 Done when a keystroke inside one body of the roguelike walks only that body and what its
 requests reach anew, and its instantiation is a few million instructions.
 
+**Done (2026-12-06).** The program's walks are kept under `ProgramKey` (the file's name,
+the owner, the hash of the text from the name to the body's end, `extent`), with each `at`
+counted from that start; a root is kept under an empty argument list. A module whose roots
+ask exactly what they asked last time, under the same called methods and program templates
+(`Memo::context`), and which said nothing, is not walked at all. A roguelike keystroke's
+instantiation went from ~35M to ~7.8M instructions (3.6 → 1.3 ms, release).
+
 ## Where the code is
 
 | What | Where |
 |---|---|
 | The editor's instantiation, diagnostics only, and its memo | `crates/dz_mono/src/lib.rs`, `diagnose_only`, `Memo`, `Asked`, `Worklist::walk` and `ask` |
-| Which walks are recorded: `std`'s files only, `kept` in `walk` | `crates/dz_mono/src/lib.rs`, `Worklist::walk`, `std_files` in `monomorphize_with` |
-| The roots visited every time | `crates/dz_mono/src/lib.rs`, `monomorphize_with`, the loop over `only`'s bodies |
+| A program walk's key and the text it covers | `crates/dz_mono/src/lib.rs`, `ProgramKey`, `program_key`, `extent` |
+| Keeping and replaying a program walk, its places moved | `crates/dz_mono/src/lib.rs`, `Worklist::walk_program`, `replay_program`, `recorded` |
+| A module left as it was: its seeds and context | `crates/dz_mono/src/lib.rs`, `monomorphize_with`, `Worklist::seed`, `Memo::seeds`, `Memo::context` |
+| The test | `crates/dz_driver/tests/editor_caches.rs`, `kept_instantiation_is_what_afresh_makes` |
 | The memo kept per project and keyed on the interface | `crates/dz_driver/src/lib.rs`, `instantiation_kept`; `crates/dz_check/src/reuse.rs`, `BodyReuse::interface` |
 | A body's key, and moving spans with it | `crates/dz_check/src/reuse.rs`, `key`, `Session::reuse`, `shift` |
 | Measuring a keystroke | `crates/dz_driver/examples/keystroke.rs` |

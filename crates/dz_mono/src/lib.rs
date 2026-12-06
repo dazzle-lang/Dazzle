@@ -30,7 +30,7 @@ use dz_hir::ty::{self, Ty};
 use dz_hir::{Body, BodyOwner, Callee, ExprKind, Hir, StmtKind};
 use dz_project::ModuleId;
 use dz_resolve::{Resolution, SymbolId, SymbolKind};
-use dz_span::{FileId, Span};
+use dz_span::{FileId, SourceMap, Span};
 
 /// How deeply type arguments may nest before instantiation is taken not to terminate.
 ///
@@ -213,22 +213,24 @@ pub fn monomorphize_only(
     hir: &Hir,
     only: Option<&std::collections::HashSet<ModuleId>>,
 ) -> Mono {
-    monomorphize_with(res, table, hir, only, None)
+    monomorphize_with(res, table, hir, only, None, None)
 }
 
 /// [`monomorphize_only`], for the editor: what instantiation says, without the concrete
 /// copies it makes for codegen, which are not kept, and asking again for what walks of
 /// `std`'s templates kept in `memo` asked for rather than making them (T-0023). The caller
-/// has started `memo` with [`Memo::begin`].
+/// has started `memo` with [`Memo::begin`]. Given the program's `texts`, the program's own
+/// walks are kept too, each under its body's text (T-0428).
 pub fn diagnose_only(
     res: &Resolution,
     table: &TypeTable,
     hir: &Hir,
     only: Option<&std::collections::HashSet<ModuleId>>,
     memo: &mut Memo,
+    texts: Option<&SourceMap>,
 ) -> Mono {
     let cell = RefCell::new(std::mem::take(memo));
-    let mono = monomorphize_with(res, table, hir, only, Some(&cell));
+    let mono = monomorphize_with(res, table, hir, only, Some(&cell), texts);
     *memo = cell.into_inner();
     mono
 }
@@ -239,6 +241,7 @@ fn monomorphize_with(
     hir: &Hir,
     only: Option<&std::collections::HashSet<ModuleId>>,
     memo: Option<&RefCell<Memo>>,
+    texts: Option<&SourceMap>,
 ) -> Mono {
     let std_files: HashSet<FileId> =
         res.symbols.iter().filter(|s| s.module == res.prelude).map(|s| s.file).collect();
@@ -268,6 +271,27 @@ fn monomorphize_with(
 
     // From the whole program whatever `only` says, since every module's headers must agree.
     let called = called_methods(res, table, hir);
+    // In the editor, a module's instances are made again only when what they depend on
+    // changed: its seeds, which methods instances have, or a generic body (T-0428).
+    let context = memo.zip(texts).map(|(_, texts)| {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for (_, b) in hir.bodies() {
+            if is_template(table, &b.owner) && !std_files.contains(&b.file) {
+                program_key(texts, b).hash(&mut h);
+            }
+        }
+        (called.fingerprint(res), h.finish())
+    });
+    let same_context = match (memo, &context) {
+        (Some(memo), Some(context)) => {
+            let mut memo = memo.borrow_mut();
+            let same = memo.context == *context;
+            memo.context = context.clone();
+            same
+        }
+        _ => false,
+    };
     let mut by_module = HashMap::new();
     let mut diagnostics = Diagnostics::new();
     let modules: Vec<ModuleId> = {
@@ -278,7 +302,7 @@ fn monomorphize_with(
     };
 
     for m in modules.into_iter().filter(|m| only.map_or(true, |only| only.contains(m))) {
-        let mut w = Worklist {
+        let make = || Worklist {
             table,
             hir,
             res,
@@ -291,6 +315,7 @@ fn monomorphize_with(
             memo,
             recording: None,
             std_files: &std_files,
+            texts,
             requested_at: Vec::new(),
             asked_at: None,
             requested_impls: Vec::new(),
@@ -299,57 +324,45 @@ fn monomorphize_with(
             queue: Vec::new(),
             diags: Diagnostics::new(),
             too_deep: false,
+            dry: false,
         };
+        let mut w = make();
+        // Where the module may be left as it was, its seeds are first only listed, not asked
+        // for: asked for again only if they differ, in the order a fresh walk asks (T-0428).
+        w.dry = same_context;
 
-        // Seeds: every concrete body the module owns...
-        for (_, b) in hir.bodies() {
-            if owner_module(res, table, &b.owner) == m && !is_template(table, &b.owner) {
-                w.visit_body(b);
-            }
+        // What the seeds ask for, where it may be compared with last time's.
+        if context.is_some() {
+            w.recording = Some(Vec::new());
         }
-        // ...the defaults its concrete implementations inherit...
-        for (idx, imp) in table.impls().iter().enumerate() {
-            if imp.module == m && imp.generics.is_empty() {
-                for b in impl_defaults(table, hir, idx, &HashMap::new()) {
-                    w.visit_body(&b);
-                    w.out.defaults.push(b);
-                }
+        w.seed(m);
+
+        // Seeds asked the same as last time, when they and what came of them said nothing:
+        // nothing new is made, and nothing is said.
+        let seeds = w.recording.take().filter(|_| w.diags.is_empty()).map(|mut asked| {
+            for a in &mut asked {
+                *a.place() = (FileId(0), Span::DUMMY);
             }
-        }
-        // ...and every field of every concrete type it declares, since a struct holding a
-        // `Buffer<f32>` needs that instance declared whether or not any body touches it.
-        for (i, s) in res.symbols.iter().enumerate() {
-            let sym = SymbolId(i as u32);
-            if s.module != m || table.is_generic(sym) {
+            asked
+        });
+        if let (Some(memo), Some(seeds)) = (memo, &seeds) {
+            if same_context && memo.borrow().seeds.get(&m) == Some(seeds) {
+                memo.borrow_mut().unchanged += 1;
                 continue;
             }
-            let at = (s.file, s.span);
-            match s.kind {
-                SymbolKind::Struct => {
-                    if let Some(sig) = table.struct_sig(sym) {
-                        for f in &sig.fields {
-                            w.visit_ty(&f.ty, at);
-                        }
-                        // `Button : Panel<i32>` holds a `Panel<i32>` as its first part.
-                        if let Some(base) = sig.base {
-                            w.visit_ty(&Ty::Named { sym: base, args: sig.base_args.clone() }, at);
-                        }
-                    }
-                }
-                SymbolKind::Union => {
-                    if let Some(dz_check::ItemSig::Union { variants, .. }) = table.get(sym) {
-                        for v in variants {
-                            for f in &v.fields {
-                                w.visit_ty(&f.ty, at);
-                            }
-                        }
-                    }
-                }
-                _ => {}
-            }
         }
-
+        if w.dry {
+            w = make();
+            w.seed(m);
+        }
         w.drain();
+        if let Some(memo) = memo {
+            let mut memo = memo.borrow_mut();
+            match seeds.filter(|_| w.diags.is_empty()) {
+                Some(seeds) => memo.seeds.insert(m, seeds),
+                None => memo.seeds.remove(&m),
+            };
+        }
         diagnostics.extend(w.diags);
         let o = &w.out;
         if !o.types.is_empty()
@@ -549,12 +562,49 @@ enum Pending {
 type WantedImplMethod = (usize, Vec<Ty>, String, Vec<Ty>);
 
 /// One thing a walk of a concrete body asked for, as [`Worklist::ask`] asks it again.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 enum Asked {
     Want(bool, SymbolId, Vec<Ty>, (FileId, Span)),
     Method(SymbolId, Vec<Ty>, String, Vec<Ty>, (FileId, Span)),
     Impl(usize, Vec<Ty>, SymbolId, (FileId, Span)),
     ImplMethod(WantedImplMethod, SymbolId, (FileId, Span)),
+}
+
+/// The memo's key for a program body: its file's name, its owner, and its text's hash.
+fn program_key(texts: &SourceMap, b: &Body) -> Option<ProgramKey> {
+    use std::hash::{Hash, Hasher};
+    let source = texts.try_get(b.file)?;
+    let text = source.text().get(extent(b).range())?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    Some((source.name(), b.owner.clone(), h.finish()))
+}
+
+/// Where a body's text is, as far as its walk reads it: from its name to the end of its
+/// block, which holds its parameters, its result and its closures. A body keeps no span of its
+/// whole text (its own is its name's). What comes before the name, its attributes, is the
+/// interface's. Where the block is not after the name, as for a body the compiler made, it is
+/// from the first to the last place anything in the body is at.
+fn extent(b: &Body) -> Span {
+    let block = b.blocks.get(b.root.0 as usize).map_or(Span::DUMMY, |r| r.span);
+    if block != Span::DUMMY && block.start >= b.span.end {
+        return Span { start: b.span.start, end: block.end };
+    }
+    b.spans()
+        .filter(|s| *s != Span::DUMMY)
+        .fold(b.span, |e, s| Span { start: e.start.min(s.start), end: e.end.max(s.end) })
+}
+
+impl Asked {
+    /// Where it was asked.
+    fn place(&mut self) -> &mut (FileId, Span) {
+        match self {
+            Asked::Want(.., at)
+            | Asked::Method(.., at)
+            | Asked::Impl(.., at)
+            | Asked::ImplMethod(.., at) => at,
+        }
+    }
 }
 
 /// One walk a [`Memo`] keeps: the template's arguments, by parameter, and what it asked for.
@@ -569,24 +619,67 @@ type Walk = (Vec<(u32, Ty)>, Vec<Asked>);
 /// the type table; `std`'s templates never change, and the table does not while the
 /// program's interface does not, which is the key the caller gives [`Memo::begin`]. So the
 /// walk asks for the same instances again, and asking again is all it is replaced by.
+///
+/// The program's own bodies change, but a body walks the same while its own text and the
+/// interface do: so its walks are kept under its text, as type checking keeps a body
+/// (`dz_check::reuse`), and each place a walk asked at is kept counted from the body's start,
+/// to be moved with it (T-0428). A body that is not generic, a root, is walked with no
+/// arguments.
 #[derive(Default)]
 pub struct Memo {
     interface: u64,
     walks: HashMap<BodyOwner, Vec<Walk>>,
+    /// The program's walks this instantiation asked again or made.
+    program: HashMap<ProgramKey, Vec<Walk>>,
+    /// The program's walks the last one kept, until this one asks for them: what it does not
+    /// ask for, a body since edited, is dropped at the next [`Memo::begin`].
+    program_before: HashMap<ProgramKey, Vec<Walk>>,
+    /// For each module whose instances said nothing last time, what its seeds asked for,
+    /// with no places: asked again the same, under the same [`Memo::context`], they make
+    /// the same instances, which say nothing again.
+    seeds: HashMap<ModuleId, Vec<Asked>>,
+    /// What else a module's instances depend on: which methods an instance has, and the
+    /// text of every generic body of the program.
+    context: (Vec<u8>, u64),
+    /// Modules the last instantiation left as they were, by their seeds.
+    pub unchanged: usize,
     /// Walks the last instantiation asked again from the memo, and walks it made.
     pub replayed: usize,
     pub walked: usize,
 }
+
+/// A program body, by its file's name, its owner and its text's hash.
+type ProgramKey = (String, BodyOwner, u64);
 
 impl Memo {
     /// Start an instantiation under `interface`: what was kept under another is dropped.
     pub fn begin(&mut self, interface: u64) {
         if self.interface != interface {
             self.walks.clear();
+            self.program.clear();
+            self.seeds.clear();
             self.interface = interface;
         }
+        self.program_before = std::mem::take(&mut self.program);
         self.replayed = 0;
         self.walked = 0;
+        self.unchanged = 0;
+    }
+
+    /// What the program's walk of `key` at `args` asked for, if one was kept, with its places
+    /// counted from the body's start.
+    fn find_program(&mut self, key: &ProgramKey, args: &[(u32, Ty)]) -> Option<Vec<Asked>> {
+        if let Some((_, asked)) =
+            self.program.get(key).and_then(|w| w.iter().find(|(a, _)| a == args))
+        {
+            return Some(asked.clone());
+        }
+        let before = self.program_before.get_mut(key)?;
+        let at = before.iter().position(|(a, _)| a == args)?;
+        let walk = before.swap_remove(at);
+        let asked = walk.1.clone();
+        self.program.entry(key.clone()).or_default().push(walk);
+        Some(asked)
     }
 
     fn find(&self, owner: &BodyOwner, args: &[(u32, Ty)]) -> Option<&[Asked]> {
@@ -616,6 +709,8 @@ struct Worklist<'a> {
     recording: Option<Vec<Asked>>,
     /// The files of `std`, whose templates never change within a process.
     std_files: &'a HashSet<FileId>,
+    /// The program's texts, which key its walks in the memo; none where nothing is kept.
+    texts: Option<&'a SourceMap>,
     /// Where each function instance in `requested` was first asked for, by its place there:
     /// what a mistake inside `std`'s body is reported at, since the program wrote that call
     /// and not the body (invariant 5, D-0141).
@@ -629,6 +724,9 @@ struct Worklist<'a> {
     diags: Diagnostics,
     /// Set after the first DZ0536, so one runaway instantiation is one diagnostic.
     too_deep: bool,
+    /// While a module's seeds are only listed: a kept walk's requests are added to the
+    /// recording and not asked for (T-0428).
+    dry: bool,
 }
 
 impl Worklist<'_> {
@@ -1175,20 +1273,164 @@ impl Worklist<'_> {
                 }
                 return None;
             }
+            let concrete = table_body(self.table, template, map, None);
+            if let Some(asked) = self.recorded(&concrete) {
+                memo.borrow_mut()
+                    .walks
+                    .entry(template.owner.clone())
+                    .or_default()
+                    .push((key, asked));
+            }
+            return None;
+        }
+        // The program's own template, kept under its text (T-0428).
+        let program = self.program_key(template);
+        if self.replay_program(program.as_ref(), &key, template) {
+            return None;
         }
         let concrete = table_body(self.table, template, map, None);
-        let said = self.diags.len();
-        self.recording = kept.then(Vec::new);
-        self.visit_body(&concrete);
-        let asked = self.recording.take();
-        let mut memo = memo.borrow_mut();
-        memo.walked += 1;
-        // A walk that said something is walked again next time, so that what it says is
-        // placed where the program now is.
-        if let (Some(asked), true) = (asked, self.diags.len() == said) {
-            memo.walks.entry(template.owner.clone()).or_default().push((key, asked));
-        }
+        self.walk_program(&concrete, program, key);
         None
+    }
+
+    /// What a module's instances start from: every concrete body it owns, the defaults its
+    /// concrete implementations inherit, and the fields of its concrete types.
+    fn seed(&mut self, m: ModuleId) {
+        // Seeds: every concrete body the module owns...
+        for (_, b) in self.hir.bodies() {
+            if owner_module(self.res, self.table, &b.owner) == m
+                && !is_template(self.table, &b.owner)
+            {
+                self.visit_root(b);
+            }
+        }
+        // ...the defaults its concrete implementations inherit...
+        for (idx, imp) in self.table.impls().iter().enumerate() {
+            if imp.module == m && imp.generics.is_empty() {
+                for b in impl_defaults(self.table, self.hir, idx, &HashMap::new()) {
+                    self.visit_body(&b);
+                    self.out.defaults.push(b);
+                }
+            }
+        }
+        // ...and every field of every concrete type it declares, since a struct holding a
+        // `Buffer<f32>` needs that instance declared whether or not any body touches it.
+        for (i, s) in self.res.symbols.iter().enumerate() {
+            let sym = SymbolId(i as u32);
+            if s.module != m || self.table.is_generic(sym) {
+                continue;
+            }
+            let at = (s.file, s.span);
+            match s.kind {
+                SymbolKind::Struct => {
+                    if let Some(sig) = self.table.struct_sig(sym) {
+                        for f in &sig.fields {
+                            self.visit_ty(&f.ty, at);
+                        }
+                        // `Button : Panel<i32>` holds a `Panel<i32>` as its first part.
+                        if let Some(base) = sig.base {
+                            self.visit_ty(
+                                &Ty::Named { sym: base, args: sig.base_args.clone() },
+                                at,
+                            );
+                        }
+                    }
+                }
+                SymbolKind::Union => {
+                    if let Some(dz_check::ItemSig::Union { variants, .. }) = self.table.get(sym) {
+                        for v in variants {
+                            for f in &v.fields {
+                                self.visit_ty(&f.ty, at);
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The roots, the program's bodies that are not generic: walked as a template is, with
+    /// no arguments, and kept the same way in the editor (T-0428).
+    fn visit_root(&mut self, b: &Body) {
+        if self.memo.is_none() || self.std_files.contains(&b.file) {
+            return self.visit_body(b);
+        }
+        let program = self.program_key(b);
+        if self.replay_program(program.as_ref(), &[], b) {
+            return;
+        }
+        self.walk_program(b, program, Vec::new());
+    }
+
+    /// Ask again for what the kept walk of `body`'s `key` at `args` asked for, its places
+    /// moved to where the body is now: whether there was one.
+    fn replay_program(
+        &mut self,
+        key: Option<&ProgramKey>,
+        args: &[(u32, Ty)],
+        body: &Body,
+    ) -> bool {
+        let (Some(memo), Some(key)) = (self.memo, key) else { return false };
+        let Some(asked) = memo.borrow_mut().find_program(key, args) else { return false };
+        memo.borrow_mut().replayed += 1;
+        let start = extent(body).start;
+        // A request asks for what its arguments need in turn, which the list holds already:
+        // the seeds' recording takes the list as it is, as a fresh walk would have made it.
+        let outer = self.recording.take();
+        let dry = self.dry && outer.is_some();
+        for a in asked.iter().filter(|_| !dry) {
+            let mut a = a.clone();
+            let at = a.place();
+            *at = (body.file, Span { start: at.1.start + start, end: at.1.end + start });
+            self.ask(a);
+        }
+        self.recording = outer;
+        if let Some(outer) = &mut self.recording {
+            outer.extend(asked);
+        }
+        true
+    }
+
+    /// Walk the program's `body` (a concrete copy, or a root) and keep what it asked for
+    /// under `key` at `args`, each place counted from the body's start. Not kept when it
+    /// said something, which is walked again so that it is said where the program now is,
+    /// nor when it asked at a place outside the body's own text: a macro's code is placed at
+    /// its invocation, which does not move with the body.
+    fn walk_program(&mut self, body: &Body, key: Option<ProgramKey>, args: Vec<(u32, Ty)>) {
+        let Some(asked) = self.recorded(body) else { return };
+        let (Some(memo), Some(key)) = (self.memo, key) else { return };
+        let extent = extent(body);
+        let mut kept = Vec::with_capacity(asked.len());
+        for mut a in asked {
+            let at = a.place();
+            if at.0 != body.file || at.1.start < extent.start || at.1.end > extent.end {
+                return;
+            }
+            at.1 = Span { start: at.1.start - extent.start, end: at.1.end - extent.start };
+            kept.push(a);
+        }
+        memo.borrow_mut().program.entry(key).or_default().push((args, kept));
+    }
+
+    /// `body` walked, and what it asked for, if it said nothing.
+    fn recorded(&mut self, body: &Body) -> Option<Vec<Asked>> {
+        let said = self.diags.len();
+        // A root's walk records inside the module's seeds' own recording, and adds to it.
+        let outer = self.recording.replace(Vec::new());
+        self.visit_body(body);
+        let asked = std::mem::replace(&mut self.recording, outer);
+        if let (Some(outer), Some(asked)) = (&mut self.recording, &asked) {
+            outer.extend(asked.iter().cloned());
+        }
+        if let Some(memo) = self.memo {
+            memo.borrow_mut().walked += 1;
+        }
+        asked.filter(|_| self.diags.len() == said)
+    }
+
+    fn program_key(&self, b: &Body) -> Option<ProgramKey> {
+        program_key(self.texts?, b)
     }
 
     /// Ask again for what a walk asked for.

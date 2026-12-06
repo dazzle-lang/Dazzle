@@ -365,7 +365,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0399](tasks/T-0399-packed-class-class-or-array-member.md)** A packed class's class or array member reaches C++ misaligned · bug, interop
 - **[T-0400](tasks/T-0400-c-class-with-initialised-const-member.md)** A C++ class with an initialised const member is refused a default C++ gives it · bug, interop
 
-## M9 — LSP: diagnostics, hover, go-to-definition, completion (8 open)
+## M9 — LSP: diagnostics, hover, go-to-definition, completion (7 open)
 
 - **[T-0022](tasks/T-0022-more-code-actions-inlay-hints-for.md)** More code actions, and inlay hints for implicit `drop`s · deferral, editor
 - **[T-0025](tasks/T-0025-std-type-checked-in-every-analysis.md)** `std` is type-checked in every process · deferral, editor
@@ -374,7 +374,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0071](tasks/T-0071-size-alignment-on-hover.md)** Size and alignment on hover · feature, editor
 - **[T-0072](tasks/T-0072-doxygen-comment-generation-in-vs-code.md)** Doxygen comment generation in the VS Code extension · feature, editor
 - **[T-0074](tasks/T-0074-debugging-next-steps.md)** Debugging, next steps · feature, editor
-- **[T-0428](tasks/T-0428-editor-keystroke-instantiates-program-own-generics.md)** An editor keystroke instantiates the program's own generics again · deferral, editor
 
 ## M10 — Macros (5 open)
 

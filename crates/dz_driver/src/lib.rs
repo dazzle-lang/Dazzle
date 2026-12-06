@@ -477,10 +477,10 @@ pub fn analyse_selecting(
                 });
                 let (table, hir) = (&checked.table, &checked.hir);
                 let m = if mode == Mode::Editor {
-                    instantiation_kept(entry, &r, table, hir, instantiate.as_ref())
+                    instantiation_kept(entry, &r, table, hir, instantiate.as_ref(), &map)
                 } else if no_code {
                     let mut memo = dz_mono::Memo::default();
-                    dz_mono::diagnose_only(&r, table, hir, instantiate.as_ref(), &mut memo)
+                    dz_mono::diagnose_only(&r, table, hir, instantiate.as_ref(), &mut memo, None)
                 } else {
                     dz_mono::monomorphize_only(&r, table, hir, instantiate.as_ref())
                 };
@@ -529,8 +529,8 @@ struct Kept {
     instances: dz_mono::Memo,
 }
 
-/// How many walks of `std`'s templates the last editor instantiation of `entry` asked again
-/// from what an earlier one kept, and how many it made (T-0023).
+/// How many walks of `std`'s templates and the program's bodies the last editor instantiation
+/// of `entry` asked again from what an earlier one kept, and how many it made (T-0023, T-0428).
 #[doc(hidden)]
 pub fn editor_instantiation_reuse(entry: &Path) -> (usize, usize) {
     KEPT.with_borrow(|projects| {
@@ -539,23 +539,25 @@ pub fn editor_instantiation_reuse(entry: &Path) -> (usize, usize) {
 }
 
 /// Instantiation, for the editor: only its diagnostics, with what walks of `std`'s templates
-/// asked for kept under the interface type checking found (`dz_mono::Memo`).
+/// and of the program's bodies asked for kept under the interface type checking found
+/// (`dz_mono::Memo`, T-0023, T-0428).
 fn instantiation_kept(
     entry: &Path,
     r: &Resolution,
     table: &dz_check::TypeTable,
     hir: &dz_hir::Hir,
     only: Option<&HashSet<ModuleId>>,
+    map: &SourceMap,
 ) -> dz_mono::Mono {
     // Type checking keeps nothing for a process that analyses once, so there is no
     // interface to key on: nothing is kept here either.
     if ONCE.load(std::sync::atomic::Ordering::Relaxed) {
-        return dz_mono::diagnose_only(r, table, hir, only, &mut dz_mono::Memo::default());
+        return dz_mono::diagnose_only(r, table, hir, only, &mut dz_mono::Memo::default(), None);
     }
     KEPT.with_borrow_mut(|projects| {
         let kept = projects.entry(entry.to_owned()).or_default();
         kept.instances.begin(kept.bodies.interface());
-        dz_mono::diagnose_only(r, table, hir, only, &mut kept.instances)
+        dz_mono::diagnose_only(r, table, hir, only, &mut kept.instances, Some(map))
     })
 }
 

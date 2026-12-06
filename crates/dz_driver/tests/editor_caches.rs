@@ -5,7 +5,9 @@
 
 use std::path::{Path, PathBuf};
 
-use dz_driver::{analyse_with, editor_reuse, forget_editor_caches, Analysis, Mode};
+use dz_driver::{
+    analyse_with, editor_instantiation_reuse, editor_reuse, forget_editor_caches, Analysis, Mode,
+};
 
 const PROGRAM: &str = "\
 pub struct Res {
@@ -337,5 +339,89 @@ fn kept_bodies_are_what_checking_afresh_makes() {
 
     // And back where it started.
     same_as_afresh(&dir, PROGRAM);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A program whose `main` asks for an instantiation that never ends (DZ0536), below a body
+/// to edit, and a generic used from both.
+const GENERIC: &str = "\
+fn nest<T: Clone>(x: T, n: i32) -> i32 {
+    if n == 0 {
+        return 0
+    }
+    return nest([x], n - 1)
+}
+
+fn twice<T: Clone>(x: T) -> (T, T) {
+    return (x.clone(), x)
+}
+
+struct Sized {
+    pub n: i32
+
+    pub Sized(n: i32) {
+        self.n = n
+    }
+}
+
+fn above(n: i32) -> i32 {
+    let (a, b) = twice(n)
+    return a + b
+}
+
+fn main() {
+    let (_x, _y) = twice(2.5)
+    let mut s = Sized(3)
+    let old = take(&mut s)
+    println!(\"{} {} {}\", above(1), nest(1, 3), old.n)
+}
+";
+
+/// Instantiation keeps the program's own walks, each under its body's text, and leaves a
+/// module whose seeds ask what they asked last time as it was (T-0428). What it says is what
+/// instantiating afresh says. `take` of a `Sized`, which has no default, is DZ0590 in
+/// `std`'s body, reported at the call `main` wrote: the place `main`'s kept walk asked for
+/// `take` at, which an edit above `main` moves.
+#[test]
+fn kept_instantiation_is_what_afresh_makes() {
+    let dir = std::env::temp_dir().join(format!("dz_editor_instances_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(
+        dir.join("dazzle.toml"),
+        "[module]\nname = \"kept\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("src").join("main.dz"), GENERIC).unwrap();
+    forget_editor_caches();
+
+    let (_, _, diags) = same_as_afresh(&dir, GENERIC);
+    for code in ["DZ0536", "DZ0590"] {
+        assert_eq!(diags.iter().filter(|s| s.contains(code)).count(), 1, "{diags:#?}");
+    }
+
+    // Lines added above `main`: its kept walk is asked again, moved, and DZ0590 is at the
+    // call where a fresh analysis puts it.
+    let edited =
+        GENERIC.replace("    return a + b", "    let c = a * 2\n    let d = c + b\n    return d");
+    let (_, _, diags) = same_as_afresh(&dir, &edited);
+    assert_eq!(diags.iter().filter(|s| s.contains("DZ0590")).count(), 1, "{diags:#?}");
+    let (replayed, _) = editor_instantiation_reuse(&dir);
+    assert!(replayed > 0, "the program's walks were not asked again");
+
+    // With neither mistake, nothing is said; a keystroke after it walks nothing at all.
+    let quiet = edited
+        .replace("nest(1, 3), old.n", "3, old.n")
+        .replace("let old = take(&mut s)", "let old = replace(&mut s, Sized(4))");
+    let (_, _, diags) = same_as_afresh(&dir, &quiet);
+    assert!(!diags.iter().any(|s| s.contains("DZ0536") || s.contains("DZ0590")), "{diags:#?}");
+    let spaced = quiet.replace("    let c = a * 2", "    let c = a  * 2");
+    same_as_afresh(&dir, &spaced);
+    let _ = analyse(&dir, &spaced);
+    let (replayed, walked) = editor_instantiation_reuse(&dir);
+    assert_eq!(walked, 0, "an unchanged analysis walked {walked} bodies ({replayed} asked again)");
+
+    // The runaway typed back in, in an edited `main`: said again.
+    same_as_afresh(&dir, &edited);
     let _ = std::fs::remove_dir_all(&dir);
 }
