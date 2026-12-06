@@ -1,6 +1,5 @@
 ---
 source: crates/dz_check/tests/check.rs
-assertion_line: 302
 expression: body
 ---
 error[DZ0502]: `300` does not fit in `u8`
@@ -2322,6 +2321,7 @@ error[DZ0593]: `marked_for_nothing` is `#[main_thread]`, and nothing in it needs
      │ ^^^^^^^^^^^^^^ nothing in the body needs the main thread
      │
      = help: `#[main_thread]` keeps a function off every other thread, so it is written only where the body touches a plain static or calls what does (spec §22.5)
+     = note: any function fits a `#[main_thread] fn` type, so the mark is not needed to pass `marked_for_nothing` where one is wanted (spec §22.5)
 
 error[DZ0594]: this function runs on the main thread only, and the function type does not say so
      ┌─ typeerrors/src/errors.dz:1885:20

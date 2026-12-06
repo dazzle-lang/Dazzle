@@ -1,0 +1,18 @@
+// expect: DZ0593
+// Marked to be passed where a `#[main_thread] fn` is wanted, which any function fits (spec
+// §22.5): the mark is a permission the type gives, not a promise the function must make.
+// The note says so (T-0411).
+
+#[main_thread]
+fn loader(name: i32) -> i32 {
+    return name
+}
+
+#[main_thread]
+fn load(get: #[main_thread] fn(i32) -> i32) -> i32 {
+    return get(1)
+}
+
+fn main() {
+    println!("{}", load(loader))
+}

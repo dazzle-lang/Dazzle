@@ -886,3 +886,24 @@ fn dz_fix_narrows_the_clauses_it_wrote_where_a_caller_needs_them_narrower() {
     assert!(text.contains("fn walk(world: &mut World) kills world {"), "{text}");
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{said}");
 }
+
+/// DZ0593 says what the mark was often written for: passing the function where a
+/// `#[main_thread] fn` is wanted, which any function may be (T-0411, spec §22.5).
+#[test]
+fn an_unneeded_main_thread_says_any_function_fits_the_type() {
+    let dir = project(
+        "main_thread_value",
+        "#[main_thread]\nfn loader(name: i32) -> i32 {\n    return name\n}\n\n\
+         #[main_thread]\nfn load(get: #[main_thread] fn(i32) -> i32) -> i32 {\n    return get(1)\n}\n\n\
+         fn main() {\n    println!(\"{}\", load(loader))\n}\n",
+    );
+    let v = json(&dir);
+    let d = &v["diagnostics"][0];
+    assert_eq!(d["code"], "DZ0593", "{v}");
+    let notes = d["notes"].to_string();
+    assert!(notes.contains("any function fits a `#[main_thread] fn` type"), "{v}");
+    // And without the mark the program is what was wanted.
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{}", source(&dir));
+}

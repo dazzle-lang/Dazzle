@@ -2674,6 +2674,15 @@ impl<'a, 'c> Body<'a, 'c> {
             "`#[main_thread]` keeps a function off every other thread, so it is written only \
              where the body touches a plain static or calls what does (spec §22.5)",
         );
+        // The mark is often written to pass the function where a `#[main_thread] fn` is
+        // wanted, read as a promise the value must make; it is a permission (T-0411). Said
+        // always: whether the function is used as a value is known only once every body is.
+        if !sig.entry_point {
+            d = d.with_note(format!(
+                "any function fits a `#[main_thread] fn` type, so the mark is not needed to \
+                 pass `{name}` where one is wanted (spec §22.5)"
+            ));
+        }
         if let Some(edit) = self.main_thread_removal(written) {
             d = d.with_fix("remove `#[main_thread]`", vec![edit]);
         }

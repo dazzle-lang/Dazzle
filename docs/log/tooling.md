@@ -3868,3 +3868,12 @@ the signature or comment; a declaration that says more of the words comes first.
 stands for its usual short or long form and its singular (`seconds` for `secs`,
 `crates/dz/src/words.rs`). When nothing says every word, `dz api search` and `dz doc search`
 show those that say the most, and say so; when nothing says any, they say that.
+
+## DZ0593 says any function fits a `#[main_thread] fn` type (T-0411, M20; 2026-12-06)
+
+From the same report: the diagnostic was right, and its help pointed away from the short
+answer. DZ0593 (`#[main_thread]` that nothing needs) now notes that any function fits a
+`#[main_thread] fn` type, so the mark is not needed to pass the function where one is
+wanted. The agent had marked glad's loader to fit that type, read DZ0593 as a catch-22, and
+wrote it in C. Said on every DZ0593 but an entry point's: whether the function is used as a
+value is not known when its own body is checked.
