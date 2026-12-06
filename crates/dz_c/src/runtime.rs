@@ -1833,6 +1833,15 @@ _Static_assert(sizeof(SRWLOCK) == sizeof(size_t), "a Mutex's state must hold an 
 void dz_native_mutex_lock(size_t* state) { AcquireSRWLockExclusive((PSRWLOCK)(void*)state); }
 void dz_native_mutex_unlock(size_t* state) { ReleaseSRWLockExclusive((PSRWLOCK)(void*)state); }
 
+// A channel's signal, which its receiver waits on: a condition variable, one word that is
+// zero when no one waits, beside the SRW lock that guards the queue.
+_Static_assert(sizeof(CONDITION_VARIABLE) == sizeof(size_t), "a signal must hold a CONDITION_VARIABLE");
+
+void dz_native_signal_wait(size_t* signal, size_t* lock) {
+    SleepConditionVariableSRW((PCONDITION_VARIABLE)(void*)signal, (PSRWLOCK)(void*)lock, INFINITE, 0);
+}
+void dz_native_signal_notify(size_t* signal) { WakeAllConditionVariable((PCONDITION_VARIABLE)(void*)signal); }
+
 // `spawn`'s thread: `entry(context)` on a new thread; 0 when none could start. The handle is
 // the thread's own, from `_beginthreadex`, which sets up the C library for the thread.
 typedef struct dz_thread_start { void (*entry)(uint8_t*); uint8_t* context; } dz_thread_start;
@@ -1919,6 +1928,30 @@ void dz_native_mutex_unlock(size_t* state) {
         syscall(SYS_futex, (uint32_t*)word, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0);
 #endif
     }
+}
+
+// A channel's signal: a count of notifications. A waiter reads it while it holds the lock,
+// lets the lock go and sleeps for as long as the count is unchanged, so a notify that comes
+// between the two is not missed; every notify is made with the lock held. A wake with no
+// notify is allowed, and the receiver looks at its queue again either way.
+void dz_native_signal_wait(size_t* signal, size_t* lock) {
+    _Atomic uint32_t* count = (_Atomic uint32_t*)(void*)signal;
+    const uint32_t seen = atomic_load_explicit(count, memory_order_relaxed);
+    dz_native_mutex_unlock(lock);
+#if defined(__linux__)
+    syscall(SYS_futex, (uint32_t*)count, FUTEX_WAIT_PRIVATE, seen, NULL, NULL, 0);
+#else
+    while (atomic_load_explicit(count, memory_order_relaxed) == seen) { sched_yield(); }
+#endif
+    dz_native_mutex_lock(lock);
+}
+
+void dz_native_signal_notify(size_t* signal) {
+    _Atomic uint32_t* count = (_Atomic uint32_t*)(void*)signal;
+    atomic_fetch_add_explicit(count, 1, memory_order_relaxed);
+#if defined(__linux__)
+    syscall(SYS_futex, (uint32_t*)count, FUTEX_WAKE_PRIVATE, INT32_MAX, NULL, NULL, 0);
+#endif
 }
 
 // `spawn`'s thread: `entry(context)` on a new thread; 0 when none could start.
@@ -2432,6 +2465,8 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "memory_tracker_lock" => "void dz_native_memory_tracker_lock(void);",
         "mutex_lock" => "void dz_native_mutex_lock(size_t* state);",
         "mutex_unlock" => "void dz_native_mutex_unlock(size_t* state);",
+        "signal_wait" => "void dz_native_signal_wait(size_t* signal, size_t* lock);",
+        "signal_notify" => "void dz_native_signal_notify(size_t* signal);",
         "thread_start" => {
             "size_t dz_native_thread_start(void (*entry)(uint8_t*), uint8_t* context);"
         }

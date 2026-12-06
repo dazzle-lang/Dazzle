@@ -1,0 +1,8 @@
+8 agreed, built 1 time
+500 300 200
+empty: true
+got: 7
+sent: false
+received 1
+dropped 1
+dropped 2

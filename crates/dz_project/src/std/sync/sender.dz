@@ -1,0 +1,74 @@
+/// The sending end of a channel (spec §22.14). Clone it for each thread that sends; the
+/// receiver hears that sending is over when the last one is dropped.
+pub struct Sender<T> {
+    m_state: ^mut ChannelState<T> = null
+
+    pub(module) Sender(state: ^mut ChannelState<T>) {
+        m_state = state
+    }
+
+    /// Queue `value` for the receiver, without waiting. `false`, and `value` dropped, once
+    /// the receiver is gone, so a thread that sends knows to stop.
+    pub fn send(&self, value: T) -> bool {
+        let s = unsafe { m_state or return false }
+        channel_lock(s)
+        if !s.receiving {
+            channel_unlock(s)
+            return false
+        }
+        s.items.push_back(value)
+        // Under the lock, so the receiver cannot free the state between the two.
+        unsafe {
+            signal_notify(&mut s.signal)
+        }
+        channel_unlock(s)
+        return true
+    }
+}
+
+impl<T> Clone for Sender<T> {
+    fn clone(&mut self, other: &Self) {
+        m_state = other.m_state
+        let s = unsafe { m_state or return }
+        channel_lock(s)
+        s.senders += 1
+        channel_unlock(s)
+    }
+}
+
+impl<T> Drop for Sender<T> {
+    fn drop(&mut self) {
+        let state = m_state
+        let s = unsafe { state or return }
+        channel_lock(s)
+        s.senders -= 1
+        let last = s.senders == 0
+        if last {
+            // A receiver waiting for a value hears there will be none.
+            unsafe {
+                signal_notify(&mut s.signal)
+            }
+        }
+        let gone = last && !s.receiving
+        channel_unlock(s)
+        if gone {
+            // The last end: what no one received goes with the state.
+            unsafe {
+                destroy(state[0])
+                Allocators::Global.free(
+                    state as ^mut u8,
+                    sizeof(ChannelState<T>),
+                    alignof(ChannelState<T>)
+                )
+            }
+        }
+    }
+}
+
+// The queue is behind its lock, so a sender may move to another thread, and be shared by
+// several, whenever what it sends may move (spec §22.2).
+impl<T: Send> Send for Sender<T> {
+}
+
+impl<T: Send> Share for Sender<T> {
+}

@@ -35,7 +35,7 @@ open, moved as it stood, and C as Dazzle's output.
    done 2026-12-05, r189).
 2. **Threads, the rest of M19.** Closures (T-0259, done 2026-12-06); a `parallel for` that collects, and jobs
    with dependencies (T-0011); results handed back by a `parallel` block (T-0267); `Once<T>`
-   and a channel (T-0296, their APIs the user's call); the ECS proof (T-0295, T-0301); per-type
+   and a channel (T-0296, done 2026-12-06, D-0152); the ECS proof (T-0295, T-0301); per-type
    atomic counts (T-0278); and what the ties check refuses that it could follow (T-0284,
    T-0285, T-0286, T-0297, T-0298).
 3. **Working with an agent, the rest of M20.** Diagnostics for habits from Rust and C++

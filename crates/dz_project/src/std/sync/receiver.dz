@@ -1,0 +1,64 @@
+/// The receiving end of a channel (spec §22.14): one, which may move to another thread.
+pub struct Receiver<T> {
+    m_state: ^mut ChannelState<T> = null
+
+    pub(module) Receiver(state: ^mut ChannelState<T>) {
+        m_state = state
+    }
+
+    /// The next value, waiting for one if none has been sent. `none` once every sender is
+    /// gone and nothing is left.
+    pub fn recv(&self) -> T? {
+        let s = unsafe { m_state or return none }
+        channel_lock(s)
+        loop {
+            if let value = s.items.pop_front() {
+                channel_unlock(s)
+                return value
+            }
+            if s.senders == 0 {
+                channel_unlock(s)
+                return none
+            }
+            unsafe {
+                signal_wait(&mut s.signal, &mut s.lock)
+            }
+        }
+    }
+
+    /// The next value if one is there now, without waiting.
+    pub fn try_recv(&self) -> T? {
+        let s = unsafe { m_state or return none }
+        channel_lock(s)
+        let value = s.items.pop_front()
+        channel_unlock(s)
+        return value
+    }
+}
+
+impl<T> Drop for Receiver<T> {
+    fn drop(&mut self) {
+        let state = m_state
+        let s = unsafe { state or return }
+        channel_lock(s)
+        s.receiving = false
+        let gone = s.senders == 0
+        channel_unlock(s)
+        if gone {
+            // The last end: what no one received goes with the state.
+            unsafe {
+                destroy(state[0])
+                Allocators::Global.free(
+                    state as ^mut u8,
+                    sizeof(ChannelState<T>),
+                    alignof(ChannelState<T>)
+                )
+            }
+        }
+    }
+}
+
+// One receiver, which may move to the thread that receives. It is not shared: a channel has
+// one receiver, and another thread is given its values through another channel (§22.2).
+impl<T: Send> Send for Receiver<T> {
+}

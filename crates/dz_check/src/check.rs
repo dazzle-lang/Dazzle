@@ -11883,6 +11883,9 @@ impl<'a, 'c> Body<'a, 'c> {
             hir::ExprKind::Null | hir::ExprKind::NoneOpt | hir::ExprKind::EnumVariant { .. } => {
                 true
             }
+            // A function's address is fixed before the program starts, as in C, so a `fn`
+            // may start as one: what a `Once` is built with (spec §7.7, §22.13).
+            hir::ExprKind::FnItem { .. } => true,
             hir::ExprKind::StructLit { fields, .. } => {
                 fields.iter().flatten().all(|f| self.is_static_initialiser(*f))
             }
@@ -11892,13 +11895,14 @@ impl<'a, 'c> Body<'a, 'c> {
             hir::ExprKind::ArrayLit(parts) | hir::ExprKind::Tuple(parts) => {
                 parts.iter().all(|p| self.is_static_initialiser(*p))
             }
-            // `std`'s `Atomic` and `Mutex` keep their fields private, so they have no literal
-            // to write. Their constructors only store the value and read no other static
-            // (spec §7.7, §22.9, §22.10).
+            // `std`'s `Atomic`, `Mutex` and `Once` keep their fields private, so they have no
+            // literal to write. Their constructors only store the value, or for a `Once` the
+            // function that builds it, and read no other static (spec §7.7, §22.9, §22.10,
+            // §22.13).
             hir::ExprKind::Call { callee: hir::Callee::Ctor { owner, .. }, args } => {
                 let symbol = self.cx.res.symbol(*owner);
                 symbol.module == self.cx.res.prelude
-                    && matches!(symbol.name.as_str(), "Atomic" | "Mutex")
+                    && matches!(symbol.name.as_str(), "Atomic" | "Mutex" | "Once")
                     && args.iter().all(|a| self.is_static_initialiser(*a))
             }
             _ => false,

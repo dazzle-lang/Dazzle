@@ -1,0 +1,100 @@
+/// A value built the first time it is asked for, by whichever thread asks first, and read
+/// by every thread after (spec §22.13). A `static` may start as one, and needs no
+/// `#[main_thread]`:
+///
+/// ```dz
+/// static SQUARES: Once<List<i32>> = Once<List<i32>>(squares)
+///
+/// fn squares() -> List<i32> {
+///     let mut xs = List<i32>()
+///     for i in 0..10 {
+///         xs.push(i * i)
+///     }
+///     return xs
+/// }
+///
+/// fn square(i: usize) -> i32 {
+///     return SQUARES.get()[i]
+/// }
+/// ```
+///
+/// A thread that asks while another is building the value waits for it. `build` asking for
+/// its own `Once` waits forever, as a `Mutex` locked twice does.
+pub struct Once<T> {
+    m_ready: Atomic<bool> = Atomic<bool>(false)
+    m_lock:  usize = 0
+    m_build: fn() -> T
+    m_slot:  OnceSlot<T>
+
+    /// A `Once` that `build` will make the value of, when it is first asked for.
+    pub Once(build: fn() -> T) {
+        m_build = build
+    }
+
+    /// The value, built first if no thread has built it.
+    pub fn get(&self, loc: SourceLocation = #location) -> &T in self {
+        // Once it is ready it never changes, so a reader that sees it ready takes no lock.
+        if !m_ready.load() {
+            unsafe {
+                mutex_lock(self.lock_word())
+            }
+            if !m_ready.load() {
+                let build = m_build
+                let value = build()
+                let at = unsafe { Allocators::Global.alloc(sizeof(T), alignof(T), loc) as ^mut T }
+                unsafe {
+                    construct(at[0], value)
+                }
+                self.slot().value = at
+                m_ready.store(true)
+            }
+            unsafe {
+                mutex_unlock(self.lock_word())
+            }
+        }
+        return unsafe {
+            m_slot.value as ^T or unreachable
+        }
+    }
+
+    /// The lock word, written through `&self` as a `Mutex`'s is: the lock is what makes the
+    /// write safe (§22.1).
+    fn lock_word(&self) -> ^mut usize {
+        let p: ^usize = &m_lock
+        return unsafe {
+            p as ^mut usize
+        }
+    }
+
+    /// Where the value is kept, written once, under the lock, before anyone may read it.
+    fn slot(&self) -> &mut OnceSlot<T> in self {
+        let p: ^OnceSlot<T> = &m_slot
+        return unsafe {
+            p as ^mut OnceSlot<T> or unreachable
+        }
+    }
+}
+
+impl<T> Drop for Once<T> {
+    fn drop(&mut self) {
+        let at = m_slot.value
+        if at == null {
+            return
+        }
+        unsafe {
+            destroy(at[0])
+            Allocators::Global.free(at as ^mut u8, sizeof(T), alignof(T))
+        }
+    }
+}
+
+// One thread builds the value and every thread reads it, so a `Once` crosses as a value that
+// both moves and is shared does (spec §22.2), and a static of one needs no `#[main_thread]`.
+impl<T: Send + Share> Share for Once<T> {
+}
+
+impl<T: Send + Share> Send for Once<T> {
+}
+
+impl<T: Send + Share> Synchronises for Once<T> {
+}

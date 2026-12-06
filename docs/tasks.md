@@ -24,7 +24,7 @@ open, moved as it stood, and C as Dazzle's output.
    done 2026-12-05, r189).
 2. **Threads, the rest of M19.** Closures (T-0259, done 2026-12-06); a `parallel for` that collects, and jobs
    with dependencies (T-0011); results handed back by a `parallel` block (T-0267); `Once<T>`
-   and a channel (T-0296, their APIs the user's call); the ECS proof (T-0295, T-0301); per-type
+   and a channel (T-0296, done 2026-12-06, D-0152); the ECS proof (T-0295, T-0301); per-type
    atomic counts (T-0278); and what the ties check refuses that it could follow (T-0284,
    T-0285, T-0286, T-0297, T-0298).
 3. **Working with an agent, the rest of M20.** Diagnostics for habits from Rust and C++
@@ -413,7 +413,7 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M19 — Threads (15 open)
+## M19 — Threads (14 open)
 
 - **[T-0011](tasks/T-0011-threads-mutex-atomics-job-system.md)** Threads, a mutex, atomics and a job system · feature, concurrency
 - **[T-0267](tasks/T-0267-parallel-block-hands-back-its-calls.md)** A parallel block hands back its calls' results · feature, concurrency
@@ -422,7 +422,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0285](tasks/T-0285-dz0424-on-type-part-does-not.md)** DZ0424 on a type's part does not say which type: it names m_entries[*] · feature, checker
 - **[T-0286](tasks/T-0286-system-cannot-grow-list-inside-component.md)** A system cannot grow a list inside a component its query is walking · feature, checker
 - **[T-0295](tasks/T-0295-ecs-battle-separate-fight-write-other.md)** The ECS battle's separate and fight write other units, so no parallel for can take them · design, concurrency
-- **[T-0296](tasks/T-0296-once-t-channel-in-std.md)** Once<T> and a channel in std · feature, concurrency
 - **[T-0297](tasks/T-0297-indexed-in-parallel-for-over-iterator.md)** indexed() in a parallel for over an iterator that skips counts rows, not places · design, concurrency
 - **[T-0298](tasks/T-0298-mut-array-passed-function-that-returns.md)** &mut of an array passed to a function that returns a view of it is DZ0436 · deferral, checker
 - **[T-0301](tasks/T-0301-port-ecs-benchmark-library-from-query2.md)** Port the ECS benchmark's library from query2 to the one query over a pack · feature, concurrency
@@ -445,7 +444,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0397](tasks/T-0397-value-made-on-every-pass-returned.md)** A value made on every pass and returned through a local is offered the caller's region · feature, ownership
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 
-## none — not scheduled (20 open)
+## none — not scheduled (21 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -467,3 +466,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0423](tasks/T-0423-raw-string-cannot-hold-backtick-one.md)** A raw string cannot hold a backtick, and one that does ends it with a misleading error · design, language
 - **[T-0424](tasks/T-0424-edit-emit-c-still-remakes-every.md)** An edit's emit C still remakes every file: 165 ms at 100 modules where the module's lowering is 7 ms · bug, codegen
 - **[T-0430](tasks/T-0430-build-parses-resolves-type-checks-whole.md)** A build parses, resolves and type-checks the whole program again after an edit · deferral, driver
+- **[T-0434](tasks/T-0434-dz0415-help-suggests-kills-p-for.md)** DZ0415's help suggests kills p[*] for a pointer to a struct, which DZ0562 refuses · bug, ownership

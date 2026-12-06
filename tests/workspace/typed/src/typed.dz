@@ -2720,6 +2720,26 @@ fn locked_add(by: i32) -> i32 {
     return value
 }
 
+// §22.13: a `Once` starts as the function that builds it, and is read through `&`.
+static TYPED_SQUARES: Once<List<i32>> = Once<List<i32>>(typed_squares)
+
+fn typed_squares() -> List<i32> {
+    let mut xs = List<i32>()
+    xs.push(4)
+    return xs
+}
+
+fn first_square() -> i32 {
+    return TYPED_SQUARES.get()[0]
+}
+
+// §22.14: a channel's two ends, made together.
+fn sent_and_received() -> i32 {
+    let (tx, rx) = channel<i32>()
+    tx.send(1)
+    return rx.recv() or 0
+}
+
 // §22.5: a function that touches a plain static says `#[main_thread]`, and so does one that
 // calls it, or calls through a `#[main_thread] fn`. A `const`, a `#[thread_local]` static, a
 // `Mutex`, an atomic and a static touched only inside `unsafe` need nothing.

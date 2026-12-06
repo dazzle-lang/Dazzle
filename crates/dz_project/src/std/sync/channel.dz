@@ -1,0 +1,33 @@
+/// A channel: values sent from any number of threads, received in order on one (spec
+/// §22.14). The `Sender` may be cloned, one for each thread that sends; `recv` gives `none`
+/// once every sender is gone and nothing is left:
+///
+/// ```dz
+/// fn produce(out: Sender<i32>, from: i32) {
+///     for i in from..from + 3 {
+///         out.send(i)
+///     }
+/// }
+///
+/// fn main() {
+///     let (tx, rx) = channel<i32>()
+///     let mut worker = spawn(produce, tx.clone(), 10)
+///     produce(tx, 0)
+///     let mut total = 0
+///     loop {
+///         let n = rx.recv() or break
+///         total += n
+///     }
+///     worker.join()
+///     println!("{}", total)
+/// }
+/// ```
+pub fn channel<T: Send>(loc: SourceLocation = #location) -> (Sender<T>, Receiver<T>) {
+    let size = sizeof(ChannelState<T>)
+    let align = alignof(ChannelState<T>)
+    let state = unsafe { Allocators::Global.alloc(size, align, loc) as ^mut ChannelState<T> }
+    unsafe {
+        construct(state[0], ChannelState<T>{ items: Deque<T>() })
+    }
+    return (Sender<T>(state), Receiver<T>(state))
+}

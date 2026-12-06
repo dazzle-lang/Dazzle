@@ -1083,3 +1083,28 @@ a `&self` method, calling a `&mut self` method on it, writing through it from a 
 each `DZ0507`; `tests/workspace/typed` has the same through `&mut self` and `&mut`, accepted,
 and a read through `&self`. `hir_typed` shows the change where it applies: `std`'s
 iterators' `valid(&self)` read their `&mut` fields as `&`.
+
+## `Once<T>` and channels (T-0296, r209; 2026-12-06)
+
+D-0096 promised both and gave them no API; the user took the proposed ones (D-0152).
+`Once<T>(build)` builds its value on first use rather than being set, so a static of one is
+never missing a value, and a reader that finds it built takes no lock: an `Atomic<bool>` says
+so, and the `Mutex` lock word serialises the build. The value is on the heap, reached through
+a raw pointer in a small struct written through `&self` as `Mutex::value` is.
+
+The channel is many senders and one receiver, unbounded. `spawn` takes no `Rc`, so the ends
+share a heap block of their own, counted under the queue's lock: the last end to go drops
+what was never received and frees it. Every notify is made with the lock held, so a receiver
+that frees the block after a sender's last look cannot be notified after it is gone.
+
+Waiting needed a primitive the runtime lacked, a signal beside the lock. On Windows it is a
+`CONDITION_VARIABLE` with the SRW lock that is already a `Mutex`'s state; on Linux a futex on
+a count, which the waiter reads under the lock, so a notify between its unlock and its sleep
+changes the count and the sleep returns at once. Both are a zeroed word, so a channel needs no
+setup.
+
+Two things followed from writing them. A `static` may start as a function's name (`FnItem` in
+`is_static_initialiser`), which a `Once` needs and C has always allowed. And `recv` takes
+`&self`, since `let (tx, mut rx)` is not Dazzle: `mut` goes on the whole `let`. A test that
+held its own sender in `let _mine = tx` waited forever, as it should: the binding keeps the
+sender alive to the end of the scope.

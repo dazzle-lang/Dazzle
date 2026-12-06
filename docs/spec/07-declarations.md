@@ -654,9 +654,11 @@ static SCRATCH: TempArena = TempArena{}
 
 - **The type is written.** A static is storage that every user of it relies on, so it is
   never inferred from its initialiser.
-- **The initialiser is built from constants**: literals, `const`s, `null`, `none`, and
-  struct, array, tuple and variant literals of those, or `Atomic<T>(v)` or `Mutex<T>(v)` of
-  one of those (§22.9, §22.10; DZ0553). Anything more is filled in from `main`.
+- **The initialiser is built from constants**: literals, `const`s, `null`, `none`, a
+  function's name, and struct, array, tuple and variant literals of those, or `Atomic<T>(v)`,
+  `Mutex<T>(v)` or `Once<T>(f)` of one of those (§22.9, §22.10, §22.13; DZ0553). A function's
+  address is fixed before the program starts, as in C. Anything more is filled in from
+  `main`, or built on first use by a `Once`.
 - **A static whose value takes code is built when the program starts, in a fixed order.** A
   struct literal leaves fields to their defaults, and a default may call a constructor, which
   may read another static. Every such static is built before `main`'s body runs: a module's
@@ -683,7 +685,7 @@ static SCRATCH: TempArena = TempArena{}
   sees an empty value, never freed memory. `[DECIDED — D-0094]`
 - **A function that touches a plain static is `#[main_thread]`** (§22.5), as is every
   function calling one, so threads never race on it. A `const`, a `#[thread_local]` static,
-  one whose type synchronises (a `Mutex`, an atomic) and one touched only inside `unsafe` need
+  one whose type synchronises (a `Mutex`, an atomic, a `Once`) and one touched only inside `unsafe` need
   nothing. `[DECIDED — D-0096]`
 
 `const` has no storage and is folded into its uses; `static` is one place in memory. The

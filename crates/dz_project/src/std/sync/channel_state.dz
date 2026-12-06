@@ -1,0 +1,29 @@
+// The receiver waits on `signal` with the queue's lock held, and gives the lock up while it
+// sleeps; a sender notifies it with the lock held. Both words are zero when idle.
+extern fn signal_wait(signal: ^mut usize, lock: ^mut usize)
+
+extern fn signal_notify(signal: ^mut usize)
+
+/// What a channel's two ends share, on the heap (spec §22.14): the queue, the lock that
+/// guards it, and which ends are left. The last end to go frees it.
+struct ChannelState<T> {
+    pub(module) lock:      usize = 0
+    pub(module) signal:    usize = 0
+    pub(module) items:     Deque<T>
+    pub(module) senders:   usize = 1
+    pub(module) receiving: bool = true
+}
+
+/// Take the queue's lock.
+fn channel_lock<T>(s: &mut ChannelState<T>) {
+    unsafe {
+        mutex_lock(&mut s.lock)
+    }
+}
+
+/// Give it back.
+fn channel_unlock<T>(s: &mut ChannelState<T>) {
+    unsafe {
+        mutex_unlock(&mut s.lock)
+    }
+}

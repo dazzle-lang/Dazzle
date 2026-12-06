@@ -232,8 +232,8 @@ is never run by a parallel loop, a `parallel` block or `spawn`, and becomes a va
 type written with it, `#[main_thread] fn(w: &World)`.
 
 Needing nothing: a `const`; a `#[thread_local]` static, of which each thread has its own
-(§7.7), dropped when its thread ends; a static whose type synchronises, a `Mutex` or an
-atomic; and a static touched only inside `unsafe`, which vouches for it there, as for a `kills`
+(§7.7), dropped when its thread ends; a static whose type synchronises, a `Mutex`, an
+atomic or a `Once`; and a static touched only inside `unsafe`, which vouches for it there, as for a `kills`
 clause. `Allocators::Global` is such a one, so allocating runs anywhere. A plain `u64` is
 `Share`, but a static of one is written by assignment, never through `&`, so it is the main
 thread's; which types synchronise is `std`'s to say, with a trait of its own no program names.
@@ -482,3 +482,76 @@ systems.push(naming)                // lends nothing, and fits
 The clause changes where memory lives and which calls a program may write, never what a
 running program does (§14.6). It is what lets a region be grown by one thread only, and two
 threads never write what a third reads, so nothing is locked or checked at run time (§22.6).
+
+## 22.13 `Once<T>`
+
+`[DECIDED — D-0152]` **`Once<T>`** is a value built the first time it is asked for, by
+whichever thread asks first, and read by every thread after. It is made from the function that
+builds it, a `fn() -> T`, so a `static` may start as one, and the value is never missing:
+
+```dz
+static SQUARES: Once<List<i32>> = Once<List<i32>>(squares)
+
+fn squares() -> List<i32> {
+    let mut xs = List<i32>()
+    for i in 0..10 {
+        xs.push(i * i)
+    }
+    return xs
+}
+
+fn square(i: usize) -> i32 {
+    return SQUARES.get()[i]
+}
+```
+
+- **`get()`** gives the value as `&T`, tied to the `Once`. The first call on any thread runs
+  the function; a thread that calls it meanwhile waits for that one, and every later call
+  reads what it built, taking no lock.
+- **Nothing sets it**, so nothing can set it twice. A value that must be filled in from
+  outside, from `main` say, belongs in a `Mutex<T?>`.
+- The function reaching its own `Once` **waits forever**, as a mutex locked twice does.
+- A `Once<T>` is `Share` and `Send` when `T` is both, since one thread builds the value and
+  every thread reads it; a `static` of one needs no `#[main_thread]` (§22.5). It is not plain
+  data, and dropping it drops the value, if it was built.
+
+## 22.14 Channels
+
+`[DECIDED — D-0152]` A **channel** carries values from any number of threads to one, in the
+order each sender sent them. `channel<T>()` makes its two ends, a **`Sender<T>`** and a
+**`Receiver<T>`**:
+
+```dz
+fn produce(out: Sender<i32>, from: i32) {
+    for i in from..from + 3 {
+        out.send(i)
+    }
+}
+
+fn main() {
+    let (tx, rx) = channel<i32>()
+    let mut worker = spawn(produce, tx.clone(), 10)
+    produce(tx, 0)
+    let mut total = 0
+    loop {
+        let n = rx.recv() or break
+        total += n
+    }
+    worker.join()
+    println!("{}", total)              // 36
+}
+```
+
+- **`send(v)`** queues `v` and never waits: a channel is unbounded. It gives `false`, and drops
+  `v`, once the receiver is gone, so a thread that sends knows to stop.
+- **`clone()`** makes another sender. A `spawn`ed thread is given one of its own, as it can
+  borrow nothing (§22.11).
+- **`recv()`** waits for the next value and gives a `T?`: `none` once every sender is gone and
+  nothing is left, which is how a receiver knows sending is over. **`try_recv()`** does not
+  wait, and gives `none` when nothing is there now.
+- A `Sender<T>` is `Send` and `Share`, and a `Receiver<T>` is `Send`, when `T` is `Send`.
+  Neither holds an `Rc`, which `spawn` refuses (§22.4). What no one received is dropped with
+  the channel, when its last end goes.
+
+Not built: a bounded channel, whose `send` waits when it is full, and one with several
+receivers. Either can be added beside this one.

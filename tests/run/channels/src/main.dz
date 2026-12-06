@@ -1,0 +1,105 @@
+// `Once<T>` and channels (spec §22.13, §22.14, D-0152): a value built once however many
+// threads ask for it, and values sent from several threads to one.
+
+static TABLE: Once<List<i64>> = Once<List<i64>>(build_table)
+
+static BUILDS: Atomic<i32> = Atomic<i32>(0)
+
+fn build_table() -> List<i64> {
+    BUILDS.add(1)
+    let mut xs = List<i64>()
+    for i in 0..100 {
+        xs.push((i * i) as i64)
+    }
+    return xs
+}
+
+fn sum_table(out: Sender<i64>) {
+    let t = TABLE.get()
+    let mut total: i64 = 0
+    for &x in t {
+        total += x
+    }
+    out.send(total)
+}
+
+fn produce(out: Sender<String>, name: String, count: i32) {
+    for i in 0..count {
+        out.send(format!("{}{}", name, i))
+    }
+}
+
+struct Noisy {
+    pub id: i32 = 0
+}
+
+impl Drop for Noisy {
+    fn drop(&mut self) {
+        if id != 0 {
+            println!("dropped {}", id)
+        }
+    }
+}
+
+fn main() {
+    // Eight threads ask for the table at once, and it is built once.
+    let (totals, results) = channel<i64>()
+    let mut threads = List<Thread>()
+    for _ in 0..8 {
+        threads.push(spawn(sum_table, totals.clone()))
+    }
+    // This thread sends nothing: its sender goes, so the last thread's ends the loop.
+    {
+        let _mine = totals
+    }
+    let mut agreed = 0
+    loop {
+        let t = results.recv() or break
+        if t == 328350 {
+            agreed += 1
+        }
+    }
+    for &mut t in threads {
+        t.join()
+    }
+    println!("{} agreed, built {} time", agreed, BUILDS.load())
+
+    // Three senders, one of them this thread; `recv` ends when all three are gone.
+    let (tx, rx) = channel<String>()
+    let mut a = spawn(produce, tx.clone(), String::from("a"), 500)
+    let mut b = spawn(produce, tx.clone(), String::from("b"), 300)
+    produce(tx, String::from("m"), 200)
+    let mut counts = [0, 0, 0]
+    loop {
+        let s = rx.recv() or break
+        if s.as_str().starts_with("a") {
+            counts[0] += 1
+        } else if s.as_str().starts_with("b") {
+            counts[1] += 1
+        } else {
+            counts[2] += 1
+        }
+    }
+    a.join()
+    b.join()
+    println!("{} {} {}", counts[0], counts[1], counts[2])
+
+    // `try_recv` does not wait.
+    let (tx2, rx2) = channel<i32>()
+    println!("empty: {}", rx2.try_recv() == none)
+    tx2.send(7)
+    println!("got: {}", rx2.try_recv() or -1)
+
+    // Once the receiver is gone, `send` says so, and drops what it was given.
+    {
+        let _gone = rx2
+    }
+    println!("sent: {}", tx2.send(8))
+
+    // What no one received is dropped with the channel.
+    let (tx3, rx3) = channel<Noisy>()
+    tx3.send(Noisy{ id: 1 })
+    tx3.send(Noisy{ id: 2 })
+    let first = rx3.recv() or Noisy{}
+    println!("received {}", first.id)
+}

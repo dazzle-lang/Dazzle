@@ -1,0 +1,4 @@
+/// Where a `Once` keeps its value: on the heap, since a `static` of one outlives every region.
+struct OnceSlot<T> {
+    pub(module) value: ^mut T = null
+}
