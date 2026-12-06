@@ -1275,7 +1275,7 @@ fn import_headers(
                             codes::CPP_HEADER_FAILED,
                             format!("the standard library cannot import `{name}`"),
                         )
-                        .with_help("the C library's headers come with the C++ compiler; check that one is installed (spec §14.2)");
+                        .with_help(libc_dev_help(std::env::consts::OS));
                         for m in messages.iter().take(5) {
                             d = d.with_note(m.clone());
                         }
@@ -1295,6 +1295,32 @@ fn import_headers(
                     }
                 }
             }
+        }
+    }
+}
+
+/// What to install when the C library's headers or the files a program links with are not
+/// on the machine, on the operating system `os` (`std::env::consts::OS`): the help of the
+/// standard library failing to import `stdlib.h`, and of a link that found no `crt1.o` or
+/// `libc.so` (T-0347). On Linux they are a package of their own, which a desktop install
+/// often leaves out and the TCC shipped with `dz` cannot do without; a C compiler is not
+/// what is missing, so naming one would send the user the wrong way. Elsewhere they come
+/// with the compiler's tools.
+pub fn libc_dev_help(os: &str) -> &'static str {
+    match os {
+        "linux" => {
+            "the C library's development files are not installed: its headers, which the \
+             standard library reads, and the files every program is linked with. Install them: \
+             `sudo apt install libc6-dev` on Debian and Ubuntu, `sudo dnf install glibc-devel` \
+             on Fedora, `sudo pacman -S glibc` on Arch (spec §14.2)"
+        }
+        "macos" => {
+            "the C library's headers come with Xcode's command line tools: install them with \
+             `xcode-select --install` (spec §14.2)"
+        }
+        _ => {
+            "the C library's headers come with the C++ compiler; check that one is installed \
+             (spec §14.2)"
         }
     }
 }

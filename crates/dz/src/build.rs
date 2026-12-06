@@ -293,6 +293,24 @@ pub(crate) fn missing_library(text: &str) -> Option<String> {
     None
 }
 
+/// Whether a failed link is missing the C library itself rather than anything the program
+/// asked for (T-0347): its startup files, or `libc.so` and its kin, which on Linux come in a
+/// package of their own (`libc6-dev`, `glibc-devel`) that the TCC shipped with `dz` needs
+/// and a desktop install may leave out. TCC says `file 'crt1.o' not found` and `library 'm'
+/// not found`; GNU ld `cannot find crt1.o` and `cannot find -lc`.
+pub(crate) fn libc_missing(text: &str) -> bool {
+    const LIBC: [&str; 6] = ["c", "m", "pthread", "dl", "rt", "c_nonshared"];
+    if missing_library(text).is_some_and(|name| LIBC.contains(&name.as_str())) {
+        return true;
+    }
+    text.lines().any(|line| {
+        ["crt1.o", "crti.o", "crtn.o"].iter().any(|crt| line.contains(crt))
+            && ["not found", "cannot find", "cannot open", "No such file"]
+                .iter()
+                .any(|mark| line.contains(mark))
+    })
+}
+
 /// `text` with every `#line N "path"` whose path `renames` holds naming its replacement
 /// instead: `std`'s pseudo-paths their real copies, and relative paths absolute ones.
 pub(crate) fn with_embedded_lines(
@@ -364,5 +382,44 @@ mod tests {
             missing_library("lld-link: error: could not open 'main.obj': no such file"),
             None
         );
+    }
+
+    /// T-0347: a link missing the C library's own files is told apart from one missing a
+    /// library the program named, in TCC's words (as a machine without `libc6-dev` gave them)
+    /// and GNU ld's.
+    #[test]
+    fn a_missing_c_library_is_told_apart() {
+        let missing = [
+            "tcc: error: file 'crt1.o' not found\ntcc: error: file 'crti.o' not found",
+            "tcc: error: library 'm' not found",
+            "tcc: error: library 'c' not found",
+            "/usr/bin/ld: cannot find crt1.o: No such file or directory\n/usr/bin/ld: cannot find crti.o: No such file or directory\ncollect2: error: ld returned 1 exit status",
+            "/usr/bin/ld: cannot find -lc: No such file or directory",
+        ];
+        for text in missing {
+            assert!(super::libc_missing(text), "{text}");
+        }
+        let not = [
+            "tcc: error: library 'SDL2' not found",
+            "/usr/bin/ld: cannot find -lcurl: No such file or directory",
+            "/usr/bin/ld: main.o: undefined reference to `crt1_setup'",
+        ];
+        for text in not {
+            assert!(!super::libc_missing(text), "{text}");
+        }
+    }
+
+    /// T-0347: what to install for the C library's files names each distribution's package
+    /// on Linux, Xcode's tools on macOS, and no C compiler on Linux, since that is not what
+    /// is missing. Asked of each system by name, so it means the same on every host.
+    #[test]
+    fn the_c_librarys_files_are_named_per_system() {
+        let linux = dz_project::libc_dev_help("linux");
+        for package in ["apt install libc6-dev", "dnf install glibc-devel", "pacman -S glibc"] {
+            assert!(linux.contains(package), "{linux}");
+        }
+        assert!(!linux.contains("compiler"), "{linux}");
+        assert!(dz_project::libc_dev_help("macos").contains("xcode-select --install"));
+        assert!(dz_project::libc_dev_help("windows").contains("C++ compiler"));
     }
 }

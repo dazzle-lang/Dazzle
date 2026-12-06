@@ -381,6 +381,46 @@ fn the_bundled_tcc_builds_every_c_program() {
     });
 }
 
+/// On Linux the bundled TCC links with the system's C library, from a package a desktop
+/// install may leave out (`libc6-dev`, `glibc-devel`), and a build without it says so and
+/// what to install, rather than that a library the program asked for is missing (T-0347).
+/// `-Wl,-nostdlib` keeps TCC out of the system's library folders, so `libm.so` is not
+/// found, as on such a machine: the headers are still there, which `std` needs first.
+#[test]
+fn the_bundled_tcc_says_what_to_install_without_the_c_librarys_files() {
+    if !cfg!(target_os = "linux") {
+        return;
+    }
+    let Some(_) = bundled_tcc() else {
+        eprintln!("skipping: no TCC beside dz (tools/release.py tcc builds one)");
+        return;
+    };
+    let copy = copy_fixture("argorder", "dz_bundled_tcc_no_libc");
+    let out = Command::new(dz())
+        .args(["run", copy.to_str().unwrap()])
+        .env_remove("DZ_CC")
+        .env_remove("DZ_CXX")
+        .env_remove("DZ_CFLAGS")
+        .env("DZ_LDFLAGS", "-Wl,-nostdlib")
+        .output()
+        .expect("failed to run dz");
+    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+    assert!(!out.status.success(), "linked without the C library\n{stderr}");
+    for said in [
+        "the C library's files a program is linked with are not installed",
+        "sudo apt install libc6-dev",
+        "sudo dnf install glibc-devel",
+        "sudo pacman -S glibc",
+    ] {
+        assert!(stderr.contains(said), "expected {said:?}\n{stderr}");
+    }
+    assert!(
+        !stderr.contains("recipe's `lib_dirs`"),
+        "taken for a library of the program\n{stderr}"
+    );
+    let _ = std::fs::remove_dir_all(&copy);
+}
+
 /// Scope regions (spec §14.6, T-0117) change where memory comes from and nothing else, so
 /// every program here prints its `expected.txt` with them off too (`DZ_REGIONS=0`, every
 /// value on the heap), and that C is warning-clean on every compiler present (invariant

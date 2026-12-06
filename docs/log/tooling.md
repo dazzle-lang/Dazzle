@@ -2,6 +2,35 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## Linux without the C library's development files (T-0347; 2026-12-06)
+
+What a machine without `libc6-dev` (Debian, Ubuntu) or `glibc-devel` (Fedora) saw, tried
+under `bwrap` with an empty `/usr/include` and only the run-time libraries in
+`/usr/lib/x86_64-linux-gnu`, and the TCC `tools/release.py tcc` builds in `target/lib/tcc/`:
+the build never reached TCC. `std` imports `stdlib.h` through libclang, which found no
+`stdlib.h`, and `DZ0702` said "the C library's headers come with the C++ compiler; check
+that one is installed", which sends a user to install a compiler they no longer need and
+that, on Debian, does not bring the headers with it. Its help now comes from
+`dz_project::libc_dev_help`, per system: on Linux the package each distribution calls them
+(`apt install libc6-dev`, `dnf install glibc-devel`, `pacman -S glibc`); on macOS Xcode's
+command line tools; elsewhere what it said before.
+
+With the headers there and the libraries not, the link said "linking failed" over TCC's
+`file 'crt1.o' not found`, and with `crt1.o` there and `libm.so` not, that the program's
+library `m` was missing and to check its recipe. `build::libc_missing` tells the C
+library's own files apart (`crt1.o`, `crti.o`, `crtn.o`, `-lc`, `-lm`, `-lpthread`, `-ldl`,
+`-lrt`), in TCC's words and GNU ld's, and `cbuild::link_failed` says on Linux that they are
+not installed and the same help.
+
+Falling back to a system compiler was weighed and is not done: the headers are needed by
+the analysis before any C compiler runs, so no compiler choice gets past `DZ0702`, and a
+GCC on such a machine has no `crt1.o` either. Tested by `a_missing_c_library_is_told_apart`
+and `the_c_librarys_files_are_named_per_system` (unit, any host), and on Linux with the
+bundled TCC by `the_bundled_tcc_says_what_to_install_without_the_c_librarys_files`, which
+keeps TCC out of the system's library folders with `-Wl,-nostdlib`; CI's bundled-TCC step
+now runs both bundled-TCC tests. The first local Linux run of
+`the_bundled_tcc_builds_every_c_program` passed.
+
 ## Rust's closure is named, and read as Dazzle's (T-0425; 2026-12-06)
 
 The habit T-0059 left for after closures landed. `|a, b| …` used to be `DZ0203` at the `|`

@@ -1081,6 +1081,17 @@ fn msvc_link(
 /// compiles, so that is told apart from the rest, as the C++ build did.
 fn link_failed(cc: &str, o: &std::process::Output, ws: &dz_project::Workspace) {
     let text = crate::toolchain::complaints(cc, o);
+    // Not a library the program asked for but the C library itself (T-0347): on Linux, a
+    // package of its own, which says what to install rather than to check a recipe.
+    if cfg!(target_os = "linux") && crate::build::libc_missing(&text) {
+        eprintln!(
+            "error: the C library's files a program is linked with are not installed\n  = note: \
+             using {cc}\n{}\n  = help: {}",
+            text.trim(),
+            dz_project::libc_dev_help(std::env::consts::OS)
+        );
+        return;
+    }
     if let Some(name) = crate::build::missing_library(&text) {
         eprintln!("{}", missing_library(cc, text.trim(), &name, ws));
         return;
