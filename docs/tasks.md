@@ -358,7 +358,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0381](tasks/T-0381-c-function-pointer-non-optional-fn.md)** A C function pointer is a non-optional fn, yet zero by default · bug, interop
 - **[T-0399](tasks/T-0399-packed-class-class-or-array-member.md)** A packed class's class or array member reaches C++ misaligned · bug, interop
 - **[T-0400](tasks/T-0400-c-class-with-initialised-const-member.md)** A C++ class with an initialised const member is refused a default C++ gives it · bug, interop
-- **[T-0418](tasks/T-0418-first-cmake-build-takes-minutes-with.md)** A first CMake build takes minutes with no warning, and there is no command that only builds dependencies · feature, tooling
+- **[T-0418](tasks/T-0418-first-cmake-build-takes-minutes-with.md)** No command only fetches and builds the dependencies, to start in the background · feature, tooling
 - **[T-0420](tasks/T-0420-sdl2-renames-main-unless-sdl-main.md)** SDL2 renames main unless SDL_MAIN_HANDLED is defined, and nothing says so · feature, interop
 
 ## M9 — LSP: diagnostics, hover, go-to-definition, completion (9 open)

@@ -550,7 +550,17 @@ pub fn build_cmake_libraries(
         };
         let (build_dir, install_dir) =
             (absolute(&build.build_dir()), absolute(&build.install_dir()));
-        eprintln!("   building {} with CMake ({})", lib.name, build.config);
+        // A first build of a tree can take minutes, SDL2's on Windows did, and said nothing
+        // more a `dz check` meant to be quick looked hung (T-0418). Later ones reuse it.
+        if build_dir.join("CMakeCache.txt").is_file() {
+            eprintln!("   building {} with CMake ({})", lib.name, build.config);
+        } else {
+            eprintln!(
+                "   building {} with CMake ({}): the first build of a library can take \
+                 minutes; later ones reuse it",
+                lib.name, build.config
+            );
+        }
 
         let mut configure = crate::toolchain::cmake_command(&cxx, "cmake");
         configure.arg("-S").arg(absolute(&build.source)).arg("-B").arg(&build_dir);
