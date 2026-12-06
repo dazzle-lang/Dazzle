@@ -769,3 +769,22 @@ blocks split by what asked for them):
 What is left on the heap: the roguelike's `World`, replaced on a new game, and what it
 keeps (reason 1 of T-0398, the pair of regions measured as not worth it), and json's
 `name = text_of(…)` on every pass of a loop (reason 5, the user's call).
+
+## A drop skipped through a function value or an inherited default (T-0340; 2026-12-06)
+
+The two cases T-0147 left. A call through a function value now skips its drop when every
+function the program takes as a value, in any body, `std`'s included, whose result may be
+the call's (the same type, or either with a type parameter) builds whole. Nothing else makes a
+function value: no cast gives a function type, reflection hands out none, and an imported C
+function's result owns nothing. A closure is never taken as whole, and neither is a call
+through a fallible function type, whose `__as_fallible` stand-in is not followed.
+
+A trait default an implementation inherits was emitted as a copy owned by `ImplMethod`, which
+had no placement, so it built everything on the heap. The copy now gets the trait body's
+placement (`Placements::inherit_defaults`): the same expression ids, and the body was placed
+with `Self` unknown, as a generic body is placed once for every instance. One thing differs
+from a generic body. In a default's body a `Self` value is typed as the trait, which
+`needs_drop` says owns nothing, so a default returning `Labelled<Self>{ …, v: self.clone() }`
+looked whole while its copy cloned a `String` onto the heap. Such a body is not followed
+(`holds_self`). Both guards and the function-value rule are mutation-checked by the placement
+test.

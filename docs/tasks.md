@@ -422,10 +422,9 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0252](tasks/T-0252-agent-eval-fixed-requests-built-offline.md)** An agent eval: fixed requests, built offline, measured over time · feature, llm-tooling
 
-## M22 — Placement finished (7 open)
+## M22 — Placement finished (6 open)
 
 - **[T-0291](tasks/T-0291-placement-redone-for-whole-program-after.md)** Placement is redone for the whole program after any edit · deferral, ownership
-- **[T-0340](tasks/T-0340-skip-drop-value-built-by-function.md)** Skip the drop of a value built by a function value, or by a trait default an implementation inherits · feature, ownership
 - **[T-0371](tasks/T-0371-checking-build-for-union-old-payload.md)** The checking build for a union's old payload and a moved-from value's bytes · feature, ownership
 - **[T-0373](tasks/T-0373-clause-compared-with-its-ceiling-as.md)** "DZ0909 and DZ0573 say a base or trait method may say kills self" · feature, ownership
 - **[T-0392](tasks/T-0392-take-replace-leave-their-result-in.md)** take and replace leave their result in the block's region · bug, ownership

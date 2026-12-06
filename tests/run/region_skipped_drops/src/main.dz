@@ -98,9 +98,10 @@ fn by_object(source: &Source) -> usize {
     return text.byte_len()
 }
 
-// The default builds whole in the trait's body, but the copy of it an implementation that
-// inherits it runs builds on the heap, so that call keeps its drop, and so does one to an
-// implementation that returns what a function value built, which is not followed.
+// The default builds whole, and so does the copy of it an implementation that inherits it
+// runs, which is placed as the trait's body is; so does an implementation that returns what
+// a function value built, when every function taken as a value with its result type builds
+// whole (T-0340). Both calls skip their drop.
 trait Cached {
     fn values(&self) -> List<i32> {
         return List<i32>(4)
@@ -133,6 +134,30 @@ impl Cached for Cache {
     }
 }
 
+struct Holder<T> {
+    pub v: T
+}
+
+// A default holding a `Self`, which in its body owns nothing and in `Tag`'s copy is a
+// `String` cloned on the heap: the call keeps its drop.
+trait Twin : Clone {
+    fn twin(&self) -> Holder<Self> {
+        return Holder<Self>{ v: self.clone() }
+    }
+}
+
+struct Tag {
+    pub text: String
+}
+
+impl Clone for Tag {
+    fn clone(&mut self, other: &Tag) {
+        text = other.text.clone()
+    }
+}
+
+impl Twin for Tag {}
+
 fn traited() -> usize {
     let r = Repeating{ word: String("a word long enough to allocate ") }
     let built = r.items(3)
@@ -142,9 +167,12 @@ fn traited() -> usize {
     let cached = cache.values()
     let plain = Plain{ held: 1 }
     let empty = plain.values()
+    let tag = Tag{ text: String("a tag long enough to allocate its text") }
+    let twins = tag.twin()
     println!("{}", counted)
     let through = by_parameter(&r) + by_object(&c)
-    return built.byte_len() + counted.byte_len() + cached.len() + empty.len() + through
+    return built.byte_len() + counted.byte_len() + cached.len() + empty.len() + through +
+        twins.v.text.byte_len()
 }
 
 // --- in a generic body -------------------------------------------------------------------

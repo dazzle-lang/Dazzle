@@ -70,6 +70,9 @@ use crate::ties::{analyse_regions, Refusal, RegionRefusal};
 #[derive(Clone, Debug, Default)]
 pub struct Placements {
     bodies: HashMap<BodyOwner, BodyPlacement>,
+    /// Each trait default an implementation inherits, and the trait's body whose placement
+    /// its copy is emitted with ([`Placements::inherit_defaults`]).
+    inherited: HashMap<BodyOwner, BodyOwner>,
     /// The functions that take a hidden result placement ([`result_functions`]).
     results: HashSet<BodyOwner>,
     /// The by-value parameters that stay in the call ([`Staying`]).
@@ -86,7 +89,7 @@ impl Placements {
     }
 
     pub fn body(&self, owner: &BodyOwner) -> Option<&BodyPlacement> {
-        self.bodies.get(owner)
+        self.bodies.get(owner).or_else(|| self.bodies.get(self.inherited.get(owner)?))
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&BodyOwner, &BodyPlacement)> {
@@ -1041,7 +1044,37 @@ pub fn place_with(
     out.staying = staying;
     out.arenas = arenas;
     crate::release::skipped_drops(hir, table, res, &mut out);
+    out.inherit_defaults(table, res);
     out
+}
+
+impl Placements {
+    /// Give each trait default an implementation inherits the trait body's placement, under
+    /// the implementation's owner (T-0340). `dz_mono` emits the inherited default as a copy
+    /// of the trait's body owned by `ImplMethod`, with the same expression and local ids, its
+    /// types substituted. The trait's body is placed once for every implementation, as a
+    /// generic body is for every instance: a value of type `Self`, typed there as the trait,
+    /// holds no allocator, so it is never placed, and the copy builds it as it did before.
+    /// Only `body` reads these, so a site is listed once, in the trait.
+    fn inherit_defaults(&mut self, table: &TypeTable, res: &Resolution) {
+        for (idx, imp) in table.impls().iter().enumerate() {
+            let t = imp.trait_ref.trait_sym;
+            if res.symbol(t).kind != dz_resolve::SymbolKind::Trait {
+                continue;
+            }
+            let Some(spec) = table.struct_sig(t) else { continue };
+            for name in &spec.method_keys {
+                if !spec.methods[name].has_body || imp.methods.contains_key(name) {
+                    continue;
+                }
+                let from = BodyOwner::Method { owner: t, name: name.clone() };
+                let to = BodyOwner::ImplMethod { imp: idx as u32, name: name.clone() };
+                if self.bodies.contains_key(&from) && !self.bodies.contains_key(&to) {
+                    self.inherited.insert(to, from);
+                }
+            }
+        }
+    }
 }
 
 /// Where a site is proposed to go.

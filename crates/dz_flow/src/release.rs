@@ -52,6 +52,32 @@ pub struct Drops<'a> {
     lent: RefCell<HashMap<(BodyOwner, LocalId), bool>>,
     /// Each body's [`Shape`], made when [`replacing`] first asks about one of its locals.
     shapes: RefCell<HashMap<BodyOwner, std::rc::Rc<Shape>>>,
+    /// Every function the program takes as a value ([`Drops::function_values`]).
+    function_values: RefCell<Option<std::rc::Rc<Vec<FunctionValue>>>>,
+}
+
+/// Whether a value of `ty` holds a `Self` of the trait `t` by value: `Self` itself, or the
+/// trait as the checker spells it inside its own default bodies, anywhere but behind a
+/// reference, a pointer or a slice, which a value does not own.
+fn holds_self(ty: &Ty, t: SymbolId) -> bool {
+    match ty {
+        Ty::SelfTy => true,
+        Ty::Named { sym, args } => *sym == t || args.iter().any(|a| holds_self(a, t)),
+        Ty::Variant(_, _, args) => args.iter().any(|a| holds_self(a, t)),
+        Ty::OwnPtr { inner, .. } | Ty::Optional(inner) | Ty::Fallible(inner) | Ty::Range(inner) => {
+            holds_self(inner, t)
+        }
+        Ty::Array { elem, .. } => holds_self(elem, t),
+        Ty::Tuple(parts) => parts.iter().any(|p| holds_self(p, t)),
+        _ => false,
+    }
+}
+
+/// A function taken as a value somewhere in the program: the result type of the value, and
+/// the function, or `None` for a closure, whose code is not followed.
+struct FunctionValue {
+    ret: Ty,
+    owner: Option<BodyOwner>,
 }
 
 /// Answers by type, in the order they were worked out, which [`Memo::answer`] goes back
@@ -168,7 +194,61 @@ impl<'a> Drops<'a> {
             implementations: RefCell::default(),
             lent: RefCell::default(),
             shapes: RefCell::default(),
+            function_values: RefCell::default(),
         }
+    }
+
+    /// Every function the program takes as a value, in any body, `std`'s included: a
+    /// function or a method named as a value, and a closure. Nothing else makes one: no
+    /// cast gives a function type, reflection hands out none, and an imported C function's
+    /// result owns nothing.
+    fn function_values(&self) -> std::rc::Rc<Vec<FunctionValue>> {
+        if let Some(known) = &*self.function_values.borrow() {
+            return known.clone();
+        }
+        let mut out = Vec::new();
+        let mut queue: Vec<&Body> = self.hir.bodies().map(|(_, b)| b).collect();
+        while let Some(b) = queue.pop() {
+            queue.extend(b.closures.iter());
+            for (i, e) in b.exprs.iter().enumerate() {
+                let owner = match &e.kind {
+                    hir::ExprKind::FnItem { sym, .. } => Some(BodyOwner::Fn(*sym)),
+                    hir::ExprKind::MethodItem { owner, name, .. } => {
+                        if self.res.symbol(*owner).kind == dz_resolve::SymbolKind::Trait {
+                            Some(BodyOwner::TraitDefaults { owner: *owner, name: name.clone() })
+                        } else {
+                            Some(BodyOwner::Method { owner: *owner, name: name.clone() })
+                        }
+                    }
+                    hir::ExprKind::Closure { .. } => None,
+                    _ => continue,
+                };
+                let ret = match b.ty(ExprId(i as u32)).peeled_refs() {
+                    Ty::Fn { ret, .. } => (**ret).clone(),
+                    // Not a function's type: nothing is known of what calls it.
+                    _ => Ty::Error,
+                };
+                out.push(FunctionValue { ret, owner });
+            }
+        }
+        let out = std::rc::Rc::new(out);
+        *self.function_values.borrow_mut() = Some(out.clone());
+        out
+    }
+
+    /// Whether a call through a function value whose result is `ret` builds its result whole
+    /// where it is placed (T-0340): every function the program takes as a value that may be
+    /// this one does. One may be when its result is `ret`, or either has a type parameter. A
+    /// fallible function type is left out: a function that cannot fail is converted to one
+    /// by a stand-in, which is not followed.
+    fn values_build_whole(&self, whole: &HashSet<BodyOwner>, ret: &Ty) -> bool {
+        if matches!(ret, Ty::Fallible(_)) {
+            return false;
+        }
+        self.function_values().iter().all(|v| {
+            let may_be = v.ret == *ret || v.ret.has_params() || ret.has_params();
+            !may_be || v.owner.as_ref().is_some_and(|o| self.builds_whole(whole, o, None))
+        })
     }
 
     /// Whether a call to `owner` builds its result whole where it is placed: `owner` is one
@@ -214,13 +294,33 @@ impl<'a> Drops<'a> {
         self.implementation(name, imp)
     }
 
-    /// The body the implementation `imp` runs for the method `name`, when it writes its own.
-    /// One that inherits the trait's default is `None`: the default's copy emitted for the
-    /// implementation builds its value on the heap, whatever placement it is passed (its
-    /// sites are placed in the trait's body, not in the copy), so it is not whole.
+    /// The body the implementation `imp` runs for the method `name`: its own, or the trait's
+    /// default it inherits, whose copy is emitted with the trait body's placement
+    /// (`Placements::inherit_defaults`, T-0340). `None` when neither has a body.
     fn implementation(&self, name: &str, imp: usize) -> Option<BodyOwner> {
         let own = BodyOwner::ImplMethod { imp: imp as u32, name: name.to_owned() };
-        self.hir.find(&own).is_some().then_some(own)
+        if self.hir.find(&own).is_some() {
+            return Some(own);
+        }
+        // One that declares the method and has no body for it is supplied by the compiler.
+        let i = self.table.impls().get(imp)?;
+        if i.methods.contains_key(name) {
+            return None;
+        }
+        let t = i.trait_ref.trait_sym;
+        let default = BodyOwner::Method { owner: t, name: name.to_owned() };
+        // In the trait's body a value of type `Self` is typed as the trait, which owns
+        // nothing there; in the copy it is the implementer, which may. What the trait's body
+        // was judged to build whole holds of the copy only if it has no such value.
+        let body = self.hir.find(&default)?;
+        let mut bodies = vec![body];
+        while let Some(b) = bodies.pop() {
+            bodies.extend(b.closures.iter());
+            if (0..b.exprs.len()).any(|e| holds_self(b.ty(ExprId(e as u32)), t)) {
+                return None;
+            }
+        }
+        Some(default)
     }
 
     /// The bodies a call to the trait method `owner` may run, whatever the receiver: each
@@ -1011,6 +1111,14 @@ impl Whole<'_, '_> {
             K::Call { callee, args } => {
                 if !self.placed(e) {
                     return false;
+                }
+                if let Callee::Value(f) = callee {
+                    let Ty::Fn { ret, .. } = body.ty(*f).peeled_refs() else { return false };
+                    if !self.d.values_build_whole(self.whole, ret) || self.d.holder(ret.peeled()) {
+                        return false;
+                    }
+                    self.held.push(e);
+                    return true;
                 }
                 let Some((_, owner)) = callee_owner(self.d.res, callee) else { return false };
                 let recv = match callee {

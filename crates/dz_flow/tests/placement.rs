@@ -2781,6 +2781,42 @@ fn heap_list(n: i32) -> List<i32> {
     return List<i32>(n as usize)
 }
 
+fn retold(s: &mut String) kills s {
+    s = String::from("on the heap")
+}
+
+// What it returns was replaced by a function it lent it to, on the heap.
+fn rebuilt(n: i32) -> String {
+    let mut s = String::from("built")
+    retold(&mut s)
+    return s
+}
+
+struct Labelled<T> {
+    pub label: String
+    pub v: T
+}
+
+// A `Self` in the default's body, which there owns nothing and in `Tag`'s copy is a
+// `String` cloned on the heap.
+trait Twin : Clone {
+    fn twin(&self) -> Labelled<Self> {
+        return Labelled<Self>{ label: String::from("twin"), v: self.clone() }
+    }
+}
+
+struct Tag {
+    pub text: String
+}
+
+impl Clone for Tag {
+    fn clone(&mut self, other: &Tag) {
+        text = other.text.clone()
+    }
+}
+
+impl Twin for Tag {}
+
 impl Cached for Through {
     fn values(&self) -> List<i32> {
         let make: fn(i32) -> List<i32> = heap_list
@@ -2827,26 +2863,30 @@ fn skipped() -> usize {
     let d = Doubling{ step: 1 }
     let doubled = d.items(2)
     let numbers = one(1)
-    return xs.len() + b.items.len() + made.len() + counted.len() + doubled.len() +
-        numbers.len() + by_count(&c) + gathered(1)
-}
-
-fn kept(s: String) -> usize {
-    let mut ys = List<i32>()
-    reset_through(&mut ys)
-    let mut b = Bag{ items: List<i32>(), label: String::from("bag") }
-    relabel(&mut b)
     let p = Plain{ n: 1 }
     let plain = p.values()
     let t = Through{ n: 2 }
     let through = t.values()
+    return xs.len() + b.items.len() + made.len() + counted.len() + doubled.len() +
+        numbers.len() + by_count(&c) + gathered(1) + plain.len() + through.len()
+}
+
+fn kept(s: String, tag: &Tag) -> usize {
+    let mut ys = List<i32>()
+    reset_through(&mut ys)
+    let mut b = Bag{ items: List<i32>(), label: String::from("bag") }
+    relabel(&mut b)
+    let pass: fn(i32) -> String = rebuilt
+    let passed = pass(1)
+    let twins = tag.twin()
     let texts = one(s)
-    return ys.len() + b.items.len() + plain.len() + through.len() + texts.len() +
-        kept_in_generic(1)
+    return ys.len() + b.items.len() + passed.byte_len() + twins.v.text.byte_len() +
+        texts.len() + kept_in_generic(1)
 }
 
 fn main() {
-    println!("{} {}", skipped(), kept(String::from("x")))
+    let tag = Tag{ text: String::from("tag") }
+    println!("{} {}", skipped(), kept(String::from("x"), &tag))
 }
 "#,
     );
@@ -2855,17 +2895,30 @@ fn main() {
         sites(&a, p, name).iter().filter(|s| s.drop_skipped).map(|s| s.callee.clone()).collect()
     };
     // `filled` builds what it returns in a value it lends, so it is whole; `d.items` returns
-    // what `filled` builds; `one(1)` is a `List<i32>`, which holds nothing that owns memory.
+    // what `filled` builds; `one(1)` is a `List<i32>`, which holds nothing that owns memory;
+    // `p.values` runs the trait's default, whose copy is placed as the trait's body is, and
+    // `t.values` returns what a function value built, which only `heap_list` can be (T-0340).
     assert_eq!(
         skipped("skipped"),
-        ["List<i32>", "List<i32>", "String::from", "filled", "c.items", "d.items", "one"],
+        [
+            "List<i32>",
+            "List<i32>",
+            "String::from",
+            "filled",
+            "c.items",
+            "d.items",
+            "one",
+            "p.values",
+            "t.values"
+        ],
         "{:?}",
         decisions(&a, p, "skipped")
     );
-    // Replaced by a function it was handed on to; an owning field assigned; built by the
-    // trait's default, which an implementation's copy builds on the heap; by a function
-    // value; a `List<String>` from a generic function, holding the `String` it was given.
-    // Each is in the region all the same: it is the drop that is kept.
+    // Replaced by a function it was handed on to; an owning field assigned; built by a
+    // function value that may be `rebuilt`, whose result was replaced on the heap; by a trait's
+    // default holding a `Self`, which its body cannot see owns a `String`; a
+    // `List<String>` from a generic function, holding the `String` it was given. Each is in
+    // the region all the same: it is the drop that is kept.
     assert_eq!(skipped("kept"), Vec::<String>::new(), "{:?}", decisions(&a, p, "kept"));
     let regions = sites(&a, p, "kept")
         .iter()

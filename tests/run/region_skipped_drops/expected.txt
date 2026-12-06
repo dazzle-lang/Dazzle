@@ -1,6 +1,6 @@
 lent 640
 counting by steps: 0 7 14 21 28
-traited 264
+traited 302
 numbers 1
 texts 1
 noisy 1 dropped

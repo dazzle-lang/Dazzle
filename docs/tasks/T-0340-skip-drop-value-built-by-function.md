@@ -2,7 +2,7 @@
 id: T-0340
 title: Skip the drop of a value built by a function value, or by a trait default an implementation inherits
 milestone: M22
-status: open
+status: done
 kind: feature
 area: ownership
 ---
@@ -28,11 +28,25 @@ frees it anyway, so the cost is a call into the region's `free` per value.
   `Drops::implementation` can return the trait's `Method` body for an implementation without
   its own. That is a result placement gap, more than a drop, and belongs with T-0141.
 
+**Done (2026-12-06).**
+
+- A call through a function value skips its drop when every function the program takes as a
+  value whose result may be the call's (the same type, or either with a type parameter)
+  builds whole. A closure is never taken as whole, and neither is a fallible function type,
+  since the stand-in that converts a plain function to one is not followed.
+- An inherited default's copy is emitted with the trait body's placement, filed under the
+  implementation's owner (`Placements::inherit_defaults`). `Drops::implementation` answers
+  with the trait's body, unless that body holds a `Self` by value. There `Self` is typed as
+  the trait, which owns nothing, while in the copy it is the implementer, which may
+  (`holds_self`).
+
 ## Where the code is
 
 | Piece | Where |
 |---|---|
 | Whether a call builds whole: `Whole::value`, `Drops::builds_whole`, `Drops::implementation`, `whole_functions` | `crates/dz_flow/src/release.rs` |
+| Calls through a function value: `Drops::function_values`, `values_build_whole` | `crates/dz_flow/src/release.rs` |
+| An inherited default placed as the trait's body: `Placements::inherit_defaults`; the `Self` guard, `holds_self` | `crates/dz_flow/src/placement.rs`, `crates/dz_flow/src/release.rs` |
 | An inherited default's copy, made with the implementation's owner: `impl_default` | `crates/dz_mono/src/lib.rs` |
-| What is kept today | `Cached::values` in `tests/run/region_skipped_drops`; `a_drop_is_skipped_through_calls_traits_and_generic_bodies` in `crates/dz_flow/tests/placement.rs` |
+| The tests | `a_drop_is_skipped_through_calls_traits_and_generic_bodies` in `crates/dz_flow/tests/placement.rs`; `Cached`, `Twin` in `tests/run/region_skipped_drops` |
 
