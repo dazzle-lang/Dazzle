@@ -39,7 +39,8 @@ open, moved as it stood, and C as Dazzle's output.
    atomic counts (T-0278); and what the ties check refuses that it could follow (T-0284,
    T-0285, T-0286, T-0297, T-0298).
 3. **Working with an agent, the rest of M20.** Diagnostics for habits from Rust and C++
-   (T-0059), checking a game headless (T-0065), the eval (T-0252), and T-0330's last row.
+   (T-0059, done 2026-12-06, with what an agent's SDL2 game met: T-0411 to T-0417, T-0419),
+   checking a game headless (T-0065), the eval (T-0252), and T-0330's last row.
 4. **Doc tests (T-0067)**, a design task: its syntax is the user's call.
 5. **Editor speed (M9):** T-0023 (incremental analysis, done 2026-12-06: a keystroke on the
    roguelike ~31 ms to 13.5 ms release), then T-0428 (the program's own generics instantiated
