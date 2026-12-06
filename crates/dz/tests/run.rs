@@ -3577,6 +3577,43 @@ fn a_cmake_library_is_built_again_when_its_project_moves() {
 }
 
 #[test]
+fn a_cmake_library_is_built_by_the_compilers_that_link_the_program() {
+    // D-0090, T-0406: CMake is given the program's C compiler and its C++ driver, whichever
+    // the build names, so the library and the program agree on runtime and ABI. Once CMake
+    // took `clang++` and `clang` while the program was linked by `cc`, MinGW's gcc. Each of
+    // gcc and clang there is builds the library in turn, `DZ_CC` and `DZ_CXX` cleared so
+    // only `--cc` chooses.
+    if !have_cmake() {
+        return;
+    }
+    let runs = |cc: &str| matches!(Command::new(cc).arg("--version").output(), Ok(o) if o.status.success());
+    let dir = copy_fixture("cmake", "dz_cmake_compilers");
+    let cache = dir.join("build/cmake/tally/Debug/build/CMakeCache.txt");
+    for (cc, cxx) in [("gcc", "g++"), ("clang", "clang++")] {
+        // MinGW's gcc on a Windows runner is not a toolchain `dz` is tested with there.
+        if !runs(cc) || !runs(cxx) || (cfg!(windows) && cc == "gcc") {
+            continue;
+        }
+        let out = Command::new(dz())
+            .args(["build", dir.to_str().unwrap(), "--cc", cc])
+            .env_remove("DZ_CC")
+            .env_remove("DZ_CXX")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{cc}: {}", String::from_utf8_lossy(&out.stderr));
+        let text = std::fs::read_to_string(&cache).unwrap();
+        let compiler = |key: &str| {
+            let line = text.lines().find(|l| l.starts_with(&format!("{key}:"))).unwrap_or("");
+            let value = line.split_once('=').map_or("", |(_, v)| v);
+            Path::new(value).file_stem().map(|f| f.to_string_lossy().into_owned())
+        };
+        assert_eq!(compiler("CMAKE_C_COMPILER").as_deref(), Some(cc), "{text}");
+        assert_eq!(compiler("CMAKE_CXX_COMPILER").as_deref(), Some(cxx), "{text}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_cmake_build_that_fails_is_reported_at_its_recipe() {
     // DZ0708, with CMake's own words in the note, and nothing after it: every header the
     // build should have installed would only be reported missing too (D-0090).

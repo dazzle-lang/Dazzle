@@ -165,20 +165,20 @@ fn dz_main() -> ExitCode {
     }
     match args.first().map(String::as_str) {
         Some("check") => match build_args(&args) {
-            Ok(b) if b.json => cmd_check_json(&b.path, &b.options, b.cxx.as_deref()),
-            Ok(b) => cmd_check(&b.path, &b.options, b.cxx.as_deref(), b.timings),
+            Ok(b) if b.json => cmd_check_json(&b.path, &b.options, b.compilers()),
+            Ok(b) => cmd_check(&b.path, &b.options, b.compilers(), b.timings),
             Err(code) => code,
         },
         Some("fix") => match build_args(&args) {
-            Ok(b) => cmd_fix(&b.path, &b.options, b.cxx.as_deref(), b.dry_run),
+            Ok(b) => cmd_fix(&b.path, &b.options, b.compilers(), b.dry_run),
             Err(code) => code,
         },
         Some("placements") => match build_args(&args) {
-            Ok(b) => cmd_placements(&b.path, &b.options, b.cxx.as_deref(), b.json),
+            Ok(b) => cmd_placements(&b.path, &b.options, b.compilers(), b.json),
             Err(code) => code,
         },
         Some("hir") => match build_args(&args) {
-            Ok(b) => cmd_hir(&b.path, &b.options, b.cxx.as_deref()),
+            Ok(b) => cmd_hir(&b.path, &b.options, b.compilers()),
             Err(code) => code,
         },
         Some("c") => with_mode(&args, Stage::C),
@@ -299,8 +299,12 @@ fn project_root(entry: &str) -> std::path::PathBuf {
 
 /// Print the typed tree the checker built (spec §17.1). A development aid: it is how you
 /// see what the compiler actually concluded, rather than inferring it from the C++.
-fn cmd_hir(entry: &str, options: &dz_driver::BuildOptions, cxx: Option<&str>) -> ExitCode {
-    let analysis = analyse_for_build(entry, options, cxx);
+fn cmd_hir(
+    entry: &str,
+    options: &dz_driver::BuildOptions,
+    compilers: cbuild::Compilers<'_>,
+) -> ExitCode {
+    let analysis = analyse_for_build(entry, options, compilers);
     if !analysis.diags.is_empty() {
         dz_diag::emit_to_stderr(&analysis.map, &analysis.diags);
     }
@@ -319,12 +323,12 @@ fn cmd_hir(entry: &str, options: &dz_driver::BuildOptions, cxx: Option<&str>) ->
 fn cmd_check(
     entry: &str,
     options: &dz_driver::BuildOptions,
-    cxx: Option<&str>,
+    compilers: cbuild::Compilers<'_>,
     show_timings: bool,
 ) -> ExitCode {
     // Never freed: the process exits next, and freeing every tree and type one at a time
     // was a twentieth of a `dz check` of a small program (T-0025).
-    let analysis = std::mem::ManuallyDrop::new(analyse_for_build(entry, options, cxx));
+    let analysis = std::mem::ManuallyDrop::new(analyse_for_build(entry, options, compilers));
     if show_timings {
         print_timings(&analysis.timings);
     }
@@ -347,8 +351,12 @@ fn cmd_check(
 /// `dz check --format=json`: every diagnostic, warnings included, as one JSON document on
 /// stdout and nothing else there — the shape is `dz_diag::render_json`'s. The exit code is
 /// still the verdict: failure when there is an error.
-fn cmd_check_json(entry: &str, options: &dz_driver::BuildOptions, cxx: Option<&str>) -> ExitCode {
-    let analysis = analyse_for_build(entry, options, cxx);
+fn cmd_check_json(
+    entry: &str,
+    options: &dz_driver::BuildOptions,
+    compilers: cbuild::Compilers<'_>,
+) -> ExitCode {
+    let analysis = analyse_for_build(entry, options, compilers);
     print!("{}", dz_diag::render_json(&analysis.map, &analysis.diags));
     if analysis.diags.has_errors() {
         ExitCode::FAILURE
@@ -367,7 +375,7 @@ fn cmd_check_json(entry: &str, options: &dz_driver::BuildOptions, cxx: Option<&s
 fn cmd_fix(
     entry: &str,
     options: &dz_driver::BuildOptions,
-    cxx: Option<&str>,
+    compilers: cbuild::Compilers<'_>,
     dry_run: bool,
 ) -> ExitCode {
     // A fix can uncover the next mistake: a `kills` clause written on a function is then
@@ -378,7 +386,7 @@ fn cmd_fix(
     let mut last = FixPass { applied: 0, left: 0, errors: false, failed: false };
     let mut written = Written::default();
     for _ in 0..FIX_PASSES {
-        last = fix_pass(entry, options, cxx, dry_run, &mut written);
+        last = fix_pass(entry, options, compilers, dry_run, &mut written);
         total += last.applied;
         if dry_run || last.applied == 0 || last.failed {
             break;
@@ -464,11 +472,11 @@ impl Written {
 fn fix_pass(
     entry: &str,
     options: &dz_driver::BuildOptions,
-    cxx: Option<&str>,
+    compilers: cbuild::Compilers<'_>,
     dry_run: bool,
     written: &mut Written,
 ) -> FixPass {
-    let analysis = analyse_for_build(entry, options, cxx);
+    let analysis = analyse_for_build(entry, options, compilers);
     let map = &analysis.map;
     let mut by_file: std::collections::BTreeMap<FileId, Vec<&dz_diag::Edit>> =
         std::collections::BTreeMap::new();
@@ -556,10 +564,10 @@ fn fix_pass(
 fn cmd_placements(
     entry: &str,
     options: &dz_driver::BuildOptions,
-    cxx: Option<&str>,
+    compilers: cbuild::Compilers<'_>,
     json: bool,
 ) -> ExitCode {
-    let analysis = analyse_for_build(entry, options, cxx);
+    let analysis = analyse_for_build(entry, options, compilers);
     if analysis.diags.has_errors() {
         dz_diag::emit_to_stderr(&analysis.map, &analysis.diags);
         return failure(&analysis.diags);
@@ -745,9 +753,10 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
         }
     }
     let cxx = cxx.as_deref();
+    let compilers = cbuild::Compilers { cc: cc.as_deref(), cxx };
 
     build_flags.optimize = mode;
-    let analysis = analyse_for_build(path, &build_flags, cxx);
+    let analysis = analyse_for_build(path, &build_flags, compilers);
     // With `--format=json` standard output is one document and nothing else: the results,
     // or, for a project that does not compile, what `dz check --format=json` prints. Its
     // exit code says which as well: 1 for that, 2 for tests that ran and failed.
@@ -796,7 +805,6 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
     // Under `build/c`, beside the program's own.
     let c_dir = project_root(path).join("build").join("c").join(dir);
     let mut timings = dz_driver::Timings::default();
-    let compilers = cbuild::Compilers { cc: cc.as_deref(), cxx };
     let optimize = cbuild::optimize_of(&analysis);
     let exe = match cbuild::build(
         &analysis,
@@ -943,6 +951,12 @@ struct BuildArgs {
     cc: Option<String>,
 }
 
+impl BuildArgs {
+    fn compilers(&self) -> cbuild::Compilers<'_> {
+        cbuild::Compilers { cc: self.cc.as_deref(), cxx: self.cxx.as_deref() }
+    }
+}
+
 /// Split `run`/`build`/`c`/`check`/`hir`'s arguments into a path, a build mode and flags.
 ///
 /// The mode overrides the manifest's `[build] optimize` for one command, so a project can
@@ -1030,7 +1044,7 @@ fn with_mode(args: &[String], stage: Stage) -> ExitCode {
         Ok(b) => cbuild::cmd(cbuild::CArgs {
             entry: &b.path,
             options: &b.options,
-            compilers: cbuild::Compilers { cc: b.cc.as_deref(), cxx: b.cxx.as_deref() },
+            compilers: b.compilers(),
             run: stage == Stage::Run,
             line_directives: b.line_directives,
             timings: b.timings,
@@ -1064,16 +1078,16 @@ fn backend(value: Option<&String>) -> Result<(), ExitCode> {
 fn analyse_for_build(
     entry: &str,
     options: &dz_driver::BuildOptions,
-    cxx: Option<&str>,
+    compilers: cbuild::Compilers<'_>,
 ) -> build::Analysis {
-    analyse_selecting_for_build(entry, options, cxx, &|_| None)
+    analyse_selecting_for_build(entry, options, compilers, &|_| None)
 }
 
 /// [`analyse_for_build`], with `select` choosing which modules to finish (T-0197).
 fn analyse_selecting_for_build(
     entry: &str,
     options: &dz_driver::BuildOptions,
-    cxx: Option<&str>,
+    compilers: cbuild::Compilers<'_>,
     select: dz_driver::Select<'_>,
 ) -> build::Analysis {
     let mut analysis = dz_driver::analyse_selecting(
@@ -1081,7 +1095,7 @@ fn analyse_selecting_for_build(
         &|_| None,
         dz_driver::Mode::Build,
         options,
-        &mut |ws, diags| native::build_cmake_libraries(ws, cxx, diags),
+        &mut |ws, diags| native::build_cmake_libraries(ws, compilers, diags),
         select,
     );
     allow_for_fuzzing(&mut analysis.diags);

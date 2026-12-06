@@ -2,7 +2,7 @@
 id: T-0406
 title: A CMake library is built by another compiler than the one that links the program
 milestone: M7b
-status: open
+status: done
 kind: bug
 area: interop
 ---
@@ -38,10 +38,21 @@ compiler, as `cbuild::c_compiler` does but never TCC (a CMake recipe already rul
 the compilers, so a changed choice rebuilds. A unit test that, with `DZ_CC` cleared and set
 by the test itself, the CMake compilers and the link compiler are one family.
 
+**Done (2026-12-06).** `cbuild::cmake_compilers` chooses both: the C compiler as
+`c_compiler` does (`--cc`, `DZ_CC`, `[build] cc`, else the system's), but never the bundled
+TCC, and its C++ driver as `cxx_of` does. `build_cmake_libraries` takes them, so the
+library is built by the compilers that link the program, and every command that analyses
+(`check`, `fix`, `hir`, `placements`, `test`, `bench`, `c`) passes its `--cc` and `--cxx`
+through, so a check builds the library a build would link. `native::c_compiler_for`, which
+went the other way from a C++ compiler, is gone. The stamp holds both compilers, so a changed
+choice rebuilds. The test is `a_cmake_library_is_built_by_the_compilers_that_link_the_program`
+in `crates/dz/tests/run.rs`: with `DZ_CC` and `DZ_CXX` cleared, `--cc gcc` and then
+`--cc clang` each leave CMake's cache naming that compiler and its C++ driver.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
-| CMake's compilers | `build_cmake_libraries`, `c_compiler_for`, `crates/dz/src/native.rs` |
-| The program's | `c_compiler`, `system_c_compiler`, `cxx_of`, `crates/dz/src/cbuild.rs` |
-| The call during analysis | `analyse_selecting_for_build`, `crates/dz/src/main.rs` |
+| CMake's compilers | `cmake_compilers`, `crates/dz/src/cbuild.rs`; used by `build_cmake_libraries`, `crates/dz/src/native.rs` |
+| The program's | `c_compiler`, `named_c_compiler`, `system_c_compiler`, `cxx_of`, `crates/dz/src/cbuild.rs` |
+| The call during analysis | `analyse_selecting_for_build`, which takes `cbuild::Compilers`, `crates/dz/src/main.rs` |

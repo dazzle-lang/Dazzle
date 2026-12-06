@@ -428,7 +428,11 @@ fn depfile_inputs(text: &str) -> Vec<PathBuf> {
 /// A library is configured, built and installed again only when its stamp says something
 /// that went into it changed: a file under its source folder (by content, as for every
 /// other input), an option, a compiler, the generator or the configuration.
-pub fn build_cmake_libraries(ws: &Workspace, chosen: Option<&str>, diags: &mut Diagnostics) {
+pub fn build_cmake_libraries(
+    ws: &Workspace,
+    chosen: crate::cbuild::Compilers<'_>,
+    diags: &mut Diagnostics,
+) {
     let libs: Vec<(&Module, &CppLib, &CmakeBuild)> = ws
         .cpp_libs()
         .into_iter()
@@ -445,10 +449,13 @@ pub fn build_cmake_libraries(ws: &Workspace, chosen: Option<&str>, diags: &mut D
         );
     };
 
+    // The compilers the program is built and linked with, so the library and the program
+    // agree on runtime and ABI (T-0406): once, CMake took the C++ build's `clang++` and its
+    // `clang` while the program was linked by `cc`, MinGW's gcc, on a Windows with both.
+    let (cc, cxx) = crate::cbuild::cmake_compilers(chosen, ws);
     // Under `cl.exe`'s environment, so CMake and Ninja use the same linker and SDK.
-    let found = crate::build::find_compiler(Some(ws), chosen);
     let runs = |tool: &str| {
-        crate::toolchain::cmake_command(found.as_deref().unwrap_or(""), tool)
+        crate::toolchain::cmake_command(&cxx, tool)
             .arg("--version")
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -485,19 +492,7 @@ pub fn build_cmake_libraries(ws: &Workspace, chosen: Option<&str>, diags: &mut D
         }
         return;
     }
-    let Some(cxx) = found else {
-        for (m, l, _) in &libs {
-            fail(
-                diags,
-                m,
-                l,
-                "no C++ compiler found".to_owned(),
-                "install clang++, g++ or the Visual Studio C++ tools, or name one with `--cxx` or `DZ_CXX`",
-            );
-        }
-        return;
-    };
-    let cc = c_compiler_for(&cxx);
+    let cc = Some(cc);
 
     for (module, lib, build) in libs {
         // Where the build lives is part of how it was set up: CMake writes absolute paths
@@ -630,10 +625,6 @@ pub fn build_cmake_libraries(ws: &Workspace, chosen: Option<&str>, diags: &mut D
     }
 }
 
-/// The C compiler of the same family as `cxx`, which CMake needs for a library's C sources:
-/// `clang` for `clang++`, `gcc` for `g++`, `cc` for `c++`, keeping any target prefix and
-/// version suffix (`x86_64-w64-mingw32-g++` → `x86_64-w64-mingw32-gcc`). `None` for a name
-/// that says neither, which leaves CMake to find one.
 /// The defines a CMake install's exported targets give whoever uses them, written into the
 /// install as [`dz_project::cmake::USAGE_FILE`], one to a line, for
 /// [`dz_project::cmake::read_install`] (spec §15.1, T-0010).
@@ -726,30 +717,9 @@ fn write_usage(
     let _ = std::fs::write(file, out);
 }
 
-fn c_compiler_for(cxx: &str) -> Option<String> {
-    // `cl.exe` compiles C too.
-    if crate::toolchain::is_msvc(cxx) {
-        return Some(cxx.to_owned());
-    }
-    let path = Path::new(cxx);
-    let file = path.file_name()?.to_str()?;
-    let (stem, ext) = match file.strip_suffix(".exe") {
-        Some(s) => (s, ".exe"),
-        None => (file, ""),
-    };
-    let c =
-        [("clang++", "clang"), ("g++", "gcc"), ("c++", "cc")].iter().find_map(|(from, to)| {
-            stem.rfind(from).map(|i| format!("{}{to}{}{ext}", &stem[..i], &stem[i + from.len()..]))
-        })?;
-    // The folder exactly as written: `Path::with_file_name` would join with the platform's
-    // separator, turning `/usr/bin/c++` into `/usr/bin\cc` on Windows.
-    let folder = cxx.strip_suffix(file).unwrap_or("");
-    Some(format!("{folder}{c}"))
-}
-
-/// The C++ driver of the same family as the C compiler `cc`, the inverse of
-/// [`c_compiler_for`]: `clang++` for `clang`, `g++` for `gcc`, `c++` for `cc`, keeping any
-/// target prefix, version suffix and folder. The C build links through it when a library has
+/// The C++ driver of the same family as the C compiler `cc`: `clang++` for `clang`, `g++`
+/// for `gcc`, `c++` for `cc`, keeping any target prefix, version suffix and folder. CMake
+/// builds a recipe's C++ with it (T-0406), and the C build links through it when a library has
 /// C++ sources, since only the C++ driver adds the C++ runtime (libc++ or libstdc++): linked
 /// through `clang` on macOS, `tests/bench`'s C++ baseline was missing `operator delete` and
 /// its typeinfo vtables. A name already a C++ driver is kept; `None` for one that says
@@ -836,7 +806,7 @@ pub(crate) fn fnv1a(bytes: &[u8]) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{c_compiler_for, cxx_driver_for, depfile_inputs, up_to_date, write_stamp};
+    use super::{cxx_driver_for, depfile_inputs, up_to_date, write_stamp};
     use std::path::PathBuf;
     use std::time::{Duration, SystemTime};
 
@@ -885,24 +855,6 @@ mod tests {
         .unwrap();
         assert!(!up_to_date(&object));
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn cmake_gets_the_c_compiler_of_the_same_family() {
-        assert_eq!(c_compiler_for("clang++").as_deref(), Some("clang"));
-        assert_eq!(c_compiler_for("g++-14").as_deref(), Some("gcc-14"));
-        assert_eq!(
-            c_compiler_for("x86_64-w64-mingw32-g++").as_deref(),
-            Some("x86_64-w64-mingw32-gcc")
-        );
-        assert_eq!(c_compiler_for("/usr/bin/c++").as_deref(), Some("/usr/bin/cc"));
-        assert_eq!(c_compiler_for("clang++.exe").as_deref(), Some("clang.exe"));
-        // The folder keeps its separators on every host.
-        assert_eq!(
-            c_compiler_for(r"C:\Program Files\LLVM\bin\clang++.exe").as_deref(),
-            Some(r"C:\Program Files\LLVM\bin\clang.exe")
-        );
-        assert_eq!(c_compiler_for("icpx"), None);
     }
 
     #[test]

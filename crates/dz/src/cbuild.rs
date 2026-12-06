@@ -80,7 +80,7 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     let analysis = std::mem::ManuallyDrop::new(crate::analyse_selecting_for_build(
         args.entry,
         args.options,
-        args.compilers.cxx,
+        args.compilers,
         &select,
     ));
     // The ownership warnings of the modules not checked again, as their last build gave them.
@@ -135,8 +135,11 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
 /// nothing compiled, so it needs no C compiler. No stamp or records are written, so the next
 /// `dz build` lowers what it needs as if this had not run.
 fn emit_only(args: &CArgs<'_>, c_dir: &Path) -> ExitCode {
-    let analysis =
-        std::mem::ManuallyDrop::new(crate::analyse_for_build(args.entry, args.options, None));
+    let analysis = std::mem::ManuallyDrop::new(crate::analyse_for_build(
+        args.entry,
+        args.options,
+        args.compilers,
+    ));
     if !analysis.diags.is_empty() {
         dz_diag::emit_to_stderr(&analysis.map, &analysis.diags);
     }
@@ -853,12 +856,8 @@ const MSVC_QUIET: [&str; 8] =
 /// asked: it barely optimises. Nor does a project with a library TCC cannot build, which
 /// says so and builds with the system's compiler.
 fn c_compiler(chosen: Option<&str>, optimize: Optimize, ws: &dz_project::Workspace) -> String {
-    let named = chosen
-        .map(str::to_owned)
-        .or_else(|| std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()))
-        .or_else(|| ws.module(ws.root).build.cc.clone());
-    if let Some(cc) = named.filter(|c| !c.is_empty()) {
-        return crate::toolchain::resolve(&cc);
+    if let Some(cc) = named_c_compiler(chosen, ws) {
+        return cc;
     }
     if let (Optimize::Debug, Some(tcc)) = (optimize, crate::toolchain::bundled_tcc()) {
         let Some(why) = beyond_tcc(ws) else {
@@ -869,6 +868,32 @@ fn c_compiler(chosen: Option<&str>, optimize: Optimize, ws: &dz_project::Workspa
         return cc;
     }
     system_c_compiler()
+}
+
+/// The C compiler named for this build: `--cc`, else `DZ_CC`, else the manifest's `[build]
+/// cc`.
+fn named_c_compiler(chosen: Option<&str>, ws: &dz_project::Workspace) -> Option<String> {
+    chosen
+        .map(str::to_owned)
+        .or_else(|| std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()))
+        .or_else(|| ws.module(ws.root).build.cc.clone())
+        .filter(|c| !c.is_empty())
+        .map(|cc| crate::toolchain::resolve(&cc))
+}
+
+/// The C and C++ compilers a CMake recipe is built with (D-0090): the program's own, so the
+/// library and the program it is linked into agree on runtime and ABI (T-0406). The C
+/// compiler is chosen as [`c_compiler`] chooses it, but never the bundled TCC, which a CMake
+/// recipe rules out ([`beyond_tcc`]) and so never links such a program either; the C++
+/// compiler is its driver, as [`cxx_of`] says. `dz check` asks this too, so a check builds
+/// the library a build would link.
+pub(crate) fn cmake_compilers(
+    compilers: Compilers<'_>,
+    ws: &dz_project::Workspace,
+) -> (String, String) {
+    let cc = named_c_compiler(compilers.cc, ws).unwrap_or_else(system_c_compiler);
+    let cxx = cxx_of(&cc, ws, compilers.cxx);
+    (cc, cxx)
 }
 
 /// Why the bundled TCC cannot build this project, if it cannot: a library built by its own
