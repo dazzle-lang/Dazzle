@@ -3755,3 +3755,28 @@ across first, and the tests moved to C before the crate was removed.
 - **Left over, and since done.** MSVC never defines `__OPTIMIZE__`, so `DZ_INLINE` never
   became `__forceinline` under `cl.exe`, and `#[inline]` was a hint there. T-0353 fixed it
   (`m21-msvc.md`).
+
+## The benchmarks measure the bundled TCC and every build's memory (2026-12-05)
+
+The website's benchmarks page timed builds with clang and GCC only, so it showed debug
+builds slower than they are for someone who installed Dazzle, whose `dz build` uses the
+TCC it ships with (T-0347). The user asked for the page to be remade with the TCC and with
+how much memory a build needs.
+
+- **`tools/build_memory.py`** runs a build and samples every process under it every 10 ms
+  through `/proc/<pid>/task/<tid>/children`, summing their proportional set sizes, so eight
+  compilers mapping one library count it once (resident sets summed counted it eight times).
+  It is never below the largest single process `wait4` reports. `Watch` does the same for
+  the C++ half of the scale benchmark, which `bench_scale.py` drives itself as `make -j`.
+- **`bench_programs.py`** builds each program a third way in debug, as `dz build` builds with
+  no compiler named, and stops if the build stamp does not name the TCC beside `dz`. It
+  records `tcc_build` and `tcc_rebuild` once a program, and `*_peak_kib` for every Dazzle,
+  C++ and Rust build.
+- **`bench_scale.py`** was still passing `--cxx` and reading `build/bin`, from the C++
+  backend. It now builds with `--cc`, adds a copy of the project built by the TCC in debug,
+  and reports each build's memory.
+- **Measured, 100 modules, debug:** 3.2 s from clean with the TCC, 4.5 s with clang, where
+  Rust takes 5.0 s as a crate per module and 2.8 s as one crate. After an edit Dazzle takes
+  1.20 s, which is worse than 0.3's 0.81 s through C++: Dazzle's own phases are 1.08 s of it,
+  and emitting the C is 458 ms of those, 1,562 ms from clean where the C++ emitter took
+  690 ms. That is T-0403. The numbers are in `tests/bench_programs/SCALE.md`.

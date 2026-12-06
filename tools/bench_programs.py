@@ -49,6 +49,7 @@ import time
 from pathlib import Path
 
 import bench_history
+import build_memory
 
 ROOT = Path(__file__).resolve().parent.parent
 SUITE = ROOT / "tests" / "bench_programs"
@@ -186,10 +187,28 @@ def load():
         return None
 
 
-def timed(cmd, **kw):
-    start = time.perf_counter()
-    out = subprocess.run(cmd, capture_output=True, text=True, check=False, **kw)
-    return time.perf_counter() - start, out
+def timed(cmd, env=None):
+    """Run `cmd`: its wall time and its result, whose `peak_kib` is the most memory its
+    processes held at once (`build_memory.py`), or None where that is not known."""
+    wall, out, peak = build_memory.run(cmd, env=env)
+    out.peak_kib = peak
+    return wall, out
+
+
+def median_of(values):
+    """The median, or None when any value is unknown."""
+    values = list(values)
+    return None if not values or None in values else statistics.median(values)
+
+
+def bundled_tcc(dz):
+    """The TCC shipped beside `dz`, as a release lays it out (`toolchain::bundled_tcc`), which
+    a debug build with no compiler named uses (T-0347); None where there is none."""
+    name = exe("tcc")
+    for lib in (Path(dz).parent / "lib", Path(dz).parent.parent / "lib"):
+        if (lib / "tcc" / name).is_file():
+            return lib / "tcc" / name
+    return None
 
 
 def build_measure(cxx, work):
@@ -275,32 +294,48 @@ def c_compiler(cxx):
     sys.exit(f"no C compiler known for {cxx}")
 
 
-def dz_build(dz, project, cxx, mode):
-    """One `dz build` of `project`: its wall time and the phases `--timings` reported."""
-    cmd = [str(dz), "build", f"--{mode}", "--timings", "--cc", c_compiler(cxx), str(project)]
-    compile_align, link_align = align_flags(cxx, mode)
-    env = {**os.environ}
-    flags = [*program_flags(project.name), *compile_align]
-    if link_align:
-        env["DZ_LDFLAGS"] = " ".join([os.environ.get("DZ_LDFLAGS", ""), *link_align]).strip()
-    if flags:
-        env["DZ_CFLAGS"] = " ".join([os.environ.get("DZ_CFLAGS", ""), *flags]).strip()
+def dz_build(dz, project, cxx, mode, tcc=False):
+    """One `dz build` of `project`: its wall time, the phases `--timings` reported, and the
+    most memory it held. With `tcc`, a debug build with no compiler named, which the TCC
+    shipped beside `dz` builds, as someone working on a program builds it (T-0347); the
+    build stamp must name that TCC, or the run stops."""
+    if tcc:
+        cmd = [str(dz), "build", "--debug", "--timings", str(project)]
+        # Nothing may name another compiler, nor give it flags meant for clang or GCC.
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("DZ_CC", "DZ_CXX", "DZ_CFLAGS", "DZ_LDFLAGS")}
+    else:
+        cmd = [str(dz), "build", f"--{mode}", "--timings", "--cc", c_compiler(cxx), str(project)]
+        compile_align, link_align = align_flags(cxx, mode)
+        env = {**os.environ}
+        flags = [*program_flags(project.name), *compile_align]
+        if link_align:
+            env["DZ_LDFLAGS"] = " ".join([os.environ.get("DZ_LDFLAGS", ""), *link_align]).strip()
+        if flags:
+            env["DZ_CFLAGS"] = " ".join([os.environ.get("DZ_CFLAGS", ""), *flags]).strip()
     wall, out = timed(cmd, env=env)
     if out.returncode != 0:
-        sys.exit(f"dz build --{mode} failed for {project.name} with {cxx}:\n{out.stdout}{out.stderr}")
-    return wall, parse_timings(out.stderr)
+        which = "the bundled TCC" if tcc else cxx
+        sys.exit(f"dz build --{mode} failed for {project.name} with {which}:\n{out.stdout}{out.stderr}")
+    if tcc:
+        stamps = list((project / "build" / "c" / "obj" / "dz").glob("*.stamp"))
+        if not any(str(bundled_tcc(dz)) in s.read_text(encoding="utf-8", errors="replace")
+                   for s in stamps):
+            sys.exit(f"{project.name}: the debug build was not made by the bundled TCC")
+    return wall, parse_timings(out.stderr), out.peak_kib
 
 
 def edited(text, line):
     return text.rstrip("\n") + "\n\n" + line + "\n"
 
 
-def build_dazzle(dz, program, cxx, mode, work, builds):
+def build_dazzle(dz, program, cxx, mode, work, builds, tcc=False):
     """Build the Dazzle half, in a copy of the project so the edits never reach the suite:
     `builds` times from clean, then `builds` times after a one-line change (EDIT), each
     after the one before it, the first of them after one more that is not counted. Return
-    the binary of the last clean build and [(wall, phases)] for each of the two kinds."""
-    project = BUILDS / program
+    the binary of the last clean build (None with `tcc`, whose build is never run) and
+    [(wall, phases, peak KiB)] for each of the two kinds."""
+    project = BUILDS / (f"{program}-tcc" if tcc else program)
     shutil.rmtree(project, ignore_errors=True)
     shutil.copytree(
         SUITE / program, project, ignore=shutil.ignore_patterns("build", "main.cpp", "*.hpp", "rust")
@@ -308,14 +343,16 @@ def build_dazzle(dz, program, cxx, mode, work, builds):
     # One build not counted, so that what is timed from clean finds the runtime and `std`
     # already compiled with this compiler, mode and flags, as the report says it does; a
     # program's own flags (`program_flags`) would otherwise compile them in its first build.
-    dz_build(dz, project, cxx, mode)
+    dz_build(dz, project, cxx, mode, tcc)
     clean = []
     for _ in range(builds):
         shutil.rmtree(project / "build", ignore_errors=True)
-        clean.append(dz_build(dz, project, cxx, mode))
-    binary = work / exe(f"{program}-dazzle-{cxx}-{mode}")
-    out = project / "build" / "c" / "bin"
-    shutil.copy2(out / exe(module_name(project)), binary)
+        clean.append(dz_build(dz, project, cxx, mode, tcc))
+    binary = None
+    if not tcc:
+        binary = work / exe(f"{program}-dazzle-{cxx}-{mode}")
+        out = project / "build" / "c" / "bin"
+        shutil.copy2(out / exe(module_name(project)), binary)
 
     # The first edit adds the line and is not counted: what is timed is someone changing
     # a line in a project they have already built since its last edit.
@@ -324,7 +361,7 @@ def build_dazzle(dz, program, cxx, mode, work, builds):
     rebuilt = []
     for n in range(builds + 1):
         main.write_text(edited(original, EDIT["dazzle"].format(n)), encoding="utf-8")
-        result = dz_build(dz, project, cxx, mode)
+        result = dz_build(dz, project, cxx, mode, tcc)
         if n:
             rebuilt.append(result)
     return binary, clean, rebuilt
@@ -333,8 +370,8 @@ def build_dazzle(dz, program, cxx, mode, work, builds):
 def build_cpp(program, cxx, mode, work, builds):
     """Build the C++ half `builds` times from its source, then `builds` times after the same
     one-line change, one more first that is not counted. One file is one compiler
-    invocation, so the change compiles all of it again. Return the binary and the wall
-    times of each kind."""
+    invocation, so the change compiles all of it again. Return the binary and
+    [(wall, peak KiB)] for each kind."""
 
     def compile_(source, binary):
         # `-I`: the edited copy is compiled elsewhere, and finds a header beside `main.cpp`
@@ -345,7 +382,7 @@ def build_cpp(program, cxx, mode, work, builds):
         seconds, out = timed(cmd)
         if out.returncode != 0:
             sys.exit(f"{cxx} failed on {program}/main.cpp:\n{out.stderr}")
-        return seconds
+        return seconds, out.peak_kib
 
     source = SUITE / program / "main.cpp"
     binary = work / exe(f"{program}-cpp-{cxx}-{mode}")
@@ -361,17 +398,23 @@ def build_cpp(program, cxx, mode, work, builds):
     return binary, clean, rebuilt
 
 
-def build_record(dazzle, cpp):
-    """The medians of one kind of build: `dazzle` is [(wall, phases)], `cpp` [wall].
-    `dazzle_frontend` is the sum of Dazzle's own phases; `phases` has every one."""
-    phases = {n: statistics.median(p.get(n, 0.0) for _, p in dazzle) for n in dazzle[0][1]}
-    return {
+def build_record(dazzle, cpp=None):
+    """The medians of one kind of build: `dazzle` is [(wall, phases, peak KiB)], `cpp`
+    [(wall, peak KiB)], or None for a Dazzle build alone (the bundled TCC's).
+    `dazzle_frontend` is the sum of Dazzle's own phases; `phases` has every one; a
+    `*_peak_kib` is the most memory the build's processes held at once."""
+    phases = {n: statistics.median(p.get(n, 0.0) for _, p, _ in dazzle) for n in dazzle[0][1]}
+    record = {
         "builds": len(dazzle),
-        "dazzle": statistics.median(w for w, _ in dazzle),
+        "dazzle": statistics.median(w for w, _, _ in dazzle),
         "dazzle_frontend": sum(t for n, t in phases.items() if n in DAZZLE_PHASES),
         "phases": phases,
-        "cpp": statistics.median(cpp),
+        "dazzle_peak_kib": median_of(k for _, _, k in dazzle),
     }
+    if cpp is not None:
+        record["cpp"] = statistics.median(w for w, _ in cpp)
+        record["cpp_peak_kib"] = median_of(k for _, k in cpp)
+    return record
 
 
 def build_both(dz, program, cxx, mode, work, builds):
@@ -386,11 +429,18 @@ def summarise(walls):
     return {"median": statistics.median(walls), "min": min(walls), "runs": len(walls)}
 
 
-def bench(dz, program, cxx, mode, runs, args, work, measure, builds):
+def bench(dz, program, cxx, mode, runs, args, work, measure, builds, tcc=False):
     dz_bin, cpp_bin, build, rebuild = build_both(dz, program, cxx, mode, work, builds)
     # Built in debug too, `dz build`'s default and what someone waits on all day; nothing
     # built in debug is run.
     _, _, debug_build, debug_rebuild = build_both(dz, program, cxx, "debug", work, builds)
+    # And in debug by the TCC a release ships, which builds when no compiler is named: what
+    # someone who installed Dazzle waits on. It does not depend on `cxx`, so it is built
+    # with the first compiler only.
+    tcc_builds = {}
+    if tcc:
+        _, clean, rebuilt = build_dazzle(dz, program, cxx, "debug", work, builds, tcc=True)
+        tcc_builds = {"tcc_build": build_record(clean), "tcc_rebuild": build_record(rebuilt)}
 
     sides = {"dazzle": [str(dz_bin), *args], "cpp": [str(cpp_bin), *args]}
     walls = {"dazzle": [], "cpp": []}
@@ -418,6 +468,7 @@ def bench(dz, program, cxx, mode, runs, args, work, measure, builds):
         "rebuild": rebuild,
         "debug_build": debug_build,
         "debug_rebuild": debug_rebuild,
+        **tcc_builds,
     }
 
 
@@ -461,7 +512,7 @@ def build_rust(program, crate, version, mode, work, builds):
         seconds, out = timed(cmd, env=env)
         if out.returncode != 0:
             sys.exit(f"cargo build failed for {program}/rust:\\n{out.stderr}")
-        return seconds
+        return seconds, out.peak_kib
 
     clean = []
     for _ in range(builds):
@@ -475,10 +526,14 @@ def build_rust(program, crate, version, mode, work, builds):
     rebuilt = []
     for n in range(builds + 1):
         source.write_text(edited(original, EDIT["rust"].format(n)), encoding="utf-8")
-        seconds = build()
+        result = build()
         if n:
-            rebuilt.append(seconds)
-    return binary, statistics.median(clean), statistics.median(rebuilt)
+            rebuilt.append(result)
+
+    def kind(results):
+        return statistics.median(s for s, _ in results), median_of(k for _, k in results)
+
+    return binary, kind(clean), kind(rebuilt)
 
 
 def bench_rust(program, crate, mode, runs, args, work, measure, builds):
@@ -488,8 +543,11 @@ def bench_rust(program, crate, mode, runs, args, work, measure, builds):
     for v in rust_versions(crate):
         binaries[v], build, rebuild = build_rust(program, crate, v, mode, work, builds)
         _, debug_build, debug_rebuild = build_rust(program, crate, v, "debug", work, builds)
-        times[v] = {"build": build, "rebuild": rebuild, "debug_build": debug_build,
-                    "debug_rebuild": debug_rebuild}
+        times[v] = {}
+        for key, (seconds, peak) in [("build", build), ("rebuild", rebuild),
+                                     ("debug_build", debug_build), ("debug_rebuild", debug_rebuild)]:
+            times[v][key] = seconds
+            times[v][f"{key}_peak_kib"] = peak
     versions = list(binaries)
     walls = {v: [] for v in versions}
     rss = {v: 0 for v in versions}
@@ -509,8 +567,9 @@ def bench_rust(program, crate, mode, runs, args, work, measure, builds):
         "versions": {
             v: {**summarise(walls[v]), "peak_kib": rss[v] or None, **times[v]} for v in versions
         },
-        # The program's build times: the median of its versions', which differ little.
-        **{k: statistics.median(times[v][k] for v in versions) for k in times[versions[0]]},
+        # The program's build times and memory: the median of its versions', which differ
+        # little.
+        **{k: median_of(times[v][k] for v in versions) for k in times[versions[0]]},
     }
 
 
@@ -589,21 +648,53 @@ def report(info, results, mode, runs, rust_results=()):
             for k, _ in kinds
         ]
         lines.append(f"| {r['program']} | {r['cxx']} | " + " | ".join(cells) + " |")
+    tcc = [r for r in results if "tcc_build" in r]
+    if tcc:
+        lines += [
+            "",
+            "Dazzle in debug with the TCC a release ships, which builds when no compiler is named:",
+            "",
+            "| Program | From clean | One-line change | Memory, from clean |",
+            "|---|---:|---:|---:|",
+        ]
+        for r in tcc:
+            lines.append(
+                f"| {r['program']} | {r['tcc_build']['dazzle']:.2f} s "
+                f"| {r['tcc_rebuild']['dazzle']:.2f} s | {mib(r['tcc_build']['dazzle_peak_kib'])} |"
+            )
+    lines += [
+        "",
+        "Build memory from clean, Dazzle / C++" + (" / Rust" if rust_results else "")
+        + ": the most the build's processes held at once.",
+        "",
+        "| Program | Compiler | " + " | ".join(label for _, label in kinds if "clean" in label) + " |",
+        "|---|---|" + "---:|" * sum(1 for _, label in kinds if "clean" in label),
+    ]
+    for r in results:
+        rr = rust_builds.get(r["program"])
+        cells = [
+            f"{mib(r[k].get('dazzle_peak_kib'))} / {mib(r[k].get('cpp_peak_kib'))}"
+            + (f" / {mib(rr.get(k + '_peak_kib'))}" if rr else "")
+            for k, label in kinds if "clean" in label
+        ]
+        lines.append(f"| {r['program']} | {r['cxx']} | " + " | ".join(cells) + " |")
     lines += [
         "",
         "<details>",
         "<summary>Where Dazzle's build time goes, from `dz build --timings`</summary>",
         "",
         "| Program | Compiler | Build | Dazzle's own phases | C and C++ headers "
-        "| C++ compiler and link | Other |",
+        "| C compiler and link | Other |",
         "|---|---|---|---:|---:|---:|---:|",
     ]
     for r in results:
         for k, label in kinds:
             b = r[k]
             headers = b["phases"].get("C and C++ headers", 0.0)
-            # Since T-0102 the link is a phase of its own; the column is the whole C++ side.
-            compiler = b["phases"].get("C++ compiler", 0.0) + b["phases"].get("link", 0.0)
+            # Since T-0102 the link is a phase of its own; the column is the whole C side
+            # (the C++ compiler's, before 0.4).
+            compiler = (b["phases"].get("C compiler", 0.0) + b["phases"].get("C++ compiler", 0.0)
+                        + b["phases"].get("link", 0.0))
             other = max(0.0, b["dazzle"] - b["dazzle_frontend"] - headers - compiler)
             lines.append(
                 f"| {r['program']} | {r['cxx']} | {label} | {ms(b['dazzle_frontend'])} "
@@ -621,13 +712,13 @@ def report(info, results, mode, runs, rust_results=()):
         "per-user cache, as a C++ program finds its standard library already built; for C++, "
         "one compiler invocation. After a one-line change, a function is "
         "appended to the program's source and its number changed before each build, one more "
-        "build first not counted: Dazzle compiles the program's own generated C++ again and "
+        "build first not counted: Dazzle compiles the program's own generated C again and "
         "links, and C++ compiles its one file again. Rust is built by `cargo build`, one "
         "binary from an empty target folder, its standard library already built, and after the "
         "same change to that binary's source; a program written several ways shows the median "
         "of its versions' builds. Dazzle's own "
         "phases are reading the manifests, parsing, macros, resolving names, type checking, "
-        "ownership, placement, instantiating generics and emitting the C++. Other is what no phase "
+        "ownership, placement, instantiating generics and emitting the C. Other is what no phase "
         "accounts for, mostly starting `dz` and linking the vendored libraries. Peak memory is "
         "the largest resident set of any run.",
         "",
@@ -693,6 +784,10 @@ def main():
     if not dz.exists():
         sys.exit(f"{dz} does not exist: build it with `cargo build --release -p dz`, since a "
                  "debug dz makes Dazzle's build time look worse than it is")
+    if bundled_tcc(dz) is None:
+        print(f"warning: no TCC beside {dz}, so the debug build a release makes with it is "
+              "not measured; `python tools/release.py tcc --target <target> --out build/tcc` "
+              f"builds one, and its `lib/tcc/` goes in {dz.parent / 'lib'}", file=sys.stderr)
     runs = 2 if a.quick and a.runs == 10 else a.runs
 
     info = machine()
@@ -719,9 +814,12 @@ def main():
             # (crates/dz/tests/run.rs); without --quick, a program's defaults are the full size.
             args = (SUITE / prog / "quick_args.txt").read_text().split() if a.quick else []
             builds = 1 if a.quick else a.builds
-            for cxx in compilers:
+            for i, cxx in enumerate(compilers):
                 print(f"{prog} with {cxx}...", file=sys.stderr)
-                results.append(bench(dz, prog, cxx, a.mode, runs, args, Path(tmp), measure, builds))
+                tcc = i == 0 and bundled_tcc(dz) is not None
+                results.append(
+                    bench(dz, prog, cxx, a.mode, runs, args, Path(tmp), measure, builds, tcc)
+                )
             crate = rust_crate(prog)
             if crate and cargo:
                 print(f"{prog} in Rust...", file=sys.stderr)

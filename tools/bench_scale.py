@@ -46,6 +46,8 @@ import sys
 import time
 from pathlib import Path
 
+import build_memory
+
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "target" / "scale"
 
@@ -595,17 +597,16 @@ def write_rust(n, root, one):
 
 
 def rust_build(project, name, folder, settings, mode):
-    """One `cargo build` in `mode`, into a target folder of its own: its wall time."""
+    """One `cargo build` in `mode`, into a target folder of its own: its wall time and the
+    most memory it held (`build_memory.py`)."""
     cmd = ["cargo", "build", "--offline", "--manifest-path", str(project / folder / "Cargo.toml"),
            "--target-dir", str(project / f"target-{name}")]
     if mode == "release":
         cmd.append("--release")
-    started = time.perf_counter()
-    out = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **settings})
-    wall = time.perf_counter() - started
+    wall, out, peak = build_memory.run(cmd, env={**os.environ, **settings})
     if out.returncode != 0:
         sys.exit(f"cargo build failed in {project / folder}:\n{out.stderr}")
-    return wall
+    return wall, peak
 
 
 def generate(n, root):
@@ -630,16 +631,37 @@ CXX_FLAGS = ["-std=c++17", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra"]
 # What each mode adds, as `dz build` does.
 MODE_FLAGS = {"debug": ["-O0", "-g"], "release": ["-O2", "-flto=auto"]}
 
-# What `dz build --timings` reports that is not Dazzle's own work.
-NOT_DAZZLE = {"C and C++ headers", "C and C++ libraries", "C++ compiler", "link", "total"}
+# What `dz build --timings` reports that is not Dazzle's own work. "C++ compiler" and "C and
+# C++ libraries" are 0.3's names, from when Dazzle compiled to C++.
+NOT_DAZZLE = {"C and C++ headers", "C and C++ libraries", "C libraries", "C++ compiler",
+              "C compiler", "link", "total"}
 
 
-def dz_build(dz, root, cxx, mode):
-    """One `dz build`: its wall time, and its phases in milliseconds."""
-    started = time.perf_counter()
-    out = subprocess.run([str(dz), "build", f"--{mode}", "--timings", "--cxx", cxx, str(root)],
-                         capture_output=True, text=True)
-    wall = time.perf_counter() - started
+def c_compiler(cxx):
+    """The C compiler of C++ compiler `cxx`'s family, which builds Dazzle's C (0.4)."""
+    return cxx.replace("clang++", "clang").replace("g++", "gcc")
+
+
+def bundled_tcc(dz):
+    """The TCC shipped beside `dz`, as a release lays it out (`toolchain::bundled_tcc`): a
+    debug build with no compiler named uses it (T-0347). None where there is none."""
+    for lib in (Path(dz).parent / "lib", Path(dz).parent.parent / "lib"):
+        if (lib / "tcc" / exe("tcc")).is_file():
+            return lib / "tcc" / exe("tcc")
+    return None
+
+
+def dz_build(dz, root, cxx, mode, tcc=False):
+    """One `dz build`: its wall time, its phases in milliseconds, and the most memory it held.
+    With `tcc`, a debug build with no compiler named, which the bundled TCC builds."""
+    if tcc:
+        cmd = [str(dz), "build", "--debug", "--timings", str(root)]
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("DZ_CC", "DZ_CXX", "DZ_CFLAGS", "DZ_LDFLAGS")}
+    else:
+        cmd = [str(dz), "build", f"--{mode}", "--timings", "--cc", c_compiler(cxx), str(root)]
+        env = None
+    wall, out, peak = build_memory.run(cmd, env=env)
     if out.returncode != 0:
         sys.exit(f"dz build failed in {root}:\n{out.stdout}{out.stderr}")
     phases = {}
@@ -647,13 +669,20 @@ def dz_build(dz, root, cxx, mode):
         m = re.match(r"\s+(.+?)\s+([\d.]+) ms$", line)
         if m:
             phases[m.group(1)] = float(m.group(2))
-    return wall, phases
+    return wall, phases, peak
 
 
 def cpp_build(root, cxx, mode):
     """The C++ half, built as `make -j` builds a plain project: each .cpp compiled on its own
     when it or a header it includes is newer than its object, as many at once as there are
-    cores, then one link. Returns the wall time."""
+    cores, then one link. Returns the wall time and the most memory the compilers held at
+    once."""
+    with build_memory.Watch() as watch:
+        wall = cpp_build_watched(root, cxx, mode)
+    return wall, watch.peak_kib
+
+
+def cpp_build_watched(root, cxx, mode):
     started = time.perf_counter()
     obj = root / "build"
     obj.mkdir(exist_ok=True)
@@ -697,8 +726,10 @@ def wait_one(running):
 
 def edit(project, n, which, counter):
     """The one-line change: `touch`'s constant in module `which`, in both halves."""
-    dz = project / "dazzle" / f"m{which:03}" / "src" / f"m{which:03}.dz"
-    dz.write_text(dz_module(which, counter))
+    for half in ("dazzle", "dazzle_tcc"):
+        dz = project / half / f"m{which:03}" / "src" / f"m{which:03}.dz"
+        if dz.parent.exists():
+            dz.write_text(dz_module(which, counter))
     (project / "cpp" / f"m{which:03}.cpp").write_text(cpp_source(which, counter))
     for name, one in RUST_HALVES:
         rust_source(project / name, which, one).write_text(rust_module(which, one, counter))
@@ -715,68 +746,120 @@ def checksum(binary):
 SCENARIOS = ["from clean", "nothing changed", "leaf module changed", "root module changed"]
 
 
-def measure(dz, n, cxx, builds, rust, mode):
-    """Every scenario for one size and one compiler: the median of `builds` of each."""
+def median_of(values):
+    """The median, or None when any value is unknown."""
+    values = list(values)
+    return None if not values or None in values else statistics.median(values)
+
+
+def measure(dz, n, cxx, builds, rust, mode, tcc=False):
+    """Every scenario for one size and one compiler: the median of `builds` of each. With
+    `tcc`, in debug, Dazzle is built a second time, by the TCC a release ships, in a copy
+    of its own so neither build's cache is the other's."""
     project = OUT / str(n)
     lines = generate(n, project)
     dzroot, cpproot = project / "dazzle", project / "cpp"
+    tccroot = project / "dazzle_tcc" if tcc and mode == "debug" else None
+    if tccroot:
+        shutil.copytree(dzroot, tccroot)
     results = {"modules": n, "lines": dict(zip(["dazzle", "cpp", "rust", "rust_one"], lines)),
                "cxx": cxx, "mode": mode}
     rust_builds = RUST_BUILDS[mode] if rust else []
     counter = [0]
 
+    def phases_of(runs):
+        phases = {}
+        for key in {k for _, p, _ in runs for k in p}:
+            phases[key] = statistics.median(p.get(key, 0.0) for _, p, _ in runs)
+        return phases
+
     def scenario(name):
-        dz_runs, cpp_runs = [], []
+        dz_runs, tcc_runs, cpp_runs = [], [], []
         rust_runs = {half: [] for half, *_ in rust_builds}
         for run in range(builds + 1):
             if name == "from clean":
-                shutil.rmtree(dzroot / "build", ignore_errors=True)
-                shutil.rmtree(cpproot / "build", ignore_errors=True)
+                for root in (dzroot, tccroot, cpproot):
+                    if root:
+                        shutil.rmtree(root / "build", ignore_errors=True)
                 for half in rust_runs:
                     shutil.rmtree(project / f"target-{half}", ignore_errors=True)
             elif name != "nothing changed":
                 counter[0] += 1
                 edit(project, n, n - 1 if name.startswith("leaf") else 0, counter[0])
             d = dz_build(dz, dzroot, cxx, mode)
+            t = dz_build(dz, tccroot, cxx, mode, tcc=True) if tccroot else None
             c = cpp_build(cpproot, cxx, mode)
             r = {half: rust_build(project, half, folder, settings, mode)
                  for half, folder, _, settings in rust_builds}
             # The first build of an edit scenario only brings the previous one up to date.
             if run > 0 or name == "from clean":
                 dz_runs.append(d)
+                if t:
+                    tcc_runs.append(t)
                 cpp_runs.append(c)
-                for half, seconds in r.items():
-                    rust_runs[half].append(seconds)
+                for half, result in r.items():
+                    rust_runs[half].append(result)
         dz_runs = dz_runs[-builds:]
+        tcc_runs = tcc_runs[-builds:]
         cpp_runs = cpp_runs[-builds:]
-        phases = {}
-        for key in {k for _, p in dz_runs for k in p}:
-            phases[key] = statistics.median(p.get(key, 0.0) for _, p in dz_runs)
+        phases = phases_of(dz_runs)
         own = sum(v for k, v in phases.items() if k not in NOT_DAZZLE)
-        return {
-            "dazzle": statistics.median(w for w, _ in dz_runs),
-            "cpp": statistics.median(cpp_runs),
-            **{half: statistics.median(runs[-builds:]) for half, runs in rust_runs.items()},
+        record = {
+            "dazzle": statistics.median(w for w, _, _ in dz_runs),
+            "dazzle_peak_kib": median_of(k for _, _, k in dz_runs),
+            "cpp": statistics.median(w for w, _ in cpp_runs),
+            "cpp_peak_kib": median_of(k for _, k in cpp_runs),
             "dazzle_phases_ms": own,
-            "cxx_ms": phases.get("C++ compiler", 0.0) + phases.get("link", 0.0),
+            "cxx_ms": (phases.get("C compiler", 0.0) + phases.get("C++ compiler", 0.0)
+                       + phases.get("link", 0.0)),
             "phases": phases,
         }
+        for half, runs in rust_runs.items():
+            record[half] = statistics.median(w for w, _ in runs[-builds:])
+            record[f"{half}_peak_kib"] = median_of(k for _, k in runs[-builds:])
+        if tcc_runs:
+            record["dazzle_tcc"] = statistics.median(w for w, _, _ in tcc_runs)
+            record["dazzle_tcc_peak_kib"] = median_of(k for _, _, k in tcc_runs)
+            tcc_phases = phases_of(tcc_runs)
+            record["dazzle_tcc_phases_ms"] = sum(
+                v for k, v in tcc_phases.items() if k not in NOT_DAZZLE)
+        return record
 
     # The first build writes Cargo.lock, which no later one should be timed doing.
     for half, folder, _, settings in rust_builds:
         rust_build(project, half, folder, settings, mode)
     for name in SCENARIOS:
         results[name] = scenario(name)
-    a = checksum(dzroot / "build" / "bin" / exe("app"))
+    a = checksum(dzroot / "build" / "c" / "bin" / exe("app"))
     b = checksum(cpproot / "build" / exe("app"))
     if a != b:
         sys.exit(f"the halves disagree at {n} modules: Dazzle {a}, C++ {b}")
+    if tccroot:
+        t = checksum(tccroot / "build" / "c" / "bin" / exe("app"))
+        if t != a:
+            sys.exit(f"the halves disagree at {n} modules: Dazzle {a}, Dazzle with TCC {t}")
     for half, *_ in rust_builds:
         c = checksum(project / f"target-{half}" / mode / exe("app"))
         if c != a:
             sys.exit(f"the halves disagree at {n} modules: Dazzle {a}, {half} {c}")
     results["checksum"] = a
     return results
+
+
+def rows_of(r, mode):
+    """Each build measured for one size, as (label, key, lines of source)."""
+    rows = []
+    if "dazzle_tcc" in r[SCENARIOS[0]]:
+        rows.append(("Dazzle, its TCC", "dazzle_tcc", r["lines"]["dazzle"]))
+    rows += [(f"Dazzle, {c_compiler(r['cxx'])}", "dazzle", r["lines"]["dazzle"]),
+             (f"C++, {r['cxx']}", "cpp", r["lines"]["cpp"])]
+    rows += [(label, half, r["lines"][folder])
+             for half, folder, label, _ in RUST_BUILDS[mode] if half in r[SCENARIOS[0]]]
+    return rows
+
+
+def mib(kib):
+    return "–" if kib is None else f"{kib / 1024:.0f} MiB"
 
 
 def report(results, info):
@@ -787,26 +870,33 @@ def report(results, info):
                 "| Modules | Lines | Build | " + " | ".join(SCENARIOS) + " |",
                 "|---:|---:|---|" + "---:|" * len(SCENARIOS)]
         for r in of_mode:
-            rows = [(f"Dazzle, {r['cxx']}", "dazzle", r["lines"]["dazzle"]),
-                    (f"C++, {r['cxx']}", "cpp", r["lines"]["cpp"])]
-            rows += [(label, half, r["lines"][folder])
-                     for half, folder, label, _ in RUST_BUILDS[mode] if half in r[SCENARIOS[0]]]
-            for label, half, lines in rows:
+            for label, half, lines in rows_of(r, mode):
                 cells = [f"{r[s][half]:.2f} s" for s in SCENARIOS]
                 out.append(f"| {r['modules']} | {lines} | {label} | " + " | ".join(cells) + " |")
-        out += ["", "Where Dazzle's time goes: its own phases / the C++ compiler and link.", "",
+        out += ["", "The most memory each build held at once, every process it ran summed.", "",
+                "| Modules | Build | " + " | ".join(SCENARIOS) + " |",
+                "|---:|---|" + "---:|" * len(SCENARIOS)]
+        for r in of_mode:
+            for label, half, _ in rows_of(r, mode):
+                cells = [mib(r[s].get(f"{half}_peak_kib")) for s in SCENARIOS]
+                out.append(f"| {r['modules']} | {label} | " + " | ".join(cells) + " |")
+        out += ["", "Where Dazzle's time goes: its own phases / the C compiler and link.", "",
                 "| Modules | Compiler | " + " | ".join(SCENARIOS) + " |",
                 "|---:|---|" + "---:|" * len(SCENARIOS)]
         for r in of_mode:
             cells = [f"{r[s]['dazzle_phases_ms'] / 1000:.2f} s / {r[s]['cxx_ms'] / 1000:.2f} s"
                      for s in SCENARIOS]
-            out.append(f"| {r['modules']} | {r['cxx']} | " + " | ".join(cells) + " |")
+            out.append(f"| {r['modules']} | {c_compiler(r['cxx'])} | " + " | ".join(cells) + " |")
         out.append("")
     out += [
         "Each cell is the median of the builds asked for. Debug is `-O0 -g` and `cargo build`'s "
         "dev profile; release is `-O2 -flto=auto` and `cargo build --release`, with Rust twice: "
         "with LTO set to match (`opt-level = 2`, fat LTO, one codegen unit, `panic = \"abort\"`), "
-        "and as cargo's default profile has it (`-O3`, no LTO). Dazzle is `dz build`. C++ is the same program as one header and one source per "
+        "and as cargo's default profile has it (`-O3`, no LTO). Dazzle is `dz build --cc` with "
+        "the C compiler of the C++ one's family; in debug it is also built as `dz build` builds "
+        "unasked, by the TCC a release ships. Memory is every process a build ran, summed "
+        "(proportional set sizes, sampled every 10 ms). C++ is the same program as one header "
+        "and one source per "
         "module, built as `make -j` builds a plain project: each source compiled on its own "
         "when it or a header it includes is newer than its object, one per core at once, with "
         "no precompiled headers, then linked. Rust is `cargo build`, with a crate for each "
@@ -816,7 +906,7 @@ def report(results, info):
         "module has one function's body changed, which changes no header: the leaf is the "
         "last module, which no other calls, and the root is module 0, which every other "
         "depends on. Dazzle's own phases are everything `--timings` reports but the headers, "
-        "the libraries, the C++ compiler and the link.",
+        "the libraries, the C compiler and the link.",
         "",
         f"- CPU: {info['cpu']} ({info['cores']} threads)",
         f"- OS: {info['os']}",
@@ -882,14 +972,16 @@ def main():
             for i, cxx in enumerate(compilers):
                 print(f"{n} modules, {cxx}, {mode} ...", file=sys.stderr)
                 rust = bool(cargo) and i == 0
-                results.append(measure(dz, n, cxx, args.builds, rust, mode))
+                tcc = i == 0 and bundled_tcc(dz) is not None
+                results.append(measure(dz, n, cxx, args.builds, rust, mode, tcc))
                 # Written as each size finishes, so a long run can be stopped and keep
                 # what it has.
                 if args.json:
                     Path(args.json).write_text(json.dumps({"results": results}, indent=2))
                 for s in SCENARIOS:
                     r = results[-1][s]
-                    built = ["dazzle", "cpp"] + [half for half, *_ in RUST_BUILDS[mode]]
+                    built = (["dazzle_tcc", "dazzle", "cpp"]
+                             + [half for half, *_ in RUST_BUILDS[mode]])
                     times = ", ".join(f"{h} {r[h]:.2f}" for h in built if h in r)
                     print(f"  {s}: {times}", file=sys.stderr)
     info = {

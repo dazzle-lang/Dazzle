@@ -2,6 +2,102 @@
 
 Written by `python tools/bench_scale.py --markdown tests/bench_programs/SCALE.md`, which generates a project of N modules and the same program in C++ and Rust (`target/scale/<N>/`).
 
+## C output, the bundled TCC, and build memory (2026-12-05, clang)
+
+The first run since Dazzle compiles to C (D-0145). In debug, Dazzle is built twice: with
+clang, and as `dz build` builds when no compiler is named, by the TCC a release ships
+(T-0347). Every build's memory is measured, every process it ran summed (`tools/build_memory.py`).
+Debug at 50 and 100 modules, three builds a scenario; release at 100 modules, one build each.
+
+With the TCC, a build from clean at 100 modules is 3.2 s, from 7.8 s through C++ on
+2026-11-29, and 4.5 s with clang. But Dazzle's own phases have grown: 2.94 s from clean, from
+1.87 s, and 1.08 s after a leaf edit, from 0.56 s, so an edit takes 1.20 s where it took 0.81.
+Emitting the C is most of it: 1,562 ms from clean, where the C++ emitter took 690 ms, and
+458 ms after a leaf edit (T-0403). Release from clean is 9.7 s, from 18.0 s.
+
+**Debug:**
+
+| Modules | Lines | Build | from clean | nothing changed | leaf module changed | root module changed |
+|---:|---:|---|---:|---:|---:|---:|
+| 50 | 25552 | Dazzle, its TCC | 1.54 s | 0.00 s | 0.60 s | 0.60 s |
+| 50 | 25552 | Dazzle, clang | 2.17 s | 0.01 s | 0.67 s | 0.67 s |
+| 50 | 17200 | C++, clang++ | 2.72 s | 0.01 s | 0.72 s | 0.66 s |
+| 50 | 24902 | Rust, a crate per module | 2.43 s | 0.03 s | 0.16 s | 1.43 s |
+| 50 | 24952 | Rust, one crate | 1.46 s | 0.01 s | 0.33 s | 0.34 s |
+| 100 | 51102 | Dazzle, its TCC | 3.22 s | 0.01 s | 1.20 s | 1.20 s |
+| 100 | 51102 | Dazzle, clang | 4.51 s | 0.01 s | 1.27 s | 1.25 s |
+| 100 | 34400 | C++, clang++ | 5.46 s | 0.05 s | 1.14 s | 1.03 s |
+| 100 | 49802 | Rust, a crate per module | 4.96 s | 0.07 s | 0.23 s | 2.95 s |
+| 100 | 49902 | Rust, one crate | 2.84 s | 0.01 s | 0.60 s | 0.61 s |
+
+The most memory each build held at once, every process it ran summed.
+
+| Modules | Build | from clean | nothing changed | leaf module changed | root module changed |
+|---:|---|---:|---:|---:|---:|
+| 50 | Dazzle, its TCC | 504 MiB | 17 MiB | 223 MiB | 223 MiB |
+| 50 | Dazzle, clang | 1297 MiB | 17 MiB | 327 MiB | 295 MiB |
+| 50 | C++, clang++ | 743 MiB | 0 MiB | 145 MiB | 145 MiB |
+| 50 | Rust, a crate per module | 234 MiB | 20 MiB | 203 MiB | 220 MiB |
+| 50 | Rust, one crate | 447 MiB | 18 MiB | 342 MiB | 361 MiB |
+| 100 | Dazzle, its TCC | 964 MiB | 17 MiB | 381 MiB | 381 MiB |
+| 100 | Dazzle, clang | 1901 MiB | 17 MiB | 426 MiB | 468 MiB |
+| 100 | C++, clang++ | 797 MiB | 0 MiB | 216 MiB | 213 MiB |
+| 100 | Rust, a crate per module | 269 MiB | 22 MiB | 254 MiB | 259 MiB |
+| 100 | Rust, one crate | 683 MiB | 18 MiB | 496 MiB | 498 MiB |
+
+Where Dazzle's time goes: its own phases / the C compiler and link.
+
+| Modules | Compiler | from clean | nothing changed | leaf module changed | root module changed |
+|---:|---|---:|---:|---:|---:|
+| 50 | clang | 1.34 s / 0.78 s | 0.00 s / 0.00 s | 0.52 s / 0.12 s | 0.53 s / 0.12 s |
+| 100 | clang | 2.94 s / 1.50 s | 0.00 s / 0.00 s | 1.08 s / 0.14 s | 1.06 s / 0.14 s |
+
+Each cell is the median of the builds asked for. Debug is `-O0 -g` and `cargo build`'s dev profile; release is `-O2 -flto=auto` and `cargo build --release`, with Rust twice: with LTO set to match (`opt-level = 2`, fat LTO, one codegen unit, `panic = "abort"`), and as cargo's default profile has it (`-O3`, no LTO). Dazzle is `dz build --cc` with the C compiler of the C++ one's family; in debug it is also built as `dz build` builds unasked, by the TCC a release ships. Memory is every process a build ran, summed (proportional set sizes, sampled every 10 ms). C++ is the same program as one header and one source per module, built as `make -j` builds a plain project: each source compiled on its own when it or a header it includes is newer than its object, one per core at once, with no precompiled headers, then linked. Rust is `cargo build`, with a crate for each module and the dependencies Dazzle's have, or one crate with a `mod` for each; it links with its own `lld`. From clean deletes every `build/` and `target/` folder (Dazzle's per-user cache stays, as the C++ and Rust standard libraries stay built). A changed module has one function's body changed, which changes no header: the leaf is the last module, which no other calls, and the root is module 0, which every other depends on. Dazzle's own phases are everything `--timings` reports but the headers, the libraries, the C compiler and the link.
+
+- CPU: AMD Ryzen 7 H 255 w/ Radeon 780M Graphics (16 threads)
+- OS: Linux-6.12.118+deb13-amd64-x86_64-with-glibc2.41
+- `clang++`: Debian clang version 19.1.7 (3+b1)
+- `rustc`: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+- `dz`: commit fec3498b
+- Load average before / after: 2.62 / 8.24
+
+**Release:**
+
+| Modules | Lines | Build | from clean | nothing changed | leaf module changed | root module changed |
+|---:|---:|---|---:|---:|---:|---:|
+| 100 | 51102 | Dazzle, clang | 9.73 s | 0.01 s | 1.84 s | 1.84 s |
+| 100 | 34400 | C++, clang++ | 113.30 s | 0.05 s | 105.66 s | 107.54 s |
+| 100 | 49802 | Rust, a crate per module, LTO | 43.09 s | 0.07 s | 38.42 s | 42.92 s |
+| 100 | 49902 | Rust, one crate, LTO | 66.30 s | 0.01 s | 65.62 s | 65.98 s |
+| 100 | 49802 | Rust, a crate per module, cargo's default | 5.76 s | 0.06 s | 0.35 s | 5.74 s |
+| 100 | 49902 | Rust, one crate, cargo's default | 4.01 s | 0.01 s | 4.04 s | 4.03 s |
+
+The most memory each build held at once, every process it ran summed.
+
+| Modules | Build | from clean | nothing changed | leaf module changed | root module changed |
+|---:|---|---:|---:|---:|---:|
+| 100 | Dazzle, clang | 1585 MiB | 17 MiB | 507 MiB | 507 MiB |
+| 100 | C++, clang++ | 976 MiB | 0 MiB | 977 MiB | 973 MiB |
+| 100 | Rust, a crate per module, LTO | 1096 MiB | 22 MiB | 1098 MiB | 1108 MiB |
+| 100 | Rust, one crate, LTO | 1102 MiB | 19 MiB | 1152 MiB | 1129 MiB |
+| 100 | Rust, a crate per module, cargo's default | 373 MiB | 22 MiB | 170 MiB | 395 MiB |
+| 100 | Rust, one crate, cargo's default | 685 MiB | 18 MiB | 708 MiB | 691 MiB |
+
+Where Dazzle's time goes: its own phases / the C compiler and link.
+
+| Modules | Compiler | from clean | nothing changed | leaf module changed | root module changed |
+|---:|---|---:|---:|---:|---:|
+| 100 | clang | 2.85 s / 6.80 s | 0.00 s / 0.00 s | 1.12 s / 0.66 s | 1.11 s / 0.68 s |
+
+Each cell is the median of the builds asked for. Debug is `-O0 -g` and `cargo build`'s dev profile; release is `-O2 -flto=auto` and `cargo build --release`, with Rust twice: with LTO set to match (`opt-level = 2`, fat LTO, one codegen unit, `panic = "abort"`), and as cargo's default profile has it (`-O3`, no LTO). Dazzle is `dz build --cc` with the C compiler of the C++ one's family; in debug it is also built as `dz build` builds unasked, by the TCC a release ships. Memory is every process a build ran, summed (proportional set sizes, sampled every 10 ms). C++ is the same program as one header and one source per module, built as `make -j` builds a plain project: each source compiled on its own when it or a header it includes is newer than its object, one per core at once, with no precompiled headers, then linked. Rust is `cargo build`, with a crate for each module and the dependencies Dazzle's have, or one crate with a `mod` for each; it links with its own `lld`. From clean deletes every `build/` and `target/` folder (Dazzle's per-user cache stays, as the C++ and Rust standard libraries stay built). A changed module has one function's body changed, which changes no header: the leaf is the last module, which no other calls, and the root is module 0, which every other depends on. Dazzle's own phases are everything `--timings` reports but the headers, the libraries, the C compiler and the link.
+
+- CPU: AMD Ryzen 7 H 255 w/ Radeon 780M Graphics (16 threads)
+- OS: Linux-6.12.118+deb13-amd64-x86_64-with-glibc2.41
+- `clang++`: Debian clang version 19.1.7 (3+b1)
+- `rustc`: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+- `dz`: commit fec3498b
+- Load average before / after: 8.24 / 1.71
+
 ## Release, and a faster front end (2026-11-29, clang++)
 
 Release had not been measured at scale. One build of each, not a median:
