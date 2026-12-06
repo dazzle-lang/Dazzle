@@ -270,7 +270,14 @@ These are load-bearing. Breaking one is a real regression even if tests still pa
   belongs behind a redaction.
 - **Comments** explain *why*, especially where a choice looks arbitrary. Do not narrate
   what the code already says.
-- **Do not commit or push unless the user asks.**
+- **Commit each task as soon as it is done, one commit per task; push only when the user
+  asks** (the user's rules, 2026-12-06). A commit carries one task's code, tests, task-file
+  status, `docs/log/` entry and spec rows, so it stands on its own, and a session stopped
+  part-way still leaves its finished tasks landed. Commit once that task's tests pass,
+  without asking: never hold finished tasks to commit together at the end. Tasks share
+  files (the changelog, the spec, the log, the tasks README), and on 2026-12-06 four held
+  back took a worktree and a script to split again. A brief that hands a subagent or a
+  session several tasks says this too. A branch of several tasks lands as several commits.
 - **Before a push, run the tests the change can reach** (the user's rule, 2026-12-02), with
   `--no-fail-fast`: `cargo test` stops at the first failing test binary, so one failure
   hides the rest.
@@ -303,8 +310,8 @@ These are load-bearing. Breaking one is a real regression even if tests still pa
 - **No AI attribution in commits or PRs**: no `Co-Authored-By: Claude` trailer, no
   "Generated with Claude Code" line. The README's "How Dazzle is made" section discloses it
   once for the whole repository; `.claude/settings.json` turns the trailers off.
-- **PRs merge by rebase** (the repository allows nothing else), so history stays linear: keep
-  a PR to one commit with a full message, which lands on master as it is.
+- **PRs merge by rebase** (the repository allows nothing else), so history stays linear: a
+  PR of one task is one commit with a full message, which lands on master as it is.
 
 ## Environment gotchas
 
