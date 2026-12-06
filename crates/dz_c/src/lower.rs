@@ -1959,7 +1959,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                     init: Some(Expr::raw(len)),
                 });
                 let item = Expr::Index(Box::new(Expr::raw(base)), Box::new(Expr::raw(k)));
-                (n, Head::Index(Pass { item, ty: elem, owned: false, moved: false }))
+                // A consuming loop's pass owns its element and drops it on its own thread. The
+                // array was moved out of its place, which is left empty, and no pass can stop
+                // early (DZ0431), so every element is taken and none is left to drop: the
+                // slot needs no reset, as a `for` that may `break` does.
+                let consuming = shape == hir::ForShape::Consuming;
+                let pass = Pass { item, ty: elem, owned: consuming, moved: false };
+                (n, Head::Index(pass))
             }
             (_, Ty::Named { .. }) => {
                 let iterated = looked.clone();
@@ -1994,10 +2000,6 @@ impl<'g, 'a> Lower<'g, 'a> {
                 return;
             }
         };
-        if shape == hir::ForShape::Consuming {
-            self.unsupported("a consuming `parallel for`");
-            return;
-        }
         self.keep_subject_temps();
 
         // The locals the body names that are declared outside it: what the context points at.
@@ -2110,8 +2112,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                     Pass {
                         item: pass.item.clone(),
                         ty: pass.ty.clone(),
-                        owned: false,
-                        moved: false,
+                        owned: pass.owned,
+                        moved: pass.moved,
                     },
                 ),
                 Head::Part { it_c, it, part, valid, get, advance, item_ty } => {

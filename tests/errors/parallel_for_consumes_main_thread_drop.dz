@@ -1,0 +1,24 @@
+// expect: DZ0599
+//
+// A consuming `parallel for` gives each pass its element, which the pass drops on its own
+// thread. A window's `drop` must run on the main thread, so its type is not `Send`, and no pass
+// may be given one (spec §22.2, §22.3).
+static OPEN: i32 = 4
+
+struct Window {
+    pub id: i32 = 0
+}
+
+impl Drop for Window {
+    #[main_thread]
+    fn drop(&mut self) {
+        OPEN -= 1
+    }
+}
+
+fn main() {
+    let windows: [4]Window
+    parallel for w in windows {
+        println!("{}", w.id)
+    }
+}

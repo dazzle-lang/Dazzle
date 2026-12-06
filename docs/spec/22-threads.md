@@ -92,7 +92,10 @@ cut the loop `[DECIDED — T-0297]`. The loop ends when every pass has,
 and what follows sees every pass's writes. Since the passes run at once:
 
 - each pass's element is its own, so `&mut e` writes it freely; the element crosses to the
-  pass's thread as §22.2 says, `Send` when given as `&mut` or a copy, `Share` as `&` (DZ0599);
+  pass's thread as §22.2 says, `Send` when given as `&mut` or a copy, `Share` as `&` (DZ0599).
+  A loop that consumes an array it owns, `parallel for e in crates` (§6.4), gives each pass
+  its element to own: the pass drops it on its own thread, or hands it on, and the array is
+  left empty, so an element whose drop is the main thread's cannot be given one;
 - whatever else the body uses from outside the loop is shared by every pass: it may read
   what is `Share` (DZ0599), and may write nothing: an assignment to it, a `&mut self` method
   on it, or a `&mut` reached from it and passed on is an error naming the place (DZ0430);
@@ -114,8 +117,7 @@ and stopped when the program ends, so a loop run every frame starts no thread. A
 program ends, as the main thread's are.
 
 A loop that must collect, such as two units striking one target, writes into memory of its
-own per pass and is merged after; how `std` helps with that is not designed yet. A loop that
-consumes an array it owns, moving each element out, is not supported yet.
+own per pass and is merged after; how `std` helps with that is not designed yet.
 
 **`parallel { … }`** runs a few calls at the same time, and ends when every one has
 `[DECIDED — D-0118, D-0153]`:

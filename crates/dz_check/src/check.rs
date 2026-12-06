@@ -3763,17 +3763,6 @@ impl<'a, 'c> Body<'a, 'c> {
                  deferral register in docs/tasks/",
             );
         }
-        // A pass that moves an element out of an array the function owns would leave the
-        // array half moved-from on several threads at once. deferred: T-0011
-        if let (Some(at), true) = (f.parallel, consuming) {
-            self.cx.error_help(
-                codes::CODEGEN_UNSUPPORTED,
-                at,
-                "a `parallel for` that moves each element out of the array is not supported yet",
-                "a consuming `parallel for`",
-                "bind each element with `&e` or `&mut e`, or loop with `for` (spec §22.3)",
-            );
-        }
         // What a `parallel for` iterates, before it is an iterator, as a place: what its passes
         // write if they write their elements.
         let container = self.field_path(subject.id);

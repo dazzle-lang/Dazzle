@@ -2935,6 +2935,11 @@ fn typed_parallel_for(t: &mut Teams, scale: i32) lends t {
     parallel for i in 0..4 {
         let _z = i * scale + t.blue.len() as i32
     }
+    // An array the function owns, consumed: each pass owns its element and drops it.
+    let names: [3]String
+    parallel for name in names {
+        let _n = name.len() as i32 + scale
+    }
 }
 
 // §22.4: an `Rc` crosses into parallel code as its value does, every `Rc` of one type taken

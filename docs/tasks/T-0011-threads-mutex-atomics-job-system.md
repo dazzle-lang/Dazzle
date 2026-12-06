@@ -33,7 +33,9 @@ elements took 1.2 s with a thread per range and 65–90 ms on the pool (20 cores
 **The proof** has [T-0294](T-0294-system-that-splits-its-loop-cannot.md) and
 [T-0295](T-0295-ecs-battle-separate-fight-write-other.md) in its way (2026-11-29), and the
 criterion's `Once` and channel are [T-0296](T-0296-once-t-channel-in-std.md).
-**Left in the loop:** a consuming `parallel for` (refused, `// deferred: T-0011`); a pass's
+A **consuming `parallel for`** is done too (r215, 2026-12-06): each pass takes its element out
+of an array the function owns and drops it on its own thread, so the element is `Send`.
+**Left in the loop:** a pass's
 own region from the worker's pool, where it is on the heap now; a query keyed by type looped
 over in parallel, which waits on §22.8; per-pass output (D-0096's hole 4).
 **Left of the job system:** jobs a program hands the pool itself, with dependencies between

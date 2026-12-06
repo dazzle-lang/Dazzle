@@ -1271,3 +1271,19 @@ struct to the value in C; `Lower::return_passed` now returns its value or its er
 **Tests.** `tests/run/fallible_fn_values`; `tests/errors/fallible_fn_as_plain_fn.dz`,
 `plain_fn_value_as_fallible.dz`, `fallible_fn_value_unhandled.dz`; a case each in `typed/` and
 `typeerrors/`; the parser's and formatter's corpora keep `!->`.
+
+## A consuming `parallel for` (T-0011, r215; 2026-12-06)
+
+`parallel for e in crates` over an array the function owns, of elements that are not plain, was
+refused as not supported yet. Nothing in it needed a design: the checker already makes a loop
+that binds by value over such an array consuming (D-0106), and already holds a by-value
+element to `Send` (DZ0599), which a type whose drop is `#[main_thread]` is not. The lowering
+gives each pass its element to own, so the pass drops it on its own thread. The array was
+moved out of its place before the loop, and that place, left empty, is what is dropped after
+it; no pass can stop early (DZ0431), so every element is taken, and the slots need no reset.
+
+`tests/run/parallel_for` drops sixteen crates, one at a pass's end, one at a `continue`, one
+in a call it is handed to, and adds their ids as they drop: 136 is each once. A moved-from
+value's drop still runs on its reset (§6.4), which a drop that counts every call sees, so the
+count is of ids, which a reset sets to 0. The help a `Send` refusal gives for the type itself now reads "since it is a
+`Window`, whose drop runs on the main thread only".

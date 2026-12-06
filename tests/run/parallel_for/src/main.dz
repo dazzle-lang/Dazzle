@@ -95,6 +95,26 @@ fn evens(slice: &mut []i32, at: usize, end: usize) -> Evens in slice {
     return found
 }
 
+static DROPPED: Atomic<u64> = Atomic<u64>(0)
+
+/// A value a pass owns: each is dropped once, on the thread whose pass took it. A moved-from
+/// one is dropped too, reset, with `id` 0 (§6.4), so the ids dropped add up to each once.
+struct Crate {
+    pub id:    u64 = 0
+    pub items: List<i32>
+}
+
+impl Drop for Crate {
+    fn drop(&mut self) {
+        DROPPED.add(id)
+    }
+}
+
+/// Takes the crate, so it is dropped here rather than at the end of the pass.
+fn unpack(c: Crate) -> i64 {
+    return sum(&c.items)
+}
+
 fn sum(xs: &List<i32>) -> i64 {
     let mut total: i64 = 0
     for &x in xs {
@@ -203,4 +223,27 @@ fn main() {
         }
     }
     println!("evens counted {} {}", distinct, below)
+
+    // A consuming loop: each pass takes its element out of the array, which the loop owns,
+    // and drops it on its own thread, at the end of the pass, at a `continue`, or in a call
+    // it hands it to. The array, left empty, drops nothing more: 1 + … + 16 is 136.
+    let mut crates: [16]Crate
+    for i, &mut c in crates.indexed() {
+        c.id = (i + 1) as u64
+        for j in 0..i {
+            c.items.push(j as i32)
+        }
+    }
+    let unpacked = Atomic<u64>(0)
+    parallel for c in crates {
+        if c.items.len() % 3 == 0 {
+            continue
+        }
+        if c.items.len() % 3 == 1 {
+            unpacked.add(unpack(c) as u64)
+            continue
+        }
+        unpacked.add(c.items.len() as u64)
+    }
+    println!("crates {} {}", unpacked.load(), DROPPED.load())
 }

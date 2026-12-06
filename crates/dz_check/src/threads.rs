@@ -358,7 +358,7 @@ impl crate::Ctx<'_> {
         };
         let its = if b.in_value { "its value's" } else { "its" };
         let said = match (b.path.is_empty(), b.in_value) {
-            (true, false) => what,
+            (true, false) => format!("it is {what}"),
             (true, true) => format!("its value is {what}"),
             (false, _) => format!("{its} field `{}` holds {what}", b.path.join(".")),
         };

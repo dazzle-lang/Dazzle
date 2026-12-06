@@ -29186,6 +29186,18 @@ body fn typed_parallel_for -> void
               call-method List::len: usize
                 field #1: List<i32>
                   local _0 t: &mut Teams
+    let _8 names: [3]String
+      (uninitialised)
+    parallel for _9 name (consuming)
+      move: [3]String
+        local _8 names: [3]String
+      block
+        let _10 _n: i32
+          binary +: i32
+            cast: i32
+              call-method Text::len: usize
+                local _9 name: String
+            local _1 scale: i32
 body fn typed_read_rc -> void
   param _0 r: &Rc<i32>
   param _1 out: &mut i32
