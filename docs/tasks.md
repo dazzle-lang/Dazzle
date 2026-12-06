@@ -385,7 +385,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (15 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (14 open)
 
 - **[T-0003](tasks/T-0003-handle-or-with-value-fallback.md)** A handle's `or` with a value fallback · feature, ownership
 - **[T-0041](tasks/T-0041-union-variant-carrying-struct-with-constructor.md)** A union variant carrying a struct with a constructor cannot be built · deferral, checker
@@ -400,7 +400,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0393](tasks/T-0393-stack-overflow-silent-sigsegv-huge-local.md)** A stack overflow is a silent SIGSEGV, and a huge local array has no guard · bug, codegen
 - **[T-0394](tasks/T-0394-u32-as-char-makes-char-that.md)** u32 as char makes a char that is no Unicode scalar value · bug, language
 - **[T-0421](tasks/T-0421-c-text-that-never-dies-cannot.md)** C's text that never dies cannot be a const &str, even in unsafe · design, interop
-- **[T-0431](tasks/T-0431-function-type-kept-so-fn-value.md)** A function type's !-> is kept, so a fn value and a closure may be fallible · bug, language
 - **[T-0432](tasks/T-0432-iterator-map-filter-taking-closure.md)** Iterator map and filter, taking a closure · feature, std
 
 ## M13 — Hot reload (§17.6) (1 open)
@@ -416,10 +415,9 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M19 — Threads (4 open)
+## M19 — Threads (3 open)
 
 - **[T-0011](tasks/T-0011-threads-mutex-atomics-job-system.md)** Threads, a mutex, atomics and a job system · feature, concurrency
-- **[T-0344](tasks/T-0344-fallible-method-named-as-value-has.md)** A fallible method named as a value has a function type that cannot fail · feature, checker
 - **[T-0366](tasks/T-0366-dazzle-function-library-calls-from-its.md)** A Dazzle function a library calls from its own thread is not checked · design, concurrency
 - **[T-0422](tasks/T-0422-unneeded-main-thread-error-not-warning.md)** An unneeded #[main_thread] is an error, not a warning · design, concurrency
 

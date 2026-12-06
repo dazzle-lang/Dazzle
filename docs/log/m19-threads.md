@@ -1245,3 +1245,29 @@ ties check binds a slice parameter by what its argument views: an array views no
 result was in nothing, and a view struct in nothing is what the binding cannot follow. An
 array argument for a slice parameter is now the place the slice views. A view of a local
 array returned through it is refused, DZ0413, as one of a local slice is.
+
+## Fallible function types (T-0344, T-0431; 2026-12-06)
+
+`fn(text: &str) !-> i32` is a type: the parser had eaten `!->` as `->`, and a fallible
+function or method named as a value got a type that could not fail, so `f(8) or 0` was
+DZ0525 and nothing reached its error. A call through a `!->` value is now a fallible call.
+The user settled which way functions convert: one that cannot fail fits a type that may, and
+not the other way, so a type need not be fallible to be safe and a fallible one is for the
+places that must take functions that fail.
+
+**The type.** `TypeKind::Fn` carries `fallible`. In the checker a fallible function type is a
+`Ty::Fn` whose `ret` is `Ty::Fallible(T)`, which is what a closure's type already was and what
+a call's type is, so the call needed no new path. `Checker::value_ret` gives a function named
+as a value the fallible type when the type wanted is one, and `fn_value_type_args` reads a
+generic function's arguments off it.
+
+**C.** A fallible C function returns `res_T`; a plain function value is a bare pointer, so it
+cannot become a `res_T` one at run time. Only a function named where a `!->` type is wanted
+converts, through a generated stand-in, `<fn>__as_fallible`, that returns its value as a
+success (`fallible_value`). A value already of a plain type is DZ0501, its help saying to name
+the function. `return f(x)` through a `!->` value in a fallible function assigned the result
+struct to the value in C; `Lower::return_passed` now returns its value or its error.
+
+**Tests.** `tests/run/fallible_fn_values`; `tests/errors/fallible_fn_as_plain_fn.dz`,
+`plain_fn_value_as_fallible.dz`, `fallible_fn_value_unhandled.dz`; a case each in `typed/` and
+`typeerrors/`; the parser's and formatter's corpora keep `!->`.

@@ -1239,6 +1239,52 @@ impl<'a> Gen<'a> {
         (args, unused)
     }
 
+    /// `f` as a value of function type `params -> ret`, `fails` saying whether `f` may: where
+    /// the type may and `f` cannot, a function returning `f`'s value as a success (spec
+    /// §8.1); otherwise [`Self::fn_value`].
+    fn value_of_type(&mut self, f: &str, fails: bool, params: &[Ty], ret: &Ty) -> String {
+        match ret {
+            Ty::Fallible(value) if !fails => self.fallible_value(f, params, value),
+            _ => self.fn_value(f, params, ret),
+        }
+    }
+
+    /// `f`, which cannot fail, as a value of the fallible function type `params !-> value`: a
+    /// function that calls it and hands back its value as a success, made once (spec §8.1).
+    fn fallible_value(&mut self, f: &str, params: &[Ty], value: &Ty) -> String {
+        let name = format!("{f}__as_fallible");
+        if !self.helpers.insert(name.clone()) {
+            return name;
+        }
+        let ret = Ty::fallible(value.clone());
+        let passes = self.passes_result(&ret);
+        let ret_c = self.c_ty(&ret);
+        let mut list: Vec<String> =
+            params.iter().enumerate().map(|(i, p)| format!("{} a{i}", self.c_ty(p))).collect();
+        if passes {
+            let a = self.allocator_ptr();
+            list.push(format!("{} a{}", self.c_ty(&a), list.len()));
+        }
+        let (args, unused) = self.forwarded_args(f, list.len(), passes);
+        let list = if list.is_empty() { "void".to_owned() } else { list.join(", ") };
+        let call = format!("{f}({})", args.join(", "));
+        let value = if matches!(value, Ty::Void) { call } else { format!("dz_r.value = {call}") };
+        let _ = writeln!(self.helper_protos, "static {ret_c} {name}({list});");
+        let _ = write!(
+            self.helper_defs,
+            "static {ret_c} {name}({list}) {{
+    {unused}{ret_c} dz_r;
+    memset(&dz_r, 0, sizeof dz_r);
+    {value};
+    dz_r.ok = true;
+    return dz_r;
+}}
+
+"
+        );
+        name
+    }
+
     /// `f` as a value of function type `params -> ret`: `f` itself, or a function that
     /// stands in for it where one of the two takes a result placement and the other does
     /// not, made once.

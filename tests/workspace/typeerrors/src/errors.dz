@@ -2323,3 +2323,12 @@ fn closure_param_unknown() {
     let shout = fn(word) { println!("{}", word) }
 }
 
+
+// A function that can fail does not fit a plain function type (spec §8.1).
+fn fallible_as_plain_target(r: i32) !-> i32 {
+    return r
+}
+
+fn fallible_as_plain() {
+    let _f: fn(r: i32) -> i32 = fallible_as_plain_target
+}

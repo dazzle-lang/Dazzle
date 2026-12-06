@@ -248,6 +248,7 @@ impl<'a> Parser<'a> {
                     }
                     self.expect_in(TokenKind::RParen, "to close a function type");
                 }
+                let fallible = self.at(TokenKind::BangArrow);
                 let ret = if self.eat(TokenKind::Arrow) || self.eat(TokenKind::BangArrow) {
                     Some(Box::new(self.parse_type()))
                 } else {
@@ -278,6 +279,7 @@ impl<'a> Parser<'a> {
                     params,
                     param_names,
                     ret,
+                    fallible,
                     ret_ties,
                     kills: kills.unwrap_or_default(),
                     sends: sends.unwrap_or_default(),

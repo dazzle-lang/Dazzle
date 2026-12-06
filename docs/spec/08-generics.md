@@ -90,6 +90,20 @@ type's parameters match the function's exactly: one that takes `&mut Counter` is
 `fn(&Counter)`, since a caller through the value passes only what the type says
 (`DZ0501`). `[DECIDED — T-0261, r162]`
 
+**A function type may fail**, written as a signature is: `fn(text: &str) !-> i32`, `view
+fn(r: i64) !-> i64`, `fn() !-> void`. A call through a value of it is a fallible call, handled
+as a call of the function would be: `f(x) or 0`, `f(x) or return`, and never left unconsumed
+(§9.7). A function that may fail is stored only in such a type: `let f: fn(&str) -> i32 =
+parse` is `DZ0501`, since a caller through it would never see the failure. **A function that
+cannot fail fits one that may**, where it is named: `let f: fn(i64) !-> i64 = double` and
+`apply(double)` for a parameter `fn(i64) !-> i64` give it a stand-in that returns its value as
+a success. A value already of a plain function type does not convert, as nothing was named to
+make the stand-in from (`DZ0501`): name the function there, or make the local or parameter
+`!->` too. A method value fits the same way, and so does a closure, whose result is written
+`!->` when its body may fail. So a function type need not be fallible to be safe to call: a
+type that may fail is for the places that must accept functions that do, and the others take
+both. `[DECIDED — T-0344, r213]`
+
 ## 8.2 Unbounded parameters
 
 `Buffer<T>` has no bound, so `T` supports only what every type supports: being moved,

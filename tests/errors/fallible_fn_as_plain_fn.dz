@@ -1,0 +1,19 @@
+// expect: DZ0501
+// A function that can fail does not fit a plain function type: a call through the value
+// would drop its failure unseen (spec §8.1).
+
+enum Failure : u32 {
+    Odd
+}
+
+fn half(r: i64) !-> i64 {
+    if r % 2 != 0 {
+        return error(Failure::Odd, "odd")
+    }
+    return r / 2
+}
+
+fn main() {
+    let f: fn(r: i64) -> i64 = half
+    println!("{}", f(4))
+}

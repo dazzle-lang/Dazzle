@@ -2603,12 +2603,16 @@ fn type_name_at(res: &Resolution, file: Option<FileId>, t: &Ty) -> String {
                     _ => name_of(p),
                 })
                 .collect();
+            // A fallible one's result is its value's, after `!->`.
+            let ret = match &**ret {
+                Ty::Fallible(value) => format!("!-> {}", name_of(value)),
+                other => format!("-> {}", name_of(other)),
+            };
             format!(
-                "{}{}fn({}) -> {}{clauses}",
+                "{}{}fn({}) {ret}{clauses}",
                 if main_thread.0 { "#[main_thread] " } else { "" },
                 if *view { "view " } else { "" },
                 params.join(", "),
-                name_of(ret)
             )
         }
         Ty::Builtin(b) => b.name().to_owned(),
@@ -3470,6 +3474,7 @@ impl<'a> Ctx<'a> {
                 params,
                 param_names,
                 ret,
+                fallible,
                 ret_ties,
                 kills,
                 sends,
@@ -3491,9 +3496,16 @@ impl<'a> Ctx<'a> {
                 let keys = self.tie_keys(kills.iter().chain(ret_ties).chain(sent).chain(lends));
                 Ty::Fn {
                     params: self.lower_type_list(params),
-                    ret: Rc::new(
-                        ret.as_ref().map(|r| self.lower_type_inner(r)).unwrap_or(Ty::Void),
-                    ),
+                    // `!->`: a call through it is fallible, as a fallible function's is, so
+                    // its result is the one such a call has (spec §8.1, §9).
+                    ret: Rc::new({
+                        let r = ret.as_ref().map(|r| self.lower_type_inner(r)).unwrap_or(Ty::Void);
+                        if *fallible {
+                            Ty::fallible(r)
+                        } else {
+                            r
+                        }
+                    }),
                     kills: FnKills::Known {
                         names: names.into(),
                         results: results.into(),

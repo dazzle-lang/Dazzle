@@ -57,6 +57,7 @@ struct Hooks {
     pub on_spawn: fn(world: &mut World, e: Enemy) kills world.spawned@items
     pub on_reset: fn(world: &mut World) kills (world.enemies@items, world.spawned@items)
     pub plain: fn(i32, f32) -> bool
+    pub parse: fn(text: &str) !-> i32
     pub pick: fn(a: &Enemy, b: &Enemy) -> &Enemy in (a, b)
     pub grow: fn(xs: &mut List<i32>) -> ^i32 in xs@items kills xs@items
 }

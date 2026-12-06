@@ -2779,3 +2779,9 @@ error[DZ0910]: the type of `word` is not known here
      │                    ^^^^ nothing says what this parameter is
      │
      = help: a closure's parameters take their types from the `view fn` it is passed as; where there is none, write it: `fn(word: T)` (spec §7.8)
+
+error[DZ0501]: expected `fn(i32) -> i32`, found `fn(i32) !-> i32`
+     ┌─ typeerrors/src/errors.dz:2333:33
+     │
+2333 │     let _f: fn(r: i32) -> i32 = fallible_as_plain_target
+     │                                 ^^^^^^^^^^^^^^^^^^^^^^^^ this is `fn(i32) !-> i32`

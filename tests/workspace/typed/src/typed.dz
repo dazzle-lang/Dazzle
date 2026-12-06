@@ -3491,3 +3491,34 @@ fn closures_type_check(xs: &mut List<i32>) -> i32 kills xs@items {
     return a + times(2) + closure_apply(closure_double, 4) + seen
 }
 
+
+// Fallible function types (spec §5.4, §8.1): a `!->` value is called and handled as the
+// function is; a function that cannot fail fits one where it is named, and a method too.
+fn fallible_value_halve(r: i64) !-> i64 {
+    if r % 2 != 0 {
+        return error("odd")
+    }
+    return r / 2
+}
+
+fn fallible_value_triple(r: i64) -> i64 {
+    return r * 3
+}
+
+fn fallible_value_apply(f: fn(r: i64) !-> i64, x: i64) !-> i64 {
+    let once = f(x) or return
+    return f(once)
+}
+
+fn fallible_values_type_check() -> i64 {
+    let mut steps = List<fn(r: i64) !-> i64>()
+    steps.push(fallible_value_halve)
+    steps.push(fallible_value_triple)
+    let mut total: i64 = 0
+    for step in steps {
+        total += step(4) or 0
+    }
+    let halve = fallible_value_halve
+    let view_ok: view fn(r: i64) !-> i64 = fallible_value_triple
+    return total + (halve(2) or 0) + (view_ok(1) or 0) + (fallible_value_apply(fallible_value_triple, 1) or 0)
+}

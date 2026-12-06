@@ -989,6 +989,7 @@ impl<'a> Printer<'a> {
                 params,
                 param_names,
                 ret,
+                fallible,
                 ret_ties,
                 kills,
                 sends,
@@ -1009,7 +1010,13 @@ impl<'a> Printer<'a> {
                         })
                         .collect::<Vec<_>>()
                         .join(", "),
-                    ret.as_ref().map(|r| format!(" -> {}", self.ty(r))).unwrap_or_default(),
+                    ret.as_ref()
+                        .map(|r| format!(
+                            " {} {}",
+                            if *fallible { "!->" } else { "->" },
+                            self.ty(r)
+                        ))
+                        .unwrap_or_default(),
                     dump::in_str(ret_ties),
                     dump::kills_str(kills, true),
                     dump::sends_in(sends, true),

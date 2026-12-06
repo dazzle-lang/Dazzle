@@ -2199,6 +2199,27 @@ impl<'a, 'c> Body<'a, 'c> {
             );
             return;
         }
+        // A value of a function type that cannot fail, where one that may is wanted (spec
+        // §8.1): the function, named here, would fit.
+        if let (Ty::Fn { ret: want, .. }, Ty::Fn { ret: got, .. }) = (&expected, &actual) {
+            if matches!(**want, Ty::Fallible(_)) && !matches!(**got, Ty::Fallible(_)) {
+                self.cx.error_help(
+                    codes::TYPE_MISMATCH,
+                    span,
+                    format!(
+                        "expected `{}`, found `{}`",
+                        self.cx.name_of(&expected),
+                        self.cx.name_of(&actual)
+                    ),
+                    "a function value that cannot fail",
+                    "a function that cannot fail fits a `!->` function type where the function \
+                     itself is named, which gives it a stand-in returning its value as a \
+                     success; a value already of a plain function type has none: name the \
+                     function here, or make the local or parameter `!->` too (spec §8.1)",
+                );
+                return;
+            }
+        }
         // A function that runs on the main thread only, where any thread may call it
         // (spec §22.5).
         if let (
@@ -7316,6 +7337,11 @@ impl<'a, 'c> Body<'a, 'c> {
             }
         } else if let Some(Ty::Fn { params, ret, .. }) = expected.map(|t| self.subst(t)) {
             unify_list(&value_params(sig), &params, &mut map);
+            // A fallible type's result is its value's, whichever the function is (§8.1).
+            let ret = match &*ret {
+                Ty::Fallible(value) if !matches!(sig.ret, Ty::Fallible(_)) => (**value).clone(),
+                _ => (*ret).clone(),
+            };
             unify(&sig.ret, &ret, &mut map);
         }
         let mut args = Vec::with_capacity(sig.generics.len());
@@ -10420,7 +10446,11 @@ impl<'a, 'c> Body<'a, 'c> {
                         (
                             Ty::Fn {
                                 params,
-                                ret: Rc::new(self.cx.table.subst(&sig.ret, &map)),
+                                ret: Rc::new(self.value_ret(
+                                    self.cx.table.subst(&sig.ret, &map),
+                                    sig.fallible,
+                                    expected,
+                                )),
                                 // Its own clauses, held to the type it is stored in (§6.7).
                                 kills: if sig.kills_unknown {
                                     FnKills::Unknown
@@ -10571,6 +10601,25 @@ impl<'a, 'c> Body<'a, 'c> {
         }
     }
 
+    /// The result of a function or method named as a value: `!-> T` for one that may fail, so
+    /// a call through it is a fallible call (spec §9). One that cannot fail has `-> T`, but
+    /// named where a fallible function type is wanted it is that type, since never failing is
+    /// one way to keep its promise; C gives it a function returning its value as a success
+    /// (spec §8.1). A value already of a plain function type has no such conversion.
+    fn value_ret(&self, ret: Ty, fallible: bool, expected: Option<&Ty>) -> Ty {
+        if fallible {
+            return Ty::fallible(ret);
+        }
+        match expected.map(|t| self.subst(t)) {
+            Some(Ty::Fn { ret: want, .. })
+                if matches!(*want, Ty::Fallible(_)) && !matches!(ret, Ty::Fallible(_)) =>
+            {
+                Ty::fallible(ret)
+            }
+            _ => ret,
+        }
+    }
+
     /// `Counter::add` as a value: a function whose first parameter is the receiver, `&mut
     /// Counter` for a `&mut self` method, followed by the method's own (spec §8.1, T-0261).
     /// `Pair<i32>::bump` instantiates the owner; a generic method's arguments are written,
@@ -10626,7 +10675,11 @@ impl<'a, 'c> Body<'a, 'c> {
         };
         let ty = Ty::Fn {
             params,
-            ret: Rc::new(self.cx.table.subst(&value_sig.ret, &map)),
+            ret: Rc::new(self.value_ret(
+                self.cx.table.subst(&value_sig.ret, &map),
+                sig.fallible,
+                expected,
+            )),
             // Its own clauses, held to the type it is stored in, as a function's are (§6.7).
             kills: if sig.kills_unknown {
                 FnKills::Unknown

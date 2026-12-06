@@ -2384,6 +2384,15 @@ impl<'g, 'a> Lower<'g, 'a> {
                 } else {
                     self.returned(v)
                 };
+                // `return g()`, `g` fallible, in a body that is too: `g`'s failure is this
+                // body's, and its value this body's success (spec §9.5). The checker allows it
+                // only here.
+                if self.body.fallible
+                    && matches!(&vty, Ty::Fallible(i) if !matches!(**i, Ty::Never))
+                {
+                    self.return_passed(x, &vty);
+                    return;
+                }
                 let ret = self.body.ret.clone();
                 let is_error = matches!(vty, Ty::Builtin(_))
                     || matches!(&vty, Ty::Fallible(i) if matches!(**i, Ty::Never));
@@ -2429,6 +2438,22 @@ impl<'g, 'a> Lower<'g, 'a> {
         let name = self.fresh("r");
         self.push(Stmt::Decl { ty: rc, name: name.clone(), init: Some(x) });
         Expr::raw(name)
+    }
+
+    /// Returns what the fallible call `x`, of type `ty`, gave: its error as this body's, or its
+    /// value as this body's success.
+    fn return_passed(&mut self, x: Expr, ty: &Ty) {
+        let r = self.temp_of(ty, x);
+        let void = matches!(ty, Ty::Fallible(i) if matches!(**i, Ty::Void));
+        let good = self.nested(|l| {
+            if void {
+                l.finish_return();
+            } else {
+                l.return_result(r.clone().field("value"), false);
+            }
+        });
+        let bad = self.nested(|l| l.return_result(r.clone().field("error"), true));
+        self.push(Stmt::If { cond: r.field("ok"), then: good, els: bad });
     }
 
     fn finish_return(&mut self) {
@@ -3971,7 +3996,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                                 self.flat_wrapper(&f, &b, &params, &ret)
                             }
                             (None, Ty::Fn { params, ret, .. }) => {
-                                Expr::raw(self.g.fn_value(&f, &params, &ret))
+                                let fails = matches!(
+                                    self.g.table.get(sym),
+                                    Some(ItemSig::Fn(s)) if s.fallible
+                                );
+                                Expr::raw(self.g.value_of_type(&f, fails, &params, &ret))
                             }
                             _ => Expr::raw(f),
                         }
@@ -3990,9 +4019,16 @@ impl<'g, 'a> Lower<'g, 'a> {
                 } else {
                     self.g.method_instance_name(owner, &oargs, &name, &margs)
                 };
+                let fails = self.g.table.with_bases(owner).into_iter().any(|s| {
+                    self.g
+                        .table
+                        .methods_sig(s)
+                        .and_then(|m| m.methods.get(&name))
+                        .is_some_and(|m| m.fallible)
+                });
                 match (f, ty.clone()) {
                     (Some(f), Ty::Fn { params, ret, .. }) => {
-                        Expr::raw(self.g.fn_value(&f, &params, &ret))
+                        Expr::raw(self.g.value_of_type(&f, fails, &params, &ret))
                     }
                     (Some(f), _) => Expr::raw(f),
                     (None, _) => self.unsupported("a method used as a value"),

@@ -720,6 +720,9 @@ pub enum TypeKind {
         /// type needs one only when its `in` or `kills` clause names it (spec §6.7).
         param_names: Vec<Option<Ident>>,
         ret: Option<Box<Type>>,
+        /// `!->`: a function stored in it may fail, and a call through it is a fallible call
+        /// (spec §9). One that cannot fail converts to it where it is named (spec §8.1).
+        fallible: bool,
         /// `-> &T in (a, b)`: where the result of a function stored in it may point (spec
         /// §6.7), or, ending at `@home`, whose home an owned result is in (D-0097). Empty when
         /// no `in` is written.

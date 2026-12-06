@@ -2,7 +2,7 @@
 id: T-0431
 title: A function type's !-> is kept, so a fn value and a closure may be fallible
 milestone: M12
-status: open
+status: done
 kind: bug
 area: language
 where: `crates/dz_parse/src/ty.rs` (the function type: `eat(Arrow) || eat(BangArrow)`, which drops which one it was); `crates/dz_ast` `TypeKind::Fn`; `crates/dz_hir/src/ty.rs` `Ty::Fn`; `crates/dz_check/src/check.rs` `fn closure` (where a closure's result comes from the expected type) and the call of a fn value
@@ -28,6 +28,24 @@ the error, and a call of the value cannot be followed by `?` or `catch`.
 - `dz_c`: a fallible function's C signature already exists for named functions; a fn value's
   pointer type and a closure's lifted function take the same one.
 
+**Done 2026-12-06 with T-0344 (r213).** `TypeKind::Fn` carries `fallible`, set by `!->`.
+`Ty::Fn` needed no flag of its own: its `ret` is `Ty::Fallible(T)`, which is what a call of a
+fallible function already has, so a call through the value is fallible with no new path, and a
+closure whose expected type is `!->` was already one. Dazzle has no `?`, `catch` or `throw`:
+the call is handled by `or`, and a closure's `or return` and `error(…)` go to the closure.
+A plain function converts to a `!->` type where it is named, not the other way (T-0344).
+
 **Tests.** A run fixture calling a fallible closure with `?` and with `catch`; an errors file
 for a fallible fn given where a plain `view fn` is expected; `typed/` and `typeerrors/` a
 case each.
+
+They are `tests/run/fallible_fn_values`, `tests/errors/fallible_fn_as_plain_fn.dz`,
+`plain_fn_value_as_fallible.dz` and `fallible_fn_value_unhandled.dz`, `fallible_values_type_check`
+in `typed/` and `fallible_as_plain` in `typeerrors/`, plus the parser and formatter corpora.
+
+## Where the code is
+
+| Piece | Where |
+|---|---|
+| `!->` in a function type | the function type in `crates/dz_parse/src/ty.rs`; `TypeKind::Fn::fallible` in `crates/dz_ast/src/lib.rs`; printed in `dump.rs` and `crates/dz_fmt/src/lib.rs` |
+| The type: `ret` is `Ty::Fallible` | the `TypeKind::Fn` arm of type lowering, and `name_of`, in `crates/dz_check/src/lib.rs` |

@@ -1,0 +1,74 @@
+enum Failure : u32 {
+    Odd
+}
+
+fn half(r: i64) !-> i64 {
+    if r % 2 != 0 {
+        return error(Failure::Odd, "odd")
+    }
+    return r / 2
+}
+
+fn double(r: i64) -> i64 {
+    return r * 2
+}
+
+fn check(r: i64) !-> void {
+    if r < 0 {
+        return error(Failure::Odd, "negative")
+    }
+}
+
+struct Counter {
+    pub n: i64
+
+    pub fn take(&mut self, k: i64) !-> i64 {
+        if k > n {
+            return error(Failure::Odd, "too many")
+        }
+        n -= k
+        return n
+    }
+}
+
+fn apply(f: fn(r: i64) !-> i64, x: i64) -> i64 {
+    return f(x) or -1
+}
+
+fn twice(f: fn(r: i64) !-> i64, x: i64) !-> i64 {
+    let once = f(x) or return
+    return f(once)
+}
+
+fn run(f: view fn(r: i64) !-> i64, x: i64) -> i64 {
+    return f(x) or -1
+}
+
+fn main() {
+    let f = half
+    println!("{} {}", f(8) or 0, f(7) or -1)
+    let g: fn(r: i64) !-> i64 = double
+    println!("{} {}", apply(half, 6), apply(double, 6))
+    println!("{}", g(5) or 0)
+    println!("{} {}", twice(half, 12) or 0, twice(half, 6) or -9)
+    let k = check
+    k(1) or println!("not reached")
+    k(-1) or println!("refused")
+    let taking = Counter::take
+    let mut counter = Counter{ n: 5 }
+    println!("{} {}", taking(&mut counter, 2) or -1, taking(&mut counter, 9) or -1)
+    let v: view fn(r: i64) !-> i64 = fn(r: i64) !-> i64 {
+        let h = half(r) or return
+        return h + 1
+    }
+    println!("{} {}", v(4) or 0, v(3) or -2)
+    let step: i64 = 10
+    println!("{}", run(fn(r) { return r + step }, 1))
+    println!("{} {}", run(fn(r) {
+        let h = half(r) or return
+        return h + step
+    }, 4), run(fn(r) {
+        let h = half(r) or return
+        return h + step
+    }, 3))
+}

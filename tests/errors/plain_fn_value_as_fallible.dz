@@ -1,0 +1,16 @@
+// expect: DZ0501
+// A function that cannot fail fits a `!->` function type where it is named; a value already
+// of a plain function type does not, as it has no stand-in that returns a success (spec §8.1).
+
+fn double(r: i64) -> i64 {
+    return r * 2
+}
+
+fn apply(f: fn(r: i64) !-> i64, x: i64) -> i64 {
+    return f(x) or -1
+}
+
+fn main() {
+    let plain: fn(r: i64) -> i64 = double
+    println!("{}", apply(plain, 3))
+}

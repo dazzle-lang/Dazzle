@@ -12,7 +12,8 @@ construct:
 `T?` is a **type**. `!` is a **signature marker** and never a type — there is no `T!` to
 store in a field, annotate a `let` with, or point at. That asymmetry is deliberate: an
 optional is a data shape, a failure is control flow, and the notation now says so.
-`[DECIDED — 18.7]`
+`[DECIDED — 18.7]` A function type is a signature, so it carries the marker as one does,
+`fn(&str) !-> i32`, and a call through a value of it is a fallible call (§8.1).
 
 ## 9.1 Producing them
 

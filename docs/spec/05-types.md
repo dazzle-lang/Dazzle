@@ -395,6 +395,7 @@ be absent is `(&[]T)?`, a reference or nothing, as text that may be absent is `(
 (i32, f32)              tuple
 T?                      optional  — see §5.6; built in, not a library type
 fn(i32, f32) -> bool    function pointer
+fn(&str) !-> i32        a function that may fail (§8.1, §9)
 view fn(i32) -> bool    a closure, or a function, of that signature (§7.8)
 ```
 

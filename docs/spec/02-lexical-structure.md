@@ -108,7 +108,7 @@ compile-time format-string checking instead (§12.9). `[PROPOSED]`
 ..  ..=                    exclusive / inclusive range
 ->                         return type
 ?                          postfix optional-type suffix (§5.6)
-!->                        fallible return marker, in a function signature only (§9)
+!->                        fallible return marker, in a signature or a function type only (§9)
 or                         failure clause (§9.4)
 #[...]                     attribute
 #                          compiler intrinsic / macro invocation

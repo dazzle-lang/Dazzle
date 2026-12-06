@@ -852,6 +852,7 @@ pub fn type_str(t: &Type) -> String {
             params,
             param_names,
             ret,
+            fallible,
             ret_ties,
             kills,
             sends,
@@ -872,7 +873,9 @@ pub fn type_str(t: &Type) -> String {
                     })
                     .collect::<Vec<_>>()
                     .join(", "),
-                ret.as_ref().map(|r| format!(" -> {}", type_str(r))).unwrap_or_default(),
+                ret.as_ref()
+                    .map(|r| format!(" {} {}", if *fallible { "!->" } else { "->" }, type_str(r)))
+                    .unwrap_or_default(),
                 in_str(ret_ties),
                 kills_str(kills, true),
                 sends_in(sends, true),
