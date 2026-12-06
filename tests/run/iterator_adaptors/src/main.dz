@@ -36,4 +36,22 @@ fn main() {
         print!("{} ", id)
     }
     println!("")
+    // A keyed container hands its closure a tuple holding a view, `(Key<Unit>, &Unit)`,
+    // taken apart or read by part (T-0446).
+    let mut by_key = SlotMap<Unit>()
+    let _ = by_key.insert(Unit{ id: 4, hp: 2 })
+    let _ = by_key.insert(Unit{ id: 5, hp: 0 })
+    let _ = by_key.insert(Unit{ id: 6, hp: 7 })
+    for _, &u in by_key.filter(fn(entry) { return entry.1.hp > 0 }) {
+        print!("{} ", u.id)
+    }
+    let least = 3
+    let strong = fn(entry: (Key<Unit>, &Unit)) -> bool {
+        let (_, u) = entry
+        return u.hp > least
+    }
+    for _, &u in by_key.filter(strong) {
+        print!("{} ", u.id)
+    }
+    println!("")
 }

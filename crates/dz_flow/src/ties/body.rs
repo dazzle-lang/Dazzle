@@ -1035,7 +1035,11 @@ fn analyse_assuming(
         let l = body.local(*local);
         // A view taken by value is a view input too: what it views is the caller's
         // (spec §6.7, D-0093).
-        if super::points(&l.ty) || l.name == "self" || table.placed_as_view(&l.ty) {
+        // So is a tuple holding one, `(Key<T>, &T)`, which a keyed container's `filter` and
+        // `map` hand a closure: each part views what the whole does (T-0446).
+        let tuple_of_views = matches!(l.ty, Ty::Tuple(_)) && super::contains_views(&l.ty, table);
+        if super::points(&l.ty) || l.name == "self" || table.placed_as_view(&l.ty) || tuple_of_views
+        {
             let origin = Origin::at(Place::local(*local));
             cx.state.insert(*local, Value { views: vec![origin], ..Value::default() });
         }
