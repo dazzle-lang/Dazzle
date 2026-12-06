@@ -3893,3 +3893,12 @@ untyped constant the unscoped enumerator also is, `sdl::SDL_QUIT` for
 one side", so the agent cast at every comparison. The written path is read from the source,
 so the one helper (`c_enumerator_constant`) serves a comparison and `expect`, which has only
 a span.
+
+## The primer, the guide and the README say the output is C (T-0419, M20; 2026-12-06)
+
+The primer, which `dz doc` serves and an agent reads first, still said 0.3's story: the output
+C++17, C libraries only, and "no CMake". It now says `dz` compiles to C, imports C++ headers
+through generated C wrappers (D-0146), and builds a library from its sources or its own CMake
+(D-0090), with SDL's recipe beside raylib's. The agent guide and the README said "no CMake" too;
+the README's 0.4 paragraph now says C output is done. On the website only `why-dazzle` was
+stale.

@@ -74,7 +74,8 @@ Fix every error and warning, then add a `#[test]` for what you wrote.
 
 ## A window and drawing: raylib
 
-`dz` builds C libraries from source, with no CMake. This `dazzle.toml` fetches raylib the
+`dz` builds a C library from its sources, as here, or with its own CMake (`cmake = "."` in
+place of `sources`, as `dz examples show sdl3` does for SDL). This `dazzle.toml` fetches raylib the
 first time and pins it in `dazzle.lock`; after that the build needs no network. On Linux it
 needs the X11 and OpenGL development packages (`libx11-dev`, `libgl1-mesa-dev` and the
 Xrandr, Xinerama, Xcursor and Xi ones).

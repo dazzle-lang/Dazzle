@@ -2,7 +2,7 @@
 id: T-0419
 title: The primer says the output is C++17, that Dazzle calls C only, and that dz builds libraries with no CMake
 milestone: M20
-status: open
+status: done
 kind: bug
 area: llm-tooling
 ---
@@ -25,3 +25,18 @@ is a leftover in a checkout, not the docs.
 `cmake` recipes beside source ones, and C++ through wrappers. Then the website's hand-written
 pages under `/next/` (the tour and start pages in `../dazzle-lang.github.io`), by that
 repository's rules. Search the primer for other C++-era claims while there.
+
+## Where the code is
+
+| What | Where |
+|---|---|
+| The primer, served by `dz doc primer` and written into a project by `dz new --agent` | `docs/primer.md`: its opening paragraph, the command table, "C and C++" |
+| The agent's guide | `docs/agents/write-a-program.md`, "A window and drawing" |
+| The README | "Dazzle is changing direction", the raylib paragraph, "0.4 is being built" |
+| The website | `../dazzle-lang.github.io/src/content/docs/start/why-dazzle.md`; the tour's `cpp-interop.md` already said what `master` does |
+
+**Done 2026-12-06.** The primer says the output is C (0.3's C++17 named as the past),
+C++ headers through generated wrappers (D-0146), and a `cmake` recipe beside a source one,
+with SDL's as the example; the guide and the README the same. The README's "from 0.4, a C
+compiler is enough" is right as it stands, since 0.3 is the release. On the site only
+`why-dazzle` still said `dz` writes C++17.

@@ -32,8 +32,8 @@ calls C libraries straight from their headers, without writing bindings.
 > - **Cranelift**, generating code inside `dz` itself, for even faster builds and a **JIT**,
 >   which is what hot reload is built on (planned).
 >
-> Its foreign interface is **C's**: C++ libraries are reached through their C APIs. The
-> section below explains why.
+> Its foreign interface is **C's**. C++ headers are still imported, and the C reaches them
+> through `extern "C"` wrappers `dz` generates. The section below explains why.
 
 ## Why Dazzle left C++ behind
 
@@ -278,8 +278,8 @@ fn main() {
 ```
 
 A `dazzle.toml` manifest names the library's source, fetched with git and pinned
-in `dazzle.lock`, and the headers to import. `dz` builds it, with no CMake, and
-exposes its API as a Dazzle module: functions, structs, enums, constants and
+in `dazzle.lock`, and the headers to import. `dz` builds it from its sources, or with
+the library's own CMake where it has one, as SDL does, and exposes its API as a Dazzle module: functions, structs, enums, constants and
 macros. raylib, SDL, RGFW, sokol, stb, miniaudio and Box2D are all used this way
 in the examples.
 
@@ -366,10 +366,9 @@ unfinished. 0.3 has most of safe multithreading: `parallel for` loops, `parallel
 threads, a mutex and atomics, checked at compile time; closures, channels and `Once` are
 still to come. Freestanding embedded targets are not implemented yet.
 
-**0.4 is being built.** Its first item is C output: the C backend on `master` already builds
-most of the test programs, and the C++ backend goes once it builds them all. The rest of
-threads (closures, channels, `Once`), doc tests and a faster editor follow. After 0.4, the
-Cranelift backend and hot reload through its JIT.
+**0.4 is being built.** Its first item, C output, is done: `master` compiles to C, and the
+C++ backend is gone. The rest of threads (closures, channels, `Once`), doc tests and a
+faster editor follow. After 0.4, the Cranelift backend and hot reload through its JIT.
 
 Dazzle's defined-behavior guarantee applies to **single-threaded safe Dazzle
 code**. `unsafe` blocks and the C libraries you call carry their own safety

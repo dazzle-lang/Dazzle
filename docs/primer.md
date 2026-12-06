@@ -1,8 +1,9 @@
 # Dazzle primer
 
-Dazzle is a systems language for the places C++ is used. 0.3 compiles to C++17; from 0.4 it
-compiles through a C backend (any C compiler builds its output), with a Cranelift backend
-planned beside it, and calls C libraries only (D-0145). It is close
+Dazzle is a systems language for the places C++ is used. It compiles to C, which any C
+compiler builds (clang, GCC, MSVC, or the TCC `dz` ships), with a Cranelift backend planned
+beside it; 0.3 compiled to C++17 (D-0145). It calls C libraries from their headers, and C++
+ones through C wrappers `dz` generates (D-0146). It is close
 enough to C++ and Rust to mislead you, so read "What is not like C++ or Rust" before writing.
 Every `dz` block here is a whole program that compiles; a block marked as an error is refused
 with the code shown. `dz explain DZ0401` gives any code's rule with a wrong and a right
@@ -13,7 +14,7 @@ program.
 ```text
 dz new hello          a project: dazzle.toml, src/main.dz, a test
 dz run                build and run          dz test       run every #[test]
-dz check              errors only, no C++    dz check --format=json   for a tool
+dz check              errors only, no C      dz check --format=json   for a tool
 dz fix                apply the fixes the compiler is sure of (--dry-run to see them)
 dz fmt                format                 dz explain DZ0401        a diagnostic
 dz api File           signatures and docs    dz api search <words>    find a function
@@ -529,8 +530,8 @@ fn main() {}
 
 ## C and C++
 
-`dazzle.toml` describes a C or C++ library and `dz` builds it from source, with no CMake
-(spec §15):
+`dazzle.toml` describes a C or C++ library and `dz` builds it, from its sources or with its
+own CMake (spec §15):
 
 ```text
 [dependencies]
@@ -544,6 +545,22 @@ sources      = ["*.c"]
 include_dirs = ["."]
 import       = ["raylib.h"]
 ```
+
+A library built by its own CMake, as SDL is, names the folder with its `CMakeLists.txt`
+in place of `sources`; `dz` runs it with its own compilers and imports what it installs:
+
+```text
+[cpp.libs.sdl3]
+git     = "https://github.com/libsdl-org/SDL"
+rev     = "829a65d769d935c4852f8159e964312c0957260a"
+cmake   = "."
+options = { SDL_SHARED = false, SDL_STATIC = true }
+import  = ["SDL3/SDL.h"]
+```
+
+A C++ header is imported too, its classes, overloads and named template instances: the C
+reaches them through `extern "C"` wrappers `dz` generates and compiles with a C++
+compiler, as `examples/sdl3` does for Dear ImGui (D-0146).
 
 Text for C ends in a zero byte: pass a literal as it is, and a `String` as `name.as_cstr()`
 (a `&str` cannot be passed). A raw pointer is `^T` or `^mut T`; reading through one, or calling C that may keep a pointer,
