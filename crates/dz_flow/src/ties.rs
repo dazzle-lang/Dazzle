@@ -385,7 +385,28 @@ fn keyed_element(key: &ties::Key) -> Step {
         _ => key.clone(),
     };
     key.hash(&mut h);
-    Step::Element(if key.concrete() { Index::Type(h.finish()) } else { Index::Generic(h.finish()) })
+    let hash = h.finish();
+    if !key.concrete() {
+        return Step::Element(Index::Generic(hash));
+    }
+    KEY_TYPES.with(|k| {
+        k.borrow_mut().entry(hash).or_insert_with(|| key.0.clone());
+    });
+    Step::Element(Index::Type(hash))
+}
+
+thread_local! {
+    /// The type behind each [`Index::Type`] hash this thread made, so that a message can name
+    /// a type's part as it is written, `m@[Position]`, and not as the private field holding
+    /// it (T-0285). A step keeps the hash, which is `Copy` and compared often; a memo of
+    /// what was hashed changes no result. `Ty` is not `Send`, and a module's flow check runs
+    /// on one thread from the steps to the message.
+    static KEY_TYPES: RefCell<HashMap<u64, Ty>> = RefCell::new(HashMap::new());
+}
+
+/// The type a part's hash was made from, if this thread made it.
+fn key_type(hash: u64) -> Option<Ty> {
+    KEY_TYPES.with(|k| k.borrow().get(&hash).cloned())
 }
 
 /// What `ty`'s keyed tie names for `key`, as canonical steps from `ty`: its declaration's

@@ -95,3 +95,22 @@ fn every_file_produces_exactly_what_it_expects() {
         assert!(seen.iter().any(|s| s == code), "no tests/errors case produces {code}");
     }
 }
+
+/// A place in one type's part is named by its key, `w@[List<Position>]`, and not as the private
+/// field holding it, `w.m_sets.m_entries[*]` (T-0285, spec §22.8): a part a call reaches
+/// through `get_mut`, and one a query ends in, as `parallel` reports them.
+#[test]
+fn a_type_part_is_named_by_its_key() {
+    for (file, path) in [
+        ("parallel_one_type_part_twice.dz", "`m@[Position].x`"),
+        ("parallel_query_reads_what_another_writes.dz", "`w@[List<Position>]`"),
+    ] {
+        // A copy of its own: `run`'s folder is named after the file, and the corpus test
+        // runs the same files beside this one.
+        let copy = std::env::temp_dir().join(format!("key_named_{file}"));
+        std::fs::copy(corpus().join(file), &copy).unwrap();
+        let (_, rendered) = run(&copy);
+        let _ = std::fs::remove_file(&copy);
+        assert!(rendered.contains(path), "{file}: no {path}\n{rendered}");
+    }
+}

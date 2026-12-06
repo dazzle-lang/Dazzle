@@ -1204,3 +1204,17 @@ binding `_` emitted its item as a statement, `(int32_t)(t_1 + dz_k);`, which cla
 warn has no effect (invariant 7). An unused item is cast to `void` now. An `i32` range
 spanning its type is four billion passes, too slow for a test, so the fixture spans `i64`,
 which the old count overflowed the same way.
+
+## A type's part named by its type (T-0285; 2026-12-06)
+
+DZ0424, and DZ0413 to DZ0415, spelled a place in one type's part as the private field holding
+it, `w.m_sets.m_entries[*]`, or as a tie naming every part, `w@sets`, so a conflict between
+two systems did not say which component. They name it now: `w@[List<Position>]`.
+
+A part's step holds a hash of its type, which is `Copy` and compared often, so the type is
+kept beside it rather than in it: each thread remembers the type behind each hash it made, and
+the report reads it back. The report matches the type's keyed tie, `tie @[T] =
+m_entries[T]@value`, against the place in two forms: a place that names the part, which a
+path may go on into (`m@[Position].x`), and one that ends in it, below the container keeping
+it, which is what a query's conflict is found as. A suggested clause names the part the same
+way.

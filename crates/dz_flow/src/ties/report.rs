@@ -1075,6 +1075,16 @@ fn tie_path_held(
     let mut out = Vec::new();
     let mut held = Vec::new();
     let mut ty = super::root_ty(body, table, place.local).peeled().clone();
+    // The steps with each element's index, beside them as `[*]`: a type's part is named by
+    // its key, `@[Position]`, where the type is known (T-0285).
+    let keyed: Vec<Step> =
+        place.steps.iter().filter(|s| !matches!(s, Step::Part(_))).cloned().collect();
+    // A place ending in a type's part is somewhere under the steps before it, in that part:
+    // what a conflict between two parts' users is found as.
+    let last_part = match place.steps.last() {
+        Some(Step::Part(super::Index::Type(h))) => super::key_type(*h),
+        _ => None,
+    };
     // A clause and a message name elements as `[*]`, whatever index the caller used.
     let place = &place.unkeyed();
     let steps = &place.steps;
@@ -1091,6 +1101,32 @@ fn tie_path_held(
             // be followed into their fields: `m_bags[*]@value.items`, not `List`'s and
             // `Box`'s private `m_data` and `m_ptr`.
             let mut best: Option<(Option<String>, usize, Ty)> = None;
+            // The type's keyed tie, `tie @[T] = m_entries[T]@value`, for the first part the
+            // rest of the place is in whose type this thread hashed: one it names, which a
+            // path may go on into, or one it ends in, from above the part's own steps.
+            let mut part: Option<(Ty, usize, Ty)> = None;
+            let named = keyed[i..].iter().find_map(|s| match s {
+                Step::Element(super::Index::Type(h)) => super::key_type(*h),
+                _ => None,
+            });
+            let key =
+                named.clone().map(|k| (k, false)).or_else(|| Some((last_part.clone()?, true)));
+            if let Some((key, ends_in)) = key {
+                let key = dz_check::ties::Key(key);
+                if let Some((rep, end)) = super::keyed_tie_steps(table, res, &ty, &key) {
+                    if !rep.is_empty() && !ends_in && keyed[i..].starts_with(&rep) {
+                        part = Some((key.0, rep.len(), end));
+                    } else if ends_in {
+                        // The part is under the container keeping it, whatever of the
+                        // container's own memory the place goes on into.
+                        let element = super::keyed_element(&key);
+                        let holder = rep.iter().position(|s| *s == element).unwrap_or(rep.len());
+                        if keyed[i..].starts_with(&rep[..holder]) {
+                            part = Some((key.0, keyed.len() - i, end));
+                        }
+                    }
+                }
+            }
             for decl in dz_check::ties::tie_decls(table, *sym) {
                 let name = decl.name.clone();
                 let Some(first) = decl.paths.first() else { continue };
@@ -1134,6 +1170,15 @@ fn tie_path_held(
                 {
                     best = Some((name, rep.len(), end));
                 }
+            }
+            if let Some((key, len, end)) =
+                part.filter(|p| best.as_ref().map_or(true, |b| p.1 >= b.1))
+            {
+                held.push(ty.clone());
+                out.push(TieStep::Keyed(written_type(res, body, &key), Span::DUMMY, true));
+                i += len;
+                ty = end;
+                continue 'outer;
             }
             if let Some((name, len, end)) = best {
                 held.push(ty.clone());
@@ -1186,6 +1231,19 @@ fn tie_path_held(
         ident(&body.local(place.local).name)
     };
     (TiePath { span: Span::DUMMY, module, root, steps: out }, held)
+}
+
+/// `key` as a type in a tie path, spelled as `body`'s file names it: a message prints it and
+/// nothing resolves it, so it is one name of the whole spelling.
+fn written_type(res: &Resolution, body: &Body, key: &Ty) -> dz_ast::Type {
+    let name = dz_check::type_name_in_file(res, body.file, key);
+    let segment = dz_ast::PathSegment {
+        span: Span::DUMMY,
+        name: Ident::new(Span::DUMMY, &name),
+        generics: Vec::new(),
+    };
+    let path = dz_ast::Path { span: Span::DUMMY, segments: vec![segment] };
+    dz_ast::Type { span: Span::DUMMY, kind: dz_ast::TypeKind::Path(path) }
 }
 
 /// The ties a fix declares so that a clause can name memory behind a field its function's
