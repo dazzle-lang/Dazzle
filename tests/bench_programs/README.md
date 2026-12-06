@@ -146,6 +146,16 @@ report times all three:
 | `disjoint` | the storages a system needs are taken at once (`get_disjoint_mut` on the world's list of them), and the loops walk rows by index, taking two velocities at once with `get_disjoint_mut` where one unit writes another's |
 | `cell` | velocity and health are stored as `Cell`s, so every query borrows the world shared and nests as in Dazzle; a write is a `get` and a `set` |
 
+**Across cores** (T-0295). As written, neither system can split its loop: each writes a
+unit other than its pass's own. `battle <units> <steps> parallel` runs the Dazzle half's
+other versions of both, each a `parallel for` (spec §22.3) whose pass writes only its unit's
+slot of a list made before the loop, from copies of the positions every pass reads, with a
+serial loop that puts the slots back. `separate`'s slot adds its pushes in the order the
+serial pair walk would have, and `fight` splits only the search for the nearest enemy, so
+the checksum is the serial run's, which `parallel_args.txt` has the test suite check. The
+mode is Dazzle's alone and the timed runs leave it out: a half on every core beside serial
+ones is not the comparison this table makes.
+
 All five programs print the same checksum. Both Dazzle and Rust check
 every index; C++ checks none. `ecs` and `raytrace` both get `-ffp-contract=off`, so that the
 floating-point sums agree to the bit.

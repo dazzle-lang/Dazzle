@@ -2,7 +2,7 @@
 id: T-0295
 title: The ECS battle's separate and fight write other units, so no parallel for can take them
 milestone: M19
-status: open
+status: done
 kind: design
 area: concurrency
 ---
@@ -68,9 +68,34 @@ C++, so "clang++" and "g++" in the tables are the compilers that built the Dazzl
 Dazzle now builds through C (T-0342), so whoever picks this up measures again with clang and
 gcc; the C++ and Rust halves (`main.cpp`, `rust/`) are unchanged.
 
+## Built (2026-12-06)
+
+The user chose the opt-in mode: `battle <units> <steps> parallel` runs `separate_parallel`
+and `fight_parallel`, option 2 above, in place of `separate` and `fight`; with no third
+argument the program is the serial one the C++ and Rust halves are compared with. The
+storages are read into local lists before each loop, so the library needed nothing new (no
+`Storage::at`), and a unit is found by entity when its slot is put back, so nothing assumes
+the storages share their row order. The test suite runs the battle a second time with
+`parallel_args.txt` added and requires the serial checksum.
+
+Measured on 2026-12-06, built through C with `DZ_CFLAGS=-ffp-contract=off`, best of five
+interleaved runs, 16 cores, same checksum in every row:
+
+| Case | Serial | Parallel | CPU time |
+|---|---:|---:|---|
+| 600 units, 100 steps, clang | 119 ms | 18 ms | 0.12 → 0.17 s |
+| 600 units, 100 steps, gcc | 105 ms | 19 ms | 0.10 → 0.18 s |
+| 8000 units, 20 steps, clang | 3947 ms | 346 ms | 3.95 → 4.85 s |
+| 8000 units, 20 steps, gcc | 3429 ms | 370 ms | 3.43 → 5.29 s |
+
+`movement` stays serial: it is linear, and a pass through the world would lend it (§22.12).
+The other half of M19's proof, systems side by side in a `parallel` block, waits on a tie
+per component (T-0301).
+
 ## Where the code is
 
 | Piece | Location |
 |---|---|
-| The systems | `tests/bench_programs/ecs/src/main.dz` (`separate`, `fight`); `main.cpp` and `rust/src` beside it |
+| The systems | `tests/bench_programs/ecs/src/main.dz` (`separate`, `fight`, and `separate_parallel`, `fight_parallel` for the `parallel` mode); `main.cpp` and `rust/src` beside it |
+| The checksum check | `crates/dz/tests/run.rs`, `whole_program_benchmarks_agree_with_their_cpp_halves`, reading `parallel_args.txt` |
 | The criterion | `docs/spec/19-roadmap.md`, M19's row |

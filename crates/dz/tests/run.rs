@@ -2668,6 +2668,15 @@ fn whole_program_benchmarks_agree_with_their_cpp_halves() {
             module.clone()
         });
         let dazzle = checksum(&Command::new(&exe).args(&args).output().unwrap(), &name);
+        // A program with a mode that splits its work across cores (`ecs`'s `parallel`,
+        // T-0295) names it in `parallel_args.txt`; that run computes what the serial one does.
+        if let Ok(extra) = std::fs::read_to_string(dir.join("parallel_args.txt")) {
+            let split = checksum(
+                &Command::new(&exe).args(&args).args(extra.split_whitespace()).output().unwrap(),
+                &format!("{name} {}", extra.trim()),
+            );
+            assert_eq!(dazzle, split, "{name}: its parallel mode computes something else");
+        }
 
         let cpp_exe =
             scratch.join(if cfg!(windows) { format!("{name}.exe") } else { name.clone() });

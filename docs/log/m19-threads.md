@@ -1137,3 +1137,15 @@ drop leaves the scope once its `let` has moved it out.
 ThreadSanitizer, on the test's `or return` case, found two workers making errors at once
 into the runtime's one ring of four messages; it is each thread's own now. T-0435 records a
 region skipping a `drop` that prints, met writing the test.
+
+## The ECS battle across cores (T-0295; 2026-12-06)
+
+The user chose an opt-in mode over changing the benchmark: `battle <units> <steps> parallel`
+runs `separate` and `fight` as `parallel for` loops whose passes write only their own unit's
+slot of a list made before the loop, and a serial loop puts the slots back. A unit's slot
+adds its pushes in the order the serial pair walk would have, so the checksum is the serial
+run's on both compilers, and the C++ and Rust halves did not change. With no third argument
+the program is still the one compared with them. 8000 units and 20 steps go from 3.9 s to
+0.35 s with clang and from 3.4 s to 0.37 s with gcc, on 16 cores; `movement`, linear, stays
+serial. The test suite runs the battle again with `parallel_args.txt` and requires the same
+checksum.

@@ -164,6 +164,116 @@ fn reinforce(world: &mut World) kills world@entities, world@components {
     fallen.count += dead.len() as u64
 }
 
+// `battle <units> <steps> parallel` runs `separate` and `fight` split across cores (T-0295).
+// A pass writes only its own unit's slot of a list made before the loop, from copies of what
+// every pass reads, and a serial loop puts the slots back. The checksum is the serial run's:
+// a unit's slot adds its pushes in the order the serial pair walk would have, and the search
+// `fight` splits reads nothing the damage and steering after it change. `movement` stays
+// serial: it is linear, and through the world a pass would lend it (spec §22.12).
+
+/// What `separate` does, one pass per unit: its velocity, pushed by every unit too close.
+fn separate_parallel(world: &mut World) {
+    let mut units = List<Entity>()
+    let mut places = List<Position>()
+    let mut slots = List<Velocity>()
+    for e, &p, &v in world.query2<Position, Velocity>() {
+        units.push(e)
+        places.push(Position{ x: p.x, y: p.y })
+        slots.push(Velocity{ x: v.x, y: v.y })
+    }
+    let n = units.len()
+    parallel for k, &mut v in slots.indexed() {
+        let me = units[k].index
+        let px = places[k].x
+        let py = places[k].y
+        for r in 0..n {
+            if r == k {
+                // The serial walk's own row: each pair with a unit of a higher index.
+                for s in 0..n {
+                    if me < units[s].index {
+                        let dx = px - places[s].x
+                        let dy = py - places[s].y
+                        let d2 = dx * dx + dy * dy
+                        if d2 < PERSONAL {
+                            let push = (PERSONAL - d2) * PUSH
+                            v.x += dx * push
+                            v.y += dy * push
+                        }
+                    }
+                }
+            } else if units[r].index < me {
+                // Another row's pair with this unit, which the serial walk takes there.
+                let dx = places[r].x - px
+                let dy = places[r].y - py
+                let d2 = dx * dx + dy * dy
+                if d2 < PERSONAL {
+                    let push = (PERSONAL - d2) * PUSH
+                    v.x -= dx * push
+                    v.y -= dy * push
+                }
+            }
+        }
+    }
+    let velocity = world.storage<Velocity>()
+    for k in 0..n {
+        let v = velocity.get_mut(units[k]) or unreachable
+        v.x = slots[k].x
+        v.y = slots[k].y
+    }
+}
+
+/// The nearest enemy a unit found, and how far it is.
+struct Aim {
+    pub target: Entity? = none
+    pub d2: f32 = 0
+    pub dx: f32 = 0
+    pub dy: f32 = 0
+}
+
+/// What `fight` does: every unit's search for the nearest enemy in a pass of its own, then
+/// the strikes and the steering one after another, in the serial order.
+fn fight_parallel(world: &mut World) {
+    let mut units = List<Entity>()
+    let mut places = List<Position>()
+    let mut sides = List<u32>()
+    let mut aims = List<Aim>()
+    for e, &p, &t in world.query2<Position, Team>() {
+        units.push(e)
+        places.push(Position{ x: p.x, y: p.y })
+        sides.push(t.side)
+        aims.push(Aim{})
+    }
+    let n = units.len()
+    parallel for k, &mut aim in aims.indexed() {
+        for r in 0..n {
+            if sides[r] != sides[k] {
+                let dx = places[r].x - places[k].x
+                let dy = places[r].y - places[k].y
+                let d2 = dx * dx + dy * dy
+                if aim.target == none || d2 < aim.d2 {
+                    aim.target = units[r]
+                    aim.d2 = d2
+                    aim.dx = dx
+                    aim.dy = dy
+                }
+            }
+        }
+    }
+    let health = world.storage<Health>()
+    let velocity = world.storage<Velocity>()
+    for k in 0..n {
+        let target = aims[k].target or continue
+        if aims[k].d2 < REACH {
+            let h = health.get_mut(target) or unreachable
+            h.hp -= 1
+        } else {
+            let v = velocity.get_mut(units[k]) or unreachable
+            v.x += aims[k].dx * STEER
+            v.y += aims[k].dy * STEER
+        }
+    }
+}
+
 /// How many units have fallen, a resource.
 struct Fallen {
     pub count: u64
@@ -181,6 +291,8 @@ fn main() {
     } else {
         100
     }
+    // `battle <units> <steps> parallel`: `separate` and `fight` split across cores.
+    let split = args.len() > 3 && args[3].as_str() == "parallel"
 
     let mut world = World()
     let mut rng = Rng{ state: 42 }
@@ -190,8 +302,13 @@ fn main() {
     world.set_resource(rng)
     world.set_resource(Fallen{ count: 0 })
     world.add_system(movement)
-    world.add_system(separate)
-    world.add_system(fight)
+    if split {
+        world.add_system(separate_parallel)
+        world.add_system(fight_parallel)
+    } else {
+        world.add_system(separate)
+        world.add_system(fight)
+    }
     world.add_system(reinforce)
     for _ in 0..steps {
         world.step()
