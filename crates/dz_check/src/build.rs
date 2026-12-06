@@ -99,6 +99,12 @@ impl BodyBuilder {
         }
     }
 
+    /// The type a value body's value is converted to: a field's default whose value is an
+    /// array, where the field is a slice, is that slice, made where the array is (T-0436).
+    pub(crate) fn set_ret(&mut self, ret: Ty) {
+        self.ret = ret;
+    }
+
     /// Record which overload of a method name the call `e` reached (T-0017).
     pub(crate) fn mark_method_key(&mut self, e: ExprId, key: String) {
         self.method_keys.push((e, key));

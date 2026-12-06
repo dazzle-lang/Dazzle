@@ -1,0 +1,43 @@
+// A constant array viewed as a slice, empty or not (T-0436): bound to a `let`, as a field's
+// default, sliced, and passed as an argument. A constant array of literals is one object in
+// static storage, so each view points at it and outlives the expression; an empty one was
+// built afresh at each use, which no slice could view and C refused to compile.
+
+const NONE: [0]i32 = []
+const SOME: [3]i32 = [4, 5, 6]
+
+struct Pair {
+    pub a: i32
+    pub b: i32
+}
+
+/// An empty array of structs, whose zero C must be told without a warning.
+const NO_PAIRS: [0]Pair = []
+
+fn sum(xs: &[]i32) -> i32 {
+    let mut total = 0
+    for x in xs {
+        total += x
+    }
+    return total
+}
+
+/// A view that starts out viewing nothing: its default is the empty constant.
+view struct Window {
+    pub items: &[]i32 = NONE
+}
+
+fn main() {
+    let empty: &[]i32 = NONE
+    let full: &[]i32 = SOME
+    println!("let: {} {} and {} {}", empty.len(), sum(empty), full.len(), sum(full))
+    println!("argument: {} {}", sum(NONE), sum(SOME))
+    println!("sliced: {} {}", sum(&SOME[1..]), sum(&NONE[0..0]))
+    let pairs: &[]Pair = NO_PAIRS
+    println!("pairs: {}", pairs.len())
+
+    let mut w = Window{}
+    println!("default: {} {}", w.items.len(), sum(w.items))
+    w.items = SOME
+    println!("set: {} {}", w.items.len(), sum(w.items))
+}

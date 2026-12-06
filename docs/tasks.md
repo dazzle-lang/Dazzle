@@ -26,7 +26,7 @@ open, moved as it stood, and C as Dazzle's output.
    with dependencies (T-0011); results handed back by a `parallel` block (T-0267, done
    2026-12-06, D-0153); `Once<T>` and a channel (T-0296, done 2026-12-06, D-0152); the ECS
    proof (T-0295, done 2026-12-06, as an opt-in mode; T-0301, done 2026-12-06, the battle on
-   one query over a pack, its 1.35x cost left to T-0436); per-type atomic counts (T-0278,
+   one query over a pack, as fast as query2 since T-0436); per-type atomic counts (T-0278,
    done 2026-12-06, D-0154); and what the ties check refuses that it could follow (T-0284,
    T-0285, T-0286, T-0298; T-0297 settled 2026-12-06 as a spec change, r210).
 3. **Working with an agent, the rest of M20.** Diagnostics for habits from Rust and C++

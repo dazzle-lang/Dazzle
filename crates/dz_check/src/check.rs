@@ -1239,6 +1239,14 @@ fn check_member(
                     let mut body = Body::new(cx, Some(sym), Ty::Void, owner, default.span);
                     let checked = body.expr(default, Some(&expected));
                     body.expect(&expected, &checked.ty, default.span);
+                    // An array where the field is a slice is viewed by its default's own
+                    // function, where a constant array is still the object in static
+                    // storage: a slice made where the default is used would view a copy.
+                    if matches!(expected.peeled_refs(), Ty::Slice { .. } | Ty::ConstSlice(_))
+                        && matches!(checked.ty.peeled_refs(), Ty::Array { .. })
+                    {
+                        body.hir.set_ret(expected.clone());
+                    }
                     body.finish_value(default.span, checked);
                 } else if let Some(index) = cx
                     .table

@@ -609,7 +609,12 @@ impl<'g, 'a> Lower<'g, 'a> {
             _ => None,
         };
         let ret = if value_body {
-            body_value_ty(body)
+            // A default the checker gave its field's type to convert to: a slice (T-0436).
+            if matches!(body.owner, BodyOwner::FieldDefault { .. }) && body.ret != Ty::Void {
+                body.ret.clone()
+            } else {
+                body_value_ty(body)
+            }
         } else {
             let ret = ctor_value.unwrap_or_else(|| body.ret.clone());
             if body.fallible {
@@ -6616,10 +6621,10 @@ fn literal_tree(body: &Body, e: ExprId) -> bool {
         ExprKind::Bool(_) => true,
         ExprKind::Char(_) => matches!(ex.ty, Ty::Char),
         ExprKind::Str(_) => matches!(ex.ty, Ty::Str | Ty::ConstStr),
+        // An empty one too, of any element type: `[0]T` holds one element C needs and
+        // nothing reads, zeroed, so a constant `[]` is an object a slice can view.
         ExprKind::ArrayLit(parts) => {
-            matches!(ex.ty, Ty::Array { .. })
-                && !parts.is_empty()
-                && parts.iter().all(|p| literal_tree(body, *p))
+            matches!(ex.ty, Ty::Array { .. }) && parts.iter().all(|p| literal_tree(body, *p))
         }
         ExprKind::Unary { op: UnaryOp::Neg, operand } => negated_literal(body, e, *operand),
         _ => false,
@@ -6717,7 +6722,12 @@ fn literal_text(g: &mut Gen<'_>, body: &Body, e: ExprId) -> Option<String> {
                 _ => return None,
             }
         }
-        ExprKind::ArrayLit(parts) if matches!(ty, Ty::Array { .. }) && !parts.is_empty() => {
+        // C's zero for anything, `{ 0 }`: gcc's `-Wmissing-braces` warns at `{ { 0 } }`
+        // where the element is a struct.
+        ExprKind::ArrayLit(parts) if matches!(ty, Ty::Array { .. }) && parts.is_empty() => {
+            "{ 0 }".to_owned()
+        }
+        ExprKind::ArrayLit(parts) if matches!(ty, Ty::Array { .. }) => {
             let mut inner = Vec::with_capacity(parts.len());
             for p in parts {
                 inner.push(literal_text(g, body, *p)?);

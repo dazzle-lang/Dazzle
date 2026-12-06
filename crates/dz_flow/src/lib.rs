@@ -417,7 +417,10 @@ impl<'a> Flow<'a> {
         // Spec §7.2: a function that promises a value has to produce one on every path.
         // A fallible signature is included — `!-> void` still has to say it succeeded,
         // but codegen supplies that, so only a real return type is checked here.
-        let wants_value = !matches!(self.body.ret, Ty::Void | Ty::Error | Ty::Never);
+        // A field's default is its value, as a constant's is; it has a type only when the
+        // checker gave it its field's to convert to (T-0436).
+        let wants_value = !matches!(self.body.ret, Ty::Void | Ty::Error | Ty::Never)
+            && !matches!(self.body.owner, hir::BodyOwner::FieldDefault { .. });
         if wants_value && !diverges && !self.body.blocks[self.body.root.index()].stmts.is_empty() {
             let ret = self.type_name(&self.body.ret);
             self.error(

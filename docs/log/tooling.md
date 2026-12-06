@@ -3997,3 +3997,14 @@ aside since its `return` leaves itself. A `return` marks the innermost clause. T
 leaves no HIR behind, as it does nothing. Nothing in `std`, the examples or the corpora wrote
 `or { return }` on a fallible call; `dz explain DZ0529`'s right example did, printing
 "failed" and returning, and now binds the error.
+
+## A constant array viewed as a slice points at one object (T-0438, M15; 2026-12-06)
+
+The ECS query's `walked: &[]Entity = NO_ENTITIES`, with `NO_ENTITIES` an empty constant
+array, checked and then failed in C, twice over. An empty constant array was built afresh
+at each use, where a non-empty one of literals was already one static object whose
+function gives its address, so nothing could be sliced; it is a static object now, since
+a `[0]T` has the one element C needs. And a field's default returned the array where the
+field is a slice; the checker gives that default the field's type to return, so its own
+function makes the slice while the constant is still the static object, rather than the
+struct literal viewing a copy that is gone at the end of its statement.
