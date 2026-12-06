@@ -453,7 +453,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0397](tasks/T-0397-value-made-on-every-pass-returned.md)** A value made on every pass and returned through a local is offered the caller's region · feature, ownership
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 
-## none — not scheduled (18 open)
+## none — not scheduled (19 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0069](tasks/T-0069-distinct-types.md)** Distinct types · design, language
@@ -473,3 +473,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0347](tasks/T-0347-dz-ships-tcc-building-running-needs.md)** dz ships TCC: building and running needs no compiler installed · feature, tooling
 - **[T-0403](tasks/T-0403-emitting-c-third-100-module-debug.md)** Emitting C is a third of a 100-module debug build, and 458 ms after a one-module edit · bug, codegen
 - **[T-0410](tasks/T-0410-c-compiler-error-on-function-first.md)** A C compiler error on a function's first line is placed at the function before it · bug, codegen
+- **[T-0423](tasks/T-0423-raw-string-cannot-hold-backtick-one.md)** A raw string cannot hold a backtick, and one that does ends it with a misleading error · design, language
