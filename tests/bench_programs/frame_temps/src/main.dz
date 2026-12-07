@@ -1,0 +1,126 @@
+// A game's per-frame temporaries: about 4 MiB of particles and two thousand labels built
+// fresh every frame and thrown away at its end (T-0471). Dazzle only, measured by
+// `tools/bench_frame_temps.py`.
+//
+// Each frame spawns 100,000 to 130,000 particles into a new `List<Particle>`, pushed one at a
+// time so it grows by doubling to 4 MiB, and formats a label for every 64th into a new
+// `List<String>`; then it folds both into a checksum. Both lists are `let`s in the loop's
+// body, so the compiler places them in that body's region (spec §14.6), which is opened and
+// released on every pass. Whether that costs a `malloc` and a `free` of every large array
+// every frame is the question: a garbage-collected language would reuse the memory, and a
+// programmer should not have to hoist the lists out of the loop to get the same.
+//
+// `reuse` is the program written that way: the two lists live outside the loop and are
+// cleared at the start of each frame, so their arrays grow once and are kept. The two print
+// the same checksum.
+//
+// Usage: frame_temps [frames] [fresh|reuse]
+
+/// SplitMix64.
+struct Rng {
+    m_state: u64 = 0
+
+    pub Rng(seed: u64) {
+        m_state = seed
+    }
+
+    pub fn next(&mut self) -> u64 {
+        m_state += 0x9E3779B97F4A7C15
+        let mut z = m_state
+        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
+        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        return z ^^ z >> 31
+    }
+}
+
+/// 32 bytes, so 131,072 of them are 4 MiB.
+struct Particle {
+    pub x:    i32 = 0
+    pub y:    i32 = 0
+    pub vx:   i32 = 0
+    pub vy:   i32 = 0
+    pub life: i32 = 0
+    pub kind: i32 = 0
+    pub seed: u64 = 0
+}
+
+/// How many particles frame `frame` spawns: 100,000 to 129,999.
+fn count(frame: i64) -> usize {
+    return (100000 + frame * 7919 % 30000) as usize
+}
+
+fn spawn(
+    particles: &mut List<Particle>,
+    labels: &mut List<String>,
+    rng: &mut Rng,
+    frame: i64
+) kills particles@items, labels@items {
+    let n = count(frame)
+    for i in 0..n {
+        let r = rng.next()
+        particles.push(Particle{
+            x: (r & 0xFFFF) as i32,
+            y: (r >> 16 & 0xFFFF) as i32,
+            vx: (r >> 32 & 15) as i32 - 8,
+            vy: (r >> 36 & 15) as i32 - 8,
+            life: (r >> 40 & 255) as i32,
+            kind: (i % 6) as i32,
+            seed: r,
+        })
+        if i % 64 == 0 {
+            labels.push(format!("p{}-{}", frame, r & 0xFFF))
+        }
+    }
+}
+
+/// Step every particle once and fold the frame into `sum`, as drawing would read it.
+fn fold(particles: &mut List<Particle>, labels: &List<String>, sum: u64) -> u64 {
+    let mut h = sum
+    for i in 0..particles.len() {
+        let p = &mut particles[i]
+        p.x += p.vx
+        p.y += p.vy
+        p.life -= 1
+        h = (h ^^ (p.x ^^ p.y ^^ p.life) as u64) * 1099511628211
+    }
+    for &s in labels {
+        h = (h ^^ s.len() as u64) * 1099511628211
+    }
+    return h
+}
+
+fn main() {
+    let args = Process::args()
+    let frames = if args.len() > 1 {
+        args[1].parse_i64() or 500
+    } else {
+        500
+    }
+    let reuse = args.len() > 2 && args[2].as_str() == "reuse"
+
+    let mut rng = Rng(1234)
+    let mut sum: u64 = 1469598103934665603
+    if reuse {
+        let mut particles = List<Particle>()
+        let mut labels = List<String>()
+        for frame in 0..frames {
+            particles.clear()
+            labels.clear()
+            spawn(&mut particles, &mut labels, &mut rng, frame)
+            sum = fold(&mut particles, &labels, sum)
+        }
+    } else {
+        for frame in 0..frames {
+            let mut particles = List<Particle>()
+            let mut labels = List<String>()
+            spawn(&mut particles, &mut labels, &mut rng, frame)
+            sum = fold(&mut particles, &labels, sum)
+        }
+    }
+    println!("{} frames, {}", frames, if reuse {
+        "reuse"
+    } else {
+        "fresh"
+    })
+    println!("checksum {}", sum)
+}

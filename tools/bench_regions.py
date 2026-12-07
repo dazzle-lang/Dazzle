@@ -12,6 +12,9 @@ that need a stopwatch:
 * `roguelike_frames`, the same two builds of a real program's frame loop: the roguelike of
   `examples/roguelike` played by its autopilot, each frame building the window's strings
   without drawing them (T-0312). It is Dazzle only, so `bench_programs.py` leaves it out.
+* `load_once`, Dazzle only too: a 128 MiB temporary in a function's region, used once, then
+  128 MiB built on the heap. Its peak must stay the heap's one list, not two: a region keeps
+  its large blocks for a later region only when they recur (T-0471).
 * with `--hand-src` and `--hand-dz`, a third build: the program as it was before r104,
   when it put its scratch in `Allocators::Temp` by hand (T-0104's "hand"), from an older
   checkout's `tests/bench_programs`, built by that checkout's `dz`. Placement must not lose
@@ -47,7 +50,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 import bench_programs as bp  # noqa: E402  (the shared helpers: machine(), timing, measure.cpp)
 
-PROGRAMS = ["astar", "words", "expr", "roguelike_frames"]
+PROGRAMS = ["astar", "words", "expr", "roguelike_frames", "load_once"]
 
 # The gate's thresholds, from T-0117.
 PEAK_SLACK = 0.10  # peak memory within 10% of the heap's

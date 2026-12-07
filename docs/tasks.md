@@ -441,9 +441,10 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0473](tasks/T-0473-no-compound-assignment-for-bitwise-shift.md)** No compound assignment for bitwise and shift operators: ^^=, &=, |=, <<=, >>= · design, language
 - **[T-0475](tasks/T-0475-literal-typed-let-or-for-binding.md)** A literal-typed let or for binding is i32 though its uses want another type · design, language
 
-## M22 — Placement finished (1 open)
+## M22 — Placement finished (2 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
+- **[T-0473](tasks/T-0473-should-regions-keep-arrays-growing-hashmap.md)** Should regions keep the arrays a growing HashMap frees? Memory for speed, measured on Windows · feature, memory
 
 ## none — not scheduled (19 open)
 

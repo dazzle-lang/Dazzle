@@ -1,0 +1,9 @@
+[module]
+name    = "frame_systems"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

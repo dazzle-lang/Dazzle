@@ -1,0 +1,94 @@
+// A region opened on every pass keeps its large blocks for the next (T-0471): the pool
+// takes what a frame held when it ended, and the next frame's lists grow into it, moving to
+// a bigger kept block when they outgrow theirs and handing the smaller one on. These frames
+// build lists of three element sizes side by side, call a helper whose own region keeps a
+// block in the middle of the frame, end holding more large blocks than the pool keeps, and
+// change size from frame to frame, from far bigger to far smaller; every value is read back,
+// so a block handed out twice, or copied short when a list moves, shows as a wrong sum. The
+// same output with regions off (`DZ_REGIONS=0`) is the heap's.
+
+struct Pair {
+    pub a: i64
+    pub b: i64
+}
+
+/// A helper's own region, released in the middle of the caller's frame with a block in it.
+fn helper(n: i64) -> i64 {
+    let mut xs = List<i64>()
+    for i in 0..n {
+        xs.push(i * 7)
+    }
+    let mut sum: i64 = 0
+    for &x in xs {
+        sum += x
+    }
+    return sum
+}
+
+/// One frame: three lists grown in turn to sizes that change with the frame.
+fn frame(f: i64) -> i64 {
+    let scale = if f % 5 == 4 {
+        // A frame far bigger than the rest, then frames far smaller.
+        200000
+    } else if f % 5 == 0 {
+        3000
+    } else {
+        20000 + f * 997 % 40000
+    }
+    let mut wide = List<Pair>()
+    let mut small = List<i64>()
+    let mut names = List<String>()
+    let mut sum = helper(3000 + f * 31)
+    for i in 0..scale {
+        wide.push(Pair{ a: i, b: f })
+        if i % 2 == 0 {
+            small.push(i * 3)
+        }
+        if i % 16 == 0 {
+            names.push(format!("frame {} item {}", f, i))
+        }
+    }
+    sum += helper(5000)
+    for &p in wide {
+        sum += p.a + p.b
+    }
+    for &x in small {
+        sum += x
+    }
+    for &s in names {
+        sum += s.byte_len() as i64
+    }
+    return sum
+}
+
+/// More large blocks live when the region ends than the pool keeps.
+fn many(f: i64) -> i64 {
+    let mut lists = List<List<i64>>()
+    for k in 0..24 as i64 {
+        let mut xs = List<i64>()
+        for i in 0..2100 + k * 50 + f {
+            xs.push(i + k)
+        }
+        lists.push(xs)
+    }
+    let mut sum: i64 = 0
+    for &xs in lists {
+        for &x in xs {
+            sum += x
+        }
+    }
+    return sum
+}
+
+fn main() {
+    let mut total: i64 = 0
+    for f in 0..40 as i64 {
+        let mut sum = frame(f)
+        sum += many(f)
+        total = total * 31 + sum
+        if f % 10 == 9 {
+            println!("frame {} {}", f, sum)
+        }
+    }
+    println!("total {}", total)
+}

@@ -1,16 +1,52 @@
-/// The chunks regions have finished with, kept for the next region on this thread (spec
-/// §14.6, T-0117), each linked to the next through its first word with its capacity in the
-/// second, the same header a `ScopeArena` gives it. Its memory is the C heap's, untracked
-/// like `TempArena`'s.
+/// How many large blocks the pool keeps at most. A region that ends holding more keeps the
+/// largest: a block is a `malloc` saved, and a large one page faults saved besides.
+const SCOPE_CACHED: usize = 16
+
+/// How many times a region asks the heap for a new large block, because no kept block was
+/// big enough, before a kept block that nothing took in the meantime goes back to the heap.
+const SCOPE_CACHE_AGE: usize = 8
+
+/// The memory regions have finished with, kept for the next region on this thread (spec
+/// §14.6, T-0117, T-0471). Its memory is the C heap's, untracked like `TempArena`'s.
 ///
-/// Large blocks are not kept: a region's large block is the heap's, at its exact size, and
-/// goes back to the heap the moment it is freed. Keeping them by power-of-two size class
-/// (T-0104) made `astar` a few percent faster, but only by holding about as much again as a
-/// growing container's final array — every class it grew through — and by rounding each
-/// block up to its class: a third more peak memory than the heap, which T-0117's gate
-/// refuses. A pool held to a byte budget kept the memory and lost the speed.
+/// **Chunks**, each linked to the next through its first word with its capacity in the
+/// second, the same header a `ScopeArena` gives it.
+///
+/// **Large blocks**, those a region held when it ended (T-0471): a region opened on every
+/// frame, which builds a 4 MiB list and drops it, takes the same block back on the next, so
+/// it costs no `malloc`, no `free`, and no page faults to bring the memory back, as a
+/// garbage collector's heap would not. A request takes the smallest kept block that is big
+/// enough, and a list that outgrows it moves to the next, giving the first back, so a growing
+/// list ends where it ended the last time and the blocks circulate among a frame's lists.
+///
+/// What a region frees *while* it is open goes to the heap, apart from the block a list
+/// leaves for a bigger kept one, which is an exchange: keeping every power of two a map grew
+/// through (T-0104) held about as much again as its final array, a third more peak memory
+/// than the heap, which T-0117's gate refuses; and keeping what a map that took kept blocks
+/// gives up as it grows, which it takes its new arrays before freeing, held 21% more on
+/// `astar`, whose searches differ in size, as the blocks went to requests of the wrong size
+/// and the right size missed. Kept this way, the pool and the regions together hold at most
+/// what they held when the last one ended, apart from a request no kept block fits, which
+/// the heap serves; and a kept block nothing takes through `SCOPE_CACHE_AGE` of those goes
+/// back.
+///
+/// Only a block that recurs is kept: one the pool gave, or one about the size of a block an
+/// earlier region gave back to the heap when it ended (`seen`), whose sizes the pool
+/// remembers (`remember`). A temporary used once, loading a level say, goes back to the
+/// heap as it did before T-0471, so the heap can give its memory to what is built next: a
+/// kept 128 MiB block that nothing asked for again held twice the heap's peak memory while
+/// the program built its 128 MiB of data on the heap. A frame's list pays the heap on the
+/// first two frames and on none after.
 struct ScopePool {
     m_free: ^mut u8 = null
+
+    /// `SCOPE_CACHED` entries of three words, a block, its capacity and the miss it was
+    /// kept at, then `SCOPE_CACHED` words of capacities given back to the heap (`remember`),
+    /// zero where there is none yet; allocated when the first is kept or remembered.
+    m_kept:   ^mut usize = null
+    m_count:  usize = 0
+    m_misses: usize = 0
+    m_ghost:  usize = 0
 
     /// A chunk of at least `cap` bytes: the first free one big enough, or a new one.
     pub(module) fn take(&mut self, cap: usize) -> ^mut u8 in self@* {
@@ -35,7 +71,9 @@ struct ScopePool {
         unsafe {
             (fresh as ^mut usize)[1] = cap
         }
-        return unsafe { fresh }
+        return unsafe {
+            fresh
+        }
     }
 
     /// Keep `chunk` for a later region.
@@ -44,6 +82,139 @@ struct ScopePool {
             (chunk as ^mut ^mut u8)[0] = m_free
         }
         m_free = chunk
+    }
+
+    /// The smallest kept large block of at least `size` bytes, or null: a miss, which the
+    /// heap serves, and which ages the blocks still kept.
+    ///
+    /// Any kept block that fits is given, however much bigger: a list's first 16 KiB then
+    /// takes last frame's 4 MiB block and grows in it with no copy. Giving a block only up to
+    /// eight times the request was tried, so a small list made first would not take a big
+    /// list's block, and cost 1% on `frame_temps` and on a frame that makes a 24 KiB list
+    /// before a 4 MiB one, for the copy into the kept block at 512 KiB; and the small list
+    /// takes its own block back anyway, which its region kept since it recurs (T-0471).
+    pub(module) fn take_large(&mut self, size: usize) -> ^mut u8 in self@* {
+        let mut best = m_count
+        for i in 0..m_count {
+            let cap = self.kept(i, 1)
+            if cap >= size && (best == m_count || cap < self.kept(best, 1)) {
+                best = i
+            }
+        }
+        if best == m_count {
+            m_misses += 1
+            self.trim()
+            return null
+        }
+        let block = self.kept(best, 0)
+        self.forget(best)
+        return unsafe {
+            block as ^mut u8
+        }
+    }
+
+    /// Keep the large block `block`, of `cap` bytes after its header; when the pool is full,
+    /// the smallest of it and those kept goes back to the heap.
+    pub(module) fn give_large(&mut self, block: ^mut u8, cap: usize) {
+        self.table()
+        if m_count == SCOPE_CACHED {
+            let mut least: usize = 0
+            for i in 1..m_count {
+                if self.kept(i, 1) < self.kept(least, 1) {
+                    least = i
+                }
+            }
+            if self.kept(least, 1) >= cap {
+                c_free(block)
+                return
+            }
+            self.free_kept(least)
+        }
+        unsafe {
+            m_kept[m_count * 3] = block as usize
+            m_kept[m_count * 3 + 1] = cap
+            m_kept[m_count * 3 + 2] = m_misses
+        }
+        m_count += 1
+    }
+
+    /// Whether a region that ended gave the heap a block within twice or half of `cap`, among
+    /// the last `SCOPE_CACHED` it gave: a block of that size recurs, and is worth keeping.
+    pub(module) fn seen(&self, cap: usize) -> bool {
+        if m_kept == null {
+            return false
+        }
+        for i in 0..SCOPE_CACHED {
+            let g = unsafe {
+                m_kept[SCOPE_CACHED * 3 + i]
+            }
+            if g != 0 && cap <= g * 2 && g <= cap * 2 {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Note that a region that ended gave the heap a block of `cap` bytes, the oldest note
+    /// making room.
+    pub(module) fn remember(&mut self, cap: usize) {
+        self.table()
+        unsafe {
+            m_kept[SCOPE_CACHED * 3 + m_ghost] = cap
+        }
+        m_ghost = (m_ghost + 1) % SCOPE_CACHED
+    }
+
+    /// Allocate the table of kept blocks and remembered sizes, if it is not yet.
+    fn table(&mut self) {
+        if m_kept != null {
+            return
+        }
+        m_kept = unsafe {
+            c_malloc(SCOPE_CACHED * 4 * sizeof(usize)) as ^mut usize
+        }
+        for i in 0..SCOPE_CACHED {
+            unsafe {
+                m_kept[SCOPE_CACHED * 3 + i] = 0
+            }
+        }
+    }
+
+    /// Give back to the heap every kept block nothing took through `SCOPE_CACHE_AGE` misses.
+    fn trim(&mut self) {
+        let mut i: usize = 0
+        while i < m_count {
+            if m_misses - self.kept(i, 2) > SCOPE_CACHE_AGE {
+                self.free_kept(i)
+            } else {
+                i += 1
+            }
+        }
+    }
+
+    /// Word `k` of entry `i`: its block, its capacity, or the miss it was kept at.
+    fn kept(&self, i: usize, k: usize) -> usize {
+        return unsafe {
+            m_kept[i * 3 + k]
+        }
+    }
+
+    /// Give entry `i`'s block back to the heap.
+    fn free_kept(&mut self, i: usize) {
+        c_free(unsafe {
+            self.kept(i, 0) as ^mut u8
+        })
+        self.forget(i)
+    }
+
+    /// Drop entry `i`, moving the last into its place.
+    fn forget(&mut self, i: usize) {
+        m_count -= 1
+        unsafe {
+            m_kept[i * 3] = m_kept[m_count * 3]
+            m_kept[i * 3 + 1] = m_kept[m_count * 3 + 1]
+            m_kept[i * 3 + 2] = m_kept[m_count * 3 + 2]
+        }
     }
 }
 
@@ -55,6 +226,16 @@ impl Drop for ScopePool {
                 let next = (chunk as ^mut ^mut u8)[0]
                 c_free(chunk)
                 chunk = next
+            }
+        }
+        if m_kept != null {
+            for i in 0..m_count {
+                unsafe {
+                    c_free(m_kept[i * 3] as ^mut u8)
+                }
+            }
+            unsafe {
+                c_free(m_kept as ^mut u8)
             }
         }
     }

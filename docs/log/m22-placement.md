@@ -909,3 +909,117 @@ regular build's C has the macro calls and compiles to what it did before.
 `crates/dz/tests/run.rs` reads both kinds of byte through a raw pointer: 221 twice under
 `--track-memory`, a test that runs everywhere, and in the checking build under the
 sanitizers, with no report, and not 221 with `-DDZ_CHECK_MEMORY=0`.
+
+## Large blocks kept across a region's openings (T-0471; 2026-12-07)
+
+The user asked what a game pays for 4 MiB of temporaries a frame. A list that is a `let` of
+the frame loop's body is in that body's region, released on every pass; its small arrays
+were bumped into chunks the pool keeps, but every array of 16 KiB or more was its own
+`c_malloc`, `c_realloc`'d through each doubling and `c_free`d at the end of the frame, its
+pages faulted back in on the next. Keeping the list outside the loop and clearing it avoided
+that, and the user rejected relying on the idiom: a region should be like a garbage
+collector, which the programmer never thinks about.
+
+`ScopePool` now keeps large blocks too, but only those a region holds when it ends: sixteen
+at most, the largest, and not one whose size is under a quarter of its capacity. A large
+request takes the smallest kept block that fits; a block records its capacity in the fourth
+word of its header, rounded to 16, and grows or shrinks where it is while that has room
+(`resize_large`); one that outgrows it moves to the next kept block that fits and hands the
+old one back if it was kept, an exchange. So a list doubling from 16 KiB lands in last frame's
+4 MiB block and grows in it without a copy, and a frame's lists pass blocks among themselves.
+A kept block nothing takes through eight misses, requests the heap had to serve, is freed.
+
+The first version also gave back to the pool a kept block freed while its region was open.
+`astar` showed why not: its maps take their new arrays before freeing the old, and its
+searches differ in size, so freed blocks went to requests of the wrong size, the right size
+missed, and peak memory rose from 11.4 to 13.8 MiB, 21%. A block freed while its region is
+open now goes to the heap, as before, which can join it to its neighbours; `astar` is back to
+11.5 MiB. The checking build keeps nothing, and memory tracking still moves a block it
+resizes, so a stale read sees `0xDD`.
+
+`tests/bench_programs/frame_temps` and `tools/bench_frame_temps.py` measure it: 500 frames,
+each filling a fresh list to 100,000–130,000 particles of 32 bytes and formatting 2,000
+labels, against the same lists kept outside the loop and cleared. Windows 11, an Intel Core
+i5-13500 (20 threads), clang 21.1 and gcc 14.2 (MSYS2), `--release`, the median of ten:
+
+| Per frame | heap | regions before | regions now | kept and cleared (regions) |
+|---|---:|---:|---:|---:|
+| clang | 2.232 ms | 2.115 ms | 0.530 ms | 0.524 ms |
+| gcc | 2.336 ms | 2.372 ms | 0.591 ms | 0.553 ms |
+
+Peak memory is 10.3–10.8 MiB in every build. The fresh lists now cost what the idiom does,
+four times less than before. Against T-0117's gate, the regions builds' peak before and after,
+the same machine, five runs each (times were noisy, the machine shared; peak memory is not):
+
+| Program | Peak, heap | Regions before | Regions now |
+|---|---:|---:|---:|
+| astar | 11.6 MiB | 11.4 MiB | 11.5 MiB |
+| words | 33.9 MiB | 34.0 MiB | 33.5 MiB |
+| expr | 110.8 MiB | 110.5 MiB | 110.5 MiB |
+| roguelike_frames | 7.4 MiB | 7.5 MiB | 7.4 MiB |
+| json | 170.5 MiB | 174.1 MiB | 174.1 MiB |
+| frame | 7.8 MiB | 8.1 MiB | 8.1 MiB |
+
+`tests/run/region_large_reuse` pins the bookkeeping: forty frames of three lists grown side by
+side to sizes that change from frame to frame, a helper whose region keeps a block mid-frame,
+and more large blocks at the end than the pool keeps, every value summed back, with regions
+off and under `--track-memory` too.
+
+### On Linux, and a block kept only when it recurs
+
+The same day, on Linux (a Ryzen 7 H 255, 16 threads, Debian 13, glibc 2.41, clang 19.1 and
+gcc 14.2, `--release`), against master's `dz` built beside it. `frame_temps`, the median of
+ten runs of 500 frames:
+
+| Per frame | heap | regions before | regions now | kept and cleared (regions) |
+|---|---:|---:|---:|---:|
+| clang | 0.465 ms | 0.465 ms | 0.444 ms | 0.443 ms |
+| gcc | 0.499 ms | 0.497 ms | 0.479 ms | 0.476 ms |
+
+Fresh lists cost what kept ones do here too, but that was 4%, not four times: glibc gives a
+freed large block back from its own heap, raising its `mmap` threshold once one is freed, so
+the `VirtualAlloc` and page faults that were most of Windows' cost were never paid.
+
+Three probes looked for what keeping blocks could cost. The first found a real loss: the
+first version kept every large block a region held when it ended, and only a region's miss
+aged a kept block. A program that fills a 128 MiB temporary in a function's region, once,
+then builds 128 MiB it keeps on the heap, never asks a region for a large block again, so the
+temporary's block stayed for the rest of the run: 249 MiB at the peak, where the heap and
+master took 125. A region now keeps only a block that recurs: one the pool gave, or one
+within twice or half the size of a block an earlier region gave back to the heap when it
+ended, the last sixteen of which the pool remembers. A frame's list pays the heap on its
+first two frames and on none after; the temporary goes back to the heap, and the program
+peaks at 125 MiB again. It is `tests/bench_programs/load_once` now, a row of
+`tools/bench_regions.py`, whose peak is held to the heap's.
+
+The second asked whether a small list made before a big one takes the big one's block. Its
+frame makes a 24 KiB list of `u64`, then a 4 MiB one. With clang, heap, master and the branch
+are level. With gcc the branch takes 3% more cycles than master (2.14 billion against 2.08)
+in 4% fewer instructions, which is what the heap build takes too; page faults, TLB misses, L1
+and cache misses, and stores are level, and aligning functions and loops to 64 changes
+nothing, so the cause is not known. Giving a block only for a request within an eighth of
+its size, so the small list would not take the big list's block, cost 1% more, for the copy
+into the kept block at 512 KiB, and gained nothing: the small list takes back its own block,
+which recurs. It is not kept.
+
+The third asked about the small blocks of many calls: five million calls, each formatting a
+string and filling a list of eight, take 0.224 s with regions on master and on the branch,
+against 0.419 on the heap, with clang. A region's small blocks are bumped into chunks the pool
+keeps, and a region that ends gives its chunks back, which T-0117 built.
+
+T-0117's gate with clang, five runs each, regions' peak before and after: `astar` 7.7 and 7.6
+MiB, `words` 31.0 and 30.9, `expr` 86.7 and 86.4, `roguelike_frames` 2.7 and 2.8 (the heap's
+2.6), `load_once` 124.9 (the heap's 124.9); every time within 2% of before.
+
+The user asked what a game whose systems spike and idle gets from it, pathfinding in a
+factory game, and `tests/bench_programs/frame_systems` is that frame: particles every frame,
+A* queries on half of them, a 6–14 MiB spike then one to four idle frames, and labels, each
+system a function with its own region, every frame timed (`tools/bench_frame_systems.py`).
+On Linux T-0471 halves the large `malloc`s (12,821 to 6,943 in 600 frames) and changes no
+frame time by more than 2%, either way: a `HashMap` grows by taking its new array and then
+freeing the old, and a block freed while its region is open goes to the heap, so every
+array the maps grow through is still a `malloc` and a `free`; only the first 16 KiB of each
+list is saved. Keeping those too takes the page faults from 355k to 111k and 4% off the
+median frame, for 46% more peak memory here and 29% on `astar`, which T-0117's gate refuses.
+Whether Windows, where those blocks cost a `VirtualAlloc` each, makes that worth it is
+T-0473, to be measured on the user's machine.

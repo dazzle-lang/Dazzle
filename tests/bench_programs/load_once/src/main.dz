@@ -1,0 +1,75 @@
+// A large temporary used once, then data the program keeps built on the heap (T-0471).
+// Dazzle only, measured by `tools/bench_regions.py`.
+//
+// `load` fills a 128 MiB list in its own region, as reading a level's file might, and drops
+// it. Then `build` fills another 128 MiB list that `main` keeps, on the heap: the loop rule
+// puts it there, since it is assigned on every pass of a loop. On the heap the first list's
+// memory is free again before the second is built, so the peak is one list. A region that
+// kept its large blocks for a later region whatever they were would hold the first list's
+// block for the rest of the run, nothing asking for it, and peak at two.
+//
+// Usage: load_once [elements] [passes]
+
+/// SplitMix64.
+struct Rng {
+    m_state: u64 = 0
+
+    pub Rng(seed: u64) {
+        m_state = seed
+    }
+
+    pub fn next(&mut self) -> u64 {
+        m_state += 0x9E3779B97F4A7C15
+        let mut z = m_state
+        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
+        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        return z ^^ z >> 31
+    }
+}
+
+/// The temporary, in this function's region.
+fn load(rng: &mut Rng, n: usize) -> u64 {
+    let mut scratch = List<u64>()
+    for _ in 0..n {
+        scratch.push(rng.next())
+    }
+    let mut h: u64 = 0
+    for i in 0..scratch.len() {
+        h = h ^^ scratch[i]
+    }
+    return h
+}
+
+/// The data the program keeps.
+fn build(rng: &mut Rng, n: usize) -> List<u64> {
+    let mut world = List<u64>()
+    for _ in 0..n {
+        world.push(rng.next())
+    }
+    return world
+}
+
+fn main() {
+    let args = Process::args()
+    let n = if args.len() > 1 {
+        args[1].parse_i64() or 16000000
+    } else {
+        16000000
+    }
+    let passes = if args.len() > 2 {
+        args[2].parse_i64() or 1
+    } else {
+        1
+    }
+    let mut rng = Rng(7)
+    let seed = load(&mut rng, n as usize)
+    let mut world = List<u64>()
+    for _ in 0..passes {
+        world = build(&mut rng, n as usize)
+    }
+    let mut sum = seed
+    for i in 0..world.len() {
+        sum = (sum ^^ world[i]) * 1099511628211
+    }
+    println!("checksum {}", sum)
+}

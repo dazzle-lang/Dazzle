@@ -1,0 +1,329 @@
+// A game's frame of several systems whose temporaries come and go at different sizes and
+// rates (T-0471): Dazzle only, measured by `tools/bench_frame_systems.py`.
+//
+// Each system is a function the frame loop calls, so each call has a region of its own
+// (spec §14.6), opened and released every frame:
+//
+// - `movement`, every frame: 70,000 to 100,000 particles, 2.2 to 3.2 MiB, and their sort keys,
+//   sorted.
+// - `plan`, on about half the frames: 2 to 12 A* queries across a 192×192 grid, each with two
+//   `HashMap`s and a `BinaryHeap` that grow, and rehash, as the search spreads; a query's
+//   memory is in `find_path`'s region, released before the next query.
+// - `flows`, in bursts: on a spike frame, a `HashMap` of 150,000 to 400,000 entries and the
+//   sorted list of its keys, 6 to 14 MiB, then one to four frames of nothing, then another
+//   spike of another size.
+// - `ui`, every frame: 300 labels, each a small `String`.
+//
+// What a runtime does with the memory of the spike frames and the frames between them is
+// the question: a garbage collector's heap keeps it for the next spike; a `malloc` per array
+// gives it back and asks again. Every frame is timed: the program prints the median, the
+// 99th percentile and the slowest frame, besides the checksum, which every build must agree
+// on.
+//
+// Usage: frame_systems [frames]
+
+/// SplitMix64.
+struct Rng {
+    m_state: u64 = 0
+
+    pub Rng(seed: u64) {
+        m_state = seed
+    }
+
+    pub fn next(&mut self) -> u64 {
+        m_state += 0x9E3779B97F4A7C15
+        let mut z = m_state
+        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
+        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        return z ^^ z >> 31
+    }
+
+    pub fn below(&mut self, n: u64) -> u64 {
+        return self.next() % n
+    }
+}
+
+/// 32 bytes.
+struct Particle {
+    pub x:    i32 = 0
+    pub y:    i32 = 0
+    pub vx:   i32 = 0
+    pub vy:   i32 = 0
+    pub life: i32 = 0
+    pub kind: i32 = 0
+    pub seed: u64 = 0
+}
+
+/// Every frame: spawn the frame's particles, step them, sort their keys, fold them in.
+fn movement(rng: &mut Rng, sum: u64) -> u64 {
+    let n = 70000 + rng.below(30000) as usize
+    let mut particles = List<Particle>()
+    for i in 0..n {
+        let r = rng.next()
+        particles.push(Particle{
+            x: (r & 0xFFFF) as i32,
+            y: (r >> 16 & 0xFFFF) as i32,
+            vx: (r >> 32 & 15) as i32 - 8,
+            vy: (r >> 36 & 15) as i32 - 8,
+            life: (r >> 40 & 255) as i32,
+            kind: (i % 6) as i32,
+            seed: r,
+        })
+    }
+    let mut keys = List<u32>()
+    for i in 0..particles.len() {
+        let p = &mut particles[i]
+        p.x += p.vx
+        p.y += p.vy
+        keys.push((p.y as u32 & 0xFFFF) << 16 | p.x as u32 & 0xFFFF)
+    }
+    keys.sort()
+    let mut h = sum
+    for i in 0..keys.len() {
+        if i % 64 == 0 {
+            h = (h ^^ keys[i] as u64) * 1099511628211
+        }
+    }
+    return h
+}
+
+struct Cell {
+    pub x: i32 = 0
+    pub y: i32 = 0
+}
+
+impl Eq for Cell {
+    fn eq(&self, rhs: &Cell) -> bool {
+        return x == rhs.x && y == rhs.y
+    }
+}
+
+impl Hash for Cell {
+    fn hash(&self) -> u64 {
+        return hash_combine(x.hash(), y.hash())
+    }
+}
+
+struct Grid {
+    pub width:  i32 = 0
+    pub height: i32 = 0
+    m_walls:    List<bool>
+
+    pub Grid(width: i32, height: i32, rng: &mut Rng) {
+        self.width = width
+        self.height = height
+        let cells = (width * height) as usize
+        m_walls.reserve(cells)
+        for _ in 0..cells {
+            m_walls.push(rng.below(100) < 25)
+        }
+    }
+
+    pub fn is_open(&self, c: Cell) -> bool {
+        if c.x < 0 || c.y < 0 || c.x >= width || c.y >= height {
+            return false
+        }
+        return !m_walls[(c.y * width + c.x) as usize]
+    }
+
+    pub fn random_open(&self, rng: &mut Rng) -> Cell {
+        let mut c = Cell{}
+        loop {
+            c = Cell{ x: rng.below(width as u64) as i32, y: rng.below(height as u64) as i32 }
+            if self.is_open(c) {
+                break
+            }
+        }
+        return c
+    }
+}
+
+/// The open set's entry, ordered by `f`, then deeper first, then by position.
+struct Node {
+    pub f:    i32 = 0
+    pub g:    i32 = 0
+    pub cell: Cell
+}
+
+impl Eq for Node {
+    fn eq(&self, rhs: &Node) -> bool {
+        return f == rhs.f && g == rhs.g && cell == rhs.cell
+    }
+}
+
+impl Ord for Node {
+    fn cmp(&self, rhs: &Node) -> Ordering {
+        if f != rhs.f {
+            return if f < rhs.f {
+                .Less
+            } else {
+                .Greater
+            }
+        }
+        if g != rhs.g {
+            return if g > rhs.g {
+                .Less
+            } else {
+                .Greater
+            }
+        }
+        if cell.y != rhs.cell.y {
+            return if cell.y < rhs.cell.y {
+                .Less
+            } else {
+                .Greater
+            }
+        }
+        if cell.x != rhs.cell.x {
+            return if cell.x < rhs.cell.x {
+                .Less
+            } else {
+                .Greater
+            }
+        }
+        return .Equal
+    }
+}
+
+fn distance(a: Cell, b: Cell) -> i32 {
+    let dx = if a.x > b.x {
+        a.x - b.x
+    } else {
+        b.x - a.x
+    }
+    let dy = if a.y > b.y {
+        a.y - b.y
+    } else {
+        b.y - a.y
+    }
+    return dx + dy
+}
+
+const STEPS_X: [4]i32 = [1, 0, -1, 0]
+
+const STEPS_Y: [4]i32 = [0, 1, 0, -1]
+
+/// One A* query: the path's length and a hash of its cells, or the nodes expanded when the
+/// goal cannot be reached.
+fn find_path(grid: &Grid, start: Cell, goal: Cell) -> u64 {
+    let mut open = BinaryHeap<Reverse<Node>>()
+    let mut best = HashMap<Cell, i32>()
+    let mut came_from = HashMap<Cell, Cell>()
+    let mut expanded: u64 = 0
+    best.insert(start, 0)
+    open.push(Reverse<Node>{ value: Node{ f: distance(start, goal), g: 0, cell: start } })
+    loop {
+        let node = (open.pop() or break).value
+        let known = best.get(&node.cell) or unreachable
+        if node.g > known {
+            continue
+        }
+        expanded += 1
+        if node.cell == goal {
+            let mut h: u64 = node.g as u64
+            let mut at = goal
+            while at != start {
+                h = (h ^^ (at.y * grid.width + at.x) as u64) * 1099511628211
+                at = came_from.get(&at) or unreachable
+            }
+            return h
+        }
+        for d in 0..4 {
+            let next = Cell{ x: node.cell.x + STEPS_X[d], y: node.cell.y + STEPS_Y[d] }
+            if !grid.is_open(next) {
+                continue
+            }
+            let g = node.g + 1
+            let cost = best.get_or_insert(next, 2147483647)
+            if g >= cost {
+                continue
+            }
+            cost = g
+            came_from.insert(next, node.cell)
+            open.push(Reverse<Node>{ value: Node{ f: g + distance(next, goal), g: g, cell: next } })
+        }
+    }
+    return expanded
+}
+
+/// On about half the frames, 2 to 12 queries.
+fn plan(grid: &Grid, rng: &mut Rng, sum: u64) -> u64 {
+    if rng.below(2) == 0 {
+        return sum
+    }
+    let queries = 2 + rng.below(11)
+    let mut h = sum
+    for _ in 0..queries {
+        let start = grid.random_open(rng)
+        let goal = grid.random_open(rng)
+        h = (h ^^ find_path(grid, start, goal)) * 1099511628211
+    }
+    return h
+}
+
+/// A spike: a map of 150,000 to 400,000 flows and the sorted list of its keys.
+fn flows(rng: &mut Rng, sum: u64) -> u64 {
+    let n = 150000 + rng.below(250000)
+    let mut amounts = HashMap<u64, u64>()
+    for i in 0..n {
+        let key = rng.below(n * 2)
+        let amount = amounts.get_or_insert(key, 0)
+        amount += i
+    }
+    let mut keys = List<u64>()
+    for k, _ in &amounts {
+        keys.push(k)
+    }
+    keys.sort()
+    let mut h = sum
+    for i in 0..keys.len() {
+        if i % 256 == 0 {
+            h = (h ^^ keys[i] ^^ (amounts.get(&keys[i]) or unreachable)) * 1099511628211
+        }
+    }
+    return h
+}
+
+/// Every frame: the labels a window draws.
+fn ui(rng: &mut Rng, frame: i64, sum: u64) -> u64 {
+    let mut labels = List<String>()
+    for i in 0..300 {
+        labels.push(format!("unit {} hp {} frame {}", i, rng.below(100), frame))
+    }
+    let mut h = sum
+    for &s in labels {
+        h = (h ^^ s.len() as u64) * 1099511628211
+    }
+    return h
+}
+
+fn main() {
+    let args = Process::args()
+    let frames = if args.len() > 1 {
+        args[1].parse_i64() or 600
+    } else {
+        600
+    }
+    let mut rng = Rng(2026)
+    let grid = Grid(192, 192, &mut rng)
+    let mut sum: u64 = 1469598103934665603
+    let mut times = List<u64>()
+    let mut quiet: u64 = 0
+    for frame in 0..frames {
+        let began = Instant::now()
+        sum = movement(&mut rng, sum)
+        sum = plan(&grid, &mut rng, sum)
+        if quiet == 0 {
+            sum = flows(&mut rng, sum)
+            quiet = 1 + rng.below(4)
+        } else {
+            quiet -= 1
+        }
+        sum = ui(&mut rng, frame, sum)
+        times.push(began.elapsed().as_nanos())
+    }
+    times.sort()
+    let at = fn(q: usize) -> u64 { return times[(times.len() - 1) * q / 100] / 1000 }
+    println!("frame_us p50 {} p99 {} max {}", at(50), at(99), times[times.len() - 1] / 1000)
+    println!("checksum {}", sum)
+}

@@ -28,6 +28,26 @@ it out. It is the roguelike of `examples/roguelike` played by its autopilot, eac
 building the strings its window draws, and it is here for `tools/bench_regions.py` to
 measure placement over a real program's frame loop (T-0312).
 
+`frame_temps` is Dazzle only too: a frame loop that builds about 4 MiB of particles and two
+thousand labels in fresh lists every frame, against the same program with the lists kept
+outside the loop and cleared, the idiom no one should need (T-0471). The lists are in the
+region of the loop's body, opened and released on every frame, and a region keeps its large
+blocks for the next, so the two cost the same. `tools/bench_frame_temps.py` measures it,
+`--base-dz` beside an older `dz`; [`FRAME_TEMPS.md`](FRAME_TEMPS.md) holds the latest
+published run.
+
+`frame_systems`, Dazzle only, is a frame of several systems whose temporaries come and go
+at different sizes and rates, as a game's do: particles every frame (2–3 MiB), A* queries
+on half the frames (each with two growing `HashMap`s and a `BinaryHeap`), a 6–14 MiB spike
+followed by one to four idle frames, and small labels (T-0471). It times every frame, so
+`tools/bench_frame_systems.py` reports the median, the 99th percentile and the slowest frame
+beside the peak memory and the page faults, for each `dz` it is given.
+
+`load_once`, also Dazzle only, is the other side of keeping blocks: a 128 MiB temporary used
+once, as loading a level's file might, then 128 MiB built on the heap. A region keeps a large
+block only when it recurs, so this one goes back to the heap and the peak is one list, not
+two (T-0471). `tools/bench_regions.py` holds its peak to the heap's.
+
 ## The rules
 
 - **The C++ is what a reviewer would accept.** `std::vector`, `std::unordered_map`,
