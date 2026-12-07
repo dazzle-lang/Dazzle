@@ -1,0 +1,9 @@
+// expect: DZ0413
+// `extend` grows the list, which frees the array a view of the list itself points into while
+// it is copied from (spec §6.7, §14.4, T-0386).
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    xs.extend(xs.as_slice())
+    println!("{}", xs.len())
+}

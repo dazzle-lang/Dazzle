@@ -138,8 +138,10 @@ What needs more of the element than the list does is a trait implemented for `Li
 with that bound, since a method cannot require more of `T` than its type does — as `sort`
 is (§14.4). **`Search<T>`**, for an `Eq` element: `contains(&v)`, and `index_of(&v)`, a
 `usize?`. **`Extend<T>`**, for a `Clone` one: `extend(xs)` and `insert_slice(i, xs)` copy a
-slice in — one that must not be a view of the list itself, which growing would free — and
-`fill(v)` overwrites every element. A list of `Eq` elements is `Eq`, and of `Hash`
+slice in, and `fill(v)` overwrites every element. The first two grow the list, `kills
+self@items` as `push` does, so a view of an element ends there and a slice of the list
+itself is refused (`DZ0413`), which growing would free mid-copy; `fill` `kills self[*]`,
+ending a view into what an element owned (§6.7, T-0386). A list of `Eq` elements is `Eq`, and of `Hash`
 elements `Hash`, so a list can key a map. `[DECIDED — D-0081]`
 
 **`String`** is owned UTF-8 text, in `std`: `String("x")` or `String::from("x")` copy a

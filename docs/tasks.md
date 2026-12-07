@@ -404,12 +404,12 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0089](tasks/T-0089-show-where-implicit-conversions-happen-for.md)** Show where implicit conversions happen, for LLMs and debugging · feature, llm-tooling
 - **[T-0094](tasks/T-0094-function-pointers-casts-null-optional-fn.md)** Function pointers: casts, null, optional fn, and C's function-pointer typedefs and globals · design, interop
 - **[T-0170](tasks/T-0170-literal-passed-where-string-wanted-converts.md)** A literal passed where a String is wanted converts, and the converted copy is placed like a written one · feature, language
-- **[T-0386](tasks/T-0386-extend-insert-slice-fill-kill-nothing.md)** extend, insert_slice and fill kill nothing by their signature · bug, ownership
 - **[T-0393](tasks/T-0393-stack-overflow-silent-sigsegv-huge-local.md)** A stack overflow is a silent SIGSEGV, and a huge local array has no guard · bug, codegen
 - **[T-0394](tasks/T-0394-u32-as-char-makes-char-that.md)** u32 as char makes a char that is no Unicode scalar value · bug, language
 - **[T-0421](tasks/T-0421-c-text-that-never-dies-cannot.md)** C's text that never dies cannot be a const &str, even in unsafe · design, interop
 - **[T-0441](tasks/T-0441-load-load-bytes-file-contents-as.md)** '#load and #load_bytes: a file''s contents as a constant' · design, language
 - **[T-0454](tasks/T-0454-str-has-no-empty-dz0505-calls.md)** A str has no is_empty, and DZ0505 calls the missing method a field · feature, stdlib
+- **[T-0456](tasks/T-0456-std-clauses-are-not-checked-where.md)** std's clauses are not checked where its bodies are not followed · bug, ownership
 
 ## M13 — Hot reload (§17.6) (1 open)
 

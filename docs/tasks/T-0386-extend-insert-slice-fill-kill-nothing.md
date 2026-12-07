@@ -2,7 +2,7 @@
 id: T-0386
 title: extend, insert_slice and fill kill nothing by their signature
 milestone: M12
-status: open
+status: done
 kind: bug
 area: ownership
 ---
