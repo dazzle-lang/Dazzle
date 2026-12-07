@@ -2678,7 +2678,10 @@ impl Analysis<'_> {
                                     }
                                     continue;
                                 }
-                                // In a view struct whole: in what it views (D-0093).
+                                // In a view struct whole: anywhere in what it views (D-0093).
+                                // Not where it views, though a struct built by a literal views
+                                // an exact place: its method may return anything under that
+                                // place, an element of the list it views say (T-0461).
                                 let whole = path.map_or(true, |p| {
                                     super::normalize(&scope, p).is_ok_and(|n| n.steps.is_empty())
                                 });
@@ -2687,6 +2690,7 @@ impl Analysis<'_> {
                                     .flatten()
                                 {
                                     for origin in held {
+                                        let origin = origin.broadened();
                                         if !value.views.contains(&origin) {
                                             value.views.push(origin);
                                         }
@@ -2783,7 +2787,7 @@ impl Analysis<'_> {
                                 let mut all = Vec::new();
                                 for origin in input {
                                     if let Some(held) = self.what_it_views(origin) {
-                                        all.extend(held);
+                                        all.extend(held.iter().map(Origin::broadened));
                                         continue;
                                     }
                                     all.push(origin.clone());

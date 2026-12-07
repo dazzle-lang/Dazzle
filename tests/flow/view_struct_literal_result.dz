@@ -1,0 +1,35 @@
+// Spec §6.7, D-0093, T-0461: a method's result with no `in`, on a view struct built by a
+// literal, is anywhere in what the struct views, not at it. The struct views `xs` exactly,
+// but `first` hands out an element of it, which a push moves. Refused: that element used
+// after the push, which wrote freed memory before. Still legal: a push through the field
+// read straight off the struct, which stays exact, so the struct lives on.
+// expect: DZ0413
+
+view struct Guard {
+    pub m_list: &mut List<i32>
+
+    pub fn first(&mut self) -> &mut i32 {
+        return m_list.get_mut(0) or unreachable
+    }
+}
+
+fn element_after_growth() {
+    let mut xs = List<i32>()
+    xs.push(5)
+    let mut g = Guard{ m_list: &mut xs }
+    let e = g.first()
+    g.m_list.push(6)
+    e = 77
+}
+
+fn push_through_the_field() {
+    let mut xs = List<i32>()
+    let mut g = Guard{ m_list: &mut xs }
+    g.m_list.push(1)
+    println!("{}", g.m_list.len())
+}
+
+fn main() {
+    element_after_growth()
+    push_through_the_field()
+}
