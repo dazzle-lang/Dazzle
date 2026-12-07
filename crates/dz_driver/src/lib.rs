@@ -628,6 +628,32 @@ struct Kept {
     bodies: dz_check::reuse::BodyReuse,
     ownership: dz_flow::cache::BodyCache,
     instances: dz_mono::Memo,
+    /// When this project was last analysed on this thread, by [`KEPT_CLOCK`]: which one goes
+    /// when the thread holds more than [`KEPT_PROJECTS`].
+    used: u64,
+}
+
+/// How many projects a thread keeps. An editor has a few open; a test thread analyses every
+/// program in `tests/run`, and kept them all: half a gigabyte a thread, eight gigabytes for
+/// `tolerant.rs` on sixteen cores, which ran the machine out of memory.
+const KEPT_PROJECTS: usize = 8;
+
+/// `entry`'s kept project, made if this thread has none, dropping the one analysed longest
+/// ago when the thread already holds [`KEPT_PROJECTS`].
+fn with_kept<R>(entry: &Path, f: impl FnOnce(&mut Kept) -> R) -> R {
+    let now = KEPT_CLOCK.get() + 1;
+    KEPT_CLOCK.set(now);
+    KEPT.with_borrow_mut(|projects| {
+        if !projects.contains_key(entry) && projects.len() >= KEPT_PROJECTS {
+            let oldest = projects.iter().min_by_key(|(_, k)| k.used).map(|(p, _)| p.clone());
+            if let Some(oldest) = oldest {
+                projects.remove(&oldest);
+            }
+        }
+        let kept = projects.entry(entry.to_owned()).or_default();
+        kept.used = now;
+        f(kept)
+    })
 }
 
 /// How many walks of `std`'s templates and the program's bodies the last editor instantiation
@@ -655,8 +681,7 @@ fn instantiation_kept(
     if ONCE.load(std::sync::atomic::Ordering::Relaxed) {
         return dz_mono::diagnose_only(r, table, hir, only, &mut dz_mono::Memo::default(), None);
     }
-    KEPT.with_borrow_mut(|projects| {
-        let kept = projects.entry(entry.to_owned()).or_default();
+    with_kept(entry, |kept| {
         kept.instances.begin(kept.bodies.interface());
         dz_mono::diagnose_only(r, table, hir, only, &mut kept.instances, Some(map))
     })
@@ -666,6 +691,7 @@ thread_local! {
     static REUSED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static KEPT: std::cell::RefCell<HashMap<std::path::PathBuf, Kept>> =
         std::cell::RefCell::new(HashMap::new());
+    static KEPT_CLOCK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// How many bodies the last editor analysis on this thread put back from what an earlier
@@ -726,8 +752,7 @@ fn ownership_kept(
     flags: Option<&cfg::Flags>,
 ) -> Diagnostics {
     let (salt, headers) = editor_salt(ws, flags);
-    KEPT.with_borrow_mut(|projects| {
-        let kept = projects.entry(entry.to_owned()).or_default();
+    with_kept(entry, |kept| {
         kept.headers = headers;
         dz_flow::check_files_cached(hir, table, r, map, &mut kept.ownership, salt)
     })
@@ -973,8 +998,7 @@ fn check(
     let result = match editor {
         Some(entry) => {
             let (salt, headers) = editor_salt(ws, flags);
-            KEPT.with_borrow_mut(|projects| {
-                let kept = projects.entry(entry.to_owned()).or_default();
+            with_kept(entry, |kept| {
                 kept.headers = headers;
                 dz_check::check_from_reusing(
                     ws,
