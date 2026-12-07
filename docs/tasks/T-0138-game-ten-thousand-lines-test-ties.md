@@ -415,8 +415,8 @@ little would carry the widest command into it, which D-0129 says.
   writes `text.len() == 0` six times.
 - **`if let (x, y) = text.split_once(" ")` does not parse**: "expected a name, found `(`".
   `if let` binds one name, where `let (name, args) = … or (text, "")` takes a tuple; `goto`
-  binds the pair and takes it apart on the next line. **For the user:** whether `if let`
-  should take the patterns `let` does, or the message say that it binds a name.
+  binds the pair and takes it apart on the next line. **The user, 2026-12-07: it should
+  parse**, `if let` taking the patterns `let` does: [T-0455](T-0455-if-let-takes-patterns-let-does.md).
 - A game bug the console showed: `ascend` assumed the level above was kept, which only
   stairs guaranteed. `goto` made it false, and it is `arrive` now.
 - **The checks.** At 215a363b, before the feature, the main session ran both checks the last
