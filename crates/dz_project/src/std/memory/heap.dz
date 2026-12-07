@@ -34,7 +34,7 @@ impl Allocator for Heap {
         new_size: usize,
         align: usize,
         loc: SourceLocation,
-    ) -> ^mut u8 in (self, p) {
+    ) -> ^mut u8 in (self@*, p@*) {
         // Under memory tracking a block is always moved, so the old one can be overwritten
         // and a reference left into it reads `0xDD` (T-0131).
         #if !TRACK_MEMORY {

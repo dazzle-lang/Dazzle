@@ -5,7 +5,7 @@ pub view struct SlotMapIterMut<view T> {
     m_index: usize = 0
 
     /// What the map holds, so a value outlives the iterator it came from (spec 6.7).
-    tie @items = m_map
+    tie @items = m_map@items
 
     pub SlotMapIterMut(map: &mut SlotMap<T>) {
         m_map = map

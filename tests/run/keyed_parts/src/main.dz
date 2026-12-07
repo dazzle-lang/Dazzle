@@ -32,7 +32,7 @@ fn slow(v: &mut Velocity, times: i32) {
 struct Store {
     m_sets: TypeMap
 
-    tie @[T] = m_sets[T]
+    tie @[T] = m_sets@[T]
 
     pub Store() {
         m_sets = TypeMap()

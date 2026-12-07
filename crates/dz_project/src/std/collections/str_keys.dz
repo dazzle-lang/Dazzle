@@ -3,10 +3,10 @@
 /// the entry its `String` would.
 pub trait StrKeys<V> {
     /// The value for `key`, or `null` when there is none.
-    fn get_str(&self, key: &str) -> (&V)? in self
+    fn get_str(&self, key: &str) -> (&V)? in self@*
 
     /// The value for `key`, to change in place, or `null` when there is none.
-    fn get_mut_str(&mut self, key: &str) -> (&mut V)? in self
+    fn get_mut_str(&mut self, key: &str) -> (&mut V)? in self@*
 
     fn contains_str(&self, key: &str) -> bool
 

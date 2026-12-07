@@ -1,0 +1,4 @@
+hero 3 100
+bag 2
+same 7
+edit 2

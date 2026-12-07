@@ -59,7 +59,7 @@ pub trait IndexMut<I> {
 /// `Output` is a view, `&[]T` or `&str`, which is why the trait says `view type`.
 pub trait Slice {
     view type Output
-    fn cut(&self, from: usize, to: usize?, loc: SourceLocation = #location) -> Output in self
+    fn cut(&self, from: usize, to: usize?, loc: SourceLocation = #location) -> Output in self@*
 }
 
 /// `xs[a..b]` where the sequence may be written: the view writes through to it, `&mut []T`.
@@ -71,7 +71,7 @@ pub trait SliceMut {
         from: usize,
         to: usize?,
         loc: SourceLocation = #location
-    ) -> Output in self
+    ) -> Output in self@*
 }
 
 /// What `cut` panics with.

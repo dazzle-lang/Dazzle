@@ -2050,7 +2050,7 @@ pub struct Roster {
         m_scores.push(s)
     }
 
-    pub fn first_member(&self) -> (&String)? in self.members {
+    pub fn first_member(&self) -> (&String)? in self.members@items {
         return members.first()
     }
 
@@ -2071,7 +2071,7 @@ fn shout(name: &mut String in roster, roster: &mut Roster) kills name@text, rost
     roster.members.clear()
 }
 
-fn member_text(roster: &Roster, i: usize) -> &str in roster.members[*] {
+fn member_text(roster: &Roster, i: usize) -> &str in roster.members[*]@text {
     return roster.members[i].as_str()
 }
 
@@ -2381,7 +2381,7 @@ pub struct Banner {
     pub text: const &cstr = "hello"
 }
 
-fn c_text_of(s: &String) -> &cstr in s {
+fn c_text_of(s: &String) -> &cstr in s@text {
     return s.as_cstr()
 }
 
@@ -3561,4 +3561,24 @@ fn endless_counts(xs: &List<i32>) -> i32 {
         total += i
     }
     return total
+}
+
+// §6.7, D-0155: a result's `in` names its place's own bytes, so a change made through the
+// result keeps it; `@*` is anywhere under the place, for a trait method, which has no body.
+pub struct Bag {
+    pub xs: List<i32>
+}
+
+fn xs_of(b: &mut Bag) -> &mut List<i32> in b.xs {
+    return &mut b.xs
+}
+
+fn grow_through(b: &mut Bag) -> usize kills b.xs@items {
+    let r = xs_of(b)
+    r.push(1)
+    return r.len()
+}
+
+pub trait Shelved {
+    fn first_book(&self) -> (&String)? in self@*
 }

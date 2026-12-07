@@ -269,6 +269,18 @@ pub fn normalize(scope: &Scope<'_>, path: &dz_ast::TiePath) -> Result<Path, ties
     Ok(Path { root: resolved.root, steps })
 }
 
+/// The type of the value a checked tie path ends at, in the signature's own terms: `World`
+/// for `w`, `Actor` for `w.hero`, `List<i32>` for a tie on a `&mut List<i32>` field.
+pub fn path_ty(scope: &Scope<'_>, path: &dz_ast::TiePath) -> Option<Ty> {
+    let resolved = ties::resolve(scope, path).ok()?;
+    let root = match resolved.root {
+        Root::SelfValue => scope.self_ty.clone()?,
+        Root::Param(i) => scope.sig.params.get(i)?.ty.clone(),
+        Root::Static(sym) => static_ty(scope.table, sym),
+    };
+    canonical_steps(scope.table, scope.res, root, &resolved.steps).map(|(_, ty)| ty)
+}
+
 /// [`normalize`], once for each type a repeated keyed step names: `self@[..T]` with `T` the
 /// pack `A, B` is `self@[A]` and `self@[B]` (spec §8.7, §22.8). Any other path is one.
 fn normalize_each(scope: &Scope<'_>, path: &dz_ast::TiePath) -> Result<Vec<Path>, ties::Error> {
@@ -330,6 +342,9 @@ fn canonical_steps(
             // in every clause this reads (D-0097); the check that compares homes is T-0200's
             // stage 2.
             ties::Step::Home => return None,
+            // `@*` names the place it ends at, as a value: anywhere under it is what the
+            // walk makes of a result `in` it (spec §6.7, T-0460).
+            ties::Step::Anywhere => {}
             ties::Step::Tie(name) => {
                 let (inner, end) = tie_steps(table, res, &ty, name)?;
                 out.extend(inner);

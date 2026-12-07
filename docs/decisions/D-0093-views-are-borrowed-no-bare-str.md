@@ -2,9 +2,11 @@
 id: D-0093
 title: Views are borrowed: no bare str, slices or cstr, and no view outside a reference's places
 status: decided
-revised: r179 (D-0138), r175 (D-0136)
+revised: r227 (D-0155), r179 (D-0138), r175 (D-0136)
 revises: D-0016, D-0017, D-0022, D-0037, D-0039, D-0050, D-0056, D-0071, D-0089, D-0092
 ---
+
+**Revised by D-0155 (r227, 2026-12-07):** point 3's "one tie for everything its fields view" is now one tie for each the struct declares, filled by its constructor with `into`, and a result's `in` names its place's own bytes (§6.7).
 
 **Revised since, by r179 (D-0138), r175 (D-0136):** beyond the note below, point 8 is revised too: a container with a `view` parameter takes a view, `List<&str>`, and is then a view itself (§5.3, §6.7). The rest is the decision as it was made; the spec is what the language is now.
 

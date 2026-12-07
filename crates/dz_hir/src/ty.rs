@@ -396,11 +396,18 @@ impl FnKills {
         else {
             return true;
         };
+        // A place is its own bytes, so a narrower `in` is the same place; one that may be
+        // anywhere under a place, `@*` or no `in`, allows any place under it (T-0460).
         match (result_places(mine, narrow, params), result_places(theirs, broad, params)) {
-            (Some(narrow), Some(broad)) => narrow.iter().all(|(at, steps)| {
-                broad.iter().any(|(there, wide)| {
+            (Some(narrow), Some(broad)) => narrow.iter().all(|(at, steps, anywhere)| {
+                broad.iter().any(|(there, wide, everywhere)| {
+                    let fits = if *everywhere {
+                        wide.len() <= steps.len()
+                    } else {
+                        !anywhere && wide.len() == steps.len()
+                    };
                     at == there
-                        && wide.len() <= steps.len()
+                        && fits
                         && wide.iter().zip(*steps).all(|(a, b)| same_step((a, k2), (b, k1)))
                 })
             }),
@@ -481,11 +488,18 @@ fn result_places<'a>(
     names: &[String],
     written: &'a [dz_ast::TiePath],
     params: &[Ty],
-) -> Option<Vec<(usize, &'a [dz_ast::TieStep])>> {
+) -> Option<Vec<(usize, &'a [dz_ast::TieStep], bool)>> {
     if !written.is_empty() {
         return written
             .iter()
-            .map(|p| names.iter().position(|n| *n == p.root.name).map(|at| (at, &p.steps[..])))
+            .map(|p| {
+                let at = names.iter().position(|n| *n == p.root.name)?;
+                // `@*` names anywhere under the path before it.
+                let anywhere =
+                    matches!(p.steps.last(), Some(dz_ast::TieStep::Tie(t)) if t.name == "*");
+                let steps = if anywhere { &p.steps[..p.steps.len() - 1] } else { &p.steps[..] };
+                Some((at, steps, anywhere))
+            })
             .collect();
     }
     let views: Vec<usize> = params
@@ -497,7 +511,8 @@ fn result_places<'a>(
         .map(|(i, _)| i)
         .collect();
     match views[..] {
-        [one] => Some(vec![(one, &[][..])]),
+        // With no `in`, in its one view input whole: anywhere under it.
+        [one] => Some(vec![(one, &[][..], true)]),
         _ => None,
     }
 }

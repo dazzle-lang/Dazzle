@@ -4,7 +4,7 @@ pub view struct HashMapValues<view K: Hash + Eq, view V> {
     m_slot: usize = 0
 
     /// What the map holds, so a value outlives the iterator it came from (spec 6.7).
-    tie @items = m_map
+    tie @items = m_map@items
 
     pub HashMapValues(map: &HashMap<K, V>) {
         m_map = map

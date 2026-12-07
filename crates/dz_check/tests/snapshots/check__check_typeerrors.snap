@@ -1,5 +1,6 @@
 ---
 source: crates/dz_check/tests/check.rs
+assertion_line: 314
 expression: body
 ---
 error[DZ0502]: `300` does not fit in `u8`
@@ -2817,3 +2818,11 @@ error[DZ0913]: a range with no end is not a value
      │                 ^^^^^ this range has no end to hold
      │
      = help: a range with no end is written only where its end is known: `for i in 5..`, which counts until the loop leaves, or `xs[5..]`, which ends at the length. Give this one an end, `5..n` (spec §10.4)
+
+error[DZ0914]: `@*` cannot be named here: a `kills` names a place and everything it owns already, so `kills self` says it
+     ┌─ typeerrors/src/errors.dz:2367:40
+     │
+2367 │     pub fn empty(&mut self) kills self@* {
+     │                                        ^ `@*` here
+     │
+     = help: `@*` says a result may be anywhere in a value, what it owns included: `-> &T in self@*` (spec §6.7)

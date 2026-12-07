@@ -2358,3 +2358,13 @@ fn endless_indexed() {
         println!("{} {}", i, x)
     }
 }
+
+// §6.7, D-0155: `@*`, anywhere under a place, ends a result's `in` and nowhere else: a
+// `kills` names a place and all it owns already (DZ0914).
+pub struct Bookcase {
+    m_books: List<String>
+
+    pub fn empty(&mut self) kills self@* {
+        m_books.clear()
+    }
+}

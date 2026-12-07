@@ -351,8 +351,8 @@ no `tie [*]` still has `[*]` in its signatures; only its own body cannot follow 
 elements.
 
 **A tie path** names memory: a parameter, `self` or a static, then fields visible wherever the
-function is, declared ties, and `[*]` for any element. A path that ends without a tie means
-every tie under it.
+function is, declared ties, and `[*]` for any element. In a `kills`, a path that ends without
+a tie means every tie under it; in a result's `in`, the place's own bytes (below).
 
 | Path | What it names |
 |---|---|
@@ -392,6 +392,42 @@ places names them in parentheses, and a kill of any one ends it:
 ```dz
 fn longer(a: &str, b: &str) -> &str in (a, b) { … }
 ```
+
+**A place an `in` names is that place's own bytes**: the value, with its fields held inline,
+but not what it owns behind a pointer, which a path goes on to name (`in w.hero.pack@items`).
+A `kills` path is the place and everything under it, since killing a place destroys what it
+owns; a view is ended by a kill of its place, or of anything holding it, and not by one
+strictly inside it. So a change made through a result does not end it:
+
+```dz
+fn hero_of(w: &mut World) -> &mut Actor in w.hero { return &mut w.hero }
+
+let h = hero_of(&mut w)
+h.pack.push(5)          // kills `w.hero.pack@items`: the array, not the `Actor` `h` is
+h.hp = 3                // fine
+let first = &h.pack[0]
+h.pack.push(1)
+println!("{}", first)   // DZ0413: it was in the array that moved
+```
+
+The body is held to it: returning anything the place owns behind a pointer, or anything in
+a part of it whose bytes change when that part is killed (a union's payload, a short
+`String`'s text, `@text`), is `DZ0414`, and the result says the deeper place instead,
+`in w.hero.pack@items` or `in w.hero.name@text`. A result of another type than the place it
+is in, `-> &mut Actor in w`, is somewhere in the place's own bytes, but its caller cannot
+tell where, so takes it as anywhere under the place, as `@*` says. Naming the place itself,
+`in w.hero`, makes it exact. A path ending in a tie is the memory that tie names, whatever
+the type: `-> &str in s@text` is in the text, `-> &mut T in self@[T]` in `T`'s part. And a
+place reached through a view, a parameter `s: &str` or a field `m_text: &str` that a `tie`
+names, is what the view points at, as a parameter `w: &mut World` is the `World`.
+`[DECIDED — D-0155]`
+
+**`@*` is anywhere under a place, what it owns included**: `-> &T in self@*`. It is for a
+result that may be anywhere, a trait method, which has no body to say more, or a `pub`
+function keeping room to change, as a wide `kills` does. A change made through such a result
+is one anywhere under the place, so it ends every other view into it. `@*` ends a result's
+`in` and is written nowhere else (`DZ0914`): a `kills` already names everything a place
+owns.
 
 With no `in`, a result is in its **one view input** — a reference, a pointer, a slice or a
 `&str` parameter, or `self` — as a whole. With more than one, the signature must say which

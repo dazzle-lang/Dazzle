@@ -899,7 +899,7 @@ pub struct Party {
     pub members: List<String>
 }
 
-fn leader(party: &Party) -> (&String)? in party.members {
+fn leader(party: &Party) -> (&String)? in party.members@items {
     return party.members.first()
 }
 
@@ -1347,7 +1347,7 @@ what a C function returns, and what a C `const char*` parameter takes. A bare `c
 cstr`, `&mut cstr` and `^mut cstr` are respelled by `dz fix`.
 
 ```dz
-fn shout(s: &String) -> cstr in s {
+fn shout(s: &String) -> cstr in s@text {
     return s.as_cstr()
 }
 
@@ -1358,7 +1358,7 @@ fn main() {
 ```
 
 ```dz
-fn shout(s: &String) -> &cstr in s {
+fn shout(s: &String) -> &cstr in s@text {
     return s.as_cstr()
 }
 
@@ -2524,5 +2524,52 @@ fn main() {
         }
         println!("{}", i)
     }
+}
+```
+
+## DZ0914
+
+A result's `in` names a place's own bytes: `in self.hero` is the `Actor` itself, not what
+it owns. `@*` widens that to anywhere in the value, what it owns included, for a result that
+may be anywhere: a trait method, which has no body to say more, or a `pub` function that keeps
+room to change (spec 6.7). It ends a result's `in`, and nowhere else: a `kills` already names
+everything a place owns, a parameter's `in` and a `lends` name a value, a `sends` names values
+that take what they own with them, and a `tie` names one place.
+
+```dz
+struct Shelf {
+    m_books: List<String>
+
+    pub Shelf() {
+        m_books = List<String>()
+    }
+
+    pub fn empty(&mut self) kills self@* {
+        m_books.clear()
+    }
+}
+
+fn main() {
+    let mut s = Shelf()
+    s.empty()
+}
+```
+
+```dz
+struct Shelf {
+    m_books: List<String>
+
+    pub Shelf() {
+        m_books = List<String>()
+    }
+
+    pub fn empty(&mut self) kills self {
+        m_books.clear()
+    }
+}
+
+fn main() {
+    let mut s = Shelf()
+    s.empty()
 }
 ```

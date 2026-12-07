@@ -601,6 +601,14 @@ impl<'a> Parser<'a> {
                     steps.push(TieStep::Keyed(ty, self.span_from(open), true));
                     continue;
                 }
+                // `self@*`: anywhere in the value, what it owns included (spec §6.7, T-0460).
+                // A tie no type can declare, as `@home` is, so the checker says where it may
+                // stand.
+                if self.at(TokenKind::Star) {
+                    let star = self.bump();
+                    steps.push(TieStep::Tie(Ident::new(star.span, "*")));
+                    continue;
+                }
                 if !self.at(TokenKind::Ident) {
                     self.expected_tie_path("expected a tie's name after `@`");
                     break;

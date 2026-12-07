@@ -76,7 +76,7 @@ pub struct World {
     }
 
     /// The storage of `T`, made empty the first time `T` is given to an entity.
-    fn storage_or_new<T>(&mut self) -> &mut Storage<T> in self@components kills self@components {
+    fn storage_or_new<T>(&mut self) -> &mut Storage<T> in self@[Storage<T>] kills self@components {
         if let &mut storage = m_storages.get_mut<Storage<T>>() {
             return storage
         }
@@ -100,7 +100,7 @@ pub struct World {
         }
     }
 
-    pub fn resource<T>(&mut self) -> &mut T in self@[Storage<T>] {
+    pub fn resource<T>(&mut self) -> &mut T in self@[Storage<T>]@items {
         let r = m_resource
         return self.storage<T>().get_mut(r) or panic!("no such resource")
     }

@@ -77,14 +77,14 @@ pub trait Text {
     /// Written where it is called; the panic, whose formatting is most of the code, is a call
     /// of its own (T-0225).
     #[inline]
-    fn cut_bytes(&self, from: usize, to: usize, loc: SourceLocation = #location) -> &str in self {
+    fn cut_bytes(&self, from: usize, to: usize, loc: SourceLocation = #location) -> &str in self@* {
         let t = self.text()
         return t.slice_bytes(from, to) or cut_bytes_failed(from, to, t.byte_len, loc)
     }
 
     /// Bytes `from..to`, or `null` where `cut_bytes` would panic.
     #[inline]
-    fn slice_bytes(&self, from: usize, to: usize) -> (&str)? in self {
+    fn slice_bytes(&self, from: usize, to: usize) -> (&str)? in self@* {
         let bytes = self.text() as &[]u8
         if from > to || to > bytes.len || !is_utf8_boundary(bytes, from) || !is_utf8_boundary(bytes, to) {
             return none
@@ -109,7 +109,7 @@ pub trait Text {
     }
 
     /// Characters `from..to`, counting from the start: a panic when an end is past the end.
-    fn cut_chars(&self, from: usize, to: usize, loc: SourceLocation = #location) -> &str in self {
+    fn cut_chars(&self, from: usize, to: usize, loc: SourceLocation = #location) -> &str in self@* {
         let t = self.text()
         return t.slice_chars(from, to) or panic!(
             "characters {}..{} are past the end of {} characters",
@@ -121,7 +121,7 @@ pub trait Text {
     }
 
     /// Characters `from..to`, or `null` where `cut_chars` would panic.
-    fn slice_chars(&self, from: usize, to: usize) -> (&str)? in self {
+    fn slice_chars(&self, from: usize, to: usize) -> (&str)? in self@* {
         if from > to {
             return none
         }
@@ -134,7 +134,7 @@ pub trait Text {
 
     /// The text after `prefix`, or `none` when it does not start with it:
     /// `line.strip_prefix("name=") or continue`.
-    fn strip_prefix(&self, prefix: &str) -> (&str)? in self {
+    fn strip_prefix(&self, prefix: &str) -> (&str)? in self@* {
         let t = self.text()
         if !t.starts_with(prefix) {
             return none
@@ -143,7 +143,7 @@ pub trait Text {
     }
 
     /// The text before `suffix`, or `none` when it does not end with it.
-    fn strip_suffix(&self, suffix: &str) -> (&str)? in self {
+    fn strip_suffix(&self, suffix: &str) -> (&str)? in self@* {
         let t = self.text()
         if !t.ends_with(suffix) {
             return none
@@ -153,7 +153,7 @@ pub trait Text {
 
     /// The text before and after the first `separator`, or `none` when there is none:
     /// `let (key, value) = line.split_once("=") or continue`.
-    fn split_once(&self, separator: &str) -> (&str, &str)? in self {
+    fn split_once(&self, separator: &str) -> (&str, &str)? in self@* {
         let t = self.text()
         let at = find_bytes(t, separator, 0) or return none
         return (sub(t, 0, at), sub(t, at + separator.byte_len, t.byte_len))

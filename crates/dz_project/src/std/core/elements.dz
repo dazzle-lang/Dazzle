@@ -3,8 +3,8 @@
 /// array has them through its slice, `arr[..].get(i)`, and a `List` has its own.
 pub trait Elements {
     type Item
-    fn get(&self, i: usize) -> (&Item)? in self
-    fn slice(&self, from: usize, to: usize) -> (&[]Item)? in self
+    fn get(&self, i: usize) -> (&Item)? in self@*
+    fn slice(&self, from: usize, to: usize) -> (&[]Item)? in self@*
     /// How many elements, as the `len` field says and as a `List`'s `len()` does, so "how
     /// many" is one spelling on every collection (D-0134).
     fn len(&self) -> usize
@@ -14,8 +14,8 @@ pub trait Elements {
 /// `xs.get_mut(i)` and `xs.slice_mut(a, b)` on a slice that may be written.
 pub trait ElementsMut {
     type Item
-    fn get_mut(&mut self, i: usize) -> (&mut Item)? in self
-    fn slice_mut(&mut self, from: usize, to: usize) -> (&mut []Item)? in self
+    fn get_mut(&mut self, i: usize) -> (&mut Item)? in self@*
+    fn slice_mut(&mut self, from: usize, to: usize) -> (&mut []Item)? in self@*
 }
 
 impl<T> Elements for &[]T {

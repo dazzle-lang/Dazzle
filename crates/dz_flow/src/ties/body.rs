@@ -654,6 +654,12 @@ struct Analysis<'a> {
     scopes: Vec<Vec<Exit>>,
     result: BodyAnalysis,
     expected_return: ReturnTie,
+    /// For each place of `expected_return`, whether the result is held to that place's own
+    /// bytes: an `in` path, but not `@*`, and not a view struct whole (T-0460).
+    expected_exact: Vec<bool>,
+    /// For each place of `expected_return`, whether its type owns nothing, so that anywhere
+    /// in it is in its own bytes: a short string's `[2]usize` (T-0460).
+    expected_plain: Vec<bool>,
     reported: HashSet<Span>,
     /// How many `unsafe` blocks enclose what is walked; an `unsafe fn`'s body starts at one.
     /// Inside, an untied pointer may become a reference (spec §5.2, T-0114).
@@ -1015,6 +1021,8 @@ fn analyse_assuming(
         scopes: Vec::new(),
         result: BodyAnalysis::default(),
         expected_return: ReturnTie::None,
+        expected_exact: Vec::new(),
+        expected_plain: Vec::new(),
         reported: HashSet::new(),
         unsafe_depth: 0,
         contents: Vec::new(),
@@ -1094,6 +1102,54 @@ fn analyse_assuming(
         let scope = signature.scope(table, res);
         match signature.effects(&scope, &bindings) {
             Ok(effects) => {
+                // Which `in` places hold the body to their own bytes (T-0460): not `@*`, and
+                // not a view struct whole, which is in what it views, anywhere (D-0093).
+                cx.expected_exact = match &effects.result {
+                    ReturnTie::Explicit(places) => places
+                        .iter()
+                        .zip(&effects.result_paths)
+                        .map(|(place, index)| {
+                            // Held to its own bytes even where a caller, not knowing where in
+                            // them a result of another type is, takes it as anywhere under
+                            // the place (`invoke`): a body is checked against what its clause
+                            // says, and a caller may assume less.
+                            let anywhere = signature
+                                .sig
+                                .ret_ties
+                                .get(*index)
+                                .is_some_and(dz_check::ties::ends_anywhere);
+                            let view_whole = place.steps.is_empty()
+                                && table.placed_as_view(
+                                    super::local_ty(body, table, place.local).peeled(),
+                                );
+                            !anywhere && !view_whole
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                cx.expected_plain = effects
+                    .result_paths
+                    .iter()
+                    .map(|index| {
+                        signature
+                            .sig
+                            .ret_ties
+                            .get(*index)
+                            .and_then(|p| super::path_ty(&scope, p))
+                            // A place reached through a view is what the view points at, as
+                            // a parameter `s: &str` is the text: `tie @text = m_text` is.
+                            .is_some_and(|t| {
+                                fn plain(table: &TypeTable, t: &Ty) -> bool {
+                                    match t.peeled() {
+                                        Ty::Str | Ty::CStr => true,
+                                        Ty::Slice { elem, .. } => plain(table, elem),
+                                        t => !table.needs_drop(t) && !crate::ties::points(t),
+                                    }
+                                }
+                                plain(table, &t)
+                            })
+                    })
+                    .collect();
                 cx.expected_return = effects.result;
                 cx.result.declared = effects.kills.into_iter().map(|k| k.place).collect();
                 let offset = usize::from(signature.sig.takes_self.is_some());
@@ -1421,6 +1477,8 @@ impl Analysis<'_> {
         };
         origin.target = canon(&origin.target);
         origin.tie = canon(&origin.tie);
+        // Compared with the signature's places by the return check, so spelt as they are.
+        origin.payload = origin.payload.as_ref().map(canon);
         origin
     }
 
@@ -2697,7 +2755,40 @@ impl Analysis<'_> {
                                     }
                                     continue;
                                 }
-                                let broad = !matches!(place.steps.last(), Some(Step::Storage));
+                                // A result `in` a place is that place's own bytes, not what it
+                                // owns: `-> &mut Actor in w.hero` is the `Actor`, so a push
+                                // into its pack does not end it (T-0460). `@*` and a result
+                                // with no `in` are anywhere under the place, what it owns
+                                // included. A storage, `in self@items`, was always exact.
+                                //
+                                // A result of another type than the place, `-> &mut Actor in
+                                // w`, is somewhere inside its bytes, but where is not known: a
+                                // change made through it cannot be placed, so it is taken as
+                                // anywhere under the place, as before. Naming the place itself,
+                                // `in w.hero`, which `dz fix` writes, makes it exact.
+                                let storage = matches!(place.steps.last(), Some(Step::Storage));
+                                let elided = path.is_none();
+                                // A tie is the memory its type says, whatever the type of the
+                                // first field it names: `in self@text` on a `String` is the
+                                // text, a `&str` into it is in it, as the type's `kills
+                                // self@text` ends it.
+                                let tie = path.is_some_and(|p| {
+                                    matches!(
+                                        p.steps.last(),
+                                        Some(dz_ast::TieStep::Tie(t)) if t.name != "*"
+                                    ) || matches!(
+                                        p.steps.last(),
+                                        Some(dz_ast::TieStep::Keyed(_, _, true))
+                                    )
+                                });
+                                let itself = tie
+                                    || path.and_then(|p| super::path_ty(&scope, p)).is_some_and(
+                                        |t| t.peeled() == view_result(&signature.sig.ret).peeled(),
+                                    );
+                                let broad = !storage
+                                    && (elided
+                                        || !itself
+                                        || path.is_some_and(dz_check::ties::ends_anywhere));
                                 let target =
                                     logical_result(signature, &scope, &bindings, path, place);
                                 // A tie reached through no pointer's storage is memory inside
@@ -2761,11 +2852,17 @@ impl Analysis<'_> {
                                             self.unsaid.len() - 1
                                         }) as u32
                                     });
+                                // Its own bytes may still change under it: a short `String`'s
+                                // text is inside the string, rewritten when it grows. So any
+                                // kill of the place, or of what holds it, ends it, as a kill of
+                                // a union ends a view of its payload; one strictly inside it,
+                                // into what it owns, does not.
+                                let payload = (!storage && !broad).then(|| place.clone());
                                 let origin = Origin {
                                     target,
                                     tie: place.clone(),
                                     broad,
-                                    payload: None,
+                                    payload,
                                     dead: None,
                                     unsaid,
                                 };
@@ -5624,24 +5721,76 @@ impl Analysis<'_> {
                         match &self.expected_return {
                             ReturnTie::Explicit(_) | ReturnTie::Elided(_) => {
                                 let expected = self.expected_return.places();
+                                let exact = |i: usize| self.expected_exact.get(i) == Some(&true);
                                 // A result in a view struct whole is in what it views, so
                                 // its own storage is not covered by it (D-0093).
                                 let covered = |p: &Place| {
-                                    expected.iter().any(|e| {
-                                        e.contains(p)
+                                    expected.iter().enumerate().any(|(i, e)| {
+                                        !exact(i)
+                                            && e.contains(p)
                                             && !(e.steps.is_empty()
                                                 && self.own_storage(p, &returned_ty))
+                                    })
+                                };
+                                // A place held to its own bytes covers a view inside them,
+                                // and not one in what it owns behind a pointer, nor in a
+                                // part of it whose bytes change under a kill of that part (a
+                                // payload, a short string's text), nor one that may be
+                                // anywhere under somewhere (T-0460).
+                                let own = |e: &Place, p: &Place| {
+                                    e.contains(p) && !p.steps[e.steps.len()..].contains(&Step::Storage)
+                                };
+                                // A view anywhere under a place fits only when that place is
+                                // the one named and owns nothing, so anywhere in it is in its
+                                // own bytes: a short string's text, `in s.name@text`.
+                                let fits = |o: &Origin| {
+                                    expected.iter().enumerate().any(|(i, e)| {
+                                        if !exact(i) {
+                                            return false;
+                                        }
+                                        if o.anywhere() {
+                                            return o.target.covers(e)
+                                                && e.covers(&o.target)
+                                                && self.expected_plain.get(i) == Some(&true);
+                                        }
+                                        // Or what holds it: a view inside an element dies with
+                                        // the storage the element is in too, which is above.
+                                        let tied = own(e, &o.tie)
+                                            || (own(e, &o.target)
+                                                && o.tie.local == e.local
+                                                && o.tie.steps.last() == Some(&Step::Storage)
+                                                && !e.covers(&o.tie));
+                                        tied && o.payload.as_ref().map_or(true, |p| p.covers(e))
                                     })
                                 };
                                 // Spelt as the ties that name them, as the signature's
                                 // `in` is: `self.m_books[*]` is `self[*]` (§6.7).
                                 let views: Vec<Origin> =
                                     value.views.iter().map(|o| self.canonical(o.clone())).collect();
+                                // Each view held to its own bytes must fit them itself: the
+                                // element a short string's text is in does not excuse the text.
+                                // But an element itself, read through a call, is at once at the
+                                // element and tied to the array it is in: it is in the array's
+                                // own bytes when that tie fits. A part of it, its text, is not.
+                                let element = |o: &Origin| {
+                                    o.tie == o.target
+                                        && matches!(
+                                            o.target.steps.last(),
+                                            Some(Step::Element(_) | Step::Elements)
+                                        )
+                                        && views.iter().any(|other| {
+                                            other.target == o.target
+                                                && other.tie.steps.last() == Some(&Step::Storage)
+                                                && fits(other)
+                                        })
+                                };
                                 if let Some(origin) = views.iter().find(|o| {
-                                    !views.iter().any(|other| {
-                                        other.target == o.target
-                                            && (covered(&other.tie) || covered(&other.target))
-                                    })
+                                    !fits(o)
+                                        && !element(o)
+                                        && !views.iter().any(|other| {
+                                            other.target == o.target
+                                                && (covered(&other.tie) || covered(&other.target))
+                                        })
                                 }) {
                                     self.result.invalid_returns.push(InvalidReturn {
                                         span: node.span,

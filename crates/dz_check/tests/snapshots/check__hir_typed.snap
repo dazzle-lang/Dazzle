@@ -1,5 +1,6 @@
 ---
 source: crates/dz_check/tests/check.rs
+assertion_line: 326
 expression: r.hir
 ---
 body field-default BinaryHeap.0 -> void
@@ -30543,3 +30544,25 @@ body fn endless_counts -> i32
           local _5 i: i32
     return: !
       local _1 total: i32
+body field-default Bag.0 -> void
+  block
+    call-ctor List#0: List<i32>
+body fn xs_of -> &mut List<i32>
+  param _0 b: &mut Bag
+  block
+    return: !
+      ref mut: &mut List<i32>
+        field #0: List<i32>
+          local _0 b: &mut Bag
+body fn grow_through -> usize
+  param _0 b: &mut Bag
+  block
+    let _1 r: &mut List<i32>
+      call xs_of: &mut List<i32>
+        local _0 b: &mut Bag
+    call-method List::push: void
+      local _1 r: &mut List<i32>
+      int 1: i32
+    return: !
+      call-method List::len: usize
+        local _1 r: &mut List<i32>

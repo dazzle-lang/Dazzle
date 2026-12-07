@@ -1,8 +1,9 @@
 // Spec §6.7, §7.3, T-0238: an override's clauses are held to the method it overrides, and may
 // promise less. `Bookcase::file` kills only `books`, under `Shelf::file`'s `kills self`; its
-// result points into `self` alone, under `Shelf::pick`'s `in (self, other)`. A call through a
-// `&Shelf` reads the base's wider clauses, and one on a `Bookcase` its own narrower ones, so
-// a view of `notes` lives across `b.file()`, and one of `keep` across a change to `b`.
+// result points into `self.notes@items` alone, under `Shelf::pick`'s `in (self@*,
+// other@items)`. A call through a `&Shelf` reads the base's wider clauses, and one on a
+// `Bookcase` its own narrower ones, so a view of `notes` lives across `b.file()`, and one of
+// `keep` across a change to `b`.
 // expect: (none)
 
 pub struct Shelf {
@@ -14,7 +15,7 @@ pub struct Shelf {
         notes.push(1)
     }
 
-    pub virtual fn pick(&self, other: &List<i32>) -> &i32 in (self, other) {
+    pub virtual fn pick(&self, other: &List<i32>) -> &i32 in (self@*, other@items) {
         return &other[0]
     }
 }
@@ -24,7 +25,7 @@ pub struct Bookcase : Shelf {
         books.push(2)
     }
 
-    pub override fn pick(&self, _other: &List<i32>) -> &i32 in self {
+    pub override fn pick(&self, _other: &List<i32>) -> &i32 in self.notes@items {
         return &notes[0]
     }
 }

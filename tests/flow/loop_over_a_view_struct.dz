@@ -8,7 +8,7 @@
 view struct One<T> {
     pub(module) pool: &mut List<T>
     row:              usize = 0
-    tie @items = pool
+    tie @items = pool@items
 }
 
 fn one<T>(pool: &mut List<T>) -> One<T> {
@@ -34,7 +34,7 @@ impl<T> Iterate for One<T> {
 view struct Two<T> {
     pub(module) pool: &mut List<T>
     row:              usize = 0
-    tie @items = pool
+    tie @items = pool@items
 }
 
 fn two<T>(pool: &mut List<T>) -> Two<T> {

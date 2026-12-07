@@ -1,0 +1,120 @@
+// Spec §6.7, D-0155, T-0460: a result's `in` names its place's own bytes, not what the place
+// owns, so a change made through the result does not end it. Legal: a push through a field
+// handed out, through a list handed back, and through a view struct's accessor, each used
+// again after. Refused: an element of what the result owns, held across a push, which moves
+// it; a result `in` a wider place than its own, which a caller cannot place, so a change
+// through it ends every view into that place, the result itself and a sibling's text among
+// them; `@*`, which says the same of itself; and a string's text, after it grows.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+
+struct Actor {
+    pub hp:   i32       = 0
+    pub pack: List<i32> = List<i32>()
+    pub name: String    = String()
+}
+
+struct World {
+    pub hero:    Actor = Actor{}
+    pub villain: Actor = Actor{}
+}
+
+struct Named {
+    pub name: String
+}
+
+view struct Edit {
+    pub m_list: &mut List<i32>
+    tie @list = m_list
+
+    pub fn list(&mut self) -> &mut List<i32> in self@list {
+        return m_list
+    }
+}
+
+fn hero_of(w: &mut World) -> &mut Actor in w.hero {
+    return &mut w.hero
+}
+
+fn same(xs: &mut List<i32>) -> &mut List<i32> in xs {
+    return xs
+}
+
+fn hero_somewhere(w: &mut World) -> &mut Actor in w {
+    return &mut w.hero
+}
+
+fn hero_anywhere(w: &mut World) -> &mut Actor in w@* {
+    return &mut w.hero
+}
+
+fn name_of(n: &Named) -> &str in n.name@text {
+    return n.name.as_str()
+}
+
+fn legal() {
+    let mut w = World{}
+    let h = hero_of(&mut w)
+    h.pack.push(5)
+    h.hp = 3
+    println!("{}", h.hp)
+
+    let mut xs = List<i32>()
+    let r = same(&mut xs)
+    r.push(1)
+    println!("{}", r.len())
+
+    let mut ys = List<i32>()
+    let mut e = Edit{ m_list: &mut ys }
+    e.list().push(1)
+    println!("{}", e.list().len())
+}
+
+fn element_held_across_a_push() {
+    let mut w = World{}
+    let h = hero_of(&mut w)
+    h.pack.push(1)
+    let first = &h.pack[0]
+    h.pack.push(2)
+    println!("{}", first)
+}
+
+fn wider_than_its_own() {
+    let mut w = World{}
+    let h = hero_somewhere(&mut w)
+    h.pack.push(5)
+    h.hp = 3
+}
+
+fn sibling_through_a_wider_place() {
+    let mut w = World{}
+    w.villain.name = String("Vex")
+    let v = w.villain.name.as_str()
+    let h = hero_somewhere(&mut w)
+    h.pack.push(5)
+    println!("{}", v)
+}
+
+fn sibling_through_anywhere() {
+    let mut w = World{}
+    w.villain.name = String("Vex")
+    let v = w.villain.name.as_str()
+    let h = hero_anywhere(&mut w)
+    h.pack.push(5)
+    println!("{}", v)
+}
+
+fn text_after_it_grows() {
+    let mut n = Named{ name: String("a") }
+    let t = name_of(&n)
+    n.name.push_str("bcdefghijklmnopqrstuvwxyz0123456789")
+    println!("{}", t)
+}
+
+fn main() {
+    legal()
+    element_held_across_a_push()
+    wider_than_its_own()
+    sibling_through_a_wider_place()
+    sibling_through_anywhere()
+    text_after_it_grows()
+}

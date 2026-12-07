@@ -1,0 +1,65 @@
+// A result's `in` names its place's own bytes (spec §6.7, D-0155): a field handed out, a
+// list handed back, and a view struct's accessor each stay usable after a change made through
+// them, which grows what they own and leaves them where they are.
+
+struct Actor {
+    pub hp:   i32       = 0
+    pub pack: List<i32> = List<i32>()
+}
+
+struct World {
+    pub hero:    Actor = Actor{}
+    pub villain: Actor = Actor{}
+}
+
+struct Bag {
+    pub xs: List<i32>
+}
+
+view struct Edit {
+    pub m_list: &mut List<i32>
+    tie @list = m_list
+
+    pub fn list(&mut self) -> &mut List<i32> in self@list {
+        return m_list
+    }
+}
+
+fn hero_of(w: &mut World) -> &mut Actor in w.hero {
+    return &mut w.hero
+}
+
+fn xs_of(b: &mut Bag) -> &mut List<i32> in b.xs {
+    return &mut b.xs
+}
+
+fn same(xs: &mut List<i32>) -> &mut List<i32> in xs {
+    return xs
+}
+
+fn main() {
+    let mut w = World{}
+    let h = hero_of(&mut w)
+    for i in 0..100 {
+        h.pack.push(i)
+    }
+    h.hp = 3
+    println!("hero {} {}", h.hp, h.pack.len())
+
+    let mut b = Bag{ xs: List<i32>() }
+    let r = xs_of(&mut b)
+    r.push(1)
+    r.push(2)
+    println!("bag {}", r.len())
+
+    let mut ys = List<i32>()
+    let s = same(&mut ys)
+    s.push(7)
+    println!("same {}", s[0])
+
+    let mut zs = List<i32>()
+    let mut e = Edit{ m_list: &mut zs }
+    e.list().push(4)
+    e.list().push(5)
+    println!("edit {}", e.list().len())
+}

@@ -59,7 +59,7 @@ fn through(o: &i32?) -> i32 {
     return o or -1
 }
 
-fn text_of(s: &String) -> &cstr in s {
+fn text_of(s: &String) -> &cstr in s@text {
     return s.as_cstr()
 }
 

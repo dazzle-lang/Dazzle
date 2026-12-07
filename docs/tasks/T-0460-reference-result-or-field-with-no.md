@@ -2,16 +2,18 @@
 id: T-0460
 title: A reference result says exactly where it points, and must say it
 milestone: M12
-status: open
+status: done
 kind: feature
 area: ownership
 ---
 
-**A design under discussion with the user (2026-12-07). The rules below are agreed; the
-points under "Still to settle" are not.** Reported from a session using Dazzle on a real
-project, where it ruled out an undo `Edit` guard and any scoped "begin, change, commit" over
-a container. It also takes in a second problem found while discussing it: a change
-made through a reference ends that reference itself.
+**Settled by the user on 2026-12-07 (D-0155), built in three tasks.** This one is rule 1 and
+`@*` (rule 4); rule 2, a required `in` that `dz fix` writes, with rule 5, is T-0463;
+rules 3 and 6, a view struct's named ties filled with `into @t`, are T-0464. The design
+below is kept whole, as it was settled, since the three build on it. Reported from a
+session using Dazzle on a real project, where it ruled out an undo `Edit` guard and any
+scoped "begin, change, commit" over a container. It also takes in a second problem found
+while discussing it: a change made through a reference ends that reference itself.
 
 ## What goes wrong today
 
@@ -236,9 +238,9 @@ The adapters in std that declare no tie today (`Map`, `Filter`, `Indexed`, `Char
 for each field that holds a view, and their constructors an `into @t` for each argument they
 keep. D-0093 point 3, "one tie for everything its fields view", is replaced by this rule.
 
-## Still to settle
+## Kept from before
 
-- **Kept from today, to say in the spec:** a write to an enum or optional ends every view
+- **Said in the spec (§6.7):** a write to an enum or optional ends every view
   into its payload, though the payload is inline (`Origin::payload`); a short `String`'s text
   is inside the `String`, so `@text` is declared over it and moving the string ends it.
   Own bytes means a kill of a tie of a place never ends a view of the place itself, not that
@@ -273,6 +275,43 @@ every one; read its diff.
    `ed@ws`. That last one is the program the report wants: an undo guard that only `Editor`
    hands out.
 
+## Built (2026-12-07)
+
+Rule 1 and `@*`, as below; steps 3 and 4 of the order above are T-0463 and T-0464.
+
+- **At a call** (`invoke`), a result `in` a place is exact there, its `payload` that place,
+  when the place's type is the result's (`in w.hero` for an `&mut Actor`), or the path ends
+  in a tie (`in self@text`, `in self@[T]`), which is the memory its type declares whatever
+  the type of the field it names. A result of another type than its place (`in w` for an
+  `&mut Actor`) is anywhere under the place, as before: a caller cannot tell where. So is
+  one with no `in` (T-0463 makes that an error) and one `in …@*`.
+- **In the body** (the return check), each view held to an exact place must fit it on its
+  own: under the place's own bytes, with no pointer between, and its payload no narrower
+  than the place. A view anywhere under a place fits only when that place owns nothing and
+  points nowhere, so anywhere in it is its own bytes; a place reached through a view (`tie
+  @text = m_text` with `m_text: &str`, a parameter `s: &str`) is what the view points at.
+  A payload is spelt as the ties name it, as the origin's place is, so one type's part of a
+  `TypeMap` compares with `self@[T]`. An element read through a call is two views, one at
+  the element and one tied to the array it is in; the first fits the array's own bytes when
+  the second does, since the element is inline there, but a part of the element, its text,
+  does not.
+- **`@*`** parses as a tie named `*`, is allowed only at the end of a result's `in`
+  (`DZ0914` elsewhere), and an implementation's result fits a trait's `in self@*` wherever
+  under `self` it is (`results_within`).
+- **The migration.** `std`: the trait methods with no body say `in self@*` (`Elements`,
+  `StrKeys`, `Slice`, `SliceMut`, `Text`'s cuts), the allocators `in (self@*, p@*)`, and
+  the iterators over a container are tied to its elements (`tie @items = m_map@items`, not
+  `= m_map`). The examples and test programs: `in s` returning a string's text is `in
+  s@text`, `in self.members` returning an element is `in self.members@items`, and a tie
+  over a list of strings names their text too (`m_lines[*]@text`).
+- **`tests/errors/fn_value_kills_own_part.dz`** held `xs`, a `&mut List<i32>`, across a call
+  growing that list, and expected `DZ0413`. That is now legal, the point of this task, so the
+  program holds an element of it instead.
+
+Tests: `tests/flow/result_in_own_bytes.dz` and `result_beyond_its_in.dz`,
+`tests/errors/anywhere_in_a_kills.dz`, `tests/run/own_bytes`, and the `typed`/`typeerrors`
+pair (`xs_of`, `Shelved`; `Bookcase`).
+
 ## Where the code is
 
 | What | Where |
@@ -284,3 +323,7 @@ every one; read its diff.
 | The offered clause | `crates/dz_flow/src/ties/report.rs`, `narrower_in` |
 | The rule | spec §6.7, "With no `in`, a result is in its one view input"; D-0093 point 3 |
 | Repro | the three programs at the top, `dz check` |
+| A result exact at a call, or anywhere | `crates/dz_flow/src/ties/body.rs`, `invoke` (`itself`, `tie`, `payload`) |
+| A body held to its `in` | `crates/dz_flow/src/ties/body.rs`, the return check (`fits`, `own`), `expected_exact`, `expected_plain` |
+| A tie path's type | `crates/dz_flow/src/ties.rs`, `path_ty` |
+| `@*` | `crates/dz_parse/src/item.rs` (`parse_tie_path`), `crates/dz_check/src/ties.rs` (`Step::Anywhere`, `ends_anywhere`, `DZ0914`), `crates/dz_hir/src/ty.rs` (`results_within`) |

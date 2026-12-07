@@ -140,7 +140,7 @@ fn grow(xs: &mut Bag<Text>) kills xs@items {}
 fn clear(xs: &mut Bag<Text>) kills xs@items, xs[*] {}
 fn nested(w: &mut World) kills w@bag@items, w.bag[*]@chars {}
 fn view(w: &World) -> ^Text in w@bag@items { return w.bag.data }
-fn broad_view(w: &World) -> ^Text in w@bag { return w.bag.data }
+fn broad_view(w: &World) -> ^Text in w@bag@* { return w.bag.data }
 fn tied(e: &mut Text in w.bag[*], w: &mut World) kills w.bag@items {}
 fn identity(x: &Text) -> &Text { return x }
 fn in_either(x: &Text, y: &Text) -> &Text in (x, y) { return x }
@@ -295,9 +295,9 @@ fn popped(names: &mut List<const &str>) kills names@items {
 fn either_dies(a: &mut List<i32>, b: &mut List<i32>) kills b@items {
     let x = pick(a, b)
     b.push(1)
-    println!("{}", x.len())
+    println!("{}", x)
 }
-fn pick(a: &List<i32>, b: &List<i32>) -> &List<i32> in (a, b) { return b }
+fn pick(a: &List<i32>, b: &List<i32>) -> &i32 in (a@items, b@items) { return &b[0] }
 "#,
     );
     for name in ["walked", "halves", "either_dies"] {
@@ -1055,7 +1055,8 @@ fn returned_ties_are_checked_against_each_possible_source() {
         r#"
 fn wrong_return(a: &Text, b: &Text) -> ^Text in a { return b }
 fn right_return(a: &Text, b: &Text) -> ^Text in a { return a }
-fn wrapped_identity(w: &World) -> ^Text in w.bag@items { return identity(&w.bag[0]) }
+fn same_text(x: &Text) -> &Text in x { return x }
+fn wrapped_identity(w: &World) -> ^Text in w.bag@items { return same_text(&w.bag[0]) }
 "#,
     );
     let wrong = fixture.analysis("wrong_return");

@@ -222,7 +222,7 @@ pub struct ScopeArena {
 
     /// A large block resized by the C library, which may move it: the blocks beside it in the
     /// list then point at where it is now.
-    fn realloc_large(&mut self, p: ^mut u8, size: usize) -> ^mut u8 in (self, p) {
+    fn realloc_large(&mut self, p: ^mut u8, size: usize) -> ^mut u8 in (self@*, p@*) {
         unsafe {
             let old = (p as usize - SCOPE_LARGE_HEADER) as ^mut u8
             let block = c_realloc(old, SCOPE_LARGE_HEADER + size)
@@ -299,7 +299,7 @@ impl Allocator for ScopeArena {
         new_size: usize,
         align: usize,
         loc: SourceLocation
-    ) -> ^mut u8 in (self, p) {
+    ) -> ^mut u8 in (self@*, p@*) {
         if self.resize_in_place(p, old_size, new_size, align) {
             return p
         }

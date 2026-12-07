@@ -44,6 +44,9 @@ pub enum Step {
     /// `@home`: the region or heap the value's memory is in, which no struct declares
     /// (D-0097). Only ever the last step.
     Home,
+    /// `@*`: anywhere in the value, what it owns included, where a path names only the
+    /// place's own bytes (spec §6.7, T-0460). Only ever the last step, of a result's `in`.
+    Anywhere,
     /// `@[Position]` on a type that declares `tie @[T]`: that tie, for this key. Only ever
     /// the last step (spec §22.8).
     KeyedTie(Key),
@@ -194,6 +197,10 @@ pub fn check(scope: &Scope<'_>, params: &[dz_ast::Param]) -> Vec<Error> {
                 path,
                 "a home is never killed, since it is the region or heap the value was placed in",
             )),
+            Ok(tie) if tie.steps.contains(&Step::Anywhere) => out.push(anywhere_misplaced(
+                path,
+                "a `kills` names a place and everything it owns already, so `kills self` says it",
+            )),
             Ok(tie) => {
                 if let Err(e) = changeable(scope, &tie, path) {
                     out.push(e);
@@ -227,6 +234,10 @@ pub fn check(scope: &Scope<'_>, params: &[dz_ast::Param]) -> Vec<Error> {
     homes_and_sends(scope, &mut out);
     for path in &scope.sig.lends {
         match resolve(scope, path) {
+            Ok(tie) if tie.steps.contains(&Step::Anywhere) => out.push(anywhere_misplaced(
+                path,
+                "a `lends` names a value, and everything it owns goes with it",
+            )),
             Ok(tie) => {
                 if let Err(e) = lendable(scope, &tie, path) {
                     out.push(e);
@@ -241,6 +252,10 @@ pub fn check(scope: &Scope<'_>, params: &[dz_ast::Param]) -> Vec<Error> {
             Ok(tie) if tie.steps.contains(&Step::Home) => out.push(home_misplaced(
                 path,
                 "a reference parameter says where it points, which is never a home",
+            )),
+            Ok(tie) if tie.steps.contains(&Step::Anywhere) => out.push(anywhere_misplaced(
+                path,
+                "a parameter's `in` already allows anywhere in what it names",
             )),
             Ok(_) if !points(&sig.ty) => {
                 out.push(points_nowhere(scope, &format!("`{}`", p.name.name), &sig.ty, path.span))
@@ -293,6 +308,10 @@ fn homes_and_sends(scope: &Scope<'_>, out: &mut Vec<Error>) {
                 Ok(tie) if tie.steps.contains(&Step::Home) => out.push(home_misplaced(
                     path,
                     "a `sends` names values, which take their homes with them",
+                )),
+                Ok(tie) if tie.steps.contains(&Step::Anywhere) => out.push(anywhere_misplaced(
+                    path,
+                    "a `sends` names values, which take what they own with them",
                 )),
                 Ok(tie) => {
                     if let Err(e) = sendable(scope, &tie, path, giving) {
@@ -685,6 +704,31 @@ fn home_misplaced(path: &TiePath, why: &str) -> Error {
     )
 }
 
+/// Whether `path` ends at `@*`: anywhere in the value, what it owns included (T-0460).
+pub fn ends_anywhere(path: &TiePath) -> bool {
+    matches!(path.steps.last(), Some(TieStep::Tie(t)) if t.name == "*")
+}
+
+/// `@*` in `path` anywhere but at the end of a result's `in`, and why.
+fn anywhere_misplaced(path: &TiePath, why: &str) -> Error {
+    let span = path
+        .steps
+        .iter()
+        .find_map(|s| match s {
+            TieStep::Tie(t) if t.name == "*" => Some(t.span),
+            _ => None,
+        })
+        .unwrap_or(path.span);
+    error(
+        codes::ANYWHERE_MISPLACED,
+        span,
+        format!("`@*` cannot be named here: {why}"),
+        "`@*` here",
+        "`@*` says a result may be anywhere in a value, what it owns included: `-> &T in \
+         self@*` (spec §6.7)",
+    )
+}
+
 /// Whether a value of `t`, or what `t` refers to, may own memory from an allocator, and so
 /// have a home (D-0097). A type parameter may; a reference or pointer is asked of what it
 /// points at, and an optional of what it holds.
@@ -1007,6 +1051,9 @@ fn export_path_at(
             "a tie stands for memory inside the type, which a home is not",
         ));
     }
+    if out.contains(&Step::Anywhere) {
+        return Err(anywhere_misplaced(path, "a tie names one place in the type"));
+    }
     if ended.is_none() && matches!(ty, Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
         ended = Some(format!("the memory `{}` points into", path.root.name));
     }
@@ -1063,6 +1110,12 @@ impl Walker<'_> {
                     }
                     ended = Some("`@home`, which names where the memory is".to_owned());
                     steps.push(Step::Home);
+                }
+                // `@*`: all of the value, so nothing goes on from it. Where it may stand is the
+                // caller's to say, from the `Step::Anywhere` it finds, as for `@home`.
+                TieStep::Tie(t) if t.name == "*" => {
+                    ended = Some("`@*`, which names all of it".to_owned());
+                    steps.push(Step::Anywhere);
                 }
                 TieStep::Tie(t) => {
                     let parts = self.tie(&ty, &t.name, t.span, depth)?;

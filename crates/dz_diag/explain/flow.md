@@ -405,7 +405,7 @@ pub struct Team {
     pub coach: String
 }
 
-fn coach_name(t: &Team) -> &str in t.coach {
+fn coach_name(t: &Team) -> &str in t.coach@text {
     return t.coach.as_str()
 }
 

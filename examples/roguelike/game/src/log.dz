@@ -7,7 +7,7 @@ pub struct Log {
     /// Every line ever added, the ones dropped from the front included.
     m_total: usize = 0
 
-    tie @lines = m_lines@items, m_lines[*]
+    tie @lines = m_lines@items, m_lines[*]@text
 
     pub Log() {}
 

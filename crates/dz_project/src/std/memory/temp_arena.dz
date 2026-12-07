@@ -118,7 +118,7 @@ impl Allocator for TempArena {
         new_size: usize,
         align: usize,
         loc: SourceLocation,
-    ) -> ^mut u8 in (self, p) {
+    ) -> ^mut u8 in (self@*, p@*) {
         if self.resize_in_place(p, old_size, new_size, align) {
             return p
         }

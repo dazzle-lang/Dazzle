@@ -726,3 +726,7 @@ pub const ERROR_DROPPED_UNSAID: &str = "DZ0912";
 /// leaves, and a cut, `xs[3..]`, which ends at the sequence's length: held as a value it has
 /// nowhere to keep the missing end (spec §10.4, T-0051).
 pub const RANGE_WITHOUT_END: &str = "DZ0913";
+/// `@*` anywhere but at the end of a result's `in`: a `kills`, a parameter's `in`, a `lends`,
+/// a `sends` or a `tie` already names all a place owns, or names one place (spec §6.7,
+/// T-0460).
+pub const ANYWHERE_MISPLACED: &str = "DZ0914";

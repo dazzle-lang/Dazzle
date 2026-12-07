@@ -1,0 +1,20 @@
+// expect: DZ0914
+// `@*`, anywhere under a place, ends a result's `in` and is written nowhere else (spec §6.7,
+// D-0155): a `kills` names a place and everything it owns already.
+
+struct Shelf {
+    m_books: List<String>
+
+    pub Shelf() {
+        m_books = List<String>()
+    }
+
+    pub fn empty(&mut self) kills self@* {
+        m_books.clear()
+    }
+}
+
+fn main() {
+    let mut s = Shelf()
+    s.empty()
+}

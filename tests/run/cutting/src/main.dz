@@ -16,7 +16,7 @@ struct Log {
 impl Slice for Log {
     type Output = &[]String
 
-    fn cut(&self, from: usize, to: usize?, loc: SourceLocation = #location) -> &[]String in self {
+    fn cut(&self, from: usize, to: usize?, loc: SourceLocation = #location) -> &[]String in self@lines {
         return m_lines.cut(from, to, loc)
     }
 }

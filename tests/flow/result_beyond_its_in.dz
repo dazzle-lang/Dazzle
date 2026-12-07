@@ -1,0 +1,56 @@
+// Spec §6.7, D-0155, T-0460: a body is held to the own bytes its result's `in` names. Legal:
+// an element `in` the list's storage, an element's text `in` that text, and anywhere under a
+// place with `@*`. Refused: an element of a field's list `in` the field, which is the list's
+// own bytes and not its storage; a field's text `in` the value holding the field; and an
+// element's text `in` the storage the element is in, which the text is not.
+// expect: DZ0414, DZ0414, DZ0414
+
+struct Actor {
+    pub hp:   i32       = 0
+    pub pack: List<i32> = List<i32>()
+    pub name: String    = String()
+}
+
+struct Named {
+    pub name: String
+}
+
+fn first_item(xs: &List<i32>) -> &i32 in xs@items {
+    return &xs[0]
+}
+
+fn first_text(xs: &List<String>) -> &str in xs[*]@text {
+    return xs[0].as_str()
+}
+
+fn first_anywhere(a: &mut Actor) -> &mut i32 in a@* {
+    return a.pack.get_mut(0) or unreachable
+}
+
+fn first_of_pack(a: &mut Actor) -> &mut i32 in a.pack {
+    return a.pack.get_mut(0) or unreachable
+}
+
+fn name_in_whole(n: &Named) -> &str in n {
+    return n.name.as_str()
+}
+
+fn text_in_storage(xs: &List<String>) -> &str in xs@items {
+    return xs[0].as_str()
+}
+
+fn main() {
+    let mut xs = List<i32>()
+    xs.push(1)
+    println!("{}", first_item(&xs))
+    let mut names = List<String>()
+    names.push(String("a"))
+    println!("{}", first_text(&names))
+    let mut a = Actor{}
+    a.pack.push(1)
+    println!("{}", first_anywhere(&mut a))
+    println!("{}", first_of_pack(&mut a))
+    let n = Named{ name: String("b") }
+    println!("{}", name_in_whole(&n))
+    println!("{}", text_in_storage(&names))
+}

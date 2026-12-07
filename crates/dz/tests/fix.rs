@@ -424,8 +424,9 @@ fn take(dir: &Path, fix: &serde_json::Value) {
 /// A result with no `in` is tied to its whole input, so a kill of anything in the world
 /// ends the hero (spec §6.7). Where the function returns a view of less and saying so would
 /// mend the use, the help names the clause and the editor offers it (T-0308, row 2); where
-/// it would not, the hero's own list growing, nothing is offered. The clause is a promise
-/// its author makes, so `dz fix` leaves it.
+/// it would not, the hero's own list growing, nothing is offered; the boss, which a push into
+/// its pack ended, is kept by `in self.boss` (D-0155). The clause is a promise its author
+/// makes, so `dz fix` leaves it.
 #[test]
 fn an_unsaid_in_is_offered_where_it_mends_the_use() {
     let dir = project(
@@ -471,12 +472,14 @@ fn an_unsaid_in_is_offered_where_it_mends_the_use() {
     );
     assert_eq!(mended["fix"]["title"], "write `in self.actors@items` on `hero_mut`");
     assert_eq!(mended["fix"]["certain"], false);
-    // The list the hero is in moved, and a view of the boss dies with a kill made through
-    // it: no clause on either function would keep them.
-    for (_, d) in &found[1..] {
-        assert!(d["fix"].is_null(), "{d}");
-        assert!(!d["help"][0].as_str().unwrap().contains("says no `in`"), "{d}");
-    }
+    // The list the hero is in moved: no clause would keep it.
+    let (_, moved) = &found[1];
+    assert!(moved["fix"].is_null(), "{moved}");
+    assert!(!moved["help"][0].as_str().unwrap().contains("says no `in`"), "{moved}");
+    // A view of the boss died with a kill made through it, to its pack. `in self.boss` is the
+    // `Actor`'s own bytes, which a push into its pack leaves where they are (D-0155).
+    let (_, boss) = &found[2];
+    assert_eq!(boss["fix"]["title"], "write `in self.boss` on `boss_mut`", "{boss}");
 
     Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
     assert_eq!(source(&dir), before, "a clause its author promises is never written unasked");
@@ -489,6 +492,16 @@ fn an_unsaid_in_is_offered_where_it_mends_the_use() {
     );
     let lines: Vec<u64> = uses(&json(&dir)).iter().map(|(l, _)| *l).collect();
     assert!(!lines.contains(&hit) && lines.len() == 2, "the clause mends the use: {lines:?}");
+
+    // Asked again: the first edit moved its offsets.
+    let now = uses(&json(&dir));
+    let boss = &now.last().expect("the boss's use is still refused").1;
+    assert_eq!(boss["fix"]["title"], "write `in self.boss` on `boss_mut`", "{boss}");
+    take(&dir, &boss["fix"]);
+    let text = source(&dir);
+    assert!(text.contains("pub fn boss_mut(&mut self) -> &mut Actor in self.boss {"), "{text}");
+    let lines: Vec<u64> = uses(&json(&dir)).iter().map(|(l, _)| *l).collect();
+    assert_eq!(lines, [line("world.actors.push(Actor{ hp: 1") + 1], "the boss lives on");
 }
 
 /// The value where a reference to it is wanted: `tick(self)` in a `&mut self` method, where
