@@ -429,11 +429,17 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M19 — Threads (3 open)
+## M19 — Threads (4 open)
 
 - **[T-0443](tasks/T-0443-parallel-for-whose-passes-add-one.md)** A parallel for whose passes add to one shared result · design, concurrency
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0470](tasks/T-0470-closure-captures-are-not-checked-where.md)** A closure's captures are not checked where it runs at the same time · bug, concurrency
+- **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
+
+## M20 — Working with an agent (2 open)
+
+- **[T-0473](tasks/T-0473-no-compound-assignment-for-bitwise-shift.md)** No compound assignment for bitwise and shift operators: ^^=, &=, |=, <<=, >>= · design, language
+- **[T-0475](tasks/T-0475-literal-typed-let-or-for-binding.md)** A literal-typed let or for binding is i32 though its uses want another type · design, language
 
 ## M22 — Placement finished (1 open)
 
