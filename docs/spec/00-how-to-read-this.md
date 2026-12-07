@@ -69,4 +69,4 @@ struct — never in an ordinary field or a container (this is why no struct carr
 lifetime, and ties, §6.7, are enough).
 
 **And the promise they add up to:** a program with no `unsafe` has no undefined behaviour
-(§1.1), on one thread today and, once §22 is built, across threads too.
+(§1.1), on one thread and across threads, data races included (§22).

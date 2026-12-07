@@ -3,8 +3,9 @@
 The argument that a program the checker accepts never uses a view after the memory it points
 into has moved or been freed (spec §6.7). It is a proof sketch, not a mechanised proof. It
 says what each rule is for, what the argument assumes, and where it is thinnest, so that a
-rule changed later can be checked against the reason it exists. Writing it found one hole,
-T-0469 (section 6); everything else below holds as the rules are written.
+rule changed later can be checked against the reason it exists. Writing it found two holes,
+T-0469 (section 6) and T-0470 (section 8); everything else below holds as the rules are
+written.
 
 Read §6.7 first. This document cites its rules rather than restating them.
 
@@ -249,6 +250,11 @@ that memory while the threads that share it run.
   a shared `&` is the site of no event on any thread.
 - **`spawn` takes no views**, only values, so no thread outlives the frame its references
   point into.
+- **A closure's captures are arguments too** (§22.7): a captured `&mut` crosses into one
+  call only, a captured `&` only if it is `Share`. **This is not enforced yet (T-0470)**:
+  two closures that each write a captured local are accepted side by side in a `parallel`
+  block and in a `parallel for`, and race. Until it is, the threads half of this argument
+  has a hole in the same place as section 6's, a root the rule between calls does not see.
 
 Under these rules, no event on another thread can reach the memory a view on this thread
 depends on while the view lives. Each thread's run is then a single-threaded run as far as
@@ -258,7 +264,7 @@ sanitizer runs in CI on both clang and GCC.
 
 ## 9. What would make this stronger
 
-- **Close T-0469.**
+- **Close T-0469 and T-0470.**
 - **An executable oracle.** A debug build could tag each view with the generation of the
   allocation it points into and check the tag on every use. That would turn the test corpus
   and the fuzzers into a search for programs the checker accepts and the run refuses. CI's

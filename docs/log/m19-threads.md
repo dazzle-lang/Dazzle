@@ -1308,3 +1308,19 @@ callbacks and the three loggers' `func`, whose `slog_func` is sokol's and so
 field refused, both accepted when named, a plain function anywhere),
 `a_recipe_same_thread_names_what_the_header_declares`, and `same thread` in
 `tests/run/cinterop`, a `#[main_thread]` function that calls `mini` given to `mini_apply`.
+
+## The documents say the promise holds across threads (2026-12-07)
+
+§0.1, §1.1, §6.7, §22, the spec's index and the README still read as if Dazzle were safe on
+one thread only: "threads, until §22 is built (T-0011)", "single-threaded until §18.11 is
+decided", "partly built", "applies to single-threaded safe Dazzle code". T-0011 closed with
+0.3, and 0.4 added closures, `Once` and channels, so they now say what is built: a program with
+no `unsafe` has no undefined behaviour on one thread or many, data races included. §1.1's list
+of where the promise ends gains `std`'s hand-written `Send` and `Share` and a recipe's word
+that C is thread-safe, and says of running out of stack what is still true: only a frame
+larger than the guard page, built by TCC or Apple's clang, can miss the guard. The website's
+pages were changed the same way. No rule changed, so no revision row.
+
+Checking §22.7 against the compiler found a hole, T-0470: a closure's captures are not
+checked where it runs at the same time, so two closures that each write a captured local run
+side by side, and race.

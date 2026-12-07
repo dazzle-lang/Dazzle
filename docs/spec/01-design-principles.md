@@ -29,13 +29,15 @@ The principles, in priority order. When two conflict, the earlier one wins.
 
 ## 1.1 Non-goals
 
-- **Memory safety by refusing aliasing.** Dazzle is not Rust, but on one thread it makes
-  Rust's promise: **a program with no `unsafe` has no undefined behaviour.** No read or
-  write of freed memory, no payload used under another variant, nothing C++ leaves
+- **Memory safety by refusing aliasing.** Dazzle is not Rust, but it makes Rust's promise:
+  **a program with no `unsafe` has no undefined behaviour**, on one thread and across
+  threads, data races included. No read or write of freed memory, no payload used under
+  another variant, no memory written while another thread reads it, nothing C leaves
   undefined. It keeps the promise without Rust's rule that memory is shared or changed,
-  never both. In Dazzle it may be both, which single-threaded code needs; what it may not
-  be is freed, or given another variant, while something else can still see it. Each part
-  of the promise is a rule of the language:
+  never both. On one thread memory may be both, which game code leans on; what it may not
+  be is freed, or given another variant, while something else can still see it. Code that
+  runs at the same time is held to the stricter rule, where only one of them may write a
+  place. Each part of the promise is a rule of the language:
   - a value used after a move is an error, and one is never dropped twice (§6.4);
   - a reference used after a call killed the memory it points into is an error, and a
     call reaches what it kills through one argument only (ties, §6.7);
@@ -51,7 +53,11 @@ The principles, in priority order. When two conflict, the earlier one wins.
   - a static is checked as a parameter is, and dropped at exit in an order a drop can rely
     on (§7.7);
   - a C or C++ function that can be handed a pointer is vouched for in its library's
-    recipe, and one that keeps the pointer is `unsafe` to call (§15.1, §15.2).
+    recipe, and one that keeps the pointer is `unsafe` to call (§15.1, §15.2);
+  - code that runs at the same time, a `parallel for`, a `parallel` block or a thread of
+    its own, writes only what no other code running then touches, and shares only what is
+    `Share`, checked at compile time; a static, or C that is not thread-safe, is reached
+    from the main thread only (§22).
 
   A leak is not part of the promise, as it is not of Rust's: a cycle of `Rc`s is never
   dropped, which wastes memory and reads none that was freed. A debug build names one
@@ -61,13 +67,13 @@ The principles, in priority order. When two conflict, the earlier one wins.
   - **`unsafe`**, a block or an `unsafe fn`'s body, which vouches for what it does;
   - **`std`'s trusted bodies**: its containers' `kills` clauses are written by hand over
     `unsafe` code, and checked at run time in debug builds (§6.7, §14.2);
-  - **the C and C++ a program calls**, and the `keeps` list a recipe vouches for (§15.1);
-  - **threads**, until §22 is built (T-0011): it extends the promise to code that runs at
-    the same time, data races included, by `Send` and `Share`, a rule between the calls
-    that run at once, and `#[main_thread]` for statics and C, without changing what one
-    thread may do (D-0096);
-  - **running out of stack**, which C++ does not define; on every platform Dazzle targets
-    it ends the program.
+  - **the C and C++ a program calls**, and the `keeps` list a recipe vouches for (§15.1),
+    and a recipe's word that a C function is thread-safe (§22.5);
+  - **`std`'s hand-written `Send` and `Share`**, on `Mutex<T>`, the atomics, `Once<T>`
+    and channels, which synchronise in `unsafe` code (§22.2);
+  - **a frame larger than the stack's guard page** built by a C compiler that cannot touch
+    it a page at a time (TCC, Apple's clang): its first write may land past the stack's
+    end rather than fault.
 
   `[DECIDED — D-0094; revises D-0091's wording]`
 - **A garbage collector, green threads, or any implicit runtime.**

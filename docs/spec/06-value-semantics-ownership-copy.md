@@ -862,8 +862,9 @@ values.
 **What stays allowed** is aliasing. `&mut xs[i]` beside `&xs[j]`, a write through a `&mut`
 that moves nothing (`p.x += 1`), a borrow of one field while another changes: none of these
 kills anything. A use is an error only when a call in between can move the memory the
-reference points into. Dazzle is single-threaded until §18.11 is decided, which is what lets
-it keep aliasing that Rust refuses.
+reference points into. This is aliasing Rust refuses, and Dazzle keeps it on every thread:
+only code that runs at the same time is held to a stricter rule, where a place one of them
+writes no other touches (§22.3).
 
 **What stays unchecked** is what `unsafe` vouches for (§1.1): a pointer made inside `unsafe`
 by a cast or arithmetic, and a pointer stored in a struct (a context struct's `^mut World`,

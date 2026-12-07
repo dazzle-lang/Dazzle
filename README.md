@@ -327,9 +327,9 @@ multithreading checked at compile time: `parallel for` loops, `parallel` blocks 
 results, threads, a mutex, atomics, `Once` and channels, and closures. Freestanding embedded
 targets are not implemented yet. Next: the Cranelift backend, and hot reload through its JIT.
 
-Dazzle's defined-behavior guarantee applies to **single-threaded safe Dazzle
-code**. `unsafe` blocks and the C libraries you call carry their own safety
-obligations.
+Safe Dazzle code has **no undefined behavior, on one thread or many**: no use of
+freed memory and no data races, checked at compile time. `unsafe` blocks and the
+C libraries you call carry their own safety obligations.
 
 [Current status](https://dazzle-lang.github.io/project/status/)
 · [Release notes](docs/releases/v0.4.0.md)

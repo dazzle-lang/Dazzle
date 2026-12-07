@@ -3,7 +3,7 @@
 **Version:** 0.4 (released 2026-12-07), revision 230
 **Status:** M0–M8, M10, M11, M14 and M15 implemented, and most of M9, M12 and M19 — Dazzle
 programs compile to C and run, own, move and drop their resources deterministically, have no
-undefined behaviour outside `unsafe` on one thread (§1.1), get their memory where the
+undefined behaviour outside `unsafe`, data races included (§1.1, §22), get their memory where the
 compiler places it (§14.6), have generics, traits, unions, macros, closures and reflection,
 call C libraries, and C++ ones through C wrappers, that `dz` builds from vendored source, run
 about as fast as the same programs written in C++, and are edited with a language server

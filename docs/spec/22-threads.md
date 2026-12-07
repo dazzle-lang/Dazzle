@@ -1,10 +1,11 @@
 # 22. Threads
 
-`[DECIDED — D-0096, D-0112, D-0118, D-0119, D-0120; partly built: §22.2, §22.5, §22.6, §22.9 to §22.11 and §22.12 are, and so are `parallel { … }` and `parallel for`, `Rc` in them included, and §22.8]` Threads keep the promise Dazzle makes on
-one thread (§1.1): **a program with no `unsafe` has no undefined behaviour**, data races
-included. They do it without changing single-threaded code: everything §5 to §14 allow on one
-thread stays allowed, a `&mut` beside a `&` included (D-0094). The stricter rule of this
-section applies only where code runs at the same time as other code, and is checked there.
+`[DECIDED — D-0096, D-0112, D-0118, D-0119, D-0120; built]` Dazzle's promise (§1.1) holds
+across threads: **a program with no `unsafe` has no undefined behaviour**, data races
+included, checked at compile time. It holds without changing single-threaded code: everything
+§5 to §14 allow on one thread stays allowed, a `&mut` beside a `&` included (D-0094). The
+stricter rule of this section applies only where code runs at the same time as other code,
+and is checked there.
 
 The model is that of a game's job system, as Unity's ECS and EnTT have it: **a loop whose
 passes run on every core**, and **systems that do not interfere run side by side**.
