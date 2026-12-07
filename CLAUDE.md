@@ -283,6 +283,13 @@ These are load-bearing. Breaking one is a real regression even if tests still pa
   agreed into the task and decision files but leave it uncommitted; commit once the user
   says it is settled. On 2026-12-06 six commits landed mid-discussion, one of them a rule
   misunderstood and corrected two minutes later.
+- **One commit per task means one, not one per step** (the user's rule, 2026-12-07). A
+  task's code, the finding it led to and its task file are one commit, not three. The
+  decisions settled in one conversation go in one commit when it ends, folded into their
+  task's commit where that is still to be made, never one commit per answer. A brief to a
+  subagent or a session says "one commit per task, not per step". T-0347 got five commits
+  on 2026-12-06: an agent split its one task into three, and two of the user's answers
+  from one conversation were committed one by one.
 - **Before a push, run the tests the change can reach** (the user's rule, 2026-12-02), with
   `--no-fail-fast`: `cargo test` stops at the first failing test binary, so one failure
   hides the rest.
