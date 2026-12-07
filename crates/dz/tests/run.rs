@@ -3141,6 +3141,16 @@ fn generated_c_carries_line_directives_back_to_dazzle() {
     let c = std::fs::read_to_string(dir.join("build/c/hello.c")).expect("generated hello.c");
     assert!(c.contains("#line "), "no #line directives:\n{c}");
     assert!(c.contains("main.dz"), "#line does not name the .dz file:\n{c}");
+    // A function's signature has a `#line` of its own, naming its declaration: without one
+    // it took the previous function's last, `std`'s as often as not, and a C compiler's
+    // word on the function as a whole pointed there (T-0458).
+    let lines: Vec<&str> = c.lines().collect();
+    let main = lines.iter().position(|l| l.contains("hello__main_(void) {")).expect("main in C");
+    assert!(
+        lines[main - 1].starts_with("#line ") && lines[main - 1].contains("main.dz"),
+        "main's signature has no #line of its own:\n{}",
+        lines[main.saturating_sub(3)..=main].join("\n")
+    );
 }
 
 #[test]

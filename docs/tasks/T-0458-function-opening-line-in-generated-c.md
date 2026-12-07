@@ -2,10 +2,15 @@
 id: T-0458
 title: A function's opening line in the generated C points into std's sources
 milestone: M12
-status: open
+status: done
 kind: bug
 area: codegen
 ---
+
+**Done 2026-12-07.** `Lower::decl_line` writes `#line` for the declaration before each
+function's signature. Clang now reports the recursion above at `main.dz:1`.
+`generated_c_carries_line_directives_back_to_dazzle` checks that `main`'s signature has a
+`#line` of its own, and the `hello_c` snapshot shows it.
 
 **Needs no input.** Found 2026-12-07 while building T-0393. Clang reported a program's own
 unconditional recursion at `std/text/string.dz:231:33`, a line of `std`'s `String`, not at
@@ -44,4 +49,6 @@ function's signature has a `#line` for its own declaration before it.
 
 | What | Where |
 |---|---|
-| Where a function's C is written | `crates/dz_c/src/lib.rs` and `crates/dz_c/src/lower.rs`; search for `#line` |
+| A statement's `#line` | `crates/dz_c/src/lower.rs`, `line_of`; printed by `Stmt::Line` in `ir.rs` |
+| A signature's `#line` | `crates/dz_c/src/lower.rs`, `decl_line`, called where a function's `def` is assembled |
+| The tests | `crates/dz/tests/run.rs`, `generated_c_carries_line_directives_back_to_dazzle`; `run__hello_c.snap` |
