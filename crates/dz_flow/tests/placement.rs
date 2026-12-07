@@ -382,7 +382,8 @@ fn again() -> List<i32> {
     return evens()
 }
 
-// Made on every pass of a loop the caller's placement outlives: the check refuses it.
+// Made on every pass of a loop the caller's placement outlives: the heap, as the check would
+// refuse it (T-0397).
 fn found(n: i32) -> List<i32> {
     for i in 0..n {
         let xs = List<i32>()
@@ -420,6 +421,19 @@ fn found_unless(n: i32) -> List<i32> {
         }
     }
     return List<i32>()
+}
+
+// Made on every pass and kept through a local returned after the loop: the passes that do not
+// keep it drop it, so it is not built where the caller keeps the result (T-0397).
+fn loop_carried(n: i32) -> List<i32> {
+    let mut acc = List<i32>()
+    for i in 0..n {
+        let piece = List<i32>()
+        if i % 2 == 0 {
+            acc = piece
+        }
+    }
+    return acc
 }
 
 // An optional result: what `or` unwraps is what was built, placed as the `or` is.
@@ -462,7 +476,8 @@ fn main() {
     let unwrapped = maybe(1) or List<i32>()
     let n = unwrapped.len() + (forward(1) or List<i32>()).len() + (direct(1) or List<i32>()).len()
     println!("{} {} {} {} {} {} {}", kept.len(), made.len(), from_value.len(), other.len(),
-        found(4).len() + found_once(4).len() + found_unless(4).len(), popped or 0, n)
+        found(4).len() + found_once(4).len() + found_unless(4).len() + loop_carried(4).len(),
+        popped or 0, n)
 }
 "#,
     );
@@ -496,7 +511,16 @@ fn main() {
             "List<i32>: result: where `found`'s caller keeps it"
         ]
     );
-    assert!(body(&a, &p, "found").demoted().contains(&sites(&a, &p, "found")[0].call));
+    // The proposer's own decision, not the check's demotion (T-0397).
+    assert!(body(&a, &p, "found").demoted().is_empty());
+    assert_eq!(
+        decisions(&a, &p, "loop_carried"),
+        [
+            "List<i32>: result: where `loop_carried`'s caller keeps it",
+            "List<i32>: heap: made on every pass of a loop"
+        ]
+    );
+    assert!(body(&a, &p, "loop_carried").demoted().is_empty());
     assert_eq!(
         decisions(&a, &p, "found_once"),
         [
@@ -3479,7 +3503,7 @@ fn main() {
         ]
     );
     // Returned from inside the outer loop, whose passes drop the tree when it is not: the
-    // check refuses the caller's placement.
+    // proposer keeps it from the caller's placement, as the check would (T-0397).
     let refused = "heap: made on every pass of a loop";
     assert_eq!(
         decisions(&a, &p, "first_big"),
@@ -3491,9 +3515,8 @@ fn main() {
             result("first_big", "leaf"),
         ]
     );
-    assert_eq!(body(&a, &p, "first_big").demoted().len(), 4);
     assert_eq!(decisions(&a, &p, "tuples"), ["pair: region: each pass of a loop in `tuples`"]);
-    for f in ["grown", "counted", "skipped", "per_round", "tuples"] {
+    for f in ["grown", "counted", "skipped", "per_round", "first_big", "tuples"] {
         assert!(body(&a, &p, f).demoted().is_empty(), "the check refused a placement in `{f}`");
     }
 }

@@ -865,3 +865,20 @@ popped and moved on, refuses it through `element_root` too. A method's result `i
 is not read this way: every such method of `std` returns an element, placed where it was
 stored, and the program's own were already followed. `tests/run/hazards_region_homes` has the
 six forms, clean under ASan and UBSan.
+
+## The proposer asks the check's loop rule of a value it returns (T-0397; 2026-12-07)
+
+A value made on every pass of a loop and returned through a local, `let piece = make(i)` then
+`acc = piece` then `return acc` after the loop, was proposed the caller's region: the proposer
+followed it to the result and never asked how often it is made. The region check refused it
+(`Refusal::EveryPass`), so it went to the heap anyway, but as a demotion, the proposer and the
+check disagreeing on what the corpus test holds them to agree on.
+
+Now `kept_in`'s returned case asks it, through `result_target`: in a loop, a value goes where
+the caller keeps the result only when the pass that makes it returns it (`returned_at_once`),
+or when the local holding it grows from it (`storing::grown_by`, asked of the value's own
+statement, which follows it to that local) and that local is declared outside every loop.
+`returned_at_once` and `let_returned_at_once` moved from the check into `placement.rs` as
+free functions both call, so the two read the same rule. `found` and `first_big` in
+`crates/dz_flow/tests/placement.rs` keep their decisions, now the proposer's own with nothing
+demoted, and `grown`, a tree growing from itself and returned, keeps the caller's region.

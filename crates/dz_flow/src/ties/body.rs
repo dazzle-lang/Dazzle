@@ -3400,76 +3400,6 @@ impl Analysis<'_> {
         self.local_root(*recv).is_some_and(|l| crate::storing::keeps(body, self.table, self.res, l))
     }
 
-    /// Whether the site `call` is the value of a `return`, or a part of that value: made
-    /// at most once however many passes its loop has run, since the `return` leaves the
-    /// loop, as `return format!(…)` does in a search for the first thing wrong (T-0309).
-    /// Not when the returned expression may leave another way, by a `break` or a `continue`
-    /// under it (`f() or continue`): that makes the value and stays in the loop.
-    fn returned_at_once(&self, call: ExprId) -> bool {
-        let body = self.body;
-        let mut parent: HashMap<ExprId, ExprId> = HashMap::new();
-        for i in 0..body.exprs.len() as u32 {
-            for c in crate::storing::children(body, ExprId(i)) {
-                parent.insert(c, ExprId(i));
-            }
-        }
-        let mut top = crate::placement::formatted_by(body, call).unwrap_or(call);
-        while let Some(&p) = parent.get(&top) {
-            if !crate::placement::holds_part(body, self.res, p, top) {
-                break;
-            }
-            top = p;
-        }
-        let returned = parent.get(&top).is_some_and(
-            |p| matches!(body.expr(*p).kind, hir::ExprKind::Return(Some(v)) if v == top),
-        );
-        if !returned {
-            return self.let_returned_at_once(top);
-        }
-        let mut under = vec![top];
-        while let Some(e) = under.pop() {
-            if matches!(body.expr(e).kind, hir::ExprKind::Break(_) | hir::ExprKind::Continue(_)) {
-                return false;
-            }
-            under.extend(crate::storing::children(body, e));
-        }
-        true
-    }
-
-    /// Whether `value` is a `let`'s, and the same block returns that local with nothing
-    /// between that could go on to the loop's next pass: `let mut out = format!(…)`, grown,
-    /// then `return out` (T-0138). The pass that makes it always returns it, so it is made at
-    /// most once, as [`Self::returned_at_once`]'s `return format!(…)` is. Any `break` or
-    /// `continue` written between them, an inner loop's too, counts against it.
-    fn let_returned_at_once(&self, value: ExprId) -> bool {
-        let body = self.body;
-        for block in &body.blocks {
-            let Some(at) = block.stmts.iter().position(|s| {
-                matches!(body.stmt(*s).kind, hir::StmtKind::Let { local: Some(_), init: Some(v) } if v == value)
-            }) else {
-                continue;
-            };
-            let hir::StmtKind::Let { local: Some(local), .. } = body.stmt(block.stmts[at]).kind
-            else {
-                return false;
-            };
-            let start = body.stmt(block.stmts[at]).span.start;
-            let returns = block.stmts[at + 1..].iter().find(|s| {
-                let hir::StmtKind::Expr(e) = body.stmt(**s).kind else { return false };
-                let hir::ExprKind::Return(Some(v)) = body.expr(e).kind else { return false };
-                matches!(body.expr(v).kind, hir::ExprKind::Local(l) if l == local)
-            });
-            let Some(ret) = returns else { return false };
-            let end = body.stmt(*ret).span.end;
-            return !body.exprs.iter().any(|e| {
-                matches!(e.kind, hir::ExprKind::Break(_) | hir::ExprKind::Continue(_))
-                    && e.span.start >= start
-                    && e.span.end <= end
-            });
-        }
-        false
-    }
-
     /// Whether the site `call`, in the region of the block at `frame`, may be made on every
     /// pass of the loops that region outlives (T-0146): its value is kept by a local that
     /// grows from itself ([`crate::storing::grown_by`]), declared outside each of those
@@ -3554,7 +3484,7 @@ impl Analysis<'_> {
                 if self.loops.last().is_some_and(|l| frame < l.scope_depth)
                     && !self.kept_each_pass(call)
                     && !self.grown_each_pass(call, frame)
-                    && !self.returned_at_once(call)
+                    && !crate::placement::returned_at_once(self.body, self.res, call)
                 {
                     self.refuse(&[site], Refusal::EveryPass, span);
                 }

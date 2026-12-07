@@ -225,6 +225,74 @@ pub(crate) fn self_field(body: &Body, e: ExprId) -> bool {
     matches!(body.expr(e).kind, hir::ExprKind::Field { base, .. } if root(body, base))
 }
 
+/// Whether the site `call` is the value of a `return`, or a part of that value: made at most
+/// once however many passes its loop has run, since the `return` leaves the loop, as
+/// `return format!(…)` does in a search for the first thing wrong (T-0309). Not when the
+/// returned expression may leave another way, by a `break` or a `continue` under it
+/// (`f() or continue`): that makes the value and stays in the loop. Asked by the proposer
+/// and by the region check alike, so the two agree (T-0397).
+pub(crate) fn returned_at_once(body: &Body, res: &Resolution, call: ExprId) -> bool {
+    let mut parent: HashMap<ExprId, ExprId> = HashMap::new();
+    for i in 0..body.exprs.len() as u32 {
+        for c in crate::storing::children(body, ExprId(i)) {
+            parent.insert(c, ExprId(i));
+        }
+    }
+    let mut top = formatted_by(body, call).unwrap_or(call);
+    while let Some(&p) = parent.get(&top) {
+        if !holds_part(body, res, p, top) {
+            break;
+        }
+        top = p;
+    }
+    let returned = parent
+        .get(&top)
+        .is_some_and(|p| matches!(body.expr(*p).kind, hir::ExprKind::Return(Some(v)) if v == top));
+    if !returned {
+        return let_returned_at_once(body, top);
+    }
+    let mut under = vec![top];
+    while let Some(e) = under.pop() {
+        if matches!(body.expr(e).kind, hir::ExprKind::Break(_) | hir::ExprKind::Continue(_)) {
+            return false;
+        }
+        under.extend(crate::storing::children(body, e));
+    }
+    true
+}
+
+/// Whether `value` is a `let`'s, and the same block returns that local with nothing between
+/// that could go on to the loop's next pass: `let mut out = format!(…)`, grown, then
+/// `return out` (T-0138). The pass that makes it always returns it, so it is made at most
+/// once, as [`returned_at_once`]'s `return format!(…)` is. Any `break` or `continue` written
+/// between them, an inner loop's too, counts against it.
+fn let_returned_at_once(body: &Body, value: ExprId) -> bool {
+    for block in &body.blocks {
+        let Some(at) = block.stmts.iter().position(|s| {
+            matches!(body.stmt(*s).kind, hir::StmtKind::Let { local: Some(_), init: Some(v) } if v == value)
+        }) else {
+            continue;
+        };
+        let hir::StmtKind::Let { local: Some(local), .. } = body.stmt(block.stmts[at]).kind else {
+            return false;
+        };
+        let start = body.stmt(block.stmts[at]).span.start;
+        let returns = block.stmts[at + 1..].iter().find(|s| {
+            let hir::StmtKind::Expr(e) = body.stmt(**s).kind else { return false };
+            let hir::ExprKind::Return(Some(v)) = body.expr(e).kind else { return false };
+            matches!(body.expr(v).kind, hir::ExprKind::Local(l) if l == local)
+        });
+        let Some(ret) = returns else { return false };
+        let end = body.stmt(*ret).span.end;
+        return !body.exprs.iter().any(|e| {
+            matches!(e.kind, hir::ExprKind::Break(_) | hir::ExprKind::Continue(_))
+                && e.span.start >= start
+                && e.span.end <= end
+        });
+    }
+    false
+}
+
 /// When `e` is the text a `format!` builds — the first `let` of the macro's body, moved
 /// out as its last statement (`dz_check`'s lowering) — the macro's own expression, whose
 /// value the text is.
@@ -2159,7 +2227,7 @@ impl<'a> Cx<'a> {
         }
         match escape {
             Escape::Stays => Ok(Target::Block(block)),
-            Escape::Returned => Ok(Target::Result),
+            Escape::Returned => self.result_target(block, top),
             // Held by a `let` first: stored directly only when the store is as sure as a
             // call's argument is.
             Escape::Into { container, kept, call, arg, .. } => {
@@ -2174,6 +2242,27 @@ impl<'a> Cx<'a> {
             Escape::Held(y) => self.held_target(y, block, top),
             Escape::Leaves(found) => Err(found),
         }
+    }
+
+    /// Where a value made in `block`, kept by a local and returned, goes: where the caller
+    /// keeps the result, which outlives every loop of this body. So a value made on every
+    /// pass of one goes there only when the pass that makes it returns it
+    /// ([`returned_at_once`]), or when the local holding it grows from it
+    /// ([`crate::storing::grown_by`]) and is declared outside every loop, so each pass's
+    /// value is still held at the next; otherwise the passes that do not return it drop it
+    /// with the caller's region still growing. The region check's rule
+    /// (`Refusal::EveryPass`), asked here so the proposer offers nothing it refuses (T-0397).
+    fn result_target(&self, block: BlockId, top: ExprId) -> Proposal {
+        if !self.in_loop(block) || returned_at_once(self.body, self.res, top) {
+            return Ok(Target::Result);
+        }
+        let grown = crate::storing::grown_by(self.body, self.table, self.res, top)
+            .and_then(|y| self.declared_in(y))
+            .is_some_and(|at| !self.in_loop(at));
+        if grown {
+            return Ok(Target::Result);
+        }
+        Err(("made on every pass of a loop".to_owned(), None))
     }
 
     /// Where a value made in `block` goes when it ends up assigned to the local `y`
