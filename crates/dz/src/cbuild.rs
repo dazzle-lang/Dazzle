@@ -297,6 +297,13 @@ pub fn build(
         // C lets an optimiser assume a loop with no effect ends (C11 6.8.5p6), and Clang
         // does in C11; Dazzle runs the loop as written (D-0094, T-0255).
         flags.push("-fno-finite-loops".into());
+        // A frame larger than the guard page is touched a page at a time, so it faults at the
+        // stack's end and is reported as an overflow (T-0393), rather than stepping over the
+        // guard into whatever is mapped below. GCC and clang have it for Linux and FreeBSD;
+        // Apple's clang ignores it with a warning, and `cl.exe` probes by default.
+        if cfg!(any(target_os = "linux", target_os = "freebsd")) {
+            flags.push("-fstack-clash-protection".into());
+        }
         // The generated C compiles warning-clean, as the C++ does under the same flags
         // (invariant 7): a warning in it is the compiler's mistake, shown so it is seen.
         flags.push("-Wall".into());

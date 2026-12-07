@@ -1304,6 +1304,52 @@ fn unreachable_reached_panics_in_release() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A stack overflow is a panic that says so (spec §1.1, T-0393), from a recursion with no end
+/// and from one frame too large for the stack, on the main thread and on a spawned one. It
+/// was a silent `SIGSEGV`, exit 139 and nothing printed. Release too, where it overflows:
+/// the recursion keeps a local past its call, so no optimiser turns it into a loop.
+#[test]
+fn a_stack_overflow_is_a_panic() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let manifest = "[module]\nname = \"overflow\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
+    // The way out is never taken, but without one the recursion is unconditional, which
+    // clang and GCC warn of, and the generated C is held warning-clean.
+    let deep = "fn depth(n: u64) -> u64 {\n    if n == 18446744073709551615 {\n        return 0\n    }\n    let mut seen: [64]u64\n    seen[(n % 64) as usize] = n\n    let below = depth(n + 1)\n    return below + seen[((n * 7) % 64) as usize]\n}\n\n";
+    let programs = [
+        ("recursion", format!("{deep}fn main() {{\n    println!(\"{{}}\", depth(0))\n}}\n")),
+        (
+            "large_frame",
+            "fn main() {\n    let mut big: [16777216]u64\n    big[16777215] = 5\n    println!(\"{}\", big[16777215])\n}\n".to_owned(),
+        ),
+        (
+            "spawned",
+            format!(
+                "{deep}fn run() {{\n    println!(\"{{}}\", depth(0))\n}}\n\nfn main() {{\n    let mut t = spawn(run)\n    t.join()\n}}\n"
+            ),
+        ),
+    ];
+    for (name, source) in programs {
+        let dir = scratch(&format!("dz_stack_overflow_{name}"), manifest, &source);
+        // In release the optimiser keeps the one element of `big` it uses in a register, so
+        // that frame is never on the stack, and nothing overflows: debug only there.
+        let modes: &[Option<&str>] =
+            if name == "large_frame" { &[None] } else { &[None, Some("--release")] };
+        for &mode in modes {
+            let mut cmd = Command::new(dz());
+            cmd.args(["run", dir.to_str().unwrap()]);
+            cmd.args(mode);
+            let out = cmd.output().expect("failed to run dz");
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(!out.status.success(), "{name} {mode:?}: expected a panic\n{stderr}");
+            assert!(stderr.contains("panic: stack overflow"), "{name} {mode:?}: {stderr}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// A formatting macro writes each argument with a direct `Format::format` call, through no
 /// vtable — a pointer's through what it points at — and an argument that looks into a
 /// temporary is written before the temporary is dropped (spec §12.9, D-0080). The first

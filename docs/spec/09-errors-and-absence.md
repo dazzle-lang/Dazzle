@@ -335,7 +335,10 @@ hands it on. A `SourceLocation` cannot be formatted, so it is never mistaken for
 `assert(cond, msg = "")` is the standard library's helper of this kind. `[DECIDED]`
 
 Panics are for: out-of-bounds indexing, failed assertions,
-exhausted fixed-size pools, and violated invariants. Errors are for: I/O, parsing,
+exhausted fixed-size pools, and violated invariants. Running out of stack is one too, from a
+recursion with no end or a frame too large: `panic: stack overflow`, on the main thread and
+any `spawn` starts (§1.1). It has no location: what reports it runs on a stack of its own,
+after the thread's has run out. Errors are for: I/O, parsing,
 user-supplied data, and anything crossing a boundary you do not control.
 
 **Allocation failure is a panic by default.** An allocator's `alloc` returns `^mut u8` and

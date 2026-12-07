@@ -533,10 +533,158 @@ static dz_str dz_lasting_utf8(const wchar_t* text) {
 }
 #endif
 
+// A stack overflow is a panic (spec §1.1, T-0393): it says so and aborts, where it was a
+// silent `SIGSEGV`. Each thread the runtime starts, and the main one, sets this up; a thread
+// a C library starts does not, and dies as before. Under a sanitizer its own handler reports
+// it better, with the stack, so none is installed.
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define DZ_SANITIZED 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define DZ_SANITIZED 1
+#endif
+#endif
+static const char dz_overflow_text[] = "panic: stack overflow\n";
+#if defined(_WIN32)
+#if defined(__TINYC__)
+__declspec(dllimport) BOOL WINAPI SetThreadStackGuarantee(PULONG);
+#endif
+// Windows reports it as an exception, with the guard page's room to run the filter in; the
+// guarantee makes that room enough to write the message.
+static LONG WINAPI dz_on_exception(EXCEPTION_POINTERS* e) {
+    if (e->ExceptionRecord->ExceptionCode == EXCEPTION_STACK_OVERFLOW) {
+        DWORD written = 0;
+        WriteFile(GetStdHandle(STD_ERROR_HANDLE), dz_overflow_text,
+                  (DWORD)(sizeof dz_overflow_text - 1), &written, NULL);
+        abort();
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+static void dz_guard_stack(size_t size) {
+    (void)size;
+    ULONG guarantee = 32768;
+    SetThreadStackGuarantee(&guarantee);
+}
+static void dz_catch_overflow(void) {
+    SetUnhandledExceptionFilter(&dz_on_exception);
+    dz_guard_stack(0);
+}
+#elif !defined(DZ_SANITIZED)
+#include <signal.h>
+#include <sys/resource.h>
+#include <sys/ucontext.h>
+// The lowest address of this thread's stack, roughly: the address of a local where it
+// started, less its size. 0 when the size is not known.
+static _Thread_local uintptr_t dz_stack_low;
+// The stack the handler runs on, since the thread's own has none left.
+static _Thread_local void* dz_alt_stack;
+enum { DZ_ALT_STACK = 65536, DZ_STACK_SLACK = 262144 };
+
+// Where the stack pointer was at the fault, or 0 where the context is not read here.
+static uintptr_t dz_fault_sp(void* context) {
+    const ucontext_t* uc = (const ucontext_t*)context;
+#if defined(__linux__) && defined(__x86_64__)
+    return (uintptr_t)uc->uc_mcontext.gregs[15]; // REG_RSP, named only under _GNU_SOURCE
+#elif defined(__linux__) && defined(__aarch64__)
+    return (uintptr_t)uc->uc_mcontext.sp;
+#elif defined(__APPLE__) && defined(__x86_64__)
+    return (uintptr_t)uc->uc_mcontext->__ss.__rsp;
+#elif defined(__APPLE__) && defined(__aarch64__)
+    return (uintptr_t)uc->uc_mcontext->__ss.__sp;
+#else
+    (void)uc;
+    return 0;
+#endif
+}
+
+// An overflow when the stack pointer is at or past the stack's end: a frame too large moves
+// it there before the first touch, and a deep recursion faults pushing at the end. Where the
+// pointer is not read, a fault within a guard gap's reach of the end. Any other fault is
+// left to the default, which ends the program as it always did.
+static void dz_on_fault(int sig, siginfo_t* info, void* context) {
+    const uintptr_t low = dz_stack_low;
+    const uintptr_t sp = dz_fault_sp(context);
+    const uintptr_t at = (uintptr_t)info->si_addr;
+    const bool overflow = low != 0
+        && (sp != 0 ? sp < low + DZ_STACK_SLACK
+                    : at < low + DZ_STACK_SLACK && at + (uintptr_t)(1u << 20) >= low);
+    if (overflow) {
+        if (write(2, dz_overflow_text, sizeof dz_overflow_text - 1) < 0) {}
+        abort();
+    }
+    struct sigaction plain;
+    memset(&plain, 0, sizeof plain);
+    plain.sa_handler = SIG_DFL;
+    sigemptyset(&plain.sa_mask);
+    sigaction(sig, &plain, NULL);
+}
+
+static void dz_guard_stack(size_t size) {
+    char here = 0;
+    const uintptr_t high = (uintptr_t)(void*)&here;
+    dz_stack_low = size != 0 && size < high ? high - size : 0;
+    dz_alt_stack = malloc(DZ_ALT_STACK);
+    if (dz_alt_stack == NULL) { return; }
+    stack_t alt;
+    memset(&alt, 0, sizeof alt);
+    alt.ss_sp = dz_alt_stack;
+    alt.ss_size = DZ_ALT_STACK;
+    if (sigaltstack(&alt, NULL) != 0) {
+        free(dz_alt_stack);
+        dz_alt_stack = NULL;
+        dz_stack_low = 0;
+    }
+}
+
+static void dz_unguard_stack(void) {
+    if (dz_alt_stack == NULL) { return; }
+    stack_t off;
+    memset(&off, 0, sizeof off);
+    off.ss_flags = SS_DISABLE;
+    sigaltstack(&off, NULL);
+    free(dz_alt_stack);
+    dz_alt_stack = NULL;
+}
+
+// The main thread's stack is as large as its limit says; unlimited is not known.
+static void dz_catch_overflow(void) {
+    struct rlimit limit;
+    size_t size = 0;
+    if (getrlimit(RLIMIT_STACK, &limit) == 0 && limit.rlim_cur != RLIM_INFINITY) {
+        size = (size_t)limit.rlim_cur;
+    }
+    dz_guard_stack(size);
+    struct sigaction on_fault;
+    memset(&on_fault, 0, sizeof on_fault);
+    on_fault.sa_sigaction = &dz_on_fault;
+    on_fault.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigemptyset(&on_fault.sa_mask);
+    sigaction(SIGSEGV, &on_fault, NULL);
+    sigaction(SIGBUS, &on_fault, NULL);
+}
+
+// A thread the runtime starts gets the default size, as `pthread_create` with no attributes.
+static size_t dz_thread_stack_size(void) {
+    pthread_attr_t attr;
+    size_t size = 0;
+    if (pthread_attr_init(&attr) == 0) {
+        if (pthread_attr_getstacksize(&attr, &size) != 0) { size = 0; }
+        pthread_attr_destroy(&attr);
+    }
+    return size;
+}
+#else
+static void dz_guard_stack(size_t size) { (void)size; }
+static void dz_unguard_stack(void) {}
+static void dz_catch_overflow(void) {}
+static size_t dz_thread_stack_size(void) { return 0; }
+#endif
+
 // The arguments, kept for `Process::args`. On Windows `argv` is in the ANSI code page, which
 // cannot hold every name, so they are split again from the UTF-16 command line, by the rules
 // the C library used for `argv`, as the C++ runtime does.
 void dz_process_start(int argc, char** argv) {
+    dz_catch_overflow();
 #if defined(_WIN32)
     g_main_thread = GetCurrentThreadId();
     int wide_count = 0;
@@ -1852,6 +2000,7 @@ typedef struct dz_thread_start { void (*entry)(uint8_t*); uint8_t* context; } dz
 static unsigned __stdcall dz_thread_main(void* raw) {
     const dz_thread_start start = *(dz_thread_start*)raw;
     free(raw);
+    dz_guard_stack(0);
     start.entry(start.context);
     return 0;
 }
@@ -1964,7 +2113,9 @@ typedef struct dz_thread_handle { pthread_t id; } dz_thread_handle;
 static void* dz_thread_main(void* raw) {
     const dz_thread_start start = *(dz_thread_start*)raw;
     free(raw);
+    dz_guard_stack(dz_thread_stack_size());
     start.entry(start.context);
+    dz_unguard_stack();
     return NULL;
 }
 

@@ -44,6 +44,10 @@ The principles, in priority order. When two conflict, the earlier one wins.
   - every value is initialised (§6.2), every index is checked in every build (§5.3),
     arithmetic is defined (§5.1, §10.6), `or unreachable` panics (§9.4), and a loop runs
     as written, even one with no side effects that never ends (§16.5);
+  - running out of stack is a panic (§9.8), not a write into whatever lies past the stack's
+    end: a frame larger than the guard page is touched a page at a time wherever the C
+    compiler can (GCC and clang on Linux, MSVC always; TCC and Apple's clang cannot), so its
+    first write past the end faults rather than lands in other memory;
   - a static is checked as a parameter is, and dropped at exit in an order a drop can rely
     on (§7.7);
   - a C or C++ function that can be handed a pointer is vouched for in its library's
