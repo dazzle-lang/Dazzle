@@ -217,6 +217,10 @@ pub struct Gen<'a> {
     /// The modules whose own bodies are lowered, when not all: another's are asked for by
     /// name, and their text is in the module's record (T-0349).
     lower_only: Option<HashSet<ModuleId>>,
+    /// What fills bytes a correct program never reads again, a union's old payload and a
+    /// moved-from local's, with `0xDD` (T-0371): `DZ_SCRUB`, which only the checking build
+    /// defines to do it, or `DZ_SCRUB_TRACKED`, which always does, under memory tracking.
+    scrub: &'static str,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -307,6 +311,13 @@ pub fn emit(
         wrapped: wrap::wrapped_symbols(ws, res),
         excluded,
         lower_only: lower_only.cloned(),
+        // `std` declares its tracker only under `TRACK_MEMORY` (spec §14.2), the one sign
+        // here that the build tracks memory: a flag on the command line or the manifest.
+        scrub: if res.lookup(res.prelude, "TRACKER").is_some() {
+            "DZ_SCRUB_TRACKED"
+        } else {
+            "DZ_SCRUB"
+        },
     };
     let root = ws.root;
     let all_types = ws.module(root).build.type_info == dz_project::TypeInfo::All;

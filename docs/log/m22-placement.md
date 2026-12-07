@@ -882,3 +882,30 @@ statement, which follows it to that local) and that local is declared outside ev
 free functions both call, so the two read the same rule. `found` and `first_big` in
 `crates/dz_flow/tests/placement.rs` keep their decisions, now the proposer's own with nothing
 demoted, and `grown`, a tree growing from itself and returned, keeps the caller's region.
+
+## Stale bytes read as `0xDD` in the checking build and under tracking (T-0371; 2026-12-07)
+
+The checking build (T-0370) caught a read of memory Dazzle released, but not of bytes a value
+still owns and a correct program never reads again: a union's old payload after it changes
+variant, and a moved-from local's. Poisoning them for AddressSanitizer would draw a report
+from the next whole copy of a good value, which reads every byte, so the user chose to
+overwrite them instead (option 2): `0xDD`, as memory tracking fills a region it releases.
+
+`dz_rt.h` has `DZ_SCRUB(p, n)`, a `memset` to `0xDD` when `DZ_CHECK_MEMORY` is on and nothing
+otherwise, and `DZ_SCRUB_TRACKED`, always the `memset`. `dz_c` cannot see the command line's
+`--track-memory`, but `std` declares its `TRACKER` only under `TRACK_MEMORY`, so a resolution
+that has it writes the second (`Gen::scrub`); the reuse records are kept per build options,
+so a module's C written for one is never reused for the other.
+
+Two places write it. A union store split into one store per member (`union_stores`) is
+scrubbed first: an assignment over the old value, and a temporary declared and then copied
+over it whole, `s = t_2`, the form most variant changes take, whose uninitialised payload
+would otherwise be copied over the old one. And a moved-from local's reset that `moved.rs`
+leaves out, because nothing reads the local again, becomes a scrub of it. The elision reads
+the C as text, so a scrub there would have counted as a use of the local and left more resets
+in; `text_of` leaves scrub lines out, so the elision decides the same in every build. A
+regular build's C has the macro calls and compiles to what it did before.
+
+`crates/dz/tests/run.rs` reads both kinds of byte through a raw pointer: 221 twice under
+`--track-memory`, a test that runs everywhere, and in the checking build under the
+sanitizers, with no report, and not 221 with `-DDZ_CHECK_MEMORY=0`.

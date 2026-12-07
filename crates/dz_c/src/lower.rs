@@ -432,13 +432,26 @@ impl<'g, 'a> Lower<'g, 'a> {
         let list = self.out.last_mut().expect("an open statement list");
         match s {
             Stmt::Assign { place, op: "=", value } => match union_stores(&place, &value) {
-                Some(stores) => list.extend(stores),
+                Some(stores) => {
+                    // The old payload's bytes, past the new one's, would still be there: the
+                    // checking build fills them first (T-0371), and the stores write the rest.
+                    let payload = place.clone().field("u");
+                    let size = Expr::raw(format!("sizeof({})", payload.text()));
+                    list.push(Stmt::Expr(Expr::call(self.g.scrub, vec![payload.addr(), size])));
+                    list.extend(stores)
+                }
                 None => list.push(Stmt::Assign { place, op: "=", value }),
             },
             Stmt::Decl { ty, name, init: Some(v) } if !ty.starts_with("const ") => {
                 match union_stores(&Expr::raw(name.clone()), &v) {
                     Some(stores) => {
+                        // Filled too, since a variant change is often built here and then
+                        // copied over the old value whole, `s = t_2` (T-0371).
+                        let size = format!("sizeof({name}.u)");
+                        let payload = Expr::raw(name.clone()).field("u").addr();
                         list.push(Stmt::Decl { ty, name, init: None });
+                        let size = Expr::raw(size);
+                        list.push(Stmt::Expr(Expr::call(self.g.scrub, vec![payload, size])));
                         list.extend(stores);
                     }
                     None => list.push(Stmt::Decl { ty, name, init: Some(v) }),
@@ -873,7 +886,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         let mut stmts = self.out.pop().unwrap_or_default();
         if !crate::moved::makes_pointers_by_cast(body) {
             let slot = self.nrv.map(|_| OUT_VALUE);
-            crate::moved::elide_body(&mut stmts, &self.g.silent_drops, &owned, slot);
+            crate::moved::elide_body(&mut stmts, &self.g.silent_drops, &owned, slot, self.g.scrub);
         }
         // A parameter or local the C never names is marked so, or `-Wall -Wextra` warns
         // (invariant 7): `std`'s allocators ignore their `align` and source location, and a

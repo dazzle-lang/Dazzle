@@ -48,9 +48,12 @@ pub fn makes_pointers_by_cast(body: &hir::Body) -> bool {
 
 /// Leaves out of `stmts`, and every list within them, the resets and silent drops of a
 /// moved-from local that nothing reads. `silent` names the drop glue that does nothing on a
-/// reset value.
-pub fn elide(stmts: &mut Vec<Stmt>, silent: &HashSet<String>, slot: Option<&str>) {
-    elide_body(stmts, silent, &[], slot);
+/// reset value. A reset left out becomes `scrub` of the local, `DZ_SCRUB` or
+/// `DZ_SCRUB_TRACKED`, which fills its bytes with `0xDD` in the checking build and under
+/// memory tracking and is nothing in any other (T-0371): a raw pointer that reads it after
+/// the move then reads something recognisably wrong, rather than the value moved on.
+pub fn elide(stmts: &mut Vec<Stmt>, silent: &HashSet<String>, slot: Option<&str>, scrub: &str) {
+    elide_body(stmts, silent, &[], slot, scrub);
 }
 
 /// As [`elide`], for a function's top-level statements: its by-value parameters `params` go
@@ -63,22 +66,23 @@ pub fn elide_body(
     silent: &HashSet<String>,
     params: &[String],
     slot: Option<&str>,
+    scrub: &str,
 ) {
     for s in stmts.iter_mut() {
         match s {
             Stmt::If { then, els, .. } => {
-                elide(then, silent, slot);
-                elide(els, silent, slot);
+                elide(then, silent, slot, scrub);
+                elide(els, silent, slot, scrub);
             }
             Stmt::Loop { body, .. } | Stmt::For { body, .. } | Stmt::Block(body) => {
-                elide(body, silent, slot)
+                elide(body, silent, slot, scrub)
             }
             Stmt::Switch { cases, default, .. } => {
                 for (_, body) in cases.iter_mut() {
-                    elide(body, silent, slot);
+                    elide(body, silent, slot, scrub);
                 }
                 if let Some(body) = default {
-                    elide(body, silent, slot);
+                    elide(body, silent, slot, scrub);
                 }
             }
             _ => {}
@@ -140,14 +144,14 @@ pub fn elide_body(
         }
         if dead {
             if path.is_empty() {
-                remove[i] = true;
+                stmts[i] = scrubbed(&stmts[i], scrub);
             } else {
                 inner.push((i, path));
             }
         }
     }
     for (i, path) in inner {
-        remove_at(&mut stmts[i], &path);
+        scrub_at(&mut stmts[i], &path, scrub);
     }
     if remove.iter().any(|r| *r) {
         let mut k = 0;
@@ -158,10 +162,29 @@ pub fn elide_body(
     }
 }
 
+/// `s` as C text, leaving out the scrubs a reset left out became: they are nothing in an
+/// ordinary build, so they are no use of the local either, and what is left out is the same
+/// in every build.
 fn text_of(s: &Stmt) -> String {
     let mut out = String::new();
     print_block(std::slice::from_ref(s), 0, &mut out);
+    if out.contains("DZ_SCRUB") {
+        out = out
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("DZ_SCRUB"))
+            .map(|l| format!("{l}\n"))
+            .collect();
+    }
     out
+}
+
+/// The scrub that stands for the reset `s` (`memset(&x, 0, sizeof x)` or
+/// `dz_reset__T(&x)`): `DZ_SCRUB(&x, sizeof(*(&x)))`.
+fn scrubbed(s: &Stmt, scrub: &str) -> Stmt {
+    let Stmt::Expr(Expr::Call(_, args)) = s else { return s.clone() };
+    let at = args[0].clone();
+    let size = Expr::raw(format!("sizeof(*({}))", at.text()));
+    Stmt::Expr(Expr::call(scrub, vec![at, size]))
 }
 
 /// The local `s` leaves reset, and where the reset is: `s` itself (an empty path), or within
@@ -187,14 +210,12 @@ fn reset_at(s: &Stmt, slot: Option<&str>) -> Option<(String, Vec<usize>)> {
     Some((x, path))
 }
 
-/// Removes the statement `path` leads to within block `s`.
-fn remove_at(s: &mut Stmt, path: &[usize]) {
+/// Scrubs instead the reset `path` leads to within block `s`.
+fn scrub_at(s: &mut Stmt, path: &[usize], scrub: &str) {
     let Stmt::Block(list) = s else { return };
     match path {
-        [k] => {
-            list.remove(*k);
-        }
-        [k, rest @ ..] => remove_at(&mut list[*k], rest),
+        [k] => list[*k] = scrubbed(&list[*k], scrub),
+        [k, rest @ ..] => scrub_at(&mut list[*k], rest, scrub),
         [] => {}
     }
 }
@@ -308,10 +329,35 @@ mod tests {
         ["dz_drop__T".to_owned()].into_iter().collect()
     }
 
+    /// The statements as C, leaving out the scrubs a reset left out became, which are
+    /// nothing outside the checking build: what these tests are about is what is left out.
     fn printed(stmts: &[Stmt]) -> String {
         let mut out = String::new();
         print_block(stmts, 0, &mut out);
-        out
+        out.lines().filter(|l| !l.contains("DZ_SCRUB")).map(|l| format!("{l}\n")).collect()
+    }
+
+    #[test]
+    fn a_reset_left_out_becomes_a_scrub() {
+        let mut s = vec![
+            Stmt::Decl { ty: "T".into(), name: "t_1".into(), init: Some(Expr::raw("x")) },
+            call("dz_reset__T", "x"),
+            Stmt::Expr(Expr::call("use", vec![Expr::raw("t_1")])),
+            call("dz_drop__T", "x"),
+            Stmt::Assign { place: Expr::raw("x"), op: "=", value: Expr::raw("t_2") },
+        ];
+        elide(&mut s, &silent(), None, "DZ_SCRUB_TRACKED");
+        let mut out = String::new();
+        print_block(&s, 0, &mut out);
+        assert_eq!(out, "T t_1 = x;\nDZ_SCRUB_TRACKED(&x, sizeof(*(&x)));\nuse(t_1);\nx = t_2;\n");
+        // A scrub is no use of the local: another reset after it is left out as before.
+        let mut s = vec![
+            call("dz_reset__T", "x"),
+            Stmt::Block(vec![Stmt::Expr(Expr::call("DZ_SCRUB", vec![Expr::raw("x").addr()]))]),
+            Stmt::Assign { place: Expr::raw("x"), op: "=", value: Expr::raw("t_2") },
+        ];
+        elide(&mut s, &silent(), None, "DZ_SCRUB");
+        assert_eq!(printed(&s), "{\n}\nx = t_2;\n");
     }
 
     #[test]
@@ -323,7 +369,7 @@ mod tests {
             call("dz_drop__T", "x"),
             Stmt::Assign { place: Expr::raw("x"), op: "=", value: Expr::raw("t_2") },
         ];
-        elide(&mut s, &silent(), None);
+        elide(&mut s, &silent(), None, "DZ_SCRUB");
         assert_eq!(printed(&s), "T t_1 = x;\nuse(t_1, y.x);\nx = t_2;\n");
     }
 
@@ -337,17 +383,17 @@ mod tests {
             slot("dz_drop__T"),
             Stmt::Assign { place: Expr::raw("dz_out").deref(), op: "=", value: Expr::raw("t_2") },
         ];
-        elide(&mut s, &silent(), Some("dz_out"));
+        elide(&mut s, &silent(), Some("dz_out"), "DZ_SCRUB");
         assert_eq!(printed(&s), "T t_1 = *dz_out;\nuse(t_1);\n*dz_out = t_2;\n");
         // Past a `return` the caller reads it: the reset stays, the silent drop does not.
         let mut s =
             vec![slot("dz_reset__T"), slot("dz_drop__T"), Stmt::Return(Some(Expr::raw("true")))];
-        elide(&mut s, &silent(), Some("dz_out"));
+        elide(&mut s, &silent(), Some("dz_out"), "DZ_SCRUB");
         assert_eq!(printed(&s), "dz_reset__T(dz_out);\nreturn true;\n");
         // Without the slot, `dz_out` is a pointer like any other.
         let mut s = vec![slot("dz_reset__T"), Stmt::Return(None)];
         let before = printed(&s);
-        elide(&mut s, &silent(), None);
+        elide(&mut s, &silent(), None, "DZ_SCRUB");
         assert_eq!(printed(&s), before);
     }
 
@@ -362,11 +408,11 @@ mod tests {
             ]
         };
         let mut s = body();
-        elide_body(&mut s, &silent(), &["c".to_owned()], None);
+        elide_body(&mut s, &silent(), &["c".to_owned()], None, "DZ_SCRUB");
         assert_eq!(printed(&s), "T t_1 = c;\npush(t_1);\n");
         // In a nested list, or for a name that is not a parameter, the reset stays.
         let mut s = body();
-        elide(&mut s, &silent(), None);
+        elide(&mut s, &silent(), None, "DZ_SCRUB");
         assert_eq!(printed(&s), "T t_1 = c;\ndz_reset__T(&c);\npush(t_1);\n");
     }
 
@@ -379,7 +425,7 @@ mod tests {
             Stmt::Return(None),
         ];
         let before = printed(&s);
-        elide(&mut s, &silent(), None);
+        elide(&mut s, &silent(), None, "DZ_SCRUB");
         assert_eq!(printed(&s), before);
     }
 
@@ -391,7 +437,7 @@ mod tests {
             call("dz_drop__T", "x"),
             Stmt::Return(Some(Expr::raw("r"))),
         ];
-        elide(&mut s, &silent(), None);
+        elide(&mut s, &silent(), None, "DZ_SCRUB");
         assert_eq!(printed(&s), "dz_reset__T(&x);\nif (c) {\n    break;\n}\nreturn r;\n");
     }
 
@@ -399,7 +445,7 @@ mod tests {
     fn a_drop_that_is_not_silent_is_kept() {
         let mut s = vec![call("dz_reset__T", "x"), call("dz_drop__U", "x"), Stmt::Return(None)];
         let before = printed(&s);
-        elide(&mut s, &silent(), None);
+        elide(&mut s, &silent(), None, "DZ_SCRUB");
         assert_eq!(printed(&s), before);
     }
 
@@ -410,7 +456,7 @@ mod tests {
             call("dz_reset__T", "x"),
             call("dz_drop__T", "x"),
         ];
-        elide(&mut s, &silent(), None);
+        elide(&mut s, &silent(), None, "DZ_SCRUB");
         assert_eq!(printed(&s), "T x;\n");
     }
 
@@ -425,7 +471,7 @@ mod tests {
             call("dz_drop__T", "value"),
             Stmt::Return(Some(Expr::raw("self"))),
         ];
-        elide(&mut s, &silent(), None);
+        elide(&mut s, &silent(), None, "DZ_SCRUB");
         assert_eq!(printed(&s), "{\n    T t = value;\n    *p = t;\n}\nreturn self;\n");
     }
 

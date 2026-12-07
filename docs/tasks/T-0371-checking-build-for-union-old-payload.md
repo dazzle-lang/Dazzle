@@ -2,7 +2,7 @@
 id: T-0371
 title: The checking build for a union's old payload and a moved-from value's bytes
 milestone: M22
-status: open
+status: done
 kind: feature
 area: ownership
 ---
@@ -56,11 +56,27 @@ through a raw pointer after a variant change draws a report (option 1) or reads 
 (option 2), added beside `released_memory_is_caught_under_sanitizers` in
 `crates/dz/tests/run.rs`; and every `tests/run` program stays clean under the sanitizers.
 
+**Done 2026-12-07, option 2.** `dz_rt.h` defines `DZ_SCRUB(p, n)` as a `memset` to `0xDD` in the
+checking build (`DZ_CHECK_MEMORY`) and as nothing in any other, and `DZ_SCRUB_TRACKED` as the
+`memset` always; `dz_c` writes the second when `std` was built with `TRACK_MEMORY` (its
+`TRACKER` static exists only then). A union stored member by member (`union_stores`) is
+scrubbed first, both an assignment over the old value and a temporary declared to be copied
+over it whole, `s = t_2`, which is how most variant changes are lowered; and a moved-from
+local's reset that `moved.rs` leaves out becomes a scrub of it, which the elision itself does
+not count as a use, so what it leaves out is the same in every build. A regular build's C
+gains the macro calls and compiles to the same code. `STALE_BYTES_SRC` in
+`crates/dz/tests/run.rs` reads both through a raw pointer and prints 221 twice under
+`--track-memory` (`stale_bytes_read_as_0xdd_under_memory_tracking`, run everywhere) and in
+the checking build (`stale_bytes_read_as_0xdd_under_sanitizers`, ignored with the other
+sanitizer tests), and not with `-DDZ_CHECK_MEMORY=0`.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
 | A union's C layout: a tag and a C `union` of every variant's payload | `crates/dz_c/src/types.rs`, the `ItemSig::Union` arm of `define` |
-| A variant change: the old value dropped, the tag and payload stored | `crates/dz_c/src/lower.rs`, `assign` and `union_stores` |
-| The checking build's switch and poison calls | `crates/dz_c/src/runtime.rs` (`DZ_CHECK_MEMORY`, `dz_native_memory_poison`); `crates/dz_project/src/std/memory/checking.dz` |
-| The tests that read released memory | `crates/dz/tests/run.rs`, `released_memory_is_caught_under_sanitizers` |
+| A variant change stored member by member, and its scrub | `crates/dz_c/src/lower.rs`, `Lower::push` and `union_stores` |
+| A moved-from local's reset left out, and its scrub | `crates/dz_c/src/moved.rs`, `elide_body`, `scrubbed`, `text_of` |
+| Which macro a build writes | `Gen::scrub` in `crates/dz_c/src/lib.rs` |
+| `DZ_SCRUB`, `DZ_SCRUB_TRACKED`, the checking build's switch and poison calls | `crates/dz_c/src/runtime.rs` (`DZ_CHECK_MEMORY`, `dz_native_memory_poison`); `crates/dz_project/src/std/memory/checking.dz` |
+| The tests | `crates/dz/tests/run.rs`: `released_memory_is_caught_under_sanitizers`, `stale_bytes_read_as_0xdd_under_memory_tracking`, `stale_bytes_read_as_0xdd_under_sanitizers` |

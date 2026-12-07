@@ -643,6 +643,101 @@ fn main() {
     }
 }
 
+/// Bytes a correct program never reads again, a union's old payload after it changes
+/// variant and a moved-from local's, read through a raw pointer the ties check does not
+/// follow (T-0371). The checking build and memory tracking fill them with `0xDD`, so each read
+/// prints 221; a regular build leaves them as they were.
+const STALE_BYTES_SRC: &str = "\
+union Shape {
+    Circle { radius: u64 }
+    Dot {}
+}
+
+fn main() {
+    let mut s = Shape::Circle{ radius: 7 }
+    let mut payload: usize = 0
+    switch s {
+        case Circle(&c) {
+            let p: ^u64 = &c.radius
+            payload = p as usize
+        }
+        case Dot {}
+    }
+    s = Shape::Dot{}
+    println!(\"{}\", unsafe { (payload as ^u8)[0] })
+
+    let mut names = List<String>()
+    let name = String::from(\"a text long enough for the heap\")
+    let p: ^String = &name
+    let moved = p as usize
+    names.push(name)
+    println!(\"{}\", unsafe { (moved as ^u8)[0] })
+    println!(\"{}\", names[0])
+}
+";
+
+/// [`STALE_BYTES_SRC`] under `--track-memory`, with any C compiler.
+#[test]
+fn stale_bytes_read_as_0xdd_under_memory_tracking() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let manifest = "[module]\nname = \"stale\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
+    let dir = scratch("dz_stale_tracked", manifest, STALE_BYTES_SRC);
+    let out = Command::new(dz())
+        .args(["run", "--track-memory", dir.to_str().unwrap()])
+        .current_dir(&dir)
+        .env("DZ_REGIONS", "1")
+        .output()
+        .expect("failed to run dz");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "failed under memory tracking\n{stderr}");
+    assert_eq!(
+        normalise(&String::from_utf8_lossy(&out.stdout)),
+        "221\n221\na text long enough for the heap",
+        "{stderr}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// [`STALE_BYTES_SRC`] in the checking build, under the sanitizers, and built again with
+/// `-DDZ_CHECK_MEMORY=0`, which leaves the bytes alone. No report either way: a whole copy
+/// of a union reads the old payload's bytes too, so they are overwritten, not poisoned.
+/// Ignored as the other sanitizer tests are: CI's `sanitizers` job runs it.
+#[test]
+#[ignore]
+fn stale_bytes_read_as_0xdd_under_sanitizers() {
+    let manifest = "[module]\nname = \"stale\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
+    let dir = scratch("dz_stale_checked", manifest, STALE_BYTES_SRC);
+    let cc = std::env::var("DZ_CC").ok().filter(|c| !c.is_empty()).unwrap_or("clang".into());
+    let flags =
+        "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g -O1";
+    for checking in [true, false] {
+        let flags =
+            if checking { flags.to_owned() } else { format!("{flags} -DDZ_CHECK_MEMORY=0") };
+        let out = Command::new(dz())
+            .args(["run", dir.to_str().unwrap()])
+            .current_dir(&dir)
+            .env("DZ_CC", &cc)
+            .env("DZ_CFLAGS", &flags)
+            .env("DZ_REGIONS", "1")
+            .env("ASAN_OPTIONS", "detect_leaks=0")
+            .output()
+            .expect("failed to run dz");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "checking {checking}: failed\n{stderr}");
+        assert!(!stderr.contains("Sanitizer"), "checking {checking}: reported\n{stderr}");
+        let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
+        if checking {
+            assert_eq!(stdout, "221\n221\na text long enough for the heap");
+        } else {
+            assert!(!stdout.starts_with("221\n221"), "the bytes were filled unchecked");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Every program here that starts a thread, built under ThreadSanitizer with clang or gcc
 /// (`DZ_CC`), prints its `expected.txt` and draws no report: regions on, off, and with the
 /// memory tracker, whose lock is what T-0038 added (T-0248). The other half of the evidence
@@ -2772,9 +2867,11 @@ fn a_parameter_moved_on_is_used_in_place() {
         let end = c[start..].find("\n}\n").map_or(c.len(), |e| start + e);
         c[start..end].to_owned()
     };
-    // Moved on in place: not reset, and not dropped at the end.
+    // Moved on in place: not reset, and not dropped at the end. Under `--track-memory` the
+    // reset left out fills it with `0xDD` instead (T-0371), which is no use of it.
     let shelve = body("shelve");
-    assert!(!shelve.contains("(&name"), "reset or dropped:\n{shelve}");
+    let used: Vec<&str> = shelve.lines().filter(|l| !l.contains("DZ_SCRUB")).collect();
+    assert!(!used.iter().any(|l| l.contains("(&name")), "reset or dropped:\n{shelve}");
     for kept in ["measure", "shelve_some"] {
         let b = body(kept);
         assert!(b.contains("dz_drop__std_String(&name);"), "{kept} does not drop it:\n{b}");

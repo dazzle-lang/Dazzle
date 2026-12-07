@@ -335,6 +335,18 @@ DZ_FLOAT_TO_INT(usize, size_t, 0, SIZE_MAX)
 #define DZ_UNPOISON(p, n) ((void)(p), (void)(n))
 #define DZ_POISONED(p, n) ((void)(p), (void)(n), false)
 #endif
+/* Bytes a correct program never reads again, filled with 0xDD (T-0371): a union's old payload
+   when it changes variant, and a moved-from local nothing reads before it is assigned again
+   or ends. A stale read through a raw pointer then reads something recognisably wrong, and
+   UBSan reports a `bool` or an enum read from it, without poisoning bytes a whole copy of
+   the value would read. The checking build does it, and memory tracking, whose code uses
+   `DZ_SCRUB_TRACKED`; any other build is the same as without it. */
+#if DZ_CHECK_MEMORY
+#define DZ_SCRUB(p, n) memset((p), 0xDD, (n))
+#else
+#define DZ_SCRUB(p, n) ((void)0)
+#endif
+#define DZ_SCRUB_TRACKED(p, n) memset((p), 0xDD, (n))
 static inline bool dz_native_memory_checking(void) { return DZ_CHECK_MEMORY != 0; }
 static inline void dz_native_memory_poison(uint8_t* p, size_t n) { DZ_POISON(p, n); }
 static inline void dz_native_memory_unpoison(uint8_t* p, size_t n) { DZ_UNPOISON(p, n); }

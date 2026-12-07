@@ -434,9 +434,8 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0443](tasks/T-0443-parallel-for-whose-passes-add-one.md)** A parallel for whose passes add to one shared result · design, concurrency
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 
-## M22 — Placement finished (2 open)
+## M22 — Placement finished (1 open)
 
-- **[T-0371](tasks/T-0371-checking-build-for-union-old-payload.md)** The checking build for a union's old payload and a moved-from value's bytes · feature, ownership
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 
 ## none — not scheduled (20 open)
