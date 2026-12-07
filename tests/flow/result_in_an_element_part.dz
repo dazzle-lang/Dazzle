@@ -1,0 +1,52 @@
+// Spec §6.7, T-0462: a result `in` a part of an element, named through `[*]`, is inside the
+// list's array, so it dies when the array moves, as an element read by indexing does. Refused:
+// an element's text used after a push, a short `String`'s text being inside the element, and
+// the same through a field's list. Legal: the same text read before the push, and after a
+// push to another list.
+// expect: DZ0413, DZ0413
+
+struct Roster {
+    pub names: List<String>
+}
+
+fn first(xs: &List<String>) -> &str in xs[*]@text {
+    return xs[0].as_str()
+}
+
+fn first_name(r: &Roster) -> &str in r.names[*]@text {
+    return r.names[0].as_str()
+}
+
+fn legal() {
+    let mut xs = List<String>()
+    xs.push(String("a"))
+    let t = first(&xs)
+    println!("{}", t)
+    xs.push(String("b"))
+    let mut other = List<String>()
+    let u = first(&xs)
+    other.push(String("c"))
+    println!("{}", u)
+}
+
+fn after_a_push() {
+    let mut xs = List<String>()
+    xs.push(String("a"))
+    let t = first(&xs)
+    xs.push(String("b"))
+    println!("{}", t)
+}
+
+fn through_a_field() {
+    let mut r = Roster{ names: List<String>() }
+    r.names.push(String("a"))
+    let t = first_name(&r)
+    r.names.push(String("b"))
+    println!("{}", t)
+}
+
+fn main() {
+    legal()
+    after_a_push()
+    through_a_field()
+}

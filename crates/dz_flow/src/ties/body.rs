@@ -2813,6 +2813,13 @@ impl Analysis<'_> {
                                                 .contains(&Step::Storage)
                                     })
                                     .map(|o| o.tie.clone())
+                                    // And named through `[*]`, `in xs[*]@text`: inside the
+                                    // array the elements are in, as `&xs[0]` is (T-0462).
+                                    .chain(path.into_iter().flat_map(|p| {
+                                        super::element_arrays(&scope, p)
+                                            .into_iter()
+                                            .filter_map(|a| a.bind(&bindings))
+                                    }))
                                     .collect();
                                 for holder in holders {
                                     let inside = Origin {

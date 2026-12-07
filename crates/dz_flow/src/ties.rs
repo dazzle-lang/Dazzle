@@ -269,6 +269,47 @@ pub fn normalize(scope: &Scope<'_>, path: &dz_ast::TiePath) -> Result<Path, ties
     Ok(Path { root: resolved.root, steps })
 }
 
+/// The arrays a path through `[*]` is inside, one for each `[*]` of a type that keeps its
+/// elements in one, as paths from the same root: `xs[*]@text` on a `List<String>` is in
+/// `xs`'s array, since a short string's text is inside the element (T-0462). A result there
+/// dies when the array moves, as an element read by indexing does.
+pub fn element_arrays(scope: &Scope<'_>, path: &dz_ast::TiePath) -> Vec<Path> {
+    let Ok(resolved) = ties::resolve(scope, path) else { return Vec::new() };
+    let root = match resolved.root {
+        Root::SelfValue => scope.self_ty.clone().unwrap_or(Ty::Error),
+        Root::Param(i) => scope.sig.params[i].ty.clone(),
+        Root::Static(sym) => static_ty(scope.table, sym),
+    };
+    let mut out = Vec::new();
+    for (i, step) in resolved.steps.iter().enumerate() {
+        if *step != ties::Step::Elements {
+            continue;
+        }
+        let Some((mut steps, container)) =
+            canonical_steps(scope.table, scope.res, root.clone(), &resolved.steps[..i])
+        else {
+            continue;
+        };
+        let Ty::Named { sym, args } = container.peeled() else { continue };
+        let Some(decl) = ties::tie_decls(scope.table, *sym)
+            .into_iter()
+            .find(|t| t.name.is_none() && t.key.is_none())
+        else {
+            continue;
+        };
+        let Some((inner, _)) =
+            decl.paths.first().and_then(|p| export_steps(scope.table, scope.res, *sym, args, p))
+        else {
+            continue;
+        };
+        let Some(at) = inner.iter().position(|s| *s == Step::Storage) else { continue };
+        steps.extend_from_slice(&inner[..=at]);
+        let steps = canonicalize(scope.table, scope.res, &root, &steps);
+        out.push(Path { root: resolved.root, steps });
+    }
+    out
+}
+
 /// The type of the value a checked tie path ends at, in the signature's own terms: `World`
 /// for `w`, `Actor` for `w.hero`, `List<i32>` for a tie on a `&mut List<i32>` field.
 pub fn path_ty(scope: &Scope<'_>, path: &dz_ast::TiePath) -> Option<Ty> {

@@ -2,7 +2,7 @@
 id: T-0462
 title: A result in an element's part, in xs[*]@text, outlives a push to xs
 milestone: M12
-status: open
+status: done
 kind: bug
 area: ownership
 ---
@@ -35,6 +35,13 @@ origin tied to the storage, as `invoke`'s `holders` does for an input that is it
 element. Then add the program above to `tests/flow/` with its valid twin, the same read
 before the push.
 
+**Done (2026-12-07).** `element_arrays` (`crates/dz_flow/src/ties.rs`) finds, for each
+`[*]` in a result's path of a type declaring `tie [*]` over a storage, that storage as a
+path from the same root, and `invoke` adds it to the result's holders, so the result is
+also tied to the array, as `&xs[0]` is. Test: `tests/flow/result_in_an_element_part.dz`,
+an element's text after a push, directly and through a field's list, with the same reads
+before the push and after a push to another list.
+
 ## Where the code is
 
 | What | Where |
@@ -43,3 +50,4 @@ before the push.
 | An element's view dying with the storage it is in | the same, `holders` |
 | `[*]` written as the logical element place | `crates/dz_flow/src/ties/body.rs`, `logical_result`; `crates/dz_flow/src/ties.rs`, `canonicalize` |
 | What a kill ends | `crates/dz_flow/src/ties/body.rs`, `Origin::ended_by` |
+| The array a `[*]` path is inside | `crates/dz_flow/src/ties.rs`, `element_arrays` |
