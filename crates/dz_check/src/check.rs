@@ -1451,6 +1451,10 @@ enum ForItem {
     Place { ty: Ty, writable: bool },
 }
 
+/// The help for writing `self` or a field of it in a method that takes `&self` (spec §7.3).
+const SELF_FIELD_HELP: &str = "a field is written through `&mut self`, a `let mut` value or a \
+     `^mut` pointer; this method takes `&self`, so make it take `&mut self` (spec §7.3)";
+
 /// What an in-scope name denotes once it is resolved.
 ///
 /// A method body sees its own fields unqualified (spec §7.3), so not every name in scope
@@ -4634,9 +4638,16 @@ impl<'a, 'c> Body<'a, 'c> {
         match &e.kind {
             ExprKind::Path(p) if p.segments.len() == 1 => {
                 let name = p.segments[0].name.name.clone();
+                let local = self.local(&name).map(|l| (l.slot, l.ty.clone()));
                 if let Some(help) = self.binding_write_help(&name) {
                     (format!("`{name}`"), help)
-                } else if self.local(&name).is_some() {
+                } else if let Some((Slot::SelfField { .. }, _)) = local {
+                    (format!("field `{name}`"), SELF_FIELD_HELP.to_owned())
+                } else if name == "self" && local.is_some() {
+                    ("`self`".to_owned(), SELF_FIELD_HELP.to_owned())
+                } else if let Some((_, Ty::Ref { mutable: false, .. })) = local {
+                    (format!("`{name}`"), self.read_only_ref_help(e))
+                } else if local.is_some() {
                     (
                         format!("`{name}`"),
                         format!("declare it as `let mut {name}` to allow assignment"),
@@ -4653,20 +4664,15 @@ impl<'a, 'c> Body<'a, 'c> {
                 Ty::Ptr { mutable: false, .. } | Ty::OwnPtr { mutable: false, .. } => {
                     self.through_read_only_pointer(base)
                 }
-                _ if matches!(&base.kind, ExprKind::Path(p) if p.segments.len() == 1
-                    && self.binding_write_help(&p.segments[0].name.name).is_some()) =>
-                {
-                    let ExprKind::Path(p) = &base.kind else { unreachable!() };
-                    let help =
-                        self.binding_write_help(&p.segments[0].name.name).unwrap_or_default();
+                Ty::Ref { mutable: false, .. } => {
+                    (format!("field `{}`", name.name), self.read_only_ref_help(base))
+                }
+                // A value: the fault is with whatever holds it, a local that is not `mut`,
+                // `self` in a `&self` method, or a reference further back (T-0459).
+                _ => {
+                    let (_, help) = self.describe_place(base);
                     (format!("field `{}`", name.name), help)
                 }
-                _ => (
-                    format!("field `{}`", name.name),
-                    "a field is mutable through `&mut self` or a `^mut` pointer; this method \
-                     takes `&self`, so make it take `&mut self` (spec §7.3)"
-                        .to_owned(),
-                ),
             },
             ExprKind::Index { base, .. } => match self.expr_quiet(base) {
                 Ty::Ptr { mutable: false, .. } | Ty::OwnPtr { mutable: false, .. } => {
@@ -4789,6 +4795,43 @@ impl<'a, 'c> Body<'a, 'c> {
     }
 
     /// A write through a `^T`, which promises its pointee is only read (spec §5.2, §18.37).
+    /// The help for writing through `e`, a `&T`: nothing is written through one, so the
+    /// fix is where the reference came from, the signature for a parameter and the call
+    /// that handed it out for anything else (spec §5.2, T-0459).
+    fn read_only_ref_help(&mut self, e: &Expr) -> String {
+        let pointee = match self.expr_quiet(e) {
+            Ty::Ref { inner, .. } => self.cx.name_of(&inner),
+            other => self.cx.name_of(&other),
+        };
+        let named = match &e.kind {
+            ExprKind::Path(p) if p.segments.len() == 1 => Some(p.segments[0].name.name.clone()),
+            _ => None,
+        };
+        let slot = named.as_deref().and_then(|n| self.local(n)).map(|l| l.slot);
+        let param =
+            matches!(slot, Some(Slot::Local(id)) if self.hir.local_kind(id) == LocalKind::Param);
+        match named {
+            Some(name) if matches!(slot, Some(Slot::SelfField { .. })) => format!(
+                "the field `{name}` is a `&{pointee}`, and nothing is written through a `&`: \
+                 declare it `&mut {pointee}` (spec §5.2)"
+            ),
+            Some(name) if param => format!(
+                "`{name}` is a `&{pointee}`, and nothing is written through a `&`: take it as \
+                 `&mut {pointee}` (spec §5.2)"
+            ),
+            Some(name) => format!(
+                "`{name}` is a `&{pointee}`, and nothing is written through a `&`: get a \
+                 `&mut {pointee}` instead, as `get_mut` hands out through a `&mut` where \
+                 `get` hands out a `&` (spec §5.2)"
+            ),
+            None => format!(
+                "this is a `&{pointee}`, and nothing is written through a `&`: get a `&mut \
+                 {pointee}` instead, as `get_mut` hands out through a `&mut` where `get` \
+                 hands out a `&` (spec §5.2)"
+            ),
+        }
+    }
+
     fn through_read_only_pointer(&mut self, ptr: &Expr) -> (String, String) {
         let t = self.expr_quiet(ptr);
         let n = self.cx.name_of(&t);

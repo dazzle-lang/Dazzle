@@ -18,13 +18,13 @@ error[DZ0517]: a struct field cannot hold `&Vec3`
    │
    = help: use `^T` for a stored pointer — a reference in a field could outlive what it points at, and Dazzle has no lifetimes to catch that (spec §5.2)
 
-error[DZ0507]: cannot assign to `count`
+error[DZ0507]: cannot assign to field `count`
    ┌─ typeerrors/src/errors.dz:34:9
    │
 34 │         count += 1
    │         ^^^^^ not mutable
    │
-   = help: declare it as `let mut count` to allow assignment
+   = help: a field is written through `&mut self`, a `let mut` value or a `^mut` pointer; this method takes `&self`, so make it take `&mut self` (spec §7.3)
 
 error[DZ0501]: expected `i64`, found `i32`
    ┌─ typeerrors/src/errors.dz:39:12
@@ -1580,7 +1580,7 @@ error[DZ0507]: cannot assign to `self`
 1264 │         self = .Low{}
      │         ^^^^ not mutable
      │
-     = help: declare it as `let mut self` to allow assignment
+     = help: a field is written through `&mut self`, a `let mut` value or a `^mut` pointer; this method takes `&self`, so make it take `&mut self` (spec §7.3)
 
 error[DZ0520]: `Dial` has no method `spin`
      ┌─ typeerrors/src/errors.dz:1269:7
@@ -1622,7 +1622,7 @@ error[DZ0507]: cannot assign to `v`
 1321 │     let w = &mut v
      │                  ^ not mutable
      │
-     = help: declare it as `let mut v` to allow assignment
+     = help: `v` is a `&Vec3`, and nothing is written through a `&`: take it as `&mut Vec3` (spec §5.2)
 
 error[DZ0501]: expected `i32`, found `T::Item`
      ┌─ typeerrors/src/errors.dz:1328:12
@@ -1982,13 +1982,13 @@ error[DZ0574]: `m_first` cannot refer into the struct that holds it
      │
      = help: a copy or a move of the struct would leave it referring to the old one; bind it to something the struct views (spec §6.7)
 
-error[DZ0507]: cannot assign to `c`
+error[DZ0507]: cannot assign to field `c`
      ┌─ typeerrors/src/errors.dz:1630:9
      │
 1630 │         c = Crate{}
      │         ^ not mutable
      │
-     = help: declare it as `let mut c` to allow assignment
+     = help: a field is written through `&mut self`, a `let mut` value or a `^mut` pointer; this method takes `&self`, so make it take `&mut self` (spec §7.3)
 
 error[DZ0574]: `ReadOnly` holds a reference, so it has no defaults
      ┌─ typeerrors/src/errors.dz:1635:9
@@ -2305,7 +2305,7 @@ error[DZ0507]: cannot assign to `value`
 1871 │     value = 1
      │     ^^^^^ not mutable
      │
-     = help: declare it as `let mut value` to allow assignment
+     = help: `value` is a `&i32`, and nothing is written through a `&`: get a `&mut i32` instead, as `get_mut` hands out through a `&mut` where `get` hands out a `&` (spec §5.2)
 
 error[DZ0553]: `MUTEX_FROM_A_CALL` must be built from constants
      ┌─ typeerrors/src/errors.dz:1874:40

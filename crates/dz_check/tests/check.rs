@@ -99,6 +99,11 @@ fn check(entry: &Path) -> Checked {
 
 /// Type-check a snippet as a one-file module.
 fn snippet(source: &str) -> Vec<&'static str> {
+    snippet_checked(source).codes
+}
+
+/// Type-check a snippet as a one-file module, keeping the rendered diagnostics.
+fn snippet_checked(source: &str) -> Checked {
     let dir = std::env::temp_dir().join(format!("dz_check_{:x}", hash(source)));
     let _ = std::fs::create_dir_all(dir.join("src"));
     std::fs::write(
@@ -109,7 +114,7 @@ fn snippet(source: &str) -> Vec<&'static str> {
     std::fs::write(dir.join("src/a.dz"), source).unwrap();
     let r = check(&dir);
     let _ = std::fs::remove_dir_all(&dir);
-    r.codes
+    r
 }
 
 fn hash(s: &str) -> u64 {
@@ -383,6 +388,24 @@ fn mutation_requires_a_mutable_binding_or_receiver() {
     assert!(snippet("struct S {\n n: i32\n pub fn bad(&self) {\n  n = 1\n }\n}\n")
         .contains(&dz_diag::codes::NOT_MUTABLE));
     assert!(snippet("struct S {\n n: i32\n pub fn ok(&mut self) {\n  n = 1\n }\n}\n").is_empty());
+}
+
+/// A field written through something read-only is refused with the help for what made it
+/// read-only, not always the `&self` method's: a free function has no `self` (T-0459).
+#[test]
+fn a_read_only_field_write_names_what_makes_it_read_only() {
+    let r = snippet_checked(
+        "struct Node {\n pub next: i32\n pub fn poke(&self) {\n  next = 1\n }\n}\n\
+         fn by_param(n: &Node) {\n n.next = 0\n}\n\
+         fn by_get(nodes: &List<Node>) {\n let n = nodes.get(0) or return\n n.next = 0\n}\n\
+         fn by_value() {\n let n = Node{ next: 1 }\n n.next = 2\n}\n",
+    );
+    assert_eq!(r.codes, vec![dz_diag::codes::NOT_MUTABLE; 4], "{}", r.rendered);
+    let text = r.rendered.replace("\n  =", " ").replace('\n', " ");
+    assert_eq!(text.matches("this method takes `&self`").count(), 1, "{}", r.rendered);
+    assert!(text.contains("`n` is a `&Node`, and nothing is written through a `&`: take it as"));
+    assert!(text.contains("get a `&mut Node` instead, as `get_mut`"), "{}", r.rendered);
+    assert!(text.contains("declare it as `let mut n`"), "{}", r.rendered);
 }
 
 #[test]

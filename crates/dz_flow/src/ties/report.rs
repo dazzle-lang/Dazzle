@@ -217,7 +217,7 @@ pub fn report(
                 codes::USE_AFTER_KILL,
                 format!("dropped after the memory its views point into was killed: `{tie}`"),
             )
-            .at(file, u.span, format!("its `drop` reads `{tie}` when this value is dropped"))
+            .at(file, u.span, format!("its `drop` may read `{tie}` when this value is dropped"))
             .with_secondary(file, u.killed.span, format!("{how} `{killed}`"));
             diags.push(narrowed(
                 d,
