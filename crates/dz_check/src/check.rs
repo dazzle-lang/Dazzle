@@ -931,15 +931,34 @@ fn clauses_within(cx: &mut Ctx, ceiling: &Ceiling, want: &FnSig, got: &FnSig) {
     if !mine.kills_within(&theirs, &params) {
         let (may, allowed) = (listed(&got.kills), listed(&want.kills));
         let span = got.kills_span.unwrap_or(got.span);
+        // Two ways out the plain advice does not show (T-0373). A base whose overrides need
+        // room says so itself: `kills self` is the most any of them may kill in `self`
+        // (D-0135). And clauses are compared as written, not by the memory they name, so
+        // `self.m_things@items` is not within `self@things` even where the tie makes them one.
+        let in_self = |p: &dz_ast::TiePath| p.module.is_empty() && p.root.name == "self";
+        let mut help = format!(
+            "a call through {through} relies on {owners} clause: kill no more, or widen \
+             {them}'s `kills`"
+        );
+        let base_kills_self = want.kills.iter().any(|p| in_self(p) && p.steps.is_empty());
+        if !got.kills.is_empty() && got.kills.iter().all(in_self) && !base_kills_self {
+            help.push_str("; `kills self` there allows any kill in `self`");
+        }
+        // A struct's own tie, `self@things`: the one case where two spellings name one place.
+        let named_tie =
+            |p: &dz_ast::TiePath| in_self(p) && matches!(p.steps.first(), Some(TieStep::Tie(_)));
+        if want.kills.iter().chain(&got.kills).any(named_tie) {
+            help.push_str(&format!(
+                "; a clause is matched as written, so spell a tie as {them} does"
+            ));
+        }
+        help.push_str(" (spec §6.7)");
         report(
             cx,
             span,
             format!("{me} kills {may}, and {them} allows {allowed}"),
             &format!("kills more than {owner} allows"),
-            format!(
-                "a call through {through} relies on {owners} clause: kill no more, or widen \
-                 {them}'s `kills` (spec §6.7)"
-            ),
+            help,
         );
     } else if !mine.results_within(&theirs, &params) {
         let shown = |s: &FnSig| match s.ret_ties.len() {

@@ -2,10 +2,17 @@
 id: T-0373
 title: "DZ0909 and DZ0573 say a base or trait method may say kills self"
 milestone: M22
-status: open
+status: done
 kind: feature
 area: ownership
 ---
+
+**Done 2026-12-07.** When an override's or an implementation's `kills` is refused, the help
+adds that the base (or the trait's method) may say `kills self`, when everything the refused
+clause kills is in `self` and the base does not already say it. Where either side names a
+struct's own tie (`self@things`), it adds that a clause is matched as written, so the tie is
+spelt as the base spells it. `dz explain DZ0909` says both.
+`tests/errors/override_kills_tie_spelt_differently.dz` is the named-tie case, still refused.
 
 **Decided, 2026-12-05, by the user: no expansion.** A base whose overrides need room says so
 in its own clause, `kills self` (D-0135: a clause is the most a function may kill), and an
@@ -31,6 +38,7 @@ when it reads a call. One `tests/flow` case each way that is accepted after, and
 
 | What | Where |
 |---|---|
-| The comparison, for traits and overrides | `clauses_within` in `crates/dz_check/src/check.rs` |
+| The comparison, for traits and overrides, and its help | `clauses_within` in `crates/dz_check/src/check.rs` |
 | A named tie's places | `tie_keys` in `crates/dz_check/src/lib.rs`; `key_at` in `crates/dz_check/src/ties.rs` |
-| The refusals it must keep | `tests/errors/override_*_than_base.dz` |
+| The refusals it must keep | `tests/errors/override_*_than_base.dz`, `override_kills_tie_spelt_differently.dz` |
+| What `dz explain` says | `crates/dz_diag/explain/check.md`, `## DZ0909` |

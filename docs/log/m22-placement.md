@@ -834,3 +834,12 @@ At 100 modules (`bench_scale.py`, release), a one-line edit to a leaf module:
 
 An edit to the root module places in 37 ms too. What placement still costs is the generic
 bodies, placed every build, and the answers of the changed modules.
+
+## DZ0909 and DZ0573 say the base may say `kills self` (T-0373; 2026-12-07)
+
+The user chose no expansion of named ties before an override's or an implementation's clauses
+are compared (2026-12-05): a base whose overrides need room says `kills self` (D-0135).
+What was left is the help. When a `kills` is refused and all it kills is in `self`, the help
+says the base may say `kills self`; where either side names a struct's own tie, `self@things`,
+it says a clause is matched as written, so the tie is spelt as the base spells it.
+`tests/errors/override_kills_tie_spelt_differently.dz` is that case, still refused.

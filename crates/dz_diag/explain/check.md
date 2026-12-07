@@ -2356,7 +2356,10 @@ declaration, clauses and all: whichever override it reaches, the caller relies o
 `in x@home` for where memory goes. So an `override` may kill, send and point into no more
 than the method it overrides says, as an implementation may say no more than its trait
 (DZ0573). It may promise less: `kills self.books@items` under a base's `kills self` is fine,
-and a call on the derived type itself reads the narrower clause (spec 6.7, 7.3).
+and a call on the derived type itself reads the narrower clause (spec 6.7, 7.3). A base whose
+overrides need room says so itself, as the second program's `kills self` does. Clauses are
+compared as written: where the base names a tie of its own, `self@things`, an override spells
+it the same way, not as the field the tie stands for.
 
 ```dz
 pub struct Shelf {

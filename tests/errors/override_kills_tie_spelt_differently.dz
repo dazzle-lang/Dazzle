@@ -1,0 +1,23 @@
+// expect: DZ0909
+//
+// An override's clause is held to its base's as written, not by the memory it names
+// (spec §6.7, T-0373): `Base::grow` says `kills self@things`, and `self.m_things@items` is
+// the same memory through the tie, but it is spelt differently and refused. The help says to
+// spell the tie as the base does, or to let the base say `kills self`.
+
+struct Base {
+    pub m_things: List<i32>
+    tie @things = m_things@items
+
+    pub virtual fn grow(&mut self) kills self@things {
+    }
+}
+
+struct Derived : Base {
+    pub override fn grow(&mut self) kills self.m_things@items {
+        m_things.push(1)
+    }
+}
+
+fn main() {
+}

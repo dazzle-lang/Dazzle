@@ -1,5 +1,6 @@
 ---
 source: crates/dz_check/tests/check.rs
+assertion_line: 307
 expression: body
 ---
 error[DZ0502]: `300` does not fit in `u8`
@@ -922,7 +923,7 @@ error[DZ0909]: `WidePantry::file` kills `self.notes@items`, and `Pantry::file` a
 861 │     pub override fn file(&mut self) kills self.notes@items {
     │                                     ^^^^^^^^^^^^^^^^^^^^^^ kills more than the method it overrides allows
     │
-    = help: a call through a `&Pantry` relies on the base's clause: kill no more, or widen `Pantry::file`'s `kills` (spec §6.7)
+    = help: a call through a `&Pantry` relies on the base's clause: kill no more, or widen `Pantry::file`'s `kills`; `kills self` there allows any kill in `self` (spec §6.7)
 
 error[DZ0542]: `label` is already inherited from `Abstract`
     ┌─ typeerrors/src/errors.dz:869:12
@@ -1900,7 +1901,7 @@ error[DZ0573]: `add` kills `self.lines@items`, and `Tally::add` allows nothing
 1544 │     fn add(&mut self, n: i32) kills self.lines@items {
      │                               ^^^^^^^^^^^^^^^^^^^^^^ kills more than the trait allows
      │
-     = help: a call through `Tally` relies on the trait's clause: kill no more, or widen `Tally::add`'s `kills` (spec §6.7)
+     = help: a call through `Tally` relies on the trait's clause: kill no more, or widen `Tally::add`'s `kills`; `kills self` there allows any kill in `self` (spec §6.7)
 
 error[DZ0573]: `pick`'s result may point into `self`, `other`, and `Tally::pick`'s into `other`
      ┌─ typeerrors/src/errors.dz:1548:8
