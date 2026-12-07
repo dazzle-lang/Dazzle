@@ -115,6 +115,37 @@ jobs:
             python tools/release.py smoke dist/dazzle-${{ matrix.target }}.tar.gz
           fi
 
+      # T-0347's "done when": on a Windows with no C compiler at all, the archive alone runs
+      # `dz new` then `dz run`. The runner is thrown away after the job, so this moves away
+      # Visual Studio, the Windows SDK, LLVM and the image's gcc builds, after everything
+      # above has used them; the smoke test then fails if any compiler is still on PATH.
+      # Allowed to fail until T-0347 settles which headers `std` reads with no Visual Studio:
+      # it is expected to stop at `DZ0702` there, and a release must not wait on it.
+      - name: No compiler (windows)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          # A process left from the build may hold a file open inside Visual Studio.
+          Get-Process mspdbsrv, vctip, MSBuild, VBCSCompiler -ErrorAction SilentlyContinue | Stop-Process -Force
+          $away = @(
+            "C:\Program Files\Microsoft Visual Studio",
+            "C:\Program Files (x86)\Microsoft Visual Studio",
+            "C:\Program Files (x86)\Windows Kits",
+            "C:\Program Files\LLVM",
+            "C:\Strawberry",
+            "C:\mingw64",
+            "C:\ProgramData\mingw64",
+            "C:\msys64"
+          )
+          foreach ($d in $away) {
+            if (Test-Path $d) {
+              Rename-Item -Path $d -NewName ((Split-Path $d -Leaf) + ".away") -ErrorAction Stop
+              "moved away: $d"
+            }
+          }
+          python tools/release.py smoke --no-compiler dist/dazzle-${{ matrix.target }}.zip
+
       - uses: actions/upload-artifact@v7
         with:
           name: dazzle-${{ matrix.target }}

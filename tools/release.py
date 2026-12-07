@@ -349,17 +349,31 @@ def cmd_smoke(args):
         # The machine's own libclang must not be what makes this pass, nor a C compiler named
         # in the environment what the C build uses.
         env = {k: v for k, v in os.environ.items() if k not in ("LIBCLANG_PATH", "DZ_CC")}
+        if args.no_compiler:
+            # The test is only worth its name if the machine really has none: the workflow
+            # moved them away, and one it missed would make this pass for the wrong reason.
+            found = [c for c in ("cl", "clang", "clang-cl", "gcc", "cc") if shutil.which(c)]
+            if found:
+                sys.exit(f"error: a C compiler is still on PATH: {[shutil.which(c) for c in found]}")
         run([str(dz), "--version"], env)
         # Through C, the default, which a debug build compiles with the bundled TCC where the
         # archive has one: the build's stamp names the compiler it used (`fresh.rs`).
         result = run([str(dz), "run", str(project)], env)
         if "hello from Dazzle" not in result.stdout:
             sys.exit("error: the smoke program did not print its greeting")
+        projects = [project]
+        if args.no_compiler:
+            # What a new user types first (T-0347's "done when").
+            fresh = tmp / "fresh"
+            run([str(dz), "new", str(fresh)], env)
+            run([str(dz), "run", str(fresh)], env)
+            projects.append(fresh)
         if (top / "lib" / "tcc").is_dir():
-            stamps = (project / "build" / "c" / "obj" / "dz").glob("build-*.stamp")
-            used = [l for s in stamps for l in s.read_text().splitlines() if l.startswith("cxx ")]
-            if not any("tcc" in line for line in used):
-                sys.exit(f"error: the C build did not use the bundled TCC: {used}")
+            for p in projects:
+                stamps = (p / "build" / "c" / "obj" / "dz").glob("build-*.stamp")
+                used = [l for s in stamps for l in s.read_text().splitlines() if l.startswith("cxx ")]
+                if not any("tcc" in line for line in used):
+                    sys.exit(f"error: the C build did not use the bundled TCC: {used}")
     print("smoke test passed")
 
 
@@ -402,6 +416,11 @@ def main():
     p.add_argument("--out", required=True)
     p = sub.add_parser("smoke", help="unpack an archive and build a program with it")
     p.add_argument("archive")
+    p.add_argument(
+        "--no-compiler",
+        action="store_true",
+        help="fail if a C compiler is on PATH, and also run `dz new` then `dz run`",
+    )
     p = sub.add_parser("sums", help="write SHA256SUMS for every file in a folder")
     p.add_argument("dir")
     args = parser.parse_args()

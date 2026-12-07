@@ -120,15 +120,22 @@ system's compiler there.
   against glibc (X11, OpenGL, ALSA, through raylib or SDL), would check `std` against
   different headers in a debug build than in a release one, and grow the release.
 - **No compiler at all**, end to end: a Windows machine with no Visual Studio or LLVM running
-  `dz new hello && dz run hello`. Since T-0342 (2026-12-05) C is the only output, so
-  nothing stands in the way of trying it but the machine, which must be the user's own: CI's
-  Windows runners have Visual Studio. Expected, not tried: as on Linux above, `std`'s import
-  of `stdlib.h` comes first, and the release's libclang looks for MSVC's and the Windows SDK's
-  headers (`crates/dz_cppimport/src/clang.rs`, `arguments`, passes no system folders on
-  Windows), so with neither installed it is likely `DZ0702` before TCC runs. If so, the
-  import would need the bundled TCC's own `include/` (its C library's and Windows API
-  headers) when no Visual Studio is found, which is a choice of which headers `std` is
-  checked against, and so worth asking.
+  `dz new hello && dz run hello`. The user has no such machine, so the release workflow
+  makes one (2026-12-07, the user's call): its Windows job, after the build and smoke test,
+  moves away Visual Studio, the Windows SDK, LLVM, Strawberry's gcc, mingw and msys2, and
+  runs `tools/release.py smoke --no-compiler`, which fails if `cl`, `clang`, `clang-cl`,
+  `gcc` or `cc` is still on `PATH`, then runs `dz new` and `dz run` and checks each was
+  built by the bundled TCC. The step may fail (`continue-on-error`) until this is settled;
+  take that off when it is. **Its first run (run 47824125140, 2026-12-07) stopped as
+  expected**: every compiler moved away, `dz run` gave `DZ0702`, "the standard library
+  cannot import `stdlib.h`", before TCC ran. `std`'s import goes through libclang, which
+  looks for MSVC's and the Windows SDK's headers (`crates/dz_cppimport/src/clang.rs`,
+  `arguments`, passes no system folders on Windows). Its help is wrong there too: "the C
+  library's headers come with the C++ compiler" (`libc_dev_help` has no Windows case).
+  **Needs the user's call**: with no Visual Studio found, should the import read the bundled
+  TCC's own `include/` (its C library's and Windows API headers, from mingw-w64)? `std` would
+  then be checked against other headers in that case than in a build with Visual Studio,
+  which the user weighed against musl on Linux; here there is no other set to read.
 
 **Done when** a machine with Dazzle installed and no C compiler runs `dz new hello && dz run
 hello` on Linux or Windows, and `tests/run` passes through the bundled TCC on both. macOS
