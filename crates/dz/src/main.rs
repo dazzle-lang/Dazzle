@@ -209,7 +209,7 @@ fn dz_main() -> ExitCode {
         Some("examples") => doc::examples_command(&args[1..]),
         Some("agent") => cmd_agent(&args[1..]),
         Some("--version" | "-V") => {
-            // A release build is named by its tag (`0.3.0`), set by the release workflow,
+            // A release build is named by its tag (`0.4.0`), set by the release workflow,
             // so a bug report says which build it came from; any other is the crate's version.
             println!("dz {}", option_env!("DZ_RELEASE").unwrap_or(env!("CARGO_PKG_VERSION")));
             ExitCode::SUCCESS

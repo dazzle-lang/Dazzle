@@ -57,7 +57,7 @@ and array, and a `free` for each one.
   <img src=".github/heap-only.gif" alt="The same program built heap only: each string and array is a malloc of its own, freed one by one: 8 mallocs, 2 reallocs and 8 frees." width="100%">
 </p>
 
-[Step through it yourself](https://dazzle-lang.github.io/next/tour/memory-placement/#watch-it-run)
+[Step through it yourself](https://dazzle-lang.github.io/tour/memory-placement/#watch-it-run)
 
 ## See Dazzle in action
 
@@ -270,9 +270,10 @@ cd hello
 dz run
 ```
 
-Dazzle 0.3 needs a C++17 compiler such as `clang++` or `g++`; from 0.4, a C
-compiler is enough. No installation is needed
-to try the [browser playground](https://dazzle-lang.github.io/playground/).
+On Linux and Windows, a release carries TCC, which builds a debug build with no compiler of
+your own (Linux needs the C library's headers, `libc6-dev` or your system's equivalent). An
+optimised build uses clang, GCC or MSVC, and macOS builds with Xcode's command line tools. No
+installation is needed to try the [browser playground](https://dazzle-lang.github.io/playground/).
 For platform requirements, release builds, and source installation, see the
 [installation guide](https://dazzle-lang.github.io/start/install/).
 
@@ -318,25 +319,21 @@ Dazzle publishes [nine end-to-end benchmarks](https://dazzle-lang.github.io/proj
 against C++ and Rust, with methodology and results. They are useful measurements of
 those programs—not a blanket performance guarantee.
 
-**Dazzle 0.3 was released on December 2, 2026.** The compiler runs programs
-on Linux, macOS, and Windows, with clang, GCC or MSVC, but the language is young and
-continues to change. The standard library is growing, and parts of the editor tooling are
-unfinished. 0.3 has most of safe multithreading: `parallel for` loops, `parallel` blocks,
-threads, a mutex and atomics, checked at compile time; closures, channels and `Once` are
-still to come. Freestanding embedded targets are not implemented yet.
-
-**0.4 is being built.** Its first item, C output, is done: `master` compiles to C, and the
-C++ backend is gone ([why](#why-dazzle-left-c-behind)). The rest of threads (closures,
-channels, `Once`), doc tests and a faster editor follow. After 0.4, the Cranelift backend
-and hot reload through its JIT.
+**Dazzle 0.4 was released on December 7, 2026.** It compiles to C, built by clang, GCC,
+MSVC or the TCC it ships with, on Linux, macOS, and Windows; the C++ backend is gone
+([why](#why-dazzle-left-c-behind)). The language is young and continues to change. The
+standard library is growing, and parts of the editor tooling are unfinished. 0.4 has safe
+multithreading checked at compile time: `parallel for` loops, `parallel` blocks and their
+results, threads, a mutex, atomics, `Once` and channels, and closures. Freestanding embedded
+targets are not implemented yet. Next: the Cranelift backend, and hot reload through its JIT.
 
 Dazzle's defined-behavior guarantee applies to **single-threaded safe Dazzle
 code**. `unsafe` blocks and the C libraries you call carry their own safety
 obligations.
 
 [Current status](https://dazzle-lang.github.io/project/status/)
-· [Release notes](docs/releases/v0.3.0.md)
-· [The road to 0.4](docs/roadmap.md)
+· [Release notes](docs/releases/v0.4.0.md)
+· [The roadmap](docs/roadmap.md)
 · [Roadmap and backlog](docs/tasks.md)
 
 ## Why Dazzle left C++ behind

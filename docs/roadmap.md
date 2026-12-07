@@ -1,8 +1,8 @@
 ---
-description: What is planned for Dazzle 0.4 and what has landed so far, including C as Dazzle's output, the rest of threads, tools for coding agents, documentation whose examples are checked, a faster editor and a large program.
+description: What Dazzle 0.4 brought and what it left open: C as Dazzle's output, the rest of threads, tools for coding agents, documentation whose examples are checked, a faster editor and a large program, then what comes after.
 ---
 
-# The road to 0.4
+# 0.4, and what comes after
 
 <!-- The website's roadmap page is made from this file (its scripts/sync.mjs), so write it for
      a user of the language. Keep `{` and `<` inside code spans: the page is MDX.
@@ -14,7 +14,7 @@ description: What is planned for Dazzle 0.4 and what has landed so far, includin
      not mean it is built. A part's open rows are also the "not built yet" table of the site's
      page about it. `python3 tools/track.py check` holds the format. -->
 
-**0.4 is being built.** It has no date yet. Everything marked done below is in the compiler on `master`, and reaches a release with 0.4. The latest release is [0.3](https://github.com/dazzle-lang/Dazzle/releases/tag/v0.3.0), of 2 December 2026; its [release notes](https://github.com/dazzle-lang/Dazzle/releases/tag/v0.3.0) say what it brought.
+**0.4 was released on 7 December 2026**; its [release notes](https://github.com/dazzle-lang/Dazzle/releases/tag/v0.4.0) say what it brought. The parts below were its plan: everything marked done is in 0.4, and a row still open carries on after it until the next plan is set.
 
 The [backlog](tasks.md) has every open task.
 

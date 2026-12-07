@@ -1,16 +1,17 @@
 # The Dazzle Language Specification
 
-**Version:** 0.3 (released 2026-12-02), revision 230
+**Version:** 0.4 (released 2026-12-07), revision 230
 **Status:** M0–M8, M10, M11, M14 and M15 implemented, and most of M9, M12 and M19 — Dazzle
-programs compile and run, own, move and drop their resources deterministically, have no
+programs compile to C and run, own, move and drop their resources deterministically, have no
 undefined behaviour outside `unsafe` on one thread (§1.1), get their memory where the
-compiler places it (§14.6), have generics, traits, unions, macros and reflection, call C
-and C++ libraries that `dz` builds from vendored source, run about as fast as the same
-programs written in C++, and are edited with a language server. Still to come: the editor
-lacks some code actions and incremental analysis (M9), and the standard library, which has
-carried a game written without C++ (M12's criterion), is still growing. Threads (§22) are
-mostly built: `parallel for`, `parallel` blocks, `spawn`, `Mutex` and atomics work;
-`Once`, channels, closures and a block's results do not exist yet (M19).
+compiler places it (§14.6), have generics, traits, unions, macros, closures and reflection,
+call C libraries, and C++ ones through C wrappers, that `dz` builds from vendored source, run
+about as fast as the same programs written in C++, and are edited with a language server
+that analyses incrementally. Still to come: the editor lacks some code actions (M9), and the
+standard library, which has carried a game written without C++ (M12's criterion), is still
+growing. Threads (§22) are built: `parallel for`, `parallel` blocks and their results,
+`spawn`, `Mutex`, atomics, `Once` and channels; a `parallel for` whose passes add to one
+result, and jobs with dependencies, are not (M19).
 Open work is the backlog, `docs/tasks.md`; what was built, milestone by milestone, is in `docs/log/`.
 
 **0.1 was released on 2026-11-04**, at revision 117, by the author's decision: a language
@@ -19,9 +20,12 @@ interop (M7) were all there. **0.2 was released on 2026-11-17**, at revision 143
 author's decision: memory placed across calls, incremental builds, Dear ImGui called as C++
 writes it, dependencies fetched with git, and benchmarks level with C++. **0.3 was released on
 2026-12-02**, at revision 186, the author's call: threads checked at compile time, tools for
-coding agents, MSVC, and memory placement finished, with what its plan left moved to 0.4. The language is still
+coding agents, MSVC, and memory placement finished, with what its plan left moved to 0.4.
+**0.4 was released on 2026-12-07**, at revision 230, the author's call: C as the output in
+place of C++, C++ headers still imported through C, TCC shipped with `dz`, closures and the
+rest of threads, and every result that points saying where. The language is still
 young and still changes. This document is revised, not versioned: the revision numbers in §21
-track *changes to the language*, and the compiler's releases (`v0.1.0`, `v0.2.0`, `v0.3.0`, …) say
+track *changes to the language*, and the compiler's releases (`v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, …) say
 which revision they carry.
 **Target:** a light, safe systems language that builds fast, for the places C++ is used
 today: games and engines, embedded systems, tools, and real-time code. Up to 0.3 it compiled

@@ -1,7 +1,8 @@
 # 21. Changelog
 
 Revisions of the language. 0.1 was released at r117, on 2026-11-04, 0.2 at r143, on
-2026-11-17, and 0.3 at r186, on 2026-12-02; every row newer than r186 came after 0.3. Every change to the **language** — syntax, semantics, or a
+2026-11-17, 0.3 at r186, on 2026-12-02, and 0.4 at r230, on 2026-12-07; every row newer than
+r230 came after 0.4. Every change to the **language** — syntax, semantics, or a
 §18 decision — gets a row here, whether or not the compiler has caught up with it yet.
 Compiler-only work belongs in `docs/tasks/` while open and `docs/log/` once done, not here.
 

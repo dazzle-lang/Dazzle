@@ -22,12 +22,12 @@ hook (`.claude/settings.json`) runs `git pull --ff-only` and prints the result; 
 the pull failed, or the pull cannot fast-forward cleanly (uncommitted changes, a conflict, a
 diverged branch), stop and tell the user rather than stashing, rebasing or resolving it.
 
-Where it stands: 0.3 is released (2026-12-02, at r186; 0.2 was 2026-11-17, 0.1 2026-11-04).
-M0–M8, M10, M11, M14 and M15 are done, and M21's tasks; most of M9 (`dz lsp` and the VS Code extension)
-was pulled forward; what 0.3 was is in the `## Now` section of `docs/tasks/README.md`.
-**0.4 is planned** (2026-12-02), at the top of that section: C as Dazzle's output (D-0145,
-T-0341), then what 0.3 left of threads (M19), working with an agent (M20), doc tests, editor
-speed, placement (M22) and the large program (T-0138).
+Where it stands: 0.4 is released (2026-12-07, at r230; 0.3 was 2026-12-02 at r186, 0.2
+2026-11-17, 0.1 2026-11-04). M0–M8, M10, M11, M14 and M15 are done, and M21's tasks; most of
+M9 (`dz lsp` and the VS Code extension) was pulled forward; what 0.3 and 0.4 were is in the
+`## Now` section of `docs/tasks/README.md`. **The next plan is not set** (2026-12-07): what
+0.4's plan left open, at the top of that section, carries on as it stood until the user
+sets one.
 **`docs/tasks.md` is the backlog** — what is next, and every open task by milestone.
 Spec §19 is the roadmap.
 
@@ -102,15 +102,15 @@ section, append rather than shift.
 The user drives language design; Claude writes the compiler. Propose alternatives freely,
 but design changes are the user's call, not something to slip into an implementation.
 
-### The version is 0.3
+### The version is 0.4
 
-**0.3 was released on 2026-12-02** (`v0.3.0`, at revision 186), 0.2 on 2026-11-17 (`v0.2.0`,
-at revision 143) and 0.1 on 2026-11-04 (`v0.1.0`, at revision 117), each the user's
-decision. A compiler release is a tag, `v0.3.N`,
+**0.4 was released on 2026-12-07** (`v0.4.0`, at revision 230), 0.3 on 2026-12-02 (`v0.3.0`,
+at revision 186), 0.2 on 2026-11-17 (`v0.2.0`, at revision 143) and 0.1 on 2026-11-04
+(`v0.1.0`, at revision 117), each the user's decision. A compiler release is a tag, `v0.4.N`,
 built and published by `.github/workflows/release.yml`, with `docs/releases/<tag>.md`, when
 there is one, as its notes; tag one only when the user asks for a release.
 
-**Do not bump the version number** past 0.3: the next version is the user's call. The spec
+**Do not bump the version number** past 0.4: the next version is the user's call. The spec
 is *revised*, not versioned: `r1`, `r2`, … in §21. If a change feels big enough to deserve a
 version bump, it deserves a revision row and nothing more.
 

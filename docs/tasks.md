@@ -9,6 +9,14 @@ the detail (`python tools/track.py show T-NNNN` prints the same). How tasks work
 
 ## Now
 
+**0.4 is released (2026-12-07, `v0.4.0`, at r230)**, the user's call: C as Dazzle's output
+in place of C++, and what the plan below had done by then. The rest of it carries on as it
+stood, by the user's call the same day ("we can fix all those other open issues
+afterwards"), until a next plan is set: the large program (T-0138), the parked threads work
+(T-0443, T-0444), and what part 8 had not built, from T-0003 to T-0442 (fewer heap
+placements, T-0398, among it).
+Its notes are `docs/releases/v0.4.0.md`.
+
 **The 0.4 plan**, set by the user on 2026-12-02 when 0.3 was released: what 0.3's plan left
 open, moved as it stood, and C as Dazzle's output.
 
