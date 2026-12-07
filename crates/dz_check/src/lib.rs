@@ -1202,6 +1202,39 @@ impl TypeTable {
         self.copyable(ty) && !self.clones_itself(ty, &mut Vec::new())
     }
 
+    /// Whether some bit pattern of `ty`'s size is no value of it: a `bool`, a `char`, an
+    /// enum, any pointer or reference, a function, or a struct, array or tuple holding one.
+    /// A number never is, nor is a C union, whose members are each checked where they are
+    /// read (spec §15.2, T-0380).
+    pub fn has_invalid_values(&self, ty: &Ty) -> bool {
+        self.invalid_values(ty, &mut Vec::new())
+    }
+
+    fn invalid_values(&self, ty: &Ty, stack: &mut Vec<SymbolId>) -> bool {
+        match ty {
+            Ty::Int(_) | Ty::Float(_) | Ty::IntLit | Ty::FloatLit | Ty::Void | Ty::Error => false,
+            Ty::Array { elem, .. } => self.invalid_values(elem, stack),
+            Ty::Tuple(parts) => parts.iter().any(|t| self.invalid_values(t, stack)),
+            Ty::Named { sym, args } => {
+                if stack.contains(sym) {
+                    return false;
+                }
+                stack.push(*sym);
+                let answer = match self.get(*sym) {
+                    Some(ItemSig::Struct(s)) if s.is_union => false,
+                    Some(ItemSig::Struct(s)) => self
+                        .field_types(*sym, args, &s.fields)
+                        .iter()
+                        .any(|t| self.invalid_values(t, stack)),
+                    _ => true,
+                };
+                stack.pop();
+                answer
+            }
+            _ => true,
+        }
+    }
+
     /// Whether some part of `ty` is copied by code, an `impl Clone`'s, or may be: a type
     /// parameter.
     fn clones_itself(&self, ty: &Ty, stack: &mut Vec<SymbolId>) -> bool {

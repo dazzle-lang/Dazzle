@@ -4552,6 +4552,75 @@ struct HoldsOwner {
         if stderr.contains("DZ0703") {
             return; // no libclang here
         }
+        if code.is_empty() {
+            assert_eq!(stderr.matches("error[").count(), 0, "{name}: expected no error:\n{stderr}");
+            continue;
+        }
+        assert_eq!(stderr.matches("error[").count(), 1, "{name}: expected one error:\n{stderr}");
+        assert!(stderr.contains(&format!("error[{code}]")), "{name}: expected {code}:\n{stderr}");
+    }
+}
+
+/// The C side of T-0369's probes: each program reached undefined behaviour under ASan or
+/// UBSan, and is now refused with one error, or accepted where the case's code is empty.
+/// A header has no place in `tests/errors/`, whose programs are single files, so the
+/// refusals are here, as `cpp_interop_hazards_are_refused` holds C++'s.
+#[test]
+fn c_interop_hazards_are_refused() {
+    const HEADER: &str = "#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+typedef enum Mode { MODE_A, MODE_B } Mode;
+typedef struct Pair { int code; bool down; } Pair;
+typedef union Overlap { uint32_t n; bool b; Mode mode; const char* text; uintptr_t addr; Pair pair; float f[2]; } Overlap;
+size_t name_len(const char* s);
+";
+    let cases: &[(&str, &str, &str)] = &[
+        // A union member with invalid bit patterns is read only in `unsafe` (T-0380).
+        ("union_bool_read", "    let u = c::Overlap{ n: 2 }\n    println!(\"{}\", u.b)\n", "DZ0528"),
+        ("union_pointer_read", "    println!(\"{}\", c::name_len(c::Overlap{ addr: 16 }.text))\n", "DZ0528"),
+        ("union_enum_read", "    let u = c::Overlap{ n: 9 }\n    let m = u.mode\n", "DZ0528"),
+        ("union_struct_read", "    let u = c::Overlap{ n: 9 }\n    let p = u.pair\n", "DZ0528"),
+        ("union_struct_part_read", "    let u = c::Overlap{ n: 9 }\n    let d = u.pair.down\n", "DZ0528"),
+        // A number is any bits, and so is a number inside a struct member; writing any
+        // member is safe; `unsafe` vouches for the rest.
+        (
+            "union_number_read",
+            "    let u = c::Overlap{ n: 2 }\n    println!(\"{} {} {}\", u.n, u.pair.code, u.f[1])\n",
+            "",
+        ),
+        (
+            "union_member_written",
+            "    let mut u = c::Overlap{ n: 2 }\n    u.b = true\n    u.pair.down = false\n    \
+             println!(\"{}\", u.n)\n",
+            "",
+        ),
+        (
+            "union_read_in_unsafe",
+            "    let u = c::Overlap{ b: true }\n    println!(\"{}\", unsafe { u.b })\n",
+            "",
+        ),
+    ];
+    for (name, body, code) in cases {
+        let dir = scratch(
+            &format!("dz_c_hazard_{name}"),
+            "[module]\nname = \"h\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+             std = { open = true }\nc = { cpp = \"api\" }\n\n\
+             [cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\nkeeps = []\n",
+            &format!("fn main() {{\n{body}}}\n"),
+        );
+        std::fs::write(dir.join("api.h"), HEADER).unwrap();
+        let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let _ = std::fs::remove_dir_all(&dir);
+        if stderr.contains("DZ0703") {
+            return; // no libclang here
+        }
+        if code.is_empty() {
+            assert_eq!(stderr.matches("error[").count(), 0, "{name}: expected no error:\n{stderr}");
+            continue;
+        }
         assert_eq!(stderr.matches("error[").count(), 1, "{name}: expected one error:\n{stderr}");
         assert!(stderr.contains(&format!("error[{code}]")), "{name}: expected {code}:\n{stderr}");
     }

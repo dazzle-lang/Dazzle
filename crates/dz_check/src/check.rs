@@ -1538,6 +1538,13 @@ struct Body<'a, 'c> {
     /// The span of a `for`'s head while it is checked, when that head may be a range with no
     /// end: the one place one counts, until the body leaves (spec §10.4, T-0051).
     endless_head: Option<Span>,
+    /// The member an assignment writes, `u.flag` in `u.flag = true`, while its target is
+    /// checked: writing a C union's member is safe whatever its type, reading it may not be
+    /// (spec §15.2, T-0380).
+    writing_member: Option<Span>,
+    /// The base of the member access being checked, `u.key` in `u.key.code`: a C union's
+    /// member reached into is not read whole, only the part named (T-0380).
+    member_base: Option<Span>,
     /// Spans `require_unsafe` has reported. One missing `unsafe` around
     /// `construct(m_data[i], v)` is one mistake, not one per operation inside it.
     unsafe_reported: Vec<Span>,
@@ -1697,6 +1704,8 @@ impl<'a, 'c> Body<'a, 'c> {
             unsafe_depth: 0,
             reaching_into: false,
             endless_head: None,
+            writing_member: None,
+            member_base: None,
             unsafe_reported: Vec::new(),
             self_full: None,
             self_local_ty: None,
@@ -3668,7 +3677,12 @@ impl<'a, 'c> Body<'a, 'c> {
                     }
                 }
                 // `expr_inner`: a `const &str` place takes only a `const &str` (spec §5.3).
+                let writing = std::mem::replace(
+                    &mut self.writing_member,
+                    (*op == AssignOp::Assign).then_some(target.span),
+                );
                 let mut t = self.expr_inner(target, None);
+                self.writing_member = writing;
                 // Assigning to a `&mut T` writes the `T` it refers to (spec §5.2). A `&T` is
                 // typed the same way, so the one error about it is that it is read-only.
                 // `b[i] = v` through `IndexMut` is the same: its `index_mut` returns the `&mut`.
@@ -4696,6 +4710,28 @@ impl<'a, 'c> Body<'a, 'c> {
     }
 
     /// Is this member access a C array member of an imported struct (spec §15.2)?
+    /// Whether a member of `base`, of type `base_ty`, is part of one of an imported C
+    /// union's members: `u.b`, or `u.key.down` (spec §15.2, T-0380). A pointer or a
+    /// reference leads to another object, whose own members decide.
+    fn in_c_union(&mut self, base: &Expr, base_ty: &Ty) -> bool {
+        let union = base_ty
+            .peeled_refs()
+            .named()
+            .and_then(|sym| self.cx.table.struct_sig(sym))
+            .is_some_and(|s| s.is_union);
+        if union {
+            return true;
+        }
+        match (&base.kind, base_ty) {
+            (_, Ty::Ref { .. } | Ty::Ptr { .. } | Ty::OwnPtr { .. }) => false,
+            (ExprKind::Field { base: inner, .. }, _) => {
+                let inner_ty = self.expr_quiet(inner);
+                self.in_c_union(inner, &inner_ty)
+            }
+            _ => false,
+        }
+    }
+
     fn is_c_array_member(&self, base_ty: &Ty, field_ty: &Ty) -> bool {
         matches!(field_ty, Ty::Array { .. })
             && base_ty.peeled().named().is_some_and(|sym| {
@@ -5490,12 +5526,45 @@ impl<'a, 'c> Body<'a, 'c> {
                 // Whether *this* access is reached into — `s.samples.len` — or taken as a
                 // value. The base below is reached into either way (spec §15.2).
                 let reached_into = std::mem::replace(&mut self.reaching_into, true);
+                // `u.inner.n = 1` writes a part of `u.inner`, and `u.inner.n` reads only
+                // `n`: what a C union's member check below asks about is the member read.
+                let written = self.writing_member == Some(e.span);
+                let reached = self.member_base == Some(e.span);
+                let writing = self.writing_member.take();
+                if written {
+                    self.writing_member = Some(base.span);
+                }
+                let outer = self.member_base.replace(base.span);
                 let b = self.expr(base, None);
+                self.member_base = outer;
+                self.writing_member = writing;
                 self.reaching_into = reached_into;
                 if matches!(b.ty.peeled_refs(), Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
                     self.require_unsafe(e.span, "reaching through a `^T` with `.`");
                 }
                 let (ty, index) = self.field_type(&b.ty, name, base.span);
+                // A C union's member is whatever was last written through any of them, so
+                // reading one whose type not every bit pattern is, a `bool`, an enum, a
+                // pointer, is undefined unless the program knows it was the one written
+                // (spec §15.2, D-0041, T-0380). A number is safe to read: any bits are one.
+                if !written
+                    && !reached
+                    && self.cx.table.has_invalid_values(&ty)
+                    && self.in_c_union(base, &b.ty)
+                {
+                    let n = self.cx.name_of(&ty);
+                    self.require_unsafe_because(
+                        e.span,
+                        &format!("reading `{}`, a `{n}` in a C union,", name.name),
+                        format!(
+                            "a `{n}` has bit patterns that are no value, and nothing records \
+                             which member was written last. Wrap the read in `unsafe {{ … }}` \
+                             where the program knows `{}` holds one; a number member is safe \
+                             to read (spec §15.2)",
+                            name.name
+                        ),
+                    );
+                }
                 // A view's `&mut` field reached through a `&` reads as `&` (spec §5.2).
                 let ty = match read_only_view(&ty) {
                     Some(read_only) if self.reached_through_shared(base, &b.ty) => {
