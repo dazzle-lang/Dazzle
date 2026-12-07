@@ -140,8 +140,15 @@ system's compiler there.
   `include/winapi`, mingw-w64's, as TCC compiles against. `std` is checked against those
   there, not Microsoft's: there is no other set on that machine. `libc_dev_help` has a
   Windows case, naming a release's TCC or Visual Studio's C++ workload, for a `dz` with
-  neither. **Not yet tried**: the release workflow's no-compiler step is the test; take its
-  `continue-on-error` off once it passes.
+  neither. **Its second run (run 47834607134)** read those headers, and libclang refused
+  them: as C++, mingw-w64's `stdlib.h` has C++ of its own, and as C, TCC's declares `_Exit`
+  and then defines it `static`, which TCC lets through and Clang does not. `arguments`
+  now defines `__NO_ISOCEXT` there, which leaves out `_Exit` and mingw-w64's other
+  `libmingwex` additions (`strtold`, `wcstof`); `std` takes only `malloc`, `realloc` and
+  `free`. Checked on Linux with `clang -x c --target=x86_64-w64-windows-gnu` against the
+  headers as TCC's `build-tcc.bat` installs them. The step's `continue-on-error` is off.
+  **Its third run (run 47836510531, 2026-12-07) passed**: with every compiler moved away,
+  `dz run` built `hello` and `dz new` then `dz run` built `fresh`, both with the bundled TCC.
 
 **Done when** a machine with Dazzle installed and no C compiler runs `dz new hello && dz run
 hello` on Linux or Windows, and `tests/run` passes through the bundled TCC on both. macOS

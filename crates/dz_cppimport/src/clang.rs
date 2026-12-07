@@ -186,6 +186,11 @@ fn arguments(req: &Request<'_>) -> Vec<String> {
             args.push("-isystem".to_owned());
             args.push(dir.display().to_string());
         }
+        // TCC's `stdlib.h` declares `_Exit` and then defines it `static`, which TCC lets
+        // through and Clang refuses, so no import of it would read. The macro leaves out
+        // that and the few other C99 additions mingw-w64 keeps in `libmingwex` (`strtold`,
+        // `wcstof`), which the import then does not see; TCC still compiles with them.
+        args.push("-D__NO_ISOCEXT".to_owned());
     }
     args.extend(req.include_dirs.iter().map(|d| format!("-I{}", d.display())));
     args.extend(req.defines.iter().map(|d| format!("-D{d}")));

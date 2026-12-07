@@ -119,11 +119,8 @@ jobs:
       # `dz new` then `dz run`. The runner is thrown away after the job, so this moves away
       # Visual Studio, the Windows SDK, LLVM and the image's gcc builds, after everything
       # above has used them; the smoke test then fails if any compiler is still on PATH.
-      # Allowed to fail until T-0347 settles which headers `std` reads with no Visual Studio:
-      # it is expected to stop at `DZ0702` there, and a release must not wait on it.
       - name: No compiler (windows)
         if: runner.os == 'Windows'
-        continue-on-error: true
         shell: pwsh
         run: |
           # A process left from the build may hold a file open inside Visual Studio.
