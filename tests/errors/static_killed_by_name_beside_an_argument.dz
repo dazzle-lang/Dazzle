@@ -1,0 +1,27 @@
+// expect: DZ0420
+// A static the callee's clause kills by name is one of the callee's roots, apart from its
+// parameters inside it, as two parameters are (D-0094 point 1). So an argument reaching
+// what the static loses is refused at the call, as one reaching what another parameter
+// loses is: inside `read_and_grow`, `first` would point at the array the push freed
+// (spec §6.7, T-0469). Before T-0469 this was accepted.
+
+pub struct Scores {
+    pub list: List<i32> = List<i32>()
+}
+
+static SCORES: Scores = Scores{}
+
+#[main_thread]
+fn read_and_grow(xs: &List<i32>) kills SCORES.list@items {
+    let first = &xs[0]
+    for i in 0..100000 {
+        SCORES.list.push(i)
+    }
+    println!("{}", first)
+}
+
+#[main_thread]
+fn main() {
+    SCORES.list.push(5)
+    read_and_grow(&SCORES.list)
+}

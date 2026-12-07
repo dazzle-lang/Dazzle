@@ -3,9 +3,9 @@
 The argument that a program the checker accepts never uses a view after the memory it points
 into has moved or been freed (spec §6.7). It is a proof sketch, not a mechanised proof. It
 says what each rule is for, what the argument assumes, and where it is thinnest, so that a
-rule changed later can be checked against the reason it exists. Writing it found two holes,
-T-0469 (section 6) and T-0470 (section 8); everything else below holds as the rules are
-written.
+rule changed later can be checked against the reason it exists. Writing it found two holes:
+T-0469 (section 6), now closed, and T-0470 (section 8), still open. Everything else below
+holds as the rules are written.
 
 Read §6.7 first. This document cites its rules rather than restating them.
 
@@ -162,16 +162,27 @@ refused, and so is `&ys[0]` beside `&mut ys` when `ys@items` dies. By Lemma 2, w
 callee kills through `p` is within its clause on `p`, so no view the callee holds through
 another parameter `q` is in it. The callee's assumption holds for every caller.
 
-**The hole.** The callee's roots include the statics it names, and Lemma 3 as `DZ0420`
-states it compares arguments only with each other. Section 6 shows what that misses.
+**Statics.** The callee's roots include the statics it names, so Lemma 3 must keep arguments
+apart from those as well as from each other. Section 6 says how, and how it failed until
+T-0469.
 
-## 6. Where the argument fails: T-0469
+## 6. Statics are roots too: T-0469
 
-A static is one of the callee's roots, so Lemma 3 must keep arguments apart from the statics
-the callee names as well as from each other. It does that only for statics the callee
-**kills** by name: its clause names them, so a caller handing in `&SCORES.list[0]` sees the
-kill and gets `DZ0413`. It does not do it for a static the callee only **reads** by name,
-because no signature says which statics a body reads:
+A static is one of the callee's roots. Until T-0469, the one-argument rule compared
+arguments only with each other, and two programs read freed memory and were accepted. Both
+are now refused, each where the facts are:
+
+- **The callee kills a static by name** (`read_and_grow(xs: &List<i32>) kills
+  SCORES.list@items`, given `&SCORES.list`). The clause names the static, so the caller sees
+  the kill and the argument reaching it, and the call is `DZ0420`, as for two parameters.
+- **The callee only reads a static by name.** No signature says which statics a body
+  reads, so the caller cannot see it, and the callee keeps itself apart instead: a kill
+  through a `&mut` parameter ends the body's views into any static that may hold a value of
+  the parameter's type (`DZ0413`). This is a superset of where the parameter can point. A
+  static that cannot hold such a value keeps its views, so `add_name(names: &mut
+  List<String>)` viewing a static of `List<i32>`s is still accepted.
+
+The second shape, as it was accepted before:
 
 ```dz
 #[main_thread]
@@ -183,16 +194,13 @@ fn grow_and_read(xs: &mut List<i32>) kills xs@items {
     println!("{}", first)
 }
 
-grow_and_read(&mut SCORES.list)    // accepted; prints 15892688, not 5
+grow_and_read(&mut SCORES.list)    // was accepted, and printed 15892688, not 5
 ```
 
-Inside the body, `xs@items` and `SCORES.list@items` are separate roots, so the push leaves
+Inside the body, `xs@items` and `SCORES.list@items` were separate roots, so the push left
 `first` alive. At the call, the clause kills `xs@items`, no other argument reaches it, and
-the caller holds no view of its own into `SCORES`. Every rule is followed, and the program
-reads freed memory. T-0469 records the program and three ways to close it. The narrowest is
-to have a kill through a parameter end, inside the body, any view of a static of a type the
-parameter could be. That keeps every signature as it is. The choice is a design call on
-D-0094.
+the caller holds no view of its own into `SCORES`. Now the push through `xs` ends `first`,
+since `Scores` holds a `List<i32>`. Both programs are in `tests/errors/`.
 
 The `Rc` case is the same shape, and is closed: every value of an `Rc`'s type is one place,
 inside a body and at a call (§14.5, `tests/errors/kill_beside_an_rc_to_the_same_value.dz`).
@@ -232,7 +240,8 @@ happens inside a call in that body, so Lemma 2 puts it under the call's substitu
 which the walk applies the same way. Or `e` happens in a caller while `v` lives in a callee,
 which cannot be: the callee's activation is on the stack, and its caller is suspended.
 Lemma 3 covers the remaining case, `e` inside the body through a root other than the one
-`v` came through. That leaves only the trusted base, and T-0469.
+`v` came through. With statics among the roots (section 6), that leaves only the trusted
+base.
 
 ## 8. Threads
 
@@ -264,7 +273,7 @@ sanitizer runs in CI on both clang and GCC.
 
 ## 9. What would make this stronger
 
-- **Close T-0469 and T-0470.**
+- **Close T-0470.**
 - **An executable oracle.** A debug build could tag each view with the generation of the
   allocation it points into and check the tag on every use. That would turn the test corpus
   and the fuzzers into a search for programs the checker accepts and the run refuses. CI's

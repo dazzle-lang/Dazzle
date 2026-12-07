@@ -667,7 +667,34 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   total(&xs, &xs)                      // fine: `total` kills nothing
   ```
 
-  `[DECIDED — D-0094]`
+  A static the function names is one of its places too, kept apart the same way. What its
+  clause kills in a static by name, no argument may reach (`DZ0420`). And since a signature
+  does not say which statics a body reads, a caller cannot keep its arguments apart from
+  those, so the body does: a kill through a `&mut` parameter ends its references into any
+  static that may hold a value of the parameter's type, which a caller could have passed.
+
+  ```dz error=DZ0413
+  pub struct Scores {
+      pub list: List<i32> = List<i32>()
+  }
+
+  static SCORES: Scores = Scores{}
+
+  #[main_thread]
+  fn grow_and_read(xs: &mut List<i32>) kills xs@items {
+      let first = &SCORES.list[0]
+      xs.push(1)               // `xs` may be `SCORES.list`
+      println!("{}", first)    // error: `first` may point into the array `push` moved
+  }
+
+  #[main_thread]
+  fn main() {
+      SCORES.list.push(5)
+      grow_and_read(&mut SCORES.list)
+  }
+  ```
+
+  `[DECIDED — D-0094, T-0469]`
 - **A value with a `drop` uses its views when it is dropped**, at the end of its scope or
   when it is assigned over, since its `drop` may read them where no line shows it. A view
   struct with a `drop`, dropped after what it views was killed, is `DZ0413`; one with no

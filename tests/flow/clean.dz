@@ -220,6 +220,16 @@ fn read_twice() kills SHELF.books@items {
     SHELF.reads += 1
 }
 
+// T-0469: a kill through a `&mut` parameter ends a view of a static only where the static
+// may hold what the parameter points at. `SHELF` holds no `List<String>`, so `names` cannot
+// be its memory, and the view of its books lives on.
+#[main_thread]
+fn add_name(names: &mut List<String>) kills names@items {
+    let first = &SHELF.books[0]
+    names.push(String("x"))
+    println!("{}", first)
+}
+
 // A call through a trait object kills the object, so its clause says so, and a reference
 // into the object is taken again after it (T-0203).
 trait Sink {

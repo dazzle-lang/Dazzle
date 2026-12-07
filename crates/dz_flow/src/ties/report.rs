@@ -261,6 +261,20 @@ pub fn report(
                     None => d,
                 }
             }
+            // A kill through a parameter ending a view of a static: the parameter may be
+            // that static's memory, which a caller can pass and nothing here shows (T-0469).
+            None if super::static_of(u.tie.local).is_some()
+                && super::static_of(u.killed.place.local).is_none() =>
+            {
+                let param = show(&Place::local(u.killed.place.local));
+                let stat = show(&Place::local(u.tie.local));
+                d.with_help(format!(
+                    "a caller may give `{param}` memory of `{stat}`, and this function is \
+                     checked once for every caller, so a kill through `{param}` ends its \
+                     references into `{stat}`: get this again after the kill, or take it from \
+                     `{stat}` as a parameter, which the caller keeps apart (spec §6.7)"
+                ))
+            }
             None => narrowed(
                 d,
                 narrower_kills(u),
@@ -1089,7 +1103,7 @@ fn narrower_in(
 }
 
 /// `place` as a tie path, shown.
-fn render(table: &TypeTable, res: &Resolution, body: &Body, place: &Place) -> String {
+pub(super) fn render(table: &TypeTable, res: &Resolution, body: &Body, place: &Place) -> String {
     dz_ast::dump::tie_path_str(&tie_path(table, res, body, place))
 }
 

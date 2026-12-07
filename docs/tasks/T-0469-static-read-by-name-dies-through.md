@@ -2,7 +2,7 @@
 id: T-0469
 title: A static read by name dies through a parameter that points into it
 milestone: M12
-status: open
+status: done
 kind: bug
 area: ownership
 ---
@@ -43,31 +43,33 @@ callee reads by name is a root of the callee too, and nothing at the call keeps 
 from pointing into it, so inside `grow_and_read` the kill of `xs@items` leaves `first`
 alive though both are `SCORES.list@items`.
 
-The other way round is caught: a callee that kills `SCORES.list@items` by name, given
-`&SCORES.list[0]`, is `DZ0413` at the call, since its clause names the static.
+A second shape was accepted too, the other way round: a callee that kills
+`SCORES.list@items` by name and reads its parameter `xs: &List<i32>`, given `&SCORES.list`.
+The call kills memory under `SCORES.list`, and the argument points at `SCORES.list` itself,
+which a kill strictly inside does not end, so the caller saw nothing; inside, `xs` and
+`SCORES` were apart. (Given `&SCORES.list[0]`, an element, the caller's own view was ended,
+and that was `DZ0413`.)
 
-**What a fix has to choose** (a design question, the user's call; D-0094 is where it was
-settled):
+**What was done** (2026-12-07). Each shape is closed where its facts are, and no signature
+changes; this is D-0094's "a static is checked as a parameter is", not a new rule.
 
-1. **Kill through a parameter ends a static's views of its type, inside the body.** In
-   `grow_and_read`, `xs.push` kills `xs@items`, and `xs` may be any `List<i32>` a static
-   holds, so it ends `first`. Local to the body and no signature changes; refuses bodies
-   that view a static while killing through a parameter of a type the static holds,
-   which a caller could never make alias.
-2. **A caller may not lend a static's memory as `&mut` to a function that kills through
-   that parameter and names the static** — but a signature does not say which statics a
-   body reads, only which it kills, so this needs a new summary (or `#[main_thread]`
-   functions' statics read listed), against "a signature tells everything a call does".
-3. **Lending a static's memory to a killing parameter is refused outright**, as a
-   static's `&mut` must be: simplest, and refuses `grow(&mut SCORES.list)`, which
-   `tests/flow/static_kills.dz` treats as fine with a clause.
+- **A static the clause kills by name names that kill**, at the call, as a parameter does:
+  an argument reaching what it loses is `DZ0420`, "this call kills `SCORES.list@items`
+  through `SCORES`, and `xs` reaches it".
+- **A kill through a `&mut` parameter ends the body's views into any static that may hold a
+  value of the parameter's type**, as a kill of that static whole with the same reach
+  would. No signature says which statics a body reads, so the caller cannot keep them
+  apart, and the body assumes the worst of the types that could meet. A static that cannot
+  hold the parameter's type keeps its views. The `DZ0413` says why: "a caller may give `xs`
+  memory of `SCORES`…".
 
-Option 1 is the narrowest change that closes it without touching any signature. Whichever
-is chosen, add the program above to `tests/errors/` with its code, the aliasing matrix row
-for a static (`crates/dz_driver/tests/aliasing.rs` has none), and a `typed/` case of a
-static viewed beside a kill through an unrelated parameter type.
-
-The same reasoning applies to `#[thread_local]` statics, which are roots in the same way.
+Of the three ways the task first listed, this is the first, plus the caller-side half,
+which needs no summary because the clause already names the static. Tests:
+`tests/errors/static_read_by_name_killed_through_a_parameter.dz` (DZ0413),
+`tests/errors/static_killed_by_name_beside_an_argument.dz` (DZ0420), and `add_name` in
+`tests/flow/clean.dz`, a static of `List<i32>`s viewed beside a push through a
+`List<String>` parameter, which stays accepted. `#[thread_local]` statics are statics here
+too.
 
 ## Where the code is
 
@@ -77,3 +79,5 @@ The same reasoning applies to `#[thread_local]` statics, which are roots in the 
 | Kills through a parameter, and how they end views | `crates/dz_flow/src/ties/body.rs`, `Origin::ended_by`, `Reach` |
 | Paths and the aliasing test between places | `crates/dz_flow/src/ties.rs`, `Place`, `Step::may_alias` |
 | Statics in clauses (D-0094 point 7) | `tests/flow/static_kills.dz` |
+| The static's kill at a call, and a kill through a parameter ending static views | `crates/dz_flow/src/ties/body.rs`: the `naming` check before `AliasedKill`, `Analysis::statics_a_parameter_may_be`, `may_hold` |
+| The `DZ0413` help for it | `crates/dz_flow/src/ties/report.rs`, the `static_of(u.tie.local)` arm |

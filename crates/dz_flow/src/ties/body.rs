@@ -3225,6 +3225,19 @@ impl Analysis<'_> {
             // pointing at the owner of what dies (`append_copy(&mut ys, &ys)`), or naming
             // the same kill, would dangle inside it. Memory that cannot die, an `i32`
             // field, is no reason to refuse two arguments.
+            // A static the clause names is one of the callee's roots too, apart from its
+            // parameters inside it: `read_and_grow(&SCORES.list)`, whose body views `xs` and
+            // grows `SCORES.list`, would read freed memory, so an argument reaching what a
+            // static loses is refused as one reaching what a parameter loses is (T-0469).
+            if naming.is_empty()
+                && kill_paths.iter().any(|p| {
+                    matches!(p.root, dz_check::ties::Root::Static(sym)
+                        if super::static_of(exact.local) == Some(sym))
+                })
+            {
+                let root = Place::local(exact.local);
+                naming.push((super::report::render(self.table, self.res, self.body, &root), None));
+            }
             if let Some((through, _)) = naming.first() {
                 let other = naming.get(1).or_else(|| reaching.first());
                 if let Some((other, other_span)) = other {
@@ -4663,10 +4676,12 @@ impl Analysis<'_> {
         }
         let killed = BodyKill { place, span, kind };
         let reach = killed.kind.reach();
+        let statics = self.statics_a_parameter_may_be(&killed.place);
         for value in self.state.values_mut().chain(&mut self.held) {
             for origin in value.origins_mut() {
                 let ended = origin.ended_by(&killed.place, reach)
-                    || also.is_some_and(|p| origin.ended_by(p, reach));
+                    || also.is_some_and(|p| origin.ended_by(p, reach))
+                    || statics.iter().any(|s| origin.ended_by(s, reach));
                 if origin.dead.is_none() && ended {
                     origin.dead = Some(killed.clone());
                 }
@@ -4678,6 +4693,41 @@ impl Analysis<'_> {
         if !vouched && !self.result.kills.contains(&killed) {
             self.result.kills.push(killed);
         }
+    }
+
+    /// The statics this body views that a kill through a `&mut` parameter may reach. A
+    /// caller keeps its arguments apart from each other (D-0094 point 1), but not from a
+    /// static the body reads by name, which no signature lists: `grow_and_read(&mut
+    /// SCORES.list)` hands the body `SCORES.list` as `xs`, and its push through `xs` frees
+    /// what its `&SCORES.list[0]` points into (T-0469). So a kill through such a parameter
+    /// ends what this body views in any static that may hold a value of the parameter's
+    /// type, as a kill of the static whole with the same reach would: a superset of
+    /// wherever in it the parameter may point.
+    fn statics_a_parameter_may_be(&self, place: &Place) -> Vec<Place> {
+        let local = place.local;
+        if local.index() >= self.body.locals.len() || !self.body.params.contains(&local) {
+            return Vec::new();
+        }
+        let ty = &self.body.local(local).ty;
+        if !super::mutable_input(ty) || !self.owns_memory(place) {
+            return Vec::new();
+        }
+        let Some(target) = pointee(ty) else { return Vec::new() };
+        let mut viewed: Vec<SymbolId> = Vec::new();
+        for value in self.state.values().chain(&self.held) {
+            for origin in value.places.iter().chain(&value.views) {
+                if let Some(sym) = static_of(origin.tie.local) {
+                    if !viewed.contains(&sym) {
+                        viewed.push(sym);
+                    }
+                }
+            }
+        }
+        viewed
+            .into_iter()
+            .filter(|sym| may_hold(self.table, &super::static_ty(self.table, *sym), target))
+            .map(|sym| Place::local(super::static_local(sym)))
+            .collect()
     }
 
     /// Where a call ends memory when what it names goes through a view's field: a clause
@@ -6271,6 +6321,82 @@ impl Analysis<'_> {
         }
         value
     }
+}
+
+/// Whether a value of `outer` may have a part that is a value of `inner`, itself included:
+/// through fields, bases, payloads, elements, type arguments and what it owns behind a
+/// pointer. A type this body does not know yet, `T`, may be anything, and so may a type
+/// past the depth followed (T-0469).
+fn may_hold(table: &TypeTable, outer: &Ty, inner: &Ty) -> bool {
+    fn mentions_param(ty: &Ty) -> bool {
+        match ty {
+            Ty::Param(_) | Ty::Assoc(_) | Ty::Each(_) => true,
+            Ty::Named { args, .. } => args.iter().any(mentions_param),
+            Ty::Tuple(parts) => parts.iter().any(mentions_param),
+            Ty::Ref { inner, .. }
+            | Ty::Ptr { inner, .. }
+            | Ty::OwnPtr { inner, .. }
+            | Ty::Optional(inner)
+            | Ty::Fallible(inner)
+            | Ty::ConstSlice(inner)
+            | Ty::Slice { elem: inner, .. }
+            | Ty::Array { elem: inner, .. } => mentions_param(inner),
+            _ => false,
+        }
+    }
+    // `stack` holds the types being walked, arguments and all: `List<List<W>>` walks into
+    // `List<W>`, which is another type, and a type met again inside itself adds nothing.
+    fn go(table: &TypeTable, outer: &Ty, inner: &Ty, stack: &mut Vec<Ty>) -> bool {
+        if outer == inner || stack.len() > 16 {
+            return true;
+        }
+        match outer {
+            Ty::Param(_) | Ty::Assoc(_) | Ty::Each(_) => true,
+            Ty::OwnPtr { inner: o, .. }
+            | Ty::Optional(o)
+            | Ty::Fallible(o)
+            | Ty::Array { elem: o, .. } => go(table, o, inner, stack),
+            Ty::Tuple(parts) => parts.iter().any(|p| go(table, p, inner, stack)),
+            Ty::Named { sym, args } => {
+                // A value of a derived struct is a value of its base too. `with_bases` lists
+                // the struct itself first, which is no base: `List<i32>` holds no
+                // `List<String>`.
+                if let Ty::Named { sym: want, .. } = inner {
+                    if want != sym && table.with_bases(*sym).contains(want) {
+                        return true;
+                    }
+                }
+                if stack.contains(outer) {
+                    return false;
+                }
+                stack.push(outer.clone());
+                let found = args.iter().any(|a| go(table, a, inner, stack))
+                    || match table.get(*sym) {
+                        Some(ItemSig::Struct(_)) => {
+                            table.with_bases(*sym).into_iter().any(|owner| {
+                                let Some(s) = table.struct_sig(owner) else { return false };
+                                let own = table.args_as(*sym, args, owner);
+                                table
+                                    .field_types(owner, &own, &s.fields)
+                                    .iter()
+                                    .any(|t| go(table, t, inner, stack))
+                            })
+                        }
+                        Some(ItemSig::Union { variants, .. }) => variants.iter().any(|v| {
+                            table
+                                .payload_types(*sym, args, v)
+                                .iter()
+                                .any(|t| go(table, t, inner, stack))
+                        }),
+                        _ => false,
+                    };
+                stack.pop();
+                found
+            }
+            _ => false,
+        }
+    }
+    mentions_param(inner) || go(table, outer, inner, &mut Vec::new())
 }
 
 /// Whether writing over a value of `ty` can end a view: the old value owns memory (it has

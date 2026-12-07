@@ -1,0 +1,28 @@
+// expect: DZ0413
+// A static a body reads by name is one of its roots, and a caller may hand the same memory
+// in through a parameter: `grow_and_read(&mut SCORES.list)`. The push through `xs` then
+// frees what `first` points into. A body is checked once for every caller, so a kill
+// through a `&mut` parameter ends its views of any static that may hold what the parameter
+// points at (spec §6.7, D-0094, T-0469). Before T-0469 this was accepted, and printed a
+// number from freed memory.
+
+pub struct Scores {
+    pub list: List<i32> = List<i32>()
+}
+
+static SCORES: Scores = Scores{}
+
+#[main_thread]
+fn grow_and_read(xs: &mut List<i32>) kills xs@items {
+    let first = &SCORES.list[0]
+    for i in 0..100000 {
+        xs.push(i)
+    }
+    println!("{}", first)
+}
+
+#[main_thread]
+fn main() {
+    SCORES.list.push(5)
+    grow_and_read(&mut SCORES.list)
+}
