@@ -1,0 +1,13 @@
+// expect: DZ0413
+// Index arithmetic wraps at the index type's width (spec §5.1), so `i + 18446744073709551615`
+// is `i - 1` on a `usize`: growing the one frees the text the other views (T-0390).
+// `hazard_indices_one_element.dz` is the same with offsets that do not wrap.
+fn main() {
+    let mut names = List<String>()
+    names.push(String::from("zero, a string long enough for the heap"))
+    names.push(String::from("one, a string long enough for the heap"))
+    let i: usize = 1
+    let c = names[i + 18446744073709551615].as_str()
+    names[i - 1].push_str("-grown-past-its-capacity-for-sure-by-a-lot-of-text-again")
+    println!("{}", c)
+}

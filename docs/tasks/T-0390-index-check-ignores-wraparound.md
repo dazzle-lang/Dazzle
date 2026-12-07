@@ -2,7 +2,7 @@
 id: T-0390
 title: The index check ignores wraparound
 milestone: M5
-status: open
+status: done
 kind: bug
 area: ownership
 ---

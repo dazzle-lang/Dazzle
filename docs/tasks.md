@@ -357,9 +357,8 @@ the release workflow and installer (T-0076).
 **When asked what there is to work on**, answer from the 0.4 plan at the top of this
 section, in its order. Other milestones' open tasks come after.
 
-## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (3 open)
+## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (2 open)
 
-- **[T-0390](tasks/T-0390-index-check-ignores-wraparound.md)** The index check ignores wraparound · bug, ownership
 - **[T-0395](tasks/T-0395-kill-under-rc-payload-refuses-every.md)** A kill under an Rc's payload refuses every view into it · feature, ownership
 - **[T-0396](tasks/T-0396-reversed-slice-panic-names-wrong-index.md)** A reversed slice's panic names the wrong index, and some kills are reported twice · bug, diagnostics
 

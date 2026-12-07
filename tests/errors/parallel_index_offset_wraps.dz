@@ -1,0 +1,18 @@
+// expect: DZ0424
+// `cells[i + 1]` and `cells[i - 1]` are apart, but `i + 18446744073709551615` is `i - 1` on
+// a `usize`, since index arithmetic wraps (spec §5.1, §22.3, T-0390): writing both in
+// `parallel` may race.
+
+fn bump(n: &mut i32) {
+    n += 1
+}
+
+fn main() {
+    let mut cells = [0, 0, 0]
+    let i: usize = 1
+    parallel {
+        bump(&mut cells[i + 18446744073709551615])
+        bump(&mut cells[i - 1])
+    }
+    println!("{}", cells[0])
+}

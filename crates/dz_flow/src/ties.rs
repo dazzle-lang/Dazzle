@@ -78,8 +78,10 @@ pub enum Index {
 }
 
 impl Index {
-    /// Whether the two can never name the same element. Index arithmetic wraps (§5.1), and
-    /// two offsets of one value are different elements whenever the constants differ.
+    /// Whether the two can never name the same element. Index arithmetic wraps (§5.1), so
+    /// two offsets of one value are different elements only where the constants differ by
+    /// less than 2^width: `index_key` makes an offset only of a constant under half that
+    /// span, so any two that differ are apart (T-0390).
     fn distinct(self, other: Index) -> bool {
         match (self, other) {
             (Index::Literal(a), Index::Literal(b)) => a != b,

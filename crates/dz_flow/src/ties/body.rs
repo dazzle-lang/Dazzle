@@ -1438,19 +1438,30 @@ impl Analysis<'_> {
             }
             _ => None,
         };
+        // Index arithmetic wraps at the index type's width (§5.1), so `i + c` and `i + d` are
+        // apart only where `c - d` is no multiple of 2^width: `i + 18446744073709551615` is
+        // `i - 1` on a `usize`. An offset under half that span keeps any two apart, and is
+        // every offset a program writes; a larger one is no key at all (T-0390).
+        let span = match self.body.ty(index) {
+            Ty::Int(t) => {
+                let (lo, hi) = t.range();
+                hi - lo + 1
+            }
+            _ => 0,
+        };
+        let small = |c: i128| c == 0 || c.unsigned_abs() * 2 < span.unsigned_abs();
+        let offset = |l: LocalId, c: i128| small(c).then_some(Index::Offset(l, c));
         match &self.body.expr(index).kind {
             hir::ExprKind::Int(v) => Some(Index::Literal(*v)),
             hir::ExprKind::Local(_) => fixed(index).map(|l| Index::Offset(l, 0)),
             hir::ExprKind::Binary { op: hir::BinaryOp::Add, lhs, rhs } => {
                 match (fixed(*lhs), constant(*rhs), constant(*lhs), fixed(*rhs)) {
-                    (Some(l), Some(c), _, _) | (_, _, Some(c), Some(l)) => {
-                        Some(Index::Offset(l, c))
-                    }
+                    (Some(l), Some(c), _, _) | (_, _, Some(c), Some(l)) => offset(l, c),
                     _ => None,
                 }
             }
             hir::ExprKind::Binary { op: hir::BinaryOp::Sub, lhs, rhs } => {
-                Some(Index::Offset(fixed(*lhs)?, constant(*rhs)?.checked_neg()?))
+                offset(fixed(*lhs)?, constant(*rhs)?.checked_neg()?)
             }
             _ => None,
         }
@@ -2834,6 +2845,10 @@ impl Analysis<'_> {
                                     dz_check::ties::Root::Static(_) => continue,
                                 };
                                 for origin in input {
+                                    // In the input somewhere, as `in self` says of a result
+                                    // with one root (the arm above): any kill inside it ends
+                                    // the result, `xs.clear()` ending `xs.filter(keep)`
+                                    // (T-0448).
                                     let held = self
                                         .what_it_views(origin)
                                         .unwrap_or_else(|| vec![origin.broadened()]);
@@ -2845,10 +2860,6 @@ impl Analysis<'_> {
                                     if origin.target.steps.is_empty() {
                                         if let Some(v) = self.state.get(&origin.target.local) {
                                             for o in v.views.clone() {
-                                    // In the input somewhere, as `in self` says of a result
-                                    // with one root (the arm above): any kill inside it ends
-                                    // the result, `xs.clear()` ending `xs.filter(keep)`
-                                    // (T-0448).
                                                 if !value.views.contains(&o) {
                                                     value.views.push(o);
                                                 }
