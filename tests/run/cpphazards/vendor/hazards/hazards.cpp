@@ -82,6 +82,7 @@ int call_throwing_after(IntFn f, int x) {
 }
 
 int call_base(const VirtualBase& b) { return b.f(); }
+int call_inner(const HoldsVirtual& h) { return h.inner.f() + h.n; }
 
 ThrowsOps ThrowsOps::operator+(const ThrowsOps& o) const {
     if (v + o.v > 100) throw std::overflow_error("past 100");

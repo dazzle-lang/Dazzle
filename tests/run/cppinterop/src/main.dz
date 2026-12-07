@@ -174,8 +174,10 @@ fn main() {
     let twice = shapes::Scaler::twice_i32(21)
     println!("member {} {} {}", scaler.scaled_i32(5), scaler.scaled_f64(0.625), twice)
 
-    // Bit-fields are written by Dazzle and read back by C++ (spec §15.6).
-    let mut packed = shp::shapes::Packed{ c: 1 }
+    // Bit-fields are written by Dazzle and read back by C++ (spec §15.6). A private one makes
+    // the class no aggregate, so it is made by the constructor C++ gives it (T-0375).
+    let mut packed = shp::shapes::Packed()
+    packed.c = 1
     packed.x = 15
     packed.y = 63
     packed.z = 7

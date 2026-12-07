@@ -11025,9 +11025,10 @@ impl<'a, 'c> Body<'a, 'c> {
                 );
             }
         }
-        // A C++ class only a constructor makes is no aggregate: a literal would write its
-        // fields and leave out its vtable, so a virtual call on it would crash, or step
-        // around what its constructor does (spec §15.2, T-0367).
+        // A C++ class only a constructor makes is no aggregate, or holds a member C++ builds
+        // by running code: a literal would write its fields and leave out a vtable, so a
+        // virtual call on it would crash, or step around what a constructor does (spec
+        // §15.2, T-0367, T-0375).
         if sig.ctor_only {
             // Named as the literal wrote it, `pr::Poly` through a namespace the recipe
             // opens, which is what the constructor's call is written with too.
@@ -11037,8 +11038,10 @@ impl<'a, 'c> Body<'a, 'c> {
                 }
                 None => crate::type_name_in_file(self.cx.res, self.cx.file, ty),
             };
-            let why = "a C++ class with virtual functions, a `virtual` base, a reference \
-                       member or a constructor of its own is made only by running a constructor";
+            let why = "a C++ class with virtual functions, a `virtual` base, a constructor of \
+                       its own, a reference, private or protected member, or a member or base \
+                       that is such a class or has no default constructor, is made only by \
+                       running a constructor";
             let help = if sig.ctors.is_empty() {
                 format!(
                     "{why}, and this one has none Dazzle can call: write a C++ function that \

@@ -1533,7 +1533,7 @@ impl Walker {
         // nor one that has no default of its own (T-0368).
         let default_ctor = default_constructible(decl)
             && (declares_ctor(decl) || implicit_default(decl, ty, false, 0));
-        let ctor_only = ctor_only(decl, 0);
+        let ctor_only = ctor_only(decl, ty, 0);
         Some(Layout {
             size: size as u64,
             align: align as u64,
@@ -1701,7 +1701,7 @@ impl Walker {
         // gives it, where C++ gives one: what a program calls in place of the literal the
         // checker refuses, `pr::Poly()` (T-0367).
         if is_cpp_record(c)
-            && ctor_only(c, 0)
+            && ctor_only(c, clang_getCursorType(c), 0)
             && !declares_ctor(c)
             && implicit_default(c, clang_getCursorType(c), false, 0)
         {
@@ -3702,26 +3702,18 @@ unsafe fn base_definition(b: CXCursor) -> Option<CXCursor> {
     (clang_Cursor_isNull(def) == 0).then_some(def)
 }
 
-/// Whether only a constructor makes a `decl` (see [`Layout::ctor_only`]): a virtual
-/// function, its own or a base's, a `virtual` base, or a constructor it or a base declares.
-/// A class reached too deep to tell is taken to be one, since refusing a literal is safe
-/// and a literal of such a class is not.
-unsafe fn ctor_only(decl: CXCursor, depth: u32) -> bool {
+/// Whether only a constructor makes a `decl` of type `ty` (see [`Layout::ctor_only`]): it is
+/// no C++ aggregate, or is one a literal written as C would build wrong. A virtual function,
+/// its own or a base's; a `virtual` base; a constructor it or a base declares; a private or
+/// protected data member; or a member or base that is such a class itself, or has no
+/// default constructor (T-0375). A class reached too deep to tell is taken to be one, since
+/// refusing a literal is safe and a literal of such a class is not.
+unsafe fn ctor_only(decl: CXCursor, ty: CXType, depth: u32) -> bool {
     if depth > 16 {
         return true;
     }
     for m in children(members_cursor(decl)) {
         if is_declared_ctor(m) {
-            return true;
-        }
-        // A reference member is bound only by a constructor: a literal could not bind it,
-        // and Dazzle does not see it (T-0376).
-        if clang_getCursorKind(m) == CXCursor_FieldDecl
-            && matches!(
-                clang_getCanonicalType(clang_getCursorType(m)).kind,
-                CXType_LValueReference | CXType_RValueReference
-            )
-        {
             return true;
         }
         match clang_getCursorKind(m) {
@@ -3732,11 +3724,49 @@ unsafe fn ctor_only(decl: CXCursor, depth: u32) -> bool {
                 if clang_isVirtualBase(m) != 0 {
                     return true;
                 }
-                if base_definition(m).is_some_and(|def| ctor_only(def, depth + 1)) {
+                let Some(def) = base_definition(m) else { return true };
+                let base_ty = clang_getCanonicalType(clang_getCursorType(m));
+                if ctor_only(def, base_ty, depth + 1)
+                    || !default_reachable(def, base_ty, true, depth + 1)
+                {
                     return true;
                 }
             }
             _ => {}
+        }
+    }
+    // The fields of `ty`, not of `decl`: a template's instance has its members' types bound.
+    for f in fields_of(ty) {
+        // A private or protected member makes it no aggregate: its initialiser, or what
+        // its class's methods expect of it, is the constructor's (T-0375).
+        if matches!(clang_getCXXAccessSpecifier(f), CX_CXXPrivate | CX_CXXProtected) {
+            return true;
+        }
+        let mut fty = clang_getCanonicalType(clang_getCursorType(f));
+        // A reference member is bound only by a constructor: a literal could not bind it,
+        // and Dazzle does not see it (T-0376).
+        if matches!(fty.kind, CXType_LValueReference | CXType_RValueReference) {
+            return true;
+        }
+        while fty.kind == CXType_ConstantArray {
+            fty = clang_getCanonicalType(clang_getArrayElementType(fty));
+        }
+        if fty.kind != CXType_Record {
+            continue;
+        }
+        // A member a literal would leave zeroed where C++ runs its constructor: one with a
+        // vtable, or that only a constructor makes, or that has no default (T-0375).
+        let def = clang_getCursorDefinition(clang_getTypeDeclaration(fty));
+        if clang_Cursor_isNull(def) != 0 {
+            return true;
+        }
+        // An anonymous struct's or union's members are the class's own, each looked at
+        // through it, as C names them.
+        let anonymous = clang_Cursor_isAnonymousRecordDecl(def) != 0;
+        if ctor_only(def, fty, depth + 1)
+            || (!anonymous && !default_reachable(def, fty, false, depth + 1))
+        {
+            return true;
         }
     }
     false

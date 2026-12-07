@@ -157,6 +157,7 @@ public:
 struct WithDefaults {
     int cap = 16;
     int used = 0;
+    int per_slot() const { return 64 / cap; }
 };
 class PrivateInit {
 public:
@@ -165,6 +166,14 @@ public:
 private:
     int secret = 42;
 };
+// A member C++ makes by its constructor, vtable and all: the class is made by the
+// constructor C++ gives it, never by a literal (T-0375).
+struct HoldsVirtual {
+    VirtualBase inner;
+    int n;
+};
+int call_inner(const HoldsVirtual& h);
+
 class Mover {
 public:
     Mover();

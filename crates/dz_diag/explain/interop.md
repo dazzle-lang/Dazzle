@@ -71,12 +71,14 @@ No example: it takes a vendored CMake project.
 
 ## DZ0710
 
-A C++ class with a virtual function, a `virtual` base, or a constructor of its own is not
-an aggregate: C++ makes one only by running a constructor, which sets its vtable pointer and
-whatever else the class needs. A literal writes the fields and nothing else, so a virtual
-call on what it built would jump through a null pointer. Call a constructor instead,
-`pr::Poly()`; a class with virtual functions that declares none has the default one C++
-gives it (spec §15.2).
+A C++ class with a virtual function, a `virtual` base, a constructor of its own, or a
+private or protected data member is not an aggregate: C++ makes one only by running a
+constructor, which sets its vtable pointer and whatever else the class needs. Nor is a class
+built by a literal when a member or base of it is such a class, or has no default
+constructor. A literal writes the fields and nothing else, so a virtual call on what it built
+would jump through a null pointer, and a private member's initialiser would not run. Call a
+constructor instead, `pr::Poly()`; a class that declares none has the default one C++ gives
+it, where C++ gives one (spec §15.2).
 
 No example: it takes a vendored C++ header.
 

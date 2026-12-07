@@ -2,10 +2,27 @@
 id: T-0375
 title: A literal builds C++ classes C++ would build differently
 milestone: M7b
-status: open
+status: done
 kind: bug
 area: interop
 ---
+
+**Done 2026-12-07 (r220).** `ctor_only` in the importer now also takes a class with a
+private or protected data member, and one with a member (or an array of them) or a base that
+is `ctor_only` or has no default constructor; it reads the fields of the type, so a
+template's instance has its members' types bound, and an anonymous struct's or union's
+members are looked at through it. The implicit default constructor was already imported for
+every `ctor_only` class that declares none, so `hz::PrivateInit()` and `hz::HoldsVirtual()`
+work. A literal of an imported C++ class that `constructs` but is not `ctor_only` (a member's
+initialiser, its own or a member's, or a destructor) is lowered as a call of its default
+wrapper, `::new (p) T()`, which value-initialises it as `T{}` does, then one store per field
+it names, through the box for a class kept on the heap. A C++ class's literal is never a C
+constant initialiser, since its C struct has padding between its fields. Each probe below is
+refused (`DZ0710`) or prints C++'s values clean under ASan and UBSan with the checking build:
+`literals 4 1 42 7` in `tests/run/cpphazards`, three more cases in
+`cpp_interop_hazards_are_refused`, and five more classes in the importer's
+`a_class_only_a_constructor_makes_is_marked_and_has_its_implicit_default_one`.
+`tests/run/cppinterop`'s `Packed`, which has a private bit-field, is made by `Packed()` now.
 
 **Decided (the user, 2026-12-05):** both parts, and (b) for a true aggregate with default member initialisers: its literal value-initialises it through a wrapper (`T{}`, which runs the initialisers), then sets the named fields, so `hz::WithDefaults{ used: 1 }` has `cap` 16. Spec §15.2's "every field defaults to zero" is corrected for C++ classes, with a §21 row. **Needs no more input.** Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
 
@@ -45,8 +62,12 @@ hz::HoldsOwner{ n: 1 }                     // the wrapper does not compile
 
 | What | Where |
 |---|---|
-| A class only a constructor makes | `crates/dz_cppimport/src/clang.rs`, `ctor_only`, `implicit_default` |
-| A literal checked | `crates/dz_check/src/check.rs`, `struct_literal` |
-| §15.2's struct row | `docs/spec/15-c-interoperability.md` |
+| A class only a constructor makes | `crates/dz_cppimport/src/clang.rs`, `ctor_only`, `implicit_default`, `default_reachable` |
+| The implicit default constructor imported | `crates/dz_cppimport/src/clang.rs`, `Walker::record` |
+| A literal refused (`DZ0710`) | `crates/dz_check/src/check.rs`, `struct_literal` (`sig.ctor_only`) |
+| A literal lowered through the default wrapper | `crates/dz_c/src/lower.rs`, `struct_lit`; the wrapper is `wrap.rs`, `default_symbol` / `Gen::wrapper_default` |
+| No C constant initialiser for a C++ class | `crates/dz_c/src/lower.rs`, `constant_struct` |
+| §15.2's struct and constructor rows | `docs/spec/15-c-interoperability.md` |
+| Tests | `tests/run/cpphazards` (`boundary`), `crates/dz/tests/run.rs` `cpp_interop_hazards_are_refused`, `crates/dz_cppimport/tests/import.rs` `a_class_only_a_constructor_makes_is_marked_and_has_its_implicit_default_one` |
 
 **Done when** each probe above is refused or prints C++'s values clean under the sanitizers, and §15.2 says what a literal of an imported class does.

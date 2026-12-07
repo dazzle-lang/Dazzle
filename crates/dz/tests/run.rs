@@ -1170,17 +1170,17 @@ fn cpp_hazards_panic_where_each_flag_says() {
         (
             "THROWS_AFTER_CALLBACK",
             "panic: C++ exception from `hz::call_throwing_after`: after the callback returned 2",
-            Some("src/main.dz:260"),
+            Some("src/main.dz:267"),
         ),
         (
             "THROWS_IN_EQ",
             "panic: C++ exception from `hz::ThrowsOps::operator==`: a negative compared",
-            Some("src/main.dz:264"),
+            Some("src/main.dz:271"),
         ),
         (
             "THROWS_IN_DEFAULT",
             "panic: C++ exception from `hz::ThrowsDefault`: no default today",
-            Some("src/main.dz:267"),
+            Some("src/main.dz:274"),
         ),
         (
             "THROWS_IN_DTOR",
@@ -1194,7 +1194,7 @@ fn cpp_hazards_panic_where_each_flag_says() {
         ),
         // T-0379: a value none of the enum's variants has panics at the `switch`, where it
         // would fall through every case and leave the result unset.
-        ("BAD_ENUM", "panic: `9` is none of `Color`'s variants", Some("src/main.dz:279")),
+        ("BAD_ENUM", "panic: `9` is none of `Color`'s variants", Some("src/main.dz:286")),
     ];
     let dir = copy_fixture("cpphazards", "dz_cpp_hazard_flags");
     for (flag, message, at) in cases {
@@ -4436,6 +4436,27 @@ struct Packed {
     int i;
 };
 #pragma pack(pop)
+class PrivateInit {
+public:
+    int get() const { return secret; }
+private:
+    int secret = 42;
+};
+struct HoldsVirtual {
+    Base inner;
+    int n;
+};
+class Owner {
+public:
+    explicit Owner(int v);
+    ~Owner();
+private:
+    int* p;
+};
+struct HoldsOwner {
+    Owner o;
+    int n;
+};
 }
 ";
     let cases: &[(&str, &str, &str)] = &[
@@ -4504,6 +4525,11 @@ struct Packed {
             "    let p = hz::Packed{ c: 1, i: 2 }\n    let r = &p.i\n    println!(\"{}\", r)\n",
             "DZ0706",
         ),
+        // A private member, a member with a vtable, and a member with no default
+        // constructor: each class is no aggregate a literal builds as C++ would (T-0375).
+        ("private_member_literal", "    let p = hz::PrivateInit{}\n    println!(\"{}\", p.get())\n", "DZ0710"),
+        ("virtual_member_literal", "    let h = hz::HoldsVirtual{ n: 1 }\n    println!(\"{}\", h.n)\n", "DZ0710"),
+        ("no_default_member_literal", "    let h = hz::HoldsOwner{ n: 1 }\n    println!(\"{}\", h.n)\n", "DZ0710"),
         // Without `keeps`, a C++ constructor is `unsafe` to call: C++ hands it `this`, which it
         // could keep (spec §15.2). The recipe of this case alone leaves `keeps` out.
         ("unvouched_constructor", "    let k = hz::Kept(1)\n    println!(\"{}\", k.v)\n", "DZ0528"),

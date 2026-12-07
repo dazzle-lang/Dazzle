@@ -1251,6 +1251,11 @@ class Holds { public: virtual void g() {} NoDefault n; };
 class Fixed { public: virtual void g() {} const int k = 1; };
 class Abstract { public: virtual void h() = 0; };
 class Concrete : public Abstract { public: void h() override {} };
+class Private { public: int get() const { return s; } private: int s = 1; };
+struct HoldsPoly { Poly p; int n; };
+struct HoldsNoDefault { NoDefault n; };
+struct HoldsPlain { Plain p[2]; int n = 3; };
+struct OnNoDefault : NoDefault { int m; };
 }
 ";
     let Some(h) = import_text("t0367", "probe.hpp", header) else { return };
@@ -1276,6 +1281,14 @@ class Concrete : public Abstract { public: void h() override {} };
     assert_eq!(class("Abstract"), (true, vec![]));
     assert_eq!(class("Holds"), (true, vec![]));
     assert_eq!(class("Fixed"), (true, vec![]));
+    // T-0375: a private member, and a member or base that only a constructor makes or that
+    // has no default, make a class no aggregate a literal builds; a member that is a plain
+    // aggregate does not, nor does a member's initialiser.
+    assert_eq!(class("Private"), (true, vec![0]));
+    assert_eq!(class("HoldsPoly"), (true, vec![0]));
+    assert_eq!(class("HoldsNoDefault"), (true, vec![]));
+    assert_eq!(class("HoldsPlain"), (false, vec![]));
+    assert!(matches!(class("OnNoDefault"), (true, _)));
 }
 
 #[test]

@@ -5131,6 +5131,49 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             None => None,
         };
+        // A C++ aggregate C++ does not make by zeroing it, one with a member's initialiser
+        // (`int cap = 16;`), is value-initialised by its default constructor, `T()` as C++
+        // writes `T{}`, and the fields the literal names are set over that (T-0375).
+        let constructs = self.g.wrapped(sym).is_some()
+            && matches!(self.g.wrapped_class(sym), Some(Some(l)) if l.constructs && !l.ctor_only);
+        if let Some(make) = constructs.then(|| self.g.wrapper_default(sym)).flatten() {
+            let mut sets = Vec::new();
+            for (i, f) in fields.iter().enumerate() {
+                let Some(e) = f else { continue };
+                let v = vals.next().unwrap_or(Expr::raw("0"));
+                let et = self.ty(*e).clone();
+                sets.push((i, self.coerce(v, &et, &field_tys[i])));
+            }
+            let name = self.fresh("lit");
+            self.push(Stmt::Decl { ty: c, name: name.clone(), init: None });
+            let at = match at {
+                Some(e) => self.location(self.body.expr(e).span).addr(),
+                None => Expr::raw("NULL"),
+            };
+            self.push(Stmt::Expr(Expr::call(make, vec![Expr::raw(name.clone()).addr(), at])));
+            for (i, v) in sets {
+                // A class kept on the heap is a pointer to it: the field is at its offset.
+                let place = match self.g.boxed_field(sym, i) {
+                    None => Expr::raw(name.clone()).field(names[i].clone()),
+                    Some(Some(off)) => {
+                        let fc = self.g.c_ty(&field_tys[i]);
+                        let obj = Expr::cast("char*", Expr::raw(name.clone()).field("dzw_obj"));
+                        let at =
+                            Expr::Binary("+", Box::new(obj), Box::new(Expr::raw(off.to_string())));
+                        Expr::cast(format!("{fc}*"), at).deref()
+                    }
+                    Some(None) => {
+                        return self.unsupported(format!(
+                            "a literal setting the bit-field `{}` of a C++ class kept on the \
+                             heap (T-0352)",
+                            names[i]
+                        ));
+                    }
+                };
+                self.push(Stmt::Assign { place, op: "=", value: v });
+            }
+            return Expr::raw(name);
+        }
         for (i, f) in fields.iter().enumerate() {
             let v = match f {
                 Some(e) => {
@@ -6952,6 +6995,11 @@ fn constant_struct(
     fields: &[Option<ExprId>],
 ) -> Option<String> {
     if !matches!(&body.expr(e).ty, Ty::Named { args, .. } if args.is_empty()) || g.is_poly(sym) {
+        return None;
+    }
+    // A C++ class's C struct has padding between its fields, and one C++ makes by running
+    // its default constructor is built so at run time (T-0375).
+    if g.wrapped(sym).is_some() {
         return None;
     }
     let s = g.table.struct_sig(sym)?.clone();

@@ -218,6 +218,13 @@ fn boundary() {
     let m: hz::Mover
     println!("defaults {} {} {} {}", v.f(), w.v.f(), w.n, vs[1].f())
     println!("initialised {} {} {}", p.get(), d.cap, m.get())
+    // A literal of a class with a member's initialiser keeps the initialiser where it names
+    // no value; a class with a private member, or a member with a vtable, is made by the
+    // constructor C++ gives it (T-0375).
+    let wd = hz::WithDefaults{ used: 1 }
+    let pi = hz::PrivateInit()
+    let hv = hz::HoldsVirtual()
+    println!("literals {} {} {} {}", wd.per_slot(), wd.used, pi.get(), hz::call_inner(&hv))
     // A reference member is the constructor's to bind (T-0376); a packed class is packed in
     // C too (T-0383); a literal sets a `const` member (T-0384); a bit-field given a value
     // known only as the program runs truncates, as C does (T-0382).

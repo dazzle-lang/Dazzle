@@ -362,14 +362,13 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0395](tasks/T-0395-kill-under-rc-payload-refuses-every.md)** A kill under an Rc's payload refuses every view into it · feature, ownership
 - **[T-0396](tasks/T-0396-reversed-slice-panic-names-wrong-index.md)** A reversed slice's panic names the wrong index, and some kills are reported twice · bug, diagnostics
 
-## M7b — Full C and C++ interop (12 open)
+## M7b — Full C and C++ interop (11 open)
 
 - **[T-0019](tasks/T-0019-whole-c-array-member-cannot-be.md)** A whole C array member cannot be copied or passed as a slice · deferral, checker
 - **[T-0020](tasks/T-0020-libclang-parses-with-its-own-default.md)** Libclang parses with its own default target · deferral, interop
 - **[T-0362](tasks/T-0362-c-references-heap-kept-class-bit.md)** C++ references to a heap-kept class · deferral, interop
 - **[T-0369](tasks/T-0369-c-c-interop-hazards-each-pinned.md)** C and C++ interop hazards, each pinned to an outcome under the sanitizers · feature, interop
 - **[T-0374](tasks/T-0374-c-operator-that-reallocates-indexmut-which.md)** A C++ operator[] that reallocates is IndexMut, which kills nothing · bug, interop
-- **[T-0375](tasks/T-0375-literal-builds-c-classes-c-would.md)** A literal builds C++ classes C++ would build differently · bug, interop
 - **[T-0377](tasks/T-0377-classes-c-cannot-relocate-as-bytes.md)** Classes C++ cannot relocate as bytes are moved as bytes · bug, interop
 - **[T-0378](tasks/T-0378-raw-pointer-argument-validity-not-checked.md)** A raw pointer argument's validity is not checked through a C call · bug, interop
 - **[T-0380](tasks/T-0380-reading-c-union-member-with-invalid.md)** Reading a C union member with invalid bit patterns is safe · bug, interop

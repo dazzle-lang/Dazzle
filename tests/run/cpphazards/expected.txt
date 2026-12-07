@@ -21,8 +21,9 @@ handler 7 10
 virtual 81 7
 defaults 7 7 1 7
 initialised 42 16 11
+literals 4 1 42 7
 members 8 5 1 2 3 3 3 -1 4
 destroyed 1
 sum 61
 panic: C++ exception from `hz::ThrowsOps::operator+`: past 100
-src/main.dz:289
+src/main.dz:296
