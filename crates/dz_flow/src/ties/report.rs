@@ -702,7 +702,13 @@ pub fn report(
     let mut missing: Vec<(String, Vec<(Span, String)>)> = Vec::new();
     for Mismatch::Missing { actual } in &a.mismatches {
         let place = &a.actual[*actual];
-        let at = a.kills.iter().find(|k| place.covers(&k.place)).map(|k| k.span);
+        // The label says this place is killed there, so it goes where the place itself is,
+        // `ui.line = …`, before a kill merely under it, `ui.line.clear()`, which comes first
+        // in the body and would read as killing more than it does (T-0453).
+        let at = (a.kills.iter())
+            .find(|k| place.covers(&k.place) && k.place.covers(place))
+            .or_else(|| a.kills.iter().find(|k| place.covers(&k.place)))
+            .map(|k| k.span);
         let shown = show(&canonical_place(table, res, &root(place), place));
         let help = if taken_view(body, table, place.local) {
             let taken = body.local(place.local).name.clone();

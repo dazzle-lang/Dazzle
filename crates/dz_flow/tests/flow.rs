@@ -210,3 +210,33 @@ fn every_ownership_rule_has_a_case() {
         assert!(seen.iter().any(|s| s == code), "no tests/flow case produces {code}");
     }
 }
+
+/// A missing clause names the widest path the body kills, and its label goes where that
+/// path is killed, not at a kill under it that comes first: `ui.line.clear()` kills only
+/// `ui.line@text`, and labelling it "kills `ui.line`" sent a reader to the wrong line (T-0453).
+#[test]
+fn a_missing_clause_is_labelled_where_its_path_is_killed() {
+    let dir = std::env::temp_dir().join(format!("dz_flow_label_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(
+        dir.join("dazzle.toml"),
+        "[module]\nname = \"flow\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n",
+    )
+    .unwrap();
+    let source = "struct Ui {\n    pub line: String\n    pub last: String\n}\n\n\
+                  fn recall(ui: &mut Ui) {\n    ui.line.clear()\n    ui.line = ui.last.clone()\n}\n\n\
+                  fn main() {\n    let mut ui = Ui{}\n    recall(&mut ui)\n}\n";
+    std::fs::write(dir.join("src/main.dz"), source).unwrap();
+    let outcome = analyse(&dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(outcome.codes, ["DZ0415"], "{}", outcome.rendered);
+    let lines: Vec<&str> = outcome.rendered.lines().collect();
+    let label = lines.iter().position(|l| l.contains("^ kills `ui.line`"));
+    let label = label.unwrap_or_else(|| panic!("no label names `ui.line`:\n{}", outcome.rendered));
+    assert!(
+        lines[label - 1].contains("ui.line = ui.last.clone()"),
+        "the label is not under the assignment:\n{}",
+        outcome.rendered
+    );
+}
