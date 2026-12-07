@@ -185,6 +185,30 @@ private:
     int v;
 };
 
+// Neither is trivially copyable, so each is kept on the heap and moved as the pointer to
+// it, and built where its constructor runs: one that keeps its own address, and one C++
+// never moves at all, which registers where it is (T-0377).
+class SelfRef {
+public:
+    SelfRef() : self(this) {}
+    SelfRef(const SelfRef& o) : n(o.n), self(this) {}
+    bool ok() const { return self == this; }
+    int n = 0;
+
+private:
+    const SelfRef* self;
+};
+class Pinned {
+public:
+    Pinned();
+    Pinned(const Pinned&) = delete;
+    Pinned(Pinned&&) = delete;
+    ~Pinned();
+    bool ok() const;  // built here, and not destroyed
+};
+// One C++ keeps, handed out by reference: reached through the box the runtime keeps for it.
+Pinned& shared_pinned();
+
 // A reference member is bound by a constructor and is not a field Dazzle names: its bytes
 // stay in the class, which only the constructor makes (T-0376).
 struct RefHolder {

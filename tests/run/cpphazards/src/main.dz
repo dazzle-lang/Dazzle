@@ -13,6 +13,11 @@ struct WithBase {
     pub n: i32
 }
 
+// A class kept on the heap held in a field (T-0377).
+struct HoldsSelf {
+    pub s: hz::SelfRef
+}
+
 union Slot {
     Empty{}
     Full{ c: hz::Counted }
@@ -253,7 +258,33 @@ fn boundary() {
 }
 
 #[main_thread]
+fn relocation() {
+    // A class that keeps its own address, and one C++ never moves, are moved as the pointer
+    // to them: by a `let`, in a `List` that grows, and into a field; and a constructor's
+    // result is built where it stays (T-0377).
+    let a = hz::SelfRef()
+    let b = a
+    let mut xs = List<hz::SelfRef>()
+    for _ in 0..9 {
+        xs.push(hz::SelfRef())
+    }
+    let mut all = b.ok()
+    for &x in xs {
+        all = all && x.ok()
+    }
+    let h = HoldsSelf{ s: xs.remove(0) }
+    let p = hz::Pinned()
+    let q = p
+    let mut ps = List<hz::Pinned>()
+    for _ in 0..9 {
+        ps.push(hz::Pinned())
+    }
+    println!("relocated {} {} {} {} {}", all, h.s.ok(), q.ok(), ps[8].ok(), hz::shared_pinned().ok())
+}
+
+#[main_thread]
 fn main() {
+    relocation()
     lifetimes()
     references()
     values()

@@ -206,6 +206,7 @@ DZ_NORETURN void dz_static_cycle(const char* name);
 DZ_NORETURN void dz_panic_bounds(size_t index, size_t length, const dz_SourceLocation* where);
 DZ_NORETURN void dz_panic_at(const char* message, const dz_SourceLocation* where);
 DZ_NORETURN void dz_panic_cpp(const char* function, const char* what, const void* where);
+void* dz_cpp_anchor(void* obj);
 /* An enum from C or C++ holding a value none of its variants has, reaching an exhaustive
    `switch` (spec §15.2, T-0379). A signed one's value as a signed number. */
 DZ_NORETURN void dz_panic_enum(uint64_t value, bool is_signed, const char* name, const dz_SourceLocation* where);
@@ -505,6 +506,68 @@ void dz_panic_cpp(const char* function, const char* what, const void* where) {
     }
     fflush(stderr);
     abort();
+}
+
+// The box of a C++ object a wrapper hands Dazzle by reference or by pointer, where its class
+// is kept on the heap (spec §15.6, T-0377). Dazzle reaches such a class through a box that
+// holds the object's pointer, its own values and its references alike, so a reference C++
+// gives needs a box too, and one that lives as long as anything may hold the reference.
+// One is made for each address the first time it is handed out and kept for the program's
+// life: a reference held anywhere stays good, and two to one object are one box. The
+// table holds as many as there were distinct objects handed out, never more.
+#if defined(_WIN32)
+static SRWLOCK dz_anchor_lock = SRWLOCK_INIT;
+static void dz_anchor_acquire(void) { AcquireSRWLockExclusive(&dz_anchor_lock); }
+static void dz_anchor_release(void) { ReleaseSRWLockExclusive(&dz_anchor_lock); }
+#else
+static pthread_mutex_t dz_anchor_lock = PTHREAD_MUTEX_INITIALIZER;
+static void dz_anchor_acquire(void) { pthread_mutex_lock(&dz_anchor_lock); }
+static void dz_anchor_release(void) { pthread_mutex_unlock(&dz_anchor_lock); }
+#endif
+static void** dz_anchors;
+static size_t dz_anchor_cap, dz_anchor_len;
+
+static size_t dz_anchor_slot(void** slots, size_t cap, const void* obj) {
+    size_t i = (size_t)(((uint64_t)(uintptr_t)obj >> 4) * 0x9E3779B97F4A7C15ull) & (cap - 1);
+    while (slots[i] && *(void**)slots[i] != obj) {
+        i = (i + 1) & (cap - 1);
+    }
+    return i;
+}
+
+void* dz_cpp_anchor(void* obj) {
+    if (!obj) {
+        return NULL;
+    }
+    dz_anchor_acquire();
+    if (2 * (dz_anchor_len + 1) > dz_anchor_cap) {
+        size_t cap = dz_anchor_cap ? 2 * dz_anchor_cap : 64;
+        void** slots = (void**)calloc(cap, sizeof(void*));
+        if (!slots) {
+            abort();
+        }
+        for (size_t k = 0; k < dz_anchor_cap; k++) {
+            if (dz_anchors[k]) {
+                slots[dz_anchor_slot(slots, cap, *(void**)dz_anchors[k])] = dz_anchors[k];
+            }
+        }
+        free(dz_anchors);
+        dz_anchors = slots;
+        dz_anchor_cap = cap;
+    }
+    size_t i = dz_anchor_slot(dz_anchors, dz_anchor_cap, obj);
+    if (!dz_anchors[i]) {
+        void** box = (void**)malloc(sizeof(void*));
+        if (!box) {
+            abort();
+        }
+        *box = obj;
+        dz_anchors[i] = box;
+        dz_anchor_len++;
+    }
+    void* box = dz_anchors[i];
+    dz_anchor_release();
+    return box;
 }
 
 void dz_panic_enum(uint64_t value, bool is_signed, const char* name, const dz_SourceLocation* where) {

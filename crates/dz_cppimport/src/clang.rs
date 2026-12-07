@@ -1547,8 +1547,12 @@ impl Walker {
         })
     }
 
-    /// Whether C++ runs code when a `ty` dies, and whether its move is code: its own
-    /// destructor or move constructor, or a base's or a member's (see [`Layout`]).
+    /// Whether C++ runs code when a `ty` dies, and whether it is kept on the heap: whether
+    /// it is not trivially copyable, which is when C++ says its bytes may be copied to make
+    /// another (see [`Layout`], T-0377). libclang has no query for it, so it is read from
+    /// the class: a virtual function or base, a destructor, copy or move constructor or
+    /// assignment it writes itself, a destructor that is deleted, copy and move
+    /// constructors that are all deleted, and the same of every base and member.
     unsafe fn life(&mut self, ty: CXType) -> (bool, bool) {
         let mut ty = clang_getCanonicalType(ty);
         while ty.kind == CXType_ConstantArray {
@@ -1564,22 +1568,40 @@ impl Walker {
         // Begun before its members are looked at, so a class that holds itself through a
         // pointer — never by value — does not recurse.
         self.lives.insert(key.clone(), (false, false));
-        let own = members_cursor(clang_getTypeDeclaration(ty));
+        let decl = clang_getTypeDeclaration(ty);
+        let own = members_cursor(decl);
         let (mut destructs, mut boxed) = (false, false);
+        // Its copy and move constructors: whether it declares any, and any not deleted.
+        let (mut declared, mut usable) = (false, false);
         for m in children(own) {
             let available = clang_getCursorAvailability(m) != CXAvailability_NotAvailable;
+            let written = available && clang_CXXMethod_isDefaulted(m) == 0;
             match clang_getCursorKind(m) {
-                CXCursor_Destructor if available => {
-                    destructs |= clang_CXXMethod_isDefaulted(m) == 0;
+                CXCursor_Destructor => {
+                    destructs |= written;
+                    boxed |= written || !available || clang_CXXMethod_isVirtual(m) != 0;
                 }
                 CXCursor_Constructor
-                    if available
-                        && clang_CXXConstructor_isMoveConstructor(m) != 0
-                        && clang_CXXMethod_isDefaulted(m) == 0 =>
+                    if clang_CXXConstructor_isCopyConstructor(m) != 0
+                        || clang_CXXConstructor_isMoveConstructor(m) != 0 =>
                 {
-                    boxed = true;
+                    declared = true;
+                    usable |= available;
+                    boxed |= written;
+                }
+                CXCursor_CXXMethod => {
+                    boxed |= clang_CXXMethod_isVirtual(m) != 0;
+                    // A copy or move assignment it writes is code C++ runs to copy one.
+                    if written
+                        && string(clang_getCursorSpelling(m)) == "operator="
+                        && clang_Cursor_getNumArguments(m) == 1
+                        && names_class(clang_getCursorType(clang_Cursor_getArgument(m, 0)), own)
+                    {
+                        boxed = true;
+                    }
                 }
                 CXCursor_CXXBaseSpecifier => {
+                    boxed |= clang_isVirtualBase(m) != 0;
                     let (d, b) = self.life(clang_getCursorType(m));
                     destructs |= d;
                     boxed |= b;
@@ -1587,6 +1609,9 @@ impl Walker {
                 _ => {}
             }
         }
+        // Copy and move constructors that are all deleted: C++ never makes one from another,
+        // and the one there is stays where it was made (`Pinned`, Jolt's `NonCopyable`).
+        boxed |= declared && !usable;
         for f in fields_of(ty) {
             let (d, b) = self.life(clang_getCursorType(f));
             destructs |= d;
@@ -1594,6 +1619,28 @@ impl Walker {
         }
         self.lives.insert(key, (destructs, boxed));
         (destructs, boxed)
+    }
+
+    /// Whether `ty` holds a class kept on the heap by value, or points to one, or is a
+    /// function taking or giving one: what C would read as the object where Dazzle holds a
+    /// box (T-0377).
+    unsafe fn reaches_box(&mut self, ty: CXType) -> bool {
+        let ty = clang_getCanonicalType(ty);
+        match ty.kind {
+            CXType_ConstantArray | CXType_IncompleteArray => {
+                self.reaches_box(clang_getArrayElementType(ty))
+            }
+            CXType_Record => self.life(ty).1,
+            CXType_Pointer | CXType_LValueReference | CXType_RValueReference => {
+                self.reaches_box(clang_getPointeeType(ty))
+            }
+            CXType_FunctionProto | CXType_FunctionNoProto => {
+                let n = clang_getNumArgTypes(ty).max(0) as u32;
+                self.reaches_box(clang_getResultType(ty))
+                    || (0..n).any(|i| self.reaches_box(clang_getArgType(ty, i)))
+            }
+            _ => false,
+        }
     }
 
     unsafe fn function(&mut self, c: CXCursor, loc: Loc) {
@@ -2472,6 +2519,25 @@ impl Walker {
                     Some(
                         "read it through a method of the class, or a function of your own in a \
                          C++ file the recipe's `sources` build (spec §15.6)"
+                            .to_owned(),
+                    ),
+                );
+                continue;
+            }
+            // A class kept on the heap is a box in C, a pointer to the object: a member that
+            // holds one in place, or points at one, holds the object where Dazzle would read
+            // a box (T-0377).
+            if self.reaches_box(fty) {
+                self.skip_with(
+                    format!("{owner}.{fname}"),
+                    floc,
+                    "it holds or points to a C++ class Dazzle keeps on the heap, which C reaches \
+                     only through a box (spec §15.6)"
+                        .to_owned(),
+                    Some(
+                        "reach it through a method of the class, or functions of your own that \
+                         read and write it, in a C++ file the recipe's `sources` build \
+                         (spec §15.6)"
                             .to_owned(),
                     ),
                 );

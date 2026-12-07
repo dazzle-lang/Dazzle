@@ -2777,8 +2777,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                                 return self.unsupported("a C++ class passed as its base");
                             };
                             // A class kept on the heap is reached through its box, and a base
-                            // kept so is passed in a box of its own, made here: it lends the
-                            // object, so nothing drops it.
+                            // kept so through the box the runtime keeps for the base's
+                            // address, which lives as long as any reference to it may: it
+                            // lends the object, so nothing drops it (T-0377).
                             let object = if self.g.is_boxed(d) {
                                 Expr::cast("void* const*", v).deref()
                             } else {
@@ -2788,9 +2789,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                             if !self.g.is_boxed(b) {
                                 return Expr::Cast(c, Box::new(based));
                             }
-                            let boxed = self.g.c_ty(pointee(to));
-                            let init = Expr::Compound(boxed.clone(), vec![based]);
-                            return Expr::Cast(c, Box::new(self.temp_of(pointee(to), init).addr()));
+                            let anchored = Expr::call("dz_cpp_anchor".to_owned(), vec![based]);
+                            return Expr::Cast(c, Box::new(anchored));
                         }
                     }
                     Expr::Cast(c, Box::new(v))

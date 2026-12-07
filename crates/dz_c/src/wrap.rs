@@ -17,11 +17,11 @@
 //! class only needs its size, its alignment and its public fields where C++ put them.
 //!
 //! **A class in C** is a struct of the same size and alignment, its public fields at their
-//! offsets and the rest bytes of padding (`Gen::define_mirror`). A class whose move is code
-//! of its own, as one that keeps its own address, cannot be moved as bytes, which is how C
-//! moves everything: it is kept on the heap, and the C struct holds the pointer to it
-//! ([`Layout::boxed`]). Its drop is its destructor, through a wrapper; a moved-from one is
-//! made again by its default constructor, where it has one, before that runs.
+//! offsets and the rest bytes of padding (`Gen::define_mirror`). A class C++ does not say is
+//! trivially copyable cannot be moved as bytes, which is how C moves everything: it is kept
+//! on the heap, and the C struct, its box, holds the pointer to it ([`Layout::boxed`]). Its
+//! drop is its destructor, through a wrapper. One C++ hands out by reference or pointer is
+//! reached through a box the runtime keeps for its address, `dz_cpp_anchor` (T-0377).
 
 use std::fmt::Write;
 
@@ -164,10 +164,15 @@ pub fn units(module: &str, header: &Header) -> Vec<Unit> {
             }
             // A global variable's address: C cannot name it, C++ may have mangled it, and
             // the program reads and writes it there (spec §7.7, T-0364).
-            DeclKind::Static { .. } => {
+            DeclKind::Static { ty } => {
                 let sym = static_symbol(module, header, i);
-                let text =
-                    format!("extern \"C\" void* {sym}(void) {{ return (void*)&{}; }}\n", d.cpp);
+                // A class kept on the heap is reached through its box (T-0377).
+                let at = if lib.class(ty).is_some_and(|(_, boxed)| boxed) {
+                    format!("dz_cpp_anchor((void*)&{})", d.cpp)
+                } else {
+                    format!("(void*)&{}", d.cpp)
+                };
+                let text = format!("extern \"C\" void* {sym}(void) {{ return {at}; }}\n");
                 out.push(Unit {
                     name: format!("s{i}"),
                     symbols: vec![sym],
@@ -303,6 +308,9 @@ impl<'h> Lib<'h> {
         s.push_str(
             "// The C runtime's panic for an exception that reached a wrapper (D-0149).\n\
              extern \"C\" [[noreturn]] void dz_panic_cpp(const char* function, const char* what, const void* where);\n\
+             // The box of an object of a class kept on the heap that C++ hands out by reference\n\
+             // or pointer, made once for its address and kept (T-0377).\n\
+             extern \"C\" void* dz_cpp_anchor(void* obj);\n\
              // `f` run with an exception that leaves it a panic naming `function`: what a\n\
              // destructor or a default constructor run outside a wrapper's own `try` is\n\
              // put in, as a destructor is implicitly `noexcept` and would end the program.\n\
@@ -376,6 +384,9 @@ impl<'h> Lib<'h> {
             CType::Float { .. } => "long double".into(),
             CType::CStr => "const char*".into(),
             CType::Ptr { pointee, .. } if matches!(**pointee, CType::Fn { .. }) => return None,
+            CType::Ptr { pointee, .. } if self.class(pointee).is_some_and(|(_, boxed)| boxed) => {
+                return None;
+            }
             CType::Ptr { mutable, pointee } => {
                 format!("{}{} *", self.spell(pointee)?, if *mutable { "" } else { " const" })
             }
@@ -545,17 +556,22 @@ impl<'h> Lib<'h> {
                 ("void".to_owned(), body)
             }
             (None, CType::Void) => ("void".to_owned(), format!("{call};")),
+            // An object of a class kept on the heap is reached through a box, which the
+            // runtime keeps for it (T-0377).
             (None, CType::Ref { referent, .. }) => {
+                let at = format!("(void*)std::addressof({call})");
                 if self.class(referent).is_some_and(|(_, boxed)| boxed) {
-                    return None;
+                    ("void*".to_owned(), format!("return dz_cpp_anchor({at});"))
+                } else {
+                    ("void*".to_owned(), format!("return {at};"))
                 }
-                ("void*".to_owned(), format!("return (void*)std::addressof({call});"))
             }
             (None, CType::Ptr { pointee, .. }) => {
                 if self.class(pointee).is_some_and(|(_, boxed)| boxed) {
-                    return None;
+                    ("void*".to_owned(), format!("return dz_cpp_anchor((void*)({call}));"))
+                } else {
+                    ("void*".to_owned(), format!("return (void*)({call});"))
                 }
-                ("void*".to_owned(), format!("return (void*)({call});"))
             }
             (None, CType::Fn { .. }) => ("void*".to_owned(), format!("return (void*)({call});")),
             (None, CType::Named(n)) => match self.named(n)? {

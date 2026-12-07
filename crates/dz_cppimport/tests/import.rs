@@ -1292,6 +1292,48 @@ struct OnNoDefault : NoDefault { int m; };
 }
 
 #[test]
+fn a_class_is_moved_as_bytes_only_when_cpp_says_it_is_trivially_copyable() {
+    // T-0377, D-0146 — a class is kept on the heap, and moved as the pointer to it, unless
+    // C++ says it is trivially copyable: a copy or move constructor or assignment of its
+    // own, a destructor, a vtable, or copy and move constructors all deleted, its own or a
+    // base's or a member's, keep it there. A member that holds or points to such a class is
+    // left out, saying why.
+    let header = "namespace tc {
+struct Plain { int x; float y; };
+struct Inits { int cap = 16; };
+struct Ctors { Ctors() {} Ctors(int) {} int x; };
+struct Defaulted { Defaulted() = default; Defaulted(const Defaulted&) = default; int v; };
+class SelfRef { public: SelfRef() : self(this) {} SelfRef(const SelfRef&) : self(this) {} const SelfRef* self; };
+class Pinned { public: Pinned(); Pinned(const Pinned&) = delete; Pinned(Pinned&&) = delete; };
+class NonCopyable { public: NonCopyable() = default; NonCopyable(const NonCopyable&) = delete; void operator=(const NonCopyable&) = delete; };
+class Iface : public NonCopyable { public: int n; };
+class Dtor { public: ~Dtor(); int v; };
+class Virt { public: virtual int f() const { return 1; } };
+struct Assign { Assign& operator=(const Assign&); int v; };
+struct HoldsDtor { Dtor d; };
+struct Points { Pinned* p; Plain* q; void (*f)(Virt*); int n; };
+}
+";
+    let Some(h) = import_text("t0377", "probe.hpp", header) else { return };
+    let decl =
+        |name: &str| h.decls.iter().find(|d| d.name == name).unwrap_or_else(|| panic!("{h:#?}"));
+    let boxed = |name: &str| h.layouts[&decl(name).cpp].boxed;
+    for name in ["Plain", "Inits", "Ctors", "Defaulted"] {
+        assert!(!boxed(name), "{name} is trivially copyable");
+    }
+    for name in ["SelfRef", "Pinned", "NonCopyable", "Iface", "Dtor", "Virt", "Assign", "HoldsDtor"]
+    {
+        assert!(boxed(name), "{name} is not trivially copyable");
+    }
+    let DeclKind::Struct { fields, .. } = &decl("Points").kind else { panic!() };
+    let names: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["q", "n"]);
+    for left in ["Points.p", "Points.f"] {
+        assert!(h.skipped.iter().any(|s| s.name == left), "{left}: {:?}", h.skipped);
+    }
+}
+
+#[test]
 fn members_and_layouts_say_what_c_must_respect() {
     // T-0376, T-0383, T-0384, T-0382, T-0368 — what the import reads of a class beyond its
     // fields' places: a reference member left out and the class made only by a constructor;

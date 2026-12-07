@@ -1166,21 +1166,21 @@ fn cpp_hazards_panic_where_each_flag_says() {
     // A destructor or a default constructor the C runs where no call is written has no
     // location to give (T-0385, T-0368).
     let cases = [
-        ("CALLBACK_PANICS", "panic: callback refused 2", Some("src/main.dz:48")),
+        ("CALLBACK_PANICS", "panic: callback refused 2", Some("src/main.dz:53")),
         (
             "THROWS_AFTER_CALLBACK",
             "panic: C++ exception from `hz::call_throwing_after`: after the callback returned 2",
-            Some("src/main.dz:267"),
+            Some("src/main.dz:298"),
         ),
         (
             "THROWS_IN_EQ",
             "panic: C++ exception from `hz::ThrowsOps::operator==`: a negative compared",
-            Some("src/main.dz:271"),
+            Some("src/main.dz:302"),
         ),
         (
             "THROWS_IN_DEFAULT",
             "panic: C++ exception from `hz::ThrowsDefault`: no default today",
-            Some("src/main.dz:274"),
+            Some("src/main.dz:305"),
         ),
         (
             "THROWS_IN_DTOR",
@@ -1194,7 +1194,7 @@ fn cpp_hazards_panic_where_each_flag_says() {
         ),
         // T-0379: a value none of the enum's variants has panics at the `switch`, where it
         // would fall through every case and leave the result unset.
-        ("BAD_ENUM", "panic: `9` is none of `Color`'s variants", Some("src/main.dz:286")),
+        ("BAD_ENUM", "panic: `9` is none of `Color`'s variants", Some("src/main.dz:317")),
     ];
     let dir = copy_fixture("cpphazards", "dz_cpp_hazard_flags");
     for (flag, message, at) in cases {

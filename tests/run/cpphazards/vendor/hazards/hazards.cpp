@@ -105,6 +105,32 @@ Mover::Mover(Mover&& o) noexcept : v(o.v) { o.v = 0; }
 Mover::~Mover() {}
 int Mover::get() const { return v; }
 
+// Where each `Pinned` was built, so one moved or destroyed elsewhere aborts.
+static const Pinned* pinned_at[64];
+static int n_pinned;
+Pinned::Pinned() {
+    if (n_pinned == 64) dead("too many Pinned");
+    pinned_at[n_pinned++] = this;
+}
+bool Pinned::ok() const {
+    for (int i = 0; i < n_pinned; i++)
+        if (pinned_at[i] == this) return true;
+    return false;
+}
+Pinned::~Pinned() {
+    for (int i = 0; i < n_pinned; i++) {
+        if (pinned_at[i] == this) {
+            pinned_at[i] = pinned_at[--n_pinned];
+            return;
+        }
+    }
+    dead("a Pinned destroyed where it was never built");
+}
+Pinned& shared_pinned() {
+    static Pinned p;
+    return p;
+}
+
 int bits_s(const Bits& b) { return b.s; }
 unsigned bits_u(const Bits& b) { return b.u; }
 

@@ -237,7 +237,7 @@ libclang pass runs once and not on every build.
 | `static constexpr` or `static const` data member of a number, `bool` or enum type | an associated constant (§7.3) of the member's own type, with the value C++ gives it: `shapes::Buffer::MAX`. A static data member that is not constant is left out, with the reason |
 | constructor | a constructor call, `Counter(10)`. **A class with a virtual function, its own or a base's, a `virtual` base, a constructor it or a base declares, a private or protected data member, or a member or base that is such a class or has no default constructor, is made only by a constructor**, as C++ makes it: it is no aggregate, or one whose members C++ makes by running code, and a literal of it is refused (`DZ0710`), since writing its fields would leave out a vtable, and a virtual call on it would crash, or step around what a constructor does. One that declares no constructor has the default one C++ gives it, `pr::Poly()`, where C++ gives one: not for an abstract class, nor for one with a member that cannot be made with no arguments. A class whose constructors all take arguments has no default, so what builds an element at its default, `List::resize`, is refused for it (`DZ0590`); a `List` of it is otherwise like any other. **A class C++ does not make by zeroing it** (no C++ POD: one with a vtable, a constructor, or a member's initialiser, `int cap = 16;`, or holding such a class) **is made at its default by its default constructor**, as `T()` makes it: a declaration with no value, `let p: pr::Poly`, a field left to its default, and an element `List::resize` builds hold what that constructor made, vtable and initialisers included. One that has no default constructor, an abstract class or one with a member that cannot be made with no arguments, has no default, and a declaration with no value of it is refused (`DZ0590`). A POD is all zero at its default, as C makes it |
 | destructor | **C++ runs it**, through its wrapper, where Dazzle drops the value, as it runs a Dazzle type's `drop`. The type is move-only, so it is never destroyed twice. An exception it throws is a panic naming it, ``C++ exception from `hz::Owner::~Owner` `` (§15.6) |
-| C++ copy constructor | not called: a class with a destructor is move-only whether or not it has one (D-0146). A class with no destructor is plain data, and copies as C copies it |
+| C++ copy constructor | not called: a class with a destructor, or that is not trivially copyable, is move-only whether or not it has one (D-0146). A trivially copyable class is plain data, and copies as C copies it |
 | `namespace A::B` | nested scope: `ns::A::B::thing`. An `inline` namespace adds no segment, as in C++ |
 | a `struct`, `class`, `union` or `enum` declared inside a C++ class | a type of its own, named through the class as through a namespace: `shapes::Buffer::Stats`, `shapes::Buffer::Mode::Write`. An unscoped one's enumerators are the class's, `shapes::Buffer::Dirty`. A private or protected one is not imported, and a public member using it is left out, saying so. A struct declared inside a C struct is C's, at file scope, and keeps its own name |
 | `enum` | `enum`, and each enumerator also an untyped integer constant at the header's scope (§18.38). Its variants are a closed set to `switch`, as a Dazzle enum's are, and reflection lists them with the values the header gave them (§13; D-0111). C and C++ let an enum hold a value none of its variants has: one that reaches a `switch` panics there, naming the value and the enum, `` `9` is none of `Color`'s variants ``, rather than running no arm |
@@ -317,11 +317,11 @@ and an `^mut sdl::SDL_Window` passes where `imgui::ImGui_ImplSDL3_InitForOpenGL`
 `imgui`'s, with no cast. The import that defines the type describes it; one that only
 declares it adds a name for it.
 
-An imported type with a non-trivial C++ destructor is **move-only in Dazzle**, which makes
-C++ RAII types obey Dazzle's rules automatically: Dazzle drops it once, and C++ runs the
-destructor. A copy constructor does not make it copyable, as it did before r188: through C,
-a copy would copy its bytes, and the destructor would then run on one resource twice
-(D-0146).
+An imported type with a non-trivial C++ destructor, or that C++ does not say is trivially
+copyable, is **move-only in Dazzle**, which makes C++ RAII types obey Dazzle's rules
+automatically: Dazzle drops it once, and C++ runs the destructor. A copy constructor does not
+make it copyable, as it did before r188: through C, a copy would copy its bytes, and the
+destructor would then run on one resource twice (D-0146).
 
 A C handle held by value, such as raylib's `Texture2D`, is plain data: Dazzle copies it, as
 C does. A struct that holds one and frees it declares a `drop`, and the `drop` makes it
@@ -474,14 +474,20 @@ C++ one never is: the C cannot read it. `[DECIDED — D-0146]`
 - **A class is a C struct of the same layout**: the same size and alignment, its public
   fields at their offsets, and the rest padding Dazzle cannot name, checked against C++'s
   layout when its wrappers compile. So it is a value like any other, held in a field or a
-  `List`, and its fields are read without a call. A class C++ cannot move by copying its
-  bytes, one whose move constructor or a member's is code, is kept on the heap and held by
-  pointer instead. A program sees no difference but the allocation.
+  `List`, and its fields are read without a call. **A class is moved as its bytes only when
+  C++ says it is trivially copyable.** Any other, one with a copy or move constructor or
+  assignment, a destructor or a vtable, its own or a member's or base's, or whose copy and
+  move constructors are all deleted, is kept on the heap and held by pointer instead, and
+  moving it moves the pointer: the object stays where its constructor built it, which
+  builds it there, with no temporary. One C++ hands out by reference or pointer is reached
+  as one Dazzle made is, through a pointer to it the runtime keeps for its address. A
+  program sees no difference but the allocation (T-0377).
 - **A program that wraps a header is linked by the C++ driver**, so the C++ runtime the
   library needs is there.
 
 Not reached yet, left out of the import with its reason, as anything §15.2 cannot map: a
-reference or a pointer returned to a class kept on the heap. A C++ class's bit-fields are
+member that holds a class kept on the heap or points to one, a function pointer taking or
+giving one, and a pointer to a pointer to one. A C++ class's bit-fields are
 placed in its C struct as a C header's are (§15.2): C and C++ lay out the same bit-field
 declarations alike on each ABI Dazzle targets, and the layout check holds the two to it. A
 wrapper over a declaration that does not

@@ -27,13 +27,19 @@ The user's answers on the design:
   field of a struct or an element of a `List`, and its fields are read without a call. A
   class C cannot move by its bytes, one with a move constructor that is code, is instead a
   pointer to a C++ object on the heap. That is a matter for the compiler, not the program.
+  **Amended 2026-12-05 by the user (T-0377, r221):** a class is moved as its bytes only
+  when C++ says it is trivially copyable; any other is kept on the heap and moved as the
+  pointer, and a constructor's result is built in place. A user copy constructor (a class
+  that keeps its own address) and copy and move constructors that are all deleted (one C++
+  never moves) had slipped through "a move constructor that is code".
 - **`#[export]` means what `#[export(c)]` does**: an `extern "C"` function with no
   mangling. Exporting to C++ goes, since there is no C++ output to put it in. Neither is
   built yet (§15.5).
 - **The proof is `examples/sdl3`'s ImGui panel**, built through C and used interactively.
 
-**What changes for a program.** Only one thing does. A C++ class with a destructor is
-move-only in Dazzle even when it has a copy constructor. Through C, copying it would copy
+**What changes for a program.** Only one thing does. A C++ class with a destructor, or
+since T-0377 any class kept on the heap, is move-only in Dazzle even when it has a copy
+constructor. Through C, copying it would copy
 its bytes, and the destructor would then run on the same resource twice. Calling the copy
 constructor through a wrapper on every copy would make `=` a call. Before r188, such a
 class was an ordinary value. `clone()` through the copy constructor would be the way back,

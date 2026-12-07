@@ -1,4 +1,5 @@
 panic!
+relocated true true true true true
 counted 1 2 3 100 19 4 true true
 replaced 6 8
 live inside 25
@@ -26,4 +27,4 @@ members 8 5 1 2 3 3 3 -1 4
 destroyed 1
 sum 61
 panic: C++ exception from `hz::ThrowsOps::operator+`: past 100
-src/main.dz:296
+src/main.dz:327

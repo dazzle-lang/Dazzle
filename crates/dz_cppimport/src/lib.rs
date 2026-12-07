@@ -100,9 +100,11 @@ pub struct Layout {
     pub fields: Vec<FieldAt>,
     /// C++ runs code when one dies: a destructor it declares, or one a member or base has.
     pub destructs: bool,
-    /// Its move is code of its own, a move constructor it declares or a member's: copying
-    /// its bytes would leave it wrong, as a class that keeps its own address is. The C
-    /// output keeps one on the heap, and moves the pointer to it (T-0352).
+    /// It is not trivially copyable: a copy or move constructor or assignment, a destructor
+    /// or a vtable, its own or a base's or a member's, or copy and move constructors all
+    /// deleted. Copying its bytes may leave it wrong, as a class that keeps its own address
+    /// is, or move what C++ never moves. The C output keeps one on the heap, and moves the
+    /// pointer to it (T-0352, T-0377).
     pub boxed: bool,
     /// It has a public constructor taking no arguments, which makes a moved-from one again.
     pub default_ctor: bool,
