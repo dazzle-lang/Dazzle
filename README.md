@@ -170,10 +170,13 @@ fn main() {
 }
 ```
 
-`add_notice` doesn't take an allocator. The compiler places the new string's
-storage in the region associated with the list it receives. Call the helper
-with a list owned by another scope, and the allocation follows that scope.
-You can inspect placement decisions using `dz placements`.
+Nothing in `add_notice` says where the new string's memory comes from. In Rust
+or C++ it would be a heap allocation, freed string by string; in Zig or Odin
+you would pass an allocator. In Dazzle the compiler decides: the string goes
+into the same memory as the list it's pushed into, here `main`'s scope, and is
+released with it in one step when `main` ends. Call `add_notice` with a list
+from another scope, and the string follows that scope. When the compiler can't
+prove that's safe, it uses the heap. `dz placements` shows each decision.
 
 [Follow allocations across two calls](https://dazzle-lang.github.io/tour/memory-placement/)
 
