@@ -1523,8 +1523,9 @@ fn import_headers(
 /// standard library failing to import `stdlib.h`, and of a link that found no `crt1.o` or
 /// `libc.so` (T-0347). On Linux they are a package of their own, which a desktop install
 /// often leaves out and the TCC shipped with `dz` cannot do without; a C compiler is not
-/// what is missing, so naming one would send the user the wrong way. Elsewhere they come
-/// with the compiler's tools.
+/// what is missing, so naming one would send the user the wrong way. On Windows a machine
+/// with no Visual Studio reads the bundled TCC's (`dz_cppimport`, `tcc_headers`), so this is
+/// said only where neither is. Elsewhere they come with the compiler's tools.
 pub fn libc_dev_help(os: &str) -> &'static str {
     match os {
         "linux" => {
@@ -1536,6 +1537,11 @@ pub fn libc_dev_help(os: &str) -> &'static str {
         "macos" => {
             "the C library's headers come with Xcode's command line tools: install them with \
              `xcode-select --install` (spec §14.2)"
+        }
+        "windows" => {
+            "the C library's headers come with Visual Studio's C++ workload, or with the TCC a \
+             release of Dazzle carries in `lib/tcc/`: run the `dz` of a release, or install \
+             Visual Studio's \"Desktop development with C++\" (spec §14.2)"
         }
         _ => {
             "the C library's headers come with the C++ compiler; check that one is installed \

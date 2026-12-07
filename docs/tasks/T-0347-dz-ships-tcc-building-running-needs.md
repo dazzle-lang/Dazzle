@@ -132,10 +132,16 @@ system's compiler there.
   looks for MSVC's and the Windows SDK's headers (`crates/dz_cppimport/src/clang.rs`,
   `arguments`, passes no system folders on Windows). Its help is wrong there too: "the C
   library's headers come with the C++ compiler" (`libc_dev_help` has no Windows case).
-  **Needs the user's call**: with no Visual Studio found, should the import read the bundled
-  TCC's own `include/` (its C library's and Windows API headers, from mingw-w64)? `std` would
-  then be checked against other headers in that case than in a build with Visual Studio,
-  which the user weighed against musl on Linux; here there is no other set to read.
+  **Decided 2026-12-07 (the user): with no Visual Studio, the import reads the bundled TCC's
+  own headers.** Built: `dz_cppimport`'s `tcc_headers` gives the release's
+  `lib/tcc/include` when no `INCLUDE` is set and no Windows SDK's `ucrt/stdlib.h` is under
+  `Windows Kits/10/Include` (`msvc_headers`), and `arguments` then passes
+  `--target=x86_64-w64-windows-gnu -nostdlibinc` and `-isystem` for `include` and
+  `include/winapi`, mingw-w64's, as TCC compiles against. `std` is checked against those
+  there, not Microsoft's: there is no other set on that machine. `libc_dev_help` has a
+  Windows case, naming a release's TCC or Visual Studio's C++ workload, for a `dz` with
+  neither. **Not yet tried**: the release workflow's no-compiler step is the test; take its
+  `continue-on-error` off once it passes.
 
 **Done when** a machine with Dazzle installed and no C compiler runs `dz new hello && dz run
 hello` on Linux or Windows, and `tests/run` passes through the bundled TCC on both. macOS
@@ -151,7 +157,7 @@ builds with Xcode's clang (the user, 2026-12-06).
 | Building TinyCC, packaging it, the smoke test | `tools/release.py` (`cmd_tcc`, `cmd_package`, `cmd_smoke`) |
 | What to install for the C library's files, per system | `crates/dz_project/src/lib.rs` (`libc_dev_help`, used by the `std` import's `DZ0702`) |
 | A link missing the C library's own files | `crates/dz/src/build.rs` (`libc_missing`), `crates/dz/src/cbuild.rs` (`link_failed`) |
-| Where libclang finds the system headers `std` imports | `crates/dz_cppimport/src/clang.rs` (`arguments`, `macos_sysroot`) |
+| Where libclang finds the system headers `std` imports | `crates/dz_cppimport/src/clang.rs` (`arguments`, `macos_sysroot`, `tcc_headers`, `msvc_headers`) |
 | The release and CI steps | `.github/workflows/release.yml` (Build TCC), `.github/workflows/ci.yml` (Bundled TCC, which runs every `the_bundled_tcc_*` test) |
 | The tests | `crates/dz/tests/run.rs` (`the_bundled_tcc_builds_every_c_program`, `the_bundled_tcc_says_what_to_install_without_the_c_librarys_files`), `crates/dz/src/build.rs` (`a_missing_c_library_is_told_apart`, `the_c_librarys_files_are_named_per_system`) |
 | Trying Linux without `libc6-dev` | `bwrap --bind / / --dev /dev --proc /proc --tmpfs /usr/include --tmpfs /usr/lib/x86_64-linux-gnu`, then `--ro-bind` back each run-time `.so` that `dz`, libclang and the program load (`ldd` lists them) |

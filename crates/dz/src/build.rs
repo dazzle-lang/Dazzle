@@ -410,8 +410,8 @@ mod tests {
     }
 
     /// T-0347: what to install for the C library's files names each distribution's package
-    /// on Linux, Xcode's tools on macOS, and no C compiler on Linux, since that is not what
-    /// is missing. Asked of each system by name, so it means the same on every host.
+    /// on Linux, Xcode's tools on macOS, a release's TCC or Visual Studio on Windows, and no
+    /// C compiler on Linux, since that is not what is missing. Asked of each system by name, so it means the same on every host.
     #[test]
     fn the_c_librarys_files_are_named_per_system() {
         let linux = dz_project::libc_dev_help("linux");
@@ -420,6 +420,9 @@ mod tests {
         }
         assert!(!linux.contains("compiler"), "{linux}");
         assert!(dz_project::libc_dev_help("macos").contains("xcode-select --install"));
-        assert!(dz_project::libc_dev_help("windows").contains("C++ compiler"));
+        // A machine with no Visual Studio reads the bundled TCC's headers, so one that
+        // gets here has neither.
+        let windows = dz_project::libc_dev_help("windows");
+        assert!(windows.contains("lib/tcc/") && windows.contains("Desktop development with C++"));
     }
 }

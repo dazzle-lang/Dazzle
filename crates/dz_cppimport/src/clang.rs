@@ -175,9 +175,65 @@ fn arguments(req: &Request<'_>) -> Vec<String> {
         args.push("-isysroot".to_owned());
         args.push(sdk);
     }
+    if let Some(tcc) = tcc_headers() {
+        // No Visual Studio to read the C library's headers from, so the bundled TCC's are
+        // read, the headers it compiles the program against: its C library's and the Windows
+        // API's, which are mingw-w64's, as a mingw target reads them (T-0347). Clang's own
+        // `stddef.h` and the rest still come first, as they do for that target.
+        args.push("--target=x86_64-w64-windows-gnu".to_owned());
+        args.push("-nostdlibinc".to_owned());
+        for dir in [tcc.to_path_buf(), tcc.join("winapi")] {
+            args.push("-isystem".to_owned());
+            args.push(dir.display().to_string());
+        }
+    }
     args.extend(req.include_dirs.iter().map(|d| format!("-I{}", d.display())));
     args.extend(req.defines.iter().map(|d| format!("-D{d}")));
     args
+}
+
+/// The `include/` of the TCC a release carries, on a Windows machine with no Visual Studio to
+/// read the C library's headers from (T-0347, the user's call, 2026-12-07). `None` elsewhere,
+/// where Visual Studio is, and with no bundled TCC. `std` is then checked against mingw-w64's
+/// headers, not Microsoft's: there is no other set on that machine, and they are the ones
+/// TCC compiles it with.
+fn tcc_headers() -> Option<&'static Path> {
+    if !cfg!(windows) {
+        return None;
+    }
+    static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
+    DIR.get_or_init(|| {
+        if msvc_headers() {
+            return None;
+        }
+        let exe = std::env::current_exe().ok()?;
+        let dir = exe.parent()?;
+        // Where `dz` finds the bundled TCC itself (`toolchain::bundled_tcc`).
+        [Some(dir.join("lib")), dir.parent().map(|p| p.join("lib"))]
+            .into_iter()
+            .flatten()
+            .map(|lib| lib.join("tcc").join("include"))
+            .find(|inc| inc.join("stdlib.h").is_file())
+    })
+    .as_deref()
+}
+
+/// Whether libclang can find Microsoft's C library headers: a developer prompt's `INCLUDE`,
+/// or the Windows SDK's Universal CRT where its installer puts it. libclang needs that and
+/// Visual Studio's own headers both, which come together: the SDK is part of the C++
+/// workload.
+fn msvc_headers() -> bool {
+    if std::env::var_os("INCLUDE").is_some_and(|i| !i.is_empty()) {
+        return true;
+    }
+    let root = std::env::var_os("ProgramFiles(x86)")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\Program Files (x86)"));
+    let Ok(versions) = std::fs::read_dir(root.join("Windows Kits").join("10").join("Include"))
+    else {
+        return false;
+    };
+    versions.flatten().any(|v| v.path().join("ucrt").join("stdlib.h").is_file())
 }
 
 /// The active macOS SDK, asked for once. `None` everywhere else, and on a macOS without
