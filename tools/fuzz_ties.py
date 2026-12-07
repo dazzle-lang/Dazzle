@@ -113,11 +113,11 @@ fn grow_map(m: &mut HashMap<String, i32>) kills m@items, m[*] {
     }
 }
 
-fn pick_int(xs: &List<i32>) -> &i32 {
+fn pick_int(xs: &List<i32>) -> &i32 in xs@items {
     return &xs[0]
 }
 
-fn pick_name(xs: &List<String>) -> &str {
+fn pick_name(xs: &List<String>) -> &str in xs[*]@text {
     return xs[0].as_str()
 }
 

@@ -83,7 +83,7 @@ view struct Look {
     m_of: &List<i32>
     tie @of = m_of
 
-    pub Look(of: &List<i32>) {
+    pub Look(of: &List<i32> into @of) {
         m_of = of
     }
 
