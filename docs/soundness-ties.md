@@ -1,0 +1,270 @@
+# Why ties are sound
+
+The argument that a program the checker accepts never uses a view after the memory it points
+into has moved or been freed (spec §6.7). It is a proof sketch, not a mechanised proof. It
+says what each rule is for, what the argument assumes, and where it is thinnest, so that a
+rule changed later can be checked against the reason it exists. Writing it found one hole,
+T-0469 (section 6); everything else below holds as the rules are written.
+
+Read §6.7 first. This document cites its rules rather than restating them.
+
+## 1. The claim
+
+**Theorem.** Take a program the checker accepts, with no `unsafe` of its own. In every run
+of it, every read or write through a view (a reference, a slice, a `&str`, a view struct,
+a closure's capture) reaches memory that, at that moment, is allocated and holds the value
+the view was made to reach: not freed, not moved, not reallocated, and not a union's or an
+optional's payload under another variant.
+
+The argument assumes the following trusted base. §1.1 lists each of these as a place where
+the promise ends:
+
+- **A1. `std`'s hand-written clauses are true.** The containers' `kills`, `in` and `sends`
+  are written over `unsafe` bodies. A debug build checks them at run time (T-0116); nothing
+  proves them.
+- **A2. The C and C++ a program calls do what their recipes say.** That covers `frees`,
+  `spans` and `keeps` (§15.1), and an `extern fn` result's elided `in`, which is anywhere in
+  its one view input. A call with no clause to read kills everything reachable through its
+  `&mut` and `^mut` arguments, which is sound only if C does not keep what it was given.
+  Keeping it is what `keeps` must say.
+- **A3. Moves are checked** (§6.4): no use after a move, no double drop. That is a check of
+  its own; this argument rests on it.
+- **A4. Placement keeps a region for as long as anything placed in it lives** (§14.6).
+  Freeing a region is then the drop of what is in it, an event this argument already counts.
+  Whether placement keeps that promise is a separate argument, and it is what `@home` and
+  `sends` exist for.
+- **A5. A panic ends the program** (§9.8). No unwinding runs a `drop` at a point the analysis
+  did not walk.
+- **A6. The checker implements these rules.** This document argues that the rules are
+  sound, not that `crates/dz_flow/src/ties/` follows them. The tests are the evidence for
+  that (section 8).
+
+The theorem does not cover leaks, which are not part of the promise, nor indices, which are
+checked at run time in every build (§5.3).
+
+## 2. The model
+
+**Places.** A place is a root followed by steps. A root is a local, a parameter or a static.
+A step is a field, an element (`[*]`, or one a known index names), the storage behind an
+owning pointer, or a tie, which is a public name for a path (`self@items`). Places form a
+tree under each root. What a place owns is under it, in two kinds of memory:
+
+- **its own bytes**: the value with its fields held inline, down to any owning pointer.
+  This includes a short `String`'s text (`@text`) and every element of a fixed array.
+- **what it owns behind pointers**: a `List`'s array (`@items`) and, through that, each
+  element's own bytes.
+
+**Views.** A view carries two places, as `crates/dz_flow/src/ties/body.rs` keeps them: its
+**target**, what it means, and its **tie**, the place whose bytes hold the address it reads.
+For `&xs[i]` the target is `xs[*]` but the tie is `xs@items`, since the element lives in the
+array. A later view of what the element owns follows the target: `xs[i].as_str()` of a long
+string is in `xs[*]@text`, which survives the array growing.
+
+**Events.** A run changes what memory is valid only through these primitive events at a
+place `Q`:
+
+| Event | What dies under `Q` |
+|---|---|
+| a move or a drop of `Q` | everything: its own bytes move or are freed, and so is all it owns |
+| a write of `Q` (assignment) | what the old value owned, and any payload whose variant may change; its plain inline bytes are rewritten in place |
+| reallocation inside a `std` body | whatever that body's clause names (A1) |
+| a region freed | the values placed in it, each already dropped (A4) |
+
+**A kill ends a view** when the kill's place is the view's tie, or holds it (an ancestor),
+and the kill's reach covers it. A kill strictly inside the tie does not end the view
+(§6.7). This is `Origin::ended_by` with its `Reach`.
+
+**Lemma 0 (the events are all of it).** In safe code, every way memory under a view's tie
+can be freed, moved or given another variant is one of these events at a place covering
+that tie. Three things make this true:
+
+- **A write leaves plain bytes where they are.** `p.x = 1` changes the value at an address
+  that stays valid, and any bit pattern written is a value of the field's type. This is the
+  aliasing Dazzle keeps and Rust refuses: a `&mut` beside a `&` reading the same `i32` is
+  defined, because the C that `dz_c` emits assumes nothing about aliasing. It writes no
+  `restrict` and compiles with `-fno-strict-aliasing` (invariant 7).
+- **A payload is the exception, and is counted.** A write of a union or an optional may
+  change its variant, so a write's reach covers payloads.
+- **Nothing else frees memory.** Safe code holds no raw pointer it can read or free (§5.2).
+  Allocators and reallocation are `std`'s, under A1.
+
+## 3. A function reaches only what its signature shows
+
+**Lemma 1 (reach).** In safe code, an activation of a function can cause an event, or read
+memory, only at places reachable from its own locals, its parameters and the statics it
+names. There are no hidden paths into a caller's memory:
+
+- **No raw pointer is followed** outside `unsafe` (§5.2). A pointer stored in a struct, the
+  one way two names for one `World` could hide from the check, needs `unsafe` to use (§6.7,
+  "What stays unchecked").
+- **`&T` is read-only all the way down** (§5.2), so an argument given as `&` is the site of
+  no event at all.
+- **A view lives only where a reference does** (D-0093). It is never in a plain struct's
+  field, a plain type argument, a union payload or a static (`DZ0517`). So a function cannot
+  find, through the heap, a view of its caller's memory that the caller did not hand it. A
+  container that holds views is itself a view (D-0136), lives in a local, and dies whole
+  when anything it views is killed.
+- **A closure is a view** (§7.8). It captures by reference, its captures are views placed by
+  the same rule, and it kills nothing it captured (`DZ0438`).
+- **An `Rc`'s value** may be reached from any `Rc` of its type, so the check takes every
+  value of that type as one place (§14.5). That is coarse but never misses an alias.
+
+## 4. Clauses say everything a call kills
+
+**Lemma 2 (clauses cover effects).** For every function `f` with a body, every event an
+activation of `f` causes (its own and its callees') at a place reachable from a parameter
+or a static is covered by `f`'s `kills` clause, with the activation's arguments substituted
+for the parameters. "Covered" means at or under a path the clause names, within the reach a
+`&mut` allows: a function lent `w` can free what `w` owns but cannot move `w`.
+
+*Proof*, by induction on how deep the event happens in the run-time call stack, counted from
+`f`'s activation. The depth is finite at any moment, even under recursion.
+
+- **Depth 0.** The event is an assignment, a move or a drop written in `f`'s body. The
+  analysis records it among the body's kills. A kill the clause leaves out is `DZ0415`, so
+  the clause covers it (D-0135).
+- **Depth k + 1.** The event happens inside a callee `g`, called at a call `c` in `f`'s body.
+  By induction, `g`'s clause covers it at `c`'s arguments. The analysis adds `g`'s clause,
+  substituted at those arguments, to `f`'s kills, and `f`'s clause must cover that in turn.
+  Substitution is sound because the event's place is reachable from `g`'s parameter, so
+  from `c`'s argument, so (Lemma 1) from `f`'s roots. An argument whose provenance the
+  analysis lost is refused in safe code (`DZ0436`, T-0275); it is never assumed to point
+  nowhere.
+
+The induction runs over the run-time stack, not over the call graph. That is why a
+recursive function may assume its own clause while its body is checked: every actual event
+sits at some finite depth.
+
+**Calls whose body is not known statically.** For trait methods, overrides, function-type
+values and closures, the analysis reads the declared clause. Every body such a call can
+reach has a clause covered by it: an implementation by its trait's (`DZ0573`), an override
+by the method it overrides (`DZ0909`), a stored function by its function type (`DZ0568`).
+Covering is transitive. A clause cannot be widened by passing through a container, because
+a function type inside a generic argument or behind `&mut` must match exactly (r169), so
+`List<fn(…) kills l.lines>` is not a `List<fn(…)>`. A call into C reads its recipe, or
+kills everything reachable through its pointers (A2).
+
+**Statics.** A static is a root every function may name, so its kills are named in the
+clause of every function up to an entry point (D-0094 point 7). A kill of a static is
+therefore never hidden from a caller.
+
+## 5. Inside a body, the parameters are apart
+
+Lemma 2 says what a call kills. To trust a callee's own analysis, which checks its body
+once for every caller, one more thing is needed: the callee treats its roots as separate
+places. A kill through `p` ends only views the callee reached through `p`.
+
+**Lemma 3 (separation).** At every call, memory the callee's clause kills through parameter
+`p` is reachable through no other argument (`DZ0420`, D-0094 point 1). That rules out an
+argument pointing into it or one pointing at what owns it: `append_copy(&mut ys, &ys)` is
+refused, and so is `&ys[0]` beside `&mut ys` when `ys@items` dies. By Lemma 2, what the
+callee kills through `p` is within its clause on `p`, so no view the callee holds through
+another parameter `q` is in it. The callee's assumption holds for every caller.
+
+**The hole.** The callee's roots include the statics it names, and Lemma 3 as `DZ0420`
+states it compares arguments only with each other. Section 6 shows what that misses.
+
+## 6. Where the argument fails: T-0469
+
+A static is one of the callee's roots, so Lemma 3 must keep arguments apart from the statics
+the callee names as well as from each other. It does that only for statics the callee
+**kills** by name: its clause names them, so a caller handing in `&SCORES.list[0]` sees the
+kill and gets `DZ0413`. It does not do it for a static the callee only **reads** by name,
+because no signature says which statics a body reads:
+
+```dz
+#[main_thread]
+fn grow_and_read(xs: &mut List<i32>) kills xs@items {
+    let first = &SCORES.list[0]
+    for i in 0..100000 {
+        xs.push(i)
+    }
+    println!("{}", first)
+}
+
+grow_and_read(&mut SCORES.list)    // accepted; prints 15892688, not 5
+```
+
+Inside the body, `xs@items` and `SCORES.list@items` are separate roots, so the push leaves
+`first` alive. At the call, the clause kills `xs@items`, no other argument reaches it, and
+the caller holds no view of its own into `SCORES`. Every rule is followed, and the program
+reads freed memory. T-0469 records the program and three ways to close it. The narrowest is
+to have a kill through a parameter end, inside the body, any view of a static of a type the
+parameter could be. That keeps every signature as it is. The choice is a design call on
+D-0094.
+
+The `Rc` case is the same shape, and is closed: every value of an `Rc`'s type is one place,
+inside a body and at a call (§14.5, `tests/errors/kill_beside_an_rc_to_the_same_value.dz`).
+
+## 7. Inside a body, the analysis over-approximates
+
+**Lemma 4 (the walk).** At every use of a view, the analysis's set of origins for it
+includes every place the view could point into on any path to that use, and every kill on
+any path since the view was made has been applied to them:
+
+- **Provenance is a may-set.** At a join after `if`, `switch`, `or` or `break`, states merge
+  by union (`merge_state`). A view that may be in either of two places is checked against
+  both.
+- **Loops run to a fixed point.** A loop body is walked again from the merged state until
+  nothing changes. A loop that does not settle within 32 passes, or whose provenance exceeds
+  64 places, is marked incomplete, and incomplete safe code is refused (`DZ0436`) rather
+  than accepted. A `for`'s own iterator is read again at the head of each pass, so a body
+  that kills what it iterates is caught on the next pass.
+- **Indices are told apart only when they provably differ.** Two literals that differ, or
+  one non-`mut` local plus two different constants. Such a local keeps its value until its
+  binding runs again, at which point every index naming it is forgotten (T-0168).
+  Arithmetic wraps (§5.1), so an offset is used only below half the index type's range,
+  where two different constants never meet (T-0390).
+- **Results say where they point.** Every result that points says `in` (`DZ0439`). The body
+  is held to it (`DZ0414`), and a caller ties the result to the substituted places. `@*`
+  means anywhere under a place, and is taken that way. A view struct names a tie for each
+  thing it views, and a constructor fills each with `into @t`. A struct over an argument
+  with no `into` is `DZ0414`.
+- **A drop reads views.** A value whose `drop` may read its views uses them where it is
+  dropped or overwritten, so a view struct with a `drop` outliving what it views is
+  `DZ0413`.
+
+**Putting it together.** Suppose a view `v` is used at a point where its memory has died.
+By Lemma 0, some event `e` at a place covering `v`'s tie caused it. Either `e` is in the
+body that holds `v`, so Lemma 4 applied it to `v`'s origins and the use is `DZ0413`. Or `e`
+happens inside a call in that body, so Lemma 2 puts it under the call's substituted clause,
+which the walk applies the same way. Or `e` happens in a caller while `v` lives in a callee,
+which cannot be: the callee's activation is on the stack, and its caller is suspended.
+Lemma 3 covers the remaining case, `e` inside the body through a root other than the one
+`v` came through. That leaves only the trusted base, and T-0469.
+
+## 8. Threads
+
+§22 extends the promise across threads by reducing them to the single-threaded argument.
+Memory another thread can see is, for that span, owned by one thread, frozen, or behind a
+type that synchronises (§22.1). "Frozen" is a statement about ties: nothing writes or kills
+that memory while the threads that share it run.
+
+- **Two calls that run at once may not both reach a place one of them writes** (`DZ0424`,
+  §22.3). That is Lemma 3 again, applied between calls instead of between parameters.
+- **A `parallel for` pass writes only its own element** (`DZ0430`, `DZ0433`). A function
+  that lets another thread write a parameter says so with `lends`, and its callers keep that
+  argument apart from their others (§22.12).
+- **What crosses is `Send` or `Share`** (§22.2), and `&` is read-only all the way down. So
+  a shared `&` is the site of no event on any thread.
+- **`spawn` takes no views**, only values, so no thread outlives the frame its references
+  point into.
+
+Under these rules, no event on another thread can reach the memory a view on this thread
+depends on while the view lives. Each thread's run is then a single-threaded run as far as
+its views are concerned, and sections 3 to 7 apply. The trusted base grows by `std`'s
+hand-written `Send` and `Share` implementations, the same kind of trust as A1. Thread
+sanitizer runs in CI on both clang and GCC.
+
+## 9. What would make this stronger
+
+- **Close T-0469.**
+- **An executable oracle.** A debug build could tag each view with the generation of the
+  allocation it points into and check the tag on every use. That would turn the test corpus
+  and the fuzzers into a search for programs the checker accepts and the run refuses. CI's
+  sanitizer job finds use after free only where a test program happens to commit one; a
+  generation check would also catch a stale read that a later allocation at the same
+  address hides.
+- **A mechanised core.** Places, the four events, clauses, and the one-argument rule are a
+  small calculus. Lemmas 2 and 3 are the parts worth a proof assistant, since they are what
+  every caller relies on and no test can cover every caller.
