@@ -2591,6 +2591,21 @@ impl<'a> Ctx<'a> {
         );
     }
 
+    /// Report what [`ties::check_fn_types`] found, each with its fix where it has one: the
+    /// `in p@*` a function type must say, which keeps the reading it had with none (T-0465).
+    pub(crate) fn report_fn_types(&mut self, found: Vec<ties::FnTypeError>) {
+        for ties::FnTypeError { error: e, fix } in found {
+            let mut d = Diagnostic::error(e.code, e.message)
+                .at(self.file, e.span, e.label)
+                .with_help(e.help);
+            if let Some((span, text)) = fix {
+                let title = format!("write `{}`", text.trim());
+                d = d.with_fix(title, vec![Edit { file: self.file, span, text }]);
+            }
+            self.diags.push(d);
+        }
+    }
+
     /// Render a type for a diagnostic.
     pub(crate) fn name_of(&self, t: &Ty) -> String {
         type_name(self.res, t)
@@ -3108,10 +3123,20 @@ impl<'a> Ctx<'a> {
         // at the type that holds them.
         let ret_span = f.ret.as_ref().map_or(f.name.span, |r| r.span);
         let spans = f.params.iter().map(|p| p.ty.span).chain(std::iter::repeat(ret_span));
-        for (t, span) in sig.params.iter().map(|p| &p.ty).chain([&sig.ret]).zip(spans) {
-            for e in ties::check_fn_types(&self.table, self.res, self.module, t, span) {
-                self.error_help(e.code, e.span, e.message, e.label, e.help);
-            }
+        // The written types, where they line up with the signature's, for a fix's place.
+        let aligned = sig.params.len() == f.params.len();
+        let written = f
+            .params
+            .iter()
+            .map(|p| aligned.then_some(&p.ty))
+            .chain(std::iter::repeat(None))
+            .take(sig.params.len())
+            .chain([f.ret.as_ref()]);
+        for ((t, span), ast) in
+            sig.params.iter().map(|p| &p.ty).chain([&sig.ret]).zip(spans).zip(written)
+        {
+            let found = ties::check_fn_types(&self.table, self.res, self.module, t, ast, span);
+            self.report_fn_types(found);
         }
         let scope = ties::Scope {
             table: &self.table,

@@ -2,7 +2,7 @@
 id: T-0466
 title: Confirm macOS arm64 reports a large frame's stack overflow as a panic
 milestone: M12
-status: open
+status: done
 kind: bug
 area: codegen
 ---
@@ -17,6 +17,9 @@ probes a large frame page by page (`___chkstk_darwin`) before it moves the stack
 so the fault is at the guard page with the pointer still high, and the fault handler, which
 judged by the pointer alone, left it to the default `SIGSEGV`. The handler now also counts
 a fault address within reach of the stack's end. No Mac is at hand, so only CI can show it.
+
+**Confirmed** (2026-12-07): run 47849134870, at 208dd68a, passed `a_stack_overflow_is_a_panic`
+on the macOS row, so the fault address was the right test.
 
 **To do.** Read the macOS job of the first CI run on `master` at or after 208dd68a (`gh run
 list --branch master`, then `gh run view <id> --log-failed`). If `a_stack_overflow_is_a_panic`

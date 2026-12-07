@@ -693,12 +693,36 @@ pub fn untied_result(scope: &Scope<'_>, f: &dz_ast::FnDecl) -> Option<UntiedResu
     }
 }
 
-/// [`untied_result`] for a function type, written at `span`: a result holding a view, with
-/// no `in`, is in the type's one view input, so none or several is an error, with the same
-/// exemptions. There is no fix to offer, since the type's parameters may have no names.
-fn untied_fn_type(scope: &Scope<'_>, names: &[String], span: Span) -> Option<Error> {
+/// A mistake in a function type's clauses, and the edit that mends it where one is certain.
+pub struct FnTypeError {
+    pub error: Error,
+    /// ` in p@*`, inserted after the type's result: what a result with no `in` meant before
+    /// D-0155 reached function types (T-0465), so applying it changes no program's meaning.
+    pub fix: Option<(Span, String)>,
+}
+
+impl From<Error> for FnTypeError {
+    fn from(error: Error) -> Self {
+        FnTypeError { error, fix: None }
+    }
+}
+
+/// [`untied_result`] for a function type, written at `span`: a result holding a view says
+/// `in`, as a declaration's does (D-0155, T-0465), so none is an error, with the same
+/// exemptions. `ret_end` is where the type's result ends in the source, when it is known:
+/// with one view input, and that input named, the `in` to write is certain.
+fn untied_fn_type(
+    scope: &Scope<'_>,
+    names: &[String],
+    span: Span,
+    ret_end: Option<u32>,
+) -> Option<FnTypeError> {
     let sig = scope.sig;
-    if !sig.ret_ties.is_empty() || !holds_view(scope.table, &sig.ret, false) {
+    // `in x@home` says where too (T-0313).
+    if !sig.ret_ties.is_empty()
+        || !sig.ret_home.is_empty()
+        || !holds_view(scope.table, &sig.ret, false)
+    {
         return None;
     }
     let inputs: Vec<String> = sig
@@ -713,7 +737,46 @@ fn untied_fn_type(scope: &Scope<'_>, names: &[String], span: Span) -> Option<Err
         .collect();
     let shown = crate::type_name(scope.res, &sig.ret);
     match inputs.len() {
-        1 => None,
+        1 => {
+            // Unlike a declaration's, a function type's result has no body to say where in
+            // its input it is, so the clause that keeps the old reading is `@*`; the author
+            // may narrow it, and every function stored in it is then held to less.
+            let at = sig.params.iter().position(|p| view_input(scope.table, &p.ty));
+            let name = at.and_then(|i| names.get(i)).filter(|n| !n.is_empty());
+            let (help, fix) = match name {
+                Some(n) => {
+                    let clause = format!("in {n}@*");
+                    (
+                        format!(
+                            "say where in `{n}` a function stored here may return: `{clause}` \
+                             is anywhere in it, what it owns included; a narrower place, as a \
+                             declaration's `in` names one, holds every function stored here to \
+                             it (spec §6.7)"
+                        ),
+                        ret_end.map(|end| (Span::at(end as usize), format!(" {clause}"))),
+                    )
+                }
+                None => (
+                    "name the parameter and say where in it the result points: `fn(a: &T) -> \
+                     &T in a@*` is anywhere in `a` (spec §6.7)"
+                        .to_owned(),
+                    None,
+                ),
+            };
+            Some(FnTypeError {
+                error: error(
+                    codes::RESULT_IN_MISSING,
+                    span,
+                    format!(
+                        "this function type returns `{shown}`, which holds a view, and says no \
+                         `in`"
+                    ),
+                    "no `in` says where this points",
+                    help,
+                ),
+                fix,
+            })
+        }
         0 => {
             let tied = |t: &Ty| matches!(t, Ty::Ref { .. } | Ty::Slice { .. } | Ty::Str | Ty::CStr);
             if !holds(scope.table, &sig.ret, false, tied, false, 0)
@@ -721,7 +784,7 @@ fn untied_fn_type(scope: &Scope<'_>, names: &[String], span: Span) -> Option<Err
             {
                 return None;
             }
-            Some(error(
+            Some(FnTypeError::from(error(
                 codes::RESULT_TIED_TO_NOTHING,
                 span,
                 format!(
@@ -732,7 +795,7 @@ fn untied_fn_type(scope: &Scope<'_>, names: &[String], span: Span) -> Option<Err
                 "a function stored here could only return memory that never dies: make the \
                  result `const &str`, something owned (`String`, `List`), or take what it \
                  points into as a parameter (spec §6.7)",
-            ))
+            )))
         }
         _ => {
             let named = names.len() == sig.params.len() && names.iter().all(|n| !n.is_empty());
@@ -754,7 +817,7 @@ fn untied_fn_type(scope: &Scope<'_>, names: &[String], span: Span) -> Option<Err
                  -> &T in a`, or `in (a, b)` if it may be in either (spec §6.7)"
                     .to_owned()
             };
-            Some(error(
+            Some(FnTypeError::from(error(
                 codes::RESULT_TIE_AMBIGUOUS,
                 span,
                 format!(
@@ -764,7 +827,7 @@ fn untied_fn_type(scope: &Scope<'_>, names: &[String], span: Span) -> Option<Err
                 ),
                 "no `in` says where this points",
                 help,
-            ))
+            )))
         }
     }
 }
@@ -1510,38 +1573,75 @@ pub fn fn_type_sig(params: &[Ty], ret: &Ty, kills: &FnKills) -> FnSig {
 /// Every mistake in the clauses of the function types inside `ty`, written at `span`: a
 /// path that names nothing, a kill through a parameter the function cannot change, an `in`
 /// on a result that holds no view, and a result holding a view that does not say where it
-/// points, as a declaration's must (spec §6.7).
+/// points, as a declaration's must (spec §6.7). `ast` is the type as written, where there is
+/// one, so a missing `in` can be inserted after the result it follows.
 pub fn check_fn_types(
     table: &TypeTable,
     res: &Resolution,
     module: ModuleId,
     ty: &Ty,
+    ast: Option<&dz_ast::Type>,
     span: Span,
-) -> Vec<Error> {
+) -> Vec<FnTypeError> {
     let mut out = Vec::new();
-    fn_types(table, res, module, ty, span, &mut out, 0);
+    fn_types(table, res, module, ty, ast, span, &mut out, 0);
     out
 }
 
+/// The written type that stands for `ty`'s part, followed as far as the two have the same
+/// shape. An alias, a pack, or a generic's arguments end it: no fix is offered there.
+fn written_fn(
+    ast: Option<&dz_ast::Type>,
+    arity: usize,
+) -> Option<(&[dz_ast::Type], Option<&dz_ast::Type>)> {
+    match &ast?.kind {
+        dz_ast::TypeKind::Fn { params, ret, .. } if params.len() == arity => {
+            Some((params, ret.as_deref()))
+        }
+        _ => None,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn fn_types(
     table: &TypeTable,
     res: &Resolution,
     module: ModuleId,
     ty: &Ty,
+    ast: Option<&dz_ast::Type>,
     span: Span,
-    out: &mut Vec<Error>,
+    found: &mut Vec<FnTypeError>,
     depth: usize,
 ) {
     if depth > MAX_DEPTH {
         return;
     }
-    let mut inner = |t: &Ty| fn_types(table, res, module, t, span, out, depth + 1);
+    let mut inner = |t: &Ty, a: Option<&dz_ast::Type>| {
+        fn_types(table, res, module, t, a, span, found, depth + 1)
+    };
+    // What `ast` wraps, where it wraps what `ty` does.
+    let wrapped = match ast.map(|a| &a.kind) {
+        Some(
+            dz_ast::TypeKind::Ptr { inner, .. }
+            | dz_ast::TypeKind::OwnPtr { inner, .. }
+            | dz_ast::TypeKind::Ref { inner, .. }
+            | dz_ast::TypeKind::Optional(inner),
+        ) => Some(&**inner),
+        Some(dz_ast::TypeKind::Array { elem, .. } | dz_ast::TypeKind::Slice { elem, .. }) => {
+            Some(&**elem)
+        }
+        _ => None,
+    };
     match ty {
         Ty::Fn { params, ret, kills, .. } => {
-            for p in params {
-                inner(p);
+            let written = written_fn(ast, params.len());
+            for (i, p) in params.iter().enumerate() {
+                inner(p, written.map(|(ps, _)| &ps[i]));
             }
-            inner(ret);
+            let written_ret = written.and_then(|(_, r)| r);
+            inner(ret, written_ret);
+            let mut errors = Vec::new();
+            let out = &mut errors;
             let sig = fn_type_sig(params, ret, kills);
             let scope = Scope {
                 table,
@@ -1574,20 +1674,33 @@ fn fn_types(
                     Err(e) => out.push(e),
                 }
             }
+            found.extend(errors.into_iter().map(FnTypeError::from));
             if let FnKills::Known { names, .. } = kills {
-                out.extend(untied_fn_type(&scope, names, span));
+                // A token a macro wrote has its invocation's span (§12), so a result that does
+                // not start after the type does is not where a fix could go.
+                let ret_end = written_ret
+                    .filter(|r| ast.is_some_and(|a| r.span.start > a.span.start))
+                    .map(|r| r.span.end);
+                found.extend(untied_fn_type(&scope, names, span, ret_end));
             }
         }
         Ty::Ref { inner: t, .. }
         | Ty::Ptr { inner: t, .. }
         | Ty::OwnPtr { inner: t, .. }
         | Ty::Optional(t)
-        | Ty::Fallible(t)
-        | Ty::Range(t)
         | Ty::Array { elem: t, .. }
-        | Ty::Slice { elem: t, .. } => inner(t),
-        Ty::Tuple(parts) => parts.iter().for_each(inner),
-        Ty::Named { args, .. } => args.iter().for_each(inner),
+        | Ty::Slice { elem: t, .. } => inner(t, wrapped),
+        Ty::Fallible(t) | Ty::Range(t) => inner(t, None),
+        Ty::Tuple(parts) => {
+            let written = match ast.map(|a| &a.kind) {
+                Some(dz_ast::TypeKind::Tuple(ts)) if ts.len() == parts.len() => Some(ts),
+                _ => None,
+            };
+            for (i, p) in parts.iter().enumerate() {
+                inner(p, written.map(|ts| &ts[i]));
+            }
+        }
+        Ty::Named { args, .. } => args.iter().for_each(|a| inner(a, None)),
         _ => {}
     }
 }

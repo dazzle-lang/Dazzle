@@ -2145,8 +2145,11 @@ fn pick_with(
 
 fn picks(a: &Roster, b: &Roster) -> usize {
     let one = pick_with(first_of, a, b)
-    let only: fn(r: &Roster) -> &Roster = the_roster
-    return one.members.len() + only(b).members.len()
+    let only: fn(r: &Roster) -> &Roster in r = the_roster
+    // `@*` is anywhere in `r`, what `dz fix` writes for a function type with no `in`
+    // (T-0465); `the_roster`'s narrower `in r` fits it.
+    let wide: fn(r: &Roster) -> &Roster in r@* = the_roster
+    return one.members.len() + only(b).members.len() + wide(a).members.len()
 }
 
 // Fields may be tied together, and a path goes on past their tie when they share a type.

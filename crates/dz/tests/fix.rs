@@ -604,6 +604,43 @@ fn a_result_with_no_in_is_given_the_narrowest_its_body_returns() {
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0));
 }
 
+/// A function type says `in` too (spec §6.7, D-0155, T-0465), and `dz fix` writes `@*`, which
+/// is what none meant: a parameter's, a field's and a binding's type, each of whose functions
+/// returns from somewhere narrower, and the program checks as it did. An unnamed parameter
+/// has no name to write, so it is left for its author.
+#[test]
+fn a_function_type_with_no_in_is_given_anywhere_in_its_input() {
+    let dir = project(
+        "fn_type_in",
+        "struct Pair {\n    pub a: i32 = 0\n    pub items: List<i32> = List<i32>()\n}\n\n\
+         struct Holder {\n    pub pick: fn(p: &Pair) -> &i32\n}\n\n\
+         fn first(p: &Pair) -> &i32 in p.a {\n    return &p.a\n}\n\n\
+         fn item(p: &Pair) -> &i32 in p.items@items {\n    return &p.items[0]\n}\n\n\
+         fn show(f: fn(p: &Pair) -> &i32, p: &Pair) {\n    println!(\"{}\", f(p))\n}\n\n\
+         fn unnamed(f: fn(&Pair) -> &i32) {}\n\n\
+         fn main() {\n    let mut p = Pair{}\n    p.items.push(1)\n    \
+         let g: fn(q: &Pair) -> &i32 = item\n    show(first, &p)\n    \
+         println!(\"{}\", g(&p))\n}\n",
+    );
+    Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    let text = source(&dir);
+    for written in [
+        "pub pick: fn(p: &Pair) -> &i32 in p@*\n",
+        "fn show(f: fn(p: &Pair) -> &i32 in p@*, p: &Pair) {",
+        "let g: fn(q: &Pair) -> &i32 in q@* = item\n",
+        "fn unnamed(f: fn(&Pair) -> &i32) {}",
+    ] {
+        assert!(text.contains(written), "{written}\n{text}");
+    }
+    let codes: Vec<String> = json(&dir)["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["code"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    assert_eq!(codes, ["DZ0439"], "only the unnamed parameter's");
+}
+
 /// A constructor that keeps an argument with no `into` is refused (`DZ0414`, spec §6.7,
 /// D-0155, T-0464), and `dz fix` writes the `into @t`: the tie the struct declares over the
 /// field, or, where it declares none, one over every field the argument is kept in, after

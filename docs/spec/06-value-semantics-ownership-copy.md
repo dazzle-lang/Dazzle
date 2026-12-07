@@ -423,8 +423,8 @@ names, is what the view points at, as a parameter `w: &mut World` is the `World`
 `[DECIDED — D-0155]`
 
 **`@*` is anywhere under a place, what it owns included**: `-> &T in self@*`. It is for a
-result that may be anywhere, a trait method, which has no body to say more, or a `pub`
-function keeping room to change, as a wide `kills` does. A change made through such a result
+result that may be anywhere, a trait method or a function type, which have no body to say
+more, or a `pub` function keeping room to change, as a wide `kills` does. A change made through such a result
 is one anywhere under the place, so it ends every other view into it. `@*` ends a result's
 `in` and is written nowhere else (`DZ0914`): a `kills` already names everything a place
 owns.
@@ -438,9 +438,9 @@ it. A method with no body has no returns to read, and a `virtual` one or a trait
 is shared by everything that overrides it, so those get `in self@*`. `[DECIDED — D-0155]`
 With more than one view input and no `in`, the error is `DZ0570`, which names them; with
 none, a reference, slice or `&str` result points into nothing the caller can see die
-(`DZ0571`), and text that never dies is a `const &str` instead. An `extern fn`, which is
-C's, and a function type (below) may leave `in` out: their result is then anywhere in their
-one view input.
+(`DZ0571`), and text that never dies is a `const &str` instead. A function type says it too
+(below). An `extern fn`, which is C's and whose signature the importer writes, may leave `in`
+out: its result is then anywhere in its one view input. `[DECIDED — T-0465]`
 
 ```dz
 fn strip_prefix(&self, prefix: &str) -> (&str)? in self   // `prefix` is an input too
@@ -589,9 +589,12 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   reader would call `spend` as killing nothing. Two branches, or two elements of an array
   literal, take the type of the one the other fits. (r169, T-0300)
 - **A function type says where its result points**, as a declaration does: with `in` after
-  the result, `fn(a: &Enemy, b: &Enemy) -> &Enemy in (a, b)`, or in its one view input when
-  it writes none. Several view inputs and no `in` is `DZ0570`, and a view from none is
-  `DZ0571`, as for a declaration. A call through a value of the type gives a result tied as
+  the result, `fn(a: &Enemy, b: &Enemy) -> &Enemy in (a, b)`, naming its parameters to do
+  so. With one view input and no `in` the error is `DZ0439`, and `dz fix` writes `in a@*`,
+  anywhere in it, since the type has no body to say less; several view inputs and no `in` is
+  `DZ0570`, and a view from none is `DZ0571`, as for a declaration. This holds wherever a
+  function type is written: a parameter, a result, a field, a binding's type. `[DECIDED —
+  T-0465]` A call through a value of the type gives a result tied as
   the type says, and a function fits only a type whose `in` covers its own, parameter by
   position (`DZ0572` otherwise): `first(a, b) -> &T in a` fits `-> &T in (a, b)`, and not the
   other way round. An `in` after a function type's result belongs to the type, never to a

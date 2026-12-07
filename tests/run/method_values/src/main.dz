@@ -63,7 +63,7 @@ fn main() {
     let mut p = Pair<i32>{ a: 1, b: 2 }
     let s: fn(p: &mut Pair<i32>, v: i32) kills p.a sends v to p = Pair<i32>::set_a
     s(&mut p, 7)
-    let first: fn(p: &Pair<i32>) -> &i32 = Pair<i32>::first
+    let first: fn(p: &Pair<i32>) -> &i32 in p.a = Pair<i32>::first
     println!("pair {} {}", first(&p), p.b)
 
     let mut shelf = Shelf{}

@@ -1244,9 +1244,15 @@ fn check_member(
                     .map(|x| x.ty.clone());
                 if let Some(t) = declared {
                     let span = f.ty.span;
-                    for e in crate::ties::check_fn_types(&cx.table, cx.res, cx.module, &t, span) {
-                        cx.error_help(e.code, e.span, e.message, e.label, e.help);
-                    }
+                    let found = crate::ties::check_fn_types(
+                        &cx.table,
+                        cx.res,
+                        cx.module,
+                        &t,
+                        Some(&f.ty),
+                        span,
+                    );
+                    cx.report_fn_types(found);
                 }
                 if let Some(default) = &f.default {
                     let found = cx
@@ -3576,8 +3582,19 @@ impl<'a, 'c> Body<'a, 'c> {
             // Removed by the driver before this phase (spec §12.10).
             StmtKind::CfgIf(_) | StmtKind::Macro(_) => hir::StmtKind::Error,
             StmtKind::Let(l) => {
-                let declared = l.ty.as_ref().map(|t| {
-                    let t = self.cx.lower_type(t);
+                let declared = l.ty.as_ref().map(|written| {
+                    let t = self.cx.lower_type(written);
+                    // A function type here says what a declaration's does (§6.7), as one in
+                    // a parameter or a field does.
+                    let found = crate::ties::check_fn_types(
+                        &self.cx.table,
+                        self.cx.res,
+                        self.cx.module,
+                        &t,
+                        Some(written),
+                        written.span,
+                    );
+                    self.cx.report_fn_types(found);
                     self.subst(&t)
                 });
                 let (ty, init) = match (&declared, &l.init) {

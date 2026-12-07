@@ -27598,18 +27598,26 @@ body fn picks -> usize
         fn-item first_of: fn(a: &Roster, b: &Roster) -> &Roster in a
         local _0 a: &Roster
         local _1 b: &Roster
-    let _3 only: fn(&Roster) -> &Roster
+    let _3 only: fn(r: &Roster) -> &Roster in r
+      fn-item the_roster: fn(r: &Roster) -> &Roster in r
+    let _4 wide: fn(r: &Roster) -> &Roster in r@*
       fn-item the_roster: fn(r: &Roster) -> &Roster in r
     return: !
       binary +: usize
-        call-method List::len: usize
-          field #0: List<String>
-            local _2 one: &Roster
+        binary +: usize
+          call-method List::len: usize
+            field #0: List<String>
+              local _2 one: &Roster
+          call-method List::len: usize
+            field #0: List<String>
+              call-value: &Roster
+                local _3 only: fn(r: &Roster) -> &Roster in r
+                local _1 b: &Roster
         call-method List::len: usize
           field #0: List<String>
             call-value: &Roster
-              local _3 only: fn(&Roster) -> &Roster
-              local _1 b: &Roster
+              local _4 wide: fn(r: &Roster) -> &Roster in r@*
+              local _0 a: &Roster
 body field-default Record.0 -> void
   block
     call-ctor List#0: List<String>

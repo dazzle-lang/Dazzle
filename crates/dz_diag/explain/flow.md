@@ -1233,6 +1233,8 @@ that is from the signature alone. The narrowest place is the most useful one: a 
 w.hero` lives on when something else in `w` changes. `dz fix` writes the narrowest place the
 body returns from. A method with no body, a `virtual` one or a trait's default gets `in
 self@*`, anywhere under `self`, because what implements or overrides it shares the clause.
+A function type says it too, naming its parameter, `fn(w: &World) -> &i32 in w@*`, and every
+function stored in it is held to that place.
 
 ```dz
 struct World {

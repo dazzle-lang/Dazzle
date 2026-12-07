@@ -1446,11 +1446,29 @@ fn misnamed(f: fn(l: &mut Ledger) kills ledger.lines) {}
 fn through_a_ref(f: fn(l: &Ledger) kills l.lines) {}
 
 // A function type's `in` (spec §6.7): a result that may be in either of two inputs with no
-// `in`, a view result from no input, and a function whose result may be in more than the
-// type allows.
+// `in`, a view result from no input, one from one input that says no `in` (T-0465), named or
+// not, as a parameter, a field or a binding's type, and a function whose result may be in
+// more than the type allows.
 fn pick_either(f: fn(a: &Ledger, b: &Ledger) -> &Ledger) {}
 
 fn named_by(f: fn() -> &str) {}
+
+fn one_ledger(f: fn(l: &Ledger) -> &Ledger) {}
+
+fn one_unnamed(f: fn(&Ledger) -> &Ledger) {}
+
+struct Picker {
+    pub pick: fn(l: &Ledger) -> &Ledger
+}
+
+fn same_ledger(l: &Ledger) -> &Ledger in l {
+    return l
+}
+
+fn bound_untied(l: &Ledger) -> usize {
+    let f: fn(m: &Ledger) -> &Ledger = same_ledger
+    return f(l).lines.len()
+}
 
 fn either_ledger(a: &Ledger, b: &Ledger) -> &Ledger in (a, b) {
     return a

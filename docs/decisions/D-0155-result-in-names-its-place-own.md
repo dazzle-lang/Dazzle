@@ -59,6 +59,13 @@ one tie for each it declares, and is alive while all of them are.
 - *Lifetime parameters*: D-0091 and D-0142 settled there are none. A tie is the place itself,
   named.
 
+**Point 2 reaches function types, not `extern fn`** (decided 2026-12-07, by the user, T-0465,
+option b of three). A function type, `fn(a: &T) -> &T`, is written by hand and read by every
+caller, so it says `in` as a declaration does: with no body to say less, `dz fix` writes `in
+a@*`, which is what no `in` meant. An `extern fn` is C's and its signature the importer's, so
+its result with no `in` stays anywhere in its one view input: a clause there would only
+restate that. Rejected: every `extern fn` saying it too (a), and neither saying it (c).
+
 **Built.** Points 1 and 3 (r227, T-0460), with T-0461 before them; points 2 and 4 (r228,
-T-0463); point 5 (r229, T-0464). A function that writes `into` and no `in` is in its
+T-0463); point 5 (r229, T-0464); point 2 for function types (r230, T-0465). A function that writes `into` and no `in` is in its
 `into` arguments, as an `in` over them says, and its body is held to that.
