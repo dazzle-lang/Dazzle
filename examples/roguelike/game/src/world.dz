@@ -31,6 +31,10 @@ pub union Action {
     Zap { slot: usize, at: Point }
     /// Read the scroll at `slot` of the pack at a cell, for a spell that is aimed.
     Cast { slot: usize, at: Point }
+    /// A line typed at the console, `give arrows 20`: the command it names, run on the
+    /// world. It takes no time, and is kept in the history as any action is, so a game
+    /// played with it plays again the same.
+    Command { text: String }
 }
 
 /// A level the player has left, as it was: who stands on it and what lies there wait where
@@ -181,13 +185,10 @@ pub struct World {
 
     /// The player's turn, then everyone else's. An action that cannot be done, such as
     /// walking into a wall, takes no time.
-    pub fn act(&mut self, action: Action) kills self {
+    pub fn act(&mut self, action: Action) kills self sends action to self {
         if phase != Phase::Playing {
             return
         }
-        // Every action, those that take no time too: walking into a wall while confused
-        // still throws a die.
-        history.push(action)
         let spent = switch action {
             case Step(s) {
                 self.step(player, s.dir)
@@ -217,7 +218,14 @@ pub struct World {
             case Cast(c) {
                 self.cast_at(c.slot, c.at)
             }
+            case Command(&c) {
+                self.command(c.text.as_str())
+                false
+            }
         }
+        // Every action, those that take no time too: walking into a wall while confused
+        // still throws a die.
+        history.push(action)
         if !spent || phase != Phase::Playing {
             return
         }
@@ -280,12 +288,41 @@ pub struct World {
         }
         let hero = self.leave_level()
         depth -= 1
-        let level = self.take_kept(depth) or unreachable
-        let at = level.down
-        self.enter_kept(level, hero, at)
+        self.arrive(hero, false)
         log.add(format!("You climb back up to level {}.", depth))
         self.look()
         return true
+    }
+
+    /// The player, taken from the level they were on, arrives on the level at `depth`: as
+    /// it was left if they have been there, and new if not, which the console's `goto` can
+    /// make of a level above as well as below. From above they stand on its stairs up (or
+    /// where the first level begins), from below on its stairs down.
+    fn arrive(&mut self, hero: Actor, from_above: bool) kills self sends hero to self {
+        if let level = self.take_kept(depth) {
+            let at = if from_above && depth > 1 {
+                level.up
+            } else {
+                level.down
+            }
+            self.enter_kept(level, hero, at)
+            return
+        }
+        self.build_level(hero)
+        if !from_above {
+            let down = map.find(Tile::Stairs) or return
+            self.hero_mut().at = down
+        }
+    }
+
+    /// The player taken straight to level `to`, by the console's `goto`.
+    pub fn go_to_level(&mut self, to: i32) kills self {
+        let from_above = to > depth
+        let hero = self.leave_level()
+        depth = to
+        self.arrive(hero, from_above)
+        self.note_depth()
+        self.look()
     }
 
     /// The level at `depth` as it was left, taken out of `kept`: `none` where the player has

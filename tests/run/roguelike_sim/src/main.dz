@@ -336,6 +336,106 @@ fn fields() {
     println!("flees:{}", path)
 }
 
+/// What the console takes (T-0138): each line typed among the autopilot's turns, as the
+/// window's console runs it, and what the log says of it.
+const TYPED: [33]const &str = [
+    "help",
+    "help summon",
+    "give arrows 20",
+    "give healing potion 2",
+    "give gold 50",
+    "give wand of frost",
+    "reveal",
+    "heal",
+    "summon rat 3",
+    "quest",
+    "quest done 2",
+    "goto 4",
+    "goto 1",
+    "goto 3",
+    "heal 5",
+    // And those refused, each with its reason, leaving the world as it was.
+    "give",
+    "give unicorn",
+    "give dagger 0",
+    "give dagger 40",
+    "goto",
+    "goto 9",
+    "goto 3",
+    "goto 0 0",
+    "goto x 4",
+    "summon dragon",
+    "summon rat 20",
+    "heal some",
+    "quest done 9",
+    "quest finish 1",
+    "reveal now",
+    "frobnicate",
+    "help frobnicate",
+    "",
+]
+
+/// The console, typed into a game: each line of `TYPED` run as an action, the world checked
+/// after each and what the log says of it printed; then up the stairs to a level `goto`
+/// skipped, which is made new, and the autopilot plays on, the world checked every turn.
+/// The game replays to the same world, its save reads back the same, and the game read back
+/// plays on as the one never put down, the commands in their histories.
+fn console(seed: u64) {
+    let mut world = World(seed)
+    advance(&mut world, 40)
+    for &line in TYPED {
+        let before = world.log.total()
+        world.act(Action::Command{ text: String(line) })
+        let said = (world.log.total() - before).min(world.log.len())
+        for i in world.log.len() - said..world.log.len() {
+            println!("console: {}: {}", line, world.log.line(i))
+        }
+        let fault = broken(&world)
+        if !fault.is_empty() {
+            println!("console: broken after `{}`: {}", line, fault)
+            return
+        }
+    }
+    // Straight to the last level, from the third: its stairs up lead to a level never made.
+    world.act(Action::Command{ text: String("goto 6") })
+    let up_from = world.depth
+    world.act(Action::Ascend{})
+    let on_stairs = world.map.tile(world.hero().at) == Tile::Stairs
+    println!("console: up from level {} to {}, on its stairs down {}", up_from, world.depth, on_stairs)
+    // Back to the first level, and on down through those `goto` made and kept.
+    world.act(Action::Command{ text: String("goto 1") })
+    let mut fault = broken(&world)
+    while world.phase == Phase::Playing && world.turn < 1500 && fault.is_empty() {
+        world.act(world.autopilot())
+        fault = broken(&world)
+    }
+    if !fault.is_empty() {
+        println!("console: broken as the game plays on: {}", fault)
+    }
+    let mut commands = 0
+    for &a in world.history {
+        switch a {
+            case Command {
+                commands += 1
+            }
+            default {}
+        }
+    }
+    let text = world.save_text()
+    let mut back = load_text(text.as_str()) or { e ->
+        println!("console: the save does not read back: {}", e.message)
+        return
+    }
+    let reads = back.save_text().as_str() == text.as_str()
+    let replayed = replays(&back)
+    parallel {
+        let on = advance(&mut world, 200)
+        let again = advance(&mut back, 200)
+    }
+    let same = on == again && world.save_text().as_str() == back.save_text().as_str()
+    println!("console: {} commands, level {} at turn {}: replays {}, reads back the same {}, plays on the same {}", commands, world.depth, world.turn, replayed, reads, same)
+}
+
 fn refused(text: &str) -> bool {
     let _ = load_text(text) or return true
     return false
@@ -371,6 +471,7 @@ fn main() {
     saves(7, 900)
     saves(1, 1300)
     saves(8, 1700)
+    console(3)
     let mut world = World(6)
     advance(&mut world, 50)
     let text = world.save_text()

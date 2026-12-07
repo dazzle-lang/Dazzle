@@ -9,13 +9,18 @@
 // saves the game and F9 takes it up again. `i` shows the pack, `q` the quests, `x` looks
 // about, `f` aims the readied bow and `z` with a number aims the wand at that place in the
 // pack, as the number of a scroll read at a place does: Tab moves to the next target, the
-// walking keys move the mark, Enter shoots or reads, and Escape puts it all away. When the
+// walking keys move the mark, Enter shoots or reads, and Escape puts it all away. `:` opens
+// the console, a line of commands (`help` lists them): Enter runs the line, Up brings back
+// the one before, and Escape closes it. When the
 // game ends, it is played back from its seed: Space pauses, the arrows step back and on,
 // `R` plays again and Enter goes to the title.
 
 const CELL: i32 = 16
 
 const LOG_LINES: usize = 5
+
+/// How many lines of the log the console shows above its line.
+const CONSOLE_LINES: usize = 16
 
 const PANEL: i32 = 230
 
@@ -59,6 +64,8 @@ enum Mode {
     ChooseWand
     /// A mark on what to shoot at.
     Aim
+    /// A line of commands being typed.
+    Console
 }
 
 /// What a mark in `Mode::Aim` is for.
@@ -80,6 +87,9 @@ struct Ui {
     pub target: usize = 0
     /// Whether the map shows the scent monsters follow (F3).
     pub fields: bool = false
+    /// The console's line as typed so far, and the last one run, which Up brings back.
+    pub line: String
+    pub last: String
 }
 
 fn shade(c: rl::Color, lit: bool) -> rl::Color {
@@ -304,6 +314,21 @@ fn draw_mark(world: &World, ui: &Ui) {
     rl::DrawText(line.as_cstr(), 8, MAP_HEIGHT * CELL + 6 + LOG_LINES as i32 * 18, 16, rl::YELLOW)
 }
 
+/// The console, over the bottom of the map: the log's last lines, where what a command says
+/// goes, and the line being typed.
+#[main_thread]
+fn draw_console(world: &World, ui: &Ui) {
+    let height = CONSOLE_LINES as i32 * 18 + 40
+    let top = MAP_HEIGHT * CELL - height
+    rl::DrawRectangle(0, top, MAP_WIDTH * CELL, height, rl::Color{ r: 8, g: 8, b: 16, a: 230 })
+    rl::DrawRectangleLines(0, top, MAP_WIDTH * CELL, height, rl::GRAY)
+    for i, &line in world.log.recent(CONSOLE_LINES).indexed() {
+        rl::DrawText(line.as_cstr(), 8, top + 6 + i as i32 * 18, 16, rl::LIGHTGRAY)
+    }
+    let prompt = format!(": {}_", ui.line)
+    rl::DrawText(prompt.as_cstr(), 8, top + height - 26, 18, rl::YELLOW)
+}
+
 /// A game as every screen but the title shows it: the map, the panel and the log.
 #[main_thread]
 fn draw_game(world: &World) {
@@ -482,6 +507,9 @@ fn draw(world: &World, ui: &Ui, screen: &Screen, save_path: &Path) {
                 case ChooseWand {
                     rl::DrawText("Zap which wand? (a number, or Escape)", 8, MAP_HEIGHT * CELL + 6 + LOG_LINES as i32 * 18, 16, rl::YELLOW)
                 }
+                case Console {
+                    draw_console(world, ui)
+                }
                 case Play {}
             }
         }
@@ -594,10 +622,17 @@ fn nudge(world: &World, ui: &mut Ui, dir: Point) {
 /// What the keys pressed this frame ask for in play, if anything: the window's own keys
 /// change `ui`, or put up another screen as `next`, and ask for nothing.
 #[main_thread]
-fn read_action(world: &World, ui: &mut Ui, next: &mut Screen?) -> Action? kills ui.aiming, next {
+fn read_action(
+    world: &World,
+    ui: &mut Ui,
+    next: &mut Screen?
+) -> Action? kills ui.aiming, next, ui.line@text, ui.last {
     switch ui.mode {
         case Play {
             return read_play(world, ui, next)
+        }
+        case Console {
+            return read_console(ui)
         }
         case ChooseWand {
             if rl::IsKeyPressed(rl::KEY_ESCAPE) {
@@ -663,6 +698,38 @@ fn read_action(world: &World, ui: &mut Ui, next: &mut Screen?) -> Action? kills 
     }
 }
 
+/// The console's keys: what is typed goes on the line, Backspace takes back the last
+/// character, Up brings back the line run before, Enter runs the line as an action, and
+/// Escape closes the console. It stays open after a line is run, to show what it said.
+#[main_thread]
+fn read_console(ui: &mut Ui) -> Action? kills ui.last, ui.line {
+    if rl::IsKeyPressed(rl::KEY_ESCAPE) {
+        ui.mode = Mode::Play
+        return none
+    }
+    if rl::IsKeyPressed(rl::KEY_ENTER) {
+        let text = String(ui.line.trim())
+        ui.line.clear()
+        if text.is_empty() {
+            return none
+        }
+        ui.last = text.clone()
+        return Action::Command{ text: text }
+    }
+    if rl::IsKeyPressed(rl::KEY_BACKSPACE) || rl::IsKeyPressedRepeat(rl::KEY_BACKSPACE) {
+        let _ = ui.line.pop()
+    }
+    if rl::IsKeyPressed(rl::KEY_UP) {
+        ui.line = ui.last.clone()
+    }
+    // Every character typed since the last frame, which may be more than one.
+    loop {
+        let ch = typed() or break
+        ui.line.push(ch)
+    }
+    return none
+}
+
 /// A number uses what is at that place in the pack, and Shift with it drops it.
 fn pack_key(ch: char) -> Action? {
     if ch >= '1' && ch <= '9' {
@@ -695,7 +762,11 @@ fn use_or_aim(world: &World, ui: &mut Ui, ch: char) -> Action? kills ui.aiming {
 }
 
 #[main_thread]
-fn read_play(world: &World, ui: &mut Ui, next: &mut Screen?) -> Action? kills ui.aiming, next {
+fn read_play(
+    world: &World,
+    ui: &mut Ui,
+    next: &mut Screen?
+) -> Action? kills ui.aiming, next, ui.line@text {
     if rl::IsKeyDown(rl::KEY_TAB) {
         return world.autopilot()
     }
@@ -743,6 +814,11 @@ fn read_play(world: &World, ui: &mut Ui, next: &mut Screen?) -> Action? kills ui
             ui.mode = Mode::ChooseWand
             return none
         }
+        case ':' {
+            ui.mode = Mode::Console
+            ui.line.clear()
+            return none
+        }
         default {
             return use_or_aim(world, ui, ch)
         }
@@ -769,7 +845,7 @@ fn load_or_say(world: &mut World, path: &Path) kills world {
 fn replay_to(game: &World, step: usize) -> World {
     let mut replay = World(game.seed)
     for i in 0..step {
-        replay.act(game.history[i])
+        replay.act(game.history[i].clone())
     }
     return replay
 }
@@ -849,7 +925,7 @@ fn update(
             }
             if rl::IsKeyPressed(rl::KEY_RIGHT) && o.step < total {
                 o.paused = true
-                o.replay.act(world.history[o.step])
+                o.replay.act(world.history[o.step].clone())
                 o.step += 1
             }
             if rl::IsKeyPressed(rl::KEY_LEFT) && o.step > 0 {
@@ -860,7 +936,7 @@ fn update(
             if !o.paused {
                 for _ in 0..REPLAY_SPEED {
                     if o.step < total {
-                        o.replay.act(world.history[o.step])
+                        o.replay.act(world.history[o.step].clone())
                         o.step += 1
                     }
                 }

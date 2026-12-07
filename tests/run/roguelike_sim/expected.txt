@@ -30,6 +30,52 @@ seed 8: up again true, as it was true, reads back true, down again true, as it w
 seed 7: saved on level 3 at turn 900 with 0 effects, 0 traps, a shop false, 3 quests begun, 1 cast: reads back the same true, replays true, plays on the same true to turn 1100
 seed 1: saved on level 4 at turn 1300 with 0 effects, 2 traps, a shop false, 3 quests begun, 0 cast: reads back the same true, replays true, plays on the same true to turn 1500
 seed 8: saved on level 5 at turn 1700 with 0 effects, 0 traps, a shop true, 4 quests begun, 1 cast: reads back the same true, replays true, plays on the same true to turn 1900
+console: help: give <thing> [count]: puts a thing in the pack, or so much gold or so many arrows
+console: help: goto <level> | goto <x> <y>: takes you to a level, as it was left, or to a place on this one
+console: help: reveal: shows the whole level
+console: help: heal [amount]: heals you, wholly or by so much, and cures what ails you
+console: help: summon <creature> [count]: calls up creatures beside you, awake
+console: help: quest | quest done <number>: lists the quests, or finishes one
+console: help: help [command]: lists the commands, or says what one does
+console: help summon: summon <creature> [count]: calls up creatures beside you, awake
+console: give arrows 20: 20 arrows appear in your pack.
+console: give healing potion 2: Quest done: find a healing potion. You are paid 30 gold.
+console: give healing potion 2: Your pack holds 2 more: healing potion.
+console: give gold 50: 50 gold appears in your purse.
+console: give wand of frost: A wand of frost appears in your pack.
+console: reveal: The level lies open to you: 1039 places more.
+console: heal: You are healed by 4, to 30 of 30, and 0 harms cured.
+console: summon rat 3: 3 answer the call: rat.
+console: quest: 1. slay 5 of the cave spider: 0 of 5, for 40 gold
+console: quest: 2. reach level 6: 1 of 6, for 60 gold
+console: quest: 3. see 2400 places: 252 of 2400, for 48 gold
+console: quest: 4. find a healing potion: done
+console: quest done 2: Quest done: reach level 6. You are paid 60 gold.
+console: quest done 2: Quest 2 is done.
+console: goto 4: You are on level 4.
+console: goto 1: You are on level 1.
+console: goto 3: You are on level 3.
+console: heal 5: You are healed by 0, to 30 of 30, and 0 harms cured.
+console: give: give: which thing?
+console: give unicorn: give: no thing is called `unicorn`
+console: give dagger 0: give: a count must be from 1 to 1000, not 0
+console: give dagger 40: give: your pack has room for 12 more, not 40
+console: goto: goto: to which level?
+console: goto 9: goto: a level must be from 1 to 6, not 9
+console: goto 3: goto: you are on level 3
+console: goto 0 0: goto: a column must be from 1 to 71, not 0
+console: goto x 4: goto: `x` is not a number, for a column
+console: summon dragon: summon: no creature is called `dragon`
+console: summon rat 20: summon: at most 8 at once, not 20
+console: heal some: heal: `some` is not a number, for an amount
+console: quest done 9: quest: a quest's number must be from 1 to 4, not 9
+console: quest finish 1: quest: `quest finish 1`: write `quest` or `quest done <number>`
+console: reveal now: reveal: `reveal` takes nothing, not `now`
+console: frobnicate: No command is called `frobnicate`: `help` lists them.
+console: help frobnicate: help: no command is called `frobnicate`
+console: : An empty line does nothing: `help` lists the commands.
+console: up from level 6 to 5, on its stairs down true
+console: 35 commands, level 5 at turn 1700: replays true, reads back the same true, plays on the same true
 refused: nothing true, another version true, half a save true, a whole one false
 replays refused: nothing true, a wrong action true, a short one true
 looked: You. On a doorway.

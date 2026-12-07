@@ -133,7 +133,7 @@ impl World {
     }
 
     /// The player has picked up a thing called `name`.
-    fn note_found(&mut self, name: &str) kills self.log@lines {
+    pub(module) fn note_found(&mut self, name: &str) kills self.log@lines {
         for i in 0..quests.len() {
             switch quests[i].goal {
                 case Find(&f) {
@@ -149,7 +149,7 @@ impl World {
 
     /// Every quest that has gone far enough, and was not done, is done now: the player is
     /// paid, and the log says so.
-    fn pay_quests(&mut self) kills self.log@lines {
+    pub(module) fn pay_quests(&mut self) kills self.log@lines {
         for i in 0..quests.len() {
             if quests[i].done || quests[i].progress < quest_target(&quests[i]) {
                 continue

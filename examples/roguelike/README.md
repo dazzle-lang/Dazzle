@@ -33,6 +33,13 @@ autopilot play eight games at once with `w`, and quits with Escape. In play:
 | Tab, held | let the autopilot play |
 | F5, F9 | save the game to `saves/roguelike.txt`, and take it up again |
 | F3 | show the scent monsters follow, the nearer the player the brighter |
+| `:` | the console: a line of commands, `help` to list them. Enter runs the line, Up brings back the one before, Escape closes it |
+
+The console's commands are a table in [`game/src/console.dz`](game/src/console.dz): `give`
+a thing, gold or arrows, `goto` a level or a place, `reveal` the level, `heal`, `summon`
+creatures, `quest` to list the quests or finish one, and `help`. A line that does not parse
+says why in the log and changes nothing. Each line is an action like any other, so a saved
+game and a replay carry it.
 
 Once the game is over, Space pauses its replay, the left and right arrows step it back and
 on, `R` starts a new game and Enter goes back to the title.

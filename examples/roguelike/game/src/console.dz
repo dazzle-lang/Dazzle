@@ -1,0 +1,364 @@
+// The console: a line typed in the window after `:`, `give arrows 20` or `goto 4`, names a
+// command and hands it the rest of the line. The commands are a table, each a name, how it
+// is written, what it does, and the function that runs it, which may fail: an argument it
+// cannot read is an `Error`, which the log says, and the world is as it was. A line is an
+// action (`Action::Command`), so the replay and the save carry it, and a game played with
+// the console plays again the same (T-0138).
+
+/// A command of the console.
+pub struct Command {
+    pub name: const &str
+    /// How it is written, with its arguments.
+    pub usage: const &str
+    pub help:  const &str
+    /// Runs it on the world with the rest of the line, and says what it did.
+    pub run: fn(w: &mut World, args: &str) !-> String kills w
+}
+
+/// The most of one thing `give` gives, and of one creature `summon` calls up.
+const MOST_GIVEN: i32 = 1000
+
+const MOST_SUMMONED: i32 = 8
+
+/// Every command, in the order `help` lists them.
+pub fn commands() -> List<Command> {
+    let mut out = List<Command>()
+    out.push(Command{
+        name: "give",
+        usage: "give <thing> [count]",
+        help: "puts a thing in the pack, or so much gold or so many arrows",
+        run: give,
+    })
+    out.push(Command{
+        name: "goto",
+        usage: "goto <level> | goto <x> <y>",
+        help: "takes you to a level, as it was left, or to a place on this one",
+        run: goto,
+    })
+    out.push(Command{ name: "reveal", usage: "reveal", help: "shows the whole level", run: reveal })
+    out.push(Command{
+        name: "heal",
+        usage: "heal [amount]",
+        help: "heals you, wholly or by so much, and cures what ails you",
+        run: heal,
+    })
+    out.push(Command{
+        name: "summon",
+        usage: "summon <creature> [count]",
+        help: "calls up creatures beside you, awake",
+        run: summon,
+    })
+    out.push(Command{
+        name: "quest",
+        usage: "quest | quest done <number>",
+        help: "lists the quests, or finishes one",
+        run: quest,
+    })
+    out.push(Command{
+        name: "help",
+        usage: "help [command]",
+        help: "lists the commands, or says what one does",
+        run: help,
+    })
+    return out
+}
+
+/// The command called `name`.
+pub fn command_named(name: &str) -> Command? {
+    for &c in commands() {
+        if c.name == name {
+            return c
+        }
+    }
+    return none
+}
+
+/// `word` as a number from 1 to `most`, or an error saying what it was wanted for.
+fn count_from(word: &str, what: &str, most: i32) !-> i32 {
+    let n = word.parse_i64() or return error("`{}` is not a number, for {}", word, what)
+    if n < 1 || n > most as i64 {
+        return error("{} must be from 1 to {}, not {}", what, most, n)
+    }
+    return n as i32
+}
+
+/// `args` as a name and the count after it, `healing potion 3`; the count is `1` when the
+/// last word is not a number, which is then part of the name.
+fn name_and_count(args: &str, what: &str) !-> (&str, i32) in args {
+    let text = args.trim()
+    if text.len() == 0 {
+        return error("which {}?", what)
+    }
+    let space = text.rfind(" ") or return (text, 1)
+    let last = text.cut_bytes(space + 1, text.len())
+    if last.parse_i64() == none {
+        return (text, 1)
+    }
+    return (text.cut_bytes(0, space).trim_end(), count_from(last, "a count", MOST_GIVEN) or return)
+}
+
+/// Every thing `give` can give, one of each.
+fn things() -> List<Item> {
+    let mut out = List<Item>()
+    out.push(potion(8, "healing potion"))
+    out.push(potion(20, "strong healing potion"))
+    for effect in [Effect::Hasted, Effect::Mighty, Effect::Shielded, Effect::Regenerating] {
+        out.push(elixir(effect))
+    }
+    for &spell in Spell::variants() {
+        out.push(scroll(spell))
+    }
+    out.push(launcher(2, 6, "short bow"))
+    out.push(launcher(4, 8, "long bow"))
+    out.push(launcher(6, 7, "crossbow"))
+    for &bolt in Bolt::variants() {
+        out.push(wand(bolt, 5))
+    }
+    out.push(weapon(1, "dagger"))
+    out.push(weapon(2, "short sword"))
+    out.push(weapon(3, "long sword"))
+    out.push(weapon(5, "great axe"))
+    out.push(armor(1, "leather armour"))
+    out.push(armor(2, "ring mail"))
+    out.push(armor(3, "chain mail"))
+    out.push(armor(4, "plate armour"))
+    return out
+}
+
+/// The thing called `name`, `count` of it where it comes in a stack or a heap.
+fn thing_named(name: &str, count: i32) !-> Item {
+    if name == "gold" {
+        return Item{ name: String("gold"), kind: ItemKind::Gold{ amount: count } }
+    }
+    if name == "arrows" {
+        return arrows(count)
+    }
+    for &thing in things() {
+        if thing.name.as_str() == name {
+            return thing.clone()
+        }
+    }
+    return error("no thing is called `{}`", name)
+}
+
+/// `give <thing> [count]`.
+fn give(
+    w: &mut World,
+    args: &str
+) !-> String kills w.actors[*].pack[*].kind, w.actors[*].pack@items, w.log@lines {
+    let (name, count) = name_and_count(args, "thing") or return
+    let thing = thing_named(name, count) or return
+    let hero = w.hero_mut()
+    switch thing.kind {
+        case Gold {
+            hero.gold += count
+            return format!("{} gold appears in your purse.", count)
+        }
+        case Ammo {
+            if let slot = ammo_slot(hero) {
+                switch hero.pack[slot].kind {
+                    case Ammo(have) {
+                        hero.pack[slot].kind = ItemKind::Ammo{ count: have.count + count }
+                    }
+                    default {}
+                }
+                return format!("{} arrows appear in your quiver.", count)
+            }
+            if hero.pack.len() >= PACK_SIZE {
+                return error("your pack is full")
+            }
+            hero.pack.push(thing)
+            return format!("{} arrows appear in your pack.", count)
+        }
+        default {}
+    }
+    if hero.pack.len() + count as usize > PACK_SIZE {
+        return error("your pack has room for {} more, not {}", PACK_SIZE - hero.pack.len(), count)
+    }
+    for _ in 0..count {
+        hero.pack.push(thing.clone())
+    }
+    w.note_found(name)
+    if count == 1 {
+        return format!("A {} appears in your pack.", name)
+    }
+    return format!("Your pack holds {} more: {}.", count, name)
+}
+
+/// `goto <level>`, or `goto <x> <y>` on this one.
+fn goto(w: &mut World, args: &str) !-> String kills w {
+    let text = args.trim()
+    if let cell = text.split_once(" ") {
+        let (x, y) = cell
+        let at = Point{
+            x: count_from(x.trim(), "a column", w.map.width - 1) or return,
+            y: count_from(y.trim(), "a row", w.map.height - 1) or return,
+        }
+        if !w.is_free(at) {
+            return error("({}, {}) is not open floor with nobody on it", at.x, at.y)
+        }
+        w.hero_mut().at = at
+        w.look()
+        return format!("You stand at ({}, {}).", at.x, at.y)
+    }
+    if text.len() == 0 {
+        return error("to which level?")
+    }
+    let to = count_from(text, "a level", LAST_DEPTH) or return
+    if to == w.depth {
+        return error("you are on level {}", to)
+    }
+    w.go_to_level(to)
+    return format!("You are on level {}.", to)
+}
+
+/// `reveal`: every wall, floor and door of the level, as a scroll of mapping shows them.
+fn reveal(w: &mut World, args: &str) !-> String {
+    if args.trim().len() != 0 {
+        return error("`reveal` takes nothing, not `{}`", args.trim())
+    }
+    let before = w.map.seen_count()
+    for y in 0..w.map.height {
+        for x in 0..w.map.width {
+            let p = Point{ x: x, y: y }
+            if w.map.walkable(p) {
+                w.map.remember(p)
+                for n in NEIGHBOURS {
+                    w.map.remember(p + n)
+                }
+            }
+        }
+    }
+    return format!("The level lies open to you: {} places more.", w.map.seen_count() - before)
+}
+
+/// `heal [amount]`: to full health with no amount, and every harm cured either way.
+fn heal(w: &mut World, args: &str) !-> String kills w.actors[*].effects@items {
+    let text = args.trim()
+    let hero = w.hero_mut()
+    let amount = if text.len() == 0 {
+        hero.max_hp
+    } else {
+        count_from(text, "an amount", MOST_GIVEN) or return
+    }
+    let healed = hero.heal(amount)
+    let mut cured = 0
+    for effect in [Effect::Poisoned, Effect::Burning, Effect::Slowed] {
+        if hero.cure(effect) {
+            cured += 1
+        }
+    }
+    return format!("You are healed by {}, to {} of {}, and {} harms cured.", healed, hero.hp, hero.max_hp, cured)
+}
+
+/// The creature called `name`, whose `breed` says so.
+fn kind_named(name: &str) !-> Kind {
+    for &kind in Kind::variants() {
+        if kind != Kind::Player && breed(kind).name == name {
+            return kind
+        }
+    }
+    return error("no creature is called `{}`", name)
+}
+
+/// `summon <creature> [count]`: each on the free cell nearest the player, hunting them.
+fn summon(w: &mut World, args: &str) !-> String kills w.actors@items {
+    let (name, count) = name_and_count(args, "creature") or return
+    let kind = kind_named(name) or return
+    if count > MOST_SUMMONED {
+        return error("at most {} at once, not {}", MOST_SUMMONED, count)
+    }
+    let near = w.hero().at
+    let mut called = 0
+    for _ in 0..count {
+        let at = w.free_cell_near(near) or break
+        let mut monster = Actor(kind, at)
+        monster.mind = Mind::Hunting{ last_seen: near, patience: 12 }
+        let _ = w.actors.insert(monster)
+        called += 1
+    }
+    if called == 0 {
+        return error("there is no room near you")
+    }
+    if called == 1 {
+        return format!("A {} answers the call.", name)
+    }
+    return format!("{} answer the call: {}.", called, name)
+}
+
+/// `quest`, or `quest done <number>`.
+fn quest(w: &mut World, args: &str) !-> String kills w.log@lines {
+    let text = args.trim()
+    if text.len() == 0 {
+        let mut out = String()
+        for i, &line in w.quest_lines().indexed() {
+            out += format!("{}. {}\n", i + 1, line)
+        }
+        return out
+    }
+    let which = text.strip_prefix("done ") or return error("`quest {}`: write `quest` or `quest done <number>`", text)
+    let i = count_from(which.trim(), "a quest's number", w.quests.len() as i32) or return
+    let q = &mut w.quests[(i - 1) as usize]
+    if q.done {
+        return error("quest {} is done already", i)
+    }
+    q.progress = quest_target(q)
+    w.pay_quests()
+    return format!("Quest {} is done.", i)
+}
+
+/// `help`, or `help <command>`.
+fn help(_w: &mut World, args: &str) !-> String {
+    let text = args.trim()
+    if text.len() != 0 {
+        let c = command_named(text) or return error("no command is called `{}`", text)
+        return format!("{}: {}", c.usage, c.help)
+    }
+    let mut out = String()
+    for &c in commands() {
+        out += format!("{}: {}\n", c.usage, c.help)
+    }
+    return out
+}
+
+impl World {
+    /// The free cell nearest `p`, row by row in each ring about it, out to five cells.
+    pub fn free_cell_near(&self, p: Point) -> Point? {
+        for r in 1..6 {
+            for dy in -r..=r {
+                for dx in -r..=r {
+                    if dx.abs() != r && dy.abs() != r {
+                        continue
+                    }
+                    let at = p + Point{ x: dx, y: dy }
+                    if self.is_free(at) {
+                        return at
+                    }
+                }
+            }
+        }
+        return none
+    }
+
+    /// Run the console's `line`: the command it names, with the rest of the line. What it
+    /// says goes in the log a line at a time, and so does an argument it could not read.
+    pub fn command(&mut self, line: &str) kills self {
+        let text = line.trim()
+        if text.len() == 0 {
+            log.add(String("An empty line does nothing: `help` lists the commands."))
+            return
+        }
+        let (name, args) = text.split_once(" ") or (text, "")
+        let c = command_named(name) or {
+            log.add(format!("No command is called `{}`: `help` lists them.", name))
+            return
+        }
+        let said = c.run(&mut self, args) or { e ->
+            log.add(format!("{}: {}", c.name, e.message))
+            return
+        }
+        for line in said.lines() {
+            log.add(String(line))
+        }
+    }
+}

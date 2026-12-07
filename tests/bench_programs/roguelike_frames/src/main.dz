@@ -4,12 +4,20 @@
 // into a checksum instead of to raylib. Each game begins under the title, and when it ends
 // it is played again from its seed, `REPLAY_SPEED` actions a frame, the replay a second
 // `World` beside the first and drawn under how the game ended, as the window's game-over
-// screen does (T-0138). Dazzle only, with no C++ or Rust half: it is here for
+// screen does (T-0138), and each game begins with a few lines typed at the console, a
+// character a frame. Dazzle only, with no C++ or Rust half: it is here for
 // `tools/bench_regions.py`, to measure placement over a real program's frame loop.
 //
 //     roguelike_frames [turns] [frames per turn]      (default 20000 4)
 
 const REPLAY_SPEED: usize = 4
+
+/// How many lines of the log the console shows.
+const CONSOLE_LINES: usize = 16
+
+/// What each game types into the console before it plays: something to give, and the
+/// commands, which the log then lists.
+const TYPED: [2]const &str = ["give arrows 12", "help"]
 
 fn glyph(ch: char) -> usize {
     let text = format!("{}", ch)
@@ -84,6 +92,33 @@ fn draw_panel(world: &World) -> usize {
         sum += line.len()
     }
     return sum
+}
+
+/// The console over the map: the log's last lines and the line being typed.
+fn draw_console(world: &World, line: &String) -> usize {
+    let mut sum: usize = 0
+    for &said in world.log.recent(CONSOLE_LINES) {
+        sum += said.len()
+    }
+    let prompt = format!(": {}_", line)
+    return sum + prompt.len()
+}
+
+/// A line typed into the console a character a frame, as the window's console takes it, each
+/// frame drawn `frames` times, then run as an action.
+fn type_command(world: &mut World, text: &str, frames: i64) -> (usize, i64) kills world {
+    let mut line = String()
+    let mut sum: usize = 0
+    let mut drawn: i64 = 0
+    for c in text.chars() {
+        line.push(c)
+        for _ in 0..frames {
+            sum += draw_map(world) + draw_panel(world) + draw_console(world, &line)
+            drawn += 1
+        }
+    }
+    world.act(Action::Command{ text: line })
+    return (sum, drawn)
 }
 
 /// The title's lines, which change only with whether there is a saved game.
@@ -162,7 +197,7 @@ fn replay(world: &World, frames: i64) -> (usize, i64) {
     while step < total {
         for _ in 0..REPLAY_SPEED {
             if step < total {
-                again.act(world.history[step])
+                again.act(world.history[step].clone())
                 step += 1
             }
         }
@@ -207,6 +242,14 @@ fn main() {
             for _ in 0..frames {
                 sum += draw_title(true)
                 drawn += 1
+            }
+        }
+        // A game begins with a few lines typed at the console.
+        if world.history.is_empty() {
+            for &text in TYPED {
+                let (s, d) = type_command(&mut world, text, frames)
+                sum += s
+                drawn += d
             }
         }
         let before = world.turn

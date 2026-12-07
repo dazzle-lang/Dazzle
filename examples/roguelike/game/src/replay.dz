@@ -6,7 +6,7 @@
 //     seed <seed>
 //     actions <count>
 //     <one action to a line: `step 1 0`, `wait`, `pickup`, `use 3`, `drop 3`, `descend`, `ascend`,
-//      `fire 12 7`, `zap 2 12 7`, `cast 4 12 7`>
+//      `fire 12 7`, `zap 2 12 7`, `cast 4 12 7`, `command give arrows 20`>
 
 const REPLAY_VERSION: i64 = 1
 
@@ -42,6 +42,9 @@ pub fn action_text(action: &Action) -> String {
         case Cast(&c) {
             format!("cast {} {} {}", c.slot, c.at.x, c.at.y)
         }
+        case Command(&c) {
+            format!("command {}", c.text)
+        }
     }
 }
 
@@ -53,6 +56,11 @@ pub fn action_from(line: &str) !-> Action {
     }
     let verb = words.get()
     words.advance()
+    // The rest of the line exactly as it was typed, which the command reads.
+    if verb == "command" {
+        let typed = line.trim_start().strip_prefix("command ") or ""
+        return Action::Command{ text: String(typed) }
+    }
     let mut n = List<i64>()
     for word in words {
         n.push(word.parse_i64() or return error("`{}` is not a number, in `{}`", word, line))
@@ -134,7 +142,7 @@ pub fn replay(text: &str) !-> World {
     let actions = read_actions(&mut lines, count[0]) or return
     let mut world = World(seed[0] as u64)
     for &a in actions {
-        world.act(a)
+        world.act(a.clone())
     }
     return world
 }

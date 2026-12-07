@@ -9,9 +9,9 @@ area: language
 
 **In the 0.3 plan since 2026-11-29**, as its seventh part, ahead of M21 and M22
 (`docs/tasks/README.md`). **The program is a roguelike**, the user's choice that day:
-`examples/roguelike`, about 5,900 lines of the 10,000 so far (with its sim and frame loop, 2026-12-06).
+`examples/roguelike`, about 6,500 lines of the 10,000 so far (with its sim and frame loop, 2026-12-07).
 
-**Where it stands (checked 2026-12-06).** The three features of "Next, from 2026-11-30"
+**Where it stands (checked 2026-12-07).** The three features of "Next, from 2026-11-30"
 below are all done (quests, aimed spells, menus and the replay). What that section left:
 
 1. **Measure the build** of the game, cold, warm and after a one-body edit, now through C.
@@ -19,14 +19,16 @@ below are all done (quests, aimed spells, menus and the replay). What that secti
 2. **Write the next "Next"** toward 10,000 lines, chosen from what the three features found
    (the section's "Where to stop"). **Done 2026-12-06**: "Next, from 2026-12-06" below, six
    features, built in its order.
-3. **Features 1 and 2 of it are done** (2026-12-06). **Next is feature 3, the console of
-   commands**, then 4 to 6, each as that section's "How" says. Not done for feature 2,
-   since it did not touch the frame loop: `tools/bench_regions.py --quick roguelike_frames`
-   and the sim under ASan and UBSan (the command is in "Steering by maps"); run both once at
-   the start of feature 3. `cargo test -p dz --test run` has one failure that predates
-   T-0452 and is not the game's: `dz_fetch_builds_the_libraries_a_check_and_a_build_then_reuse`,
-   "`dz build` ran CMake again", on this machine; look at it before feature 3 if `master`'s
-   CI has it too.
+3. **Features 1 to 3 of it are done** (2026-12-06 and 2026-12-07; the third, the console, is
+   "A console of commands" below). **Next is feature 4, breeds and items from data in
+   `Rc`**, then 5 and 6, each as that section's "How" says, with
+   `tools/bench_regions.py --quick roguelike_frames` and the sim under ASan and UBSan (the
+   commands are in "A console of commands") run after each. Before feature 4, read the frame
+   loop's peak in "A console of commands": it rose from 1.7–1.8 MiB to 2.1–2.3 with the
+   console, a frame still allocating nothing, and feature 4 changes what every `Actor` holds,
+   so measure the commit before it on the same day first, as that section did. `cargo test -p dz --test run`'s
+   `dz_fetch_builds_the_libraries_a_check_and_a_build_then_reuse`, "`dz build` ran CMake
+   again", failed on this machine before T-0452 and is not the game's.
 
 The game's history below was written while Dazzle compiled through C++; where it says a
 construct "did not compile to C++", that bug is fixed and the case is in the C build's tests
@@ -38,9 +40,10 @@ too.
 |---|---|
 | The rules, over `std` only: module `rogue` | `examples/roguelike/game/src/` — `world.dz` (the `World`, a turn), `combat.dz` (blows), `effect.dz` (what lasts: poison, haste, …), `ranged.dz` (bows, arrows, wands, a missile's flight), `shop.dz`, `trap.dz`, `replay.dz` (a game as its seed and actions), `describe.dz` (a cell, and the quests, in words), `quest.dz` (goals, their progress noted where things happen, rewards), `grid.dz` (a value per cell; the scent and safety maps, flooded over a closure), `ai.dz`, `pack.dz` (items and spells), `save.dz` (a game as text, and read back), `fov.dz`, `dungeon.dz`, `map.dz`, `actor.dz`, `item.dz`, `log.dz`, `rng.dz`, `point.dz` |
 | An autopilot that knows only what the player has seen, steering by closures | `examples/roguelike/game/src/pilot.dz` |
-| The window, with raylib: a pack screen, a look command, aiming, eight games watched at once | `examples/roguelike/src/main.dz` |
-| Whole games played headless, eight at once in a `parallel for`, the world checked after every turn and each game replayed to the same world; games saved on levels 1 to 5, read back, replayed, and played on beside the ones never put down | `tests/run/roguelike_sim/` |
-| The window's loop without the window, for `tools/bench_regions.py` | `tests/bench_programs/roguelike_frames/` |
+| The console's commands, a table of fallible function values, and `World::command`, which runs a line; `Action::Command` and going to a level (`arrive`, `go_to_level`) in `world.dz`, the line in a replay in `replay.dz` | `examples/roguelike/game/src/console.dz` |
+| The window, with raylib: a pack screen, a look command, aiming, eight games watched at once, the console on `:` | `examples/roguelike/src/main.dz` |
+| Whole games played headless, eight at once in a `parallel for`, the world checked after every turn and each game replayed to the same world; games saved on levels 1 to 5, read back, replayed, and played on beside the ones never put down; the console typed into a game (`console`) | `tests/run/roguelike_sim/` |
+| The window's loop without the window, for `tools/bench_regions.py`; each game begins with two lines typed at the console | `tests/bench_programs/roguelike_frames/` |
 
 ## Next, from 2026-12-06: six features toward 10,000 lines
 
@@ -98,7 +101,8 @@ what it found about the language under a heading of its own.
    that allocates a whole game does under placement (§22.6), and a `parallel` block's `let`
    at this size.
 
-3. **A console of commands** (about 400 lines). *In the game:* `:` in the window opens a
+3. **A console of commands** (about 400 lines). **Done 2026-12-07**, "A console of
+   commands" above. *In the game:* `:` in the window opens a
    line; `give`, `goto`, `reveal`, `heal`, `summon`, `quest` and `help` are a table in
    `game/src/console.dz`, each a `struct Command { name, help, run }` whose `run` is a
    `fn(w: &mut World, args: &str) kills w !-> String`: an argument that does not parse is an
@@ -318,6 +322,120 @@ warm, and one edit to a body then a rebuild, with the numbers beside
 that, toward 10,000, is chosen from what those three found: write it as the next "Next".
 If a feature finds that D-0142 hurts (a caller that wanted the list, an offer that was
 wrong), stop growing and write that up first, since the user decided it from 4,500 lines.
+
+## A console of commands (2026-12-07)
+
+Feature 3 of "Next, from 2026-12-06". `game/src/console.dz`: a `struct Command { name, usage,
+help, run }` whose `run` is a `fn(w: &mut World, args: &str) !-> String kills w`, seven of
+them in a `List<Command>` that `commands()` builds: `give` a thing, gold or arrows by name
+and count, `goto` a level or a cell, `reveal` the level, `heal`, `summon` creatures, awake,
+beside the player, `quest` to list the quests or finish one, and `help`. `World::command(line)`
+finds the command named and runs it, `c.run(&mut self, args) or { e -> … }`; what it says,
+or the error, goes in the log a line at a time. An argument that does not parse is an
+`Error` that names it ("`x` is not a number, for a column", "a level must be from 1 to 6,
+not 9", "your pack has room for 12 more, not 40"), and the world is as it was. A line is
+`Action::Command { text: String }`, taking no time: the replay writes `command <line>`, the
+rest of the line read back exactly, so a version 4 save carries it with no new version.
+`goto` to a level needed `arrive` and `go_to_level` in `world.dz`: a level goes into `kept`
+and comes out as `descend` and `ascend` do, and one never reached is made, above as well as
+below, so `ascend`, which took the level above `or unreachable`, now makes it when `goto`
+skipped it and puts the player on its stairs down.
+
+The window: `:` opens the console over the bottom of the map, the log's last sixteen lines
+above the line being typed (`Mode::Console`; `Ui` gains `line` and `last`). Enter runs the
+line, Up brings back the last one, Backspace and Escape do what they say. Seen on display
+`:0`: `help`, `give arrows 20`, `summon goblin 2`, `goto 3`, `reveal`, two lines refused with
+their reasons, Up and Backspace making `heal 5` of `heal x`, then Escape; F5 saved a
+history with the eight lines in it, and F9 read it back. The sim's `console(3)` types 33
+lines into a game forty turns in, 15 that work and 18 refused, prints what the log said of
+each and checks the world after each; goes from level 3 to 6 and up to a level never made,
+landing on its stairs down; goes back to level 1, and the autopilot plays to turn 1,500
+through the levels `goto` made and kept, the world checked every turn; then the game
+replays to the same world, its save reads back the same, and both play on 200 turns the
+same, 35 commands in their histories. The eight games and the saves are turn for turn what
+they were: `expected.txt` gained the console's 46 lines and changed no other.
+`roguelike_frames` begins each game by typing `give arrows 12` and `help` a character a
+frame, the console drawn over the map. 5,911 lines to 6,540 with the sim and frame loop:
+`console.dz` is 364, of which the table is 50 once `dz fmt` puts a field to a line.
+
+**For the clauses.** The game, functions 211 to 229, with a clause 57 to 66. The commands'
+own are exact, since a function used as a value is never collapsed (D-0142): `give` three
+paths (`w.actors[*].pack[*].kind, w.actors[*].pack@items, w.log@lines`), `heal`, `summon`
+and `quest` one each, `goto` `kills w` (it moves the whole level), and `reveal` and `help`
+none; `World::command`, which calls through the table, `kills self`. **One existing
+signature changed, by a type and not a body:** `act` gained `sends action to self`, since an
+`Action` now owns a `String` that goes into the history. `arrive` is `kills self sends hero
+to self`, as `enter_kept` is; `go_to_level` `kills self`. The window, 33 to 35 functions,
+clauses 7 to 8: `read_play` gained `ui.line@text` (`:` clears the line), `read_action`
+`ui.line@text, ui.last`, and the new `read_console` `kills ui.last, ui.line`. The sim 16 to
+17, clauses 1; `roguelike_frames` 8 to 10, clauses 0 to 1 (`type_command` `kills world`).
+The three questions since r183: no `kills self` a reader would have wanted listed (`command`
+calls a function that may move every level); no `DZ0413`; `World` gained no field.
+
+**Function types that may fail, in a table (r213, D-0129).** They cost nothing: the struct,
+the `List` of it, `run: give` for a function with a narrower clause, and a call through a
+field, `c.run(&mut self, args) or { e -> … }`, all checked the first time, with no local to
+copy the function into and no parentheses around the field. Tried beside the game, in a
+small program: a function that cannot fail fits the field (`fn(…) -> String`), and so does
+a method value (`World::shout`, a `!->` method); a function killing `w.log@items` in a type
+with no clause is `DZ0568`, with a help that says to name the kill in the type or store a
+function that kills less; a function that may fail in a field typed `-> String kills w` is
+`DZ0501`, which names both types and has no help (the reason, that a caller through the
+field would never see the failure, is in §8.1); and a closure, even one capturing nothing,
+is `DZ0501` "this may be a closure", whose help is right: the struct is not a view, so it
+holds a named function. **A table's type is as wide as its widest entry**: `goto` moves
+levels, so the field says `kills w`, and every call through it kills the whole world, though
+four of the seven commands kill one path or none. That cost nothing here, since `act`, which
+runs every command, already said `kills self`; a table called from a function that killed
+little would carry the widest command into it, which D-0129 says.
+
+**What it met.**
+
+- **An action that owns text is not plain data.** `Action::Command { text: String }` made
+  `Action` move-only, and each place that copied an action out of the history said so
+  (`DZ0403`, with the right help): the window's replay twice, `roguelike_frames`' replay, and
+  `replay` itself, each now `.clone()`; `for a in actions` over a local `List` is refused too,
+  since a `List` is not an array whose elements a loop takes (§6.4); and `act` had to push
+  the action after its `switch` rather than before, since the `switch` reads it, and gained
+  `sends action to self`. Six lines and one clause. In memory an `Action` went from 32 bytes
+  to 48 (a `String` is 40 in C: its store, its length and its allocator).
+- **Taking the typed line out of `Ui` into an action was placement's business**:
+  `std::take(&mut ui.line)` made `read_console` and `read_action` return `Action? in
+  ui@home` and `update` `sends ui to world` (D-0097), each written by `dz fix`, since the
+  line's memory was the `Ui`'s and ends in the world's history. Right, and what placement
+  must know. The game makes a new `String` of the line trimmed instead, which a replay needs
+  anyway (the save reads the line back exactly), and the three went.
+- **A diagnostic bug**, [T-0453](T-0453-dz0415-labels-first-kill-under-path.md), fixed:
+  `DZ0415` for `read_console` said it kills `ui.line`, labelled on `ui.line.clear()`, which
+  kills only `ui.line@text`; the assignment `ui.line = ui.last.clone()` that does kill it had
+  no label. The label now goes where the path itself is killed.
+- **[T-0454](T-0454-str-has-no-empty-dz0505-calls.md), open:** a `&str` has no `is_empty`
+  (a `String` has), and `text.is_empty()` is "`&str` has no field `is_empty`", labelled "not
+  a struct", for a method call, as a slice's `filter` was in "Steering by maps". The console
+  writes `text.len() == 0` six times.
+- **`if let (x, y) = text.split_once(" ")` does not parse**: "expected a name, found `(`".
+  `if let` binds one name, where `let (name, args) = … or (text, "")` takes a tuple; `goto`
+  binds the pair and takes it apart on the next line. **For the user:** whether `if let`
+  should take the patterns `let` does, or the message say that it binds a name.
+- A game bug the console showed: `ascend` assumed the level above was kept, which only
+  stairs guaranteed. `goto` made it false, and it is `arrive` now.
+- **The checks.** At 215a363b, before the feature, the main session ran both checks the last
+  feature skipped, and both passed. After it: the sim under ASan and UBSan (`DZ_CC=clang
+  DZ_CFLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -g -O1" target/debug/dz
+  run tests/run/roguelike_sim`), with `DZ_REGIONS` 1 and 0, prints its `expected.txt` with no
+  report, and `--track-memory` reports no leak. `tools/bench_regions.py --quick
+  roguelike_frames`: heap and regions agree, regions not slower, and **the peak is 2.1–2.3
+  MiB in both builds, where the commit before was 1.7–1.8 the same day**. Not a frame: under
+  valgrind the program allocates 313 times on the heap with no frames and with four a turn,
+  the same, and run with no frames its peak is the same 2.2 MiB; nor the two lines typed,
+  since without them it is the same too. It is there from the first turn (1.7 against 2.0
+  MiB at one turn): the program is 85 KB more code (`text` 238 KB to 323 KB, the console
+  linked into it) and allocates 135 KB more over the run, an `Action` of 48 bytes in a
+  history of 2,000 among it. Run it again at feature 4 against this.
+- `cargo test -p dz --test run` passes whole, 95 tests (`every_example_builds` and the
+  sim's `expected.txt` among them; the CMake one that failed before passed this time);
+  `dz check` of the game, the sim and the frame loop has no warning, and the window builds
+  through TCC with none.
 
 ## A tournament on every core (2026-12-06)
 
