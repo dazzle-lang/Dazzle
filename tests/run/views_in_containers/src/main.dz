@@ -17,6 +17,31 @@ fn keep(into: &mut List<&str>, w: &str) kills into@items sends w to into {
     into.push(w)
 }
 
+/// A unit of a game, kept by reference in the lists below (T-0449).
+struct Unit {
+    pub hp:   i32 = 0
+    pub name: String = String()
+
+    pub fn strong(&self) -> bool {
+        return hp > 4
+    }
+}
+
+fn health(u: &Unit) -> i32 {
+    return u.hp
+}
+
+/// References to the units, strongest first: a reference to a struct is a pointer, and the
+/// iterator's `&T` and `sort_by`'s `&T` are one more, to the list's element (T-0449).
+fn strongest(units: &List<Unit>) -> List<&Unit> {
+    let mut out = List<&Unit>()
+    for &u in units {
+        out.push(&u)
+    }
+    out.sort_by(fn(a, b) { return a.hp > b.hp })
+    return out
+}
+
 fn main() {
     let line = String("go north then go east")
     let mut parts = words(line.as_str())
@@ -83,4 +108,26 @@ fn main() {
     let mut names = SlotMap<&str>()
     let k = names.insert(line.as_str())
     println!("named [{}]", names.get(k) or &"")
+
+    let mut units = List<Unit>()
+    units.push(Unit{ hp: 3, name: String::from("imp") })
+    units.push(Unit{ hp: 7, name: String::from("orc") })
+    units.push(Unit{ hp: 5, name: String::from("elf") })
+    let order = strongest(&units)
+    for &u in order {
+        print!("{} {} {} {}, ", u.name, u.hp, u.strong(), health(u))
+    }
+    let mut strong = 0
+    for _ in order.filter(fn(u) { return u.hp > 4 }) {
+        strong += 1
+    }
+    let first = order[0]
+    println!("{} strong, second {}, first {}", strong, order[1].hp, first.name)
+    let mut doubled = List<i32>()
+    for hp in order.map(fn(u) { return u.hp * 2 }) {
+        doubled.push(hp)
+    }
+    let mut rest = order.clone()
+    let weakest = rest.pop() or return
+    println!("doubled {} {}, weakest {}, {} left", doubled[0], doubled[2], weakest.name, rest.len())
 }

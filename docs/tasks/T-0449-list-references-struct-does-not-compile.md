@@ -2,7 +2,7 @@
 id: T-0449
 title: A List of references to a struct does not compile to C
 milestone: M12
-status: open
+status: done
 kind: bug
 area: codegen
 ---

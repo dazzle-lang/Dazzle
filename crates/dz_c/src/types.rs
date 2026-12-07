@@ -95,6 +95,17 @@ impl Gen<'_> {
         }
     }
 
+    /// Whether `t` is a reference to a reference, which C holds as the reference itself.
+    /// There is none in a program (spec §5.2): `&r` on a reference is the reference. A
+    /// generic body's `&T` given a `&Unit` makes one, and its value, `&m_slice[i]` say, is
+    /// the element itself (T-0449). Not a `&mut` one, which would write the referent where
+    /// `xs[i] = r` on a `List<&Unit>` means the slot: that stays a C error, not a wrong
+    /// write. Nor one to a trait object, which C holds by value, so `&` of one is its address.
+    pub fn ref_to_ref(&self, t: &Ty) -> bool {
+        matches!(t, Ty::Ref { mutable: false, inner }
+            if matches!(**inner, Ty::Ref { .. }) && self.trait_object(inner).is_none())
+    }
+
     /// The C type of a value of `t`, defining it first if it is one of the program's own.
     pub fn c_ty(&mut self, t: &Ty) -> String {
         match t {
@@ -130,6 +141,7 @@ impl Gen<'_> {
                     {
                         self.c_ty(inner)
                     }
+                    _ if self.ref_to_ref(t) => self.c_ty(inner),
                     Ty::Void => format!("void{star}"),
                     _ => {
                         let inner_c = self.c_ty_behind_pointer(inner);

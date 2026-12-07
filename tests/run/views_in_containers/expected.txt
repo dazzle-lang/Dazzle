@@ -16,3 +16,5 @@ go 2 times, east 1
 4 different words
 front go, 4 queued
 named [go north then go east]
+orc 7 true 7, elf 5 true 5, imp 3 false 3, 2 strong, second 5, first orc
+doubled 14 6, weakest imp, 2 left

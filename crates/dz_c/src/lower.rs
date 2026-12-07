@@ -2605,27 +2605,11 @@ impl<'g, 'a> Lower<'g, 'a> {
             Expr::raw("NULL")
         } else {
             let mut vals = Vec::new();
-            for (i, &e) in env.iter().enumerate() {
+            for &e in env {
                 let c = self.g.c_ty(self.ty(e));
-                // What the closure reads its capture as. A capture of a local that is itself
-                // a reference, `&centre` of a `&Actor`, is a `&&Actor` there, where the
-                // `&` lowers to the reference alone: the array holds the local's address.
-                let wanted = body.params.get(i).map(|p| self.g.c_ty(&body.local(*p).ty));
-                let of_local = match (&wanted, &parent.expr(e).kind) {
-                    (Some(w), ExprKind::Ref { place, .. })
-                        if *w == c
-                            && matches!(parent.expr(*place).kind, ExprKind::Local(_))
-                            && matches!(self.ty(*place), Ty::Ref { .. }) =>
-                    {
-                        Some(*place)
-                    }
-                    _ => None,
-                };
-                if let Some(place) = of_local {
-                    let v = self.expr(place).addr();
-                    vals.push(Expr::cast("void*", v));
-                    continue;
-                }
+                // A capture of a local that is itself a reference, `&centre` of a `&Actor`,
+                // is a `&&Actor`, which C holds as the `Actor*` (`c_ty`, T-0449): the `&`
+                // lowers to the reference, and the array holds it (T-0450).
                 let v = self.expr(e);
                 if c.ends_with('*') {
                     vals.push(Expr::cast("void*", v));
@@ -4118,6 +4102,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                     {
                         v
                     }
+                    // A reference to a reference is the reference (`c_ty`, T-0449): read
+                    // through, it is what it refers to already.
+                    _ if self.g.ref_to_ref(&it) => v,
                     _ => v.deref(),
                 }
             }
