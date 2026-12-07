@@ -166,6 +166,7 @@ fn check_body(
         diags,
         moved: HashMap::new(),
         cloneable: std::collections::HashSet::new(),
+        freed: std::collections::HashSet::new(),
         quiet: false,
         loops: Vec::new(),
         defers: Vec::new(),
@@ -339,6 +340,8 @@ struct Flow<'a> {
     /// cloning there instead, which is what the read meant before values moved by default
     /// (D-0106).
     cloneable: std::collections::HashSet<Span>,
+    /// The moves that are a handle given to a function the recipe's `frees` names (T-0378).
+    freed: std::collections::HashSet<Span>,
     /// Set while replaying a loop body to find what it moves. The replay must not report,
     /// or every diagnostic inside a loop would appear twice.
     quiet: bool,
@@ -966,8 +969,24 @@ impl<'a> Flow<'a> {
                 } else if let hir::Callee::Value(v) = &callee {
                     self.value(*v);
                 }
-                for a in args {
+                // A pointer the recipe's `frees` says the call frees is gone after it, as a
+                // moved value is: using the handle again is a use after move (T-0378).
+                let freed = match &callee {
+                    hir::Callee::Fn { sym, .. } => match self.table.get(*sym) {
+                        Some(dz_check::ItemSig::Fn(sig)) => sig.params.iter().position(|p| p.frees),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                for (i, a) in args.into_iter().enumerate() {
                     self.value(a);
+                    if freed == Some(i) {
+                        if let Denotes::Owned(p) = self.denotes(a) {
+                            let span = self.body.expr(a).span;
+                            self.freed.insert(span);
+                            self.moved.insert(p, span);
+                        }
+                    }
                 }
                 false
             }
@@ -1173,7 +1192,19 @@ impl<'a> Flow<'a> {
         // The move and the use being the same expression means the loop carried it round:
         // the value was moved on the previous iteration, not before the loop.
         let looped = at.start <= span.start && span.end <= at.end;
-        let d = if whole {
+        let d = if whole && self.freed.contains(&at) {
+            Diagnostic::error(
+                codes::USE_AFTER_MOVE,
+                format!("`{name}` was freed and cannot be used again"),
+            )
+            .at(self.file, span, "used here after it was freed")
+            .with_secondary(self.file, at, "freed here")
+            .with_help(
+                "the library's recipe lists the function in `frees`: it frees the pointer it is \
+                 given, so this one points at nothing now; get a new one from the library \
+                 (spec §15.1)",
+            )
+        } else if whole {
             Diagnostic::error(
                 codes::USE_AFTER_MOVE,
                 format!("`{name}` was moved and cannot be used again"),

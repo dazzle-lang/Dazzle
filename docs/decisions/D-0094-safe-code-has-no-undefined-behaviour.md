@@ -3,7 +3,19 @@ id: D-0094
 title: Safe code has no undefined behaviour: closing the holes ties leave
 status: decided
 revises: D-0016, D-0020, D-0046
+revised: r225 (T-0378)
 ---
+
+> **Revised, 2026-12-05, by the user (T-0378, r225):** point 6's `keeps` vouches only that
+> nothing is kept past the call. What a call is handed is still unchecked: a handle already
+> freed, `null`, a pointer and a length that disagree. So, without making every call with a
+> handle `unsafe` (rejected as too broad): **a C or C++ result elision would tie to nothing
+> but raw-pointer arguments is untied**, so `first_score(p) or return` and a reference
+> result, `int& first_score(Person*)`, need `unsafe`; **`nonnull` and `_Nonnull` are
+> honoured**, so `null` for such a parameter is refused (`DZ0712`); and two recipe keys say
+> what a header cannot: **`frees`** names the functions that free a handle, which is gone
+> after the call as a moved value is, and **`spans`** pairs a pointer with its length, so
+> the call takes one slice.
 
 **Decided: option A, all of it.** Points 1, 2 and 3 were decided as proposed on 2026-11-02,
 with point 2 as option A (one place per `T`), and are built (r103). Points 4–8 were decided

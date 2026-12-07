@@ -7529,6 +7529,9 @@ impl<'a, 'c> Body<'a, 'c> {
                     caller_default: p.caller_default.clone(),
                     c_cast: p.c_cast.clone(),
                     tie: p.tie.clone(),
+                    nonnull: p.nonnull,
+                    frees: p.frees,
+                    span_len: p.span_len.clone(),
                 })
                 .collect(),
             ret: self.cx.table.subst(&sig.ret, &map),
@@ -9430,6 +9433,18 @@ impl<'a, 'c> Body<'a, 'c> {
         }
         let mut ids = Vec::with_capacity(args.len());
         for (a, p) in args.iter().zip(&sig.params) {
+            // C says this pointer is never null, and may read it without looking: `null`
+            // is undefined behaviour there (spec §15.2, T-0378).
+            if p.nonnull && matches!(a.kind, ExprKind::Null) {
+                self.cx.error_help(
+                    codes::NULL_TO_NONNULL,
+                    a.span,
+                    format!("`{name}` says its `{}` is never null", p.name),
+                    "`null` where C wants a pointer",
+                    "the header marks the parameter `nonnull` or `_Nonnull`, so C reads it \
+                     without checking; pass a pointer to something (spec §15.2)",
+                );
+            }
             let want = self.subst(&p.ty);
             ids.push(self.argument(a, &want));
         }
@@ -10944,6 +10959,9 @@ impl<'a, 'c> Body<'a, 'c> {
                     caller_default: None,
                     c_cast: None,
                     tie: None,
+                    nonnull: false,
+                    frees: false,
+                    span_len: None,
                 },
             );
             value_sig.takes_self = None;
@@ -12958,6 +12976,9 @@ fn instantiate_self(sig: &FnSig, self_ty: &Ty) -> FnSig {
                 caller_default: p.caller_default.clone(),
                 c_cast: p.c_cast.clone(),
                 tie: p.tie.clone(),
+                nonnull: p.nonnull,
+                frees: p.frees,
+                span_len: p.span_len.clone(),
             })
             .collect(),
         ret: sub(&sig.ret),

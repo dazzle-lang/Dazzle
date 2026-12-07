@@ -2,10 +2,20 @@
 id: T-0378
 title: A raw pointer argument's validity is not checked through a C call
 milestone: M7b
-status: open
+status: done
 kind: bug
 area: interop
 ---
+
+**Done 2026-12-07** (r225), all four options as decided. A C or C++ result in nothing but
+raw-pointer arguments is untied, so `c::first_score(p) or return` and `c::person_name(p) or
+return` need `unsafe`, and so does a call returning a reference, `int& score_ref(Person*)`
+(`DZ0418`). `null` for a `nonnull` or `_Nonnull` parameter is refused (`DZ0712`). A recipe's
+`frees = ["free_person"]` ends the handle at the call (`DZ0401` on its next use), and
+`spans = ["fill_n(out, n)"]` makes the pair one slice, `c::fill_n(&mut xs, 1)`. Each probe
+above is refused, but for a use after free through a *copy* of a freed handle, `let q = p;
+free_person(p); use(q)`, which `frees` does not follow: a handle is plain data, and only the
+place given to the call is ended. No example needed a change.
 
 **Decided (the user, 2026-12-05):** "yes probably need unsafe": the recommendation. Now: options 1 (a result tied only to raw-pointer arguments is untied, so `first_score` and `person_name` need `unsafe`) and 3 (`nonnull` / `_Nonnull` is honoured: `null` to one is refused). Then 4 and 5 as recipe keys (`frees`, `spans`). Option 2, every call with a handle `unsafe`, is not taken. D-0094 point 6 is revised to say so, with a §21 row. **Needs no more input.** Found 2026-12-05 by the undefined-behaviour probes (T-0369 for interop, and the language probe beside it), run under ASan and UBSan with the checking build (T-0370).
 
@@ -55,7 +65,13 @@ the header cannot say). 2 is too broad. It revisits D-0094 point 6.
 
 | What | Where |
 |---|---|
-| Ties of a foreign result | `crates/dz_check/src/lib.rs`, `foreign_ty`, `collect_foreign` |
-| What a recipe vouches | `crates/dz_project/src/lib.rs`, `keeps` |
+| Untied results | `crates/dz_check/src/ties.rs`, `foreign_untied`; `crates/dz_flow/src/ties/body.rs`, the end of `invoke`; `crates/dz_flow/src/ties/report.rs`, `untied_references` |
+| `nonnull` read from the header | `crates/dz_cppimport/src/clang.rs`, `parameters`, `nonnull_params`, `nonnull_param`; `Param::nonnull` in `crates/dz_cppimport/src/lib.rs` |
+| `null` refused | `crates/dz_check/src/check.rs`, `check_args`; `NULL_TO_NONNULL` in `crates/dz_diag/src/codes.rs` |
+| `frees`, `spans` read and checked | `crates/dz_project/src/lib.rs`, `param_entries`, `Trust::frees`, `Trust::spans` |
+| The signature they make | `crates/dz_check/src/lib.rs`, `foreign_params`; `ParamSig::frees`, `ParamSig::span_len` |
+| The handle ended | `crates/dz_flow/src/lib.rs`, the `Call` arm of `read`, `freed` |
+| The slice passed as two | `crates/dz_c/src/lower.rs`, the `c_cast` step of a call |
+| The tests | `crates/dz/tests/run.rs`, `c_interop_hazards_are_refused`, `a_recipe_frees_and_spans_what_the_header_declares`; `tests/run/cinterop` |
 
 **Done when** the user has chosen, and each probe above is refused or made `unsafe` as chosen.

@@ -166,6 +166,25 @@ defines = ["JPH_PROFILE_ENABLED=0"]
   has. `thread_safe = true` for the whole library; `thread_safe = ["f", "g"]` for the
   functions listed, named as `keeps` names them. `[DECIDED — D-0096]`
 
+- **`frees`** names the functions that free the pointer they are given: the handle is gone
+  after the call, as a moved value is, and using it again is refused (`DZ0401`); a new
+  value assigned to it revives it. An entry is a free function named as `keeps` names one,
+  freeing its first pointer parameter, or with the one it frees named, `pool_free(obj)`.
+- **`spans`** pairs a pointer parameter with the integer parameter that counts what it
+  points at, `fill_n(out, n)`: Dazzle's function takes one slice in their place, `[]mut i32`
+  for an `int *` and `[]i32` for a `const int *`, and gives C the slice's address and its
+  length, converted to the parameter's type. `c::fill_n(&mut xs, 1)` cannot overrun `xs`.
+  The pointer is to a type, not `void`, and one length counts one pointer. A function, a
+  parameter or a pair a header does not have is an error. `[DECIDED — D-0094]`
+
+  ```toml
+  [cpp.libs.people]
+  import = ["people.h"]
+  keeps  = []
+  frees  = ["free_person"]          # Person* make_person(const char*); void free_person(Person*);
+  spans  = ["fill_n(out, n)"]       # void fill_n(int* out, size_t n, int v);
+  ```
+
 - **A system header is imported only when it is asked for.** `raylib.h` includes
   `stdlib.h`, and importing raylib does not import the C library with it: declarations in
   a system header are passed over. A recipe that names a system header itself —
@@ -298,6 +317,16 @@ what it can be handed, and on what its recipe vouches for** (§15.1). `[DECIDED 
 - **With `keeps`, every such function is safe to call except the ones it lists**, which
   keep a pointer past the call and stay `unsafe`. The recipe holds the claim, once, where
   `grep` finds it, rather than an `unsafe` at every call.
+- **A result in nothing but the raw pointers a call was given has no tie** (§6.7): the
+  pointer says nothing of how long what it points at lives, and a handle may be freed while
+  the result is held. `int* first_score(Person*)` and `const char* person_name(Person*)`
+  return untied pointers, which `or` and `if let` turn into references only in `unsafe`,
+  `unsafe { c::first_score(p) or return }` (`DZ0418`); `int& first_score(Person*)` is
+  called in `unsafe` (`DZ0418`). A result in a reference, a receiver or a slice `spans`
+  made keeps its tie.
+- **A pointer the header says is never null takes no `null`**: one named by
+  `__attribute__((nonnull))`, or by `nonnull` with no list, and one typed `T * _Nonnull`.
+  The function reads it without looking, so `c::name_len(null)` is refused (`DZ0712`).
 
 A pointer a library keeps that is typed `void*`, such as a callback's user data, needs no
 entry: making a `^mut void` from a Dazzle pointer is a cast, which is `unsafe` already

@@ -266,6 +266,9 @@ pub struct BodyAnalysis {
     /// A pointer of unknown provenance returned under a tie, outside `unsafe` (T-0114): the
     /// `return`, then the value.
     pub untied_returns: Vec<(Span, Span)>,
+    /// A call outside `unsafe` of a C or C++ function returning a reference into nothing but
+    /// the raw pointers it was given (spec §15.2, T-0378).
+    pub untied_references: Vec<Span>,
     /// Calls of one `parallel` block that reach one place, a write among them (§22.3).
     pub parallel_conflicts: Vec<ParallelConflict>,
     /// The locals whose memory this body lets another thread change: written by a call in a
@@ -3062,6 +3065,18 @@ impl Analysis<'_> {
         value.vouched |= declares
             && !signature.sig.is_unsafe
             && (signature.sig.has_body || signature.sig.takes_self.is_some());
+        // A C or C++ result in nothing but raw pointers it was given has no tie (T-0378): a
+        // pointer is untied, so `or` on it needs `unsafe`, and a reference, which is safe to
+        // use as it is, needs it at the call.
+        if dz_check::ties::foreign_untied(self.table, &signature.sig) {
+            if matches!(view_result(&signature.sig.ret), Ty::Ref { .. }) {
+                if self.unsafe_depth == 0 && !self.result.untied_references.contains(&span) {
+                    self.result.untied_references.push(span);
+                }
+            } else {
+                value = Value { owned: value.owned, ..Value::default() };
+            }
+        }
         self.foreign = outer_foreign;
         value
     }

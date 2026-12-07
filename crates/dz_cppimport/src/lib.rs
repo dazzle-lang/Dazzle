@@ -481,6 +481,10 @@ pub struct Param {
     /// `int flags = 0`: a call may leave it out, and C++ supplies the header's default
     /// (spec §15.2). Never a Dazzle expression: the emitted call simply stops short of it.
     pub has_default: bool,
+    /// `__attribute__((nonnull))`, naming it or naming none, or `T * _Nonnull`: C says the
+    /// pointer is never null, so Dazzle refuses `null` for it (spec §15.2, T-0378).
+    #[serde(default)]
+    pub nonnull: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

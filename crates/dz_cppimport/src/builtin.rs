@@ -53,6 +53,7 @@ pub(crate) fn stdlib() -> Header {
         ty,
         c_cast: None,
         has_default: false,
+        nonnull: false,
     };
     Header {
         requested: vec!["stdlib.h".to_owned()],

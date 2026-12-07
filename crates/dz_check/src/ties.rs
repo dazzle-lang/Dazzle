@@ -426,6 +426,21 @@ pub fn view_input(table: &TypeTable, t: &Ty) -> bool {
     points(t) || table.placed_as_view(t)
 }
 
+/// Whether `sig` is a C or C++ function whose result elision would tie to nothing but raw
+/// pointers it is given, `int& first_score(Person*)`: a pointer says nothing of how long
+/// what it points at lives, and a handle may be freed while the result is held, so the
+/// result has no tie a caller can trust (spec §15.2, T-0378). A slice a recipe's `spans`
+/// made, a reference or a receiver is a tie.
+pub fn foreign_untied(table: &TypeTable, sig: &crate::FnSig) -> bool {
+    let mut inputs = sig.params.iter().filter(|p| view_input(table, &p.ty)).peekable();
+    sig.kills_unknown
+        && sig.has_body
+        && sig.takes_self.is_none()
+        && sig.ret_ties.is_empty()
+        && inputs.peek().is_some()
+        && inputs.all(|p| matches!(p.ty, Ty::Ptr { .. } | Ty::OwnPtr { .. }))
+}
+
 /// Whether a value of `t` holds a view whose `leaf` is true, as [`holds_view`] walks it.
 /// `view_params` counts a `view` parameter and a projection of a `view type` as views,
 /// since either may be given one.
@@ -1293,6 +1308,9 @@ pub fn fn_type_sig(params: &[Ty], ret: &Ty, kills: &FnKills) -> FnSig {
                 caller_default: None,
                 c_cast: None,
                 tie: None,
+                nonnull: false,
+                frees: false,
+                span_len: None,
             })
             .collect(),
         ret: ret.clone(),

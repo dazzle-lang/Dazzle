@@ -154,6 +154,16 @@ pub struct ParamSig {
     pub c_cast: Option<String>,
     /// `e: &mut Enemy in world`, as written; [`ties::resolve`] says what it names (spec §6.7).
     pub tie: Option<dz_ast::TiePath>,
+    /// An imported pointer C says is never null, `nonnull` or `_Nonnull`: `null` for it is
+    /// refused (spec §15.2, T-0378).
+    pub nonnull: bool,
+    /// An imported pointer the recipe's `frees` says the function frees: a handle given
+    /// for it is gone after the call, as a moved value is (spec §15.1, T-0378).
+    pub frees: bool,
+    /// A slice the recipe's `spans` made of a pointer and its length: where C wants the
+    /// length, among its parameters, and its type, which the slice's length is cast to
+    /// (spec §15.1, T-0378).
+    pub span_len: Option<(usize, Ty)>,
 }
 
 /// The intrinsic a parameter's default is, when it is one the caller supplies (spec §12.7).
@@ -903,6 +913,9 @@ impl TypeTable {
                     caller_default: p.caller_default.clone(),
                     c_cast: p.c_cast.clone(),
                     tie: p.tie.clone(),
+                    nonnull: p.nonnull,
+                    frees: p.frees,
+                    span_len: p.span_len.clone(),
                 })
                 .collect(),
             ret: self.subst_with(&sig.ret, &map, Some(self_ty)),
@@ -1953,17 +1966,7 @@ impl Ctx<'_> {
                         // through C++'s dispatch and never declares one (spec §15.2).
                         dispatch: Dispatch::Static,
                         variadic: None,
-                        params: params
-                            .iter()
-                            .map(|p| ParamSig {
-                                name: p.name.clone(),
-                                ty: self.foreign_ty(module.id, &p.ty),
-                                has_default: p.has_default,
-                                caller_default: None,
-                                c_cast: p.c_cast.clone(),
-                                tie: None,
-                            })
-                            .collect(),
+                        params: self.foreign_params(module.id, &f.trust, &d.qualified(), params),
                         ret: self.foreign_ty(module.id, ret),
                         fallible: false,
                         takes_self: None,
@@ -2167,6 +2170,47 @@ impl Ctx<'_> {
         }
     }
 
+    /// An imported free function's parameters as Dazzle's (spec §15.2), with what its
+    /// recipe says of them (spec §15.1, T-0378): the pointer `frees` names is freed by the
+    /// call, and a pointer `spans` pairs with a length is a slice, the length left out.
+    fn foreign_params(
+        &mut self,
+        module: ModuleId,
+        trust: &dz_project::Trust,
+        name: &str,
+        params: &[dz_project::cppimport::Param],
+    ) -> Vec<ParamSig> {
+        let freed = trust.frees.iter().find(|(f, _)| f == name).map(|(_, at)| *at);
+        let spans: Vec<(usize, usize)> =
+            trust.spans.iter().filter(|(f, ..)| f == name).map(|(_, p, n)| (*p, *n)).collect();
+        let mut out = Vec::new();
+        for (i, p) in params.iter().enumerate() {
+            if spans.iter().any(|(_, n)| *n == i) {
+                continue;
+            }
+            let mut ty = self.foreign_ty(module, &p.ty);
+            let span_len = spans.iter().find(|(at, _)| *at == i).map(|(_, n)| {
+                // `int *out` with its count is `[]mut i32`, `const int *` a `[]i32`.
+                if let Ty::Ptr { mutable, inner } = &ty {
+                    ty = Ty::Slice { mutable: *mutable, elem: inner.clone() };
+                }
+                (*n, self.foreign_ty(module, &params[*n].ty))
+            });
+            out.push(ParamSig {
+                name: p.name.clone(),
+                ty,
+                has_default: p.has_default,
+                caller_default: None,
+                c_cast: p.c_cast.clone(),
+                tie: None,
+                nonnull: p.nonnull && span_len.is_none(),
+                frees: freed == Some(i),
+                span_len,
+            });
+        }
+        out
+    }
+
     /// One C++ member function's signature as a Dazzle method's (spec §15.2).
     fn foreign_method_sig(
         &mut self,
@@ -2200,6 +2244,9 @@ impl Ctx<'_> {
                         caller_default: None,
                         c_cast: p.c_cast.clone(),
                         tie: None,
+                        nonnull: p.nonnull,
+                        frees: false,
+                        span_len: None,
                     })
                     .collect(),
                 ret: self.foreign_ty(module, &m.ret),
@@ -2949,6 +2996,9 @@ impl<'a> Ctx<'a> {
                     caller_default: p.caller_default.clone(),
                     c_cast: p.c_cast.clone(),
                     tie: p.tie.clone(),
+                    nonnull: p.nonnull,
+                    frees: p.frees,
+                    span_len: p.span_len.clone(),
                 })
                 .collect(),
             ret: self.instantiate(sym, args, &sig.ret),
@@ -5336,6 +5386,9 @@ impl<'a> Ctx<'a> {
                 caller_default: caller_default(p.default.as_ref()),
                 c_cast: None,
                 tie: p.tie.clone(),
+                nonnull: false,
+                frees: false,
+                span_len: None,
             });
         }
         (out, variadic)

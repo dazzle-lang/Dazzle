@@ -5906,12 +5906,32 @@ impl<'g, 'a> Lower<'g, 'a> {
             // An imported parameter's own C spelling, where Dazzle's pointer is another C
             // type: `char *` for a `^mut i8` (spec §15.2).
             if let Some(ItemSig::Fn(sig)) = self.g.table.get(*sym) {
-                for (v, p) in vals.iter_mut().zip(&sig.params) {
+                // A slice the recipe's `spans` made of a pointer and its length is passed
+                // as the two again: its `ptr` where the pointer was, and its `len`, cast to
+                // the length's type, where C wants that (spec §15.1, T-0378).
+                let mut lengths = Vec::new();
+                for (i, (v, p)) in vals.iter_mut().zip(&sig.params).enumerate() {
+                    if let Some((at, len_ty)) = &p.span_len {
+                        // An array given for it is made a slice first, as for any slice.
+                        let value = match given_tys.get(i) {
+                            Some(given) => self.coerce(v.clone(), given, &p.ty),
+                            None => v.clone(),
+                        };
+                        let slice =
+                            if value.is_simple() { value } else { self.temp_of(&p.ty, value) };
+                        let c = self.g.c_ty(len_ty);
+                        lengths.push((*at, Expr::Cast(c, Box::new(slice.clone().field("len")))));
+                        *v = slice.field("ptr");
+                    }
                     if let Some(c) = &p.c_cast {
                         if !c.contains("::") {
                             *v = Expr::Cast(c.clone(), Box::new(v.clone()));
                         }
                     }
+                }
+                lengths.sort_by_key(|(at, _)| *at);
+                for (at, len) in lengths {
+                    vals.insert(at.min(vals.len()), len);
                 }
             }
             if self.g.table.printf_fns.contains(sym) && !vals.is_empty() {

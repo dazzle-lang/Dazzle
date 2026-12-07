@@ -418,6 +418,21 @@ pub fn report(
             ),
         );
     }
+    for span in &a.untied_references {
+        diags.push(
+            Diagnostic::error(
+                codes::UNTIED_POINTER_CONVERTED,
+                "this reference is into a pointer C was given, so nothing says how long it lives",
+            )
+            .at(file, *span, "a reference into what a pointer argument points at")
+            .with_suggestion("vouch for it in `unsafe`", vouch(span))
+            .with_help(
+                "a C or C++ function returning a reference into a pointer it takes says \
+                 nothing of how long that lives: a handle may be freed while the reference is \
+                 held. Write the call in `unsafe { … }` to vouch for it (spec §15.2)",
+            ),
+        );
+    }
     for (span, value) in &a.untied_returns {
         diags.push(
             Diagnostic::error(

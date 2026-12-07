@@ -47,11 +47,11 @@ fn main() {
         println!("variant {} = {}", v.name(), v.value())
     }
 
-    // `int *` is a `^mut i32` and `const int *` a `^i32` (§18.37): a writable array's
-    // `.ptr` passes to both.
+    // A pointer and its count the recipe's `spans` pairs are one slice (§15.1): the array
+    // is passed whole, and C is given its address and its length.
     let mut xs: [4]i32
-    mini::mini_fill(xs.ptr, 4, 6)
-    println!("total {}", mini::mini_sum(xs.ptr, 4))
+    mini::mini_fill(&mut xs, 6)
+    println!("total {}", mini::mini_sum(&xs))
 
     // `const char *` is C's `^cstr`. A string literal is one wherever one is wanted, and
     // C's text measures into a `&str` with `as`, in `unsafe`: C owns it (§15.2, §18.39).
@@ -124,6 +124,12 @@ fn main() {
     mini::mini_bump(counter)
     mini::mini_bump(counter)
     println!("count {}", mini::mini_count(counter))
+    // One the library allocates, freed by the function the recipe's `frees` names: using
+    // `allocated` after that is refused, as a use after a move is.
+    let allocated = mini::mini_counter_new(40)
+    mini::mini_bump(allocated)
+    println!("owned count {}", mini::mini_count(allocated))
+    mini::mini_counter_free(allocated)
 
     // A field of a struct with no name (§15.2), and one nested in it: read, written, and
     // passed back to C, whose overload set beside it must not make the call ambiguous.

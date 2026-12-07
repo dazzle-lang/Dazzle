@@ -2,6 +2,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #ifndef MINI_SCALE
 #error "MINI_SCALE comes from the recipe's `defines` in dazzle.toml"
@@ -121,6 +122,14 @@ MiniCounter *mini_counter(void) { return &the_counter; }
 void mini_bump(MiniCounter *c) { c->n += 1; }
 
 int mini_count(const MiniCounter *c) { return c->n; }
+
+MiniCounter *mini_counter_new(int start) {
+    MiniCounter *c = malloc(sizeof *c);
+    c->n = start;
+    return c;
+}
+
+void mini_counter_free(MiniCounter *c) { free(c); }
 
 MiniConfig mini_config(void) {
     MiniConfig c = {0};

@@ -663,6 +663,9 @@ pub const CPP_CLASS_LITERAL: &str = "DZ0710";
 /// `const` object undefined. A literal sets it, as C++'s aggregate initialisation does
 /// (spec §15.2, T-0384).
 pub const CONST_MEMBER_WRITE: &str = "DZ0711";
+/// `null` passed for an imported pointer parameter the header marks `nonnull` or
+/// `_Nonnull`: C reads it without checking (spec §15.2, T-0378).
+pub const NULL_TO_NONNULL: &str = "DZ0712";
 
 // --- DZ08xx: code generation ---------------------------------------------------
 

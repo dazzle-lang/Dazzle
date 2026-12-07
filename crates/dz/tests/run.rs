@@ -4603,6 +4603,17 @@ typedef union Overlap { uint32_t n; bool b; Mode mode; const char* text; uintptr
 size_t name_len(const char* s);
 typedef struct Config { int (*on_tick)(int); const char* name; int value; } Config;
 int run_config(Config c);
+typedef struct Person Person;
+Person* make_person(const char* name);
+void free_person(Person* p);
+int* first_score(Person* p);
+const char* person_name(Person* p);
+void fill_n(int* out, size_t n, int v);
+size_t nn_len(const char* s) __attribute__((nonnull(1)));
+size_t nn_len2(const char* _Nonnull s);
+#ifdef __cplusplus
+int& score_ref(Person* p);
+#endif
 ";
     let cases: &[(&str, &str, &str)] = &[
         // A union member with invalid bit patterns is read only in `unsafe` (T-0380).
@@ -4643,13 +4654,62 @@ int run_config(Config c);
              return n + 1\n",
             "",
         ),
+        // A result tied to nothing but a raw pointer it was given has no tie: a handle may
+        // be freed under it, so `or` and a reference result need `unsafe` (T-0378).
+        (
+            "untied_pointer_result",
+            "    let p = c::make_person(\"a\")\n    let s = c::first_score(p) or return\n    \
+             println!(\"{}\", s)\n",
+            "DZ0418",
+        ),
+        (
+            "untied_text_result",
+            "    let p = c::make_person(\"a\")\n    let n = c::person_name(p) or return\n    \
+             println!(\"{}\", c::name_len(n))\n",
+            "DZ0418",
+        ),
+        (
+            "untied_reference_result",
+            "    let p = c::make_person(\"a\")\n    let r = c::score_ref(p)\n    println!(\"{}\", r)\n",
+            "DZ0418",
+        ),
+        (
+            "untied_results_in_unsafe",
+            "    let p = c::make_person(\"a\")\n    let s = unsafe { c::first_score(p) or return }\n    \
+             let r = unsafe { c::score_ref(p) }\n    println!(\"{} {}\", s, r)\n",
+            "",
+        ),
+        // `nonnull` and `_Nonnull` refuse `null`; a pointer with neither takes it.
+        ("null_to_nonnull_attribute", "    println!(\"{}\", c::nn_len(null))\n", "DZ0712"),
+        ("null_to_nonnull_type", "    println!(\"{}\", c::nn_len2(null))\n", "DZ0712"),
+        ("null_to_nullable", "    println!(\"{}\", c::name_len(null))\n", ""),
+        // The recipe's `frees`: the handle is gone after the call.
+        (
+            "freed_handle_used",
+            "    let p = c::make_person(\"a\")\n    c::free_person(p)\n    c::free_person(p)\n",
+            "DZ0401",
+        ),
+        (
+            "freed_handle_replaced",
+            "    let mut p = c::make_person(\"a\")\n    c::free_person(p)\n    \
+             p = c::make_person(\"b\")\n    c::free_person(p)\n",
+            "",
+        ),
+        // The recipe's `spans`: a pointer and its length are one slice.
+        (
+            "span_given_a_slice",
+            "    let mut xs = [0, 0, 0]\n    c::fill_n(&mut xs, 1)\n    println!(\"{}\", xs[2])\n",
+            "",
+        ),
+        ("span_takes_no_length", "    let mut xs = [0, 0, 0]\n    c::fill_n(&mut xs, 3, 1)\n", "DZ0504"),
     ];
     for (name, body, code) in cases {
         let dir = scratch(
             &format!("dz_c_hazard_{name}"),
             "[module]\nname = \"h\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
              std = { open = true }\nc = { cpp = \"api\" }\n\n\
-             [cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\nkeeps = []\n",
+             [cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\nkeeps = []\n\
+             frees = [\"free_person\"]\nspans = [\"fill_n(out, n)\"]\n",
             &format!("fn main() {{\n{body}}}\n"),
         );
         std::fs::write(dir.join("api.h"), HEADER).unwrap();
@@ -4666,6 +4726,31 @@ int run_config(Config c);
         assert_eq!(stderr.matches("error[").count(), 1, "{name}: expected one error:\n{stderr}");
         assert!(stderr.contains(&format!("error[{code}]")), "{name}: expected {code}:\n{stderr}");
     }
+}
+
+/// A recipe's `frees` and `spans` name what the header declares (spec §15.1, T-0378): a
+/// function it does not, a parameter the function lacks, and a pair that is not a pointer
+/// and a length are each one error.
+#[test]
+fn a_recipe_frees_and_spans_what_the_header_declares() {
+    let dir = scratch(
+        "dz_import_frees_spans",
+        "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\nkeeps = []\nfrees = [\"free_nobody\", \"fill_n\"]\nspans = [\"fill_n(v, n)\", \"fill_n(out, count)\", \"fill_n(out, n)\"]\n",
+        "fn main() {\n    let mut xs = [1, 2]\n    api::fill_n(&mut xs, 0)\n}\n",
+    );
+    std::fs::write(
+        dir.join("api.h"),
+        "#pragma once\n#include <stddef.h>\nvoid fill_n(int* out, size_t n, int v);\n",
+    )
+    .unwrap();
+    let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let _ = std::fs::remove_dir_all(&dir);
+    if stderr.contains("DZ0703") {
+        return; // no libclang here
+    }
+    assert_eq!(stderr.matches("error[").count(), 3, "expected three errors:\n{stderr}");
+    assert_eq!(stderr.matches("error[DZ0004]").count(), 3, "{stderr}");
 }
 
 #[test]

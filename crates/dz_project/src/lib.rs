@@ -171,6 +171,13 @@ pub struct CppLib {
     /// may be called from any thread at once. The rest are `#[main_thread]` (spec §15.1,
     /// §22.5), as raylib's and SDL's must be.
     pub thread_safe: ThreadSafe<(String, Span)>,
+    /// `frees = ["free_person"]`, or `["pool_free(obj)"]`: functions that free the pointer
+    /// they are given, the first pointer parameter or the one named. A handle given to one
+    /// is gone, as a moved value is (spec §15.1, T-0378).
+    pub frees: Vec<(String, Span)>,
+    /// `spans = ["fill_n(out, n)"]`: a pointer parameter and the length of what it points
+    /// at, which Dazzle passes as one slice (spec §15.1, T-0378).
+    pub spans: Vec<(String, Span)>,
     /// `uses = ["sdl3"]`: recipes of the same manifest whose headers this library's sources
     /// include, so they are compiled with those recipes' include dirs and shared defines.
     /// ImGui's SDL3 backend includes `SDL3/SDL.h`, which only SDL's CMake install provides,
@@ -484,6 +491,12 @@ pub struct Trust {
     pub keeps: Option<Vec<String>>,
     /// The functions a recipe says may run on any thread (spec §15.1, §22.5).
     pub thread_safe: ThreadSafe<String>,
+    /// `frees`: each function, as `keeps` names it, and the index of the parameter it frees
+    /// (spec §15.1, T-0378).
+    pub frees: Vec<(String, usize)>,
+    /// `spans`: each function, and the indexes of its pointer and its length parameter
+    /// (spec §15.1, T-0378).
+    pub spans: Vec<(String, usize, usize)>,
 }
 
 /// A recipe's `thread_safe` (spec §15.1): none of the library's functions, every one, or the
@@ -548,6 +561,17 @@ impl Workspace {
                         if !keeps.contains(&name) {
                             keeps.push(name);
                         }
+                    }
+                }
+                // What either says frees a handle or pairs a length frees or pairs it.
+                for f in foreign.trust.frees {
+                    if !shared.trust.frees.iter().any(|g| g.0 == f.0) {
+                        shared.trust.frees.push(f);
+                    }
+                }
+                for f in foreign.trust.spans {
+                    if !shared.trust.spans.contains(&f) {
+                        shared.trust.spans.push(f);
                     }
                 }
                 id
@@ -1031,6 +1055,126 @@ fn unknown_names(
     }
 }
 
+/// A `frees` or `spans` entry, `f` or `f(a, b)`, read against the header: the function, a
+/// free one the header declares, and the indexes of the parameters it names. `frees` names
+/// one pointer parameter, or none for the first; `spans` a pointer and then an integer, its
+/// length (spec §15.1, T-0378). A wrong entry is an error, and left out.
+fn param_entries(
+    header: &dz_cppimport::Header,
+    key: &str,
+    entries: &[(String, Span)],
+    file: FileId,
+    diags: &mut Diagnostics,
+) -> Vec<(String, Vec<usize>)> {
+    use dz_cppimport::{CType, DeclKind};
+    let mut out = Vec::new();
+    let mut lengths: Vec<(String, usize)> = Vec::new();
+    for (entry, span) in entries {
+        let mut bad = |label: &str, help: String| {
+            diags.push(
+                Diagnostic::error(
+                    codes::MANIFEST_BAD_VALUE,
+                    format!("`{key}` entry `{entry}`: {label}"),
+                )
+                .at(file, *span, label.to_owned())
+                .with_help(help),
+            );
+        };
+        let (name, names) = match entry.split_once('(') {
+            Some((name, rest)) => {
+                let Some(inner) = rest.trim_end().strip_suffix(')') else {
+                    bad("no closing `)`", format!("write `{key} = [\"f(a, b)\"]` (spec §15.1)"));
+                    continue;
+                };
+                let names: Vec<&str> =
+                    inner.split(',').map(str::trim).filter(|n| !n.is_empty()).collect();
+                (name.trim(), names)
+            }
+            None => (entry.trim(), Vec::new()),
+        };
+        let params = header.decls.iter().find_map(|d| match &d.kind {
+            DeclKind::Fn { params, .. } if d.qualified() == name => Some(params),
+            _ => None,
+        });
+        let Some(params) = params else {
+            bad(
+                "no function by this name",
+                "name a free function the library's headers declare, as Dazzle code calls it \
+                 (spec §15.1)"
+                    .to_owned(),
+            );
+            continue;
+        };
+        let mut at = Vec::new();
+        let mut missing = None;
+        for n in &names {
+            match params.iter().position(|p| p.name == *n) {
+                Some(i) => at.push(i),
+                None => missing = Some(*n),
+            }
+        }
+        if let Some(n) = missing {
+            let all: Vec<&str> = params.iter().map(|p| p.name.as_str()).collect();
+            bad(
+                "a parameter it does not have",
+                format!("`{name}` has no parameter `{n}`; its parameters are {}", all.join(", ")),
+            );
+            continue;
+        }
+        let pointer = |i: usize| match &params[i].ty {
+            CType::Ptr { pointee, .. } => !matches!(**pointee, CType::Void),
+            _ => false,
+        };
+        if key == "frees" {
+            if at.is_empty() {
+                match params.iter().position(|p| matches!(p.ty, CType::Ptr { .. })) {
+                    Some(i) => at.push(i),
+                    None => {
+                        bad(
+                            "it takes no pointer",
+                            "`frees` names a function that frees a pointer it is given \
+                             (spec §15.1)"
+                                .to_owned(),
+                        );
+                        continue;
+                    }
+                }
+            }
+            if at.len() != 1 || !matches!(params[at[0]].ty, CType::Ptr { .. }) {
+                bad(
+                    "not one pointer parameter",
+                    format!("name the pointer it frees: `{name}(p)` (spec §15.1)"),
+                );
+                continue;
+            }
+        } else {
+            let length = |i: usize| matches!(params[i].ty, CType::Int(_) | CType::Size { .. });
+            if at.len() != 2 || !pointer(at[0]) || !length(at[1]) {
+                bad(
+                    "not a pointer and its length",
+                    format!(
+                        "name a pointer to the first element, not `void *`, and then the \
+                         integer that counts them: `{name}(out, n)` (spec §15.1)"
+                    ),
+                );
+                continue;
+            }
+            if lengths.iter().any(|(f, i)| f == name && *i == at[1]) {
+                bad(
+                    "a length named twice",
+                    "a slice carries its own length, so one length cannot count two of them \
+                     (spec §15.1)"
+                        .to_owned(),
+                );
+                continue;
+            }
+            lengths.push((name.to_owned(), at[1]));
+        }
+        out.push((name.to_owned(), at));
+    }
+    out
+}
+
 /// Each imported header file's text as this process last added it to a source map, with the
 /// import it came from (T-0023). The import gives back the very same `Header` only while
 /// none of the files it read has changed on disk, so while it does, the file's text is
@@ -1077,6 +1221,7 @@ fn import_headers(
     let cache = user_cache_dir();
     // A recipe two modules import is checked once, so a wrong `keeps` entry is one error.
     let mut checked_keeps: std::collections::HashSet<(FileId, Span)> = Default::default();
+    let mut checked_params: std::collections::HashSet<(FileId, Span)> = Default::default();
 
     for &id in ids {
         let module = ws.module(id);
@@ -1239,7 +1384,20 @@ fn import_headers(
                                 ThreadSafe::Only(names.iter().map(|(n, _)| n.clone()).collect())
                             }
                         };
-                        let trust = Trust { recipe: recipe.name.clone(), keeps, thread_safe };
+                        // Checked once per recipe, as `keeps` is, but read for each import.
+                        let mut sink = Diagnostics::default();
+                        let first = checked_params.insert((pf_file, recipe.name_span));
+                        let report = if first { &mut *diags } else { &mut sink };
+                        let frees = param_entries(&h, "frees", &recipe.frees, pf_file, report)
+                            .into_iter()
+                            .map(|(f, at)| (f, at[0]))
+                            .collect();
+                        let spans = param_entries(&h, "spans", &recipe.spans, pf_file, report)
+                            .into_iter()
+                            .map(|(f, at)| (f, at[0], at[1]))
+                            .collect();
+                        let trust =
+                            Trust { recipe: recipe.name.clone(), keeps, thread_safe, frees, spans };
                         ws.add_foreign(id, &dep, Foreign { header: h, files: ids, trust });
                     }
                     // The standard library has no manifest to point at, and its import failing
@@ -1615,6 +1773,8 @@ impl<'a> Loader<'a> {
                     keeps: Some(Vec::new()),
                     // `malloc` and `free` may be called from any thread (spec §22.5).
                     thread_safe: ThreadSafe::All,
+                    frees: Vec::new(),
+                    spans: Vec::new(),
                     uses: Vec::new(),
                     cmake: None,
                     shared_defines: Vec::new(),
@@ -2653,6 +2813,8 @@ impl<'a> Loader<'a> {
             "import",
             "keeps",
             "thread_safe",
+            "frees",
+            "spans",
             "cmake",
             "options",
             "uses",
@@ -2912,6 +3074,8 @@ impl<'a> Loader<'a> {
                     import: l.import,
                     keeps: l.keeps,
                     thread_safe: l.thread_safe,
+                    frees: l.frees,
+                    spans: l.spans,
                     uses: l.uses.into_iter().map(|(n, _)| n).collect(),
                     // Where it builds is the root project's to say, so it is placed when the
                     // whole workspace has been read (`place_cmake_builds`).
@@ -3117,6 +3281,9 @@ impl<'a> Loader<'a> {
                             names.push((s.clone(), *span));
                         }
                     }
+                    // Checked against the header once it is read (`param_entries`).
+                    "frees" => out.frees.push((s.clone(), *span)),
+                    "spans" => out.spans.push((s.clone(), *span)),
                     // Checked against the manifest's other recipes once all are read.
                     "uses" => out.uses.push((s.clone(), *span)),
                     "sources" => {
@@ -3263,6 +3430,8 @@ struct Lists {
     import: Vec<(String, Span)>,
     keeps: Option<Vec<(String, Span)>>,
     thread_safe: ThreadSafe<(String, Span)>,
+    frees: Vec<(String, Span)>,
+    spans: Vec<(String, Span)>,
     /// `cmake = "…"`: the folder, checked to hold a `CMakeLists.txt`.
     cmake: Option<PathBuf>,
     options: Vec<(String, String)>,

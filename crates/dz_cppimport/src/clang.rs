@@ -2408,7 +2408,9 @@ impl Walker {
     /// which takes the whole function out of the import, with the reason recorded.
     unsafe fn parameters(&mut self, c: CXCursor, what: &str, loc: Loc) -> Option<Vec<Param>> {
         let mut params = Vec::new();
-        for i in 0..clang_Cursor_getNumArguments(c).max(0) as c_uint {
+        let count = clang_Cursor_getNumArguments(c).max(0) as usize;
+        let nonnull = nonnull_params(c, count);
+        for i in 0..count as c_uint {
             let p = clang_Cursor_getArgument(c, i);
             let mut pname = string(clang_getCursorSpelling(p));
             if pname.is_empty() {
@@ -2433,7 +2435,9 @@ impl Walker {
                 .filter(|e| clang_isExpression(clang_getCursorKind(*e)) != 0)
                 .count();
             let has_default = exprs > usize::from(is_array);
-            params.push(Param { name: pname, ty, c_cast, has_default });
+            let nonnull = matches!(ty, CType::Ptr { .. } | CType::CStr)
+                && (nonnull[i as usize] || nonnull_param(p));
+            params.push(Param { name: pname, ty, c_cast, has_default, nonnull });
         }
         Some(params)
     }
@@ -4319,6 +4323,66 @@ unsafe fn printf_format(c: CXCursor) -> bool {
     printf_attribute(&printed, fixed as usize)
 }
 
+/// Which of the function `c`'s `count` parameters its `nonnull` attribute names: those it
+/// lists, counting from 1, or every one when it lists none (T-0378). libclang does not expose
+/// the attribute either, but prints it with the declaration, as [`printf_format`] reads.
+unsafe fn nonnull_params(c: CXCursor, count: usize) -> Vec<bool> {
+    let policy = clang_getCursorPrintingPolicy(c);
+    let printed = string(clang_getCursorPrettyPrinted(c, policy));
+    clang_PrintingPolicy_dispose(policy);
+    // GCC counts a member function's `this` as its first parameter.
+    let this = matches!(clang_getCursorKind(c), CXCursor_CXXMethod | CXCursor_Constructor)
+        && clang_CXXMethod_isStatic(c) == 0;
+    let mut found = nonnull_attribute(&printed, count + usize::from(this));
+    if this {
+        found.remove(0);
+    }
+    found
+}
+
+/// Whether the parameter `p` is `T * _Nonnull`. libclang gives a parameter's type without
+/// its nullability unless every type is parsed with its attributes, which would change what
+/// the rest of the import reads, so it is read from the printed parameter (T-0378).
+unsafe fn nonnull_param(p: CXCursor) -> bool {
+    let policy = clang_getCursorPrintingPolicy(p);
+    let printed = string(clang_getCursorPrettyPrinted(p, policy));
+    clang_PrintingPolicy_dispose(policy);
+    nonnull_type(&printed)
+}
+
+/// [`nonnull_param`]'s reading: `_Nonnull` after the last `*`, so on the pointer itself and
+/// not on one it points at, `int * _Nonnull * p`.
+fn nonnull_type(printed: &str) -> bool {
+    printed.rsplit('*').next().is_some_and(|last| last.contains("_Nonnull"))
+}
+
+/// [`nonnull_params`]'s reading of a printed declaration: `nonnull(1, 3)`,
+/// `__nonnull__(2)`, or `nonnull` alone for every parameter.
+fn nonnull_attribute(printed: &str, count: usize) -> Vec<bool> {
+    let compact: String = printed.chars().filter(|c| !c.is_whitespace()).collect();
+    let mut out = vec![false; count];
+    for (at, m) in compact.match_indices("nonnull") {
+        // `_Nonnull` is a type's, read from the type; `returns_nonnull` is the result's.
+        let before = &compact[..at];
+        if before.ends_with('_') && !before.ends_with("__") || before.ends_with("returns_") {
+            continue;
+        }
+        let rest = compact[at + m.len()..].trim_start_matches('_');
+        match rest.strip_prefix('(') {
+            Some(args) if !args.starts_with(')') => {
+                let args = args.split(')').next().unwrap_or("");
+                for n in args.split(',').filter_map(|n| n.parse::<usize>().ok()) {
+                    if let Some(slot) = n.checked_sub(1).and_then(|i| out.get_mut(i)) {
+                        *slot = true;
+                    }
+                }
+            }
+            _ => out.iter_mut().for_each(|slot| *slot = true),
+        }
+    }
+    out
+}
+
 /// [`printf_format`]'s reading of a printed declaration.
 fn printf_attribute(printed: &str, fixed: usize) -> bool {
     let compact: String = printed.chars().filter(|c| !c.is_whitespace()).collect();
@@ -4382,7 +4446,21 @@ pub(crate) fn number(body: &[&str]) -> Option<ConstValue> {
 
 #[cfg(test)]
 mod tests {
-    use super::printf_attribute;
+    use super::{nonnull_attribute, nonnull_type, printf_attribute};
+
+    #[test]
+    fn a_nonnull_attribute_names_its_parameters() {
+        // spec §15.2, T-0378: listed from 1, or every one when it lists none.
+        let listed = "size_t name_len(const char *s, int *n) __attribute__((nonnull(1)))";
+        assert_eq!(nonnull_attribute(listed, 2), [true, false]);
+        let all = "void copy(int *a, int *b) __attribute__((__nonnull__))";
+        assert_eq!(nonnull_attribute(all, 2), [true, true]);
+        let typed = "void f(int *_Nonnull a, int *b) __attribute__((returns_nonnull))";
+        assert_eq!(nonnull_attribute(typed, 2), [false, false]);
+        assert!(nonnull_type("const char * _Nonnull s"));
+        assert!(!nonnull_type("int * _Nonnull * p"));
+        assert!(!nonnull_type("const char * _Nullable s"));
+    }
 
     /// What clang prints for each spelling the libraries use, and the shapes that are not
     /// the one supported: the format the last fixed parameter, the `...` its arguments.

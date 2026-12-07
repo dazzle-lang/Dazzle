@@ -98,6 +98,11 @@ MiniCounter *mini_counter(void);
 void mini_bump(MiniCounter *c);
 int mini_count(const MiniCounter *c);
 
+/* A handle the library allocates and frees: the recipe's `frees` names `mini_counter_free`,
+   so a counter given to it is gone, as a moved value is (spec §15.1, T-0378). */
+MiniCounter *mini_counter_new(int start);
+void mini_counter_free(MiniCounter *c);
+
 /* A field whose struct has no name at all, as miniaudio's `ma_device_config::playback`
    is, with another nested inside it. Dazzle names them `MiniConfig_output` and
    `MiniConfig_output_gain`; C++ spells them through `decltype` (spec §15.2). */

@@ -21,3 +21,8 @@ keeps        = ["mini_watch"]
 # Pure arithmetic may run on any thread; `mini_log` keeps the last message, so it and the
 # rest stay on the main thread (spec §15.1, §22.5).
 thread_safe  = ["mini_add"]
+# `mini_counter_free` frees the counter it is given, so the handle is gone after the call;
+# `mini_fill` and `mini_sum` take a pointer and how many it points at, which Dazzle passes
+# as one slice (spec §15.1, T-0378).
+frees        = ["mini_counter_free"]
+spans        = ["mini_fill(out, n)", "mini_sum(xs, n)"]

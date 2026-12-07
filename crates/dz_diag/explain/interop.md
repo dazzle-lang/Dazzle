@@ -91,3 +91,13 @@ does, but assigning it or taking `&mut` of it is refused. To change it, build a 
 (spec §15.2).
 
 No example: it takes a vendored C++ header.
+
+## DZ0712
+
+A header can say a pointer parameter is never null: `__attribute__((nonnull))`, naming it or
+naming every parameter, or `const char * _Nonnull s`. The function then reads it without
+looking, and the compiler that built it may have removed any check it had, so `null` there
+is undefined behaviour. Pass a pointer to something; to pass nothing, the function has to
+be one that takes a null pointer (spec §15.2).
+
+No example: it takes a vendored C header.
