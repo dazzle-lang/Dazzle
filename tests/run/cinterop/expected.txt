@@ -14,6 +14,9 @@ length 5
 measured mini
 owned 6 formatted 7
 callback 21
+hooks -1 true 12 true
+picked none -5 15
+stored 6
 upper 72 73
 shout 79 75
 bits 1 5 sample 3 total 10 10

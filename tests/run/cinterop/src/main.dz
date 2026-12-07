@@ -1,7 +1,8 @@
 // M7a (spec §15.1, §19): a C library vendored as source, built by `dz`, and called
 // directly — each call below is emitted as the C call it names, with no wrapper.
 
-// Handed to C as a callback: a C function pointer is Dazzle's `fn(i32) -> i32` (§15.2).
+// Handed to C as a callback: a C function pointer is Dazzle's `(fn(i32) -> i32)?`, which
+// a function is given as (§15.2).
 fn triple(value: i32) -> i32 {
     return value * 3
 }
@@ -64,6 +65,23 @@ fn main() {
     println!("owned {} formatted {}", mini::mini_length(owned), mini::mini_length(format!("{}!", owned)))
 
     println!("callback {}", mini::mini_apply(triple, 7))
+
+    // A C function pointer may be null, so it is `fn(…)?` (§15.2): a literal leaves it
+    // `none`, which C sees as null, and one C hands back is called through `or` or `if let`.
+    let mut hooks = mini::MiniHooks{ base: 4 }
+    let unset = mini::mini_hooked(hooks)
+    let was_none = hooks.on_value == none
+    hooks.on_value = triple
+    println!("hooks {} {} {} {}", unset, was_none, mini::mini_hooked(hooks), hooks.on_value != none)
+    let negate = mini::mini_pick(1) or triple
+    let fallback = mini::mini_pick(0) or triple
+    if let picked = mini::mini_pick(0) {
+        println!("picked {}", picked(1))
+    } else {
+        println!("picked none {} {}", negate(5), fallback(5))
+    }
+    let stored = hooks.on_value or return
+    println!("stored {}", stored(2))
 
     // `char *` (§15.2): the C++ types differ — `int8_t` is `signed char` — so the call is
     // cast at the boundary. (A platform whose plain `char` is unsigned maps it to `u8`.)

@@ -4601,6 +4601,8 @@ typedef enum Mode { MODE_A, MODE_B } Mode;
 typedef struct Pair { int code; bool down; } Pair;
 typedef union Overlap { uint32_t n; bool b; Mode mode; const char* text; uintptr_t addr; Pair pair; float f[2]; } Overlap;
 size_t name_len(const char* s);
+typedef struct Config { int (*on_tick)(int); const char* name; int value; } Config;
+int run_config(Config c);
 ";
     let cases: &[(&str, &str, &str)] = &[
         // A union member with invalid bit patterns is read only in `unsafe` (T-0380).
@@ -4625,6 +4627,20 @@ size_t name_len(const char* s);
         (
             "union_read_in_unsafe",
             "    let u = c::Overlap{ b: true }\n    println!(\"{}\", unsafe { u.b })\n",
+            "",
+        ),
+        // A C function pointer may be null, so it is `fn(…)?`, called through `or` or
+        // `if let` (T-0381).
+        (
+            "fn_pointer_called_unchecked",
+            "    let cfg = c::Config{ value: 3 }\n    println!(\"{}\", (cfg.on_tick)(3))\n",
+            "DZ0503",
+        ),
+        (
+            "fn_pointer_through_or",
+            "    let cfg = c::Config{ on_tick: tick, value: 3 }\n    let f = cfg.on_tick or return\n    \
+             println!(\"{} {}\", f(3), c::run_config(cfg))\n}\n\nfn tick(n: i32) -> i32 {\n    \
+             return n + 1\n",
             "",
         ),
     ];

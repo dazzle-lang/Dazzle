@@ -51,10 +51,16 @@ typedef struct MiniCounter MiniCounter;
 void mini_upper(char *text);
 long mini_long_sum(const long *values, int n);
 
-/* A callback: a function pointer, which is Dazzle's own `fn(i32) -> i32` (spec §15.2). */
+/* A callback: a function pointer, which is Dazzle's `(fn(i32) -> i32)?` (spec §15.2). */
 typedef int (*MiniMap)(int value);
 
 int mini_apply(MiniMap map, int value);
+
+/* A function pointer C may leave null: a field, and a result. Dazzle's `fn(i32) -> i32?`,
+   null for `none` (spec §15.2, T-0381). */
+typedef struct MiniHooks { MiniMap on_value; int base; } MiniHooks;
+int mini_hooked(MiniHooks hooks);
+MiniMap mini_pick(int which);
 
 /* A struct with a C array member and bit-fields — the shapes raylib's `Matrix` and many
    device structs are built from (spec §15.2). */

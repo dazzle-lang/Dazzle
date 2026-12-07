@@ -43,6 +43,14 @@ pub fn int_max(i: IntTy) -> &'static str {
     }
 }
 
+/// Whether an optional holding `inner` is `inner`'s own bits, with null for `none`: a
+/// function's pointer is never null, so `fn(…)?` is a C function pointer, as a C header's
+/// is, and a struct field or a parameter C declares one of is the same type (spec §15.2,
+/// T-0381). A `view fn` carries its captures beside its code, and is an optional as any.
+pub fn niche(inner: &Ty) -> bool {
+    matches!(inner, Ty::Fn { view: false, .. })
+}
+
 /// The unsigned type of the same width, which signed arithmetic goes through so that it
 /// wraps rather than being undefined (spec §5.1).
 pub fn unsigned_of(i: IntTy) -> &'static str {
@@ -246,6 +254,7 @@ impl Gen<'_> {
         if !self.types.declared.contains(name) {
             self.types.declared.insert(name.to_owned());
             if !matches!(t, Ty::Fn { .. })
+                && !matches!(t, Ty::Optional(inner) if niche(inner))
                 && !matches!(t, Ty::Named { sym, .. } if self.is_enum(*sym))
             {
                 self.types.entry(name).forward = Some(format!("typedef struct {name} {name};"));
@@ -255,6 +264,14 @@ impl Gen<'_> {
         self.types.holding.push(Vec::new());
         let mut def = String::new();
         match t {
+            Ty::Optional(inner) if niche(inner) => {
+                let v = self.c_ty(inner);
+                let _ = writeln!(def, "typedef {v} {name};");
+                let _ = writeln!(
+                    def,
+                    "static inline DZ_UNUSED {name} dz_none__{name}(void) {{ return NULL; }}"
+                );
+            }
             Ty::Optional(inner) => {
                 let v = self.c_ty(inner);
                 let _ = writeln!(def, "struct {name} {{ bool has; {v} value; }};");
@@ -346,7 +363,8 @@ impl Gen<'_> {
         entry.holds = held;
         // A function pointer's parameters and result need only be declared, and a struct may
         // hold a pointer to a function taking itself.
-        entry.declares_only = matches!(t, Ty::Fn { .. });
+        entry.declares_only =
+            matches!(t, Ty::Fn { .. }) || matches!(t, Ty::Optional(inner) if niche(inner));
     }
 
     pub fn is_enum(&self, sym: dz_resolve::SymbolId) -> bool {

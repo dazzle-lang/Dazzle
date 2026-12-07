@@ -2108,7 +2108,7 @@ impl Ctx<'_> {
                     // A variable keeps the type it is declared with, as a Dazzle `const`
                     // does (T-0359).
                     DeclKind::Const { ty: Some(t), .. } => {
-                        ItemSig::Const(self.foreign_ty(module.id, t))
+                        ItemSig::Const(loader_fn(self.foreign_ty(module.id, t)))
                     }
                     DeclKind::Const { value, .. } => ItemSig::Const(match value {
                         ConstValue::Int(v) => {
@@ -2119,10 +2119,12 @@ impl Ctx<'_> {
                         ConstValue::Float { .. } => Ty::FloatLit,
                         // A macro whose expansion is not a number but has a type of its
                         // own: raylib's `RAYWHITE` is a `Color` (spec §15.2).
-                        ConstValue::Typed(t) => self.foreign_ty(module.id, t),
+                        ConstValue::Typed(t) => loader_fn(self.foreign_ty(module.id, t)),
                     }),
                     // A global variable: a static C++ owns, touched on the main thread (T-0364).
-                    DeclKind::Static { ty } => ItemSig::Static(self.foreign_ty(module.id, ty)),
+                    DeclKind::Static { ty } => {
+                        ItemSig::Static(loader_fn(self.foreign_ty(module.id, ty)))
+                    }
                     // The alias's name already leads to its target's symbol.
                     DeclKind::Alias { .. } => continue,
                 };
@@ -2347,7 +2349,10 @@ impl Ctx<'_> {
             CType::Array { len, elem } => {
                 Ty::Array { len: *len, elem: Rc::new(self.foreign_ty(module, elem)) }
             }
-            CType::Fn { params, ret } => Ty::Fn {
+            // A C function pointer may be null, as a literal or a `let` with no value leaves
+            // it, and as C may hand one back: `fn(…)?`, called through `or` or `if let`
+            // (spec §15.2, T-0381). It is the C pointer itself, null for `none`.
+            CType::Fn { params, ret } => Ty::Optional(Rc::new(Ty::Fn {
                 params: params.iter().map(|p| self.foreign_ty(module, p)).collect(),
                 ret: Rc::new(self.foreign_ty(module, ret)),
                 // A C function pointer says nothing of what it kills (spec §6.7), nor
@@ -2355,7 +2360,7 @@ impl Ctx<'_> {
                 kills: FnKills::Unknown,
                 main_thread: ty::MainThread(true),
                 view: false,
-            },
+            })),
             CType::Named(n) => self.res.foreign(module, n).map(Ty::plain).unwrap_or(Ty::Error),
             // `std::vector<int>`, behind a pointer: the handle with its arguments (D-0150).
             CType::Instance { template, args, .. } => match self.res.foreign(module, template) {
@@ -2375,6 +2380,17 @@ impl Ctx<'_> {
             // The importer leaves out whatever uses one, so this is never reached.
             CType::Unsupported(_) | CType::Std(_) => Ty::Error,
         }
+    }
+}
+
+/// A function pointer a global variable holds, or a macro names, as a loader's are: glad's
+/// `glClear` is `#define glClear glad_glClear` over a global the loader fills. It stays a
+/// plain `fn`, called as a function is, rather than `fn(…)?` at every OpenGL call: the user
+/// is to decide whether it is (T-0381).
+fn loader_fn(ty: Ty) -> Ty {
+    match ty {
+        Ty::Optional(inner) if matches!(*inner, Ty::Fn { .. }) => (*inner).clone(),
+        other => other,
     }
 }
 
@@ -2600,7 +2616,9 @@ fn type_name_at(res: &Resolution, file: Option<FileId>, t: &Ty) -> String {
         },
         // A reference or nothing, parenthesised as it is written: `&i32?` would read as a
         // reference to an optional (T-0323).
-        Ty::Optional(i) if matches!(**i, Ty::Ref { .. }) => format!("({})?", name_of(i)),
+        Ty::Optional(i) if matches!(**i, Ty::Ref { .. } | Ty::Fn { .. }) => {
+            format!("({})?", name_of(i))
+        }
         Ty::Optional(i) => format!("{}?", name_of(i)),
         // Not writable in source: the type of a `!->` call before its `or` (spec §9).
         Ty::Fallible(i) => format!("!-> {}", name_of(i)),

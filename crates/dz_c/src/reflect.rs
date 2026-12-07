@@ -428,6 +428,12 @@ fn describe(g: &mut Gen<'_>, ty: &Ty) -> TypeRow {
             row.length = *len;
             "Array"
         }
+        // A function pointer is its own optional, with no `has` to point at (T-0381): a
+        // function, which `has_value` and `value_of` refuse rather than read wrongly.
+        Ty::Optional(inner) if crate::types::niche(inner) => {
+            row.element = Some(g.reflect_id(inner));
+            "Function"
+        }
         Ty::Optional(inner) => {
             let element = g.reflect_id(inner);
             row.element = Some(element);

@@ -76,6 +76,12 @@ long mini_long_sum(const long *values, int n) {
 
 int mini_apply(MiniMap map, int value) { return map(value); }
 
+int mini_hooked(MiniHooks hooks) { return hooks.on_value ? hooks.on_value(hooks.base) : -1; }
+
+static int negate(int value) { return -value; }
+
+MiniMap mini_pick(int which) { return which == 1 ? negate : NULL; }
+
 MiniFlags mini_flags(void) {
     MiniFlags f;
     f.visible = 1;

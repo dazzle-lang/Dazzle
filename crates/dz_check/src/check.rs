@@ -9300,7 +9300,19 @@ impl<'a, 'c> Body<'a, 'c> {
                 ((**ret).clone(), ids)
             }
             t => {
-                if !t.is_wildcard() {
+                if matches!(t, Ty::Optional(inner) if matches!(**inner, Ty::Fn { .. })) {
+                    // A C function pointer, which may be null (spec §15.2, T-0381).
+                    let n = self.cx.name_of(t);
+                    self.cx.error_help(
+                        codes::NOT_CALLABLE,
+                        callee.span,
+                        format!("`{n}` is not callable"),
+                        "a function or `none`",
+                        "it may be `none`, as a C function pointer may be null: call what it \
+                         holds through `or`, `(f or return)(x)`, or bind it with `if let g = f` \
+                         (spec §15.2)",
+                    );
+                } else if !t.is_wildcard() {
                     let n = self.cx.name_of(t);
                     self.cx.error(
                         codes::NOT_CALLABLE,

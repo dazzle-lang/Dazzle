@@ -196,7 +196,7 @@ fn callbacks() {
     hz::store_callback(double)
     println!("stored {}", hz::call_stored(21))
     let handler = hz::Handler{ on_event: double, extra: 1 }
-    println!("handler {} {}", hz::fire(&handler, 3), (handler.on_event)(5))
+    println!("handler {} {}", hz::fire(&handler, 3), (handler.on_event or return)(5))
     // A virtual call through a base, on derived objects a `List` moved as it grew.
     let mut ds = List<hz::Derived>()
     for _ in 0..9 {
