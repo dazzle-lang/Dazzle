@@ -2,6 +2,16 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## Installing Dazzle is enough: T-0347 closed (2026-12-07)
+
+Closed by the user on 2026-12-07, for 0.4. What it set out to do holds: the release
+workflow's Windows job moves every compiler away (Visual Studio, the Windows SDK, LLVM,
+Strawberry's gcc, mingw, msys2), checks none is left on `PATH`, and runs `dz new` and `dz run`,
+each built by the bundled TCC (run 47836510531, its third, after `std`'s import was taught to
+read TCC's own mingw-w64 headers with no Visual Studio). On Linux the bundled TCC builds
+every C program in CI's bundled-TCC step and says what to install without the C library's
+files. macOS builds with Xcode's clang, the user's call of 2026-12-06.
+
 ## Linux without the C library's development files (T-0347; 2026-12-06)
 
 What a machine without `libc6-dev` (Debian, Ubuntu) or `glibc-devel` (Fedora) saw, tried

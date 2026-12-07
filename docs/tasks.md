@@ -430,7 +430,7 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 
-## none — not scheduled (20 open)
+## none — not scheduled (19 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -445,7 +445,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0335](tasks/T-0335-module-with-no-heap-target-with.md)** A module with no heap, and a target with none: how they are spelled · design, ownership
 - **[T-0339](tasks/T-0339-module-code-compiled-file-per-dazzle.md)** A module's code compiled a file per Dazzle source file, so an edit recompiles one file · feature, tooling
 - **[T-0343](tasks/T-0343-cranelift-backend-faster-builds-inside-dz.md)** A Cranelift backend: faster builds inside dz, and a JIT for hot reload · feature, codegen
-- **[T-0347](tasks/T-0347-dz-ships-tcc-building-running-needs.md)** dz ships TCC: building and running needs no compiler installed · feature, tooling
 - **[T-0410](tasks/T-0410-c-compiler-error-on-function-first.md)** A C compiler error on a function's first line is placed at the function before it · bug, codegen
 - **[T-0423](tasks/T-0423-raw-string-cannot-hold-backtick-one.md)** A raw string cannot hold a backtick, and one that does ends it with a misleading error · design, language
 - **[T-0424](tasks/T-0424-edit-emit-c-still-remakes-every.md)** An edit's emit C still remakes every file: 165 ms at 100 modules where the module's lowering is 7 ms · bug, codegen

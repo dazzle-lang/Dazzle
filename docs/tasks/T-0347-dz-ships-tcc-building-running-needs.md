@@ -2,7 +2,7 @@
 id: T-0347
 title: dz ships TCC: building and running needs no compiler installed
 milestone: none
-status: open
+status: done
 kind: feature
 area: tooling
 ---
