@@ -387,7 +387,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (12 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (14 open)
 
 - **[T-0003](tasks/T-0003-handle-or-with-value-fallback.md)** A handle's `or` with a value fallback · feature, ownership
 - **[T-0041](tasks/T-0041-union-variant-carrying-struct-with-constructor.md)** A union variant carrying a struct with a constructor cannot be built · deferral, checker
@@ -401,6 +401,8 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0441](tasks/T-0441-load-load-bytes-file-contents-as.md)** '#load and #load_bytes: a file''s contents as a constant' · design, language
 - **[T-0454](tasks/T-0454-str-has-no-empty-dz0505-calls.md)** A str has no is_empty, and DZ0505 calls the missing method a field · feature, stdlib
 - **[T-0456](tasks/T-0456-std-clauses-are-not-checked-where.md)** std's clauses are not checked where its bodies are not followed · bug, ownership
+- **[T-0465](tasks/T-0465-must-function-type-extern-fn-say.md)** Must a function type and an extern fn say where their result points? · design, ownership
+- **[T-0466](tasks/T-0466-confirm-macos-arm64-reports-large-frame.md)** Confirm macOS arm64 reports a large frame's stack overflow as a panic · bug, codegen
 
 ## M13 — Hot reload (§17.6) (1 open)
 
