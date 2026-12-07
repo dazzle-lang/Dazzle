@@ -20,7 +20,8 @@
 // 99th percentile and the slowest frame, besides the checksum, which every build must agree
 // on.
 //
-// Usage: frame_systems [frames]
+// Usage: frame_systems [frames] [each]: `each` also prints every frame, its time in
+// microseconds and 1 when the flow field's spike ran in it.
 
 /// SplitMix64.
 struct Rng {
@@ -304,6 +305,8 @@ fn main() {
     } else {
         600
     }
+    // `each` prints every frame: its time and whether the flow field's spike ran in it.
+    let each = args.len() > 2 && args[2].as_str() == "each"
     let mut rng = Rng(2026)
     let grid = Grid(192, 192, &mut rng)
     let mut sum: u64 = 1469598103934665603
@@ -313,6 +316,7 @@ fn main() {
         let began = Instant::now()
         sum = movement(&mut rng, sum)
         sum = plan(&grid, &mut rng, sum)
+        let spike = quiet == 0
         if quiet == 0 {
             sum = flows(&mut rng, sum)
             quiet = 1 + rng.below(4)
@@ -320,7 +324,15 @@ fn main() {
             quiet -= 1
         }
         sum = ui(&mut rng, frame, sum)
-        times.push(began.elapsed().as_nanos())
+        let took = began.elapsed().as_nanos()
+        times.push(took)
+        if each {
+            println!("frame {} {} {}", frame, took / 1000, if spike {
+                1
+            } else {
+                0
+            })
+        }
     }
     times.sort()
     let at = fn(q: usize) -> u64 { return times[(times.len() - 1) * q / 100] / 1000 }

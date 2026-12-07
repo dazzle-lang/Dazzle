@@ -13,6 +13,12 @@ where the heap returns such blocks to the system (Windows does, above about 1 Mi
     python tools/bench_frame_systems.py --build before=../old/dz.exe --build now=target/release/dz.exe
     python tools/bench_frame_systems.py --build now=target/release/dz --cc clang --runs 11
     python tools/bench_frame_systems.py --build now=target/release/dz --quick   # do they agree?
+    python tools/bench_frame_systems.py --build a=dz_a --build b=dz_b --each    # the slow frames
+
+`--each` has the program print every frame and adds a second table: the frames in which the
+flow field's spike ran and those in which it did not, each pooled over every run, at their
+median, 90th and 99th percentile and slowest, and the lowest and highest of the runs' own 99th
+percentiles, which says whether a difference in p99 is more than the runs' spread.
 
 Peak memory is the peak working set on Windows and the peak resident set elsewhere; page
 faults are `PageFaultCount` on Windows (soft and hard) and the minor faults elsewhere.
@@ -101,6 +107,21 @@ def frames_of(text, what):
     sys.exit(f"{what} printed no `frame_us` line:\n{text}")
 
 
+def each_of(text):
+    """Every `frame <i> <us> <spike>` line: (microseconds, spike) pairs."""
+    out = []
+    for line in text.splitlines():
+        if line.startswith("frame "):
+            f = line.split()
+            out.append((int(f[2]), f[3] == "1"))
+    return out
+
+
+def pct(xs, q):
+    xs = sorted(xs)
+    return xs[min(len(xs) - 1, (len(xs) - 1) * q // 100)] if xs else 0
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--build", action="append", required=True, metavar="NAME=DZ",
@@ -110,6 +131,7 @@ def main():
     p.add_argument("--runs", type=int, default=7)
     p.add_argument("--quick", action="store_true", help="30 frames and 2 runs")
     p.add_argument("--markdown", help="also write the report here")
+    p.add_argument("--each", action="store_true", help="also the spike and quiet frames, pooled")
     a = p.parse_args()
 
     builds = []
@@ -127,6 +149,8 @@ def main():
 
     info = bp.machine()
     lines = []
+    slow = []
+    args = [str(frames)] + (["each"] if a.each else [])
     with tempfile.TemporaryDirectory(prefix="dz-frame-systems-") as tmp:
         work = Path(tmp)
         for cc in compilers:
@@ -137,14 +161,15 @@ def main():
                                        work / bp.exe(f"run-{name}-{cc}"))
             names = list(binaries)
             for name in names:
-                run([str(binaries[name]), str(frames)])
-            got = {n: {"p50": [], "p99": [], "max": [], "wall": [], "faults": [], "peak": 0}
+                run([str(binaries[name]), *args])
+            got = {n: {"p50": [], "p99": [], "max": [], "wall": [], "faults": [], "peak": 0,
+                       "spike": [], "quiet": []}
                    for n in names}
             sums = {}
             for r in range(runs):
                 order = names[r % len(names):] + names[:r % len(names)]
                 for name in order:
-                    wall, peak, faults, text = run([str(binaries[name]), str(frames)])
+                    wall, peak, faults, text = run([str(binaries[name]), *args])
                     p50, p99, slowest = frames_of(text, f"{name} with {cc}")
                     g = got[name]
                     g["p50"].append(p50)
@@ -153,6 +178,10 @@ def main():
                     g["wall"].append(wall)
                     g["faults"].append(faults)
                     g["peak"] = max(g["peak"], peak)
+                    if a.each:
+                        f = each_of(text)
+                        g["spike"].append([us for us, sp in f if sp])
+                        g["quiet"].append([us for us, sp in f if not sp])
                     sums.setdefault(bp.checksum_of(text, f"{name} with {cc}"), set()).add(name)
             if len(sums) != 1:
                 sys.exit(f"{PROGRAM} with {cc}: the builds disagree: {sums}")
@@ -170,6 +199,23 @@ def main():
                     f"| {cc} | {name} | {med(g['p50']) / 1000:.2f} ms | {med(g['p99']) / 1000:.2f} ms "
                     f"| {med(g['max']) / 1000:.2f} ms | {med(g['wall']):.3f} s | {bp.mib(g['peak'])} "
                     f"| {med(g['faults']):,.0f} |")
+                if a.each:
+                    for kind in ("spike", "quiet"):
+                        runs_of = g[kind]
+                        pooled = [us for r in runs_of for us in r]
+                        per_run = [pct(r, 99) for r in runs_of]
+                        slow.append(
+                            f"| {cc} | {name} | {kind} | {len(runs_of[0]) if runs_of else 0} "
+                            f"| {pct(pooled, 50) / 1000:.2f} | {pct(pooled, 90) / 1000:.2f} "
+                            f"| {pct(pooled, 99) / 1000:.2f} | {max(pooled, default=0) / 1000:.2f} "
+                            f"| {min(per_run, default=0) / 1000:.2f}–{max(per_run, default=0) / 1000:.2f} |")
+    if slow:
+        lines += [
+            "",
+            "| Compiler | Build | Frames | How many a run | p50 ms | p90 ms | p99 ms | Slowest ms "
+            "| Runs' own p99, ms |",
+            "|---|---|---|---:|---:|---:|---:|---:|---|",
+        ] + slow
     lines += [
         "",
         f"{frames} frames; each figure is the median of {runs} runs, alternating, but peak "
