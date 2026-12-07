@@ -1,6 +1,5 @@
 ---
 source: crates/dz_check/tests/check.rs
-assertion_line: 328
 expression: r.hir
 ---
 body field-default BinaryHeap.0 -> void
@@ -30566,3 +30565,37 @@ body fn grow_through -> usize
     return: !
       call-method List::len: usize
         local _1 r: &mut List<i32>
+body field-default CursorOptions.0 -> void
+  block
+    int 0: usize
+body field-default TextCursor.1 -> void
+  block
+    int 0: usize
+body ctor TextCursor#0 -> void
+  param _0 self: TextCursor
+  param _1 text: &str
+  param _2 opts: &CursorOptions
+  block
+    assign =
+      field #0: &str
+        local _0 self: TextCursor
+      local _1 text: &str
+    assign =
+      field #1: usize
+        local _0 self: TextCursor
+      field #0: usize
+        local _2 opts: &CursorOptions
+body method TextCursor::rest -> &str
+  param _0 self: TextCursor
+  block
+    return: !
+      field #0: &str
+        local _0 self: TextCursor
+body fn cursor_over -> TextCursor
+  param _0 text: &str
+  param _1 opts: &CursorOptions
+  block
+    return: !
+      call-ctor TextCursor#0: TextCursor
+        local _0 text: &str
+        local _1 opts: &CursorOptions

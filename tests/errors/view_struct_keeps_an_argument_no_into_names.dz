@@ -1,0 +1,21 @@
+// expect: DZ0414
+// A constructor keeps only what an argument written `into @t` gives it (spec §6.7, D-0155):
+// a caller ties `Cursor` to nothing else, and would let `text` die while it lives.
+
+view struct Cursor {
+    m_text: &str
+    tie @text = m_text
+
+    pub Cursor(text: &str) {
+        m_text = text
+    }
+
+    pub fn len(&self) -> usize {
+        return m_text.byte_len
+    }
+}
+
+fn main() {
+    let c = Cursor("abc")
+    println!("{}", c.len())
+}

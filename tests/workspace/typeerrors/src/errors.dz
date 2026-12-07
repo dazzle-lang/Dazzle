@@ -2373,3 +2373,18 @@ pub struct Bookcase {
 trait Labelled {
     fn label(&self) -> &str
 }
+
+// r229: `into @t` names a tie the view struct declares (DZ0915), on a view parameter of
+// a constructor or of a function that makes a view struct (DZ0916).
+pub view struct Marker {
+    m_text: &str
+    tie @text = m_text
+
+    pub Marker(text: &str into @txt) {
+        m_text = text
+    }
+}
+
+fn marker_size(text: &str into @text) -> usize {
+    return text.byte_len
+}

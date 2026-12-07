@@ -1,0 +1,11 @@
+// expect: DZ0916
+// `into @t` fills a tie of a view struct being made (spec §6.7, D-0155): a function whose
+// result is a `usize` makes none.
+
+fn size(text: &str into @text) -> usize {
+    return text.byte_len
+}
+
+fn main() {
+    println!("{}", size("abc"))
+}

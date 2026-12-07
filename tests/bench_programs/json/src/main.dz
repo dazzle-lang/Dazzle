@@ -185,9 +185,10 @@ pub enum Failure : u32 {
 view struct Parser {
     m_text:  &str
     m_bytes: &[]u8
+    tie @text = m_text, m_bytes
     m_at:    usize = 0
 
-    pub Parser(text: &str) {
+    pub Parser(text: &str into @text) {
         m_text = text
         m_bytes = text as &[]u8
     }

@@ -1219,8 +1219,9 @@ pub struct Bag {
 view struct Peek {
     m_count: i32 = 0
     m_bag: &Bag
+    tie @bag = m_bag
 
-    pub Peek(bag: &Bag) {
+    pub Peek(bag: &Bag into @bag) {
         m_count = 1
         m_bag = bag
     }
@@ -1245,8 +1246,9 @@ pub struct Bag {
 view struct Peek {
     m_count: i32 = 0
     m_bag: &Bag
+    tie @bag = m_bag
 
-    pub Peek(bag: &Bag) {
+    pub Peek(bag: &Bag into @bag) {
         m_bag = bag
         m_count = 1
     }
@@ -2571,5 +2573,79 @@ struct Shelf {
 fn main() {
     let mut s = Shelf()
     s.empty()
+}
+```
+
+## DZ0915
+
+A view struct names a tie for each thing it views, and its constructor says which tie each
+argument fills: `into @text` on the parameter puts what the argument views into the tie
+`@text`, and a caller ties the struct to that argument and to nothing else (spec 6.7). The
+tie named must be one the struct declares, `tie @text = m_text`.
+
+```dz
+view struct Cursor {
+    m_text: &str
+    tie @text = m_text
+
+    pub Cursor(text: &str into @txt) {
+        m_text = text
+    }
+
+    pub fn len(&self) -> usize {
+        return m_text.byte_len
+    }
+}
+
+fn main() {
+    let c = Cursor("abc")
+    println!("{}", c.len())
+}
+```
+
+```dz
+view struct Cursor {
+    m_text: &str
+    tie @text = m_text
+
+    pub Cursor(text: &str into @text) {
+        m_text = text
+    }
+
+    pub fn len(&self) -> usize {
+        return m_text.byte_len
+    }
+}
+
+fn main() {
+    let c = Cursor("abc")
+    println!("{}", c.len())
+}
+```
+
+## DZ0916
+
+`into @t` says which of a view struct's ties an argument fills, so it is written where one
+is being made: on a constructor's parameter, or on a function's whose result is a view
+struct. The parameter must be one a struct can keep: a reference, a slice, a `&str`, or a
+view taken by value (spec 6.7). A function that only reads its argument writes nothing.
+
+```dz
+fn size(text: &str into @text) -> usize {
+    return text.byte_len
+}
+
+fn main() {
+    println!("{}", size("abc"))
+}
+```
+
+```dz
+fn size(text: &str) -> usize {
+    return text.byte_len
+}
+
+fn main() {
+    println!("{}", size("abc"))
 }
 ```

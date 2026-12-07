@@ -10,7 +10,7 @@ view struct Peek {
     m_bag: &Bag
     tie @bag = m_bag
 
-    pub Peek(bag: &Bag) {
+    pub Peek(bag: &Bag into @bag) {
         m_bag = bag
     }
 
@@ -21,9 +21,10 @@ view struct Peek {
 
 view struct Counter {
     m_count: &mut i32
+    tie @count = m_count
     m_step:  i32 = 1
 
-    pub Counter(count: &mut i32, step: i32) {
+    pub Counter(count: &mut i32 into @count, step: i32) {
         m_count = count
         m_step = step
         m_count += 1

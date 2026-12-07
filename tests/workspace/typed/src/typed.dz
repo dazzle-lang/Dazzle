@@ -2275,7 +2275,7 @@ view struct Teller {
 
     tie @book = m_ledger
 
-    pub Teller(ledger: &mut Ledger, step: i32) {
+    pub Teller(ledger: &mut Ledger into @book, step: i32) {
         m_ledger = ledger
         m_step = step
         m_ledger.total += step
@@ -3581,4 +3581,29 @@ fn grow_through(b: &mut Bag) -> usize kills b.xs@items {
 
 pub trait Shelved {
     fn first_book(&self) -> (&String)? in self@*
+}
+
+// §6.7, D-0155: a view struct names each tie, and its constructor says which tie each
+// argument fills; one with no `into` is only read. A function building one says the same.
+pub struct CursorOptions {
+    pub start: usize = 0
+}
+
+pub view struct TextCursor {
+    m_text: &str
+    m_pos: usize = 0
+    tie @text = m_text
+
+    pub TextCursor(text: &str into @text, opts: &CursorOptions) {
+        m_text = text
+        m_pos = opts.start
+    }
+
+    pub fn rest(&self) -> &str in self@text {
+        return m_text
+    }
+}
+
+fn cursor_over(text: &str into @text, opts: &CursorOptions) -> TextCursor {
+    return TextCursor(text, opts)
 }

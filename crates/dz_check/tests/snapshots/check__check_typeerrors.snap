@@ -1,6 +1,5 @@
 ---
 source: crates/dz_check/tests/check.rs
-assertion_line: 316
 expression: body
 ---
 error[DZ0502]: `300` does not fit in `u8`
@@ -2834,3 +2833,19 @@ error[DZ0439]: `label` returns `&str`, which holds a view, and says no `in`
      │                        ^^^^ no `in` says where this points
      │
      = help: a method with no body cannot show where in `self` its result is, so it says anywhere: `in self@*`; an implementation may say less (spec §6.7)
+
+error[DZ0915]: `Marker` has no tie `@txt`
+     ┌─ typeerrors/src/errors.dz:2383:33
+     │
+2383 │     pub Marker(text: &str into @txt) {
+     │                                 ^^^ no such tie
+     │
+     = help: `Marker` declares `@text` (spec §6.7)
+
+error[DZ0916]: `marker_size` makes no view struct for `into @text` to fill
+     ┌─ typeerrors/src/errors.dz:2388:33
+     │
+2388 │ fn marker_size(text: &str into @text) -> usize {
+     │                                 ^^^^ no view struct is made here
+     │
+     = help: `into @t` is written on a constructor's parameter, or on a function's whose result is a view struct, and says which of its ties the argument fills (spec §6.7)

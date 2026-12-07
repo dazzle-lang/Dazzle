@@ -448,6 +448,12 @@ pub fn report(
             ),
         );
     }
+    // A function that fills a view struct's ties with `into` and writes no `in` is in those
+    // arguments, and is told so in the words it wrote (D-0155 point 5).
+    let filled = (!a.invalid_returns.is_empty())
+        .then(|| body_signature(body, table, res))
+        .flatten()
+        .is_some_and(|s| s.sig.params.iter().any(|p| p.into.is_some()));
     for r in &a.invalid_returns {
         let actual = show(&r.actual);
         let expected = match r.expected.as_slice() {
@@ -466,6 +472,13 @@ pub fn report(
                  every other's: return memory of that type's part itself, as `get<T>` gives \
                  for `self@[T]` (spec §22.8)",
             )
+        } else if filled {
+            (
+                format!("this points into `{actual}`, which no `into` fills"),
+                "the struct this returns is tied to the arguments written `into @t`, and to \
+                 nothing else, and a caller would let this die while it lives. Write `into \
+                 @t` on the parameter it views, or build it from one that says so (spec §6.7)",
+            )
         } else {
             (
                 format!("this points into `{actual}`, and the signature says `in {expected}`"),
@@ -479,6 +492,7 @@ pub fn report(
                 .with_help(help),
         );
     }
+    report_kept(body, table, res, a, diags);
     // A view handed to a list of views the body was lent: the caller's list views it from
     // then on, which the caller learns only from `sends` (T-0313).
     for (from, to, at) in &a.view_escapes {
@@ -1477,6 +1491,162 @@ pub fn report_missing_in(
         d = d.with_fix(format!("write `{clause}`"), vec![edit]);
     }
     diags.push(d);
+}
+
+/// What a view struct's constructor keeps in a field from a parameter no `into @t` gives it
+/// for that field (spec §6.7, D-0155): a caller ties the struct only to the arguments its
+/// `into` names, so one kept without it could die while the struct lives. `DZ0414`, with
+/// the `into @t` as a fix, and the `tie` too where the struct declares none over the field.
+fn report_kept(
+    body: &Body,
+    table: &TypeTable,
+    res: &Resolution,
+    a: &BodyAnalysis,
+    diags: &mut Diagnostics,
+) {
+    let BodyOwner::Ctor { owner, .. } = body.owner else { return };
+    if a.kept.is_empty() {
+        return;
+    }
+    let Some(signature) = body_signature(body, table, res) else { return };
+    let ties = dz_check::ties::tie_decls(table, owner);
+    // The ties whose paths start at a field: `tie @list = m_list` and `tie @items =
+    // m_list@items` both keep what `m_list` refers to.
+    let over = |field: &str| -> Vec<String> {
+        ties.iter()
+            .filter(|t| t.paths.iter().any(|p| p.root.name == field))
+            .filter_map(|t| t.name.clone())
+            .collect()
+    };
+    let struct_name = &res.symbol(owner).name;
+    // The tie a parameter with no `into` is to fill, and the `tie` to declare for it, if
+    // any: one the struct declares over every field the parameter is kept in, or else, where
+    // it declares none over any of them, one over all, after the last. `m_text = text` and
+    // `m_bytes = text as &[]u8` are one tie, since a parameter fills one.
+    let plan = |param: usize| -> Option<(String, Option<Edit>)> {
+        let mut fields: Vec<&str> = Vec::new();
+        for k in a.kept.iter().filter(|k| k.param == param) {
+            if !fields.contains(&k.field.as_str()) {
+                fields.push(&k.field);
+            }
+        }
+        let covers = |t: &&dz_check::TieSig| {
+            fields.iter().all(|f| t.paths.iter().any(|p| p.root.name == *f))
+        };
+        if let Some(t) = ties.iter().find(covers) {
+            return t.name.clone().map(|n| (n, None));
+        }
+        if fields.iter().any(|f| !over(f).is_empty()) {
+            return None;
+        }
+        let sig = table.struct_sig(owner)?;
+        // A field of the type's own is in the file its constructor is in.
+        let ends: Option<Vec<u32>> = fields
+            .iter()
+            .map(|f| {
+                sig.fields
+                    .iter()
+                    .find(|x| x.name == *f && x.declared_in.is_none())
+                    .map(|x| x.decl.end)
+            })
+            .collect();
+        let end = ends?.into_iter().max()?;
+        let name = fields[0].strip_prefix("m_").unwrap_or(fields[0]).to_owned();
+        if ties.iter().any(|t| t.name.as_deref() == Some(name.as_str())) {
+            return None;
+        }
+        let text = format!("\n    tie @{name} = {}", fields.join(", "));
+        Some((
+            name,
+            Some(Edit { file: body.file, span: Span::new(end as usize, end as usize), text }),
+        ))
+    };
+    let mut fixed: Vec<usize> = Vec::new();
+    let mut said: Vec<(usize, String)> = Vec::new();
+    for k in &a.kept {
+        let Some(param) = signature.sig.params.get(k.param) else { continue };
+        let names = over(&k.field);
+        let filled = param.into.as_ref().is_some_and(|t| names.contains(&t.name));
+        if filled && k.owned {
+            let t = param.into.as_ref().map(|t| t.name.clone()).unwrap_or_default();
+            if !said.contains(&(k.param, k.field.clone())) {
+                said.push((k.param, k.field.clone()));
+                diags.push(
+                    Diagnostic::error(
+                        codes::RETURN_OUTSIDE_TIE,
+                        format!(
+                            "`{}` is kept in `{}` from memory `{}` owns, which `@{t}` does not \
+                             reach",
+                            param.name, k.field, param.name
+                        ),
+                    )
+                    .at(body.file, k.span, "in memory the argument owns")
+                    .with_help(format!(
+                        "a caller ties `@{t}` to the argument's own bytes, and a change to what \
+                         it owns, a push or a new string, would leave the struct alive: take what \
+                         is kept as the parameter itself, `{}: &str into @{t}` for a string's \
+                         text (spec §6.7)",
+                        k.field.strip_prefix("m_").unwrap_or(&k.field)
+                    )),
+                );
+            }
+            continue;
+        }
+        if filled {
+            continue;
+        }
+        if said.contains(&(k.param, k.field.clone())) {
+            continue;
+        }
+        said.push((k.param, k.field.clone()));
+        let planned = if param.into.is_none() { plan(k.param) } else { None };
+        let tie = match &planned {
+            Some((t, _)) => t.clone(),
+            None => names
+                .first()
+                .cloned()
+                .unwrap_or_else(|| k.field.strip_prefix("m_").unwrap_or(&k.field).to_owned()),
+        };
+        let (message, help) = match &param.into {
+            Some(t) => (
+                format!(
+                    "`{}` is kept in `{}`, which `@{}` does not name",
+                    param.name, k.field, t.name
+                ),
+                format!(
+                    "a caller ties `@{}` to what it gives `{}`, and nothing to `{}`: keep it \
+                     in a field `@{}` names, or say `into @{tie}` (spec §6.7)",
+                    t.name, param.name, k.field, t.name
+                ),
+            ),
+            None => (
+                format!("`{}` is kept in `{}`, and no `into` says so", param.name, k.field),
+                format!(
+                    "a caller ties `{struct_name}` only to what an argument written `into @t` \
+                     gives it, and would let `{}` die while the struct lives: write `{}: … \
+                     into @{tie}` (spec §6.7)",
+                    param.name, param.name
+                ),
+            ),
+        };
+        let mut d = Diagnostic::error(codes::RETURN_OUTSIDE_TIE, message)
+            .at(body.file, k.span, format!("`{}` kept here", param.name))
+            .with_help(help);
+        // A parameter that says no `into` gains one, once however many fields keep it.
+        if let (None, Some(ty), Some((tie, declared))) = (&param.into, param.ty_span, &planned) {
+            if !fixed.contains(&k.param) {
+                fixed.push(k.param);
+                let mut edits = vec![Edit {
+                    file: body.file,
+                    span: Span::new(ty.end as usize, ty.end as usize),
+                    text: format!(" into @{tie}"),
+                }];
+                edits.extend(declared.iter().cloned());
+                d = d.with_fix(format!("write `into @{tie}`"), edits);
+            }
+        }
+        diags.push(d);
+    }
 }
 
 /// The narrowest `in` a body's returns allow, `in w.hero` for `return &mut w.hero`, written

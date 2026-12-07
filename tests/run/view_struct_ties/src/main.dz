@@ -1,0 +1,142 @@
+// A view struct names a tie for each thing it views, and its constructor fills each with
+// `into @t` (spec §6.7, D-0155, T-0464). An undo guard over a document's lines, handed out
+// by the document; a cursor that only reads its options; a merge over two of an editor's
+// parts; and a function that builds a cursor over its argument.
+
+view struct Edit {
+    m_list: &mut List<String>
+    m_len: usize
+    m_keep: bool = false
+    tie @list = m_list
+    tie @items = m_list@items
+
+    pub Edit(list: &mut List<String> into @list) {
+        m_list = list
+        m_len = m_list.len()
+    }
+
+    pub fn lines(&mut self) -> &mut List<String> in self@list {
+        return m_list
+    }
+
+    pub fn first(&self) -> (&String)? in self@items {
+        return m_list.first()
+    }
+
+    pub fn commit(&mut self) {
+        m_keep = true
+    }
+}
+
+impl Drop for Edit {
+    fn drop(&mut self) {
+        if !m_keep {
+            m_list.truncate(m_len)
+        }
+    }
+}
+
+pub struct Doc {
+    m_lines: List<String>
+    tie @lines = m_lines
+
+    pub Doc() {}
+
+    pub fn edit(&mut self) -> Edit in self@lines {
+        return Edit(&mut m_lines)
+    }
+
+    pub fn count(&self) -> usize {
+        return m_lines.len()
+    }
+}
+
+struct Options {
+    pub start: usize = 0
+}
+
+view struct Cursor {
+    m_text: &str
+    m_pos: usize = 0
+    tie @text = m_text
+
+    pub Cursor(text: &str into @text, opts: &Options) {
+        m_text = text
+        m_pos = opts.start
+    }
+
+    pub fn rest(&self) -> &str in self@text {
+        return m_text.cut_bytes(m_pos, m_text.byte_len)
+    }
+}
+
+fn cursor_at(text: &str into @text, opts: &Options) -> Cursor {
+    return Cursor(text, opts)
+}
+
+view struct Merge {
+    m_into: &mut List<String>
+    m_from: &mut List<String>
+    tie @into = m_into
+    tie @from = m_from
+    tie @items = m_into@items
+
+    pub Merge(into: &mut List<String> into @into, from: &mut List<String> into @from) {
+        m_into = into
+        m_from = from
+    }
+
+    pub fn push(&mut self, s: String) kills self@items sends s to self@into {
+        m_into.push(s)
+    }
+
+    pub fn len(&self) -> usize {
+        return m_into.len() + m_from.len()
+    }
+}
+
+struct Editor {
+    m_ws: List<String>
+    m_history: List<String>
+    tie @ws = m_ws
+    tie @history = m_history
+
+    pub Editor() {
+        m_history.push(String("old"))
+    }
+
+    pub fn begin(&mut self) -> Merge in (self@ws, self@history) {
+        return Merge(&mut m_ws, &mut m_history)
+    }
+}
+
+fn main() {
+    let mut doc = Doc()
+    {
+        let mut e = doc.edit()
+        e.lines().push(String("hello"))
+        e.lines().push(String("world"))
+        println!("{}", e.first() or unreachable)
+        e.commit()
+    }
+    {
+        let mut e = doc.edit()
+        e.lines().push(String("draft"))
+        println!("{}", e.lines().len())
+    }
+    println!("{}", doc.count())
+
+    let src = String("abcdef")
+    let mut opts = Options{ start: 2 }
+    let c = Cursor(src.as_str(), &opts)
+    opts.start = 5
+    println!("{}", c.rest())
+    let d = cursor_at(src.as_str(), &opts)
+    println!("{}", d.rest())
+
+    let mut ed = Editor()
+    let mut m = ed.begin()
+    m.push(String("a"))
+    m.push(String("b"))
+    println!("{}", m.len())
+}

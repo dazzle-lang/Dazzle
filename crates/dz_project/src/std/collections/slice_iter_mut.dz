@@ -6,7 +6,7 @@ pub view struct SliceIterMut<view T> {
     /// What the slice views, so an element outlives the iterator it came from (spec §6.7).
     tie @items = m_slice
 
-    pub SliceIterMut(slice: &mut []T) {
+    pub SliceIterMut(slice: &mut []T into @items) {
         m_slice = slice
     }
 }

@@ -1,14 +1,15 @@
-// expect: DZ0413
+// expect: DZ0420
 // A view struct beside what it views, given to a call that grows it: `look` reaches `xs`'s
 // items through its view, so the callee would read freed memory through `look.of()` (spec
 // §6.7, T-0276). Before T-0276 it was accepted: `&look` stood for the local `look`, not for
-// what `look` views.
+// what `look` views. Since `into` (D-0155) `look` is exactly at `xs`, and the call that
+// kills `xs@items` through one argument while another reaches it is refused (DZ0420).
 
 view struct Look {
     m_of: &List<i32>
     tie @of = m_of
 
-    pub Look(of: &List<i32>) {
+    pub Look(of: &List<i32> into @of) {
         m_of = of
     }
 

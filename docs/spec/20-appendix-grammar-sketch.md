@@ -34,7 +34,8 @@ send          = tie_path "to" tie_path ;   (* "to" is a word, not a keyword *)
 in_list       = tie_path | "(" tie_path { "," tie_path } ")" ;
 params        = param { "," param } ;
 param         = [ "&" | "&mut" ] "self"
-              | [ "mut" ] ident ":" [ ".." ] type [ "in" tie_path ] [ "=" expr ] ;
+              | [ "mut" ] ident ":" [ ".." ] type [ "in" tie_path ] [ "into" "@" ident ]
+                [ "=" expr ] ;   (* "into" is a word, not a keyword: a tie it fills, §6.7 *)
                 (* §7.2; `..T` is variadic, a pack parameter when `T` is a pack, §8.7 *)
 tie_path      = ( ident | "self" ) { "." ident | "[" "*" "]" | "@" ident } ;
 generics      = "<" gparam { "," gparam } ">" ;

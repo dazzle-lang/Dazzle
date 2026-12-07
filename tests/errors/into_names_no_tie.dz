@@ -1,0 +1,21 @@
+// expect: DZ0915
+// `into @t` names a tie the view struct declares (spec §6.7, D-0155): `Cursor` has `@text`,
+// and no `@txt`.
+
+view struct Cursor {
+    m_text: &str
+    tie @text = m_text
+
+    pub Cursor(text: &str into @txt) {
+        m_text = text
+    }
+
+    pub fn len(&self) -> usize {
+        return m_text.byte_len
+    }
+}
+
+fn main() {
+    let c = Cursor("abc")
+    println!("{}", c.len())
+}

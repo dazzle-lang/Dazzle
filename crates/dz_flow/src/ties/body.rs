@@ -101,6 +101,21 @@ pub struct InvalidReturn {
     pub actual: Place,
 }
 
+/// A view a view struct's constructor keeps in one of its fields, from one of its parameters
+/// (spec §6.7, D-0155): kept rightly only where the parameter says `into @t` and `@t` names
+/// that field.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Kept {
+    pub span: Span,
+    /// The parameter's index, not counting `self`.
+    pub param: usize,
+    pub field: String,
+    /// Kept from memory the parameter owns, not its own bytes: an element of its list, its
+    /// string's text. A caller ties the struct to the argument's own bytes, which a change
+    /// to what it owns leaves alone, so no `into` keeps it.
+    pub owned: bool,
+}
+
 /// Two calls of one `parallel` block reaching the same place, at least one of them writing
 /// it: lent as `&mut`, or moved (spec §22.3).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -245,6 +260,8 @@ pub struct BodyAnalysis {
     pub invalid_uses: Vec<InvalidUse>,
     pub aliased_kills: Vec<AliasedKill>,
     pub invalid_returns: Vec<InvalidReturn>,
+    /// Each view a view struct's constructor keeps in a field, with the parameter it is of.
+    pub kept: Vec<Kept>,
     /// Where each view the body returns points, spelt as the ties that name it: what an
     /// `in` on its signature could say, when every return was followed (T-0308).
     pub returned: Vec<Place>,
@@ -2941,9 +2958,19 @@ impl Analysis<'_> {
                         ReturnTie::Unknown if self.static_inputs(signature, recv, args) => {
                             value.exact = true;
                         }
-                        // A view struct's constructor keeps what it is given, `Split(text,
-                        // separator)`: its value is in every view input, as `in (a, b)` says
-                        // (D-0093).
+                        // A view struct's constructor with a body keeps only what it says
+                        // `into` of, which its body is held to and the arm after this binds:
+                        // an argument with no `into` is only read (D-0155 point 5).
+                        ReturnTie::Unknown
+                            if signature.sig.takes_self.is_none()
+                                && signature.sig.ret_ties.is_empty()
+                                && signature.sig.has_body
+                                && self.table.placed_as_view(&signature.sig.ret) =>
+                        {
+                            value.exact = true;
+                        }
+                        // One with none, which nothing checks, keeps what it is given: its
+                        // value is in every view input, as `in (a, b)` says (D-0093).
                         ReturnTie::Unknown
                             if signature.sig.takes_self.is_none()
                                 && signature.sig.ret_ties.is_empty()
@@ -3036,6 +3063,31 @@ impl Analysis<'_> {
                 }
                 Err(_) => self.incomplete(span, "a callee's tie path does not resolve"),
             }
+        }
+        // A view struct made with `into @t` is kept in exactly what each such argument was
+        // given, and in nothing an argument with no `into` gave, which it only read (spec
+        // §6.7, D-0155): `Edit(&mut xs)` is at `xs`, and an argument already anywhere in
+        // `world` stays so. Its ties are one span of validity, so a kill of any ends it.
+        let filled: Vec<usize> = signature
+            .sig
+            .params
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.into.is_some())
+            .map(|(i, _)| i)
+            .collect();
+        if !filled.is_empty() {
+            value.views = Vec::new();
+            for origin in filled.iter().flat_map(|i| params.get(*i).into_iter().flatten()) {
+                let origin = Origin { dead: None, unsaid: None, ..origin.clone() };
+                if !value.views.contains(&origin) {
+                    value.views.push(origin);
+                }
+            }
+            value.unknown = filled.iter().any(|i| args.get(*i).is_some_and(|a| a.unknown));
+            value.vouched = !signature.sig.is_unsafe && signature.sig.has_body;
+            // Given only literals, it views exactly nothing that dies.
+            value.exact = true;
         }
         // What the call binds is spelt in the callee's frame, or in that of the type whose
         // method produced it (`List::index`'s `self@items` bound to `w.b`), so each place is
@@ -4149,6 +4201,44 @@ impl Analysis<'_> {
         self.body.params.iter().copied().find(|p| self.body.local(*p).name == "self")
     }
 
+    /// What a view struct's constructor keeps in a field of `self` from its parameters,
+    /// recorded for the report to hold to their `into @t` (spec §6.7, D-0155). The field is
+    /// the one under `self` the target is in: `m_list` for `m_list = list`.
+    fn kept_in_field(&mut self, target: ExprId, value: &Value, span: Span) {
+        let BodyOwner::Ctor { owner, .. } = self.body.owner else { return };
+        if !self.table.is_view_struct(owner) || !crate::placement::self_field(self.body, target) {
+            return;
+        }
+        let mut e = target;
+        let mut field = None;
+        while let hir::ExprKind::Field { base, index } = self.body.expr(e).kind {
+            field = match self.body.ty(base).peeled() {
+                Ty::Named { sym, .. } => self
+                    .table
+                    .struct_sig(*sym)
+                    .and_then(|s| s.fields.get(index))
+                    .map(|f| f.name.clone()),
+                _ => None,
+            };
+            e = base;
+        }
+        let Some(field) = field else { return };
+        let Some(me) = self.self_local() else { return };
+        let inputs: Vec<LocalId> = self.body.params.iter().copied().filter(|p| *p != me).collect();
+        for origin in &value.views {
+            let Some(param) = inputs.iter().position(|l| *l == origin.target.local) else {
+                continue;
+            };
+            let owned = origin.broad
+                || origin.payload.is_some()
+                || origin.target.steps.iter().any(|s| !matches!(s, Step::Field(_)));
+            let kept = Kept { span, param, field: field.clone(), owned };
+            if !self.result.kept.contains(&kept) {
+                self.result.kept.push(kept);
+            }
+        }
+    }
+
     /// The local a place is a field path of, by value all the way: none through a
     /// reference, a pointer or an index, and none for `self`, a parameter or a static.
     fn local_root(&self, e: ExprId) -> Option<LocalId> {
@@ -5051,6 +5141,7 @@ impl Analysis<'_> {
                 if self.sets_error_message(target) && !self.static_text(value_expr, &value) {
                     self.result.dynamic_messages.push(self.body.expr(value_expr).span);
                 }
+                self.kept_in_field(target, &value, node.span);
                 // A constructor binding a reference field: nothing was there to kill, and the
                 // struct being built is in what the constructor's elided result names
                 // (§6.7).

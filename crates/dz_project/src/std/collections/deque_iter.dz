@@ -7,7 +7,7 @@ pub view struct DequeIter<view T> {
     /// What the deque holds, so an element outlives the iterator it came from (spec §6.7).
     tie @items = m_deque@items
 
-    pub DequeIter(deque: &Deque<T>) {
+    pub DequeIter(deque: &Deque<T> into @items) {
         m_deque = deque
     }
 }

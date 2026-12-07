@@ -7,8 +7,9 @@
 
 view struct Peek {
     m_text: &str
+    tie @text = m_text
 
-    pub Peek(text: &str) {
+    pub Peek(text: &str into @text) {
         m_text = text
     }
 }
@@ -21,8 +22,9 @@ impl Drop for Peek {
 
 view struct Quiet {
     m_text: &str
+    tie @text = m_text
 
-    pub Quiet(text: &str) {
+    pub Quiet(text: &str into @text) {
         m_text = text
     }
 }

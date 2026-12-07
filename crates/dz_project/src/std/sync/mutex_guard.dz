@@ -9,8 +9,9 @@ pub view struct MutexGuard<T> {
     m_held:  bool = false
 
     tie @held = m_held
+    tie @mutex = m_mutex
 
-    pub(module) MutexGuard(mutex: &Mutex<T>) {
+    pub(module) MutexGuard(mutex: &Mutex<T> into @mutex) {
         m_mutex = mutex
         mutex.acquire()
         m_held = true

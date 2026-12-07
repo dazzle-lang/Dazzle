@@ -734,3 +734,8 @@ pub const RANGE_WITHOUT_END: &str = "DZ0913";
 /// a `sends` or a `tie` already names all a place owns, or names one place (spec §6.7,
 /// T-0460).
 pub const ANYWHERE_MISPLACED: &str = "DZ0914";
+/// `into @t` naming a tie the view struct being made does not declare (spec §6.7, D-0155).
+pub const INTO_UNKNOWN_TIE: &str = "DZ0915";
+/// `into @t` where nothing fills a tie: on a parameter that is no view, or on a function
+/// that makes no view struct (spec §6.7, D-0155).
+pub const INTO_MISPLACED: &str = "DZ0916";

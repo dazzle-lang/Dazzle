@@ -753,9 +753,10 @@ fn first(xs: &List<i32>) -> &i32 in xs@items {
 }
 ```
 
-A struct's views are one tie (D-0093, point 3), so such a result is in everything the
-struct views. std's `SliceIter`, `SliceIterMut`, `Split`, `Lines` and `SplitWhitespace`
-declare theirs, and so do the map iterators, which hold a reference.
+A view struct names a tie for each thing it views, and lives while every one of them does
+(D-0155, revising D-0093 point 3); such a result is in what its tie names. std's iterators
+and adapters declare theirs: `SliceIter`'s `@items`, `Split`'s `@text` and `@separator`,
+`Map`'s `@inner` and `@f`, and the map iterators', which hold a reference.
 
 **A view struct may hold a reference**, `&T` or `&mut T`, and is placed as one is, so the
 reference still lives only where references live. A reference has no zero value, so such a
@@ -773,7 +774,7 @@ pub view struct HashMapKeys<K: Hash + Eq, V> {
     m_slot: usize = 0
     tie @items = m_map
 
-    pub HashMapKeys(map: &HashMap<K, V>) {
+    pub HashMapKeys(map: &HashMap<K, V> into @items) {
         m_map = map                     // binds: the first statements
         m_slot = first_entry_from(map, 0)
     }
@@ -784,8 +785,53 @@ impl<K: Hash + Eq, V> Iterate for HashMapKeys<K, V> {
 }
 ```
 
-A constructor's result, like a function's, is in its one view input, so `HashMapKeys(&map)`
-is in `map`.
+**A constructor says which tie each argument fills**, with `into @t` after the parameter's
+type: `HashMapKeys(&map)` is in `map`, since `map` goes into `@items`. A bare `@t` is a tie
+of the value being made. An argument with no `into` is only read, and the struct is not
+tied to it, so a cursor lives on after the options it was made with change:
+
+```dz
+struct Options {
+    pub start: usize = 0
+}
+
+view struct Cursor {
+    m_text: &str
+    m_pos: usize = 0
+    tie @text = m_text
+
+    pub Cursor(text: &str into @text, opts: &Options) {
+        m_text = text                   // fine: `text` goes into `@text`
+        m_pos = opts.start              // `opts` is only read
+    }
+
+    pub fn pos(&self) -> usize {
+        return m_pos
+    }
+}
+
+fn cursor_at(text: &str into @text, opts: &Options) -> Cursor {
+    return Cursor(text, opts)
+}
+
+fn main() {
+    let src = String("abc")
+    let mut opts = Options{}
+    let c = cursor_at(src.as_str(), &opts)
+    opts.start = 5                      // fine: `c` is in `src`, not in `opts`
+    println!("{}", c.pos())
+}
+```
+
+A function that builds a view struct over its parameters writes the same, as `cursor_at`
+does, and its result is in those arguments, as an `in` over them would say; a method that
+hands one out over its own parts says where with `in`, `-> Edit in (self@ws,
+self@history)`. `into @t` names a tie the struct declares (`DZ0915`), on a reference,
+slice, `&str` or view parameter of a constructor or of a function whose result is a view
+struct (`DZ0916`). A body that keeps in a field what no `into` lets, keeps memory an `into`
+argument owns that its tie does not reach, or returns a struct over an argument with no
+`into`, is `DZ0414`; `dz fix` writes the `into @t`, and the `tie` over the field where the
+struct declares none. `into` is a keyword only there. `[DECIDED — D-0155]`
 
 **A view struct given to a function stands for what it views**, as a slice or a `&str` does.
 A view input is a reference, a pointer, a slice or a `&str` parameter, or `self`, and also a

@@ -1,0 +1,26 @@
+// expect: DZ0414
+// `into @name` ties the struct to the argument's own bytes (spec §6.7, D-0155): the text
+// a `String` field owns is not among them, and a new name would leave `Named` alive.
+
+struct Options {
+    pub name: String = String()
+}
+
+view struct Named {
+    m_name: &str
+    tie @name = m_name
+
+    pub Named(opts: &Options into @name) {
+        m_name = opts.name.as_str()
+    }
+
+    pub fn len(&self) -> usize {
+        return m_name.byte_len
+    }
+}
+
+fn main() {
+    let opts = Options{}
+    let n = Named(&opts)
+    println!("{}", n.len())
+}

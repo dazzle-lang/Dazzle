@@ -59,5 +59,6 @@ one tie for each it declares, and is alive while all of them are.
 - *Lifetime parameters*: D-0091 and D-0142 settled there are none. A tie is the place itself,
   named.
 
-**Built so far.** Points 1 and 3 (r227, T-0460), with T-0461 before them; points 2 and 4
-(r228, T-0463). Point 5 is T-0464.
+**Built.** Points 1 and 3 (r227, T-0460), with T-0461 before them; points 2 and 4 (r228,
+T-0463); point 5 (r229, T-0464). A function that writes `into` and no `in` is in its
+`into` arguments, as an `in` over them says, and its body is held to that.

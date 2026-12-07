@@ -209,7 +209,12 @@ pub fn check(scope: &Scope<'_>, params: &[dz_ast::Param]) -> Vec<Error> {
             Err(e) => out.push(e),
         }
     }
-    for path in &scope.sig.ret_ties {
+    // The `in` a function's `into` parameters stand for is at their names, and is made
+    // well-formed; where the `into` is wrong, `check_into` says so, once (D-0155 point 5).
+    let filled = |path: &dz_ast::TiePath| {
+        path.steps.is_empty() && params.iter().any(|p| p.into.is_some() && p.name.span == path.span)
+    };
+    for path in scope.sig.ret_ties.iter().filter(|p| !filled(p)) {
         match resolve(scope, path) {
             Ok(tie) if tie.steps.contains(&Step::Home) => out.push(home_misplaced(
                 path,
@@ -270,6 +275,76 @@ pub fn check(scope: &Scope<'_>, params: &[dz_ast::Param]) -> Vec<Error> {
             )),
             Ok(_) => {}
             Err(e) => out.push(e),
+        }
+    }
+    out
+}
+
+/// The view struct a function makes, whose ties its parameters' `into @t` fill (spec §6.7,
+/// D-0155): a constructor's own type, or a function's result. `None` where it makes none.
+pub fn made_view_struct(scope: &Scope<'_>, is_ctor: bool) -> Option<SymbolId> {
+    let made = if is_ctor { scope.self_ty.clone()? } else { scope.sig.ret.clone() };
+    match made {
+        Ty::Named { sym, .. } if scope.table.is_view_struct(sym) => Some(sym),
+        _ => None,
+    }
+}
+
+/// Every mistake in a signature's `into @t` (spec §6.7, D-0155): one on a function that makes
+/// no view struct, on a parameter that is no view, or naming a tie the struct does not
+/// declare. Reported once each, at the `@t`.
+pub fn check_into(scope: &Scope<'_>, params: &[dz_ast::Param], is_ctor: bool) -> Vec<Error> {
+    let mut out = Vec::new();
+    let made = made_view_struct(scope, is_ctor);
+    for (p, sig) in params.iter().zip(&scope.sig.params) {
+        let Some(into) = &p.into else { continue };
+        let Some(sym) = made else {
+            out.push(error(
+                codes::INTO_MISPLACED,
+                into.span,
+                format!("`{}` makes no view struct for `into @{}` to fill", scope.name, into.name),
+                "no view struct is made here",
+                "`into @t` is written on a constructor's parameter, or on a function's whose \
+                 result is a view struct, and says which of its ties the argument fills \
+                 (spec §6.7)",
+            ));
+            continue;
+        };
+        if !view_input(scope.table, &sig.ty) {
+            out.push(error(
+                codes::INTO_MISPLACED,
+                into.span,
+                format!(
+                    "`{}` is no view, so there is nothing for `@{}` to keep",
+                    p.name.name, into.name
+                ),
+                "not a view",
+                "a tie keeps a reference, a pointer, a slice, a `&str` or a view; a value is \
+                 copied or moved into the struct, and needs no `into` (spec §6.7)",
+            ));
+            continue;
+        }
+        let ties = tie_decls(scope.table, sym);
+        if !ties.iter().any(|t| t.name.as_deref() == Some(into.name.as_str())) {
+            let struct_name = &scope.res.symbol(sym).name;
+            let named: Vec<String> =
+                ties.iter().filter_map(|t| t.name.as_ref()).map(|n| format!("`@{n}`")).collect();
+            let help = if named.is_empty() {
+                format!(
+                    "`{struct_name}` declares no tie: name the field the argument is kept in, \
+                     `tie @{} = m_field` (spec §6.7)",
+                    into.name
+                )
+            } else {
+                format!("`{struct_name}` declares {} (spec §6.7)", named.join(", "))
+            };
+            out.push(error(
+                codes::INTO_UNKNOWN_TIE,
+                into.span,
+                format!("`{struct_name}` has no tie `@{}`", into.name),
+                "no such tie",
+                help,
+            ));
         }
     }
     out
@@ -1388,6 +1463,8 @@ pub fn fn_type_sig(params: &[Ty], ret: &Ty, kills: &FnKills) -> FnSig {
                 caller_default: None,
                 c_cast: None,
                 tie: None,
+                into: None,
+                ty_span: None,
                 nonnull: false,
                 frees: false,
                 span_len: None,

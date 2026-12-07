@@ -759,9 +759,10 @@ impl<'a> Printer<'a> {
                 .as_ref()
                 .map(|t| format!(" in {}", dump::tie_path_str(t)))
                 .unwrap_or_default();
+            let into = p.into.as_ref().map(|t| format!(" into @{}", t.name)).unwrap_or_default();
             let mutable = if p.is_mut { "mut " } else { "" };
             params.push(format!(
-                "{mutable}{}: {dots}{}{tie}{default}",
+                "{mutable}{}: {dots}{}{tie}{into}{default}",
                 p.name.name,
                 self.ty(&p.ty)
             ));

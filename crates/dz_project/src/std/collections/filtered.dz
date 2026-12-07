@@ -7,8 +7,10 @@
 pub view struct Filter<view I: Iterate> {
     m_inner: I
     m_keep: view fn(I::Item) -> bool
+    tie @inner = m_inner
+    tie @keep = m_keep
 
-    pub Filter(inner: I, keep: view fn(I::Item) -> bool) {
+    pub Filter(inner: I into @inner, keep: view fn(I::Item) -> bool into @keep) {
         m_inner = inner
         m_keep = keep
         self.skip()

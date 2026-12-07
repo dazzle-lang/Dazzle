@@ -240,12 +240,13 @@ union Expr {
 view struct Parser {
     m_source: &String
     m_tokens: &[]Token
+    tie @tokens = m_tokens
     m_at:     usize = 0
 
     /// What the program holds, so a name's text outlives the parser (spec 6.7).
     tie @source = m_source
 
-    pub Parser(source: &String, tokens: &[]Token) {
+    pub Parser(source: &String into @source, tokens: &[]Token into @tokens) {
         m_source = source
         m_tokens = tokens
     }

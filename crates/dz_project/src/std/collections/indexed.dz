@@ -8,8 +8,9 @@
 pub view struct Indexed<view I: Iterate> {
     m_inner: I
     m_count: usize = 0
+    tie @inner = m_inner
 
-    pub Indexed(inner: I) {
+    pub Indexed(inner: I into @inner) {
         m_inner = inner
     }
 }

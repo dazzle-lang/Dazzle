@@ -2,7 +2,7 @@
 id: T-0464
 title: A view struct names every tie, and its constructor fills each with into @t
 milestone: M12
-status: open
+status: done
 kind: feature
 area: ownership
 ---
@@ -39,8 +39,12 @@ refusals under it are refused, `Cursor` lives on past a change to `opts`, and th
 
 | What | Where |
 |---|---|
-| A view struct's one tie today | `crates/dz_flow/src/ties/body.rs`, "In a view struct whole" in `invoke`, `Origin::broadened` |
-| A struct literal's ties (T-0461) | `crates/dz_flow/src/ties/body.rs` |
-| Tie declarations, checked | `crates/dz_check/src/ties.rs` |
-| A parameter's `in` clause, parsed | `crates/dz_parse/src/item.rs`, `parse_tie_path` |
-| The rule today | spec §6.7, D-0093 point 3 |
+| `into @t` parsed | `crates/dz_parse/src/item.rs`, `parse_into_tie`; `Param.into` in `dz_ast` |
+| Where `into` may be written (`DZ0915`, `DZ0916`) | `crates/dz_check/src/ties.rs`, `check_into`, `made_view_struct` |
+| A function's `into` as its `in` | `crates/dz_check/src/lib.rs`, `fn_sig_inner`; skipped by `ties::check` (`filled`) |
+| The call: a struct views its `into` arguments | `crates/dz_flow/src/ties/body.rs`, `invoke`, after the `ReturnTie` match |
+| The body: what a constructor keeps in a field | `crates/dz_flow/src/ties/body.rs`, `Kept`, `kept_in_field` |
+| Its refusals and the fix | `crates/dz_flow/src/ties/report.rs`, `report_kept` (`plan` picks the tie) |
+| A function's body over an argument with no `into` | `report.rs`, the `invalid_returns` loop (`filled`) |
+| A field's whole span, for the inserted `tie` | `FieldSig.decl` in `crates/dz_check/src/lib.rs` |
+| Tests | `tests/run/view_struct_ties`; `tests/errors/into_*`, `view_struct_keeps_*`, `edit_guard_*`, `function_builds_*`; `dz/tests/fix.rs`, `a_view_struct_keeping_an_argument_is_given_into`; `tests/parse/ties.dz`, `tests/fmt/ties.dz` |

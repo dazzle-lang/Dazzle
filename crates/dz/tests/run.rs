@@ -3603,6 +3603,7 @@ const WARNING_CLEAN: &[&str] = &[
     "implicit_as",
     "field_init",
     "ref_fields",
+    "view_struct_ties",
     "region_arena",
     "regions",
     "region_skipped_drops",

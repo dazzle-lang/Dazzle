@@ -281,6 +281,10 @@ pub struct Param {
     pub variadic: bool,
     /// `e: &mut Enemy in world`: where a reference parameter points (spec §6.7).
     pub tie: Option<TiePath>,
+    /// `list: &mut List<String> into @list`: the tie of the view struct being made that the
+    /// argument fills, its name without the `@` (spec §6.7, D-0155). `into` is a keyword
+    /// only here.
+    pub into: Option<Ident>,
 }
 
 /// One pair of a `sends` clause, `from[*] to store`: what one input owns, handed to another

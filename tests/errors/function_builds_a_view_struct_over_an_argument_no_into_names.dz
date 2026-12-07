@@ -1,0 +1,26 @@
+// expect: DZ0414
+// A function that builds a view struct is in the arguments it writes `into` on, and
+// nothing else (spec §6.7, D-0155): this one is over `other`.
+
+view struct Cursor {
+    m_text: &str
+    tie @text = m_text
+
+    pub Cursor(text: &str into @text) {
+        m_text = text
+    }
+
+    pub fn len(&self) -> usize {
+        return m_text.byte_len
+    }
+}
+
+fn cursor_of(text: &str into @text, other: &str) -> Cursor {
+    println!("{}", text)
+    return Cursor(other)
+}
+
+fn main() {
+    let c = cursor_of("a", "b")
+    println!("{}", c.len())
+}

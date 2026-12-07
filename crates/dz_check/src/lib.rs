@@ -119,6 +119,9 @@ pub struct FieldSig {
     pub vis: Vis,
     pub has_default: bool,
     pub span: Span,
+    /// The whole declaration, `m_text: &str = …`, where `span` is its name: a fix that
+    /// writes a member after the field ends here.
+    pub decl: Span,
     /// The base this field was inherited from, if it was — `None` for a type's own.
     /// `span` points into the base's declaration, which is in the base's file, so anything
     /// that turns a field into a location has to ask this and not the type it was reached
@@ -154,6 +157,12 @@ pub struct ParamSig {
     pub c_cast: Option<String>,
     /// `e: &mut Enemy in world`, as written; [`ties::resolve`] says what it names (spec §6.7).
     pub tie: Option<dz_ast::TiePath>,
+    /// `list: &mut List<String> into @list`: the tie of the view struct being made that the
+    /// argument fills, as written (spec §6.7, D-0155).
+    pub into: Option<dz_ast::Ident>,
+    /// The parameter's type as written, where a fix writes its `into @t`; `None` for one
+    /// no declaration wrote.
+    pub ty_span: Option<Span>,
     /// An imported pointer C says is never null, `nonnull` or `_Nonnull`: `null` for it is
     /// refused (spec §15.2, T-0378).
     pub nonnull: bool,
@@ -913,6 +922,8 @@ impl TypeTable {
                     caller_default: p.caller_default.clone(),
                     c_cast: p.c_cast.clone(),
                     tie: p.tie.clone(),
+                    into: p.into.clone(),
+                    ty_span: p.ty_span,
                     nonnull: p.nonnull,
                     frees: p.frees,
                     span_len: p.span_len.clone(),
@@ -2044,6 +2055,7 @@ impl Ctx<'_> {
                                     vis: Vis::Public,
                                     has_default: true,
                                     span: span(x.loc),
+                                    decl: span(x.loc),
                                     bitfield: x.bitfield,
                                     bit_width: x.width,
                                     read_only: x.read_only,
@@ -2214,6 +2226,8 @@ impl Ctx<'_> {
                 caller_default: None,
                 c_cast: p.c_cast.clone(),
                 tie: None,
+                into: None,
+                ty_span: None,
                 nonnull: p.nonnull && span_len.is_none(),
                 frees: freed == Some(i),
                 span_len,
@@ -2263,6 +2277,8 @@ impl Ctx<'_> {
                         caller_default: None,
                         c_cast: p.c_cast.clone(),
                         tie: None,
+                        into: None,
+                        ty_span: None,
                         nonnull: p.nonnull,
                         frees: false,
                         span_len: None,
@@ -3040,6 +3056,8 @@ impl<'a> Ctx<'a> {
                     caller_default: p.caller_default.clone(),
                     c_cast: p.c_cast.clone(),
                     tie: p.tie.clone(),
+                    into: p.into.clone(),
+                    ty_span: p.ty_span,
                     nonnull: p.nonnull,
                     frees: p.frees,
                     span_len: p.span_len.clone(),
@@ -3134,11 +3152,15 @@ impl<'a> Ctx<'a> {
             && sig.ret_home.is_empty()
             && sig.sends.is_empty()
             && sig.lends.is_empty()
-            && f.params.iter().all(|p| p.tie.is_none())
+            && f.params.iter().all(|p| p.tie.is_none() && p.into.is_none())
         {
             return;
         }
-        for e in ties::check(&scope, &f.params) {
+        // A constructor runs on `self` and is written with no receiver (spec §7.3).
+        let is_ctor = f.self_param.is_none() && sig.takes_self.is_some();
+        let mut errors = ties::check(&scope, &f.params);
+        errors.extend(ties::check_into(&scope, &f.params, is_ctor));
+        for e in errors {
             self.error_help(e.code, e.span, e.message, e.label, e.help);
         }
     }
@@ -5212,6 +5234,7 @@ impl<'a> Ctx<'a> {
             vis: Vis::Private,
             has_default: f.default.is_some(),
             span: f.name.span,
+            decl: f.span,
             // Dazzle has no bit-fields of its own; only an imported C struct brings them.
             bitfield: false,
             bit_width: 0,
@@ -5327,8 +5350,22 @@ impl<'a> Ctx<'a> {
         let names: Vec<String> = f.params.iter().map(|p| p.name.name.clone()).collect();
         // An `in` whose path ends at `@home` says where an owned result lives, not where a view
         // points (D-0097); the two are kept apart, and `ties::check` says which is which.
-        let (ret_home, ret_ties): (Vec<_>, Vec<_>) =
+        let (ret_home, mut ret_ties): (Vec<_>, Vec<_>) =
             f.ret_ties.iter().cloned().partition(ties::ends_at_home);
+        // A function that builds a view struct says which arguments fill its ties, `fn
+        // merge(a: &str into @a, …) -> Merge`, and its result is in those and nothing else:
+        // the `in` it would write over them, which holds its body to them as any `in` does
+        // (D-0155 point 5). A constructor has no result; its body is held field by field.
+        if f.ret.is_some() && f.ret_ties.is_empty() {
+            ret_ties.extend(f.params.iter().filter(|p| p.into.is_some()).map(|p| {
+                dz_ast::TiePath {
+                    span: p.name.span,
+                    module: Vec::new(),
+                    root: p.name.clone(),
+                    steps: Vec::new(),
+                }
+            }));
+        }
         let sends = f.sends.iter().flat_map(|s| [&s.what, &s.to]);
         let tie_paths = f
             .kills
@@ -5436,6 +5473,8 @@ impl<'a> Ctx<'a> {
                 caller_default: caller_default(p.default.as_ref()),
                 c_cast: None,
                 tie: p.tie.clone(),
+                into: p.into.clone(),
+                ty_span: Some(p.ty.span),
                 nonnull: false,
                 frees: false,
                 span_len: None,

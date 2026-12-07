@@ -112,3 +112,16 @@ struct World {
 
 // A function type's `lends`, beside its other clauses (spec §22.12).
 fn scheduled(system: fn(w: &mut World) kills w lends w, pair: fn(a: &mut List<i32>, b: &mut List<i32>) lends (a, b)) {}
+
+// A constructor's parameter says which of the view struct's ties it fills, `into @t`, and a
+// function building one says the same; `into` is a keyword only there (spec §6.7, D-0155).
+view struct Merge {
+    m_into: &mut List<String>
+    m_from: &mut List<String>
+    tie @into = m_into
+    tie @from = m_from
+
+    pub Merge(into: &mut List<String> into @into, from: &mut List<String> into @from, n: i32) {}
+}
+fn merge(a: &mut List<String> into @into, b: &mut List<String> into @from) -> Merge {}
+fn into(into: i32) -> i32 { return into }

@@ -604,6 +604,47 @@ fn a_result_with_no_in_is_given_the_narrowest_its_body_returns() {
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0));
 }
 
+/// A constructor that keeps an argument with no `into` is refused (`DZ0414`, spec §6.7,
+/// D-0155, T-0464), and `dz fix` writes the `into @t`: the tie the struct declares over the
+/// field, or, where it declares none, one over every field the argument is kept in, after
+/// the last, since an argument fills one tie. An argument only read gains nothing.
+#[test]
+fn a_view_struct_keeping_an_argument_is_given_into() {
+    let dir = project(
+        "into",
+        "struct Options {\n    pub start: usize = 0\n}\n\n\
+         view struct Parser {\n    m_text: &str\n    m_bytes: &[]u8\n    m_at: usize = 0\n\n    \
+         pub Parser(text: &str, opts: &Options) {\n        m_text = text\n        \
+         m_bytes = text as &[]u8\n        m_at = opts.start\n    }\n\n    \
+         pub fn left(&self) -> usize {\n        return m_bytes.len - m_at + m_text.byte_len\n    }\n}\n\n\
+         view struct Cursor {\n    m_text: &str\n    tie @all = m_text\n\n    \
+         pub Cursor(text: &str) {\n        m_text = text\n    }\n\n    \
+         pub fn len(&self) -> usize {\n        return m_text.byte_len\n    }\n}\n\n\
+         fn main() {\n    let opts = Options{}\n    let p = Parser(\"abc\", &opts)\n    \
+         let c = Cursor(\"de\")\n    println!(\"{} {}\", p.left(), c.len())\n}\n",
+    );
+    let found = json(&dir);
+    let codes: Vec<&str> = found["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["code"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(codes, ["DZ0414", "DZ0414", "DZ0414"], "{found}");
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    let text = source(&dir);
+    for written in [
+        "    m_bytes: &[]u8\n    tie @text = m_text, m_bytes\n    m_at: usize = 0\n",
+        "pub Parser(text: &str into @text, opts: &Options) {",
+        "pub Cursor(text: &str into @all) {",
+    ] {
+        assert!(text.contains(written), "{written}\n{text}");
+    }
+    assert_eq!(text.matches("tie @").count(), 2, "{text}");
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{text}");
+}
+
 /// A world of six lists, for the clause tests below: `tally` grows four of them, `turn`
 /// calls it and grows a fifth, and nothing but a caller ever touches `map`.
 const WORLD: &str =

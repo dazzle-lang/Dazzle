@@ -1,0 +1,24 @@
+// expect: DZ0414
+// Each argument fills the tie its `into` names (spec §6.7, D-0155): `b` goes into `@a`,
+// which is over `m_a`, so nothing says what `m_b` views.
+
+view struct Pair {
+    m_a: &str
+    m_b: &str
+    tie @a = m_a
+    tie @b = m_b
+
+    pub Pair(a: &str into @a, b: &str into @a) {
+        m_a = a
+        m_b = b
+    }
+
+    pub fn len(&self) -> usize {
+        return m_a.byte_len + m_b.byte_len
+    }
+}
+
+fn main() {
+    let p = Pair("a", "b")
+    println!("{}", p.len())
+}

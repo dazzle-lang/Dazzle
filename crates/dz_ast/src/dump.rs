@@ -253,12 +253,13 @@ impl<'a> Dumper<'a> {
             .iter()
             .map(|p| {
                 format!(
-                    "{}{}: {}{}{}{}",
+                    "{}{}: {}{}{}{}{}",
                     if p.is_mut { "mut " } else { "" },
                     p.name.name,
                     if p.variadic { ".." } else { "" },
                     type_str(&p.ty),
                     p.tie.as_ref().map(|t| format!(" in {}", tie_path_str(t))).unwrap_or_default(),
+                    p.into.as_ref().map(|t| format!(" into @{}", t.name)).unwrap_or_default(),
                     if p.default.is_some() { " = ..." } else { "" }
                 )
             })

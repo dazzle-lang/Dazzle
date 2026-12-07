@@ -6,8 +6,10 @@
 pub view struct Map<view I: Iterate, U> {
     m_inner: I
     m_f: view fn(I::Item) -> U
+    tie @inner = m_inner
+    tie @f = m_f
 
-    pub Map(inner: I, f: view fn(I::Item) -> U) {
+    pub Map(inner: I into @inner, f: view fn(I::Item) -> U into @f) {
         m_inner = inner
         m_f = f
     }

@@ -700,6 +700,32 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// `into @list` after a parameter's type: the tie of the value being made the argument
+    /// fills (spec §6.7, D-0155). `into` is a keyword only before `@`, so a parameter may
+    /// still be named `into`. A missing name after the `@` is reported, and nothing kept.
+    fn parse_into_tie(&mut self) -> Option<Ident> {
+        if !(self.at(TokenKind::Ident) && self.cur_text() == "into")
+            || self.peek_at(1) != TokenKind::At
+        {
+            return None;
+        }
+        self.bump(); // `into`
+        self.bump(); // `@`
+        if self.at(TokenKind::Ident) {
+            self.parse_ident()
+        } else {
+            let t = self.peek_token().span;
+            self.error_help(
+                codes::EXPECTED_TOKEN,
+                t,
+                "expected the name of a tie after `into @`",
+                "expected a tie's name",
+                "`into @list` names a tie the struct declares, `tie @list = m_list` (spec §6.7)",
+            );
+            None
+        }
+    }
+
     fn parse_params(&mut self) -> (Option<SelfParam>, Vec<Param>) {
         let mut self_param = None;
         let mut params = Vec::new();
@@ -767,6 +793,7 @@ impl<'a> Parser<'a> {
                 let variadic = self.eat(TokenKind::DotDot);
                 let ty = self.parse_type();
                 let tie = self.parse_in_tie();
+                let into = self.parse_into_tie();
                 let default = if self.eat(TokenKind::Eq) { Some(self.parse_expr()) } else { None };
                 params.push(Param {
                     span: self.span_from(p_start),
@@ -776,6 +803,7 @@ impl<'a> Parser<'a> {
                     default,
                     variadic,
                     tie,
+                    into,
                 });
             }
 

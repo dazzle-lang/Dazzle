@@ -1,0 +1,60 @@
+// expect: DZ0413
+// The guard is alive across a push through it, and an item it handed out is not: `@items`
+// is the list's storage, which the push may move (spec §6.7, D-0155).
+
+view struct Edit {
+    m_list: &mut List<String>
+    m_len: usize
+    m_keep: bool = false
+    tie @list = m_list
+    tie @items = m_list@items
+
+    pub Edit(list: &mut List<String> into @list) {
+        m_list = list
+        m_len = m_list.len()
+    }
+
+    pub fn lines(&mut self) -> &mut List<String> in self@list {
+        return m_list
+    }
+
+    pub fn first(&self) -> (&String)? in self@items {
+        return m_list.first()
+    }
+
+    pub fn commit(&mut self) {
+        m_keep = true
+    }
+}
+
+impl Drop for Edit {
+    fn drop(&mut self) {
+        if !m_keep {
+            m_list.truncate(m_len)
+        }
+    }
+}
+
+pub struct Doc {
+    m_lines: List<String>
+    tie @lines = m_lines
+
+    pub Doc() {}
+
+    pub fn edit(&mut self) -> Edit in self@lines {
+        return Edit(&mut m_lines)
+    }
+
+    pub fn count(&self) -> usize {
+        return m_lines.len()
+    }
+}
+
+fn main() {
+    let mut doc = Doc()
+    let mut e = doc.edit()
+    e.lines().push(String("a"))
+    let first = e.first() or return
+    e.lines().push(String("x"))
+    println!("{}", first)
+}

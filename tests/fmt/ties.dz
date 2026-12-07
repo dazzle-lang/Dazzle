@@ -59,3 +59,11 @@ struct Scheduler {
     pub systems:    List<fn(w:  &mut World)  kills w   lends w>
     pub pair:       fn(a: &mut List<i32>, b: &mut List<i32>) lends (a,b) kills (a@items, b@items)
 }
+
+// `into @t` after a parameter's type, spaced as written or not (spec §6.7, D-0155).
+view struct Cursor {
+    m_text:&str
+    tie @text = m_text
+    pub Cursor(text:&str   into   @text,opts:&Options) {}
+}
+fn cursor_at(text:&str into @text)->Cursor {}

@@ -6,7 +6,7 @@ pub view struct HashMapIter<view K: Hash + Eq, view V> {
     /// What the map holds, so an entry outlives the iterator it came from (spec 6.7).
     tie @items = m_map@items
 
-    pub HashMapIter(map: &HashMap<K, V>) {
+    pub HashMapIter(map: &HashMap<K, V> into @items) {
         m_map = map
         m_slot = first_entry_from(map, 0)
     }

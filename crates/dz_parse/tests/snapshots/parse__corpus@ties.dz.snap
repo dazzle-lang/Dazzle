@@ -1,6 +1,5 @@
 ---
 source: crates/dz_parse/tests/parse.rs
-assertion_line: 34
 expression: "parse_report(&name, &source)"
 input_file: tests/parse/ties.dz
 ---
@@ -115,6 +114,19 @@ struct World
     block
 fn scheduled(system: fn(w: &mut World) kills w lends w, pair: fn(a: &mut List<i32>, b: &mut List<i32>) lends (a, b))
   block
+view struct Merge
+  field m_into: &mut List<String>
+  field m_from: &mut List<String>
+  tie @into = m_into
+  tie @from = m_from
+  pub ctor Merge(into: &mut List<String> into @into, from: &mut List<String> into @from, n: i32)
+    block
+fn merge(a: &mut List<String> into @into, b: &mut List<String> into @from) -> Merge
+  block
+fn into(into: i32) -> i32
+  block
+    return
+      path into
 
 === DIAGNOSTICS ===
 (none)

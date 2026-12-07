@@ -7,8 +7,9 @@
 pub view struct Chars {
     m_text: &str
     m_at: usize = 0
+    tie @text = m_text
 
-    pub Chars(text: &str) {
+    pub Chars(text: &str into @text) {
         m_text = text
     }
 
