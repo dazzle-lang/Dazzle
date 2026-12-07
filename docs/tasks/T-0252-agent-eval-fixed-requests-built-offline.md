@@ -14,8 +14,11 @@ agent session, and only the request's prompt (`python3 tools/agent_eval.py promp
 Then `python3 tools/agent_eval.py record paddle SESSION.jsonl FOLDER` reads the saved session
 (on Linux, `~/.claude/projects/<that folder's path, with dashes>/<id>.jsonl`), judges the
 folder with `dz` and adds a line to `history.jsonl`. `tests/agent_eval/README.md` has the
-steps. No run is recorded yet. The first, the paddle request, is **the last step of 0.4** (the
-user, 2026-12-06): once the rest is done, the user gives its prompt to a fresh session.
+steps. The first run, the paddle request, was to be **the last step of 0.4** (the user,
+2026-12-06). It ran on 2026-12-07, with the rest of the 0.4 plan still open. It finished in
+28 turns and about 4 minutes: it built, its 8 tests passed, and the agent met no compile
+error. The user told it "use the master, not 0.3" mid-run, so it built `dz` from `master`
+(`215a363`). `tests/agent_eval/HISTORY.md` has the row.
 
 | Where the code is | |
 |---|---|
