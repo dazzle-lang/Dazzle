@@ -43,6 +43,84 @@ is large, the options are: relax the gate's 10% for this; or keep freed blocks u
 a fraction of what the thread's regions held when they last ended, so the peak has a ceiling
 the user picks; or leave it. If it is small, close this as not worth the memory.
 
+## Measured on Windows
+
+The user's i7-7700 (Intel64 Family 6 Model 158, 8 threads, 24 GB), Windows 10 19045,
+2026-12-07, by the steps below: `cl` 19.51.36257 (Visual Studio 18) and clang 21.1.8, both
+targeting MSVC. The three `dz` binaries were built from `v0.4.0` (7956ebce),
+`reuse-region-blocks-keepfreed` (dc93d5cc) and `reuse-region-blocks` (a76ec418). The
+Windows tools count no large `malloc`s, so that column of the Linux table has no match here.
+
+**`frame_systems`**, 600 frames, median of 7 runs, alternating; peak is the largest of any
+run; `heap` is `v040` with `DZ_REGIONS=0`:
+
+| Compiler | Build | Frame p50 | Frame p99 | Slowest frame | Run | Peak | Page faults |
+|---|---|---:|---:|---:|---:|---:|---:|
+| cl | heap | 12.77 ms | 77.79 ms | 120.02 ms | 14.155 s | 19.8 MiB | 1,676,599 |
+| cl | v040 | 12.10 ms | 74.52 ms | 109.12 ms | 13.841 s | 19.4 MiB | 1,570,390 |
+| cl | t0471 | 11.86 ms | 85.04 ms | 108.31 ms | 13.970 s | 19.4 MiB | 1,106,507 |
+| cl | keepfreed | 11.47 ms | 74.68 ms | 98.27 ms | 13.144 s | 25.7 MiB | 543,373 |
+| clang | heap | 11.84 ms | 71.80 ms | 96.35 ms | 13.030 s | 19.8 MiB | 1,672,722 |
+| clang | v040 | 10.97 ms | 64.79 ms | 81.99 ms | 12.356 s | 19.3 MiB | 1,570,664 |
+| clang | t0471 | 10.82 ms | 71.35 ms | 95.82 ms | 12.323 s | 19.4 MiB | 1,106,520 |
+| clang | keepfreed | 10.35 ms | 62.41 ms | 90.72 ms | 11.753 s | 25.7 MiB | 543,348 |
+
+The variant against `t0471`: the median frame 3.3% shorter with `cl` and 4.3% with clang,
+p99 12% shorter with both, the whole run 5.9% and 4.6% shorter, and 51% of the page faults
+gone (1.11 million to 543 thousand). Its peak is 32% above `t0471`'s (19.4 to 25.7 MiB) and
+30% above the heap's. `t0471` against `v040`: the median frame 2.0% and 1.4% shorter, 30% of
+the page faults gone, the same peak, and p99 longer with both compilers (74.5 to 85.0 ms
+with `cl`, 64.8 to 71.4 ms with clang). Page faults are three to five times Linux's for every build
+(1.1 million for `t0471` here, 355 thousand there; 543 and 111 thousand for the variant).
+
+**`frame_temps`**, 500 frames, median and fastest of 10 runs; `regions before` is `v040`,
+`regions` is `t0471`:
+
+| Compiler | Build | Lists | Per frame (median) | Per frame (fastest) | Peak |
+|---|---|---|---:|---:|---:|
+| cl | heap | fresh | 3.157 ms | 3.012 ms | 10.0 MiB |
+| cl | heap | reuse | 1.072 ms | 1.035 ms | 10.0 MiB |
+| cl | regions before | fresh | 3.095 ms | 3.008 ms | 10.0 MiB |
+| cl | regions before | reuse | 1.049 ms | 1.033 ms | 10.0 MiB |
+| cl | regions | fresh | 1.033 ms | 1.005 ms | 10.0 MiB |
+| cl | regions | reuse | 1.122 ms | 1.013 ms | 10.0 MiB |
+| clang | heap | fresh | 2.893 ms | 2.771 ms | 9.9 MiB |
+| clang | heap | reuse | 0.784 ms | 0.758 ms | 10.0 MiB |
+| clang | regions before | fresh | 2.864 ms | 2.813 ms | 10.0 MiB |
+| clang | regions before | reuse | 0.781 ms | 0.751 ms | 10.0 MiB |
+| clang | regions | fresh | 0.773 ms | 0.741 ms | 10.0 MiB |
+| clang | regions | reuse | 0.764 ms | 0.752 ms | 10.0 MiB |
+
+T-0471 takes `fresh` from 3.10 to 1.03 ms with `cl` and from 2.86 to 0.77 ms with clang, to
+what `reuse` costs, at the same peak.
+
+**The gate** (`bench_regions.py --runs 5`, `DZ_CC` set to the compiler), run time against
+the heap's and peak, for both builds:
+
+| Program | Compiler | Peak, heap | Peak, `t0471` | Peak, keepfreed | Time / heap, `t0471` | Time / heap, keepfreed | Peak within 10%, `t0471` / keepfreed |
+|---|---|---:|---:|---:|---:|---:|---|
+| astar | cl | 10.4 MiB | 10.2 MiB | 12.3 MiB | 1.019 | 0.928 | yes / **no** |
+| astar | clang | 10.4 MiB | 10.2 MiB | 12.3 MiB | 0.983 | 0.856 | yes / **no** |
+| words | cl | 32.7 MiB | 32.7 MiB | 34.5 MiB | 0.971 | 1.100 | yes / yes |
+| words | clang | 32.7 MiB | 32.7 MiB | 34.5 MiB | 1.003 | 0.997 | yes / yes |
+| expr | cl | 110.6 MiB | 110.5 MiB | 110.6 MiB | 0.737 | 0.733 | yes / yes |
+| expr | clang | 110.6 MiB | 110.6 MiB | 110.6 MiB | 0.655 | 0.677 | yes / yes |
+| roguelike_frames | cl | 6.1 MiB | 6.0 MiB | 6.2 MiB | 0.977 | 1.012 | yes / yes |
+| roguelike_frames | clang | 6.0–6.1 MiB | 6.1 MiB | 6.1 MiB | 0.988 | 0.939 | yes / yes |
+| load_once | cl | 133.9 MiB | 134.0 MiB | 134.0 MiB | 0.975 | 1.016 | yes / yes |
+| load_once | clang | 133.9–134.0 MiB | 134.0 MiB | 134.0 MiB | 1.007 | 0.956 | yes / yes |
+
+The loop rule is flat for both builds with both compilers (5.7–5.8 MiB at ten thousand
+passes, 5.3 MiB at a million). The heap columns come from two separate runs, so a program's
+heap time differs between them; each ratio is against its own run's heap. `words` with `cl`
+at 1.100 was one run of five: run again alone with ten, it was 0.951 for the variant and
+0.969 for `t0471`, at the same peaks.
+
+What the gate refuses is `astar`'s peak, 18% above the heap's with both compilers (10.4 to
+12.3 MiB; 29% on Linux), and nothing else: `words` is 5.5% above, `roguelike_frames` within
+2% (16% on Linux). On `astar` the variant also runs 7% (`cl`) and 14% (clang) faster than
+the heap, where `t0471` is within 2% of it.
+
 ## How to measure it on Windows
 
 On the user's Windows PC (an i7-7700, 24 GB, about 30 GB of disk free; Rust and Visual
