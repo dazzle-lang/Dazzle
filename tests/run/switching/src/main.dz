@@ -60,6 +60,20 @@ fn vowel(c: char) -> bool {
     }
 }
 
+/// Every arm returns, so the function's end is reached only by a value no variant has, which
+/// panics: a TCC that took the panic for a call that returns warned this "might return no
+/// value" (T-0451).
+fn pace(s: Step) -> i32 {
+    switch s {
+        case Go {
+            return 3
+        }
+        case Stop {
+            return 4
+        }
+    }
+}
+
 fn make() -> Shape {
     return Shape::Rect{ w: 2, h: 3 }
 }
@@ -117,6 +131,7 @@ fn main() {
         }
     }
     println!("{}", gone)
+    println!("{} {}", pace(Step::Go), pace(Step::Stop))
 
     let mut counted: u8 = 0
     for k in 0..10 {

@@ -96,7 +96,14 @@ dz_Error* dz_checked_error(dz_Error* e, bool message, dz_SourceLocation at);
 #define DZ_INLINE inline
 #endif
 
-#if defined(__GNUC__) || defined(__clang__) || defined(__TINYC__)
+/* TCC defines no `__GNUC__`, so glibc's `sys/cdefs.h` defines `__attribute__` away for it,
+   and a call to a function declared `__attribute__((noreturn))` was one that returns: TCC
+   warned a switch returning on every arm "might return no value" (T-0451). The spelling
+   without the trailing underscores is TCC's too and no header touches it; TCC parses
+   `_Noreturn` but does not act on it. */
+#if defined(__TINYC__)
+#define DZ_NORETURN __attribute((noreturn))
+#elif defined(__GNUC__) || defined(__clang__)
 #define DZ_NORETURN __attribute__((noreturn))
 #elif defined(_MSC_VER)
 #define DZ_NORETURN __declspec(noreturn)

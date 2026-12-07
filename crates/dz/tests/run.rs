@@ -371,6 +371,12 @@ fn the_bundled_tcc_builds_every_c_program() {
         // As paths, which compare equal whichever separator Windows spelled them with.
         let by_tcc =
             used.iter().any(|l| l.rsplit('\t').next().is_some_and(|p| Path::new(p) == tcc));
+        // Invariant 7 holds for TCC too: a warning on the generated C, which `#line` points
+        // at the program's `.dz`, is a compiler bug. A library's own C may warn as it likes.
+        // A noreturn the system's headers had hidden from TCC drew one (T-0451).
+        let ours: Vec<&str> =
+            stderr.lines().filter(|l| l.contains(".dz:") && l.contains("warning:")).collect();
+        assert!(ours.is_empty(), "{name}: TCC warns on the generated C:\n{}", ours.join("\n"));
         if beyond_tcc(dir) {
             assert!(!by_tcc, "{name}: a CMake or C++ library built by the bundled TCC");
             assert!(stderr.contains("cannot build"), "{name}: no note says why not TCC\n{stderr}");

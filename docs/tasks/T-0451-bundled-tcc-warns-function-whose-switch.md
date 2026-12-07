@@ -2,7 +2,7 @@
 id: T-0451
 title: The bundled TCC warns a function whose switch returns on every arm might return no value
 milestone: M12
-status: open
+status: done
 kind: bug
 area: codegen
 ---
