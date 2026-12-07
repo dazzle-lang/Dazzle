@@ -103,6 +103,25 @@ question with its reasoning in the [decisions](docs/decisions/README.md).
 - **Safe threads, checked at compile time.** `parallel for` and `parallel` blocks
   run on every core, and the compiler refuses any pass that writes what another touches.
 
+## Watch where memory goes
+
+One program, built twice. With regions, the compiler puts each string in the
+memory of the list it joins: one chunk per function, filled by bumping a
+pointer and reclaimed in one step when the function returns.
+
+<p align="center">
+  <img src=".github/regions.gif" alt="The program runs line by line. main's and show_preview's strings and lists fill one chunk per function, and each function's return reclaims its chunk at once: 2 mallocs in the whole run." width="100%">
+</p>
+
+Built heap only (`DZ_REGIONS=0`), the same run is a `malloc` for every string
+and array, and a `free` for each one.
+
+<p align="center">
+  <img src=".github/heap-only.gif" alt="The same program built heap only: each string and array is a malloc of its own, freed one by one: 8 mallocs, 2 reallocs and 8 frees." width="100%">
+</p>
+
+[Step through it yourself](https://dazzle-lang.github.io/next/tour/memory-placement/#watch-it-run)
+
 ## See Dazzle in action
 
 Dazzle's examples use native graphics, physics, and audio libraries.
