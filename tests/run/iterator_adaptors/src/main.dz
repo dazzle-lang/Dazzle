@@ -1,6 +1,20 @@
 struct Unit {
     pub id: i32
     pub hp: i32
+
+    pub fn standing(&self) -> bool {
+        return hp > 0
+    }
+}
+
+/// Named functions given to `filter` and `map`, which view nothing, so the result is in the
+/// list alone (spec §7.8, T-0448).
+fn standing(u: &Unit) -> bool {
+    return u.hp > 0
+}
+
+fn id_of(u: &Unit) -> i32 {
+    return u.id
 }
 
 fn main() {
@@ -52,6 +66,16 @@ fn main() {
     }
     for _, &u in by_key.filter(strong) {
         print!("{} ", u.id)
+    }
+    println!("")
+    for &u in units.filter(standing) {
+        print!("{} ", u.id)
+    }
+    for id in units.map(id_of) {
+        print!("{} ", id)
+    }
+    for id in Map(units.filter(Unit::standing), id_of) {
+        print!("{} ", id)
     }
     println!("")
 }

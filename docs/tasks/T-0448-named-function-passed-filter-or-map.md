@@ -2,7 +2,7 @@
 id: T-0448
 title: A named function passed to filter or map is refused as not followed (DZ0436)
 milestone: M12
-status: open
+status: done
 kind: bug
 area: ownership
 ---

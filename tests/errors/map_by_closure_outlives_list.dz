@@ -1,0 +1,18 @@
+// expect: DZ0413
+// `map`'s result is in the list anywhere, as `in (self, f)` says, so the list's `clear` ends
+// it, the closure capturing nothing (T-0448). It had been taken to be at the list only, which
+// a `clear` leaves. `filter_by_named_fn_outlives_list.dz` is the same with a function's name.
+
+struct Unit {
+    pub hp: i32 = 0
+}
+
+fn main() {
+    let mut units = List<Unit>()
+    units.push(Unit{ hp: 3 })
+    let hps = units.map(fn(u) { return u.hp })
+    units.clear()
+    for hp in hps {
+        println!("{}", hp)
+    }
+}

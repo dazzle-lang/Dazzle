@@ -389,6 +389,12 @@ impl Origin {
         Self { target, tie, ..self.clone() }
     }
 
+    /// What a call's result `in` this input is: anywhere under where the input points, so
+    /// a kill of any tie in it ends the result (T-0448).
+    fn broadened(&self) -> Self {
+        Self { broad: true, ..self.clone() }
+    }
+
     /// A reference to the payload of the union or optional at this place.
     fn payload(&self) -> Self {
         Self { payload: Some(self.target.clone()), ..self.clone() }
@@ -2830,7 +2836,7 @@ impl Analysis<'_> {
                                 for origin in input {
                                     let held = self
                                         .what_it_views(origin)
-                                        .unwrap_or_else(|| vec![origin.clone()]);
+                                        .unwrap_or_else(|| vec![origin.broadened()]);
                                     for o in held {
                                         if !value.views.contains(&o) {
                                             value.views.push(o);
@@ -2839,6 +2845,10 @@ impl Analysis<'_> {
                                     if origin.target.steps.is_empty() {
                                         if let Some(v) = self.state.get(&origin.target.local) {
                                             for o in v.views.clone() {
+                                    // In the input somewhere, as `in self` says of a result
+                                    // with one root (the arm above): any kill inside it ends
+                                    // the result, `xs.clear()` ending `xs.filter(keep)`
+                                    // (T-0448).
                                                 if !value.views.contains(&o) {
                                                     value.views.push(o);
                                                 }
@@ -5196,7 +5206,12 @@ impl Analysis<'_> {
                     super::points(ty) || self.holds_views(ty)
                 });
                 if viewing && !followed && element.is_empty() {
-                    self.unchecked(node.span, "tuple iterator bindings are not modeled yet");
+                    // Any binding, `&u` as much as `(i, &u)`: what the loop runs over was
+                    // not followed, so neither is where its elements point (T-0448).
+                    self.unchecked(
+                        node.span,
+                        "a loop's element, from a value whose views are not followed",
+                    );
                 }
                 let first_local = bindings.iter().flatten().map(|l| l.index()).min();
                 if let (true, Some(first_local)) = (parallel, first_local) {
@@ -5900,7 +5915,11 @@ impl Analysis<'_> {
             | hir::ExprKind::NoneOpt
             | hir::ExprKind::Const(_)
             // `typeof<T>()`: an index into the compiler's static table (spec §13.1).
-            | hir::ExprKind::Reflect { .. } => Value { exact: true, ..Value::default() },
+            | hir::ExprKind::Reflect { .. }
+            // A function or method named as a value captures nothing, so it views nothing:
+            // `xs.filter(standing)`'s result is in `xs` alone (spec §7.8, T-0448).
+            | hir::ExprKind::FnItem { .. }
+            | hir::ExprKind::MethodItem { .. } => Value { exact: true, ..Value::default() },
             hir::ExprKind::Builtin { name, args } | hir::ExprKind::Intrinsic { name, args } => {
                 // In the homes walk, `construct(dst, value)` stores `value`'s memory under
                 // `dst`, as an assignment does, and `move_out(src)`'s value is in what `src`

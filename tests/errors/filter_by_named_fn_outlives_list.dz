@@ -1,0 +1,23 @@
+// expect: DZ0413, DZ0413
+// A function named as a value captures nothing, so `units.filter(standing)` is in `units`
+// alone (spec §7.8, T-0448), anywhere in it, as `in (self, keep)` says: the list's `clear`
+// ends it, and the element read through it, as it would a closure's. The same filter used
+// while the list lives is `tests/run/iterator_adaptors`.
+
+struct Unit {
+    pub hp: i32 = 0
+}
+
+fn standing(u: &Unit) -> bool {
+    return u.hp > 0
+}
+
+fn main() {
+    let mut units = List<Unit>()
+    units.push(Unit{ hp: 3 })
+    let alive = units.filter(standing)
+    units.clear()
+    for &u in alive {
+        println!("{}", u.hp)
+    }
+}
