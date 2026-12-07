@@ -1,0 +1,14 @@
+// expect: DZ0511, DZ0511
+// A `char` is a Unicode scalar value (spec §5.1), and `as` never fails (§10.6), so a `u32` is
+// no `char` by `as`: 0xD800 is a surrogate and 0x110000 past the last, and a `String` given
+// either held bytes that are not UTF-8 (T-0394). `char::from_u32(n)` is the checked way.
+fn id(x: u32) -> u32 {
+    return x
+}
+
+fn main() {
+    let mut s = String::from("")
+    s.push(id(0xD800) as char)
+    s.push(id(0x110000) as char)
+    println!("{}", s.byte_len())
+}

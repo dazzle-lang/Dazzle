@@ -5231,6 +5231,9 @@ impl<'a, 'c> Body<'a, 'c> {
                 // for `cstr`, so a numeric literal still meets its cast as `{integer}`.
                 let hint = matches!(target, Ty::CStr).then_some(&target);
                 let from = self.expr(expr, hint);
+                if matches!(target, Ty::Char) && !self.integer_as_char(&from.ty, expr, e.span) {
+                    return self.mk(e, Ty::Error, hir::ExprKind::Error);
+                }
                 self.check_cast(&from.ty, &target, e.span);
                 // Reinterpreting what a pointer points at is the whole of what makes a
                 // pointer cast dangerous (spec §5.2, §10.6).
@@ -6313,6 +6316,44 @@ impl<'a, 'c> Body<'a, 'c> {
                 "an integer division by zero panics when it runs (spec §5.1); divide by \
                  something else, or write `panic!` if failing here is the point",
             );
+        }
+    }
+
+    /// `n as char` (spec §10.6, T-0394): a `char` is a Unicode scalar value (§5.1), and
+    /// `as` never fails, so only an integer that is always one converts: a `u8`, every
+    /// value of which is, or a constant that is one, `0x41 as char`. Any other is
+    /// `char::from_u32(n)`, a `char?`. False, having said so, when `from` is refused.
+    fn integer_as_char(&mut self, from: &Ty, operand: &Expr, span: Span) -> bool {
+        if !from.peeled().is_integral() || matches!(from.peeled(), Ty::Int(IntTy::U8)) {
+            return true;
+        }
+        let scalar = |n: i128| (0..0xD800).contains(&n) || (0xE000..=0x10FFFF).contains(&n);
+        match self.cx.const_int(operand) {
+            Some(n) if scalar(n) => true,
+            Some(n) => {
+                self.cx.error_help(
+                    codes::INVALID_CAST,
+                    span,
+                    format!("{n:#X} is no Unicode scalar value, so no `char`"),
+                    "not a character",
+                    "a `char` is a Unicode scalar value, up to 0x10FFFF and none of the \
+                     surrogates 0xD800 to 0xDFFF (spec §5.1)",
+                );
+                false
+            }
+            None => {
+                let a = self.cx.name_of(from);
+                self.cx.error_help(
+                    codes::INVALID_CAST,
+                    span,
+                    format!("`{a} as char` may make a `char` that is no Unicode scalar value"),
+                    "may be no character",
+                    "`as` never fails, so it converts only a `u8` to a `char`; for a wider \
+                     integer, `char::from_u32(n)` is a `char?`, `none` for a surrogate or a \
+                     value past 0x10FFFF: `char::from_u32(n) or '?'` (spec §10.6)",
+                );
+                false
+            }
         }
     }
 
@@ -8955,6 +8996,32 @@ impl<'a, 'c> Body<'a, 'c> {
                 let kind =
                     hir::ExprKind::Builtin { name: "str_from_utf8".to_owned(), args: vec![c.id] };
                 return self.mk(e, Ty::Optional(Rc::new(Ty::Str)), kind);
+            }
+            // `char::from_u32(n)`: the checked way from a number to a `char`, `none` when it
+            // is no Unicode scalar value (spec §5.1, §10.6, T-0394). `n as char` takes a `u8`.
+            if p.segments.len() == 2
+                && p.segments[0].name.name == "char"
+                && p.segments[1].name.name == "from_u32"
+            {
+                let want = Ty::Int(IntTy::U32);
+                if args.len() != 1 {
+                    self.cx.error(
+                        codes::WRONG_ARG_COUNT,
+                        span,
+                        format!("`char::from_u32` takes 1 argument, found {}", args.len()),
+                        "wrong number of arguments",
+                    );
+                    for a in args {
+                        self.expr(a, None);
+                    }
+                    return self.mk(e, Ty::Error, hir::ExprKind::Error);
+                }
+                let c = self.expr(&args[0], Some(&want));
+                let c = self.read_operand(c, &args[0]);
+                self.expect(&want, &c.ty, args[0].span);
+                let kind =
+                    hir::ExprKind::Builtin { name: "char_from_u32".to_owned(), args: vec![c.id] };
+                return self.mk(e, Ty::Optional(Rc::new(Ty::Char)), kind);
             }
             // `std`'s own, which resolution accepts nowhere else.
             if p.segments.len() == 1

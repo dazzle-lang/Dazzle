@@ -2332,3 +2332,13 @@ fn fallible_as_plain_target(r: i32) !-> i32 {
 fn fallible_as_plain() {
     let _f: fn(r: i32) -> i32 = fallible_as_plain_target
 }
+
+// §10.6, T-0394: `as` never fails, so it makes a `char` only of a `u8` or a constant that is
+// a Unicode scalar value; a wider integer goes through `char::from_u32` (DZ0511).
+fn wide_as_char(n: u32) -> char {
+    return n as char
+}
+
+fn surrogate_as_char() -> char {
+    return 0xD800 as char
+}

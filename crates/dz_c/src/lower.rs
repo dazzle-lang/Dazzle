@@ -5378,6 +5378,16 @@ impl<'g, 'a> Lower<'g, 'a> {
                     ],
                 )
             }
+            // `char::from_u32(n)`: `n` as a `char` when it is a Unicode scalar value, below
+            // the surrogates or above them up to 0x10FFFF (spec §5.1, §10.6, T-0394).
+            "char_from_u32" => {
+                let v = vals.into_iter().next().unwrap_or(Expr::raw("0"));
+                let v = if v.is_simple() { v } else { self.temp_of(&Ty::Int(IntTy::U32), v) };
+                let n = v.text();
+                let opt = self.g.c_ty(&Ty::Optional(std::rc::Rc::new(Ty::Char)));
+                let scalar = format!("({n} < 0xD800u || ({n} >= 0xE000u && {n} <= 0x10FFFFu))");
+                Expr::Compound(opt, vec![Expr::raw(scalar), Expr::cast(self.g.c_ty(&Ty::Char), v)])
+            }
             // `std`'s reading of the type table (spec §13.5).
             "dz_type_row" => {
                 let index = vals.into_iter().next().unwrap_or(Expr::raw("0"));

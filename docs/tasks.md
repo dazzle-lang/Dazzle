@@ -393,7 +393,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (15 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (14 open)
 
 - **[T-0003](tasks/T-0003-handle-or-with-value-fallback.md)** A handle's `or` with a value fallback · feature, ownership
 - **[T-0041](tasks/T-0041-union-variant-carrying-struct-with-constructor.md)** A union variant carrying a struct with a constructor cannot be built · deferral, checker
@@ -405,7 +405,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0094](tasks/T-0094-function-pointers-casts-null-optional-fn.md)** Function pointers: casts, null, optional fn, and C's function-pointer typedefs and globals · design, interop
 - **[T-0170](tasks/T-0170-literal-passed-where-string-wanted-converts.md)** A literal passed where a String is wanted converts, and the converted copy is placed like a written one · feature, language
 - **[T-0393](tasks/T-0393-stack-overflow-silent-sigsegv-huge-local.md)** A stack overflow is a silent SIGSEGV, and a huge local array has no guard · bug, codegen
-- **[T-0394](tasks/T-0394-u32-as-char-makes-char-that.md)** u32 as char makes a char that is no Unicode scalar value · bug, language
 - **[T-0421](tasks/T-0421-c-text-that-never-dies-cannot.md)** C's text that never dies cannot be a const &str, even in unsafe · design, interop
 - **[T-0441](tasks/T-0441-load-load-bytes-file-contents-as.md)** '#load and #load_bytes: a file''s contents as a constant' · design, language
 - **[T-0454](tasks/T-0454-str-has-no-empty-dz0505-calls.md)** A str has no is_empty, and DZ0505 calls the missing method a field · feature, stdlib

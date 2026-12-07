@@ -66,4 +66,11 @@ fn main() {
         replaced.push(c)
     }
     println!("replacement {} {}", replaced.as_str(), replaced.len())
+
+    // A number is a `char` only when it is a Unicode scalar value (spec §10.6, T-0394).
+    let mut made = String()
+    for n in [0x41 as u32, 0xD800, 0x1F600, 0x110000] {
+        made.push(char::from_u32(n) or '?')
+    }
+    println!("from_u32 {} {}", made.as_str(), made.len())
 }

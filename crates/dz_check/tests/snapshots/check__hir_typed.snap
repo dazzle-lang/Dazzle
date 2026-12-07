@@ -19007,21 +19007,25 @@ body fn decode_utf8 -> (char, usize)
         cast: char
           int 65533: i32
         int 1: usize
+    if: void
+      binary <: bool
+        index: u8
+          local _0 bytes: &[]u8
+          local _1 at: usize
+        int 128: u8
+      block
+        return: !
+          tuple: (char, usize)
+            cast: char
+              index: u8
+                local _0 bytes: &[]u8
+                local _1 at: usize
+            int 1: usize
     let _3 first: u32
       cast: u32
         index: u8
           local _0 bytes: &[]u8
           local _1 at: usize
-    if: void
-      binary <: bool
-        local _3 first: u32
-        int 128: u32
-      block
-        return: !
-          tuple: (char, usize)
-            cast: char
-              local _3 first: u32
-            int 1: usize
     let _4 width: usize
       int 0: usize
     let _5 cp: u32
@@ -19131,30 +19135,23 @@ body fn decode_utf8 -> (char, usize)
         int 2048: u32
         int 65536: u32
     if: void
-      binary ||: bool
-        binary ||: bool
-          binary <: bool
-            local _5 cp: u32
-            index: u32
-              local _8 smallest: [5]u32
-              local _4 width: usize
-          binary >: bool
-            local _5 cp: u32
-            int 1114111: u32
-        binary &&: bool
-          binary >=: bool
-            local _5 cp: u32
-            int 55296: u32
-          binary <=: bool
-            local _5 cp: u32
-            int 57343: u32
+      binary <: bool
+        local _5 cp: u32
+        index: u32
+          local _8 smallest: [5]u32
+          local _4 width: usize
       block
+        return: !
+          local _2 bad: (char, usize)
+    let _9 c: char
+      or: char
+        builtin char_from_u32: char?
+          local _5 cp: u32
         return: !
           local _2 bad: (char, usize)
     return: !
       tuple: (char, usize)
-        cast: char
-          local _5 cp: u32
+        local _9 c: char
         local _4 width: usize
 body fn is_utf8_boundary -> bool
   param _0 bytes: &[]u8
@@ -22063,9 +22060,10 @@ body fn ascii_case -> String
             call-method String::push: void
               local _2 out: String
               cast: char
-                binary +: u32
-                  local _4 code: u32
-                  int 32: u32
+                cast: u8
+                  binary +: u32
+                    local _4 code: u32
+                    int 32: u32
           block
             if: void
               binary &&: bool
@@ -22084,9 +22082,10 @@ body fn ascii_case -> String
                 call-method String::push: void
                   local _2 out: String
                   cast: char
-                    binary -: u32
-                      local _4 code: u32
-                      int 32: u32
+                    cast: u8
+                      binary -: u32
+                        local _4 code: u32
+                        int 32: u32
               block
                 block-value: void
                   block
@@ -22933,6 +22932,15 @@ body fn explicit_casts -> void
     let _6 c: char
       cast: char
         int 65: i32
+    let _7 b: char
+      cast: char
+        local _3 narrow: u8
+    let _8 d: char
+      or: char
+        builtin char_from_u32: char?
+          cast: u32
+            local _0 n: i32
+        char '?': char
 body fn arithmetic -> f32
   param _0 a: f32
   param _1 b: f32

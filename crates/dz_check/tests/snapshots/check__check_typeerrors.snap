@@ -2785,3 +2785,19 @@ error[DZ0501]: expected `fn(i32) -> i32`, found `fn(i32) !-> i32`
      │
 2333 │     let _f: fn(r: i32) -> i32 = fallible_as_plain_target
      │                                 ^^^^^^^^^^^^^^^^^^^^^^^^ this is `fn(i32) !-> i32`
+
+error[DZ0511]: `u32 as char` may make a `char` that is no Unicode scalar value
+     ┌─ typeerrors/src/errors.dz:2339:12
+     │
+2339 │     return n as char
+     │            ^^^^^^^^^ may be no character
+     │
+     = help: `as` never fails, so it converts only a `u8` to a `char`; for a wider integer, `char::from_u32(n)` is a `char?`, `none` for a surrogate or a value past 0x10FFFF: `char::from_u32(n) or '?'` (spec §10.6)
+
+error[DZ0511]: 0xD800 is no Unicode scalar value, so no `char`
+     ┌─ typeerrors/src/errors.dz:2343:12
+     │
+2343 │     return 0xD800 as char
+     │            ^^^^^^^^^^^^^^ not a character
+     │
+     = help: a `char` is a Unicode scalar value, up to 0x10FFFF and none of the surrogates 0xD800 to 0xDFFF (spec §5.1)

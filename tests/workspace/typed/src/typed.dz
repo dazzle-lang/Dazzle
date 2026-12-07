@@ -76,6 +76,9 @@ fn explicit_casts(n: i32, layer: Layer) {
     let f = n as f32
     let tag = layer as u16
     let c = 65 as char
+    // A `u8` is always a character; a wider integer is checked by `char::from_u32` (T-0394).
+    let b = narrow as char
+    let d = char::from_u32(n as u32) or '?'
 }
 
 fn arithmetic(a: f32, b: f32) -> f32 {

@@ -605,9 +605,9 @@ fn ascii_case(t: &str, lower: bool) -> String {
     for c in Chars(t) {
         let code = c as u32
         if lower && code >= 'A' as u32 && code <= 'Z' as u32 {
-            out.push((code + 32) as char)
+            out.push((code + 32) as u8 as char)
         } else if !lower && code >= 'a' as u32 && code <= 'z' as u32 {
-            out.push((code - 32) as char)
+            out.push((code - 32) as u8 as char)
         } else {
             out.push(c)
         }

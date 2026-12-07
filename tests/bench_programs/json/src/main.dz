@@ -330,7 +330,7 @@ view struct Parser {
                         code = code * 16 + d as u32
                     }
                     m_at += 4
-                    out.push(code as char)
+                    out.push(char::from_u32(code) or return error(Failure::Syntax, "no character at byte {}", m_at))
                 }
                 default {
                     return error(Failure::Syntax, "an unknown escape at byte {}", m_at - 1)

@@ -254,7 +254,16 @@ p as ^u8            // pointer reinterpretation — `unsafe` (§5.2)
 e as u16            // enum to its backing type
 p as usize          // a pointer's address, for aligning or hashing
 n as ^mut u8        // an address back to a pointer — `unsafe` (§5.2)
+b as char           // a `u8` to the character it is; a wider integer is `char::from_u32(n)`
 ```
+
+**An integer becomes a `char` only where it always is one.** A `char` is a Unicode scalar
+value (§5.1), and `as` never fails, so `n as char` takes a `u8`, every value of which is
+one, or a constant that is one, `0x41 as char`; a constant that is not, a surrogate
+`0xD800` or `0x110000`, is refused, and so is any other integer (`DZ0511`). A wider
+integer goes through `char::from_u32(n)`, a `char?` that is `none` for a surrogate or a
+value past `0x10FFFF`: `char::from_u32(code) or '?'`. A `char` converts to any integer.
+`[DECIDED — T-0394, the user's call, 2026-12-05]`
 
 A float converted to an integer drops its fraction, toward zero. One outside the integer's
 range **saturates**, at the type's `MIN` or `MAX`, and NaN becomes 0: `1e20 as i32` is

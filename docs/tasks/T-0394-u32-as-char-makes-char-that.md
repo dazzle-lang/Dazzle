@@ -2,7 +2,7 @@
 id: T-0394
 title: u32 as char makes a char that is no Unicode scalar value
 milestone: M12
-status: open
+status: done
 kind: bug
 area: language
 ---

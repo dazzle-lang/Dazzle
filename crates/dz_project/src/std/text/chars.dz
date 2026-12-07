@@ -44,10 +44,10 @@ impl Iterate for Chars {
 /// short, an overlong encoding, a surrogate, or a value past U+10FFFF.
 fn decode_utf8(bytes: &[]u8, at: usize) -> (char, usize) {
     let bad: (char, usize) = (0xFFFD as char, 1)
-    let first = bytes[at] as u32
-    if first < 0x80 {
-        return (first as char, 1)
+    if bytes[at] < 0x80 {
+        return (bytes[at] as char, 1)
     }
+    let first = bytes[at] as u32
     let mut width: usize = 0
     let mut cp: u32 = 0
     if (first & 0xE0) == 0xC0 {
@@ -75,10 +75,12 @@ fn decode_utf8(bytes: &[]u8, at: usize) -> (char, usize) {
         k += 1
     }
     let smallest: [5]u32 = [0, 0, 0x80, 0x800, 0x10000]
-    if cp < smallest[width] || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF) {
+    if cp < smallest[width] {
         return bad
     }
-    return (cp as char, width)
+    // A surrogate or a value past U+10FFFF is no `char` (spec §5.1).
+    let c = char::from_u32(cp) or return bad
+    return (c, width)
 }
 
 /// Whether byte `at` begins a character: the start, the end, or anything but a
