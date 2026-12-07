@@ -2032,7 +2032,15 @@ impl Ctx<'_> {
                                 .iter()
                                 .map(|x| FieldSig {
                                     name: x.name.clone(),
-                                    ty: self.foreign_ty(module.id, &x.ty),
+                                    ty: {
+                                        let ty = self.foreign_ty(module.id, &x.ty);
+                                        let at = format!("{}.{}", d.qualified(), x.name);
+                                        if f.trust.same_thread.contains(&at) {
+                                            same_thread_fn(ty)
+                                        } else {
+                                            ty
+                                        }
+                                    },
                                     vis: Vis::Public,
                                     has_default: true,
                                     span: span(x.loc),
@@ -2196,6 +2204,9 @@ impl Ctx<'_> {
                 }
                 (*n, self.foreign_ty(module, &params[*n].ty))
             });
+            if trust.same_thread.iter().any(|f| f == name) {
+                ty = same_thread_fn(ty);
+            }
             out.push(ParamSig {
                 name: p.name.clone(),
                 ty,
@@ -2239,7 +2250,15 @@ impl Ctx<'_> {
                     .iter()
                     .map(|p| ParamSig {
                         name: p.name.clone(),
-                        ty: self.foreign_ty(module, &p.ty),
+                        ty: {
+                            let ty = self.foreign_ty(module, &p.ty);
+                            let at = format!("{owner}::{}", m.name);
+                            if foreign.trust.same_thread.contains(&at) {
+                                same_thread_fn(ty)
+                            } else {
+                                ty
+                            }
+                        },
                         has_default: p.has_default,
                         caller_default: None,
                         c_cast: p.c_cast.clone(),
@@ -2402,10 +2421,12 @@ impl Ctx<'_> {
             CType::Fn { params, ret } => Ty::Optional(Rc::new(Ty::Fn {
                 params: params.iter().map(|p| self.foreign_ty(module, p)).collect(),
                 ret: Rc::new(self.foreign_ty(module, ret)),
-                // A C function pointer says nothing of what it kills (spec §6.7), nor
-                // where it may run: called from Dazzle, it is on the main thread (§22.5).
+                // A C function pointer says nothing of what it kills (spec §6.7), nor where
+                // the library calls it: a plain `fn`, so a `#[main_thread]` function is not
+                // one, unless the recipe's `same_thread` names it ([`same_thread_fn`],
+                // spec §22.5, D-0151).
                 kills: FnKills::Unknown,
-                main_thread: ty::MainThread(true),
+                main_thread: ty::MainThread(false),
                 view: false,
             })),
             CType::Named(n) => self.res.foreign(module, n).map(Ty::plain).unwrap_or(Ty::Error),
@@ -2430,11 +2451,34 @@ impl Ctx<'_> {
     }
 }
 
+/// A C function pointer, `(fn(…))?`, the library calls back only on the calling thread, as
+/// the recipe's `same_thread` says: a `#[main_thread] fn`, which any function fits and which
+/// Dazzle calls on the main thread (spec §15.1, §22.5, D-0151). Anything else is as it is.
+fn same_thread_fn(ty: Ty) -> Ty {
+    let on_main = |t: &Ty| match t {
+        Ty::Fn { params, ret, kills, view, .. } => Some(Ty::Fn {
+            params: params.clone(),
+            ret: ret.clone(),
+            kills: kills.clone(),
+            main_thread: ty::MainThread(true),
+            view: *view,
+        }),
+        _ => None,
+    };
+    match &ty {
+        Ty::Optional(inner) => on_main(inner).map(|f| Ty::Optional(Rc::new(f))).unwrap_or(ty),
+        other => on_main(other).unwrap_or(ty),
+    }
+}
+
 /// A function pointer a global variable holds, or a macro names, as a loader's are: glad's
 /// `glClear` is `#define glClear glad_glClear` over a global the loader fills. It stays a
 /// plain `fn`, called as a function is, rather than `fn(…)?` at every OpenGL call: the user
 /// is to decide whether it is (T-0381).
 fn loader_fn(ty: Ty) -> Ty {
+    // Dazzle calls it, and never hands it to C: on the main thread, as it was before a C
+    // function pointer became a plain `fn` (D-0151).
+    let ty = same_thread_fn(ty);
     match ty {
         Ty::Optional(inner) if matches!(*inner, Ty::Fn { .. }) => (*inner).clone(),
         other => other,

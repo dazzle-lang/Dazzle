@@ -26,3 +26,6 @@ include_dirs = ["include"]
 import       = ["hazards.hpp"]
 # `RefHolder`'s constructor keeps the reference it is given, so calling it is `unsafe`.
 keeps        = ["hz::RefHolder::RefHolder"]
+# `call_twice` calls its callback before it returns, on the calling thread, so `reenter`,
+# which calls the library again, may be it (spec §15.1, §22.5).
+same_thread  = ["hz::call_twice"]

@@ -39,6 +39,12 @@ flags        = ["-include", "sokol_log.h", "-include", "sokol_gfx.h",
 import       = ["sokol_log.h", "sokol_gfx.h", "sokol_app.h", "sokol_glue.h", "sokol_gl.h"]
 # As in `examples/sokol`: no function keeps a pointer past the call (spec §15.2).
 keeps        = []
+# sokol_app calls the program's callbacks on the main thread, from `sapp_run`, and a logger
+# on the thread that made the sokol call: so they may be `#[main_thread]` functions, which
+# call sokol themselves (spec §15.1, §22.5).
+same_thread  = ["sapp_desc.init_userdata_cb", "sapp_desc.frame_userdata_cb",
+                "sapp_desc.event_userdata_cb", "sapp_desc.cleanup_userdata_cb",
+                "sapp_logger.func", "sg_logger.func", "sgl_logger_t.func"]
 
 [cpp.libs.sokol.target.windows]
 link_libs = ["kernel32", "user32", "shell32", "gdi32"]

@@ -4614,6 +4614,10 @@ size_t nn_len2(const char* _Nonnull s);
 #ifdef __cplusplus
 int& score_ref(Person* p);
 #endif
+int run_cb(int (*cb)(int), int x);
+int run_cb_here(int (*cb)(int), int x);
+typedef struct Hooks { int (*on_main)(int); int (*anywhere)(int); } Hooks;
+int run_hooks(Hooks h);
 ";
     let cases: &[(&str, &str, &str)] = &[
         // A union member with invalid bit patterns is read only in `unsafe` (T-0380).
@@ -4702,6 +4706,32 @@ int& score_ref(Person* p);
             "",
         ),
         ("span_takes_no_length", "    let mut xs = [0, 0, 0]\n    c::fill_n(&mut xs, 3, 1)\n", "DZ0504"),
+        // A callback may run on any thread, so a `#[main_thread]` function is none, unless
+        // the recipe's `same_thread` names the function taking it or the field holding it
+        // (T-0366, D-0151). `on_main` calls C, which needs the main thread.
+        (
+            "main_thread_callback_refused",
+            "    println!(\"{}\", c::run_cb(on_main, 1))\n}\n\n#[main_thread]\n\
+             fn on_main(x: i32) -> i32 {\n    return x + c::name_len(\"a\") as i32\n",
+            "DZ0594",
+        ),
+        (
+            "main_thread_callback_in_a_field_refused",
+            "    println!(\"{}\", c::run_hooks(c::Hooks{ anywhere: on_main }))\n}\n\n\
+             #[main_thread]\nfn on_main(x: i32) -> i32 {\n    return x + c::name_len(\"a\") as i32\n",
+            "DZ0594",
+        ),
+        (
+            "main_thread_callback_named_same_thread",
+            "    println!(\"{} {}\", c::run_cb_here(on_main, 1), c::run_hooks(c::Hooks{ on_main: on_main }))\n\
+             }\n\n#[main_thread]\nfn on_main(x: i32) -> i32 {\n    return x + c::name_len(\"a\") as i32\n",
+            "",
+        ),
+        (
+            "plain_callback_anywhere",
+            "    println!(\"{}\", c::run_cb(plain, 1))\n}\n\nfn plain(x: i32) -> i32 {\n    return x + 1\n",
+            "",
+        ),
     ];
     for (name, body, code) in cases {
         let dir = scratch(
@@ -4709,7 +4739,8 @@ int& score_ref(Person* p);
             "[module]\nname = \"h\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
              std = { open = true }\nc = { cpp = \"api\" }\n\n\
              [cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\nkeeps = []\n\
-             frees = [\"free_person\"]\nspans = [\"fill_n(out, n)\"]\n",
+             frees = [\"free_person\"]\nspans = [\"fill_n(out, n)\"]\n\
+             same_thread = [\"run_cb_here\", \"Hooks.on_main\"]\n",
             &format!("fn main() {{\n{body}}}\n"),
         );
         std::fs::write(dir.join("api.h"), HEADER).unwrap();
@@ -4751,6 +4782,31 @@ fn a_recipe_frees_and_spans_what_the_header_declares() {
     }
     assert_eq!(stderr.matches("error[").count(), 3, "expected three errors:\n{stderr}");
     assert_eq!(stderr.matches("error[DZ0004]").count(), 3, "{stderr}");
+}
+
+/// A recipe's `same_thread` names a function the header declares or a field holding a
+/// callback (spec §15.1, D-0151): a misspelt one is an error, each.
+#[test]
+fn a_recipe_same_thread_names_what_the_header_declares() {
+    let dir = scratch(
+        "dz_import_same_thread",
+        "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\nkeeps = []\nsame_thread = [\"run_cb\", \"run_cbs\", \"Hooks.on_main\", \"Hooks.count\", \"Hook.on_main\"]\n",
+        "fn main() {\n}\n",
+    );
+    std::fs::write(
+        dir.join("api.h"),
+        "#pragma once\nint run_cb(int (*cb)(int), int x);\n\
+         typedef struct Hooks { int (*on_main)(int); int count; } Hooks;\n",
+    )
+    .unwrap();
+    let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let _ = std::fs::remove_dir_all(&dir);
+    if stderr.contains("DZ0703") {
+        return; // no libclang here
+    }
+    assert_eq!(stderr.matches("error[DZ0004]").count(), 3, "expected three errors:\n{stderr}");
+    assert_eq!(stderr.matches("error[").count(), 3, "{stderr}");
 }
 
 #[test]

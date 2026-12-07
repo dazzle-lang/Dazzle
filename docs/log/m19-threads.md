@@ -1287,3 +1287,24 @@ in a call it is handed to, and adds their ids as they drop: 136 is each once. A 
 value's drop still runs on its reset (§6.4), which a drop that counts every call sees, so the
 count is of ids, which a reset sets to 0. The help a `Send` refusal gives for the type itself now reads "since it is a
 `Window`, whose drop runs on the main thread only".
+
+## A callback a library is given may run on any thread (T-0366, r226; 2026-12-07)
+
+D-0151's option 2, named per callback. `foreign_ty` makes a C function pointer
+`(fn(…))?` with `MainThread(false)`, so the existing `DZ0594` refuses a `#[main_thread]`
+function given for it; the check now looks through the optional, and its help names the
+recipe key when the type is one. The key is `same_thread`, beside `keeps` and `thread_safe`:
+`dz_project` reads it into `Trust::same_thread`, and `unknown_callbacks` checks each entry,
+a function as `keeps` names one (through `unknown_names`) or `Type.field` naming a field
+whose type is a function pointer. `same_thread_fn` in `dz_check` turns a listed function's
+callback parameters, free function or method, and a listed field into a
+`#[main_thread] fn`. `loader_fn` does the same for a function pointer in a global or a
+macro, glad's form, which Dazzle calls and never hands over, so OpenGL calls stay on the
+main thread as before. Examples given the line: `sokol` and `box2d` (sokol_app's four
+callbacks and the three loggers' `func`, whose `slog_func` is sokol's and so
+`#[main_thread]`), `sdl3` (`gladLoadGL`, handed `SDL_GL_GetProcAddress`); `miniaudio`'s
+`fill` and `jolt` already fit. `tests/run/cpphazards` names `hz::call_twice`, which its
+`reenter` is given. Tests: four cases in `c_interop_hazards_are_refused` (a parameter and a
+field refused, both accepted when named, a plain function anywhere),
+`a_recipe_same_thread_names_what_the_header_declares`, and `same thread` in
+`tests/run/cinterop`, a `#[main_thread]` function that calls `mini` given to `mini_apply`.

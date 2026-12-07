@@ -178,6 +178,11 @@ pub struct CppLib {
     /// `spans = ["fill_n(out, n)"]`: a pointer parameter and the length of what it points
     /// at, which Dazzle passes as one slice (spec §15.1, T-0378).
     pub spans: Vec<(String, Span)>,
+    /// `same_thread = ["glfwSetKeyCallback", "sapp_desc.frame_cb"]`: the callbacks the
+    /// library calls back only on the thread that called it, named by the function that
+    /// takes one or the field that holds one. Every other callback may run on any thread
+    /// (spec §15.1, §22.5, D-0151).
+    pub same_thread: Vec<(String, Span)>,
     /// `uses = ["sdl3"]`: recipes of the same manifest whose headers this library's sources
     /// include, so they are compiled with those recipes' include dirs and shared defines.
     /// ImGui's SDL3 backend includes `SDL3/SDL.h`, which only SDL's CMake install provides,
@@ -497,6 +502,9 @@ pub struct Trust {
     /// `spans`: each function, and the indexes of its pointer and its length parameter
     /// (spec §15.1, T-0378).
     pub spans: Vec<(String, usize, usize)>,
+    /// `same_thread`: functions as `keeps` names them, and fields as `Type.field`, whose
+    /// callbacks run on the calling thread (spec §15.1, D-0151).
+    pub same_thread: Vec<String>,
 }
 
 /// A recipe's `thread_safe` (spec §15.1): none of the library's functions, every one, or the
@@ -572,6 +580,11 @@ impl Workspace {
                 for f in foreign.trust.spans {
                     if !shared.trust.spans.contains(&f) {
                         shared.trust.spans.push(f);
+                    }
+                }
+                for f in foreign.trust.same_thread {
+                    if !shared.trust.same_thread.contains(&f) {
+                        shared.trust.same_thread.push(f);
                     }
                 }
                 id
@@ -1055,6 +1068,43 @@ fn unknown_names(
     }
 }
 
+/// A `same_thread` entry names a function or method that takes a callback, as `keeps` names
+/// one, or a field that holds one, `sapp_desc.frame_cb`: a misspelt one would refuse the
+/// callback it meant to allow (spec §15.1, D-0151).
+fn unknown_callbacks(
+    header: &dz_cppimport::Header,
+    entries: &[(String, Span)],
+    file: FileId,
+    diags: &mut Diagnostics,
+) {
+    use dz_cppimport::{CType, DeclKind};
+    let functions: Vec<(String, Span)> =
+        entries.iter().filter(|(n, _)| !n.contains('.')).cloned().collect();
+    unknown_names(header, "same_thread", &functions, file, diags);
+    for (entry, span) in entries.iter().filter(|(n, _)| n.contains('.')) {
+        let (owner, field) = entry.rsplit_once('.').unwrap_or_default();
+        let holds = header.decls.iter().any(|d| match &d.kind {
+            DeclKind::Struct { fields, .. } if d.qualified() == owner => {
+                fields.iter().any(|f| f.name == field && matches!(f.ty, CType::Fn { .. }))
+            }
+            _ => false,
+        });
+        if !holds {
+            diags.push(
+                Diagnostic::error(
+                    codes::MANIFEST_BAD_VALUE,
+                    format!("`same_thread` names `{entry}`, which no struct of the library's headers holds a callback in"),
+                )
+                .at(file, *span, "no field of a function pointer type by this name")
+                .with_help(
+                    "name a field as `Type.field`, `sapp_desc.frame_cb`, or the function that \
+                     takes the callback (spec §15.1)",
+                ),
+            );
+        }
+    }
+}
+
 /// A `frees` or `spans` entry, `f` or `f(a, b)`, read against the header: the function, a
 /// free one the header declares, and the indexes of the parameters it names. `frees` names
 /// one pointer parameter, or none for the first; `spans` a pointer and then an integer, its
@@ -1396,8 +1446,19 @@ fn import_headers(
                             .into_iter()
                             .map(|(f, at)| (f, at[0], at[1]))
                             .collect();
-                        let trust =
-                            Trust { recipe: recipe.name.clone(), keeps, thread_safe, frees, spans };
+                        if first {
+                            unknown_callbacks(&h, &recipe.same_thread, pf_file, diags);
+                        }
+                        let same_thread =
+                            recipe.same_thread.iter().map(|(n, _)| n.clone()).collect();
+                        let trust = Trust {
+                            recipe: recipe.name.clone(),
+                            keeps,
+                            thread_safe,
+                            frees,
+                            spans,
+                            same_thread,
+                        };
                         ws.add_foreign(id, &dep, Foreign { header: h, files: ids, trust });
                     }
                     // The standard library has no manifest to point at, and its import failing
@@ -1775,6 +1836,7 @@ impl<'a> Loader<'a> {
                     thread_safe: ThreadSafe::All,
                     frees: Vec::new(),
                     spans: Vec::new(),
+                    same_thread: Vec::new(),
                     uses: Vec::new(),
                     cmake: None,
                     shared_defines: Vec::new(),
@@ -2815,6 +2877,7 @@ impl<'a> Loader<'a> {
             "thread_safe",
             "frees",
             "spans",
+            "same_thread",
             "cmake",
             "options",
             "uses",
@@ -3076,6 +3139,7 @@ impl<'a> Loader<'a> {
                     thread_safe: l.thread_safe,
                     frees: l.frees,
                     spans: l.spans,
+                    same_thread: l.same_thread,
                     uses: l.uses.into_iter().map(|(n, _)| n).collect(),
                     // Where it builds is the root project's to say, so it is placed when the
                     // whole workspace has been read (`place_cmake_builds`).
@@ -3284,6 +3348,8 @@ impl<'a> Loader<'a> {
                     // Checked against the header once it is read (`param_entries`).
                     "frees" => out.frees.push((s.clone(), *span)),
                     "spans" => out.spans.push((s.clone(), *span)),
+                    // Checked against the header once it is read (`unknown_callbacks`).
+                    "same_thread" => out.same_thread.push((s.clone(), *span)),
                     // Checked against the manifest's other recipes once all are read.
                     "uses" => out.uses.push((s.clone(), *span)),
                     "sources" => {
@@ -3432,6 +3498,7 @@ struct Lists {
     thread_safe: ThreadSafe<(String, Span)>,
     frees: Vec<(String, Span)>,
     spans: Vec<(String, Span)>,
+    same_thread: Vec<(String, Span)>,
     /// `cmake = "…"`: the folder, checked to hold a `CMakeLists.txt`.
     cmake: Option<PathBuf>,
     options: Vec<(String, String)>,

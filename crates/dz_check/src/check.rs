@@ -2265,11 +2265,15 @@ impl<'a, 'c> Body<'a, 'c> {
             }
         }
         // A function that runs on the main thread only, where any thread may call it
-        // (spec §22.5).
+        // (spec §22.5), a C callback's `(fn(…))?` among them (D-0151).
+        let callback = match &expected {
+            Ty::Optional(inner) if matches!(**inner, Ty::Fn { .. }) => Some((**inner).clone()),
+            _ => None,
+        };
         if let (
             Ty::Fn { params, ret, kills, main_thread: MainThread(false), .. },
             Ty::Fn { main_thread: MainThread(true), .. },
-        ) = (&expected, &actual)
+        ) = (callback.as_ref().unwrap_or(&expected), &actual)
         {
             let on_main = Ty::Fn {
                 params: params.clone(),
@@ -2280,15 +2284,25 @@ impl<'a, 'c> Body<'a, 'c> {
                 view: true,
             };
             if assignable(&on_main, &actual) {
+                let help = if callback.is_some() {
+                    "a C callback may be called on any thread the library runs, so a function \
+                     that touches a plain static or C that needs the main thread cannot be one; \
+                     hand it a function that runs anywhere, or, if the library calls it back \
+                     only on the thread that called the library, name the function that takes \
+                     it or the field that holds it in the recipe's `same_thread` (spec §15.1, \
+                     §22.5)"
+                } else {
+                    "a function type without `#[main_thread]` may be called on any thread, so a \
+                     function that touches a plain static or C that needs the main thread cannot \
+                     be one; write the type `#[main_thread] fn(…)`, or store a function that runs \
+                     anywhere (spec §22.5)"
+                };
                 self.cx.error_help(
                     codes::MAIN_THREAD_FN_VALUE,
                     span,
                     "this function runs on the main thread only, and the function type does not say so",
                     "a `#[main_thread]` function",
-                    "a function type without `#[main_thread]` may be called on any thread, so a \
-                     function that touches a plain static or C that needs the main thread cannot \
-                     be one; write the type `#[main_thread] fn(…)`, or store a function that runs \
-                     anywhere (spec §22.5)",
+                    help,
                 );
                 return;
             }

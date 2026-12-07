@@ -176,6 +176,14 @@ defines = ["JPH_PROFILE_ENABLED=0"]
   length, converted to the parameter's type. `c::fill_n(&mut xs, 1)` cannot overrun `xs`.
   The pointer is to a type, not `void`, and one length counts one pointer. A function, a
   parameter or a pair a header does not have is an error. `[DECIDED — D-0094]`
+- **`same_thread`** names the callbacks the library calls back only on the thread that
+  called it, during the call: the function that takes one, `glfwSetKeyCallback` or
+  `hz::call_twice`, or the field that holds one, `sapp_desc.frame_userdata_cb`. Every other
+  C function pointer is a plain `fn(…)`, which a library may call on a thread of its own,
+  so a `#[main_thread]` function handed to it is refused where it is handed over
+  (`DZ0594`, §22.5); one `same_thread` names is a `#[main_thread] fn(…)`, which any
+  function fits. A name the headers do not declare, or a field that holds no callback, is
+  an error. `[DECIDED — D-0151]`
 
   ```toml
   [cpp.libs.people]
@@ -183,6 +191,7 @@ defines = ["JPH_PROFILE_ENABLED=0"]
   keeps  = []
   frees  = ["free_person"]          # Person* make_person(const char*); void free_person(Person*);
   spans  = ["fill_n(out, n)"]       # void fill_n(int* out, size_t n, int v);
+  same_thread = ["sapp_desc.frame_userdata_cb"]   # sokol calls it from sapp_run's loop
   ```
 
 - **A system header is imported only when it is asked for.** `raylib.h` includes

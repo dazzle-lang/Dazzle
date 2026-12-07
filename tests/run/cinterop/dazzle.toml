@@ -25,4 +25,7 @@ thread_safe  = ["mini_add"]
 # `mini_fill` and `mini_sum` take a pointer and how many it points at, which Dazzle passes
 # as one slice (spec §15.1, T-0378).
 frees        = ["mini_counter_free"]
+# `mini_apply` calls its callback before it returns, on the thread that called it, so the
+# callback may be a `#[main_thread]` function (spec §15.1, §22.5).
+same_thread  = ["mini_apply"]
 spans        = ["mini_fill(out, n)", "mini_sum(xs, n)"]

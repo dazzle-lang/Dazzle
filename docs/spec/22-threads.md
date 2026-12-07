@@ -278,7 +278,12 @@ thread's; which types synchronise is `std`'s to say, with a trait of its own no 
 
 - A call through a value of type `#[main_thread] fn(…)` is the main thread's, as a call by
   name is; any function fits that type, and only one that runs anywhere fits a plain `fn(…)`
-  (DZ0594). A C function pointer is a `#[main_thread] fn`.
+  (DZ0594). A C function pointer is a plain `fn`, since the library may call it on a thread of
+  its own, as miniaudio's audio thread calls its data callback: a `#[main_thread]` function is
+  refused where it is handed to C, unless the recipe's `same_thread` names the function that
+  takes the callback or the field that holds it (§15.1, D-0151), which makes it a
+  `#[main_thread] fn`. A function pointer a global or a macro holds, a loader's, is Dazzle's
+  to call, and stays a `#[main_thread] fn`.
 - A method that implements a trait's, or overrides a `virtual` one, may need the main thread
   only where the method it implements says `#[main_thread]`, since a call through the trait or
   the base may run anywhere (DZ0595). A `virtual` method and a trait's default body may say it

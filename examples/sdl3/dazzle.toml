@@ -41,6 +41,10 @@ import       = ["glad/gl.h"]
 # OpenGL keeps only a `void*` it is given, as a client-side vertex array, and only
 # `unsafe` makes one (spec §15.2).
 keeps        = []
+# `gladLoadGL` calls the loader it is given before it returns, on the thread that called it,
+# so SDL's `SDL_GL_GetProcAddress`, which needs the main thread, may be the loader (spec
+# §15.1, §22.5).
+same_thread  = ["gladLoadGL"]
 
 # Dear ImGui, a C++ library, built from its own source: its four core files and the two
 # backends that read SDL3's input and draw with OpenGL 3. `dz` fetches it with git, the

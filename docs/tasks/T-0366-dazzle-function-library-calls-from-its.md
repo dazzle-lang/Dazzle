@@ -2,10 +2,20 @@
 id: T-0366
 title: A Dazzle function a library calls from its own thread is not checked
 milestone: M19
-status: open
+status: done
 kind: design
 area: concurrency
 ---
+
+**Done 2026-12-07** (r226). A C function pointer is `(fn(…))?`, a plain `fn` (T-0381 made
+it optional), so a `#[main_thread]` function handed to C is refused (`DZ0594`). The recipe
+key is `same_thread`: `same_thread = ["hz::call_twice", "sapp_desc.frame_userdata_cb"]`
+names a function taking callbacks, as `keeps` names one, or a field holding one as
+`Type.field`; those are `#[main_thread] fn`. A function pointer in a global or a macro (a
+loader's) stays `#[main_thread] fn`, as Dazzle calls it and never hands it over. The
+refusals are in `crates/dz/tests/run.rs` (`c_interop_hazards_are_refused`), not in
+`tests/errors/`, whose single-file programs cannot import a header; the accepted case is
+`same thread` in `tests/run/cinterop`. Examples given the line: `sokol`, `box2d`, `sdl3`.
 
 **Decided, 2026-12-05 (D-0151): option 2, named per callback.** A C function pointer is a
 plain `fn(…)`, so a `#[main_thread]` function handed to a library is refused; a recipe
@@ -47,9 +57,11 @@ knows with `keeps` and `thread_safe`.
 
 | What | Where |
 |---|---|
-| A C function pointer's type, `main_thread: true` | `crates/dz_check/src/lib.rs`, `foreign_ty`, the `CType::Fn` arm |
-| What a recipe vouches for | `crates/dz_project/src/lib.rs`, `keeps` and `thread_safe` |
-| Where a function runs | `crates/dz_check/src/threads.rs` |
+| A C function pointer's type, `MainThread(false)` | `crates/dz_check/src/lib.rs`, `foreign_ty`, the `CType::Fn` arm |
+| What `same_thread` makes `#[main_thread] fn` | `crates/dz_check/src/lib.rs`, `same_thread_fn`, used in `foreign_params`, `foreign_method_sig`, a struct's fields in `collect_foreign`, and `loader_fn` |
+| The refusal | `crates/dz_check/src/check.rs`, the `MAIN_THREAD_FN_VALUE` arm of a type mismatch |
+| The recipe key, read and checked | `crates/dz_project/src/lib.rs`, `same_thread`, `unknown_callbacks`, `Trust::same_thread` |
+| The tests | `crates/dz/tests/run.rs`, `c_interop_hazards_are_refused`, `a_recipe_same_thread_names_what_the_header_declares`; `tests/run/cinterop` |
 
 **Done when** the user has chosen, and a callback that runs elsewhere cannot be a
 `#[main_thread]` function, with a test in `tests/errors/` and the accepted case in

@@ -7,6 +7,15 @@ fn triple(value: i32) -> i32 {
     return value * 3
 }
 
+// A callback may be run on any thread the library has, so a `#[main_thread]` function is
+// no C callback, unless the recipe says the library calls it back on the calling thread:
+// its `same_thread` names `mini_apply`, so this one, which calls `mini` itself, may be
+// given to it (§15.1, §22.5).
+#[main_thread]
+fn scaled(value: i32) -> i32 {
+    return mini::mini_scale(value)
+}
+
 // This module carries `mini`'s recipe, so the orphan rule counts the header's types as its
 // own (§7.6, §15.1): it may give a C struct a trait from `std`, here `+`.
 impl Add for mini::MiniVec2 {
@@ -65,6 +74,7 @@ fn main() {
     println!("owned {} formatted {}", mini::mini_length(owned), mini::mini_length(format!("{}!", owned)))
 
     println!("callback {}", mini::mini_apply(triple, 7))
+    println!("same thread {}", mini::mini_apply(scaled, 2))
 
     // A C function pointer may be null, so it is `fn(…)?` (§15.2): a literal leaves it
     // `none`, which C sees as null, and one C hands back is called through `or` or `if let`.
