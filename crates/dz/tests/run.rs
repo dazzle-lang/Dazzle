@@ -1439,7 +1439,11 @@ fn a_stack_overflow_is_a_panic() {
             let out = cmd.output().expect("failed to run dz");
             let stderr = String::from_utf8_lossy(&out.stderr);
             assert!(!out.status.success(), "{name} {mode:?}: expected a panic\n{stderr}");
-            assert!(stderr.contains("panic: stack overflow"), "{name} {mode:?}: {stderr}");
+            assert!(
+                stderr.contains("panic: stack overflow"),
+                "{name} {mode:?}, {:?}: {stderr}",
+                out.status
+            );
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

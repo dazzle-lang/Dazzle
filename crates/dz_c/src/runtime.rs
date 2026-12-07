@@ -673,16 +673,17 @@ static uintptr_t dz_fault_sp(void* context) {
 }
 
 // An overflow when the stack pointer is at or past the stack's end: a frame too large moves
-// it there before the first touch, and a deep recursion faults pushing at the end. Where the
-// pointer is not read, a fault within a guard gap's reach of the end. Any other fault is
-// left to the default, which ends the program as it always did.
+// it there before the first touch, and a deep recursion faults pushing at the end. Or when
+// the fault is within a guard gap's reach of the end, whatever the pointer: on Darwin a
+// large frame is probed page by page (`___chkstk_darwin`) before the pointer moves, so the
+// fault is at the guard page with the pointer still high. Any other fault is left to the
+// default, which ends the program as it always did.
 static void dz_on_fault(int sig, siginfo_t* info, void* context) {
     const uintptr_t low = dz_stack_low;
     const uintptr_t sp = dz_fault_sp(context);
     const uintptr_t at = (uintptr_t)info->si_addr;
-    const bool overflow = low != 0
-        && (sp != 0 ? sp < low + DZ_STACK_SLACK
-                    : at < low + DZ_STACK_SLACK && at + (uintptr_t)(1u << 20) >= low);
+    const bool near_end = at < low + DZ_STACK_SLACK && at + (uintptr_t)(1u << 20) >= low;
+    const bool overflow = low != 0 && ((sp != 0 && sp < low + DZ_STACK_SLACK) || near_end);
     if (overflow) {
         if (write(2, dz_overflow_text, sizeof dz_overflow_text - 1) < 0) {}
         abort();
