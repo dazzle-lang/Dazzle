@@ -619,7 +619,11 @@ static dz_str dz_lasting_utf8(const wchar_t* text) {
 #define DZ_SANITIZED 1
 #endif
 #endif
+// Only where a handler writes it: under a sanitizer on POSIX none is installed, and an
+// unread `static const` is a warning (`-Wunused-const-variable`, T-0472).
+#if defined(_WIN32) || !defined(DZ_SANITIZED)
 static const char dz_overflow_text[] = "panic: stack overflow\n";
+#endif
 #if defined(_WIN32)
 #if defined(__TINYC__)
 __declspec(dllimport) BOOL WINAPI SetThreadStackGuarantee(PULONG);
