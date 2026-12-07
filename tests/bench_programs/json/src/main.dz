@@ -509,7 +509,7 @@ fn to_records(tree: &Json) !-> List<Record> {
 // --- any value to JSON, through reflection -------------------------------------------
 
 /// `value` + `offset`, as a pointer to whatever lives there.
-fn at(value: ^u8, offset: usize) -> ^u8 {
+fn at(value: ^u8, offset: usize) -> ^u8 in value@* {
     return unsafe {
         (value as usize + offset) as ^u8
     }

@@ -17,7 +17,7 @@ fn c_malloc(size: usize, loc: SourceLocation = #location) -> ^mut u8 {
 /// Resize what `c_malloc` returned, keeping its first bytes: the C library may grow the block
 /// where it is, and for a large one move its pages rather than copy them, so the old and the
 /// new are not both held. A panic when it cannot, as `c_malloc`'s.
-fn c_realloc(p: ^mut u8, size: usize, loc: SourceLocation = #location) -> ^mut u8 {
+fn c_realloc(p: ^mut u8, size: usize, loc: SourceLocation = #location) -> ^mut u8 in p@* {
     let q = libc::realloc(unsafe { p as ^mut void }, if size == 0 { 1 } else { size })
     if q == null {
         panic!("out of memory allocating {} bytes at {}:{}", size, loc.file, loc.line)

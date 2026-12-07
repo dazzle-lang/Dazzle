@@ -962,7 +962,7 @@ fn calls_an_associated_function_on_a_value(f: Factory) -> Factory {
 
 // §7.6: only a type that implements the trait becomes a trait object of it.
 trait Named {
-    fn name(&self) -> &str
+    fn name(&self) -> &str in self@*
 }
 
 fn named(n: &Named) -> &str {
@@ -2367,4 +2367,9 @@ pub struct Bookcase {
     pub fn empty(&mut self) kills self@* {
         m_books.clear()
     }
+}
+
+// r228: a method with no body has no returns to say where its result is, so it says.
+trait Labelled {
+    fn label(&self) -> &str
 }

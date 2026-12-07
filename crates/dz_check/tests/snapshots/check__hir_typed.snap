@@ -1,6 +1,6 @@
 ---
 source: crates/dz_check/tests/check.rs
-assertion_line: 326
+assertion_line: 328
 expression: r.hir
 ---
 body field-default BinaryHeap.0 -> void
@@ -27600,7 +27600,7 @@ body fn picks -> usize
         local _0 a: &Roster
         local _1 b: &Roster
     let _3 only: fn(&Roster) -> &Roster
-      fn-item the_roster: fn(&Roster) -> &Roster
+      fn-item the_roster: fn(r: &Roster) -> &Roster in r
     return: !
       binary +: usize
         call-method List::len: usize

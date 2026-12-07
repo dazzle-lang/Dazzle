@@ -8,7 +8,7 @@
 /// new `String`.
 pub trait Text {
     /// The whole text, as a view.
-    fn text(&self) -> &str
+    fn text(&self) -> &str in self@*
 
     fn starts_with(&self, prefix: &str) -> bool {
         let t = self.text()
@@ -160,7 +160,7 @@ pub trait Text {
     }
 
     /// The words: the pieces between runs of spaces, tabs and line breaks, never empty.
-    fn split_whitespace(&self) -> SplitWhitespace {
+    fn split_whitespace(&self) -> SplitWhitespace in self@* {
         return SplitWhitespace(self.text())
     }
 
@@ -191,7 +191,7 @@ pub trait Text {
     }
 
     /// Without the spaces, tabs and line breaks at either end.
-    fn trim(&self) -> &str {
+    fn trim(&self) -> &str in self@* {
         let t = self.text()
         let start = trim_start_at(t)
         let end = trim_end_at(t)
@@ -201,12 +201,12 @@ pub trait Text {
         return sub(t, start, end)
     }
 
-    fn trim_start(&self) -> &str {
+    fn trim_start(&self) -> &str in self@* {
         let t = self.text()
         return sub(t, trim_start_at(t), t.byte_len)
     }
 
-    fn trim_end(&self) -> &str {
+    fn trim_end(&self) -> &str in self@* {
         let t = self.text()
         return sub(t, 0, trim_end_at(t))
     }
@@ -219,12 +219,12 @@ pub trait Text {
 
     /// The lines, without their `\n` or `\r\n`. A final line break does not start an empty
     /// last line.
-    fn lines(&self) -> Lines {
+    fn lines(&self) -> Lines in self@* {
         return Lines(self.text())
     }
 
     /// The characters, decoded from UTF-8: `for c in name.chars()`, or `for c in name`.
-    fn chars(&self) -> Chars {
+    fn chars(&self) -> Chars in self@* {
         return Chars(self.text())
     }
 

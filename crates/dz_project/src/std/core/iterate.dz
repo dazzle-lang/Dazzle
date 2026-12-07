@@ -14,7 +14,7 @@ pub trait Iterate {
     fn valid(&self) -> bool
     /// `&mut self`, so an iterator may hand out `&mut` items: nothing reachable through a
     /// `&` is written (§5.2).
-    fn get(&mut self) -> Item
+    fn get(&mut self) -> Item in self@*
     fn advance(&mut self)
 }
 
@@ -23,11 +23,11 @@ pub trait Iterate {
 /// `iter()`.
 pub trait Iterable {
     view type Iter : Iterate
-    fn iter(&self) -> Iter
+    fn iter(&self) -> Iter in self@*
 
     /// The elements numbered from zero, `(usize, Item)`: `Indexed(xs.iter())` (§10.4). An
     /// iterator is numbered by handing it to `Indexed` itself, which takes it.
-    fn indexed(&self) -> Indexed<Iter> {
+    fn indexed(&self) -> Indexed<Iter> in self@* {
         return Indexed<Iter>(self.iter())
     }
 
@@ -47,5 +47,5 @@ pub trait Iterable {
 /// A container whose elements a loop may change: `for &mut e in xs` calls `iter_mut()`.
 pub trait IterableMut {
     view type IterMut : Iterate
-    fn iter_mut(&mut self) -> IterMut
+    fn iter_mut(&mut self) -> IterMut in self@*
 }

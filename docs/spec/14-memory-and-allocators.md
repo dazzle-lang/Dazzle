@@ -12,9 +12,9 @@ in, which it reads as `#placement` (§12.7). `[DECIDED — D-0091, superseding �
 
 ```dz
 pub trait Allocator {
-    fn alloc(&mut self, size: usize, align: usize, loc: SourceLocation = #location) -> ^mut u8
+    fn alloc(&mut self, size: usize, align: usize, loc: SourceLocation = #location) -> ^mut u8 in self@*
     fn realloc(&mut self, p: ^mut u8, old_size: usize, new_size: usize, align: usize,
-               loc: SourceLocation = #location) -> ^mut u8
+               loc: SourceLocation = #location) -> ^mut u8 in (self@*, p@*)
     fn free(&mut self, p: ^mut u8, size: usize, align: usize, loc: SourceLocation = #location)
 }
 

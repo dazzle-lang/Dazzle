@@ -3115,11 +3115,17 @@ impl<'a> Ctx<'a> {
                 // so either is offered rather than applied.
                 let title = if e.code == codes::RESULT_TIE_AMBIGUOUS {
                     format!("say where it points:{text}")
+                } else if e.code == codes::RESULT_IN_MISSING {
+                    format!("write `{}`", text.trim())
                 } else {
                     format!("return `{text}`")
                 };
                 let edit = Edit { file: self.file, span, text };
-                d = d.with_suggestion(title, vec![edit]);
+                d = if untied.certain {
+                    d.with_fix(title, vec![edit])
+                } else {
+                    d.with_suggestion(title, vec![edit])
+                };
             }
             self.diags.push(d);
         }

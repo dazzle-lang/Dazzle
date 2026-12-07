@@ -137,12 +137,12 @@ fn walked_then_grown(xs: &mut List<i32>) kills xs@items {
 
 // An item outlives the iterator it came from: it is in what the iterator views, through the
 // tie a view struct declares on its view field (spec §6.7). So is a piece of a split.
-fn first_of(xs: &List<i32>) -> &i32 {
+fn first_of(xs: &List<i32>) -> &i32 in xs@items {
     let mut it = xs.iter()
     return it.get()
 }
 
-fn first_piece(line: &String) -> &str {
+fn first_piece(line: &String) -> &str in line@text@* {
     let mut parts = line.as_str().split(",")
     return parts.get()
 }
@@ -166,11 +166,11 @@ fn popped_text_survives(names: &mut List<const &str>) kills names@items {
 // A view struct given to a function stands for what it views (spec §6.7, D-0093): an item
 // of an iterator lent as `&mut` outlives it, in the list, and so does one from an iterator
 // taken by value.
-fn first_item<view T: Iterate>(it: &mut T) -> T::Item {
+fn first_item<view T: Iterate>(it: &mut T) -> T::Item in it@* {
     return it.get()
 }
 
-fn taken<view T: Iterate>(mut it: T) -> T::Item {
+fn taken<view T: Iterate>(mut it: T) -> T::Item in it@* {
     return it.get()
 }
 

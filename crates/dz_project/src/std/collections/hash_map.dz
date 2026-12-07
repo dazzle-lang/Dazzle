@@ -155,17 +155,17 @@ pub struct HashMap<view K: Hash + Eq, view V> {
     }
 
     /// The keys, in slot order: `for k in map.keys()`.
-    pub fn keys(&self) -> HashMapKeys<K, V> {
+    pub fn keys(&self) -> HashMapKeys<K, V> in self@* {
         return HashMapKeys<K, V>(&self)
     }
 
     /// The values, in slot order: `for v in map.values()`.
-    pub fn values(&self) -> HashMapValues<K, V> {
+    pub fn values(&self) -> HashMapValues<K, V> in self@* {
         return HashMapValues<K, V>(&self)
     }
 
     /// The values, to change in place: `for &mut v in map.values_mut()`.
-    pub fn values_mut(&mut self) -> HashMapValuesMut<K, V> {
+    pub fn values_mut(&mut self) -> HashMapValuesMut<K, V> in self@* {
         return HashMapValuesMut<K, V>(&mut self)
     }
 

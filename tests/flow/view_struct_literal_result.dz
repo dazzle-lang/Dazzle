@@ -1,14 +1,16 @@
-// Spec §6.7, D-0093, T-0461: a method's result with no `in`, on a view struct built by a
-// literal, is anywhere in what the struct views, not at it. The struct views `xs` exactly,
-// but `first` hands out an element of it, which a push moves. Refused: that element used
-// after the push, which wrote freed memory before. Still legal: a push through the field
-// read straight off the struct, which stays exact, so the struct lives on.
-// expect: DZ0413
+// Spec §6.7, D-0093, T-0461, T-0463: a result `in` a path through a view struct's reference
+// field, on a struct built by a literal, is where the path goes on from what the field
+// refers to. The struct views `xs` exactly, and `first` hands out an element of it, `in
+// self.m_list@items`, which a push through the field moves. Refused: that element used
+// after the push, from the method and from a function saying the same of its parameter.
+// Still legal: a push through the field read straight off the struct, which stays exact, so
+// the struct lives on.
+// expect: DZ0413, DZ0413
 
 view struct Guard {
     pub m_list: &mut List<i32>
 
-    pub fn first(&mut self) -> &mut i32 {
+    pub fn first(&mut self) -> &mut i32 in self.m_list@items {
         return m_list.get_mut(0) or unreachable
     }
 }
@@ -22,6 +24,19 @@ fn element_after_growth() {
     e = 77
 }
 
+fn first_of(g: &mut Guard) -> &mut i32 in g.m_list@items {
+    return g.m_list.get_mut(0) or unreachable
+}
+
+fn element_after_growth_from_a_function() {
+    let mut xs = List<i32>()
+    xs.push(5)
+    let mut g = Guard{ m_list: &mut xs }
+    let e = first_of(&mut g)
+    g.m_list.push(6)
+    e = 77
+}
+
 fn push_through_the_field() {
     let mut xs = List<i32>()
     let mut g = Guard{ m_list: &mut xs }
@@ -31,5 +46,6 @@ fn push_through_the_field() {
 
 fn main() {
     element_after_growth()
+    element_after_growth_from_a_function()
     push_through_the_field()
 }

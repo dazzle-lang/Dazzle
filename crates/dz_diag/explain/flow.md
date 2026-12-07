@@ -1225,6 +1225,50 @@ fn main() {
 }
 ```
 
+## DZ0439
+
+A result that points, or holds something that does, says where with `in` (spec §6.7,
+D-0155). A caller keeps the result for as long as what it points into lives, and reads where
+that is from the signature alone. The narrowest place is the most useful one: a result `in
+w.hero` lives on when something else in `w` changes. `dz fix` writes the narrowest place the
+body returns from. A method with no body, a `virtual` one or a trait's default gets `in
+self@*`, anywhere under `self`, because what implements or overrides it shares the clause.
+
+```dz
+struct World {
+    pub hero: i32 = 0
+    pub score: i32 = 0
+}
+
+fn hero_of(w: &mut World) -> &mut i32 {
+    return &mut w.hero
+}
+
+fn main() {
+    let mut w = World{}
+    let h = hero_of(&mut w)
+    h += 1
+}
+```
+
+```dz
+struct World {
+    pub hero: i32 = 0
+    pub score: i32 = 0
+}
+
+fn hero_of(w: &mut World) -> &mut i32 in w.hero {
+    return &mut w.hero
+}
+
+fn main() {
+    let mut w = World{}
+    let h = hero_of(&mut w)
+    w.score += 1
+    h += 1
+}
+```
+
 ## DZ0437
 
 A `#[no_heap]` function allocates on the heap, itself or in something it calls (spec §14.6,

@@ -98,7 +98,7 @@ struct Buffer<T> {
         return m_len
     }
 
-    pub fn at(&self, i: usize) -> ^mut T {
+    pub fn at(&self, i: usize) -> ^mut T in self@* {
         unsafe { return &mut m_data[i] }
     }
 
@@ -174,9 +174,9 @@ impl Iterate for Countdown {
 
 // §7.6: a default method, inherited by a type that does not write it.
 trait Describe {
-    fn name(&self) -> &str
+    fn name(&self) -> &str in self@*
 
-    fn shout(&self) -> &str {
+    fn shout(&self) -> &str in self@* {
         return self.name()
     }
 }
@@ -240,7 +240,7 @@ fn weigh_both<T: Weigh<f32> + Weigh<i32>>(a: &T) -> f32 {
 // §7.6: an implementation for a type the program did not write — here `i32`, which has no
 // members of its own — adds behaviour without touching it.
 trait Describe2 {
-    fn label(&self) -> &str
+    fn label(&self) -> &str in self@*
 }
 
 impl Describe2 for i32 {

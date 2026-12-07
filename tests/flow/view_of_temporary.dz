@@ -21,7 +21,7 @@ fn words() -> List<String> {
     return l
 }
 
-fn returned(fallback: &str) -> &str {
+fn returned(fallback: &str) -> &str in fallback@* {
     return make().as_str()
 }
 

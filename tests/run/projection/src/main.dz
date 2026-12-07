@@ -46,14 +46,14 @@ impl Iterate for Countdown {
 
 // A list's iterator is a view of the list, so a generic function over iterators takes a
 // `view` parameter, which may be given one (spec §6.7).
-fn first<view T: Iterate>(it: &mut T) -> T::Item {
+fn first<view T: Iterate>(it: &mut T) -> T::Item in it@* {
     return it.get()
 }
 
 // The last item or nothing. For a list's iterator the item is a reference, and an optional
 // of one is the pointer, `^i32` at the call (spec §5.6, D-0093); for `Countdown`, an owned
 // `Token?`.
-fn last<view T: Iterate>(it: T) -> T::Item? {
+fn last<view T: Iterate>(it: T) -> T::Item? in it@* {
     let mut found: T::Item? = none
     for x in it {
         found = x

@@ -429,10 +429,18 @@ is one anywhere under the place, so it ends every other view into it. `@*` ends 
 `in` and is written nowhere else (`DZ0914`): a `kills` already names everything a place
 owns.
 
-With no `in`, a result is in its **one view input** — a reference, a pointer, a slice or a
-`&str` parameter, or `self` — as a whole. With more than one, the signature must say which
-(`DZ0570`); with none, a reference, slice or `&str` result points into nothing the caller can
-see die (`DZ0571`), and text that never dies is a `const &str` instead.
+**Every result that points says `in`**, naming places under the function's **view inputs**:
+a reference, a pointer, a slice or a `&str` parameter, or `self`. Leaving it out is
+`DZ0439`, and `dz fix` writes the narrowest clause the body's returns give: `in w.hero` for
+`return &mut w.hero`, `in w.hero.pack@items` for `return &w.hero.pack[0]`, `in (w.hero,
+w.villain)` for a body returning from both, and the parameter itself from four places under
+it. A method with no body has no returns to read, and a `virtual` one or a trait's default
+is shared by everything that overrides it, so those get `in self@*`. `[DECIDED — D-0155]`
+With more than one view input and no `in`, the error is `DZ0570`, which names them; with
+none, a reference, slice or `&str` result points into nothing the caller can see die
+(`DZ0571`), and text that never dies is a `const &str` instead. An `extern fn`, which is
+C's, and a function type (below) may leave `in` out: their result is then anywhere in their
+one view input.
 
 ```dz
 fn strip_prefix(&self, prefix: &str) -> (&str)? in self   // `prefix` is an input too
@@ -739,7 +747,7 @@ impl<T> Iterate for SliceIter<T> {
     fn get(&mut self) -> &T in self@items { return &m_slice[m_index] }
     …
 }
-fn first(xs: &List<i32>) -> &i32 {
+fn first(xs: &List<i32>) -> &i32 in xs@items {
     let mut it = xs.iter()
     return it.get()                 // fine: in `xs`, not in the local `it`
 }
@@ -781,15 +789,15 @@ is in `map`.
 
 **A view struct given to a function stands for what it views**, as a slice or a `&str` does.
 A view input is a reference, a pointer, a slice or a `&str` parameter, or `self`, and also a
-view taken by value: a view struct, or a value of a `view` parameter. A result elided to a
-view struct, or `in` it whole, is in what the struct views, so it outlives the struct, and an
+view taken by value: a view struct, or a value of a `view` parameter. A result `in` a view
+struct whole is in what the struct views, so it outlives the struct, and an
 item outlives the iterator it came from:
 
 ```dz
-fn first<view T: Iterate>(it: &mut T) -> T::Item { return it.get() }
+fn first<view T: Iterate>(it: &mut T) -> T::Item in it@* { return it.get() }
 let mut it = xs.iter()
 let a = first(&mut it)          // in `xs`, not `it`; dies when `xs` grows
-fn at_of(p: &Peek) -> &usize { return &p.at }           // error: `at` is `p`'s own
+fn at_of(p: &Peek) -> &usize in p { return &p.at }      // error: `at` is `p`'s own
 fn at_named(p: &Peek) -> &usize in p.at { return &p.at } // fine: tied to `p` itself
 ```
 

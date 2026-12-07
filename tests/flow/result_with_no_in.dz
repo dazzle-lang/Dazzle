@@ -1,0 +1,40 @@
+// Spec §6.7, D-0155, T-0463: a result that points says `in`. Refused: a function returning
+// a field with none, and a `virtual` method, whose overriders share its clause. Legal: the
+// same with the clauses written.
+// expect: DZ0439, DZ0439
+
+struct Actor {
+    pub hp: i32 = 0
+}
+
+struct World {
+    pub hero: Actor = Actor{}
+}
+
+fn hero_of(w: &mut World) -> &mut Actor {
+    return &mut w.hero
+}
+
+fn hero_named(w: &mut World) -> &mut Actor in w.hero {
+    return &mut w.hero
+}
+
+struct Widget {
+    pub label: String = String()
+
+    pub virtual fn text(&self) -> &str {
+        return label.as_str()
+    }
+
+    pub virtual fn text_said(&self) -> &str in self@* {
+        return label.as_str()
+    }
+}
+
+fn main() {
+    let mut w = World{}
+    hero_of(&mut w).hp = 1
+    hero_named(&mut w).hp = 2
+    let g = Widget{}
+    println!("{} {}", g.text(), g.text_said())
+}

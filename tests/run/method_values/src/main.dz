@@ -28,7 +28,7 @@ struct Pair<T> {
         a = v
     }
 
-    pub fn first(&self) -> &T {
+    pub fn first(&self) -> &T in self.a {
         return &a
     }
 }

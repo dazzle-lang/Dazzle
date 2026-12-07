@@ -1,6 +1,6 @@
 ---
 source: crates/dz_check/tests/check.rs
-assertion_line: 314
+assertion_line: 316
 expression: body
 ---
 error[DZ0502]: `300` does not fit in `u8`
@@ -2826,3 +2826,11 @@ error[DZ0914]: `@*` cannot be named here: a `kills` names a place and everything
      │                                        ^ `@*` here
      │
      = help: `@*` says a result may be anywhere in a value, what it owns included: `-> &T in self@*` (spec §6.7)
+
+error[DZ0439]: `label` returns `&str`, which holds a view, and says no `in`
+     ┌─ typeerrors/src/errors.dz:2374:24
+     │
+2374 │     fn label(&self) -> &str
+     │                        ^^^^ no `in` says where this points
+     │
+     = help: a method with no body cannot show where in `self` its result is, so it says anywhere: `in self@*`; an implementation may say less (spec §6.7)

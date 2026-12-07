@@ -11,7 +11,7 @@ view struct One<T> {
     tie @items = pool@items
 }
 
-fn one<T>(pool: &mut List<T>) -> One<T> {
+fn one<T>(pool: &mut List<T>) -> One<T> in pool {
     return One<T>{ pool: pool }
 }
 
@@ -37,7 +37,7 @@ view struct Two<T> {
     tie @items = pool@items
 }
 
-fn two<T>(pool: &mut List<T>) -> Two<T> {
+fn two<T>(pool: &mut List<T>) -> Two<T> in pool {
     return Two<T>{ pool: pool }
 }
 

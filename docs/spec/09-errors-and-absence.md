@@ -21,7 +21,7 @@ In a function returning `T?` or marked `!->`, returning a plain `T` **is** the s
 there is no wrapping step. The failure case has its own literal:
 
 ```dz
-fn find_player(&mut self, id: EntityId) -> ^Player {
+fn find_player(&mut self, id: EntityId) -> ^Player in self.m_players@items {
     for &mut p in m_players {
         if p.id == id { return &p }
     }

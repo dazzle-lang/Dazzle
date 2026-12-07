@@ -178,6 +178,7 @@ fn check_body(
     // the body kills (spec §6.7).
     let analysis = ties::analyse_body(body, table, res);
     ties::report(hir, body, table, res, map, &analysis, diags);
+    ties::report_missing_in(body, table, res, &analysis, diags);
     // What the body does with its inputs' memory, against `sends` and `in x@home` (D-0097).
     let homes = ties::analyse_homes(body, table, res);
     ties::report_homes(body, table, res, &homes, &analysis.view_sends, diags);

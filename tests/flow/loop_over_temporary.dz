@@ -11,14 +11,14 @@ fn make() -> List<String> {
     return xs
 }
 
-fn escapes(keep: &String) -> &str {
+fn escapes(keep: &String) -> &str in keep@text {
     for &s in make() {
         return s.as_str()
     }
     return keep.as_str()
 }
 
-fn word_escapes(keep: &String) -> &str {
+fn word_escapes(keep: &String) -> &str in keep@text {
     for w in format!("{} and more", keep).split_whitespace() {
         return w
     }

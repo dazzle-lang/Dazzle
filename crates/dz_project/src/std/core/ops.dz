@@ -40,7 +40,7 @@ pub trait Neg {
 /// `container[i]`, read. Returns a reference, so the element is not copied to be looked at.
 pub trait Index<I> {
     view type Output
-    fn index(&self, i: I) -> &Output
+    fn index(&self, i: I) -> &Output in self@*
 }
 
 /// `container[i]` where the container may be written: `a[i] = v` and `a[i] += 1` write
@@ -48,7 +48,7 @@ pub trait Index<I> {
 /// writable place.
 pub trait IndexMut<I> {
     view type Output
-    fn index_mut(&mut self, i: I) -> &mut Output
+    fn index_mut(&mut self, i: I) -> &mut Output in self@*
 }
 
 /// `xs[a..b]`, `xs[a..]` and `xs[..b]`, read: a part of the sequence, as a view (spec §5.3,

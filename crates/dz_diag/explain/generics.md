@@ -338,7 +338,7 @@ to choose between them (spec §7.6). Keep one.
 
 ```dz
 trait Named {
-    fn name(&self) -> &str
+    fn name(&self) -> &str in self@*
 }
 
 struct Unit {
@@ -361,7 +361,7 @@ fn main() {}
 
 ```dz
 trait Named {
-    fn name(&self) -> &str
+    fn name(&self) -> &str in self@*
 }
 
 struct Unit {
@@ -925,7 +925,7 @@ fn main() {}
 ```
 
 ```dz
-fn first<view T: Iterate>(it: &mut T) -> T::Item {
+fn first<view T: Iterate>(it: &mut T) -> T::Item in it@* {
     return it.get()
 }
 

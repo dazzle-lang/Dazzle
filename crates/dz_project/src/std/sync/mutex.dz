@@ -27,7 +27,7 @@ pub struct Mutex<T> {
     }
 
     /// Wait until no other thread holds the lock, and take it.
-    pub fn lock(&self) -> MutexGuard<T> {
+    pub fn lock(&self) -> MutexGuard<T> in self@* {
         return MutexGuard<T>(&self)
     }
 
@@ -46,7 +46,7 @@ pub struct Mutex<T> {
     }
 
     /// The value, for a guard, which is what makes reaching it safe.
-    pub(module) fn value(&self) -> ^mut T {
+    pub(module) fn value(&self) -> ^mut T in self@* {
         let p: ^T = &m_value
         return unsafe {
             p as ^mut T
@@ -55,7 +55,7 @@ pub struct Mutex<T> {
 
     /// The lock word as the native calls write it. `&` is deep (§5.2), and this type is the
     /// exception §22.1 names: the write is the lock's own.
-    fn state(&self) -> ^mut usize {
+    fn state(&self) -> ^mut usize in self@* {
         let p: ^usize = &m_state
         return unsafe {
             p as ^mut usize

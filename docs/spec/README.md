@@ -1,6 +1,6 @@
 # The Dazzle Language Specification
 
-**Version:** 0.3 (released 2026-12-02), revision 227
+**Version:** 0.3 (released 2026-12-02), revision 228
 **Status:** M0–M8, M10, M11, M14 and M15 implemented, and most of M9, M12 and M19 — Dazzle
 programs compile and run, own, move and drop their resources deterministically, have no
 undefined behaviour outside `unsafe` on one thread (§1.1), get their memory where the

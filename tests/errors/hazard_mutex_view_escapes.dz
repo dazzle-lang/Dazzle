@@ -5,7 +5,7 @@ struct Score {
     pub points: List<i32>
 }
 
-fn first(m: &Mutex<Score>) -> &i32 {
+fn first(m: &Mutex<Score>) -> &i32 in m {
     let g = m.lock()
     let s = g.get()
     return &s.points[0]

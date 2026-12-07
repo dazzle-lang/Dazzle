@@ -161,8 +161,8 @@ fn bump(n: &mut i32) {
     n += 1                         // a reference is used as the value; no `*`
 }
 
-fn first(xs: &List<i32>) -> &i32 {
-    return &xs[0]                  // the result is in the one input, `xs`
+fn first(xs: &List<i32>) -> &i32 in xs@items {
+    return &xs[0]                  // the result is in `xs`'s elements
 }
 
 fn main() {
@@ -174,8 +174,9 @@ fn main() {
 }
 ```
 
-`in` after a result says which input it is in, `-> &i32 in xs`, where there is more than
-one. `std`'s `pop` says `-> T? in self@home`: what it takes out was in the list's memory.
+A result that points says where with `in`: `in xs@items` is the list's elements, and
+`dz fix` writes the narrowest place the body returns from. `std`'s `pop` says `-> T? in
+self@home`: what it takes out was in the list's memory.
 
 ## Invalidation: `kills`
 

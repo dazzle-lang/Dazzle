@@ -33,7 +33,7 @@ struct Shelf<T> {
         return m_len
     }
 
-    pub fn get(&self, i: usize) -> &T {
+    pub fn get(&self, i: usize) -> &T in self@* {
         if i >= m_len {
             panic!("index {} out of range for a shelf of {}", i, m_len)
         }
@@ -63,7 +63,7 @@ struct Shelf<T> {
 
     /// Room for `cap` books, from C's `malloc`. Dazzle code names no allocator, so a
     /// container written outside `std` takes its raw memory from C (spec §14.6).
-    fn take(&mut self, cap: usize) -> ^mut T {
+    fn take(&mut self, cap: usize) -> ^mut T in self@* {
         if cap == 0 {
             return null
         }

@@ -43,7 +43,7 @@ fn place(n: &mut i32) -> usize {
     return 0
 }
 
-fn value(n: &mut i32) -> &str {
+fn value(n: &mut i32) -> &str in n {
     n += 10
     println!("value after {} steps", n)
     return "v"

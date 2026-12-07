@@ -283,7 +283,7 @@ impl World {
     }
 }
 
-fn next_line(lines: &mut Lines) !-> &str {
+fn next_line(lines: &mut Lines) !-> &str in lines {
     if !lines.valid() {
         return error("the save ends early")
     }

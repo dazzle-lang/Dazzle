@@ -425,8 +425,8 @@ fn take(dir: &Path, fix: &serde_json::Value) {
 /// ends the hero (spec §6.7). Where the function returns a view of less and saying so would
 /// mend the use, the help names the clause and the editor offers it (T-0308, row 2); where
 /// it would not, the hero's own list growing, nothing is offered; the boss, which a push into
-/// its pack ended, is kept by `in self.boss` (D-0155). The clause is a promise its author
-/// makes, so `dz fix` leaves it.
+/// its pack ended, is kept by `in self.boss` (D-0155). A result with no `in` is an error
+/// now, and `dz fix` writes the clauses the help named (T-0463).
 #[test]
 fn an_unsaid_in_is_offered_where_it_mends_the_use() {
     let dir = project(
@@ -481,27 +481,22 @@ fn an_unsaid_in_is_offered_where_it_mends_the_use() {
     let (_, boss) = &found[2];
     assert_eq!(boss["fix"]["title"], "write `in self.boss` on `boss_mut`", "{boss}");
 
+    // A result that says no `in` is refused since D-0155 (`DZ0439`), and `dz fix` writes the
+    // narrowest each body returns: the two clauses the help named, which keep the hero
+    // across the log's growth and the boss across its pack's.
     Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
-    assert_eq!(source(&dir), before, "a clause its author promises is never written unasked");
-
-    take(&dir, &mended["fix"]);
     let text = source(&dir);
     assert!(
         text.contains("pub fn hero_mut(&mut self) -> &mut Actor in self.actors@items {"),
         "{text}"
     );
-    let lines: Vec<u64> = uses(&json(&dir)).iter().map(|(l, _)| *l).collect();
-    assert!(!lines.contains(&hit) && lines.len() == 2, "the clause mends the use: {lines:?}");
-
-    // Asked again: the first edit moved its offsets.
-    let now = uses(&json(&dir));
-    let boss = &now.last().expect("the boss's use is still refused").1;
-    assert_eq!(boss["fix"]["title"], "write `in self.boss` on `boss_mut`", "{boss}");
-    take(&dir, &boss["fix"]);
-    let text = source(&dir);
     assert!(text.contains("pub fn boss_mut(&mut self) -> &mut Actor in self.boss {"), "{text}");
     let lines: Vec<u64> = uses(&json(&dir)).iter().map(|(l, _)| *l).collect();
-    assert_eq!(lines, [line("world.actors.push(Actor{ hp: 1") + 1], "the boss lives on");
+    assert_eq!(
+        lines,
+        [line("world.actors.push(Actor{ hp: 1") + 1],
+        "the hero and the boss live on"
+    );
 }
 
 /// The value where a reference to it is wanted: `tick(self)` in a `&mut self` method, where
@@ -561,6 +556,52 @@ fn a_method_in_a_block_is_declared_in_the_blocks_file() {
         .unwrap_or_else(|| panic!("a declared-here label: {d}"));
     assert!(declared["file"].as_str().unwrap().ends_with("rules.dz"), "{declared}");
     assert_eq!(declared["line"], 2, "{declared}");
+}
+
+/// A result that points says `in` (spec §6.7, D-0155, T-0463), and `dz fix` writes the
+/// narrowest the body's returns give: the field, the list's storage for an element, both of
+/// two places, and the parameter from four. A trait method has no returns to read: `self@*`.
+/// The trait's is the checker's, the bodies' the ownership check's, which runs only once the
+/// checker is clean, so this takes two of `dz fix`'s rounds.
+#[test]
+fn a_result_with_no_in_is_given_the_narrowest_its_body_returns() {
+    let dir = project(
+        "result_in",
+        "struct Actor {\n    pub hp: i32 = 0\n    pub pack: List<i32> = List<i32>()\n}\n\n\
+         struct World {\n    pub hero: Actor = Actor{}\n    pub villain: Actor = Actor{}\n    \
+         pub a: Actor = Actor{}\n    pub b: Actor = Actor{}\n}\n\n\
+         trait Named {\n    fn name(&self) -> &str\n}\n\n\
+         fn hero_of(w: &mut World) -> &mut Actor {\n    return &mut w.hero\n}\n\n\
+         fn first_item(w: &World) -> &i32 {\n    return &w.hero.pack[0]\n}\n\n\
+         fn either(w: &mut World, left: bool) -> &mut Actor {\n    \
+         if left { return &mut w.hero }\n    return &mut w.villain\n}\n\n\
+         fn any(w: &mut World, i: i32) -> &mut Actor {\n    \
+         if i == 0 { return &mut w.hero }\n    if i == 1 { return &mut w.villain }\n    \
+         if i == 2 { return &mut w.a }\n    return &mut w.b\n}\n\n\
+         fn main() {\n    let mut w = World{}\n    w.hero.pack.push(1)\n    \
+         hero_of(&mut w).hp = 2\n    println!(\"{}\", first_item(&w))\n    \
+         either(&mut w, true).hp = 3\n    any(&mut w, 2).hp = 4\n}\n",
+    );
+    let codes: Vec<String> = json(&dir)["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["code"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    assert_eq!(codes, ["DZ0439"], "the checker's, for the trait method");
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    let text = source(&dir);
+    for written in [
+        "fn name(&self) -> &str in self@*\n",
+        "fn hero_of(w: &mut World) -> &mut Actor in w.hero {",
+        "fn first_item(w: &World) -> &i32 in w.hero.pack@items {",
+        "fn either(w: &mut World, left: bool) -> &mut Actor in (w.hero, w.villain) {",
+        "fn any(w: &mut World, i: i32) -> &mut Actor in w {",
+    ] {
+        assert!(text.contains(written), "{written}\n{text}");
+    }
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0));
 }
 
 /// A world of six lists, for the clause tests below: `tally` grows four of them, `turn`

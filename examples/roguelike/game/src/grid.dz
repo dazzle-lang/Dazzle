@@ -64,7 +64,7 @@ pub struct Grid<T: Clone> {
         return Point{ x: i as i32 % width, y: i as i32 / width }
     }
 
-    pub fn cells(&self) -> &List<T> {
+    pub fn cells(&self) -> &List<T> in self@* {
         return &m_cells
     }
 }

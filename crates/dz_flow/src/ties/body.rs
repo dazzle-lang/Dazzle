@@ -248,6 +248,9 @@ pub struct BodyAnalysis {
     /// Where each view the body returns points, spelt as the ties that name it: what an
     /// `in` on its signature could say, when every return was followed (T-0308).
     pub returned: Vec<Place>,
+    /// Those of [`Self::returned`] the view is anywhere under, not at: a result of a call
+    /// that says `@*` or no `in`, which an `in` can only say as `@*` (T-0463).
+    pub returned_anywhere: Vec<Place>,
     /// Only effects visible to callers, reduced to the narrowest set of paths.
     pub actual: Vec<Place>,
     /// In source-clause order, in the same coordinates as `actual`.
@@ -2489,8 +2492,11 @@ impl Analysis<'_> {
     /// What a result `in` a path through a view struct's view field points into (spec
     /// §6.7, D-0093): `tie @items = m_slice` on a `view struct` and `-> &T in self@items`
     /// name what `m_slice` views, so the result is in what the receiver holds, and outlives
-    /// the local holding it. `None` where the path is not through such a field, or what the
-    /// input holds is not known; the place then stands.
+    /// the local holding it. What the path names past the field is followed from there, so
+    /// `in self.m_list@items` is in the storage of the list `m_list` refers to, which a push
+    /// through the field ends; `broad` is a result anywhere under that, as at a plain place.
+    /// `None` where the path is not through such a field, or what the input holds is not
+    /// known; the place then stands.
     fn through_view_field(
         &self,
         signature: &Signature,
@@ -2498,6 +2504,7 @@ impl Analysis<'_> {
         path: &TiePath,
         recv: Option<&Value>,
         args: &[Value],
+        broad: bool,
     ) -> Option<Vec<Origin>> {
         let normalized = super::normalize(scope, path).ok()?;
         let (root_ty, input) = match normalized.root {
@@ -2519,21 +2526,41 @@ impl Analysis<'_> {
         }
         // A temporary has no place, only the views it holds; a local's are in the state.
         // The struct's views are kept whole, which is its one tie (D-0093, point 3).
-        if input.places.is_empty() {
-            return (!input.views.is_empty()).then(|| input.views.clone());
-        }
-        let mut held = Vec::new();
-        for origin in &input.places {
-            if !origin.target.steps.is_empty() {
+        let held = if input.places.is_empty() {
+            if input.views.is_empty() {
                 return None;
             }
-            let value = self.state.get(&origin.target.local)?;
-            if value.unknown || value.views.is_empty() {
-                return None;
+            input.views.clone()
+        } else {
+            let mut held = Vec::new();
+            for origin in &input.places {
+                if !origin.target.steps.is_empty() {
+                    return None;
+                }
+                let value = self.state.get(&origin.target.local)?;
+                if value.unknown || value.views.is_empty() {
+                    return None;
+                }
+                held.extend(value.views.iter().cloned());
             }
-            held.extend(value.views.iter().cloned());
-        }
-        Some(held)
+            held
+        };
+        // What the field views stands for the field, so the rest of the path goes on from
+        // there: since T-0460 a view at a place is its own bytes, and stopping at the list
+        // would let a push through the field leave an element of it alive.
+        let rest = &normalized.steps[1..];
+        Some(
+            held.into_iter()
+                .map(|o| {
+                    let o = rest.iter().fold(o, |o, step| o.field(step.clone()));
+                    if broad {
+                        o.broadened()
+                    } else {
+                        o
+                    }
+                })
+                .collect(),
+        )
     }
 
     /// An array given where a slice is wanted, `evens(&mut xs)`, is the place the slice points
@@ -2724,37 +2751,6 @@ impl Analysis<'_> {
                                     }
                                     continue;
                                 }
-                                // Through a view struct's view field: in what the input
-                                // holds, not in the local holding it (spec §6.7).
-                                if let Some(held) = path.and_then(|p| {
-                                    self.through_view_field(signature, &scope, p, recv, args)
-                                }) {
-                                    for origin in held {
-                                        if !value.views.contains(&origin) {
-                                            value.views.push(origin);
-                                        }
-                                    }
-                                    continue;
-                                }
-                                // In a view struct whole: anywhere in what it views (D-0093).
-                                // Not where it views, though a struct built by a literal views
-                                // an exact place: its method may return anything under that
-                                // place, an element of the list it views say (T-0461).
-                                let whole = path.map_or(true, |p| {
-                                    super::normalize(&scope, p).is_ok_and(|n| n.steps.is_empty())
-                                });
-                                if let Some(held) = whole
-                                    .then(|| self.what_it_views(&Origin::at(place.clone())))
-                                    .flatten()
-                                {
-                                    for origin in held {
-                                        let origin = origin.broadened();
-                                        if !value.views.contains(&origin) {
-                                            value.views.push(origin);
-                                        }
-                                    }
-                                    continue;
-                                }
                                 // A result `in` a place is that place's own bytes, not what it
                                 // owns: `-> &mut Actor in w.hero` is the `Actor`, so a push
                                 // into its pack does not end it (T-0460). `@*` and a result
@@ -2789,6 +2785,37 @@ impl Analysis<'_> {
                                     && (elided
                                         || !itself
                                         || path.is_some_and(dz_check::ties::ends_anywhere));
+                                // Through a view struct's view field: in what the input
+                                // holds, not in the local holding it (spec §6.7).
+                                if let Some(held) = path.and_then(|p| {
+                                    self.through_view_field(signature, &scope, p, recv, args, broad)
+                                }) {
+                                    for origin in held {
+                                        if !value.views.contains(&origin) {
+                                            value.views.push(origin);
+                                        }
+                                    }
+                                    continue;
+                                }
+                                // In a view struct whole: anywhere in what it views (D-0093).
+                                // Not where it views, though a struct built by a literal views
+                                // an exact place: its method may return anything under that
+                                // place, an element of the list it views say (T-0461).
+                                let whole = path.map_or(true, |p| {
+                                    super::normalize(&scope, p).is_ok_and(|n| n.steps.is_empty())
+                                });
+                                if let Some(held) = whole
+                                    .then(|| self.what_it_views(&Origin::at(place.clone())))
+                                    .flatten()
+                                {
+                                    for origin in held {
+                                        let origin = origin.broadened();
+                                        if !value.views.contains(&origin) {
+                                            value.views.push(origin);
+                                        }
+                                    }
+                                    continue;
+                                }
                                 let target =
                                     logical_result(signature, &scope, &bindings, path, place);
                                 // A tie reached through no pointer's storage is memory inside
@@ -5810,6 +5837,9 @@ impl Analysis<'_> {
                                     if !self.result.returned.contains(&o.tie) {
                                         self.result.returned.push(o.tie.clone());
                                     }
+                                    if o.broad && !self.result.returned_anywhere.contains(&o.tie) {
+                                        self.result.returned_anywhere.push(o.tie.clone());
+                                    }
                                 }
                                 if value.unknown {
                                     // A pointer whose tie is unknown, returned under one,
@@ -6299,7 +6329,7 @@ fn entry_point(body: &Body, table: &TypeTable, res: &Resolution) -> bool {
     res.symbol(sym).name == "main" || table.tests.contains(&sym) || table.benches.contains(&sym)
 }
 
-fn body_bindings(body: &Body) -> Bindings {
+pub(super) fn body_bindings(body: &Body) -> Bindings {
     let offset = usize::from(body.params.first().is_some_and(|l| body.local(*l).name == "self"));
     Bindings {
         receiver: if offset == 1 { body.params.first().map(|l| Place::local(*l)) } else { None },

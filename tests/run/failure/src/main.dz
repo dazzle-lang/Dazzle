@@ -51,7 +51,7 @@ fn maybe(n: i32) -> i32? {
     return n
 }
 
-fn find(xs: ^[4]i32, want: i32) -> ^i32 {
+fn find(xs: ^[4]i32, want: i32) -> ^i32 in xs[*] {
     for i, x in xs.indexed() {
         if x == want {
             // A read-only pointer in, a read-only pointer out: `&T` forms a `^T` (§18.37).

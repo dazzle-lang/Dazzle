@@ -4,7 +4,7 @@
 // and lives only where a reference does.
 
 /// The words of `line`, pointing into it: `in line`, the one input they could be in.
-fn words(line: &str) -> List<&str> {
+fn words(line: &str) -> List<&str> in line@* {
     let mut out = List<&str>()
     for w in line.split(" ") {
         out.push(w)
@@ -33,7 +33,7 @@ fn health(u: &Unit) -> i32 {
 
 /// References to the units, strongest first: a reference to a struct is a pointer, and the
 /// iterator's `&T` and `sort_by`'s `&T` are one more, to the list's element (T-0449).
-fn strongest(units: &List<Unit>) -> List<&Unit> {
+fn strongest(units: &List<Unit>) -> List<&Unit> in units@* {
     let mut out = List<&Unit>()
     for &u in units {
         out.push(&u)

@@ -209,7 +209,7 @@ fn draw_ball(x: f32, y: f32, c: f32, s: f32, radius: f32) {
     sk::sgl_end()
 }
 
-fn demo(data: ^mut void) -> ^mut Demo {
+fn demo(data: ^mut void) -> ^mut Demo in data@* {
     return unsafe {
         data as ^mut Demo
     }

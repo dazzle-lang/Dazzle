@@ -33,7 +33,7 @@ union Asset {
     Sound
 }
 
-fn describe(c: &Command) -> &str {
+fn describe(c: &Command) -> &str in c@* {
     return switch c {
         case Say(&s) {
             s.text.as_str()
@@ -52,7 +52,7 @@ struct Shelf {
     pub slot: Slot = Slot{}
 }
 
-fn kind_of(a: &Asset) -> &str {
+fn kind_of(a: &Asset) -> &str in a {
     return switch a {
         case Empty { "empty" }
         case Samples { "samples" }

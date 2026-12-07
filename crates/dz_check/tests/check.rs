@@ -185,6 +185,8 @@ fn every_rule_has_a_failing_case() {
         ENUM_IMPL,
         // Closures (spec §7.8).
         CLOSURE_PARAM_TYPE,
+        // r228 — a method with no body says where its result is (spec §6.7, D-0155).
+        RESULT_IN_MISSING,
         // r208 — `ignore` in an `or { … }` clause, and an error dropped unsaid (D-0019).
         IGNORE_OUTSIDE_OR,
         ERROR_DROPPED_UNSAID,

@@ -39,7 +39,7 @@ view struct Pair {
     pub b: &Bag
 }
 
-fn first(p: Peek) -> &i32 {
+fn first(p: Peek) -> &i32 in p {
     return p.n()
 }
 

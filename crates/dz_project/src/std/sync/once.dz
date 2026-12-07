@@ -59,7 +59,7 @@ pub struct Once<T> {
 
     /// The lock word, written through `&self` as a `Mutex`'s is: the lock is what makes the
     /// write safe (§22.1).
-    fn lock_word(&self) -> ^mut usize {
+    fn lock_word(&self) -> ^mut usize in self@* {
         let p: ^usize = &m_lock
         return unsafe {
             p as ^mut usize

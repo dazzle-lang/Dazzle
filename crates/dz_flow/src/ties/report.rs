@@ -1399,6 +1399,184 @@ impl NewTies {
     }
 }
 
+/// A function returning a view says where it points (D-0155, T-0463): with no `in`, its
+/// result would be anywhere in its one view input, so a change made through it would end it
+/// and every other view there. The checker refuses none or several inputs (`DZ0570`,
+/// `DZ0571`) and a method with no body (`DZ0439`, `in self@*`); here a body says the place,
+/// and the fix writes the narrowest it returns into.
+pub fn report_missing_in(
+    body: &Body,
+    table: &TypeTable,
+    res: &Resolution,
+    a: &BodyAnalysis,
+    diags: &mut Diagnostics,
+) {
+    if !matches!(
+        body.owner,
+        BodyOwner::Fn(_) | BodyOwner::Method { .. } | BodyOwner::TraitDefaults { .. }
+    ) {
+        return;
+    }
+    let Some(signature) = body_signature(body, table, res) else { return };
+    let sig = &signature.sig;
+    // A function with no body, an `extern fn` here with an empty stand-in, is the checker's
+    // to hold to an `in`: it has no returns to suggest one from (§15).
+    if !sig.has_body
+        || !sig.ret_ties.is_empty()
+        || !sig.ret_home.is_empty()
+        || !dz_check::ties::holds_view(table, &sig.ret, false)
+    {
+        return;
+    }
+    let Some(ret) = sig.ret_span else { return };
+    let bindings = super::body::body_bindings(body);
+    let mut inputs: Vec<(dz_hir::LocalId, String)> = Vec::new();
+    if sig.takes_self.is_some() {
+        inputs.extend(bindings.receiver.as_ref().map(|r| (r.local, "self".to_owned())));
+    }
+    for (i, p) in sig.params.iter().enumerate() {
+        if dz_check::ties::view_input(table, &p.ty) {
+            if let Some(Some(b)) = bindings.params.get(i) {
+                inputs.push((b.local, p.name.clone()));
+            }
+        }
+    }
+    let [(input, name)] = inputs.as_slice() else { return };
+    // A default body or a `virtual` one is one of many, each overrider held to its `in`, so
+    // its own returns are no measure: anywhere in the input, as a method with no body says.
+    let shared = matches!(body.owner, BodyOwner::TraitDefaults { .. })
+        || sig.dispatch != dz_ast::Dispatch::Static;
+    let scope = signature.scope(table, res);
+    let clause = if shared {
+        format!("in {name}@*")
+    } else {
+        narrowest_in(body, table, res, &scope, &bindings, a, *input, name)
+    };
+    let shown = dz_check::type_name_in_file(res, body.file, &sig.ret);
+    let mut d = Diagnostic::error(
+        codes::RESULT_IN_MISSING,
+        format!("`{}` returns `{shown}`, which holds a view, and says no `in`", signature.name),
+    )
+    .at(body.file, ret, "no `in` says where this points")
+    .with_help(format!(
+        "a caller keeps the result as long as what it points into lives, and knows where \
+         that is only from the signature: write `{clause}`, {} (spec §6.7)",
+        if shared {
+            "anywhere in it, since what overrides this method shares its clause"
+        } else {
+            "where the body's result is"
+        }
+    ));
+    // A function a macro wrote has every token at the invocation (§12): its clause belongs
+    // in the macro.
+    if body.block(body.root).span.start <= body.span.end {
+        d = d.with_note("the function is written by a macro: its `in` belongs there");
+    } else {
+        let at = ret.end as usize;
+        let edit = Edit { file: body.file, span: Span::new(at, at), text: format!(" {clause}") };
+        d = d.with_fix(format!("write `{clause}`"), vec![edit]);
+    }
+    diags.push(d);
+}
+
+/// The narrowest `in` a body's returns allow, `in w.hero` for `return &mut w.hero`, written
+/// as [`report`]'s `kills` are: each place as the ties that name it, and the parameter
+/// itself from four places under it. Where a return could not be followed, or a place goes
+/// through a field a caller cannot see, it is anywhere in the input, `in w@*`, which the
+/// author may narrow by hand or by declaring a tie.
+#[allow(clippy::too_many_arguments)]
+fn narrowest_in(
+    body: &Body,
+    table: &TypeTable,
+    res: &Resolution,
+    scope: &dz_check::ties::Scope<'_>,
+    bindings: &super::Bindings,
+    a: &BodyAnalysis,
+    input: dz_hir::LocalId,
+    name: &str,
+) -> String {
+    let anywhere = format!("in {name}@*");
+    if !a.unchecked.is_empty() || !a.invalid_returns.is_empty() {
+        return anywhere;
+    }
+    let returned = minimal(&a.returned);
+    if returned.is_empty() {
+        return format!("in {name}");
+    }
+    if returned.iter().any(|p| p.local != input) {
+        return anywhere;
+    }
+    let at_element = |p: &Place| matches!(p.steps.last(), Some(Step::Element(_) | Step::Elements));
+    // The array an element place is in: an element read through a call is returned at the
+    // element and in its array both (T-0462), and is said once.
+    let array_of = |p: &Place| -> Option<Place> {
+        let k = p.steps.iter().position(|s| matches!(s, Step::Element(_) | Step::Elements))?;
+        let element = Place { local: p.local, steps: p.steps[..=k].to_vec() };
+        let path = tie_path(table, res, body, &element);
+        super::element_arrays(scope, &path).first()?.bind(bindings)
+    };
+    let arrays: Vec<Option<Place>> = returned.iter().map(array_of).collect();
+    let in_array = |i: usize| arrays[i].as_ref().is_some_and(|a| returned.contains(a));
+    let keep: Vec<&Place> = returned
+        .iter()
+        .enumerate()
+        .filter(|(i, p)| {
+            // An element is inline in its array, which says it.
+            if at_element(p) && in_array(*i) {
+                return false;
+            }
+            // An array returned only as what holds a part of an element, its text, is said
+            // by that part, which dies with the array (T-0462).
+            let holds = |part: bool| {
+                returned.iter().enumerate().any(|(j, q)| {
+                    j != *i && arrays[j].as_ref() == Some(*p) && at_element(q) != part
+                })
+            };
+            !(holds(true) && !holds(false))
+        })
+        .map(|(_, p)| p)
+        .collect();
+    if keep.len() >= COLLAPSE_AT {
+        // Four or more under it are written as the parameter, as a `kills` is (D-0142): its
+        // own bytes where they all are, anywhere in it otherwise.
+        return if keep
+            .iter()
+            .all(|p| !p.steps.contains(&Step::Storage) && !a.returned_anywhere.contains(p))
+        {
+            format!("in {name}")
+        } else {
+            anywhere
+        };
+    }
+    let mut shown: Vec<String> = Vec::new();
+    for p in keep {
+        let mut path = tie_path(table, res, body, p);
+        // The clause must name the place itself. One a path cannot spell, a union's payload
+        // or a short string's text, comes out as what holds it, which the body does not fit.
+        let spelt = super::normalize_each(scope, &path)
+            .is_ok_and(|each| each.iter().any(|q| q.bind(bindings).as_ref() == Some(p)));
+        if !spelt {
+            return anywhere;
+        }
+        // Somewhere under it, where a call put it: only `@*` says that, and not after a path
+        // that names memory, `xs@items`, which ends there (`DZ0562`).
+        if a.returned_anywhere.contains(p) {
+            path.steps.push(TieStep::Tie(Ident::new(Span::DUMMY, "*")));
+            if dz_check::ties::resolve(scope, &path).is_err() {
+                return anywhere;
+            }
+        }
+        let text = dz_ast::dump::tie_path_str(&path);
+        if !shown.contains(&text) {
+            shown.push(text);
+        }
+    }
+    match shown.as_slice() {
+        [one] => format!("in {one}"),
+        many => format!("in ({})", many.join(", ")),
+    }
+}
+
 /// Report where a body's `sends` clause, or its result's `in x@home`, differs from what
 /// [`super::analyse_homes`] found it does (D-0097), both ways, with the clause it needs as a
 /// fix. Nothing is said where the walk could not follow every value, as for `kills`.

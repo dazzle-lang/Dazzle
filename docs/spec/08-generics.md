@@ -196,13 +196,14 @@ Two implementers, two different `Item`s:
 struct SliceIter<T> {
     m_slice: &[]T
     m_index: usize
+    tie @items = m_slice
 }
 
 impl<T> Iterate for SliceIter<T> {
     type Item = &T                     // stepping a []T yields references into it
 
     fn valid(&self) -> bool   { return m_index < m_slice.len }
-    fn get(&mut self)   -> &T     { return &m_slice[m_index] }
+    fn get(&mut self)   -> &T in self@items { return &m_slice[m_index] }
     fn advance(&mut self) { m_index += 1 }
 }
 

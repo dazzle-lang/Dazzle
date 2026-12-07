@@ -90,7 +90,7 @@ impl AtomicInteger for usize {
 }
 
 /// `value`'s bytes, as a native call reads them.
-fn atomic_bytes<T>(value: &T) -> ^u8 {
+fn atomic_bytes<T>(value: &T) -> ^u8 in value@* {
     let p: ^T = value
     return unsafe {
         p as ^u8
@@ -98,7 +98,7 @@ fn atomic_bytes<T>(value: &T) -> ^u8 {
 }
 
 /// A `u64`'s bytes, as a native call writes a result into them.
-fn atomic_out(out: &mut u64) -> ^mut u8 {
+fn atomic_out(out: &mut u64) -> ^mut u8 in out@* {
     let p: ^mut u64 = out
     return unsafe {
         p as ^mut u8
@@ -163,7 +163,7 @@ pub struct Atomic<T: AtomicValue> {
 
     /// The field as the native calls write it. `&` is deep (§5.2), and this type is the
     /// exception §22.1 names: the write goes through an atomic operation.
-    pub(module) fn target(&self) -> ^mut u8 {
+    pub(module) fn target(&self) -> ^mut u8 in self@* {
         return unsafe {
             atomic_bytes<T>(&m_value) as ^mut u8
         }

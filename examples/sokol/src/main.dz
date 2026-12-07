@@ -145,7 +145,7 @@ struct Fountain {
 /// The `Fountain` behind sokol's `user_data`. Only `main` hands sokol that pointer, so this
 /// cast is the one place the program trusts C; `or` turns the checked pointer into a
 /// reference (spec §5.2).
-fn app(data: ^mut void) -> ^mut Fountain {
+fn app(data: ^mut void) -> ^mut Fountain in data@* {
     return unsafe {
         data as ^mut Fountain
     }

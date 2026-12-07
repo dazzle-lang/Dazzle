@@ -37,7 +37,7 @@ pub struct Path {
     }
 
     /// The text, borrowed.
-    pub fn as_str(&self) -> &str {
+    pub fn as_str(&self) -> &str in self@* {
         return m_text.as_str()
     }
 
@@ -71,7 +71,7 @@ pub struct Path {
     }
 
     /// The last part: `"hero.png"` of `"assets/hero.png"`; empty for a root.
-    pub fn file_name(&self) -> &str {
+    pub fn file_name(&self) -> &str in self@* {
         let text = self.as_str()
         if let at = last_separator(text) {
             return sub(text, at + 1, text.byte_len)
@@ -84,7 +84,7 @@ pub struct Path {
 
     /// After the last `.` of the file name: `"png"`. Empty when there is none, and for a
     /// name that only starts with one, such as `.gitignore`.
-    pub fn extension(&self) -> &str {
+    pub fn extension(&self) -> &str in self@* {
         let name = self.file_name()
         if let at = last_dot(name) {
             return sub(name, at + 1, name.byte_len)
@@ -93,7 +93,7 @@ pub struct Path {
     }
 
     /// The file name without its extension: `"hero"`.
-    pub fn stem(&self) -> &str {
+    pub fn stem(&self) -> &str in self@* {
         let name = self.file_name()
         if let at = last_dot(name) {
             return sub(name, 0, at)
@@ -136,7 +136,7 @@ pub struct Path {
     /// The text as a C string, borrowed, for a C or C++ function that takes a file name.
     /// Valid until the path next changes or is dropped, which nothing checks: passing the
     /// `Path` itself, `rl::LoadTexture(path)`, converts it for that call alone.
-    pub fn as_cstr(&self) -> &cstr {
+    pub fn as_cstr(&self) -> &cstr in self@* {
         return m_text.as_cstr()
     }
 
@@ -208,7 +208,7 @@ fn ends_with_separator(s: &str) -> bool {
 
 /// Bytes `from..to` of `s`. Only ever cut at an ASCII `/` or `.`, which never falls inside a
 /// UTF-8 sequence, so the result is still text.
-fn sub(s: &str, from: usize, to: usize) -> &str {
+fn sub(s: &str, from: usize, to: usize) -> &str in s {
     return unsafe { (s as &[]u8)[from..to] as &str }
 }
 

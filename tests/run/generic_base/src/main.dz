@@ -18,7 +18,7 @@ struct Panel<T: Clone> {
         value = v
     }
 
-    pub virtual fn describe(&self) -> &str {
+    pub virtual fn describe(&self) -> &str in self@* {
         return "panel"
     }
 }
@@ -35,7 +35,7 @@ struct Button : Panel<i32> {
         self.set(self.get() + 1)
     }
 
-    pub override fn describe(&self) -> &str {
+    pub override fn describe(&self) -> &str in self@* {
         return "button"
     }
 }
@@ -48,7 +48,7 @@ struct Slider<T: Clone> : Panel<T> {
         self.step = step
     }
 
-    pub override fn describe(&self) -> &str {
+    pub override fn describe(&self) -> &str in self@* {
         return Panel::describe(self)
     }
 }
@@ -58,7 +58,7 @@ fn read(p: &Panel<i32>) -> i32 {
     return p.get()
 }
 
-fn name_of(p: &Panel<f32>) -> &str {
+fn name_of(p: &Panel<f32>) -> &str in p@* {
     return p.describe()
 }
 

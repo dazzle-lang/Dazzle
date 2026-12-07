@@ -10,7 +10,7 @@ fn counting(counts: &mut HashMap<String, i32>, k: String, o: String) kills count
     n += 1
 }
 
-fn own_text(name: String, fallback: &str) -> &str {
+fn own_text(name: String, fallback: &str) -> &str in fallback {
     return name.as_str()
 }
 
@@ -37,7 +37,7 @@ fn item_while_growing(xs: &mut List<i32>) -> i32 kills xs@items {
 
 // The same through a generic function lent the iterator, which stands for what it
 // views (D-0093).
-fn first_item<view T: Iterate>(it: &mut T) -> T::Item {
+fn first_item<view T: Iterate>(it: &mut T) -> T::Item in it@* {
     return it.get()
 }
 

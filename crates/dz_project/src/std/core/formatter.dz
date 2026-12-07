@@ -283,7 +283,7 @@ pub struct Formatter {
     }
 
     /// What a `message()` formatter holds.
-    fn message_text(&self) -> &str {
+    fn message_text(&self) -> &str in self.m_buf {
         return unsafe { m_buf[0..m_used] as &str }
     }
 

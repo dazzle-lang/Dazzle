@@ -288,7 +288,7 @@ fn total(n: &Node) -> i32 {
     }
 }
 
-fn name_of(n: &Node) -> &str {
+fn name_of(n: &Node) -> &str in n@* {
     switch n {
         case Leaf(&_) {
             return "leaf"

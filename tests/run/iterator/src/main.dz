@@ -35,7 +35,7 @@ struct Buffer<T> {
         return m_len
     }
 
-    pub fn at(&self, i: usize) -> ^mut T {
+    pub fn at(&self, i: usize) -> ^mut T in self@* {
         unsafe {
             return &mut m_data[i]
         }
@@ -82,7 +82,7 @@ struct List<T> {
         return m_buffer.len()
     }
 
-    pub fn at(&self, i: usize) -> ^mut T {
+    pub fn at(&self, i: usize) -> ^mut T in self@* {
         return m_buffer.at(i)
     }
 

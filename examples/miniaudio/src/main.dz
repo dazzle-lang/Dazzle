@@ -78,7 +78,7 @@ struct Synth {
 }
 
 /// The `Synth` behind the device's user data, which only `main` sets.
-fn synth_of(device: ^mut ma::ma_device) -> ^mut Synth {
+fn synth_of(device: ^mut ma::ma_device) -> ^mut Synth in device@* {
     return unsafe {
         device.pUserData as ^mut Synth
     }

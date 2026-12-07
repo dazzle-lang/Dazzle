@@ -6,7 +6,7 @@ struct Node {
     pub name: String
 }
 
-fn name_of(w: &Weak<Node>) -> &str {
+fn name_of(w: &Weak<Node>) -> &str in w {
     let n = w or panic!("gone")
     return n.name.as_str()
 }

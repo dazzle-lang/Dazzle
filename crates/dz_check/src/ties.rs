@@ -500,6 +500,8 @@ pub struct UntiedResult {
     /// ` in (a, b)`, to insert after the result's type: every input, which is never wrong,
     /// for the author to narrow. `None` where the source cannot take it.
     pub fix: Option<(Span, String)>,
+    /// Whether `dz fix` applies the fix: the `@*` a method with no body must say.
+    pub certain: bool,
 }
 
 /// Every reference a function returns is tied to something its caller can see die: with no
@@ -532,7 +534,30 @@ pub fn untied_result(scope: &Scope<'_>, f: &dz_ast::FnDecl) -> Option<UntiedResu
     let shown = crate::type_name(scope.res, ret);
     let name = scope.name;
     match inputs.len() {
-        1 => None,
+        // One input, and a body to say where in it: the ownership check names the place the
+        // body returns, which is narrower than anything said here (D-0155, T-0463). With no
+        // body, a trait's method or an abstract one, nothing narrower can be known, so the
+        // result is anywhere in its input, which is what `@*` says. An `extern fn`'s result
+        // is C's memory.
+        1 if f.body.is_some() || f.is_extern => None,
+        1 => {
+            let clause = format!("in {}@*", inputs[0]);
+            Some(UntiedResult {
+                error: error(
+                    codes::RESULT_IN_MISSING,
+                    ret_span,
+                    format!("`{name}` returns `{shown}`, which holds a view, and says no `in`"),
+                    "no `in` says where this points",
+                    format!(
+                        "a method with no body cannot show where in `{}` its result is, so it \
+                         says anywhere: `{clause}`; an implementation may say less (spec §6.7)",
+                        inputs[0]
+                    ),
+                ),
+                fix: fixable.then(|| (Span::at(ret_span.end as usize), format!(" {clause}"))),
+                certain: true,
+            })
+        }
         0 => {
             // Only a reference, slice or `str` must be tied; raw pointers and `cstr`s, on
             // their own or in an aggregate, may not be views at all, and neither may what
@@ -564,6 +589,7 @@ pub fn untied_result(scope: &Scope<'_>, f: &dz_ast::FnDecl) -> Option<UntiedResu
                      name the static it points into, `in SCORES.list@items` (spec §6.7)",
                 ),
                 fix,
+                certain: false,
             })
         }
         _ => {
@@ -586,6 +612,7 @@ pub fn untied_result(scope: &Scope<'_>, f: &dz_ast::FnDecl) -> Option<UntiedResu
                     ),
                 ),
                 fix,
+                certain: false,
             })
         }
     }

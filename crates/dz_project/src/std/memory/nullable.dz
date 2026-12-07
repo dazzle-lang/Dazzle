@@ -20,5 +20,5 @@ pub trait Nullable {
     /// Something holding the target for as long as it is kept.
     fn guard(&self) -> Guard
     /// The target, or `null` when there is none.
-    fn ptr(&self) -> ^mut Target
+    fn ptr(&self) -> ^mut Target in self@*
 }

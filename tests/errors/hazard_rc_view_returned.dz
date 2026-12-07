@@ -7,7 +7,7 @@ struct Node {
     pub name: String
 }
 
-fn name_of(r: &Rc<Node>) -> &str {
+fn name_of(r: &Rc<Node>) -> &str in r {
     let n = r or panic!("null")
     return n.name.as_str()
 }

@@ -168,7 +168,7 @@ fn measure(text: &str, extra: i32) -> usize {
 struct Poisoned {
     pub bytes: [5]u8 = [104, 101, 108, 108, 111]
 
-    pub fn view(&self) -> &str {
+    pub fn view(&self) -> &str in self.bytes {
         return unsafe { bytes[..] as &str }
     }
 }

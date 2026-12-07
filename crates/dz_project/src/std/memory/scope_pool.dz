@@ -13,7 +13,7 @@ struct ScopePool {
     m_free: ^mut u8 = null
 
     /// A chunk of at least `cap` bytes: the first free one big enough, or a new one.
-    pub(module) fn take(&mut self, cap: usize) -> ^mut u8 {
+    pub(module) fn take(&mut self, cap: usize) -> ^mut u8 in self@* {
         let mut prev: ^mut u8 = null
         let mut chunk = m_free
         while chunk != null {

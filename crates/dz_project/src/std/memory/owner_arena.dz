@@ -37,7 +37,7 @@ pub struct OwnerArena {
 
     /// A new arena, in memory from `parent` (the heap when it is `null`): where the owner
     /// of the container it is for lives.
-    pub fn make(parent: ^mut Allocator) -> ^mut OwnerArena {
+    pub fn make(parent: ^mut Allocator) -> ^mut OwnerArena in parent@* {
         let mut from: ^mut Allocator = parent
         if from == null {
             from = Allocators::Global
@@ -156,7 +156,7 @@ pub struct OwnerArena {
         return (size >= OWNER_LARGE || memory_checking()) && align <= OWNER_HEADER
     }
 
-    fn alloc_slow(&mut self, size: usize, align: usize) -> ^mut u8 {
+    fn alloc_slow(&mut self, size: usize, align: usize) -> ^mut u8 in self@* {
         if OwnerArena::is_large(size, align) {
             // A block of its own, which the caller frees by its size.
             return unsafe { c_malloc(size) }

@@ -23,7 +23,7 @@ struct World {
     pub actors: List<Actor>
     pub boss:   Boss
 
-    pub fn hero_mut(&mut self) -> &mut Actor {
+    pub fn hero_mut(&mut self) -> &mut Actor in self.actors@items {
         return &mut actors[0]
     }
 

@@ -102,7 +102,7 @@ pub fn pair() -> (i32, i32) {
     return (3, 9)
 }
 
-pub fn first_of<view T: Iterate>(it: &mut T) -> T::Item {
+pub fn first_of<view T: Iterate>(it: &mut T) -> T::Item in it@* {
     return it.get()
 }
 

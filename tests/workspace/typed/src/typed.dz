@@ -246,7 +246,7 @@ fn maybe_find(n: i32) -> i32? {
     return n
 }
 
-fn find_ptr(xs: &[]i32) -> ^i32 {
+fn find_ptr(xs: &[]i32) -> ^i32 in xs {
     return null
 }
 
@@ -526,7 +526,7 @@ struct Pair<T> {
     m_first:  T
     m_second: T
 
-    pub fn first(&self) -> &T {
+    pub fn first(&self) -> &T in self@* {
         return &m_first
     }
 }
@@ -798,7 +798,7 @@ fn scratch_ready() -> bool {
 
 // --- r21: making a `cstr` (spec §5.3, §18.39) --------------------------------------------
 
-fn takes_cstr(s: &cstr) -> &cstr {
+fn takes_cstr(s: &cstr) -> &cstr in s {
     return s
 }
 
@@ -1077,7 +1077,7 @@ fn handles_to_a_base(d: Rc<Dialog>) -> usize {
     return shared.count() + widgets.len()
 }
 
-fn base_pointer_from_a_derived_one(d: ^mut Dialog) -> ^Widget {
+fn base_pointer_from_a_derived_one(d: ^mut Dialog) -> ^Widget in d {
     return d
 }
 
@@ -1203,7 +1203,7 @@ fn area_of(d: &Drawable) -> i32 {
     return d.area() + d.label()
 }
 
-fn abstract_through_a_pointer(d: ^Drawable) -> ^Drawable {
+fn abstract_through_a_pointer(d: ^Drawable) -> ^Drawable in d {
     return d
 }
 
@@ -1493,7 +1493,7 @@ fn total_of(first: i32, rest: ..i32) -> i32 {
 }
 
 trait Named {
-    fn named(&self) -> &str
+    fn named(&self) -> &str in self@*
 }
 
 impl Named for Heading {
@@ -1918,7 +1918,7 @@ fn a_reference_passed_on() -> i32 {
 // §8.5: an associated type named off a bound — `T::Item`, `C::Iter::Item` — in a signature,
 // in a `for` over a generic iterator and a generic container, and in an adapter's `Item`,
 // which each instance reads as the implementation's choice.
-fn first_item<view T: Iterate>(it: &mut T) -> T::Item {
+fn first_item<view T: Iterate>(it: &mut T) -> T::Item in it@* {
     return it.get()
 }
 
@@ -1970,7 +1970,7 @@ fn seen_all<view I: Iterate>(c: &mut Cursor<I>) -> i32 {
 
 trait Walk {
     view type Steps : Iterate
-    fn steps(&self) -> Steps
+    fn steps(&self) -> Steps in self@*
 }
 
 impl Walk for Roster {
@@ -2020,7 +2020,7 @@ fn weigh(w: Grams) -> f32 {
     return w.g
 }
 
-fn c_text(s: &cstr) -> &cstr {
+fn c_text(s: &cstr) -> &cstr in s {
     return s
 }
 
@@ -2087,11 +2087,11 @@ fn after(s: &str, prefix: &str) -> (&str)? in s {
     return s.strip_prefix(prefix)
 }
 
-fn halves(s: &str) -> (&str, &str)? {
+fn halves(s: &str) -> (&str, &str)? in s@* {
     return s.split_once("=")
 }
 
-fn walk(xs: &List<i32>) -> SliceIter<i32> {
+fn walk(xs: &List<i32>) -> SliceIter<i32> in xs@items {
     return xs.iter()
 }
 
@@ -2131,7 +2131,7 @@ fn first_of(a: &Roster, b: &Roster) -> &Roster in a {
     return a
 }
 
-fn the_roster(r: &Roster) -> &Roster {
+fn the_roster(r: &Roster) -> &Roster in r {
     return r
 }
 
@@ -2306,7 +2306,7 @@ fn teller() -> i32 {
 
 // `T::Item?` whose instance is a reference is the pointer (spec 5.6, D-0093): `^i32` for a
 // list's iterator, which `or` turns back into the reference.
-fn final_of<view T: Iterate>(it: T) -> T::Item? {
+fn final_of<view T: Iterate>(it: T) -> T::Item? in it@* {
     let mut found: T::Item? = none
     for x in it {
         found = x

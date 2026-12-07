@@ -5,7 +5,7 @@
 // function name (T-0047).
 
 // T-0058: the default calls a function declared after it, in a free function and a method.
-fn greet(name: &str = default_name()) -> &str {
+fn greet(name: &str = default_name()) -> &str in name {
     return name
 }
 

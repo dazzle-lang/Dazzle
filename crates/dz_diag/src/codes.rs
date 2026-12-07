@@ -291,6 +291,10 @@ pub const NO_HEAP_ALLOCATES: &str = "DZ0437";
 /// A closure that kills what it captured: pushing onto a captured list, say. The closure is
 /// a view of what it captured, so the kill would end the closure itself (spec §7.8).
 pub const CLOSURE_KILLS_CAPTURE: &str = "DZ0438";
+/// A result that is a reference, a view or a view struct, with no `in` saying where it
+/// points. `dz fix` writes the narrowest place the body returns, and `@*` for a method with
+/// no body (spec §6.7, D-0155).
+pub const RESULT_IN_MISSING: &str = "DZ0439";
 
 // --- DZ05xx: type checking -----------------------------------------------------
 

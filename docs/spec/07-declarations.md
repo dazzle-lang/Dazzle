@@ -20,7 +20,7 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
     return a + (b - a) * t
 }
 
-pub fn find(items: &[]Entity, id: EntityId) -> ^Entity { ... }
+pub fn find(items: &[]Entity, id: EntityId) -> ^Entity in items { ... }
 
 fn spawn(w: &mut World, pos: Vec3, hp: i32 = 100) -> EntityId { ... }
 ```
@@ -446,7 +446,7 @@ union ButtonState {
     TransitionState
     ChangeSprite
 
-    pub fn name(&self) -> &str {
+    pub fn name(&self) -> &str in self {
         return switch self {
             case DefaultState { "default" }
             case TransitionState { "transition" }
@@ -477,8 +477,9 @@ Untagged/overlapping storage, should interop ever need it, is a separate `#[raw]
 
 ```dz
 pub trait Allocator {
-    fn alloc(&self, size: usize, align: usize) -> ^mut u8
-    fn realloc(&self, p: ^mut u8, old_size: usize, new_size: usize, align: usize) -> ^mut u8
+    fn alloc(&self, size: usize, align: usize) -> ^mut u8 in self@*
+    fn realloc(&self, p: ^mut u8, old_size: usize, new_size: usize,
+               align: usize) -> ^mut u8 in (self@*, p@*)
     fn free(&self, p: ^mut u8, size: usize, align: usize)
 }
 
@@ -501,7 +502,7 @@ pub struct Arena {
 }
 
 impl Allocator for Arena {
-    fn alloc(&mut self, size: usize, align: usize, loc: SourceLocation) -> ^mut u8 { … }
+    fn alloc(&mut self, size: usize, align: usize, loc: SourceLocation) -> ^mut u8 in self { … }
     fn realloc(&mut self, p: ^mut u8, old_size: usize, new_size: usize, align: usize,
                loc: SourceLocation) -> ^mut u8 in (self, p) { … }
     fn free(&mut self, p: ^mut u8, size: usize, align: usize, loc: SourceLocation) { }

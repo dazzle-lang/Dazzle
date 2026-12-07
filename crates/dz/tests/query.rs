@@ -39,17 +39,17 @@ struct Enemy {
 }
 
 trait Named {
-    fn name(&self) -> &str
+    fn name(&self) -> &str in self@*
 }
 
 impl Named for Player {
-    fn name(&self) -> &str {
+    fn name(&self) -> &str in self {
         return \"player\"
     }
 }
 
 impl Named for Enemy {
-    fn name(&self) -> &str {
+    fn name(&self) -> &str in self {
         return \"enemy\"
     }
 }

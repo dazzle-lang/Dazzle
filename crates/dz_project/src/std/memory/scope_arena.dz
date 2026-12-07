@@ -87,7 +87,7 @@ pub struct ScopeArena {
 
     /// The first large block still held, listed in the current chunk's header; null when
     /// there is none, or no chunk.
-    fn large(&self) -> ^mut u8 {
+    fn large(&self) -> ^mut u8 in self@* {
         if m_chunk == null {
             return null
         }
@@ -101,7 +101,7 @@ pub struct ScopeArena {
     /// doubles where it cannot grow in place, because something was built after it, leaves
     /// its old array here, and the next list growing into that size takes it: `json`'s
     /// tree, built in its caller's region, took 19% more memory before, and takes none.
-    fn spare(&self) -> ^mut u8 {
+    fn spare(&self) -> ^mut u8 in self@* {
         if m_chunk == null {
             return null
         }
@@ -133,7 +133,7 @@ pub struct ScopeArena {
     }
 
     /// A kept block of at least `size` bytes at `align`, or null.
-    fn take_spare(&mut self, size: usize, align: usize) -> ^mut u8 {
+    fn take_spare(&mut self, size: usize, align: usize) -> ^mut u8 in self@* {
         let table = self.spare()
         if table == null || size < 16 {
             return null
@@ -179,7 +179,7 @@ pub struct ScopeArena {
 
     /// An allocation `alloc`'s pointer bump does not cover: a large block, or a chunk
     /// with no room (or none yet).
-    fn alloc_slow(&mut self, size: usize, align: usize) -> ^mut u8 {
+    fn alloc_slow(&mut self, size: usize, align: usize) -> ^mut u8 in self@* {
         if ScopeArena::is_large(size, align) {
             return self.alloc_large(size)
         }
@@ -199,7 +199,7 @@ pub struct ScopeArena {
 
     /// A large block, listed first. A region with no chunk yet takes one, which lists it: a
     /// chunk from the pool, which a container's first small arrays would take anyway.
-    fn alloc_large(&mut self, size: usize) -> ^mut u8 {
+    fn alloc_large(&mut self, size: usize) -> ^mut u8 in self@* {
         if m_chunk == null {
             self.grow(0, 1)
         }

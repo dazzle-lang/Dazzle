@@ -41,8 +41,8 @@ pub trait Rem<Rhs = Self> { type Output; fn rem(&self, rhs: Rhs) -> Output }
 pub trait Neg              { type Output; fn neg(&self) -> Output }
 pub trait Eq               { fn eq(&self, rhs: &Self) -> bool }
 pub trait Ord : Eq         { fn cmp(&self, rhs: &Self) -> Ordering }
-pub trait Index<I>         { type Output; fn index(&self, i: I) -> &Output }
-pub trait IndexMut<I>      { type Output; fn index_mut(&mut self, i: I) -> &mut Output }
+pub trait Index<I>         { type Output; fn index(&self, i: I) -> &Output in self@* }
+pub trait IndexMut<I>      { type Output; fn index_mut(&mut self, i: I) -> &mut Output in self@* }
 ```
 
 `b[i]` on a user type calls `index_mut` when `b` is a writable place that implements

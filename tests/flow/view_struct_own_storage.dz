@@ -8,7 +8,7 @@ pub view struct Peek {
     pub at: usize = 0
 }
 
-fn at_of(p: &Peek) -> &usize {
+fn at_of(p: &Peek) -> &usize in p@* {
     return &p.at
 }
 
@@ -16,6 +16,6 @@ fn at_named(p: &Peek) -> &usize in p.at {
     return &p.at
 }
 
-fn item_of(p: &Peek) -> &i32 {
+fn item_of(p: &Peek) -> &i32 in p.items[*] {
     return &p.items[p.at]
 }
