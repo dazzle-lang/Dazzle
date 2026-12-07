@@ -2495,3 +2495,34 @@ fn main() {
     }
 }
 ```
+
+## DZ0913
+
+A range with no end is written in two places, where its end is known: the head of a `for`,
+`for i in 5..`, which counts up until the body leaves by `break` or `return`, and a cut,
+`xs[5..]`, which ends at the sequence's length. Held as a value, in a `let`, passed to a
+function, through `indexed()` or in a `parallel for`, it has nowhere to keep the missing end,
+so it is refused. Give it an end, or write it in the loop's head (spec 10.4).
+
+```dz
+fn main() {
+    let r = (3..)
+    for i in r {
+        if i > 5 {
+            break
+        }
+        println!("{}", i)
+    }
+}
+```
+
+```dz
+fn main() {
+    for i in 3.. {
+        if i > 5 {
+            break
+        }
+        println!("{}", i)
+    }
+}
+```

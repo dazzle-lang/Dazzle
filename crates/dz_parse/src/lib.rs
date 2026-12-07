@@ -420,6 +420,24 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Whether the token just consumed is a range's `..` or `..=` and a line ends after it,
+    /// so a range that ended there with no end ends its statement too (T-0051).
+    pub(crate) fn open_range_ended_line(&self) -> bool {
+        if self.texts.is_some() || self.pending_gt.is_some() || self.pos == 0 {
+            return false;
+        }
+        match (self.tokens.get(self.pos - 1), self.tokens.get(self.pos)) {
+            (Some(prev), Some(cur))
+                if matches!(prev.kind, TokenKind::DotDot | TokenKind::DotDotEq) =>
+            {
+                self.src
+                    .get(prev.span.end as usize..cur.span.start as usize)
+                    .is_some_and(|between| between.contains(['\n', '\r']))
+            }
+            _ => false,
+        }
+    }
+
     /// The text of the token just consumed.
     pub(crate) fn prev_text(&self) -> &'a str {
         self.text_at(self.pos.wrapping_sub(1))

@@ -30504,3 +30504,42 @@ body fn adaptors_type_check -> f64
           local _3 x: f64
     return: !
       local _1 sum: f64
+body fn endless_counts -> i32
+  param _0 xs: &List<i32>
+  block
+    let _1 total: i32
+      int 0: i32
+    for _2 i
+      range: i32..i32
+        int 3: i32
+      block
+        if: void
+          binary >: bool
+            local _2 i: i32
+            int 5: i32
+          block
+            break: !
+        assign +=
+          local _1 total: i32
+          local _2 i: i32
+    for _3 x
+      call-method Slice::cut: &[]i32
+        local _0 xs: &List<i32>
+        int 1: usize
+        none: usize?
+      block
+        assign +=
+          local _1 total: i32
+          local _3 x: i32
+    let _4 r: i32..i32
+      range: i32..i32
+        int 3: i32
+        int 6: i32
+    for _5 i
+      local _4 r: i32..i32
+      block
+        assign +=
+          local _1 total: i32
+          local _5 i: i32
+    return: !
+      local _1 total: i32

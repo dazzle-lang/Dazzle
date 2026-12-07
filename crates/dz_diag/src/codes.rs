@@ -719,3 +719,7 @@ pub const IGNORE_OUTSIDE_OR: &str = "DZ0911";
 /// error or saying `ignore`, so the error is dropped unsaid; in a `!->` function it reads as
 /// `or return`, which passes it on (spec §9.5, D-0019).
 pub const ERROR_DROPPED_UNSAID: &str = "DZ0912";
+/// A range with no end anywhere but the head of a `for`, which counts up until its body
+/// leaves, and a cut, `xs[3..]`, which ends at the sequence's length: held as a value it has
+/// nowhere to keep the missing end (spec §10.4, T-0051).
+pub const RANGE_WITHOUT_END: &str = "DZ0913";

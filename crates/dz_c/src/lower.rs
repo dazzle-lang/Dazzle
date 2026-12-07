@@ -1685,14 +1685,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                 None => Expr::raw("0"),
             };
             let start = self.temp_of(&elem, start);
-            let end = match end {
-                Some(e) => self.expr(e),
-                None => {
-                    self.unsupported("a `for` over a range with no end");
-                    return;
-                }
-            };
-            let end = self.temp_of(&elem, end);
+            // `for i in a..` counts up until the body leaves (spec §10.4): no condition, and
+            // a step that panics at `MAX` (T-0051).
+            let end = end.map(|e| {
+                let e = self.expr(e);
+                self.temp_of(&elem, e)
+            });
+            let at = self.body.expr(subject).span;
             let var = match bindings.first().copied().flatten() {
                 Some(l) => self.names[l.index()].clone(),
                 None => self.fresh("i"),
@@ -1705,23 +1704,43 @@ impl<'g, 'a> Lower<'g, 'a> {
                 l.out_loop_labels = Some(scope.lp.unwrap());
             });
             let info = self.out_loop_labels.take().unwrap();
-            let (cond, step) = if inclusive {
-                // `a..=MAX` (spec §10.4): stepping past the end would wrap, or overflow a
-                // signed type, so the step is taken only below the end and the last pass
-                // clears a flag instead (T-0387).
-                let go = self.fresh("go");
-                self.push(Stmt::Decl {
-                    ty: "bool".into(),
-                    name: go.clone(),
-                    init: Some(Expr::raw("true")),
-                });
-                let e = end.text();
-                (
-                    Expr::raw(format!("{go} && {var} <= {e}")),
-                    Expr::raw(format!("{var} < {e} ? (void){var}++ : (void)({go} = false)")),
-                )
-            } else {
-                (Expr::binary("<", Expr::raw(var.clone()), end), Expr::raw(format!("{var}++")))
+            let (cond, step) = match end {
+                Some(end) if inclusive => {
+                    // `a..=MAX` (spec §10.4): stepping past the end would wrap, or overflow a
+                    // signed type, so the step is taken only below the end and the last pass
+                    // clears a flag instead (T-0387).
+                    let go = self.fresh("go");
+                    self.push(Stmt::Decl {
+                        ty: "bool".into(),
+                        name: go.clone(),
+                        init: Some(Expr::raw("true")),
+                    });
+                    let e = end.text();
+                    (
+                        Expr::raw(format!("{go} && {var} <= {e}")),
+                        Expr::raw(format!("{var} < {e} ? (void){var}++ : (void)({go} = false)")),
+                    )
+                }
+                Some(end) => {
+                    (Expr::binary("<", Expr::raw(var.clone()), end), Expr::raw(format!("{var}++")))
+                }
+                // There is no number after `MAX` to count to, so stepping past it panics
+                // rather than wrapping to `MIN` or `0` (spec §10.4, the user's call of
+                // 2026-12-07); below it, `i++` cannot overflow.
+                None => {
+                    let Ty::Int(int) = elem.peeled() else {
+                        unreachable!("a range counts an integer type (spec §10.4)")
+                    };
+                    let max = crate::types::int_max(*int);
+                    let loc = self.location(at).addr().text();
+                    (
+                        Expr::raw("true"),
+                        Expr::raw(format!(
+                            "{var} < {max} ? (void){var}++ : dz_panic_at(\"a range with no end \
+                             counted past its type's largest value\", {loc})"
+                        )),
+                    )
+                }
             };
             self.push(Stmt::For {
                 init: Box::new(Stmt::Decl { ty: c, name: var.clone(), init: Some(start) }),

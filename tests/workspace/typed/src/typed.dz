@@ -3542,3 +3542,23 @@ fn adaptors_type_check(xs: &List<i32>) -> f64 {
     }
     return sum
 }
+
+// §10.4, T-0051: a range with no end counts up in a `for`'s head until the body leaves, and
+// cuts to a sequence's end; the same range with an end may be held.
+fn endless_counts(xs: &List<i32>) -> i32 {
+    let mut total = 0
+    for i in 3.. {
+        if i > 5 {
+            break
+        }
+        total += i
+    }
+    for x in xs[1..] {
+        total += x
+    }
+    let r = 3..6
+    for i in r {
+        total += i
+    }
+    return total
+}

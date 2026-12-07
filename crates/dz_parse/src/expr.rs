@@ -130,8 +130,12 @@ impl<'a> Parser<'a> {
 
             if matches!(op_kind, TokenKind::DotDot | TokenKind::DotDotEq) {
                 let inclusive = op_kind == TokenKind::DotDotEq;
+                // A range ends at the line's end: `let r = 3..` does not take the next line
+                // for its end (T-0051). The lexer writes no terminator after `..`, an operator
+                // that may continue a line, so the file is asked.
+                let line_ends = self.line_ends_after_current();
                 self.bump();
-                let end = if self.starts_expr() {
+                let end = if !line_ends && self.starts_expr() {
                     Some(Box::new(self.parse_expr_bp(r_bp)))
                 } else {
                     None
@@ -270,9 +274,13 @@ impl<'a> Parser<'a> {
             }
             TokenKind::DotDot | TokenKind::DotDotEq => {
                 let inclusive = self.peek() == TokenKind::DotDotEq;
+                let line_ends = self.line_ends_after_current();
                 self.bump();
-                let end =
-                    if self.starts_expr() { Some(Box::new(self.parse_expr_bp(6))) } else { None };
+                let end = if !line_ends && self.starts_expr() {
+                    Some(Box::new(self.parse_expr_bp(6)))
+                } else {
+                    None
+                };
                 ExprKind::Range { start: None, end, inclusive }
             }
             _ => return self.parse_primary(),

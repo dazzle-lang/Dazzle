@@ -1531,6 +1531,9 @@ struct Body<'a, 'c> {
     /// places that reach *into* a sequence rather than take it as a value. An imported C
     /// array member may only be used there, since C++ cannot copy one (spec §15.2).
     reaching_into: bool,
+    /// The span of a `for`'s head while it is checked, when that head may be a range with no
+    /// end: the one place one counts, until the body leaves (spec §10.4, T-0051).
+    endless_head: Option<Span>,
     /// Spans `require_unsafe` has reported. One missing `unsafe` around
     /// `construct(m_data[i], v)` is one mistake, not one per operation inside it.
     unsafe_reported: Vec<Span>,
@@ -1689,6 +1692,7 @@ impl<'a, 'c> Body<'a, 'c> {
             self_local: None,
             unsafe_depth: 0,
             reaching_into: false,
+            endless_head: None,
             unsafe_reported: Vec::new(),
             self_full: None,
             self_local_ty: None,
@@ -3762,7 +3766,12 @@ impl<'a, 'c> Body<'a, 'c> {
         }
 
         let reached_into = std::mem::replace(&mut self.reaching_into, true);
+        // `for i in 5..` counts up until the body leaves. Not through `indexed()`, which holds
+        // the range as a value, nor in a `parallel for`, whose passes are counted out first.
+        let endless = (!indexed && f.parallel.is_none()).then_some(subject_ast.span);
+        let endless = std::mem::replace(&mut self.endless_head, endless);
         let mut subject = self.expr(subject_ast, None);
+        self.endless_head = endless;
         self.reaching_into = reached_into;
         // A loop that binds each element of an array it owns by value, when the elements
         // are not plain, takes them out of it: the array is moved into the loop, as any
@@ -5264,6 +5273,9 @@ impl<'a, 'c> Body<'a, 'c> {
                 self.mk(e, target, hir::ExprKind::Cast { operand: from.id, explicit: true })
             }
             ExprKind::Range { start, end, inclusive } => {
+                // Whether this range is a `for`'s head, asked before its bounds are checked,
+                // so a range inside one of them is not taken for the head.
+                let head = std::mem::take(&mut self.endless_head) == Some(e.span);
                 // `0..counts[0]`, a bound read from a list: a reference to a number is the
                 // number, as an operator's operand is (spec §5.2, D-0132).
                 let start = start.as_ref().map(|x| {
@@ -5300,6 +5312,22 @@ impl<'a, 'c> Body<'a, 'c> {
                         e.span,
                         format!("a range needs integer bounds, found `{n}`"),
                         "not an integer",
+                    );
+                }
+                // A range with no end is a `for`'s head or a cut (`slice_range`); anywhere
+                // else it is a value, with no end to hold (T-0051).
+                if end.is_none() && start.is_some() && !head {
+                    self.cx.diags.push(
+                        Diagnostic::error(
+                            codes::RANGE_WITHOUT_END,
+                            "a range with no end is not a value",
+                        )
+                        .at(self.cx.file, e.span, "this range has no end to hold")
+                        .with_help(
+                            "a range with no end is written only where its end is known: \
+                             `for i in 5..`, which counts until the loop leaves, or `xs[5..]`, which \
+                             ends at the length. Give this one an end, `5..n` (spec §10.4)",
+                        ),
                     );
                 }
                 let kind = hir::ExprKind::Range {

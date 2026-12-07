@@ -2342,3 +2342,19 @@ fn wide_as_char(n: u32) -> char {
 fn surrogate_as_char() -> char {
     return 0xD800 as char
 }
+
+// §10.4, T-0051: a range with no end is a `for`'s head, counting until the body leaves, or
+// a cut, ending at the length; held as a value, through `indexed()`, or in a
+// `parallel for`, it has no end to hold (DZ0913).
+fn endless_held() {
+    let r = (3..)
+    for i in r {
+        println!("{}", i)
+    }
+}
+
+fn endless_indexed() {
+    for i, x in (3..).indexed() {
+        println!("{} {}", i, x)
+    }
+}

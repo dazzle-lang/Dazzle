@@ -1,6 +1,5 @@
 ---
 source: crates/dz_check/tests/check.rs
-assertion_line: 307
 expression: body
 ---
 error[DZ0502]: `300` does not fit in `u8`
@@ -2802,3 +2801,19 @@ error[DZ0511]: 0xD800 is no Unicode scalar value, so no `char`
      │            ^^^^^^^^^^^^^^ not a character
      │
      = help: a `char` is a Unicode scalar value, up to 0x10FFFF and none of the surrogates 0xD800 to 0xDFFF (spec §5.1)
+
+error[DZ0913]: a range with no end is not a value
+     ┌─ typeerrors/src/errors.dz:2350:13
+     │
+2350 │     let r = (3..)
+     │             ^^^^^ this range has no end to hold
+     │
+     = help: a range with no end is written only where its end is known: `for i in 5..`, which counts until the loop leaves, or `xs[5..]`, which ends at the length. Give this one an end, `5..n` (spec §10.4)
+
+error[DZ0913]: a range with no end is not a value
+     ┌─ typeerrors/src/errors.dz:2357:17
+     │
+2357 │     for i, x in (3..).indexed() {
+     │                 ^^^^^ this range has no end to hold
+     │
+     = help: a range with no end is written only where its end is known: `for i in 5..`, which counts until the loop leaves, or `xs[5..]`, which ends at the length. Give this one an end, `5..n` (spec §10.4)

@@ -1445,6 +1445,42 @@ fn a_stack_overflow_is_a_panic() {
     }
 }
 
+/// `for i in a..` counts up to its type's largest value and panics at the step past it,
+/// where there is no next number: it does not wrap to `MIN` or `0` (spec §10.4, T-0051).
+/// Signed and unsigned, debug and release.
+#[test]
+fn an_open_range_panics_past_its_largest_value() {
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let manifest = "[module]\nname = \"past_max\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
+    for ty in ["i8", "u8"] {
+        let source = format!(
+            "fn main() {{\n    for b in 125 as {ty}.. {{\n        println!(\"{{}}\", b)\n    }}\n}}\n"
+        );
+        let dir = scratch(&format!("dz_open_range_{ty}"), manifest, &source);
+        for mode in [None, Some("--release")] {
+            let mut cmd = Command::new(dz());
+            cmd.args(["run", dir.to_str().unwrap()]);
+            cmd.args(mode);
+            let out = cmd.output().expect("failed to run dz");
+            let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let max = if ty == "i8" { 127 } else { 255 };
+            let counted: Vec<String> = (125..=max).map(|n: i32| n.to_string()).collect();
+            assert!(!out.status.success(), "{ty} {mode:?}: expected a panic\n{stdout}{stderr}");
+            assert_eq!(stdout.lines().collect::<Vec<_>>(), counted, "{ty} {mode:?}");
+            assert!(
+                stderr.contains("a range with no end counted past its type's largest value")
+                    && stderr.contains("main.dz:2"),
+                "{ty} {mode:?}: {stderr}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// A formatting macro writes each argument with a direct `Format::format` call, through no
 /// vtable — a pointer's through what it points at — and an argument that looks into a
 /// temporary is written before the temporary is dropped (spec §12.9, D-0080). The first

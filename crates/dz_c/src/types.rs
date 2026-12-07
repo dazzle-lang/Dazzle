@@ -27,6 +27,22 @@ pub fn int_name(i: IntTy) -> &'static str {
     }
 }
 
+/// The largest value of an integer type, as `<stdint.h>` spells it.
+pub fn int_max(i: IntTy) -> &'static str {
+    match i {
+        IntTy::I8 => "INT8_MAX",
+        IntTy::I16 => "INT16_MAX",
+        IntTy::I32 => "INT32_MAX",
+        IntTy::I64 => "INT64_MAX",
+        IntTy::U8 => "UINT8_MAX",
+        IntTy::U16 => "UINT16_MAX",
+        IntTy::U32 => "UINT32_MAX",
+        IntTy::U64 => "UINT64_MAX",
+        IntTy::Isize => "INTPTR_MAX",
+        IntTy::Usize => "SIZE_MAX",
+    }
+}
+
 /// The unsigned type of the same width, which signed arithmetic goes through so that it
 /// wraps rather than being undefined (spec §5.1).
 pub fn unsigned_of(i: IntTy) -> &'static str {

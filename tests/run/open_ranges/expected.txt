@@ -1,0 +1,11 @@
+count 5
+count 6
+count 7
+square 64
+i8 125
+i8 126
+i8 127
+odd 25
+tail 120
+head 10
+array tail 12

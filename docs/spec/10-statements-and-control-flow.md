@@ -130,6 +130,15 @@ for id, &btn, &mut state in query { ... } // a tuple element, taken apart
 began, whatever the body pushes, and `for i in 0..next()` calls `next()` once. A bound
 that should be read again on every pass is a `while` loop's condition. `[DECIDED — D-0099]`
 
+**A range with no end** counts up until the body leaves, by `break` or `return`:
+`for i in 5.. { … }`. It counts to its type's largest value, and the step past it panics
+(§9.8): there is no next number, and wrapping to the smallest would start the count again.
+It is written only where its end is known: the head of a `for`, and a cut, `xs[5..]`, which ends
+at the sequence's length (§11.2). Anywhere else, held in a `let`, passed to a function,
+counted through `indexed()` or in a `parallel for`, it would be a value with no end to hold,
+and it is refused (`DZ0913`). A range ends with its line: `let r = 3..` does not take the
+next line for its end. `[DECIDED — T-0051]`
+
 **How a binding holds its element** is written on the binding, as C++ writes `auto`,
 `const auto&` and `auto&` — not on the sequence. `[DECIDED — §18.42]`
 

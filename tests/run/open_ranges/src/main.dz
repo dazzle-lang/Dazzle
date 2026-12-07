@@ -1,0 +1,62 @@
+// A range with no end, in the two places one is written (spec §10.4, §11.2; T-0051): a
+// `for` that counts up until its body leaves, and a cut to a sequence's end or from its
+// start.
+
+fn total(xs: &[]i32) -> i32 {
+    let mut t = 0
+    for x in xs {
+        t += x
+    }
+    return t
+}
+
+// The first square above `limit`: a search with no end known in advance.
+fn first_square_above(limit: u32) -> u32 {
+    for n in 1 as u32.. {
+        if n * n > limit {
+            return n * n
+        }
+    }
+    return 0
+}
+
+fn main() {
+    for i in 5.. {
+        if i > 7 {
+            break
+        }
+        println!("count {}", i)
+    }
+    println!("square {}", first_square_above(50))
+
+    // The type's largest value is counted to; only a step past it panics (`dz`'s
+    // `an_open_range_panics_past_its_largest_value`).
+    for b in 125 as i8.. {
+        println!("i8 {}", b)
+        if b == 127 {
+            break
+        }
+    }
+
+    // `continue` steps on.
+    let mut odd = 0
+    for i in 0.. {
+        if i > 9 {
+            break
+        }
+        if i % 2 == 0 {
+            continue
+        }
+        odd += i
+    }
+    println!("odd {}", odd)
+
+    let mut xs = List<i32>()
+    for i in 0..6 {
+        xs.push(i * 10)
+    }
+    println!("tail {}", total(xs[3..]))
+    println!("head {}", total(xs[..2]))
+    let arr: [5]i32 = [1, 2, 3, 4, 5]
+    println!("array tail {}", total(arr[2..]))
+}

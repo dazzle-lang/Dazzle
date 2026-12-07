@@ -118,6 +118,22 @@ fn a_method_call_may_write_type_arguments() {
     assert_eq!(expr_shape("n.len < max.len"), "binary < field .len path n field .len path max");
 }
 
+/// A range ends at the line's end (T-0051): `let r = 3..` does not take the next line for its
+/// end, and the statement ends with it, though the lexer writes no terminator after `..`.
+/// An end on the same line is still the range's.
+#[test]
+fn a_range_ends_at_the_line_end() {
+    let p = parse_str("fn f() {\n    let r = 3..\n    g()\n    let s = ..\n    h()\n}");
+    assert!(p.codes.is_empty(), "{:?}\n{}", p.codes, p.dump);
+    let shape: Vec<&str> = p.dump.lines().map(str::trim).collect();
+    // `3..` has one end missing, `..` both.
+    let open = shape.iter().filter(|l| **l == "<open>").count();
+    assert_eq!(open, 3, "both ranges end with their line:\n{}", p.dump);
+    assert!(shape.contains(&"call") && shape.iter().any(|l| l.contains("path g")), "{}", p.dump);
+    assert_eq!(expr_shape("3..n"), expr_shape("3..\u{20}n"));
+    assert!(!expr_shape("3..n").contains("<open>"));
+}
+
 #[test]
 fn chained_comparison_is_rejected() {
     let p = parse_str("fn f() { let x = a < b < c }");

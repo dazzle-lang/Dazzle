@@ -229,6 +229,9 @@ impl<'a> Parser<'a> {
                 self.bump();
             }
             TokenKind::RBrace | TokenKind::Eof => {}
+            // `let r = 3..` ends with its line, where the lexer, seeing an operator that may
+            // continue one, wrote no terminator (T-0051).
+            _ if self.open_range_ended_line() => {}
             // `let x = f()?`: Rust's `?` (T-0059).
             TokenKind::Question => {
                 let span = self.peek_token().span;
