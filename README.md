@@ -24,69 +24,6 @@ Dazzle is a light, safe systems programming language for games, engines, and nat
 software. It checks references for invalidation, chooses where memory is allocated, and
 calls C libraries straight from their headers, without writing bindings.
 
-> **Dazzle is changing direction.** Up to 0.3, Dazzle compiled to C++17 and imported C++
-> headers. It no longer uses C++ as a backend. Dazzle has two backends instead:
-> - **C**, built by whichever C compiler you have: clang, GCC, MSVC or TCC. TCC makes a
->   development build in a fraction of the time; an optimising compiler makes the release
->   build. It runs on any platform with a C compiler (from 0.4);
-> - **Cranelift**, generating code inside `dz` itself, for even faster builds and a **JIT**,
->   which is what hot reload is built on (planned).
->
-> Its foreign interface is **C's**. C++ headers are still imported, and the C reaches them
-> through `extern "C"` wrappers `dz` generates. The section below explains why.
-
-## Why Dazzle left C++ behind
-
-Dazzle started with a clear goal: a high-level language that compiled to C++, so that it
-could work with C++ directly and use its enormous ecosystem of libraries, classes and
-templates. The promise was that you could bring Dazzle into any C++ project (a game engine,
-a microcontroller firmware, a game, a desktop application) and use large C++ libraries
-directly, with no wrappers and no bindings.
-
-That worked well until I started using Dazzle on a real project: a large program where you
-iterate all day: run it, make a change, run it again, make another change. The build times
-were insane. Generating C++ files and then waiting for Clang to compile them is a long
-process, and that is simply not how I want the language to feel.
-
-And there was a deeper problem. Working with C++ libraries directly means Dazzle code
-living under C++'s rules, and on that boundary Dazzle loses what makes it worth using:
-**ties and automatic memory placement**. It would lose its safety, and its biggest
-strength along with it.
-
-So I had to decide what Dazzle is: a language that is light and safe, or a heavier one that
-you can use to work inside C++ projects directly.
-
-I chose the first. I think Dazzle has much more to offer without the tie to C++. Most
-libraries already have C APIs, and Dazzle keeps its easy interoperability: you still name a
-header in your manifest and call the library, with nothing to write in between.
-
-The numbers that settled it, from a one-function edit of a 4,000-line game
-([D-0145](docs/decisions/D-0145-c-is-the-foreign-interface-and.md)):
-
-| Build | Rebuild after the edit | Peak memory |
-|---|---|---|
-| 0.3's C++ backend, through clang++ | 883 ms | 162 MB |
-| The C backend, through clang | 511 ms | 124 MB |
-| The C backend, through TCC | 263 ms | 103 MB |
-
-Through TCC, compiling the edited module takes 14 ms instead of 607 ms; most of what is left
-is Dazzle's own front end, which is where the next gains are.
-
-Leaving C++ also frees the backend. Dazzle lowers a program to one plain form (drops written
-out, temporaries named, every type concrete) before any code is written, so C is one way to
-emit it and **Cranelift** is another: those are Dazzle's two backends. Cranelift runs
-inside `dz`, with no C written and no C compiler started; it makes debug builds that run
-faster than unoptimised C; and it can compile straight into memory, a JIT, so a game can
-have a module rebuilt and swapped in while it keeps running. The C backend stays for
-optimised release builds and for every platform Cranelift does not target: consoles, 32-bit
-microcontrollers, the web.
-
-**Dazzle is still experimental, and says so.** Each release tries new ideas, some of them
-run into problems, and some decisions get revisited, as this one was. That is deliberate:
-the language is shaped by writing real programs in it, and 0.x means it is not yet stable.
-Every change is recorded in the [changelog](docs/spec/21-changelog.md), and every design
-question with its reasoning in the [decisions](docs/decisions/README.md).
-
 ## Why Dazzle?
 
 - **Safe references, without a borrow checker.** Dazzle checks which operations
@@ -389,8 +326,9 @@ threads, a mutex and atomics, checked at compile time; closures, channels and `O
 still to come. Freestanding embedded targets are not implemented yet.
 
 **0.4 is being built.** Its first item, C output, is done: `master` compiles to C, and the
-C++ backend is gone. The rest of threads (closures, channels, `Once`), doc tests and a
-faster editor follow. After 0.4, the Cranelift backend and hot reload through its JIT.
+C++ backend is gone ([why](#why-dazzle-left-c-behind)). The rest of threads (closures,
+channels, `Once`), doc tests and a faster editor follow. After 0.4, the Cranelift backend
+and hot reload through its JIT.
 
 Dazzle's defined-behavior guarantee applies to **single-threaded safe Dazzle
 code**. `unsafe` blocks and the C libraries you call carry their own safety
@@ -400,6 +338,70 @@ obligations.
 · [Release notes](docs/releases/v0.3.0.md)
 · [The road to 0.4](docs/roadmap.md)
 · [Roadmap and backlog](docs/tasks.md)
+
+## Why Dazzle left C++ behind
+
+Up to 0.3, Dazzle compiled to C++17 and imported C++ headers. From 0.4 it no longer uses
+C++ as a backend, and has two instead:
+
+- **C**, built by whichever C compiler you have: clang, GCC, MSVC or TCC. TCC makes a
+  development build in a fraction of the time; an optimising compiler makes the release
+  build. It runs on any platform with a C compiler;
+- **Cranelift**, generating code inside `dz` itself, for even faster builds and a **JIT**,
+  which is what hot reload is built on (planned).
+
+Its foreign interface is **C's**. C++ headers are still imported, and the C reaches them
+through `extern "C"` wrappers `dz` generates.
+
+Dazzle started with a clear goal: a high-level language that compiled to C++, so that it
+could work with C++ directly and use its enormous ecosystem of libraries, classes and
+templates. The promise was that you could bring Dazzle into any C++ project (a game engine,
+a microcontroller firmware, a game, a desktop application) and use large C++ libraries
+directly, with no wrappers and no bindings.
+
+That worked well until I started using Dazzle on a real project: a large program where you
+iterate all day: run it, make a change, run it again, make another change. The build times
+were insane. Generating C++ files and then waiting for Clang to compile them is a long
+process, and that is simply not how I want the language to feel.
+
+And there was a deeper problem. Working with C++ libraries directly means Dazzle code
+living under C++'s rules, and on that boundary Dazzle loses what makes it worth using:
+**ties and automatic memory placement**. It would lose its safety, and its biggest
+strength along with it.
+
+So I had to decide what Dazzle is: a language that is light and safe, or a heavier one that
+you can use to work inside C++ projects directly.
+
+I chose the first. I think Dazzle has much more to offer without the tie to C++. Most
+libraries already have C APIs, and Dazzle keeps its easy interoperability: you still name a
+header in your manifest and call the library, with nothing to write in between.
+
+The numbers that settled it, from a one-function edit of a 4,000-line game
+([D-0145](docs/decisions/D-0145-c-is-the-foreign-interface-and.md)):
+
+| Build | Rebuild after the edit | Peak memory |
+|---|---|---|
+| 0.3's C++ backend, through clang++ | 883 ms | 162 MB |
+| The C backend, through clang | 511 ms | 124 MB |
+| The C backend, through TCC | 263 ms | 103 MB |
+
+Through TCC, compiling the edited module takes 14 ms instead of 607 ms; most of what is left
+is Dazzle's own front end, which is where the next gains are.
+
+Leaving C++ also frees the backend. Dazzle lowers a program to one plain form (drops written
+out, temporaries named, every type concrete) before any code is written, so C is one way to
+emit it and **Cranelift** is another: those are Dazzle's two backends. Cranelift runs
+inside `dz`, with no C written and no C compiler started; it makes debug builds that run
+faster than unoptimised C; and it can compile straight into memory, a JIT, so a game can
+have a module rebuilt and swapped in while it keeps running. The C backend stays for
+optimised release builds and for every platform Cranelift does not target: consoles, 32-bit
+microcontrollers, the web.
+
+**Dazzle is still experimental, and says so.** Each release tries new ideas, some of them
+run into problems, and some decisions get revisited, as this one was. That is deliberate:
+the language is shaped by writing real programs in it, and 0.x means it is not yet stable.
+Every change is recorded in the [changelog](docs/spec/21-changelog.md), and every design
+question with its reasoning in the [decisions](docs/decisions/README.md).
 
 ## Documentation and contributing
 
