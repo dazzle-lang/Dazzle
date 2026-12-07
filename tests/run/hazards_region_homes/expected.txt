@@ -12,3 +12,9 @@ front, long enough for the heap
 back, long enough for the heap
 slot, long enough for the heap
 optional, long enough for the heap
+taken, long enough for the heap
+replaced, long enough for the heap
+boxed, long enough for the heap
+payload, long enough for the heap
+indexed, long enough for the heap
+walked, long enough for the heap

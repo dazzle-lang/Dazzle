@@ -843,3 +843,25 @@ What was left is the help. When a `kills` is refused and all it kills is in `sel
 says the base may say `kills self`; where either side names a struct's own tie, `self@things`,
 it says a clause is matched as written, so the tie is spelt as the base spells it.
 `tests/errors/override_kills_tie_spelt_differently.dz` is that case, still refused.
+## `take` and `replace` take what they hand back out of the block's region (T-0392; 2026-12-07)
+
+A use-after-free in safe code, found by the undefined-behaviour probes: `names.push(take(&mut
+tmp))` in an inner block left `tmp`'s string in the block's region, and the list read it after
+the block had released it. The same with `replace`, with `take` on a `Box`'s value through
+`if let &mut v = b`, and on a union's payload through `case Name(&mut n)`. A function of the
+program's own doing the same was placed right, but only because placement looked for a call
+that *may build* in the local (`built_and_left`'s `built`), and `std`'s functions are not the
+program's.
+
+Now the signature decides: `taken_args` reads which arguments lent by reference a call hands
+back `in` their home, and when its result moves on, the local the argument reaches goes where
+a region cannot follow ("taken out by `take` and moved on"). `lent_root` follows the place
+through fields and through the references `if let`, `case` and `let r = &mut x` bind; for a
+`Box`, the `if let`'s operand is the guarded handle, whose receiver is the box. Two more forms
+of the same bug were found while testing and closed by the same reading: an element of a
+container, `take(&mut xs[0])` (an index is a call of `index_mut`) and `take(&mut s)` under
+`for &mut s in xs`. `lets_go`, which already refused a container's region when an element is
+popped and moved on, refuses it through `element_root` too. A method's result `in self@home`
+is not read this way: every such method of `std` returns an element, placed where it was
+stored, and the program's own were already followed. `tests/run/hazards_region_homes` has the
+six forms, clean under ASan and UBSan.

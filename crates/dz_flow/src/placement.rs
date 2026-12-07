@@ -2313,6 +2313,9 @@ impl<'a> Cx<'a> {
     /// `sends` into locals of blocks around `block`, with no loop between, it may be in the
     /// region of the outermost of them, which they die with ([`Left::Into`]); otherwise it
     /// outlives this body's regions ([`Left::Elsewhere`]).
+    ///
+    /// Lent to any function, `std`'s too, that hands it back `in` its home, `take(&mut x)`,
+    /// with the result moved on, it outlives them as well (T-0392).
     fn built_and_left(&self, top: ExprId, block: BlockId) -> Option<Left> {
         let Some(Up::Stmt(s)) = self.up.get(&top) else { return None };
         let hir::StmtKind::Let { local: Some(x), .. } = self.body.stmt(*s).kind else {
@@ -2320,6 +2323,7 @@ impl<'a> Cx<'a> {
         };
         let mut built: Option<String> = None;
         let mut left: Option<(String, Option<Span>)> = None;
+        let mut taken_out: Option<(String, Option<Span>)> = None;
         let mut into_blocks: Vec<BlockId> = Vec::new();
         for i in 0..self.body.exprs.len() as u32 {
             let call = ExprId(i);
@@ -2342,6 +2346,15 @@ impl<'a> Cx<'a> {
                 .map(|r| on_x(r).then(|| "self".to_owned()))
                 .chain(args.iter().enumerate().map(|(i, a)| on_x(*a).then(|| i.to_string())))
                 .collect();
+            // An argument's value handed back `in` its home and moved on, `take(&mut tmp)`:
+            // the result is what `x` held, and it leaves with what was placed for it, whoever
+            // wrote the callee, so its signature says so, not its body (T-0392).
+            if self.taken_args(call).into_iter().any(|a| self.lent_root(a, 0) == Some(x)) {
+                taken_out.get_or_insert((
+                    format!("taken out by `{}` and moved on", self.call_name(call)),
+                    Some(self.body.expr(call).span),
+                ));
+            }
             if lent.iter().all(Option::is_none) {
                 continue;
             }
@@ -2408,8 +2421,10 @@ impl<'a> Cx<'a> {
                 ));
             }
         }
-        let built = built?;
-        if let Some((why, at)) = left {
+        let Some(built) = built else {
+            return taken_out.map(Left::Elsewhere);
+        };
+        if let Some((why, at)) = left.or(taken_out) {
             return Some(Left::Elsewhere((
                 format!("lent to `{built}`, which may build in it, and {why}"),
                 at,
@@ -2679,8 +2694,20 @@ impl<'a> Cx<'a> {
     /// Whether what is stored into `container` can leave it for somewhere a region cannot
     /// follow (T-0145): the container lent as `&mut`, or an element taken back out (a
     /// `&mut self` method returning something that owns memory: `pop`, `remove`) and then
-    /// not kept here. Why, as "…" before the container's name, and where.
+    /// not kept here, or by a function handing an element it is lent back `in` its home,
+    /// `take(&mut xs[0])` (T-0392). Why, as "…" before the container's name, and where.
     fn lets_go(&self, container: LocalId) -> Option<(String, Option<Span>)> {
+        for i in 0..self.body.exprs.len() as u32 {
+            let call = ExprId(i);
+            if self.taken_args(call).into_iter().any(|a| self.element_root(a, 0) == Some(container))
+            {
+                let name = self.call_name(call);
+                return Some((
+                    format!("taken out by `{name}` from"),
+                    Some(self.body.expr(call).span),
+                ));
+            }
+        }
         for &u in self.uses_of(container) {
             let mut top = u;
             while let Some(Up::Expr(p)) = self.up.get(&top) {
@@ -2822,6 +2849,155 @@ impl<'a> Cx<'a> {
             }
             _ => None,
         })
+    }
+
+    /// The arguments lent by reference that `call` hands back `in` their home, when its
+    /// result moves on: `&mut tmp` in `names.push(take(&mut tmp))`. Read from the callee's
+    /// signature, `std`'s or the program's, so a function's body is never followed (T-0392).
+    /// Only arguments, not a receiver: a method's result `in self@home` is an element,
+    /// placed where it was stored.
+    fn taken_args(&self, call: ExprId) -> Vec<ExprId> {
+        let hir::ExprKind::Call { callee, args } = &self.body.expr(call).kind else {
+            return Vec::new();
+        };
+        let value_sig;
+        let sig = match callee {
+            Callee::Value(v) => {
+                let Ty::Fn { params, ret, kills, .. } = self.body.ty(*v) else { return Vec::new() };
+                value_sig = dz_check::ties::fn_type_sig(params, ret, kills);
+                &value_sig
+            }
+            _ => match self.callee_sig(callee) {
+                Some(sig) => sig,
+                None => return Vec::new(),
+            },
+        };
+        if sig.ret_home.is_empty() {
+            return Vec::new();
+        }
+        let taken: Vec<ExprId> = args
+            .iter()
+            .enumerate()
+            .filter(|(i, a)| {
+                matches!(self.body.ty(**a), Ty::Ref { .. })
+                    && sig
+                        .params
+                        .get(*i)
+                        .is_some_and(|p| sig.ret_home.iter().any(|h| h.root.name == p.name))
+            })
+            .map(|(_, a)| *a)
+            .collect();
+        if taken.is_empty() || matches!(self.fate(call, 1), Escape::Stays) {
+            return Vec::new();
+        }
+        taken
+    }
+
+    /// The container local whose element the lent place `e` is: `xs` in `&mut xs[0]`, in
+    /// `&mut xs[0].name`, and in `&mut s` under `for &mut s in xs` (T-0392).
+    fn element_root(&self, e: ExprId, depth: u32) -> Option<LocalId> {
+        if depth > 8 {
+            return None;
+        }
+        match self.body.expr(e).kind {
+            hir::ExprKind::Ref { place: base, .. }
+            | hir::ExprKind::Field { base, .. }
+            | hir::ExprKind::TupleIndex { base, .. }
+            | hir::ExprKind::Deref(base) => self.element_root(base, depth + 1),
+            hir::ExprKind::Index { base, .. } | hir::ExprKind::SliceRange { base, .. } => {
+                self.lent_root(base, depth + 1)
+            }
+            // A reference a method of the container hands out, `xs[0]` as `index_mut`,
+            // `get_mut`.
+            hir::ExprKind::Call { callee: Callee::Method { recv, .. }, .. }
+                if matches!(self.body.ty(e), Ty::Ref { .. }) =>
+            {
+                self.lent_root(recv, depth + 1)
+            }
+            hir::ExprKind::Local(l)
+                if !self.body.params.contains(&l)
+                    && matches!(self.body.local(l).ty, Ty::Ref { .. }) =>
+            {
+                if let Some(from) = self.bound_from(l) {
+                    return self.element_root(from, depth + 1);
+                }
+                // A `for` binding: an element of the container it walks, `xs` itself or
+                // `xs.iter_mut()`.
+                self.body.stmts.iter().find_map(|stmt| match &stmt.kind {
+                    hir::StmtKind::For { bindings, subject, .. } if bindings.contains(&Some(l)) => {
+                        let walked = match &self.body.expr(*subject).kind {
+                            hir::ExprKind::Call { callee: Callee::Method { recv, .. }, .. } => {
+                                *recv
+                            }
+                            _ => *subject,
+                        };
+                        self.lent_root(walked, depth + 1)
+                    }
+                    _ => None,
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// The local a `let` declares whose value the place `e` lends is part of: `tmp` in
+    /// `&mut tmp`, and, through the references they bind, `b` in `&mut v` under
+    /// `if let &mut v = b`, `u` in `&mut n.text` under `switch u { case Name(&mut n) … }`
+    /// and `x` through `let r = &mut x` (T-0392). Not through an index or a pointer: an
+    /// element is placed where it is stored.
+    fn lent_root(&self, e: ExprId, depth: u32) -> Option<LocalId> {
+        if depth > 8 {
+            return None;
+        }
+        match self.body.expr(e).kind {
+            hir::ExprKind::Ref { place, .. } => self.lent_root(place, depth + 1),
+            hir::ExprKind::Field { base, .. }
+            | hir::ExprKind::TupleIndex { base, .. }
+            | hir::ExprKind::Deref(base) => self.lent_root(base, depth + 1),
+            hir::ExprKind::Local(l) if !self.body.params.contains(&l) => {
+                match self.body.local(l).ty {
+                    Ty::Ref { .. } => self.lent_root(self.bound_from(l)?, depth + 1),
+                    Ty::Ptr { .. } | Ty::OwnPtr { .. } => None,
+                    _ => self.declared_in(l).map(|_| l),
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// What the reference local `r` was bound to: a `let`'s value, an `if let`'s operand
+    /// (the handle, for a `Box`'s guarded pointer), or a `switch`'s subject for a `case`'s
+    /// binding.
+    fn bound_from(&self, r: LocalId) -> Option<ExprId> {
+        for stmt in &self.body.stmts {
+            if let hir::StmtKind::Let { local: Some(l), init: Some(init) } = stmt.kind {
+                if l == r {
+                    return Some(init);
+                }
+            }
+        }
+        for expr in &self.body.exprs {
+            match &expr.kind {
+                hir::ExprKind::IfLet { binding, operand, .. } if *binding == r => {
+                    return Some(match self.body.expr(*operand).kind {
+                        hir::ExprKind::Guarded { init, .. } => match &self.body.expr(init).kind {
+                            hir::ExprKind::Call { callee: Callee::Method { recv, .. }, .. } => {
+                                *recv
+                            }
+                            _ => return None,
+                        },
+                        _ => *operand,
+                    });
+                }
+                hir::ExprKind::Switch { subject, arms, .. }
+                    if arms.iter().any(|a| a.binding == Some(r)) =>
+                {
+                    return Some(*subject)
+                }
+                _ => {}
+            }
+        }
+        None
     }
 
     /// The outermost value holding `e`'s, through what moves it whole into another: a

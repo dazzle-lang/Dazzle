@@ -1,7 +1,8 @@
 // A result in an input's home (`in x@home`, spec §6.7, §14.6), the input an inner block's local
 // and the result kept past the block: the local must be placed where the result goes. Each
 // `std` container's element taken out, and a function of the program's own taking a local's
-// value. (`take` and `replace` on a local are not here: they still leave it in the block.)
+// value, and `std`'s `take` and `replace` on a local, a `Box`'s value, a union's payload and a
+// container's element, which their signatures say hand it back (T-0392).
 fn mine(x: &mut String) -> String in x@home kills x {
     let s = take(x)
     return s
@@ -9,6 +10,11 @@ fn mine(x: &mut String) -> String in x@home kills x {
 
 fn generic_take<T>(x: &mut T) -> T in x@home kills x {
     return take(x)
+}
+
+union Named {
+    Name { text: String }
+    Nothing {}
 }
 
 fn main() {
@@ -60,6 +66,39 @@ fn main() {
         let mut o: String? = String::from("optional, long enough for the heap")
         if let &mut v = o {
             names.push(replace(&mut v, String::from("x")))
+        }
+    }
+    {
+        let mut tmp = String::from("taken, long enough for the heap")
+        names.push(take(&mut tmp))
+    }
+    {
+        let mut tmp = String::from("replaced, long enough for the heap")
+        names.push(replace(&mut tmp, String::from("x")))
+    }
+    {
+        let mut b = Box<String>(String::from("boxed, long enough for the heap"))
+        if let &mut v = b {
+            names.push(take(&mut v))
+        }
+    }
+    {
+        let mut u = Named::Name{ text: String::from("payload, long enough for the heap") }
+        switch u {
+            case Name(&mut n) {
+                names.push(take(&mut n.text))
+            }
+            case Nothing {}
+        }
+    }
+    {
+        let mut xs = List<String>()
+        xs.push(String::from("indexed, long enough for the heap"))
+        names.push(take(&mut xs[0]))
+        let mut ys = List<String>()
+        ys.push(String::from("walked, long enough for the heap"))
+        for &mut y in ys {
+            names.push(take(&mut y))
         }
     }
     let mut junk = List<String>()
