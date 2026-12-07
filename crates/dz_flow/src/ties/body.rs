@@ -268,6 +268,9 @@ pub struct BodyAnalysis {
     /// Those of [`Self::returned`] the view is anywhere under, not at: a result of a call
     /// that says `@*` or no `in`, which an `in` can only say as `@*` (T-0463).
     pub returned_anywhere: Vec<Place>,
+    /// The functions with no `in` whose results the body returns: a clause read off them now
+    /// is `@*`, and is the narrow one once they say theirs, so `dz fix` waits for them.
+    pub returned_unsaid: Vec<Called>,
     /// Only effects visible to callers, reduced to the narrowest set of paths.
     pub actual: Vec<Place>,
     /// In source-clause order, in the same coordinates as `actual`.
@@ -5930,6 +5933,12 @@ impl Analysis<'_> {
                                     }
                                     if o.broad && !self.result.returned_anywhere.contains(&o.tie) {
                                         self.result.returned_anywhere.push(o.tie.clone());
+                                    }
+                                    if let Some(called) = o.unsaid.map(|i| &self.unsaid[i as usize])
+                                    {
+                                        if !self.result.returned_unsaid.contains(called) {
+                                            self.result.returned_unsaid.push(called.clone());
+                                        }
                                     }
                                 }
                                 if value.unknown {

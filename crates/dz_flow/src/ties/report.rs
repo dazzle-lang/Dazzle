@@ -1481,10 +1481,28 @@ pub fn report_missing_in(
             "where the body's result is"
         }
     ));
-    // A function a macro wrote has every token at the invocation (§12): its clause belongs
-    // in the macro.
+    // A result returned from a call whose own signature says no `in` yet is read as anywhere
+    // in that call's input, so the clause here would be `@*` though the callee's fix, in the
+    // same round, says where. Written now, it would stay that wide: `dz fix` writes no clause
+    // over one already there. So it waits a round for the callee, unless the callee is this
+    // function itself, which would wait for ever.
+    let own = |c: &super::body::Called| match &body.owner {
+        BodyOwner::Fn(sym) => *sym == c.home,
+        BodyOwner::Method { owner, name } => *owner == c.home && *name == c.name,
+        _ => false,
+    };
+    let waiting: Vec<&str> =
+        a.returned_unsaid.iter().filter(|c| !own(c)).map(|c| c.name.as_str()).collect();
     if body.block(body.root).span.start <= body.span.end {
+        // A function a macro wrote has every token at the invocation (§12): its clause
+        // belongs in the macro.
         d = d.with_note("the function is written by a macro: its `in` belongs there");
+    } else if !shared && !waiting.is_empty() {
+        let listed = waiting.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ");
+        d = d.with_note(format!(
+            "it returns what {listed} returns, which says no `in` yet: once that says where its \
+             result points, this can say where in `{name}` its own is, and `dz fix` writes it then"
+        ));
     } else {
         let at = ret.end as usize;
         let edit = Edit { file: body.file, span: Span::new(at, at), text: format!(" {clause}") };
@@ -1533,7 +1551,15 @@ fn report_kept(
         let covers = |t: &&dz_check::TieSig| {
             fields.iter().all(|f| t.paths.iter().any(|p| p.root.name == *f))
         };
-        if let Some(t) = ties.iter().find(covers) {
+        // The narrowest that covers them: with `tie @both = m_a, m_b` declared before `tie
+        // @a = m_a`, `a` kept in `m_a` fills `@a`, since `@both` would tie what it views to
+        // `m_b` too. Fewest paths first, then a path naming the field itself over one going
+        // on into it, then the first declared.
+        let narrowest = ties.iter().filter(covers).min_by_key(|t| {
+            let deeper = t.paths.iter().filter(|p| !p.steps.is_empty()).count();
+            (t.paths.len(), deeper)
+        });
+        if let Some(t) = narrowest {
             return t.name.clone().map(|n| (n, None));
         }
         if fields.iter().any(|f| !over(f).is_empty()) {

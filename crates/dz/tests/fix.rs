@@ -682,6 +682,53 @@ fn a_view_struct_keeping_an_argument_is_given_into() {
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{text}");
 }
 
+/// `into @t` names the narrowest tie over the fields an argument is kept in, not the first
+/// declared: with `@both` over two fields before `@a` and `@b`, each argument fills its own,
+/// or what the struct views through `@both` would be tied to both arguments.
+#[test]
+fn into_names_the_narrowest_tie_that_covers_the_field() {
+    let dir = project(
+        "into_narrowest",
+        "view struct Pair {\n    m_a: &List<i32>\n    m_b: &List<i32>\n    \
+         tie @both = m_a, m_b\n    tie @a = m_a\n    tie @b = m_b\n\n    \
+         pub Pair(a: &List<i32>, b: &List<i32>) {\n        m_a = a\n        m_b = b\n    }\n\n    \
+         pub fn total(&self) -> usize {\n        return m_a.len() + m_b.len()\n    }\n}\n\n\
+         fn main() {\n    let xs = List<i32>()\n    let ys = List<i32>()\n    \
+         println!(\"{}\", Pair(&xs, &ys).total())\n}\n",
+    );
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    let text = source(&dir);
+    assert!(text.contains("pub Pair(a: &List<i32> into @a, b: &List<i32> into @b) {"), "{text}");
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{text}");
+}
+
+/// A function returning what a method returns, where the method says no `in` yet either,
+/// is given the narrow clause in the same `dz fix`: read off the method as it stands, its
+/// result is anywhere in the world, `in w@*`, which would stay once written. So its clause
+/// waits a pass for the method's, and is then `in w.player`.
+#[test]
+fn a_result_through_a_method_waits_for_the_methods_in() {
+    let dir = project(
+        "in_through_method",
+        "struct Player {\n    pub hp: i32 = 10\n}\n\n\
+         struct World {\n    pub player: Player = Player{}\n    pub score: i32 = 0\n\n    \
+         pub fn player_ref(&self) -> &Player {\n        return &self.player\n    }\n}\n\n\
+         fn player_of(w: &World) -> &Player {\n    return w.player_ref()\n}\n\n\
+         fn main() {\n    let w = World{}\n    println!(\"{}\", player_of(&w).hp)\n}\n",
+    );
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    let text = source(&dir);
+    for written in [
+        "pub fn player_ref(&self) -> &Player in self.player {",
+        "fn player_of(w: &World) -> &Player in w.player {",
+    ] {
+        assert!(text.contains(written), "{written}\n{text}");
+    }
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{text}");
+}
+
 /// A world of six lists, for the clause tests below: `tally` grows four of them, `turn`
 /// calls it and grows a fifth, and nothing but a caller ever touches `map`.
 const WORLD: &str =
