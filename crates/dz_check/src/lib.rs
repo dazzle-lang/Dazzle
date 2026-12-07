@@ -2263,9 +2263,12 @@ impl Ctx<'_> {
             );
             f.takes_self = Some(true);
             // What it may end is what its trait says, as for any implementation (spec §6.7,
-            // §11.2): only the compound assignments declare `kills self`. A C++ method of no
-            // trait may end anything.
-            f.kills_unknown = f.is_mut && op != Operator::IndexMut;
+            // §11.2): the compound assignments declare `kills self`. A C++ method of no
+            // trait may end anything. So may a non-`const` `operator[]`, unlike a Dazzle
+            // `IndexMut`: C++'s may grow the object, as `std::map`'s inserts, and a view into
+            // it dies at every `g[i]` (T-0374). A `const` one changes nothing.
+            let non_const = matches!(m.receiver, Some(dz_project::cppimport::Receiver::MutRef));
+            f.kills_unknown = f.is_mut && (op != Operator::IndexMut || non_const);
             let operand = || f.params.first().map(|p| p.ty.peeled().clone());
             let (args, output) = match op {
                 Operator::Eq => (Vec::new(), None),

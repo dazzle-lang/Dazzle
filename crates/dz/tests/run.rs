@@ -4389,9 +4389,17 @@ public:
     const int& peek(int i) const;
     int* data_ptr();
     void grow();
+    int& operator[](int i);
 private:
     int* data;
     int n;
+};
+class Table {
+public:
+    Table();
+    const int& operator[](int i) const;
+private:
+    int cells[4];
 };
 void refill(Grower& g, const int& value);
 void fill_n(int* out, int n, int v);
@@ -4533,6 +4541,24 @@ struct HoldsOwner {
         // Without `keeps`, a C++ constructor is `unsafe` to call: C++ hands it `this`, which it
         // could keep (spec §15.2). The recipe of this case alone leaves `keeps` out.
         ("unvouched_constructor", "    let k = hz::Kept(1)\n    println!(\"{}\", k.v)\n", "DZ0528"),
+        // A non-`const` `operator[]` may grow its object, so a view into it dies at the next
+        // `g[i]` (T-0374); one into another object does not, nor does a `const` one's.
+        (
+            "index_grows_its_object",
+            "    let mut g = hz::Grower()\n    let r = &mut g[0]\n    g[100] = 1\n    r = 5\n",
+            "DZ0413",
+        ),
+        (
+            "index_into_another_object",
+            "    let mut g = hz::Grower()\n    let mut h = hz::Grower()\n    let r = &mut h[0]\n    \
+             g[100] = 1\n    r = 5\n",
+            "",
+        ),
+        (
+            "const_index_kills_nothing",
+            "    let t = hz::Table()\n    let a = &t[0]\n    let b = t[1]\n    println!(\"{} {}\", a, b)\n",
+            "",
+        ),
     ];
     for (name, body, code) in cases {
         let keeps = if *name == "unvouched_constructor" { "" } else { "keeps = []\n" };

@@ -226,12 +226,14 @@ fn main() {
     println!("ops {} {} {} {} {} {} {} {}", sum.x, sum.y, diff.x, diff.y, scaled.y, flipped.x, acc.x, acc.y)
     println!("compare {} {} {} {} {}", va == va, va == vb, va != vb, va < vb, vb <= va)
 
-    // An array class: `[]` writes through `float& operator[](int)` and reads through the
-    // `const` one.
+    // An array class: `[]` on a `let mut` is `float& operator[](int)`, which may grow the
+    // object as C++'s may, so each ends the views into it before it (T-0374); through a `&`
+    // it is the `const` one, which ends nothing, so three can be read at once.
     let mut grid = shapes::Grid()
     grid[1] = 2.5
     grid[2] += 1.0
-    println!("grid {} {} {}", grid[0], grid[1], grid[2])
+    let cells = &grid
+    println!("grid {} {} {}", cells[0], cells[1], cells[2])
 
     // A namespace's constants, typed as declared: `LIMIT` is an `i32` and `PORT` a `u16`.
     let limit: i32 = shapes::LIMIT * 2
