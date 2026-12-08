@@ -1,0 +1,34 @@
+// A method's own type parameter bounded by a trait that names the struct's parameter
+// (spec §8.1, T-0486): on a `Ranked<i32>`, `O: Order<T>` is `O: Order<i32>`, met by an
+// order of `i32`s, whether the struct's argument is concrete or a caller's parameter.
+// Everything here must type-check.
+
+pub trait Order<T> {
+    fn before(&self, a: &T, b: &T) -> bool
+}
+
+pub struct Smaller<view T: Ord> {
+}
+
+impl<view T: Ord> Order<T> for Smaller<T> {
+    fn before(&self, a: &T, b: &T) -> bool {
+        return a.cmp(b) == Ordering::Less
+    }
+}
+
+pub struct Ranked<view T> {
+    pub value: T
+
+    pub fn ahead_of<view O: Order<T>>(&self, other: &T, order: &O) -> bool {
+        return order.before(&value, other)
+    }
+}
+
+pub fn ranked_concrete() -> bool {
+    let r = Ranked<i32>{ value: 1 }
+    return r.ahead_of(&2, &Smaller<i32>{})
+}
+
+pub fn ranked_generic<view T: Ord>(r: &Ranked<T>, other: &T) -> bool {
+    return r.ahead_of(other, &Smaller<T>{})
+}

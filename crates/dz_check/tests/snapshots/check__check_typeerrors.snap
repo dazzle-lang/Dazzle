@@ -2881,3 +2881,11 @@ error[DZ0916]: `marker_size` makes no view struct for `into @text` to fill
      │                                 ^^^^ no view struct is made here
      │
      = help: `into @t` is written on a constructor's parameter, or on a function's whose result is a view struct, and says which of its ties the argument fills (spec §6.7)
+
+error[DZ0531]: `Smaller<i64>` does not implement `Order<i32>`
+     ┌─ typeerrors/src/errors.dz:2415:12
+     │
+2415 │     return r.ahead_of(&2, &Smaller<i64>{})
+     │            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `O` is bounded by `Order<i32>`
+     │
+     = help: implement it: `impl Order<i32> for Smaller<i64> { … }` (spec §7.6)

@@ -6,13 +6,43 @@ pub trait Sort {
 
 impl<view T: Ord> Sort for List<T> {
     fn sort(&mut self) kills self@items {
-        self.sort_by(ord_before<T>)
+        self.sort_in(&ByOrd<T>{}, ord_before<T>)
     }
 }
 
-/// `a < b`, as a function a sort can take.
+/// `a < b`, as a function a sort can take: what `sort()` hands on beside `ByOrd`, which
+/// does not call it, so `#[no_heap]` sees the function a sort by `<` may run.
 fn ord_before<view T: Ord>(a: &T, b: &T) -> bool {
     return a.cmp(b) == Ordering::Less
+}
+
+/// What a sort orders by: `before(a, b, f)` is a strict order, `a < b` and not `a <= b`.
+/// `List`'s sort is generic over it, so each order is a sort of its own, which compares in
+/// place where the order is known (T-0486). The function the order was made from is handed
+/// to every comparison, not kept in the order, so `#[no_heap]` follows it to the function
+/// the caller named, as it follows any function passed on.
+trait SortOrder<T> {
+    fn before(&self, a: &T, b: &T, f: view fn(&T, &T) -> bool) -> bool
+}
+
+/// `<`, for elements that are `Ord`: what `sort()` orders by.
+struct ByOrd<view T: Ord> {
+}
+
+impl<view T: Ord> SortOrder<T> for ByOrd<T> {
+    fn before(&self, a: &T, b: &T, _f: view fn(&T, &T) -> bool) -> bool {
+        return a.cmp(b) == Ordering::Less
+    }
+}
+
+/// A function's order, the function itself: what `sort_by` orders by.
+struct ByFunction<view T> {
+}
+
+impl<view T> SortOrder<T> for ByFunction<T> {
+    fn before(&self, a: &T, b: &T, f: view fn(&T, &T) -> bool) -> bool {
+        return f(a, b)
+    }
 }
 
 /// Byte by byte, then the shorter first: the order of `String` and `Path`, which for UTF-8

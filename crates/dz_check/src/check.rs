@@ -7543,7 +7543,7 @@ impl<'a, 'c> Body<'a, 'c> {
             // the error type, so nothing later says it again: `Indexed(xs)` of an array is
             // one mistake, not also a loop over something that cannot be iterated
             // (invariant 6).
-            if !self.check_bounds(def, &chosen, span) {
+            if !self.check_bounds(def, &chosen, &map, span) {
                 map.insert(def.param.id, Ty::Error);
             }
         }
@@ -7644,7 +7644,7 @@ impl<'a, 'c> Body<'a, 'c> {
                     Ty::Error
                 }
             };
-            if !self.check_bounds(def, &chosen, span) {
+            if !self.check_bounds(def, &chosen, &map, span) {
                 args.push(Ty::Error);
                 continue;
             }
@@ -7697,13 +7697,20 @@ impl<'a, 'c> Body<'a, 'c> {
     ///
     /// The bounds are written in terms of the parameter, so `T: Mul` is `T: Mul<T>`; when
     /// `T` is solved to `Vec3` the obligation becomes `Mul<Vec3>`, which is why the bound is
-    /// substituted before it is checked.
-    fn check_bounds(&mut self, def: &ParamDef, chosen: &Ty, span: Span) -> bool {
+    /// substituted before it is checked, with every parameter the call solved, so a bound
+    /// naming another, `B: From<A>`, is checked against what `A` was solved to.
+    fn check_bounds(
+        &mut self,
+        def: &ParamDef,
+        chosen: &Ty,
+        solved: &HashMap<u32, Ty>,
+        span: Span,
+    ) -> bool {
         if chosen.is_wildcard() {
             return true;
         }
         if def.param.pack {
-            return self.check_pack_bounds(def, chosen, span);
+            return self.check_pack_bounds(def, chosen, solved, span);
         }
         // A plain parameter is never a view, so its body may store one anywhere; only a
         // `view` parameter may be given a view (spec §6.7, D-0093).
@@ -7731,7 +7738,7 @@ impl<'a, 'c> Body<'a, 'c> {
             return false;
         }
         let mut ok = true;
-        let mut map = HashMap::new();
+        let mut map = solved.clone();
         map.insert(def.param.id, chosen.clone());
         for bound in &def.bounds {
             let wanted = TraitRef {

@@ -2406,3 +2406,32 @@ pub view struct Marker {
 fn marker_size(text: &str into @text) -> usize {
     return text.byte_len
 }
+
+// T-0486: a method's own parameter bounded by a trait naming the struct's parameter is
+// held to it at the struct's argument: on a `Ranked<i32>`, an order of `i64`s is not
+// `Order<i32>` (DZ0531).
+fn ranked_by_the_wrong_order() -> bool {
+    let r = Ranked<i32>{ value: 1 }
+    return r.ahead_of(&2, &Smaller<i64>{})
+}
+
+pub trait Order<T> {
+    fn before(&self, a: &T, b: &T) -> bool
+}
+
+pub struct Smaller<view T: Ord> {
+}
+
+impl<view T: Ord> Order<T> for Smaller<T> {
+    fn before(&self, a: &T, b: &T) -> bool {
+        return a.cmp(b) == Ordering::Less
+    }
+}
+
+pub struct Ranked<view T> {
+    pub value: T
+
+    pub fn ahead_of<view O: Order<T>>(&self, other: &T, order: &O) -> bool {
+        return order.before(&value, other)
+    }
+}

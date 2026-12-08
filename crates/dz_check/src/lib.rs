@@ -3079,6 +3079,25 @@ impl<'a> Ctx<'a> {
                 })
                 .collect(),
             ret: self.instantiate(sym, args, &sig.ret),
+            // A method's own parameters may be bounded by the type's: `fn sort_in<O:
+            // SortOrder<T>>` on `List<T>` is bounded, on a `List<u32>`, by `SortOrder<u32>`
+            // (T-0486). Left as `T`, no impl matched the bound.
+            generics: sig
+                .generics
+                .iter()
+                .map(|d| ParamDef {
+                    bounds: d
+                        .bounds
+                        .iter()
+                        .map(|b| TraitRef {
+                            args: b.args.iter().map(|a| self.instantiate(sym, args, a)).collect(),
+                            ..b.clone()
+                        })
+                        .collect(),
+                    default: d.default.as_ref().map(|t| self.instantiate(sym, args, t)),
+                    ..d.clone()
+                })
+                .collect(),
             ..sig.clone()
         }
     }

@@ -304,12 +304,21 @@ pub struct List<view T> {
     }
 
     /// Put the elements in order: afterwards no element is `before` one ahead of it.
-    /// `before` must be a strict order — `a < b`, not `a <= b`. An introsort, as C++'s
-    /// `std::sort` is: quicksort, insertion sort for short runs, and heapsort where
-    /// quicksort goes too deep. So no memory is allocated and no input takes more than
-    /// `n log n` steps; equal elements may change places. `xs.sort()` does the same by `<`
-    /// for elements that are `Ord`.
+    /// `before` must be a strict order — `a < b`, not `a <= b`. An introsort: quicksort,
+    /// insertion sort for short runs, and heapsort where quicksort goes too deep. So no
+    /// memory is allocated and no input takes more than `n log n` steps; equal elements may
+    /// change places. Small elements that move as bytes are split without a branch on the
+    /// comparison, and a run of equal ones in one pass, as Rust's and pdqsort's are
+    /// (T-0486). `xs.sort()` does the same by `<` for elements that are `Ord`.
     pub fn sort_by(&mut self, before: view fn(&T, &T) -> bool) kills self@items {
+        self.sort_in(&ByFunction<T>{}, before)
+    }
+
+    /// The sort, by `order`. Generic over it, rather than taking a function, so a sort by
+    /// `Ord` (`sort()`) compares in place: a function passed down the recursion is called
+    /// through its pointer by clang for every comparison, which took `frame_systems`'
+    /// sorts 1.7 times as long as GCC's, which clones the sort for the constant (T-0486).
+    pub(module) fn sort_in<view O: SortOrder<T>>(&mut self, order: &O, f: view fn(&T, &T) -> bool) kills self@items {
         if m_len < 2 {
             return
         }
@@ -320,31 +329,46 @@ pub struct List<view T> {
             depth += 2
             n /= 2
         }
-        self.introsort(0, m_len, depth, before)
+        self.introsort(0, m_len, depth, order, f)
     }
 
     /// Sort the elements in `lo..hi`. The smaller side of each split is sorted by a call,
     /// the larger by the loop, so the calls nest no deeper than log2(n).
-    fn introsort(&mut self, start: usize, end: usize, levels: usize, before: view fn(&T, &T) -> bool) kills self@items {
+    fn introsort<view O: SortOrder<T>>(&mut self, start: usize, end: usize, levels: usize, order: &O, f: view fn(&T, &T) -> bool) kills self@items {
         let mut lo = start
         let mut hi = end
         let mut depth = levels
         while hi - lo > LIST_INSERTION_RUN {
             if depth == 0 {
-                self.heapsort(lo, hi, before)
+                self.heapsort(lo, hi, order, f)
                 return
             }
             depth -= 1
-            let p = self.partition(lo, hi, before)
+            let mut p: usize = 0
+            if T::is_relocatable && sizeof(T) <= LIST_BRANCHLESS_SIZE {
+                self.median_to(lo, hi, order, f)
+                // Every element of `lo..hi` is not before the pivot ahead of it, at `lo - 1`.
+                // When this pivot is not after that one either, the two are equal, and so is
+                // every element not after this pivot: they go left in one pass and are done,
+                // so a run of equal elements costs a pass, not a split each (pdqsort's).
+                let equal = lo > 0 && unsafe { !order.before(&m_data[lo - 1], &m_data[lo], f) }
+                if equal {
+                    lo = self.partition_branchless(lo, hi, order, f, true) + 1
+                    continue
+                }
+                p = self.partition_branchless(lo, hi, order, f, false)
+            } else {
+                p = self.partition(lo, hi, order, f)
+            }
             if p - lo < hi - p {
-                self.introsort(lo, p, depth, before)
+                self.introsort(lo, p, depth, order, f)
                 lo = p + 1
             } else {
-                self.introsort(p + 1, hi, depth, before)
+                self.introsort(p + 1, hi, depth, order, f)
                 hi = p
             }
         }
-        self.insertion_sort(lo, hi, before)
+        self.insertion_sort(lo, hi, order, f)
     }
 
     /// Split `lo..hi` (more than a few elements) around a pivot, the median of the first,
@@ -352,33 +376,20 @@ pub struct List<view T> {
     /// the pivot, which is at that index, and every element after it is not before it.
     /// Elements equal to the pivot stop both scans, so a run of equal elements splits in
     /// the middle rather than to one side.
-    fn partition(&mut self, lo: usize, hi: usize, before: view fn(&T, &T) -> bool) -> usize kills self@items {
-        let mid = lo + (hi - lo) / 2
+    fn partition<view O: SortOrder<T>>(&mut self, lo: usize, hi: usize, order: &O, f: view fn(&T, &T) -> bool) -> usize kills self@items {
+        self.median_to(lo, hi, order, f)
         let last = hi - 1
-        unsafe {
-            if before(&m_data[mid], &m_data[lo]) {
-                self.exchange(mid, lo)
-            }
-            if before(&m_data[last], &m_data[mid]) {
-                self.exchange(last, mid)
-                if before(&m_data[mid], &m_data[lo]) {
-                    self.exchange(mid, lo)
-                }
-            }
-        }
-        // The median is in the middle; the pivot is kept at `lo` while the rest is split.
-        self.exchange(lo, mid)
         let mut i = lo
         let mut j = hi
         loop {
             i += 1
             // `last` holds an element not before the pivot, so this scan stops by `last`.
-            while i < last && unsafe { before(&m_data[i], &m_data[lo]) } {
+            while i < last && unsafe { order.before(&m_data[i], &m_data[lo], f) } {
                 i += 1
             }
             j -= 1
             // The pivot itself, at `lo`, is not after itself, so this scan stops by `lo`.
-            while unsafe { before(&m_data[lo], &m_data[j]) } {
+            while unsafe { order.before(&m_data[lo], &m_data[j], f) } {
                 j -= 1
             }
             if i >= j {
@@ -390,12 +401,96 @@ pub struct List<view T> {
         return j
     }
 
+    /// Split `lo..hi`, its pivot at `lo`, with no branch on what the order says: each
+    /// element is moved to the end of the left side, which grows by one when the element
+    /// belongs there, so a comparison whose answer is a coin's toss costs no misprediction
+    /// (Rust's sort partitions so; Hoare's scans, `partition`, mispredict about once per
+    /// element on random keys, and took four times as long). The left side is the elements
+    /// before the pivot, or with `equal_left`, the elements not after it. Afterwards the
+    /// pivot is at the index returned, the left side before it and the rest after it.
+    ///
+    /// The pivot is held in a local while the rest is split, so a C compiler keeps it in a
+    /// register rather than loading it again after every store; and the first element is
+    /// held too, leaving a gap that moves along: each step moves the left side's end into
+    /// the gap and the element into the left side's end, two moves where a swap is three
+    /// (Rust's cyclic Lomuto). Only for elements that move as bytes, since an element may be
+    /// moved onto itself, and are small, since every element is moved
+    /// (`LIST_BRANCHLESS_SIZE`).
+    fn partition_branchless<view O: SortOrder<T>>(
+        &mut self,
+        lo: usize,
+        hi: usize,
+        order: &O,
+        f: view fn(&T, &T) -> bool,
+        equal_left: bool
+    ) -> usize kills self@items {
+        let first = lo + 1
+        let mut left = first
+        unsafe {
+            let pivot = move_out(m_data[lo])
+            let held = move_out(m_data[first])
+            let mut gap = first
+            let mut i = first + 1
+            if equal_left {
+                while i < hi {
+                    let goes: usize = if order.before(&pivot, &m_data[i], f) { 0 } else { 1 }
+                    construct(m_data[gap], move_out(m_data[left]))
+                    construct(m_data[left], move_out(m_data[i]))
+                    gap = i
+                    left += goes
+                    i += 1
+                }
+            } else {
+                while i < hi {
+                    let goes: usize = if order.before(&m_data[i], &pivot, f) { 1 } else { 0 }
+                    construct(m_data[gap], move_out(m_data[left]))
+                    construct(m_data[left], move_out(m_data[i]))
+                    gap = i
+                    left += goes
+                    i += 1
+                }
+            }
+            // The first element, held since the start, fills the last gap the same way.
+            let goes: usize = if equal_left {
+                if order.before(&pivot, &held, f) { 0 } else { 1 }
+            } else {
+                if order.before(&held, &pivot, f) { 1 } else { 0 }
+            }
+            construct(m_data[gap], move_out(m_data[left]))
+            construct(m_data[left], held)
+            left += goes
+            construct(m_data[lo], pivot)
+        }
+        self.exchange(lo, left - 1)
+        return left - 1
+    }
+
+    /// Put the median of the first, middle and last of `lo..hi` at `lo`, as the pivot, and
+    /// leave at `hi - 1` an element not before it.
+    fn median_to<view O: SortOrder<T>>(&mut self, lo: usize, hi: usize, order: &O, f: view fn(&T, &T) -> bool) kills self@items {
+        let mid = lo + (hi - lo) / 2
+        let last = hi - 1
+        unsafe {
+            if order.before(&m_data[mid], &m_data[lo], f) {
+                self.exchange(mid, lo)
+            }
+            if order.before(&m_data[last], &m_data[mid], f) {
+                self.exchange(last, mid)
+                if order.before(&m_data[mid], &m_data[lo], f) {
+                    self.exchange(mid, lo)
+                }
+            }
+        }
+        // The median is in the middle; the pivot is kept at `lo` while the rest is split.
+        self.exchange(lo, mid)
+    }
+
     /// Sort a short run `lo..hi`, each element moved back past the ones after it.
-    fn insertion_sort(&mut self, lo: usize, hi: usize, before: view fn(&T, &T) -> bool) kills self@items {
+    fn insertion_sort<view O: SortOrder<T>>(&mut self, lo: usize, hi: usize, order: &O, f: view fn(&T, &T) -> bool) kills self@items {
         let mut i = lo + 1
         while i < hi {
             let mut j = i
-            while j > lo && unsafe { before(&m_data[j], &m_data[j - 1]) } {
+            while j > lo && unsafe { order.before(&m_data[j], &m_data[j - 1], f) } {
                 self.exchange(j, j - 1)
                 j -= 1
             }
@@ -405,23 +500,23 @@ pub struct List<view T> {
 
     /// Heapsort `lo..hi`: build a heap with the greatest element first, then move the
     /// greatest to the end one at a time.
-    fn heapsort(&mut self, lo: usize, hi: usize, before: view fn(&T, &T) -> bool) kills self@items {
+    fn heapsort<view O: SortOrder<T>>(&mut self, lo: usize, hi: usize, order: &O, f: view fn(&T, &T) -> bool) kills self@items {
         let len = hi - lo
         let mut start = len / 2
         while start > 0 {
             start -= 1
-            self.sift_down(lo, start, len, before)
+            self.sift_down(lo, start, len, order, f)
         }
         let mut end = len - 1
         while end > 0 {
             self.exchange(lo, lo + end)
-            self.sift_down(lo, 0, end, before)
+            self.sift_down(lo, 0, end, order, f)
             end -= 1
         }
     }
 
     /// Restore the heap below `root`, among the `len` elements from `base` on.
-    fn sift_down(&mut self, base: usize, root: usize, len: usize, before: view fn(&T, &T) -> bool) kills self@items {
+    fn sift_down<view O: SortOrder<T>>(&mut self, base: usize, root: usize, len: usize, order: &O, f: view fn(&T, &T) -> bool) kills self@items {
         let mut at = root
         loop {
             let left = at * 2 + 1
@@ -431,10 +526,10 @@ pub struct List<view T> {
             let mut larger = left
             let right = left + 1
             unsafe {
-                if right < len && before(&m_data[base + left], &m_data[base + right]) {
+                if right < len && order.before(&m_data[base + left], &m_data[base + right], f) {
                     larger = right
                 }
-                if !before(&m_data[base + at], &m_data[base + larger]) {
+                if !order.before(&m_data[base + at], &m_data[base + larger], f) {
                     return
                 }
             }
@@ -629,6 +724,11 @@ impl<view T: Hash> Hash for List<T> {
 /// Runs this short or shorter are insertion sorted: on so few elements it is faster than
 /// splitting again.
 const LIST_INSERTION_RUN: usize = 16
+
+/// Elements this size or smaller, that move as bytes, are partitioned without a branch on
+/// the comparison (`partition_branchless`), which moves every element; larger ones by
+/// Hoare's scans, which move only those on the wrong side.
+const LIST_BRANCHLESS_SIZE: usize = 32
 
 // The panics of the checks every index makes, out of line: formatted inside the check, the
 // message made `index` and `index_mut` too large for the C++ compiler to inline into a

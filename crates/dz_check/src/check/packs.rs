@@ -534,7 +534,13 @@ impl Body<'_, '_> {
 
     /// A pack's bounds hold of every type it was given (spec §8.7): each is checked as a
     /// parameter of one type with the same bounds would be.
-    pub(super) fn check_pack_bounds(&mut self, def: &ParamDef, chosen: &Ty, span: Span) -> bool {
+    pub(super) fn check_pack_bounds(
+        &mut self,
+        def: &ParamDef,
+        chosen: &Ty,
+        solved: &HashMap<u32, Ty>,
+        span: Span,
+    ) -> bool {
         let Ty::Tuple(parts) = chosen else { return true };
         // Named as written, so a refusal says `..A`, and `view ..A` where it suggests one.
         let one = ParamDef {
@@ -550,7 +556,7 @@ impl Body<'_, '_> {
         let mut ok = true;
         // A pack passed on, `..T` among them, meets these bounds when its own do.
         for p in parts {
-            ok &= self.check_bounds(&one, p, span);
+            ok &= self.check_bounds(&one, p, solved, span);
         }
         ok
     }

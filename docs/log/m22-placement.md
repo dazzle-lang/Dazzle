@@ -1103,3 +1103,16 @@ C++ and a Rust half now, so the whole-program comparison and the website's versi
 take them. Written as each language is usually written, with nothing pre-sized that the
 Dazzle half grows from empty. `frame_temps` is where it shows most: its C++ half pays
 glibc giving back every frame's 4 MiB arrays, about five times Dazzle's and Rust's time.
+
+## The sort compares in place and partitions without branches (T-0486; 2026-12-08)
+
+The memory programs beside C++ and Rust (T-0485) showed `frame_systems` at 1.24 of C++'s time
+with clang and 2.6 of Rust's, most of it the sort. `List`'s sort is now generic over its
+order (`SortOrder<T>`, `ByOrd`, `ByFunction`), so `sort()` compares in place where clang
+called a function pointer per comparison, and splits small relocatable elements with a
+branchless cyclic Lomuto partition, a run of equal keys in one pass, as Rust's and
+pdqsort's do. The sort alone: 1,640 ms to 485 (clang), 1,020 to 475 (GCC), against
+`std::sort`'s 975 and Rust's 241; `frame_systems` 8.3 s to 3.6 (clang), 6.5 to 4.7 (GCC).
+It needed a checker fix: a method's own parameter bounded by a trait naming the struct's
+parameter was checked with that parameter unsubstituted, so no impl ever matched.
+What is left of the sort's gap to Rust is its short runs (T-0487).
