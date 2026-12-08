@@ -1,0 +1,689 @@
+// A real-time game under load, run long (T-0492): two armies of 4,000 to 20,000 units in an
+// arena of walls, shooting each other, written as a game's frame is written rather than as a
+// benchmark is, for `tools/bench_long_run.py` to see whether its frames and its memory stay
+// flat as it plays. Dazzle only, with no C++ or Rust half.
+//
+// The world lives as long as the game: its units, shots, sparks and pickups, its walls and
+// each army's flow field, the kill feed. Each system is a function the frame calls, so each
+// has a region of its own, opened and released every frame (spec §14.6):
+//
+// - `waves`: an army below 2,000 units gets 1,500 to 5,000 more, at once.
+// - `think`: every 20 frames, each army's flow field towards the other's centre, by a
+//   breadth-first search over the 128×128 walls; every frame, each unit steers by it and
+//   may fire.
+// - `movement`: units, shots and sparks move; walls stop them.
+// - `collide`: the units sorted into a 64×64 grid of buckets, each shot tested against its
+//   bucket, a hit throwing a burst of sparks, a kill a bigger one, a pickup and a line in
+//   the kill feed.
+// - `cleanup`: the dead and the spent taken out of the world's lists.
+// - `render`: what the camera sees, as a draw list keyed by layer, depth and texture,
+//   sorted, and walked in batches; and the minimap, every unit in a 256×256 heat buffer.
+// - `hud`: health labels over the damaged units on screen, the score, the feed.
+//
+// And spikes: every 2,500 frames a new level (walls grown by a cellular automaton, the shots
+// cleared), every 1,000 an autosave, the world written to a string.
+//
+// Integer arithmetic only, so every build computes the same game and prints the same
+// checksum. Each frame is timed, in a histogram rather than a list that grows with the run.
+//
+//     game_frames [frames]      (default 10000)
+
+/// Positions are in sixteenths of a pixel; the arena is 4,096 pixels square.
+const ARENA: i32 = 65536
+
+/// The walls' grid: 128 cells a side, 32 pixels each.
+const NAV: i32 = 128
+
+const NAV_CELL: i32 = 512
+
+/// The collision grid: 64 buckets a side, 64 pixels each.
+const BUCKETS: i32 = 64
+
+const BUCKET: i32 = 1024
+
+/// What the camera sees: 1,920 by 1,080 pixels.
+const VIEW_W: i32 = 30720
+
+const VIEW_H: i32 = 17280
+
+const MOST_UNITS: usize = 20000
+
+const MOST_SPARKS: usize = 60000
+
+/// How many microseconds the histogram of frame times counts one by one; a longer frame
+/// counts in the last, and the longest is kept apart.
+const FRAME_BUCKETS: usize = 16384
+
+/// SplitMix64.
+struct Rng {
+    m_state: u64 = 0
+
+    pub Rng(seed: u64) {
+        m_state = seed
+    }
+
+    pub fn next(&mut self) -> u64 {
+        m_state += 0x9E3779B97F4A7C15
+        let mut z = m_state
+        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
+        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        return z ^^ z >> 31
+    }
+
+    pub fn below(&mut self, n: u64) -> u64 {
+        return self.next() % n
+    }
+
+    /// From `-n` to `n`.
+    pub fn spread(&mut self, n: i32) -> i32 {
+        return self.below((2 * n + 1) as u64) as i32 - n
+    }
+}
+
+struct Unit {
+    pub x:        i32 = 0
+    pub y:        i32 = 0
+    pub vx:       i32 = 0
+    pub vy:       i32 = 0
+    pub hp:       i32 = 0
+    pub army:     i32 = 0
+    pub cooldown: i32 = 0
+    pub id:       i32 = 0
+}
+
+struct Shot {
+    pub x:      i32 = 0
+    pub y:      i32 = 0
+    pub vx:     i32 = 0
+    pub vy:     i32 = 0
+    pub army:   i32 = 0
+    pub ttl:    i32 = 0
+    pub damage: i32 = 0
+}
+
+struct Spark {
+    pub x:     i32 = 0
+    pub y:     i32 = 0
+    pub vx:    i32 = 0
+    pub vy:    i32 = 0
+    pub life:  i32 = 0
+    pub color: i32 = 0
+}
+
+struct Pickup {
+    pub x:     i32 = 0
+    pub y:     i32 = 0
+    pub value: i32 = 0
+    pub ttl:   i32 = 0
+}
+
+/// A burst of sparks to throw, which `collide` notes as it finds hits.
+struct Burst {
+    pub x:     i32 = 0
+    pub y:     i32 = 0
+    pub size:  i32 = 0
+    pub color: i32 = 0
+}
+
+struct World {
+    pub units:   List<Unit>
+    pub shots:   List<Shot>
+    pub sparks:  List<Spark>
+    pub pickups: List<Pickup>
+    /// `NAV * NAV` cells, true where there is a wall.
+    pub walls: List<bool>
+    /// Each army's flow field: per cell, the step towards the other army, 0 to 3, or 4.
+    pub flow:    [2]List<u8>
+    pub feed:    List<String>
+    pub score:   [2]i64
+    pub next_id: i32 = 0
+    pub level:   i32 = 0
+}
+
+/// The walls' cell a position is in.
+fn nav_index(x: i32, y: i32) -> usize {
+    return (y / NAV_CELL * NAV + x / NAV_CELL) as usize
+}
+
+fn is_wall(world: &World, x: i32, y: i32) -> bool {
+    if x < 0 || y < 0 || x >= ARENA || y >= ARENA {
+        return true
+    }
+    return world.walls[nav_index(x, y)]
+}
+
+const STEP_X: [4]i32 = [1, 0, -1, 0]
+
+const STEP_Y: [4]i32 = [0, 1, 0, -1]
+
+/// A new level: walls grown from noise by a cellular automaton, a border round it, and the
+/// shots cleared. The spike of a level load.
+fn new_level(world: &mut World, rng: &mut Rng) kills world {
+    let cells = (NAV * NAV) as usize
+    let mut grid = List<bool>()
+    for _ in 0..cells {
+        grid.push(rng.below(100) < 42)
+    }
+    for _ in 0..4 {
+        let mut next = List<bool>()
+        for y in 0..NAV {
+            for x in 0..NAV {
+                let mut around = 0
+                for dy in -1..2 {
+                    for dx in -1..2 {
+                        let nx = x + dx
+                        let ny = y + dy
+                        if nx < 0 || ny < 0 || nx >= NAV || ny >= NAV || grid[(ny * NAV + nx) as usize] {
+                            around += 1
+                        }
+                    }
+                }
+                next.push(around >= 5)
+            }
+        }
+        grid = next
+    }
+    // Open ground where the armies arrive, on the left and the right.
+    for y in 8..NAV - 8 {
+        for x in 4..20 {
+            grid[(y * NAV + x) as usize] = false
+            grid[(y * NAV + NAV - 1 - x) as usize] = false
+        }
+    }
+    world.walls.clear()
+    for i in 0..cells {
+        world.walls.push(grid[i])
+    }
+    world.shots.clear()
+    world.level += 1
+}
+
+/// An army below 2,000 units gets 1,500 to 5,000 more, on its own side.
+fn waves(world: &mut World, rng: &mut Rng) kills world {
+    for army in 0..2 {
+        let mut count: usize = 0
+        for &u in world.units {
+            if u.army == army {
+                count += 1
+            }
+        }
+        if count >= 2000 || world.units.len() >= MOST_UNITS {
+            continue
+        }
+        let more = 1500 + rng.below(3500) as usize
+        for _ in 0..more {
+            if world.units.len() >= MOST_UNITS {
+                break
+            }
+            let side = if army == 0 {
+                4 * NAV_CELL
+            } else {
+                ARENA - 20 * NAV_CELL
+            }
+            let x = side + rng.below((16 * NAV_CELL) as u64) as i32
+            let y = 8 * NAV_CELL + rng.below((ARENA - 16 * NAV_CELL) as u64) as i32
+            world.units.push(Unit{
+                x: x,
+                y: y,
+                hp: 60 + rng.below(60) as i32,
+                army: army,
+                cooldown: rng.below(60) as i32,
+                id: world.next_id,
+            })
+            world.next_id += 1
+        }
+    }
+}
+
+/// An army's flow field towards `(tx, ty)`: a breadth-first search over the open cells, each
+/// cell's step the one towards its neighbour nearest the target.
+fn flow_field(world: &World, tx: i32, ty: i32) -> List<u8> {
+    let cells = (NAV * NAV) as usize
+    let mut dist = List<i32>()
+    dist.resize(cells)
+    for i in 0..cells {
+        dist[i] = -1
+    }
+    let mut queue = List<u32>()
+    let start = nav_index(tx, ty)
+    if !world.walls[start] {
+        dist[start] = 0
+        queue.push(start as u32)
+    }
+    let mut head: usize = 0
+    while head < queue.len() {
+        let at = queue[head] as i32
+        head += 1
+        let x = at % NAV
+        let y = at / NAV
+        for d in 0..4 {
+            let nx = x + STEP_X[d]
+            let ny = y + STEP_Y[d]
+            if nx < 0 || ny < 0 || nx >= NAV || ny >= NAV {
+                continue
+            }
+            let n = (ny * NAV + nx) as usize
+            if world.walls[n] || dist[n] >= 0 {
+                continue
+            }
+            dist[n] = dist[at as usize] + 1
+            queue.push(n as u32)
+        }
+    }
+    let mut field = List<u8>()
+    for i in 0..cells {
+        let x = i as i32 % NAV
+        let y = i as i32 / NAV
+        let mut best: u8 = 4
+        let mut nearest = dist[i]
+        for d in 0..4 {
+            let nx = x + STEP_X[d]
+            let ny = y + STEP_Y[d]
+            if nx < 0 || ny < 0 || nx >= NAV || ny >= NAV {
+                continue
+            }
+            let n = dist[(ny * NAV + nx) as usize]
+            if n >= 0 && (nearest < 0 || n < nearest) {
+                nearest = n
+                best = d as u8
+            }
+        }
+        field.push(best)
+    }
+    return field
+}
+
+/// Every 20 frames, each army's flow field towards the other's centre; every frame, each
+/// unit steers by its army's and may fire.
+fn think(world: &mut World, rng: &mut Rng, frame: i64) kills world {
+    if frame % 20 == 0 {
+        let mut sx: [2]i64 = [0, 0]
+        let mut sy: [2]i64 = [0, 0]
+        let mut n: [2]i64 = [0, 0]
+        for &u in world.units {
+            sx[u.army as usize] += u.x as i64
+            sy[u.army as usize] += u.y as i64
+            n[u.army as usize] += 1
+        }
+        for army in 0..2 {
+            let other = 1 - army
+            if n[other] == 0 {
+                continue
+            }
+            let field = flow_field(world, (sx[other] / n[other]) as i32, (sy[other] / n[other]) as i32)
+            world.flow[army] = field
+        }
+    }
+    for i in 0..world.units.len() {
+        let army = world.units[i].army as usize
+        let at = nav_index(world.units[i].x, world.units[i].y)
+        let mut step: u8 = 4
+        if world.flow[army].len() > 0 {
+            step = world.flow[army][at]
+        }
+        let u = &mut world.units[i]
+        if step < 4 {
+            u.vx = STEP_X[step as usize] * 24 + rng.spread(8)
+            u.vy = STEP_Y[step as usize] * 24 + rng.spread(8)
+        } else {
+            u.vx = rng.spread(16)
+            u.vy = rng.spread(16)
+        }
+        if u.cooldown > 0 {
+            u.cooldown -= 1
+            continue
+        }
+        if rng.below(4) != 0 {
+            continue
+        }
+        u.cooldown = 40 + rng.below(40) as i32
+        let dir = if u.army == 0 {
+            1
+        } else {
+            -1
+        }
+        let shot = Shot{
+            x: u.x,
+            y: u.y,
+            vx: dir * 96 + rng.spread(24),
+            vy: rng.spread(24),
+            army: u.army,
+            ttl: 90,
+            damage: 10 + rng.below(20) as i32,
+        }
+        world.shots.push(shot)
+    }
+}
+
+/// Units, shots and sparks move; a wall turns a unit back and stops a shot.
+fn movement(world: &mut World) kills world {
+    for i in 0..world.units.len() {
+        let u = world.units[i]
+        let nx = u.x + u.vx
+        let ny = u.y + u.vy
+        let blocked = is_wall(world, nx, ny)
+        let m = &mut world.units[i]
+        if blocked {
+            m.vx = -m.vx
+            m.vy = -m.vy
+        } else {
+            m.x = nx
+            m.y = ny
+        }
+    }
+    for i in 0..world.shots.len() {
+        let s = world.shots[i]
+        let nx = s.x + s.vx
+        let ny = s.y + s.vy
+        let blocked = is_wall(world, nx, ny)
+        let m = &mut world.shots[i]
+        m.ttl -= 1
+        if blocked {
+            m.ttl = 0
+        } else {
+            m.x = nx
+            m.y = ny
+        }
+    }
+    for i in 0..world.sparks.len() {
+        let p = &mut world.sparks[i]
+        p.x += p.vx
+        p.y += p.vy
+        p.vy += 2
+        p.life -= 1
+    }
+    for i in 0..world.pickups.len() {
+        world.pickups[i].ttl -= 1
+    }
+}
+
+/// The units sorted into buckets, each shot tested against its bucket's units of the other
+/// army; a hit throws sparks, a kill more of them, a pickup and a line in the kill feed.
+fn collide(world: &mut World, rng: &mut Rng, frame: i64) kills world {
+    let buckets = (BUCKETS * BUCKETS) as usize
+    let n = world.units.len()
+    // A counting sort of the units by bucket: where each bucket's units start in `order`.
+    let mut bucket_of = List<u32>()
+    let mut starts = List<u32>()
+    starts.resize(buckets + 1)
+    for &u in world.units {
+        let b = ((u.y / BUCKET).clamp(0, BUCKETS - 1) * BUCKETS + (u.x / BUCKET).clamp(0, BUCKETS - 1)) as u32
+        bucket_of.push(b)
+        starts[b as usize + 1] += 1
+    }
+    for b in 0..buckets {
+        starts[b + 1] += starts[b]
+    }
+    let mut fill = starts.clone()
+    let mut order = List<u32>()
+    order.resize(n)
+    for i in 0..n {
+        let b = bucket_of[i] as usize
+        order[fill[b] as usize] = i as u32
+        fill[b] += 1
+    }
+    let mut bursts = List<Burst>()
+    for s in 0..world.shots.len() {
+        let shot = world.shots[s]
+        if shot.ttl <= 0 {
+            continue
+        }
+        let b = ((shot.y / BUCKET).clamp(0, BUCKETS - 1) * BUCKETS + (shot.x / BUCKET).clamp(0, BUCKETS - 1)) as usize
+        for k in starts[b]..starts[b + 1] {
+            let i = order[k as usize] as usize
+            let u = world.units[i]
+            if u.army == shot.army || u.hp <= 0 {
+                continue
+            }
+            let dx = u.x - shot.x
+            let dy = u.y - shot.y
+            if dx * dx + dy * dy > 160 * 160 {
+                continue
+            }
+            world.shots[s].ttl = 0
+            world.units[i].hp -= shot.damage
+            if world.units[i].hp > 0 {
+                bursts.push(Burst{ x: shot.x, y: shot.y, size: 12, color: shot.army })
+                break
+            }
+            world.score[shot.army as usize] += 1
+            bursts.push(Burst{ x: u.x, y: u.y, size: 48, color: 2 })
+            if rng.below(4) == 0 {
+                world.pickups.push(Pickup{ x: u.x, y: u.y, value: 5 + rng.below(20) as i32, ttl: 600 })
+            }
+            world.feed.push(format!("frame {}: unit {} of army {} falls to army {}", frame, u.id, u.army, shot.army))
+            if world.feed.len() > 8 {
+                world.feed.remove(0)
+            }
+            break
+        }
+    }
+    for &b in bursts {
+        for _ in 0..b.size {
+            if world.sparks.len() >= MOST_SPARKS {
+                break
+            }
+            world.sparks.push(Spark{
+                x: b.x,
+                y: b.y,
+                vx: rng.spread(48),
+                vy: rng.spread(48) - 24,
+                life: 20 + rng.below(40) as i32,
+                color: b.color,
+            })
+        }
+    }
+}
+
+fn alive(u: &Unit) -> bool {
+    return u.hp > 0
+}
+
+fn flying(s: &Shot) -> bool {
+    return s.ttl > 0
+}
+
+fn glowing(p: &Spark) -> bool {
+    return p.life > 0
+}
+
+fn lying(p: &Pickup) -> bool {
+    return p.ttl > 0
+}
+
+/// The dead and the spent taken out of the world's lists.
+fn cleanup(world: &mut World) kills world {
+    world.units.retain(alive)
+    world.shots.retain(flying)
+    world.sparks.retain(glowing)
+    world.pickups.retain(lying)
+}
+
+/// A draw: layer, then depth, then texture, then which, in one key, so the draw list sorts
+/// as a renderer sorts it.
+fn draw_key(layer: u64, y: i32, texture: u64, which: usize) -> u64 {
+    return layer << 60 | y.clamp(0, ARENA - 1) as u64 << 40 | texture << 32 | which as u64
+}
+
+/// What the camera sees, sorted and walked in batches of one texture; and the minimap.
+fn render(world: &World, frame: i64, sum: u64) -> u64 {
+    // The camera pans across the arena and back.
+    let span = (ARENA - VIEW_W) as i64
+    let along = frame * 64 % (2 * span)
+    let cx = if along < span {
+        along
+    } else {
+        2 * span - along
+    } as i32
+    let cy = (ARENA - VIEW_H) / 2 + (frame / 7 % 4096) as i32 - 2048
+    let seen = fn(x: i32, y: i32) -> bool {
+        return x >= cx && x < cx + VIEW_W && y >= cy && y < cy + VIEW_H
+    }
+    let mut draws = List<u64>()
+    for i, &p in world.pickups.indexed() {
+        if seen(p.x, p.y) {
+            draws.push(draw_key(0, p.y, 4, i))
+        }
+    }
+    for i, &u in world.units.indexed() {
+        if seen(u.x, u.y) {
+            draws.push(draw_key(1, u.y, u.army as u64, i))
+        }
+    }
+    for i, &s in world.shots.indexed() {
+        if seen(s.x, s.y) {
+            draws.push(draw_key(2, s.y, 2, i))
+        }
+    }
+    for i, &p in world.sparks.indexed() {
+        if seen(p.x, p.y) {
+            draws.push(draw_key(3, p.y, 5 + p.color as u64, i))
+        }
+    }
+    draws.sort()
+    let mut h = sum
+    let mut batches: u64 = 0
+    let mut texture: u64 = 255
+    for i in 0..draws.len() {
+        let t = draws[i] >> 32 & 255
+        if t != texture {
+            batches += 1
+            texture = t
+        }
+        if i % 64 == 0 {
+            h = (h ^^ draws[i]) * 1099511628211
+        }
+    }
+    h = (h ^^ batches) * 1099511628211
+    // The minimap: every unit, in a 256×256 heat buffer, and its hottest cell.
+    let mut heat = List<u16>()
+    heat.resize(65536)
+    for &u in world.units {
+        let at = ((u.y / 256).clamp(0, 255) * 256 + (u.x / 256).clamp(0, 255)) as usize
+        heat[at] += 1
+    }
+    let mut hottest: u16 = 0
+    for i in 0..heat.len() {
+        if heat[i] > hottest {
+            hottest = heat[i]
+        }
+    }
+    return (h ^^ hottest as u64) * 1099511628211
+}
+
+/// Health labels over the damaged units on screen, the score, the feed.
+fn hud(world: &World, frame: i64, sum: u64) -> u64 {
+    let mut labels = List<String>()
+    for &u in world.units {
+        if labels.len() >= 200 {
+            break
+        }
+        if u.hp < 50 && u.x < VIEW_W && u.y < VIEW_H {
+            labels.push(format!("{} hp", u.hp))
+        }
+    }
+    labels.push(format!("level {}  frame {}  units {}  shots {}  sparks {}", world.level, frame, world.units.len(), world.shots.len(), world.sparks.len()))
+    labels.push(format!("score {} : {}", world.score[0], world.score[1]))
+    for &line in world.feed {
+        labels.push(format!("> {}", line))
+    }
+    let mut h = sum
+    for &s in labels {
+        h = (h ^^ s.len() as u64) * 1099511628211
+    }
+    return h
+}
+
+/// Every 1,000 frames: the world written to a string, as an autosave writes it.
+fn autosave(world: &World, sum: u64) -> u64 {
+    let mut text = String()
+    text.push_str(format!("level {} score {} {}\n", world.level, world.score[0], world.score[1]).as_str())
+    for &u in world.units {
+        text.push_str(format!("u {} {} {} {} {}\n", u.id, u.army, u.x, u.y, u.hp).as_str())
+    }
+    for &p in world.pickups {
+        text.push_str(format!("p {} {} {}\n", p.x, p.y, p.value).as_str())
+    }
+    return (sum ^^ text.byte_len() as u64) * 1099511628211
+}
+
+/// Each frame's time, from the end of the frame before it to the end of this one. Counted in
+/// a histogram of microseconds rather than a list, so a long run holds no more memory than a
+/// short one.
+struct Frames {
+    pub counts:  [16384]u64
+    pub frames:  u64
+    pub longest: u64
+    pub last:    Instant
+
+    /// A frame has ended.
+    pub fn tick(&mut self) {
+        let now = Instant::now()
+        let us = now.since(self.last).as_nanos() / 1000
+        self.last = now
+        let bucket = if us < FRAME_BUCKETS as u64 {
+            us as usize
+        } else {
+            FRAME_BUCKETS - 1
+        }
+        self.counts[bucket] += 1
+        self.frames += 1
+        if us > self.longest {
+            self.longest = us
+        }
+    }
+
+    /// The frame time, in microseconds, that `q` tenths of a percent of frames took no longer
+    /// than: 500 the median, 999 the 99.9th percentile.
+    pub fn at(&self, q: u64) -> u64 {
+        let want = (self.frames - 1) * q / 1000
+        let mut seen: u64 = 0
+        for us in 0..FRAME_BUCKETS {
+            seen += self.counts[us]
+            if seen > want {
+                return us as u64
+            }
+        }
+        return (FRAME_BUCKETS - 1) as u64
+    }
+}
+
+fn main() {
+    let args = Process::args()
+    let frames = if args.len() > 1 {
+        args[1].parse_i64() or 10000
+    } else {
+        10000
+    }
+    let mut rng = Rng(2026)
+    let mut world = World{}
+    let mut sum: u64 = 1469598103934665603
+    let mut most_units: usize = 0
+    let mut most_sparks: usize = 0
+    let mut clock = Frames{ last: Instant::now() }
+    for frame in 0..frames {
+        if frame % 2500 == 0 {
+            new_level(&mut world, &mut rng)
+        }
+        waves(&mut world, &mut rng)
+        think(&mut world, &mut rng, frame)
+        movement(&mut world)
+        collide(&mut world, &mut rng, frame)
+        cleanup(&mut world)
+        sum = render(&world, frame, sum)
+        sum = hud(&world, frame, sum)
+        if frame % 1000 == 999 {
+            sum = autosave(&world, sum)
+        }
+        if world.units.len() > most_units {
+            most_units = world.units.len()
+        }
+        if world.sparks.len() > most_sparks {
+            most_sparks = world.sparks.len()
+        }
+        clock.tick()
+    }
+    println!("{} frames, {} levels, {} : {} kills, at most {} units and {} sparks", frames, world.level, world.score[0], world.score[1], most_units, most_sparks)
+    println!("frame_us p50 {} p99 {} p999 {} max {}", clock.at(500), clock.at(990), clock.at(999), clock.longest)
+    println!("checksum {}", sum)
+}

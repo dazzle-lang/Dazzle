@@ -1149,3 +1149,17 @@ roguelike, played by its autopilot, now times each frame in a histogram and
 alike, the game's own history and log. The region stack scales with it as the heap does,
 and keeps nothing it should give back. It cannot show more: a turn-based frame of 13 µs
 gives a region little to do. A real-time game under load is T-0492.
+
+## A real-time game over a long run (T-0492; 2026-12-08)
+
+`tests/bench_programs/game_frames` is the game T-0491 could not be: two armies of up to
+20,000 units steering by flow fields, colliding through a grid rebuilt every frame, bursting
+into up to 60,000 sparks, drawn through a list of keys sorted every frame, with a minimap, a
+HUD, a kill feed, autosaves, waves and new levels, half a millisecond a frame, every system
+a function with its region and the world `main`'s. `tools/bench_long_run.py` takes the
+program (`--program`, `--lengths`) and runs it at 1,000, 10,000 and 100,000 frames. Run time
+and frame times were the heap's or better at every length, 0.4's a third slower, but the
+region stack's peak grew with the run, to 77.9 MiB at 100,000 frames against the heap's
+4.9: T-0494. After it the peak is 8.8 MiB from 10,000 frames to 100,000, the run 0.99 of the
+heap's, the 99th percentile the heap's, and the page faults 9,238 to its 123,911. On the way:
+T-0493, an `if` the checker refuses, and T-0495, a leak 0.4 has too.

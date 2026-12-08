@@ -232,6 +232,14 @@ every value on the heap, and reports each frame's median, 99th and 99.9th percen
 longest, with peak memory and page faults: whether a real program's frames and memory stay
 flat as it plays (T-0491).
 
+`--program game_frames` runs the other game it knows, at 1,000, 10,000 and 100,000 frames:
+a real-time arena of up to 20,000 units in two armies, steering by a flow field rebuilt with
+each level, shooting, colliding through a grid rebuilt every frame, bursting into thousands
+of sparks, drawn through a list of keys sorted every frame, with a minimap, a HUD of
+formatted strings, a kill feed and an autosave every 1,000 frames. Waves of up to 5,000
+units and a new level every 2,500 frames are its spikes. Where the roguelike's frame takes
+a few microseconds, this one's takes half a millisecond, most of it temporaries (T-0492).
+
 ## At scale
 
 These programs are small. `tools/bench_scale.py` generates projects of up to 100 modules, in

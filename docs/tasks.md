@@ -449,7 +449,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0484](tasks/T-0484-release-build-link-45-ms-slower.md)** A release build's link is 45 ms slower since 0.4 · bug, build
 - **[T-0487](tasks/T-0487-short-runs-sort-without-branch-per.md)** Short runs of a sort without a branch per element · feature, std
 - **[T-0489](tasks/T-0489-parse-then-build-string-size-growth.md)** "parse_then_build: String's size and growth against Rust's" · design, std
-- **[T-0492](tasks/T-0492-real-time-game-under-load-thousands.md)** "A real-time game under load: thousands of entities and a draw list sorted every frame, run long" · feature, runtime
+- **[T-0493](tasks/T-0493-if-expression-joining-list-element-with.md)** An if-expression joining a list element with an integer literal is refused as having no value · bug, check
 
 ## none — not scheduled (19 open)
 
