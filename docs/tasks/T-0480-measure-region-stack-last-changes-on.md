@@ -60,6 +60,42 @@ privilege and cannot be committed into a reservation, so neither fits the stack.
 Record the numbers in a new `windows-stack-<date>.md` beside the first and in D-0156's
 Windows table.
 
+## Measured, 2026-12-08 evening
+
+On the i7-7700 with `cl` 19.51: `master` at bfca0e4e (`now`) against `v0.4.0`, by the three
+tools above, with `tests/run/region_stack` and `tests/run/foreign_thread_regions` run first.
+Both print their `expected.txt`. The numbers, the commands, the two tests' stderr and json's
+profile are in `tests/bench_programs/frame_systems/windows-stack-2026-12-08-evening.md`.
+D-0156's Windows table is not updated here: the user is updating D-0156 on the other
+machine.
+
+Every change compiles with `cl` and runs. Against v040:
+
+- **`frame_systems`:** frame p50 9.36 against 11.07 ms, p99 57.3 against 62.8 ms, page faults
+  14 thousand against 1.57 million, peak 23.5 against 19.4 MiB.
+- **The server after its burst (change 3):** it holds 7.8 MiB against 19.1, where the
+  morning's `stack` held 14.1. Rust holds 6.3 MiB.
+- **`words`' peak** is the heap's again (32.7 MiB, from 39.5).
+
+Still open:
+
+- **`json` is 10% slower than v040** (0.334 s against 0.304), from 7% this morning, so
+  change 5 did not close it. Profiled (Visual Studio's collector, decoded by `xperf`), the
+  difference is in parsing, not in `realloc`'s own path:
+  - **Kernel time:** 13–19 ms more per run (`ntoskrnl.exe`: 60.8 against 41.8 ms of 329
+    against 314), with fewer page faults (43.7 thousand against 60.2 thousand).
+  - **`take_spare`:** +7.2 ms.
+  - **`json_Parser__object__o`:** +7.9 ms.
+  - **`memmove`:** +4.3 ms.
+  - **Partly offset** by v040's heap calls in `ntdll.dll` and the CRT (−8.1 ms and more).
+
+  Which kernel work the extra is was not identified: it needs Microsoft's kernel symbols, or
+  an elevated `xperf` session with stack walks. Neither was used.
+- **`short_threads`:** 1.16 times v040's time (2.794 s against 2.416), 1.15 times the heap's.
+  On Linux it is 1.07.
+- **`words`, `parse_then_build` and `nbody`:** 5%, 6% and 7% slower than v040. `nbody`
+  barely allocates, so its 7% is not region memory.
+
 ## Where the code is
 
 | What | Where |
