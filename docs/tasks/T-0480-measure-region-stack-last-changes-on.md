@@ -17,7 +17,10 @@ measured on Linux only (T-0476):
 4. a thread's reservations kept for the next thread (`dz_native_pages_release`, an
    `SRWLOCK`), and the pool giving back only what it committed;
 5. `free` and `realloc` reading the thread-local pool only off the region's chunk;
-6. the heap-chunk fallback when a reservation fails.
+6. the heap-chunk fallback when a reservation fails;
+7. a stack of 16 GiB, from 64, and 8 slots a thread, from 64; a full stack falls back to
+   heap chunks (T-0478; reserving cost the same at every size on Linux, so check that on
+   Windows with `short_threads`).
 
 None has been compiled with `cl` yet (CI's msvc row compiles it once on `master`). What to
 run on the user's Windows machine, about 15 minutes in all (the user's limit):
