@@ -12,7 +12,7 @@ that need a stopwatch:
 * `roguelike_frames`, the same two builds of a real program's frame loop: the roguelike of
   `examples/roguelike` played by its autopilot, each frame building the window's strings
   without drawing them (T-0312). It is Dazzle only, so `bench_programs.py` leaves it out.
-* `load_once`, Dazzle only too: a 128 MiB temporary in a function's region, used once, then
+* `load_once`: a 128 MiB temporary in a function's region, used once, then
   128 MiB built on the heap. Its peak must stay the heap's one list, not two: a region keeps
   its large blocks for a later region only when they recur (T-0471).
 * with `--hand-src` and `--hand-dz`, a third build: the program as it was before r104,

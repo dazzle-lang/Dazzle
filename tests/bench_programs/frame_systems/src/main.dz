@@ -1,5 +1,6 @@
 // A game's frame of several systems whose temporaries come and go at different sizes and
-// rates (T-0471): Dazzle only, measured by `tools/bench_frame_systems.py`.
+// rates (T-0471), measured against C++ and Rust by `tools/bench_programs.py` and frame by
+// frame by `tools/bench_frame_systems.py`.
 //
 // Each system is a function the frame loop calls, so each call has a region of its own
 // (spec §14.6), opened and released every frame:

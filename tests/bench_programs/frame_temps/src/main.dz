@@ -1,5 +1,6 @@
 // A game's per-frame temporaries: about 4 MiB of particles and two thousand labels built
-// fresh every frame and thrown away at its end (T-0471). Dazzle only, measured by
+// fresh every frame and thrown away at its end (T-0471). Measured against C++ and Rust by
+// `tools/bench_programs.py`, and against the same program with its lists kept by
 // `tools/bench_frame_temps.py`.
 //
 // Each frame spawns 100,000 to 130,000 particles into a new `List<Particle>`, pushed one at a

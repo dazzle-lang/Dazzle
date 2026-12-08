@@ -2,9 +2,11 @@
 
 `tests/bench` compares Dazzle and C++ one construct at a time: an indexed load, a
 destructor, a virtual call. That shows the constructs compile to the same thing. It does not
-show what a *program* costs. These do: eight programs a C++ programmer would recognise as
+show what a *program* costs. These do: fourteen programs a C++ programmer would recognise as
 real work, each written in Dazzle, C++ and Rust, idiomatically, and timed end to end (T-0090).
-`nbody` is the one that runs on every core. Every run
+`nbody` is the one that runs on every core. The last five were written for how Dazzle's
+regions keep their memory (T-0471, T-0476) and given their C++ and Rust halves after, so
+the same programs say how a frame's temporaries cost in each language. Every run
 recorded is kept in [`HISTORY.md`](HISTORY.md), so a change that makes Dazzle's side slower
 shows as a ratio that moved (T-0075).
 
@@ -19,38 +21,32 @@ shows as a ratio that moved (T-0075).
 | `nbody` | gravity among 4,000 bodies for 60 steps: each step every body's acceleration is computed from all the others on every core, then the bodies move on one (2026-11-28) | `parallel for` over a list, each pass writing its own element and reading another list every pass shares (spec §22.3), started once a step. The C++ and Rust halves start a thread per core each step, `std::thread` and `std::thread::scope`, since neither standard library has a pool; both are built with `-ffp-contract=off`, as all three must agree on every bit |
 | `raytrace` | renders the ray tracer of `examples/stb`, without the PNG, at 960×540 with 16 rays a pixel: spheres, a checkered floor, soft shadows and mirrors | `f32` arithmetic through `std::math`'s `Vec3` and its operator traits, small structs passed and returned by value, `sqrt`, `pow`, `exp`, `sin` and `cos`, tagged unions switched on in the inner loop, `Hit?` returned from every intersection test, recursion |
 | `words` | generates 2,000,000 words of text (13 MB) and counts every distinct word, then sorts the counts | `split_whitespace`, a reused `String` buffer, hashing and comparing text, looking a `String` key up by `str`, copying `String`s, `sort_by` |
+| `frame_systems` | a game's frame of several systems for 600 frames, each timed: particles every frame (2–3 MiB, sorted by key), A* queries on about half the frames, a 6–14 MiB spike of a `HashMap` and its sorted keys followed by one to four idle frames, and 300 small labels (T-0471) | temporaries that come and go at different sizes and rates, each system's in the region of its own call; `HashMap`s and a `BinaryHeap` that grow and rehash; the frame time's median, 99th percentile and slowest |
+| `frame_temps` | 500 frames, each building 100,000 to 130,000 particles (about 4 MiB) and a label for every 64th in fresh lists, folded into a checksum and thrown away (T-0471) | large arrays that grow by doubling and live one frame, in the region of the loop's body |
+| `load_once` | a 128 MiB list filled in a function and dropped, as loading a level's file might, then another 128 MiB the program keeps (T-0471) | a large temporary used once, whose memory must be free again before the kept data is built: the peak is one list, not two |
+| `parse_then_build` | 2,000,000 small strings built and summed in a function, as parsing a file might, then 2,000,000 more the program keeps | many small temporaries in a region, then data kept on the heap: whether the first's memory is held while the second grows |
+| `short_threads` | 20,000 threads started one after another, each filling a list of 1,000 numbers and adding its sum to an atomic total (T-0476) | what a thread's memory costs it to start and end; `std::thread` and `thread::spawn` in the C++ and Rust halves |
 
 Each program is a folder: `src/main.dz` and `dazzle.toml` are the Dazzle half,
 `main.cpp` is the C++ half, and `rust/` is the Rust half, a Cargo crate.
 
-`roguelike_frames` is the exception: Dazzle only, with no `main.cpp`, so these tables leave
-it out. It is the roguelike of `examples/roguelike` played by its autopilot, each turn
-building the strings its window draws, and it is here for `tools/bench_regions.py` to
-measure placement over a real program's frame loop (T-0312).
+`roguelike_frames` and `server` are the exceptions: neither has a `main.cpp`, so these
+tables leave them out. `roguelike_frames` is the roguelike of `examples/roguelike` played by
+its autopilot, each turn building the strings its window draws, and it is here for
+`tools/bench_regions.py` to measure placement over a real program's frame loop (T-0312).
+`server` is a server's memory over time, worker threads handling a stream of requests with
+one large one among them, which `tools/bench_server.py` samples as it runs against its Rust
+half (T-0476).
 
-`frame_temps` is Dazzle only too: a frame loop that builds about 4 MiB of particles and two
-thousand labels in fresh lists every frame, against the same program with the lists kept
-outside the loop and cleared, the idiom no one should need (T-0471). The lists are in the
-region of the loop's body, opened and released on every frame, and a region keeps its large
-blocks for the next, so the two cost the same. `tools/bench_frame_temps.py` measures it,
-`--base-dz` beside an older `dz`; [`FRAME_TEMPS.md`](FRAME_TEMPS.md) holds the latest
-published run.
-
-`frame_systems`, Dazzle only, is a frame of several systems whose temporaries come and go
-at different sizes and rates, as a game's do: particles every frame (2–3 MiB), A* queries
-on half the frames (each with two growing `HashMap`s and a `BinaryHeap`), a 6–14 MiB spike
-followed by one to four idle frames, and small labels (T-0471). It times every frame, so
-`tools/bench_frame_systems.py` reports the median, the 99th percentile and the slowest frame
-beside the peak memory and the page faults, for each `dz` it is given.
-
-`load_once`, also Dazzle only, is the other side of keeping blocks: a 128 MiB temporary used
-once, as loading a level's file might, then 128 MiB built on the heap. A region keeps a large
-block only when it recurs, so this one goes back to the heap and the peak is one list, not
-two (T-0471). `tools/bench_regions.py` holds its peak to the heap's.
-
-`short_threads`, Dazzle only, starts 20,000 threads one after another, each building a
-small list in a region: what a thread's regions cost it to start and end, which
-`tools/bench_memory.py` holds to the heap's (T-0476).
+The five memory programs are also measured against Dazzle's own heap, built with regions
+off, and against older `dz`s: `tools/bench_memory.py` for run time, peak memory and page
+faults (the website's tables), `tools/bench_frame_temps.py` for `frame_temps` against the
+same program with its lists kept outside the loop and cleared, the idiom no one should need
+([`FRAME_TEMPS.md`](FRAME_TEMPS.md) holds its latest published run),
+`tools/bench_frame_systems.py` for `frame_systems`' frame times, and `tools/bench_regions.py`
+for `load_once`'s peak, held to the heap's. Their C++ and Rust halves are written as anyone
+writes those programs, a fresh `std::vector` or `Vec` where the Dazzle half builds a fresh
+list, with no arena of their own.
 
 ## The rules
 

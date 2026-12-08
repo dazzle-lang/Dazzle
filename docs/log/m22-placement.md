@@ -1095,3 +1095,11 @@ rounds in to whole system pages itself, on every POSIX system; on 4 KiB pages th
 was passed already. `region_stack`'s C library reads `phys_footprint` from `TASK_VM_INFO`
 and says pages given back are seen on macOS. Written without a Mac, from XNU's sources; CI's
 macOS row is its first run. The sources and the reasoning are in the task.
+
+## The memory programs beside C++ and Rust (T-0485; 2026-12-08)
+
+`frame_systems`, `frame_temps`, `load_once`, `parse_then_build` and `short_threads` have a
+C++ and a Rust half now, so the whole-program comparison and the website's versions tables
+take them. Written as each language is usually written, with nothing pre-sized that the
+Dazzle half grows from empty. `frame_temps` is where it shows most: its C++ half pays
+glibc giving back every frame's 4 MiB arrays, about five times Dazzle's and Rust's time.

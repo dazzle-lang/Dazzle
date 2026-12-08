@@ -1,5 +1,6 @@
 // A large temporary used once, then data the program keeps built on the heap (T-0471).
-// Dazzle only, measured by `tools/bench_regions.py`.
+// Measured against C++ and Rust by `tools/bench_programs.py`, and its peak against the
+// heap's by `tools/bench_regions.py`.
 //
 // `load` fills a 128 MiB list in its own region, as reading a level's file might, and drops
 // it. Then `build` fills another 128 MiB list that `main` keeps, on the heap: the loop rule
