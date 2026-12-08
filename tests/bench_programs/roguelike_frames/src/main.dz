@@ -6,11 +6,58 @@
 // `World` beside the first and drawn under how the game ended, as the window's game-over
 // screen does (T-0138), and each game begins with a few lines typed at the console, a
 // character a frame. Dazzle only, with no C++ or Rust half: it is here for
-// `tools/bench_regions.py`, to measure placement over a real program's frame loop.
+// `tools/bench_regions.py`, to measure placement over a real program's frame loop, and for
+// `tools/bench_long_run.py`, to see whether its frames and its memory stay flat as it plays
+// (T-0491).
 //
 //     roguelike_frames [turns] [frames per turn]      (default 20000 4)
 
 const REPLAY_SPEED: usize = 4
+
+/// How many microseconds the histogram of frame times counts one by one; a longer frame
+/// counts in the last, and the longest is kept apart.
+const FRAME_BUCKETS: usize = 16384
+
+/// Each frame's time, from the end of the frame before it to the end of its draws, so the
+/// world's action is in the frame that draws it, as in a game's frame. Counted in a histogram
+/// of microseconds rather than a list, so a long run holds no more memory than a short one.
+struct Frames {
+    pub counts:  [16384]u64
+    pub frames:  u64
+    pub longest: u64
+    pub last:    Instant
+
+    /// A frame has been drawn.
+    pub fn tick(&mut self) {
+        let now = Instant::now()
+        let us = now.since(self.last).as_nanos() / 1000
+        self.last = now
+        let bucket = if us < FRAME_BUCKETS as u64 {
+            us as usize
+        } else {
+            FRAME_BUCKETS - 1
+        }
+        self.counts[bucket] += 1
+        self.frames += 1
+        if us > self.longest {
+            self.longest = us
+        }
+    }
+
+    /// The frame time, in microseconds, that `q` tenths of a percent of frames took no longer
+    /// than: 500 the median, 999 the 99.9th percentile.
+    pub fn at(&self, q: u64) -> u64 {
+        let want = (self.frames - 1) * q / 1000
+        let mut seen: u64 = 0
+        for us in 0..FRAME_BUCKETS {
+            seen += self.counts[us]
+            if seen > want {
+                return us as u64
+            }
+        }
+        return (FRAME_BUCKETS - 1) as u64
+    }
+}
 
 /// How many lines of the log the console shows.
 const CONSOLE_LINES: usize = 16
@@ -106,7 +153,12 @@ fn draw_console(world: &World, line: &String) -> usize {
 
 /// A line typed into the console a character a frame, as the window's console takes it, each
 /// frame drawn `frames` times, then run as an action.
-fn type_command(world: &mut World, text: &str, frames: i64) -> (usize, i64) kills world {
+fn type_command(
+    world: &mut World,
+    text: &str,
+    frames: i64,
+    clock: &mut Frames
+) -> (usize, i64) kills world {
     let mut line = String()
     let mut sum: usize = 0
     let mut drawn: i64 = 0
@@ -115,6 +167,7 @@ fn type_command(world: &mut World, text: &str, frames: i64) -> (usize, i64) kill
         for _ in 0..frames {
             sum += draw_map(world) + draw_panel(world) + draw_console(world, &line)
             drawn += 1
+            clock.tick()
         }
     }
     world.act(Action::Command{ text: line })
@@ -188,7 +241,7 @@ fn draw_over(world: &World, step: usize, paused: bool) -> usize {
 
 /// A finished game played again from its seed to its end, `REPLAY_SPEED` actions a frame,
 /// each frame drawn `frames` times.
-fn replay(world: &World, frames: i64) -> (usize, i64) {
+fn replay(world: &World, frames: i64, clock: &mut Frames) -> (usize, i64) {
     let mut again = World(world.seed)
     let total = world.history.len()
     let mut step: usize = 0
@@ -204,6 +257,7 @@ fn replay(world: &World, frames: i64) -> (usize, i64) {
         for _ in 0..frames {
             sum += draw_map(&again) + draw_panel(&again) + draw_over(world, step, false)
             drawn += 1
+            clock.tick()
         }
     }
     return (sum, drawn)
@@ -227,13 +281,15 @@ fn main() {
     let mut drawn: i64 = 0
     let mut sum: usize = 0
     let mut replays: i64 = 0
+    let mut clock = Frames{ last: Instant::now() }
     for _ in 0..frames {
         sum += draw_title(false)
         drawn += 1
+        clock.tick()
     }
     while played < turns {
         if world.phase != Phase::Playing {
-            let (s, d) = replay(&world, frames)
+            let (s, d) = replay(&world, frames, &mut clock)
             sum += s
             drawn += d
             replays += 1
@@ -242,12 +298,13 @@ fn main() {
             for _ in 0..frames {
                 sum += draw_title(true)
                 drawn += 1
+                clock.tick()
             }
         }
         // A game begins with a few lines typed at the console.
         if world.history.is_empty() {
             for &text in TYPED {
-                let (s, d) = type_command(&mut world, text, frames)
+                let (s, d) = type_command(&mut world, text, frames, &mut clock)
                 sum += s
                 drawn += d
             }
@@ -262,8 +319,10 @@ fn main() {
         for _ in 0..frames {
             sum += draw_map(&world) + draw_panel(&world)
             drawn += 1
+            clock.tick()
         }
     }
     println!("{} turns, {} frames, {} games, {} replayed", played, drawn, seed, replays)
+    println!("frame_us p50 {} p99 {} p999 {} max {}", clock.at(500), clock.at(990), clock.at(999), clock.longest)
     println!("checksum {}", sum)
 }

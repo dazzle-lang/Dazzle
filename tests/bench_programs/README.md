@@ -224,6 +224,14 @@ Use a release build of `dz`: a debug one makes Dazzle's build time look worse th
 Close everything else first; the report prints the load average before and after, and a
 busy machine shows up in the numbers.
 
+## Over a long run
+
+`tools/bench_long_run.py` runs `roguelike_frames`, the game of `examples/roguelike` played
+by its autopilot, at 2,000, 20,000 and 200,000 turns, built by each `dz` named and with
+every value on the heap, and reports each frame's median, 99th and 99.9th percentile and
+longest, with peak memory and page faults: whether a real program's frames and memory stay
+flat as it plays (T-0491).
+
 ## At scale
 
 These programs are small. `tools/bench_scale.py` generates projects of up to 100 modules, in

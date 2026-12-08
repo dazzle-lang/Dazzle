@@ -1138,3 +1138,14 @@ back every frame. A site now takes the first free slot of eight from its own, an
 the module and the file's path inside it, so it no longer depends on the folder or the
 system. `frame_systems`: 4.39 s to 3.62, 612,155 page faults to 6,899. `region_stack` holds
 it with two sites placed to share a slot.
+
+## The roguelike over a long run (T-0491; 2026-12-08)
+
+Every measurement of the region stack had been of programs of a few hundred lines. The
+roguelike, played by its autopilot, now times each frame in a histogram and
+`tools/bench_long_run.py` runs it at 2,000, 20,000 and 200,000 turns against the heap and
+0.4: over 100 games and 833,580 frames the three builds are within 3% in run time and within
+3 µs at the median, 99th and 99.9th percentile, and their peak grows from 2.4 to 7.6 MiB
+alike, the game's own history and log. The region stack scales with it as the heap does,
+and keeps nothing it should give back. It cannot show more: a turn-based frame of 13 µs
+gives a region little to do. A real-time game under load is T-0492.
