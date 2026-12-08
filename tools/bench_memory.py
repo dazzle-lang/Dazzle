@@ -15,10 +15,22 @@ same checksum.
 Peak memory is the peak working set on Windows and the peak resident set elsewhere, read
 by `tests/bench_programs/measure.cpp` so the interpreter's own is not counted; page
 faults are `PageFaultCount` on Windows (soft and hard) and the minor faults elsewhere.
+
+`--record` writes a run of every program to `tests/bench_programs/memory-<system>.json`
+(`linux`, `windows`, `macos`), one file per operating system, which the website's
+benchmarks page reads from this repository's `master` and draws as a table, so it follows
+the last run recorded on each system with nothing copied by hand. Name the builds for what
+they are, as the page shows them: the release a run compares against by its number, the
+language as it is being built `current`:
+
+    python tools/bench_memory.py --record --build current=target/release/dz --build 0.4=../v040/dz
 """
 
 import argparse
+import json
 import os
+import platform
+import time
 import re
 import shutil
 import statistics
@@ -102,6 +114,8 @@ def main():
     p.add_argument("--runs", type=int, default=5)
     p.add_argument("--quick", action="store_true", help="small inputs where there are any, and 2 runs")
     p.add_argument("--markdown", help="also write the report here")
+    p.add_argument("--record", action="store_true",
+                   help="write the run to tests/bench_programs/memory-<system>.json, for the website")
     a = p.parse_args()
 
     builds = []
@@ -118,6 +132,7 @@ def main():
     runs = 2 if a.quick else a.runs
 
     info = bp.machine()
+    rows = []
     lines = [
         "| Program | Build | Run | / heap | Peak | Page faults |",
         "|---|---|---:|---:|---:|---:|",
@@ -153,6 +168,9 @@ def main():
                 lines.append(
                     f"| {prog} | {name} | {wall:.3f} s | {wall / base:.2f} | {bp.mib(g['peak'])} "
                     f"| {statistics.median(g['faults']):.0f} |")
+                rows.append({"program": prog, "build": name, "seconds": round(wall, 4),
+                             "ratio": round(wall / base, 3), "peak_kib": g["peak"],
+                             "faults": round(statistics.median(g["faults"]))})
             print(f"{prog} done", file=sys.stderr, flush=True)
 
     lines += [
@@ -170,6 +188,27 @@ def main():
     print(report)
     if a.markdown:
         Path(a.markdown).write_text(report, encoding="utf-8")
+    if a.record:
+        if a.quick or set(programs) != set(PROGRAMS):
+            sys.exit("--record needs every program at its full size: not recorded")
+        system = {"Windows": "windows", "Darwin": "macos"}.get(platform.system(), "linux")
+        commit = subprocess.run(["git", "-C", str(bp.ROOT), "rev-parse", "--short=7", "HEAD"],
+                                capture_output=True, text=True).stdout.strip()
+        now = time.localtime()
+        compiler = bp.first_line([a.cc, "--version"] if a.cc != "cl" else [a.cc])
+        out = {
+            "system": system,
+            "date": time.strftime("%Y-%m-%d", now),
+            "time": time.strftime("%H:%M", now),
+            "commit": commit,
+            "machine": {**info, "cc": a.cc, "compiler": compiler},
+            "runs": runs,
+            "builds": ["heap", *[n for n, _ in builds]],
+            "results": rows,
+        }
+        path = bp.SUITE / f"memory-{system}.json"
+        path.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+        print(f"written to {path.relative_to(bp.ROOT)}, which the website reads", file=sys.stderr)
 
 
 if __name__ == "__main__":

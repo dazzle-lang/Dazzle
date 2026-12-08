@@ -31,6 +31,14 @@ against ratio (`tools/bench_history.py`, T-0075); `--record` adds it to
 `tests/bench_programs/history.jsonl`, and `--check` exits 1 when a ratio got worse past the
 threshold.
 
+A full run of the whole suite that is recorded also writes itself, every measurement and
+its version, date, commit and summary, to `tests/bench_programs/latest.json`. The website's
+build reads that file from this repository's `master` (its `scripts/sync.mjs`), and its
+benchmarks page shows it as the language as it is being built, the newest point of its
+versions chart, so the page follows the last run recorded with nothing copied by hand. At a
+release, `--version 0.5` names the run made at the tag; that one is copied into the site's
+`src/data/benchmarks/` as the release's own, where it stays.
+
 The numbers are only as good as the machine is quiet. The load average is printed before
 anything runs, and a run on a busy machine says so in its report.
 """
@@ -53,6 +61,8 @@ import build_memory
 
 ROOT = Path(__file__).resolve().parent.parent
 SUITE = ROOT / "tests" / "bench_programs"
+# The last whole run recorded, which the website reads (see the docstring).
+LATEST = SUITE / "latest.json"
 # Where each program is copied to be built, since a rebuild is timed after editing it.
 BUILDS = ROOT / "target" / "bench_programs"
 
@@ -762,6 +772,40 @@ def report(info, results, mode, runs, rust_results=()):
     return "\n".join(lines) + "\n"
 
 
+def stamp(run, version, summary=None, tcc=False):
+    """The run with what the website shows of it first: its version, when it was made, the
+    commit it measured, how the halves were optimised and a one-line summary."""
+    commit = subprocess.run(
+        ["git", "-C", str(ROOT), "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True
+    ).stdout.strip()
+    flags = " ".join(MODES[run["mode"]])
+    if run["mode"] != "debug":
+        flags = flags.replace(" -flto=auto", ", link-time optimised")
+    if ALIGNED:
+        flags += ", code aligned to 64 bytes"
+    if summary is None:
+        what = (
+            "The language as it is being built, measured at master"
+            if version == "current"
+            else f"{version} as it was released, measured at its tag"
+        )
+        summary = (
+            f"{what}: the C output, built by clang or gcc"
+            + (", and in debug also by the TCC a release ships" if tcc else "")
+            + ", with every build's memory."
+        )
+    now = time.localtime()
+    head = {
+        "version": version,
+        "date": time.strftime("%Y-%m-%d", now),
+        "time": time.strftime("%H:%M", now),
+        "commit": commit,
+        "flags": flags,
+        "summary": summary,
+    }
+    return {**head, **run}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("programs", nargs="*", help="which programs (default: all)")
@@ -775,6 +819,12 @@ def main():
     p.add_argument("--quick", action="store_true", help="small inputs and 2 runs")
     p.add_argument("--markdown", help="also write the report here")
     p.add_argument("--json", help="also write every measurement here")
+    p.add_argument(
+        "--version",
+        default="current",
+        help='what the run measures: "current" (the default), or a release made at its tag',
+    )
+    p.add_argument("--summary", help="the run's one line on the website (default: written for it)")
     p.add_argument(
         "--record",
         action="store_true",
@@ -852,10 +902,18 @@ def main():
     print(text)
     if a.markdown:
         Path(a.markdown).write_text(text, encoding="utf-8")
-    run = {"machine": info, "mode": a.mode, "backend": "c", "results": results,
-           "rust": rust_results}
+    run = stamp(
+        {"machine": info, "mode": a.mode, "backend": "c", "results": results, "rust": rust_results},
+        a.version,
+        a.summary,
+        tcc=bundled_tcc(dz) is not None,
+    )
     if a.json:
         Path(a.json).write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
+    whole = set(programs) == {d.name for d in SUITE.iterdir() if (d / "main.cpp").exists()}
+    if a.record and whole and a.mode == "release" and not a.quick:
+        LATEST.write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
+        print(f"written to {LATEST.relative_to(ROOT)}, which the website reads", file=sys.stderr)
 
     if a.quick:
         return

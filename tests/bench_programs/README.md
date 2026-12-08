@@ -214,6 +214,16 @@ from it. Record a run that is published in `RESULTS.md`, so the two agree; a run
 machine is better not recorded. The history before 2026-11-17 is every version of
 `RESULTS.md` git held, read back by `python tools/bench_history.py backfill`.
 
+**The website follows what is recorded here.** A recorded run of the whole suite in release
+also writes itself, every measurement with its version, date, commit and summary, to
+[`latest.json`](latest.json); the website's build reads it from `master` and shows it as the
+language as it is being built, the newest point of its versions chart. Likewise
+`python tools/bench_memory.py --record --build current=target/release/dz --build 0.4=<0.4's
+dz>` writes `memory-<system>.json` (`linux`, `windows`, `macos`), each program against the
+heap and the last release, which the benchmarks page draws as a table for that system.
+Commit what they write, and the page follows at its next build (daily, or a push to the
+site): nothing is copied into the site by hand.
+
 Use a release build of `dz`: a debug one makes Dazzle's build time look worse than it is.
 Close everything else first; the report prints the load average before and after, and a
 busy machine shows up in the numbers.
