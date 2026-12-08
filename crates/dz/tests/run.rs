@@ -479,6 +479,55 @@ fn regions_change_nothing() {
     });
 }
 
+/// Regions where a thread cannot reserve its region stack (experiment, T-0473, D-0156): a
+/// process whose address space is capped, as a 32-bit one's is or Valgrind's, takes its
+/// regions' chunks from the heap and prints what it prints uncapped. Linux only, where a
+/// shell's `ulimit -v` caps a process's address space (`RLIMIT_AS`); 4 GiB is far under a
+/// stack's 64 and over what these programs use.
+#[cfg(target_os = "linux")]
+#[test]
+fn regions_run_without_their_stack() {
+    const PROGRAMS: &[&str] = &[
+        "regions",
+        "region_reuse",
+        "region_large_reuse",
+        "large_growth",
+        "hash_map_churn",
+        "threads",
+        "workers",
+        "foreign_thread_regions",
+    ];
+    if c_compiler().is_none() {
+        eprintln!("skipping: no C compiler available");
+        return;
+    }
+    let found: Vec<(String, PathBuf)> =
+        projects().into_iter().filter(|(name, _)| PROGRAMS.contains(&name.as_str())).collect();
+    assert_eq!(found.len(), PROGRAMS.len(), "a program this test names is gone: {found:?}");
+    parallel::for_each(&found, |(name, dir)| {
+        let expected = normalise(&std::fs::read_to_string(dir.join("expected.txt")).unwrap());
+        let copy = copy_fixture(name, &format!("dz_nostack_{name}"));
+        let built = Command::new(dz()).args(["build", copy.to_str().unwrap()]).output().unwrap();
+        assert!(
+            built.status.success(),
+            "{name}: dz build failed\n{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+        let exe = copy.join("build/c/bin").join(name);
+        let out = Command::new("sh")
+            .arg("-c")
+            .arg("ulimit -v 4194304 && exec \"$0\"")
+            .arg(&exe)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{name}: failed with its address space capped\n{stderr}");
+        let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
+        assert_eq!(stdout, expected, "{name}: stdout differs with its address space capped");
+        let _ = std::fs::remove_dir_all(&copy);
+    });
+}
+
 /// Every program here, built with clang under AddressSanitizer and UBSan, regions on and
 /// off, prints its `expected.txt` and draws no report (T-0132, D-0094). The checker's
 /// promise is that safe code reaches no undefined behaviour (spec §1.1); this is the

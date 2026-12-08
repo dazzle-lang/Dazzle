@@ -15545,22 +15545,29 @@ body method ScopeArena::grow -> void
   param _1 size: usize
   param _2 align: usize
   block
+    let _3 stack: bool
+      binary &&: bool
+        unary !: bool
+          call memory_checking: bool
+        block-value: bool
+          block
+            call-method ScopePool::has_stack: bool
+              static SCOPE_POOL: ScopePool
     if: void
-      unary !: bool
-        call memory_checking: bool
+      local _3 stack: bool
       block
         call-method ScopeArena::grow_on_stack: void
           local _0 self: ScopeArena
           local _1 size: usize
           local _2 align: usize
         return: !
-    let _3 wanted: usize
+    let _4 wanted: usize
       binary +: usize
         binary +: usize
           const SCOPE_HEADER: usize
           local _2 align: usize
         local _1 size: usize
-    let _4 cap: usize
+    let _5 cap: usize
       if: usize
         binary >: bool
           binary *: usize
@@ -15580,50 +15587,50 @@ body method ScopeArena::grow -> void
     if: void
       binary ||: bool
         binary >: bool
-          local _3 wanted: usize
-          local _4 cap: usize
+          local _4 wanted: usize
+          local _5 cap: usize
         call memory_checking: bool
       block
         assign =
-          local _4 cap: usize
-          local _3 wanted: usize
-    let _5 large: ^mut u8
+          local _5 cap: usize
+          local _4 wanted: usize
+    let _6 large: ^mut u8
       call-method ScopeArena::large: ^mut u8
         local _0 self: ScopeArena
-    let _6 spare: ^mut u8
+    let _7 spare: ^mut u8
       call-method ScopeArena::spare: ^mut u8
         local _0 self: ScopeArena
-    let _7 chunk: ^mut u8
+    let _8 chunk: ^mut u8
       block-value: ^mut u8
         block
           call-method ScopePool::take: ^mut u8
             static SCOPE_POOL: ScopePool
-            local _4 cap: usize
+            local _5 cap: usize
     block-value: void
       block
-        let _8 header: ^mut ^mut u8
+        let _9 header: ^mut ^mut u8
           cast: ^mut ^mut u8
-            local _7 chunk: ^mut u8
+            local _8 chunk: ^mut u8
         assign =
           index: ^mut u8
-            local _8 header: ^mut ^mut u8
+            local _9 header: ^mut ^mut u8
             int 0: usize
           field #0: ^mut u8
             local _0 self: ScopeArena
         assign =
           index: ^mut u8
-            local _8 header: ^mut ^mut u8
+            local _9 header: ^mut ^mut u8
             int 2: usize
-          local _5 large: ^mut u8
+          local _6 large: ^mut u8
         assign =
           index: ^mut u8
-            local _8 header: ^mut ^mut u8
+            local _9 header: ^mut ^mut u8
             int 3: usize
-          local _6 spare: ^mut u8
+          local _7 spare: ^mut u8
     assign =
       field #0: ^mut u8
         local _0 self: ScopeArena
-      local _7 chunk: ^mut u8
+      local _8 chunk: ^mut u8
     assign =
       field #2: usize
         local _0 self: ScopeArena
@@ -15631,7 +15638,7 @@ body method ScopeArena::grow -> void
         block
           index: usize
             cast: ^mut usize
-              local _7 chunk: ^mut u8
+              local _8 chunk: ^mut u8
             int 1: usize
     assign =
       field #1: usize
@@ -16742,36 +16749,48 @@ body method ScopeArena::release -> void
             assign =
               local _1 block: ^mut u8
               local _2 next: ^mut u8
-    let _3 chunk: ^mut u8
+    let _3 stack: bool
+      block-value: bool
+        block
+          call-method ScopePool::on_stack: bool
+            static SCOPE_POOL: ScopePool
+    let _4 chunk: ^mut u8
       field #0: ^mut u8
         local _0 self: ScopeArena
     while
       binary !=: bool
-        local _3 chunk: ^mut u8
+        local _4 chunk: ^mut u8
         null: ^mut u8
       block
         block-value: void
           block
-            let _4 prev: ^mut u8
+            let _5 prev: ^mut u8
               index: ^mut u8
                 cast: ^mut ^mut u8
-                  local _3 chunk: ^mut u8
+                  local _4 chunk: ^mut u8
                 int 0: usize
             error
             if: void
               call memory_checking: bool
               block
                 call c_free: void
-                  local _3 chunk: ^mut u8
+                  local _4 chunk: ^mut u8
               block
-                block-value: void
+                if: void
+                  local _3 stack: bool
                   block
                     call-method ScopePool::drop_segment: void
                       static SCOPE_POOL: ScopePool
-                      local _3 chunk: ^mut u8
+                      local _4 chunk: ^mut u8
+                  block
+                    block-value: void
+                      block
+                        call-method ScopePool::give: void
+                          static SCOPE_POOL: ScopePool
+                          local _4 chunk: ^mut u8
             assign =
-              local _3 chunk: ^mut u8
-              local _4 prev: ^mut u8
+              local _4 chunk: ^mut u8
+              local _5 prev: ^mut u8
     if: void
       unary !: bool
         call memory_checking: bool
@@ -17190,10 +17209,10 @@ body field-default ScopePool.14 -> void
     null: ^mut u8
 body field-default ScopePool.15 -> void
   block
-    null: ^mut usize
+    bool false: bool
 body field-default ScopePool.16 -> void
   block
-    int 0: usize
+    null: ^mut usize
 body field-default ScopePool.17 -> void
   block
     int 0: usize
@@ -17205,11 +17224,14 @@ body field-default ScopePool.19 -> void
     int 0: usize
 body field-default ScopePool.20 -> void
   block
-    null: ^mut u8
+    int 0: usize
 body field-default ScopePool.21 -> void
   block
-    int 0: u64
+    null: ^mut u8
 body field-default ScopePool.22 -> void
+  block
+    int 0: u64
+body field-default ScopePool.23 -> void
   block
     null: ^mut usize
 body method ScopePool::in_slots -> bool
@@ -17220,21 +17242,21 @@ body method ScopePool::in_slots -> bool
       binary &&: bool
         binary &&: bool
           binary !=: bool
-            field #20: ^mut u8
+            field #21: ^mut u8
               local _0 self: ScopePool
             null: ^mut u8
           binary >=: bool
             cast: usize
               local _1 p: ^mut u8
             cast: usize
-              field #20: ^mut u8
+              field #21: ^mut u8
                 local _0 self: ScopePool
         binary <: bool
           cast: usize
             local _1 p: ^mut u8
           binary +: usize
             cast: usize
-              field #20: ^mut u8
+              field #21: ^mut u8
                 local _0 self: ScopePool
             binary *: usize
               const SCOPE_SLOTS: usize
@@ -17245,12 +17267,12 @@ body method ScopePool::take_slot -> ^mut u8
   block
     if: void
       binary ==: bool
-        field #20: ^mut u8
+        field #21: ^mut u8
           local _0 self: ScopePool
         null: ^mut u8
       block
         assign =
-          field #20: ^mut u8
+          field #21: ^mut u8
             local _0 self: ScopePool
           call pages_reserve: ^mut u8
             binary *: usize
@@ -17258,14 +17280,14 @@ body method ScopePool::take_slot -> ^mut u8
               const SCOPE_SLOT: usize
         if: void
           binary ==: bool
-            field #20: ^mut u8
+            field #21: ^mut u8
               local _0 self: ScopePool
             null: ^mut u8
           block
             return: !
               null: ^mut u8
         assign =
-          field #22: ^mut usize
+          field #23: ^mut usize
             local _0 self: ScopePool
           block-value: ^mut usize
             block
@@ -17283,7 +17305,7 @@ body method ScopePool::take_slot -> ^mut u8
               block
                 assign =
                   index: usize
-                    field #22: ^mut usize
+                    field #23: ^mut usize
                       local _0 self: ScopePool
                     local _2 i: usize
                   int 0: usize
@@ -17297,7 +17319,7 @@ body method ScopePool::take_slot -> ^mut u8
         if: void
           binary ==: bool
             binary &: u64
-              field #21: u64
+              field #22: u64
                 local _0 self: ScopePool
               binary <<: u64
                 cast: u64
@@ -17310,7 +17332,7 @@ body method ScopePool::take_slot -> ^mut u8
               block-value: usize
                 block
                   index: usize
-                    field #22: ^mut usize
+                    field #23: ^mut usize
                       local _0 self: ScopePool
                     local _4 i: usize
             if: void
@@ -17328,7 +17350,7 @@ body method ScopePool::take_slot -> ^mut u8
                       block-value: usize
                         block
                           index: usize
-                            field #22: ^mut usize
+                            field #23: ^mut usize
                               local _0 self: ScopePool
                             local _3 best: usize
                     let _7 better: bool
@@ -17368,7 +17390,7 @@ body method ScopePool::take_slot -> ^mut u8
         block
           ref mut: &mut u8
             index: u8
-              field #20: ^mut u8
+              field #21: ^mut u8
                 local _0 self: ScopePool
               binary *: usize
                 local _3 best: usize
@@ -17383,10 +17405,10 @@ body method ScopePool::take_slot -> ^mut u8
         return: !
           null: ^mut u8
     assign =
-      field #21: u64
+      field #22: u64
         local _0 self: ScopePool
       binary |: u64
-        field #21: u64
+        field #22: u64
           local _0 self: ScopePool
         binary <<: u64
           cast: u64
@@ -17415,14 +17437,14 @@ body method ScopePool::grow_slot -> bool
           cast: usize
             local _1 slot: ^mut u8
           cast: usize
-            field #20: ^mut u8
+            field #21: ^mut u8
               local _0 self: ScopePool
         const SCOPE_SLOT: usize
     let _4 had: usize
       block-value: usize
         block
           index: usize
-            field #22: ^mut usize
+            field #23: ^mut usize
               local _0 self: ScopePool
             local _3 i: usize
     if: void
@@ -17487,7 +17509,7 @@ body method ScopePool::grow_slot -> bool
       block
         assign =
           index: usize
-            field #22: ^mut usize
+            field #23: ^mut usize
               local _0 self: ScopePool
             local _3 i: usize
           local _5 want: usize
@@ -17503,14 +17525,14 @@ body method ScopePool::give_slot -> void
           cast: usize
             local _1 slot: ^mut u8
           cast: usize
-            field #20: ^mut u8
+            field #21: ^mut u8
               local _0 self: ScopePool
         const SCOPE_SLOT: usize
     assign =
-      field #21: u64
+      field #22: u64
         local _0 self: ScopePool
       binary &: u64
-        field #21: u64
+        field #22: u64
           local _0 self: ScopePool
         unary ~: u64
           binary <<: u64
@@ -17535,89 +17557,89 @@ body method ScopePool::ended -> void
         call-method ScopePool::trim_slots: void
           local _0 self: ScopePool
         assign =
-          field #19: usize
+          field #20: usize
             local _0 self: ScopePool
           field #12: usize
             local _0 self: ScopePool
         return: !
     if: void
       binary >: bool
-        field #19: usize
+        field #20: usize
           local _0 self: ScopePool
-        field #16: usize
+        field #17: usize
           local _0 self: ScopePool
       block
         assign =
-          field #16: usize
+          field #17: usize
             local _0 self: ScopePool
-          field #19: usize
+          field #20: usize
             local _0 self: ScopePool
         assign =
-          field #17: usize
+          field #18: usize
             local _0 self: ScopePool
           local _1 site: usize
         assign =
-          field #18: usize
+          field #19: usize
             local _0 self: ScopePool
           int 0: usize
       block
         if: void
           binary ==: bool
             local _1 site: usize
-            field #17: usize
+            field #18: usize
               local _0 self: ScopePool
           block
             if: void
               binary >=: bool
                 binary *: usize
-                  field #19: usize
+                  field #20: usize
                     local _0 self: ScopePool
                   int 8: usize
                 binary *: usize
-                  field #16: usize
+                  field #17: usize
                     local _0 self: ScopePool
                   int 7: usize
               block
                 assign =
-                  field #18: usize
+                  field #19: usize
                     local _0 self: ScopePool
                   int 0: usize
               block
                 block-value: void
                   block
                     assign +=
-                      field #18: usize
+                      field #19: usize
                         local _0 self: ScopePool
                       int 1: usize
                     if: void
                       binary >=: bool
-                        field #18: usize
+                        field #19: usize
                           local _0 self: ScopePool
                         const SCOPE_DECAY: usize
                       block
                         assign =
-                          field #16: usize
+                          field #17: usize
                             local _0 self: ScopePool
-                          field #19: usize
+                          field #20: usize
                             local _0 self: ScopePool
                         assign =
-                          field #18: usize
+                          field #19: usize
                             local _0 self: ScopePool
                           int 0: usize
                         call-method ScopePool::trim_stack: void
                           local _0 self: ScopePool
-                          field #16: usize
+                          field #17: usize
                             local _0 self: ScopePool
                         call-method ScopePool::trim_slots: void
                           local _0 self: ScopePool
     if: void
       binary ==: bool
         local _1 site: usize
-        field #17: usize
+        field #18: usize
           local _0 self: ScopePool
       block
         assign =
-          field #19: usize
+          field #20: usize
             local _0 self: ScopePool
           field #12: usize
             local _0 self: ScopePool
@@ -17627,7 +17649,7 @@ body method ScopePool::seen -> bool
   block
     if: void
       binary ==: bool
-        field #15: ^mut usize
+        field #16: ^mut usize
           local _0 self: ScopePool
         null: ^mut usize
       block
@@ -17638,7 +17660,7 @@ body method ScopePool::seen -> bool
         block
           binary ==: bool
             index: usize
-              field #15: ^mut usize
+              field #16: ^mut usize
                 local _0 self: ScopePool
               binary %: usize
                 local _1 site: usize
@@ -17650,12 +17672,12 @@ body method ScopePool::recurs -> bool
   block
     if: void
       binary ==: bool
-        field #15: ^mut usize
+        field #16: ^mut usize
           local _0 self: ScopePool
         null: ^mut usize
       block
         assign =
-          field #15: ^mut usize
+          field #16: ^mut usize
             local _0 self: ScopePool
           block-value: ^mut usize
             block
@@ -17673,7 +17695,7 @@ body method ScopePool::recurs -> bool
               block
                 assign =
                   index: usize
-                    field #15: ^mut usize
+                    field #16: ^mut usize
                       local _0 self: ScopePool
                     local _2 i: usize
                   int 0: usize
@@ -17686,7 +17708,7 @@ body method ScopePool::recurs -> bool
         if: void
           binary ==: bool
             index: usize
-              field #15: ^mut usize
+              field #16: ^mut usize
                 local _0 self: ScopePool
               local _3 slot: usize
             local _1 site: usize
@@ -17695,7 +17717,7 @@ body method ScopePool::recurs -> bool
               bool true: bool
         assign =
           index: usize
-            field #15: ^mut usize
+            field #16: ^mut usize
               local _0 self: ScopePool
             local _3 slot: usize
           local _1 site: usize
@@ -17760,7 +17782,7 @@ body method ScopePool::trim_slots -> void
   block
     if: void
       binary ==: bool
-        field #20: ^mut u8
+        field #21: ^mut u8
           local _0 self: ScopePool
         null: ^mut u8
       block
@@ -17774,14 +17796,14 @@ body method ScopePool::trim_slots -> void
           block-value: usize
             block
               index: usize
-                field #22: ^mut usize
+                field #23: ^mut usize
                   local _0 self: ScopePool
                 local _1 i: usize
         if: void
           binary &&: bool
             binary ==: bool
               binary &: u64
-                field #21: u64
+                field #22: u64
                   local _0 self: ScopePool
                 binary <<: u64
                   cast: u64
@@ -17798,7 +17820,7 @@ body method ScopePool::trim_slots -> void
                 block
                   ref mut: &mut u8
                     index: u8
-                      field #20: ^mut u8
+                      field #21: ^mut u8
                         local _0 self: ScopePool
                       binary *: usize
                         local _1 i: usize
@@ -17810,7 +17832,7 @@ body method ScopePool::trim_slots -> void
               block
                 assign =
                   index: usize
-                    field #22: ^mut usize
+                    field #23: ^mut usize
                       local _0 self: ScopePool
                     local _1 i: usize
                   int 0: usize
@@ -17921,10 +17943,28 @@ body method ScopePool::commit_to -> void
       field #13: usize
         local _0 self: ScopePool
       local _4 want: usize
-body method ScopePool::push_segment -> ^mut u8
+body method ScopePool::has_stack -> bool
   param _0 self: ScopePool
-  param _1 cap: usize
   block
+    if: void
+      binary !=: bool
+        field #11: ^mut u8
+          local _0 self: ScopePool
+        null: ^mut u8
+      block
+        return: !
+          bool true: bool
+    if: void
+      field #15: bool
+        local _0 self: ScopePool
+      block
+        return: !
+          bool false: bool
+    assign =
+      field #11: ^mut u8
+        local _0 self: ScopePool
+      call pages_reserve: ^mut u8
+        const SCOPE_STACK: usize
     if: void
       binary ==: bool
         field #11: ^mut u8
@@ -17932,18 +17972,32 @@ body method ScopePool::push_segment -> ^mut u8
         null: ^mut u8
       block
         assign =
-          field #11: ^mut u8
+          field #15: bool
             local _0 self: ScopePool
-          call pages_reserve: ^mut u8
-            const SCOPE_STACK: usize
-        if: void
-          binary ==: bool
-            field #11: ^mut u8
-              local _0 self: ScopePool
-            null: ^mut u8
-          block
-            builtin panic: !
-              str "out of address space reserving the region stack": &str
+          bool true: bool
+        return: !
+          bool false: bool
+    return: !
+      bool true: bool
+body method ScopePool::on_stack -> bool
+  param _0 self: ScopePool
+  block
+    return: !
+      binary !=: bool
+        field #11: ^mut u8
+          local _0 self: ScopePool
+        null: ^mut u8
+body method ScopePool::push_segment -> ^mut u8
+  param _0 self: ScopePool
+  param _1 cap: usize
+  block
+    if: void
+      unary !: bool
+        call-method ScopePool::has_stack: bool
+          local _0 self: ScopePool
+      block
+        builtin panic: !
+          str "a region stack was used where none could be reserved": &str
     call-method ScopePool::commit_to: void
       local _0 self: ScopePool
       binary +: usize
@@ -17993,11 +18047,11 @@ body method ScopePool::push_segment -> ^mut u8
       binary >: bool
         field #12: usize
           local _0 self: ScopePool
-        field #19: usize
+        field #20: usize
           local _0 self: ScopePool
       block
         assign =
-          field #19: usize
+          field #20: usize
             local _0 self: ScopePool
           field #12: usize
             local _0 self: ScopePool
@@ -18048,11 +18102,11 @@ body method ScopePool::extend -> bool
       binary >: bool
         field #12: usize
           local _0 self: ScopePool
-        field #19: usize
+        field #20: usize
           local _0 self: ScopePool
       block
         assign =
-          field #19: usize
+          field #20: usize
             local _0 self: ScopePool
           field #12: usize
             local _0 self: ScopePool
@@ -18926,7 +18980,7 @@ body drop ScopePool -> void
           null: ^mut u8
     if: void
       binary !=: bool
-        field #15: ^mut usize
+        field #16: ^mut usize
           local _0 self: ScopePool
         null: ^mut usize
       block
@@ -18934,22 +18988,22 @@ body drop ScopePool -> void
           block-value: ^mut u8
             block
               cast: ^mut u8
-                field #15: ^mut usize
+                field #16: ^mut usize
                   local _0 self: ScopePool
         assign =
-          field #15: ^mut usize
+          field #16: ^mut usize
             local _0 self: ScopePool
           null: ^mut usize
     if: void
       binary !=: bool
-        field #20: ^mut u8
+        field #21: ^mut u8
           local _0 self: ScopePool
         null: ^mut u8
       block
         call-method ScopePool::trim_slots: void
           local _0 self: ScopePool
         call pages_release: void
-          field #20: ^mut u8
+          field #21: ^mut u8
             local _0 self: ScopePool
           binary *: usize
             const SCOPE_SLOTS: usize
@@ -18958,10 +19012,10 @@ body drop ScopePool -> void
           block-value: ^mut u8
             block
               cast: ^mut u8
-                field #22: ^mut usize
+                field #23: ^mut usize
                   local _0 self: ScopePool
         assign =
-          field #20: ^mut u8
+          field #21: ^mut u8
             local _0 self: ScopePool
           null: ^mut u8
 body static SCOPE_POOL -> void
@@ -18990,6 +19044,7 @@ body static SCOPE_POOL -> void
       #20 (default)
       #21 (default)
       #22 (default)
+      #23 (default)
 body const TEMP_HEADER -> void
   block
     int 16: usize

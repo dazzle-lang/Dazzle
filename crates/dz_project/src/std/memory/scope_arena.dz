@@ -71,7 +71,10 @@ pub struct ScopeArena {
     /// is at least twice the last, so a container that keeps growing settles in a few chunks
     /// rather than taking one per resize (T-0099). The list of large blocks moves to it.
     fn grow(&mut self, size: usize, align: usize) {
-        if !memory_checking() {
+        let stack = !memory_checking() && unsafe {
+            SCOPE_POOL.has_stack()
+        }
+        if stack {
             self.grow_on_stack(size, align)
             return
         }
@@ -759,6 +762,9 @@ impl ScopeArena {
                 block = next
             }
         }
+        let stack = unsafe {
+            SCOPE_POOL.on_stack()
+        }
         let mut chunk = m_chunk
         while chunk != null {
             unsafe {
@@ -775,8 +781,10 @@ impl ScopeArena {
                 if memory_checking() {
                     // Not kept for the next region, which would bump through it again.
                     c_free(chunk)
-                } else {
+                } else if stack {
                     SCOPE_POOL.drop_segment(chunk)
+                } else {
+                    SCOPE_POOL.give(chunk)
                 }
                 chunk = prev
             }

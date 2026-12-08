@@ -88,6 +88,10 @@ struct ScopePool {
     m_top:       usize = 0
     m_committed: usize = 0
     m_top_seg:   ^mut u8 = null
+    /// The reservation failed (too little address space: a 32-bit process, a limit set on
+    /// it, a tool such as Valgrind that caps it): the thread's regions take chunks from the
+    /// heap instead, as they did before the stack (`has_stack`).
+    m_no_stack:  bool = false
 
     /// The region sites this thread has ended a region of, one per slot by their hash; a
     /// site that has not, or was pushed out by another, ends its first region giving back
@@ -339,13 +343,34 @@ struct ScopePool {
         m_committed = want
     }
 
+    /// Whether this thread's regions are on its stack, which the first to ask reserves. Where
+    /// the reservation fails, they never are: the thread's regions take chunks from the heap
+    /// and give them to the pool's list (`take`, `give`), and a program runs as it did
+    /// before the stack, only slower where regions recur.
+    pub(module) fn has_stack(&mut self) -> bool {
+        if m_base != null {
+            return true
+        }
+        if m_no_stack {
+            return false
+        }
+        m_base = pages_reserve(SCOPE_STACK)
+        if m_base == null {
+            m_no_stack = true
+            return false
+        }
+        return true
+    }
+
+    /// Whether this thread's regions are on its stack, without reserving one.
+    pub(module) fn on_stack(&self) -> bool {
+        return m_base != null
+    }
+
     /// A new segment of `cap` bytes on top of the stack.
     pub(module) fn push_segment(&mut self, cap: usize) -> ^mut u8 in self@* {
-        if m_base == null {
-            m_base = pages_reserve(SCOPE_STACK)
-            if m_base == null {
-                panic!("out of address space reserving the region stack")
-            }
+        if !self.has_stack() {
+            panic!("a region stack was used where none could be reserved")
         }
         self.commit_to(m_top + cap)
         let seg: ^mut u8 = unsafe {
