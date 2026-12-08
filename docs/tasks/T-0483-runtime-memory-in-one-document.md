@@ -2,7 +2,7 @@
 id: T-0483
 title: The runtime's memory, in one document
 milestone: M22
-status: open
+status: done
 kind: feature
 area: memory
 ---

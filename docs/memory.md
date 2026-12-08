@@ -1,0 +1,343 @@
+# Where a program's memory comes from
+
+The runtime's memory as it is on `master`: where a compiled program's allocations go, what
+the region stack keeps and gives back, and which test holds each rule. It is for whoever
+changes `std/memory` or the runtime's pages natives. The language's side is spec §14
+(§14.2 the standard allocators, §14.6 placement), which says what is placed where and
+nothing of where a region's memory comes from: no program's meaning depends on it.
+
+The design is D-0156, **still open**: its point 1, one region stack per thread, is what
+`master` does; its points 2 (targets without a stack) and 3 (a memory-over-speed mode) are
+the user's to decide, and sections 8 and 9 say where that matters. The study behind it, with
+every measurement and everything tried, is T-0476. Every number below is quoted from D-0156,
+T-0476 or T-0478, which name the machine and the run; none is measured here.
+
+The code: `crates/dz_project/src/std/memory/scope_pool.dz` (the stack, what it keeps,
+slots, the fallback), `scope_arena.dz` beside it (a region), `checking.dz` (the natives'
+declarations), and `dz_native_pages_*` in `crates/dz_c/src/runtime.rs`.
+
+## 1. The parts
+
+| Memory | What goes in it | Where it comes from |
+|---|---|---|
+| the heap, `Allocators::Global` | whatever placement cannot put elsewhere (§14.6's last row); every value with regions off | `malloc` and `free` (§14.2) |
+| a region, `ScopeArena` | values that never leave the scope that builds them (§14.6) | the thread's region stack (sections 2 to 6); chunks from the heap where there is none (section 7) |
+| an owner arena, `OwnerArena` | a container's contents, emptied only all at once (T-0120) | its owner's allocator |
+| `Allocators::Temp`, `TempArena` | `std`'s scratch, not user code | chunks from the heap |
+
+Only regions use the stack. A region is declared first in its scope by the generated C
+(`open_region` in `crates/dz_c/src/lower.rs`), and carries its **site**: a 32-bit FNV-1a
+hash of `path:line:column` of its block, in `m_site`. The site is how the stack tells a
+region that recurs from one opened once; nothing else reads it.
+
+Three switches change this:
+
+- **Regions off** (`[build] regions = false`, or `DZ_REGIONS=0` in the environment): no
+  region, every value on the heap.
+- **Memory tracking** (`--track-memory`, the flag `TRACK_MEMORY`): regions stay on the
+  stack, but there are no slots, no holes kept and no discards (sections 4 and 5), and every
+  block a region frees, and all it held when it ends, is overwritten with `0xDD` (T-0131),
+  so a value that outlived its region reads something recognisably wrong.
+- **The checking build** (`memory_checking()`): regions take one heap block per allocation,
+  so AddressSanitizer sees every one (section 7).
+
+## 2. The region stack
+
+Each thread has one pool, `SCOPE_POOL`, a `#[thread_local]` `ScopePool`. The first time a
+region on the thread needs memory, `has_stack` reserves `SCOPE_STACK`, 16 GiB of address
+space, with nothing committed; a region that never allocates reserves nothing and costs four
+stores to set up and one test to end (T-0315). `commit_to` commits the stack in whole
+multiples of `SCOPE_COMMIT`, 1 MiB, from its base, as the top passes what is committed.
+
+Why 16 GiB: reserving costs the same at every size (2.3 µs on Linux from 1 to 64 GiB,
+T-0478), so the size is set by how many threads hold a stack at once in a 64-bit process's
+128 TiB: 8,191 at 16 GiB, 2,046 at 64. The highest any benchmark's stack reached is `json`'s
+152 MiB, 107 times under it (T-0478).
+
+**Segments.** A region's memory on the stack is one or more segments, each a chunk that
+starts with `SCOPE_HEADER`, 48 bytes, six words, so the memory after it is aligned to 16:
+
+| Word | Holds |
+|---|---|
+| 0 | the region's chunk before this one |
+| 1 | the chunk's capacity in bytes, header included |
+| 2 | the region's first slot (in the checking build, its first large block) |
+| 3 | the region's table of holes (section 5) |
+| 4 | the segment below this one on the stack |
+| 5 | 1 once the segment's region has ended |
+
+Words 2 and 3 are read from the region's current chunk only and move to each new one. A
+chunk from the heap (section 7) has the same header and leaves words 4 and 5 unused.
+
+**Bumping.** `alloc` is a pointer bump in the region's current chunk, for anything under
+`SCOPE_LARGE` (16 KiB) that fits; everything else is `alloc_slow`. When the chunk is full,
+`grow_on_stack` grows it where it is if it is the top segment (`extend`), to what is needed
+rounded up to `SCOPE_STEP` (16 KiB); otherwise `push_segment` starts a new segment on top,
+sized the same way, and the region continues there. So the last thing built grows in place
+at any size, copying nothing (`resize_in_place`).
+
+**The top comes down.** A region that ends marks each of its segments dead (word 5,
+`drop_segment`), and the top comes down past every dead segment on it, following word 4.
+Regions on a thread end in the reverse of the order they open, since they are scopes, so a
+region's segments are nearly always on top when it ends. A segment that is not, because an
+outer region grew after an inner one opened, or a `ScopeArena` used by hand (as
+`tests/run/region_arena` does) ended out of order, stays in place, dead, until what is above
+it ends. Nothing under the top is reused, nothing moves, and the stack never compacts.
+
+**A region's release** (`ScopeArena::release`) runs in this order, and a change must keep
+it: its slots, listed from its current chunk, which is read before the chunks go; its
+chunks, newest first, each a segment marked dead or a heap chunk given to the pool
+(`ScopePool::holds` tells them apart by address); then `ScopePool::ended` with the region's
+site, once the top is already down, which decides what the stack keeps.
+
+## 3. What the stack keeps
+
+Memory committed above the top is what the next region uses without a page fault. Keeping
+it is the stack's gain on a program that recurs, a frame, and its cost in peak memory
+(section 9). `ended` decides it, counted in region endings, never timed: there is no clock,
+no background thread and no pause (D-0156: a frame's cost counted, not timed).
+
+- **A one-off gives its memory back.** A site's first ending on the thread (`recurs` is
+  false) trims: `trim_stack` gives back what is committed above the top, all but the
+  margin, and `trim_slots` gives back every free slot's pages. Before this, `load_once` kept
+  its 128 MiB of scratch while it built its world on the heap, 250 MiB in all (T-0476, "The
+  region stack, built"). The sites a thread has ended are a table of `SCOPE_SITES` (512)
+  words indexed by `site % 512`: a site pushed out by another ends as a first ending again.
+- **A recurring site keeps its peak.** `m_high` is the most the top reached since the
+  peak's site last ended. A recurring site that ends with `m_high` above `m_stack_peak`
+  makes that the peak and itself its site (`m_peak_site`).
+- **The decay.** An ending of the peak's site under seven eighths of the peak is a miss;
+  one at or above it clears the count. At `SCOPE_DECAY` (16) misses in a row, the peak
+  comes down to what the site reached this time and the stack is trimmed to it, free slots
+  too. Other sites' endings change neither the peak nor the count. A frame whose spike
+  comes back at least every 16 frames keeps its memory; a server's worker gives a big
+  request's back after 16 ordinary ones. The server held 60 MiB to its end without the
+  decay, 16 with it (T-0476, "Retention, slots and a server, built").
+- **The margin.** A trim keeps committed the top, or the peak, rounded up to `SCOPE_MARGIN`
+  (64 KiB), plus `SCOPE_MARGIN` more, so a region opened next costs no commit. 64 KiB, not
+  the MiB it was, on every thread: the server's memory held after a burst went from 12.3
+  to 6.1 MiB at the same speed (D-0156; T-0476, "Tightening the stack's memory").
+
+## 4. Slots
+
+An array that must move to grow, because something was built after it in its region, left
+each array it outgrew as a hole until the region ended: `words` took 26% more than the heap,
+parse then build 17% (T-0476, "The region stack, built"). So in `realloc`, a block that
+cannot grow where it is and whose new size is `SCOPE_BIG` (64 KiB) or more, at an alignment
+up to 64, moves to a **slot**: `SCOPE_SLOT`, 1 GiB of address space of its own, where it
+grows by committing (`grow_slot`) and never moves again. Parse then build went from 244 to
+212 MiB with slots, `json` from 187 to 171 (T-0476).
+
+- The array starts after `SCOPE_SLOT_HEADER` (64 bytes: the region's slots before and after
+  this one, a list that starts at word 2 of the region's current chunk), 64 so what follows
+  is aligned for anything a region holds.
+- A thread has `SCOPE_SLOTS` (8), reserved together, 8 GiB, the first time one is needed:
+  reserving one costs as much as all of them, and one range keeps `in_slots` one test. The
+  most any benchmark held at once is 3 (`json`), the biggest 128 MiB (`parse_then_build`)
+  (T-0478).
+- A slot grows by at least doubling, rounded up to `SCOPE_SLOT_STEP` (64 KiB), up to its
+  end. An array past 1 GiB, or one that finds all eight slots held, moves as it would
+  without slots, into its region's chunks.
+- A slot given back, by its array being freed or its region ending, keeps its committed
+  pages for the next array: `take_slot` picks the free slot with the fewest pages that are
+  enough, or else the most. The stack's trims (section 3) give free slots' pages back.
+- Only arrays that had to move: slots for every big block made `frame_systems` 45 MiB
+  (D-0156, "Tried and set aside").
+
+## 5. Holes
+
+A block freed in a region stays the region's until it ends, with two exceptions, neither on
+`alloc`'s path:
+
+- **The last allocation** in the current chunk, freed, moves the bump back: a value built
+  and dropped at once, the key `HashMap::insert` already had, costs nothing.
+- **A block of 16 bytes or more** freed elsewhere becomes a hole in a table of
+  `SCOPE_CLASSES` (48) lists by size class, class `k` holding blocks of at least `2^k`
+  bytes (T-0398). The table is allocated in the region when first needed and hangs from
+  word 3 of its current chunk. A `realloc` of any size, and an `alloc` of `SCOPE_LARGE`
+  (16 KiB) or more, takes the head of the class that fits, if its alignment does, before
+  bumping (`take_spare`). A smaller `alloc` never looks, so it stays one test and a bump.
+  The cost: `json` frees 680 thousand small blocks inside one opening that only a `realloc`
+  of their size reuses, 171 MiB against the heap's 164 (D-0156; T-0476).
+
+**The discard.** A freed block of `SCOPE_DISCARD` (256 KiB) or more, in a region whose site
+has not ended before on this thread (`ScopePool::seen`), gives its whole pages to the system
+(`pages_discard`) and stays a hole; its first 4 KiB stay, since they hold the hole list's
+link. A table that doubles takes its new table before it frees the old, so no later table
+fits the holes the earlier ones left, and a region opened once would hold all of them to
+its end: `words` went from 37.6 to 31.3 MiB, the heap's (D-0156). A region that recurs keeps
+its holes, since its next opening bumps through the same pages; discarding from 64 KiB
+instead changed nothing (T-0476). A recurring site's first opening discards too: it is not
+known to recur until it has ended once.
+
+## 6. Threads
+
+The pool is built on a thread's first read of `SCOPE_POOL` and dropped as the thread ends
+(spec §7.7): on Windows by a fiber-local slot's callback, on Linux by a `pthread` key's
+destructor, on macOS by `_tlv_atexit`; the main thread's at exit. The drop is registered
+on that first read, on any thread, so a thread a C library started gives its stack back as
+Dazzle's own do. Each `parallel` worker is a thread with its own pool (§22.6).
+
+The pool's `Drop` frees the heap chunks it kept (section 7), gives back the stack's pages
+above `SCOPE_MARGIN` and releases the reservation, gives back the free slots' pages and
+releases theirs, and frees the site table.
+
+**The runtime's kept reservations.** `dz_native_pages_release` keeps up to
+`DZ_PAGES_CACHED` (4) released reservations, and `dz_native_pages_reserve` takes one of the
+exact size asked before it reserves another, under one process-wide lock. A kept stack has
+its first `SCOPE_MARGIN` still committed, so the next thread's first region faults nothing.
+Before this, a thread paid about 35 µs to give back, release and reserve its stack, more
+than the thread itself: 20,000 short threads ran 1.6 s against 0.4's 0.86, and now 0.90
+(D-0156; T-0476, "Threads that come and go"). Only the committed pages are given back,
+not the whole range: on Linux that is 5.4 µs against a fixed 12.9 (T-0478). What it holds:
+four ranges of address space and 64 KiB of memory each, at most.
+
+## 7. Heap chunks
+
+A region's memory is chunks from the C heap, as 0.4's regions were, in three cases:
+
+- **The reservation fails** (`has_stack` is false, and stays so: `m_no_stack`): too little
+  address space, from a 32-bit process, `ulimit -v`, Valgrind, which caps it, or more
+  threads alive at once than 128 TiB holds stacks. Each panicked before (T-0476, "Where a
+  stack cannot be reserved").
+- **The stack fills**: `commit_to` past `SCOPE_STACK` returns false, and the region's next
+  chunk comes from the heap (T-0478; it panicked before). A region can then hold segments
+  and heap chunks together, which `release` tells apart by address (`ScopePool::holds`).
+- **The checking build**, below.
+
+A heap chunk is at least `SCOPE_CHUNK` (64 KiB) and at least twice the region's last, so a
+growing container settles in a few (T-0099). `ScopePool::take` gives the first chunk on the
+pool's list big enough, or a new one from `malloc`. When the region ends, `give` keeps a
+chunk on the list if one within a quarter of its size went back to the heap before (the
+last `SCOPE_NOTED`, 16, sizes are remembered), and frees it otherwise: a region's ordinary
+chunks recur and stay, the big ones a one-off grew into go back. Within a quarter, since
+chunks double and each would otherwise pass for a recurrence of the one before.
+
+What the fallback costs where regions recur, the same binaries with their address space
+capped at 4 GiB and not (Linux): up to 17% slower and up to 2.7 times the memory, `expr`
+0.093 s to 0.106 and `frame_temps` 5.6 MiB to 15.0 (T-0476). It is a fallback, not a mode.
+
+**The checking build** is `DZ_CHECK_MEMORY`, on by itself when the C is built under
+AddressSanitizer and off there with `-DDZ_CHECK_MEMORY=0` (T-0370); `std` reads it as
+`memory_checking()`, a constant. It has no stack and calls no `ended`. Every allocation at
+an alignment up to `SCOPE_LARGE_ALIGN` (16) is a block of its own from `malloc`, behind
+`SCOPE_LARGE_HEADER` (32 bytes: the blocks before and after it and its size), given back
+when it is freed or the region ends; a chunk holds one allocation and is freed, not kept.
+So a read of a region's memory after its end is a use after free the sanitizer reports.
+
+## 8. Per system
+
+| Native | Windows | Linux and macOS |
+|---|---|---|
+| `pages_reserve` | `VirtualAlloc(MEM_RESERVE, PAGE_NOACCESS)` | `mmap` read-write, `MAP_PRIVATE \| MAP_ANONYMOUS \| MAP_NORESERVE`; the first 4 MiB `MADV_NOHUGEPAGE`, where defined |
+| `pages_commit` | `VirtualAlloc(MEM_COMMIT, PAGE_READWRITE)` | nothing |
+| `pages_decommit` | `VirtualFree(MEM_DECOMMIT)` | `madvise(MADV_DONTNEED)` |
+| `pages_discard` | `DiscardVirtualMemory`: the pages stay committed | `madvise(MADV_DONTNEED)` |
+| `pages_release` | kept (section 6), or `VirtualFree(MEM_RELEASE)` | kept, or `munmap` |
+| the kept reservations' lock | an `SRWLOCK` | a `pthread` mutex |
+
+**Windows.** Committed memory counts against the commit limit as it is committed, so a
+commit can fail; `commit_to` then panics ("out of memory committing"), where a full stack
+falls back. A `cl` executable reads a `_Thread_local` with three dependent loads and a
+fourth for `_tls_index`, where Linux takes one (T-0480, from reading), so `free`, `realloc`
+and `resize_in_place` test the region's own chunk (`in_chunk`) before they ask the pool
+whether a block is in a slot. A page fault costs about 1 µs (D-0156, from `frame_temps` and
+`frame_systems`).
+
+**Linux.** Committing is nothing: `MAP_NORESERVE` maps the range at once, and a page costs
+memory when it is first touched. Where transparent huge pages are on for every mapping, a
+stack's first touch took 2 MiB (`nbody` 6.1 MiB against the heap's 2.3), so a reservation's
+first 4 MiB have small pages; past them huge pages are worth much to a region holding much
+(`json` 0.131 s with them, 0.193 without) (D-0156). That splits each reservation into two
+mappings, which count against `vm.max_map_count` (T-0478). A page fault costs about 1.2 µs
+(D-0156).
+
+**macOS** runs the POSIX branch, but `madvise(MADV_DONTNEED)` there only deactivates pages:
+they stay resident and counted against the process until the system wants them. So nothing
+the stack gives back is seen to go, D-0156's held-memory numbers do not hold there, and the
+`region_stack` lines that check it hold vacuously. Open: T-0482.
+
+**Targets without a stack**, without 64 bits of address space or without virtual memory
+(the web's 32-bit `usize`, M18; boards, M17), are D-0156's point 2, **open**. Its
+recommendation is the heap chunks of section 7 from the start. Today such a target does not
+build: `SCOPE_STACK` does not fit a 32-bit `usize`, and there is no `pages_reserve` to
+fail. T-0479 builds it once the user has answered.
+
+## 9. What it costs
+
+The stack trades peak memory where a region recurs for the faults that memory saves. From
+D-0156, Linux, clang, against the heap with regions off:
+
+| | heap | 0.4 | stack |
+|---|---|---|---|
+| `frame_systems` time / peak MiB | 1.00 / 17.6 | 0.98 / 17.7 | 0.91 / 21.2 |
+| `astar` time / peak MiB | 1.00 / 7.9 | 0.99 / 8.0 | 0.97 / 9.7 |
+| `json` time / peak MiB | 1.00 / 164 | 0.77 / 171 | 0.71 / 171 |
+| server: held after its big requests, MiB | 17–21 | 30.8 | 6.1 |
+
+- **Faults.** On Windows `frame_systems` took 1.57 million faults in 600 frames under 0.4
+  and 12.7 thousand on the stack, its frame p50 / p99 12.1 / 71.7 ms against 9.8 / 61.5
+  (D-0156). A build that gives everything back at every region's end brings its faults back
+  (5 thousand to 307 thousand on Linux) and its time back to the heap's, 3.91 s to 4.28
+  against the heap's 4.25 (D-0156): on that program the stack's whole gain is faults.
+- **Address space.** 16 GiB a thread for the stack and 8 GiB more once it needs a slot;
+  8,191 stacks fit in 128 TiB, and a thread past what fits runs on heap chunks (section 7).
+  Up to four released reservations are kept (section 6).
+- **A memory-over-speed mode** is D-0156's point 3, **open**. Measured on Linux, giving
+  everything back at every region's end runs the server 45% slower (2.43 s to 3.51) for a
+  peak of 25.5 MiB instead of 31–37; the proposal is no mode, since the default already
+  holds less than Rust's 13.0 MiB after a burst.
+- **Open on Windows** (T-0480): D-0156's Windows run came before seven changes measured on
+  Linux only (the small-page prefix, the discard, the 64 KiB margin, the kept reservations,
+  the chunk tested before the slots, the heap fallback, 16 GiB and 8 slots), none compiled
+  with `cl` for a benchmark yet; and `json` was 7% slower than 0.4 there (0.314 s against
+  0.294), not reproduced on Linux.
+
+## 10. Invariants, and the tests that hold them
+
+A change to any of the above must keep these:
+
+1. **Where memory comes from changes nothing a program prints.** `regions_change_nothing`
+   in `crates/dz/tests/run.rs` runs every `tests/run` program again with `DZ_REGIONS=0` and
+   expects its `expected.txt`; the stack's own tests print only `true` lines, true where
+   their rule does not apply, with the numbers on stderr.
+2. **No block is handed out twice or copied short.** `region_reuse` and
+   `region_large_reuse` sum every value back; the sanitizer runs (below) report a reuse
+   AddressSanitizer can see.
+3. **The checking build gives every allocation its own heap block, and memory tracking has
+   no slots, holes or discards**, so the tools see every block and every stale read.
+   `every_program_is_clean_under_sanitizers` (regions on and off),
+   `released_memory_is_caught_under_sanitizers`,
+   `threaded_programs_are_clean_under_thread_sanitizer`: CI's `sanitizers` job, with
+   `--ignored`. `region_arena` prints reuse, so it runs clean under the check and prints
+   its `expected.txt` without.
+4. **What the stack keeps is counted in endings, never timed.** By construction; no test.
+5. **`alloc` stays a size test and a bump**, and `in_chunk` comes before the pool is read
+   (section 8). Held by the benchmarks only.
+6. **A failed reservation falls back to heap chunks, never panics.**
+   `regions_run_without_their_stack` (Linux only) runs eight region-heavy programs under
+   `ulimit -v 4194304` and expects what they print uncapped. **A full stack falls back
+   too**: checked by hand, with `expr` rebuilt on a 64 MiB stack (T-0478); no test.
+7. **A thread's end gives back its stack, and the runtime keeps at most four
+   reservations**: `foreign_thread_regions`.
+8. **The runtime's C is warning-clean** on clang, gcc and `cl /W4` (`CLAUDE.md`, invariant
+   7): the natives are in every program.
+
+The retention rules, each a line of `tests/run/region_stack` or another program's
+`expected.txt` (T-0477, which says what each was seen to fail against):
+
+| Rule | Test, and its line |
+|---|---|
+| A one-off site gives its memory back (section 3) | `region_stack`: "a one-off site gives it back" |
+| A recurring site keeps it | `region_stack`: "a recurring site keeps it" |
+| The decay, `SCOPE_DECAY` | `region_stack`: "a spike is kept through 15 small endings", "and given back at the 16th" |
+| An array that must move goes to a slot, once (section 4) | `region_stack`: "a list past 64 KiB moves once" |
+| The last allocation grows in place past 16 KiB (section 2) | `region_arena`: "into large true" |
+| A one-off region's big holes give their pages back, `SCOPE_DISCARD` (section 5) | `region_stack`: "a one-off map holds its last table", and "a recurring map keeps its holes" |
+| A thread's stack goes as it ends, on a thread C started (section 6) | `foreign_thread_regions`: "address space kept", "memory kept" |
+| The kept reservations, `DZ_PAGES_CACHED` | `foreign_thread_regions`: "reservations kept under three stacks" |
+
+`region_stack` reads what the system says the process holds, through a C library of its
+own (`native/memory.c`): the resident set on Linux, the commit charge and working set on
+Windows. On macOS, and under ThreadSanitizer and AddressSanitizer, whose shadow of a page
+stays resident, the lines that see memory given back hold vacuously (T-0477, T-0482).

@@ -52,8 +52,9 @@ pooling policy tried, close to the replay's ideal.
 - **Holes.** A block of 16 KiB or more takes a hole a moved array left in its region, by
   size class, before bumping.
 - **Unchanged:** `Allocators::Global` is still the C heap (§14.2), and so is everything not
-  in a region. The checking build (`--track-memory`, the sanitizers) keeps regions on the C
-  heap, so the tools still see every block. Threads Dazzle did not start give their stack
+  in a region. The checking build (the sanitizers' builds) keeps regions on the C heap, a
+  block per allocation, so the tools still see every block; memory tracking
+  (`--track-memory`) keeps them on the stack without slots, holes or discards. Threads Dazzle did not start give their stack
   back as they end, like any thread (`tests/run/foreign_thread_regions`, Linux and Windows).
 
 ## Measured

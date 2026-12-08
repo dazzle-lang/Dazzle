@@ -88,7 +88,7 @@ does, so callgrind now measures the stack.
 
 | What | Where |
 |---|---|
-| The sizes: `SCOPE_STACK`, `SCOPE_SLOT`, `SCOPE_SLOTS`; `commit_to` (false once the stack is full); `take_slot`; `has_stack`, `holds` |
-| A full stack falling back to heap chunks (`grow`, `grow_on_stack`, `release`) | `crates/dz_project/src/std/memory/scope_arena.dz` | `crates/dz_project/src/std/memory/scope_pool.dz` |
+| The sizes: `SCOPE_STACK`, `SCOPE_SLOT`, `SCOPE_SLOTS`; `commit_to` (false once the stack is full); `take_slot`; `has_stack`, `holds` | `crates/dz_project/src/std/memory/scope_pool.dz` |
+| A full stack falling back to heap chunks (`grow`, `grow_on_stack`, `release`) | `crates/dz_project/src/std/memory/scope_arena.dz` |
 | `pages_reserve` and the reservations kept for the next thread | `crates/dz_c/src/runtime.rs` |
 | A program holding many threads at once, each with a region (write it beside `short_threads`) | `tests/bench_programs/` |

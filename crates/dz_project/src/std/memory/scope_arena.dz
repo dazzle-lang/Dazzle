@@ -1,6 +1,8 @@
 /// Bytes at the start of every region chunk: the previous chunk, this one's capacity, and,
-/// in the region's current chunk, its first slot or large block and its table of spare blocks. A
-/// multiple of 16, so the memory after it is aligned to 16.
+/// in the region's current chunk, its first slot or large block and its table of spare
+/// blocks; then, in a segment of the region stack, the segment below it and whether its
+/// region has ended (`ScopePool`). A multiple of 16, so the memory after it is aligned to
+/// 16.
 const SCOPE_HEADER: usize = 48
 
 /// The strictest alignment a large block's memory has: its header's, on the C heap's.
@@ -56,7 +58,8 @@ const SCOPE_LARGE: usize = 16384
 /// to the heap (`scoped`). Its memory is not tracked, like `TempArena`'s, but under memory
 /// tracking every block it frees, and everything it held when it ends, is overwritten with
 /// `0xDD`. Where a thread has no stack, and in the checking build, its chunks are the C
-/// heap's (`grow`).
+/// heap's (`grow`). The whole structure, and the test that holds each rule:
+/// `docs/memory.md`.
 ///
 /// A region that is never used costs as little as it can (T-0315): its large blocks are
 /// listed from its current chunk's header, not from a field, and a region holds a chunk

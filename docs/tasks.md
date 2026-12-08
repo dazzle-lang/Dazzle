@@ -441,13 +441,12 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0473](tasks/T-0473-no-compound-assignment-for-bitwise-shift.md)** No compound assignment for bitwise and shift operators: ^^=, &=, |=, <<=, >>= · design, language
 - **[T-0475](tasks/T-0475-literal-typed-let-or-for-binding.md)** A literal-typed let or for binding is i32 though its uses want another type · design, language
 
-## M22 — Placement finished (5 open)
+## M22 — Placement finished (4 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0479](tasks/T-0479-regions-on-targets-without-region-stack.md)** Regions on targets without a region stack · feature, memory
 - **[T-0480](tasks/T-0480-measure-region-stack-last-changes-on.md)** Measure the region stack's last changes on Windows · feature, memory
 - **[T-0482](tasks/T-0482-give-region-stack-pages-back-on.md)** Give region-stack pages back on macOS · feature, memory
-- **[T-0483](tasks/T-0483-runtime-memory-in-one-document.md)** The runtime's memory, in one document · feature, memory
 
 ## none — not scheduled (19 open)
 

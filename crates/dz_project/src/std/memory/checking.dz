@@ -2,7 +2,8 @@
 // region then never hands out memory twice, and memory given up without a free, a
 // container's room past its length, is poisoned, so a read of released memory draws a
 // report rather than reading what is there now. Each is a constant or nothing in any other
-// build, which the C compiler folds away.
+// build, which the C compiler folds away. What the checking build does to regions, and the
+// pages natives below per system: `docs/memory.md`.
 
 /// Whether this build checks memory.
 extern fn memory_checking() -> bool

@@ -8,7 +8,7 @@ const OWNER_HEADER: usize = 16
 const OWNER_CHUNK: usize = 4096
 
 /// Allocations at least this big get a block of their own from the C heap, at their exact
-/// size, given back as soon as they are freed, as in a region (`SCOPE_LARGE`). The arena
+/// size, given back as soon as they are freed. The arena
 /// keeps its chunks from one fill to the next, and a chunk the size of one large block
 /// would be kept too.
 const OWNER_LARGE: usize = 16384

@@ -8,7 +8,7 @@ area: memory
 ---
 
 The region stack was measured on Windows (i7-7700, `cl`) on 2026-12-08 morning
-(`tests/bench_programs/frame_systems/windows-stack-2026-12-08.md`). Six changes since were
+(`tests/bench_programs/frame_systems/windows-stack-2026-12-08.md`). Seven changes since were
 measured on Linux only (T-0476):
 
 1. a reservation's first 4 MiB in small pages (no effect on Windows expected);

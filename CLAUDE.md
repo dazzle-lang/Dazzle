@@ -78,6 +78,9 @@ Each is a folder of small files, so read the one you need rather than all of it.
 - **`docs/testing.md`** — the test map: which corpus covers what.
 - **`docs/soundness-ties.md`** — why ties are sound: what each rule of §6.7 is for and what is
   trusted. A change to a ties rule is checked against it.
+- **`docs/memory.md`** — where a program's memory comes from at run time: the region stack,
+  what it keeps, slots, holes, threads, the heap fallback, per system, and the test that
+  holds each rule. A change to `std/memory`'s regions or the pages natives keeps it true.
 - **`docs/roadmap.md`** — the release's plan as users read it; the website's roadmap page and
   "not built yet" tables are made from it. A row names the tasks that build it, so closing
   them marks it done: add a row when the plan grows, and split a task that covers more than

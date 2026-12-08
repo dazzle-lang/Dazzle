@@ -482,8 +482,8 @@ fn regions_change_nothing() {
 /// Regions where a thread cannot reserve its region stack (T-0476, D-0156): a
 /// process whose address space is capped, as a 32-bit one's is or Valgrind's, takes its
 /// regions' chunks from the heap and prints what it prints uncapped. Linux only, where a
-/// shell's `ulimit -v` caps a process's address space (`RLIMIT_AS`); 4 GiB is far under a
-/// stack's 64 and over what these programs use.
+/// shell's `ulimit -v` caps a process's address space (`RLIMIT_AS`); 4 GiB is under a
+/// stack's 16 and over what these programs use.
 #[cfg(target_os = "linux")]
 #[test]
 fn regions_run_without_their_stack() {

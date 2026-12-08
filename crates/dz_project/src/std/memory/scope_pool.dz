@@ -24,8 +24,8 @@ const SCOPE_DECAY: usize = 16
 /// The address space of one slot, where an array that grows below the top of the stack goes
 /// to grow where it is; and how many slots a thread has, reserved together the first time
 /// one is needed. The most any benchmark held at once is 3 (`json`), the biggest 128 MiB
-/// (`parse_then_build`); an array past its slot, or a fourth beyond the eighth, grows on the
-/// heap (T-0478).
+/// (`parse_then_build`); an array past its slot, or a ninth, moves as it would without
+/// slots, into its region's chunks (T-0478).
 const SCOPE_SLOT: usize = 1073741824
 const SCOPE_SLOTS: usize = 8
 
@@ -41,7 +41,7 @@ const SCOPE_SLOT_STEP: usize = 65536
 /// committed as it is used, and the slots arrays grow in. What the stack keeps committed
 /// follows the regions that recur, counted in endings, never timed (`ended`). The thread's
 /// end gives it all back (`Drop`), and the runtime keeps the reservations for the next
-/// thread.
+/// thread. The whole structure, and the test that holds each rule: `docs/memory.md`.
 ///
 /// Where the reservation fails (`has_stack`), and in the checking build, regions take chunks
 /// from the C heap instead, untracked like `TempArena`'s: the pool keeps a chunk a region
@@ -61,8 +61,8 @@ struct ScopePool {
     /// segment below it and whether its region has ended. The top segment grows where it is;
     /// a region whose chunk is not on top starts a new segment there. A region that ends
     /// marks its segments dead, and the top comes down past every dead segment on it, so
-    /// the range is used again from there by the next region. Nothing is given back to the
-    /// system: what was committed stays, at the most the thread's regions held at once.
+    /// the range is used again from there by the next region. What stays committed above
+    /// the top is `ended`'s to decide.
     m_base:      ^mut u8 = null
     m_top:       usize = 0
     m_committed: usize = 0

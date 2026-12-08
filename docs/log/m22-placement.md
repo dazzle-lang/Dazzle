@@ -1073,3 +1073,8 @@ none at 16. A stack that fills now falls back to heap chunks too, where it panic
 region may then hold both kinds, and `release` tells them apart by address
 (`ScopePool::holds`). `expr` on a 64 MiB stack ran to the same checksum, 4% slower.
 Windows' costs by size are T-0480's.
+
+## The runtime's memory in one document (T-0483; 2026-12-08)
+
+`docs/memory.md` is the region stack as it is, for whoever changes it: the parts, what it
+keeps, slots, holes, threads, the heap fallback, per system, costs, and each rule's test.
