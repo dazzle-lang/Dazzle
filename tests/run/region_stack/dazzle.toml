@@ -1,0 +1,18 @@
+[module]
+name    = "region_stack"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+native = { cpp = "memory" }
+
+[cpp.libs.memory]
+root         = "native"
+sources      = ["*.c"]
+include_dirs = ["."]
+import       = ["memory.h"]
+keeps        = []
+thread_safe  = ["reserved_mib", "committed_mib", "resident_mib", "shows_pages_given_back"]
+
+[build]
+output = "executable"

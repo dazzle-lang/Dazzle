@@ -3,6 +3,11 @@
 // memory of the thread's own, which it gets the first time it opens one and gives back as it
 // ends (spec §7.7, §14.6). Started and ended a few hundred times, one after another, the
 // process must not keep any of it: not its address space, not its memory.
+//
+// And the reservations kept for the next thread (D-0156, T-0477): a thread's region stack is
+// 16 GiB of address space, which a thread that ends leaves to the next rather than give it
+// back to the system, up to four of them (`DZ_PAGES_CACHED` in the runtime). A thousand
+// threads, each taking one, keep no more than that.
 
 /// A region of a few MiB on the calling thread: a list nothing outside this call keeps.
 fn work(id: i32) {
@@ -19,7 +24,20 @@ fn work(id: i32) {
     }
 }
 
+/// A small region on the calling thread, which is enough for it to take a region stack.
+fn touch(id: i32) {
+    let mut xs = List<u64>()
+    for i in 0..1000 {
+        xs.push(i as u64 + id as u64)
+    }
+    if xs[999] == 0 {
+        println!("empty")
+    }
+}
+
 fn main() {
+    // What the process reserves before any region is opened, on any thread.
+    let start = native::reserved_mib()
     // A few first, so what the C library and the system keep for threads is there before
     // the count starts.
     native::run_threads(work, 8)
@@ -32,10 +50,19 @@ fn main() {
     // Whether a thread's regions had address space of their own while it ran, which they
     // do only with regions on: on stderr, since every run test prints the same either way.
     // Read it when the checks below pass, to see they had something to check.
-    eprintln!("held while running {} MiB", native::reserved_mib_in_thread() - reserved)
+    eprintln!("held while running {} MiB", native::reserved_mib_in_thread() - start)
     // Less than one thread's: 16 GiB of address space, 64 MiB of memory.
     println!("address space kept {}", kept_reserved < 16384)
     // Under AddressSanitizer the memory is the sanitizer's to keep, so only the address
     // space is checked there.
     println!("memory kept {}", native::measures_memory() == 0 || kept_committed < 64)
+
+    // The reservations kept for the next thread: under three stacks' worth more than the
+    // process had before its first region, where each thread taking a new one would leave
+    // four, and each keeping its own a thousand.
+    native::run_threads(touch, 1000)
+    let kept = native::reserved_mib() - start
+    eprintln!("after 1,208 threads, {} MiB more address space than at the start", kept)
+    println!("threads 1000")
+    println!("reservations kept under three stacks {}", kept < 3 * 16384)
 }

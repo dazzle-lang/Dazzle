@@ -1,3 +1,5 @@
 threads 200
 address space kept true
 memory kept true
+threads 1000
+reservations kept under three stacks true

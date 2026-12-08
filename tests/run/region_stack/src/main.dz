@@ -1,0 +1,222 @@
+// The region stack's rules (D-0156, T-0477; spec §14.6): what a thread's regions keep of
+// the memory they built, and what they give back. Each check reads what the system says the
+// process holds, through a small C library, around regions this program opens.
+//
+// Every `tests/run` program prints the same with regions off (`regions_change_nothing`), and
+// under memory tracking, where a region has no slots and keeps its holes, and under the
+// sanitizers' checking build, where it has no stack. So each line is true where its rule
+// does not apply, and the numbers go to stderr. Where the rule applies is read from the
+// program itself: a region stack is 16 GiB of address space, which the first region to
+// allocate on a thread reserves.
+//
+// Each rule runs on a thread of its own, joined before the next starts: what one thread's
+// regions keep (a recurring site's peak, which the decay counts against) is that thread's,
+// and would change what the next rule sees on the same thread.
+
+/// A page of memory: a list of them touches 4 KiB a push, so 64 MiB is 16,384 pushes, which
+/// even a debug build makes at once.
+struct Page {
+    pub words: [512]u64
+}
+
+/// 64 MiB of pages.
+const PAGES: usize = 16384
+
+/// Grow `xs`, in its caller's region, by `pages` pages; what the process has committed
+/// then, while that region holds them.
+fn fill(xs: &mut List<Page>, pages: usize) -> i32 kills xs@items {
+    for i in 0..pages {
+        let mut p = Page{}
+        p.words[0] = i as u64
+        xs.push(p)
+    }
+    return native::committed_mib()
+}
+
+/// A region that allocates: on the region stack, the thread's first reserves it.
+fn probe() -> usize {
+    let mut xs = List<u64>()
+    xs.push(1)
+    return xs.len()
+}
+
+/// Whether a region overwrites what it frees with `0xDD`, which only memory tracking does
+/// (`--track-memory`, spec §14.2): a tracked build gives no list a slot and keeps a freed
+/// block's pages. Asked only where regions are on the stack, which the checking build's
+/// never are, so the freed block is still memory the arena holds.
+fn tracked() -> bool {
+    let mut arena = ScopeArena{}
+    let p = arena.alloc(16, 8)
+    unsafe {
+        p[0] = 17
+    }
+    arena.free(p, 16, 8)
+    return unsafe {
+        p[0] == 0xDD
+    }
+}
+
+/// Rule 1: a site opened once.
+fn once() -> i32 {
+    let mut xs = List<Page>()
+    return fill(&mut xs, PAGES)
+}
+
+/// 1. A one-off site gives its memory back (`ScopePool::ended`, a site's first ending):
+/// after it ends, the process is back within `SCOPE_MARGIN` and a few MiB of noise.
+fn one_off(stack: bool, shows: bool) {
+    let base = native::committed_mib()
+    let held = once() - base
+    let kept = native::committed_mib() - base
+    eprintln!("one-off: held {} MiB, then {} MiB", held, kept)
+    println!("a one-off site built 64 MiB {}", held >= 56)
+    println!("a one-off site gives it back {}", !(stack && shows) || kept < 8)
+}
+
+/// Rule 2: a site opened on every frame.
+fn every_frame() -> i32 {
+    let mut xs = List<Page>()
+    return fill(&mut xs, PAGES)
+}
+
+/// 2. A recurring site keeps its memory, which is what saves the next opening its faults:
+/// from its second ending on, the process stays within a MiB or two of the peak. Its first
+/// ending is a one-off's, which gives it back.
+fn recurring(stack: bool) {
+    let base = native::committed_mib()
+    let mut least = 1 << 30
+    for i in 0..20 {
+        let top = every_frame()
+        let after = native::committed_mib()
+        if i == 0 {
+            eprintln!("every frame: the first ends at {} MiB of {}", after - base, top - base)
+        } else if after - top < least {
+            least = after - top
+        }
+    }
+    eprintln!("every frame: the 2nd to 20th endings at least {} MiB from the peak", least)
+    println!("a recurring site keeps it {}", !stack || least >= -2)
+}
+
+/// Rule 3: a site whose openings are small but for a spike.
+fn spiky(pages: usize) -> i32 {
+    let mut xs = List<Page>()
+    return fill(&mut xs, pages)
+}
+
+/// 3. The decay (`SCOPE_DECAY`): a site that peaked at 64 MiB, then ends 16 times under
+/// seven eighths of that, keeps it through the 15th and gives it back at the 16th. Its first
+/// ending is a one-off's; the second sets the peak.
+fn decay(stack: bool, shows: bool) {
+    let base = native::committed_mib()
+    spiky(PAGES)
+    let peak = spiky(PAGES)
+    let mut after_15 = 0
+    let mut after_16 = 0
+    for i in 1..17 {
+        spiky(16)
+        if i == 15 {
+            after_15 = native::committed_mib()
+        }
+        if i == 16 {
+            after_16 = native::committed_mib()
+        }
+    }
+    eprintln!("decay: peak {} MiB, after 15 {}, after 16 {}", peak - base, after_15 - base, after_16 - base)
+    println!("a spike is kept through 15 small endings {}", !stack || after_15 + 2 >= peak)
+    // Down from the peak, not only near where the thread started: had nothing been given
+    // back since a thread before this one, the two would be the same.
+    println!("and given back at the 16th {}", !(stack && shows) || peak - after_16 >= 48)
+}
+
+/// Where a list's elements are now.
+fn address(xs: &List<Page>) -> usize {
+    let first: ^Page = &xs[0]
+    return unsafe {
+        first as usize
+    }
+}
+
+/// 4. An array that must move to grow, since a later value sits above it, goes to a slot
+/// once it is 64 KiB or more (`SCOPE_BIG`) and grows there without moving: its elements'
+/// address changes once past 64 KiB, and never again up to 64 MiB.
+fn slotted(slots: bool) {
+    let mut xs = List<Page>()
+    xs.reserve(15)
+    xs.push(Page{})
+    let mut later = List<u64>()
+    later.push(1)
+    let mut at = address(&xs)
+    let mut moves = 0
+    for i in 1..PAGES {
+        let mut p = Page{}
+        p.words[0] = i as u64
+        xs.push(p)
+        // Something built after the list on every pass, so that on the stack it is never
+        // the top for long, and a list that grows there moves.
+        later.push(i as u64)
+        let now = address(&xs)
+        if now != at {
+            if xs.capacity() * 4096 >= 65536 {
+                moves += 1
+            }
+            eprintln!("slotted: moved at {} pages, to a capacity of {}", xs.len(), xs.capacity())
+            at = now
+        }
+    }
+    let intact = later.len() == PAGES && xs[PAGES - 1].words[0] == (PAGES - 1) as u64
+    eprintln!("slotted: {} moves past 64 KiB", moves)
+    println!("a list past 64 KiB moves once {}", intact && (!slots || moves == 1))
+}
+
+/// Rule 6: a map grown to a 32 MiB table in a region: the memory the process gained by its
+/// end, and its last table, in MiB.
+struct Grown {
+    pub held:  i32
+    pub table: i32
+}
+
+fn grown_map() -> Grown {
+    let before = native::resident_mib()
+    let mut m = HashMap<u64, u64>()
+    for i in 0..1500000 {
+        m.insert(i as u64, i as u64)
+    }
+    let held = native::resident_mib() - before
+    let table = m.slot_count() * 17 / 1048576
+    eprintln!("map of {} slots: holds {} MiB, its table {} MiB", m.slot_count(), held, table)
+    return Grown{ held: held, table: table as i32 }
+}
+
+/// 6. A big hole in a one-off region gives its pages back (`SCOPE_DISCARD`): a map that
+/// doubled to its last table holds about that table, not every one it doubled through.
+/// Opened again, the site recurs and keeps its holes, which shows the first was a difference.
+fn holes(discards: bool) {
+    let first = grown_map()
+    let again = grown_map()
+    // At least its table, so that memory resident before the map began counts for nothing;
+    // under seven fifths of it, where every table it doubled through would be about twice.
+    let last = first.held + 4 >= first.table && first.held * 5 < first.table * 7
+    println!("a one-off map holds its last table {}", !discards || last)
+    println!("a recurring map keeps its holes {}", !discards || again.held * 5 > again.table * 8)
+}
+
+fn main() {
+    let reserved = native::reserved_mib()
+    probe()
+    // A stack is 16 GiB; a region on the heap, or the heap, reserves nothing like half that.
+    let stack = native::reserved_mib() - reserved >= 8192
+    let slots = stack && !tracked()
+    let shows = native::shows_pages_given_back() == 1
+    eprintln!("on the stack {}, with slots {}, given back seen {}", stack, slots, shows)
+    let mut t1 = spawn(one_off, stack, shows)
+    t1.join()
+    let mut t2 = spawn(recurring, stack)
+    t2.join()
+    let mut t3 = spawn(decay, stack, shows)
+    t3.join()
+    let mut t4 = spawn(slotted, slots)
+    t4.join()
+    let mut t6 = spawn(holes, slots && shows)
+    t6.join()
+}

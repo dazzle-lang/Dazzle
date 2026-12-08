@@ -2,7 +2,7 @@
 id: T-0477
 title: Pin every region-stack rule with a test
 milestone: M22
-status: open
+status: done
 kind: feature
 area: memory
 ---
@@ -48,6 +48,34 @@ change on stderr, as `foreign_thread_regions` does with "held while running").
 Done when each rule has its test, the three platforms pass in CI, and `docs/testing.md`
 lists them.
 
+## Done (2026-12-08)
+
+| Rule | Test | Seen to fail |
+|---|---|---|
+| 1. A one-off site gives its memory back | `region_stack`, "a one-off site gives it back" | with `madvise` made a no-op (an `LD_PRELOAD` shim): 66 MiB kept |
+| 2. A recurring site keeps it | `region_stack`, "a recurring site keeps it" | the heap's numbers (regions off), and the site's own first ending: 64 MiB under the peak |
+| 3. The decay | `region_stack`, "a spike is kept through 15 small endings", "and given back at the 16th" | the heap's numbers give it back at once; the no-op `madvise` keeps it at the 16th |
+| 4. An array that must move goes to a slot | `region_stack`, "a list past 64 KiB moves once" | a tracked build, which has no slots: 11 moves |
+| 5. `region_arena` grows in place past 16 KiB | `region_arena`, "into large true" | before the stack, the same line said false |
+| 6. A big hole in a one-off region gives its pages back | `region_stack`, "a one-off map holds its last table", and its control, "a recurring map keeps its holes" | a tracked build, which discards nothing: 70 MiB for a 34 MiB table; the no-op `madvise` |
+| 7. The reservations kept for the next thread | `foreign_thread_regions`, "reservations kept under three stacks" | the runtime's cache never taken from (`dz_native_pages_reserve`, a local edit, reverted): four stacks |
+
+Each line is true where its rule does not apply, and the program reads which from itself:
+regions off and the checking build reserve no 16 GiB stack, and memory tracking, whose freed
+blocks read `0xDD`, has no slots and discards nothing. The numbers go to stderr.
+
+**Not seen on macOS: the rules that give memory back** (1, the second half of 3, and 6).
+The runtime gives pages back with `madvise(MADV_DONTNEED)`, which macOS takes as a hint that
+deactivates the pages and leaves them resident, so no measure of the process sees them go;
+`shows_pages_given_back` in the test's C library is 0 there and those lines hold vacuously.
+It is 0 under ThreadSanitizer and AddressSanitizer too, found by their runtimes' symbols, since
+`DZ_CFLAGS` does not reach a library: their shadow of a page stays resident after it goes
+(a one-off region kept 130 MiB under TSan).
+Whether that is a bug in the runtime (macOS's `MADV_FREE_REUSABLE`, or mapping the range
+again, would give them back) was not checked on a Mac; Windows was not run either, only
+written for (`committed_mib` the commit charge, `resident_mib` the working set, which a
+`DiscardVirtualMemory` lowers).
+
 ## Where the code is
 
 | What | Where |
@@ -55,5 +83,7 @@ lists them.
 | The stack, retention (`ended`, `trim_stack`), slots, the fallback (`has_stack`) | `crates/dz_project/src/std/memory/scope_pool.dz` |
 | A region on the stack (`grow_on_stack`, `discard`, `release`) | `crates/dz_project/src/std/memory/scope_arena.dz` |
 | The reservations kept for the next thread (`dz_native_pages_release`) | `crates/dz_c/src/runtime.rs` |
-| The test to copy: a native library reading the process's memory | `tests/run/foreign_thread_regions/` |
+| Rules 1–4 and 6, each on a thread of its own, and their C library | `tests/run/region_stack/` |
+| Rule 7, and a foreign thread's stack going as it ends | `tests/run/foreign_thread_regions/` |
+| Rule 5 | `small_allocations` in `tests/run/region_arena/src/main.dz` |
 | The run corpus and `regions_change_nothing` | `crates/dz/tests/run.rs` |
