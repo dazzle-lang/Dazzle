@@ -1,7 +1,7 @@
 /// Bytes at the start of every region chunk: the previous chunk, this one's capacity, and,
 /// in the region's current chunk, its first large block and its table of kept blocks. A
 /// multiple of 16, so the memory after it is aligned to 16.
-const SCOPE_HEADER: usize = 32
+const SCOPE_HEADER: usize = 48
 
 /// The strictest alignment a large block's memory has: its header's, on the C heap's.
 const SCOPE_LARGE_ALIGN: usize = 16
@@ -14,10 +14,17 @@ const SCOPE_LARGE_HEADER: usize = 32
 
 /// The size classes of the small blocks a region keeps for reuse, one for each bit width
 /// below `SCOPE_LARGE`'s (T-0398).
-const SCOPE_CLASSES: usize = 14
+const SCOPE_CLASSES: usize = 48
 
 /// The smallest chunk a region asks the pool for.
 const SCOPE_CHUNK: usize = 65536
+
+/// What a segment of the region stack is made or grown by at least (experiment, T-0473).
+const SCOPE_STEP: usize = 16384
+
+/// An array this big that must move to grow, because something was built after it, moves to a
+/// slot of its own instead, where it grows from then on without moving (experiment, T-0473).
+const SCOPE_BIG: usize = 65536
 
 /// Allocations at least this big get a block of their own, given back as soon as they are
 /// freed. A growing container's outgrown arrays then go back at once, as on the heap,
@@ -51,11 +58,17 @@ pub struct ScopeArena {
     m_chunk: ^mut u8 = null
     m_used:  usize = 0
     m_cap:   usize = 0
+    /// Where the region is in the source, set where it is declared (experiment, T-0473).
+    m_site:  usize = 0
 
     /// A new chunk big enough for `size` bytes at `align`, in front of the current one. Each
     /// is at least twice the last, so a container that keeps growing settles in a few chunks
     /// rather than taking one per resize (T-0099). The list of large blocks moves to it.
     fn grow(&mut self, size: usize, align: usize) {
+        if !memory_checking() {
+            self.grow_on_stack(size, align)
+            return
+        }
         let wanted = SCOPE_HEADER + align + size
         let mut cap = if m_cap * 2 > SCOPE_CHUNK {
             m_cap * 2
@@ -85,6 +98,88 @@ pub struct ScopeArena {
             // The checking build (T-0370): a chunk holds one allocation and has no room for
             // another, so nothing is bumped into memory a freed value held.
             m_cap = 0
+        }
+    }
+
+    /// Room for `size` bytes at `align` on the thread's region stack (experiment, T-0473):
+    /// the current chunk grown where it is when it is the top segment, or else a new segment
+    /// on top, which the region's chunks then continue in.
+    fn grow_on_stack(&mut self, size: usize, align: usize) {
+        if m_chunk != null {
+            let need = self.aligned(align) + size
+            let cap = (need + SCOPE_STEP - 1) / SCOPE_STEP * SCOPE_STEP
+            let grown = unsafe {
+                SCOPE_POOL.extend(m_chunk, cap)
+            }
+            if grown {
+                m_cap = cap
+                return
+            }
+        }
+        let cap = (SCOPE_HEADER + align + size + SCOPE_STEP - 1) / SCOPE_STEP * SCOPE_STEP
+        let spare = self.spare()
+        let slots = self.large()
+        let chunk = unsafe {
+            SCOPE_POOL.push_segment(cap)
+        }
+        unsafe {
+            let header = chunk as ^mut ^mut u8
+            header[0] = m_chunk
+            header[2] = slots
+            header[3] = spare
+        }
+        m_chunk = chunk
+        m_cap = cap
+        m_used = SCOPE_HEADER
+    }
+
+    /// A slot of the thread's with room for `size` bytes after its header, or null. Like
+    /// `new_large`, what it returns is the region's to give back, not the pool's.
+    fn new_slot(size: usize) -> ^mut u8 {
+        return unsafe {
+            SCOPE_POOL.take_slot(SCOPE_SLOT_HEADER + size)
+        }
+    }
+
+    /// A slot for an array of `size` bytes, listed first among the region's, or null when the
+    /// thread has none free (experiment, T-0473). The list is the large blocks' of the
+    /// checking build, which has no slots.
+    fn alloc_slot(&mut self, size: usize) -> ^mut u8 in self@* {
+        let slot = ScopeArena::new_slot(size)
+        if slot == null {
+            return null
+        }
+        let first = self.large()
+        unsafe {
+            let links = slot as ^mut ^mut u8
+            links[0] = null
+            links[1] = first
+            if first != null {
+                (first as ^mut ^mut u8)[0] = slot
+            }
+        }
+        self.set_large(slot)
+        return unsafe {
+            &mut slot[SCOPE_SLOT_HEADER]
+        }
+    }
+
+    /// An array in a slot freed before its region ends: the slot goes back to the thread.
+    fn free_slot(&mut self, p: ^mut u8) {
+        unsafe {
+            let slot = (p as usize - SCOPE_SLOT_HEADER) as ^mut u8
+            let links = slot as ^mut ^mut u8
+            let prev = links[0]
+            let next = links[1]
+            if prev == null {
+                self.set_large(next)
+            } else {
+                (prev as ^mut ^mut u8)[1] = next
+            }
+            if next != null {
+                (next as ^mut ^mut u8)[0] = prev
+            }
+            SCOPE_POOL.give_slot(slot)
         }
     }
 
@@ -128,6 +223,9 @@ pub struct ScopeArena {
             }
         }
         let k = (63 - (size as u64).leading_zeros()) as usize
+        if k >= SCOPE_CLASSES {
+            return
+        }
         unsafe {
             let heads = table as ^mut ^mut u8
             (p as ^mut ^mut u8)[0] = heads[k]
@@ -177,7 +275,7 @@ pub struct ScopeArena {
     /// C heap and goes back to it when it is freed or the region ends, so AddressSanitizer
     /// sees a read of it afterwards as one of freed memory.
     fn is_large(size: usize, align: usize) -> bool {
-        return (size >= SCOPE_LARGE || memory_checking()) && align <= SCOPE_LARGE_ALIGN
+        return memory_checking() && align <= SCOPE_LARGE_ALIGN
     }
 
     /// An allocation `alloc`'s pointer bump does not cover: a large block, or a chunk
@@ -185,6 +283,14 @@ pub struct ScopeArena {
     fn alloc_slow(&mut self, size: usize, align: usize) -> ^mut u8 in self@* {
         if ScopeArena::is_large(size, align) {
             return self.alloc_large(size)
+        }
+        // A large block takes a hole one freed before it, as a map's new table takes the
+        // space its last one left (experiment, T-0473).
+        if size >= SCOPE_LARGE && !memory_checking() {
+            let q = self.take_spare(size, align)
+            if q != null {
+                return q
+            }
         }
         let mut start = self.aligned(align)
         if m_chunk == null || start + size > m_cap {
@@ -441,6 +547,26 @@ impl Allocator for ScopeArena {
         if self.resize_in_place(p, old_size, new_size, align) {
             return p
         }
+        // A big array that cannot grow where it is moves to a slot, where it grows in place
+        // from then on (experiment, T-0473). Not under memory tracking, which overwrites what
+        // is freed.
+        #if !TRACK_MEMORY {
+            if p != null && new_size >= SCOPE_BIG && align <= SCOPE_SLOT_HEADER && !memory_checking() {
+                let q = self.alloc_slot(new_size)
+                if q != null {
+                    let kept = if old_size < new_size {
+                        old_size
+                    } else {
+                        new_size
+                    }
+                    unsafe {
+                        memcpy(q, p, kept)
+                    }
+                    self.free(p, old_size, align, loc)
+                    return q
+                }
+            }
+        }
         // A large block that stays large and outgrew its capacity moves to a block the pool
         // keeps, or is resized where the C library can, but not under memory tracking, which
         // moves it and overwrites the old (T-0131).
@@ -475,6 +601,13 @@ impl Allocator for ScopeArena {
         }
         if ScopeArena::is_large(size, align) {
             self.free_large(p)
+            return
+        }
+        let slotted = unsafe {
+            SCOPE_POOL.in_slots(p)
+        }
+        if slotted {
+            self.free_slot(p)
             return
         }
         #if TRACK_MEMORY {
@@ -520,12 +653,30 @@ impl Allocator for ScopeArena {
         if ScopeArena::is_large(old_size, align) || ScopeArena::is_large(new_size, align) {
             return ScopeArena::resize_large(p, old_size, new_size, align)
         }
+        let slotted = unsafe {
+            SCOPE_POOL.in_slots(p)
+        }
+        if slotted {
+            return unsafe {
+                SCOPE_POOL.grow_slot((p as usize - SCOPE_SLOT_HEADER) as ^mut u8, SCOPE_SLOT_HEADER + new_size)
+            }
+        }
         if m_chunk == null || (p as usize) < m_chunk as usize {
             return false
         }
         let offset = p as usize - m_chunk as usize
-        if offset + old_size != m_used || offset + new_size > m_cap {
+        if offset + old_size != m_used {
             return false
+        }
+        if offset + new_size > m_cap {
+            let cap = (offset + new_size + SCOPE_STEP - 1) / SCOPE_STEP * SCOPE_STEP
+            let grown = unsafe {
+                SCOPE_POOL.extend(m_chunk, cap)
+            }
+            if !grown {
+                return false
+            }
+            m_cap = cap
         }
         #if TRACK_MEMORY {
             // Shrunk in place: the tail it gave up is dead.
@@ -563,7 +714,11 @@ impl ScopeArena {
         while block != null {
             unsafe {
                 let next = (block as ^mut ^mut u8)[1]
-                ScopeArena::release_large(block)
+                if memory_checking() {
+                    ScopeArena::release_large(block)
+                } else {
+                    SCOPE_POOL.give_slot(block)
+                }
                 block = next
             }
         }
@@ -584,9 +739,15 @@ impl ScopeArena {
                     // Not kept for the next region, which would bump through it again.
                     c_free(chunk)
                 } else {
-                    SCOPE_POOL.give(chunk)
+                    SCOPE_POOL.drop_segment(chunk)
                 }
                 chunk = prev
+            }
+        }
+        // What the stack keeps for the next region: `ScopePool::ended`.
+        if !memory_checking() {
+            unsafe {
+                SCOPE_POOL.ended(m_site)
             }
         }
     }

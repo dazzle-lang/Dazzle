@@ -6,6 +6,31 @@ const SCOPE_CACHED: usize = 16
 /// keeps the same blocks on a slow machine as on a fast one.
 const SCOPE_WINDOW: usize = 256
 
+/// The address space each thread reserves for its region stack (experiment, T-0473).
+const SCOPE_STACK: usize = 68719476736
+
+/// What the region stack commits at a time, past what it needs.
+const SCOPE_COMMIT: usize = 1048576
+
+/// Slots in the table of region sites seen on this thread.
+const SCOPE_SITES: usize = 512
+
+/// How many times the site that set the stack's peak may end well below it before the peak
+/// comes down to what it uses now, and the memory above goes back.
+const SCOPE_DECAY: usize = 16
+
+/// The address space of one slot, where an array that grows below the top of the stack goes
+/// to grow where it is (experiment, T-0473); and how many slots a thread has.
+const SCOPE_SLOT: usize = 1073741824
+const SCOPE_SLOTS: usize = 64
+
+/// Bytes at the start of a slot: the region's slots before and after it. 64, so what follows
+/// is aligned for anything a region holds.
+pub(module) const SCOPE_SLOT_HEADER: usize = 64
+
+/// What a slot commits by at least.
+const SCOPE_SLOT_STEP: usize = 65536
+
 /// The memory regions have finished with, kept for the next region on this thread (spec
 /// §14.6, T-0117, T-0471; experiment, T-0473). Its memory is the C heap's, untracked like
 /// `TempArena`'s.
@@ -47,6 +72,313 @@ struct ScopePool {
     m_peak:      usize = 0
     m_peak_last: usize = 0
     m_tick:      usize = 0
+
+    /// The region stack (experiment, T-0473): every region on this thread bumps into
+    /// segments of one reserved range. A segment is a chunk with two more header words, the
+    /// segment below it and whether its region has ended. The top segment grows where it is;
+    /// a region whose chunk is not on top starts a new segment there. A region that ends
+    /// marks its segments dead, and the top comes down past every dead segment on it, so
+    /// the range is used again from there by the next region. Nothing is given back to the
+    /// system: what was committed stays, at the most the thread's regions held at once.
+    m_base:      ^mut u8 = null
+    m_top:       usize = 0
+    m_committed: usize = 0
+    m_top_seg:   ^mut u8 = null
+
+    /// The region sites this thread has ended a region of, one per slot by their hash; a
+    /// site that has not, or was pushed out by another, ends its first region giving back
+    /// what the stack holds above its top. Allocated when first needed.
+    m_sites:     ^mut usize = null
+
+    /// What the stack keeps committed for: the most its top reached before the site
+    /// `m_peak_site` ended, and how many of that site's endings since fell well short of it;
+    /// and the most the top has reached since that site last ended.
+    m_stack_peak: usize = 0
+    m_peak_site: usize = 0
+    m_misses:    usize = 0
+    m_high:      usize = 0
+
+    /// The slots (experiment, T-0473): `SCOPE_SLOTS` ranges of `SCOPE_SLOT` bytes reserved
+    /// together, which ones a region holds, and how much of each is committed. A slot a
+    /// region gives back keeps its pages for the next array, whatever its size, since every
+    /// slot has room for any; the stack's trims give them back to the system.
+    m_slots:      ^mut u8 = null
+    m_slot_held:  u64 = 0
+    m_slot_pages: ^mut usize = null
+
+    /// Whether `p` is in a slot.
+    pub(module) fn in_slots(&self, p: ^mut u8) -> bool {
+        return m_slots != null && p as usize >= m_slots as usize && (p as usize) < m_slots as usize + SCOPE_SLOTS * SCOPE_SLOT
+    }
+
+    /// A free slot with at least `bytes` committed, the one with the most pages if none has
+    /// that many, or null when every slot is held.
+    pub(module) fn take_slot(&mut self, bytes: usize) -> ^mut u8 in self@* {
+        if m_slots == null {
+            m_slots = pages_reserve(SCOPE_SLOTS * SCOPE_SLOT)
+            if m_slots == null {
+                return null
+            }
+            m_slot_pages = unsafe {
+                c_malloc(SCOPE_SLOTS * sizeof(usize)) as ^mut usize
+            }
+            for i in 0..SCOPE_SLOTS {
+                unsafe {
+                    m_slot_pages[i] = 0
+                }
+            }
+        }
+        let mut best = SCOPE_SLOTS
+        for i in 0..SCOPE_SLOTS {
+            if m_slot_held & (1 as u64 << i as u64) == 0 {
+                let pages = unsafe {
+                    m_slot_pages[i]
+                }
+                if best == SCOPE_SLOTS {
+                    best = i
+                } else {
+                    let had = unsafe {
+                        m_slot_pages[best]
+                    }
+                    // The fewest pages that are enough; if none is, the most.
+                    let better = if had >= bytes {
+                        pages >= bytes && pages < had
+                    } else {
+                        pages > had
+                    }
+                    if better {
+                        best = i
+                    }
+                }
+            }
+        }
+        if best == SCOPE_SLOTS {
+            return null
+        }
+        let slot: ^mut u8 = unsafe {
+            &mut m_slots[best * SCOPE_SLOT]
+        }
+        if !self.grow_slot(slot, bytes) {
+            return null
+        }
+        m_slot_held = m_slot_held | (1 as u64 << best as u64)
+        return unsafe {
+            slot
+        }
+    }
+
+    /// Commit `slot` up to `bytes`, at least doubling what it has; false past its end.
+    pub(module) fn grow_slot(&mut self, slot: ^mut u8, bytes: usize) -> bool {
+        if bytes > SCOPE_SLOT {
+            return false
+        }
+        let i = (slot as usize - m_slots as usize) / SCOPE_SLOT
+        let had = unsafe {
+            m_slot_pages[i]
+        }
+        if bytes <= had {
+            return true
+        }
+        let mut want = if bytes > had * 2 {
+            bytes
+        } else {
+            had * 2
+        }
+        want = (want + SCOPE_SLOT_STEP - 1) / SCOPE_SLOT_STEP * SCOPE_SLOT_STEP
+        if want > SCOPE_SLOT {
+            want = SCOPE_SLOT
+        }
+        let at: ^mut u8 = unsafe {
+            &mut slot[had]
+        }
+        if !pages_commit(at, want - had) {
+            return false
+        }
+        unsafe {
+            m_slot_pages[i] = want
+        }
+        return true
+    }
+
+    /// A region gave `slot` back: free, its pages kept.
+    pub(module) fn give_slot(&mut self, slot: ^mut u8) {
+        let i = (slot as usize - m_slots as usize) / SCOPE_SLOT
+        m_slot_held = m_slot_held & ~(1 as u64 << i as u64)
+    }
+
+    /// A region of `site` ended (experiment, T-0473). A site's first ending gives back what
+    /// is committed above the top: a one-off is not kept. Past that, the stack keeps memory
+    /// for the most a recurring site reached; when that site ends `SCOPE_DECAY` times in a
+    /// row at under seven eighths of it, the peak comes down to what it reached the last
+    /// time and the rest goes back. A frame whose spike comes back at least that often keeps
+    /// its memory; a server's worker gives a big request's back after a few ordinary ones.
+    /// Counted in endings, not timed.
+    pub(module) fn ended(&mut self, site: usize) {
+        if !self.recurs(site) {
+            self.trim_stack(m_top)
+            self.trim_slots()
+            m_high = m_top
+            return
+        }
+        if m_high > m_stack_peak {
+            m_stack_peak = m_high
+            m_peak_site = site
+            m_misses = 0
+        } else if site == m_peak_site {
+            if m_high * 8 >= m_stack_peak * 7 {
+                m_misses = 0
+            } else {
+                m_misses += 1
+                if m_misses >= SCOPE_DECAY {
+                    m_stack_peak = m_high
+                    m_misses = 0
+                    self.trim_stack(m_stack_peak)
+                    self.trim_slots()
+                }
+            }
+        }
+        if site == m_peak_site {
+            m_high = m_top
+        }
+    }
+
+    /// Whether a region of `site` ended on this thread before; notes that one has now.
+    pub(module) fn recurs(&mut self, site: usize) -> bool {
+        if m_sites == null {
+            m_sites = unsafe {
+                c_malloc(SCOPE_SITES * sizeof(usize)) as ^mut usize
+            }
+            for i in 0..SCOPE_SITES {
+                unsafe {
+                    m_sites[i] = 0
+                }
+            }
+        }
+        let slot = site % SCOPE_SITES
+        unsafe {
+            if m_sites[slot] == site {
+                return true
+            }
+            m_sites[slot] = site
+        }
+        return false
+    }
+
+    /// Give back to the system what the stack has committed past its top, but for a step.
+    pub(module) fn trim_stack(&mut self, need: usize) {
+        let low = if need > m_top {
+            need
+        } else {
+            m_top
+        }
+        let keep = (low + SCOPE_COMMIT - 1) / SCOPE_COMMIT * SCOPE_COMMIT + SCOPE_COMMIT
+        if m_committed <= keep {
+            return
+        }
+        let at: ^mut u8 = unsafe {
+            &mut m_base[keep]
+        }
+        pages_decommit(at, m_committed - keep)
+        m_committed = keep
+    }
+
+    /// Give back the pages of every free slot.
+    fn trim_slots(&mut self) {
+        if m_slots == null {
+            return
+        }
+        for i in 0..SCOPE_SLOTS {
+            let pages = unsafe {
+                m_slot_pages[i]
+            }
+            if m_slot_held & (1 as u64 << i as u64) == 0 && pages > 0 {
+                let at: ^mut u8 = unsafe {
+                    &mut m_slots[i * SCOPE_SLOT]
+                }
+                pages_decommit(at, pages)
+                unsafe {
+                    m_slot_pages[i] = 0
+                }
+            }
+        }
+    }
+
+    /// Make the stack usable up to `end` bytes from its base.
+    fn commit_to(&mut self, end: usize) {
+        if end <= m_committed {
+            return
+        }
+        if end > SCOPE_STACK {
+            panic!("the region stack is full: {} bytes", end)
+        }
+        let mut want = (end + SCOPE_COMMIT - 1) / SCOPE_COMMIT * SCOPE_COMMIT
+        if want > SCOPE_STACK {
+            want = SCOPE_STACK
+        }
+        let at: ^mut u8 = unsafe {
+            &mut m_base[m_committed]
+        }
+        if !pages_commit(at, want - m_committed) {
+            panic!("out of memory committing {} bytes", want - m_committed)
+        }
+        m_committed = want
+    }
+
+    /// A new segment of `cap` bytes on top of the stack.
+    pub(module) fn push_segment(&mut self, cap: usize) -> ^mut u8 in self@* {
+        if m_base == null {
+            m_base = pages_reserve(SCOPE_STACK)
+            if m_base == null {
+                panic!("out of address space reserving the region stack")
+            }
+        }
+        self.commit_to(m_top + cap)
+        let seg: ^mut u8 = unsafe {
+            &mut m_base[m_top]
+        }
+        unsafe {
+            let h = seg as ^mut usize
+            h[1] = cap
+            h[4] = m_top_seg as usize
+            h[5] = 0
+        }
+        m_top += cap
+        m_top_seg = seg
+        if m_top > m_high {
+            m_high = m_top
+        }
+        return unsafe {
+            seg
+        }
+    }
+
+    /// Grow `seg` to `cap` bytes where it is, if it is the top segment; false if not.
+    pub(module) fn extend(&mut self, seg: ^mut u8, cap: usize) -> bool {
+        if seg != m_top_seg {
+            return false
+        }
+        let start = seg as usize - m_base as usize
+        self.commit_to(start + cap)
+        unsafe {
+            (seg as ^mut usize)[1] = cap
+        }
+        m_top = start + cap
+        if m_top > m_high {
+            m_high = m_top
+        }
+        return true
+    }
+
+    /// A region gave `seg` up: it is dead, and the top comes down past every dead segment.
+    pub(module) fn drop_segment(&mut self, seg: ^mut u8) {
+        unsafe {
+            (seg as ^mut usize)[5] = 1
+            while m_top_seg != null && (m_top_seg as ^mut usize)[5] == 1 {
+                m_top = m_top_seg as usize - m_base as usize
+                m_top_seg = (m_top_seg as ^mut usize)[4] as ^mut u8
+            }
+        }
+    }
 
     /// A chunk of at least `cap` bytes: the first free one big enough, or a new one.
     pub(module) fn take(&mut self, cap: usize) -> ^mut u8 in self@* {
@@ -309,6 +641,23 @@ impl Drop for ScopePool {
             }
             m_kept = null
             m_count = 0
+        }
+        if m_base != null {
+            pages_release(m_base, SCOPE_STACK)
+            m_base = null
+        }
+        if m_sites != null {
+            c_free(unsafe {
+                m_sites as ^mut u8
+            })
+            m_sites = null
+        }
+        if m_slots != null {
+            pages_release(m_slots, SCOPE_SLOTS * SCOPE_SLOT)
+            c_free(unsafe {
+                m_slot_pages as ^mut u8
+            })
+            m_slots = null
         }
     }
 }

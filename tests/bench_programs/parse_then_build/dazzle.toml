@@ -1,0 +1,9 @@
+[module]
+name    = "parse_then_build"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

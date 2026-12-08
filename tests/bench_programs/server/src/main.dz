@@ -1,0 +1,132 @@
+// A server's memory over time (T-0473): worker threads each handle a stream of requests,
+// most of them small and of mixed sizes, and one in the first fifth of each worker's run
+// about fifty times the usual. A request parses its payload into lines, sums what each item
+// was ordered in a map, and writes a response; each worker keeps a cache of its last thousand
+// responses on the heap. What a VPS cares about is the memory the program holds once the
+// big request has passed, not only its peak: `tools/bench_server.py` samples it as it runs.
+//
+// Usage: server [workers] [requests per worker] [big request's lines]
+
+struct Rng {
+    m_state: u64 = 0
+
+    pub Rng(seed: u64) {
+        m_state = seed
+    }
+
+    pub fn next(&mut self) -> u64 {
+        m_state += 0x9E3779B97F4A7C15
+        let mut z = m_state
+        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
+        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        return z ^^ z >> 31
+    }
+
+    pub fn below(&mut self, n: u64) -> u64 {
+        return self.next() % n
+    }
+}
+
+/// A request's payload: `lines` lines of `user item quantity`.
+fn payload(rng: &mut Rng, lines: usize) -> String {
+    let mut text = String()
+    for _ in 0..lines {
+        text.push_str(format!("user{} item{} {}\n", rng.below(5000), rng.below(300), 1 + rng.below(9)).as_str())
+    }
+    return text
+}
+
+/// Handle one request: what each item was ordered in, summed, and the response written.
+fn handle(rng: &mut Rng, lines: usize) -> u64 {
+    let text = payload(rng, lines)
+    let mut orders = List<String>()
+    for line in text.split("\n") {
+        if line.len() > 0 {
+            orders.push(String::from(line))
+        }
+    }
+    let mut totals = HashMap<String, u64>()
+    for &order in orders {
+        let mut item: &str = ""
+        let mut n: i64 = 0
+        let mut k = 0
+        for part in order.as_str().split_whitespace() {
+            if k == 1 {
+                item = part
+            } else if k == 2 {
+                n = part.parse_i64() or 0
+            }
+            k += 1
+        }
+        let total = totals.get_or_insert(String::from(item), 0)
+        total += n as u64
+    }
+    let mut response = String()
+    let mut hash: u64 = 1469598103934665603
+    for i in 0..300 {
+        let key = format!("item{}", i)
+        if let &t = totals.get(&key) {
+            response.push_str(format!("{}={};", key, t).as_str())
+        }
+    }
+    for b in response.as_str() as &[]u8 {
+        hash = (hash ^^ b as u64) * 1099511628211
+    }
+    return hash ^^ orders.len() as u64
+}
+
+fn worker(id: u64, requests: usize, big: usize, out: Sender<u64>) {
+    let mut rng = Rng(id * 7919 + 1)
+    let mut cache = HashMap<u64, u64>()
+    let mut sum: u64 = 0
+    for r in 0..requests {
+        let lines = if r == requests / 5 {
+            big
+        } else {
+            200 + rng.below(4000) as usize
+        }
+        let h = handle(&mut rng, lines)
+        cache.insert(r as u64, h)
+        if r >= 1000 {
+            let _ = cache.remove(&((r - 1000) as u64))
+        }
+        sum = sum ^^ h
+    }
+    out.send(sum ^^ cache.len() as u64)
+}
+
+fn main() {
+    let args = Process::args()
+    let workers = if args.len() > 1 {
+        args[1].parse_i64() or 4
+    } else {
+        4
+    }
+    let requests = if args.len() > 2 {
+        args[2].parse_i64() or 10000
+    } else {
+        10000
+    }
+    let big = if args.len() > 3 {
+        args[3].parse_i64() or 100000
+    } else {
+        100000
+    }
+    let (tx, rx) = channel<u64>()
+    let mut threads = List<Thread>()
+    for w in 0..workers {
+        threads.push(spawn(worker, w as u64, requests as usize, big as usize, tx.clone()))
+    }
+    {
+        let _mine = tx
+    }
+    let mut checksum: u64 = 0
+    loop {
+        let s = rx.recv() or break
+        checksum = checksum ^^ s
+    }
+    for &mut t in threads {
+        t.join()
+    }
+    println!("checksum {}", checksum)
+}

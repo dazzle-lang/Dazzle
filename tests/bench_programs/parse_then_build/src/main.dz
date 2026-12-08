@@ -1,0 +1,62 @@
+// Small values in a region, then data kept on the heap: a level's file parsed into many
+// small strings in a function's region, then the level the program keeps built on the heap.
+// The region's chunks go to the thread's pool when it ends; does the pool keep them while
+// the heap grows?
+//
+// Usage: parse_then_build [strings]
+
+fn piece(i: usize) -> String {
+    let mut s = String()
+    s.push_str("tile-entity-component-")
+    let mut k = i
+    while k > 0 {
+        s.push_str(if k % 2 == 0 {
+            "a"
+        } else {
+            "b"
+        })
+        k = k / 4
+    }
+    return s
+}
+
+/// The temporary: many small strings in this function's region.
+fn parse(n: usize) -> usize {
+    let mut parts = List<String>()
+    for i in 0..n {
+        parts.push(piece(i))
+    }
+    let mut h: usize = 0
+    for i in 0..parts.len() {
+        h = h + parts[i].len()
+    }
+    return h
+}
+
+/// The data the program keeps, on the heap by the loop rule.
+fn build(n: usize) -> List<String> {
+    let mut world = List<String>()
+    for i in 0..n {
+        world.push(piece(i + 7))
+    }
+    return world
+}
+
+fn main() {
+    let args = Process::args()
+    let n = if args.len() > 1 {
+        args[1].parse_i64() or 2000000
+    } else {
+        2000000
+    }
+    let seed = parse(n as usize)
+    let mut world = List<String>()
+    for _ in 0..1 {
+        world = build(n as usize)
+    }
+    let mut sum = seed
+    for i in 0..world.len() {
+        sum = sum + world[i].len()
+    }
+    println!("checksum {}", sum)
+}

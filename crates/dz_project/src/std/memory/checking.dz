@@ -16,3 +16,15 @@ extern fn memory_unpoison(p: ^mut u8, size: usize)
 /// Whether any of `p[0..size]` is poisoned; never, when not checking. For code that reads
 /// memory it does not own the layout of, memory tracking's scan of a block for pointers.
 extern fn memory_poisoned(p: ^u8, size: usize) -> bool
+
+/// Experiment (T-0473): `size` bytes of address space from the system, null when it has none.
+extern fn pages_reserve(size: usize) -> ^mut u8
+
+/// Make `p[0..size]`, inside a reservation, usable memory.
+extern fn pages_commit(p: ^mut u8, size: usize) -> bool
+
+/// Give a whole reservation of `size` bytes back to the system.
+extern fn pages_release(p: ^mut u8, size: usize)
+
+/// Give the pages of `p[0..size]`, inside a reservation, back to the system, keeping the range.
+extern fn pages_decommit(p: ^mut u8, size: usize)

@@ -1,0 +1,17 @@
+[module]
+name    = "foreign_thread_regions"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+native = { cpp = "threads" }
+
+[cpp.libs.threads]
+root         = "native"
+sources      = ["*.c"]
+include_dirs = ["."]
+import       = ["threads.h"]
+keeps        = []
+
+[build]
+output = "executable"

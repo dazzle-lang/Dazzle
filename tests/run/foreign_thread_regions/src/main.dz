@@ -1,0 +1,39 @@
+// Regions on threads Dazzle did not start (T-0473): a C library's thread that calls into
+// Dazzle, as an audio callback's or a thread pool's does. Each thread's regions have
+// memory of the thread's own, which it gets the first time it opens one and gives back as it
+// ends (spec §7.7, §14.6). Started and ended a few hundred times, one after another, the
+// process must not keep any of it: not its address space, not its memory.
+
+/// A region of a few MiB on the calling thread: a list nothing outside this call keeps.
+fn work(id: i32) {
+    let mut xs = List<u64>()
+    for i in 0..400000 {
+        xs.push(i as u64 + id as u64)
+    }
+    let mut sum: u64 = 0
+    for i in 0..xs.len() {
+        sum = sum + xs[i]
+    }
+    if sum == 0 {
+        println!("empty")
+    }
+}
+
+fn main() {
+    // A few first, so what the C library and the system keep for threads is there before
+    // the count starts.
+    native::run_threads(work, 8)
+    let reserved = native::reserved_mib()
+    let committed = native::committed_mib()
+    native::run_threads(work, 200)
+    let kept_reserved = native::reserved_mib() - reserved
+    let kept_committed = native::committed_mib() - committed
+    println!("threads 200")
+    // Whether a thread's regions had address space of their own while it ran, which they
+    // do only with regions on: on stderr, since every run test prints the same either way.
+    // Read it when the checks below pass, to see they had something to check.
+    eprintln!("held while running {} MiB", native::reserved_mib_in_thread() - reserved)
+    // Less than one thread's: 64 GiB of address space, 64 MiB of memory.
+    println!("address space kept {}", kept_reserved < 65536)
+    println!("memory kept {}", kept_committed < 64)
+}
