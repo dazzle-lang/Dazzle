@@ -82,5 +82,5 @@ the pool keeps, which T-0117 built, and T-0471 does not change.
 | A large block's header (capacity, from-the-pool bit), `new_large`, `realloc_large`, `resize_large`, `free_large`, `release` | `crates/dz_project/src/std/memory/scope_arena.dz` |
 | The benchmark: fresh lists every frame against lists kept and cleared | `tests/bench_programs/frame_temps/`, `tools/bench_frame_temps.py`, `tests/bench_programs/FRAME_TEMPS.md` |
 | The run test: lists moving among kept blocks, a helper's region mid-frame, more blocks than the pool keeps | `tests/run/region_large_reuse/` |
-| A frame of systems that spike and idle, timed frame by frame: what it leaves open is T-0473 | `tests/bench_programs/frame_systems/`, `tools/bench_frame_systems.py` |
+| A frame of systems that spike and idle, timed frame by frame: what it leaves open is T-0476 | `tests/bench_programs/frame_systems/`, `tools/bench_frame_systems.py` |
 | The peak-memory gate it is held to, with `load_once`, the temporary used once | `tools/bench_regions.py` (T-0117), `tests/bench_programs/load_once/` |

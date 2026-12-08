@@ -1245,7 +1245,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         };
         let name = region_name(id);
         self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(v) });
-        // Experiment (T-0473): the region's site, a hash of where its block starts, by which
+        // Experiment (T-0476): the region's site, a hash of where its block starts, by which
         // the region stack tells a region that recurs from a one-off.
         let span = self.body.block(id).span;
         let key = match self.g.map.try_get(self.body.file) {

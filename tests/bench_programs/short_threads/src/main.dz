@@ -1,4 +1,4 @@
-// Short threads, one after another (T-0473): each opens a region of a few KiB and ends. A
+// Short threads, one after another (T-0476): each opens a region of a few KiB and ends. A
 // thread's regions get their memory the first time it opens one and give it back as it
 // ends, so a program that starts a thread for each small job pays for that every time,
 // unless what one thread gave back is there for the next.

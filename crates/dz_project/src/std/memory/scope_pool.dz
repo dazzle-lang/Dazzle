@@ -6,7 +6,7 @@ const SCOPE_CACHED: usize = 16
 /// keeps the same blocks on a slow machine as on a fast one.
 const SCOPE_WINDOW: usize = 256
 
-/// The address space each thread reserves for its region stack (experiment, T-0473).
+/// The address space each thread reserves for its region stack (experiment, T-0476).
 const SCOPE_STACK: usize = 68719476736
 
 /// What the region stack commits at a time, past what it needs.
@@ -24,7 +24,7 @@ const SCOPE_SITES: usize = 512
 const SCOPE_DECAY: usize = 16
 
 /// The address space of one slot, where an array that grows below the top of the stack goes
-/// to grow where it is (experiment, T-0473); and how many slots a thread has.
+/// to grow where it is (experiment, T-0476); and how many slots a thread has.
 const SCOPE_SLOT: usize = 1073741824
 const SCOPE_SLOTS: usize = 64
 
@@ -36,7 +36,7 @@ pub(module) const SCOPE_SLOT_HEADER: usize = 64
 const SCOPE_SLOT_STEP: usize = 65536
 
 /// The memory regions have finished with, kept for the next region on this thread (spec
-/// §14.6, T-0117, T-0471; experiment, T-0473). Its memory is the C heap's, untracked like
+/// §14.6, T-0117, T-0471; experiment, T-0476). Its memory is the C heap's, untracked like
 /// `TempArena`'s.
 ///
 /// **Chunks**, each linked to the next through its first word with its capacity in the
@@ -77,7 +77,7 @@ struct ScopePool {
     m_peak_last: usize = 0
     m_tick:      usize = 0
 
-    /// The region stack (experiment, T-0473): every region on this thread bumps into
+    /// The region stack (experiment, T-0476): every region on this thread bumps into
     /// segments of one reserved range. A segment is a chunk with two more header words, the
     /// segment below it and whether its region has ended. The top segment grows where it is;
     /// a region whose chunk is not on top starts a new segment there. A region that ends
@@ -106,7 +106,7 @@ struct ScopePool {
     m_misses:    usize = 0
     m_high:      usize = 0
 
-    /// The slots (experiment, T-0473): `SCOPE_SLOTS` ranges of `SCOPE_SLOT` bytes reserved
+    /// The slots (experiment, T-0476): `SCOPE_SLOTS` ranges of `SCOPE_SLOT` bytes reserved
     /// together, which ones a region holds, and how much of each is committed. A slot a
     /// region gives back keeps its pages for the next array, whatever its size, since every
     /// slot has room for any; the stack's trims give them back to the system.
@@ -214,7 +214,7 @@ struct ScopePool {
         m_slot_held = m_slot_held & ~(1 as u64 << i as u64)
     }
 
-    /// A region of `site` ended (experiment, T-0473). A site's first ending gives back what
+    /// A region of `site` ended (experiment, T-0476). A site's first ending gives back what
     /// is committed above the top: a one-off is not kept. Past that, the stack keeps memory
     /// for the most a recurring site reached; when that site ends `SCOPE_DECAY` times in a
     /// row at under seven eighths of it, the peak comes down to what it reached the last

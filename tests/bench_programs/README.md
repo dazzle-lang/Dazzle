@@ -50,7 +50,7 @@ two (T-0471). `tools/bench_regions.py` holds its peak to the heap's.
 
 `short_threads`, Dazzle only, starts 20,000 threads one after another, each building a
 small list in a region: what a thread's regions cost it to start and end, which
-`tools/bench_memory.py` holds to the heap's (T-0473).
+`tools/bench_memory.py` holds to the heap's (T-0476).
 
 ## The rules
 

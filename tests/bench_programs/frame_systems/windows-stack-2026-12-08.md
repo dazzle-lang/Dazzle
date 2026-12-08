@@ -1,6 +1,6 @@
 # Regions on one bump stack per thread, on Windows (2026-12-08)
 
-`stack` is `region-stack` at 2cb39865 (T-0473's experiment: regions on one bump stack per
+`stack` is `region-stack` at 2cb39865 (T-0476's experiment: regions on one bump stack per
 thread), built with `cargo build --release -p dz`. `v040` (tag `v0.4.0`, 7956ebce) and `t0471`
 (`reuse-region-blocks`, a76ec418) are the binaries built on 2026-12-07, not rebuilt. All three
 print `dz 0.4.0`. The tools and programs are `region-stack`'s. Everything ran with `cl` only,

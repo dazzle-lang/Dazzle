@@ -1,4 +1,4 @@
-// A server's memory over time (T-0473): worker threads each handle a stream of requests,
+// A server's memory over time (T-0476): worker threads each handle a stream of requests,
 // most of them small and of mixed sizes, and one in the first fifth of each worker's run
 // about fifty times the usual. A request parses its payload into lines, sums what each item
 // was ordered in a map, and writes a response; each worker keeps a cache of its last thousand

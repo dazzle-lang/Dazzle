@@ -479,7 +479,7 @@ fn regions_change_nothing() {
     });
 }
 
-/// Regions where a thread cannot reserve its region stack (experiment, T-0473, D-0156): a
+/// Regions where a thread cannot reserve its region stack (experiment, T-0476, D-0156): a
 /// process whose address space is capped, as a 32-bit one's is or Valgrind's, takes its
 /// regions' chunks from the heap and prints what it prints uncapped. Linux only, where a
 /// shell's `ulimit -v` caps a process's address space (`RLIMIT_AS`); 4 GiB is far under a

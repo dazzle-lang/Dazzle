@@ -1022,4 +1022,42 @@ array the maps grow through is still a `malloc` and a `free`; only the first 16 
 list is saved. Keeping those too takes the page faults from 355k to 111k and 4% off the
 median frame, for 46% more peak memory here and 29% on `astar`, which T-0117's gate refuses.
 Whether Windows, where those blocks cost a `VirtualAlloc` each, makes that worth it is
-T-0473, to be measured on the user's machine.
+T-0476, to be measured on the user's machine.
+
+## Regions on one stack per thread (T-0476; 2026-12-08)
+
+Measured on Windows, T-0471 left `frame_systems` 1.1 million page faults in 600 frames: the
+Windows heap gives a block above about a MiB straight back to the system, so a frame that
+builds a large temporary faults it in again every frame. The user reopened where region
+memory comes from (D-0156): Windows first, a frame's cost predictable in counts not clocks,
+speed by default. A replay of every program's allocations put a stack per thread ahead of
+every allocator and pooling policy tried, near the replay's ideal, and that is what was
+built.
+
+Each thread reserves 64 GiB of address space and commits it a MiB at a time; every region
+on the thread bumps into its top, and the top comes back down as regions end, in reverse
+order, as scopes do. A region carries its site, a hash of where it is declared
+(`open_region` in `dz_c`), so the stack knows which regions recur: a site's first ending
+gives back what is above the top, and a recurring site keeps the most it reached until it
+ends 16 times under seven eighths of it. An array of 64 KiB or more that must move to grow
+moves to a slot of its own (1 GiB of address space, 64 a thread) and never moves again; a
+block of 16 KiB or more takes a hole one freed in its region, by size class. Linux needed
+three more: small pages for a reservation's first 4 MiB (huge pages everywhere made
+`nbody` 6.1 MiB against the heap's 2.3), a one-off region's big holes giving their pages
+back (`words` 37.6 → 31.3 MiB), and 64 KiB kept above the top after a trim, not a MiB (a
+server's held memory 12.3 → 6.1 MiB). Then the costs found by looking for them: a thread
+paid 35 µs to reserve and release its stack (20,000 short threads 2.37 times the heap's
+time, now 1.07: the runtime keeps four released reservations for the next threads), and a
+thread whose reservation fails, under Valgrind or past 2,000 threads alive or with a capped
+address space, panicked; it now takes chunks from the heap, as 0.4's regions did.
+
+Against 0.4 on Linux: `frame_systems` 0.91 of the heap's time (0.4 0.98), `json` 0.71
+(0.77), `expr` 0.78 (0.84), `parse_then_build` 0.71 and 212 MiB (0.76 and 324), and the
+server holding 6.1 MiB after a burst where 0.4 holds 30.8 and Rust 13.0; slower nowhere but
+`nbody`, by 1%. On Windows, before the last changes: `frame_systems`' faults 1.6 million to
+12.7 thousand, its frame p50 / p99 12.1 / 71.7 ms to 9.8 / 61.5; `json` 7% slower than 0.4,
+which T-0480 is to settle. It costs peak where a region recurs (`frame_systems` 21.2 against
+17.6 MiB), since what it keeps is what saves the faults. Set aside: allocation prediction
+per site (3–4% of `json` at best), populating commits at once (no faster, 30–40 MiB more),
+a memory-over-speed mode (45% slower for a server's peak only). What landing it still
+takes is T-0477 to T-0481.

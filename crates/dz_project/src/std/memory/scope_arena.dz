@@ -19,15 +19,15 @@ const SCOPE_CLASSES: usize = 48
 /// The smallest chunk a region asks the pool for.
 const SCOPE_CHUNK: usize = 65536
 
-/// What a segment of the region stack is made or grown by at least (experiment, T-0473).
+/// What a segment of the region stack is made or grown by at least (experiment, T-0476).
 const SCOPE_STEP: usize = 16384
 
 /// An array this big that must move to grow, because something was built after it, moves to a
-/// slot of its own instead, where it grows from then on without moving (experiment, T-0473).
+/// slot of its own instead, where it grows from then on without moving (experiment, T-0476).
 const SCOPE_BIG: usize = 65536
 
 /// A block this big freed in a region whose site has not ended before gives its pages to the
-/// system while it stays the region's (experiment, T-0473): a table that doubles leaves its
+/// system while it stays the region's (experiment, T-0476): a table that doubles leaves its
 /// old ones as holes no larger table fits in, and a region opened once would hold them to its
 /// end. A region that recurs keeps them, since its next opening reuses the same pages.
 const SCOPE_DISCARD: usize = 262144
@@ -64,7 +64,7 @@ pub struct ScopeArena {
     m_chunk: ^mut u8 = null
     m_used:  usize = 0
     m_cap:   usize = 0
-    /// Where the region is in the source, set where it is declared (experiment, T-0473).
+    /// Where the region is in the source, set where it is declared (experiment, T-0476).
     m_site:  usize = 0
 
     /// A new chunk big enough for `size` bytes at `align`, in front of the current one. Each
@@ -110,7 +110,7 @@ pub struct ScopeArena {
         }
     }
 
-    /// Room for `size` bytes at `align` on the thread's region stack (experiment, T-0473):
+    /// Room for `size` bytes at `align` on the thread's region stack (experiment, T-0476):
     /// the current chunk grown where it is when it is the top segment, or else a new segment
     /// on top, which the region's chunks then continue in.
     fn grow_on_stack(&mut self, size: usize, align: usize) {
@@ -151,7 +151,7 @@ pub struct ScopeArena {
     }
 
     /// A slot for an array of `size` bytes, listed first among the region's, or null when the
-    /// thread has none free (experiment, T-0473). The list is the large blocks' of the
+    /// thread has none free (experiment, T-0476). The list is the large blocks' of the
     /// checking build, which has no slots.
     fn alloc_slot(&mut self, size: usize) -> ^mut u8 in self@* {
         let slot = ScopeArena::new_slot(size)
@@ -319,7 +319,7 @@ pub struct ScopeArena {
             return self.alloc_large(size)
         }
         // A large block takes a hole one freed before it, as a map's new table takes the
-        // space its last one left (experiment, T-0473).
+        // space its last one left (experiment, T-0476).
         if size >= SCOPE_LARGE && !memory_checking() {
             let q = self.take_spare(size, align)
             if q != null {
@@ -582,7 +582,7 @@ impl Allocator for ScopeArena {
             return p
         }
         // A big array that cannot grow where it is moves to a slot, where it grows in place
-        // from then on (experiment, T-0473). Not under memory tracking, which overwrites what
+        // from then on (experiment, T-0476). Not under memory tracking, which overwrites what
         // is freed.
         #if !TRACK_MEMORY {
             if p != null && new_size >= SCOPE_BIG && align <= SCOPE_SLOT_HEADER && !memory_checking() {

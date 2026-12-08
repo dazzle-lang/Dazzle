@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Where regions keep their memory, program by program (T-0473): each program of
+"""Where regions keep their memory, program by program (T-0476): each program of
 `tests/bench_programs` built by each `dz` named, at its run time, peak memory and page faults.
 
 Each `--build NAME=DZ` is that `dz` building the program with regions on; the first one also

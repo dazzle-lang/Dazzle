@@ -1,4 +1,4 @@
-"""A server's memory over time (T-0473): `tests/bench_programs/server`, whose workers each
+"""A server's memory over time (T-0476): `tests/bench_programs/server`, whose workers each
 handle one request about fifty times the usual early on, measured for each `dz` named and
 for its Rust half.
 

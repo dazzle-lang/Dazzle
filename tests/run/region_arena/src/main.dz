@@ -58,7 +58,7 @@ fn small_allocations() {
 
     // Resized without moving, as a `List` of values that cannot move as bytes grows: only
     // the last allocation, at any size: on the region stack nothing is a block of its own
-    // (experiment, T-0473).
+    // (experiment, T-0476).
     let d = arena.alloc(64, 8)
     let e = arena.alloc(16, 8)
     let last = arena.resize_in_place(e, 16, 48, 8)
