@@ -2649,7 +2649,7 @@ size_t dz_native_pages_granularity(void) {
 // another (a job each) paid a reservation and its release for every one, 24 µs a thread
 // on Linux, twice what the thread itself costs. Whoever releases one has given back the
 // pages it used first (`pages_decommit`), all but a few it may keep for the next to use
-// without faulting: giving back a whole 64 GiB range costs more than reserving it.
+// without faulting: giving back a whole range costs more than reserving one.
 #define DZ_PAGES_CACHED 4
 static uint8_t* dz_pages_cache[DZ_PAGES_CACHED];
 static size_t dz_pages_cache_size[DZ_PAGES_CACHED];

@@ -32,7 +32,7 @@ pooling policy tried, close to the replay's ideal.
 
 ## The proposal: one region stack per thread
 
-- **The stack.** Each thread reserves one range of address space (64 GiB in the prototype;
+- **The stack.** Each thread reserves one range of address space (16 GiB, T-0478;
   nothing is committed until used) and commits it a MiB at a time. Every region on the
   thread bumps into the top of it; when a region ends, the top comes back down past it.
   A list that is the last thing built grows where it is, at any size. Small values cost a
@@ -47,7 +47,7 @@ pooling policy tried, close to the replay's ideal.
   never timed: there is no background thread and no pause.
 - **Slots, for arrays that grow under something else.** An array of 64 KiB or more that must
   move to grow, because something was built after it, moves to a slot of its own (a range
-  of 1 GiB of address space; 64 a thread) and grows there by committing, never moving again.
+  of 1 GiB of address space; 8 a thread) and grows there by committing, never moving again.
   A slot given back keeps its pages for the next such array.
 - **Holes.** A block of 16 KiB or more takes a hole a moved array left in its region, by
   size class, before bumping.
@@ -110,7 +110,7 @@ used, which is what saves the faults (`frame_systems` 21.2 against 17.6 MiB; `as
 against 7.9); a few percent where one opening frees many small blocks, which only a
 `realloc` reuses so a new allocation stays one pointer bump (`json` 171 against 164).
 `json` was 7% slower than 0.4 on Windows (0.314 s against 0.294), not reproduced on Linux.
-And address space: a thread's stack is 64 GiB of it, and the runtime keeps up to four
+And address space: a thread's stack is 16 GiB of it (T-0478), and the runtime keeps up to four
 released ones, with 64 KiB of memory each, so that a thread started after another does not
 reserve and release its own (20,000 short threads: 0.90 s, 0.4 0.86, 1.6 before).
 
@@ -157,12 +157,10 @@ Not decisions; the work once (1) is decided, on `master`, each a task:
 - A thread that cannot reserve its stack falls back to chunks from the heap instead of
   panicking: prototyped (`ScopePool::has_stack`), pinned by `regions_run_without_their_stack`
   on Linux, a capped address space, which is also how Valgrind runs a program (it panicked
-  before). Left: whether 128 TiB holding about 2,000 stacks is enough, against a
-  many-thread program, before the reservation's size is fixed. 128 TiB of address space holds about 2,000 stacks of 64 GiB, fewer with slots
-  in use, so the reservation's size is measured against a many-thread program before it is
-  fixed.
+  before). Sized by T-0478: 16 GiB a stack and 8 slots, 8,191 threads at once in 128 TiB;
+  a stack that fills falls back to heap chunks too, where it panicked.
 - (2)'s fallback, chosen per target by `#if`. It is the one above, taken from the start:
-  what is left is that the stack's sizes, 64 GiB, do not fit a 32-bit `usize`, and a
+  what is left is that the stack's sizes, 16 GiB, do not fit a 32-bit `usize`, and a
   target with no virtual memory has no `pages_reserve` to fail.
 - Tests that pin each rule: a one-off site gives its memory back, a recurring one keeps it,
   the decay after 16 short endings, an array moved to a slot grows without moving,

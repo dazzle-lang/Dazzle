@@ -77,8 +77,7 @@ pub struct ScopeArena {
         let stack = !memory_checking() && unsafe {
             SCOPE_POOL.has_stack()
         }
-        if stack {
-            self.grow_on_stack(size, align)
+        if stack && self.grow_on_stack(size, align) {
             return
         }
         let wanted = SCOPE_HEADER + align + size
@@ -113,10 +112,11 @@ pub struct ScopeArena {
         }
     }
 
-    /// Room for `size` bytes at `align` on the thread's region stack:
-    /// the current chunk grown where it is when it is the top segment, or else a new segment
-    /// on top, which the region's chunks then continue in.
-    fn grow_on_stack(&mut self, size: usize, align: usize) {
+    /// Room for `size` bytes at `align` on the thread's region stack: the current chunk grown
+    /// where it is when it is the top segment, or else a new segment on top, which the
+    /// region's chunks then continue in. False when the stack is full, and `grow` takes a
+    /// chunk from the heap.
+    fn grow_on_stack(&mut self, size: usize, align: usize) -> bool {
         if m_chunk != null {
             let need = self.aligned(align) + size
             let cap = (need + SCOPE_STEP - 1) / SCOPE_STEP * SCOPE_STEP
@@ -125,7 +125,7 @@ pub struct ScopeArena {
             }
             if grown {
                 m_cap = cap
-                return
+                return true
             }
         }
         let cap = (SCOPE_HEADER + align + size + SCOPE_STEP - 1) / SCOPE_STEP * SCOPE_STEP
@@ -133,6 +133,9 @@ pub struct ScopeArena {
         let slots = self.large()
         let chunk = unsafe {
             SCOPE_POOL.push_segment(cap)
+        }
+        if chunk == null {
+            return false
         }
         unsafe {
             let header = chunk as ^mut ^mut u8
@@ -143,6 +146,7 @@ pub struct ScopeArena {
         m_chunk = chunk
         m_cap = cap
         m_used = SCOPE_HEADER
+        return true
     }
 
     /// A slot of the thread's with room for `size` bytes after its header, or null. Like
@@ -615,7 +619,8 @@ impl ScopeArena {
     /// Give back everything the region holds: its slots, listed in the current chunk, which is
     /// read first, to the pool, or the checking build's large blocks to the heap; then its
     /// chunks, its segments of the stack marked dead (the stack's top comes down past them),
-    /// or where the thread has no stack, to the pool's list (`ScopePool::give`). Then the
+    /// and its chunks from the heap, where the thread has no stack or its stack filled, to
+    /// the pool's list (`ScopePool::give`). Then the
     /// pool learns the region's site ended, which decides what the stack keeps
     /// (`ScopePool::ended`).
     fn release(&mut self) {
@@ -630,9 +635,6 @@ impl ScopeArena {
                 }
                 block = next
             }
-        }
-        let stack = unsafe {
-            SCOPE_POOL.on_stack()
         }
         let mut chunk = m_chunk
         while chunk != null {
@@ -650,7 +652,7 @@ impl ScopeArena {
                 if memory_checking() {
                     // Not kept for the next region, which would bump through it again.
                     c_free(chunk)
-                } else if stack {
+                } else if SCOPE_POOL.holds(chunk) {
                     SCOPE_POOL.drop_segment(chunk)
                 } else {
                     SCOPE_POOL.give(chunk)

@@ -1061,3 +1061,15 @@ which T-0480 is to settle. It costs peak where a region recurs (`frame_systems` 
 per site (3–4% of `json` at best), populating commits at once (no faster, 30–40 MiB more),
 a memory-over-speed mode (45% slower for a server's peak only). What landing it still
 takes is T-0477 to T-0481.
+
+## The region stack sized for many threads (T-0478; 2026-12-08)
+
+A thread's region stack is 16 GiB of address space, from 64, and its slots 8 of 1 GiB, from
+64. Reserving costs the same at every size (2.3 µs from 1 to 64 GiB on Linux; giving one
+back costs what was touched), so the size is set by how many threads fit in 128 TiB: 2,046
+at 64 GiB, 8,191 at 16, which is 107 times the largest stack a benchmark reached (`json`,
+152 MiB). With 8,000 threads alive at once, 5,955 fell back to heap chunks at 64 GiB and
+none at 16. A stack that fills now falls back to heap chunks too, where it panicked: a
+region may then hold both kinds, and `release` tells them apart by address
+(`ScopePool::holds`). `expr` on a 64 MiB stack ran to the same checksum, 4% slower.
+Windows' costs by size are T-0480's.

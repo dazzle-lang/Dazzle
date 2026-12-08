@@ -15554,12 +15554,13 @@ body method ScopeArena::grow -> void
             call-method ScopePool::has_stack: bool
               static SCOPE_POOL: ScopePool
     if: void
-      local _3 stack: bool
-      block
-        call-method ScopeArena::grow_on_stack: void
+      binary &&: bool
+        local _3 stack: bool
+        call-method ScopeArena::grow_on_stack: bool
           local _0 self: ScopeArena
           local _1 size: usize
           local _2 align: usize
+      block
         return: !
     let _4 wanted: usize
       binary +: usize
@@ -15651,7 +15652,7 @@ body method ScopeArena::grow -> void
           field #2: usize
             local _0 self: ScopeArena
           int 0: usize
-body method ScopeArena::grow_on_stack -> void
+body method ScopeArena::grow_on_stack -> bool
   param _0 self: ScopeArena
   param _1 size: usize
   param _2 align: usize
@@ -15694,6 +15695,7 @@ body method ScopeArena::grow_on_stack -> void
                 local _0 self: ScopeArena
               local _4 cap: usize
             return: !
+              bool true: bool
     let _6 cap: usize
       binary *: usize
         binary /: usize
@@ -15720,6 +15722,13 @@ body method ScopeArena::grow_on_stack -> void
           call-method ScopePool::push_segment: ^mut u8
             static SCOPE_POOL: ScopePool
             local _6 cap: usize
+    if: void
+      binary ==: bool
+        local _9 chunk: ^mut u8
+        null: ^mut u8
+      block
+        return: !
+          bool false: bool
     block-value: void
       block
         let _10 header: ^mut ^mut u8
@@ -15753,6 +15762,8 @@ body method ScopeArena::grow_on_stack -> void
       field #1: usize
         local _0 self: ScopeArena
       const SCOPE_HEADER: usize
+    return: !
+      bool true: bool
 body method ScopeArena::new_slot -> ^mut u8
   param _0 size: usize
   block
@@ -16476,48 +16487,45 @@ body method ScopeArena::release -> void
             assign =
               local _1 block: ^mut u8
               local _2 next: ^mut u8
-    let _3 stack: bool
-      block-value: bool
-        block
-          call-method ScopePool::on_stack: bool
-            static SCOPE_POOL: ScopePool
-    let _4 chunk: ^mut u8
+    let _3 chunk: ^mut u8
       field #0: ^mut u8
         local _0 self: ScopeArena
     while
       binary !=: bool
-        local _4 chunk: ^mut u8
+        local _3 chunk: ^mut u8
         null: ^mut u8
       block
         block-value: void
           block
-            let _5 prev: ^mut u8
+            let _4 prev: ^mut u8
               index: ^mut u8
                 cast: ^mut ^mut u8
-                  local _4 chunk: ^mut u8
+                  local _3 chunk: ^mut u8
                 int 0: usize
             error
             if: void
               call memory_checking: bool
               block
                 call c_free: void
-                  local _4 chunk: ^mut u8
+                  local _3 chunk: ^mut u8
               block
                 if: void
-                  local _3 stack: bool
+                  call-method ScopePool::holds: bool
+                    static SCOPE_POOL: ScopePool
+                    local _3 chunk: ^mut u8
                   block
                     call-method ScopePool::drop_segment: void
                       static SCOPE_POOL: ScopePool
-                      local _4 chunk: ^mut u8
+                      local _3 chunk: ^mut u8
                   block
                     block-value: void
                       block
                         call-method ScopePool::give: void
                           static SCOPE_POOL: ScopePool
-                          local _4 chunk: ^mut u8
+                          local _3 chunk: ^mut u8
             assign =
-              local _4 chunk: ^mut u8
-              local _5 prev: ^mut u8
+              local _3 chunk: ^mut u8
+              local _4 prev: ^mut u8
     if: void
       unary !: bool
         call memory_checking: bool
@@ -16857,7 +16865,7 @@ body const SCOPE_NOTED -> void
     int 16: usize
 body const SCOPE_STACK -> void
   block
-    int 68719476736: usize
+    int 17179869184: usize
 body const SCOPE_COMMIT -> void
   block
     int 1048576: usize
@@ -16875,7 +16883,7 @@ body const SCOPE_SLOT -> void
     int 1073741824: usize
 body const SCOPE_SLOTS -> void
   block
-    int 64: usize
+    int 8: usize
 body const SCOPE_SLOT_HEADER -> void
   block
     int 64: usize
@@ -17532,7 +17540,7 @@ body method ScopePool::trim_slots -> void
                       local _0 self: ScopePool
                     local _1 i: usize
                   int 0: usize
-body method ScopePool::commit_to -> void
+body method ScopePool::commit_to -> bool
   param _0 self: ScopePool
   param _1 end: usize
   block
@@ -17543,36 +17551,15 @@ body method ScopePool::commit_to -> void
           local _0 self: ScopePool
       block
         return: !
+          bool true: bool
     if: void
       binary >: bool
         local _1 end: usize
         const SCOPE_STACK: usize
       block
-        block-value: !
-          block
-            formatted: !
-              bind _2 arg·
-                ref: &usize
-                  local _1 end: usize
-              block
-                let _3 fmt·: Formatter
-                  call-assoc Formatter::message: Formatter
-                call-method Formatter::begin_arg: void
-                  local _3 fmt·: Formatter
-                  str "the region stack is full: ": &str
-                  str "": &str
-                call-method Format::format: void
-                  deref: usize
-                    local _2 arg·: &usize
-                  ref mut: &mut Formatter
-                    local _3 fmt·: Formatter
-                call-method Formatter::finish: void
-                  local _3 fmt·: Formatter
-                  str " bytes": &str
-                builtin panic: !
-                  call-method Formatter::message_text: &str
-                    local _3 fmt·: Formatter
-    let _4 want: usize
+        return: !
+          bool false: bool
+    let _2 want: usize
       binary *: usize
         binary /: usize
           binary -: usize
@@ -17584,13 +17571,13 @@ body method ScopePool::commit_to -> void
         const SCOPE_COMMIT: usize
     if: void
       binary >: bool
-        local _4 want: usize
+        local _2 want: usize
         const SCOPE_STACK: usize
       block
         assign =
-          local _4 want: usize
+          local _2 want: usize
           const SCOPE_STACK: usize
-    let _5 at: ^mut u8
+    let _3 at: ^mut u8
       block-value: &mut u8
         block
           ref mut: &mut u8
@@ -17602,43 +17589,45 @@ body method ScopePool::commit_to -> void
     if: void
       unary !: bool
         call pages_commit: bool
-          local _5 at: ^mut u8
+          local _3 at: ^mut u8
           binary -: usize
-            local _4 want: usize
+            local _2 want: usize
             field #5: usize
               local _0 self: ScopePool
       block
         block-value: !
           block
             formatted: !
-              bind _6 arg·
+              bind _4 arg·
                 ref: &usize
                   binary -: usize
-                    local _4 want: usize
+                    local _2 want: usize
                     field #5: usize
                       local _0 self: ScopePool
               block
-                let _7 fmt·: Formatter
+                let _5 fmt·: Formatter
                   call-assoc Formatter::message: Formatter
                 call-method Formatter::begin_arg: void
-                  local _7 fmt·: Formatter
+                  local _5 fmt·: Formatter
                   str "out of memory committing ": &str
                   str "": &str
                 call-method Format::format: void
                   deref: usize
-                    local _6 arg·: &usize
+                    local _4 arg·: &usize
                   ref mut: &mut Formatter
-                    local _7 fmt·: Formatter
+                    local _5 fmt·: Formatter
                 call-method Formatter::finish: void
-                  local _7 fmt·: Formatter
+                  local _5 fmt·: Formatter
                   str " bytes": &str
                 builtin panic: !
                   call-method Formatter::message_text: &str
-                    local _7 fmt·: Formatter
+                    local _5 fmt·: Formatter
     assign =
       field #5: usize
         local _0 self: ScopePool
-      local _4 want: usize
+      local _2 want: usize
+    return: !
+      bool true: bool
 body method ScopePool::has_stack -> bool
   param _0 self: ScopePool
   block
@@ -17675,31 +17664,50 @@ body method ScopePool::has_stack -> bool
           bool false: bool
     return: !
       bool true: bool
-body method ScopePool::on_stack -> bool
+body method ScopePool::holds -> bool
   param _0 self: ScopePool
+  param _1 chunk: ^mut u8
   block
     return: !
-      binary !=: bool
-        field #3: ^mut u8
-          local _0 self: ScopePool
-        null: ^mut u8
+      binary &&: bool
+        binary &&: bool
+          binary !=: bool
+            field #3: ^mut u8
+              local _0 self: ScopePool
+            null: ^mut u8
+          binary >=: bool
+            cast: usize
+              local _1 chunk: ^mut u8
+            cast: usize
+              field #3: ^mut u8
+                local _0 self: ScopePool
+        binary <: bool
+          cast: usize
+            local _1 chunk: ^mut u8
+          binary +: usize
+            cast: usize
+              field #3: ^mut u8
+                local _0 self: ScopePool
+            const SCOPE_STACK: usize
 body method ScopePool::push_segment -> ^mut u8
   param _0 self: ScopePool
   param _1 cap: usize
   block
     if: void
-      unary !: bool
-        call-method ScopePool::has_stack: bool
-          local _0 self: ScopePool
+      binary ||: bool
+        unary !: bool
+          call-method ScopePool::has_stack: bool
+            local _0 self: ScopePool
+        unary !: bool
+          call-method ScopePool::commit_to: bool
+            local _0 self: ScopePool
+            binary +: usize
+              field #4: usize
+                local _0 self: ScopePool
+              local _1 cap: usize
       block
-        builtin panic: !
-          str "a region stack was used where none could be reserved": &str
-    call-method ScopePool::commit_to: void
-      local _0 self: ScopePool
-      binary +: usize
-        field #4: usize
-          local _0 self: ScopePool
-        local _1 cap: usize
+        return: !
+          null: ^mut u8
     let _2 seg: ^mut u8
       block-value: &mut u8
         block
@@ -17775,11 +17783,16 @@ body method ScopePool::extend -> bool
         cast: usize
           field #3: ^mut u8
             local _0 self: ScopePool
-    call-method ScopePool::commit_to: void
-      local _0 self: ScopePool
-      binary +: usize
-        local _3 start: usize
-        local _2 cap: usize
+    if: void
+      unary !: bool
+        call-method ScopePool::commit_to: bool
+          local _0 self: ScopePool
+          binary +: usize
+            local _3 start: usize
+            local _2 cap: usize
+      block
+        return: !
+          bool false: bool
     block-value: void
       block
         assign =

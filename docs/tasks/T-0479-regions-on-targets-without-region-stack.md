@@ -11,7 +11,7 @@ D-0156 (2) proposes that targets without 64 bits of address space or without vir
 memory (the web's 32-bit `usize`, M18; boards, M17) take regions' chunks from the heap, as
 0.4 did. The mechanism exists: a thread whose reservation fails does exactly that
 (`ScopePool::has_stack`, T-0476). What is left is that such a target cannot even compile the
-stack's code: `SCOPE_STACK` is 64 GiB, which does not fit a 32-bit `usize`, and a target
+stack's code: `SCOPE_STACK` is 16 GiB, which does not fit a 32-bit `usize`, and a target
 with no virtual memory has no `pages_reserve` to call.
 
 **Wait for the user's answer to D-0156 (2) before building**, since it is open; the

@@ -33,8 +33,8 @@ fn main() {
     // do only with regions on: on stderr, since every run test prints the same either way.
     // Read it when the checks below pass, to see they had something to check.
     eprintln!("held while running {} MiB", native::reserved_mib_in_thread() - reserved)
-    // Less than one thread's: 64 GiB of address space, 64 MiB of memory.
-    println!("address space kept {}", kept_reserved < 65536)
+    // Less than one thread's: 16 GiB of address space, 64 MiB of memory.
+    println!("address space kept {}", kept_reserved < 16384)
     // Under AddressSanitizer the memory is the sanitizer's to keep, so only the address
     // space is checked there.
     println!("memory kept {}", native::measures_memory() == 0 || kept_committed < 64)

@@ -1,8 +1,11 @@
 /// How many chunk sizes the fallback's pool remembers giving back to the heap (`give`).
 const SCOPE_NOTED: usize = 16
 
-/// The address space each thread reserves for its region stack (D-0156).
-const SCOPE_STACK: usize = 68719476736
+/// The address space each thread reserves for its region stack (D-0156): 16 GiB, so 8,191
+/// threads hold one at once in 128 TiB, where 64 GiB held 2,046; reserving costs the same at
+/// any size, 2.3 µs on Linux, and the most any benchmark's stack reached is `json`'s 152 MiB
+/// (T-0478). A stack that fills, or a thread past those, takes chunks from the heap.
+const SCOPE_STACK: usize = 17179869184
 
 /// What the region stack commits at a time, past what it needs.
 const SCOPE_COMMIT: usize = 1048576
@@ -19,9 +22,12 @@ const SCOPE_SITES: usize = 512
 const SCOPE_DECAY: usize = 16
 
 /// The address space of one slot, where an array that grows below the top of the stack goes
-/// to grow where it is; and how many slots a thread has.
+/// to grow where it is; and how many slots a thread has, reserved together the first time
+/// one is needed. The most any benchmark held at once is 3 (`json`), the biggest 128 MiB
+/// (`parse_then_build`); an array past its slot, or a fourth beyond the eighth, grows on the
+/// heap (T-0478).
 const SCOPE_SLOT: usize = 1073741824
-const SCOPE_SLOTS: usize = 64
+const SCOPE_SLOTS: usize = 8
 
 /// Bytes at the start of a slot: the region's slots before and after it. 64, so what follows
 /// is aligned for anything a region holds.
@@ -296,12 +302,14 @@ struct ScopePool {
     }
 
     /// Make the stack usable up to `end` bytes from its base.
-    fn commit_to(&mut self, end: usize) {
+    /// Commit the stack up to `end`; false when that is past its end, and the region takes a
+    /// chunk from the heap instead.
+    fn commit_to(&mut self, end: usize) -> bool {
         if end <= m_committed {
-            return
+            return true
         }
         if end > SCOPE_STACK {
-            panic!("the region stack is full: {} bytes", end)
+            return false
         }
         let mut want = (end + SCOPE_COMMIT - 1) / SCOPE_COMMIT * SCOPE_COMMIT
         if want > SCOPE_STACK {
@@ -314,6 +322,7 @@ struct ScopePool {
             panic!("out of memory committing {} bytes", want - m_committed)
         }
         m_committed = want
+        return true
     }
 
     /// Whether this thread's regions are on its stack, which the first to ask reserves. Where
@@ -335,17 +344,18 @@ struct ScopePool {
         return true
     }
 
-    /// Whether this thread's regions are on its stack, without reserving one.
-    pub(module) fn on_stack(&self) -> bool {
-        return m_base != null
+    /// Whether `chunk` is a segment of this thread's stack, not a chunk from the heap: a
+    /// region whose stack filled holds both.
+    pub(module) fn holds(&self, chunk: ^mut u8) -> bool {
+        return m_base != null && chunk as usize >= m_base as usize && (chunk as usize) < m_base as usize + SCOPE_STACK
     }
 
-    /// A new segment of `cap` bytes on top of the stack.
+    /// A new segment of `cap` bytes on top of the stack, or null when the thread has no stack
+    /// or it has no room.
     pub(module) fn push_segment(&mut self, cap: usize) -> ^mut u8 in self@* {
-        if !self.has_stack() {
-            panic!("a region stack was used where none could be reserved")
+        if !self.has_stack() || !self.commit_to(m_top + cap) {
+            return null
         }
-        self.commit_to(m_top + cap)
         let seg: ^mut u8 = unsafe {
             &mut m_base[m_top]
         }
@@ -371,7 +381,9 @@ struct ScopePool {
             return false
         }
         let start = seg as usize - m_base as usize
-        self.commit_to(start + cap)
+        if !self.commit_to(start + cap) {
+            return false
+        }
         unsafe {
             (seg as ^mut usize)[1] = cap
         }
