@@ -5,7 +5,39 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#include <psapi.h>
+#include <string.h>
+
+/* What `GetProcessMemoryInfo` fills, declared here and the function found in kernel32 at
+   run time (`K32GetProcessMemoryInfo`, Windows 7 and later), since TCC ships no `psapi.h`
+   and the bundled TCC builds every test program (`the_bundled_tcc_builds_every_c_program`). */
+typedef struct Counters {
+    DWORD cb;
+    DWORD PageFaultCount;
+    SIZE_T PeakWorkingSetSize;
+    SIZE_T WorkingSetSize;
+    SIZE_T QuotaPeakPagedPoolUsage;
+    SIZE_T QuotaPagedPoolUsage;
+    SIZE_T QuotaPeakNonPagedPoolUsage;
+    SIZE_T QuotaNonPagedPoolUsage;
+    SIZE_T PagefileUsage;
+    SIZE_T PeakPagefileUsage;
+} Counters;
+
+typedef BOOL(WINAPI* GetCounters)(HANDLE, Counters*, DWORD);
+
+static int process_counters(Counters* c) {
+    static GetCounters get = NULL;
+    if (get == NULL) {
+        HMODULE k = GetModuleHandleA("kernel32.dll");
+        if (k == NULL) { return 0; }
+        FARPROC f = GetProcAddress(k, "K32GetProcessMemoryInfo");
+        if (f == NULL) { return 0; }
+        /* Copied, not cast: a cast between function pointer types warns on some compilers. */
+        memcpy(&get, &f, sizeof get);
+    }
+    c->cb = (DWORD)sizeof *c;
+    return get(GetCurrentProcess(), c, (DWORD)sizeof *c) ? 1 : 0;
+}
 
 int reserved_mib(void) {
     MEMORYSTATUSEX s;
@@ -16,15 +48,15 @@ int reserved_mib(void) {
 
 /* The commit charge: a decommit (`VirtualFree`) lowers it. */
 int committed_mib(void) {
-    PROCESS_MEMORY_COUNTERS c;
-    if (!GetProcessMemoryInfo(GetCurrentProcess(), &c, sizeof c)) { return -1; }
+    Counters c;
+    if (!process_counters(&c)) { return -1; }
     return (int)(c.PagefileUsage >> 20);
 }
 
 /* The working set: a discard (`DiscardVirtualMemory`) lowers it and leaves the commit. */
 int resident_mib(void) {
-    PROCESS_MEMORY_COUNTERS c;
-    if (!GetProcessMemoryInfo(GetCurrentProcess(), &c, sizeof c)) { return -1; }
+    Counters c;
+    if (!process_counters(&c)) { return -1; }
     return (int)(c.WorkingSetSize >> 20);
 }
 
