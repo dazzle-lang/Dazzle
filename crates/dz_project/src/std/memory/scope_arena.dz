@@ -1,15 +1,14 @@
 /// Bytes at the start of every region chunk: the previous chunk, this one's capacity, and,
-/// in the region's current chunk, its first large block and its table of kept blocks. A
+/// in the region's current chunk, its first slot or large block and its table of spare blocks. A
 /// multiple of 16, so the memory after it is aligned to 16.
 const SCOPE_HEADER: usize = 48
 
 /// The strictest alignment a large block's memory has: its header's, on the C heap's.
 const SCOPE_LARGE_ALIGN: usize = 16
 
-/// Bytes at the start of a large block: the blocks before and after it, its size, for
-/// memory tracking to overwrite it when the region ends (T-0131), and its capacity, a
-/// multiple of 16 whose lowest bit says it came from `ScopePool` (T-0471). A multiple of
-/// 16, so the memory after it is aligned to 16.
+/// Bytes at the start of a large block, which only the checking build makes: the blocks
+/// before and after it and its size, for memory tracking to overwrite it when the region ends
+/// (T-0131). A multiple of 16, so the memory after it is aligned to 16.
 const SCOPE_LARGE_HEADER: usize = 32
 
 /// The size classes of the small blocks a region keeps for reuse, one for each bit width
@@ -19,24 +18,22 @@ const SCOPE_CLASSES: usize = 48
 /// The smallest chunk a region asks the pool for.
 const SCOPE_CHUNK: usize = 65536
 
-/// What a segment of the region stack is made or grown by at least (experiment, T-0476).
+/// What a segment of the region stack is made or grown by at least.
 const SCOPE_STEP: usize = 16384
 
 /// An array this big that must move to grow, because something was built after it, moves to a
-/// slot of its own instead, where it grows from then on without moving (experiment, T-0476).
+/// slot of its own instead, where it grows from then on without moving.
 const SCOPE_BIG: usize = 65536
 
 /// A block this big freed in a region whose site has not ended before gives its pages to the
-/// system while it stays the region's (experiment, T-0476): a table that doubles leaves its
+/// system while it stays the region's: a table that doubles leaves its
 /// old ones as holes no larger table fits in, and a region opened once would hold them to its
 /// end. A region that recurs keeps them, since its next opening reuses the same pages.
 const SCOPE_DISCARD: usize = 262144
 
-/// Allocations at least this big get a block of their own, given back as soon as they are
-/// freed. A growing container's outgrown arrays then go back at once, as on the heap,
-/// instead of staying in the region until it ends, which cost up to twice the memory
-/// (T-0104). What a region holds when it ends is kept by `ScopePool` for the next region,
-/// which grows into it without a `malloc` (T-0471).
+/// Allocations at least this big are not `alloc`'s pointer bump: `alloc_slow` first takes a
+/// hole a freed block of their size class left, as a map's new table takes the room its last
+/// one left (T-0476).
 const SCOPE_LARGE: usize = 16384
 
 /// A region: the memory the compiler places values in when they never leave the scope
@@ -46,15 +43,20 @@ const SCOPE_LARGE: usize = 16384
 /// not for ordinary code: a value built in it by hand must not outlive it, and nothing
 /// checks that it does not.
 ///
-/// A small allocation is a pointer bump and freeing it is nothing, apart from the last one,
-/// which is given back; the chunks go back to this thread's pool when the region ends, so a
-/// region opened on every call or every pass of a loop costs no `malloc` once the pool holds
-/// enough. A large one is a block of its own, freed at once; those it holds when it ends go
-/// to the pool too, so a region opened on every frame that builds a 4 MiB list takes the
-/// last frame's block back and grows into it where it is (T-0471). A copy of a value in a region
-/// goes to the heap (`scoped`). Its memory comes from the C heap and is not tracked, like
-/// `TempArena`'s, but under memory tracking every block it frees, and everything it held
-/// when it ends, is overwritten with `0xDD`.
+/// Its memory is the thread's region stack (D-0156, `ScopePool`): the region's chunk is a
+/// segment of it, bumped into and grown where it is while it is the top one, and when the
+/// region ends the top comes back down past it, in one step. Regions on a thread end in the
+/// reverse of the order they open, so the stack is used from the bottom up again, and the
+/// memory under it stays committed while the regions that recur use it: a region opened on
+/// every frame takes no `malloc` and faults no page in. A small allocation is a pointer bump
+/// and freeing it is nothing, apart from the last one, which is given back, and a block of
+/// 16 bytes or more, kept for a `realloc` of its size. An array that must move to grow,
+/// because something was built after it, moves to a slot of its own once it is big
+/// (`SCOPE_BIG`), and grows there without moving again. A copy of a value in a region goes
+/// to the heap (`scoped`). Its memory is not tracked, like `TempArena`'s, but under memory
+/// tracking every block it frees, and everything it held when it ends, is overwritten with
+/// `0xDD`. Where a thread has no stack, and in the checking build, its chunks are the C
+/// heap's (`grow`).
 ///
 /// A region that is never used costs as little as it can (T-0315): its large blocks are
 /// listed from its current chunk's header, not from a field, and a region holds a chunk
@@ -64,7 +66,8 @@ pub struct ScopeArena {
     m_chunk: ^mut u8 = null
     m_used:  usize = 0
     m_cap:   usize = 0
-    /// Where the region is in the source, set where it is declared (experiment, T-0476).
+    /// Where the region is in the source, a hash set where it is declared (`open_region` in
+    /// `dz_c`), by which the stack tells a region that recurs from one opened once.
     m_site:  usize = 0
 
     /// A new chunk big enough for `size` bytes at `align`, in front of the current one. Each
@@ -110,7 +113,7 @@ pub struct ScopeArena {
         }
     }
 
-    /// Room for `size` bytes at `align` on the thread's region stack (experiment, T-0476):
+    /// Room for `size` bytes at `align` on the thread's region stack:
     /// the current chunk grown where it is when it is the top segment, or else a new segment
     /// on top, which the region's chunks then continue in.
     fn grow_on_stack(&mut self, size: usize, align: usize) {
@@ -151,7 +154,7 @@ pub struct ScopeArena {
     }
 
     /// A slot for an array of `size` bytes, listed first among the region's, or null when the
-    /// thread has none free (experiment, T-0476). The list is the large blocks' of the
+    /// thread has none free. The list is the large blocks' of the
     /// checking build, which has no slots.
     fn alloc_slot(&mut self, size: usize) -> ^mut u8 in self@* {
         let slot = ScopeArena::new_slot(size)
@@ -319,7 +322,7 @@ pub struct ScopeArena {
             return self.alloc_large(size)
         }
         // A large block takes a hole one freed before it, as a map's new table takes the
-        // space its last one left (experiment, T-0476).
+        // space its last one left.
         if size >= SCOPE_LARGE && !memory_checking() {
             let q = self.take_spare(size, align)
             if q != null {
@@ -340,19 +343,14 @@ pub struct ScopeArena {
         }
     }
 
-    /// A large block, listed first. A region with no chunk yet takes one, which lists it: a
-    /// chunk from the pool, which a container's first small arrays would take anyway.
+    /// A large block, listed first: only in the checking build (`is_large`). A region with no
+    /// chunk yet takes one, which lists it.
     fn alloc_large(&mut self, size: usize) -> ^mut u8 in self@* {
         if m_chunk == null {
             self.grow(0, 1)
         }
         let first = self.large()
-        let block = ScopeArena::new_large(size)
-        if !memory_checking() {
-            unsafe {
-                SCOPE_POOL.hold(ScopeArena::capacity(block), size)
-            }
-        }
+        let block = c_malloc(SCOPE_LARGE_HEADER + size)
         unsafe {
             let links = block as ^mut ^mut u8
             links[0] = null
@@ -368,100 +366,12 @@ pub struct ScopeArena {
         }
     }
 
-    /// A block with room for `size` bytes after its header: the smallest the pool keeps that
-    /// is big enough, marked as the pool's, or else the heap's, its capacity rounded to 16. In
-    /// the checking build, the heap's at exactly that size, with no capacity: AddressSanitizer
-    /// sees a write past its end, and the pool keeps nothing.
-    fn new_large(size: usize) -> ^mut u8 {
-        if memory_checking() {
-            return c_malloc(SCOPE_LARGE_HEADER + size)
-        }
-        let kept = ScopeArena::take_kept(size, false)
-        if kept != null {
-            return kept
-        }
-        let cap = (size + 15) / 16 * 16
-        let block = c_malloc(SCOPE_LARGE_HEADER + cap)
-        unsafe {
-            (block as ^mut usize)[3] = cap
-        }
-        return block
-    }
-
-    /// The smallest block the pool keeps with room for `size` bytes, marked as the pool's, or
-    /// null; always null in the checking build. A region's block from here on, no longer the
-    /// pool's.
-    fn take_kept(size: usize, growing: bool) -> ^mut u8 {
-        if memory_checking() {
-            return null
-        }
-        let kept = unsafe {
-            SCOPE_POOL.take_large(size, growing)
-        }
-        if kept != null {
-            unsafe {
-                (kept as ^mut usize)[3] = ScopeArena::capacity(kept) + 1
-            }
-        }
-        return unsafe {
-            kept
-        }
-    }
-
-    /// The bytes after a large block's header, which its size never exceeds. Not in the
-    /// checking build, which does not record it.
-    fn capacity(block: ^mut u8) -> usize {
-        let raw = unsafe {
-            (block as ^mut usize)[3]
-        }
-        return raw - (raw & 1)
-    }
-
-    /// Whether a large block came from the pool, and so goes back to it when a list moves to
-    /// a bigger kept block, an exchange that holds no more than before. Never in the checking
-    /// build.
-    fn from_pool(block: ^mut u8) -> bool {
-        if memory_checking() {
-            return false
-        }
-        let raw = unsafe {
-            (block as ^mut usize)[3]
-        }
-        return raw & 1 == 1
-    }
-
-    /// A large block resized: moved to the smallest block the pool keeps that is big enough,
-    /// which gives the old one back to the pool if it came from there and to the heap if not;
-    /// or else by the C library, which may move it. Either way the blocks beside it in the list
-    /// then point at where it is now. Growing where it is, when its capacity has room, is
-    /// `resize_large`, which `realloc` tries first.
+    /// A large block resized by the C library, at exactly its new size, so AddressSanitizer
+    /// sees a write past its end; the blocks beside it in the list then point at where it is.
     fn realloc_large(&mut self, p: ^mut u8, size: usize) -> ^mut u8 in (self@*, p@*) {
         unsafe {
             let old = (p as usize - SCOPE_LARGE_HEADER) as ^mut u8
-            let mut block = ScopeArena::take_kept(size, true)
-            if block != null {
-                SCOPE_POOL.hold(ScopeArena::capacity(block), size)
-                let used = (old as ^mut usize)[2]
-                let kept = if used < size {
-                    used
-                } else {
-                    size
-                }
-                memcpy(&mut block[SCOPE_LARGE_HEADER], p, kept)
-                let from = old as ^mut ^mut u8
-                let to = block as ^mut ^mut u8
-                to[0] = from[0]
-                to[1] = from[1]
-                ScopeArena::release_large(old)
-            } else if memory_checking() {
-                block = c_realloc(old, SCOPE_LARGE_HEADER + size)
-            } else {
-                SCOPE_POOL.unhold(ScopeArena::capacity(old), (old as ^mut usize)[2])
-                let cap = (size + 15) / 16 * 16
-                block = c_realloc(old, SCOPE_LARGE_HEADER + cap)
-                (block as ^mut usize)[3] = cap
-                SCOPE_POOL.hold(cap, size)
-            }
+            let block = c_realloc(old, SCOPE_LARGE_HEADER + size)
             let links = block as ^mut ^mut u8
             let prev = links[0]
             let next = links[1]
@@ -478,34 +388,7 @@ pub struct ScopeArena {
         }
     }
 
-    /// A large block grown or shrunk where it is, when its capacity has room: a list that
-    /// doubles from 16 KiB in a 4 MiB block the pool kept from the last frame copies nothing.
-    /// Not one shrunk to under a quarter of its capacity, which goes where it fits; nor under
-    /// memory tracking, which moves it and overwrites the old (T-0131); nor in the checking
-    /// build, where a block's size is AddressSanitizer's bound.
-    fn resize_large(p: ^mut u8, old_size: usize, new_size: usize, align: usize) -> bool {
-        #if !TRACK_MEMORY {
-            if !memory_checking() && ScopeArena::is_large(old_size, align) && ScopeArena::is_large(new_size, align) {
-                let block = unsafe {
-                    (p as usize - SCOPE_LARGE_HEADER) as ^mut u8
-                }
-                let cap = ScopeArena::capacity(block)
-                if new_size <= cap && (new_size >= old_size || new_size * 4 >= cap) {
-                    unsafe {
-                        SCOPE_POOL.resized((block as ^mut usize)[2], new_size)
-                        (block as ^mut usize)[2] = new_size
-                    }
-                    return true
-                }
-            }
-        }
-        return false
-    }
-
-    /// A large block freed before its region ends goes back to the heap, even one the pool
-    /// gave: a map that grows takes its new arrays before it frees the old, so the old are
-    /// never what it asks for next, and the heap, which can join them to what is beside them,
-    /// puts them to use where the pool, holding them whole, would not (T-0471).
+    /// A large block freed before its region ends, unlisted and given back.
     fn free_large(&mut self, p: ^mut u8) {
         unsafe {
             let block = (p as usize - SCOPE_LARGE_HEADER) as ^mut u8
@@ -524,29 +407,15 @@ pub struct ScopeArena {
         }
     }
 
-    /// A large block a region gives up: to the pool when it keeps it (`ScopePool::keeps`),
-    /// and back to the heap if not, overwritten first under memory tracking. The checking
-    /// build keeps none.
+    /// A large block back to the heap, overwritten first under memory tracking.
     fn release_large(block: ^mut u8) {
-        let size = unsafe {
-            (block as ^mut usize)[2]
-        }
         #if TRACK_MEMORY {
+            let size = unsafe {
+                (block as ^mut usize)[2]
+            }
             poison(block, SCOPE_LARGE_HEADER, SCOPE_LARGE_HEADER + size)
         }
-        if memory_checking() {
-            c_free(block)
-            return
-        }
-        let cap = ScopeArena::capacity(block)
-        unsafe {
-            SCOPE_POOL.unhold(cap, size)
-            if SCOPE_POOL.keeps(cap, size, ScopeArena::from_pool(block)) {
-                SCOPE_POOL.give_large(block, cap)
-            } else {
-                c_free(block)
-            }
-        }
+        c_free(block)
     }
 }
 
@@ -582,7 +451,7 @@ impl Allocator for ScopeArena {
             return p
         }
         // A big array that cannot grow where it is moves to a slot, where it grows in place
-        // from then on (experiment, T-0476). Not under memory tracking, which overwrites what
+        // from then on. Not under memory tracking, which overwrites what
         // is freed.
         #if !TRACK_MEMORY {
             if p != null && new_size >= SCOPE_BIG && align <= SCOPE_SLOT_HEADER && !memory_checking() {
@@ -601,9 +470,8 @@ impl Allocator for ScopeArena {
                 }
             }
         }
-        // A large block that stays large and outgrew its capacity moves to a block the pool
-        // keeps, or is resized where the C library can, but not under memory tracking, which
-        // moves it and overwrites the old (T-0131).
+        // The checking build's large block, resized by the C library; not under memory
+        // tracking, which moves it and overwrites the old (T-0131).
         #if !TRACK_MEMORY {
             if p != null && ScopeArena::is_large(old_size, align) && ScopeArena::is_large(new_size, align) {
                 return self.realloc_large(p, new_size)
@@ -691,7 +559,8 @@ impl Allocator for ScopeArena {
             return false
         }
         if ScopeArena::is_large(old_size, align) || ScopeArena::is_large(new_size, align) {
-            return ScopeArena::resize_large(p, old_size, new_size, align)
+            // The checking build's blocks are AddressSanitizer's bounds: never resized in place.
+            return false
         }
         if !self.in_chunk(p) {
             let slotted = unsafe {
@@ -743,12 +612,12 @@ impl Drop for ScopeArena {
 }
 
 impl ScopeArena {
-    /// Give back everything the region holds: its large blocks, listed in the current chunk,
-    /// which is read first, then its chunks, all to the pool (T-0471). A large block whose
-    /// size is under a quarter of its capacity goes to the heap instead: a small list grew
-    /// into a big block, and keeping it would keep the room it did not use. So does one that
-    /// does not recur, neither the pool's nor the size of one an earlier region gave back
-    /// (`ScopePool::seen`): a temporary used once is not held for the rest of the run.
+    /// Give back everything the region holds: its slots, listed in the current chunk, which is
+    /// read first, to the pool, or the checking build's large blocks to the heap; then its
+    /// chunks, its segments of the stack marked dead (the stack's top comes down past them),
+    /// or where the thread has no stack, to the pool's list (`ScopePool::give`). Then the
+    /// pool learns the region's site ended, which decides what the stack keeps
+    /// (`ScopePool::ended`).
     fn release(&mut self) {
         let mut block = self.large()
         while block != null {

@@ -1,12 +1,7 @@
-/// How many large blocks the pool keeps at most; when full, the one kept longest goes back.
-const SCOPE_CACHED: usize = 16
+/// How many chunk sizes the fallback's pool remembers giving back to the heap (`give`).
+const SCOPE_NOTED: usize = 16
 
-/// How many large-block requests one half of the window is: the most demand of the last
-/// 256 to 512 requests is what the pool keeps memory for. Counted, not timed, so a program
-/// keeps the same blocks on a slow machine as on a fast one.
-const SCOPE_WINDOW: usize = 256
-
-/// The address space each thread reserves for its region stack (experiment, T-0476).
+/// The address space each thread reserves for its region stack (D-0156).
 const SCOPE_STACK: usize = 68719476736
 
 /// What the region stack commits at a time, past what it needs.
@@ -24,7 +19,7 @@ const SCOPE_SITES: usize = 512
 const SCOPE_DECAY: usize = 16
 
 /// The address space of one slot, where an array that grows below the top of the stack goes
-/// to grow where it is (experiment, T-0476); and how many slots a thread has.
+/// to grow where it is; and how many slots a thread has.
 const SCOPE_SLOT: usize = 1073741824
 const SCOPE_SLOTS: usize = 64
 
@@ -35,49 +30,27 @@ pub(module) const SCOPE_SLOT_HEADER: usize = 64
 /// What a slot commits by at least.
 const SCOPE_SLOT_STEP: usize = 65536
 
-/// The memory regions have finished with, kept for the next region on this thread (spec
-/// §14.6, T-0117, T-0471; experiment, T-0476). Its memory is the C heap's, untracked like
-/// `TempArena`'s.
+/// Where this thread's regions get their memory (spec §14.6, D-0156): one region stack, a
+/// range of address space reserved the first time a region on the thread needs memory and
+/// committed as it is used, and the slots arrays grow in. What the stack keeps committed
+/// follows the regions that recur, counted in endings, never timed (`ended`). The thread's
+/// end gives it all back (`Drop`), and the runtime keeps the reservations for the next
+/// thread.
 ///
-/// **Chunks**, each linked to the next through its first word with its capacity in the
-/// second, the same header a `ScopeArena` gives it. A chunk is kept only if a chunk of about
-/// its size was given back before (`seen_chunk`): a region's ordinary chunks recur from the
-/// second region on, and the big chunks a one-off parse grew into go back to the heap, which
-/// can build what comes next in them.
-///
-/// **Large blocks**, freed while their region is open or when it ends, kept when their size
-/// recurs, while what this thread's regions hold in large blocks and what the pool keeps
-/// together stay under the most the regions *asked for* at once over the last
-/// `SCOPE_WINDOW` to twice that many large-block requests, plus a sixteenth. Over it, a new
-/// block goes to the heap, and a request no kept block fits first gives back the blocks kept
-/// longest until it fits. So a burst that recurs stays kept, one that stops is given back
-/// as the program asks for other blocks, and the footprint follows the program's own peak,
-/// which is what the heap's peak is. A new block takes a kept one at most a quarter bigger
-/// than it; a growing one takes any, so a list that starts small grows where last frame's did.
+/// Where the reservation fails (`has_stack`), and in the checking build, regions take chunks
+/// from the C heap instead, untracked like `TempArena`'s: the pool keeps a chunk a region
+/// gave back, for the next, when a chunk of about its size came back before (`give`), so a
+/// region's ordinary chunks recur and the big ones a one-off parse grew into go back.
 struct ScopePool {
-    m_free: ^mut u8 = null
+    /// The fallback's chunks, each linked to the next through its first word with its
+    /// capacity in the second, the header a `ScopeArena` gives it; and the sizes of chunks
+    /// given back to the heap, `SCOPE_NOTED` of them, zero where there is none yet, allocated
+    /// when first needed.
+    m_free:  ^mut u8 = null
+    m_noted: ^mut usize = null
+    m_note:  usize = 0
 
-    /// `SCOPE_CACHED` entries of three words, a block, its capacity and the request it was
-    /// kept at; then `SCOPE_CACHED` sizes of large blocks given back to the heap, and as many
-    /// of chunks, zero where there is none yet; allocated when first needed.
-    m_kept:   ^mut usize = null
-    m_count:  usize = 0
-    m_ghost:  usize = 0
-    m_chunk_ghost: usize = 0
-
-    /// Bytes of large blocks the thread's regions hold, at capacity; the sizes they asked for;
-    /// and what the pool keeps.
-    m_live:   usize = 0
-    m_demand: usize = 0
-    m_held:   usize = 0
-
-    /// The most `m_demand` was in this half of the window and the last, and the requests
-    /// counted so far.
-    m_peak:      usize = 0
-    m_peak_last: usize = 0
-    m_tick:      usize = 0
-
-    /// The region stack (experiment, T-0476): every region on this thread bumps into
+    /// The region stack: every region on this thread bumps into
     /// segments of one reserved range. A segment is a chunk with two more header words, the
     /// segment below it and whether its region has ended. The top segment grows where it is;
     /// a region whose chunk is not on top starts a new segment there. A region that ends
@@ -106,7 +79,7 @@ struct ScopePool {
     m_misses:    usize = 0
     m_high:      usize = 0
 
-    /// The slots (experiment, T-0476): `SCOPE_SLOTS` ranges of `SCOPE_SLOT` bytes reserved
+    /// The slots: `SCOPE_SLOTS` ranges of `SCOPE_SLOT` bytes reserved
     /// together, which ones a region holds, and how much of each is committed. A slot a
     /// region gives back keeps its pages for the next array, whatever its size, since every
     /// slot has room for any; the stack's trims give them back to the system.
@@ -214,7 +187,7 @@ struct ScopePool {
         m_slot_held = m_slot_held & ~(1 as u64 << i as u64)
     }
 
-    /// A region of `site` ended (experiment, T-0476). A site's first ending gives back what
+    /// A region of `site` ended. A site's first ending gives back what
     /// is committed above the top: a one-off is not kept. Past that, the stack keeps memory
     /// for the most a recurring site reached; when that site ends `SCOPE_DECAY` times in a
     /// row at under seven eighths of it, the peak comes down to what it reached the last
@@ -454,8 +427,8 @@ struct ScopePool {
         let cap = unsafe {
             (chunk as ^mut usize)[1]
         }
-        if !self.seen_in(SCOPE_CACHED * 4, cap, true) {
-            self.note_in(SCOPE_CACHED * 4, cap, false)
+        if !self.noted(cap) {
+            self.note(cap)
             c_free(chunk)
             return
         }
@@ -465,197 +438,40 @@ struct ScopePool {
         m_free = chunk
     }
 
-    /// A region took a large block of `cap` bytes for `size`.
-    pub(module) fn hold(&mut self, cap: usize, size: usize) {
-        m_live += cap
-        self.asked(size)
-    }
-
-    /// A region gave up a large block of `cap` bytes holding `size`.
-    pub(module) fn unhold(&mut self, cap: usize, size: usize) {
-        m_live -= cap
-        m_demand -= size
-    }
-
-    /// A large block a region holds was resized where it is, from `old` bytes to `new`.
-    pub(module) fn resized(&mut self, old: usize, new: usize) {
-        m_demand -= old
-        self.asked(new)
-    }
-
-    fn asked(&mut self, size: usize) {
-        m_demand += size
-        if m_demand > m_peak {
-            m_peak = m_demand
-        }
-    }
-
-    /// What the regions and the pool may hold together.
-    fn budget(&self) -> usize {
-        let peak = if m_peak > m_peak_last {
-            m_peak
-        } else {
-            m_peak_last
-        }
-        return peak + peak / 16
-    }
-
-    /// The smallest kept large block of at least `size` bytes, at most a quarter bigger
-    /// unless `growing`, or null: a miss, which the heap serves after the blocks kept longest
-    /// make room for it under the budget. Each request moves the window on.
-    pub(module) fn take_large(&mut self, size: usize, growing: bool) -> ^mut u8 in self@* {
-        m_tick += 1
-        if m_tick % SCOPE_WINDOW == 0 {
-            m_peak_last = m_peak
-            m_peak = m_demand
-        }
-        let mut best = m_count
-        for i in 0..m_count {
-            let cap = self.kept(i, 1)
-            if cap >= size && (growing || cap * 4 <= size * 5) && (best == m_count || cap < self.kept(best, 1)) {
-                best = i
-            }
-        }
-        if best == m_count {
-            self.trim(size)
-            return null
-        }
-        let block = self.kept(best, 0)
-        m_held -= self.kept(best, 1)
-        self.forget(best)
-        return unsafe {
-            block as ^mut u8
-        }
-    }
-
-    /// Whether to keep a large block of `cap` bytes, `size` of them in use, that a region
-    /// gave up: one the pool gave (`from_pool`), or of a size that came back before, under the
-    /// budget. Not one under a quarter full: a small list grew into a big block.
-    pub(module) fn keeps(&mut self, cap: usize, size: usize, from_pool: bool) -> bool {
-        if size * 4 < cap {
+    /// Whether a chunk within a quarter of `cap` was given back to the heap: within a quarter,
+    /// since chunks double as a region grows, and each would otherwise pass for a recurrence
+    /// of the one before.
+    fn noted(&self, cap: usize) -> bool {
+        if m_noted == null {
             return false
         }
-        if !from_pool && !self.seen_in(SCOPE_CACHED * 3, cap, false) {
-            self.note_in(SCOPE_CACHED * 3, cap, true)
-            return false
-        }
-        return m_live + m_held + cap <= self.budget()
-    }
-
-    /// Keep the large block `block`, of `cap` bytes after its header; when the pool is full,
-    /// the one kept longest goes back to the heap.
-    pub(module) fn give_large(&mut self, block: ^mut u8, cap: usize) {
-        self.table()
-        if m_count == SCOPE_CACHED {
-            self.free_kept(self.oldest())
-        }
-        unsafe {
-            m_kept[m_count * 3] = block as usize
-            m_kept[m_count * 3 + 1] = cap
-            m_kept[m_count * 3 + 2] = m_tick
-        }
-        m_count += 1
-        m_held += cap
-    }
-
-    /// Whether a block within twice or half of `cap` is among the sizes noted at `at`; within
-    /// a quarter when `tight`, for chunks, which double as a region grows, so each would
-    /// otherwise pass for a recurrence of the one before.
-    fn seen_in(&self, at: usize, cap: usize, tight: bool) -> bool {
-        if m_kept == null {
-            return false
-        }
-        for i in 0..SCOPE_CACHED {
+        for i in 0..SCOPE_NOTED {
             let g = unsafe {
-                m_kept[at + i]
+                m_noted[i]
             }
-            let near = if tight {
-                cap * 4 <= g * 5 && g * 4 <= cap * 5
-            } else {
-                cap <= g * 2 && g <= cap * 2
-            }
-            if g != 0 && near {
+            if g != 0 && cap * 4 <= g * 5 && g * 4 <= cap * 5 {
                 return true
             }
         }
         return false
     }
 
-    /// Note a size given back to the heap, among large blocks' or chunks', the oldest note
-    /// making room.
-    fn note_in(&mut self, at: usize, cap: usize, large: bool) {
-        self.table()
-        if large {
-            unsafe {
-                m_kept[at + m_ghost] = cap
+    /// Note a chunk size given back to the heap, the oldest note making room.
+    fn note(&mut self, cap: usize) {
+        if m_noted == null {
+            m_noted = unsafe {
+                c_malloc(SCOPE_NOTED * sizeof(usize)) as ^mut usize
             }
-            m_ghost = (m_ghost + 1) % SCOPE_CACHED
-        } else {
-            unsafe {
-                m_kept[at + m_chunk_ghost] = cap
-            }
-            m_chunk_ghost = (m_chunk_ghost + 1) % SCOPE_CACHED
-        }
-    }
-
-    /// Allocate the table of kept blocks and noted sizes, if it is not yet.
-    fn table(&mut self) {
-        if m_kept != null {
-            return
-        }
-        m_kept = unsafe {
-            c_malloc(SCOPE_CACHED * 5 * sizeof(usize)) as ^mut usize
-        }
-        for i in 0..SCOPE_CACHED * 2 {
-            unsafe {
-                m_kept[SCOPE_CACHED * 3 + i] = 0
+            for i in 0..SCOPE_NOTED {
+                unsafe {
+                    m_noted[i] = 0
+                }
             }
         }
-    }
-
-    /// Give back the blocks kept longest until a new block of `extra` bytes fits the budget.
-    fn trim(&mut self, extra: usize) {
-        let budget = self.budget()
-        while m_count > 0 && m_live + m_held + extra > budget {
-            self.free_kept(self.oldest())
-        }
-    }
-
-    /// The entry kept longest.
-    fn oldest(&self) -> usize {
-        let mut o: usize = 0
-        for i in 1..m_count {
-            if self.kept(i, 2) < self.kept(o, 2) {
-                o = i
-            }
-        }
-        return o
-    }
-
-    /// Word `k` of entry `i`: its block, its capacity, or the request it was kept at.
-    fn kept(&self, i: usize, k: usize) -> usize {
-        return unsafe {
-            m_kept[i * 3 + k]
-        }
-    }
-
-    /// Give entry `i`'s block back to the heap.
-    fn free_kept(&mut self, i: usize) {
-        m_held -= self.kept(i, 1)
-        c_free(unsafe {
-            self.kept(i, 0) as ^mut u8
-        })
-        self.forget(i)
-    }
-
-    /// Drop entry `i`, moving the last into its place.
-    fn forget(&mut self, i: usize) {
-        m_count -= 1
         unsafe {
-            m_kept[i * 3] = m_kept[m_count * 3]
-            m_kept[i * 3 + 1] = m_kept[m_count * 3 + 1]
-            m_kept[i * 3 + 2] = m_kept[m_count * 3 + 2]
+            m_noted[m_note] = cap
         }
+        m_note = (m_note + 1) % SCOPE_NOTED
     }
 }
 
@@ -670,17 +486,11 @@ impl Drop for ScopePool {
             }
         }
         m_free = null
-        if m_kept != null {
-            for i in 0..m_count {
-                unsafe {
-                    c_free(m_kept[i * 3] as ^mut u8)
-                }
-            }
-            unsafe {
-                c_free(m_kept as ^mut u8)
-            }
-            m_kept = null
-            m_count = 0
+        if m_noted != null {
+            c_free(unsafe {
+                m_noted as ^mut u8
+            })
+            m_noted = null
         }
         // The pages go back before the reservations, which the runtime may keep for the
         // next thread: but for the stack's first `SCOPE_MARGIN`, which that thread's first
