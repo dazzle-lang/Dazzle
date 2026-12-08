@@ -89,8 +89,18 @@ Still open:
   - **`memmove`:** +4.3 ms.
   - **Partly offset** by v040's heap calls in `ntdll.dll` and the CRT (−8.1 ms and more).
 
-  Which kernel work the extra is was not identified: it needs Microsoft's kernel symbols, or
-  an elevated `xperf` session with stack walks. Neither was used.
+  With Microsoft's public symbols, the kernel time is page faults (`KiPageFault`: 11.4% of
+  the run against 7.9%). Most of them are in `json_Parser__object__o` writing into arrays as
+  they grow. `now` also spends time giving pages back:
+  - `DiscardVirtualMemory` from `ScopeArena::discard`, which gives every freed large block's
+    pages back in a region that does not recur, as `json`'s does not: 2.5%.
+  - `VirtualFree` when the region ends: 2.3%.
+
+  A discarded page stays committed, so its next write faults in a zeroed page. `now`'s
+  faults are fewer than v040's but cost about twice as much each (about 1.0 µs against 0.44).
+  v040 pays `HeapReAlloc` and `HeapFree` instead (13%). The details are under "The kernel's
+  part" in the evening file. Whether to change change 2 for a block a region reuses at once
+  is the user's call.
 - **`short_threads`:** 1.16 times v040's time (2.794 s against 2.416), 1.15 times the heap's.
   On Linux it is 1.07.
 - **`words`, `parse_then_build` and `nbody`:** 5%, 6% and 7% slower than v040. `nbody`

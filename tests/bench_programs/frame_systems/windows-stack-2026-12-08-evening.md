@@ -174,7 +174,8 @@ against this evening's v040, and the morning's `stack` against the morning's v04
 ## json, profiled
 
 `json` is more than 3% slower than v040, so both builds of it were profiled, for about 7
-minutes, as T-0480 asks. The profiler was Visual Studio's collector, `VSDiagnostics.exe`
+minutes, as T-0480 asks. The traces were then decoded again with Windows' symbols: see "The
+kernel's part" below. The profiler was Visual Studio's collector, `VSDiagnostics.exe`
 with `CpuUsageHigh.json`, which samples the CPU without elevation. Its trace was decoded with
 `xperf -a profile -detail` and `-a stack -butterfly`. `xperf`'s own kernel session needs an
 elevated shell, which this was not.
@@ -218,20 +219,84 @@ is 40.1% of `now`'s samples against 34.3% of v040's. Writing (`json_Writer__writ
 against 13.8%. v040 also spends 6.5% in the CRT's `_realloc_base` and 4.0% in `_free_base`,
 which `now` does not call at all.
 
-What this says, and no more:
+The difference is in parsing, not writing, and it is not in `realloc`'s own path, which
+costs less in `now`.
 
-- **The difference is in parsing, not writing.** It is not in `realloc`'s own path, which
-  costs less in `now`.
-- **The largest single part is kernel time:** 13–19 ms more per run, of about 15–29 ms in
-  all. This is with **fewer** page faults (43.7 thousand against 60.2 thousand), so it is
-  not their count. Which kernel work it is (commits, `DiscardVirtualMemory`, zeroing, or
-  something else) is not identified.
-- **The rest is in `now`'s own allocator code** (`take_spare` +7.2 ms, `json_Parser__object__o`
-  +7.9 ms, which the allocator's paths may be inlined into), and **in more `memmove`
-  (+4.3 ms), so more copying when an array grows.** That is offset by v040's heap calls in
-  `ntdll.dll` and the CRT (−8.1 ms and more).
+### The kernel's part, with Windows' symbols
 
-To name the kernel work, the kernel's functions are needed. They need either Microsoft's
-public symbols (`_NT_SYMBOL_PATH` with the symbol server), or an elevated `xperf -on
-PROC_THREAD+LOADER+PROFILE -stackwalk Profile` with them, which would also show the
-`json.exe` frame each kernel sample comes from.
+The same traces, decoded again with Microsoft's public symbols
+(`_NT_SYMBOL_PATH=<the PDBs>;srv*C:\symbols*https://msdl.microsoft.com/download/symbols`,
+1.4 GB fetched, the user's go-ahead), name the kernel's functions. The kernel is
+`ntoskrnl.exe` in the profile and `ntkrnlmp.exe` in the stack walks.
+
+**Exclusive time per run**, the kernel functions whose time differs most:
+
+| Function | now, direct | v040, direct | now, loop | v040, loop |
+|---|---:|---:|---:|---:|
+| `KiPageFault` | 17.8 ms | 4.4 ms | 18.6 ms | 4.2 ms |
+| `MiDeleteVa` | — | 5.8 ms | 0.2 ms | 5.2 ms |
+| `MiDeletePteRun` | 0.2 ms | 1.8 ms | 0.1 ms | 1.7 ms |
+| `MiWsleFree` | 1.9 ms | — | 2.1 ms | — |
+| `MiGetPageProtection` | 1.7 ms | — | 1.5 ms | — |
+| `MiDeletePteList` | 1.1 ms | — | 1.3 ms | — |
+| `MiUserFault` | 1.5 ms | 0.3 ms | 1.0 ms | 0.3 ms |
+| `MiResolveDemandZeroFault` | 1.1 ms | 0.1 ms | 0.6 ms | 0.1 ms |
+
+v040's kernel time is mostly memory being given back by its heap (`MiDeleteVa`,
+`MiDeletePteRun`). `now`'s is page faults (`KiPageFault` and what it calls), and pages
+leaving the working set (`MiWsleFree`, `MiDeletePteList`).
+
+**Where it comes from** (the stack walks of two direct runs of each build, pooled; hits per
+run, about 0.25 ms each; percentages of the run):
+
+| Inclusive, with what it calls | now | v040 |
+|---|---:|---:|
+| the whole run (`json.exe!main`) | 1,442 | 1,262.5 |
+| `KiPageFault`: page faults | 164.5 (11.4%) | 100.0 (7.9%) |
+| `OfferVirtualMemoryInternal`: `DiscardVirtualMemory` | 36.5 (2.5%) | — |
+| `VirtualFree` | 33.5 (2.3%) | — |
+| `VirtualAlloc` | 6.0 (0.4%) | — |
+| `std_ScopeArena__take_spare` | 37.5 (2.6%) | — |
+| `RtlReAllocateHeap` (the heap's `realloc`, with its own copies and faults) | — | 87.0 (6.9%) |
+| `RtlFreeHeap` (with `MiDeleteVa`) | 7.0 (0.5%) | 77.0 (6.1%) |
+
+The page faults, by the `json.exe` code that takes them, hits per run:
+
+| Faulting code | now | v040 |
+|---|---:|---:|
+| `json_Parser__object__o` | 66.0 | 26.5 |
+| copies: the CRT's `memmove` routines in `now`; `ntdll!memcpy` (inside `RtlReAllocateHeap`) and the CRT's `memmove` in v040 | 46.5 | 45.5 |
+| `json__generate__o`, `json_Parser__array__o`, `json__to_records__o` | 30.5 | 18.5 |
+
+The calls to the system, from the stack walk of one run of `now`:
+
+- **`DiscardVirtualMemory`** (as `OfferVirtualMemoryInternal`, which goes through
+  `NtQueryVirtualMemory`, `NtUnlockVirtualMemory` and `NtSetInformationVirtualMemory`) is
+  called from `std_ScopeArena__Allocator__free_`. That is reached when a `String` is dropped
+  and when an array grows: `std_List_1_json_Member__grow_to` under `json_Parser__object__o`,
+  `std_List_1_json_Json__grow_to` under `json_Parser__array__o`, and
+  `std_List_1_std_String__grow_to` under `json__to_record__o`. In the runtime it is
+  `dz_native_pages_discard` (`crates/dz_c/src/runtime.rs`), reached from `ScopeArena::discard`
+  (`crates/dz_project/src/std/memory/scope_arena.dz`). That gives a freed block's whole
+  pages back unless its region recurs, which `json`'s does not.
+- **`VirtualFree`** (`MEM_DECOMMIT`, `MiDecommitRegion`) comes from `std_ScopeArena__drop` and
+  `std_ScopePool__trim_slots` under it, when the region ends.
+- **`VirtualAlloc`** comes from `std_ScopePool__commit_to` under `std_ScopeArena__grow`.
+
+So, measured:
+
+- **`now`'s extra time on `json` is its own way of giving memory back.** It discards each
+  freed large block's pages (2.5% of the run) and decommits when the region ends (2.3%). It
+  then takes more page-fault time (11.4% of the run against 7.9%), most of it in the parser
+  writing into arrays as they grow (`json_Parser__object__o`: 66 hits against 26.5).
+- **A discarded page stays committed** (`dz_native_pages_reuse` does nothing on Windows), so
+  its next write faults in a zeroed page.
+- **Per fault, `now`'s faults cost about twice v040's.** `now` takes fewer faults (43.7
+  thousand against 60.2 thousand, from `bench_memory.py`), but more time in them: about 42 ms
+  of `KiPageFault` a run, against 27. That is about 1.0 µs a fault against 0.44 µs, setting
+  the profile's time against `bench_memory.py`'s counts, which come from other runs.
+- **Copying faults about as much in both.** v040's copies are inside `HeapReAlloc`.
+- **Against all this, `now` does not pay** v040's `HeapReAlloc` and `HeapFree` (13.0% of
+  v040's run).
+
+What to change, if anything, is the user's call.
