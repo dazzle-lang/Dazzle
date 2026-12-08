@@ -17105,6 +17105,9 @@ body const SCOPE_STACK -> void
 body const SCOPE_COMMIT -> void
   block
     int 1048576: usize
+body const SCOPE_MARGIN -> void
+  block
+    int 65536: usize
 body const SCOPE_SITES -> void
   block
     int 512: usize
@@ -17705,11 +17708,11 @@ body method ScopePool::trim_stack -> void
             binary -: usize
               binary +: usize
                 local _2 low: usize
-                const SCOPE_COMMIT: usize
+                const SCOPE_MARGIN: usize
               int 1: usize
-            const SCOPE_COMMIT: usize
-          const SCOPE_COMMIT: usize
-        const SCOPE_COMMIT: usize
+            const SCOPE_MARGIN: usize
+          const SCOPE_MARGIN: usize
+        const SCOPE_MARGIN: usize
     if: void
       binary <=: bool
         field #13: usize

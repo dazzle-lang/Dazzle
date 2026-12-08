@@ -12,6 +12,10 @@ const SCOPE_STACK: usize = 68719476736
 /// What the region stack commits at a time, past what it needs.
 const SCOPE_COMMIT: usize = 1048576
 
+/// What a trim leaves committed past the top of the stack, on every thread: enough that a
+/// region opened next costs no commit, little enough that many threads hold little.
+const SCOPE_MARGIN: usize = 65536
+
 /// Slots in the table of region sites seen on this thread.
 const SCOPE_SITES: usize = 512
 
@@ -274,14 +278,15 @@ struct ScopePool {
         return false
     }
 
-    /// Give back to the system what the stack has committed past its top, but for a step.
+    /// Give back to the system what the stack has committed past `need` or its top, whichever
+    /// is higher, but for `SCOPE_MARGIN`.
     pub(module) fn trim_stack(&mut self, need: usize) {
         let low = if need > m_top {
             need
         } else {
             m_top
         }
-        let keep = (low + SCOPE_COMMIT - 1) / SCOPE_COMMIT * SCOPE_COMMIT + SCOPE_COMMIT
+        let keep = (low + SCOPE_MARGIN - 1) / SCOPE_MARGIN * SCOPE_MARGIN + SCOPE_MARGIN
         if m_committed <= keep {
             return
         }
