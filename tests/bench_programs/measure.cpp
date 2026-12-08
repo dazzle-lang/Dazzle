@@ -2,7 +2,7 @@
 //
 // Usage: measure <program> [args...]
 // Prints the program's own output as it is, then one line to standard error:
-//     measure: <wall seconds> <peak resident KiB>
+//     measure: <wall seconds> <peak resident KiB> <minor page faults>
 //
 // Why not measure from Python: a process's peak resident size includes the memory of the
 // process it was forked from until it calls exec, so a program started by the Python
@@ -48,7 +48,7 @@ int main(int argc, char** argv) {
 #else
     long peak_kib = long(usage.ru_maxrss);  // KiB on Linux and the BSDs
 #endif
-    std::fprintf(stderr, "measure: %.6f %ld\n", wall, peak_kib);
+    std::fprintf(stderr, "measure: %.6f %ld %ld\n", wall, peak_kib, long(usage.ru_minflt));
     if (WIFEXITED(status)) {
         return WEXITSTATUS(status);
     }

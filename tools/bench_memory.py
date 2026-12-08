@@ -12,12 +12,15 @@ same checksum.
     python tools/bench_memory.py --build stack=target/release/dz --cc clang json load_once
     python tools/bench_memory.py --build stack=target/release/dz --quick   # do they agree?
 
-Peak memory is the peak working set on Windows and the peak resident set elsewhere; page
+Peak memory is the peak working set on Windows and the peak resident set elsewhere, read
+by `tests/bench_programs/measure.cpp` so the interpreter's own is not counted; page
 faults are `PageFaultCount` on Windows (soft and hard) and the minor faults elsewhere.
 """
 
 import argparse
 import os
+import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -45,6 +48,11 @@ PROGRAMS = {
     "generics": ([], []),
     "load_once": ([], []),
     "parse_then_build": ([], ["20000"]),
+    # And the rest of the suite, whose memory is mostly not in regions: what the regions'
+    # memory must not make worse.
+    "raytrace": ([], []),
+    "nbody": ([], []),
+    "ecs": ([], []),
 }
 
 
@@ -56,6 +64,31 @@ def build(dz, project, cc, regions):
     if out.returncode != 0:
         sys.exit(f"{dz} build of {project.name} failed with {cc}:\n{out.stdout}{out.stderr}")
     return project / "build" / "c" / "bin" / bp.exe(bp.module_name(project))
+
+
+def measure_helper(work):
+    """`tests/bench_programs/measure.cpp` built, outside Windows. A program started from
+    Python reports at least the interpreter's peak (about 18 MiB) until it calls exec, which
+    would hide every small program's own; the helper is small enough not to."""
+    if os.name == "nt":
+        return None
+    cxx = next((c for c in ("clang++", "g++", "c++") if shutil.which(c)), None)
+    if cxx is None:
+        sys.exit("no C++ compiler to build tests/bench_programs/measure.cpp with")
+    return bp.build_measure(cxx, work)
+
+
+def run(cmd, measure):
+    """Run `cmd`; return (wall seconds, peak KiB, page faults, stdout)."""
+    if measure is None:
+        return bf.run(cmd)
+    done = subprocess.run([str(measure), *cmd], capture_output=True, text=True, check=False)
+    if done.returncode != 0:
+        sys.exit(f"{cmd[0]} exited with {done.returncode}:\n{done.stderr}")
+    m = re.search(r"^measure: (\S+) (\d+) (\d+)$", done.stderr, re.M)
+    if not m:
+        sys.exit(f"measure printed nothing for {cmd[0]}:\n{done.stderr}")
+    return float(m.group(1)), int(m.group(2)), int(m.group(3)), done.stdout
 
 
 def main():
@@ -89,6 +122,7 @@ def main():
     ]
     with tempfile.TemporaryDirectory(prefix="dz-memory-") as tmp:
         work = Path(tmp)
+        measure = measure_helper(work)
         for prog in programs:
             args = PROGRAMS[prog][1 if a.quick else 0]
             binaries = {}
@@ -97,12 +131,12 @@ def main():
                 binaries[name] = build(dz, project, a.cc, regions)
             names = list(binaries)
             for name in names:
-                bf.run([str(binaries[name]), *args])
+                run([str(binaries[name]), *args], measure)
             got = {n: {"wall": [], "faults": [], "peak": 0} for n in names}
             sums = {}
             for r in range(runs):
                 for name in names[r % len(names):] + names[:r % len(names)]:
-                    wall, peak, faults, text = bf.run([str(binaries[name]), *args])
+                    wall, peak, faults, text = run([str(binaries[name]), *args], measure)
                     g = got[name]
                     g["wall"].append(wall)
                     g["faults"].append(faults)

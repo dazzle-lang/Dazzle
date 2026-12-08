@@ -236,7 +236,7 @@ def run_measured(cmd, measure):
         rss = None
     else:
         _, done = timed([str(measure), *cmd])
-        m = re.search(r"^measure: (\S+) (\d+)$", done.stderr, re.M)
+        m = re.search(r"^measure: (\S+) (\d+)(?: \d+)?$", done.stderr, re.M)
         if not m:
             sys.exit(f"measure printed nothing for {cmd[0]}:\n{done.stderr}")
         wall, rss = float(m.group(1)), int(m.group(2))
