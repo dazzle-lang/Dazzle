@@ -79,6 +79,18 @@ Windows, i7-7700, `cl`, against the heap (regions off), `v040` (0.4, what `maste
 Rust's half of the server: 11.9 s, 6.4 MiB held after; the stack's 7.6 s. That Windows run
 was the stack before three changes measured since on Linux (below), which cut its memory.
 
+The same machine that evening, with every change since (T-0480, `master` at bfca0e4e;
+`tests/bench_programs/frame_systems/windows-stack-2026-12-08-evening.md`), against 0.4: the
+machine ran 2–5% slower than in the morning, so each is set against the evening's 0.4.
+`frame_systems` 0.86 of 0.4's time, 11.6 thousand page faults against 821 thousand, frames
+9.36 / 57.3 ms at p50 / p99 against 11.07 / 62.8, 23.5 against 19.3 MiB; `frame_temps` 0.33;
+`astar` 0.89; `expr` 0.98 at 88.4 against 110.5 MiB; `words` 1.05, its peak back to the
+heap's 32.7 MiB (39.5 in the morning); `parse_then_build` 211 against 326 MiB; the server
+holds 7.8 MiB after its big requests against 0.4's 19.1 and Rust's 6.3, 8% slower than 0.4.
+Slower: **`json` 1.10 of 0.4's time** (0.84 of the heap's; 0.4 0.76), which a profile puts
+in parsing, 13 ms more kernel time a run with fewer page faults, not yet named (T-0480);
+`short_threads` 1.16; `nbody` 1.07, which makes almost no allocations.
+
 Linux, clang, median of 5 to 7, the stack as it is now (`region-stack` at e3861a6b and
 the smaller margin above the top), against 0.4:
 

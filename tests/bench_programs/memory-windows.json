@@ -1,0 +1,330 @@
+{
+  "system": "windows",
+  "date": "2026-12-08",
+  "time": "18:40",
+  "commit": "bfca0e4",
+  "machine": {
+    "cpu": "Intel Core i7-7700, Windows 10",
+    "cc": "cl"
+  },
+  "runs": 5,
+  "builds": [
+    "heap",
+    "now",
+    "v040"
+  ],
+  "results": [
+    {
+      "program": "frame_systems",
+      "build": "heap",
+      "seconds": 6.656,
+      "ratio": 1.0,
+      "peak_kib": 19968,
+      "faults": 876496
+    },
+    {
+      "program": "frame_systems",
+      "build": "now",
+      "seconds": 5.609,
+      "ratio": 0.84,
+      "peak_kib": 24064,
+      "faults": 11644
+    },
+    {
+      "program": "frame_systems",
+      "build": "v040",
+      "seconds": 6.511,
+      "ratio": 0.98,
+      "peak_kib": 19763,
+      "faults": 820564
+    },
+    {
+      "program": "frame_temps",
+      "build": "heap",
+      "seconds": 1.429,
+      "ratio": 1.0,
+      "peak_kib": 10240,
+      "faults": 889593
+    },
+    {
+      "program": "frame_temps",
+      "build": "now",
+      "seconds": 0.468,
+      "ratio": 0.33,
+      "peak_kib": 9318,
+      "faults": 3286
+    },
+    {
+      "program": "frame_temps",
+      "build": "v040",
+      "seconds": 1.437,
+      "ratio": 1.01,
+      "peak_kib": 10240,
+      "faults": 889686
+    },
+    {
+      "program": "astar",
+      "build": "heap",
+      "seconds": 0.555,
+      "ratio": 1.0,
+      "peak_kib": 10650,
+      "faults": 41201
+    },
+    {
+      "program": "astar",
+      "build": "now",
+      "seconds": 0.495,
+      "ratio": 0.89,
+      "peak_kib": 12595,
+      "faults": 8254
+    },
+    {
+      "program": "astar",
+      "build": "v040",
+      "seconds": 0.554,
+      "ratio": 1.0,
+      "peak_kib": 10342,
+      "faults": 41406
+    },
+    {
+      "program": "words",
+      "build": "heap",
+      "seconds": 0.29,
+      "ratio": 1.0,
+      "peak_kib": 33485,
+      "faults": 14782
+    },
+    {
+      "program": "words",
+      "build": "now",
+      "seconds": 0.295,
+      "ratio": 1.02,
+      "peak_kib": 33485,
+      "faults": 10722
+    },
+    {
+      "program": "words",
+      "build": "v040",
+      "seconds": 0.282,
+      "ratio": 0.97,
+      "peak_kib": 33485,
+      "faults": 14852
+    },
+    {
+      "program": "expr",
+      "build": "heap",
+      "seconds": 0.337,
+      "ratio": 1.0,
+      "peak_kib": 113254,
+      "faults": 49878
+    },
+    {
+      "program": "expr",
+      "build": "now",
+      "seconds": 0.237,
+      "ratio": 0.7,
+      "peak_kib": 90522,
+      "faults": 23341
+    },
+    {
+      "program": "expr",
+      "build": "v040",
+      "seconds": 0.241,
+      "ratio": 0.71,
+      "peak_kib": 113152,
+      "faults": 49885
+    },
+    {
+      "program": "json",
+      "build": "heap",
+      "seconds": 0.398,
+      "ratio": 1.0,
+      "peak_kib": 173261,
+      "faults": 58500
+    },
+    {
+      "program": "json",
+      "build": "now",
+      "seconds": 0.334,
+      "ratio": 0.84,
+      "peak_kib": 173670,
+      "faults": 43696
+    },
+    {
+      "program": "json",
+      "build": "v040",
+      "seconds": 0.304,
+      "ratio": 0.76,
+      "peak_kib": 176947,
+      "faults": 60160
+    },
+    {
+      "program": "generics",
+      "build": "heap",
+      "seconds": 0.891,
+      "ratio": 1.0,
+      "peak_kib": 18637,
+      "faults": 17411
+    },
+    {
+      "program": "generics",
+      "build": "now",
+      "seconds": 0.871,
+      "ratio": 0.98,
+      "peak_kib": 19661,
+      "faults": 6134
+    },
+    {
+      "program": "generics",
+      "build": "v040",
+      "seconds": 0.897,
+      "ratio": 1.01,
+      "peak_kib": 18227,
+      "faults": 17634
+    },
+    {
+      "program": "load_once",
+      "build": "heap",
+      "seconds": 0.193,
+      "ratio": 1.0,
+      "peak_kib": 137114,
+      "faults": 129491
+    },
+    {
+      "program": "load_once",
+      "build": "now",
+      "seconds": 0.186,
+      "ratio": 0.96,
+      "peak_kib": 137318,
+      "faults": 96914
+    },
+    {
+      "program": "load_once",
+      "build": "v040",
+      "seconds": 0.197,
+      "ratio": 1.02,
+      "peak_kib": 137216,
+      "faults": 129494
+    },
+    {
+      "program": "parse_then_build",
+      "build": "heap",
+      "seconds": 0.98,
+      "ratio": 1.0,
+      "peak_kib": 216678,
+      "faults": 139878
+    },
+    {
+      "program": "parse_then_build",
+      "build": "now",
+      "seconds": 0.703,
+      "ratio": 0.72,
+      "peak_kib": 216474,
+      "faults": 115822
+    },
+    {
+      "program": "parse_then_build",
+      "build": "v040",
+      "seconds": 0.663,
+      "ratio": 0.68,
+      "peak_kib": 333312,
+      "faults": 131959
+    },
+    {
+      "program": "raytrace",
+      "build": "heap",
+      "seconds": 1.074,
+      "ratio": 1.0,
+      "peak_kib": 6554,
+      "faults": 1818
+    },
+    {
+      "program": "raytrace",
+      "build": "now",
+      "seconds": 1.062,
+      "ratio": 0.99,
+      "peak_kib": 6656,
+      "faults": 1830
+    },
+    {
+      "program": "raytrace",
+      "build": "v040",
+      "seconds": 1.059,
+      "ratio": 0.99,
+      "peak_kib": 6656,
+      "faults": 1816
+    },
+    {
+      "program": "nbody",
+      "build": "heap",
+      "seconds": 0.851,
+      "ratio": 1.0,
+      "peak_kib": 5427,
+      "faults": 1521
+    },
+    {
+      "program": "nbody",
+      "build": "now",
+      "seconds": 0.866,
+      "ratio": 1.02,
+      "peak_kib": 5632,
+      "faults": 1568
+    },
+    {
+      "program": "nbody",
+      "build": "v040",
+      "seconds": 0.813,
+      "ratio": 0.96,
+      "peak_kib": 5530,
+      "faults": 1526
+    },
+    {
+      "program": "ecs",
+      "build": "heap",
+      "seconds": 0.579,
+      "ratio": 1.0,
+      "peak_kib": 5530,
+      "faults": 1467
+    },
+    {
+      "program": "ecs",
+      "build": "now",
+      "seconds": 0.577,
+      "ratio": 1.0,
+      "peak_kib": 5632,
+      "faults": 1495
+    },
+    {
+      "program": "ecs",
+      "build": "v040",
+      "seconds": 0.574,
+      "ratio": 0.99,
+      "peak_kib": 5530,
+      "faults": 1479
+    },
+    {
+      "program": "short_threads",
+      "build": "heap",
+      "seconds": 2.43,
+      "ratio": 1.0,
+      "peak_kib": 5632,
+      "faults": 92108
+    },
+    {
+      "program": "short_threads",
+      "build": "now",
+      "seconds": 2.794,
+      "ratio": 1.15,
+      "peak_kib": 5632,
+      "faults": 92156
+    },
+    {
+      "program": "short_threads",
+      "build": "v040",
+      "seconds": 2.416,
+      "ratio": 0.99,
+      "peak_kib": 5427,
+      "faults": 97021
+    }
+  ]
+}
