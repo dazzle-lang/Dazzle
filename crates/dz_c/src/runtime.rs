@@ -2613,9 +2613,16 @@ void dz_native_sleep_nanos(uint64_t nanos) {
 
 // Pages from the system (experiment, T-0473). Mapped readable and writable at once, without
 // reserving swap: a page costs memory only once it is touched, so committing is nothing.
+// The first 4 MiB of a reservation have small pages: where transparent huge pages are on
+// for every mapping, a region stack's first touch would take 2 MiB, which is most of a
+// small program. Past them, huge pages, which a region holding much memory gains from.
 uint8_t* dz_native_pages_reserve(size_t size) {
     void* p = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-    return p == MAP_FAILED ? NULL : (uint8_t*)p;
+    if (p == MAP_FAILED) { return NULL; }
+#ifdef MADV_NOHUGEPAGE
+    madvise(p, size < ((size_t)4 << 20) ? size : ((size_t)4 << 20), MADV_NOHUGEPAGE);
+#endif
+    return (uint8_t*)p;
 }
 bool dz_native_pages_commit(uint8_t* p, size_t size) {
     (void)p;
