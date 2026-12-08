@@ -441,14 +441,13 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0473](tasks/T-0473-no-compound-assignment-for-bitwise-shift.md)** No compound assignment for bitwise and shift operators: ^^=, &=, |=, <<=, >>= · design, language
 - **[T-0475](tasks/T-0475-literal-typed-let-or-for-binding.md)** A literal-typed let or for binding is i32 though its uses want another type · design, language
 
-## M22 — Placement finished (7 open)
+## M22 — Placement finished (6 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0479](tasks/T-0479-regions-on-targets-without-region-stack.md)** Regions on targets without a region stack · feature, memory
 - **[T-0480](tasks/T-0480-measure-region-stack-last-changes-on.md)** Measure the region stack's last changes on Windows · feature, memory
 - **[T-0484](tasks/T-0484-release-build-link-45-ms-slower.md)** A release build's link is 45 ms slower since 0.4 · bug, build
 - **[T-0487](tasks/T-0487-short-runs-sort-without-branch-per.md)** Short runs of a sort without a branch per element · feature, std
-- **[T-0488](tasks/T-0488-field-trait-method-same-name-are.md)** A field and a trait method of the same name are not refused · bug, check
 - **[T-0489](tasks/T-0489-parse-then-build-string-size-growth.md)** "parse_then_build: String's size and growth against Rust's" · design, std
 
 ## none — not scheduled (19 open)

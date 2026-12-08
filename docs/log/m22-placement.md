@@ -1116,3 +1116,13 @@ pdqsort's do. The sort alone: 1,640 ms to 485 (clang), 1,020 to 475 (GCC), again
 It needed a checker fix: a method's own parameter bounded by a trait naming the struct's
 parameter was checked with that parameter unsubstituted, so no impl ever matched.
 What is left of the sort's gap to Rust is its short runs (T-0487).
+
+## A trait's method may not share a field's name (T-0488; 2026-12-08)
+
+`DZ0585` (§7.3) refused a field and a method of one name when the method was the struct's
+own, but not when a trait's `impl` wrote it, and T-0486's first `ByFunction`, a field
+`before` beside `SortOrder::before`, compiled and recursed until the stack overflowed:
+`(self.before)(a, b)` called the method. `check_impl` now refuses it at the method, against
+the struct's fields and its bases'. A trait's default method the `impl` does not write is
+left alone: it is the trait's, and refusing it would let a trait's defaults decide what a
+struct may call its fields.

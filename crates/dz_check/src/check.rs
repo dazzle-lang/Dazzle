@@ -378,6 +378,25 @@ fn check_impl(cx: &mut Ctx, it: &Item, i: &ImplDecl) {
         _ => None,
     };
     let special_owner = if special { cx.special_owner(&imp) } else { None };
+
+    // A trait's method written for a struct is one of its methods, so it may not share a
+    // field's name, inherited fields included (spec §7.3, T-0488): `(self.before)(a, b)` in a
+    // method `before` once called the method, not the field, and recursed until the stack
+    // overflowed. Only the methods written here: a trait's default stays the trait's.
+    if let Ty::Named { sym, .. } = &imp.self_ty {
+        let fields: Vec<String> = match cx.table.get(*sym) {
+            Some(ItemSig::Struct(s)) => s.fields.iter().map(|f| f.name.clone()).collect(),
+            _ => Vec::new(),
+        };
+        for m in &i.items {
+            let MemberKind::Fn(f) = &m.kind else { continue };
+            if fields.contains(&f.name.name) {
+                let other = format!("a field of `{me}`");
+                cx.field_method_clash(&f.name.name, f.name.span, "method", &other);
+            }
+        }
+    }
+
     cx.push_impl_scope(idx);
     for m in &i.items {
         let MemberKind::Fn(f) = &m.kind else { continue };

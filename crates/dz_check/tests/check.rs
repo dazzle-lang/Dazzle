@@ -259,6 +259,33 @@ fn a_payload_default_is_checked_against_its_field() {
     .is_empty());
 }
 
+/// Spec §7.3 (T-0488): a trait's method written for a struct is one of the struct's methods,
+/// so it may not share a field's name, its own or inherited, any more than a method in the
+/// struct's body may. It was accepted, and `(self.before)(a, b)` called the method itself.
+#[test]
+fn a_trait_method_may_not_share_a_fields_name() {
+    use dz_diag::codes::FIELD_METHOD_SAME_NAME;
+    let order = "trait Order {\n fn before(&self, a: i32, b: i32) -> bool\n}\n\n";
+    let own = format!(
+        "{order}struct ByFunction {{\n pub before: fn(i32, i32) -> bool\n}}\n\n\
+         impl Order for ByFunction {{\n fn before(&self, a: i32, b: i32) -> bool {{\n  \
+         return (self.before)(a, b)\n }}\n}}\n"
+    );
+    assert_eq!(snippet(&own), vec![FIELD_METHOD_SAME_NAME]);
+    let inherited = format!(
+        "{order}struct Base {{\n pub before: i32\n}}\n\nstruct Derived : Base {{\n}}\n\n\
+         impl Order for Derived {{\n fn before(&self, a: i32, b: i32) -> bool {{\n  \
+         return a < b\n }}\n}}\n"
+    );
+    assert_eq!(snippet(&inherited), vec![FIELD_METHOD_SAME_NAME]);
+    let apart = format!(
+        "{order}struct ByFunction {{\n pub function: fn(i32, i32) -> bool\n}}\n\n\
+         impl Order for ByFunction {{\n fn before(&self, a: i32, b: i32) -> bool {{\n  \
+         return (self.function)(a, b)\n }}\n}}\n"
+    );
+    assert!(snippet(&apart).is_empty());
+}
+
 /// Spec §7.6, §8.5 (T-0037): in a trait's own default body, `Self` written as a type
 /// argument is the implementer, and an associated type may do what its declaration bounds
 /// it by, so both meet a bound `Tr` there. A type that does not is still refused.
