@@ -48,6 +48,10 @@ once, as loading a level's file might, then 128 MiB built on the heap. A region 
 block only when it recurs, so this one goes back to the heap and the peak is one list, not
 two (T-0471). `tools/bench_regions.py` holds its peak to the heap's.
 
+`short_threads`, Dazzle only, starts 20,000 threads one after another, each building a
+small list in a region: what a thread's regions cost it to start and end, which
+`tools/bench_memory.py` holds to the heap's (T-0473).
+
 ## The rules
 
 - **The C++ is what a reviewer would accept.** `std::vector`, `std::unordered_map`,

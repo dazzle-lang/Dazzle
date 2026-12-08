@@ -292,6 +292,13 @@ pub struct ScopeArena {
         return (at + align - 1) / align * align - base
     }
 
+    /// Whether `p` is in the current chunk. Asked before whether it is in a slot, which
+    /// reads the thread's pool, so that freeing or growing a block in the chunk, nearly
+    /// every call, reads only the region.
+    fn in_chunk(&self, p: ^mut u8) -> bool {
+        return m_chunk != null && p as usize >= m_chunk as usize && (p as usize) < m_chunk as usize + m_cap
+    }
+
     /// Whether an allocation of `size` at `align` is a large block of its own. The header
     /// keeps a block's memory aligned to 16, so anything stricter stays in a chunk.
     ///
@@ -627,19 +634,22 @@ impl Allocator for ScopeArena {
             self.free_large(p)
             return
         }
-        let slotted = unsafe {
-            SCOPE_POOL.in_slots(p)
-        }
-        if slotted {
-            self.free_slot(p)
-            return
+        let here = self.in_chunk(p)
+        if !here {
+            let slotted = unsafe {
+                SCOPE_POOL.in_slots(p)
+            }
+            if slotted {
+                self.free_slot(p)
+                return
+            }
         }
         #if TRACK_MEMORY {
             // A small block stays in its chunk until the region ends, holding its old
             // contents; a wrong placement reads it (T-0131).
             poison(p, 0, size)
         }
-        if m_chunk != null && p as usize >= m_chunk as usize {
+        if here {
             // The last small allocation goes back: a value built and dropped at once - the
             // key `HashMap::insert` already had - costs the region nothing.
             let offset = p as usize - m_chunk as usize
@@ -680,15 +690,15 @@ impl Allocator for ScopeArena {
         if ScopeArena::is_large(old_size, align) || ScopeArena::is_large(new_size, align) {
             return ScopeArena::resize_large(p, old_size, new_size, align)
         }
-        let slotted = unsafe {
-            SCOPE_POOL.in_slots(p)
-        }
-        if slotted {
-            return unsafe {
-                SCOPE_POOL.grow_slot((p as usize - SCOPE_SLOT_HEADER) as ^mut u8, SCOPE_SLOT_HEADER + new_size)
+        if !self.in_chunk(p) {
+            let slotted = unsafe {
+                SCOPE_POOL.in_slots(p)
             }
-        }
-        if m_chunk == null || (p as usize) < m_chunk as usize {
+            if slotted {
+                return unsafe {
+                    SCOPE_POOL.grow_slot((p as usize - SCOPE_SLOT_HEADER) as ^mut u8, SCOPE_SLOT_HEADER + new_size)
+                }
+            }
             return false
         }
         let offset = p as usize - m_chunk as usize

@@ -53,6 +53,8 @@ PROGRAMS = {
     "raytrace": ([], []),
     "nbody": ([], []),
     "ecs": ([], []),
+    # A short thread for each small job: what a thread's regions cost it to start and end.
+    "short_threads": ([], ["2000"]),
 }
 
 

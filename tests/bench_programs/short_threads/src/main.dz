@@ -1,0 +1,35 @@
+// Short threads, one after another (T-0473): each opens a region of a few KiB and ends. A
+// thread's regions get their memory the first time it opens one and give it back as it
+// ends, so a program that starts a thread for each small job pays for that every time,
+// unless what one thread gave back is there for the next.
+//
+// Usage: short_threads [threads]
+
+/// A small region on its own thread: a list of 1,000 numbers.
+fn job(id: u64) {
+    let mut xs = List<u64>()
+    for i in 0..1000 {
+        xs.push(i as u64 + id)
+    }
+    let mut sum: u64 = 0
+    for i in 0..xs.len() {
+        sum = sum + xs[i]
+    }
+    TOTAL.add(sum)
+}
+
+static TOTAL: Atomic<u64> = Atomic<u64>(0)
+
+fn main() {
+    let args = Process::args()
+    let n = if args.len() > 1 {
+        args[1].parse_i64() or 20000
+    } else {
+        20000
+    }
+    for i in 0..n {
+        let mut t = spawn(job, i as u64)
+        t.join()
+    }
+    println!("checksum {}", TOTAL.load())
+}

@@ -657,7 +657,16 @@ impl Drop for ScopePool {
             m_kept = null
             m_count = 0
         }
+        // The pages go back before the reservations, which the runtime may keep for the
+        // next thread: but for the stack's first `SCOPE_MARGIN`, which that thread's first
+        // region then uses without faulting.
         if m_base != null {
+            if m_committed > SCOPE_MARGIN {
+                let at: ^mut u8 = unsafe {
+                    &mut m_base[SCOPE_MARGIN]
+                }
+                pages_decommit(at, m_committed - SCOPE_MARGIN)
+            }
             pages_release(m_base, SCOPE_STACK)
             m_base = null
         }
@@ -668,6 +677,7 @@ impl Drop for ScopePool {
             m_sites = null
         }
         if m_slots != null {
+            self.trim_slots()
             pages_release(m_slots, SCOPE_SLOTS * SCOPE_SLOT)
             c_free(unsafe {
                 m_slot_pages as ^mut u8

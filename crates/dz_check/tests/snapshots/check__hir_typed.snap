@@ -16131,6 +16131,32 @@ body method ScopeArena::aligned -> usize
             local _1 align: usize
           local _1 align: usize
         local _2 base: usize
+body method ScopeArena::in_chunk -> bool
+  param _0 self: ScopeArena
+  param _1 p: ^mut u8
+  block
+    return: !
+      binary &&: bool
+        binary &&: bool
+          binary !=: bool
+            field #0: ^mut u8
+              local _0 self: ScopeArena
+            null: ^mut u8
+          binary >=: bool
+            cast: usize
+              local _1 p: ^mut u8
+            cast: usize
+              field #0: ^mut u8
+                local _0 self: ScopeArena
+        binary <: bool
+          cast: usize
+            local _1 p: ^mut u8
+          binary +: usize
+            cast: usize
+              field #0: ^mut u8
+                local _0 self: ScopeArena
+            field #2: usize
+              local _0 self: ScopeArena
 body method ScopeArena::is_large -> bool
   param _0 size: usize
   param _1 align: usize
@@ -16896,34 +16922,32 @@ body impl#125 method free -> void
           local _0 self: ScopeArena
           local _1 p: ^mut u8
         return: !
-    let _5 slotted: bool
-      block-value: bool
-        block
-          call-method ScopePool::in_slots: bool
-            static SCOPE_POOL: ScopePool
-            local _1 p: ^mut u8
+    let _5 here: bool
+      call-method ScopeArena::in_chunk: bool
+        local _0 self: ScopeArena
+        local _1 p: ^mut u8
     if: void
-      local _5 slotted: bool
+      unary !: bool
+        local _5 here: bool
       block
-        call-method ScopeArena::free_slot: void
-          local _0 self: ScopeArena
-          local _1 p: ^mut u8
-        return: !
+        let _6 slotted: bool
+          block-value: bool
+            block
+              call-method ScopePool::in_slots: bool
+                static SCOPE_POOL: ScopePool
+                local _1 p: ^mut u8
+        if: void
+          local _6 slotted: bool
+          block
+            call-method ScopeArena::free_slot: void
+              local _0 self: ScopeArena
+              local _1 p: ^mut u8
+            return: !
     error
     if: void
-      binary &&: bool
-        binary !=: bool
-          field #0: ^mut u8
-            local _0 self: ScopeArena
-          null: ^mut u8
-        binary >=: bool
-          cast: usize
-            local _1 p: ^mut u8
-          cast: usize
-            field #0: ^mut u8
-              local _0 self: ScopeArena
+      local _5 here: bool
       block
-        let _6 offset: usize
+        let _7 offset: usize
           binary -: usize
             cast: usize
               local _1 p: ^mut u8
@@ -16933,7 +16957,7 @@ body impl#125 method free -> void
         if: void
           binary ==: bool
             binary +: usize
-              local _6 offset: usize
+              local _7 offset: usize
               local _2 size: usize
             field #1: usize
               local _0 self: ScopeArena
@@ -16941,7 +16965,7 @@ body impl#125 method free -> void
             assign =
               field #1: usize
                 local _0 self: ScopeArena
-              local _6 offset: usize
+              local _7 offset: usize
             return: !
     error
     let _: _
@@ -16976,41 +17000,34 @@ body impl#125 method resize_in_place -> bool
             local _2 old_size: usize
             local _3 new_size: usize
             local _4 align: usize
-    let _5 slotted: bool
-      block-value: bool
-        block
-          call-method ScopePool::in_slots: bool
-            static SCOPE_POOL: ScopePool
-            local _1 p: ^mut u8
     if: void
-      local _5 slotted: bool
+      unary !: bool
+        call-method ScopeArena::in_chunk: bool
+          local _0 self: ScopeArena
+          local _1 p: ^mut u8
       block
-        return: !
+        let _5 slotted: bool
           block-value: bool
             block
-              call-method ScopePool::grow_slot: bool
+              call-method ScopePool::in_slots: bool
                 static SCOPE_POOL: ScopePool
-                cast: ^mut u8
-                  binary -: usize
-                    cast: usize
-                      local _1 p: ^mut u8
-                    const SCOPE_SLOT_HEADER: usize
-                binary +: usize
-                  const SCOPE_SLOT_HEADER: usize
-                  local _3 new_size: usize
-    if: void
-      binary ||: bool
-        binary ==: bool
-          field #0: ^mut u8
-            local _0 self: ScopeArena
-          null: ^mut u8
-        binary <: bool
-          cast: usize
-            local _1 p: ^mut u8
-          cast: usize
-            field #0: ^mut u8
-              local _0 self: ScopeArena
-      block
+                local _1 p: ^mut u8
+        if: void
+          local _5 slotted: bool
+          block
+            return: !
+              block-value: bool
+                block
+                  call-method ScopePool::grow_slot: bool
+                    static SCOPE_POOL: ScopePool
+                    cast: ^mut u8
+                      binary -: usize
+                        cast: usize
+                          local _1 p: ^mut u8
+                        const SCOPE_SLOT_HEADER: usize
+                    binary +: usize
+                      const SCOPE_SLOT_HEADER: usize
+                      local _3 new_size: usize
         return: !
           bool false: bool
     let _6 offset: usize
@@ -18879,6 +18896,26 @@ body drop ScopePool -> void
           local _0 self: ScopePool
         null: ^mut u8
       block
+        if: void
+          binary >: bool
+            field #13: usize
+              local _0 self: ScopePool
+            const SCOPE_MARGIN: usize
+          block
+            let _4 at: ^mut u8
+              block-value: &mut u8
+                block
+                  ref mut: &mut u8
+                    index: u8
+                      field #11: ^mut u8
+                        local _0 self: ScopePool
+                      const SCOPE_MARGIN: usize
+            call pages_decommit: void
+              local _4 at: ^mut u8
+              binary -: usize
+                field #13: usize
+                  local _0 self: ScopePool
+                const SCOPE_MARGIN: usize
         call pages_release: void
           field #11: ^mut u8
             local _0 self: ScopePool
@@ -18909,6 +18946,8 @@ body drop ScopePool -> void
           local _0 self: ScopePool
         null: ^mut u8
       block
+        call-method ScopePool::trim_slots: void
+          local _0 self: ScopePool
         call pages_release: void
           field #20: ^mut u8
             local _0 self: ScopePool

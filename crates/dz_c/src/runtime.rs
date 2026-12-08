@@ -2573,16 +2573,19 @@ void dz_native_sleep_nanos(uint64_t nanos) {
 
 // Pages from the system (experiment, T-0473): address space reserved, then committed as it
 // is used, and released whole; reservations come in units of the allocation granularity.
-uint8_t* dz_native_pages_reserve(size_t size) {
+static uint8_t* dz_pages_map(size_t size) {
     return (uint8_t*)VirtualAlloc(NULL, size, MEM_RESERVE, PAGE_NOACCESS);
 }
 bool dz_native_pages_commit(uint8_t* p, size_t size) {
     return VirtualAlloc(p, size, MEM_COMMIT, PAGE_READWRITE) != NULL;
 }
-void dz_native_pages_release(uint8_t* p, size_t size) {
+static void dz_pages_unmap(uint8_t* p, size_t size) {
     (void)size;
     VirtualFree(p, 0, MEM_RELEASE);
 }
+static SRWLOCK dz_pages_lock = SRWLOCK_INIT;
+static void dz_pages_acquire(void) { AcquireSRWLockExclusive(&dz_pages_lock); }
+static void dz_pages_release_lock(void) { ReleaseSRWLockExclusive(&dz_pages_lock); }
 void dz_native_pages_decommit(uint8_t* p, size_t size) {
     VirtualFree(p, size, MEM_DECOMMIT);
 }
@@ -2620,7 +2623,7 @@ void dz_native_sleep_nanos(uint64_t nanos) {
 // The first 4 MiB of a reservation have small pages: where transparent huge pages are on
 // for every mapping, a region stack's first touch would take 2 MiB, which is most of a
 // small program. Past them, huge pages, which a region holding much memory gains from.
-uint8_t* dz_native_pages_reserve(size_t size) {
+static uint8_t* dz_pages_map(size_t size) {
     void* p = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (p == MAP_FAILED) { return NULL; }
 #ifdef MADV_NOHUGEPAGE
@@ -2633,9 +2636,12 @@ bool dz_native_pages_commit(uint8_t* p, size_t size) {
     (void)size;
     return true;
 }
-void dz_native_pages_release(uint8_t* p, size_t size) {
+static void dz_pages_unmap(uint8_t* p, size_t size) {
     munmap(p, size);
 }
+static pthread_mutex_t dz_pages_lock = PTHREAD_MUTEX_INITIALIZER;
+static void dz_pages_acquire(void) { pthread_mutex_lock(&dz_pages_lock); }
+static void dz_pages_release_lock(void) { pthread_mutex_unlock(&dz_pages_lock); }
 // Given back, the range stays reserved; touching it again maps fresh zeroed pages.
 void dz_native_pages_decommit(uint8_t* p, size_t size) {
     madvise(p, size, MADV_DONTNEED);
@@ -2647,6 +2653,47 @@ size_t dz_native_pages_granularity(void) {
     return (size_t)sysconf(_SC_PAGESIZE);
 }
 #endif
+
+// A reservation given back stays reserved for the next one of its size, a few at most
+// (experiment, T-0473): a thread's region stack and slots are reserved as it opens its
+// first region and released as it ends, and a program that starts a short thread after
+// another (a job each) paid a reservation and its release for every one, 24 µs a thread
+// on Linux, twice what the thread itself costs. Whoever releases one has given back the
+// pages it used first (`pages_decommit`), all but a few it may keep for the next to use
+// without faulting: giving back a whole 64 GiB range costs more than reserving it.
+#define DZ_PAGES_CACHED 4
+static uint8_t* dz_pages_cache[DZ_PAGES_CACHED];
+static size_t dz_pages_cache_size[DZ_PAGES_CACHED];
+static size_t dz_pages_cache_len;
+
+uint8_t* dz_native_pages_reserve(size_t size) {
+    uint8_t* p = NULL;
+    dz_pages_acquire();
+    for (size_t i = 0; i < dz_pages_cache_len; ++i) {
+        if (dz_pages_cache_size[i] == size) {
+            p = dz_pages_cache[i];
+            --dz_pages_cache_len;
+            dz_pages_cache[i] = dz_pages_cache[dz_pages_cache_len];
+            dz_pages_cache_size[i] = dz_pages_cache_size[dz_pages_cache_len];
+            break;
+        }
+    }
+    dz_pages_release_lock();
+    return p != NULL ? p : dz_pages_map(size);
+}
+
+void dz_native_pages_release(uint8_t* p, size_t size) {
+    bool kept = false;
+    dz_pages_acquire();
+    if (dz_pages_cache_len < DZ_PAGES_CACHED) {
+        dz_pages_cache[dz_pages_cache_len] = p;
+        dz_pages_cache_size[dz_pages_cache_len] = size;
+        ++dz_pages_cache_len;
+        kept = true;
+    }
+    dz_pages_release_lock();
+    if (!kept) { dz_pages_unmap(p, size); }
+}
 
 // `Atomic<T>`'s operations, each on `width` bytes given by address, so one function serves
 // every type an `Atomic` holds (spec §22.4). C11's generic functions, which TCC, GCC and
