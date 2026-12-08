@@ -17269,6 +17269,9 @@ body const SCOPE_MARGIN -> void
 body const SCOPE_SITES -> void
   block
     int 512: usize
+body const SCOPE_SITE_PROBES -> void
+  block
+    int 8: usize
 body const SCOPE_DECAY -> void
   block
     int 16: usize
@@ -17794,17 +17797,38 @@ body method ScopePool::seen -> bool
       block
         return: !
           bool false: bool
-    return: !
-      block-value: bool
-        block
+    for _2 i
+      range: usize..usize
+        int 0: i32
+        const SCOPE_SITE_PROBES: usize
+      block
+        let _3 held: usize
+          block-value: usize
+            block
+              index: usize
+                field #9: ^mut usize
+                  local _0 self: ScopePool
+                binary %: usize
+                  binary +: usize
+                    local _1 site: usize
+                    local _2 i: usize
+                  const SCOPE_SITES: usize
+        if: void
           binary ==: bool
-            index: usize
-              field #9: ^mut usize
-                local _0 self: ScopePool
-              binary %: usize
-                local _1 site: usize
-                const SCOPE_SITES: usize
+            local _3 held: usize
             local _1 site: usize
+          block
+            return: !
+              bool true: bool
+        if: void
+          binary ==: bool
+            local _3 held: usize
+            int 0: usize
+          block
+            return: !
+              bool false: bool
+    return: !
+      bool false: bool
 body method ScopePool::recurs -> bool
   param _0 self: ScopePool
   param _1 site: usize
@@ -17838,27 +17862,55 @@ body method ScopePool::recurs -> bool
                       local _0 self: ScopePool
                     local _2 i: usize
                   int 0: usize
-    let _3 slot: usize
-      binary %: usize
-        local _1 site: usize
-        const SCOPE_SITES: usize
-    block-value: void
+    for _3 i
+      range: usize..usize
+        int 0: i32
+        const SCOPE_SITE_PROBES: usize
       block
+        let _4 slot: usize
+          binary %: usize
+            binary +: usize
+              local _1 site: usize
+              local _3 i: usize
+            const SCOPE_SITES: usize
+        let _5 held: usize
+          block-value: usize
+            block
+              index: usize
+                field #9: ^mut usize
+                  local _0 self: ScopePool
+                local _4 slot: usize
         if: void
           binary ==: bool
-            index: usize
-              field #9: ^mut usize
-                local _0 self: ScopePool
-              local _3 slot: usize
+            local _5 held: usize
             local _1 site: usize
           block
             return: !
               bool true: bool
+        if: void
+          binary ==: bool
+            local _5 held: usize
+            int 0: usize
+          block
+            block-value: void
+              block
+                assign =
+                  index: usize
+                    field #9: ^mut usize
+                      local _0 self: ScopePool
+                    local _4 slot: usize
+                  local _1 site: usize
+            return: !
+              bool false: bool
+    block-value: void
+      block
         assign =
           index: usize
             field #9: ^mut usize
               local _0 self: ScopePool
-            local _3 slot: usize
+            binary %: usize
+              local _1 site: usize
+              const SCOPE_SITES: usize
           local _1 site: usize
     return: !
       bool false: bool

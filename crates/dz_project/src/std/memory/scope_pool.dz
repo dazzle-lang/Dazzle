@@ -17,6 +17,13 @@ const SCOPE_MARGIN: usize = 65536
 /// Slots in the table of region sites seen on this thread.
 const SCOPE_SITES: usize = 512
 
+/// How many slots from its own a site may take in the table, so that two sites whose keys
+/// share a slot are each remembered (T-0490): with one, two regions that recur every frame
+/// pushed each other out and gave their memory back every frame. Bounded, so a region's end
+/// costs the same however full the table is; a site with all of them taken pushes out the
+/// one in its own.
+const SCOPE_SITE_PROBES: usize = 8
+
 /// How many times the site that set the stack's peak may end well below it before the peak
 /// comes down to what it uses now, and the memory above goes back.
 const SCOPE_DECAY: usize = 16
@@ -255,9 +262,16 @@ struct ScopePool {
         if m_sites == null {
             return false
         }
-        return unsafe {
-            m_sites[site % SCOPE_SITES] == site
+        for i in 0..SCOPE_SITE_PROBES {
+            let held = unsafe { m_sites[(site + i) % SCOPE_SITES] }
+            if held == site {
+                return true
+            }
+            if held == 0 {
+                return false
+            }
         }
+        return false
     }
 
     /// Whether a region of `site` ended on this thread before; notes that one has now.
@@ -272,12 +286,24 @@ struct ScopePool {
                 }
             }
         }
-        let slot = site % SCOPE_SITES
-        unsafe {
-            if m_sites[slot] == site {
+        // A site is never 0 (the compiler sets its lowest bit), so 0 is a free slot, and the
+        // first free one met is where the site goes: nothing is ever taken out but by a site
+        // that found all of its slots full.
+        for i in 0..SCOPE_SITE_PROBES {
+            let slot = (site + i) % SCOPE_SITES
+            let held = unsafe { m_sites[slot] }
+            if held == site {
                 return true
             }
-            m_sites[slot] = site
+            if held == 0 {
+                unsafe {
+                    m_sites[slot] = site
+                }
+                return false
+            }
+        }
+        unsafe {
+            m_sites[site % SCOPE_SITES] = site
         }
         return false
     }

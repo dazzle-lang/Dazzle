@@ -201,6 +201,35 @@ fn holes(discards: bool) {
     println!("a recurring map keeps its holes {}", !discards || again.held * 5 > again.table * 8)
 }
 
+/// Rule 7: two sites opened on every frame, in turn, whose keys fall in the same slot of the
+/// stack's table of sites. A site's key is a hash of its module, its file inside the module
+/// and its line and column, the same on every machine; the other is at the end of the file,
+/// where its line and the length of its name put it in this one's slot.
+fn frame_a() -> i32 {
+    let mut xs = List<Page>()
+    return fill(&mut xs, PAGES)
+}
+
+/// 7. Two recurring sites that share a slot each keep their memory (T-0490): with one slot a
+/// site, each pushed the other out, so every ending was a first, and gave its memory back.
+fn sharing(stack: bool) {
+    let mut least = 1 << 30
+    for i in 0..10 {
+        let a = frame_a()
+        let after_a = native::committed_mib()
+        let b = second_frame_sharing_its_slot()
+        let after_b = native::committed_mib()
+        if i > 0 && after_a - a < least {
+            least = after_a - a
+        }
+        if i > 0 && after_b - b < least {
+            least = after_b - b
+        }
+    }
+    eprintln!("sharing a slot: the 2nd to 10th endings at least {} MiB from the peak", least)
+    println!("two recurring sites in one slot keep it {}", !stack || least >= -2)
+}
+
 fn main() {
     let reserved = native::reserved_mib()
     probe()
@@ -219,4 +248,12 @@ fn main() {
     t4.join()
     let mut t6 = spawn(holes, slots && shows)
     t6.join()
+    let mut t7 = spawn(sharing, stack)
+    t7.join()
+}
+
+/// The second site of rule 7: its line and its name put its key in `frame_a`'s slot.
+fn second_frame_sharing_its_slot() -> i32 {
+    let mut xs = List<Page>()
+    return fill(&mut xs, PAGES)
 }

@@ -27,8 +27,11 @@ declarations), and `dz_native_pages_*` in `crates/dz_c/src/runtime.rs`.
 
 Only regions use the stack. A region is declared first in its scope by the generated C
 (`open_region` in `crates/dz_c/src/lower.rs`), and carries its **site**: a 32-bit FNV-1a
-hash of `path:line:column` of its block, in `m_site`. The site is how the stack tells a
-region that recurs from one opened once; nothing else reads it.
+hash of `module:path:line:column` of its block, the path the file's inside its module's
+folder with `/` between, and the lowest bit set, in `m_site`. So a program's sites are the
+same wherever it is checked out and on every system; with the absolute path, which of them
+shared a slot of the table below depended on the folder (T-0490). The site is how the stack
+tells a region that recurs from one opened once; nothing else reads it.
 
 Three switches change this:
 
@@ -102,7 +105,12 @@ no background thread and no pause (D-0156: a frame's cost counted, not timed).
   margin, and `trim_slots` gives back every free slot's pages. Before this, `load_once` kept
   its 128 MiB of scratch while it built its world on the heap, 250 MiB in all (T-0476, "The
   region stack, built"). The sites a thread has ended are a table of `SCOPE_SITES` (512)
-  words indexed by `site % 512`: a site pushed out by another ends as a first ending again.
+  words: a site goes in the first free one of the `SCOPE_SITE_PROBES` (8) from `site % 512`,
+  and only a site that finds all eight taken pushes out the one in its own, which then ends
+  as a first ending again. With one slot a site, two regions that recur every frame and
+  share a slot pushed each other out, and gave their memory back every frame:
+  `frame_systems`, built where its keys did, took 612,155 page faults to 6,898 and 4.39 s
+  to 3.62 (T-0490).
 - **A recurring site keeps its peak.** `m_high` is the most the top reached since the
   peak's site last ended. A recurring site that ends with `m_high` above `m_stack_peak`
   makes that the peak and itself its site (`m_peak_site`).
@@ -340,6 +348,7 @@ The retention rules, each a line of `tests/run/region_stack` or another program'
 |---|---|
 | A one-off site gives its memory back (section 3) | `region_stack`: "a one-off site gives it back" |
 | A recurring site keeps it | `region_stack`: "a recurring site keeps it" |
+| Two recurring sites that share a slot each keep it, `SCOPE_SITE_PROBES` | `region_stack`: "two recurring sites in one slot keep it" |
 | The decay, `SCOPE_DECAY` | `region_stack`: "a spike is kept through 15 small endings", "and given back at the 16th" |
 | An array that must move goes to a slot, once (section 4) | `region_stack`: "a list past 64 KiB moves once" |
 | The last allocation grows in place past 16 KiB (section 2) | `region_arena`: "into large true" |

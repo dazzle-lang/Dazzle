@@ -1246,12 +1246,28 @@ impl<'g, 'a> Lower<'g, 'a> {
         let name = region_name(id);
         self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(v) });
         // The region's site, a hash of where its block starts, by which
-        // the region stack tells a region that recurs from a one-off.
+        // the region stack tells a region that recurs from a one-off. The
+        // file is named by its module and its path inside the module's
+        // folder, `/` between, so a program's sites are the same wherever
+        // it is checked out and on every system (T-0490): which of them
+        // share a slot of the stack's table must not depend on the folder.
         let span = self.body.block(id).span;
         let key = match self.g.map.try_get(self.body.file) {
             Some(f) => {
                 let l = f.location(span.start as usize);
-                format!("{}:{}:{}", f.path().display(), l.line, l.column)
+                let module = self.g.res.module_of_file(self.body.file).map(|m| self.g.ws.module(m));
+                let path = match module {
+                    Some(m) => {
+                        let inside = f.path().strip_prefix(&m.root_dir).unwrap_or(f.path());
+                        let parts: Vec<String> = inside
+                            .components()
+                            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                            .collect();
+                        format!("{}:{}", m.name, parts.join("/"))
+                    }
+                    None => f.path().display().to_string(),
+                };
+                format!("{path}:{}:{}", l.line, l.column)
             }
             None => format!("{}", span.start),
         };

@@ -1126,3 +1126,15 @@ own, but not when a trait's `impl` wrote it, and T-0486's first `ByFunction`, a 
 the struct's fields and its bases'. A trait's default method the `impl` does not write is
 left alone: it is the trait's, and refusing it would let a trait's defaults decide what a
 struct may call its fields.
+
+## Two recurring sites in one slot of the site table (T-0490; 2026-12-08)
+
+The run recorded after T-0486 had `frame_systems` 21% slower than the same code built by
+hand, with the same instructions and 89 times the page faults. The region stack remembered
+the sites a thread had ended in a table of 512 words, one slot a site, and a site's key
+hashed the file's absolute path: where the benchmark tool builds it, two of the program's
+sites that recur every frame shared a slot, pushed each other out, and so gave their memory
+back every frame. A site now takes the first free slot of eight from its own, and its key is
+the module and the file's path inside it, so it no longer depends on the folder or the
+system. `frame_systems`: 4.39 s to 3.62, 612,155 page faults to 6,899. `region_stack` holds
+it with two sites placed to share a slot.
