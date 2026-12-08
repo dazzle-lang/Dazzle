@@ -203,7 +203,7 @@ fn holes(discards: bool) {
 
 /// Rule 7: two sites opened on every frame, in turn, whose keys fall in the same slot of the
 /// stack's table of sites. A site's key is a hash of its module, its file inside the module
-/// and its line and column, the same on every machine; the other is at the end of the file,
+/// and its line and column, the same on every machine; the other is after `main`,
 /// where its line and the length of its name put it in this one's slot.
 fn frame_a() -> i32 {
     let mut xs = List<Page>()
@@ -217,7 +217,7 @@ fn sharing(stack: bool) {
     for i in 0..10 {
         let a = frame_a()
         let after_a = native::committed_mib()
-        let b = second_frame_sharing_its_slot()
+        let b = second_frame_same_slot()
         let after_b = native::committed_mib()
         if i > 0 && after_a - a < least {
             least = after_a - a
@@ -238,22 +238,45 @@ fn main() {
     let slots = stack && !tracked()
     let shows = native::shows_pages_given_back() == 1
     eprintln!("on the stack {}, with slots {}, given back seen {}", stack, slots, shows)
-    let mut t1 = spawn(one_off, stack, shows)
-    t1.join()
-    let mut t2 = spawn(recurring, stack)
-    t2.join()
-    let mut t3 = spawn(decay, stack, shows)
-    t3.join()
-    let mut t4 = spawn(slotted, slots)
-    t4.join()
-    let mut t6 = spawn(holes, slots && shows)
-    t6.join()
-    let mut t7 = spawn(sharing, stack)
-    t7.join()
+    spawn(one_off, stack, shows).join()
+    spawn(recurring, stack).join()
+    spawn(decay, stack, shows).join()
+    spawn(slotted, slots).join()
+    spawn(holes, slots && shows).join()
+    spawn(sharing, stack).join()
+    spawn(outer_grows, stack, shows).join()
 }
 
-/// The second site of rule 7: its line and its name put its key in `frame_a`'s slot.
-fn second_frame_sharing_its_slot() -> i32 {
+/// The second site of rule 7: its line and its name put its key in `frame_a`'s slot, so a line
+/// added above it needs another name, found by hashing the key as `dz_c`'s `open_region` does.
+fn second_frame_same_slot() -> i32 {
     let mut xs = List<Page>()
     return fill(&mut xs, PAGES)
+}
+
+/// Rule 8: a region that builds 64 MiB, and while it is open adds lines to a list of its
+/// caller's, as a game's system adds to its world: the caller's region grows under this one.
+fn system(lines: &mut List<String>) -> i32 kills lines@items {
+    let mut xs = List<Page>()
+    let top = fill(&mut xs, PAGES)
+    for i in 0..4000 {
+        lines.push(format!("line {} of what a region opened before this one holds", i))
+    }
+    return top
+}
+
+/// 8. A region that grows while one opened after it is open does not keep that one's memory
+/// (T-0494): it grows on the heap rather than on top of the stack, so when the inner region
+/// ends the top comes down and its memory goes back. On top, it held the inner region's 64
+/// MiB under its own until it ended. The region has memory before the inner one opens, as a
+/// game's world has: one whose first allocation comes while another is open cannot tell that
+/// one from a region of its own callee's, and takes a segment on top, once.
+fn outer_grows(stack: bool, shows: bool) {
+    let mut lines = List<String>()
+    lines.push(format!("the first line, before the region that adds the rest opens"))
+    let base = native::committed_mib()
+    let held = system(&mut lines) - base
+    let kept = native::committed_mib() - base
+    eprintln!("outer grows: held {} MiB, then {} MiB, {} lines", held, kept, lines.len())
+    println!("a region grown under another leaves its memory free {}", !(stack && shows) || kept < 8)
 }

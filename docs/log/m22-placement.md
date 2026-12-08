@@ -1163,3 +1163,16 @@ region stack's peak grew with the run, to 77.9 MiB at 100,000 frames against the
 4.9: T-0494. After it the peak is 8.8 MiB from 10,000 frames to 100,000, the run 0.99 of the
 heap's, the 99th percentile the heap's, and the page faults 9,238 to its 123,911. On the way:
 T-0493, an `if` the checker refuses, and T-0495, a leak 0.4 has too.
+
+## A region that grows under another grows on the heap (T-0494; 2026-12-08)
+
+The world's lists are in `main`'s region, at the bottom of the stack; a system that grew one
+while its own region was open, with the world's chunk full, pushed a segment on top of the
+system's, which then could not come down when the system ended, so every frame opened above
+it. A region whose chunk is not the top segment now grows by a heap chunk, as a region on a
+full stack does. One whose first allocation comes while another is open still takes a
+segment, since telling the two apart would cost every region's opening; it strands at most
+once. `game_frames`' peak at 100,000 frames went from 77.9 MiB to 8.8, flat from 10,000;
+every other program's time, peak and faults are unchanged, `expr`'s slightly lower.
+`region_stack` has a rule for it, which left 65 MiB committed before and 1 after.
+

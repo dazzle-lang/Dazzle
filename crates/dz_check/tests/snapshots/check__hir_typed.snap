@@ -16058,6 +16058,8 @@ body method ScopeArena::grow_on_stack -> bool
               local _4 cap: usize
             return: !
               bool true: bool
+        return: !
+          bool false: bool
     let _6 cap: usize
       binary *: usize
         binary /: usize

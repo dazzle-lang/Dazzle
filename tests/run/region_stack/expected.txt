@@ -7,3 +7,4 @@ a list past 64 KiB moves once true
 a one-off map holds its last table true
 a recurring map keeps its holes true
 two recurring sites in one slot keep it true
+a region grown under another leaves its memory free true

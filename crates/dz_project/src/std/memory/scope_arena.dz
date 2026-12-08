@@ -116,9 +116,9 @@ pub struct ScopeArena {
     }
 
     /// Room for `size` bytes at `align` on the thread's region stack: the current chunk grown
-    /// where it is when it is the top segment, or else a new segment on top, which the
-    /// region's chunks then continue in. False when the stack is full, and `grow` takes a
-    /// chunk from the heap.
+    /// where it is when it is the top segment, or else, for a region with no chunk yet, a new
+    /// segment on top, which the region's chunks then continue in. False when the stack is
+    /// full, or the region's chunk is under another's, and `grow` takes a chunk from the heap.
     fn grow_on_stack(&mut self, size: usize, align: usize) -> bool {
         if m_chunk != null {
             let need = self.aligned(align) + size
@@ -130,6 +130,12 @@ pub struct ScopeArena {
                 m_cap = cap
                 return true
             }
+            // The chunk is under a region opened after this one and still open (or is a heap
+            // chunk already). A segment on top would hold that region's memory under it once
+            // it ends, so the top could not come down past it until this region ends too: a
+            // game's world, growing in its systems' regions, kept every one of them and
+            // climbed to 78 MiB over 100,000 frames (T-0494).
+            return false
         }
         let cap = (SCOPE_HEADER + align + size + SCOPE_STEP - 1) / SCOPE_STEP * SCOPE_STEP
         let spare = self.spare()

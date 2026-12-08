@@ -82,10 +82,19 @@ at any size, copying nothing (`resize_in_place`).
 **The top comes down.** A region that ends marks each of its segments dead (word 5,
 `drop_segment`), and the top comes down past every dead segment on it, following word 4.
 Regions on a thread end in the reverse of the order they open, since they are scopes, so a
-region's segments are nearly always on top when it ends. A segment that is not, because an
-outer region grew after an inner one opened, or a `ScopeArena` used by hand (as
-`tests/run/region_arena` does) ended out of order, stays in place, dead, until what is above
-it ends. Nothing under the top is reused, nothing moves, and the stack never compacts.
+region's segments are nearly always on top when it ends. A segment that is not, because a
+`ScopeArena` used by hand (as `tests/run/region_arena` does) ended out of order, stays in
+place, dead, until what is above it ends. Nothing under the top is reused, nothing moves, and
+the stack never compacts.
+
+**An outer region grows on the heap.** A region whose chunk is under another's, because a
+region opened after it is open and has memory, grows by a heap chunk (section 7), not by a
+segment on top: a segment there would hold the inner region's memory under it once that
+ended, until the outer one ended too. A game's world, in `main`'s region and growing in
+each system's, did that every time its chunk filled: `game_frames` climbed to 78 MiB over
+100,000 frames, the heap's 4.9 (T-0494). A region whose first allocation comes while another
+is open cannot tell that one from a region of its own callee's, and takes a segment on top;
+its later growth is on the heap, so it strands at most once.
 
 **A region's release** (`ScopeArena::release`) runs in this order, and a change must keep
 it: its slots, listed from its current chunk, which is read before the chunks go; its
@@ -202,8 +211,10 @@ four ranges of address space and 64 KiB of memory each, at most.
 
 ## 7. Heap chunks
 
-A region's memory is chunks from the C heap, as 0.4's regions were, in three cases:
+A region's memory is chunks from the C heap, as 0.4's regions were, in four cases:
 
+- **The region is under another**: it grows while a region opened after it is open and has
+  memory (section 2, T-0494).
 - **The reservation fails** (`has_stack` is false, and stays so: `m_no_stack`): too little
   address space, from a 32-bit process, `ulimit -v`, Valgrind, which caps it, or more
   threads alive at once than 128 TiB holds stacks. Each panicked before (T-0476, "Where a
@@ -349,6 +360,7 @@ The retention rules, each a line of `tests/run/region_stack` or another program'
 | A one-off site gives its memory back (section 3) | `region_stack`: "a one-off site gives it back" |
 | A recurring site keeps it | `region_stack`: "a recurring site keeps it" |
 | Two recurring sites that share a slot each keep it, `SCOPE_SITE_PROBES` | `region_stack`: "two recurring sites in one slot keep it" |
+| A region that grows under another grows on the heap (section 2) | `region_stack`: "a region grown under another leaves its memory free" |
 | The decay, `SCOPE_DECAY` | `region_stack`: "a spike is kept through 15 small endings", "and given back at the 16th" |
 | An array that must move goes to a slot, once (section 4) | `region_stack`: "a list past 64 KiB moves once" |
 | The last allocation grows in place past 16 KiB (section 2) | `region_arena`: "into large true" |
