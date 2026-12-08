@@ -242,6 +242,16 @@ struct ScopePool {
         }
     }
 
+    /// Whether a region of `site` ended on this thread before, noting nothing.
+    pub(module) fn seen(&self, site: usize) -> bool {
+        if m_sites == null {
+            return false
+        }
+        return unsafe {
+            m_sites[site % SCOPE_SITES] == site
+        }
+    }
+
     /// Whether a region of `site` ended on this thread before; notes that one has now.
     pub(module) fn recurs(&mut self, site: usize) -> bool {
         if m_sites == null {

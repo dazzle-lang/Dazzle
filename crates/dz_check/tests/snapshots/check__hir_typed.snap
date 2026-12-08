@@ -14361,6 +14361,11 @@ body fn pages_decommit -> void
   param _1 size: usize
   block
     (empty)
+body fn pages_discard -> void
+  param _0 p: ^mut u8
+  param _1 size: usize
+  block
+    (empty)
 body const HEAP_ALIGN -> void
   block
     int 8: usize
@@ -15517,6 +15522,9 @@ body const SCOPE_STEP -> void
 body const SCOPE_BIG -> void
   block
     int 65536: usize
+body const SCOPE_DISCARD -> void
+  block
+    int 262144: usize
 body const SCOPE_LARGE -> void
   block
     int 16384: usize
@@ -16036,6 +16044,55 @@ body method ScopeArena::take_spare -> ^mut u8
             int 0: usize
         return: !
           local _6 p: ^mut u8
+body method ScopeArena::discard -> void
+  param _0 self: ScopeArena
+  param _1 p: ^mut u8
+  param _2 size: usize
+  block
+    let _3 seen: bool
+      block-value: bool
+        block
+          call-method ScopePool::seen: bool
+            static SCOPE_POOL: ScopePool
+            field #3: usize
+              local _0 self: ScopeArena
+    if: void
+      local _3 seen: bool
+      block
+        return: !
+    let _4 from: usize
+      binary *: usize
+        binary /: usize
+          binary +: usize
+            binary +: usize
+              cast: usize
+                local _1 p: ^mut u8
+              int 4096: usize
+            int 4095: usize
+          int 4096: usize
+        int 4096: usize
+    let _5 to: usize
+      binary *: usize
+        binary /: usize
+          binary +: usize
+            cast: usize
+              local _1 p: ^mut u8
+            local _2 size: usize
+          int 4096: usize
+        int 4096: usize
+    if: void
+      binary >: bool
+        local _5 to: usize
+        local _4 from: usize
+      block
+        block-value: void
+          block
+            call pages_discard: void
+              cast: ^mut u8
+                local _4 from: usize
+              binary -: usize
+                local _5 to: usize
+                local _4 from: usize
 body method ScopeArena::set_large -> void
   param _0 self: ScopeArena
   param _1 block: ^mut u8
@@ -17544,6 +17601,29 @@ body method ScopePool::ended -> void
             local _0 self: ScopePool
           field #12: usize
             local _0 self: ScopePool
+body method ScopePool::seen -> bool
+  param _0 self: ScopePool
+  param _1 site: usize
+  block
+    if: void
+      binary ==: bool
+        field #15: ^mut usize
+          local _0 self: ScopePool
+        null: ^mut usize
+      block
+        return: !
+          bool false: bool
+    return: !
+      block-value: bool
+        block
+          binary ==: bool
+            index: usize
+              field #15: ^mut usize
+                local _0 self: ScopePool
+              binary %: usize
+                local _1 site: usize
+                const SCOPE_SITES: usize
+            local _1 site: usize
 body method ScopePool::recurs -> bool
   param _0 self: ScopePool
   param _1 site: usize

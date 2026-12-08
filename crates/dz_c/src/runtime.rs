@@ -2586,6 +2586,10 @@ void dz_native_pages_release(uint8_t* p, size_t size) {
 void dz_native_pages_decommit(uint8_t* p, size_t size) {
     VirtualFree(p, size, MEM_DECOMMIT);
 }
+// The pages stay committed, so nothing has to commit them again before they are used.
+void dz_native_pages_discard(uint8_t* p, size_t size) {
+    DiscardVirtualMemory(p, size);
+}
 size_t dz_native_pages_granularity(void) {
     SYSTEM_INFO info;
     GetSystemInfo(&info);
@@ -2634,6 +2638,9 @@ void dz_native_pages_release(uint8_t* p, size_t size) {
 }
 // Given back, the range stays reserved; touching it again maps fresh zeroed pages.
 void dz_native_pages_decommit(uint8_t* p, size_t size) {
+    madvise(p, size, MADV_DONTNEED);
+}
+void dz_native_pages_discard(uint8_t* p, size_t size) {
     madvise(p, size, MADV_DONTNEED);
 }
 size_t dz_native_pages_granularity(void) {
@@ -2790,6 +2797,7 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "pages_commit" => "bool dz_native_pages_commit(uint8_t* p, size_t size);",
         "pages_release" => "void dz_native_pages_release(uint8_t* p, size_t size);",
         "pages_decommit" => "void dz_native_pages_decommit(uint8_t* p, size_t size);",
+        "pages_discard" => "void dz_native_pages_discard(uint8_t* p, size_t size);",
         "pages_granularity" => "size_t dz_native_pages_granularity(void);",
         "atomic_load" => {
             "void dz_native_atomic_load(const uint8_t* target, uint8_t* out, size_t width);"

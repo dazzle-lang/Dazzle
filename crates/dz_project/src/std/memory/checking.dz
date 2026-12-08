@@ -28,3 +28,7 @@ extern fn pages_release(p: ^mut u8, size: usize)
 
 /// Give the pages of `p[0..size]`, inside a reservation, back to the system, keeping the range.
 extern fn pages_decommit(p: ^mut u8, size: usize)
+
+/// Let the system take the memory of the whole pages of `p[0..size]` while they stay usable:
+/// what they hold is lost, and touching them again gives fresh pages.
+extern fn pages_discard(p: ^mut u8, size: usize)
