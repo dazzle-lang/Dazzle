@@ -35,5 +35,7 @@ fn main() {
     eprintln!("held while running {} MiB", native::reserved_mib_in_thread() - reserved)
     // Less than one thread's: 64 GiB of address space, 64 MiB of memory.
     println!("address space kept {}", kept_reserved < 65536)
-    println!("memory kept {}", kept_committed < 64)
+    // Under AddressSanitizer the memory is the sanitizer's to keep, so only the address
+    // space is checked there.
+    println!("memory kept {}", native::measures_memory() == 0 || kept_committed < 64)
 }

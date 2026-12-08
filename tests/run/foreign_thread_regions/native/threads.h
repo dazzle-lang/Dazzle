@@ -17,6 +17,10 @@ int reserved_mib_in_thread(void);
 int reserved_mib(void);
 int committed_mib(void);
 
+/* Whether `committed_mib` is what the program holds: 0 under AddressSanitizer, whose
+   quarantine and shadow memory keep what the program gave back. */
+int measures_memory(void);
+
 #ifdef __cplusplus
 }
 #endif

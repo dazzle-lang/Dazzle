@@ -105,3 +105,15 @@ void run_threads(void (*work)(int), int count) {
     }
 }
 #endif
+
+/* Whether what the process has committed is what the program holds. Under AddressSanitizer
+   it is not: freed blocks wait in its quarantine, and the shadow of every page touched stays,
+   so a few hundred threads' worth of lists stay counted after they are given back. Asked as
+   the program runs, since the sanitizer's flags (`DZ_CFLAGS`) build the program's C but not
+   this library: its runtime is linked in or it is not. */
+#ifdef _WIN32
+int measures_memory(void) { return 1; }
+#else
+extern void __asan_init(void) __attribute__((weak));
+int measures_memory(void) { return __asan_init == 0; }
+#endif
