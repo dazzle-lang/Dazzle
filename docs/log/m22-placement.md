@@ -1078,3 +1078,20 @@ Windows' costs by size are T-0480's.
 
 `docs/memory.md` is the region stack as it is, for whoever changes it: the parts, what it
 keeps, slots, holes, threads, the heap fallback, per system, costs, and each rule's test.
+
+## Region-stack pages given back on macOS (T-0482; 2026-12-08)
+
+macOS takes `MADV_DONTNEED` as a hint that only deactivates pages, so a trim, a thread's end
+and a one-off region's discarded holes left the footprint at its peak. There the runtime now
+gives pages back with `MADV_FREE_REUSABLE`, which takes them out of `phys_footprint` at once,
+and calls `MADV_FREE_REUSE` before they are used again, as Apple's libmalloc and Chromium's
+PartitionAlloc do: in `pages_commit`, and through a new native, `pages_reuse` (nothing off
+macOS), where a region takes a discarded hole again (`take_spare`, told by a word in the
+spare block) and over what the stack keeps above its top when a one-off region that
+discarded ends. Without the call the cost is accounting only (the page is resident but not
+counted until the pageout scan finds it used), so the heap-chunk fallback's holes are left
+so. The kernel rounds these ranges out to 16 KiB pages on Apple silicon, so a discard now
+rounds in to whole system pages itself, on every POSIX system; on 4 KiB pages that is what
+was passed already. `region_stack`'s C library reads `phys_footprint` from `TASK_VM_INFO`
+and says pages given back are seen on macOS. Written without a Mac, from XNU's sources; CI's
+macOS row is its first run. The sources and the reasoning are in the task.

@@ -2582,6 +2582,11 @@ void dz_native_pages_decommit(uint8_t* p, size_t size) {
 void dz_native_pages_discard(uint8_t* p, size_t size) {
     DiscardVirtualMemory(p, size);
 }
+// Nothing to do: a discarded page is used again by writing to it (T-0482 is macOS's).
+void dz_native_pages_reuse(uint8_t* p, size_t size) {
+    (void)p;
+    (void)size;
+}
 size_t dz_native_pages_granularity(void) {
     SYSTEM_INFO info;
     GetSystemInfo(&info);
@@ -2620,9 +2625,34 @@ static uint8_t* dz_pages_map(size_t size) {
 #endif
     return (uint8_t*)p;
 }
-bool dz_native_pages_commit(uint8_t* p, size_t size) {
+// Giving pages back (T-0482). Linux frees them at `MADV_DONTNEED`, and touching them again
+// maps fresh zeroed pages. macOS takes `MADV_DONTNEED` as a hint that only deactivates them:
+// they stay resident, and counted against the process, until the system wants the memory.
+// There they are made reusable, as Apple's malloc and Chromium's PartitionAlloc give pages
+// back: `MADV_FREE_REUSABLE` takes them out of the process's footprint at once, and
+// `MADV_FREE_REUSE` puts them back in before they are used again (`pages_commit`,
+// `pages_reuse`). Their contents may be kept or lost; a page written to before the system
+// takes it is kept. It fails on a range the kernel will not make reusable, where
+// `MADV_DONTNEED` is still the hint it was.
+static void dz_pages_give_back(uint8_t* p, size_t size) {
+#if defined(__APPLE__)
+    if (madvise(p, size, MADV_FREE_REUSABLE) != 0) { madvise(p, size, MADV_DONTNEED); }
+#else
+    madvise(p, size, MADV_DONTNEED);
+#endif
+}
+void dz_native_pages_reuse(uint8_t* p, size_t size) {
+#if defined(__APPLE__)
+    // The kernel widens the range to whole pages, and a page that is not reusable is left as
+    // it is, so the range need not be aligned. A failure costs only the accounting.
+    madvise(p, size, MADV_FREE_REUSE);
+#else
     (void)p;
     (void)size;
+#endif
+}
+bool dz_native_pages_commit(uint8_t* p, size_t size) {
+    dz_native_pages_reuse(p, size);
     return true;
 }
 static void dz_pages_unmap(uint8_t* p, size_t size) {
@@ -2631,12 +2661,20 @@ static void dz_pages_unmap(uint8_t* p, size_t size) {
 static pthread_mutex_t dz_pages_lock = PTHREAD_MUTEX_INITIALIZER;
 static void dz_pages_acquire(void) { pthread_mutex_lock(&dz_pages_lock); }
 static void dz_pages_release_lock(void) { pthread_mutex_unlock(&dz_pages_lock); }
-// Given back, the range stays reserved; touching it again maps fresh zeroed pages.
+// Given back, the range stays reserved. Its callers give back whole multiples of 64 KiB,
+// aligned to it from the reservation's start, which is a multiple of every page size.
 void dz_native_pages_decommit(uint8_t* p, size_t size) {
-    madvise(p, size, MADV_DONTNEED);
+    dz_pages_give_back(p, size);
 }
+// Only the whole pages inside the range: the caller rounds to 4 KiB, and where pages are
+// bigger (16 KiB on Apple silicon, 16 or 64 KiB on some ARM Linux) the kernel would widen the
+// range out to whole pages (Linux refuses an unaligned start but rounds the end out), and
+// give back live memory on either side of the hole.
 void dz_native_pages_discard(uint8_t* p, size_t size) {
-    madvise(p, size, MADV_DONTNEED);
+    const uintptr_t page = (uintptr_t)sysconf(_SC_PAGESIZE);
+    const uintptr_t from = ((uintptr_t)p + page - 1) / page * page;
+    const uintptr_t to = ((uintptr_t)p + size) / page * page;
+    if (to > from) { dz_pages_give_back((uint8_t*)from, (size_t)(to - from)); }
 }
 size_t dz_native_pages_granularity(void) {
     return (size_t)sysconf(_SC_PAGESIZE);
@@ -2834,6 +2872,7 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "pages_release" => "void dz_native_pages_release(uint8_t* p, size_t size);",
         "pages_decommit" => "void dz_native_pages_decommit(uint8_t* p, size_t size);",
         "pages_discard" => "void dz_native_pages_discard(uint8_t* p, size_t size);",
+        "pages_reuse" => "void dz_native_pages_reuse(uint8_t* p, size_t size);",
         "pages_granularity" => "size_t dz_native_pages_granularity(void);",
         "atomic_load" => {
             "void dz_native_atomic_load(const uint8_t* target, uint8_t* out, size_t width);"

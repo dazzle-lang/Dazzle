@@ -230,9 +230,10 @@ So a read of a region's memory after its end is a use after free the sanitizer r
 | Native | Windows | Linux and macOS |
 |---|---|---|
 | `pages_reserve` | `VirtualAlloc(MEM_RESERVE, PAGE_NOACCESS)` | `mmap` read-write, `MAP_PRIVATE \| MAP_ANONYMOUS \| MAP_NORESERVE`; the first 4 MiB `MADV_NOHUGEPAGE`, where defined |
-| `pages_commit` | `VirtualAlloc(MEM_COMMIT, PAGE_READWRITE)` | nothing |
-| `pages_decommit` | `VirtualFree(MEM_DECOMMIT)` | `madvise(MADV_DONTNEED)` |
-| `pages_discard` | `DiscardVirtualMemory`: the pages stay committed | `madvise(MADV_DONTNEED)` |
+| `pages_commit` | `VirtualAlloc(MEM_COMMIT, PAGE_READWRITE)` | nothing; on macOS `madvise(MADV_FREE_REUSE)` |
+| `pages_decommit` | `VirtualFree(MEM_DECOMMIT)` | `madvise(MADV_DONTNEED)`; on macOS `MADV_FREE_REUSABLE` |
+| `pages_discard` | `DiscardVirtualMemory`: the pages stay committed | as `pages_decommit`, over the whole system pages inside the range |
+| `pages_reuse` | nothing | nothing; on macOS `madvise(MADV_FREE_REUSE)` |
 | `pages_release` | kept (section 6), or `VirtualFree(MEM_RELEASE)` | kept, or `munmap` |
 | the kept reservations' lock | an `SRWLOCK` | a `pthread` mutex |
 
@@ -252,10 +253,16 @@ first 4 MiB have small pages; past them huge pages are worth much to a region ho
 mappings, which count against `vm.max_map_count` (T-0478). A page fault costs about 1.2 µs
 (D-0156).
 
-**macOS** runs the POSIX branch, but `madvise(MADV_DONTNEED)` there only deactivates pages:
-they stay resident and counted against the process until the system wants them. So nothing
-the stack gives back is seen to go, D-0156's held-memory numbers do not hold there, and the
-`region_stack` lines that check it hold vacuously. Open: T-0482.
+**macOS** runs the POSIX branch, where `madvise(MADV_DONTNEED)` only deactivates pages: they
+stay resident and counted until the system wants them. So pages go back with
+`MADV_FREE_REUSABLE`, which takes them out of the process's footprint (`phys_footprint`)
+at once, and `MADV_FREE_REUSE` puts them back before they are used again: in
+`pages_commit`, where a region takes a discarded hole again (`take_spare`, told by the
+hole's second word), and over what the stack keeps above its top when a one-off region
+that discarded ends. A write without it costs only the accounting, so a heap chunk's holes
+are left without it (T-0482, which cites XNU's sources). The kernel rounds these ranges out
+to whole pages, 16 KiB on Apple silicon, so `pages_discard` rounds in to whole system pages
+itself on every POSIX system. Written without a Mac: CI's macOS row is what runs it.
 
 **Targets without a stack**, without 64 bits of address space or without virtual memory
 (the web's 32-bit `usize`, M18; boards, M17), are D-0156's point 2, **open**. Its
@@ -339,5 +346,6 @@ The retention rules, each a line of `tests/run/region_stack` or another program'
 
 `region_stack` reads what the system says the process holds, through a C library of its
 own (`native/memory.c`): the resident set on Linux, the commit charge and working set on
-Windows. On macOS, and under ThreadSanitizer and AddressSanitizer, whose shadow of a page
-stays resident, the lines that see memory given back hold vacuously (T-0477, T-0482).
+Windows, the physical footprint on macOS (T-0482). Under ThreadSanitizer and
+AddressSanitizer, whose shadow of a page stays resident, the lines that see memory given
+back hold vacuously (T-0477).

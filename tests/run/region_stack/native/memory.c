@@ -32,24 +32,34 @@ int shows_pages_given_back(void) { return 1; }
 #elif defined(__APPLE__)
 #include <mach/mach.h>
 
-static int task_mib(int resident) {
+int reserved_mib(void) {
     struct mach_task_basic_info info;
     mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
     if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&info, &count) !=
         KERN_SUCCESS) {
         return -1;
     }
-    return (int)((resident ? info.resident_size : info.virtual_size) >> 20);
+    return (int)(info.virtual_size >> 20);
 }
 
-int reserved_mib(void) { return task_mib(0); }
-int committed_mib(void) { return task_mib(1); }
-int resident_mib(void) { return task_mib(1); }
+/* The physical footprint, what Activity Monitor shows as a process's memory and what the
+   system holds it to. The runtime gives pages back with `madvise(MADV_FREE_REUSABLE)`
+   (T-0482), which lowers it at once; the pages may stay resident until the system wants the
+   memory, so `resident_size` need not move. */
+static int footprint_mib(void) {
+    task_vm_info_data_t info;
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) != KERN_SUCCESS ||
+        count < TASK_VM_INFO_REV1_COUNT) {
+        return -1;
+    }
+    return (int)(info.phys_footprint >> 20);
+}
 
-/* The runtime gives pages back with `madvise(MADV_DONTNEED)`, which macOS takes as a hint
-   that only deactivates them: they stay resident, and counted, until the system wants the
-   memory. So nothing here sees them go (T-0477). */
-int shows_pages_given_back(void) { return 0; }
+int committed_mib(void) { return footprint_mib(); }
+int resident_mib(void) { return footprint_mib(); }
+
+int shows_pages_given_back(void) { return 1; }
 #else
 #include <stdio.h>
 #include <string.h>

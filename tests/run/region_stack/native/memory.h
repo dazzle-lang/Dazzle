@@ -12,7 +12,7 @@ int committed_mib(void);
 int resident_mib(void);
 
 /* Whether this system shows memory the region stack gives back as no longer the process's,
-   in `committed_mib` and `resident_mib`: 1 on Linux and Windows, 0 on macOS and under a
+   in `committed_mib` and `resident_mib`: 1 on Linux, Windows and macOS, 0 under a
    sanitizer. */
 int shows_pages_given_back(void);
 
