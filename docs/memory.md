@@ -6,9 +6,9 @@ changes `std/memory` or the runtime's pages natives. The language's side is spec
 (§14.2 the standard allocators, §14.6 placement), which says what is placed where and
 nothing of where a region's memory comes from: no program's meaning depends on it.
 
-The design is D-0156, **still open**: its point 1, one region stack per thread, is what
-`master` does; its points 2 (targets without a stack) and 3 (a memory-over-speed mode) are
-the user's to decide, and sections 8 and 9 say where that matters. The study behind it, with
+The design is D-0156, decided 2026-12-08: one region stack per thread on 64-bit targets,
+what `master` does; a smaller one on 32-bit targets with virtual memory and heap chunks
+without it (section 8); no memory-over-speed mode (section 9). The study behind it, with
 every measurement and everything tried, is T-0476. Every number below is quoted from D-0156,
 T-0476 or T-0478, which name the machine and the run; none is measured here.
 
@@ -265,10 +265,13 @@ to whole pages, 16 KiB on Apple silicon, so `pages_discard` rounds in to whole s
 itself on every POSIX system. Written without a Mac: CI's macOS row is what runs it.
 
 **Targets without a stack**, without 64 bits of address space or without virtual memory
-(the web's 32-bit `usize`, M18; boards, M17), are D-0156's point 2, **open**. Its
-recommendation is the heap chunks of section 7 from the start. Today such a target does not
-build: `SCOPE_STACK` does not fit a 32-bit `usize`, and there is no `pages_reserve` to
-fail. T-0479 builds it once the user has answered.
+(the web's 32-bit `usize`, M18; boards, M17): D-0156's point 2. A 32-bit target with
+virtual memory (a handheld running Linux) keeps the region stack, smaller, since its
+process has about 3 GiB of address space: a few hundred MiB a thread and fewer, smaller
+slots, a stack that fills falling back to heap chunks as it does here. A target with no
+virtual memory takes the heap chunks of section 7 from the start. Today neither builds:
+`SCOPE_STACK` does not fit a 32-bit `usize`, and there is no `pages_reserve` to fail.
+T-0479 builds both and measures the 32-bit sizes.
 
 ## 9. What it costs
 
@@ -290,10 +293,10 @@ D-0156, Linux, clang, against the heap with regions off:
 - **Address space.** 16 GiB a thread for the stack and 8 GiB more once it needs a slot;
   8,191 stacks fit in 128 TiB, and a thread past what fits runs on heap chunks (section 7).
   Up to four released reservations are kept (section 6).
-- **A memory-over-speed mode** is D-0156's point 3, **open**. Measured on Linux, giving
-  everything back at every region's end runs the server 45% slower (2.43 s to 3.51) for a
-  peak of 25.5 MiB instead of 31–37; the proposal is no mode, since the default already
-  holds less than Rust's 13.0 MiB after a burst.
+- **No memory-over-speed mode** (D-0156's point 3). Measured on Linux, giving everything
+  back at every region's end runs the server 45% slower (2.43 s to 3.51) for a peak of
+  25.5 MiB instead of 31–37, and the default already holds less than Rust's 13.0 MiB
+  after a burst.
 - **Open on Windows** (T-0480): D-0156's Windows run came before seven changes measured on
   Linux only (the small-page prefix, the discard, the 64 KiB margin, the kept reservations,
   the chunk tested before the slots, the heap fallback, 16 GiB and 8 slots), none compiled

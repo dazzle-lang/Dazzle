@@ -1,12 +1,13 @@
 ---
 id: D-0156
 title: Where a region's memory comes from
-status: open
+status: decided
 ---
 
-**Open: proposed 2026-12-08, for the user to decide.** The user had the prototype merged to
-`master` the same day (from branch `region-stack`), so (1) below is what `master` does;
-(2) and (3) are still theirs. The study behind it, with every measurement and everything
+**Decided by the user, 2026-12-08:** (1) as proposed, (2) revised to a small region stack
+where there is virtual memory, (3) no mode; each is under "What the user decided". The
+prototype was merged to `master` the same day (from branch `region-stack`), so (1) is
+what `master` does. The study behind it, with every measurement and everything
 tried, is T-0476; the Windows run that settles the numbers is
 `tests/bench_programs/frame_systems/windows-stack-2026-12-08.md`; what landing it takes is
 T-0477 to T-0481.
@@ -130,20 +131,26 @@ under the regions' recent peak (`window-pool`); mimalloc in front of everything
 frame times. Slots for every big block, not only for arrays that had to move: `frame_systems`
 reached 45 MiB.
 
-## What the user decides
+## What the user decided
 
 1. **Regions on one stack per thread, as above, on 64-bit targets with an operating
-   system.** Recommended. It replaces T-0471, which never reached `master`.
-2. **Targets without 64 bits of address space or without virtual memory** (the web's 32-bit
-   `usize`, M18; boards, M17): regions bump through chunks from the heap, as in 0.4, which
-   the prototype keeps for the checking build. Recommended over a fixed buffer, which a
-   program would have to size.
+   system.** Decided as proposed. It replaces T-0471, which never reached `master`.
+2. **Targets without 64 bits of address space or without virtual memory.** Decided, revised
+   from what was first proposed (heap chunks for both). A 32-bit target with virtual
+   memory (a handheld running Linux, as the RG35XX does; the web's 32-bit `usize`, M18)
+   keeps the region stack, smaller: a reservation of a few hundred MiB a thread and fewer,
+   smaller slots, sized by T-0479, since about 3 GiB of address space is all such a
+   process has. A stack that fills already falls back to heap chunks (T-0478), so a small
+   one is safe, and the frames that recur keep their memory there too. Only a target with
+   no virtual memory (boards, M17) takes regions' chunks from the heap from the start, as
+   0.4 did, which is still faster than no regions (`json` 0.78 of the heap's time on
+   Windows). Not a fixed buffer, which a program would have to size.
 3. **A memory-over-speed mode.** Measured (Linux): a build that gives everything back at
    every region's end runs the server 45% slower (2.43 s to 3.51; Rust 3.46) for a peak of
    25.5 MiB instead of 31–37 (Rust's 25.5) and 10.1 MiB held after a burst, where the
    default now holds 6.1, less than Rust's 13.0. Gentler settings were worse on both
    counts. So such a mode buys a server only its peak, at nearly half its speed.
-   Proposed: **no mode.** The default already holds less than Rust once a burst has
+   Decided: **no mode.** The default already holds less than Rust once a burst has
    passed. What could still lower a server's memory is on the heap's side: on Windows, the
    Segment Heap (Windows 10 2004 and later, a line in the program's manifest). Read
    about, not measured: it gives a block of 508 KiB or more straight back to the system
