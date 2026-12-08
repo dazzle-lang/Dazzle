@@ -1,52 +1,52 @@
-/// How many large blocks the pool keeps at most. A region that ends holding more keeps the
-/// largest: a block is a `malloc` saved, and a large one page faults saved besides.
+/// How many large blocks the pool keeps at most; when full, the one kept longest goes back.
 const SCOPE_CACHED: usize = 16
 
-/// How many times a region asks the heap for a new large block, because no kept block was
-/// big enough, before a kept block that nothing took in the meantime goes back to the heap.
-const SCOPE_CACHE_AGE: usize = 8
+/// How many large-block requests one half of the window is: the most demand of the last
+/// 256 to 512 requests is what the pool keeps memory for. Counted, not timed, so a program
+/// keeps the same blocks on a slow machine as on a fast one.
+const SCOPE_WINDOW: usize = 256
 
 /// The memory regions have finished with, kept for the next region on this thread (spec
-/// §14.6, T-0117, T-0471). Its memory is the C heap's, untracked like `TempArena`'s.
+/// §14.6, T-0117, T-0471; experiment, T-0473). Its memory is the C heap's, untracked like
+/// `TempArena`'s.
 ///
 /// **Chunks**, each linked to the next through its first word with its capacity in the
-/// second, the same header a `ScopeArena` gives it.
+/// second, the same header a `ScopeArena` gives it. A chunk is kept only if a chunk of about
+/// its size was given back before (`seen_chunk`): a region's ordinary chunks recur from the
+/// second region on, and the big chunks a one-off parse grew into go back to the heap, which
+/// can build what comes next in them.
 ///
-/// **Large blocks**, those a region held when it ended (T-0471): a region opened on every
-/// frame, which builds a 4 MiB list and drops it, takes the same block back on the next, so
-/// it costs no `malloc`, no `free`, and no page faults to bring the memory back, as a
-/// garbage collector's heap would not. A request takes the smallest kept block that is big
-/// enough, and a list that outgrows it moves to the next, giving the first back, so a growing
-/// list ends where it ended the last time and the blocks circulate among a frame's lists.
-///
-/// What a region frees *while* it is open goes to the heap, apart from the block a list
-/// leaves for a bigger kept one, which is an exchange: keeping every power of two a map grew
-/// through (T-0104) held about as much again as its final array, a third more peak memory
-/// than the heap, which T-0117's gate refuses; and keeping what a map that took kept blocks
-/// gives up as it grows, which it takes its new arrays before freeing, held 21% more on
-/// `astar`, whose searches differ in size, as the blocks went to requests of the wrong size
-/// and the right size missed. Kept this way, the pool and the regions together hold at most
-/// what they held when the last one ended, apart from a request no kept block fits, which
-/// the heap serves; and a kept block nothing takes through `SCOPE_CACHE_AGE` of those goes
-/// back.
-///
-/// Only a block that recurs is kept: one the pool gave, or one about the size of a block an
-/// earlier region gave back to the heap when it ended (`seen`), whose sizes the pool
-/// remembers (`remember`). A temporary used once, loading a level say, goes back to the
-/// heap as it did before T-0471, so the heap can give its memory to what is built next: a
-/// kept 128 MiB block that nothing asked for again held twice the heap's peak memory while
-/// the program built its 128 MiB of data on the heap. A frame's list pays the heap on the
-/// first two frames and on none after.
+/// **Large blocks**, freed while their region is open or when it ends, kept when their size
+/// recurs, while what this thread's regions hold in large blocks and what the pool keeps
+/// together stay under the most the regions *asked for* at once over the last
+/// `SCOPE_WINDOW` to twice that many large-block requests, plus a sixteenth. Over it, a new
+/// block goes to the heap, and a request no kept block fits first gives back the blocks kept
+/// longest until it fits. So a burst that recurs stays kept, one that stops is given back
+/// as the program asks for other blocks, and the footprint follows the program's own peak,
+/// which is what the heap's peak is. A new block takes a kept one at most a quarter bigger
+/// than it; a growing one takes any, so a list that starts small grows where last frame's did.
 struct ScopePool {
     m_free: ^mut u8 = null
 
-    /// `SCOPE_CACHED` entries of three words, a block, its capacity and the miss it was
-    /// kept at, then `SCOPE_CACHED` words of capacities given back to the heap (`remember`),
-    /// zero where there is none yet; allocated when the first is kept or remembered.
+    /// `SCOPE_CACHED` entries of three words, a block, its capacity and the request it was
+    /// kept at; then `SCOPE_CACHED` sizes of large blocks given back to the heap, and as many
+    /// of chunks, zero where there is none yet; allocated when first needed.
     m_kept:   ^mut usize = null
     m_count:  usize = 0
-    m_misses: usize = 0
     m_ghost:  usize = 0
+    m_chunk_ghost: usize = 0
+
+    /// Bytes of large blocks the thread's regions hold, at capacity; the sizes they asked for;
+    /// and what the pool keeps.
+    m_live:   usize = 0
+    m_demand: usize = 0
+    m_held:   usize = 0
+
+    /// The most `m_demand` was in this half of the window and the last, and the requests
+    /// counted so far.
+    m_peak:      usize = 0
+    m_peak_last: usize = 0
+    m_tick:      usize = 0
 
     /// A chunk of at least `cap` bytes: the first free one big enough, or a new one.
     pub(module) fn take(&mut self, cap: usize) -> ^mut u8 in self@* {
@@ -76,123 +76,191 @@ struct ScopePool {
         }
     }
 
-    /// Keep `chunk` for a later region.
+    /// Keep `chunk` for a later region if a chunk of about its size came back before, and
+    /// give it to the heap if not.
     pub(module) fn give(&mut self, chunk: ^mut u8) {
+        let cap = unsafe {
+            (chunk as ^mut usize)[1]
+        }
+        if !self.seen_in(SCOPE_CACHED * 4, cap, true) {
+            self.note_in(SCOPE_CACHED * 4, cap, false)
+            c_free(chunk)
+            return
+        }
         unsafe {
             (chunk as ^mut ^mut u8)[0] = m_free
         }
         m_free = chunk
     }
 
-    /// The smallest kept large block of at least `size` bytes, or null: a miss, which the
-    /// heap serves, and which ages the blocks still kept.
-    ///
-    /// Any kept block that fits is given, however much bigger: a list's first 16 KiB then
-    /// takes last frame's 4 MiB block and grows in it with no copy. Giving a block only up to
-    /// eight times the request was tried, so a small list made first would not take a big
-    /// list's block, and cost 1% on `frame_temps` and on a frame that makes a 24 KiB list
-    /// before a 4 MiB one, for the copy into the kept block at 512 KiB; and the small list
-    /// takes its own block back anyway, which its region kept since it recurs (T-0471).
-    pub(module) fn take_large(&mut self, size: usize) -> ^mut u8 in self@* {
+    /// A region took a large block of `cap` bytes for `size`.
+    pub(module) fn hold(&mut self, cap: usize, size: usize) {
+        m_live += cap
+        self.asked(size)
+    }
+
+    /// A region gave up a large block of `cap` bytes holding `size`.
+    pub(module) fn unhold(&mut self, cap: usize, size: usize) {
+        m_live -= cap
+        m_demand -= size
+    }
+
+    /// A large block a region holds was resized where it is, from `old` bytes to `new`.
+    pub(module) fn resized(&mut self, old: usize, new: usize) {
+        m_demand -= old
+        self.asked(new)
+    }
+
+    fn asked(&mut self, size: usize) {
+        m_demand += size
+        if m_demand > m_peak {
+            m_peak = m_demand
+        }
+    }
+
+    /// What the regions and the pool may hold together.
+    fn budget(&self) -> usize {
+        let peak = if m_peak > m_peak_last {
+            m_peak
+        } else {
+            m_peak_last
+        }
+        return peak + peak / 16
+    }
+
+    /// The smallest kept large block of at least `size` bytes, at most a quarter bigger
+    /// unless `growing`, or null: a miss, which the heap serves after the blocks kept longest
+    /// make room for it under the budget. Each request moves the window on.
+    pub(module) fn take_large(&mut self, size: usize, growing: bool) -> ^mut u8 in self@* {
+        m_tick += 1
+        if m_tick % SCOPE_WINDOW == 0 {
+            m_peak_last = m_peak
+            m_peak = m_demand
+        }
         let mut best = m_count
         for i in 0..m_count {
             let cap = self.kept(i, 1)
-            if cap >= size && (best == m_count || cap < self.kept(best, 1)) {
+            if cap >= size && (growing || cap * 4 <= size * 5) && (best == m_count || cap < self.kept(best, 1)) {
                 best = i
             }
         }
         if best == m_count {
-            m_misses += 1
-            self.trim()
+            self.trim(size)
             return null
         }
         let block = self.kept(best, 0)
+        m_held -= self.kept(best, 1)
         self.forget(best)
         return unsafe {
             block as ^mut u8
         }
     }
 
+    /// Whether to keep a large block of `cap` bytes, `size` of them in use, that a region
+    /// gave up: one the pool gave (`from_pool`), or of a size that came back before, under the
+    /// budget. Not one under a quarter full: a small list grew into a big block.
+    pub(module) fn keeps(&mut self, cap: usize, size: usize, from_pool: bool) -> bool {
+        if size * 4 < cap {
+            return false
+        }
+        if !from_pool && !self.seen_in(SCOPE_CACHED * 3, cap, false) {
+            self.note_in(SCOPE_CACHED * 3, cap, true)
+            return false
+        }
+        return m_live + m_held + cap <= self.budget()
+    }
+
     /// Keep the large block `block`, of `cap` bytes after its header; when the pool is full,
-    /// the smallest of it and those kept goes back to the heap.
+    /// the one kept longest goes back to the heap.
     pub(module) fn give_large(&mut self, block: ^mut u8, cap: usize) {
         self.table()
         if m_count == SCOPE_CACHED {
-            let mut least: usize = 0
-            for i in 1..m_count {
-                if self.kept(i, 1) < self.kept(least, 1) {
-                    least = i
-                }
-            }
-            if self.kept(least, 1) >= cap {
-                c_free(block)
-                return
-            }
-            self.free_kept(least)
+            self.free_kept(self.oldest())
         }
         unsafe {
             m_kept[m_count * 3] = block as usize
             m_kept[m_count * 3 + 1] = cap
-            m_kept[m_count * 3 + 2] = m_misses
+            m_kept[m_count * 3 + 2] = m_tick
         }
         m_count += 1
+        m_held += cap
     }
 
-    /// Whether a region that ended gave the heap a block within twice or half of `cap`, among
-    /// the last `SCOPE_CACHED` it gave: a block of that size recurs, and is worth keeping.
-    pub(module) fn seen(&self, cap: usize) -> bool {
+    /// Whether a block within twice or half of `cap` is among the sizes noted at `at`; within
+    /// a quarter when `tight`, for chunks, which double as a region grows, so each would
+    /// otherwise pass for a recurrence of the one before.
+    fn seen_in(&self, at: usize, cap: usize, tight: bool) -> bool {
         if m_kept == null {
             return false
         }
         for i in 0..SCOPE_CACHED {
             let g = unsafe {
-                m_kept[SCOPE_CACHED * 3 + i]
+                m_kept[at + i]
             }
-            if g != 0 && cap <= g * 2 && g <= cap * 2 {
+            let near = if tight {
+                cap * 4 <= g * 5 && g * 4 <= cap * 5
+            } else {
+                cap <= g * 2 && g <= cap * 2
+            }
+            if g != 0 && near {
                 return true
             }
         }
         return false
     }
 
-    /// Note that a region that ended gave the heap a block of `cap` bytes, the oldest note
+    /// Note a size given back to the heap, among large blocks' or chunks', the oldest note
     /// making room.
-    pub(module) fn remember(&mut self, cap: usize) {
+    fn note_in(&mut self, at: usize, cap: usize, large: bool) {
         self.table()
-        unsafe {
-            m_kept[SCOPE_CACHED * 3 + m_ghost] = cap
+        if large {
+            unsafe {
+                m_kept[at + m_ghost] = cap
+            }
+            m_ghost = (m_ghost + 1) % SCOPE_CACHED
+        } else {
+            unsafe {
+                m_kept[at + m_chunk_ghost] = cap
+            }
+            m_chunk_ghost = (m_chunk_ghost + 1) % SCOPE_CACHED
         }
-        m_ghost = (m_ghost + 1) % SCOPE_CACHED
     }
 
-    /// Allocate the table of kept blocks and remembered sizes, if it is not yet.
+    /// Allocate the table of kept blocks and noted sizes, if it is not yet.
     fn table(&mut self) {
         if m_kept != null {
             return
         }
         m_kept = unsafe {
-            c_malloc(SCOPE_CACHED * 4 * sizeof(usize)) as ^mut usize
+            c_malloc(SCOPE_CACHED * 5 * sizeof(usize)) as ^mut usize
         }
-        for i in 0..SCOPE_CACHED {
+        for i in 0..SCOPE_CACHED * 2 {
             unsafe {
                 m_kept[SCOPE_CACHED * 3 + i] = 0
             }
         }
     }
 
-    /// Give back to the heap every kept block nothing took through `SCOPE_CACHE_AGE` misses.
-    fn trim(&mut self) {
-        let mut i: usize = 0
-        while i < m_count {
-            if m_misses - self.kept(i, 2) > SCOPE_CACHE_AGE {
-                self.free_kept(i)
-            } else {
-                i += 1
-            }
+    /// Give back the blocks kept longest until a new block of `extra` bytes fits the budget.
+    fn trim(&mut self, extra: usize) {
+        let budget = self.budget()
+        while m_count > 0 && m_live + m_held + extra > budget {
+            self.free_kept(self.oldest())
         }
     }
 
-    /// Word `k` of entry `i`: its block, its capacity, or the miss it was kept at.
+    /// The entry kept longest.
+    fn oldest(&self) -> usize {
+        let mut o: usize = 0
+        for i in 1..m_count {
+            if self.kept(i, 2) < self.kept(o, 2) {
+                o = i
+            }
+        }
+        return o
+    }
+
+    /// Word `k` of entry `i`: its block, its capacity, or the request it was kept at.
     fn kept(&self, i: usize, k: usize) -> usize {
         return unsafe {
             m_kept[i * 3 + k]
@@ -201,6 +269,7 @@ struct ScopePool {
 
     /// Give entry `i`'s block back to the heap.
     fn free_kept(&mut self, i: usize) {
+        m_held -= self.kept(i, 1)
         c_free(unsafe {
             self.kept(i, 0) as ^mut u8
         })
@@ -228,6 +297,7 @@ impl Drop for ScopePool {
                 chunk = next
             }
         }
+        m_free = null
         if m_kept != null {
             for i in 0..m_count {
                 unsafe {
@@ -237,6 +307,8 @@ impl Drop for ScopePool {
             unsafe {
                 c_free(m_kept as ^mut u8)
             }
+            m_kept = null
+            m_count = 0
         }
     }
 }
