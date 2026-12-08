@@ -4,31 +4,35 @@ Written by `python tools/bench_history.py render` from [`history.jsonl`](history
 
 ## Run time: Debian clang version 19.1.7 (3+b1), AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C
 
-| Date | Commit | astar | ecs | expr | frame | generics | json | nbody | raytrace | words |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 2026-12-06 | 8e97ffa6 | 0.75× | 0.71× | 0.81× | 0.69× | 0.88× | 0.65× | 0.96× | 1.03× | 0.80× |
-| 2026-12-08 | eff9d9e9 | 0.74× | 0.71× | 0.74× | 0.69× | 0.88× | 0.60× | 0.96× | 1.03× | 0.77× |
+| Date | Commit | astar | ecs | expr | frame | frame_systems | frame_temps | generics | json | load_once | nbody | parse_then_build | raytrace | short_threads | words |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2026-12-06 | 8e97ffa6 | 0.75× | 0.71× | 0.81× | 0.69× |  |  | 0.88× | 0.65× |  | 0.96× |  | 1.03× |  | 0.80× |
+| 2026-12-08 | eff9d9e9 | 0.74× | 0.71× | 0.74× | 0.69× |  |  | 0.88× | 0.60× |  | 0.96× |  | 1.03× |  | 0.77× |
+| 2026-12-08 | fe922e1c | 0.74× | 0.71× | 0.74× | 0.70× | 0.54× | 0.20× | 0.88× | 0.59× | 0.75× | 0.96× | 1.05× | 1.03× | 1.08× | 0.77× |
 
 ## Build from clean: Debian clang version 19.1.7 (3+b1), AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C
 
-| Date | Commit | astar | ecs | expr | frame | generics | json | nbody | raytrace | words |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 2026-12-06 | 8e97ffa6 | 0.75× | 0.87× | 0.62× | 0.93× | 0.99× | 1.01× | 0.82× | 0.90× | 0.78× |
-| 2026-12-08 | eff9d9e9 | 0.83× | 0.88× | 0.64× | 1.08× | 0.99× | 1.03× | 0.96× | 1.07× | 0.89× |
+| Date | Commit | astar | ecs | expr | frame | frame_systems | frame_temps | generics | json | load_once | nbody | parse_then_build | raytrace | short_threads | words |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2026-12-06 | 8e97ffa6 | 0.75× | 0.87× | 0.62× | 0.93× |  |  | 0.99× | 1.01× |  | 0.82× |  | 0.90× |  | 0.78× |
+| 2026-12-08 | eff9d9e9 | 0.83× | 0.88× | 0.64× | 1.08× |  |  | 0.99× | 1.03× |  | 0.96× |  | 1.07× |  | 0.89× |
+| 2026-12-08 | fe922e1c | 0.85× | 0.89× | 0.65× | 1.10× | 0.61× | 1.23× | 0.99× | 1.03× | 1.77× | 0.98× | 1.38× | 1.07× | 1.37× | 0.93× |
 
 ## Run time: g++ (Debian 14.2.0-19) 14.2.0, AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C
 
-| Date | Commit | astar | ecs | expr | frame | generics | json | nbody | raytrace | words |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 2026-12-06 | 8e97ffa6 | 0.85× | 0.83× | 0.79× | 0.74× | 0.94× | 0.72× | 0.97× | 0.98× | 0.78× |
-| 2026-12-08 | eff9d9e9 | 0.83× | 0.83× | 0.73× | 0.76× | 0.94× | 0.66× | 0.96× | 0.97× | 0.75× |
+| Date | Commit | astar | ecs | expr | frame | frame_systems | frame_temps | generics | json | load_once | nbody | parse_then_build | raytrace | short_threads | words |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2026-12-06 | 8e97ffa6 | 0.85× | 0.83× | 0.79× | 0.74× |  |  | 0.94× | 0.72× |  | 0.97× |  | 0.98× |  | 0.78× |
+| 2026-12-08 | eff9d9e9 | 0.83× | 0.83× | 0.73× | 0.76× |  |  | 0.94× | 0.66× |  | 0.96× |  | 0.97× |  | 0.75× |
+| 2026-12-08 | fe922e1c | 0.83× | 0.83× | 0.73× | 0.76× | 0.55× | 0.22× | 0.94× | 0.66× | 0.73× | 0.97× | 1.19× | 0.98× | 1.11× | 0.75× |
 
 ## Build from clean: g++ (Debian 14.2.0-19) 14.2.0, AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C
 
-| Date | Commit | astar | ecs | expr | frame | generics | json | nbody | raytrace | words |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 2026-12-06 | 8e97ffa6 | 1.56× | 1.31× | 1.64× | 1.63× | 1.02× | 1.23× | 1.57× | 1.67× | 1.67× |
-| 2026-12-08 | eff9d9e9 | 1.74× | 1.33× | 1.50× | 1.83× | 1.06× | 1.26× | 1.84× | 1.91× | 1.84× |
+| Date | Commit | astar | ecs | expr | frame | frame_systems | frame_temps | generics | json | load_once | nbody | parse_then_build | raytrace | short_threads | words |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2026-12-06 | 8e97ffa6 | 1.56× | 1.31× | 1.64× | 1.63× |  |  | 1.02× | 1.23× |  | 1.57× |  | 1.67× |  | 1.67× |
+| 2026-12-08 | eff9d9e9 | 1.74× | 1.33× | 1.50× | 1.83× |  |  | 1.06× | 1.26× |  | 1.84× |  | 1.91× |  | 1.84× |
+| 2026-12-08 | fe922e1c | 1.75× | 1.34× | 1.49× | 1.84× | 1.16× | 2.06× | 1.06× | 1.25× | 2.89× | 1.84× | 2.23× | 1.97× | 2.31× | 1.74× |
 
 ## Run time: Debian clang version 19.1.7 (3+b1), AMD Ryzen 7 H 255 w/ Radeon 780M Graphics, through C++
 
