@@ -1,3 +1,5 @@
+/* For `RTLD_DEFAULT` on Linux; first, since it counts only before every header. */
+#define _GNU_SOURCE
 #include "threads.h"
 
 /* C, not C++ (D-0145): the operating system's threads, POSIX's or Windows', and what it
@@ -142,10 +144,12 @@ void run_threads(void (*work)(int), int count) {
    it is not: freed blocks wait in its quarantine, and the shadow of every page touched stays,
    so a few hundred threads' worth of lists stay counted after they are given back. Asked as
    the program runs, since the sanitizer's flags (`DZ_CFLAGS`) build the program's C but not
-   this library: its runtime is linked in or it is not. */
+   this library: its runtime is linked in or it is not. Looked for by name, not through a
+   weak reference, which macOS's linker and the bundled TCC both refuse when nothing defines
+   it. */
 #ifdef _WIN32
 int measures_memory(void) { return 1; }
 #else
-extern void __asan_init(void) __attribute__((weak));
-int measures_memory(void) { return __asan_init == 0; }
+#include <dlfcn.h>
+int measures_memory(void) { return dlsym(RTLD_DEFAULT, "__asan_init") == NULL; }
 #endif

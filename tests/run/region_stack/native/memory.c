@@ -1,3 +1,5 @@
+/* For `RTLD_DEFAULT` on Linux; first, since it counts only before every header. */
+#define _GNU_SOURCE
 #include "memory.h"
 
 /* C, not C++ (D-0145): what the system says the process holds, as
@@ -121,9 +123,11 @@ int resident_mib(void) { return status_mib("VmRSS"); }
 /* Under ThreadSanitizer or AddressSanitizer, the shadow memory kept for every page the
    program touched stays resident after the page is given back, so that is not seen either.
    Asked of the program as it runs, since the sanitizer's flags (`DZ_CFLAGS`) build the
-   program's C but not this library: its runtime is linked in or it is not. */
-extern void __tsan_init(void) __attribute__((weak));
-extern void __asan_init(void) __attribute__((weak));
+   program's C but not this library: its runtime is linked in or it is not. Looked for by
+   name, not through a weak reference, which the bundled TCC refuses when nothing defines it. */
+#include <dlfcn.h>
 
-int shows_pages_given_back(void) { return __tsan_init == 0 && __asan_init == 0; }
+int shows_pages_given_back(void) {
+    return dlsym(RTLD_DEFAULT, "__tsan_init") == NULL && dlsym(RTLD_DEFAULT, "__asan_init") == NULL;
+}
 #endif
