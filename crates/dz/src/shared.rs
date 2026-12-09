@@ -192,6 +192,33 @@ pub fn temp_of(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
+/// How long [`rename`] keeps trying while Windows refuses.
+const RENAME_PATIENCE: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Rename `from` onto `to`, trying again for up to `RENAME_PATIENCE` while Windows refuses it.
+///
+/// A file just written is opened by whatever watches the disk (the virus scanner, the search
+/// indexer), sometimes without letting it be renamed, and until it is closed a rename fails
+/// with "access denied" or a sharing violation. Under the test suite's load (T-0507) the C++
+/// wrappers' objects and their `.d` files both failed so, after a compile that succeeded.
+pub fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
+    let start = std::time::Instant::now();
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if refused(&e) && start.elapsed() < RENAME_PATIENCE => {
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            done => return done,
+        }
+    }
+}
+
+/// Whether `e` is Windows refusing a file another process has open: `ERROR_ACCESS_DENIED`,
+/// `ERROR_SHARING_VIOLATION` or `ERROR_LOCK_VIOLATION`, which pass when it is closed.
+fn refused(e: &std::io::Error) -> bool {
+    cfg!(windows) && matches!(e.raw_os_error(), Some(5 | 32 | 33))
+}
+
 /// Write `contents` to `path`, through a file renamed onto it, unless it already holds
 /// them. A process reading it sees the old file or the new one, never half of one.
 pub fn write(path: &Path, contents: &[u8]) -> std::io::Result<()> {
@@ -206,19 +233,16 @@ pub fn write(path: &Path, contents: &[u8]) -> std::io::Result<()> {
 pub fn replace(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     let temp = temp_of(path);
     std::fs::write(&temp, contents)?;
-    match std::fs::rename(&temp, path) {
-        Ok(()) => Ok(()),
+    let placed = match std::fs::rename(&temp, path) {
+        Ok(()) => return Ok(()),
         // Windows refuses to replace a file another process has open. That process put it
         // there, from the same contents, since a folder's name is its contents.
-        Err(_) if std::fs::read(path).is_ok_and(|old| old == contents) => {
-            let _ = std::fs::remove_file(&temp);
-            Ok(())
-        }
-        Err(e) => {
-            let _ = std::fs::remove_file(&temp);
-            Err(e)
-        }
-    }
+        Err(_) if std::fs::read(path).is_ok_and(|old| old == contents) => Ok(()),
+        // Or something watching the disk has the new file open (`rename`).
+        Err(_) => rename(&temp, path),
+    };
+    let _ = std::fs::remove_file(&temp);
+    placed
 }
 
 #[cfg(test)]

@@ -160,10 +160,24 @@ fn run(cc: &str, flags: &[String], jobs: Vec<Job>) -> Result<(), String> {
         let (job, temp, child) = running.remove(0);
         match child.wait_with_output() {
             Ok(out) if out.status.success() => {
-                let _ = std::fs::rename(temp.with_extension("d"), job.object.with_extension("d"));
-                if std::fs::rename(&temp, &job.object).is_err() && !job.object.is_file() {
-                    failed.get_or_insert(format!("cannot write {}", job.object.display()));
-                    continue;
+                let depfile = temp.with_extension("d");
+                let _ = crate::shared::rename(&depfile, &job.object.with_extension("d"));
+                // Another build compiling the same wrapper may have put it there first, from
+                // the same text, and may be linking it, which Windows refuses to replace under.
+                let placed = if job.object.is_file() {
+                    Ok(())
+                } else {
+                    crate::shared::rename(&temp, &job.object)
+                };
+                // Never left behind, whatever happened: until T-0507 a failed rename left
+                // both in the shared folder.
+                let _ = std::fs::remove_file(&depfile);
+                let _ = std::fs::remove_file(&temp);
+                if let Err(e) = placed {
+                    if !job.object.is_file() {
+                        failed.get_or_insert(format!("cannot write {}: {e}", job.object.display()));
+                        continue;
+                    }
                 }
                 crate::native::write_stamp(&job.source, &job.object);
             }

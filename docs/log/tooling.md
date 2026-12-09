@@ -14,6 +14,24 @@ below 0x0603, as it already does for TCC's missing SRW locks. Both import librar
 the function. It does not set `_WIN32_WINNT` itself: that would change everything else
 `windows.h` declares, and clash with a user's own `-D_WIN32_WINNT`.
 
+## A C++ wrapper's object is renamed into the cache patiently (T-0507; 2026-12-09)
+
+Under `cargo test -p dz` on Windows, four C++ wrappers compiled and then failed to be
+renamed into the per-user cache, the object and its `.d` file both, and `dz` stopped with
+`cannot write …\wrap\std-<key>\<unit>.o` and left the two temporary files behind. Nothing
+was in the way at the destination, so the new files were held open, as the virus scanner
+and the search indexer hold a file just written; the error itself had been thrown away.
+
+`shared::rename` now tries again for up to 2 s while Windows refuses with "access denied" or
+a sharing violation. The wrappers' `run` goes through it, does not rename onto an object
+another build already put there, always removes its temporary files, and says what the OS
+said when it still fails. `shared::replace` uses it too.
+
+It was not reproduced here: the three failing tests, together on an empty cache, compiled
+about 3,300 wrappers without one rename failing. The failures came under the whole suite.
+With the fix, the whole `cargo test -p dz` passed on Windows from an empty cache, 3,959
+wrappers compiled, with no temporary file left behind.
+
 ## A shared C folder used again counts as recently used (T-0496; 2026-12-09)
 
 A benchmark run on Windows with `cl` once failed to link, `LNK1181` on
