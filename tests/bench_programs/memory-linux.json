@@ -1,14 +1,14 @@
 {
   "system": "linux",
-  "date": "2026-12-08",
-  "time": "21:44",
-  "commit": "fe922e1",
+  "date": "2026-12-09",
+  "time": "15:01",
+  "commit": "4786e37",
   "machine": {
     "cpu": "AMD Ryzen 7 H 255 w/ Radeon 780M Graphics",
     "cores": 16,
-    "os": "Linux-6.12.118+deb13-amd64-x86_64-with-glibc2.41",
-    "commit": "fe922e1c plus uncommitted changes to the compiler or the programs",
-    "load_before": 1.13,
+    "os": "Linux-6.12.121+deb13-amd64-x86_64-with-glibc2.41",
+    "commit": "4786e376 plus uncommitted changes to the compiler or the programs",
+    "load_before": 0.54,
     "cc": "clang",
     "compiler": "Debian clang version 19.1.7 (3+b1)"
   },
@@ -22,223 +22,223 @@
     {
       "program": "frame_systems",
       "build": "heap",
-      "seconds": 2.1634,
+      "seconds": 1.8878,
       "ratio": 1.0,
-      "peak_kib": 18168,
-      "faults": 172620
+      "peak_kib": 18288,
+      "faults": 172658
     },
     {
       "program": "frame_systems",
       "build": "current",
-      "seconds": 1.8999,
-      "ratio": 0.878,
-      "peak_kib": 21620,
-      "faults": 5821
+      "seconds": 1.6425,
+      "ratio": 0.87,
+      "peak_kib": 21784,
+      "faults": 5818
     },
     {
       "program": "frame_systems",
       "build": "0.4",
-      "seconds": 4.1514,
-      "ratio": 1.919,
-      "peak_kib": 18160,
-      "faults": 163198
+      "seconds": 4.1311,
+      "ratio": 2.188,
+      "peak_kib": 18248,
+      "faults": 163197
     },
     {
       "program": "frame_temps",
       "build": "heap",
-      "seconds": 0.23,
+      "seconds": 0.2303,
       "ratio": 1.0,
-      "peak_kib": 8884,
-      "faults": 1774
+      "peak_kib": 8560,
+      "faults": 1865
     },
     {
       "program": "frame_temps",
       "build": "current",
-      "seconds": 0.2234,
-      "ratio": 0.971,
-      "peak_kib": 5796,
-      "faults": 1924
+      "seconds": 0.2206,
+      "ratio": 0.958,
+      "peak_kib": 5880,
+      "faults": 1920
     },
     {
       "program": "frame_temps",
       "build": "0.4",
-      "seconds": 0.2313,
-      "ratio": 1.005,
-      "peak_kib": 9012,
-      "faults": 1914
+      "seconds": 0.2299,
+      "ratio": 0.998,
+      "peak_kib": 8376,
+      "faults": 1952
     },
     {
       "program": "astar",
       "build": "heap",
-      "seconds": 0.3123,
+      "seconds": 0.3076,
       "ratio": 1.0,
-      "peak_kib": 8100,
-      "faults": 12458
+      "peak_kib": 8036,
+      "faults": 12461
     },
     {
       "program": "astar",
       "build": "current",
-      "seconds": 0.3042,
-      "ratio": 0.974,
-      "peak_kib": 9932,
-      "faults": 4388
+      "seconds": 0.3026,
+      "ratio": 0.984,
+      "peak_kib": 9896,
+      "faults": 4390
     },
     {
       "program": "astar",
       "build": "0.4",
-      "seconds": 0.3089,
-      "ratio": 0.989,
-      "peak_kib": 8164,
+      "seconds": 0.308,
+      "ratio": 1.001,
+      "peak_kib": 8136,
       "faults": 13601
     },
     {
       "program": "words",
       "build": "heap",
-      "seconds": 0.1252,
+      "seconds": 0.1192,
       "ratio": 1.0,
-      "peak_kib": 31848,
-      "faults": 4941
+      "peak_kib": 28504,
+      "faults": 4917
     },
     {
       "program": "words",
       "build": "current",
-      "seconds": 0.1205,
-      "ratio": 0.963,
-      "peak_kib": 32132,
+      "seconds": 0.1138,
+      "ratio": 0.955,
+      "peak_kib": 29804,
       "faults": 1579
     },
     {
       "program": "words",
       "build": "0.4",
-      "seconds": 0.1318,
-      "ratio": 1.053,
-      "peak_kib": 31912,
-      "faults": 5037
+      "seconds": 0.1243,
+      "ratio": 1.043,
+      "peak_kib": 32180,
+      "faults": 5062
     },
     {
       "program": "expr",
       "build": "heap",
-      "seconds": 0.1206,
+      "seconds": 0.1175,
       "ratio": 1.0,
-      "peak_kib": 88440,
-      "faults": 6584
+      "peak_kib": 88292,
+      "faults": 6424
     },
     {
       "program": "expr",
       "build": "current",
-      "seconds": 0.0932,
-      "ratio": 0.772,
-      "peak_kib": 89480,
-      "faults": 1846
+      "seconds": 0.0911,
+      "ratio": 0.775,
+      "peak_kib": 87632,
+      "faults": 1202
     },
     {
       "program": "expr",
       "build": "0.4",
-      "seconds": 0.1032,
-      "ratio": 0.855,
-      "peak_kib": 88704,
-      "faults": 6737
+      "seconds": 0.103,
+      "ratio": 0.877,
+      "peak_kib": 88520,
+      "faults": 6751
     },
     {
       "program": "json",
       "build": "heap",
-      "seconds": 0.1889,
+      "seconds": 0.1735,
       "ratio": 1.0,
-      "peak_kib": 169072,
-      "faults": 35997
+      "peak_kib": 157908,
+      "faults": 32934
     },
     {
       "program": "json",
       "build": "current",
-      "seconds": 0.1323,
-      "ratio": 0.7,
-      "peak_kib": 175168,
-      "faults": 2527
+      "seconds": 0.1237,
+      "ratio": 0.713,
+      "peak_kib": 154480,
+      "faults": 2974
     },
     {
       "program": "json",
       "build": "0.4",
-      "seconds": 0.1451,
-      "ratio": 0.768,
-      "peak_kib": 173432,
-      "faults": 10072
+      "seconds": 0.1446,
+      "ratio": 0.833,
+      "peak_kib": 177020,
+      "faults": 10471
     },
     {
       "program": "generics",
       "build": "heap",
-      "seconds": 0.4804,
+      "seconds": 0.4742,
       "ratio": 1.0,
-      "peak_kib": 22436,
-      "faults": 3957
+      "peak_kib": 19848,
+      "faults": 3716
     },
     {
       "program": "generics",
       "build": "current",
-      "seconds": 0.4798,
-      "ratio": 0.999,
-      "peak_kib": 17580,
-      "faults": 2170
+      "seconds": 0.473,
+      "ratio": 0.997,
+      "peak_kib": 16132,
+      "faults": 2277
     },
     {
       "program": "generics",
       "build": "0.4",
-      "seconds": 0.4814,
-      "ratio": 1.002,
-      "peak_kib": 21528,
-      "faults": 3489
+      "seconds": 0.4827,
+      "ratio": 1.018,
+      "peak_kib": 21576,
+      "faults": 3567
     },
     {
       "program": "load_once",
       "build": "heap",
-      "seconds": 0.0729,
+      "seconds": 0.0705,
       "ratio": 1.0,
-      "peak_kib": 128472,
-      "faults": 7279
+      "peak_kib": 128388,
+      "faults": 7118
     },
     {
       "program": "load_once",
       "build": "current",
-      "seconds": 0.0687,
-      "ratio": 0.942,
-      "peak_kib": 128768,
-      "faults": 4602
+      "seconds": 0.0683,
+      "ratio": 0.968,
+      "peak_kib": 128964,
+      "faults": 4346
     },
     {
       "program": "load_once",
       "build": "0.4",
-      "seconds": 0.0719,
-      "ratio": 0.986,
-      "peak_kib": 128448,
-      "faults": 6875
+      "seconds": 0.0708,
+      "ratio": 1.004,
+      "peak_kib": 128260,
+      "faults": 7030
     },
     {
       "program": "parse_then_build",
       "build": "heap",
-      "seconds": 0.3272,
+      "seconds": 0.2471,
       "ratio": 1.0,
-      "peak_kib": 213932,
-      "faults": 75621
+      "peak_kib": 175284,
+      "faults": 34263
     },
     {
       "program": "parse_then_build",
       "build": "current",
-      "seconds": 0.2279,
-      "ratio": 0.697,
-      "peak_kib": 215416,
-      "faults": 42092
+      "seconds": 0.2029,
+      "ratio": 0.821,
+      "peak_kib": 176468,
+      "faults": 36005
     },
     {
       "program": "parse_then_build",
       "build": "0.4",
-      "seconds": 0.2436,
-      "ratio": 0.745,
-      "peak_kib": 331880,
-      "faults": 46073
+      "seconds": 0.2353,
+      "ratio": 0.952,
+      "peak_kib": 331712,
+      "faults": 46338
     },
     {
       "program": "raytrace",
       "build": "heap",
-      "seconds": 0.4765,
+      "seconds": 0.4764,
       "ratio": 1.0,
       "peak_kib": 3444,
       "faults": 480
@@ -246,90 +246,90 @@
     {
       "program": "raytrace",
       "build": "current",
-      "seconds": 0.4766,
-      "ratio": 1.0,
-      "peak_kib": 3444,
-      "faults": 478
+      "seconds": 0.476,
+      "ratio": 0.999,
+      "peak_kib": 3432,
+      "faults": 482
     },
     {
       "program": "raytrace",
       "build": "0.4",
-      "seconds": 0.4761,
-      "ratio": 0.999,
-      "peak_kib": 3376,
-      "faults": 482
+      "seconds": 0.4766,
+      "ratio": 1.0,
+      "peak_kib": 3424,
+      "faults": 480
     },
     {
       "program": "nbody",
       "build": "heap",
-      "seconds": 0.2716,
+      "seconds": 0.2683,
       "ratio": 1.0,
-      "peak_kib": 2352,
-      "faults": 221
+      "peak_kib": 2524,
+      "faults": 219
     },
     {
       "program": "nbody",
       "build": "current",
-      "seconds": 0.2659,
-      "ratio": 0.979,
-      "peak_kib": 2356,
-      "faults": 245
+      "seconds": 0.2665,
+      "ratio": 0.993,
+      "peak_kib": 2400,
+      "faults": 246
     },
     {
       "program": "nbody",
       "build": "0.4",
-      "seconds": 0.2693,
-      "ratio": 0.991,
-      "peak_kib": 2304,
-      "faults": 233
+      "seconds": 0.2632,
+      "ratio": 0.981,
+      "peak_kib": 2376,
+      "faults": 230
     },
     {
       "program": "ecs",
       "build": "heap",
       "seconds": 0.1358,
       "ratio": 1.0,
-      "peak_kib": 1828,
-      "faults": 123
+      "peak_kib": 1936,
+      "faults": 122
     },
     {
       "program": "ecs",
       "build": "current",
-      "seconds": 0.1236,
-      "ratio": 0.91,
-      "peak_kib": 1956,
-      "faults": 134
+      "seconds": 0.131,
+      "ratio": 0.964,
+      "peak_kib": 2072,
+      "faults": 135
     },
     {
       "program": "ecs",
       "build": "0.4",
-      "seconds": 0.1453,
-      "ratio": 1.07,
-      "peak_kib": 1920,
-      "faults": 133
+      "seconds": 0.145,
+      "ratio": 1.068,
+      "peak_kib": 2192,
+      "faults": 134
     },
     {
       "program": "short_threads",
       "build": "heap",
-      "seconds": 0.3725,
+      "seconds": 0.364,
       "ratio": 1.0,
-      "peak_kib": 2084,
-      "faults": 106
+      "peak_kib": 2024,
+      "faults": 107
     },
     {
       "program": "short_threads",
       "build": "current",
-      "seconds": 0.3896,
-      "ratio": 1.046,
-      "peak_kib": 2084,
-      "faults": 111
+      "seconds": 0.3891,
+      "ratio": 1.069,
+      "peak_kib": 2132,
+      "faults": 110
     },
     {
       "program": "short_threads",
       "build": "0.4",
-      "seconds": 0.3665,
-      "ratio": 0.984,
-      "peak_kib": 2084,
-      "faults": 108
+      "seconds": 0.3657,
+      "ratio": 1.005,
+      "peak_kib": 2028,
+      "faults": 110
     }
   ]
 }
