@@ -137,6 +137,28 @@ fn address(xs: &List<Page>) -> usize {
     }
 }
 
+/// 4b. Arrays in slots start at different offsets modulo 4 KiB (T-0526): each slot starts on
+/// a boundary of its own size, and with the same offset in each, arrays walked at the same
+/// row fell in the same cache sets, and an ECS's query ran 3x the cycles.
+fn staggered(slots: bool) {
+    let mut a = List<Page>()
+    let mut b = List<Page>()
+    let mut c = List<Page>()
+    // Grown in turn, so each has another built after it and moves to a slot.
+    for i in 0..32 {
+        let mut p = Page{}
+        p.words[0] = i as u64
+        a.push(p)
+        b.push(p)
+        c.push(p)
+    }
+    let (x, y, z) = (address(&a) % 4096, address(&b) % 4096, address(&c) % 4096)
+    eprintln!("staggered: {} {} {} modulo 4 KiB", x, y, z)
+    let apart = x != y && y != z && x != z
+    let intact = a[31].words[0] == 31 && b[31].words[0] == 31 && c[31].words[0] == 31
+    println!("arrays in slots start apart {}", intact && (!slots || apart))
+}
+
 /// 4. An array that must move to grow, since a later value sits above it, goes to a slot
 /// once it is 64 KiB or more (`SCOPE_BIG`) and grows there without moving: its elements'
 /// address changes once past 64 KiB, and never again up to 64 MiB.
@@ -242,6 +264,7 @@ fn main() {
     spawn(recurring, stack).join()
     spawn(decay, stack, shows).join()
     spawn(slotted, slots).join()
+    spawn(staggered, slots).join()
     spawn(holes, slots && shows).join()
     spawn(sharing, stack).join()
     spawn(outer_grows, stack, shows).join()
@@ -284,7 +307,7 @@ fn outer_grows(stack: bool, shows: bool) {
 
 /// An entity a game keeps boxed: 56 bytes, whose box is one small block of its region.
 struct Enemy {
-    pub hp: i64
+    pub hp:    i64
     pub words: [6]u64
 }
 
@@ -317,4 +340,3 @@ fn world_of_boxes(reuses: bool) {
     eprintln!("a world of boxes: {} frames, grew {} MiB", sum, grew)
     println!("a long-lived region reuses the boxes it frees {}", !reuses || grew < 4)
 }
-

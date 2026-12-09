@@ -152,7 +152,13 @@ grows by committing (`grow_slot`) and never moves again. Parse then build went f
 
 - The array starts after `SCOPE_SLOT_HEADER` (64 bytes: the region's slots before and after
   this one, a list that starts at word 2 of the region's current chunk), 64 so what follows
-  is aligned for anything a region holds.
+  is aligned for anything a region holds, and then `SCOPE_SLOT_STAGGER` (576 bytes, nine
+  cache lines) further for each slot before it (`ScopePool::slot_start`). Every slot starts
+  on a 1 GiB boundary, so with one offset the arrays of a query's storages, walked at the
+  same row, sat at one offset modulo 4 KiB, in the same cache sets, and a load waited on a
+  store to another array as though they overlapped: `ecs_frames` with its world in a region
+  ran 0.645 s against the heap's 0.224, for the same instructions in 3x the cycles; staggered,
+  0.246 (T-0526).
 - A thread has `SCOPE_SLOTS` (8), reserved together, 8 GiB, the first time one is needed:
   reserving one costs as much as all of them, and one range keeps `in_slots` one test. The
   most any benchmark held at once is 3 (`json`), the biggest 128 MiB (`parse_then_build`)
@@ -380,6 +386,7 @@ The retention rules, each a line of `tests/run/region_stack` or another program'
 | A small block takes a hole once its chunk is full (section 5) | `region_stack`: "a long-lived region reuses the boxes it frees" |
 | The decay, `SCOPE_DECAY` | `region_stack`: "a spike is kept through 15 small endings", "and given back at the 16th" |
 | An array that must move goes to a slot, once (section 4) | `region_stack`: "a list past 64 KiB moves once" |
+| Arrays in slots start at different offsets modulo 4 KiB (section 4) | `region_stack`: "arrays in slots start apart" |
 | The last allocation grows in place past 16 KiB (section 2) | `region_arena`: "into large true" |
 | A one-off region's big holes give their pages back, `SCOPE_DISCARD` (section 5) | `region_stack`: "a one-off map holds its last table", and "a recurring map keeps its holes" |
 | A thread's stack goes as it ends, on a thread C started (section 6) | `foreign_thread_regions`: "address space kept", "memory kept" |

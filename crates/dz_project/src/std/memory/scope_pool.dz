@@ -73,6 +73,14 @@ const SCOPE_DECAY: usize = 16
 /// is aligned for anything a region holds.
 pub(module) const SCOPE_SLOT_HEADER: usize = 64
 
+/// How much further into its slot each slot's array starts than the slot before's
+/// (`ScopePool::slot_start`): nine cache lines, so no two of eight arrays share a cache set
+/// at the same row, and a multiple of 64, so each stays aligned for anything.
+const SCOPE_SLOT_STAGGER: usize = 576
+
+/// The most `ScopePool::slot_start` adds to the header.
+pub(module) const SCOPE_SLOT_STAGGER_MAX: usize = 4096
+
 /// What a slot commits by at least.
 const SCOPE_SLOT_STEP: usize = 65536
 
@@ -140,6 +148,25 @@ struct ScopePool {
     /// Whether `p` is in a slot.
     pub(module) fn in_slots(&self, p: ^mut u8) -> bool {
         return m_slots != null && p as usize >= m_slots as usize && (p as usize) < m_slots as usize + SCOPE_SLOTS * SCOPE_SLOT
+    }
+
+    /// The start of the slot `p` points into (`in_slots`).
+    pub(module) fn slot_of(&self, p: ^mut u8) -> ^mut u8 in self@* {
+        let i = (p as usize - m_slots as usize) / SCOPE_SLOT
+        return unsafe {
+            &mut m_slots[i * SCOPE_SLOT]
+        }
+    }
+
+    /// Where in `slot` its array starts: after the header, and `SCOPE_SLOT_STAGGER` more
+    /// for each slot before it. Every slot starts on a boundary of its own size, so with one
+    /// offset for all, the arrays of a query's storages, walked at the same row, all sat at
+    /// one offset modulo 4 KiB: their loads and stores fell in the same cache sets, and a load
+    /// waited on a store to another array as though they overlapped. `ecs_frames` with its
+    /// world in a region ran 3x the cycles of the heap's for the same instructions (T-0526).
+    pub(module) fn slot_start(&self, slot: ^mut u8) -> usize {
+        let i = (slot as usize - m_slots as usize) / SCOPE_SLOT
+        return SCOPE_SLOT_HEADER + i * SCOPE_SLOT_STAGGER % 4096
     }
 
     /// A free slot with at least `bytes` committed, the one with the most pages if none has

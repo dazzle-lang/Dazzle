@@ -4,6 +4,7 @@ a recurring site keeps it true
 a spike is kept through 15 small endings true
 and given back at the 16th true
 a list past 64 KiB moves once true
+arrays in slots start apart true
 a one-off map holds its last table true
 a recurring map keeps its holes true
 two recurring sites in one slot keep it true

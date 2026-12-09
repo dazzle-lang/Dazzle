@@ -1287,3 +1287,14 @@ before, so a big region pays four more commits rather than sixteen times as many
 whose regions stay small now commits the margin and gives nothing back: `short_threads` 1.009
 s against `master`'s 1.100 and 0.4's 1.036, level with regions off; every other memory
 program unchanged.
+
+## Slots stagger where their arrays start (T-0526; 2026-12-09)
+
+`ecs_frames` (T-0524) with its world in `main`'s region ran 3x the cycles of the heap's for the
+same instructions: every slot starts on a 1 GiB boundary and its array 64 bytes in, so a
+query's storages, walked at the same row, all sat at one offset modulo 4 KiB, in the same
+cache sets, their loads waiting on stores to other arrays (4K aliasing). Each slot's array
+now starts 576 bytes further in than the slot before's (`ScopePool::slot_start`), and a
+pointer finds its slot by rounding down (`slot_of`): 0.645 s to 0.246, the heap's 0.224. The
+other programs that use slots are level.
+

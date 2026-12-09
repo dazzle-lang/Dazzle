@@ -161,11 +161,12 @@ pub struct ScopeArena {
         return true
     }
 
-    /// A slot of the thread's with room for `size` bytes after its header, or null. Like
-    /// `new_large`, what it returns is the region's to give back, not the pool's.
+    /// A slot of the thread's with room for `size` bytes after where its array starts
+    /// (`ScopePool::slot_start`), or null. Like `new_large`, what it returns is the region's
+    /// to give back, not the pool's.
     fn new_slot(size: usize) -> ^mut u8 {
         return unsafe {
-            SCOPE_POOL.take_slot(SCOPE_SLOT_HEADER + size)
+            SCOPE_POOL.take_slot(SCOPE_SLOT_HEADER + SCOPE_SLOT_STAGGER_MAX + size)
         }
     }
 
@@ -188,14 +189,14 @@ pub struct ScopeArena {
         }
         self.set_large(slot)
         return unsafe {
-            &mut slot[SCOPE_SLOT_HEADER]
+            &mut slot[SCOPE_POOL.slot_start(slot)]
         }
     }
 
     /// An array in a slot freed before its region ends: the slot goes back to the thread.
     fn free_slot(&mut self, p: ^mut u8) {
         unsafe {
-            let slot = (p as usize - SCOPE_SLOT_HEADER) as ^mut u8
+            let slot = SCOPE_POOL.slot_of(p)
             let links = slot as ^mut ^mut u8
             let prev = links[0]
             let next = links[1]
@@ -607,7 +608,8 @@ impl Allocator for ScopeArena {
             }
             if slotted {
                 return unsafe {
-                    SCOPE_POOL.grow_slot((p as usize - SCOPE_SLOT_HEADER) as ^mut u8, SCOPE_SLOT_HEADER + new_size)
+                    let slot = SCOPE_POOL.slot_of(p)
+                    SCOPE_POOL.grow_slot(slot, p as usize - slot as usize + new_size)
                 }
             }
             return false
