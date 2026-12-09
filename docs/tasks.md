@@ -494,13 +494,14 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0473](tasks/T-0473-no-compound-assignment-for-bitwise-shift.md)** No compound assignment for bitwise and shift operators: ^^=, &=, |=, <<=, >>= · design, language
 - **[T-0475](tasks/T-0475-literal-typed-let-or-for-binding.md)** A literal-typed let or for binding is i32 though its uses want another type · design, language
 
-## M22 — Placement finished (5 open)
+## M22 — Placement finished (6 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0479](tasks/T-0479-regions-on-targets-without-region-stack.md)** Regions on targets without a region stack · feature, memory
 - **[T-0480](tasks/T-0480-measure-region-stack-last-changes-on.md)** Measure the region stack's last changes on Windows · feature, memory
 - **[T-0484](tasks/T-0484-release-build-link-45-ms-slower.md)** A release build's link is 45 ms slower since 0.4 · bug, build
 - **[T-0498](tasks/T-0498-project-path-with-space-breaks-clang.md)** A project path with a space breaks clang's ThinLTO link, and turns LTO off for every project · bug, build
+- **[T-0509](tasks/T-0509-json-14-slower-than-0-4.md)** "json is 14% slower than 0.4 on Windows: find why and fix it" · feature, memory
 
 ## none — not scheduled (19 open)
 

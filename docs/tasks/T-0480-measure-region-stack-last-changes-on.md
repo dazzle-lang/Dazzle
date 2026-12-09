@@ -79,7 +79,8 @@ Every change compiles with `cl` and runs. Against v040:
 
 Still open:
 
-- **`json` is 10% slower than v040** (0.334 s against 0.304), from 7% this morning, so
+- **`json` is 10% slower than v040** (14% on 2026-12-09; now T-0509, which carries what
+  follows) (0.334 s against 0.304), from 7% this morning, so
   change 5 did not close it. Profiled (Visual Studio's collector, decoded by `xperf`), the
   difference is in parsing, not in `realloc`'s own path:
   - **Kernel time:** 13–19 ms more per run (`ntoskrnl.exe`: 60.8 against 41.8 ms of 329
