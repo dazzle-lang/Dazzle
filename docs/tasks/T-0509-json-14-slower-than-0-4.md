@@ -39,7 +39,34 @@ by `xperf` with Microsoft's public symbols:
 - Linux callgrind: `now` runs 0.7% more instructions than 0.4 on `json`, so the code path
   both share is not it.
 
-The likely question is therefore **whether a region should discard a large freed block's
+### Since then: not on another Windows machine, and not the discard on `master` (2026-12-09)
+
+A session on the user's other Windows PC (i5-13500, Windows 11 26100, `cl` 19.38) at
+ae60200b, `master` after T-0489's 24-byte `String` (c021b088), which came after the profile
+above and cut `json`'s peak from 167.5 to 151 MiB:
+
+| Program | v040 | `master` | `master`, no discard | `master` / v040 |
+|---|---:|---:|---:|---:|
+| json | 0.200 s, 173.6 MiB, 60382 faults | 0.181 s, 151.4 MiB, 39075 | 0.179 s, 151.3 MiB, 39074 | 0.91 |
+| parse_then_build | 0.435 s, 326.3 MiB, 132092 | 0.365 s, 174.7 MiB, 96267 | 0.366 s, 174.6 MiB, 96268 | 0.84 |
+| words | 0.185 s, 33.6 MiB, 15171 | 0.176 s, 30.7 MiB, 9752 | 0.175 s, 35.3 MiB, 9307 | 0.95 |
+| frame_systems | 6.326 s, 20.2 MiB, 824111 | 1.996 s, 24.3 MiB, 11965 | 2.010 s, 24.3 MiB, 11740 | 0.32 |
+
+`bench_memory.py --cc cl --runs 9`; "no discard" is `master` with `SCOPE_DISCARD` set past
+any size, an experiment not kept. So:
+
+- **The gap is not on every Windows machine.** Here `json` runs in 0.91 of v040's time (11
+  runs: 0.181 against 0.199), with fewer faults and less memory.
+- **`json` on `master` hardly discards:** with no discard its faults and peak are the same to
+  one in 39 thousand. Whatever the i7-7700 still pays, if it still pays it, is not
+  `DiscardVirtualMemory` from `ScopeArena::discard`; `VirtualFree` at a region's end is the
+  other suspect above. Discarding does keep `words`' peak down (30.7 against 35.3 MiB).
+
+The i7-7700 session should therefore first measure `master` against v040 there, step 2
+below: T-0489 may have closed the gap. If it has, close this task with the numbers. If not,
+profile from scratch (step 3): the hypothesis below was formed before T-0489.
+
+The likely question was therefore **whether a region should discard a large freed block's
 pages when the region will reuse that memory at once**: a growing array frees its old block
 and asks for a bigger one straight after. If the fix changes what a region keeps (its peak
 memory), that is the user's call: give them the numbers, time and peak against v040, and
