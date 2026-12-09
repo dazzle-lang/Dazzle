@@ -2,6 +2,17 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## The ECS example's query looks each pool up once (T-0519, M15; 2026-12-09)
+
+T-0436 made the benchmark's query test and fetch each pool with one lookup, and left
+`examples/ecs` as it was: `contains` for every pool in `seek`, then `fetch(entity)` for
+every pool again in `get`, six lookups per entity found by a query of three components
+where two do. An ECS benchmarked against Odin, Goose and Valk outside this repository was
+modelled on the example and ran 1.37x slower until its query was rebuilt the benchmark's
+way. The example now has that design: `find` keeps each pool's row for `fetch`, and the
+pool walked, marked once when the query starts, answers from the query's row. Same output,
+same tests. T-0520 proposes the language change that would make the plain version fast.
+
 ## `DiscardVirtualMemory` declared for MinGW and TCC (T-0497; 2026-12-09)
 
 The Windows half of `pages_discard` calls `DiscardVirtualMemory`, which is Windows 8.1's.

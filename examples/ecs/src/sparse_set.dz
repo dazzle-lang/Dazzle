@@ -26,6 +26,18 @@ struct SparseSet<T> {
         return m_entities[row]
     }
 
+    pub fn entities(&self) -> &[]Key<Entity> in self@items {
+        return m_entities.as_slice()
+    }
+
+    pub fn value(&self, row: usize) -> &T in self@items {
+        return m_values[row]
+    }
+
+    pub fn value_mut(&mut self, row: usize) -> &mut T in self@items {
+        return m_values[row]
+    }
+
     pub fn contains(&self, entity: Key<Entity>) -> bool {
         return self.row_of(entity) != none
     }
@@ -64,7 +76,8 @@ struct SparseSet<T> {
         return true
     }
 
-    fn row_of(&self, entity: Key<Entity>) -> usize? {
+    // The row `entity`'s value is in, if it has one.
+    pub fn row_of(&self, entity: Key<Entity>) -> usize? {
         let index = entity.index() as usize
         if index >= m_sparse.len() || m_sparse[index] == 0 {
             return none
