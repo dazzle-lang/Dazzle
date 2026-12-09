@@ -171,11 +171,19 @@ A block freed in a region stays the region's until it ends, with two exceptions,
 - **A block of 16 bytes or more** freed elsewhere becomes a hole in a table of
   `SCOPE_CLASSES` (48) lists by size class, class `k` holding blocks of at least `2^k`
   bytes (T-0398). The table is allocated in the region when first needed and hangs from
-  word 3 of its current chunk. A `realloc` of any size, and an `alloc` of `SCOPE_LARGE`
-  (16 KiB) or more, takes the head of the class that fits, if its alignment does, before
-  bumping (`take_spare`). A smaller `alloc` never looks, so it stays one test and a bump.
-  The cost: `json` frees 680 thousand small blocks inside one opening that only a `realloc`
-  of their size reuses, 171 MiB against the heap's 164 (D-0156; T-0476).
+  word 3 of its current chunk. A hole's first word links to the next of its class, and its
+  second is its size, doubled, plus one if its pages were discarded. A `realloc` of any
+  size, an `alloc` of `SCOPE_LARGE` (16 KiB) or more, and a smaller `alloc` that finds
+  its chunk full take a hole before bumping or growing (`take_spare`): the head of the
+  class above the size, whose every block fits, or else the head of the size's own class
+  if it is big enough, since a 72-byte block freed is in the class of 64 (T-0495). `alloc`
+  never looks, so it stays one test and a bump; a small block reaches the holes only once
+  its chunk is full. That is what bounds a region that lives as long as the program and
+  frees as it goes: `main`'s holding a world of boxes, one dying and one born each frame,
+  kept every box to its end, 253 MiB after 4 million frames, and holds 1.9 now, the
+  heap's 1.8. The cost: `json` frees 680 thousand small blocks inside one opening, which
+  later blocks reuse only where its chunk fills, 169 MiB against the heap's 164 (D-0156;
+  T-0476, T-0495).
 
 **The discard.** A freed block of `SCOPE_DISCARD` (256 KiB) or more, in a region whose site
 has not ended before on this thread (`ScopePool::seen`), gives its whole pages to the system
@@ -361,6 +369,7 @@ The retention rules, each a line of `tests/run/region_stack` or another program'
 | A recurring site keeps it | `region_stack`: "a recurring site keeps it" |
 | Two recurring sites that share a slot each keep it, `SCOPE_SITE_PROBES` | `region_stack`: "two recurring sites in one slot keep it" |
 | A region that grows under another grows on the heap (section 2) | `region_stack`: "a region grown under another leaves its memory free" |
+| A small block takes a hole once its chunk is full (section 5) | `region_stack`: "a long-lived region reuses the boxes it frees" |
 | The decay, `SCOPE_DECAY` | `region_stack`: "a spike is kept through 15 small endings", "and given back at the 16th" |
 | An array that must move goes to a slot, once (section 4) | `region_stack`: "a list past 64 KiB moves once" |
 | The last allocation grows in place past 16 KiB (section 2) | `region_arena`: "into large true" |

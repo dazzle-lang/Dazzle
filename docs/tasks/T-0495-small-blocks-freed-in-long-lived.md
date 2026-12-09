@@ -2,7 +2,7 @@
 id: T-0495
 title: "A value freed in a long-lived region is kept until it ends: a world of boxes leaks"
 milestone: M22
-status: open
+status: done
 kind: bug
 area: runtime
 ---
@@ -57,11 +57,41 @@ To do, once chosen: the change, a `region_stack` rule (the program above: its pe
 1,000,000 frames within a few MiB of 1,000's), `docs/memory.md` sections 5 and 10, and
 `tools/bench_memory.py` against the current build to see nothing else moves.
 
+## Done (2026-12-09)
+
+Three prototypes were measured on Linux and on Windows (the `proto/t0495` branch, now
+deleted, with its script and both result files), on the box churn above at 4,000,000 frames,
+`game_frames` at 5,000 and `bench_memory`'s region-heavy programs:
+
+- **A**, a region found under another allocates each block from the heap: fixes the memory,
+  but at the heap's speed, which on Windows is 0.72 s against 0.52 (the box churn), and it
+  cost `expr` and `ecs` 4 to 6% on Linux.
+- **B**, every `alloc` in a region with holes looks at them: fixes the memory at the
+  regions' speed on both systems, but adds a test to `alloc`.
+- **C**, `main`'s region on the heap: dropped, since a world kept in a function `main`
+  calls (`boxrun`) still leaked, and it cost `expr` and `json`.
+
+What made the size classes miss, found while prototyping: a 72-byte box freed goes in class
+6 (64 bytes and up) and a 72-byte request looked only in class 7, whose every block fits, so
+no hole was ever taken even where one was looked for.
+
+Built, by the user's choice (2026-12-09): **B without its change to `alloc`**, measured as
+B2 on Linux, where it matched B on every program. A small `alloc` looks at the holes only
+when its chunk is full, on `alloc_slow`'s path, before the region grows; `alloc` stays a
+size test and a bump (invariant 5). A hole's second word holds its size, doubled, plus the
+discarded bit, and `take_spare` takes the head of the size's own class when it is big
+enough. Linux, against base: the box churn 247.6 MiB to 1.9 (the heap's 1.8), 0.323 s to
+0.308 (the heap's 0.305); `json` 171.1 to 169.1 MiB; every other program and
+`game_frames`' p99 unchanged.
+
+Test: `tests/run/region_stack` rule 9, "a long-lived region reuses the boxes it frees": 16
+boxes replaced 400,000 times in a thread's entry function grow it 0 MiB, and 26 MiB before.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
-| `alloc`, `alloc_slow`, `free`, the hole table (`take_spare`) | `crates/dz_project/src/std/memory/scope_arena.dz` |
-| The checking build's `m_cap = 0`, the trick option 1 reuses | `scope_arena.dz` (`grow`) |
+| `alloc`, `alloc_slow`, `free`, the hole table (`keep_spare`, `take_spare`) | `crates/dz_project/src/std/memory/scope_arena.dz` |
+| The test | `tests/run/region_stack` (`world_of_boxes`, rule 9) |
 | Whether a chunk is the top segment | `scope_pool.dz` (`extend`, `m_top_seg`) |
 | The rules it changes | `docs/memory.md` sections 5 and 10 (invariant 5) |

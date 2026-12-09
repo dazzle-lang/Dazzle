@@ -1186,3 +1186,17 @@ not, and arms that do not join became `void` unseen. The user extended D-0140 to
 error at the arm that differs. Found on the way: a literal arm never took its `if`'s type,
 so `if k { x } else { 300 }` with `x: u8` gave 44; it is now typed and range-checked.
 
+## A long-lived region reuses the small blocks it frees (T-0495; 2026-12-09)
+
+A region that lives as long as the program, `main`'s holding a game's world, kept every
+small block freed in it to its end: a world of boxes, one dying and one born each frame,
+reached 253 MiB in 4 million frames where the heap held 1.8. Only a `realloc` or an
+allocation of 16 KiB or more took a hole, and even those missed odd sizes: a 72-byte block
+freed is in the class of 64, and a 72-byte request looked only in the class of 128. Three
+prototypes were measured on Linux and Windows; the one built is B without its change to
+`alloc`: a small block takes a hole on `alloc_slow`'s path, once its chunk is full, and a
+request also takes the head of its own size class when that block is big enough. `alloc`
+stays a size test and a bump. The world of boxes now holds 1.9 MiB, at the regions' speed,
+and nothing else moved but `json`, 2 MiB less. A from-the-heap option (A) fixed the memory
+too but ran at the Windows heap's speed, 40% slower there.
+

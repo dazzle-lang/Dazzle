@@ -245,6 +245,7 @@ fn main() {
     spawn(holes, slots && shows).join()
     spawn(sharing, stack).join()
     spawn(outer_grows, stack, shows).join()
+    spawn(world_of_boxes, slots).join()
 }
 
 /// The second site of rule 7: its line and its name put its key in `frame_a`'s slot, so a line
@@ -280,3 +281,40 @@ fn outer_grows(stack: bool, shows: bool) {
     eprintln!("outer grows: held {} MiB, then {} MiB, {} lines", held, kept, lines.len())
     println!("a region grown under another leaves its memory free {}", !(stack && shows) || kept < 8)
 }
+
+/// An entity a game keeps boxed: 56 bytes, whose box is one small block of its region.
+struct Enemy {
+    pub hp: i64
+    pub words: [6]u64
+}
+
+/// A frame of rule 9: one enemy dies and one is born, in the caller's list, while this
+/// function's own region is open.
+fn churn(enemies: &mut List<Box<Enemy>>, i: i64) -> i64 kills enemies@items, enemies[*] {
+    let mut scratch = List<i64>()
+    scratch.push(i)
+    enemies.remove(0)
+    enemies.push(Box(Enemy{ hp: i }))
+    return scratch.len() as i64
+}
+
+/// 9. A region that lives as long as its thread reuses the blocks it frees (T-0495): a box
+/// born takes the place of one that died, once the region's chunk is full, so a world of 16
+/// boxes replaced 400,000 times holds what 16 do. Each box freed was kept to the region's
+/// end before: 26 MiB here, without bound in a game. Memory tracking keeps every block it
+/// frees, overwritten, for a stale read to show, so it is asked only where it is off.
+fn world_of_boxes(reuses: bool) {
+    let mut enemies = List<Box<Enemy>>()
+    for i in 0..16 {
+        enemies.push(Box(Enemy{ hp: i as i64 }))
+    }
+    let base = native::committed_mib()
+    let mut sum: i64 = 0
+    for i in 0..400000 {
+        sum += churn(&mut enemies, i as i64)
+    }
+    let grew = native::committed_mib() - base
+    eprintln!("a world of boxes: {} frames, grew {} MiB", sum, grew)
+    println!("a long-lived region reuses the boxes it frees {}", !reuses || grew < 4)
+}
+
