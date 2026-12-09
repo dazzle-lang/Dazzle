@@ -58,8 +58,17 @@ pub struct BuildConfig {
 
 /// The flags the compiler defines in every package, set from the build mode and the host
 /// (spec §12.10). A package may not declare one of these itself.
-pub const BUILTIN_FLAGS: &[&str] =
-    &["DEBUG", "RELEASE", "SHIPPING", "OS_WINDOWS", "OS_LINUX", "OS_MACOS"];
+pub const BUILTIN_FLAGS: &[&str] = &[
+    "DEBUG",
+    "RELEASE",
+    "SHIPPING",
+    "OS_WINDOWS",
+    "OS_LINUX",
+    "OS_MACOS",
+    "OS_WEB",
+    "POINTER_32",
+    "POINTER_64",
+];
 
 /// `NAME = false` or `NAME = { default = false, doc = "…" }` under `[flags]` (spec §12.10).
 #[derive(Debug, Clone)]
@@ -235,7 +244,93 @@ pub fn source_language(path: &Path) -> Option<SourceLang> {
 /// The platforms a `[cpp.target.<os>]` section may name (spec §15.1).
 pub const TARGETS: &[&str] = &["windows", "linux", "macos", "web"];
 
-/// The target being built for. There is no cross-compilation yet, so it is the host.
+/// What a build is for (spec §12.10, D-0157): the machine `dz` runs on, or the web. A
+/// manifest's `target.<os>` tables and the `OS_*` and `POINTER_*` flags follow it, not the
+/// host, so a web build on Windows reads `[cpp.libs.<name>.target.web]` and has `OS_WEB` on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Target {
+    /// The machine `dz` runs on.
+    #[default]
+    Host,
+    /// A browser, through Emscripten: WebAssembly with 32-bit pointers.
+    Web,
+}
+
+impl Target {
+    /// The names `--target` takes: `web`, or the host's own name, which is the default.
+    pub fn named(name: &str) -> Option<Target> {
+        match name {
+            "web" => Some(Target::Web),
+            _ if name == host_target() => Some(Target::Host),
+            _ => None,
+        }
+    }
+
+    /// The names `--target` takes, for a message that lists them.
+    pub fn names() -> Vec<&'static str> {
+        vec![host_target(), "web"]
+    }
+
+    /// Its operating system, as a manifest's `target.<os>` tables name it (spec §15.1).
+    pub fn os(self) -> &'static str {
+        match self {
+            Target::Host => host_target(),
+            Target::Web => "web",
+        }
+    }
+
+    /// The `#if` flag of its operating system: exactly one is on.
+    pub fn os_flag(self) -> &'static str {
+        match self.os() {
+            "windows" => "OS_WINDOWS",
+            "macos" => "OS_MACOS",
+            "web" => "OS_WEB",
+            _ => "OS_LINUX",
+        }
+    }
+
+    /// The width of a pointer, and of `usize`, in bits.
+    pub fn pointer_bits(self) -> u32 {
+        match self {
+            Target::Host if cfg!(target_pointer_width = "64") => 64,
+            Target::Host => 32,
+            Target::Web => 32,
+        }
+    }
+
+    /// The `#if` flag of its pointer width: exactly one is on.
+    pub fn pointer_flag(self) -> &'static str {
+        if self.pointer_bits() == 64 {
+            "POINTER_64"
+        } else {
+            "POINTER_32"
+        }
+    }
+}
+
+/// The root manifest's `[build] target`, the host without one. Read ahead of the manifest
+/// itself, whose `target.<os>` tables depend on it; its mistakes are reported when the
+/// manifest is read (`build_config`), so a manifest that cannot be read here is the host's.
+fn manifest_target(manifest: &Path) -> Target {
+    let Ok(text) = std::fs::read_to_string(manifest) else { return Target::Host };
+    let mut map = SourceMap::new();
+    let id = map.add(manifest.to_owned(), text.clone());
+    let doc = toml::parse(id, &text, &mut Diagnostics::new());
+    match doc.table("build").and_then(|t| t.get("target")).and_then(as_str) {
+        Some("web") => Target::Web,
+        _ => Target::Host,
+    }
+}
+
+/// What a build of the project at `entry` (a `dazzle.toml`, or a folder holding one) is for:
+/// `named` by the command, else its `[build] target`, else the host.
+pub fn build_target(entry: &Path, named: Option<Target>) -> Target {
+    named.unwrap_or_else(|| {
+        manifest_target(&if entry.is_dir() { entry.join("dazzle.toml") } else { entry.to_owned() })
+    })
+}
+
+/// The machine `dz` runs on, as a manifest's `target.<os>` tables name it.
 pub fn host_target() -> &'static str {
     if cfg!(target_os = "windows") {
         "windows"
@@ -683,6 +778,9 @@ pub struct Workspace {
     prelude_layer: u32,
     /// See [`Workspace::layer_ends`].
     layer_ends: Vec<u32>,
+    /// What the build is for: its manifests' `target.<os>` tables were read for it, and its
+    /// `#if` flags follow it.
+    pub target: Target,
     /// How long loading spent outside reading manifests, for `--timings`.
     pub load_times: LoadTimes,
     /// Every source pattern loading expanded, from where `dz` ran, with what it matched:
@@ -764,11 +862,12 @@ impl Workspace {
 /// problem is reported as a diagnostic and loading continues, so one broken dependency
 /// does not hide the rest.
 pub fn load(entry: &Path, map: &mut SourceMap, diags: &mut Diagnostics) -> Option<Workspace> {
-    load_for(entry, map, diags, None, true, &mut |_, _| {})
+    load_for(entry, map, diags, None, None, true, &mut |_, _| {})
 }
 
 /// [`load`] for one build. `optimize` overrides every manifest's `[build] optimize`, since
-/// one command builds one program. `prepare` runs once every manifest has been read and
+/// one command builds one program, and `target` the root manifest's `[build] target`: what
+/// it is built for, the host when neither names one. `prepare` runs once every manifest has been read and
 /// before any header is: it is where `dz` builds the libraries with a CMake build, whose
 /// headers are the ones their install holds (spec §15.1, D-0090). The editor passes one
 /// that does nothing. When it reports an error, loading stops there and the result is
@@ -780,11 +879,13 @@ pub fn load_for(
     map: &mut SourceMap,
     diags: &mut Diagnostics,
     optimize: Option<Optimize>,
+    target: Option<Target>,
     online: bool,
     prepare: &mut dyn FnMut(&Workspace, &mut Diagnostics),
 ) -> Option<Workspace> {
     let manifest_path =
         normalize(&if entry.is_dir() { entry.join("dazzle.toml") } else { entry.to_owned() });
+    let target = target.unwrap_or_else(|| manifest_target(&manifest_path));
 
     let mut loader = Loader {
         map,
@@ -793,6 +894,7 @@ pub fn load_for(
         by_path: HashMap::new(),
         globs: Vec::new(),
         fetcher: None,
+        target,
     };
     let prelude = loader.add_prelude();
     // The prelude's headers are read before any project module exists, so their modules
@@ -805,6 +907,7 @@ pub fn load_for(
         prelude,
         prelude_layer: 1,
         layer_ends: Vec::new(),
+        target,
         load_times: LoadTimes::default(),
         globs: Vec::new(),
     };
@@ -876,6 +979,7 @@ pub fn load_for(
         prelude,
         prelude_layer,
         layer_ends: Vec::new(),
+        target,
         load_times,
         globs,
     };
@@ -1763,6 +1867,8 @@ struct Loader<'a> {
     /// The lockfile and the cache of git sources; `None` only while the prelude loads,
     /// which fetches nothing.
     fetcher: Option<fetch::Fetcher>,
+    /// What the build is for, whose `target.<os>` tables apply.
+    target: Target,
 }
 
 impl<'a> Loader<'a> {
@@ -2791,7 +2897,7 @@ impl<'a> Loader<'a> {
             }
             // `[build.target.<os>]` replaces what the base table said, for this platform
             // only. Replaces rather than adds: there is one compiler, not a list of them.
-            let key = format!("build.target.{}", host_target());
+            let key = format!("build.target.{}", self.target.os());
             if let Some(v) = doc.table(&key).and_then(|t| t.get(name)) {
                 match as_str(v) {
                     Some(s) => *slot = Some(s.to_owned()),
@@ -2842,6 +2948,14 @@ impl<'a> Loader<'a> {
             match v {
                 Value::Bool(b, _) => cfg.regions = *b,
                 other => self.type_error(file, other, "build.regions", "true or false"),
+            }
+        }
+        // What the project is built for when the command names nothing (spec §12.10): only
+        // the root's counts, read ahead by `manifest_target`, since a dependency is built
+        // for whatever the program is.
+        if let Some(v) = table.get("target") {
+            if as_str(v) != Some("web") {
+                self.enum_error(file, v, "build.target", &["web"]);
             }
         }
         if let Some(v) = table.get("type_info") {
@@ -2902,7 +3016,7 @@ impl<'a> Loader<'a> {
         const MANIFEST_DIR: &str = "the directory holding dazzle.toml";
         const LIB_ROOT: &str = "the library's `root`, or the manifest's directory without one";
 
-        let host = host_target();
+        let host = self.target.os();
 
         // A library's `root` is needed before any of its paths can be resolved, and nothing
         // stops its target sections coming first, so roots are read in a pass of their own.

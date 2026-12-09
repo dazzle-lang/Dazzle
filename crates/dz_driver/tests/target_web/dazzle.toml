@@ -1,0 +1,14 @@
+[module]
+name    = "target_web"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[cpp.target.web]
+defines = ["ON_THE_WEB"]
+
+# A web game: built for the web unless the command names another target (spec §12.10).
+[build]
+output = "executable"
+target = "web"

@@ -94,6 +94,14 @@ and build flags, which `#if` reads (spec §12.10):
     --flag engine::NAME         turn on a dependency's flag
     --track-memory              record every allocation; report leaks and bad frees
 
+`check`, `c`, `build` and `run` take a target, the machine the program is for,
+which `#if` reads too: `OS_WEB` and `POINTER_32` for the web. Without one, the
+manifest's `[build] target`, else this machine (spec §12.10):
+
+    --target web                a browser, through Emscripten: `check` and `c` only
+                                until a web build is built (T-0501)
+    --target <this machine>     `linux`, `windows` or `macos`, over the manifest
+
 The generated C carries a `#line` before each statement, so a debugger, a
 profiler and any C error point at the `.dz` source. To read or debug the C
 itself instead:
@@ -362,6 +370,13 @@ fn cmd_check(
 /// checkout builds with one command. Its point is doing the slow part up front, or in the
 /// background: SDL's first CMake build takes minutes.
 fn cmd_fetch(b: &BuildArgs) -> ExitCode {
+    // Its libraries would be compiled by the host's compiler, for the host.
+    if dz_project::build_target(Path::new(&b.path), b.options.target) == dz_project::Target::Web {
+        eprintln!(
+            "error: `dz fetch` does not build for the web yet: that needs Emscripten (T-0501)"
+        );
+        return ExitCode::FAILURE;
+    }
     native::FETCHING.store(true, std::sync::atomic::Ordering::Relaxed);
     let compilers = b.compilers();
     let mut map = SourceMap::new();
@@ -371,6 +386,7 @@ fn cmd_fetch(b: &BuildArgs) -> ExitCode {
         &mut map,
         &mut diags,
         b.options.optimize,
+        b.options.target,
         true,
         &mut |ws, diags| native::build_cmake_libraries(ws, compilers, diags),
     );
@@ -1083,6 +1099,10 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
                 }
             },
             other if other.starts_with("--flag=") => out.options.flags.push(other[7..].to_owned()),
+            "--target" => out.options.target = Some(target(rest.next())?),
+            other if other.starts_with("--target=") => {
+                out.options.target = Some(target(Some(&other[9..].to_owned()))?)
+            }
             other if other.starts_with("--") => {
                 eprintln!("error: unknown option `{other}`\n\n{USAGE}");
                 return Err(ExitCode::FAILURE);
@@ -1093,10 +1113,36 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
     Ok(out)
 }
 
+/// `--target`'s value: `web`, or the host's own name (spec §12.10, D-0157).
+fn target(name: Option<&String>) -> Result<dz_project::Target, ExitCode> {
+    let names = dz_project::Target::names().join(", ");
+    let Some(name) = name else {
+        eprintln!("error: `--target` needs a target: {names}\n\n{USAGE}");
+        return Err(ExitCode::FAILURE);
+    };
+    dz_project::Target::named(name).ok_or_else(|| {
+        eprintln!("error: unknown target `{name}`: the targets are {names}\n\n{USAGE}");
+        ExitCode::FAILURE
+    })
+}
+
 fn with_mode(args: &[String], stage: Stage) -> ExitCode {
     // One analysis, then the C compiler: nothing is left to reuse the checked `std` for.
     dz_driver::analyse_once();
     match build_args(args) {
+        // The C for the web is written, and checked; building it needs Emscripten.
+        Ok(b)
+            if stage != Stage::C
+                && dz_project::build_target(Path::new(&b.path), b.options.target)
+                    == dz_project::Target::Web =>
+        {
+            eprintln!(
+                "error: `dz build` and `dz run` do not build for the web yet: that needs \
+                 Emscripten (T-0501)\n  = help: `dz check --target web` checks the program \
+                 for the web, and `dz c --target web` writes its C"
+            );
+            ExitCode::FAILURE
+        }
         Ok(b) => cbuild::cmd(cbuild::CArgs {
             entry: &b.path,
             options: &b.options,
@@ -1508,9 +1554,15 @@ fn cmd_fmt(args: &[String]) -> ExitCode {
             eprintln!("error: `dz fmt` needs a file, or a project: there is no dazzle.toml here\n\n{USAGE}");
             return ExitCode::FAILURE;
         }
-        let Some(ws) =
-            dz_project::load_for(Path::new("."), &mut map, &mut diags, None, false, &mut |_, _| {})
-        else {
+        let Some(ws) = dz_project::load_for(
+            Path::new("."),
+            &mut map,
+            &mut diags,
+            None,
+            None,
+            false,
+            &mut |_, _| {},
+        ) else {
             dz_diag::emit_to_stderr(&map, &diags);
             return ExitCode::FAILURE;
         };

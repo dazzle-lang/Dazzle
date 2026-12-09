@@ -27,6 +27,7 @@ build/
       game.exe          the program
     test/               `dz test`'s own build, the same shape again (§19 M14)
     bench/              and `dz bench`'s (§19 M15)
+    web/                and a build for the web's, `--target web` (§12.10)
 ```
 
 **`build/c/` holds only directories `dz` names itself**, which is why the executable is in

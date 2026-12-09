@@ -1,0 +1,13 @@
+[module]
+name    = "target"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+# Read for a web build only, whatever machine builds it (spec §12.10, §15.1).
+[cpp.target.web]
+defines = ["ON_THE_WEB"]
+
+[build]
+output = "executable"

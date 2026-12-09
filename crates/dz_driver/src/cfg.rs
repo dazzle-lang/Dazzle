@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 use dz_ast::*;
 use dz_diag::{codes, Diagnostic, Diagnostics};
-use dz_project::{ModuleId, Optimize, TypeInfo, Workspace, BUILTIN_FLAGS};
+use dz_project::{ModuleId, Optimize, Target, TypeInfo, Workspace, BUILTIN_FLAGS};
 use dz_resolve::ParsedFile;
 
 // Standard-library code can depend on the root's reflection mode. Keeping this
@@ -27,6 +27,9 @@ pub struct BuildOptions {
     pub flags: Vec<String>,
     /// `--track-memory`: the prelude's `TRACK_MEMORY` (spec §14.2).
     pub track_memory: bool,
+    /// `--target web`: what the program is built for, over the root manifest's `[build]
+    /// target`; with neither, the host (spec §12.10, D-0157).
+    pub target: Option<Target>,
 }
 
 /// The flags that are on, by module. A built-in flag is on for every module it is true for.
@@ -48,7 +51,7 @@ impl Flags {
 }
 
 /// Settle every module's flags: its defaults, what its dependents ask of it, the command
-/// line, and the built-ins for its build mode and the host.
+/// line, and the built-ins for its build mode and its target.
 pub fn resolve_flags(ws: &Workspace, opts: &BuildOptions, diags: &mut Diagnostics) -> Flags {
     let mut on: HashMap<ModuleId, HashSet<String>> = HashMap::new();
     for m in ws.modules() {
@@ -63,7 +66,8 @@ pub fn resolve_flags(ws: &Workspace, opts: &BuildOptions, diags: &mut Diagnostic
             }
             .to_owned(),
         );
-        set.insert(host_os_flag().to_owned());
+        set.insert(ws.target.os_flag().to_owned());
+        set.insert(ws.target.pointer_flag().to_owned());
         on.insert(m.id, set);
     }
 
@@ -134,16 +138,6 @@ fn unknown_flag_in(ws: &Workspace, module: ModuleId, name: &str) -> Diagnostic {
         )),
     };
     d
-}
-
-fn host_os_flag() -> &'static str {
-    if cfg!(target_os = "windows") {
-        "OS_WINDOWS"
-    } else if cfg!(target_os = "macos") {
-        "OS_MACOS"
-    } else {
-        "OS_LINUX"
-    }
 }
 
 /// Replace every `#if` in a module's files with its active branch's contents.

@@ -63,7 +63,8 @@ defines = ["JPH_PROFILE_ENABLED=0"]
   to the fetched repository. A `cmake` library may be fetched too, and its CMake build runs
   as a vendored one's does: what it runs is the commit the lockfile pins. `[DECIDED — D-0110]`
 - **`[cpp.target.<os>]`** and **`[cpp.libs.<name>.target.<os>]`** add to their base table
-  when building for that target — `windows`, `linux`, `macos` or `web`. Every section is
+  when building for that target — `windows`, `linux`, `macos` or `web` — which is the one
+  `--target` names, else the host (§12.10): a web build on Windows reads `target.web`. Every section is
   checked on every platform, so a recipe that is wrong for another platform says so here.
   A system library belongs in one of these and not in the base table: `opengl32` exists
   only on Windows, and naming it at the top makes a recipe that cannot link anywhere else.

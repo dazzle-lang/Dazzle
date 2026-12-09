@@ -555,9 +555,18 @@ fn note_allocation(p: ^mut u8, size: usize, loc: SourceLocation = #location) {
   off; nothing is compared.
 - **Only registered flags exist.** An unknown name is an error (DZ0309), never "off", so a
   misspelt `#if DEBUGG` cannot silently compile nothing. The compiler defines `DEBUG`,
-  `RELEASE`, `SHIPPING` (from the build mode) and `OS_WINDOWS`, `OS_LINUX`, `OS_MACOS` in
-  every package. A package registers its own under `[flags]` in its dazzle.toml (§3.1),
+  `RELEASE`, `SHIPPING` (from the build mode), `OS_WINDOWS`, `OS_LINUX`, `OS_MACOS`,
+  `OS_WEB` and `POINTER_32`, `POINTER_64` (from the target) in every package. A package registers its own under `[flags]` in its dazzle.toml (§3.1),
   each off unless its `default` says otherwise, and may not reuse a built-in name.
+- **The target**: a build is for the machine `dz` runs on, or for the web, a browser,
+  whatever machine builds it. The command says which with `--target web` (or the host's
+  name, `--target windows`), else the root manifest's `[build] target = "web"` (§3.1), so a
+  web game's `dz run`, and the editor, are for the web with nothing typed. Exactly one `OS_`
+  flag is on, the target's, and exactly one `POINTER_` flag, its pointer width, which is
+  `usize`'s: `POINTER_32` on the web, `POINTER_64` on every desktop `dz` builds for. Width
+  is tested by these, never by the operating system; code that needs no `#if` may test
+  `sizeof(usize)`, a constant. A manifest's `target.<os>` tables follow the target too
+  (§15.1). `[DECIDED — D-0157]`
 - **Whose flags**: a package reads its own flags bare, and a dependency's through the
   dependency — `#if engine::PROFILE`. A package's flags are turned on by what depends on it
   (`engine = { path = "…", flags = ["PROFILE"] }`) or from the command line for one build:

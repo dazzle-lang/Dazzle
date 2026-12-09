@@ -472,9 +472,8 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0244](tasks/T-0244-dz-lists-newer-releases-git-source.md)** dz lists newer releases of a git source pinned by version · feature, packaging
 
-## M18 — Web (8 open)
+## M18 — Web (7 open)
 
-- **[T-0499](tasks/T-0499-targets-dz-build-target-web-capabilities.md)** Targets: dz build --target web, and the capabilities #if reads · design, tooling
 - **[T-0500](tasks/T-0500-game-frame-loop-in-browser-which.md)** A game's frame loop in a browser, which cannot block · design, std
 - **[T-0501](tasks/T-0501-building-for-web-through-emscripten.md)** Building for the web through Emscripten · feature, build
 - **[T-0502](tasks/T-0502-run-corpus-built-for-web-run.md)** The run corpus built for the web and run under Node, in CI · feature, testing

@@ -38,7 +38,14 @@ pub struct CArgs<'a> {
 }
 
 pub fn cmd(args: CArgs<'_>) -> ExitCode {
-    let c_dir = crate::project_root(args.entry).join("build").join("c");
+    let mut c_dir = crate::project_root(args.entry).join("build").join("c");
+    // A build for another target has a folder of its own, the same shape again, as `dz
+    // test`'s does, so it never overwrites the host's (spec §16.1).
+    if dz_project::build_target(Path::new(args.entry), args.options.target)
+        == dz_project::Target::Web
+    {
+        c_dir = c_dir.join("web");
+    }
     if args.emit_only {
         return emit_only(&args, &c_dir);
     }

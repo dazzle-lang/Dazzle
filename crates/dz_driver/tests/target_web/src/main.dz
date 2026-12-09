@@ -1,0 +1,9 @@
+// Each branch holds one type error, so the error a build reports says which branch its
+// target's flags chose (spec §12.10): an inactive branch is never checked.
+fn main() {
+    #if OS_WEB && POINTER_32 && !POINTER_64 && !OS_LINUX && !OS_WINDOWS && !OS_MACOS {
+        let web: i32 = "web branch"
+    } #else #if !OS_WEB && POINTER_64 && !POINTER_32 {
+        let host: i32 = "host branch"
+    }
+}
