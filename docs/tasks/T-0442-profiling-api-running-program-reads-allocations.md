@@ -164,3 +164,10 @@ report gives beside it.
 | The compiler's own `--timings`, the shape of a report | `crates/dz/src/main.rs` |
 | Build profiles and log levels | T-0445 |
 | Asyncify and the frame loop on the web | T-0500 |
+
+## Built as
+
+T-0510 (`--profile`, function times, the report), T-0511 (memory by line), T-0512 (the API
+a running program reads), T-0513 (logging, and `panic!` through the log), T-0514 (the trace,
+`dz profile diff`), T-0515 (lock waits, threads, drops), T-0516 (Asyncify, after the web
+builds). This task closes with the last of them.

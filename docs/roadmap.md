@@ -93,7 +93,7 @@ What was settled on 6 December 2026 and not built in time for 0.4.
 | A recipe for a library of several single-header files, documented | T-0093 |
 | A panic's location named the same however the project's path was spelled | T-0188 |
 | The help of `DZ0415` suggests a clause that is accepted | T-0434 |
-| A profiling API a running program reads: allocations, memory, drops, zones | T-0442 |
+| The profiler, in the language: function times, memory by line, zones, an API a running program reads, a report at exit, the log | T-0442, T-0510, T-0511, T-0512, T-0513, T-0514, T-0515 |
 
 ## Speed
 
