@@ -30,6 +30,45 @@ to put to the user, each measured on `parse_then_build`, `words`, `json` and `ex
   bit in the length), making it 24 bytes.
 - Leave it: level with C++, and the inline text wins elsewhere.
 
+## Measured, 2026-12-09
+
+Linux, clang, `--release`, median of 5 runs alternating, peak the largest. Rows with the
+heap had regions off (`DZ_REGIONS=0`), since the 24-byte prototype had no allocator at all
+and was right only there; compare them with each other.
+
+| `parse_then_build` | Time | Peak |
+|---|---:|---:|
+| Today | 0.229 s | 210 MiB |
+| First block to need, a multiple of 8 | 0.218 s | 187 MiB |
+| First block to need, a multiple of 16 | 0.229 s | 210 MiB |
+| Heap, 32 bytes | 0.326 s | 209 MiB |
+| Heap, 24 bytes | 0.325 s | 194 MiB |
+| Heap, 24 bytes, first block to 8 | 0.261 s | 171 MiB |
+| Rust | 0.18 s | 172 MiB |
+
+`words`, `json` and `expr` do not move with the first block. 24 bytes took `json` from 164
+to 151 MiB and 4% off its time, and `words` from 31 to 28 MiB. A multiple of 16 gives
+strings of 22 to 31 bytes the same 32 as now, so only 8 helps.
+
+**The first option is built** (the user's call, 2026-12-09): a long text's first block is
+what it needs rounded to a word, then doubling.
+
+**The 24-byte `String` is being tried** (the user's call, 2026-12-09, "worth the try"). The
+prototype above left the allocator out, which only a heap-only build can, so its numbers
+are a ceiling. The layout to try keeps it:
+
+| Words | Short text, up to 15 bytes | Long text |
+|---|---|---|
+| 0, 1 | 15 bytes of text; byte 15 is `15 - len`, so a full one ends in its zero | the pointer; the capacity, its top bit set for "long" |
+| 2 | the allocator | the length |
+
+A long text on the global heap needs nothing more (a bit in the capacity says so); one in a
+region keeps its allocator in a word in front of its text. `byte_len` gains a branch on
+short or long. Byte 15 is the capacity's top byte only on a little-endian target, which
+every target is (x86, ARM, wasm). On 32 bits it is 12 bytes with 7 inline. To measure with
+regions on, against today and the first option, before the user settles it; nothing of it
+is committed until then. `List` keeps the same fourth word, so the question follows it.
+
 ## Where the code is
 
 | What | Where |

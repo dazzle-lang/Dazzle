@@ -1212,3 +1212,13 @@ was worth as much again, since without strict aliasing every store made the comp
 it. 300 sorts of 85,000 `u32`s and `u64`s: 990 ms to 695 with clang, 957 to 654 with GCC,
 Rust's 472; branch misses now Rust's. `frame_systems` 3.62 s to 3.11, under Rust's 3.20.
 
+
+## A long string's first block is what it needs (T-0489, first part; 2026-12-09)
+
+A string leaving its 15 inline bytes took 32 bytes, then doubled. Most long strings are made
+once at their length and never grow, so a 22-byte name kept 10 bytes it never used. The
+first block is now the length and its zero rounded up to a word, then doubling as before,
+as Rust's first block is the length. `parse_then_build` 210 MiB to 187 and 0.229 s to
+0.218; `words`, `json` and `expr` did not move. Rounding to 16 gave strings of 22 to 31
+bytes the same 32, and measured nothing. The 24-byte `String` of the same task is being
+tried, for the user to settle.

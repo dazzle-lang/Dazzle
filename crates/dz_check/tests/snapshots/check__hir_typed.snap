@@ -23276,49 +23276,56 @@ body method String::make_room -> void
     let _4 len: usize
       call-method String::byte_len: usize
         local _0 self: String
-    let _5 doubled: usize
+    let _5 room: usize
       if: usize
-        binary >=: bool
+        binary <: bool
           field #1: usize
             local _0 self: String
           const STRING_ON_HEAP: usize
         block
           binary *: usize
-            index: usize
-              field #0: [2]usize
-                local _0 self: String
-              int 1: usize
-            int 2: usize
-        block
-          block-value: usize
-            block
-              binary *: usize
+            binary /: usize
+              binary -: usize
                 binary +: usize
-                  const STRING_INLINE: usize
+                  binary +: usize
+                    local _1 n: usize
+                    int 1: usize
+                  const STRING_ROUND: usize
+                int 1: usize
+              const STRING_ROUND: usize
+            const STRING_ROUND: usize
+        block
+          if: usize
+            binary >: bool
+              binary +: usize
+                local _1 n: usize
+                int 1: usize
+              binary *: usize
+                index: usize
+                  field #0: [2]usize
+                    local _0 self: String
                   int 1: usize
                 int 2: usize
-    let _6 room: usize
-      if: usize
-        binary >: bool
-          binary +: usize
-            local _1 n: usize
-            int 1: usize
-          local _5 doubled: usize
-        block
-          binary +: usize
-            local _1 n: usize
-            int 1: usize
-        block
-          block-value: usize
             block
-              local _5 doubled: usize
+              binary +: usize
+                local _1 n: usize
+                int 1: usize
+            block
+              block-value: usize
+                block
+                  binary *: usize
+                    index: usize
+                      field #0: [2]usize
+                        local _0 self: String
+                      int 1: usize
+                    int 2: usize
     if: void
       binary >=: bool
         field #1: usize
           local _0 self: String
         const STRING_ON_HEAP: usize
       block
-        let _7 old: ^mut u8
+        let _6 old: ^mut u8
           block-value: ^mut u8
             block
               cast: ^mut u8
@@ -23326,17 +23333,17 @@ body method String::make_room -> void
                   field #0: [2]usize
                     local _0 self: String
                   int 0: usize
-        let _8 moved: ^mut u8
+        let _7 moved: ^mut u8
           block-value: ^mut u8
             block
               call-method Allocator::realloc: ^mut u8
                 local _3 a: &mut Allocator
-                local _7 old: ^mut u8
+                local _6 old: ^mut u8
                 index: usize
                   field #0: [2]usize
                     local _0 self: String
                   int 1: usize
-                local _6 room: usize
+                local _5 room: usize
                 int 1: usize
                 local _2 loc: SourceLocation
         assign =
@@ -23347,22 +23354,22 @@ body method String::make_room -> void
           block-value: usize
             block
               cast: usize
-                local _8 moved: ^mut u8
+                local _7 moved: ^mut u8
       block
         block-value: void
           block
-            let _9 fresh: ^mut u8
+            let _8 fresh: ^mut u8
               block-value: ^mut u8
                 block
                   call-method Allocator::alloc: ^mut u8
                     local _3 a: &mut Allocator
-                    local _6 room: usize
+                    local _5 room: usize
                     int 1: usize
                     local _2 loc: SourceLocation
             block-value: void
               block
                 builtin memcpy: void
-                  local _9 fresh: ^mut u8
+                  local _8 fresh: ^mut u8
                   call-method String::start: ^mut u8
                     local _0 self: String
                   binary +: usize
@@ -23376,13 +23383,13 @@ body method String::make_room -> void
               block-value: usize
                 block
                   cast: usize
-                    local _9 fresh: ^mut u8
+                    local _8 fresh: ^mut u8
     assign =
       index: usize
         field #0: [2]usize
           local _0 self: String
         int 1: usize
-      local _6 room: usize
+      local _5 room: usize
     assign =
       field #1: usize
         local _0 self: String
@@ -23398,6 +23405,9 @@ body const STRING_INLINE -> void
         type-query usize::size: usize
         int 2: usize
       int 1: usize
+body const STRING_ROUND -> void
+  block
+    type-query usize::size: usize
 body const STRING_ON_HEAP -> void
   block
     binary <<: usize

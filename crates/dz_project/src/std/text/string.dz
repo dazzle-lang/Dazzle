@@ -265,8 +265,14 @@ pub struct String {
     }
 
     /// Room for `n` bytes of text and the zero after them, on the heap, with the text moved
-    /// there: at least twice what there was, so a string built a byte at a time grows a
+    /// there. Leaving the string, what the text needs, to a multiple of 8; on the heap
+    /// already, at least twice what there was, so a string built a byte at a time grows a
     /// logarithmic number of times.
+    ///
+    /// The first block is not doubled: most long strings are made once at their length and
+    /// never grow, and a 22-byte name took 32 bytes where 24 hold it. Rust's first block is
+    /// the length too; this took `parse_then_build` from 210 MiB to 187 and 5% off its time
+    /// (T-0489). A multiple of 16 gave these lengths the same 32 bytes, so measured nothing.
     fn make_room(&mut self, n: usize, loc: SourceLocation) kills self@text {
         // The text moves, and on the heap its old memory is freed: see `set_len`.
         unsafe { destroy(m_store[1]) }
@@ -274,15 +280,12 @@ pub struct String {
         self.show_room()
         let a = unsafe { m_allocator or panic!("a String with no allocator cannot grow") }
         let len = self.byte_len()
-        let doubled = if m_len >= STRING_ON_HEAP {
-            m_store[1] * 2
-        } else {
-            (STRING_INLINE + 1) * 2
-        }
-        let room = if n + 1 > doubled {
+        let room = if m_len < STRING_ON_HEAP {
+            (n + 1 + STRING_ROUND - 1) / STRING_ROUND * STRING_ROUND
+        } else if n + 1 > m_store[1] * 2 {
             n + 1
         } else {
-            doubled
+            m_store[1] * 2
         }
         if m_len >= STRING_ON_HEAP {
             // Bytes can move anywhere, so the allocator may resize the memory in place.
@@ -303,6 +306,10 @@ pub struct String {
 /// Text this long or shorter is kept inside the `String`, before its zero: two machine words
 /// on a 64-bit target, so a short string allocates nothing (T-0156).
 const STRING_INLINE: usize = sizeof(usize) * 2 - 1
+
+/// What a long text's first block is rounded up to: a word, which the allocators hand out
+/// anyway (`make_room`, T-0489).
+const STRING_ROUND: usize = sizeof(usize)
 
 /// The top bit of a `String`'s length, set when its text is on the heap. No text is that
 /// long.
