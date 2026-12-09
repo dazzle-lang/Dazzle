@@ -4,13 +4,17 @@ description: The plan for Dazzle 0.5: games in a browser, a program of ten thous
 
 # 0.5, and what comes after
 
-<!-- The website shows no roadmap (the user's call, 2026-12-09), but its "not built yet"
-     tables are made from this file (its scripts/sync.mjs), so write it for a user of the
-     language. Keep `{` and `<` inside code spans: the page is MDX.
+<!-- The website's roadmap page, on the development docs (`/next/`) alone, and its "not built
+     yet" tables are made from this file (its scripts/sync.mjs), so write it for a user of
+     the language. Keep `{` and `<` inside code spans: the page is MDX. It is the next
+     release's plan and never names the milestones (M1, M2, …, spec §19), which the site does
+     not show (the user's call, 2026-12-09).
 
      A section with a `| What | Tasks |` table is a part of the plan. A row's Tasks cell is
      either `done`, or the tasks that build what the row says, `T-0001, T-0002`: the row is
-     done once all of them are, so the website follows the task files with no edit here. Add a
+     done once all of them are and working once some are, so the website follows the task
+     files with no edit here; it shows each row as planned, working or done and never names
+     its tasks (the user's call, 2026-12-09). Add a
      row when the plan grows, and give it a task of its own if closing the one it names would
      not mean it is built. A part's open rows are also the "not built yet" table of the site's
      page about it (the Threads part's is the threads page's). `python3 tools/track.py check`
@@ -126,5 +130,3 @@ What coding agents writing Dazzle reached for and did not find. Each is a small 
 - **Threads:** a `parallel for` whose passes add to one result, jobs a program hands the pool of workers itself, with dependencies between them, and a choice of how many workers run.
 - **Packages:** a command that lists newer releases of a dependency pinned by `version`.
 - **The editor:** the rest of the quick fixes.
-
-The milestones are in [spec §19](spec/19-roadmap.md).
