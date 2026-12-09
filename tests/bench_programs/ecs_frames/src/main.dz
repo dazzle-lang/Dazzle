@@ -1,0 +1,250 @@
+// The ECS as `examples/ecs`'s README teaches it (T-0524): systems stored in the world as one
+// function type, one of them running three others at once in a `parallel` block, each given
+// only its query, and a snapshot of every unit built fresh each frame and stored in the world,
+// replacing the last. 60,000 units over 200 frames, so the snapshot is past the sizes a
+// region keeps in a slot or discards (T-0522). The library is `ecs`'s, with no `#[inline]`
+// and with systems that may lend the world to threads (T-0521).
+//
+// Integer arithmetic only, so every half computes the same game and prints the same
+// checksum. The C++ and Rust halves share `ecs`'s libraries, and run the three systems on
+// threads of their own.
+
+/// Positions are fixed point, `1 << 20` wide; the arena is cut into 64 by 64 cells.
+const ARENA: i32 = 1048576
+
+const CELL_SHIFT: i32 = 14
+
+const CELLS: i32 = 64
+
+/// A unit older than this is replaced.
+const LIFESPAN: i32 = 600
+
+struct Position {
+    pub x: i32
+    pub y: i32
+}
+
+struct Velocity {
+    pub x: i32
+    pub y: i32
+}
+
+struct Team {
+    pub side: u32
+}
+
+struct Health {
+    pub hp: i32
+}
+
+struct Age {
+    pub frames: i32
+}
+
+/// SplitMix64, as every benchmark here generates its input.
+struct Rng {
+    pub state: u64
+
+    pub fn next(&mut self) -> u64 {
+        state += 0x9E3779B97F4A7C15
+        let mut z = state
+        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
+        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        return z ^^ z >> 31
+    }
+
+    pub fn below(&mut self, n: u64) -> u64 {
+        return self.next() % n
+    }
+}
+
+/// What the snapshot keeps of a unit.
+struct Seen {
+    pub entity: Entity
+    pub x:      i32
+    pub y:      i32
+    pub side:   u32
+}
+
+/// Every unit as it stood after the frame's movement, made fresh each frame.
+struct Snapshot {
+    pub seen: List<Seen> = List<Seen>()
+}
+
+/// How many units of each side are in each cell, made fresh each frame.
+struct Crowd {
+    pub counts: List<i32> = List<i32>()
+}
+
+/// What `present` folds the snapshot into.
+struct Score {
+    pub hash: u64 = 1469598103934665603
+}
+
+/// How many units `expire` has replaced.
+struct Replaced {
+    pub count: u64 = 0
+}
+
+fn spawn_unit(world: &mut World, rng: &mut Rng, side: u32) kills world {
+    let e = world.spawn()
+    world.insert(e, Position{ x: rng.below(ARENA as u64) as i32, y: rng.below(ARENA as u64) as i32 })
+    world.insert(e, Velocity{ x: rng.below(4096) as i32 - 2048, y: rng.below(4096) as i32 - 2048 })
+    world.insert(e, Team{ side: side })
+    world.insert(e, Health{ hp: 50 + rng.below(50) as i32 })
+    world.insert(e, Age{ frames: rng.below(LIFESPAN as u64) as i32 })
+}
+
+fn bounce(p: &mut i32, v: &mut i32) {
+    if p < 0 {
+        p = -p
+        v = -v
+    }
+    if p >= ARENA {
+        p = 2 * (ARENA - 1) - p
+        v = -v
+    }
+}
+
+fn movement(moving: Query<&mut Position, &mut Velocity>) {
+    for _, &mut p, &mut v in moving {
+        p.x += v.x
+        p.y += v.y
+        bounce(&mut p.x, &mut v.x)
+        bounce(&mut p.y, &mut v.y)
+    }
+}
+
+fn aging(ageing: Query<&mut Age>) {
+    for _, &mut a in ageing {
+        a.frames += 1
+    }
+}
+
+fn healing(healed: Query<&mut Health>) {
+    for _, &mut h in healed {
+        if h.hp < 100 {
+            h.hp += 1
+        }
+    }
+}
+
+/// The three run at once: each writes a component of its own.
+fn physics(w: &mut World) kills w lends w {
+    parallel {
+        movement(w.query<&mut Position, &mut Velocity>())
+        aging(w.query<&mut Age>())
+        healing(w.query<&mut Health>())
+    }
+}
+
+fn cell_of(x: i32, y: i32) -> usize {
+    return ((y >> CELL_SHIFT) * CELLS + (x >> CELL_SHIFT)) as usize
+}
+
+/// The frame's snapshot and crowd, built fresh and stored in the world, replacing the last.
+fn snapshot(w: &mut World) kills w {
+    let mut seen = List<Seen>()
+    let mut counts = List<i32>()
+    counts.resize((CELLS * CELLS * 2) as usize)
+    for e, &p, &t in w.query<&Position, &Team>() {
+        seen.push(Seen{ entity: e, x: p.x, y: p.y, side: t.side })
+        counts[cell_of(p.x, p.y) * 2 + t.side as usize] += 1
+    }
+    w.set_resource(Snapshot{ seen: seen })
+    w.set_resource(Crowd{ counts: counts })
+}
+
+/// Each unit loses a point of health for each enemy in its cell, up to three.
+fn combat(w: &mut World) kills w {
+    let crowd = w.resource<Crowd>()
+    for _, &mut h, &t, &p in w.query<&mut Health, &Team, &Position>() {
+        let enemies = crowd.counts[cell_of(p.x, p.y) * 2 + 1 - t.side as usize]
+        h.hp -= if enemies < 3 {
+            enemies
+        } else {
+            3
+        }
+    }
+}
+
+/// The snapshot folded into the score, as a renderer would read it.
+fn present(w: &mut World) kills w {
+    let mut hash = w.resource<Score>().hash
+    let snapshot = w.resource<Snapshot>()
+    for &s in snapshot.seen {
+        for v in [s.entity.index as u64, s.x as u64, s.y as u64, s.side as u64] {
+            hash = (hash ^^ v) * 1099511628211
+        }
+    }
+    w.resource<Score>().hash = hash
+}
+
+/// The dead and the old are replaced by new units of their side.
+fn expire(w: &mut World) kills w {
+    let mut gone = List<Entity>()
+    let mut sides = List<u32>()
+    for e, &h, &a, &t in w.query<&Health, &Age, &Team>() {
+        if h.hp <= 0 || a.frames >= LIFESPAN {
+            gone.push(e)
+            sides.push(t.side)
+        }
+    }
+    let mut rng: Rng = w.resource<Rng>()
+    for i in 0..gone.len() {
+        w.despawn(gone[i])
+        spawn_unit(w, &mut rng, sides[i])
+    }
+    w.set_resource(rng)
+    w.resource<Replaced>().count += gone.len() as u64
+}
+
+fn main() {
+    let args = Process::args()
+    let units = if args.len() > 1 {
+        args[1].parse_i64() or 60000
+    } else {
+        60000
+    }
+    let frames = if args.len() > 2 {
+        args[2].parse_i64() or 200
+    } else {
+        200
+    }
+
+    let mut world = World()
+    let mut rng = Rng{ state: 42 }
+    for i in 0..units {
+        spawn_unit(&mut world, &mut rng, (i % 2) as u32)
+    }
+    world.set_resource(rng)
+    world.set_resource(Score{})
+    world.set_resource(Replaced{})
+    world.set_resource(Snapshot{})
+    world.set_resource(Crowd{})
+    world.add_system(physics)
+    world.add_system(snapshot)
+    world.add_system(combat)
+    world.add_system(present)
+    world.add_system(expire)
+    for _ in 0..frames {
+        world.step()
+    }
+
+    // Every live unit, in slot order, so all halves fold the same values in the same order.
+    let mut checksum: u64 = world.resource<Score>().hash
+    let mut alive: u64 = 0
+    for i in 0..world.slots() {
+        let e = world.entity_in(i) or continue
+        let p = world.storage<Position>().get(e) or continue
+        let h = world.storage<Health>().get(e) or unreachable
+        let a = world.storage<Age>().get(e) or unreachable
+        for v in [e.index as u64, e.generation as u64, h.hp as u64, a.frames as u64, p.x as u64, p.y as u64] {
+            checksum = (checksum ^^ v) * 1099511628211
+        }
+        alive += 1
+    }
+    let replaced = world.resource<Replaced>().count
+    println!("{} units, {} frames: {} alive, {} replaced", units, frames, alive, replaced)
+    println!("checksum {}", checksum)
+}

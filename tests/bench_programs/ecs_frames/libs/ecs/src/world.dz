@@ -1,0 +1,149 @@
+/// Entities, a storage for each component type anything has been given, and the systems
+/// that run on them. A component type needs no registering: its storage is made the first
+/// time an entity is given one, and found again by its type id.
+pub struct World {
+    m_generations: List<u32> = List<u32>()
+    m_alive:       List<bool> = List<bool>()
+    m_free:        List<u32> = List<u32>()
+    m_storages:    TypeMap = TypeMap()
+    // One per component type, made with its storage: what despawn calls to take an entity
+    // out of that storage without knowing its type.
+    m_removers:    List<fn(w: &mut World, entity: Entity) kills w@stored> = List<fn(w: &mut World, entity: Entity) kills w@stored>()
+    m_systems:     List<fn(w: &mut World) kills w lends w> = List<fn(w: &mut World) kills w lends w>()
+    m_resource:    Entity = Entity{ index: 0, generation: 0 }
+
+    tie @entities = m_generations@items, m_alive@items, m_free@items
+    // One tie per component type, the map's own (spec §22.8): what a query or a system holds
+    // of one storage is apart from every other, so systems on different components may run
+    // side by side in a `parallel` block.
+    tie @[T] = m_storages[T]
+    tie @components = m_storages@items, m_storages@values, m_removers@items
+    tie @systems = m_systems@items
+    tie @stored = m_storages@values
+
+    pub World() {
+        // Entity 0 holds the world's resources, singleton components of its own.
+        m_resource = self.spawn()
+    }
+
+    pub fn spawn(&mut self) -> Entity kills self@entities {
+        if let index = m_free.pop() {
+            m_alive[index as usize] = true
+            return Entity{ index: index, generation: m_generations[index as usize] }
+        }
+        let index = m_generations.len() as u32
+        m_generations.push(0)
+        m_alive.push(true)
+        return Entity{ index: index, generation: 0 }
+    }
+
+    pub fn is_alive(&self, entity: Entity) -> bool {
+        let i = entity.index as usize
+        return i < m_alive.len() && m_alive[i] && m_generations[i] == entity.generation
+    }
+
+    /// Take `entity` out of every storage and free its slot for the next spawn.
+    pub fn despawn(&mut self, entity: Entity) kills self@entities, self@stored {
+        if !self.is_alive(entity) {
+            return
+        }
+        for i in 0..m_removers.len() {
+            let remove: fn(w: &mut World, entity: Entity) kills w@stored = m_removers[i]
+            remove(&mut self, entity)
+        }
+        let i = entity.index as usize
+        m_alive[i] = false
+        m_generations[i] += 1
+        m_free.push(entity.index)
+    }
+
+    /// The storage of component type `T`, which some entity must have been given. Finding it
+    /// moves nothing, so a query may hold one storage while another is found.
+    pub fn storage<T>(&mut self) -> &mut Storage<T> in self@[Storage<T>] {
+        return m_storages.get_mut<Storage<T>>() or panic!("no entity has this component")
+    }
+
+    /// Take `entity` out of `T`'s storage, if `T` has one.
+    pub(module) fn remove_from_storage<T>(&mut self, entity: Entity) kills self@stored {
+        // The map cannot name `T`'s storage's own ties (`self@stored@items` is a tie of the
+        // map's private entry type), so the call is made through a function value that kills
+        // the whole storage, which is `self@stored`. A tie per type (spec §22.8) ends this.
+        let remove: fn(storage: &mut Storage<T>, entity: Entity) kills storage = take_out<T>
+        if let &mut storage = m_storages.get_mut<Storage<T>>() {
+            remove(&mut storage, entity)
+        }
+    }
+
+    /// The storage of `T`, made empty the first time `T` is given to an entity.
+    fn storage_or_new<T>(&mut self) -> &mut Storage<T> in self@[Storage<T>] kills self@components {
+        if let &mut storage = m_storages.get_mut<Storage<T>>() {
+            return storage
+        }
+        m_storages.insert(Storage<T>{})
+        m_removers.push(remove_component<T>)
+        return m_storages.get_mut<Storage<T>>() or unreachable
+    }
+
+    pub fn insert<T>(&mut self, entity: Entity, value: T) kills self@components {
+        self.storage_or_new<T>().insert(entity, value)
+    }
+
+    /// A resource: a component of the world's own entity, one of each type.
+    pub fn set_resource<T>(&mut self, value: T) kills self@components sends value to self {
+        let r = m_resource
+        let s = self.storage_or_new<T>()
+        if let &mut v = s.get_mut(r) {
+            v = value
+        } else {
+            s.insert(r, value)
+        }
+    }
+
+    pub fn resource<T>(&mut self) -> &mut T in self@[Storage<T>]@items {
+        let r = m_resource
+        return self.storage<T>().get_mut(r) or panic!("no such resource")
+    }
+
+    pub fn add_system(&mut self, system: fn(w: &mut World) kills w lends w) kills self@systems {
+        m_systems.push(system)
+    }
+
+    /// A view of each component asked for, `&T` to read it or `&mut T` to write it, and the
+    /// entities that have all of them: `world.query<&mut Position, &Velocity>()`.
+    pub fn query<view ..A: Access>(&mut self) -> Query<..A> in self@[..Storage<A::Component>] {
+        let mut q = Query<..A>{ pools: (..A::wrap(self.storage<A::Component>()),) }
+        q.start()
+        return q
+    }
+
+    /// One step: every system, in the order they were added.
+    pub fn step(&mut self) kills self lends self {
+        for i in 0..m_systems.len() {
+            let system: fn(w: &mut World) kills w lends w = m_systems[i]
+            system(&mut self)
+        }
+    }
+
+    /// How many entity slots there are, live or free: an entity's index is below it.
+    pub fn slots(&self) -> usize {
+        return m_generations.len()
+    }
+
+    /// The live entity in slot `index`, if there is one.
+    pub fn entity_in(&self, index: usize) -> Entity? {
+        if index >= m_alive.len() || !m_alive[index] {
+            return none
+        }
+        return Entity{ index: index as u32, generation: m_generations[index] }
+    }
+}
+
+/// Despawn's remover for component type `T`, pushed with `T`'s storage. This and `take_out`
+/// are free functions because a method taken as a value does not reach C++ yet (T-0261).
+fn remove_component<T>(w: &mut World, entity: Entity) kills w@stored {
+    w.remove_from_storage<T>(entity)
+}
+
+fn take_out<T>(storage: &mut Storage<T>, entity: Entity) kills storage@items, storage@values {
+    storage.remove(entity)
+}

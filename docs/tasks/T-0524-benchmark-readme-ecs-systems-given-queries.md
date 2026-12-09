@@ -2,7 +2,7 @@
 id: T-0524
 title: "A benchmark of the README's ECS: systems given queries in a parallel block, results kept in the world each frame"
 milestone: M15
-status: open
+status: done
 kind: feature
 area: bench
 ---
@@ -33,6 +33,31 @@ A benchmark program, or a mode of `ecs`, written as a user would write it from
 The langbench ECS (outside this repository) is a starting point: 10 components, 11
 systems, two stages run in parallel, 60,000 units over 200 frames.
 
+## What was built (2026-12-09)
+
+`tests/bench_programs/ecs_frames`, in three languages, all printing the same checksum:
+
+- **Dazzle:** a copy of `ecs`'s library in `libs/ecs`, with no `#[inline]` and systems stored
+  as `fn(w: &mut World) kills w lends w` (`step` lends too). `physics` runs movement, ageing
+  and healing in a `parallel` block, each given only its query; `snapshot` builds a
+  60,000-entry `List<Seen>` (1.2 MB) and a count per cell fresh each frame and stores both
+  with `set_resource`, dropping last frame's; `combat` and `present` read them; `expire`
+  replaces the dead and the old, about 1,500 units a frame. The world is built on
+  `Allocators::Global()`, as T-0521 describes (checked in the generated C).
+- **C++:** includes `../ecs/ecs.hpp`, and runs the three on `std::thread`s.
+- **Rust:** one version, `idiomatic`, on a copy of `ecs`'s `ecs.rs` (the suite copies the
+  crate alone before building it, so no path reaches `ecs`'s); the three on
+  `std::thread::scope`, and `combat` takes the crowd out of the world while it walks.
+- Integer arithmetic only, so no `cxx_flags.txt`. `quick_args.txt` is `2000 20`, which
+  `whole_program_benchmarks_agree_with_their_cpp_halves` runs. `tools/bench_memory.py` lists
+  it, so the next recorded memory run has its peak and page faults. The 0.4 release builds it
+  too, with the same checksum.
+
+One run through `tools/bench_programs.py`, Linux, Ryzen 7 H 255, clang++, 5 runs, not
+recorded: Dazzle 0.71x C++'s time and 0.90x Rust's. So on this machine the shape costs
+Dazzle nothing against the others; what the ECS met on Windows (T-0522, T-0525) is for a
+Windows run of it to show.
+
 ## Where the code is
 
 | Piece | Location |
@@ -41,3 +66,4 @@ systems, two stages run in parallel, 60,000 units over 200 frames.
 | The ECS benchmark, which keeps the world out of its blocks | `tests/bench_programs/ecs/src/main.dz`, `separate_parallel`, `fight_parallel` |
 | The form the README shows | `examples/ecs/README.md`, `examples/ecs/src/main.dz` |
 | The memory programs' tables | `tools/bench_memory.py` |
+| The program | `tests/bench_programs/ecs_frames/` (`src/main.dz`, `libs/ecs`, `main.cpp`, `rust/`) |

@@ -4226,3 +4226,16 @@ copied, `i32`'s formatting was inlined into `game_frames`' `collide` and its hot
 more instructions. Spec §16.1 and §12.8 say so. The suite is level (0.97-1.04x, clang); a
 one-line edit's rebuild is too, but for `ecs`'s, 0.59 to 0.89 s. T-0523 has the numbers and
 the shapes tried.
+
+## `ecs_frames`: the ECS as its README teaches it, benchmarked (T-0524, M15; 2026-12-09)
+
+Four costs an ECS written outside the repository met were in no benchmark, because each
+benchmark avoided the shape that meets them (T-0525). `tests/bench_programs/ecs_frames`
+has that shape: a copy of `ecs`'s library with no `#[inline]` and systems stored as
+`fn(w: &mut World) kills w lends w`; one system runs three others in a `parallel` block, each
+given only its query, which puts the world on the heap (T-0521); and a 1.2 MB snapshot made
+fresh each frame and stored in the world, replacing the last (T-0522). 60,000 units, 200
+frames. The C++ half includes `ecs`'s header and uses `std::thread`; the Rust half copies
+`ecs`'s library, since the suite builds its crate where no path reaches the other, and uses
+`std::thread::scope`. One unrecorded run here: 0.71x C++'s time with clang++, 0.90x Rust's.
+

@@ -1,0 +1,232 @@
+// One query for any number of components: `world.query<&mut Position, &Velocity>()`.
+//
+// Each `&T` or `&mut T` asked for becomes a `Read<T>` or a `Write<T>`, holding a reference to
+// that component's storage. So a component asked for to read cannot be written through the
+// query, and two systems in a `parallel` block may read one component at once (spec §22.8).
+
+/// What a query needs of each component's storage.
+pub trait Fetch {
+    view type Item
+
+    fn len(&self) -> usize
+
+    /// Makes this the storage the query walks if it is `length` long and `taken` says no
+    /// storage before it is, once, when the query starts; answers whether it did.
+    fn mark(&mut self, length: usize, taken: &mut bool) -> bool
+
+    /// The entity in each row if this is the storage the query walks, and none if not.
+    fn entities_if(&self) -> &[]Entity in self
+
+    /// Whether this storage has `entity`, the one at row `at` of the storage the query walks,
+    /// keeping its row for `fetch`. The walked storage has it at `at`, with no probe.
+    fn find(&mut self, entity: Entity, at: usize) -> bool
+
+    /// The value in the row `find` kept.
+    fn fetch(&mut self) -> Item in self
+}
+
+pub view struct Read<T> {
+    pub(module) storage: &Storage<T>
+    pub(module) row:     usize = 0
+    pub(module) walks:   bool = false
+
+    tie @items = storage
+}
+
+pub view struct Write<T> {
+    pub(module) storage: &mut Storage<T>
+    pub(module) row:     usize = 0
+    pub(module) walks:   bool = false
+
+    tie @items = storage
+}
+
+impl<T> Fetch for Read<T> {
+    type Item = &T
+
+    fn len(&self) -> usize {
+        return storage.len()
+    }
+
+    fn mark(&mut self, length: usize, taken: &mut bool) -> bool {
+        walks = !taken && storage.len() == length
+        taken = taken || walks
+        return walks
+    }
+
+    fn entities_if(&self) -> &[]Entity in self {
+        if !walks {
+            return NO_ENTITIES
+        }
+        return storage.entities()
+    }
+
+    fn find(&mut self, entity: Entity, at: usize) -> bool {
+        if walks {
+            row = at
+            return true
+        }
+        row = storage.row_of(entity) or return false
+        return true
+    }
+
+    fn fetch(&mut self) -> &T in self {
+        return storage.value(row)
+    }
+}
+
+impl<T> Fetch for Write<T> {
+    type Item = &mut T
+
+    fn len(&self) -> usize {
+        return storage.len()
+    }
+
+    fn mark(&mut self, length: usize, taken: &mut bool) -> bool {
+        walks = !taken && storage.len() == length
+        taken = taken || walks
+        return walks
+    }
+
+    fn entities_if(&self) -> &[]Entity in self {
+        if !walks {
+            return NO_ENTITIES
+        }
+        return storage.entities()
+    }
+
+    fn find(&mut self, entity: Entity, at: usize) -> bool {
+        if walks {
+            row = at
+            return true
+        }
+        row = storage.row_of(entity) or return false
+        return true
+    }
+
+    fn fetch(&mut self) -> &mut T in self {
+        return storage.value_at(row)
+    }
+}
+
+/// What a query may be asked for. A reference implements a trait whose functions take no
+/// `self` (spec §7.6), so `&T` and `&mut T` each say which of `Read` and `Write` they become.
+pub trait Access {
+    type Component
+    view type Pool: Fetch
+
+    fn wrap(storage: &mut Storage<Component>) -> Pool in storage
+}
+
+impl<T> Access for &T {
+    type Component = T
+    type Pool = Read<T>
+
+    fn wrap(storage: &mut Storage<T>) -> Read<T> in storage {
+        return Read<T>{ storage: storage }
+    }
+}
+
+impl<T> Access for &mut T {
+    type Component = T
+    type Pool = Write<T>
+
+    fn wrap(storage: &mut Storage<T>) -> Write<T> in storage {
+        return Write<T>{ storage: storage }
+    }
+}
+
+/// Every entity that has each component asked for: the shortest storage walked in order, the
+/// others probed by entity. Holds views of the storages, so nothing that could move them may
+/// run while it is in use; reading and writing through it moves nothing, so two queries over
+/// the same storages may be nested (spec §6.7).
+pub view struct Query<view ..A: Access> {
+    pub(module) pools: (..A::Pool)
+    row:               usize = 0
+    entity:            Entity = Entity{ index: 0, generation: 0 }
+    /// The entity in each row of the storage walked, found once, when the query starts. No
+    /// storage can change while the query holds it, so its length is how many rows there
+    /// are; reading it from here, not from a copy, lets the C compiler drop the check of
+    /// `walked[row]`.
+    walked: &[]Entity = NO_ENTITIES
+
+    tie @items = pools
+
+    pub(module) fn start(&mut self) {
+        let length = shortest(..pools.len())
+        let mut taken = false
+        let _ = any(..pools.mark(length, &mut taken))
+        walked = longest(..pools.entities_if())
+        self.seek()
+    }
+
+    /// Move to the first row at or after `row` whose entity every storage has. Each storage's
+    /// `find` tests whether it is the one walked, which never changes in the loop: the C
+    /// compiler makes one loop per answer, gcc since `dz` asks it to (T-0436).
+    pub(module) fn seek(&mut self) {
+        while row < walked.len() {
+            entity = walked[row]
+            if every(..pools.find(entity, row)) {
+                return
+            }
+            row += 1
+        }
+    }
+}
+
+impl<view ..A: Access> Iterate for Query<..A> {
+    type Item = (Entity, ..A::Pool::Item)
+
+    fn valid(&self) -> bool {
+        return row < walked.len()
+    }
+
+    fn get(&mut self) -> Item in self {
+        return (entity, ..pools.fetch())
+    }
+
+    fn advance(&mut self) {
+        row += 1
+        self.seek()
+    }
+}
+
+fn shortest(lengths: ..usize) -> usize {
+    let mut least: usize? = none
+    for n in lengths {
+        if least == none || n < (least or 0) {
+            least = n
+        }
+    }
+    return least or 0
+}
+
+/// What a storage the query does not walk answers for its entities.
+const NO_ENTITIES: [0]Entity = []
+
+/// The longest of `slices`: the walked storage's entities, since every other is empty.
+fn longest(slices: ..&[]Entity) -> &[]Entity in slices {
+    let mut found: &[]Entity = NO_ENTITIES
+    for s in slices {
+        if s.len() > found.len() {
+            found = s
+        }
+    }
+    return found
+}
+
+fn every(answers: ..bool) -> bool {
+    let mut all = true
+    for yes in answers {
+        all = all && yes
+    }
+    return all
+}
+
+fn any(answers: ..bool) -> bool {
+    let mut some = false
+    for yes in answers {
+        some = some || yes
+    }
+    return some
+}

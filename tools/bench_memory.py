@@ -65,6 +65,9 @@ PROGRAMS = {
     "raytrace": ([], []),
     "nbody": ([], []),
     "ecs": ([], []),
+    # The ECS as its README teaches it: a world lent to a `parallel` block, and a big list
+    # made fresh each frame and stored in it, replacing the last (T-0524).
+    "ecs_frames": ([], ["2000", "20"]),
     # A short thread for each small job: what a thread's regions cost it to start and end.
     "short_threads": ([], ["2000"]),
 }
