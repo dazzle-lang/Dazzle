@@ -431,8 +431,11 @@ pub struct List<view T> {
         let first = lo + 1
         let mut left = first
         // The array, read once: the C is built without strict aliasing, so a store of an
-        // element would otherwise read `m_data` again for the next one.
-        let data: ^mut T = m_data
+        // element would otherwise read `m_data` again for the next one. Its type is the
+        // field's: as a plain `^mut T` it would point into `self@items`, which moving an
+        // element out kills (`std_ownership`), where it is the list's own pointer, which no
+        // element's move changes.
+        let data = m_data
         unsafe {
             let pivot = move_out(data[lo])
             let held = move_out(data[first])
@@ -503,7 +506,8 @@ pub struct List<view T> {
         let n = hi - lo
         let mut c = LIST_NETWORK_AT[n] as usize
         let end = LIST_NETWORK_AT[n + 1] as usize
-        let data: ^mut T = m_data
+        // Read once, with the field's type, as `partition_branchless` says.
+        let data = m_data
         while c < end {
             let at: [2]usize = [lo + LIST_NETWORK[2 * c] as usize, lo + LIST_NETWORK[2 * c + 1] as usize]
             unsafe {

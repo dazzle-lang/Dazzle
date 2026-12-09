@@ -5515,7 +5515,7 @@ body method List::partition_branchless -> usize
         int 1: usize
     let _7 left: usize
       local _6 first: usize
-    let _8 data: ^mut T
+    let _8 data: own ^mut T
       field #0: own ^mut T
         local _0 self: List<T>
     block-value: void
@@ -5523,12 +5523,12 @@ body method List::partition_branchless -> usize
         let _9 pivot: T
           builtin move_out: T
             index: T
-              local _8 data: ^mut T
+              local _8 data: own ^mut T
               local _1 lo: usize
         let _10 held: T
           builtin move_out: T
             index: T
-              local _8 data: ^mut T
+              local _8 data: own ^mut T
               local _6 first: usize
         let _11 gap: usize
           local _6 first: usize
@@ -5552,7 +5552,7 @@ body method List::partition_branchless -> usize
                         local _9 pivot: T
                       ref: &T
                         index: T
-                          local _8 data: ^mut T
+                          local _8 data: own ^mut T
                           local _12 i: usize
                       local _4 f: view fn(&T, &T) -> bool
                     block
@@ -5563,19 +5563,19 @@ body method List::partition_branchless -> usize
                           int 1: usize
                 builtin construct: void
                   index: T
-                    local _8 data: ^mut T
+                    local _8 data: own ^mut T
                     local _11 gap: usize
                   builtin move_out: T
                     index: T
-                      local _8 data: ^mut T
+                      local _8 data: own ^mut T
                       local _7 left: usize
                 builtin construct: void
                   index: T
-                    local _8 data: ^mut T
+                    local _8 data: own ^mut T
                     local _7 left: usize
                   builtin move_out: T
                     index: T
-                      local _8 data: ^mut T
+                      local _8 data: own ^mut T
                       local _12 i: usize
                 assign =
                   local _11 gap: usize
@@ -5600,7 +5600,7 @@ body method List::partition_branchless -> usize
                           local _3 order: &O
                           ref: &T
                             index: T
-                              local _8 data: ^mut T
+                              local _8 data: own ^mut T
                               local _12 i: usize
                           ref: &T
                             local _9 pivot: T
@@ -5613,19 +5613,19 @@ body method List::partition_branchless -> usize
                               int 0: usize
                     builtin construct: void
                       index: T
-                        local _8 data: ^mut T
+                        local _8 data: own ^mut T
                         local _11 gap: usize
                       builtin move_out: T
                         index: T
-                          local _8 data: ^mut T
+                          local _8 data: own ^mut T
                           local _7 left: usize
                     builtin construct: void
                       index: T
-                        local _8 data: ^mut T
+                        local _8 data: own ^mut T
                         local _7 left: usize
                       builtin move_out: T
                         index: T
-                          local _8 data: ^mut T
+                          local _8 data: own ^mut T
                           local _12 i: usize
                     assign =
                       local _11 gap: usize
@@ -5673,15 +5673,15 @@ body method List::partition_branchless -> usize
                           int 0: usize
         builtin construct: void
           index: T
-            local _8 data: ^mut T
+            local _8 data: own ^mut T
             local _11 gap: usize
           builtin move_out: T
             index: T
-              local _8 data: ^mut T
+              local _8 data: own ^mut T
               local _7 left: usize
         builtin construct: void
           index: T
-            local _8 data: ^mut T
+            local _8 data: own ^mut T
             local _7 left: usize
           move: T
             local _10 held: T
@@ -5690,7 +5690,7 @@ body method List::partition_branchless -> usize
           local _15 goes: usize
         builtin construct: void
           index: T
-            local _8 data: ^mut T
+            local _8 data: own ^mut T
             local _1 lo: usize
           move: T
             local _9 pivot: T
@@ -5809,7 +5809,7 @@ body method List::network_sort -> void
           binary +: usize
             local _5 n: usize
             int 1: usize
-    let _8 data: ^mut T
+    let _8 data: own ^mut T
       field #0: own ^mut T
         local _0 self: List<T>
     while
@@ -5845,13 +5845,13 @@ body method List::network_sort -> void
                   local _3 order: &O
                   ref: &T
                     index: T
-                      local _8 data: ^mut T
+                      local _8 data: own ^mut T
                       index: usize
                         local _9 at: [2]usize
                         int 1: usize
                   ref: &T
                     index: T
-                      local _8 data: ^mut T
+                      local _8 data: own ^mut T
                       index: usize
                         local _9 at: [2]usize
                         int 0: usize
@@ -5859,14 +5859,14 @@ body method List::network_sort -> void
             let _11 first: T
               builtin move_out: T
                 index: T
-                  local _8 data: ^mut T
+                  local _8 data: own ^mut T
                   index: usize
                     local _9 at: [2]usize
                     local _10 swaps: usize
             let _12 second: T
               builtin move_out: T
                 index: T
-                  local _8 data: ^mut T
+                  local _8 data: own ^mut T
                   index: usize
                     local _9 at: [2]usize
                     binary -: usize
@@ -5874,7 +5874,7 @@ body method List::network_sort -> void
                       local _10 swaps: usize
             builtin construct: void
               index: T
-                local _8 data: ^mut T
+                local _8 data: own ^mut T
                 index: usize
                   local _9 at: [2]usize
                   int 0: usize
@@ -5882,7 +5882,7 @@ body method List::network_sort -> void
                 local _11 first: T
             builtin construct: void
               index: T
-                local _8 data: ^mut T
+                local _8 data: own ^mut T
                 index: usize
                   local _9 at: [2]usize
                   int 1: usize
