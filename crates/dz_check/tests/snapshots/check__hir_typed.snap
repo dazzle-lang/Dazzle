@@ -1175,7 +1175,7 @@ body method Deque::grow_to -> void
             local _0 self: Deque<T>
           int 0: usize
         block
-          int 8: i32
+          int 8: usize
         block
           block-value: usize
             block
@@ -24790,6 +24790,89 @@ body fn element_reads -> u64
         cast: u64
           call-method String::byte_len: usize
             local _4 s: &String
+body fn element_arms -> u64
+  param _0 k: bool
+  param _1 n: i32
+  block
+    let _2 xs: List<u64>
+      call-ctor List#0: List<u64>
+    call-method List::push: void
+      local _2 xs: List<u64>
+      int 1: u64
+    call-method List::push: void
+      local _2 xs: List<u64>
+      int 2: u64
+    let _3 a: u64
+      if: u64
+        local _0 k: bool
+        block
+          call-method IndexMut::index_mut: &mut u64
+            local _2 xs: List<u64>
+            int 0: usize
+        block
+          block-value: u64
+            block
+              int 4: u64
+    let _4 b: u64
+      if: u64
+        local _0 k: bool
+        block
+          call-method IndexMut::index_mut: &mut u64
+            local _2 xs: List<u64>
+            int 0: usize
+        block
+          block-value: u64
+            block
+              call-method IndexMut::index_mut: &mut u64
+                local _2 xs: List<u64>
+                int 1: usize
+    assign +=
+      local _4 b: u64
+      int 1: u64
+    let _5 c: u64
+      switch: u64
+        local _1 n: i32
+        case  bind _
+          int 0: i32
+          block
+            call-method IndexMut::index_mut: &mut u64
+              local _2 xs: List<u64>
+              int 1: usize
+        default
+          block
+            int 7: u64
+    let _6 d: u64
+      block-value: u64
+        block
+          call-method IndexMut::index_mut: &mut u64
+            local _2 xs: List<u64>
+            int 0: usize
+    return: !
+      binary +: u64
+        binary +: u64
+          binary +: u64
+            local _3 a: u64
+            local _4 b: u64
+          local _5 c: u64
+        local _6 d: u64
+body fn literal_arm_fits -> i8
+  param _0 xs: &List<i8>
+  param _1 k: bool
+  block
+    let _2 s: i8
+      if: i8
+        local _1 k: bool
+        block
+          call-method Index::index: &i8
+            local _0 xs: &List<i8>
+            int 0: usize
+        block
+          block-value: i8
+            block
+              unary -: i8
+                int 128: i8
+    return: !
+      local _2 s: i8
 body field-default Docket.0 -> void
   block
     call-ctor List#0: List<T>

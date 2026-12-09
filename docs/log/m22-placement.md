@@ -1176,3 +1176,13 @@ once. `game_frames`' peak at 100,000 frames went from 77.9 MiB to 8.8, flat from
 every other program's time, peak and faults are unchanged, `expr`'s slightly lower.
 `region_stack` has a rule for it, which left 65 MiB committed before and 1 after.
 
+## An `if` arm that reads an element, and literal arms that must fit (T-0493; 2026-12-09)
+
+`let s = if k { xs[0] } else { 4 }` on a `List` was refused as having no value: the arm was
+a `&u8` from `index`, which `let x = xs[i]` reads as the element (D-0140) but an arm did
+not, and arms that do not join became `void` unseen. The user extended D-0140 to arms
+(r232): an arm or block whose value is an element read takes the element's value, through
+`read_element`, shared with `let`. Arms that disagree where a value is wanted are now an
+error at the arm that differs. Found on the way: a literal arm never took its `if`'s type,
+so `if k { x } else { 300 }` with `x: u8` gave 44; it is now typed and range-checked.
+

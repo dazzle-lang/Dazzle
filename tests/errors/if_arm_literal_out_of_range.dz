@@ -1,0 +1,17 @@
+// expect: DZ0502
+//
+// A literal arm takes the type the other arms give its `if`, and must fit it, as a literal
+// written with that type must (T-0493). It wrapped unseen: `300` beside a `u8` was 44.
+
+fn level(x: u8, k: bool) -> u8 {
+    let s = if k {
+        x
+    } else {
+        300
+    }
+    return s
+}
+
+fn main() {
+    println!("{}", level(1, false))
+}

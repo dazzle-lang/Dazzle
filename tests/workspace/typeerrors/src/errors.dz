@@ -2335,6 +2335,26 @@ fn element_not_plain(names: &List<String>) -> usize {
     return s.byte_len()
 }
 
+// T-0493: an `if` arm that reads an element is its value, so one not plain data is refused
+// (DZ0403), and arms whose value is wanted must agree (DZ0501).
+fn element_arm_not_plain(names: &List<String>, k: bool) -> usize {
+    let s = if k {
+        names[0]
+    } else {
+        names[1]
+    }
+    return s.byte_len()
+}
+
+fn arms_disagree(k: bool) -> i32 {
+    let s = if k {
+        1
+    } else {
+        "one"
+    }
+    return 0
+}
+
 // A closure's parameter with no type written and none to take from where it is used
 // (spec §7.8, DZ0910).
 fn closure_param_unknown() {

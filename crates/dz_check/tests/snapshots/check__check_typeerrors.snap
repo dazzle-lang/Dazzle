@@ -2804,88 +2804,115 @@ error[DZ0403]: `s` would be a copy of a `String`, which is not plain data
      │
      = help: refer to the element with `&`, or `&mut` to change it, and write `.clone()` where a copy is wanted (spec §6.3, §11.2)
 
-error[DZ0910]: the type of `word` is not known here
-     ┌─ typeerrors/src/errors.dz:2341:20
+error[DZ0403]: this value would be a copy of a `String`, which is not plain data
+     ┌─ typeerrors/src/errors.dz:2342:9
      │
-2341 │     let shout = fn(word) { println!("{}", word) }
+2342 │         names[0]
+     │         ^^^^^^^^ a copy of the element
+     │
+     = help: refer to the element with `&`, or `&mut` to change it, and write `.clone()` where a copy is wanted (spec §6.3, §11.2)
+
+error[DZ0403]: this value would be a copy of a `String`, which is not plain data
+     ┌─ typeerrors/src/errors.dz:2344:9
+     │
+2344 │         names[1]
+     │         ^^^^^^^^ a copy of the element
+     │
+     = help: refer to the element with `&`, or `&mut` to change it, and write `.clone()` where a copy is wanted (spec §6.3, §11.2)
+
+error[DZ0501]: this `if`'s arms disagree: `i32` and `&str`
+     ┌─ typeerrors/src/errors.dz:2352:12
+     │  
+2352 │       } else {
+     │ ╭────────────^
+2353 │ │         "one"
+2354 │ │     }
+     │ ╰─────^ this arm is `&str`
+     │  
+     = help: every arm of an `if` that gives a value gives the same type; write the type it should be, `let x: T = …`, or convert the arm that differs
+
+error[DZ0910]: the type of `word` is not known here
+     ┌─ typeerrors/src/errors.dz:2361:20
+     │
+2361 │     let shout = fn(word) { println!("{}", word) }
      │                    ^^^^ nothing says what this parameter is
      │
      = help: a closure's parameters take their types from the `view fn` it is passed as; where there is none, write it: `fn(word: T)` (spec §7.8)
 
 error[DZ0501]: expected `fn(i32) -> i32`, found `fn(i32) !-> i32`
-     ┌─ typeerrors/src/errors.dz:2351:33
+     ┌─ typeerrors/src/errors.dz:2371:33
      │
-2351 │     let _f: fn(r: i32) -> i32 = fallible_as_plain_target
+2371 │     let _f: fn(r: i32) -> i32 = fallible_as_plain_target
      │                                 ^^^^^^^^^^^^^^^^^^^^^^^^ this is `fn(i32) !-> i32`
 
 error[DZ0511]: `u32 as char` may make a `char` that is no Unicode scalar value
-     ┌─ typeerrors/src/errors.dz:2357:12
+     ┌─ typeerrors/src/errors.dz:2377:12
      │
-2357 │     return n as char
+2377 │     return n as char
      │            ^^^^^^^^^ may be no character
      │
      = help: `as` never fails, so it converts only a `u8` to a `char`; for a wider integer, `char::from_u32(n)` is a `char?`, `none` for a surrogate or a value past 0x10FFFF: `char::from_u32(n) or '?'` (spec §10.6)
 
 error[DZ0511]: 0xD800 is no Unicode scalar value, so no `char`
-     ┌─ typeerrors/src/errors.dz:2361:12
+     ┌─ typeerrors/src/errors.dz:2381:12
      │
-2361 │     return 0xD800 as char
+2381 │     return 0xD800 as char
      │            ^^^^^^^^^^^^^^ not a character
      │
      = help: a `char` is a Unicode scalar value, up to 0x10FFFF and none of the surrogates 0xD800 to 0xDFFF (spec §5.1)
 
 error[DZ0913]: a range with no end is not a value
-     ┌─ typeerrors/src/errors.dz:2368:13
+     ┌─ typeerrors/src/errors.dz:2388:13
      │
-2368 │     let r = (3..)
+2388 │     let r = (3..)
      │             ^^^^^ this range has no end to hold
      │
      = help: a range with no end is written only where its end is known: `for i in 5..`, which counts until the loop leaves, or `xs[5..]`, which ends at the length. Give this one an end, `5..n` (spec §10.4)
 
 error[DZ0913]: a range with no end is not a value
-     ┌─ typeerrors/src/errors.dz:2375:17
+     ┌─ typeerrors/src/errors.dz:2395:17
      │
-2375 │     for i, x in (3..).indexed() {
+2395 │     for i, x in (3..).indexed() {
      │                 ^^^^^ this range has no end to hold
      │
      = help: a range with no end is written only where its end is known: `for i in 5..`, which counts until the loop leaves, or `xs[5..]`, which ends at the length. Give this one an end, `5..n` (spec §10.4)
 
 error[DZ0914]: `@*` cannot be named here: a `kills` names a place and everything it owns already, so `kills self` says it
-     ┌─ typeerrors/src/errors.dz:2385:40
+     ┌─ typeerrors/src/errors.dz:2405:40
      │
-2385 │     pub fn empty(&mut self) kills self@* {
+2405 │     pub fn empty(&mut self) kills self@* {
      │                                        ^ `@*` here
      │
      = help: `@*` says a result may be anywhere in a value, what it owns included: `-> &T in self@*` (spec §6.7)
 
 error[DZ0439]: `label` returns `&str`, which holds a view, and says no `in`
-     ┌─ typeerrors/src/errors.dz:2392:24
+     ┌─ typeerrors/src/errors.dz:2412:24
      │
-2392 │     fn label(&self) -> &str
+2412 │     fn label(&self) -> &str
      │                        ^^^^ no `in` says where this points
      │
      = help: a method with no body cannot show where in `self` its result is, so it says anywhere: `in self@*`; an implementation may say less (spec §6.7)
 
 error[DZ0915]: `Marker` has no tie `@txt`
-     ┌─ typeerrors/src/errors.dz:2401:33
+     ┌─ typeerrors/src/errors.dz:2421:33
      │
-2401 │     pub Marker(text: &str into @txt) {
+2421 │     pub Marker(text: &str into @txt) {
      │                                 ^^^ no such tie
      │
      = help: `Marker` declares `@text` (spec §6.7)
 
 error[DZ0916]: `marker_size` makes no view struct for `into @text` to fill
-     ┌─ typeerrors/src/errors.dz:2406:33
+     ┌─ typeerrors/src/errors.dz:2426:33
      │
-2406 │ fn marker_size(text: &str into @text) -> usize {
+2426 │ fn marker_size(text: &str into @text) -> usize {
      │                                 ^^^^ no view struct is made here
      │
      = help: `into @t` is written on a constructor's parameter, or on a function's whose result is a view struct, and says which of its ties the argument fills (spec §6.7)
 
 error[DZ0531]: `Smaller<i64>` does not implement `Order<i32>`
-     ┌─ typeerrors/src/errors.dz:2415:12
+     ┌─ typeerrors/src/errors.dz:2435:12
      │
-2415 │     return r.ahead_of(&2, &Smaller<i64>{})
+2435 │     return r.ahead_of(&2, &Smaller<i64>{})
      │            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `O` is bounded by `Order<i32>`
      │
      = help: implement it: `impl Order<i32> for Smaller<i64> { … }` (spec §7.6)

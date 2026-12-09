@@ -1,0 +1,20 @@
+// expect: DZ0501
+//
+// An `if` whose value is wanted and whose arms disagree is one error, at the arm that
+// differs, naming both types (T-0493). It was a `void` the `let` then refused, which named
+// neither arm.
+
+fn pick(xs: &List<u8>, k: bool) -> u8 {
+    let s = if k {
+        xs[0]
+    } else {
+        "four"
+    }
+    return s
+}
+
+fn main() {
+    let mut xs = List<u8>()
+    xs.push(1)
+    println!("{}", pick(&xs, true))
+}

@@ -317,9 +317,11 @@ fn think(world: &mut World, rng: &mut Rng, frame: i64) kills world {
     for i in 0..world.units.len() {
         let army = world.units[i].army as usize
         let at = nav_index(world.units[i].x, world.units[i].y)
-        let mut step: u8 = 4
-        if world.flow[army].len() > 0 {
-            step = world.flow[army][at]
+        // No field yet, before the first is built: stay.
+        let step = if world.flow[army].len() > 0 {
+            world.flow[army][at]
+        } else {
+            4
         }
         let u = &mut world.units[i]
         if step < 4 {

@@ -17,6 +17,15 @@ Parentheses around the condition are not used. Braces are mandatory. The conditi
 `if let x = v { … }` takes the value out of a `T?`, a `^T` or a handle (`Rc`, `Weak`, `Box`) for
 the first block (§9.4, §14.5).
 
+**An `if` with an `else` is a value** when one is wanted, `let s = if k { a } else { b }`:
+each block's last expression is its arm's value, and the arms agree on one type. An arm that
+is an untyped literal takes the type of the others and must fit it, as a literal written with
+that type must, so `if k { x } else { 300 }` with `x: u8` is `DZ0502`. Arms that disagree
+where the value is used are `DZ0501`, at the arm that differs; where it is not, the `if` is a
+statement and its arms may be anything. An arm that reads an element through `Index` gives the
+element's value, as `let x = xs[i]` does (§11.2). A `switch`'s arms are joined the same way
+(§10.3). `[DECIDED — D-0140]` (T-0493)
+
 ## 10.2 `while`
 
 ```dz

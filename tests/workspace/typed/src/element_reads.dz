@@ -13,3 +13,45 @@ fn element_reads() -> u64 {
     let s = &names[0]
     return was + xs[0] + s.byte_len() as u64
 }
+
+// T-0493: an `if` or `switch` arm, or a block, whose value is an element read and that
+// nothing gives a type is the element's value too, so it joins a literal and is a copy.
+fn element_arms(k: bool, n: i32) -> u64 {
+    let mut xs = List<u64>()
+    xs.push(1)
+    xs.push(2)
+    let a = if k {
+        xs[0]
+    } else {
+        4
+    }
+    let mut b = if k {
+        xs[0]
+    } else {
+        xs[1]
+    }
+    b += 1
+    let c = switch n {
+        case 0 {
+            xs[1]
+        }
+        default {
+            7
+        }
+    }
+    let d = {
+        xs[0]
+    }
+    return a + b + c + d
+}
+
+// A literal arm takes the other arms' type, and fits it: `-128` is an `i8` (T-0493).
+fn literal_arm_fits(xs: &List<i8>, k: bool) -> i8 {
+    let s = if k {
+        xs[0]
+    } else {
+        -128
+    }
+    return s
+}
+

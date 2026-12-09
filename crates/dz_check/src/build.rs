@@ -209,6 +209,15 @@ impl BodyBuilder {
         }
     }
 
+    /// The value of a block whose last statement is an expression: an arm's value.
+    pub(crate) fn block_tail(&self, id: BlockId) -> Option<ExprId> {
+        let last = self.blocks[id.index()].stmts.last()?;
+        match self.stmts[last.index()].kind {
+            hir::StmtKind::Expr(e) => Some(e),
+            _ => None,
+        }
+    }
+
     pub(crate) fn stmt(&mut self, span: Span, kind: hir::StmtKind) -> StmtId {
         let id = StmtId(self.stmts.len() as u32);
         self.stmts.push(hir::Stmt { span, kind });

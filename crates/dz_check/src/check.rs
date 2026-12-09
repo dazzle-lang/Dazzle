@@ -3571,7 +3571,15 @@ impl<'a, 'c> Body<'a, 'c> {
                     if !wanted || matches!(c.ty, Ty::Fallible(_)) {
                         self.check_unused(&c.ty, e);
                     }
-                    result = c.ty;
+                    result = c.ty.clone();
+                    // An element read through `Index` as the value of an arm or a block that
+                    // nothing gives a type is the element's value, as `let x = xs[i]` is
+                    // (D-0140, T-0493). A type that is wanted reads it already.
+                    if wanted && expected.is_none() {
+                        if let Some(t) = self.read_element(e, &c, "this value") {
+                            result = t;
+                        }
+                    }
                     stmts.push(self.hir.stmt(s.span, hir::StmtKind::Expr(c.id)));
                     continue;
                 }
@@ -4181,27 +4189,121 @@ impl<'a, 'c> Body<'a, 'c> {
     /// else is refused, as a `for` binding is (DZ0403), with `&xs[i]` offered (spec §6.3,
     /// §11.2, D-0140). Everything else takes its own type.
     fn element_read(&mut self, init: &Expr, pat: &Pat, c: &Checked) -> Ty {
+        let n = match &pat.kind {
+            PatKind::Ident(i) => i.name.clone(),
+            _ => "x".to_owned(),
+        };
+        match self.read_element(init, c, &format!("`{n}`")) {
+            Some(t) if !matches!(t, Ty::Error) => t,
+            _ => c.ty.defaulted(),
+        }
+    }
+
+    /// The type an `if` or `switch` takes from the arms so far, `prev`, and the next, `next`,
+    /// at `span`. Arms that disagree give no value, which is all a statement needs; where a
+    /// value is wanted they are an error here, at the arm that disagrees, rather than a
+    /// `void` the binding then refuses (T-0493).
+    fn join_arms(&mut self, prev: &Ty, next: &Ty, span: Span, what: &str, wanted: bool) -> Ty {
+        if let Some(t) = join(prev, next) {
+            return t;
+        }
+        if !wanted {
+            return Ty::Void;
+        }
+        let (a, b) = (self.cx.name_of(&prev.defaulted()), self.cx.name_of(&next.defaulted()));
+        let article = if what == "if" { "an" } else { "a" };
+        self.cx.error_help(
+            codes::TYPE_MISMATCH,
+            span,
+            format!("this `{what}`'s arms disagree: `{a}` and `{b}`"),
+            format!("this arm is `{b}`"),
+            format!(
+                "every arm of {article} `{what}` that gives a value gives the same type; write \
+                 the type it should be, `let x: T = …`, or convert the arm that differs"
+            ),
+        );
+        Ty::Error
+    }
+
+    /// An arm whose value is an untyped integer literal takes the integer type its `if` or
+    /// `switch` settled on, `ty`, and is range-checked as a literal written with that type
+    /// is. Nothing gave the arm a type while it was checked, so `if k { x } else { 300 }`
+    /// with `x: u8` wrapped 300 to 44 unseen (T-0493). An arm that is itself an `if` or a
+    /// block passes it on to its own arms.
+    fn settle_literal_arm(&mut self, id: hir::ExprId, ty: &Ty) {
+        let Ty::Int(it) = ty else { return };
+        if !self.hir.ty(id).is_untyped_literal() {
+            return;
+        }
+        let (value, operand) = match self.hir.kind(id) {
+            hir::ExprKind::Int(v) => (Some(*v), None),
+            hir::ExprKind::Unary { op: UnaryOp::Neg, operand } => match self.hir.kind(*operand) {
+                hir::ExprKind::Int(v) => (Some(-*v), Some(*operand)),
+                _ => return,
+            },
+            hir::ExprKind::Block(b) => {
+                let b = *b;
+                self.settle_literal_block(b, ty);
+                (None, None)
+            }
+            hir::ExprKind::If { then, else_branch, .. } => {
+                let (then, other) = (*then, *else_branch);
+                self.settle_literal_block(then, ty);
+                if let Some(b) = other {
+                    self.settle_literal_block(b, ty);
+                }
+                (None, None)
+            }
+            _ => return,
+        };
+        if let Some(v) = value {
+            let (lo, hi) = it.range();
+            if v < lo || v > hi {
+                let n = it.name();
+                self.cx.error_help(
+                    codes::LITERAL_OUT_OF_RANGE,
+                    self.hir.span(id),
+                    format!("`{v}` does not fit in `{n}`, the type of the other arms"),
+                    format!("outside the range of `{n}`"),
+                    format!("valid values are {lo} to {hi}"),
+                );
+            }
+        }
+        if let Some(o) = operand {
+            self.hir.set_expr_type(o, ty.clone());
+        }
+        self.hir.set_expr_type(id, ty.clone());
+    }
+
+    fn settle_literal_block(&mut self, b: BlockId, ty: &Ty) {
+        if let Some(tail) = self.hir.block_tail(b) {
+            self.settle_literal_arm(tail, ty);
+        }
+    }
+
+    /// The element's value when `init`, checked as `c`, reads one by indexing a type with
+    /// `Index`: the element's type for plain data, and for anything else DZ0403, said of
+    /// `who`, and `Ty::Error`. `None` for anything that is not such a read. A `let` with no
+    /// type takes it (D-0140), and so does an `if` or `switch` arm whose value nothing gives
+    /// a type, so `if k { xs[0] } else { 4 }` is the element, as over an array (T-0493).
+    fn read_element(&mut self, init: &Expr, c: &Checked, who: &str) -> Option<Ty> {
         let indexed = matches!(&init.kind, ExprKind::Index { index, .. }
             if !matches!(index.kind, ExprKind::Range { .. }));
         let through_index = matches!(self.hir.kind(c.id),
             hir::ExprKind::Call { callee: hir::Callee::Method { name, .. }, .. }
                 if name == "index" || name == "index_mut");
-        let Ty::Ref { inner, .. } = &c.ty else { return c.ty.defaulted() };
+        let Ty::Ref { inner, .. } = &c.ty else { return None };
         if !indexed || !through_index {
-            return c.ty.defaulted();
+            return None;
         }
         let element = (**inner).clone();
         if element.is_wildcard() || self.cx.table.plain(&element) {
-            return element;
+            return Some(element);
         }
         let t = self.cx.name_of(&element);
-        let n = match &pat.kind {
-            PatKind::Ident(i) => i.name.clone(),
-            _ => "x".to_owned(),
-        };
         let mut d = Diagnostic::error(
             codes::IMPLICIT_COPY,
-            format!("`{n}` would be a copy of a `{t}`, which is not plain data"),
+            format!("{who} would be a copy of a `{t}`, which is not plain data"),
         )
         .at(self.cx.file, init.span, "a copy of the element")
         .with_help(
@@ -4220,7 +4322,7 @@ impl<'a, 'c> Body<'a, 'c> {
             }
         }
         self.cx.diags.push(d);
-        c.ty.defaulted()
+        Some(Ty::Error)
     }
 
     fn suggest_reference(&mut self, name: &Ident) {
@@ -5818,7 +5920,10 @@ impl<'a, 'c> Body<'a, 'c> {
                         let block = self.hir.block(else_expr.span, vec![]);
                         let stmt = self.hir.stmt(else_expr.span, hir::StmtKind::Expr(other.id));
                         self.hir.set_block_stmts(block, vec![stmt]);
-                        (join(&then.ty, &other.ty).unwrap_or(Ty::Void), Some(block))
+                        let ty = self.join_arms(&then.ty, &other.ty, else_expr.span, "if", wanted);
+                        self.settle_literal_block(then.id, &ty);
+                        self.settle_literal_arm(other.id, &ty);
+                        (ty, Some(block))
                     }
                     // Without an `else` an `if` cannot produce a value.
                     None => (Ty::Void, None),
@@ -11843,7 +11948,7 @@ impl<'a, 'c> Body<'a, 'c> {
             }
             let body = self.block_valued(&arm.body, expected, wanted);
             result = Some(match result {
-                Some(prev) => join(&prev, &body.ty).unwrap_or(Ty::Void),
+                Some(prev) => self.join_arms(&prev, &body.ty, arm.body.span, "switch", wanted),
                 None => body.ty.clone(),
             });
             hir_arms.push(hir::Arm {
@@ -11861,7 +11966,7 @@ impl<'a, 'c> Body<'a, 'c> {
             let c = self.block_valued(d, expected, wanted);
             default = Some(c.id);
             result = Some(match result {
-                Some(prev) => join(&prev, &c.ty).unwrap_or(Ty::Void),
+                Some(prev) => self.join_arms(&prev, &c.ty, d.span, "switch", wanted),
                 None => c.ty,
             });
         } else if !variants.is_empty() {
@@ -11908,6 +12013,9 @@ impl<'a, 'c> Body<'a, 'c> {
         }
 
         let ty = result.unwrap_or(Ty::Void);
+        for body in hir_arms.iter().map(|a| a.body).chain(default) {
+            self.settle_literal_block(body, &ty);
+        }
         let kind = hir::ExprKind::Switch { subject: subject.id, arms: hir_arms, default };
         let c = self.mk(e, ty, kind);
         self.settle_pending_nones(wanted, c, e.span)

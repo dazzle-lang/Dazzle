@@ -54,6 +54,9 @@ pub trait IndexMut<I>      { type Output; fn index_mut(&mut self, i: I) -> &mut 
 `let r = &xs[i]`, or `let r = &mut xs[i]` to change the element. An element that is not plain
 data is not copied by a binding, as a `for`'s is not (§10.4): `let s = names[i]` on a
 `List<String>` is `DZ0403`, whose fix writes `&names[i]`, and `names[i].clone()` copies it.
+**So does an `if` or `switch` arm, or a block,** whose value is such a read and that nothing
+gives a type: `let s = if k { xs[0] } else { 4 }` is the element's value, as over an array,
+so it joins the literal, and `if k { xs[0] } else { xs[1] }` is a copy, not a reference.
 `[DECIDED — D-0140]`
 
 `b[x..y]` on a user type is its `Slice`, and its `SliceMut` where `b` is a writable place,

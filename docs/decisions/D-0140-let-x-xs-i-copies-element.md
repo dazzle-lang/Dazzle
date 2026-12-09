@@ -32,5 +32,13 @@ or `e.hp -= 1`, is now an error (`DZ0507`) rather than a silent change, and one 
 `&mut xs[i]`. A binding written `let mut x = xs[i]` and then changed changes a copy now;
 none in the repository relied on the old meaning.
 
+**Extended, 2026-12-09, by the user: spec §10.1, §11.2, r232.** From
+[T-0493](../tasks/T-0493-if-expression-joining-list-element-with.md): `let s = if k { xs[0] }
+else { 4 }` on a `List` was refused, since the arm `xs[0]` was a `&T` that no literal joins,
+and `if k { xs[0] } else { xs[1] }` bound a reference where over an array it copied. An `if`
+or `switch` arm, or a block, whose value is an element read through `Index` and that nothing
+gives a type now takes the element's value by the same rule: plain data copied, anything else
+`DZ0403`. The user chose this over keeping the reference with a clearer error.
+
 **Not chosen.** Keeping the reference with a warning (option 2), and making arrays bind a
 reference too (option 3).
