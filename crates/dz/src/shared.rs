@@ -26,15 +26,13 @@ const C_KEEP: usize = 48;
 /// `key` a hash of that text, the headers it includes, the compiler and its flags. So a second
 /// project, or one built from clean, links the object an earlier build compiled. The folder
 /// holds the sources it was compiled from too, which its debug information names.
+///
+/// `std`'s sources (`c_std_sources`) are such a folder too, `std-src-<hash>/`, and count among
+/// the `C_KEEP`: every build that links `std`'s objects uses them, so they age with them.
 pub fn c_object_dir(build: &Path, key: &str) -> PathBuf {
     let root = root(build).join("c");
-    let dir = root.join(format!("std-{key}"));
-    let new = !dir.exists();
-    let _ = std::fs::create_dir_all(&dir);
-    // Its time is when a build last used the folder, which pruning goes by.
-    let _ = std::fs::write(dir.join("used"), b"");
+    let (dir, new) = open(&root, key, C_KEEP);
     if new {
-        prune(&root, &dir, C_KEEP);
         // The C++ output's folders, `std-<hash>/` at the cache's top (T-0182), which nothing
         // since that backend went (T-0342) uses or prunes: one could be most of a gigabyte. A
         // `dz` from before 0.4 still using one makes it again.
@@ -50,15 +48,43 @@ const WRAP_KEEP: usize = 16;
 /// The folder of one C++ library's wrappers (`wrap.rs`), `wrap/std-<key>/`: their sources,
 /// objects and stamps, `key` a hash of the compiler, its flags and the module.
 pub fn wrap_dir(build: &Path, key: &str) -> PathBuf {
-    let root = root(build).join("wrap");
+    open(&root(build).join("wrap"), key, WRAP_KEEP).0
+}
+
+/// The folder `root/std-<key>/`, made if it is not there and marked used now, and whether it
+/// was made. Making one prunes `root` to `keep`, so the cache grows only by what is in use.
+///
+/// A folder that is there but empty, which pruning can leave on Windows (see `prune`), is not
+/// new: whoever asked for it finds its object missing and compiles it again, into the folder.
+fn open(root: &Path, key: &str, keep: usize) -> (PathBuf, bool) {
     let dir = root.join(format!("std-{key}"));
     let new = !dir.exists();
     let _ = std::fs::create_dir_all(&dir);
-    let _ = std::fs::write(dir.join("used"), b"");
+    mark_used(&dir);
     if new {
-        prune(&root, &dir, WRAP_KEEP);
+        prune(root, &dir, keep);
     }
-    dir
+    (dir, new)
+}
+
+/// Mark `dir` used now: the modified time of its `used` file, which pruning goes by.
+///
+/// The time is set, not left to a write. Writing an empty file over an empty one, as this did
+/// until T-0496, leaves its time alone on Windows (NTFS, measured 2026-12-09), so a folder
+/// looked last used when it was made: once it was an hour old, a build that made a new folder
+/// could prune it while another build was linking from it (`LNK1181`).
+fn mark_used(dir: &Path) {
+    let used =
+        std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join("used"));
+    if let Ok(used) = used {
+        let _ = used.set_modified(std::time::SystemTime::now());
+    }
+}
+
+/// When `dir` was last used, if it has been since it was made: a folder with no `used` is one
+/// being made, or one pruning emptied and could not remove.
+fn last_used(dir: &Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(dir.join("used")).and_then(|m| m.modified()).ok()
 }
 
 /// What the C build's `#line`s name instead of `std`'s pseudo-paths: a copy of each source in
@@ -109,26 +135,44 @@ fn root(build: &Path) -> PathBuf {
 
 /// Remove all but the `keep` most recently used folders, never `current` and never one used
 /// within `IN_USE`.
+///
+/// A folder with no `used` goes by its own time and does not count toward `keep`. A new one
+/// is being made by another build, and is kept. An old one is what `remove_dir_all` left: on
+/// Windows it can empty a folder and fail to remove it, as it did 50 of the 80 in one user's
+/// cache (2026-12-09), and those took places among the `keep` that folders in use needed.
 fn prune(root: &Path, current: &Path, keep: usize) {
     let Ok(entries) = std::fs::read_dir(root) else { return };
-    let mut folders: Vec<(std::time::SystemTime, PathBuf)> = entries
-        .flatten()
-        .filter(|e| e.file_name().to_string_lossy().starts_with("std-"))
-        .map(|e| {
-            // A folder just made has no `used` yet, but is as new as its own time.
-            let path = e.path();
-            let used = std::fs::metadata(path.join("used")).or_else(|_| std::fs::metadata(&path));
-            (used.and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), path)
-        })
-        .collect();
-    folders.sort_by_key(|(used, _)| std::cmp::Reverse(*used));
     let now = std::time::SystemTime::now();
-    for (used, folder) in folders.into_iter().skip(keep) {
-        let recent = now.duration_since(used).map_or(true, |age| age < IN_USE);
-        if folder != current && !recent {
-            // Another process may still be using it; it is made again if so.
-            let _ = std::fs::remove_dir_all(folder);
+    let recent =
+        |time: std::time::SystemTime| now.duration_since(time).map_or(true, |age| age < IN_USE);
+    let mut used = Vec::new();
+    let mut gone = Vec::new();
+    for entry in entries.flatten() {
+        if !entry.file_name().to_string_lossy().starts_with("std-") {
+            continue;
         }
+        let path = entry.path();
+        match last_used(&path) {
+            Some(time) => used.push((time, path)),
+            None => {
+                let made = std::fs::metadata(&path).and_then(|m| m.modified()).unwrap_or(now);
+                if !recent(made) {
+                    gone.push(path);
+                }
+            }
+        }
+    }
+    used.sort_by_key(|(time, _)| std::cmp::Reverse(*time));
+    gone.extend(used.into_iter().skip(keep).filter(|(time, _)| !recent(*time)).map(|(_, p)| p));
+    for folder in gone {
+        // Read again: a build may have used it since it was listed.
+        if folder == current || last_used(&folder).is_some_and(recent) {
+            continue;
+        }
+        // Not marked used for an hour, so no build is using it. One starting to just as it goes
+        // can still fail, and passes when run again; reading the time again above keeps that
+        // window as short as it can be.
+        let _ = std::fs::remove_dir_all(folder);
     }
 }
 
@@ -218,6 +262,66 @@ mod tests {
         for dir in &old[KEEP - 3..] {
             assert!(!dir.exists(), "{} was kept", dir.display());
         }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Make `dir`'s `used` `age` old, as if the folder was last used then.
+    fn last_used_ago(dir: &Path, age: Duration) {
+        let used = std::fs::OpenOptions::new().write(true).open(dir.join("used")).unwrap();
+        used.set_modified(SystemTime::now() - age).unwrap();
+    }
+
+    /// Make a folder's own time `age` old. Windows opens a folder only with backup semantics.
+    fn made_ago(dir: &Path, age: Duration) {
+        #[cfg(windows)]
+        let folder = {
+            use std::os::windows::fs::OpenOptionsExt;
+            const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+            std::fs::OpenOptions::new()
+                .write(true)
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+                .open(dir)
+                .unwrap()
+        };
+        #[cfg(not(windows))]
+        let folder = std::fs::File::open(dir).unwrap();
+        folder.set_modified(SystemTime::now() - age).unwrap();
+    }
+
+    /// T-0496: a folder made long ago and used again is recently used, whatever the platform.
+    /// Rewriting an empty `used` left its time alone on Windows, so this folder was pruned.
+    #[test]
+    fn a_folder_used_again_counts_as_recent() {
+        let root = scratch("reused");
+        let (dir, new) = open(&root, "reused", 8);
+        assert!(new);
+        last_used_ago(&dir, Duration::from_secs(2 * 24 * 60 * 60));
+        let (again, new) = open(&root, "reused", 8);
+        assert_eq!(again, dir);
+        assert!(!new);
+        prune(&root, &root.join("std-other"), 0);
+        assert!(dir.join("used").exists(), "a folder used just now was pruned");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A folder with no `used` takes no place among those kept: a new one is kept as it is
+    /// being made, and an old one, which a removal emptied and left, goes.
+    #[test]
+    fn a_folder_never_marked_used_does_not_count_toward_keep() {
+        let root = scratch("unmarked");
+        let day = Duration::from_secs(24 * 60 * 60);
+        let newest = folder(&root, "std-newest", Duration::ZERO);
+        let older = folder(&root, "std-older", day * 2);
+        let making = root.join("std-making");
+        std::fs::create_dir_all(&making).unwrap();
+        let emptied = root.join("std-emptied");
+        std::fs::create_dir_all(&emptied).unwrap();
+        made_ago(&emptied, day * 3);
+        prune(&root, &newest, 2);
+        for dir in [&newest, &older, &making] {
+            assert!(dir.exists(), "{} was removed", dir.display());
+        }
+        assert!(!emptied.exists(), "an old folder with no `used` was kept");
         let _ = std::fs::remove_dir_all(&root);
     }
 

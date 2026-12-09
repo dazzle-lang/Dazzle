@@ -2,6 +2,35 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## A shared C folder used again counts as recently used (T-0496; 2026-12-09)
+
+A benchmark run on Windows with `cl` once failed to link, `LNK1181` on
+`c/std-1c05a8404665c071/dz_rt.obj` in the per-user cache (T-0350), and the folder was found
+empty partway through the run. The run passed when started again. Pruning is the only
+thing in `dz` or the bench scripts that deletes in the cache, and it spares any folder used
+within the hour, so the folder had to look unused. It did: `dz` marked a folder used by
+writing an empty `used` file over the empty one already there, and on NTFS that does not
+move the file's time. Two builds 5 s apart left it at the same millisecond. So every folder
+looked last used when it was made. Once it was an hour old, and 48 folders had been made
+since, the next build to make one pruned it, even while another build was linking from it.
+A run that builds several `dz` binaries makes folders quickly.
+
+- **`used` has its time set** (`File::set_modified`), on every platform, by one `open` that
+  both `c_object_dir` and `wrap_dir` now go through. The test that pins it,
+  `a_folder_used_again_counts_as_recent`, ages a folder's `used` by two days, opens the
+  folder again and prunes to nothing. It failed on Windows with the old write.
+- **A folder with no `used` does not count among those kept.** `remove_dir_all` on Windows
+  can empty a folder and fail to remove it: 50 of the 80 `std-*` folders in that cache were
+  empty, and each took one of the 48 places by its own time. Now an old one is removed
+  again, and a new one, which another build is still making, is kept without taking a
+  place. A build that finds its folder emptied still works: the folder is not new, so it
+  prunes nothing, and its object is missing, so it compiles it again into the folder.
+- **Pruning reads a folder's time again just before removing it,** so a build that marked
+  it used after the folder was listed keeps it.
+- **`std-src-*` folders still count among the 48.** They hold `std`'s sources for the
+  `#line`s, and every build that links `std`'s objects uses them too, so they age with
+  those objects.
+
 ## Installing Dazzle is enough: T-0347 closed (2026-12-07)
 
 Closed by the user on 2026-12-07, for 0.4. What it set out to do holds: the release
