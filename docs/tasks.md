@@ -462,10 +462,11 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0445](tasks/T-0445-build-profiles-project-named-builds-their.md)** 'Build profiles: a project''s named builds, their flags, and log levels' · design, tooling
 - **[T-0455](tasks/T-0455-if-let-takes-patterns-let-does.md)** if let takes the patterns let does: if let (x, y) = text.split_once(" ") · feature, language
 
-## M15 — `dz bench`, and the C++ comparison (2 open)
+## M15 — `dz bench`, and the C++ comparison (3 open)
 
 - **[T-0188](tasks/T-0188-panic-location-names-its-file-as.md)** A panic's location names its file as the project's path was spelled on the command line · design, tooling
 - **[T-0437](tasks/T-0437-optional-small-struct-laid-out-so.md)** An optional of a small struct is laid out so clang stalls reading it back · feature, codegen
+- **[T-0508](tasks/T-0508-loop-that-writes-into-what-own.md)** A loop that writes into what an own pointer holds reads that pointer again after every write · feature, codegen
 
 ## M16 — Packages: dependencies that are fetched (1 open)
 
