@@ -1920,12 +1920,22 @@ impl<'a> Loader<'a> {
                 public: false,
             }],
             // The stdlib's own: the allocators' memory tracking (spec §14.2).
-            flags: vec![FlagDecl {
-                name: "TRACK_MEMORY".to_owned(),
-                span: Span::DUMMY,
-                default: false,
-                doc: Some("record every allocation and report leaks and bad frees".to_owned()),
-            }],
+            flags: vec![
+                FlagDecl {
+                    name: "TRACK_MEMORY".to_owned(),
+                    span: Span::DUMMY,
+                    default: false,
+                    doc: Some("record every allocation and report leaks and bad frees".to_owned()),
+                },
+                // `--profile` turns it on (T-0510): what the profiler costs a program, a
+                // program may leave out of a profiled build itself.
+                FlagDecl {
+                    name: "PROFILE".to_owned(),
+                    span: Span::DUMMY,
+                    default: false,
+                    doc: Some("time every function and write a report at exit".to_owned()),
+                },
+            ],
             build: BuildConfig::default(),
             // Its recipe: a system header and nothing to compile, since every C++ compiler
             // links the C library already.

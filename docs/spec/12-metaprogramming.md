@@ -571,7 +571,8 @@ fn note_allocation(p: ^mut u8, size: usize, loc: SourceLocation = #location) {
   dependency — `#if engine::PROFILE`. A package's flags are turned on by what depends on it
   (`engine = { path = "…", flags = ["PROFILE"] }`) or from the command line for one build:
   `dz run --flag CHEATS`, `--flag engine::PROFILE`. The standard library's `TRACK_MEMORY` is
-  `--track-memory` or `[build] track_memory = true`.
+  `--track-memory` or `[build] track_memory = true`, and its `PROFILE` is `--profile`, which
+  also times the program (§16.7).
 - **The inactive branch is parsed, not checked.** It is formatted and shown by the editor,
   but never resolved or type-checked, so it may name what exists only on another platform or
   under another flag. What that costs is that a branch nobody builds can rot unnoticed; what

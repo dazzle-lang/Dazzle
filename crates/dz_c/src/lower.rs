@@ -405,6 +405,106 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
     l.function(name)
 }
 
+/// Times a function's body for the profiler (T-0510, spec §16.7): `dz_prof_enter` first, and
+/// `dz_prof_exit` before every way out, each `return` and the end of the body. A returned
+/// value is computed first, into a temporary of the function's return type `ret`, so a call
+/// it makes is this function's time, not its caller's.
+fn time_body(stmts: &mut Vec<Stmt>, site: &str, ret: Option<&str>) {
+    fn exits(stmts: &mut [Stmt], ret: Option<&str>) {
+        for s in stmts {
+            match s {
+                Stmt::Return(value) => {
+                    let exit = Stmt::Expr(Expr::raw("dz_prof_exit()"));
+                    *s = Stmt::Block(match (value.take(), ret) {
+                        (Some(v), Some(ty)) => vec![
+                            Stmt::Decl {
+                                ty: ty.to_owned(),
+                                name: "dz_prof_r".to_owned(),
+                                init: Some(v),
+                            },
+                            exit,
+                            Stmt::Return(Some(Expr::raw("dz_prof_r"))),
+                        ],
+                        (v, _) => vec![exit, Stmt::Return(v)],
+                    });
+                }
+                Stmt::If { then, els, .. } => {
+                    exits(then, ret);
+                    exits(els, ret);
+                }
+                Stmt::Loop { body, .. } | Stmt::For { body, .. } | Stmt::Block(body) => {
+                    exits(body, ret);
+                }
+                Stmt::Switch { cases, default, .. } => {
+                    for (_, b) in cases {
+                        exits(b, ret);
+                    }
+                    if let Some(d) = default {
+                        exits(d, ret);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let falls_off = !matches!(stmts.last(), Some(Stmt::Return(_)));
+    exits(stmts, ret);
+    if falls_off {
+        stmts.push(Stmt::Expr(Expr::raw("dz_prof_exit()")));
+    }
+    stmts.insert(0, Stmt::Expr(Expr::raw(format!("dz_prof_enter(&{site})"))));
+}
+
+/// A body the C compiler inlines on its own in an optimised build, which the profiler leaves
+/// untimed as it does an `#[inline]` one (T-0510): its time is its caller's, as it is in the
+/// program the profile stands for. Timing it would cost more than it does, and keep the C
+/// compiler from inlining it, so a profile of `json` ranked its whitespace skipper first.
+/// The size is where GCC and clang at -O2 stopped inlining `json`'s and `words`'
+/// functions, which callgrind named as functions of their own.
+impl Lower<'_, '_> {
+    /// The program's `main`, or a `#[test]` or `#[bench]` function: what a run starts from,
+    /// called once, and timed whatever its size, so its total is the run's (T-0510).
+    fn root_of_a_run(&self, owner: &BodyOwner) -> bool {
+        let BodyOwner::Fn(s) = owner else { return false };
+        let sym = self.g.res.symbol(*s);
+        (sym.module == self.g.ws.root && sym.name == "main")
+            || self.g.table.tests.contains(s)
+            || self.g.table.benches.contains(s)
+    }
+}
+
+fn small_body(body: &Body) -> bool {
+    body.exprs.len() < PROFILE_MIN_EXPRS
+}
+
+/// A body of fewer expressions than this is its caller's time in a profile.
+const PROFILE_MIN_EXPRS: usize = 40;
+
+/// What the profiler's report calls a body (T-0510): its Dazzle path, `json::Parser::object`,
+/// or `None` where it has none to give, and the C name stands in.
+fn profile_name(g: &Gen<'_>, owner: &BodyOwner) -> Option<String> {
+    let path = |s: SymbolId| {
+        let sym = g.res.symbol(s);
+        format!("{}::{}", g.ws.module(sym.module).name, sym.name)
+    };
+    Some(match owner {
+        BodyOwner::Fn(s) => path(*s),
+        BodyOwner::Method { owner, name } => format!("{}::{name}", path(*owner)),
+        BodyOwner::Ctor { owner, .. } => format!("{}::constructor", path(*owner)),
+        BodyOwner::Copy(s) => format!("{}::copy", path(*s)),
+        BodyOwner::Drop(s) => format!("{}::drop", path(*s)),
+        BodyOwner::ImplMethod { imp, name } => match &g.table.impls().get(*imp as usize)?.self_ty {
+            Ty::Named { sym, .. } => format!("{}::{name}", path(*sym)),
+            // A built-in type's, `str::text`, by the type as it is written.
+            ty => format!("{}::{name}", dz_check::type_name(g.res, ty)),
+        },
+        BodyOwner::Closure { parent, index } => {
+            format!("{}::{{closure {index}}}", profile_name(g, parent)?)
+        }
+        _ => return None,
+    })
+}
+
 /// One C name per local: its own name, made unique within the body.
 fn local_names(body: &Body) -> Vec<String> {
     let mut seen: HashMap<String, usize> = HashMap::new();
@@ -887,6 +987,36 @@ impl<'g, 'a> Lower<'g, 'a> {
         if !crate::moved::makes_pointers_by_cast(body) {
             let slot = self.nrv.map(|_| OUT_VALUE);
             crate::moved::elide_body(&mut stmts, &self.g.silent_drops, &owned, slot, self.g.scrub);
+        }
+        // `dz build --profile` times the function (T-0510): not a value's body, nor one that
+        // never returns, nor an `#[inline]` one, whose time is its caller's, as it is when the
+        // C compiler inlines it, and which an entry and an exit would make look slow.
+        if self.g.profile.is_some()
+            && !value_body
+            && !never
+            && !self.g.inline_spans.contains(&(body.file, body.span))
+            && (!small_body(body) || self.root_of_a_run(&body.owner))
+        {
+            let ret = if self.out_form {
+                Some("bool".to_owned())
+            } else if self.out_value || self.ret_c == "void" {
+                None
+            } else {
+                Some(self.ret_c.clone())
+            };
+            let site = format!("dz_ps_{name}");
+            time_body(&mut stmts, &site, ret.as_deref());
+            let label = profile_name(self.g, &body.owner).unwrap_or_else(|| name.to_owned());
+            let line = self
+                .g
+                .map
+                .try_get(body.file)
+                .map_or(0, |f| f.location(body.span.start as usize).line);
+            self.lifted.push_str(&format!(
+                "static dz_prof_site {site} = {{\"{}\", \"{}\", {line}, 0}};\n",
+                crate::c_string_text(&label),
+                crate::c_string_text(&self.file_name),
+            ));
         }
         // A parameter or local the C never names is marked so, or `-Wall -Wextra` warns
         // (invariant 7): `std`'s allocators ignore their `align` and source location, and a

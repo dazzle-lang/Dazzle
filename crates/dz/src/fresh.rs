@@ -295,7 +295,7 @@ fn try_write(
 }
 
 /// `path` from the current folder, as given if it is already absolute.
-fn absolute(path: &Path) -> PathBuf {
+pub(crate) fn absolute(path: &Path) -> PathBuf {
     match std::env::current_dir() {
         Ok(cwd) if path.is_relative() => cwd.join(path),
         _ => path.to_path_buf(),

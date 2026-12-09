@@ -115,6 +115,8 @@ pub struct Analysis {
     /// What ownership and instantiation said, also in `diags`: what a build that skips a
     /// module next time has to say again for it (T-0197).
     pub flow_diags: Diagnostics,
+    /// `--profile`: the program is built with its functions timed (T-0510).
+    pub profile: bool,
 }
 
 impl Analysis {
@@ -318,6 +320,7 @@ pub fn analyse_selecting(
             diags,
             parsed_cleanly: false,
             timings,
+            profile: options.profile,
         };
     };
 
@@ -634,6 +637,7 @@ pub fn analyse_selecting(
         diags,
         parsed_cleanly,
         timings,
+        profile: options.profile,
     }
 }
 

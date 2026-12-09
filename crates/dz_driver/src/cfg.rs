@@ -30,6 +30,9 @@ pub struct BuildOptions {
     /// `--target web`: what the program is built for, over the root manifest's `[build]
     /// target`; with neither, the host (spec §12.10, D-0157).
     pub target: Option<Target>,
+    /// `--profile`: every function timed, a report at exit, and the prelude's `PROFILE`
+    /// (T-0510, spec §14.2).
+    pub profile: bool,
 }
 
 /// The flags that are on, by module. A built-in flag is on for every module it is true for.
@@ -118,6 +121,9 @@ pub fn resolve_flags(ws: &Workspace, opts: &BuildOptions, diags: &mut Diagnostic
     }
     if opts.track_memory || root.build.track_memory || root.build.check_trusted {
         on.entry(ws.prelude).or_default().insert("TRACK_MEMORY".to_owned());
+    }
+    if opts.profile {
+        on.entry(ws.prelude).or_default().insert("PROFILE".to_owned());
     }
     if root.build.type_info != TypeInfo::None {
         on.entry(ws.prelude).or_default().insert(STD_TYPE_INFO_FLAG.to_owned());

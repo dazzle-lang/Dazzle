@@ -46,14 +46,34 @@ pub fn cmd(args: CArgs<'_>) -> ExitCode {
     {
         c_dir = c_dir.join("web");
     }
+    // A profiled build's C is its own too: every function in it is timed, so none of it
+    // may stand in for an unprofiled build's, nor the other way about (T-0510).
+    if args.options.profile {
+        c_dir = c_dir.join("profile");
+    }
     if args.emit_only {
         return emit_only(&args, &c_dir);
     }
     let done = |exe: &Path| {
+        let program = exe.file_stem().and_then(|s| s.to_str()).unwrap_or("program");
+        let profile = crate::profile::path_for(&crate::project_root(args.entry), program);
         if args.run {
-            return crate::run_program(exe);
+            // A profiled run's report, read back as text once it ends, a panic's included
+            // (T-0510).
+            let _ = std::fs::remove_file(&profile);
+            let code = crate::run_program(exe);
+            if args.options.profile {
+                crate::profile::after_run(&profile, program);
+            }
+            return code;
         }
         println!("built {}", exe.display());
+        if args.options.profile {
+            println!(
+                "it writes its profile to {} as it ends; `dz profile` reads it",
+                profile.display()
+            );
+        }
         ExitCode::SUCCESS
     };
 
@@ -680,6 +700,14 @@ pub fn build(
 
 /// Writes the C of an analysed program into `c_dir`, compiling nothing: what `dz c` does, and
 /// the first half of [`build`]. Gives back what was written, and when writing it ended.
+/// Where a profiled program writes its report: `build/profile/<name>.json` in its project
+/// (T-0510), where `DZ_PROFILE_OUT` does not say otherwise when it runs.
+pub fn profile_path(ws: &dz_project::Workspace) -> PathBuf {
+    let root = ws.module(ws.root);
+    let dir = crate::fresh::absolute(&root.root_dir);
+    dir.join("build").join("profile").join(format!("{}.json", root.name.replace("::", "_")))
+}
+
 pub fn write(
     analysis: &crate::build::Analysis,
     c_dir: &Path,
@@ -696,6 +724,21 @@ pub fn write(
         return Err(ExitCode::FAILURE);
     };
 
+    // `--profile`: where the program writes its report (T-0510), a folder made now, so the
+    // program finds it there when it ends.
+    let profile = match analysis.profile {
+        true => {
+            let path = profile_path(ws);
+            if let Some(dir) = path.parent() {
+                if let Err(e) = std::fs::create_dir_all(dir) {
+                    eprintln!("error: cannot create {}: {e}", dir.display());
+                    return Err(ExitCode::FAILURE);
+                }
+            }
+            Some(path.display().to_string())
+        }
+        false => None,
+    };
     let started = Instant::now();
     // What the modules lowered are placed with: what analysis placed, unless it placed only
     // some modules and one not placed is lowered too, when every body is placed (T-0291).
@@ -734,6 +777,7 @@ pub fn write(
                 mode,
                 lower,
                 kept,
+                profile.as_deref(),
             )
         };
     // Only the modules analysis finished are lowered, around the others' recorded pieces;

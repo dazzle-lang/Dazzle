@@ -221,6 +221,33 @@ pub struct Gen<'a> {
     /// moved-from local's, with `0xDD` (T-0371): `DZ_SCRUB`, which only the checking build
     /// defines to do it, or `DZ_SCRUB_TRACKED`, which always does, under memory tracking.
     scrub: &'static str,
+    /// `dz build --profile` (T-0510): where the report goes, and that every function but an
+    /// `#[inline]` one is timed.
+    profile: Option<String>,
+}
+
+/// `text` as the inside of a C string literal: quotes and backslashes escaped, and every byte
+/// outside printable ASCII as an octal escape, a digit after one starting a literal of its
+/// own, as `Gen::string_literal` does (`cl.exe`'s C4125).
+fn c_string_text(text: &str) -> String {
+    let mut out = String::new();
+    let mut octal = false;
+    for b in text.bytes() {
+        if octal && b.is_ascii_digit() {
+            out.push_str("\" \"");
+        }
+        octal = false;
+        match b {
+            b'"' => out.push_str("\\\""),
+            b'\\' => out.push_str("\\\\"),
+            0x20..=0x7e => out.push(b as char),
+            _ => {
+                out.push_str(&format!("\\{b:03o}"));
+                octal = true;
+            }
+        }
+    }
+    out
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -239,6 +266,7 @@ pub fn emit(
     mode: Mode,
     lower_only: Option<&HashSet<ModuleId>>,
     kept: Option<Pieces>,
+    profile: Option<&str>,
 ) -> Emitted {
     let harnessed: &[SymbolId] = match mode {
         Mode::Program => &[],
@@ -318,6 +346,7 @@ pub fn emit(
         } else {
             "DZ_SCRUB"
         },
+        profile: profile.map(str::to_owned),
     };
     let root = ws.root;
     let all_types = ws.module(root).build.type_info == dz_project::TypeInfo::All;
@@ -496,7 +525,14 @@ pub fn emit(
             lowered.iter().map(|m| ws.module(*m).name.replace("::", "_")).collect();
         fresh.merge(earlier.kept(&stems.iter().map(String::as_str).collect()));
     }
-    let (files, sources) = pieces::assemble(ws, &module_order(ws), &fresh, &program);
+    let (mut files, sources) = pieces::assemble(ws, &module_order(ws), &fresh, &program);
+    // The profiler's runtime is in every profiled program's header, and in no other (T-0510).
+    if let Some(path) = &g.profile {
+        if let Some((_, h)) = files.iter_mut().find(|(n, _)| n == "dz_rt.h") {
+            let path = c_string_text(path);
+            *h = format!("#define DZ_PROFILE 1\n#define DZ_PROFILE_PATH \"{path}\"\n{h}");
+        }
+    }
     let reflects = !g.reflect.is_empty();
     let mut diagnostics = dz_diag::Diagnostics::new();
     if let Some(m) = g.no_main {

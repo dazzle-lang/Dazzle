@@ -4141,3 +4141,52 @@ lost `allow`, which only the network cut needed. C compiler errors replace C++ o
 
 The judging is tested with a stand-in `dz` whose build is a shell word count, which the
 sandbox never could be without an agent. Next is the user's first run: the paddle request.
+
+## The profiler: `--profile` times every function (T-0510, M14, r234; 2026-12-09)
+
+The first piece of the profiler the user designed (T-0442): `dz run --profile`, `dz build
+--profile` and `dz test --profile` build a program that times itself and writes a report as
+it ends, so a person or an agent finds where the time went with no tool but `dz`.
+
+**How.** `dz_c`'s lowering (`Lower::function`) puts `dz_prof_enter(&site)` first in a timed
+body and `dz_prof_exit()` before every `return` and at the end (`time_body`); a returned
+value is computed into a temporary first, so what it calls is the function's time. Each
+function has a static site, its Dazzle name, file and line, given an id the first time it
+runs. The runtime's half is in `dz_rt.h` and `dz_rt.c` behind `#if DZ_PROFILE`, which the
+profiled build's header defines with the report's path: a table per thread, indexed by the
+site's id, of calls, own and total time and how many calls are on the stack, so a recursion
+counts its total once; a stack of frames, each adding its time to its caller's children.
+The clock is the cycle counter (`rdtsc`, `cntvct_el0`), converted to nanoseconds against
+the monotonic clock over the run. At exit, and at every panic before it aborts (`dz_abort`),
+the tables are added up and written as JSON; `dz` writes the text beside it
+(`crates/dz/src/profile.rs`), merging a generic's instances, and `dz test` adds up its
+tests' runs, each told its own file through `DZ_PROFILE_OUT`. The profiled build's C goes in
+`build/c/profile/`, so it never stands in for the plain build's pieces.
+
+**What it costs, measured on `json`** (137 ms plain, release, clang): timing every function
+took it to 723 ms, 47.6 million timed calls at about 12 ns each, and ranked its whitespace
+skipper first, a function the C compiler inlines everywhere. So a body of under 40 HIR
+expressions is not timed, nor an `#[inline]` one: its time is its caller's, as it is in the
+program the profile stands for. 40 is where callgrind, on the plain build, stopped finding
+`json`'s functions inlined: `skip_space` (35), `expect` (28), `List::push` (34) were gone,
+`number` (70), `value` (94), `Writer::write` (127) were functions of their own. That took
+`json` to 245 ms and 11.7 million calls. The program's `main` and each `#[test]` are timed
+whatever their size, so a run's total is theirs.
+
+**Correcting for the timing.** As the profiler starts it times a call that does nothing, a
+thousand times over under one that is timed, and the least of eight tries is what a call
+costs its caller outside the two reads of the clock (7 to 25 ns here, depending on the
+compiler); every caller's time leaves it out. What it costs between the two reads stays in:
+measured the same way and taken out too, `json`'s functions added up to 74 ms of the real
+137, and `Parser::string`, 11% in callgrind, fell to 2%. With the caller's cost alone they
+add up to 166 ms and rank as callgrind ranks the plain build (`Writer::write`, `main`,
+`value`, `string`, `object`, `generate`). The text report's percentages are of the run less
+the timing's measured cost, which it also prints.
+
+**Peak memory** on Linux is `VmHWM`, not `getrusage`'s `ru_maxrss`, which Linux keeps
+across `exec`: a program `dz run` started reported `dz`'s own 77 MiB.
+
+Every `tests/run` program built with `--profile`, debug and release, with clang and gcc,
+prints its `expected.txt` and compiles warning-clean; `crates/dz/tests/profile.rs` pins the
+report's shape, the panic's report, and that a plain build's C has none of it. `words`'
+profile names its hash map's `find_by` and its sort's `compare_bytes`, as expected.

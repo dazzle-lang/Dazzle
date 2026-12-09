@@ -372,6 +372,108 @@ const void* dz_reflect_entry(uint32_t id);
    starts as 0. */
 void dz_run_once(int* state, void (*fill)(void));
 
+#if DZ_PROFILE
+/* The profiler (T-0510, T-0442, spec §16.7): `dz build --profile` defines `DZ_PROFILE` and
+   `DZ_PROFILE_PATH`, and the compiler puts `dz_prof_enter` at the start of every function it
+   times and `dz_prof_exit` before each of its returns. Each thread counts into a table of its
+   own, indexed by the function's id, so no two threads share a line of it; `dz_prof_finish`
+   adds the tables up at exit, or at a panic, and writes them as JSON. */
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+#endif
+typedef struct dz_prof_site { const char* name; const char* file; uint32_t line; uint32_t id; } dz_prof_site;
+/* `child`: the time of the calls it made, each with what timing it cost; `below`: how many
+   timed calls were made under it, so its total leaves out what timing them cost. */
+typedef struct dz_prof_frame { uint64_t start; uint64_t child; uint64_t below; uint32_t id; uint32_t pad; } dz_prof_frame;
+/* `active`: how many calls of the function are on this thread's stack, so time below a
+   recursive call is counted in its total once, by the outermost. Signed, since a call that
+   costs less than the timing's measured cost adds a little below zero. */
+typedef struct dz_prof_slot { uint64_t calls; int64_t self; int64_t total; uint32_t active; uint32_t pad; } dz_prof_slot;
+typedef struct dz_prof_thread {
+    dz_prof_slot* slots;
+    dz_prof_frame* stack;
+    struct dz_prof_thread* next;
+    uint32_t cap;
+    uint32_t depth;
+    uint32_t stack_cap;
+    uint32_t pad;
+} dz_prof_thread;
+extern _Thread_local dz_prof_thread* dz_prof_me;
+/* What timing a call costs its caller, in ticks, outside the two reads of the clock: measured
+   as the profiler starts, on a call that does nothing, and left out of the caller's time.
+   What it costs between the two reads stays in the call's own: measured the same way it is
+   more than a call of real code pays, whose work the processor runs beside the reads, and
+   taken out it ranked `json`'s functions further from where callgrind found its time. */
+extern uint64_t dz_prof_cost;
+dz_prof_thread* dz_prof_thread_start(void);
+uint32_t dz_prof_register(dz_prof_site* site);
+void dz_prof_grow(dz_prof_thread* t, uint32_t id);
+void dz_prof_grow_stack(dz_prof_thread* t);
+void dz_prof_finish(void);
+uint64_t dz_native_monotonic_nanos(void);
+
+/* The cycle counter where there is one to read in a few instructions, which `dz_prof_finish`
+   converts to nanoseconds against the monotonic clock over the whole run. */
+static DZ_INLINE uint64_t dz_prof_ticks(void) {
+#if defined(_MSC_VER) && !defined(__clang__) && (defined(_M_X64) || defined(_M_IX86))
+    return __rdtsc();
+#elif (defined(__x86_64__) || defined(__i386__)) && (defined(__GNUC__) || defined(__clang__) || defined(__TINYC__))
+    uint32_t lo, hi;
+    __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
+    return ((uint64_t)hi << 32) | lo;
+#elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
+    uint64_t v;
+    __asm__ __volatile__("mrs %0, cntvct_el0" : "=r"(v));
+    return v;
+#else
+    return dz_native_monotonic_nanos();
+#endif
+}
+
+static DZ_INLINE void dz_prof_enter(dz_prof_site* site) {
+    dz_prof_thread* t = dz_prof_me;
+    if (t == NULL) {
+        t = dz_prof_thread_start();
+    }
+    /* Set once, under the profiler's lock; a thread that reads it as 0 takes the lock and
+       finds it set. */
+    uint32_t id = *(volatile uint32_t*)&site->id;
+    if (id == 0) {
+        id = dz_prof_register(site);
+    }
+    if (id >= t->cap) {
+        dz_prof_grow(t, id);
+    }
+    if (t->depth == t->stack_cap) {
+        dz_prof_grow_stack(t);
+    }
+    dz_prof_frame* f = &t->stack[t->depth++];
+    f->id = id;
+    f->child = 0;
+    f->below = 0;
+    t->slots[id].active++;
+    f->start = dz_prof_ticks();
+}
+
+static DZ_INLINE void dz_prof_exit(void) {
+    uint64_t now = dz_prof_ticks();
+    dz_prof_thread* t = dz_prof_me;
+    dz_prof_frame* f = &t->stack[--t->depth];
+    uint64_t spent = now - f->start;
+    dz_prof_slot* s = &t->slots[f->id];
+    s->calls++;
+    s->self += (int64_t)(spent - f->child);
+    if (--s->active == 0) {
+        s->total += (int64_t)(spent - f->below * dz_prof_cost);
+    }
+    if (t->depth != 0) {
+        dz_prof_frame* caller = &t->stack[t->depth - 1];
+        caller->child += spent + dz_prof_cost;
+        caller->below += f->below + 1;
+    }
+}
+#endif
+
 #endif
 "#;
 
@@ -456,6 +558,15 @@ __declspec(dllimport) DWORD WINAPI DiscardVirtualMemory(PVOID, SIZE_T);
 static size_t g_arg_count;
 static dz_str* g_args;
 
+// How a panic ends the program: with the profile's report written first, when there is one
+// (T-0510), so the run that crashed is the one an agent can read.
+static DZ_NORETURN void dz_abort(void) {
+#if DZ_PROFILE
+    dz_prof_finish();
+#endif
+    abort();
+}
+
 static void dz_write_location(dz_SourceLocation where) {
     if (where.file && where.file[0]) {
         fprintf(stderr, "  at %s:%u:%u\n", where.file, (unsigned)where.line, (unsigned)where.column);
@@ -466,14 +577,14 @@ void dz_panic(const char* message) {
     fflush(stdout);
     fprintf(stderr, "panic: %s\n", message);
     fflush(stderr);
-    abort();
+    dz_abort();
 }
 
 void dz_tie_killed(const char* function, const char* tie) {
     fflush(stdout);
     fprintf(stderr, "panic: `%s` killed `%s`, which its clause does not name\n", function, tie);
     fflush(stderr);
-    abort();
+    dz_abort();
 }
 
 void dz_panic_str(dz_str message, dz_SourceLocation where) {
@@ -481,14 +592,14 @@ void dz_panic_str(dz_str message, dz_SourceLocation where) {
     fprintf(stderr, "panic: %.*s\n", (int)message.len, (const char*)message.ptr);
     dz_write_location(where);
     fflush(stderr);
-    abort();
+    dz_abort();
 }
 
 void dz_static_cycle(const char* name) {
     fflush(stdout);
     fprintf(stderr, "panic: `%s` was read while its own value was being built\n", name);
     fflush(stderr);
-    abort();
+    dz_abort();
 }
 
 void dz_panic_at(const char* message, const dz_SourceLocation* where) {
@@ -496,7 +607,7 @@ void dz_panic_at(const char* message, const dz_SourceLocation* where) {
     fprintf(stderr, "panic: %s\n", message);
     dz_write_location(*where);
     fflush(stderr);
-    abort();
+    dz_abort();
 }
 
 /// A C++ exception that reached a wrapper (D-0149): `what` is its `what()`, or null for one
@@ -513,7 +624,7 @@ void dz_panic_cpp(const char* function, const char* what, const void* where) {
         dz_write_location(*(const dz_SourceLocation*)where);
     }
     fflush(stderr);
-    abort();
+    dz_abort();
 }
 
 // The box of a C++ object a wrapper hands Dazzle by reference or by pointer, where its class
@@ -587,7 +698,7 @@ void dz_panic_enum(uint64_t value, bool is_signed, const char* name, const dz_So
     }
     dz_write_location(*where);
     fflush(stderr);
-    abort();
+    dz_abort();
 }
 
 void dz_panic_bounds(size_t index, size_t length, const dz_SourceLocation* where) {
@@ -595,7 +706,7 @@ void dz_panic_bounds(size_t index, size_t length, const dz_SourceLocation* where
     fprintf(stderr, "panic: index %zu is out of bounds for length %zu\n", index, length);
     dz_write_location(*where);
     fflush(stderr);
-    abort();
+    dz_abort();
 }
 
 void dz_unreachable(void) {
@@ -2812,6 +2923,255 @@ void dz_native_atomic_sub(uint8_t* target, const uint8_t* value, uint8_t* out, s
 #undef DZ_OP
 }
 #undef DZ_ATOMIC_BY_WIDTH
+#if DZ_PROFILE
+// The profiler's tables and its report (T-0510); `dz_rt.h` has the entry and the exit.
+#if !defined(_WIN32)
+#include <sys/resource.h>
+#endif
+_Thread_local dz_prof_thread* dz_prof_me;
+uint64_t dz_prof_cost;
+static dz_prof_thread* dz_prof_threads;
+static dz_prof_site** dz_prof_sites;
+static uint32_t dz_prof_count;
+static uint32_t dz_prof_sites_cap;
+static uint64_t dz_prof_start_ticks;
+static uint64_t dz_prof_start_ns;
+static int dz_prof_finished;
+#if defined(_WIN32)
+static SRWLOCK dz_prof_mutex = SRWLOCK_INIT;
+static void dz_prof_lock(void) { AcquireSRWLockExclusive(&dz_prof_mutex); }
+static void dz_prof_unlock(void) { ReleaseSRWLockExclusive(&dz_prof_mutex); }
+#else
+static pthread_mutex_t dz_prof_mutex = PTHREAD_MUTEX_INITIALIZER;
+static void dz_prof_lock(void) {
+    if (pthread_mutex_lock(&dz_prof_mutex) != 0) { abort(); }
+}
+static void dz_prof_unlock(void) {
+    if (pthread_mutex_unlock(&dz_prof_mutex) != 0) { abort(); }
+}
+#endif
+
+static dz_prof_site dz_prof_cal_outer = {"", "", 0, 0};
+static dz_prof_site dz_prof_cal_inner = {"", "", 0, 0};
+
+/* Measures `dz_prof_cost`: a call timed with nothing in it, a thousand times over under one
+   that is timed too, whose own time is then what those thousand cost it. The least of a few
+   tries, since anything else the machine does only adds. The two are left out of the report
+   by their calls set back to none. */
+static void dz_prof_calibrate(dz_prof_thread* t) {
+    enum { N = 1000 };
+    uint64_t best = UINT64_MAX;
+    for (int round = 0; round < 8; round++) {
+        dz_prof_enter(&dz_prof_cal_outer);
+        for (int i = 0; i < N; i++) {
+            dz_prof_enter(&dz_prof_cal_inner);
+            dz_prof_exit();
+        }
+        dz_prof_frame* f = &t->stack[t->depth - 1];
+        uint64_t own = dz_prof_ticks() - f->start - f->child;
+        dz_prof_exit();
+        if (own < best) {
+            best = own;
+        }
+    }
+    memset(&t->slots[dz_prof_cal_outer.id], 0, sizeof t->slots[0]);
+    memset(&t->slots[dz_prof_cal_inner.id], 0, sizeof t->slots[0]);
+    dz_prof_cost = best / N;
+}
+
+dz_prof_thread* dz_prof_thread_start(void) {
+    dz_prof_thread* t = (dz_prof_thread*)calloc(1, sizeof *t);
+    if (t == NULL) { abort(); }
+    dz_prof_lock();
+    bool first = dz_prof_threads == NULL;
+    if (first) {
+        atexit(&dz_prof_finish);
+    }
+    t->next = dz_prof_threads;
+    dz_prof_threads = t;
+    dz_prof_unlock();
+    dz_prof_me = t;
+    if (first) {
+        dz_prof_calibrate(t);
+        dz_prof_start_ns = dz_native_monotonic_nanos();
+        dz_prof_start_ticks = dz_prof_ticks();
+    }
+    return t;
+}
+
+uint32_t dz_prof_register(dz_prof_site* site) {
+    dz_prof_lock();
+    if (site->id == 0) {
+        if (dz_prof_count + 1 >= dz_prof_sites_cap) {
+            uint32_t cap = dz_prof_sites_cap ? dz_prof_sites_cap * 2 : 1024;
+            dz_prof_site** sites = (dz_prof_site**)realloc(dz_prof_sites, cap * sizeof *sites);
+            if (sites == NULL) { abort(); }
+            dz_prof_sites = sites;
+            dz_prof_sites_cap = cap;
+        }
+        dz_prof_count += 1;
+        dz_prof_sites[dz_prof_count] = site;
+        *(volatile uint32_t*)&site->id = dz_prof_count;
+    }
+    uint32_t id = site->id;
+    dz_prof_unlock();
+    return id;
+}
+
+void dz_prof_grow(dz_prof_thread* t, uint32_t id) {
+    uint32_t cap = t->cap ? t->cap : 256;
+    while (cap <= id) { cap *= 2; }
+    dz_prof_slot* slots = (dz_prof_slot*)realloc(t->slots, cap * sizeof *slots);
+    if (slots == NULL) { abort(); }
+    memset(slots + t->cap, 0, (size_t)(cap - t->cap) * sizeof *slots);
+    t->slots = slots;
+    t->cap = cap;
+}
+
+void dz_prof_grow_stack(dz_prof_thread* t) {
+    uint32_t cap = t->stack_cap ? t->stack_cap * 2 : 256;
+    dz_prof_frame* stack = (dz_prof_frame*)realloc(t->stack, cap * sizeof *stack);
+    if (stack == NULL) { abort(); }
+    t->stack = stack;
+    t->stack_cap = cap;
+}
+
+#if defined(_WIN32)
+// `psapi.h`'s `PROCESS_MEMORY_COUNTERS` and kernel32's own export of the call, so no import
+// library is linked for it: every Windows since 7 has it.
+typedef struct {
+    DWORD cb; DWORD PageFaultCount; SIZE_T PeakWorkingSetSize; SIZE_T WorkingSetSize;
+    SIZE_T QuotaPeakPagedPoolUsage; SIZE_T QuotaPagedPoolUsage; SIZE_T QuotaPeakNonPagedPoolUsage;
+    SIZE_T QuotaNonPagedPoolUsage; SIZE_T PagefileUsage; SIZE_T PeakPagefileUsage;
+} dz_prof_memory_counters;
+__declspec(dllimport) BOOL WINAPI K32GetProcessMemoryInfo(HANDLE process, dz_prof_memory_counters* counters, DWORD size);
+#endif
+
+static void dz_prof_memory(uint64_t* peak_kib, uint64_t* faults) {
+    *peak_kib = 0;
+    *faults = 0;
+#if defined(_WIN32)
+    dz_prof_memory_counters c;
+    memset(&c, 0, sizeof c);
+    c.cb = sizeof c;
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), &c, sizeof c)) {
+        *peak_kib = (uint64_t)c.PeakWorkingSetSize / 1024;
+        *faults = c.PageFaultCount;
+    }
+#else
+    struct rusage u;
+    if (getrusage(RUSAGE_SELF, &u) == 0) {
+#if defined(__APPLE__)
+        *peak_kib = (uint64_t)u.ru_maxrss / 1024;
+#else
+        *peak_kib = (uint64_t)u.ru_maxrss;
+#endif
+        *faults = (uint64_t)u.ru_minflt + (uint64_t)u.ru_majflt;
+    }
+#if defined(__linux__)
+    /* Linux keeps `ru_maxrss` across `exec`, so a program `dz run` started reported `dz`'s
+       own peak; the process's own high-water mark is `VmHWM`. */
+    FILE* status = fopen("/proc/self/status", "r");
+    if (status != NULL) {
+        char line[256];
+        while (fgets(line, sizeof line, status) != NULL) {
+            unsigned long long kib;
+            if (sscanf(line, "VmHWM: %llu kB", &kib) == 1) {
+                *peak_kib = kib;
+                break;
+            }
+        }
+        fclose(status);
+    }
+#endif
+#endif
+}
+
+static void dz_prof_json_string(FILE* f, const char* s) {
+    fputc('"', f);
+    for (; s && *s; s++) {
+        if (*s == '"' || *s == '\\') {
+            fputc('\\', f);
+        }
+        fputc(*s, f);
+    }
+    fputc('"', f);
+}
+
+/* Adds every thread's table up and writes the report, once: at exit, or at a panic, so the
+   run that crashed is the one reported. A call still on this thread's stack is ended now, so
+   `main`'s time is counted when the program exits from below it. Another thread's table is
+   read as it stands. */
+void dz_prof_finish(void) {
+    if (dz_prof_me != NULL) {
+        while (dz_prof_me->depth != 0) {
+            dz_prof_exit();
+        }
+    }
+    dz_prof_lock();
+    if (dz_prof_finished || dz_prof_threads == NULL) {
+        dz_prof_unlock();
+        return;
+    }
+    dz_prof_finished = 1;
+    uint64_t ticks = dz_prof_ticks() - dz_prof_start_ticks;
+    uint64_t wall = dz_native_monotonic_nanos() - dz_prof_start_ns;
+    double ns_per_tick = ticks != 0 ? (double)wall / (double)ticks : 1.0;
+    const char* path = getenv("DZ_PROFILE_OUT");
+    if (path == NULL || path[0] == '\0') {
+        path = DZ_PROFILE_PATH;
+    }
+    FILE* f = fopen(path, "wb");
+    if (f == NULL) {
+        fprintf(stderr, "profile: could not write %s\n", path);
+        dz_prof_unlock();
+        return;
+    }
+    uint32_t threads = 0;
+    uint64_t timed = 0;
+    for (dz_prof_thread* t = dz_prof_threads; t != NULL; t = t->next) {
+        threads += 1;
+        for (uint32_t id = 1; id < t->cap; id++) {
+            timed += t->slots[id].calls;
+        }
+    }
+    uint64_t peak_kib;
+    uint64_t faults;
+    dz_prof_memory(&peak_kib, &faults);
+    fprintf(f, "{\n  \"dz_profile\": 1,\n  \"wall_ns\": %llu,\n  \"peak_memory_kib\": %llu,\n  \"page_faults\": %llu,\n  \"threads\": %u,\n  \"timed_calls\": %llu,\n  \"call_cost_ns\": %.2f,\n  \"functions\": [",
+            (unsigned long long)wall, (unsigned long long)peak_kib, (unsigned long long)faults, (unsigned)threads,
+            (unsigned long long)timed, (double)dz_prof_cost * ns_per_tick);
+    const char* comma = "";
+    for (uint32_t id = 1; id <= dz_prof_count; id++) {
+        uint64_t calls = 0;
+        int64_t self = 0;
+        int64_t total = 0;
+        for (dz_prof_thread* t = dz_prof_threads; t != NULL; t = t->next) {
+            if (id < t->cap) {
+                calls += t->slots[id].calls;
+                self += t->slots[id].self;
+                total += t->slots[id].total;
+            }
+        }
+        if (calls == 0) {
+            continue;
+        }
+        dz_prof_site* site = dz_prof_sites[id];
+        fprintf(f, "%s\n    {\"name\": ", comma);
+        dz_prof_json_string(f, site->name);
+        fprintf(f, ", \"file\": ");
+        dz_prof_json_string(f, site->file);
+        fprintf(f, ", \"line\": %u, \"calls\": %llu, \"self_ns\": %llu, \"total_ns\": %llu}",
+                (unsigned)site->line, (unsigned long long)calls,
+                (unsigned long long)(self > 0 ? (double)self * ns_per_tick : 0.0),
+                (unsigned long long)(total > 0 ? (double)total * ns_per_tick : 0.0));
+        comma = ",";
+    }
+    fprintf(f, "\n  ]\n}\n");
+    fclose(f);
+    dz_prof_unlock();
+}
+#endif
 "#;
 
 /// The prototype of native `name`, for the program's file; `None` for one not written yet.

@@ -12,6 +12,7 @@ mod cbuild;
 mod doc;
 mod fresh;
 mod native;
+mod profile;
 mod project;
 mod query;
 mod reuse;
@@ -51,6 +52,7 @@ usage:
     dz fmt --stdout <file.dz>   print the formatted source without writing
     dz explain <code>           what a diagnostic means, with a wrong and a right program
     dz explain                  every diagnostic code, one line each
+    dz profile <file.json>      a `--profile` run's report, as text
     dz api   [name]             the signatures and comments of std, the dependencies
                                 and the project; `dz api search <words>` finds one
     dz query <name>             where a name is declared and what it is; `references`
@@ -93,6 +95,8 @@ and build flags, which `#if` reads (spec §12.10):
     --flag NAME                 turn on the package's flag NAME
     --flag engine::NAME         turn on a dependency's flag
     --track-memory              record every allocation; report leaks and bad frees
+    --profile                   time every function; the report is written at exit,
+                                to build/profile/ (`dz profile` reads it again)
 
 `check`, `c`, `build` and `run` take a target, the machine the program is for,
 which `#if` reads too: `OS_WEB` and `POINTER_32` for the web. Without one, the
@@ -209,6 +213,7 @@ fn dz_main() -> ExitCode {
         Some("fmt") => cmd_fmt(&args[1..]),
         Some("lsp") => cmd_lsp(),
         Some("explain") => cmd_explain(args.get(1).map(String::as_str)),
+        Some("profile") => profile::command(&args[1..]),
         Some("new") => cmd_new(&args[1..]),
         Some("api") => api::api(&args[1..]),
         Some("query") => query::query(&args[1..]),
@@ -799,6 +804,7 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
             "--release" => mode = Some(Optimize::Release),
             "--shipping" => mode = Some(Optimize::Shipping),
             "--track-memory" => build_flags.track_memory = true,
+            "--profile" => build_flags.profile = true,
             "--no-line-directives" => line_directives = false,
             "--format=json" => json = true,
             "--format=human" => json = false,
@@ -875,7 +881,10 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
     // does not relink somebody else's entry point.
     let dir = if benching { "bench" } else { "test" };
     // Under `build/c`, beside the program's own.
-    let c_dir = project_root(path).join("build").join("c").join(dir);
+    let mut c_dir = project_root(path).join("build").join("c").join(dir);
+    if build_flags.profile {
+        c_dir = c_dir.join("profile");
+    }
     let mut timings = dz_driver::Timings::default();
     let optimize = cbuild::optimize_of(&analysis);
     let exe = match cbuild::build(
@@ -892,7 +901,45 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
         Err(code) => return code,
     };
 
-    let listed = match std::process::Command::new(&exe).arg("--list").output() {
+    // `--profile`: each test is a run of its own, so each writes its profile to a file of
+    // its own, and they are added up into one report once all have run (T-0510).
+    let profile_dir = build_flags.profile.then(|| {
+        let d = project_root(path).join("build").join("profile").join(dir);
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::create_dir_all(&d);
+        d
+    });
+    let command = |arg: &str, run: usize| {
+        let mut c = std::process::Command::new(&exe);
+        c.arg(arg);
+        if let Some(d) = &profile_dir {
+            c.env("DZ_PROFILE_OUT", d.join(format!("run{run}.json")));
+        }
+        c
+    };
+    let profiled = |runs: usize| {
+        let Some(d) = &profile_dir else { return };
+        let mut total: Option<profile::Report> = None;
+        for run in 1..=runs {
+            let Ok(text) = std::fs::read_to_string(d.join(format!("run{run}.json"))) else {
+                continue;
+            };
+            match (profile::Report::parse(&text), &mut total) {
+                (Ok(r), Some(t)) => t.add(r),
+                (Ok(r), None) => total = Some(r),
+                (Err(_), _) => {}
+            }
+        }
+        match total {
+            Some(t) => {
+                let name = exe.file_stem().and_then(|s| s.to_str()).unwrap_or("program").to_owned();
+                profile::write_text(&t, &d.with_extension("json"), &name);
+            }
+            None => eprintln!("profile: no {what} wrote a profile"),
+        }
+    };
+
+    let listed = match command("--list", 0).output() {
         Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).into_owned(),
         Ok(o) => {
             eprintln!("error: the {what} binary could not list its {what}s: {}", o.status);
@@ -922,9 +969,9 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
     if json {
         let mut rows = Vec::new();
         let mut failed = 0;
-        for name in &names {
+        for (i, name) in names.iter().enumerate() {
             let started = std::time::Instant::now();
-            let ran = std::process::Command::new(&exe).arg(name).output();
+            let ran = command(name, i + 1).output();
             let ms = started.elapsed().as_millis() as u64;
             let ok = ran.as_ref().is_ok_and(|o| o.status.success());
             failed += usize::from(!ok);
@@ -950,13 +997,14 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
             rows.push(row);
         }
         report(rows, failed);
+        profiled(names.len());
         return if failed == 0 { ExitCode::SUCCESS } else { ExitCode::from(TESTS_FAILED) };
     }
 
     println!("running {} {what}{}", names.len(), if names.len() == 1 { "" } else { "s" });
     let mut failed = Vec::new();
-    for name in &names {
-        match std::process::Command::new(&exe).arg(name).output() {
+    for (i, name) in names.iter().enumerate() {
+        match command(name, i + 1).output() {
             Ok(o) if o.status.success() => {
                 if benching {
                     // The harness prints "<ns per iteration> <iterations>"; the driver
@@ -990,6 +1038,7 @@ fn cmd_harness(args: &[String], kind: dz_c::Mode) -> ExitCode {
         }
     }
 
+    profiled(names.len());
     let passed = names.len() - failed.len();
     if failed.is_empty() {
         if benching {
@@ -1091,6 +1140,7 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
             "--release" => out.options.optimize = Some(Optimize::Release),
             "--shipping" => out.options.optimize = Some(Optimize::Shipping),
             "--track-memory" => out.options.track_memory = true,
+            "--profile" => out.options.profile = true,
             "--flag" => match rest.next() {
                 Some(f) => out.options.flags.push(f.clone()),
                 None => {

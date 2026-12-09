@@ -456,12 +456,11 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0257](tasks/T-0257-panic-in-game-code-must-not.md)** A panic in game code must not take down an editor that runs the game in-process · design, tooling
 
-## M14 — `dz test` — tests as a language feature (10 open)
+## M14 — `dz test` — tests as a language feature (9 open)
 
 - **[T-0442](tasks/T-0442-profiling-api-running-program-reads-allocations.md)** 'A profiling API a running program reads: allocations, memory, drops, zones' · feature, tooling
 - **[T-0445](tasks/T-0445-build-profiles-project-named-builds-their.md)** 'Build profiles: a project''s named builds, their flags, and log levels' · design, tooling
 - **[T-0455](tasks/T-0455-if-let-takes-patterns-let-does.md)** if let takes the patterns let does: if let (x, y) = text.split_once(" ") · feature, language
-- **[T-0510](tasks/T-0510-profiler-profile-times-every-function-report.md)** Profiler: --profile times every function, and a report at exit · feature, tooling
 - **[T-0511](tasks/T-0511-profiler-memory-by-line-peaks-what.md)** Profiler: memory by line, peaks, what was live at the peak, region sites, leaks · feature, tooling
 - **[T-0512](tasks/T-0512-profiler-api-running-program-reads-profile.md)** Profiler: the API a running program reads, Profile::now, zones and the tables · feature, tooling
 - **[T-0513](tasks/T-0513-logging-log-debug-log-info-log.md)** Logging: log_debug!, log_info!, log_warn!, log_error!, --log, a sink; panic! through the log · feature, tooling

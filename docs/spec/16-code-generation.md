@@ -230,3 +230,31 @@ The same cache keeps what each import of a C or C++ header produced (§15.1), so
 not parse `stdlib.h`, or a library's headers, again while none of the files they read has
 changed, and the compiled wrappers over each C++ header (§15.6), so a header is wrapped and
 compiled once, not on every build that calls a function of it it had not called before.
+
+## 16.7 The profiler
+
+**`--profile` times every function the program runs** and writes a report as it ends, with
+no other tool: `dz run --profile`, `dz build --profile` and `dz test --profile`, with
+`--release` for an optimised build's profile. The build puts an entry and an exit around
+each function's body, a read of the processor's cycle counter and a few stores into a table
+of the thread's own, and turns on the standard library's `PROFILE` flag (§12.10). Without
+it, nothing of the profiler is in the program. `[DECIDED — T-0442]`
+
+- **What is timed.** Every function, method, constructor, copy, drop and closure, but one of
+  under 40 expressions, or one marked `#[inline]` (§12.8): the C compiler inlines those, and
+  their time is their caller's, as it is in the program the profile stands for. The
+  program's `main` and each `#[test]` are timed whatever their size, so a run's total is
+  theirs. Every way out of a function is timed: each `return`, the end of its body, a `!->`
+  failure.
+- **Own time and total time.** A function's own time is its body's, less what the functions
+  it called took; its total is with them, counted once in a recursion. Each call costs its
+  caller about ten nanoseconds of timing, which is measured as the program starts and left
+  out of every time; what is left of it is in the times of functions called millions of
+  times.
+- **The report.** The program writes `build/profile/<name>.json` as it ends, or as it panics,
+  so the run that crashed is the one reported; `DZ_PROFILE_OUT` names another file. It holds
+  the run's wall time, its peak memory and page faults, its threads, and each function's
+  calls, own and total time, added up over every thread, by its Dazzle name, file and line.
+  `dz run` and `dz test` then write it as text beside it, `<name>.txt`, the functions ranked
+  by own time and by total, and print the top of it; `dz profile <file.json>` prints one
+  again. `dz test` adds up the profiles of its tests, each a run of its own.
