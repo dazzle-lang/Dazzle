@@ -39,9 +39,10 @@ docs (2026-11-30, the user's call): the latest release's at the root, built from
 release's tag and frozen, and the language as it is being built under `/next/`, built from
 this repository's `master` on each push there and once a day. A session that changes the
 language edits the site's `master` branch only; its `CLAUDE.md` says how the two differ and
-what happens at a release. The specification and
-the roadmap page (`docs/roadmap.md`) are generated, so they are never copied by hand. The
-decisions are not on the site (2026-11-30, the user's call): each is the record of a
+what happens at a release. The specification is generated, so it is never copied by hand.
+**No roadmap is on the site** (2026-12-09, the user's call): no plan and no milestones, spec
+§19 left out of the spec's pages, since a plan there went out of date; the open work is the
+backlog, here. The decisions are not on the site (2026-11-30, the user's call): each is the record of a
 question as it was settled, some changed since, and a reader of the site wants the language
 as it is, which is the spec. A `D-NNNN` the spec cites links to its file here.
 Its tour, start pages, comparisons, status and benchmarks are written by hand, and **kept in
@@ -84,8 +85,8 @@ Each is a folder of small files, so read the one you need rather than all of it.
 - **`docs/memory.md`** — where a program's memory comes from at run time: the region stack,
   what it keeps, slots, holes, threads, the heap fallback, per system, and the test that
   holds each rule. A change to `std/memory`'s regions or the pages natives keeps it true.
-- **`docs/roadmap.md`** — the release's plan as users read it; the website's roadmap page and
-  "not built yet" tables are made from it. A row names the tasks that build it, so closing
+- **`docs/roadmap.md`** — the release's plan; the website shows no roadmap, but its "not
+  built yet" tables (the threads page's) are made from it. A row names the tasks that build it, so closing
   them marks it done: add a row when the plan grows, and split a task that covers more than
   its row before closing it.
 
@@ -143,7 +144,7 @@ only the compiler's internals change, it is `docs/log/`.
 
 ```
 docs/spec/            the language specification, one file per section (the contract)
-docs/roadmap.md       the release's plan for users; the website's roadmap page comes from it
+docs/roadmap.md       the release's plan; the website's "not built yet" tables come from it
 docs/decisions/       D-NNNN: design decisions, spec §18
 docs/tasks.md         the backlog: open tasks by milestone, generated — read it first
 docs/tasks/           T-NNNN: open and done work, one file each

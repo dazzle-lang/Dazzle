@@ -4,8 +4,9 @@ description: The plan for Dazzle 0.5: games in a browser, a program of ten thous
 
 # 0.5, and what comes after
 
-<!-- The website's roadmap page is made from this file (its scripts/sync.mjs), so write it for
-     a user of the language. Keep `{` and `<` inside code spans: the page is MDX.
+<!-- The website shows no roadmap (the user's call, 2026-12-09), but its "not built yet"
+     tables are made from this file (its scripts/sync.mjs), so write it for a user of the
+     language. Keep `{` and `<` inside code spans: the page is MDX.
 
      A section with a `| What | Tasks |` table is a part of the plan. A row's Tasks cell is
      either `done`, or the tasks that build what the row says, `T-0001, T-0002`: the row is
