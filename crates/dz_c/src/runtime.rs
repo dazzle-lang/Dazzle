@@ -3108,6 +3108,29 @@ static void dz_prof_json_string(FILE* f, const char* s) {
     fputc('"', f);
 }
 
+/* The report's file, and its path for a message: `DZ_PROFILE_OUT` when it is set, else where
+   the build put it. On Windows through what the environment and file natives use, UTF-16 and
+   `_wfsopen`: MSVC's runtime deprecates `getenv` and `fopen`, a warning in generated code
+   (invariant 7), and a path outside ASCII opens. */
+#if defined(_WIN32)
+static FILE* dz_prof_open(const char** path) {
+    struct opt_str env = dz_native_process_env(dz_str_of("DZ_PROFILE_OUT", 14));
+    *path = env.has && env.value.len != 0 ? (const char*)env.value.ptr : DZ_PROFILE_PATH;
+    DZ_WITH_WPATH(dz_str_of(*path, strlen(*path)), L"", w);
+    FILE* f = _wfsopen(w, L"wb", _SH_DENYNO);
+    DZ_WPATH_DONE(w);
+    return f;
+}
+#else
+static FILE* dz_prof_open(const char** path) {
+    *path = getenv("DZ_PROFILE_OUT");
+    if (*path == NULL || (*path)[0] == '\0') {
+        *path = DZ_PROFILE_PATH;
+    }
+    return fopen(*path, "wb");
+}
+#endif
+
 /* Adds every thread's table up and writes the report, once: at exit, or at a panic, so the
    run that crashed is the one reported. A call still on this thread's stack is ended now, so
    `main`'s time is counted when the program exits from below it. Another thread's table is
@@ -3134,11 +3157,8 @@ void dz_prof_finish(void) {
     uint64_t ticks = dz_prof_ticks() - dz_prof_start_ticks;
     uint64_t wall = dz_native_monotonic_nanos() - dz_prof_start_ns;
     double ns_per_tick = ticks != 0 ? (double)wall / (double)ticks : 1.0;
-    const char* path = getenv("DZ_PROFILE_OUT");
-    if (path == NULL || path[0] == '\0') {
-        path = DZ_PROFILE_PATH;
-    }
-    FILE* f = fopen(path, "wb");
+    const char* path;
+    FILE* f = dz_prof_open(&path);
     if (f == NULL) {
         fprintf(stderr, "profile: could not write %s\n", path);
         dz_prof_unlock();

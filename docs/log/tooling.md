@@ -4194,3 +4194,8 @@ Every `tests/run` program built with `--profile`, debug and release, with clang 
 prints its `expected.txt` and compiles warning-clean; `crates/dz/tests/profile.rs` pins the
 report's shape, the panic's report, and that a plain build's C has none of it. `words`'
 profile names its hash map's `find_by` and its sort's `compare_bytes`, as expected.
+
+That test failed on CI's Windows row, clang against MSVC's runtime: the report was opened
+with `getenv` and `fopen`, which that runtime deprecates, so the C warned. On Windows it now
+reads `DZ_PROFILE_OUT` through `dz_native_process_env` and opens the file with `_wfsopen`
+in UTF-16, as the file natives do, which also opens a path outside ASCII.
