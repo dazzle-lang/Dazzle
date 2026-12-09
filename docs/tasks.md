@@ -500,15 +500,16 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0473](tasks/T-0473-no-compound-assignment-for-bitwise-shift.md)** No compound assignment for bitwise and shift operators: ^^=, &=, |=, <<=, >>= · design, language
 - **[T-0475](tasks/T-0475-literal-typed-let-or-for-binding.md)** A literal-typed let or for binding is i32 though its uses want another type · design, language
 
-## M22 — Placement finished (5 open)
+## M22 — Placement finished (6 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0480](tasks/T-0480-measure-region-stack-last-changes-on.md)** Measure the region stack's last changes on Windows · feature, memory
 - **[T-0484](tasks/T-0484-release-build-link-45-ms-slower.md)** A release build's link is 45 ms slower since 0.4 · bug, build
 - **[T-0498](tasks/T-0498-project-path-with-space-breaks-clang.md)** A project path with a space breaks clang's ThinLTO link, and turns LTO off for every project · bug, build
 - **[T-0509](tasks/T-0509-json-14-slower-than-0-4.md)** "json is 14% slower than 0.4 on Windows: find why and fix it" · feature, memory
+- **[T-0522](tasks/T-0522-freeing-big-block-in-region-that.md)** Freeing a big block in a region that has never ended gives its pages back each time, and a frame refaults them · feature, memory
 
-## none — not scheduled (20 open)
+## none — not scheduled (21 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -530,3 +531,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0434](tasks/T-0434-dz0415-help-suggests-kills-p-for.md)** DZ0415's help suggests kills p[*] for a pointer to a struct, which DZ0562 refuses · bug, ownership
 - **[T-0435](tasks/T-0435-struct-own-drop-that-prints-skipped.md)** A struct's own drop that prints is skipped when the value is built in a region · bug, ownership
 - **[T-0520](tasks/T-0520-pack-tuple-can-hold-one-value.md)** A pack's tuple can hold one value per element and be read beside the pack · design, language
+- **[T-0521](tasks/T-0521-lends-says-which-places-another-thread.md)** lends says which places another thread may grow, so what a block only writes in place stays in its region · design, concurrency
