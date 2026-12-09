@@ -49,8 +49,13 @@ Three switches change this:
 Each thread has one pool, `SCOPE_POOL`, a `#[thread_local]` `ScopePool`. The first time a
 region on the thread needs memory, `has_stack` reserves `SCOPE_STACK`, 16 GiB of address
 space, with nothing committed; a region that never allocates reserves nothing and costs four
-stores to set up and one test to end (T-0315). `commit_to` commits the stack in whole
-multiples of `SCOPE_COMMIT`, 1 MiB, from its base, as the top passes what is committed.
+stores to set up and one test to end (T-0315). `commit_to` commits the stack from its base
+as the top passes what is committed: what is committed doubles from `SCOPE_MARGIN`, 64 KiB,
+until it reaches `SCOPE_COMMIT`, 1 MiB, and grows in whole multiples of that from then on.
+So a thread whose regions stay small commits only the margin a trim keeps, and ending them
+gives nothing back: committing 1 MiB at once, a thread per small job committed 1 MiB and
+gave back 960 KiB, two system calls each, which made `short_threads` 12% slower than 0.4 on
+Windows (T-0517).
 
 Why 16 GiB: reserving costs the same at every size (2.3 µs on Linux from 1 to 64 GiB,
 T-0478), so the size is set by how many threads hold a stack at once in a 64-bit process's

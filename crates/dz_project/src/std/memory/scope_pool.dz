@@ -46,7 +46,8 @@ const SCOPE_NOTED: usize = 16
     const SCOPE_RESERVES: bool = true
 }
 
-/// What the region stack commits at a time, past what it needs.
+/// What the region stack commits at a time, past what it needs, once it has this much
+/// committed; below it, what is committed doubles from `SCOPE_MARGIN` (`commit_to`).
 const SCOPE_COMMIT: usize = 1048576
 
 /// What a trim leaves committed past the top of the stack, on every thread: enough that a
@@ -383,9 +384,15 @@ struct ScopePool {
         }
     }
 
-    /// Make the stack usable up to `end` bytes from its base.
     /// Commit the stack up to `end`; false when that is past its end, and the region takes a
     /// chunk from the heap instead.
+    ///
+    /// What is committed doubles from `SCOPE_MARGIN` until it reaches `SCOPE_COMMIT`, then
+    /// grows by `SCOPE_COMMIT` at a time. A thread whose regions stay small so commits no more
+    /// than the margin a trim keeps, and its regions' endings give nothing back: committing 1
+    /// MiB at once, a thread that opened one small region and ended committed 1 MiB and gave
+    /// back 960 KiB, two system calls that made a program starting a thread per job 12%
+    /// slower than 0.4 on Windows (T-0517). A big region pays four more commits than it did.
     fn commit_to(&mut self, end: usize) -> bool {
         if end <= m_committed {
             return true
@@ -394,6 +401,21 @@ struct ScopePool {
             return false
         }
         let mut want = (end + SCOPE_COMMIT - 1) / SCOPE_COMMIT * SCOPE_COMMIT
+        if m_committed < SCOPE_COMMIT {
+            let mut doubled = if m_committed < SCOPE_MARGIN {
+                SCOPE_MARGIN
+            } else {
+                m_committed * 2
+            }
+            while doubled < end && doubled < SCOPE_COMMIT {
+                doubled = doubled * 2
+            }
+            // A trim leaves any multiple of the margin committed, so doubling it may pass the
+            // whole MiB above `end`: never more than that.
+            if doubled >= end && doubled < want {
+                want = doubled
+            }
+        }
         if want > SCOPE_STACK {
             want = SCOPE_STACK
         }

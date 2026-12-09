@@ -1274,3 +1274,16 @@ chose heap chunks there from the start, D-0156's path for a target without virtu
 before they reserve. No 32-bit build runs yet (this machine has no 32-bit C library, and
 `dz` has no 32-bit Linux target); `std_ownership` checks `std` for the web, and T-0502's
 corpus under Node is the first run.
+
+## A thread's first commit is the margin, not 1 MiB (T-0517; 2026-12-09)
+
+On Windows, `short_threads` ran 1.07 to 1.18 times 0.4's time and slower than its own build
+with regions off. Each of its 20,000 threads opened one small region, committed a whole
+`SCOPE_COMMIT` of 1 MiB for it, and, the region's site being new to the thread, trimmed the
+stack back to the 64 KiB margin as it ended: a `VirtualAlloc` and a `VirtualFree` a thread,
+about 6 µs. An experiment with `SCOPE_COMMIT` at 64 KiB closed the whole gap; the change
+kept is the stack committing by doubling from the margin up to 1 MiB, then by 1 MiB as
+before, so a big region pays four more commits rather than sixteen times as many. A thread
+whose regions stay small now commits the margin and gives nothing back: `short_threads` 1.009
+s against `master`'s 1.100 and 0.4's 1.036, level with regions off; every other memory
+program unchanged.

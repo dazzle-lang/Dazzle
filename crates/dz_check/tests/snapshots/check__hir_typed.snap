@@ -1,5 +1,6 @@
 ---
 source: crates/dz_check/tests/check.rs
+assertion_line: 364
 expression: r.hir
 ---
 body field-default BinaryHeap.0 -> void
@@ -19348,6 +19349,53 @@ body method ScopePool::commit_to -> bool
           const SCOPE_COMMIT: usize
         const SCOPE_COMMIT: usize
     if: void
+      binary <: bool
+        field #5: usize
+          local _0 self: ScopePool
+        const SCOPE_COMMIT: usize
+      block
+        let _3 doubled: usize
+          if: usize
+            binary <: bool
+              field #5: usize
+                local _0 self: ScopePool
+              const SCOPE_MARGIN: usize
+            block
+              const SCOPE_MARGIN: usize
+            block
+              block-value: usize
+                block
+                  binary *: usize
+                    field #5: usize
+                      local _0 self: ScopePool
+                    int 2: usize
+        while
+          binary &&: bool
+            binary <: bool
+              local _3 doubled: usize
+              local _1 end: usize
+            binary <: bool
+              local _3 doubled: usize
+              const SCOPE_COMMIT: usize
+          block
+            assign =
+              local _3 doubled: usize
+              binary *: usize
+                local _3 doubled: usize
+                int 2: usize
+        if: void
+          binary &&: bool
+            binary >=: bool
+              local _3 doubled: usize
+              local _1 end: usize
+            binary <: bool
+              local _3 doubled: usize
+              local _2 want: usize
+          block
+            assign =
+              local _2 want: usize
+              local _3 doubled: usize
+    if: void
       binary >: bool
         local _2 want: usize
         const SCOPE_STACK: usize
@@ -19355,7 +19403,7 @@ body method ScopePool::commit_to -> bool
         assign =
           local _2 want: usize
           const SCOPE_STACK: usize
-    let _3 at: ^mut u8
+    let _4 at: ^mut u8
       block-value: &mut u8
         block
           ref mut: &mut u8
@@ -19367,7 +19415,7 @@ body method ScopePool::commit_to -> bool
     if: void
       unary !: bool
         call pages_commit: bool
-          local _3 at: ^mut u8
+          local _4 at: ^mut u8
           binary -: usize
             local _2 want: usize
             field #5: usize
@@ -19376,30 +19424,30 @@ body method ScopePool::commit_to -> bool
         block-value: !
           block
             formatted: !
-              bind _4 arg·
+              bind _5 arg·
                 ref: &usize
                   binary -: usize
                     local _2 want: usize
                     field #5: usize
                       local _0 self: ScopePool
               block
-                let _5 fmt·: Formatter
+                let _6 fmt·: Formatter
                   call-assoc Formatter::message: Formatter
                 call-method Formatter::begin_arg: void
-                  local _5 fmt·: Formatter
+                  local _6 fmt·: Formatter
                   str "out of memory committing ": &str
                   str "": &str
                 call-method Format::format: void
                   deref: usize
-                    local _4 arg·: &usize
+                    local _5 arg·: &usize
                   ref mut: &mut Formatter
-                    local _5 fmt·: Formatter
+                    local _6 fmt·: Formatter
                 call-method Formatter::finish: void
-                  local _5 fmt·: Formatter
+                  local _6 fmt·: Formatter
                   str " bytes": &str
                 builtin panic: !
                   call-method Formatter::message_text: &str
-                    local _5 fmt·: Formatter
+                    local _6 fmt·: Formatter
     assign =
       field #5: usize
         local _0 self: ScopePool
