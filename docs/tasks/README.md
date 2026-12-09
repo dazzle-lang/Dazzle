@@ -58,7 +58,7 @@ the user asks for the release.
 5. **Speed found since 0.4**: T-0484 (a release link 45 ms slower), T-0437, T-0487, T-0489,
    T-0480.
 6. **What agents met**: T-0473, T-0475, T-0455, T-0454, each a small language design for the
-   user.
+   user; T-0518 (`k as i64 < max` compares) is done.
 
 Not in 0.5: the Cranelift backend (T-0343), hot reload (M13), boards (M17, which will build
 on T-0499's targets), the parked threads work (T-0443, T-0444, and T-0474 with them), and the

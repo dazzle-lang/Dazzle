@@ -27,6 +27,16 @@ Comparison is non-associative: `a < b < c` is a syntax error, not a silent bug. 
 
 `or` is non-associative too: `a() or b() or c` is a syntax error (§9.4). `[DECIDED]`
 
+**A `<` after a cast's type compares unless it opens generic arguments that close.**
+`k as i64 < max` is `(k as i64) < max`, with no parentheses needed, and so is
+`k as i64 < n + 1`: what follows the `<` does not end in a `>`. `x as Wrapper<i32>` is still
+a cast to a generic type, and so is `x as Vec<Vec<i32>> < y`, compared after. Nothing
+postfix follows a cast, so where the arguments do close, two cases are still comparisons:
+an operand straight after the `>`, as in `f(x as T < a, b > c)`, which is two arguments,
+and a `>>` written as a shift, `x as T < a >> 2`, which is `(x as T) < (a >> 2)`. Any other
+reading as a comparison would be a chained one, which is an error anyway. `[DECIDED]`
+(T-0518)
+
 ## 11.2 Operator overloading
 
 Overloading is via traits, and only for the operators where a user type genuinely has the

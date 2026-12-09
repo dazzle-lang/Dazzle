@@ -236,6 +236,9 @@ pub(crate) struct Parser<'a> {
     pub(crate) no_struct_literal: u32,
     /// The second half of a `>>` that closed a nested generic argument list.
     pending_gt: Option<Span>,
+    /// Set while parsing the type after `as`, until its first path takes it: that path's
+    /// `<` may be less-than, `k as i64 < max` (spec §11.1).
+    pub(crate) cast_type: bool,
     /// Token index of the most recent diagnostic, used to suppress cascades.
     last_error_at: Option<usize>,
     /// Guards against a recovery path that fails to consume input.
@@ -261,6 +264,7 @@ impl<'a> Parser<'a> {
             diags: Diagnostics::new(),
             no_struct_literal: 0,
             pending_gt: None,
+            cast_type: false,
             last_error_at: None,
             fuel: 0,
             saw_cfg_if: false,

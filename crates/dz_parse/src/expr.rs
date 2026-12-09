@@ -292,11 +292,14 @@ impl<'a> Parser<'a> {
     /// `(-x) as u8` and `a * b as f32` is `a * (b as f32)`. A prefix operator's operand is
     /// parsed without it, so the cast takes the whole prefix expression (T-0161). Casts chain
     /// left to right, `x as u8 as i32`; nothing postfix follows one without parentheses.
+    /// The type's `<` is generic arguments only if they close, so `k as i64 < max` compares.
     fn parse_casts(&mut self, mut lhs: Expr) -> Expr {
         let start = lhs.span.start;
         while self.at(TokenKind::As) {
             self.bump();
+            let outer = std::mem::replace(&mut self.cast_type, true);
             let ty = self.parse_type();
+            self.cast_type = outer;
             lhs = Expr {
                 span: self.span_from(start),
                 kind: ExprKind::Cast { expr: Box::new(lhs), ty },

@@ -1114,9 +1114,11 @@ impl<'a> Printer<'a> {
                 ) {
                     l = r;
                 }
-                // `(n as i32) < m`: written bare, `i32 <` opens generic arguments, so a left
-                // operand whose last part is a cast keeps its parentheses before `<`. The
-                // other operators after a type do not read as anything else.
+                // `(n as i32) < m`: a left operand whose last part is a cast keeps its
+                // parentheses before `<`. Bare, the parser reads `<` after a cast's type as
+                // generic arguments when they close (spec §11.1), so whether the output
+                // re-reads the same would depend on what follows; with them it always does.
+                // The other operators after a type do not read as anything else.
                 if *op == BinaryOp::Lt && ends_in_cast(lhs) {
                     l = 16;
                 }

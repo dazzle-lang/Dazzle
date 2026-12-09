@@ -348,12 +348,17 @@ fn parentheses_are_reinserted_where_precedence_needs_them() {
     assert_eq!(fmt("fn f() { let x = 1 + (2 * 3) }"), "fn f() {\n    let x = 1 + 2 * 3\n}\n");
 }
 
-/// Invariant 10: the output re-parses. `n as i32 < m` reads `i32 <` as the start of generic
-/// arguments, so a cast that ends a left operand of `<` keeps its parentheses, alone or at the
-/// end of an operator's right operand; the operators after a type that read unambiguously
-/// lose them as before (T-0138's roguelike, 2026-11-29).
+/// Invariant 10: the output re-parses as the same tree. A `<` after a cast's type is generic
+/// arguments when they close (spec §11.1), so a cast that ends a left operand of `<` keeps its
+/// parentheses, alone or at the end of an operator's right operand, and the formatter puts
+/// them in where they were left out; the operators after a type that read unambiguously lose
+/// them as before (T-0138's roguelike, 2026-11-29; T-0518).
 #[test]
 fn a_cast_before_less_than_keeps_its_parentheses() {
+    assert_eq!(
+        fmt("fn f(n: usize, m: i32) -> bool {\n    return n as i32 < m\n}\n"),
+        "fn f(n: usize, m: i32) -> bool {\n    return (n as i32) < m\n}\n"
+    );
     unchanged("fn f(n: usize, m: i32) -> bool {\n    return (n as i32) < m\n}\n");
     unchanged("fn f(n: usize, m: i32) -> bool {\n    return (1 + n as i32) < m\n}\n");
     unchanged("fn f(n: usize, m: i32) -> bool {\n    return m < n as i32\n}\n");

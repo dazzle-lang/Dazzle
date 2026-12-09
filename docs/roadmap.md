@@ -121,6 +121,7 @@ What coding agents writing Dazzle reached for and did not find. Each is a small 
 | A literal's `let` or `for` binding takes the type its uses want | T-0475 |
 | `if let` takes the patterns `let` does | T-0455 |
 | `is_empty` on a `str`, and an error that calls a missing method a method, not a field | T-0454 |
+| A comparison straight after a cast, `k as i64 < max`, with no parentheses | T-0518 |
 
 ## After 0.5
 

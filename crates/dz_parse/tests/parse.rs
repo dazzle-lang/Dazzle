@@ -170,6 +170,34 @@ fn less_than_still_parses_as_comparison() {
     );
 }
 
+/// Spec §11.1: after `as`, a `<` opens generic arguments only if they close; otherwise it
+/// compares, so `k as i64 < max` needs no parentheses.
+#[test]
+fn a_less_than_after_a_cast_compares() {
+    assert_eq!(expr_shape("k as i64 < max"), "binary < cast i64 path k path max");
+    assert_eq!(expr_shape("k as i64 < n + 1"), "binary < cast i64 path k binary + path n int 1");
+    assert_eq!(expr_shape("p as ^u8 < q"), "binary < cast ^u8 path p path q");
+    assert_eq!(expr_shape("a + k as i64 < m"), "binary < binary + path a cast i64 path k path m");
+    // An `if` head ends at the `{`, which no generic argument list could reach.
+    let p = parse_str("fn f() { if k as i64 < MAX { g() } }");
+    assert!(p.codes.is_empty(), "{:?}\n{}", p.codes, p.dump);
+    assert!(p.dump.contains("binary <"), "{}", p.dump);
+    // A `>>` written as a shift is not split to close `T<a>`.
+    assert_eq!(expr_shape("x as T < a >> 2"), "binary < cast T path x binary >> path a int 2");
+}
+
+/// The other side of the same rule: generic arguments that close are still taken, nested ones
+/// too, and an operand after the `>` means two comparisons on either side of a comma.
+#[test]
+fn generic_arguments_after_a_cast_are_still_taken() {
+    assert_eq!(expr_shape("x as Wrapper<i32>"), "cast Wrapper<i32> path x");
+    assert_eq!(expr_shape("x as Vec<Vec<i32>>"), "cast Vec<Vec<i32>> path x");
+    assert_eq!(expr_shape("x as Vec<i32> == y"), "binary == cast Vec<i32> path x path y");
+    assert_eq!(expr_shape("x as Vec<Vec<i32>> < y"), "binary < cast Vec<Vec<i32>> path x path y");
+    let two = expr_shape("f(x as T < a, b > c)");
+    assert_eq!(two, "call path f binary < cast T path x path a binary > path b path c");
+}
+
 #[test]
 fn speculative_generic_parse_leaves_no_stray_diagnostics() {
     // The `<` here is a comparison; rolling back must not leak the type-parse errors.

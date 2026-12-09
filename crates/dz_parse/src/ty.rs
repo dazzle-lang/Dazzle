@@ -14,6 +14,8 @@ enum GenericsMode {
     Greedy,
     /// Expression position: `<` may be less-than, so try and roll back.
     Speculative,
+    /// The type after `as`: `<` is generic arguments if they close, else less-than.
+    Cast,
 }
 
 impl<'a> Parser<'a> {
@@ -83,7 +85,11 @@ impl<'a> Parser<'a> {
                 let size = if self.at(TokenKind::RBracket) {
                     None
                 } else {
-                    Some(Box::new(self.parse_expr()))
+                    // The size is an expression of its own: a path in it is not the cast's.
+                    let cast_type = std::mem::take(&mut self.cast_type);
+                    let size = self.parse_expr();
+                    self.cast_type = cast_type;
+                    Some(Box::new(size))
                 };
                 self.expect_in(TokenKind::RBracket, "in an array or slice type");
                 // `mut` belongs to a slice only: a fixed array is a value, so its
@@ -325,6 +331,13 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_path_inner(&mut self, mode: GenericsMode) -> Option<Path> {
+        // The first path in a cast's type is the one a `<` can follow; the types in its
+        // generic arguments are greedy again.
+        let mode = if mode == GenericsMode::Greedy && std::mem::take(&mut self.cast_type) {
+            GenericsMode::Cast
+        } else {
+            mode
+        };
         let start = self.start();
         let mut segments = Vec::new();
         loop {
@@ -335,6 +348,7 @@ impl<'a> Parser<'a> {
                     GenericsMode::Never => Vec::new(),
                     GenericsMode::Greedy => self.parse_generic_args(),
                     GenericsMode::Speculative => self.try_parse_generic_args().unwrap_or_default(),
+                    GenericsMode::Cast => self.try_parse_cast_generic_args().unwrap_or_default(),
                 }
             } else {
                 Vec::new()
@@ -382,28 +396,8 @@ impl<'a> Parser<'a> {
         let saved_pos = self.pos_checkpoint();
         let saved_diags = self.diags.len();
 
-        self.bump(); // `<`
-        let mut args = Vec::new();
-        let ok = loop {
-            if self.at(TokenKind::Gt) || self.at(TokenKind::Shr) {
-                break true;
-            }
-            if self.at_end() || self.at(TokenKind::Terminator) {
-                break false;
-            }
-            let before = self.pos_checkpoint();
-            let ty = self.parse_type();
-            if matches!(ty.kind, TypeKind::Error) || self.pos_checkpoint() == before {
-                break false;
-            }
-            args.push(ty);
-            if self.eat(TokenKind::Comma) {
-                continue;
-            }
-            break self.at(TokenKind::Gt) || self.at(TokenKind::Shr);
-        };
-
-        if ok && self.eat_gt() {
+        let args = self.speculative_args();
+        if args.is_some() && self.eat_gt() {
             // Only these can follow generic arguments in expression position: a path or a
             // call going on, or — for a generic function taken as a value, `sort(xs,
             // less<i32>)` — the end of the expression. None of them can follow `a < b > c`'s
@@ -422,12 +416,90 @@ impl<'a> Parser<'a> {
             );
             if follows {
                 self.truncate_diags(saved_diags);
-                return Some(args);
+                return args;
             }
         }
 
         self.restore_checkpoint(saved_pos);
         self.truncate_diags(saved_diags);
         None
+    }
+
+    /// Speculatively parse `<T, U>` after the type name in `x as T` (spec §11.1).
+    ///
+    /// Nothing postfix follows a cast, so `k as i64 < max {` can only compare: if the
+    /// arguments do not close with `>`, the cursor is restored and `<` is less-than. Where
+    /// they do close, two readings remain, and less-than wins in both:
+    /// - `f(x as T < a, b > c)`: a comparison on each side of the comma. As generic
+    ///   arguments, `T<a, b>` would be followed by an operand, which no cast can be.
+    /// - `x as T < a >> 2`: the `>>` was written as a shift, so it is not split to close
+    ///   `T<a>`. A `>>` that closes nested arguments, `x as Vec<Vec<i32>>`, still does.
+    ///
+    /// What is left, `x as T < a > -b`, would be a chained comparison, an error (spec §11.1),
+    /// so reading it as `(x as T<a>) - b` loses nothing.
+    fn try_parse_cast_generic_args(&mut self) -> Option<Vec<Type>> {
+        let saved_pos = self.pos_checkpoint();
+        let saved_diags = self.diags.len();
+
+        let args = self.speculative_args();
+        if args.is_some() {
+            let splits_shift = self.pending_gt.is_none() && self.at(TokenKind::Shr);
+            if !splits_shift && self.eat_gt() {
+                let operand = matches!(
+                    self.peek(),
+                    TokenKind::Ident
+                        | TokenKind::Int
+                        | TokenKind::Float
+                        | TokenKind::Str
+                        | TokenKind::RawStr
+                        | TokenKind::Char
+                        | TokenKind::True
+                        | TokenKind::False
+                        | TokenKind::Null
+                        | TokenKind::None
+                        | TokenKind::SelfValue
+                        | TokenKind::LParen
+                        | TokenKind::LBracket
+                        | TokenKind::Bang
+                        | TokenKind::Tilde
+                        | TokenKind::Dot
+                        | TokenKind::Hash
+                        | TokenKind::Move
+                );
+                if !operand {
+                    self.truncate_diags(saved_diags);
+                    return args;
+                }
+            }
+        }
+
+        self.restore_checkpoint(saved_pos);
+        self.truncate_diags(saved_diags);
+        None
+    }
+
+    /// `<T, U` up to, not including, the closing `>` or `>>`; `None` if what follows the
+    /// `<` does not read as types. Diagnostics and the cursor are the caller's to restore.
+    fn speculative_args(&mut self) -> Option<Vec<Type>> {
+        self.bump(); // `<`
+        let mut args = Vec::new();
+        loop {
+            if self.at(TokenKind::Gt) || self.at(TokenKind::Shr) {
+                return Some(args);
+            }
+            if self.at_end() || self.at(TokenKind::Terminator) {
+                return None;
+            }
+            let before = self.pos_checkpoint();
+            let ty = self.parse_type();
+            if matches!(ty.kind, TypeKind::Error) || self.pos_checkpoint() == before {
+                return None;
+            }
+            args.push(ty);
+            if self.eat(TokenKind::Comma) {
+                continue;
+            }
+            return (self.at(TokenKind::Gt) || self.at(TokenKind::Shr)).then_some(args);
+        }
     }
 }
