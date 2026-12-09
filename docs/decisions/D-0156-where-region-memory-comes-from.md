@@ -149,12 +149,16 @@ reached 45 MiB.
    system.** Decided as proposed. It replaces T-0471, which never reached `master`.
 2. **Targets without 64 bits of address space or without virtual memory.** Decided, revised
    from what was first proposed (heap chunks for both). A 32-bit target with virtual
-   memory (a handheld running Linux, as the RG35XX does; the web's 32-bit `usize`, M18)
-   keeps the region stack, smaller: a reservation of a few hundred MiB a thread and fewer,
-   smaller slots, sized by T-0479, since about 3 GiB of address space is all such a
-   process has. A stack that fills already falls back to heap chunks (T-0478), so a small
+   memory (a handheld running Linux, as the RG35XX does) keeps the region stack, smaller: a
+   reservation of a few hundred MiB a thread and fewer, smaller slots, sized by T-0479
+   (256 MiB and 4 of 64 MiB), since about 3 GiB of address space is all such a process
+   has. **The web is not such a target** (corrected by the user, 2026-12-09, T-0479): this
+   point first named it beside the handheld, but WebAssembly has no virtual memory. Its
+   memory is one range that only grows, with no holes and nothing given back, and
+   Emscripten's `mmap` is `malloc` and a zeroing, so a reservation would take and zero all
+   of it at once. The web takes heap chunks from the start, as a board does. A stack that fills already falls back to heap chunks (T-0478), so a small
    one is safe, and the frames that recur keep their memory there too. Only a target with
-   no virtual memory (boards, M17) takes regions' chunks from the heap from the start, as
+   no virtual memory (boards, M17; the web) takes regions' chunks from the heap from the start, as
    0.4 did, which is still faster than no regions (`json` 0.78 of the heap's time on
    Windows). Not a fixed buffer, which a program would have to size.
 3. **A memory-over-speed mode.** Measured (Linux): a build that gives everything back at
@@ -179,9 +183,9 @@ Not decisions; the work once (1) is decided, on `master`, each a task:
   on Linux, a capped address space, which is also how Valgrind runs a program (it panicked
   before). Sized by T-0478: 16 GiB a stack and 8 slots, 8,191 threads at once in 128 TiB;
   a stack that fills falls back to heap chunks too, where it panicked.
-- (2)'s fallback, chosen per target by `#if`. It is the one above, taken from the start:
-  what is left is that the stack's sizes, 16 GiB, do not fit a 32-bit `usize`, and a
-  target with no virtual memory has no `pages_reserve` to fail.
+- (2)'s fallback, chosen per target by `#if`. It is the one above, taken from the start.
+  Built (T-0479): the sizes by `POINTER_64` / `POINTER_32`, and `SCOPE_RESERVES`, false on
+  the web, which makes `has_stack` and `take_slot` answer no without reserving.
 - Tests that pin each rule: a one-off site gives its memory back, a recurring one keeps it,
   the decay after 16 short endings, an array moved to a slot grows without moving,
   `region_arena`'s growing in place past 16 KiB; the matched cases the run corpus needs.

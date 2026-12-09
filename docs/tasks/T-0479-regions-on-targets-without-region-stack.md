@@ -2,7 +2,7 @@
 id: T-0479
 title: Regions on targets without a region stack
 milestone: M22
-status: open
+status: done
 kind: feature
 area: memory
 ---
@@ -33,11 +33,24 @@ What to build:
   capped-address-space test (`regions_run_without_their_stack`) holds the heap's path.
 - Update `docs/memory.md`'s "Targets without a stack" and D-0156's sizes once measured.
 
+## Done (2026-12-09)
+
+- **The sizes by pointer width**, in `scope_pool.dz` under `#if POINTER_64` / `POINTER_32`:
+  256 MiB a stack and 4 slots of 64 MiB on 32 bits, unmeasured (nothing runs 32 bits yet).
+- **No virtual memory**: `SCOPE_RESERVES`, false under `#if OS_WEB`, and `has_stack` and
+  `take_slot` answer no without reserving. The pages natives stay declared: Emscripten has
+  them, and nothing calls them there. **The web is such a target** (the user's call,
+  2026-12-09): D-0156 had named it among those with virtual memory, but WebAssembly's memory
+  only grows, and Emscripten's `mmap` is `malloc` and a zeroing. D-0156 is corrected.
+- **Not done:** a board's branch (M17, not in 0.5, and the user may drop boards), and a run
+  at 32 bits: this machine has no 32-bit C library and `dz` no 32-bit Linux target, so the
+  corpus under Node (T-0502) is the first; `std_ownership` checks `std` for the web.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
-| `has_stack`, the stack's constants | `crates/dz_project/src/std/memory/scope_pool.dz` |
+| `has_stack`, `take_slot`, the stack's constants by pointer width, `SCOPE_RESERVES` | `crates/dz_project/src/std/memory/scope_pool.dz` |
 | `grow` choosing the stack or the heap's chunks; `release` giving them back | `crates/dz_project/src/std/memory/scope_arena.dz` |
 | The pages natives | `crates/dz_c/src/runtime.rs`, `crates/dz_project/src/std/memory/checking.dz` |
 | The decision | `docs/decisions/D-0156-where-region-memory-comes-from.md` |

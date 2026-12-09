@@ -291,14 +291,17 @@ are left without it (T-0482, which cites XNU's sources). The kernel rounds these
 to whole pages, 16 KiB on Apple silicon, so `pages_discard` rounds in to whole system pages
 itself on every POSIX system. Written without a Mac: CI's macOS row is what runs it.
 
-**Targets without a stack**, without 64 bits of address space or without virtual memory
-(the web's 32-bit `usize`, M18; boards, M17): D-0156's point 2. A 32-bit target with
-virtual memory (a handheld running Linux) keeps the region stack, smaller, since its
-process has about 3 GiB of address space: a few hundred MiB a thread and fewer, smaller
-slots, a stack that fills falling back to heap chunks as it does here. A target with no
-virtual memory takes the heap chunks of section 7 from the start. Today neither builds:
-`SCOPE_STACK` does not fit a 32-bit `usize`, and there is no `pages_reserve` to fail.
-T-0479 builds both and measures the 32-bit sizes.
+**Targets without a stack**, without 64 bits of address space or without virtual memory:
+D-0156's point 2, built by T-0479. A 32-bit target with virtual memory (a handheld running
+Linux) keeps the region stack, smaller, since its process has about 3 GiB of address space:
+under `#if POINTER_32`, `SCOPE_STACK` is 256 MiB a thread and the slots 4 of 64 MiB, a stack
+that fills falling back to heap chunks as it does here. A target with no virtual memory
+takes the heap chunks of section 7 from the start: `SCOPE_RESERVES` is false, and
+`has_stack` and `take_slot` answer no without calling `pages_reserve`. **The web is one**:
+WebAssembly's memory only grows, with no holes, and Emscripten's `mmap` is `malloc` and a
+zeroing, so a reservation would take and zero all of it at once (the user's call,
+2026-12-09). Nothing runs the 32-bit sizes yet: the run corpus on the web (T-0502) is the
+first 32-bit build, and the web does not use them; a 32-bit Linux build would.
 
 ## 9. What it costs
 

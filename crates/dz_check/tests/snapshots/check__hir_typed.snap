@@ -18542,6 +18542,15 @@ body const SCOPE_NOTED -> void
 body const SCOPE_STACK -> void
   block
     int 17179869184: usize
+body const SCOPE_SLOT -> void
+  block
+    int 1073741824: usize
+body const SCOPE_SLOTS -> void
+  block
+    int 8: usize
+body const SCOPE_RESERVES -> void
+  block
+    bool true: bool
 body const SCOPE_COMMIT -> void
   block
     int 1048576: usize
@@ -18557,12 +18566,6 @@ body const SCOPE_SITE_PROBES -> void
 body const SCOPE_DECAY -> void
   block
     int 16: usize
-body const SCOPE_SLOT -> void
-  block
-    int 1073741824: usize
-body const SCOPE_SLOTS -> void
-  block
-    int 8: usize
 body const SCOPE_SLOT_HEADER -> void
   block
     int 64: usize
@@ -18657,6 +18660,12 @@ body method ScopePool::take_slot -> ^mut u8
           local _0 self: ScopePool
         null: ^mut u8
       block
+        if: void
+          unary !: bool
+            const SCOPE_RESERVES: bool
+          block
+            return: !
+              null: ^mut u8
         assign =
           field #14: ^mut u8
             local _0 self: ScopePool
@@ -19409,8 +19418,11 @@ body method ScopePool::has_stack -> bool
         return: !
           bool true: bool
     if: void
-      field #7: bool
-        local _0 self: ScopePool
+      binary ||: bool
+        field #7: bool
+          local _0 self: ScopePool
+        unary !: bool
+          const SCOPE_RESERVES: bool
       block
         return: !
           bool false: bool

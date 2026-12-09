@@ -1257,3 +1257,20 @@ parse error, which also lets a broken program reuse the clean one's checked `std
 had never seen `TypeMap` (under `TYPE_INFO`, on by default): they now choose as a default
 build does, through `dz_driver::cfg`, and `hir_typed`'s snapshot prints `TypeMap`. The containers keep their allocator field
 (the user's call, "Not now, String only"); T-0489 has the measurements.
+
+## Regions on 32 bits, and on the web (T-0479; 2026-12-09)
+
+The region stack's sizes did not fit a 32-bit `usize`: 16 GiB a thread and 8 slots of 1 GiB.
+They are now chosen by `#if POINTER_64` / `POINTER_32` (T-0499's flags): on 32 bits a stack
+of 256 MiB and 4 slots of 64 MiB, 512 MiB a thread at most, where the most any benchmark
+reached is `json`'s 152 MiB and three slots. A literal search of `std` found nothing else
+past 32 bits that is a `usize`: the hashes' constants are `u64`.
+
+D-0156 had put the web among the 32-bit targets with virtual memory. It has none:
+WebAssembly's memory is one range that only grows, and Emscripten's `mmap` is `malloc` and a
+zeroing, so a "reservation" of 256 MiB would take and zero 256 MiB per thread. The user
+chose heap chunks there from the start, D-0156's path for a target without virtual memory:
+`SCOPE_RESERVES`, false under `#if OS_WEB`, makes `has_stack` and `take_slot` answer no
+before they reserve. No 32-bit build runs yet (this machine has no 32-bit C library, and
+`dz` has no 32-bit Linux target); `std_ownership` checks `std` for the web, and T-0502's
+corpus under Node is the first run.

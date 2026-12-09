@@ -1,11 +1,50 @@
 /// How many chunk sizes the fallback's pool remembers giving back to the heap (`give`).
 const SCOPE_NOTED: usize = 16
 
-/// The address space each thread reserves for its region stack (D-0156): 16 GiB, so 8,191
-/// threads hold one at once in 128 TiB, where 64 GiB held 2,046; reserving costs the same at
-/// any size, 2.3 µs on Linux, and the most any benchmark's stack reached is `json`'s 152 MiB
-/// (T-0478). A stack that fills, or a thread past those, takes chunks from the heap.
-const SCOPE_STACK: usize = 17179869184
+#if POINTER_64 {
+    /// The address space each thread reserves for its region stack (D-0156): 16 GiB, so
+    /// 8,191 threads hold one at once in 128 TiB, where 64 GiB held 2,046; reserving costs
+    /// the same at any size, 2.3 µs on Linux, and the most any benchmark's stack reached is
+    /// `json`'s 152 MiB (T-0478). A stack that fills, or a thread past those, takes chunks
+    /// from the heap.
+    const SCOPE_STACK: usize = 17179869184
+
+    /// The address space of one slot, where an array that grows below the top of the stack
+    /// goes to grow where it is; and how many slots a thread has, reserved together the first
+    /// time one is needed. The most any benchmark held at once is 3 (`json`), the biggest 128
+    /// MiB (`parse_then_build`); an array past its slot, or a ninth, moves as it would
+    /// without slots, into its region's chunks (T-0478).
+    const SCOPE_SLOT: usize = 1073741824
+    const SCOPE_SLOTS: usize = 8
+}
+
+#if POINTER_32 {
+    /// A 32-bit process has about 3 GiB of address space, shared with its heap, its
+    /// libraries and every thread's stack (D-0156, T-0479). 256 MiB a thread, where the most
+    /// any benchmark's stack reached is `json`'s 152 MiB: ten threads take under a third of
+    /// it. A stack that fills takes chunks from the heap, so smaller is slower, never wrong.
+    const SCOPE_STACK: usize = 268435456
+
+    /// Four slots of 64 MiB, 256 MiB with the stack's: three is the most any benchmark held
+    /// at once (`json`). An array past 64 MiB moves into its region's chunks, as one past a
+    /// 64-bit slot's 1 GiB does.
+    const SCOPE_SLOT: usize = 67108864
+    const SCOPE_SLOTS: usize = 4
+}
+
+#if OS_WEB {
+    /// Whether the target can reserve address space and commit it as it is used, which the
+    /// stack and the slots are built on (D-0156); where it cannot, regions take their chunks
+    /// from the heap from the start, as on a thread whose reservation fails. The web cannot
+    /// (the user's call, 2026-12-09, T-0479): WebAssembly's memory is one range that only
+    /// grows, with no holes and nothing given back, and Emscripten's `mmap` is `malloc` and
+    /// a zeroing, so a reservation there would take and zero all of it at once.
+    const SCOPE_RESERVES: bool = false
+} #else {
+    /// Whether the target can reserve address space and commit it as it is used: see the
+    /// web's.
+    const SCOPE_RESERVES: bool = true
+}
 
 /// What the region stack commits at a time, past what it needs.
 const SCOPE_COMMIT: usize = 1048576
@@ -28,13 +67,6 @@ const SCOPE_SITE_PROBES: usize = 8
 /// comes down to what it uses now, and the memory above goes back.
 const SCOPE_DECAY: usize = 16
 
-/// The address space of one slot, where an array that grows below the top of the stack goes
-/// to grow where it is; and how many slots a thread has, reserved together the first time
-/// one is needed. The most any benchmark held at once is 3 (`json`), the biggest 128 MiB
-/// (`parse_then_build`); an array past its slot, or a ninth, moves as it would without
-/// slots, into its region's chunks (T-0478).
-const SCOPE_SLOT: usize = 1073741824
-const SCOPE_SLOTS: usize = 8
 
 /// Bytes at the start of a slot: the region's slots before and after it. 64, so what follows
 /// is aligned for anything a region holds.
@@ -113,6 +145,9 @@ struct ScopePool {
     /// that many, or null when every slot is held.
     pub(module) fn take_slot(&mut self, bytes: usize) -> ^mut u8 in self@* {
         if m_slots == null {
+            if !SCOPE_RESERVES {
+                return null
+            }
             m_slots = pages_reserve(SCOPE_SLOTS * SCOPE_SLOT)
             if m_slots == null {
                 return null
@@ -380,7 +415,7 @@ struct ScopePool {
         if m_base != null {
             return true
         }
-        if m_no_stack {
+        if m_no_stack || !SCOPE_RESERVES {
             return false
         }
         m_base = pages_reserve(SCOPE_STACK)
