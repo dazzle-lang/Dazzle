@@ -46,9 +46,76 @@ after it is shaped. `Time::sleep` meets the same wall: it cannot block a page.
 Which it is decides whether this is a language or `std` change (a §21 row if the spelling of a
 program changes) or only build work.
 
-**Where the code is**
+## The options, written up for the user (2026-12-09)
 
-| Piece | Where |
-|---|---|
-| The games written as a blocking loop | `examples/breakout/src/main.dz`, `examples/roguelike/src/main.dz` |
-| `Time::sleep` | `crates/dz_project/src/std/time/` |
+Option 2 as first written has `std` own the loop, which the user ruled out for every kind of
+program on 2026-12-06 ("makes no sense for the language to know about frames", T-0065): `dz`
+and `std` stay out of frames and game loops. So it is written below as the program's own
+code, which is how raylib's and SDL's own web examples do it.
+
+**A. Asyncify, for every web build.** The game's `while` loop stays as it is. Emscripten
+rewrites the program so that a call which must wait returns to the browser and later resumes
+where it was. Something in the loop must make that call each frame: raylib's
+`WindowShouldClose` does it on the web when built with Asyncify (it sleeps 16 ms there), so
+breakout would run unchanged; a game on another library yields through `Time::sleep`, which
+on the web becomes `emscripten_sleep`.
+
+- For: M18's criterion as written, "from the same source that runs on the desktop"; nothing
+  changes in the language, `std`'s API or any game; a desktop game is on the web the day it
+  builds.
+- Against: the program gets larger and slower, since every function that can reach a yield
+  is rewritten to save and restore its locals. Emscripten's documentation puts it at roughly
+  half again the code size and a comparable slowdown on the paths it touches, less when the
+  build lists which functions can yield. Its fit with threads on the web (T-0503) is to be
+  checked. A newer browser feature, JSPI, does the same without rewriting the program;
+  whether every browser has it yet is to be checked before relying on it.
+- What it costs to build: a flag in T-0501's `emcc` line, and `Time::sleep` on the web.
+
+**B. The program's own callback, under `#if OS_WEB`.** The game keeps its desktop loop, and
+beside it, for the web, hands the browser a function to call once a frame, through
+Emscripten's `emscripten_set_main_loop_arg`, read from `emscripten.h` as any C header is:
+
+```dz
+fn main() {
+    let mut game = Game()
+    rl::InitWindow(800, 450, "breakout")
+    #if OS_WEB {
+        em::emscripten_set_main_loop_arg(frame, &mut game, 0, true)
+    } #else {
+        while !rl::WindowShouldClose() {
+            frame(&mut game)
+        }
+    }
+}
+```
+
+- For: no cost in size or speed; nothing in `dz` or `std` knows about frames; it is the
+  pattern every C game on the web uses.
+- Against: every game written for the web is written twice in `main`, and a desktop game
+  does not run on the web until someone adds it. Its state must outlive `main`, since the
+  browser calls `frame` after `main` has returned (`emscripten_set_main_loop_arg`'s last
+  argument, `true`, makes `main` not return, which keeps `game` alive; to be checked against
+  how Dazzle's drops run). A Dazzle function handed to C as a callback with a `^mut void`
+  argument must be something the language allows; what that takes is to be checked.
+- What it costs to build: maybe nothing in the compiler; examples and a page in the docs.
+
+**C. Both.** Asyncify on by default for `--target web`, so every desktop game runs there
+unchanged, and B as the way a game that cares about size or speed avoids it, with a build
+option (`[build]` in the manifest) to turn Asyncify off for such a game.
+
+**Recommendation: C.** It meets M18's criterion with no change to any game, keeps `dz` and
+`std` free of frames, and leaves the faster shape to the games that need it. Breakout in a
+browser (T-0504) measures both, size and frame time, which decides whether Asyncify should
+stay the default.
+
+## Decided by the user (2026-12-09)
+
+**Both, and Asyncify is the default** ("No, have both, the default is asyncify"): a desktop
+game builds for the web unchanged, its blocking loop and all; a game may instead hand the
+browser its frame function under `#if OS_WEB` (option B) and turn Asyncify off in its
+manifest, for the size and speed back.
+
+**The profiler says what Asyncify costs** (T-0442), in the build that has it, rather than by
+building without it to compare: "the profiler would say that asincify is using 1ms per
+frame", so a developer knows what removing it would gain before doing the work. How it
+measures that is T-0442's.

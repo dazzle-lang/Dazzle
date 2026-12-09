@@ -48,7 +48,7 @@ design for review, not built yet):
   `log = "warn"`, since it picks one of five and a flag holds no value.
 - **`println!` is never removed**: a command-line tool's or a web service's output is its job.
   Developer output is a **logging** macro instead, which `std` has none of today. As Odin's
-  `core:log`: five levels (`log::debug!`, `info!`, `warn!`, `error!`, `fatal!`), format
+  `core:log`, but four levels (`log_debug!`, `log_info!`, `log_warn!`, `log_error!`; settled 2026-12-09), format
   strings checked at compile time as `println!`'s are, the location added; the profile sets the
   lowest level, and a call below it compiles to nothing; a sink the program may replace at
   start (standard error by default), so a game can show its log in its own console. Dazzle
@@ -69,3 +69,17 @@ profile may inherit another's flags.
 **Also settled with the user, 2026-12-06:**
 - **`std`'s flags are global**, bare in every package as `DEBUG`, `RELEASE` and `SHIPPING` are: `flags = ["CHEATS", "PROFILE", "TRACK_MEMORY"]`, `#if PROFILE`. Their names are reserved, as the built-ins' are.
 - **A flag as a value: `#flag(CHEATS)`**, an intrinsic beside `#file` (§12.7) giving a constant `bool`, usable wherever a value is: `let cheats = #flag(CHEATS)`, `if #flag(CHEATS) && key_pressed(Key::F1) { … }`. Today a value needs a `const` per flag set under `#if` (§12.10). Unlike `#if`'s inactive branch, which is parsed and not checked (for code that cannot compile everywhere), code under `if #flag(X)` is checked in every build and only its dead branch is removed by the C compiler, so it cannot rot in a build that leaves it out. An unknown name is an error, as in `#if`; it reads any flag by name and looks for none in particular.
+
+## The user's answers of 2026-12-09 (T-0442)
+
+- **`--profile` is the profiler's** (T-0442): named builds, if they stay, need another name.
+- **Instead of named builds, flags on the command line**, as C++'s `-D`: "maybe we do like
+  cpp: --flags PROFILE, so that it can also use our custom project flags". `--flag NAME`
+  exists already for one build. The profiler in a release build is `--release --profile`
+  (T-0442). Open: whether named builds are still wanted beside `--flag` (a combination the
+  editor's F5 or CI picks by name).
+- **Four log levels**, `log_debug!`, `log_info!`, `log_warn!`, `log_error!`, so none reads as
+  `error(…)`, which fails a function (T-0442): `log_error!` is a failure the program
+  handles and carries on from, such as a file it could not read. No `fatal!`: the user chose
+  one first, then dropped it for `panic!`, which gives a stack trace even for a missing data
+  file, and which now writes to the log and flushes it before it aborts (T-0442).
