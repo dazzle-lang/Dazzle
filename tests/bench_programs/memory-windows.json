@@ -1,18 +1,18 @@
 {
   "system": "windows",
-  "date": "2026-12-08",
-  "time": "23:57",
-  "commit": "e80ab0f",
+  "date": "2026-12-09",
+  "time": "15:58",
+  "commit": "14cc8c4",
   "machine": {
-    "cpu": "Intel64 Family 6 Model 158 Stepping 9, GenuineIntel",
-    "cores": 8,
-    "os": "Windows-10-10.0.19045-SP0",
-    "commit": "e80ab0f7",
+    "cpu": "Intel64 Family 6 Model 191 Stepping 2, GenuineIntel",
+    "cores": 20,
+    "os": "Windows-10-10.0.26100-SP0",
+    "commit": "14cc8c4e",
     "load_before": null,
     "cc": "cl",
     "compiler": "usage: cl [ option... ] filename... [ /link linkoption... ]"
   },
-  "runs": 3,
+  "runs": 5,
   "builds": [
     "heap",
     "current",
@@ -22,314 +22,314 @@
     {
       "program": "frame_systems",
       "build": "heap",
-      "seconds": 4.6114,
+      "seconds": 2.6137,
       "ratio": 1.0,
-      "peak_kib": 20500,
-      "faults": 876614
+      "peak_kib": 20740,
+      "faults": 841075
     },
     {
       "program": "frame_systems",
       "build": "current",
-      "seconds": 3.4898,
-      "ratio": 0.757,
-      "peak_kib": 24532,
-      "faults": 11772
+      "seconds": 2.0028,
+      "ratio": 0.766,
+      "peak_kib": 24888,
+      "faults": 11964
     },
     {
       "program": "frame_systems",
       "build": "0.4",
-      "seconds": 6.964,
-      "ratio": 1.51,
-      "peak_kib": 20352,
-      "faults": 820869
+      "seconds": 6.4333,
+      "ratio": 2.461,
+      "peak_kib": 20644,
+      "faults": 824097
     },
     {
       "program": "frame_temps",
       "build": "heap",
-      "seconds": 1.407,
+      "seconds": 0.9409,
       "ratio": 1.0,
-      "peak_kib": 10712,
-      "faults": 940570
+      "peak_kib": 11104,
+      "faults": 901871
     },
     {
       "program": "frame_temps",
       "build": "current",
-      "seconds": 0.4888,
-      "ratio": 0.347,
-      "peak_kib": 9816,
-      "faults": 3419
+      "seconds": 0.2962,
+      "ratio": 0.315,
+      "peak_kib": 10120,
+      "faults": 3581
     },
     {
       "program": "frame_temps",
       "build": "0.4",
-      "seconds": 1.3515,
-      "ratio": 0.961,
-      "peak_kib": 10792,
-      "faults": 889328
+      "seconds": 0.8806,
+      "ratio": 0.936,
+      "peak_kib": 11088,
+      "faults": 841928
     },
     {
       "program": "astar",
       "build": "heap",
-      "seconds": 0.5815,
+      "seconds": 0.4075,
       "ratio": 1.0,
-      "peak_kib": 11176,
-      "faults": 41036
+      "peak_kib": 11468,
+      "faults": 40022
     },
     {
       "program": "astar",
       "build": "current",
-      "seconds": 0.5278,
-      "ratio": 0.908,
-      "peak_kib": 13156,
-      "faults": 8389
+      "seconds": 0.3788,
+      "ratio": 0.929,
+      "peak_kib": 13396,
+      "faults": 8549
     },
     {
       "program": "astar",
       "build": "0.4",
-      "seconds": 0.6277,
-      "ratio": 1.079,
-      "peak_kib": 10912,
-      "faults": 41534
+      "seconds": 0.4089,
+      "ratio": 1.003,
+      "peak_kib": 11220,
+      "faults": 41596
     },
     {
       "program": "words",
       "build": "heap",
-      "seconds": 0.3091,
+      "seconds": 0.1858,
       "ratio": 1.0,
-      "peak_kib": 33988,
-      "faults": 14918
+      "peak_kib": 32048,
+      "faults": 15872
     },
     {
       "program": "words",
       "build": "current",
-      "seconds": 0.3295,
-      "ratio": 1.066,
-      "peak_kib": 34048,
-      "faults": 10857
-    },
-    {
-      "program": "words",
-      "build": "0.4",
-      "seconds": 0.3025,
-      "ratio": 0.979,
-      "peak_kib": 34032,
-      "faults": 14923
-    },
-    {
-      "program": "expr",
-      "build": "heap",
-      "seconds": 0.3633,
-      "ratio": 1.0,
-      "peak_kib": 113744,
-      "faults": 50020
-    },
-    {
-      "program": "expr",
-      "build": "current",
-      "seconds": 0.2501,
-      "ratio": 0.688,
-      "peak_kib": 90956,
-      "faults": 23472
-    },
-    {
-      "program": "expr",
-      "build": "0.4",
-      "seconds": 0.2585,
-      "ratio": 0.711,
-      "peak_kib": 113752,
-      "faults": 50017
-    },
-    {
-      "program": "json",
-      "build": "heap",
-      "seconds": 0.4133,
-      "ratio": 1.0,
-      "peak_kib": 173736,
-      "faults": 58636
-    },
-    {
-      "program": "json",
-      "build": "current",
-      "seconds": 0.3502,
-      "ratio": 0.847,
-      "peak_kib": 174172,
-      "faults": 43827
-    },
-    {
-      "program": "json",
-      "build": "0.4",
-      "seconds": 0.3198,
-      "ratio": 0.774,
-      "peak_kib": 177456,
-      "faults": 60318
-    },
-    {
-      "program": "generics",
-      "build": "heap",
-      "seconds": 0.989,
-      "ratio": 1.0,
-      "peak_kib": 19176,
-      "faults": 17839
-    },
-    {
-      "program": "generics",
-      "build": "current",
-      "seconds": 0.9935,
-      "ratio": 1.005,
-      "peak_kib": 20168,
-      "faults": 6267
-    },
-    {
-      "program": "generics",
-      "build": "0.4",
-      "seconds": 0.9975,
-      "ratio": 1.009,
-      "peak_kib": 18784,
-      "faults": 17539
-    },
-    {
-      "program": "load_once",
-      "build": "heap",
-      "seconds": 0.2187,
-      "ratio": 1.0,
-      "peak_kib": 137692,
-      "faults": 129615
-    },
-    {
-      "program": "load_once",
-      "build": "current",
-      "seconds": 0.2077,
-      "ratio": 0.95,
-      "peak_kib": 137828,
-      "faults": 97046
-    },
-    {
-      "program": "load_once",
-      "build": "0.4",
-      "seconds": 0.2174,
-      "ratio": 0.994,
-      "peak_kib": 137760,
-      "faults": 129627
-    },
-    {
-      "program": "parse_then_build",
-      "build": "heap",
-      "seconds": 1.0738,
-      "ratio": 1.0,
-      "peak_kib": 217132,
-      "faults": 140023
-    },
-    {
-      "program": "parse_then_build",
-      "build": "current",
-      "seconds": 0.7583,
-      "ratio": 0.706,
-      "peak_kib": 217020,
-      "faults": 115954
-    },
-    {
-      "program": "parse_then_build",
-      "build": "0.4",
-      "seconds": 0.7217,
-      "ratio": 0.672,
-      "peak_kib": 333724,
-      "faults": 132086
-    },
-    {
-      "program": "raytrace",
-      "build": "heap",
-      "seconds": 1.1145,
-      "ratio": 1.0,
-      "peak_kib": 7112,
-      "faults": 1951
-    },
-    {
-      "program": "raytrace",
-      "build": "current",
-      "seconds": 1.1269,
-      "ratio": 1.011,
-      "peak_kib": 7196,
-      "faults": 1963
-    },
-    {
-      "program": "raytrace",
-      "build": "0.4",
-      "seconds": 1.1104,
-      "ratio": 0.996,
-      "peak_kib": 7124,
-      "faults": 1954
-    },
-    {
-      "program": "nbody",
-      "build": "heap",
-      "seconds": 0.8872,
-      "ratio": 1.0,
-      "peak_kib": 5996,
-      "faults": 1653
-    },
-    {
-      "program": "nbody",
-      "build": "current",
-      "seconds": 0.9038,
-      "ratio": 1.019,
-      "peak_kib": 6148,
-      "faults": 1703
-    },
-    {
-      "program": "nbody",
-      "build": "0.4",
-      "seconds": 0.9301,
-      "ratio": 1.048,
-      "peak_kib": 6032,
-      "faults": 1661
-    },
-    {
-      "program": "ecs",
-      "build": "heap",
-      "seconds": 0.5881,
-      "ratio": 1.0,
-      "peak_kib": 6000,
-      "faults": 1600
-    },
-    {
-      "program": "ecs",
-      "build": "current",
-      "seconds": 0.5859,
-      "ratio": 0.996,
-      "peak_kib": 6168,
-      "faults": 1628
-    },
-    {
-      "program": "ecs",
-      "build": "0.4",
-      "seconds": 0.5867,
-      "ratio": 0.998,
-      "peak_kib": 6100,
-      "faults": 1615
-    },
-    {
-      "program": "short_threads",
-      "build": "heap",
-      "seconds": 2.5024,
-      "ratio": 1.0,
-      "peak_kib": 6208,
-      "faults": 72337
-    },
-    {
-      "program": "short_threads",
-      "build": "current",
-      "seconds": 2.7755,
-      "ratio": 1.109,
-      "peak_kib": 6160,
-      "faults": 92382
-    },
-    {
-      "program": "short_threads",
-      "build": "0.4",
-      "seconds": 2.4783,
+      "seconds": 0.184,
       "ratio": 0.99,
-      "peak_kib": 6008,
-      "faults": 79032
+      "peak_kib": 31432,
+      "faults": 9753
+    },
+    {
+      "program": "words",
+      "build": "0.4",
+      "seconds": 0.1913,
+      "ratio": 1.03,
+      "peak_kib": 34344,
+      "faults": 15168
+    },
+    {
+      "program": "expr",
+      "build": "heap",
+      "seconds": 0.2137,
+      "ratio": 1.0,
+      "peak_kib": 112272,
+      "faults": 50526
+    },
+    {
+      "program": "expr",
+      "build": "current",
+      "seconds": 0.1501,
+      "ratio": 0.702,
+      "peak_kib": 90100,
+      "faults": 23189
+    },
+    {
+      "program": "expr",
+      "build": "0.4",
+      "seconds": 0.1647,
+      "ratio": 0.771,
+      "peak_kib": 112320,
+      "faults": 50211
+    },
+    {
+      "program": "json",
+      "build": "heap",
+      "seconds": 0.2355,
+      "ratio": 1.0,
+      "peak_kib": 170468,
+      "faults": 55346
+    },
+    {
+      "program": "json",
+      "build": "current",
+      "seconds": 0.1809,
+      "ratio": 0.768,
+      "peak_kib": 154972,
+      "faults": 39073
+    },
+    {
+      "program": "json",
+      "build": "0.4",
+      "seconds": 0.196,
+      "ratio": 0.832,
+      "peak_kib": 177840,
+      "faults": 60393
+    },
+    {
+      "program": "generics",
+      "build": "heap",
+      "seconds": 0.7383,
+      "ratio": 1.0,
+      "peak_kib": 17636,
+      "faults": 16025
+    },
+    {
+      "program": "generics",
+      "build": "current",
+      "seconds": 0.716,
+      "ratio": 0.97,
+      "peak_kib": 18364,
+      "faults": 5907
+    },
+    {
+      "program": "generics",
+      "build": "0.4",
+      "seconds": 0.7285,
+      "ratio": 0.987,
+      "peak_kib": 19616,
+      "faults": 18010
+    },
+    {
+      "program": "load_once",
+      "build": "heap",
+      "seconds": 0.1422,
+      "ratio": 1.0,
+      "peak_kib": 138028,
+      "faults": 129786
+    },
+    {
+      "program": "load_once",
+      "build": "current",
+      "seconds": 0.1182,
+      "ratio": 0.831,
+      "peak_kib": 138180,
+      "faults": 97218
+    },
+    {
+      "program": "load_once",
+      "build": "0.4",
+      "seconds": 0.1425,
+      "ratio": 1.002,
+      "peak_kib": 138032,
+      "faults": 129797
+    },
+    {
+      "program": "parse_then_build",
+      "build": "heap",
+      "seconds": 0.5378,
+      "ratio": 1.0,
+      "peak_kib": 178776,
+      "faults": 112335
+    },
+    {
+      "program": "parse_then_build",
+      "build": "current",
+      "seconds": 0.3638,
+      "ratio": 0.676,
+      "peak_kib": 178816,
+      "faults": 96267
+    },
+    {
+      "program": "parse_then_build",
+      "build": "0.4",
+      "seconds": 0.4304,
+      "ratio": 0.8,
+      "peak_kib": 334132,
+      "faults": 132088
+    },
+    {
+      "program": "raytrace",
+      "build": "heap",
+      "seconds": 0.5752,
+      "ratio": 1.0,
+      "peak_kib": 7452,
+      "faults": 2121
+    },
+    {
+      "program": "raytrace",
+      "build": "current",
+      "seconds": 0.5875,
+      "ratio": 1.021,
+      "peak_kib": 7472,
+      "faults": 2121
+    },
+    {
+      "program": "raytrace",
+      "build": "0.4",
+      "seconds": 0.5775,
+      "ratio": 1.004,
+      "peak_kib": 7448,
+      "faults": 2118
+    },
+    {
+      "program": "nbody",
+      "build": "heap",
+      "seconds": 0.2512,
+      "ratio": 1.0,
+      "peak_kib": 6812,
+      "faults": 1885
+    },
+    {
+      "program": "nbody",
+      "build": "current",
+      "seconds": 0.2504,
+      "ratio": 0.997,
+      "peak_kib": 6972,
+      "faults": 1935
+    },
+    {
+      "program": "nbody",
+      "build": "0.4",
+      "seconds": 0.254,
+      "ratio": 1.011,
+      "peak_kib": 6872,
+      "faults": 1899
+    },
+    {
+      "program": "ecs",
+      "build": "heap",
+      "seconds": 0.3969,
+      "ratio": 1.0,
+      "peak_kib": 6740,
+      "faults": 1770
+    },
+    {
+      "program": "ecs",
+      "build": "current",
+      "seconds": 0.4,
+      "ratio": 1.008,
+      "peak_kib": 6824,
+      "faults": 1796
+    },
+    {
+      "program": "ecs",
+      "build": "0.4",
+      "seconds": 0.396,
+      "ratio": 0.998,
+      "peak_kib": 6740,
+      "faults": 1791
+    },
+    {
+      "program": "short_threads",
+      "build": "heap",
+      "seconds": 0.9051,
+      "ratio": 1.0,
+      "peak_kib": 6924,
+      "faults": 80237
+    },
+    {
+      "program": "short_threads",
+      "build": "current",
+      "seconds": 1.0034,
+      "ratio": 1.109,
+      "peak_kib": 6808,
+      "faults": 100196
+    },
+    {
+      "program": "short_threads",
+      "build": "0.4",
+      "seconds": 0.936,
+      "ratio": 1.034,
+      "peak_kib": 6724,
+      "faults": 105441
     }
   ]
 }
