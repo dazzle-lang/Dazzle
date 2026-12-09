@@ -8734,6 +8734,161 @@ body impl#55 method remove_str -> bool
             local _0 self: HashSet<String>
           local _1 v: &str
         none: bool?
+body field-default TypeMap.0 -> void
+  block
+    call-ctor List#0: List<Box<TypeMapEntry>>
+body field-default TypeMap.1 -> void
+  block
+    call-ctor HashMap#0: HashMap<Type, usize>
+body ctor TypeMap#0 -> void
+  param _0 self: TypeMap
+  block
+    (empty)
+body method TypeMap::len -> usize
+  param _0 self: TypeMap
+  block
+    return: !
+      call-method List::len: usize
+        field #0: List<Box<TypeMapEntry>>
+          local _0 self: TypeMap
+body method TypeMap::get -> (&T)?
+  param _0 self: TypeMap
+  block
+    let _1 id: Type
+      typeof T: Type
+    let _2 slot: usize
+      deref: usize
+        or: &usize
+          call-method HashMap::get: (&usize)?
+            field #1: HashMap<Type, usize>
+              local _0 self: TypeMap
+            ref: &Type
+              local _1 id: Type
+          return: !
+            none: (&T)?
+    let _4 entry: &TypeMapEntry
+      or: &TypeMapEntry
+        guarded: ^TypeMapEntry
+          guard _3 _guard
+          call-method Nullable::guard: Unguarded<TypeMapEntry>
+            call-method Index::index: &Box<TypeMapEntry>
+              field #0: List<Box<TypeMapEntry>>
+                local _0 self: TypeMap
+              local _2 slot: usize
+          call-method Nullable::ptr: ^mut TypeMapEntry
+            local _3 _guard: Unguarded<TypeMapEntry>
+        unreachable
+    if: void
+      unary !: bool
+        call-method Eq::eq: bool
+          call-method TypeMapEntry::stored: Type
+            local _4 entry: &TypeMapEntry
+          ref: &Type
+            local _1 id: Type
+      block
+        return: !
+          none: (&T)?
+    let _5 p: ^TypeMapEntry
+      local _4 entry: &TypeMapEntry
+    return: !
+      block-value: &T
+        block
+          ref: &T
+            field #0: T
+              index: TypeMapValue<T>
+                cast: ^TypeMapValue<T>
+                  local _5 p: ^TypeMapEntry
+                int 0: usize
+body method TypeMap::get_mut -> (&mut T)?
+  param _0 self: TypeMap
+  block
+    let _1 id: Type
+      typeof T: Type
+    let _2 slot: usize
+      deref: usize
+        or: &usize
+          call-method HashMap::get: (&usize)?
+            field #1: HashMap<Type, usize>
+              local _0 self: TypeMap
+            ref: &Type
+              local _1 id: Type
+          return: !
+            none: (&mut T)?
+    let _4 entry: &mut TypeMapEntry
+      or: &mut TypeMapEntry
+        guarded: ^mut TypeMapEntry
+          guard _3 _guard
+          call-method Nullable::guard: Unguarded<TypeMapEntry>
+            call-method IndexMut::index_mut: &mut Box<TypeMapEntry>
+              field #0: List<Box<TypeMapEntry>>
+                local _0 self: TypeMap
+              local _2 slot: usize
+          call-method Nullable::ptr: ^mut TypeMapEntry
+            local _3 _guard: Unguarded<TypeMapEntry>
+        unreachable
+    if: void
+      unary !: bool
+        call-method Eq::eq: bool
+          call-method TypeMapEntry::stored: Type
+            local _4 entry: &mut TypeMapEntry
+          ref: &Type
+            local _1 id: Type
+      block
+        return: !
+          none: (&mut T)?
+    let _5 p: ^mut TypeMapEntry
+      local _4 entry: &mut TypeMapEntry
+    return: !
+      block-value: &mut T
+        block
+          ref mut: &mut T
+            field #0: T
+              index: TypeMapValue<T>
+                cast: ^mut TypeMapValue<T>
+                  local _5 p: ^mut TypeMapEntry
+                int 0: usize
+body method TypeMap::insert -> void
+  param _0 self: TypeMap
+  param _1 value: T
+  param _2 loc: SourceLocation
+  block
+    if-let: void
+      call-method TypeMap::get_mut<T>: (&mut T)?
+        local _0 self: TypeMap
+      bind _3 existing
+      block
+        assign =
+          local _3 existing: &mut T
+          move: T
+            local _1 value: T
+        return: !
+    call-method HashMap::insert: void
+      field #1: HashMap<Type, usize>
+        local _0 self: TypeMap
+      typeof T: Type
+      call-method List::len: usize
+        field #0: List<Box<TypeMapEntry>>
+          local _0 self: TypeMap
+      local _2 loc: SourceLocation
+    call-method List::push: void
+      field #0: List<Box<TypeMapEntry>>
+        local _0 self: TypeMap
+      call-ctor Box#0: Box<TypeMapValue<T>>
+        struct-lit TypeMapValue: TypeMapValue<T>
+          #0
+            move: T
+              local _1 value: T
+        local _2 loc: SourceLocation
+      local _2 loc: SourceLocation
+body method TypeMapEntry::stored -> Type
+  param _0 self: TypeMapEntry
+  block
+    (empty)
+body method TypeMapValue::stored -> Type
+  param _0 self: TypeMapValue<T>
+  block
+    return: !
+      typeof T: Type
 body fn assert -> void
   param _0 cond: bool
   param _1 msg: &str
@@ -15772,7 +15927,6 @@ body impl#122 method alloc -> ^mut u8
                     local _4 raw: ^mut u8
                   cast: ^mut u8
                     local _6 at: usize
-    error
     return: !
       block-value: ^mut u8
         block
@@ -15785,7 +15939,20 @@ body impl#122 method realloc -> ^mut u8
   param _4 align: usize
   param _5 loc: SourceLocation
   block
-    error
+    if: void
+      binary &&: bool
+        binary !=: bool
+          local _1 p: ^mut u8
+          null: ^mut u8
+        binary <=: bool
+          local _4 align: usize
+          const HEAP_ALIGN: usize
+      block
+        return: !
+          call c_realloc: ^mut u8
+            local _1 p: ^mut u8
+            local _3 new_size: usize
+            local _5 loc: SourceLocation
     let _6 q: ^mut u8
       call-method Allocator::alloc: ^mut u8
         local _0 self: Heap
@@ -15835,7 +16002,12 @@ body impl#122 method free -> void
         null: ^mut u8
       block
         return: !
-    error
+    let _: _
+      binary +: usize
+        local _2 size: usize
+        cast: usize
+          field #2: u32
+            local _4 loc: SourceLocation
     if: void
       binary <=: bool
         local _3 align: usize
@@ -15880,7 +16052,6 @@ body ctor Rc#0 -> void
               local _3 size: usize
               local _4 align: usize
               local _2 loc: SourceLocation
-    error
     let _6 header: RcHeader
       struct-lit RcHeader: RcHeader
         #0
@@ -16310,7 +16481,6 @@ body method OwnerArena::release -> void
                 cast: ^mut usize
                   local _2 chunk: ^mut u8
                 int 1: usize
-            error
             call-method Allocator::free: void
               local _1 a: &mut Allocator
               local _2 chunk: ^mut u8
@@ -16330,7 +16500,6 @@ body method OwnerArena::release -> void
 body method OwnerArena::reset -> void
   param _0 self: OwnerArena
   block
-    error
     if: void
       call memory_checking: bool
       block
@@ -16728,11 +16897,9 @@ body impl#126 method free -> void
         local _2 size: usize
         local _3 align: usize
       block
-        error
         call c_free: void
           local _1 p: ^mut u8
         return: !
-    error
     if: void
       binary &&: bool
         binary &&: bool
@@ -16837,7 +17004,6 @@ body impl#126 method resize_in_place -> bool
       block
         return: !
           bool false: bool
-    error
     assign =
       field #3: usize
         local _0 self: OwnerArena
@@ -17879,7 +18045,6 @@ body method ScopeArena::free_large -> void
 body method ScopeArena::release_large -> void
   param _0 block: ^mut u8
   block
-    error
     call c_free: void
       local _0 block: ^mut u8
 body method ScopeArena::release -> void
@@ -17929,7 +18094,6 @@ body method ScopeArena::release -> void
                 cast: ^mut ^mut u8
                   local _3 chunk: ^mut u8
                 int 0: usize
-            error
             if: void
               call memory_checking: bool
               block
@@ -18032,20 +18196,86 @@ body impl#127 method realloc -> ^mut u8
       block
         return: !
           local _1 p: ^mut u8
-    error
-    error
-    let _6 q: ^mut u8
+    if: void
+      binary &&: bool
+        binary &&: bool
+          binary &&: bool
+            binary !=: bool
+              local _1 p: ^mut u8
+              null: ^mut u8
+            binary >=: bool
+              local _3 new_size: usize
+              const SCOPE_BIG: usize
+          binary <=: bool
+            local _4 align: usize
+            const SCOPE_SLOT_HEADER: usize
+        unary !: bool
+          call memory_checking: bool
+      block
+        let _6 q: ^mut u8
+          call-method ScopeArena::alloc_slot: ^mut u8
+            local _0 self: ScopeArena
+            local _3 new_size: usize
+        if: void
+          binary !=: bool
+            local _6 q: ^mut u8
+            null: ^mut u8
+          block
+            let _7 kept: usize
+              if: usize
+                binary <: bool
+                  local _2 old_size: usize
+                  local _3 new_size: usize
+                block
+                  local _2 old_size: usize
+                block
+                  block-value: usize
+                    block
+                      local _3 new_size: usize
+            block-value: void
+              block
+                builtin memcpy: void
+                  local _6 q: ^mut u8
+                  local _1 p: ^mut u8
+                  local _7 kept: usize
+            call-method Allocator::free: void
+              local _0 self: ScopeArena
+              local _1 p: ^mut u8
+              local _2 old_size: usize
+              local _4 align: usize
+              local _5 loc: SourceLocation
+            return: !
+              local _6 q: ^mut u8
+    if: void
+      binary &&: bool
+        binary &&: bool
+          binary !=: bool
+            local _1 p: ^mut u8
+            null: ^mut u8
+          call-assoc ScopeArena::is_large: bool
+            local _2 old_size: usize
+            local _4 align: usize
+        call-assoc ScopeArena::is_large: bool
+          local _3 new_size: usize
+          local _4 align: usize
+      block
+        return: !
+          call-method ScopeArena::realloc_large: ^mut u8
+            local _0 self: ScopeArena
+            local _1 p: ^mut u8
+            local _3 new_size: usize
+    let _8 q: ^mut u8
       call-method ScopeArena::take_spare: ^mut u8
         local _0 self: ScopeArena
         local _3 new_size: usize
         local _4 align: usize
     if: void
       binary ==: bool
-        local _6 q: ^mut u8
+        local _8 q: ^mut u8
         null: ^mut u8
       block
         assign =
-          local _6 q: ^mut u8
+          local _8 q: ^mut u8
           call-method Allocator::alloc: ^mut u8
             local _0 self: ScopeArena
             local _3 new_size: usize
@@ -18056,7 +18286,7 @@ body impl#127 method realloc -> ^mut u8
         local _1 p: ^mut u8
         null: ^mut u8
       block
-        let _7 kept: usize
+        let _9 kept: usize
           if: usize
             binary <: bool
               local _2 old_size: usize
@@ -18070,9 +18300,9 @@ body impl#127 method realloc -> ^mut u8
         block-value: void
           block
             builtin memcpy: void
-              local _6 q: ^mut u8
+              local _8 q: ^mut u8
               local _1 p: ^mut u8
-              local _7 kept: usize
+              local _9 kept: usize
         call-method Allocator::free: void
           local _0 self: ScopeArena
           local _1 p: ^mut u8
@@ -18080,7 +18310,7 @@ body impl#127 method realloc -> ^mut u8
           local _4 align: usize
           local _5 loc: SourceLocation
     return: !
-      local _6 q: ^mut u8
+      local _8 q: ^mut u8
 body impl#127 method free -> void
   param _0 self: ScopeArena
   param _1 p: ^mut u8
@@ -18124,7 +18354,6 @@ body impl#127 method free -> void
               local _0 self: ScopeArena
               local _1 p: ^mut u8
             return: !
-    error
     if: void
       local _5 here: bool
       block
@@ -18148,7 +18377,28 @@ body impl#127 method free -> void
                 local _0 self: ScopeArena
               local _7 offset: usize
             return: !
-    error
+    if: void
+      binary &&: bool
+        binary >=: bool
+          local _2 size: usize
+          int 16: usize
+        unary !: bool
+          call memory_checking: bool
+      block
+        let _8 discarded: bool
+          binary &&: bool
+            binary >=: bool
+              local _2 size: usize
+              const SCOPE_DISCARD: usize
+            call-method ScopeArena::discard: bool
+              local _0 self: ScopeArena
+              local _1 p: ^mut u8
+              local _2 size: usize
+        call-method ScopeArena::keep_spare: void
+          local _0 self: ScopeArena
+          local _1 p: ^mut u8
+          local _2 size: usize
+          local _8 discarded: bool
     let _: _
       field #2: u32
         local _4 loc: SourceLocation
@@ -18262,7 +18512,6 @@ body impl#127 method resize_in_place -> bool
           field #2: usize
             local _0 self: ScopeArena
           local _7 cap: usize
-    error
     assign =
       field #1: usize
         local _0 self: ScopeArena
@@ -19805,7 +20054,6 @@ body method TempArena::reset -> void
             local _4 prev: ^mut u8
             null: ^mut u8
           block
-            error
             call c_free: void
               local _3 chunk: ^mut u8
             assign =
@@ -19817,7 +20065,6 @@ body method TempArena::reset -> void
                 cast: ^mut ^mut u8
                   local _3 chunk: ^mut u8
                 int 0: usize
-        error
         assign =
           field #0: ^mut u8
             local _0 self: TempArena
@@ -20081,7 +20328,21 @@ body impl#130 method free -> void
   param _3 align: usize
   param _4 loc: SourceLocation
   block
-    error
+    let _: _
+      binary &&: bool
+        binary &&: bool
+          binary !=: bool
+            local _1 p: ^mut u8
+            null: ^mut u8
+          binary >: bool
+            binary +: usize
+              local _2 size: usize
+              local _3 align: usize
+            int 0: usize
+        binary >: bool
+          field #2: u32
+            local _4 loc: SourceLocation
+          int 0: u32
 body impl#130 method resize_in_place -> bool
   param _0 self: TempArena
   param _1 p: ^mut u8
@@ -22498,21 +22759,18 @@ body field-default String.0 -> void
       int 0: usize
 body field-default String.1 -> void
   block
-    int 0: usize
-body field-default String.2 -> void
-  block
-    const Allocators::Global: &mut Allocator
+    null: ^mut Allocator
 body ctor String#0 -> void
   param _0 self: String
   param _1 s: &str
   param _2 loc: SourceLocation
   block
-    assign =
-      field #2: ^mut Allocator
-        local _0 self: String
-      block-value: ^mut Allocator
-        block
-          intrinsic #placement: ^mut Allocator
+    call-method String::set_word: void
+      local _0 self: String
+      call string_placed: usize
+        block-value: ^mut Allocator
+          block
+            intrinsic #placement: ^mut Allocator
     call-method String::push_str: void
       local _0 self: String
       local _1 s: &str
@@ -22539,16 +22797,63 @@ body method String::from_utf8 -> String?
       call-ctor String#0: String
         local _2 text: &str
         local _1 loc: SourceLocation
-body method String::byte_len -> usize
+body method String::word -> usize
+  param _0 self: String
+  block
+    let _1 at: ^^mut Allocator
+      ref: &^mut Allocator
+        field #1: ^mut Allocator
+          local _0 self: String
+    return: !
+      block-value: usize
+        block
+          index: usize
+            cast: ^usize
+              local _1 at: ^^mut Allocator
+            int 0: usize
+body method String::set_word -> void
+  param _0 self: String
+  param _1 w: usize
+  block
+    let _2 at: ^^mut Allocator
+      ref: &^mut Allocator
+        field #1: ^mut Allocator
+          local _0 self: String
+    block-value: void
+      block
+        assign =
+          index: usize
+            cast: ^mut usize
+              local _2 at: ^^mut Allocator
+            int 0: usize
+          local _1 w: usize
+body method String::is_long -> bool
   param _0 self: String
   block
     return: !
-      binary &: usize
-        field #1: usize
+      binary >=: bool
+        call-method String::word: usize
           local _0 self: String
-        binary -: usize
-          const STRING_ON_HEAP: usize
-          int 1: usize
+        const STRING_LONG: usize
+body method String::byte_len -> usize
+  param _0 self: String
+  block
+    let _1 w: usize
+      call-method String::word: usize
+        local _0 self: String
+    if: void
+      binary >=: bool
+        local _1 w: usize
+        const STRING_LONG: usize
+      block
+        return: !
+          binary -: usize
+            local _1 w: usize
+            const STRING_LONG: usize
+    return: !
+      binary >>: usize
+        local _1 w: usize
+        const STRING_LEN_SHIFT: usize
 body method String::is_empty -> bool
   param _0 self: String
   block
@@ -22557,21 +22862,25 @@ body method String::is_empty -> bool
         call-method String::byte_len: usize
           local _0 self: String
         int 0: usize
+body method String::room -> usize
+  param _0 self: String
+  block
+    return: !
+      index: usize
+        field #0: [2]usize
+          local _0 self: String
+        int 1: usize
 body method String::capacity -> usize
   param _0 self: String
   block
     if: void
-      binary >=: bool
-        field #1: usize
-          local _0 self: String
-        const STRING_ON_HEAP: usize
+      call-method String::is_long: bool
+        local _0 self: String
       block
         return: !
           binary -: usize
-            index: usize
-              field #0: [2]usize
-                local _0 self: String
-              int 1: usize
+            call-method String::room: usize
+              local _0 self: String
             int 1: usize
     return: !
       const STRING_INLINE: usize
@@ -22611,13 +22920,83 @@ body method String::push_str -> void
         int 0: usize
       block
         return: !
-    let _3 len: usize
+    let _3 w: usize
+      call-method String::word: usize
+        local _0 self: String
+    if: void
+      binary &&: bool
+        binary >=: bool
+          local _3 w: usize
+          const STRING_LONG: usize
+        unary !: bool
+          call memory_checking: bool
+      block
+        let _4 len: usize
+          binary -: usize
+            local _3 w: usize
+            const STRING_LONG: usize
+        if: void
+          binary <: bool
+            binary +: usize
+              local _4 len: usize
+              len: usize
+                local _1 s: &str
+            index: usize
+              field #0: [2]usize
+                local _0 self: String
+              int 1: usize
+          block
+            block-value: void
+              block
+                builtin destroy: void
+                  index: usize
+                    field #0: [2]usize
+                      local _0 self: String
+                    int 1: usize
+            let _5 p: ^mut u8
+              block-value: ^mut u8
+                block
+                  cast: ^mut u8
+                    index: usize
+                      field #0: [2]usize
+                        local _0 self: String
+                      int 0: usize
+            block-value: void
+              block
+                builtin memcpy: void
+                  ref mut: &mut u8
+                    index: u8
+                      local _5 p: ^mut u8
+                      local _4 len: usize
+                  data-ptr: ^u8
+                    cast: &[]u8
+                      local _1 s: &str
+                  len: usize
+                    local _1 s: &str
+            block-value: void
+              block
+                assign =
+                  index: u8
+                    local _5 p: ^mut u8
+                    binary +: usize
+                      local _4 len: usize
+                      len: usize
+                        local _1 s: &str
+                  int 0: u8
+            call-method String::set_word: void
+              local _0 self: String
+              binary +: usize
+                local _3 w: usize
+                len: usize
+                  local _1 s: &str
+            return: !
+    let _6 len: usize
       call-method String::byte_len: usize
         local _0 self: String
     if: void
       binary >: bool
         binary +: usize
-          local _3 len: usize
+          local _6 len: usize
           len: usize
             local _1 s: &str
         call-method String::capacity: usize
@@ -22626,13 +23005,13 @@ body method String::push_str -> void
         call-method String::make_room: void
           local _0 self: String
           binary +: usize
-            local _3 len: usize
+            local _6 len: usize
             len: usize
               local _1 s: &str
           local _2 loc: SourceLocation
     call-method String::show_room: void
       local _0 self: String
-    let _4 p: ^mut u8
+    let _7 p: ^mut u8
       call-method String::start: ^mut u8
         local _0 self: String
     block-value: void
@@ -22640,8 +23019,8 @@ body method String::push_str -> void
         builtin memcpy: void
           ref mut: &mut u8
             index: u8
-              local _4 p: ^mut u8
-              local _3 len: usize
+              local _7 p: ^mut u8
+              local _6 len: usize
           data-ptr: ^u8
             cast: &[]u8
               local _1 s: &str
@@ -22650,7 +23029,7 @@ body method String::push_str -> void
     call-method String::set_len: void
       local _0 self: String
       binary +: usize
-        local _3 len: usize
+        local _6 len: usize
         len: usize
           local _1 s: &str
 body method String::push -> void
@@ -22666,11 +23045,15 @@ body method String::push -> void
         local _3 cp: u32
         int 128: u32
       block
+        let _4 w: usize
+          call-method String::word: usize
+            local _0 self: String
         if: void
           binary <: bool
-            field #1: usize
-              local _0 self: String
-            const STRING_INLINE: usize
+            local _4 w: usize
+            binary <<: usize
+              const STRING_INLINE: usize
+              const STRING_LEN_SHIFT: usize
           block
             block-value: void
               block
@@ -22679,73 +23062,136 @@ body method String::push -> void
                     field #0: [2]usize
                       local _0 self: String
                     int 1: usize
-            let _4 inside: ^usize
+            let _5 inside: ^usize
               ref: &usize
                 index: usize
                   field #0: [2]usize
                     local _0 self: String
                   int 0: usize
-            let _5 p: ^mut u8
+            let _6 p: ^mut u8
               block-value: ^mut u8
                 block
                   cast: ^mut u8
-                    local _4 inside: ^usize
+                    local _5 inside: ^usize
+            let _7 len: usize
+              binary >>: usize
+                local _4 w: usize
+                const STRING_LEN_SHIFT: usize
             block-value: void
               block
                 assign =
                   index: u8
-                    local _5 p: ^mut u8
-                    field #1: usize
-                      local _0 self: String
+                    local _6 p: ^mut u8
+                    local _7 len: usize
                   cast: u8
                     local _3 cp: u32
             block-value: void
               block
                 assign =
                   index: u8
-                    local _5 p: ^mut u8
+                    local _6 p: ^mut u8
                     binary +: usize
-                      field #1: usize
-                        local _0 self: String
+                      local _7 len: usize
                       int 1: usize
                   int 0: u8
-            assign +=
-              field #1: usize
-                local _0 self: String
-              int 1: usize
+            call-method String::set_word: void
+              local _0 self: String
+              binary +: usize
+                local _4 w: usize
+                const STRING_LEN_ONE: usize
             return: !
-        let _6 len: usize
+        if: void
+          binary &&: bool
+            binary >=: bool
+              local _4 w: usize
+              const STRING_LONG: usize
+            unary !: bool
+              call memory_checking: bool
+          block
+            let _8 len: usize
+              binary -: usize
+                local _4 w: usize
+                const STRING_LONG: usize
+            if: void
+              binary <: bool
+                binary +: usize
+                  local _8 len: usize
+                  int 1: usize
+                index: usize
+                  field #0: [2]usize
+                    local _0 self: String
+                  int 1: usize
+              block
+                block-value: void
+                  block
+                    builtin destroy: void
+                      index: usize
+                        field #0: [2]usize
+                          local _0 self: String
+                        int 1: usize
+                let _9 p: ^mut u8
+                  block-value: ^mut u8
+                    block
+                      cast: ^mut u8
+                        index: usize
+                          field #0: [2]usize
+                            local _0 self: String
+                          int 0: usize
+                block-value: void
+                  block
+                    assign =
+                      index: u8
+                        local _9 p: ^mut u8
+                        local _8 len: usize
+                      cast: u8
+                        local _3 cp: u32
+                block-value: void
+                  block
+                    assign =
+                      index: u8
+                        local _9 p: ^mut u8
+                        binary +: usize
+                          local _8 len: usize
+                          int 1: usize
+                      int 0: u8
+                call-method String::set_word: void
+                  local _0 self: String
+                  binary +: usize
+                    local _4 w: usize
+                    int 1: usize
+                return: !
+        let _10 len: usize
           call-method String::byte_len: usize
             local _0 self: String
         if: void
           binary ==: bool
-            local _6 len: usize
+            local _10 len: usize
             call-method String::capacity: usize
               local _0 self: String
           block
             call-method String::make_room: void
               local _0 self: String
               binary +: usize
-                local _6 len: usize
+                local _10 len: usize
                 int 1: usize
               local _2 loc: SourceLocation
         call-method String::show_room: void
           local _0 self: String
-        let _7 p: ^mut u8
+        let _11 p: ^mut u8
           call-method String::start: ^mut u8
             local _0 self: String
         block-value: void
           block
             assign =
               index: u8
-                local _7 p: ^mut u8
-                local _6 len: usize
+                local _11 p: ^mut u8
+                local _10 len: usize
               cast: u8
                 local _3 cp: u32
         call-method String::set_len: void
           local _0 self: String
           binary +: usize
-            local _6 len: usize
+            local _10 len: usize
             int 1: usize
         return: !
     call-method String::push_encoded: void
@@ -23123,10 +23569,8 @@ body method String::start -> ^mut u8
   param _0 self: String
   block
     if: void
-      binary >=: bool
-        field #1: usize
-          local _0 self: String
-        const STRING_ON_HEAP: usize
+      call-method String::is_long: bool
+        local _0 self: String
       block
         return: !
           block-value: ^mut u8
@@ -23170,22 +23614,33 @@ body method String::set_len -> void
             local _2 p: ^mut u8
             local _1 n: usize
           int 0: u8
-    assign =
-      field #1: usize
+    let _3 w: usize
+      call-method String::word: usize
         local _0 self: String
-      if: usize
-        binary >=: bool
-          field #1: usize
-            local _0 self: String
-          const STRING_ON_HEAP: usize
-        block
-          binary |: usize
+    if: void
+      binary >=: bool
+        local _3 w: usize
+        const STRING_LONG: usize
+      block
+        call-method String::set_word: void
+          local _0 self: String
+          binary +: usize
+            const STRING_LONG: usize
             local _1 n: usize
-            const STRING_ON_HEAP: usize
-        block
-          block-value: usize
-            block
-              local _1 n: usize
+      block
+        block-value: void
+          block
+            call-method String::set_word: void
+              local _0 self: String
+              binary +: usize
+                binary &: usize
+                  local _3 w: usize
+                  binary -: usize
+                    const STRING_LEN_ONE: usize
+                    int 1: usize
+                binary <<: usize
+                  local _1 n: usize
+                  const STRING_LEN_SHIFT: usize
     call-method String::hide_room: void
       local _0 self: String
 body method String::hide_room -> void
@@ -23194,10 +23649,8 @@ body method String::hide_room -> void
     if: void
       binary &&: bool
         call memory_checking: bool
-        binary >=: bool
-          field #1: usize
-            local _0 self: String
-          const STRING_ON_HEAP: usize
+        call-method String::is_long: bool
+          local _0 self: String
       block
         let _1 used: usize
           binary +: usize
@@ -23207,10 +23660,8 @@ body method String::hide_room -> void
         if: void
           binary <: bool
             local _1 used: usize
-            index: usize
-              field #0: [2]usize
-                local _0 self: String
-              int 1: usize
+            call-method String::room: usize
+              local _0 self: String
           block
             call memory_poison: void
               block-value: ^mut u8
@@ -23223,10 +23674,8 @@ body method String::hide_room -> void
                         int 0: usize
                       local _1 used: usize
               binary -: usize
-                index: usize
-                  field #0: [2]usize
-                    local _0 self: String
-                  int 1: usize
+                call-method String::room: usize
+                  local _0 self: String
                 local _1 used: usize
 body method String::show_room -> void
   param _0 self: String
@@ -23234,10 +23683,8 @@ body method String::show_room -> void
     if: void
       binary &&: bool
         call memory_checking: bool
-        binary >=: bool
-          field #1: usize
-            local _0 self: String
-          const STRING_ON_HEAP: usize
+        call-method String::is_long: bool
+          local _0 self: String
       block
         call memory_unpoison: void
           block-value: ^mut u8
@@ -23247,10 +23694,8 @@ body method String::show_room -> void
                   field #0: [2]usize
                     local _0 self: String
                   int 0: usize
-          index: usize
-            field #0: [2]usize
-              local _0 self: String
-            int 1: usize
+          call-method String::room: usize
+            local _0 self: String
 body method String::make_room -> void
   param _0 self: String
   param _1 n: usize
@@ -23263,139 +23708,230 @@ body method String::make_room -> void
             field #0: [2]usize
               local _0 self: String
             int 1: usize
+    if: void
+      call-method String::is_long: bool
+        local _0 self: String
+      block
+        call-method String::grow_long: void
+          local _0 self: String
+          local _1 n: usize
+          local _2 loc: SourceLocation
+      block
+        block-value: void
+          block
+            call-method String::leave_inside: void
+              local _0 self: String
+              local _1 n: usize
+              local _2 loc: SourceLocation
+body method String::grow_long -> void
+  param _0 self: String
+  param _1 n: usize
+  param _2 loc: SourceLocation
+  block
     call-method String::show_room: void
       local _0 self: String
-    let _3 a: &mut Allocator
-      block-value: &mut Allocator
-        block
-          or: &mut Allocator
-            field #2: ^mut Allocator
-              local _0 self: String
-            builtin panic: !
-              str "a String with no allocator cannot grow": &str
-    let _4 len: usize
-      call-method String::byte_len: usize
+    let _3 w: usize
+      type-query usize::size: usize
+    let _4 had: usize
+      call-method String::room: usize
         local _0 self: String
     let _5 room: usize
       if: usize
-        binary <: bool
-          field #1: usize
-            local _0 self: String
-          const STRING_ON_HEAP: usize
-        block
+        binary >: bool
+          binary +: usize
+            local _1 n: usize
+            int 1: usize
           binary *: usize
-            binary /: usize
-              binary -: usize
-                binary +: usize
-                  binary +: usize
-                    local _1 n: usize
-                    int 1: usize
-                  const STRING_ROUND: usize
-                int 1: usize
-              const STRING_ROUND: usize
-            const STRING_ROUND: usize
+            local _4 had: usize
+            int 2: usize
         block
-          if: usize
-            binary >: bool
-              binary +: usize
-                local _1 n: usize
-                int 1: usize
+          binary +: usize
+            local _1 n: usize
+            int 1: usize
+        block
+          block-value: usize
+            block
               binary *: usize
-                index: usize
-                  field #0: [2]usize
-                    local _0 self: String
-                  int 1: usize
+                local _4 had: usize
                 int 2: usize
-            block
-              binary +: usize
-                local _1 n: usize
-                int 1: usize
-            block
-              block-value: usize
-                block
-                  binary *: usize
-                    index: usize
-                      field #0: [2]usize
-                        local _0 self: String
-                      int 1: usize
-                    int 2: usize
-    if: void
-      binary >=: bool
-        field #1: usize
-          local _0 self: String
-        const STRING_ON_HEAP: usize
-      block
-        let _6 old: ^mut u8
-          block-value: ^mut u8
-            block
-              cast: ^mut u8
+    let _6 a: ^mut Allocator
+      block-value: ^mut Allocator
+        block
+          index: ^mut Allocator
+            cast: ^^mut Allocator
+              binary -: usize
                 index: usize
                   field #0: [2]usize
                     local _0 self: String
                   int 0: usize
-        let _7 moved: ^mut u8
-          block-value: ^mut u8
-            block
-              call-method Allocator::realloc: ^mut u8
-                local _3 a: &mut Allocator
-                local _6 old: ^mut u8
-                index: usize
-                  field #0: [2]usize
-                    local _0 self: String
-                  int 1: usize
-                local _5 room: usize
-                int 1: usize
-                local _2 loc: SourceLocation
-        assign =
-          index: usize
-            field #0: [2]usize
-              local _0 self: String
+                local _3 w: usize
             int 0: usize
-          block-value: usize
-            block
-              cast: usize
-                local _7 moved: ^mut u8
-      block
-        block-value: void
-          block
-            let _8 fresh: ^mut u8
-              block-value: ^mut u8
-                block
-                  call-method Allocator::alloc: ^mut u8
-                    local _3 a: &mut Allocator
-                    local _5 room: usize
-                    int 1: usize
-                    local _2 loc: SourceLocation
-            block-value: void
-              block
-                builtin memcpy: void
-                  local _8 fresh: ^mut u8
-                  call-method String::start: ^mut u8
-                    local _0 self: String
-                  binary +: usize
-                    local _4 len: usize
-                    int 1: usize
-            assign =
+    let _7 old: ^mut u8
+      block-value: ^mut u8
+        block
+          cast: ^mut u8
+            binary -: usize
               index: usize
                 field #0: [2]usize
                   local _0 self: String
                 int 0: usize
-              block-value: usize
-                block
-                  cast: usize
-                    local _8 fresh: ^mut u8
+              local _3 w: usize
+    let _8 moved: ^mut u8
+      block-value: ^mut u8
+        block
+          call-method Allocator::realloc: ^mut u8
+            local _6 a: ^mut Allocator
+            local _7 old: ^mut u8
+            binary +: usize
+              local _4 had: usize
+              local _3 w: usize
+            binary +: usize
+              local _5 room: usize
+              local _3 w: usize
+            local _3 w: usize
+            local _2 loc: SourceLocation
+    assign =
+      index: usize
+        field #0: [2]usize
+          local _0 self: String
+        int 0: usize
+      binary +: usize
+        block-value: usize
+          block
+            cast: usize
+              local _8 moved: ^mut u8
+        local _3 w: usize
     assign =
       index: usize
         field #0: [2]usize
           local _0 self: String
         int 1: usize
       local _5 room: usize
+    call-method String::hide_room: void
+      local _0 self: String
+body method String::leave_inside -> void
+  param _0 self: String
+  param _1 n: usize
+  param _2 loc: SourceLocation
+  block
+    let _3 room: usize
+      binary *: usize
+        binary /: usize
+          binary -: usize
+            binary +: usize
+              binary +: usize
+                local _1 n: usize
+                int 1: usize
+              const STRING_ROUND: usize
+            int 1: usize
+          const STRING_ROUND: usize
+        const STRING_ROUND: usize
+    let _4 at: ^^mut Allocator
+      ref: &^mut Allocator
+        field #1: ^mut Allocator
+          local _0 self: String
+    let _5 word: usize
+      block-value: usize
+        block
+          index: usize
+            cast: ^usize
+              local _4 at: ^^mut Allocator
+            int 0: usize
+    let _6 placed: usize
+      binary &: usize
+        local _5 word: usize
+        binary -: usize
+          const STRING_LEN_ONE: usize
+          int 1: usize
+    let _7 held: ^usize
+      ref: &usize
+        local _6 placed: usize
+    let _8 a: ^mut Allocator
+      block-value: ^mut Allocator
+        block
+          index: ^mut Allocator
+            cast: ^^mut Allocator
+              local _7 held: ^usize
+            int 0: usize
+    let _9 w: usize
+      type-query usize::size: usize
+    let _10 block: ^mut u8
+      block-value: ^mut u8
+        block
+          call-method Allocator::alloc: ^mut u8
+            local _8 a: ^mut Allocator
+            binary +: usize
+              local _3 room: usize
+              local _9 w: usize
+            local _9 w: usize
+            local _2 loc: SourceLocation
+    let _11 header: ^mut usize
+      block-value: ^mut usize
+        block
+          cast: ^mut usize
+            local _10 block: ^mut u8
+    block-value: void
+      block
+        assign =
+          index: usize
+            local _11 header: ^mut usize
+            int 0: usize
+          local _6 placed: usize
+    let _12 text: ^mut u8
+      block-value: ^mut u8
+        block
+          cast: ^mut u8
+            binary +: usize
+              cast: usize
+                local _10 block: ^mut u8
+              local _9 w: usize
+    let _13 words: ^mut usize
+      block-value: ^mut usize
+        block
+          cast: ^mut usize
+            local _12 text: ^mut u8
+    block-value: void
+      block
+        assign =
+          index: usize
+            local _13 words: ^mut usize
+            int 0: usize
+          index: usize
+            field #0: [2]usize
+              local _0 self: String
+            int 0: usize
+    block-value: void
+      block
+        assign =
+          index: usize
+            local _13 words: ^mut usize
+            int 1: usize
+          index: usize
+            field #0: [2]usize
+              local _0 self: String
+            int 1: usize
     assign =
-      field #1: usize
-        local _0 self: String
-      binary |: usize
-        local _4 len: usize
-        const STRING_ON_HEAP: usize
+      index: usize
+        field #0: [2]usize
+          local _0 self: String
+        int 0: usize
+      block-value: usize
+        block
+          cast: usize
+            local _12 text: ^mut u8
+    assign =
+      index: usize
+        field #0: [2]usize
+          local _0 self: String
+        int 1: usize
+      local _3 room: usize
+    call-method String::set_word: void
+      local _0 self: String
+      binary +: usize
+        const STRING_LONG: usize
+        binary >>: usize
+          local _5 word: usize
+          const STRING_LEN_SHIFT: usize
     call-method String::hide_room: void
       local _0 self: String
 body const STRING_INLINE -> void
@@ -23408,7 +23944,24 @@ body const STRING_INLINE -> void
 body const STRING_ROUND -> void
   block
     type-query usize::size: usize
-body const STRING_ON_HEAP -> void
+body const STRING_LEN_SHIFT -> void
+  block
+    binary -: usize
+      binary *: usize
+        type-query usize::size: usize
+        int 8: usize
+      int 8: usize
+body const STRING_LEN_ONE -> void
+  block
+    binary <<: usize
+      cast: usize
+        int 1: i32
+      binary -: usize
+        binary *: usize
+          type-query usize::size: usize
+          int 8: usize
+        int 8: usize
+body const STRING_LONG -> void
   block
     binary <<: usize
       cast: usize
@@ -23418,47 +23971,93 @@ body const STRING_ON_HEAP -> void
           type-query usize::size: usize
           int 8: usize
         int 1: usize
+body fn string_placed -> usize
+  param _0 p: ^mut Allocator
+  block
+    let _1 a: ^mut Allocator
+      local _0 p: ^mut Allocator
+    if: void
+      binary ==: bool
+        local _1 a: ^mut Allocator
+        null: ^mut Allocator
+      block
+        assign =
+          local _1 a: ^mut Allocator
+          const Allocators::Global: &mut Allocator
+    let _2 at: ^^mut Allocator
+      ref: &^mut Allocator
+        local _1 a: ^mut Allocator
+    return: !
+      block-value: usize
+        block
+          index: usize
+            cast: ^usize
+              local _2 at: ^^mut Allocator
+            int 0: usize
 body drop String -> void
   param _0 self: String
   block
+    let _1 at: ^^mut Allocator
+      ref: &^mut Allocator
+        field #1: ^mut Allocator
+          local _0 self: String
     if: void
       binary <: bool
-        field #1: usize
-          local _0 self: String
-        const STRING_ON_HEAP: usize
+        block-value: usize
+          block
+            index: usize
+              cast: ^usize
+                local _1 at: ^^mut Allocator
+              int 0: usize
+        const STRING_LONG: usize
       block
         return: !
-    let _1 a: &mut Allocator
-      block-value: &mut Allocator
+    let _2 w: usize
+      type-query usize::size: usize
+    let _3 header: ^^mut Allocator
+      block-value: ^^mut Allocator
         block
-          or: &mut Allocator
-            field #2: ^mut Allocator
-              local _0 self: String
-            return: !
-    call-method Allocator::free: void
-      local _1 a: &mut Allocator
-      block-value: ^mut u8
+          cast: ^^mut Allocator
+            binary -: usize
+              index: usize
+                field #0: [2]usize
+                  local _0 self: String
+                int 0: usize
+              local _2 w: usize
+    let _4 a: ^mut Allocator
+      block-value: ^mut Allocator
         block
+          index: ^mut Allocator
+            local _3 header: ^^mut Allocator
+            int 0: usize
+    block-value: void
+      block
+        call-method Allocator::free: void
+          local _4 a: ^mut Allocator
           cast: ^mut u8
+            binary -: usize
+              index: usize
+                field #0: [2]usize
+                  local _0 self: String
+                int 0: usize
+              local _2 w: usize
+          binary +: usize
             index: usize
               field #0: [2]usize
                 local _0 self: String
-              int 0: usize
-      index: usize
-        field #0: [2]usize
-          local _0 self: String
-        int 1: usize
-      int 1: usize
+              int 1: usize
+            local _2 w: usize
+          local _2 w: usize
 body copy String -> void
   param _0 self: String
   param _1 other: &String
   block
-    assign =
-      field #2: ^mut Allocator
-        local _0 self: String
-      block-value: ^mut Allocator
-        block
-          intrinsic #placement: ^mut Allocator
+    call-method String::set_word: void
+      local _0 self: String
+      call string_placed: usize
+        block-value: ^mut Allocator
+          block
+            intrinsic #placement: ^mut Allocator
     call-method String::push_str: void
       local _0 self: String
       call-method String::as_str: &str

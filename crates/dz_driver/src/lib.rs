@@ -384,11 +384,22 @@ pub fn analyse_selecting(
     lap = timings.lap("lex and parse", lap);
 
     // Only the active branch of each `#if` goes on to resolution (spec §12.10). Skipped
-    // when parsing failed: a broken `#if` has no branches worth choosing between.
-    let flags = (!diags.has_errors()).then(|| cfg::resolve_flags(&ws, options, &mut diags));
+    // when parsing failed: a broken `#if` has no branches worth choosing between. The editor
+    // still chooses, saying nothing, as it still expands macros below: half-typed text must
+    // not take away what `std` declares under `#if`, as `String` is, by pointer width.
+    let mut quiet = Diagnostics::new();
+    let unparsed = diags.has_errors();
+    let flags = if !unparsed {
+        Some(cfg::resolve_flags(&ws, options, &mut diags))
+    } else if mode == Mode::Editor {
+        Some(cfg::resolve_flags(&ws, options, &mut quiet))
+    } else {
+        None
+    };
     if let Some(flags) = &flags {
+        let to = if unparsed { &mut quiet } else { &mut diags };
         for (id, parsed) in files.iter_mut() {
-            cfg::strip(&ws, flags, *id, parsed, &mut diags);
+            cfg::strip(&ws, flags, *id, parsed, to);
         }
     }
 
@@ -405,8 +416,9 @@ pub fn analyse_selecting(
         Vec::new()
     };
     if let Some(flags) = flags.as_ref().filter(|_| !expansions.is_empty()) {
+        let to = if unparsed { &mut quiet } else { &mut diags };
         for (id, parsed) in files.iter_mut() {
-            cfg::strip(&ws, flags, *id, parsed, &mut diags);
+            cfg::strip(&ws, flags, *id, parsed, to);
         }
     }
 

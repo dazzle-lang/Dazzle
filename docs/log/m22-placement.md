@@ -1220,5 +1220,40 @@ once at their length and never grow, so a 22-byte name kept 10 bytes it never us
 first block is now the length and its zero rounded up to a word, then doubling as before,
 as Rust's first block is the length. `parse_then_build` 210 MiB to 187 and 0.229 s to
 0.218; `words`, `json` and `expr` did not move. Rounding to 16 gave strings of 22 to 31
-bytes the same 32, and measured nothing. The 24-byte `String` of the same task is being
-tried, for the user to settle.
+bytes the same 32, and measured nothing.
+
+## A 24-byte `String` on a 64-bit target (T-0489, second part; 2026-12-09)
+
+`String` was four words: two of inline text or a pointer and its room, the length, the
+allocator. On a 64-bit target it is now three, as Rust's is: a short text's length rides in
+the third word's top byte above the allocator's address, and a long text's length fills that
+word with its top bit set, its allocator moving into the word in front of its text, as a
+`Box`'s does (D-0104). Every long text has that word, the heap's too, so no code in
+`String` names `Allocators::Global`: an earlier try that kept a zero for the heap had
+`#[no_heap]` refuse every function that grew a lent string. `parse_then_build` 0.214 s to
+0.204 and 187 MiB to 172; `json` 4% faster, 168 MiB to 151; `words` 5% faster.
+
+Three things the compiler and `std` key on `String`'s shape held the layout in place: the
+third word stays typed `^mut Allocator` and is read as a word, since placement finds a
+placed type by an allocator field (`holds_allocator`); the drop reads its fields in place,
+since a region skips a drop that calls nothing but `free` (`Frees`); and the short length
+is not in the text's last byte, as libc++ keeps it, which cost `words` 30% when every
+`push` read it back. Two checks needed teaching: `#[no_heap]` follows an allocator's root
+through arithmetic as it did through casts, so one read at `m_store[0] - 8` roots at the
+string; and the tracker's `scan`, which `elements_guard` uses, finds a block through a
+pointer one word past its start, which it had missed for every `Box` too.
+
+A 32-bit target, the web, has no byte above its addresses, and keeps the four-word `String`,
+16 bytes there (the user's call): `string_32.dz` under `#if POINTER_32` beside
+`string.dz` under `#if POINTER_64`. Nothing runs it until a web build does (T-0501), so
+`std_ownership` checks `std` for the web too.
+
+`String` is the first part of `std` that no build can do without to sit behind an `#if`, which
+found two places that skipped the step choosing a branch. The driver skipped it once parsing
+had failed, so in the editor a half-typed line would have taken `String` away from hover and
+completion; the editor now chooses, saying nothing, as it already expanded macros after a
+parse error, which also lets a broken program reuse the clean one's checked `std`
+(`prelude_cache`). And the resolver's, checker's and ownership tests resolved without it, so they
+had never seen `TypeMap` (under `TYPE_INFO`, on by default): they now choose as a default
+build does, through `dz_driver::cfg`, and `hir_typed`'s snapshot prints `TypeMap`. The containers keep their allocator field
+(the user's call, "Not now, String only"); T-0489 has the measurements.

@@ -569,6 +569,11 @@ impl Reader<'_, '_> {
             | hir::ExprKind::Move(base)
             | hir::ExprKind::Ref { place: base, .. }
             | hir::ExprKind::Cast { operand: base, .. } => self.root(*base),
+            // Arithmetic keeps where its operands came from, as a cast does: an allocator
+            // read from a word in front of a container's memory, or from bits of a word it
+            // keeps, comes from that container, not from somewhere off the heap.
+            hir::ExprKind::Binary { lhs, rhs, .. } => self.root(*lhs).join(self.root(*rhs)),
+            hir::ExprKind::Unary { operand, .. } => self.root(*operand),
             hir::ExprKind::Call { callee: Callee::Method { recv, name, .. }, .. }
                 if name == "index" || name == "index_mut" =>
             {

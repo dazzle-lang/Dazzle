@@ -151,6 +151,7 @@ version = "0.4.0"
 dependencies = [
  "dz_ast",
  "dz_diag",
+ "dz_driver",
  "dz_hir",
  "dz_lex",
  "dz_parse",
@@ -320,6 +321,7 @@ version = "0.4.0"
 dependencies = [
  "dz_ast",
  "dz_diag",
+ "dz_driver",
  "dz_lex",
  "dz_parse",
  "dz_project",

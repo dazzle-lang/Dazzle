@@ -2,7 +2,7 @@
 id: T-0489
 title: "parse_then_build: String's size and growth against Rust's"
 milestone: M22
-status: open
+status: done
 kind: design
 area: std
 ---
@@ -54,24 +54,121 @@ strings of 22 to 31 bytes the same 32 as now, so only 8 helps.
 what it needs rounded to a word, then doubling.
 
 **The 24-byte `String` is being tried** (the user's call, 2026-12-09, "worth the try"). The
-prototype above left the allocator out, which only a heap-only build can, so its numbers
-are a ceiling. The layout to try keeps it:
+prototype above left the allocator out, which only a heap-only build can. The first one that
+kept it, measured below, kept a heap string's allocator as a zero and a region's in a word in
+front of its text. Linux, clang, regions on, median of 9 runs:
 
-| Words | Short text, up to 15 bytes | Long text |
+| Program | Today | First block | 24 bytes and first block |
+|---|---:|---:|---:|
+| `parse_then_build` | 0.223 s, 210 MiB | 0.215 s, 187 MiB | 0.223 s, 172 MiB |
+| `words` | 0.121 s, 31.4 MiB | 0.121 s, 31.4 MiB | 0.115 s, 29.1 MiB |
+| `json` | 0.129 s, 169 MiB | 0.132 s, 168 MiB | 0.125 s, 150.5 MiB |
+| `expr` | 0.094 s, 86.5 MiB | 0.093 s, 86.6 MiB | 0.090 s, 85.7 MiB |
+
+What the prototype found on the way, each a rule the compiler keys on `String`'s shape:
+
+- **Placement looks for a field typed as an allocator** (`holds_allocator` in
+  `dz_flow/src/placement.rs`). With the allocator in a `usize`, no string was placed in a
+  region and every one went to `malloc`, 45% slower. The third word is typed
+  `^mut Allocator` and read as a word.
+- **A region skips a drop that calls nothing but `free`** (`Frees` in
+  `dz_flow/src/release.rs`). A drop calling the string's own helpers ran 2 million times in
+  `parse_then_build`, 10% slower. The drop reads its fields in place.
+- **The length in the text's last byte, as `libc++` keeps it,** cost `words` 30% in its
+  counting loop: a byte written into the text could be that one as far as C can tell, so
+  every `push` read it back from memory. In the third word it is a field of its own, as
+  `m_len` was.
+
+What was left after that, and how it ended:
+
+- **`parse_then_build` was 4% slower than the first block alone**, level with today: a
+  region's long string paid the word in front of its text (32 bytes, then 56, where the
+  first block alone takes 24, then 48). Callgrind: 933 million instructions against 894.
+- **A zero for the heap broke `#[no_heap]`.** Code that grew a string named
+  `Allocators::Global` for it, so a `#[no_heap]` function growing a string lent from
+  anywhere was refused (DZ0437), and one keeping only the region branch would grow a lent
+  heap string unseen. **What landed: every long text keeps its allocator in the word in front
+  of it**, as a `Box` does (D-0104), the heap's too, and a short string keeps the heap's
+  real pointer. No code in `String` names the heap. The `#[no_heap]` check follows an
+  allocator's root through arithmetic as it did through casts, so one read from
+  `m_store[0] - 8` roots at the string, and a lent heap string is refused as on master.
+- **It is 64-bit only.** A short string's length rides in the allocator's top byte, above
+  any address a 64-bit process is given on x86-64 and on ARM64 without memory tagging
+  (Android's MTE tags the top byte of heap pointers; an allocator is a static or a region,
+  not a heap pointer). A 32-bit `usize`, the web's, has no spare byte. **The user's call,
+  2026-12-09: a 32-bit target keeps today's four-word `String`**, 16 bytes there, chosen by
+  `#if POINTER_32` (T-0499) from a file of its own.
+
+What landed, as the user settled it:
+
+| | Words 0, 1 | Word 2 |
 |---|---|---|
-| 0, 1 | 15 bytes of text; byte 15 is `15 - len`, so a full one ends in its zero | the pointer; the capacity, its top bit set for "long" |
-| 2 | the allocator | the length |
+| Short, up to 15 bytes | the text and its zero | the length in the top byte; the allocator below |
+| Long | the pointer; the room | the length, with the top bit set |
 
-A long text on the global heap needs nothing more (a bit in the capacity says so); one in a
-region keeps its allocator in a word in front of its text. `byte_len` gains a branch on
-short or long. Byte 15 is the capacity's top byte only on a little-endian target, which
-every target is (x86, ARM, wasm). On 32 bits it is 12 bytes with 7 inline. To measure with
-regions on, against today and the first option, before the user settles it; nothing of it
-is committed until then. `List` keeps the same fourth word, so the question follows it.
+A long text's block starts a word before it, with its allocator. Linux, clang, regions on,
+median of 9 runs, against `master` with the first block:
+
+| Program | First block | 24 bytes |
+|---|---:|---:|
+| `parse_then_build` | 0.214 s, 186.9 MiB | 0.204 s, 172.4 MiB |
+| `words` | 0.120 s | 0.114 s |
+| `json` | 0.130 s, 168 MiB | 0.125 s, 150.9 MiB |
+| `expr` | 0.094 s | 0.091 s |
+
+Not measured yet: Windows, at the next Windows run. The debug check on what a `List`'s
+elements own (`elements_guard`) missed a block reached through a pointer one word past its
+start, a headed string's and any `Box`'s; the tracker's `scan` now finds those too.
+
+**The same question for the containers** (the user's call, 2026-12-09, "see how it behaves
+on other things such as List, Map"). `List` is 32 bytes (data, length, room, allocator) and
+Rust's `Vec` 24; `Deque` 40; `HashMap` 56 (three arrays, each its own allocation, the length,
+the slots, the growth left, the allocator), Rust's 32 and its hasher.
+
+A ceiling first, as for `String`: a `List` with no allocator at all, on the branch
+`proto/t0489-list24-heap` (local), right only with regions off; both builds have the 24-byte
+`String`. Linux, clang, median of 5:
+
+| Program, regions off | `List` 32 bytes | `List` 24 bytes |
+|---|---:|---:|
+| `json` | 0.173 s, 152.6 MiB | 0.165 s, 137.6 MiB |
+| `game_frames` | 7.140 s, 13.1 MiB | 7.196 s, 13.1 MiB |
+| `frame_temps` | 0.230 s, 13.1 MiB | 0.234 s, 13.1 MiB |
+| `frame_systems` | 3.657 s, 17.8 MiB | 3.682 s, 17.8 MiB |
+| `parse_then_build` | 0.263 s, 171.3 MiB | 0.262 s, 171.2 MiB |
+| `words` | 0.118 s, 28.2 MiB | 0.119 s, 27.8 MiB |
+| `expr` | 0.121 s, 85.9 MiB | 0.120 s, 86.5 MiB |
+
+Only a tree of small lists gains: `json`'s node is a union of a `String` and two kinds of
+`List`, so the `List` sets its size. A `List` that keeps its allocator outside itself, as
+`String` does, is more than `std`:
+
+- **No spare bit.** A long `String` has one to say its block has an allocator word in front;
+  `List`'s hot path is `m_len == m_cap`, so either every block, the heap's too, carries the
+  word, as a `Box` does (D-0104), or the bit costs a mask on every `push`. A list with no
+  block yet would keep its allocator in `m_data`, read only when `m_cap` is zero.
+- **The compiler finds placed types by an allocator field** (`holds_allocator`), and reads a
+  container's home by following fields to `m_allocator` (`home_path`, D-0097, used by
+  `home_placement` and `arena_placement` in `dz_c/src/lower.rs`). Both would have to ask
+  the type instead: a type is placed when its constructor reads `#placement`, and its home
+  is a method.
+
+**Not now** (the user's call, 2026-12-09: "Not now, String only"): the containers keep
+their allocator field; T-0489 is the 24-byte `String` only.
+
+`HashMap` was not measured: no benchmark keeps many maps. Its three allocations per growth,
+where one block would do, are a speed question of their own.
 
 ## Where the code is
 
 | What | Where |
 |---|---|
-| `String` | `crates/dz_project/src/std/text/string.dz` (`make_room`, `STRING_INLINE`) |
+| `String`, 64-bit | `crates/dz_project/src/std/text/string.dz` (`#if POINTER_64`; `make_room`, `grow_long`) |
+| `String`, 32-bit | `crates/dz_project/src/std/text/string_32.dz` (`#if POINTER_32`) |
+| Both checked for ownership | `crates/dz_driver/tests/std_ownership.rs` (host and web) |
+| `#if` in the editor after a parse error | `crates/dz_driver/src/lib.rs` (`unparsed`, before `dz_macro::expand`) |
+| `#if` in the resolver's, checker's and ownership tests | `dz_driver::cfg::strip`, before `join_methods` in `crates/dz_{resolve,check,flow}/tests` |
+| `#[no_heap]`'s roots through arithmetic | `crates/dz_flow/src/no_heap.rs` |
+| A block a word before its pointer | `crates/dz_project/src/std/memory/tracker.dz` (`scan`) |
+| What the compiler keys on `String`'s shape | `holds_allocator` in `crates/dz_flow/src/placement.rs`; `Frees` in `crates/dz_flow/src/release.rs` |
 | The benchmark | `tests/bench_programs/parse_then_build` |

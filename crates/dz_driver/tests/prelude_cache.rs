@@ -77,18 +77,13 @@ fn a_reused_standard_library_checks_exactly_as_a_fresh_one() {
 }
 
 #[test]
-fn a_parse_error_reuses_only_a_layer_built_with_one() {
-    // A parse error leaves every `#if` in place, standard library included, so its layer
-    // is not the clean program's — and the other way round.
-    let (reused, fresh, reuses) = compare(("hello", ""), ("collections", "{ ("), Mode::Editor);
-    assert_eq!(reuses, 0, "a broken program reused a clean program's standard library");
-    assert!(reused == fresh);
-
-    let (reused, fresh, reuses) = compare(("hello", "{ ("), ("collections", "{ ("), Mode::Editor);
-    assert_eq!(reuses, 1, "two broken programs did not share a standard library");
-    assert!(reused == fresh);
-
-    let (reused, fresh, reuses) = compare(("hello", "{ ("), ("collections", ""), Mode::Editor);
-    assert_eq!(reuses, 0, "a clean program reused a broken program's standard library");
-    assert!(reused == fresh);
+fn a_parse_error_shares_the_standard_library_in_the_editor() {
+    // The editor chooses every `#if`'s branch after a parse error too, quietly, so a broken
+    // program's standard library is the clean program's: `String` is declared under `#if`
+    // (T-0489), and must not leave hover and completion while a line is half typed.
+    for (a, b) in [("", "{ ("), ("{ (", "{ ("), ("{ (", "")] {
+        let (reused, fresh, reuses) = compare(("hello", a), ("collections", b), Mode::Editor);
+        assert_eq!(reuses, 1, "`{b}` after `{a}` did not share the standard library");
+        assert!(reused == fresh, "`{b}` after `{a}` differs from it checked afresh");
+    }
 }

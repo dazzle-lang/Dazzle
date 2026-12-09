@@ -1782,6 +1782,7 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/text/chars.dz", include_str!("std/text/chars.dz")),
     ("<std>/text/join.dz", include_str!("std/text/join.dz")),
     ("<std>/text/string.dz", include_str!("std/text/string.dz")),
+    ("<std>/text/string_32.dz", include_str!("std/text/string_32.dz")),
     ("<std>/text/text.dz", include_str!("std/text/text.dz")),
     ("<std>/time/duration.dz", include_str!("std/time/duration.dz")),
     ("<std>/time/instant.dz", include_str!("std/time/instant.dz")),

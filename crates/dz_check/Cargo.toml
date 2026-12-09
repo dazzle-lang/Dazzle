@@ -16,6 +16,8 @@ dz_hir.workspace = true
 dz_lex.workspace = true
 
 [dev-dependencies]
+# `#if` chosen as a build chooses it, for `std`'s `String` (tests/*.rs).
+dz_driver.workspace = true
 dz_hir.workspace = true
 dz_parse.workspace = true
 insta.workspace = true

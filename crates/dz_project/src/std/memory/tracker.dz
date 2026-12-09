@@ -174,7 +174,8 @@
         }
 
         /// Every live block reachable from the `size` bytes at `root`, read as words that may
-        /// be pointers to a block's start, and from each block found, in `out`.
+        /// be pointers to a block's start, or just past its allocator word, and from each block
+        /// found, in `out`.
         pub(module) fn reach(&self, root: usize, size: usize, out: &mut HeldList) {
             self.scan(root, size, out)
             let mut k: usize = 0
@@ -200,6 +201,14 @@
                 if let i = self.live_at(w) {
                     if !out.has(w) {
                         out.push(Held{ addr: w, seq: unsafe { m_slots[i].seq } })
+                    }
+                } else if w > word {
+                    // Or one word past a block's start: a `Box`'s value and a long `String`'s
+                    // text come after the allocator they were placed with (D-0104, T-0489).
+                    if let i = self.live_at(w - word) {
+                        if !out.has(w - word) {
+                            out.push(Held{ addr: w - word, seq: unsafe { m_slots[i].seq } })
+                        }
                     }
                 }
                 off += word

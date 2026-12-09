@@ -88,6 +88,12 @@ fn analyse_with(
         dz_diag::render_to_string(&map, &diags)
     );
 
+    // `std` declares some of itself under `#if`, `String` by pointer width (T-0489): keep the
+    // branches a default build keeps, as the driver does.
+    let flags = dz_driver::cfg::resolve_flags(&ws, &Default::default(), &mut diags);
+    for (id, parsed) in files.iter_mut() {
+        dz_driver::cfg::strip(&ws, &flags, *id, parsed, &mut diags);
+    }
     dz_resolve::join_methods(&mut files, &mut diags);
     let resolution = dz_resolve::resolve(&ws, &files);
     diags.extend(resolution.diagnostics.clone());
