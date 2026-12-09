@@ -508,7 +508,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0498](tasks/T-0498-project-path-with-space-breaks-clang.md)** A project path with a space breaks clang's ThinLTO link, and turns LTO off for every project · bug, build
 - **[T-0509](tasks/T-0509-json-14-slower-than-0-4.md)** "json is 14% slower than 0.4 on Windows: find why and fix it" · feature, memory
 
-## none — not scheduled (19 open)
+## none — not scheduled (20 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -529,3 +529,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0430](tasks/T-0430-build-parses-resolves-type-checks-whole.md)** A build parses, resolves and type-checks the whole program again after an edit · deferral, driver
 - **[T-0434](tasks/T-0434-dz0415-help-suggests-kills-p-for.md)** DZ0415's help suggests kills p[*] for a pointer to a struct, which DZ0562 refuses · bug, ownership
 - **[T-0435](tasks/T-0435-struct-own-drop-that-prints-skipped.md)** A struct's own drop that prints is skipped when the value is built in a region · bug, ownership
+- **[T-0520](tasks/T-0520-pack-tuple-can-hold-one-value.md)** A pack's tuple can hold one value per element and be read beside the pack · design, language
