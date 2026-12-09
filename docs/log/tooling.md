@@ -4210,3 +4210,19 @@ That test failed on CI's Windows row, clang against MSVC's runtime: the report w
 with `getenv` and `fopen`, which that runtime deprecates, so the C warned. On Windows it now
 reads `DZ_PROFILE_OUT` through `dz_native_process_env` and opens the file with `_wfsopen`
 in UTF-16, as the file natives do, which also opens a path outside ASCII.
+
+## Small functions copied into their callers without `#[inline]` (T-0523, M15; 2026-12-09)
+
+An ECS written outside the repository (T-0525) ran its physics 1.27x slower until every query
+and storage method was marked `#[inline]`; the benchmark's ECS library marks them all, so no
+benchmark saw it. With those marks removed, `tests/bench_programs/ecs` took 1.59x (clang) and
+1.41x (gcc) the time.
+
+**What.** An optimised build now copies a small function or method, fewer than 40
+expressions as written (`lower::small_body`, the profiler's "untimed" rule), `inline` into
+each file that calls it, as it copied `#[inline]` ones and, in a shipping build, every
+instance: 1.06x and 1.10x. `std`'s non-generic functions are left to link-time optimisation:
+copied, `i32`'s formatting was inlined into `game_frames`' `collide` and its hot loop ran 9%
+more instructions. Spec §16.1 and §12.8 say so. The suite is level (0.97-1.04x, clang); a
+one-line edit's rebuild is too, but for `ecs`'s, 0.59 to 0.89 s. T-0523 has the numbers and
+the shapes tried.

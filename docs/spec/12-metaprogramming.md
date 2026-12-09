@@ -354,7 +354,9 @@ declaration it does not apply to, with arguments it does not take, or written tw
 
 **`#[inline]` changes where a body is compiled and how it is called, never what it does.** A
 module is compiled on its own, so without the attribute a call from another module is a call
-even in an optimised build. With it, the body is written where every caller sees it, and an
+even in an optimised build, unless the function is small, which an optimised build copies into
+its callers for the C compiler to inline if it judges it worth it (§16.1). With the attribute,
+the body is written where every caller sees it, and an
 optimised build inlines every call to it, as Rust's `#[inline(always)]` does: the C++
 compiler is not asked whether the function is worth it. A function that can reach itself
 through calls to `#[inline]` functions cannot be inlined into itself, so its calls are left to

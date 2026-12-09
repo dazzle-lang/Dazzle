@@ -1630,8 +1630,9 @@ fn an_inline_body_is_copied_into_each_file_that_calls_it() {
 /// copied into the program's file with the loop that calls it. Apart from the loop, clang
 /// left a sum over a `List` unvectorized, eight times slower than the same sum over a slice
 /// (T-0214). In an optimised build a constructor that only stores its parameters is copied
-/// too, which `SliceIter`'s, started by every `for &x in list`, needs; one that does more
-/// stays out of line, as does an instance's body that is neither.
+/// too, which `SliceIter`'s, started by every `for &x in list`, needs; and so is any small
+/// function or method but `std`'s non-generic ones (T-0523), while a larger one stays out of
+/// line.
 #[test]
 fn another_modules_inline_reaches_its_instances() {
     let dir = scratch(
@@ -1670,9 +1671,21 @@ fn another_modules_inline_reaches_its_instances() {
     }
     assert!(!instances.contains("std_List_1_i32__Index_usize__index("), "{instances}");
     assert!(!instances.contains("std_SliceIter_1_i32__new0(sl_i32 slice) {"), "{instances}");
-    // A method of the instance that is neither is still defined once, out of line.
-    assert!(instances.contains("\nvoid std_List_1_i32__grow_to("), "{instances}");
-    assert!(source.contains("\ninst_Doubled inst_Doubled__new0(int32_t a) {"), "{source}");
+    // A small function or method, fewer than 40 expressions as written, is copied in an
+    // optimised build and left to the C compiler (T-0523): a constructor that does more than
+    // store, an instance's method, a function of the program's.
+    for body in [
+        "\nstatic inline inst_Doubled inst_Doubled__new0(int32_t a) {",
+        "\nstatic inline void std_List_1_i32__grow_to(",
+        "\nstatic inline int32_t inst__sum(",
+    ] {
+        assert!(source.contains(body), "not copied: {body}\n{source}");
+    }
+    // A method of the instance that is not small is still defined once, out of line; and so
+    // is `std`'s own function that is not generic, small or not (`std::sub`).
+    assert!(instances.contains("\nvoid std_List_1_i32__move_to("), "{instances}");
+    assert!(source.contains("\ndz_str std__sub(dz_str s, size_t from, size_t to);"), "{source}");
+    assert!(!source.contains("std__sub(dz_str s, size_t from, size_t to) {"), "{source}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

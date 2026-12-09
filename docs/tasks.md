@@ -468,12 +468,11 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0515](tasks/T-0515-profiler-lock-waits-thread-start-costs.md)** Profiler: lock waits, thread start costs, drops per type · feature, tooling
 - **[T-0516](tasks/T-0516-profiler-asyncify-cost-per-frame-on.md)** Profiler: Asyncify's cost per frame on the web · feature, tooling
 
-## M15 — `dz bench`, and the C++ comparison (6 open)
+## M15 — `dz bench`, and the C++ comparison (5 open)
 
 - **[T-0188](tasks/T-0188-panic-location-names-its-file-as.md)** A panic's location names its file as the project's path was spelled on the command line · design, tooling
 - **[T-0437](tasks/T-0437-optional-small-struct-laid-out-so.md)** An optional of a small struct is laid out so clang stalls reading it back · feature, codegen
 - **[T-0508](tasks/T-0508-loop-that-writes-into-what-own.md)** A loop that writes into what an own pointer holds reads that pointer again after every write · feature, codegen
-- **[T-0523](tasks/T-0523-small-generic-methods-inline-without-inline.md)** "Small generic methods inline without #[inline]: a query took 1.27x the time until each was marked" · feature, codegen
 - **[T-0524](tasks/T-0524-benchmark-readme-ecs-systems-given-queries.md)** "A benchmark of the README's ECS: systems given queries in a parallel block, results kept in the world each frame" · feature, bench
 - **[T-0525](tasks/T-0525-why-ecs-in-dazzle-first-ran.md)** Why an ECS in Dazzle first ran 1.6x Goose's time, and what is left to look at · feature, bench
 

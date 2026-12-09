@@ -157,6 +157,11 @@ pub struct Gen<'a> {
     /// of the functions lowered from them.
     forced_spans: HashSet<(dz_span::FileId, dz_span::Span)>,
     forced_names: HashSet<String>,
+    /// The functions and methods small as written (`lower::small_body`), which an optimised
+    /// build copies into each file that calls them (`copied_body`, T-0523). Judged on the body
+    /// written, not on each instance, whose packs are expanded: `seek` of the ECS query is 29
+    /// expressions written and 45 in a two-component instance.
+    small_spans: HashSet<(dz_span::FileId, dz_span::Span)>,
     /// An optimised build: each file has copies of more than `#[inline]` functions.
     optimized: bool,
     /// A shipping build: each file has copies of the generic instances it calls too.
@@ -309,6 +314,20 @@ pub fn emit(
         inline_names: HashSet::new(),
         forced_spans: HashSet::new(),
         forced_names: HashSet::new(),
+        small_spans: hir
+            .bodies()
+            .filter(|(_, b)| {
+                lower::small_body(b)
+                    && matches!(
+                        b.owner,
+                        BodyOwner::Fn(_)
+                            | BodyOwner::Method { .. }
+                            | BodyOwner::Ctor { .. }
+                            | BodyOwner::ImplMethod { .. }
+                    )
+            })
+            .map(|(_, b)| (b.file, b.span))
+            .collect(),
         optimized,
         copy_instances,
         placements,
@@ -793,8 +812,20 @@ fn arena_slot(field: &str) -> String {
 /// edit to a body does not change, link-time optimisation inlines them across files: the
 /// rebuild 0.42 s, and the programs within 1% but `words` (clang 3%), `ecs` and `astar`
 /// (gcc 2%) — the "some percent" a release build gives up for its rebuild (spec §16).
-fn copied_body(body: &Body, file: &str, instances: bool) -> bool {
+///
+/// A small function or method is copied in a release build too, generic or not (`small`,
+/// T-0523): one of fewer than 40 expressions as written (`lower::small_body`), unless it is
+/// `std`'s own and not generic. ThinLTO inlines across files more warily than a C compiler
+/// within one, and a library's one-line methods are called through several layers of them:
+/// an ECS query whose storage and query methods were not marked `#[inline]` took 1.59x the
+/// time through clang and 1.41x through gcc until they were, and takes 1.06x and 1.10x with
+/// them copied. `std` is written for speed by hand, its hot small functions marked, and the
+/// rest is mostly what a program does once in a while: copied, `i32`'s formatting was
+/// inlined into `game_frames`' `collide`, for the `format!` of a unit's death, and the
+/// loop beside it ran 9% more instructions.
+fn copied_body(body: &Body, file: &str, instances: bool, small: bool) -> bool {
     (instances && file.ends_with(".inst.c"))
+        || small
         || body.param_defaults.iter().any(Option::is_some)
         || only_stores_params(body)
 }
@@ -1473,6 +1504,10 @@ impl<'a> Gen<'a> {
             None => fns.push((req.name.clone(), lowered.proto, lowered.def)),
         }
         let key = (req.body.file, req.body.span);
+        // `std`'s own functions are left to link-time optimisation (`copied_body`).
+        let small = self.small_spans.contains(&key)
+            && (req.file.ends_with(".inst.c")
+                || self.res.module_of_file(req.body.file) != Some(self.ws.prelude));
         for (name, proto, def) in fns {
             self.protos.push(format!("{proto};"));
             if self.inline_spans.contains(&key) {
@@ -1480,7 +1515,9 @@ impl<'a> Gen<'a> {
                 if self.forced_spans.contains(&key) {
                     self.forced_names.insert(name.clone());
                 }
-            } else if self.optimized && copied_body(&req.body, &req.file, self.copy_instances) {
+            } else if self.optimized
+                && copied_body(&req.body, &req.file, self.copy_instances, small)
+            {
                 self.inline_names.insert(name.clone());
             }
             self.defs.push((req.file.clone(), name, def, proto));

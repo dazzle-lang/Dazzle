@@ -42,7 +42,11 @@ module's file change. A generic instance's type is declared in each file that us
 whole program, in the `.inst.c` of the first module that needs it, the standard library
 first. A body written `#[inline]` (§12.8) is copied, as a `static` function, into every
 file that calls it, so it can be inlined; so are, in an optimised build, a constructor that
-only stores its arguments and a function whose parameters have defaults.
+only stores its arguments, a function whose parameters have defaults, and a small function or
+method, one of fewer than 40 expressions as written, generic or not, but for the standard
+library's own functions that are not generic. The C compiler decides whether to inline those:
+they are copied `inline`, not always-inline. A library's one-line methods are then inlined
+without `#[inline]` on each, as a C++ library's in its headers are.
 
 ## 16.2 Readability of the output
 

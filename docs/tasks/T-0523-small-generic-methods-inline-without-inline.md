@@ -2,7 +2,7 @@
 id: T-0523
 title: "Small generic methods inline without #[inline]: a query took 1.27x the time until each was marked"
 milestone: M15
-status: open
+status: done
 kind: feature
 area: codegen
 ---
@@ -58,11 +58,46 @@ recovers it all.
 - `#[inline]` stays for what the rule does not reach; spec §12.8 would say what is inlined
   unasked if the rule is visible to users.
 
+## What was done (2026-12-09)
+
+An optimised build copies every small function or method, one of fewer than 40 expressions
+as written, `inline` into each file that calls it, generic or not, except `std`'s own
+functions that are not generic (`copied_body`, `Gen::small_spans`, `lower::small_body`,
+which the profiler's "untimed" rule shares). The C compiler decides whether to inline;
+nothing is forced, and `#[inline]` still forces. Linux, i5-13500, `tests/bench_programs/ecs`
+with its 31 `#[inline]`s removed, against the same program marked:
+
+| Build | clang | gcc |
+|---|---|---|
+| `master` | 1.59x | 1.41x |
+| small generic instances copied, nothing else | 1.02x | 1.33x |
+| small bodies copied, `std`'s non-generic ones left | 1.06x | 1.10x |
+
+What decided the shape:
+
+- **Written size, not instance size.** `seek` is 29 expressions written and 45 in an
+  instance whose pack is expanded; counted per instance it was left out, and nothing changed.
+- **Not only generic instances.** gcc's half of the gain is `every`, `any`, `shortest` and
+  `longest`: their pack is of values, so each is one plain function in `ecs.c`.
+- **Not `std`'s plain functions.** Copying every small body made `game_frames` 1.04-1.06x
+  slower: `i32`'s `Format::format`, for the `format!` of a unit's death, was inlined into
+  `collide`, whose loop then ran 9% more instructions (found by halving the set copied).
+  `std` marks its hot small functions by hand; the rest is mostly what a program does once in
+  a while. Left out, `game_frames` is level.
+- **No size limit without loops.** Bodies of up to 24 expressions with no loop gained nothing:
+  `seek` has the loop that matters.
+
+The suite against `master`, clang, 5 runs: every program 0.97-1.04x, `roguelike_frames`
+0.97x. Rebuild after a one-line edit is level but for `ecs`, 0.59 to 0.89 s, whose program
+file now holds the library's small methods. Keeping a program without `#[inline]` in the
+suite is T-0524's.
+
 ## Where the code is
 
 | Piece | Location |
 |---|---|
-| Which bodies an optimised build copies into callers | `crates/dz_c/src/lib.rs`: `copied_body`, the `inline_names` and `forced_*` sets, the copy at `self.optimized && copied_body(...)` |
+| Which bodies an optimised build copies into callers | `crates/dz_c/src/lib.rs`: `copied_body`, `Gen::small_spans`, the `inline_names` and `forced_*` sets, the copy at `self.optimized && copied_body(...)` in `Gen::function` |
+| What "small" is | `crates/dz_c/src/lower.rs`: `small_body` |
 | How a function's piece says it is copied, and forced | `crates/dz_c/src/pieces.rs`: `FnPiece::inline` |
 | Per-type helpers already copied `static inline` | `crates/dz_c/src/pieces.rs`, where `decls` are gathered |
 | The build modes and their LTO | `crates/dz/src/toolchain.rs` (`THIN_LTO`, `-flto=auto`); spec §16 |

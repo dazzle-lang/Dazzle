@@ -473,12 +473,13 @@ impl Lower<'_, '_> {
     }
 }
 
-fn small_body(body: &Body) -> bool {
-    body.exprs.len() < PROFILE_MIN_EXPRS
+/// Whether a body is small: one of fewer than 40 expressions. A small body is its caller's
+/// time in a profile (T-0510), and a small generic instance is copied into each file that
+/// calls it in an optimised build (`copied_body`, T-0523): both are what a call to it costs
+/// next to what it does.
+pub(crate) fn small_body(body: &Body) -> bool {
+    body.exprs.len() < 40
 }
-
-/// A body of fewer expressions than this is its caller's time in a profile.
-const PROFILE_MIN_EXPRS: usize = 40;
 
 /// What the profiler's report calls a body (T-0510): its Dazzle path, `json::Parser::object`,
 /// or `None` where it has none to give, and the C name stands in.
