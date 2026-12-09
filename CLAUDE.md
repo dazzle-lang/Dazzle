@@ -25,9 +25,12 @@ diverged branch), stop and tell the user rather than stashing, rebasing or resol
 Where it stands: 0.4 is released (2026-12-07, at r230; 0.3 was 2026-12-02 at r186, 0.2
 2026-11-17, 0.1 2026-11-04). M0–M8, M10, M11, M14 and M15 are done, and M21's tasks; most of
 M9 (`dz lsp` and the VS Code extension) was pulled forward; what 0.3 and 0.4 were is in the
-`## Now` section of `docs/tasks/README.md`. **The next plan is not set** (2026-12-07): what
-0.4's plan left open, at the top of that section, carries on as it stood until the user
-sets one.
+`## Now` section of `docs/tasks/README.md`. **The next release is 0.5** (the user's plan,
+2026-12-09), at the top of that section and in `docs/roadmap.md`: the web (M18, `dz build
+--target web` through Emscripten, breakout and then the roguelike in a browser), the
+roguelike finished at ten thousand lines (T-0138), and open work the user chose: safe code
+that was wrong, what 0.4 decided and did not build, speed, and what agents met. 0.5 is the
+plan's target; the code's version stays 0.4 until the user asks for the release.
 **`docs/tasks.md` is the backlog** — what is next, and every open task by milestone.
 Spec §19 is the roadmap.
 
@@ -63,7 +66,7 @@ Each is a folder of small files, so read the one you need rather than all of it.
   one `D-NNNN` file each. `D-00NN` is what older text cites as `18.NN`.
 - **`docs/tasks.md`** — **the backlog: read it first.** What is next, then every open task,
   one line each, grouped by milestone. **When asked what there is to work on, answer from
-  it**: the 0.4 plan first, in its order, then the other milestones. It is generated from
+  it**: the 0.5 plan first, in its order, then the other milestones. It is generated from
   `docs/tasks/`, so it is always current: **never edit it by hand.**
 - **`docs/tasks/`** — open and done work, one `T-NNNN` file each with a `milestone`, `status`,
   `kind` and `area` header; deferrals are `kind: deferral`. Add a task with `python

@@ -7,7 +7,9 @@ kind: feature
 area: language
 ---
 
-**In the 0.3 plan since 2026-11-29**, as its seventh part, ahead of M21 and M22
+**In the 0.5 plan** (set by the user on 2026-12-09), its second part: finished to ten
+thousand lines, then played in a browser ([T-0506](T-0506-roguelike-in-browser.md)). It was
+in the 0.3 plan from 2026-11-29, as its seventh part, and carried through 0.4
 (`docs/tasks/README.md`). **The program is a roguelike**, the user's choice that day:
 `examples/roguelike`, about 6,500 lines of the 10,000 so far (with its sim and frame loop, 2026-12-07).
 

@@ -20,12 +20,54 @@ python tools/track.py check                      # headers, ids, milestones, §-
 
 ## Now
 
+**The 0.5 plan**, set by the user on 2026-12-09: "Adding web support and some other
+improvements of open tasks we have, such as also finishing the 10k line roguelike project
+that wasn't finished on v0.4". Which open tasks those are was proposed the same day as four
+groups, parts 3 to 6 below, and the user took all four. Its parts are `docs/roadmap.md`'s,
+row by row. 0.5 is the plan's target, not the code's version: the code stays at 0.4 until
+the user asks for the release.
+
+1. **The web (M18)**, the headline. In this order: targets, `dz build --target web` and how
+   `#if` spells what a target has (T-0499, a design for the user), with headers read by
+   libclang for the target (T-0020) and the region stack on 32 bits (T-0479, D-0156);
+   building through Emscripten (T-0501) and the run corpus under Node in CI (T-0502), the
+   first runs on a 32-bit `usize`; the frame loop (T-0500, the user's call: Asyncify, a
+   callback `std` drives, or both); **breakout in a browser (T-0504), M18's criterion**;
+   files a page carries and saves in IndexedDB (T-0505); then **the roguelike in a browser
+   (T-0506)**, once it is finished, as the proof that a large program runs there (the user's
+   choice, "Breakout, then the roguelike"). Threads on the web (T-0503): the user prefers to
+   keep them, through Web Workers, and settles it when it is built ("not something to worry
+   about now").
+2. **The roguelike at ten thousand lines (T-0138)**, unfinished in 0.4: features 4 to 6 of
+   its "Next, from 2026-12-06" (breeds and items from data in `Rc`, animations in frames that
+   allocate nothing, allies), the build measured at about 9,000 lines, and the next "Next" to
+   10,000. What it records as hurting comes into 0.5 as tasks of its own.
+3. **Safe code that was wrong**, worth doing early since safety is the language's promise
+   (the order between parts is not set): T-0470 (a
+   data race in a closure's captures the checker accepts), T-0456 (`std`'s clauses not
+   compared with the bodies the ties do not follow; seven omissions found), T-0435 (a drop
+   with an effect skipped in a region), T-0495 (a long-lived region keeps every freed small
+   value), T-0395 and T-0396.
+4. **What the user settled on 2026-12-06 and 0.4 did not build**: part 8 of the 0.4 plan
+   below, as it stood. T-0003, T-0027, T-0041, T-0093, T-0094, T-0188, T-0421, T-0423,
+   T-0434; the allocators deleted (T-0159); `#load` (T-0441, which also gives the web its
+   data with no file system); `#for` over a type's fields (T-0029); `As<T>` (T-0088);
+   libraries with an init and a shutdown (T-0083); two regions in turn (T-0398); an edit's C
+   files reused (T-0424). Designs written for the user before building: named arguments
+   (T-0068) and the profiling API (T-0442).
+5. **Speed found since 0.4**: T-0484 (a release link 45 ms slower), T-0437, T-0487, T-0489,
+   T-0480.
+6. **What agents met**: T-0473, T-0475, T-0455, T-0454, each a small language design for the
+   user.
+
+Not in 0.5: the Cranelift backend (T-0343), hot reload (M13), boards (M17, which will build
+on T-0499's targets), the parked threads work (T-0443, T-0444, and T-0474 with them), and the
+other milestones' open tasks.
+
 **0.4 is released (2026-12-07, `v0.4.0`, at r230)**, the user's call: C as Dazzle's output
-in place of C++, and what the plan below had done by then. The rest of it carries on as it
+in place of C++, and what the plan below had done by then. The rest of it carried on as it
 stood, by the user's call the same day ("we can fix all those other open issues
-afterwards"), until a next plan is set: the large program (T-0138), the parked threads work
-(T-0443, T-0444), and what part 8 had not built, from T-0003 to T-0442 (fewer heap
-placements, T-0398, among it).
+afterwards"), until the 0.5 plan above took it over on 2026-12-09.
 Its notes are `docs/releases/v0.4.0.md`.
 
 **The 0.4 plan**, set by the user on 2026-12-02 when 0.3 was released: what 0.3's plan left
@@ -373,7 +415,7 @@ r57 (stderr, `Time`, generic methods, `Random`, `Path` and `File`); what follows
 from M12's open tasks. Later, by the roadmap: fetched packages (M16), hot reload (M13), and
 the release workflow and installer (T-0076).
 
-**When asked what there is to work on**, answer from the 0.4 plan at the top of this
+**When asked what there is to work on**, answer from the 0.5 plan at the top of this
 section, in its order. Other milestones' open tasks come after.
 
 ## A task file

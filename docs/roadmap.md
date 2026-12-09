@@ -1,8 +1,8 @@
 ---
-description: What Dazzle 0.4 brought and what it left open: C as Dazzle's output, the rest of threads, tools for coding agents, documentation whose examples are checked, a faster editor and a large program, then what comes after.
+description: The plan for Dazzle 0.5: games in a browser, a program of ten thousand lines finished, safe code that was wrong fixed, what 0.4 decided and did not build, and speed, then what comes after.
 ---
 
-# 0.4, and what comes after
+# 0.5, and what comes after
 
 <!-- The website's roadmap page is made from this file (its scripts/sync.mjs), so write it for
      a user of the language. Keep `{` and `<` inside code spans: the page is MDX.
@@ -12,97 +12,118 @@ description: What Dazzle 0.4 brought and what it left open: C as Dazzle's output
      done once all of them are, so the website follows the task files with no edit here. Add a
      row when the plan grows, and give it a task of its own if closing the one it names would
      not mean it is built. A part's open rows are also the "not built yet" table of the site's
-     page about it. `python3 tools/track.py check` holds the format. -->
+     page about it (the Threads part's is the threads page's). `python3 tools/track.py check`
+     holds the format. -->
 
-**0.4 was released on 7 December 2026**; its [release notes](https://github.com/dazzle-lang/Dazzle/releases/tag/v0.4.0) say what it brought. The parts below were its plan: everything marked done is in 0.4, and a row still open carries on after it until the next plan is set.
+**0.4 was released on 7 December 2026**: C as Dazzle's output, the rest of threads, tools for coding agents, documentation whose examples are checked, and a faster editor. Its [release notes](https://github.com/dazzle-lang/Dazzle/releases/tag/v0.4.0) say what it brought.
+
+**The plan for 0.5 was set on 9 December 2026**: the same game running in a browser, the large program 0.4 did not finish, and the open work below. A part is done when every row in it is; the release comes when the plan's parts are done.
 
 The [backlog](tasks.md) has every open task.
 
-## The C backend
+## The web
 
-Dazzle gets two backends, C and Cranelift, and its foreign interface becomes C's. The C backend's output builds with any C compiler: clang, GCC, MSVC or TCC, a fast one for development builds and an optimising one for release. A one-function edit of a 4,000-line game builds in a quarter of a second through TCC, against nearly a second through 0.3's C++. Compiling to C++ also meant Dazzle code living under C++'s rules wherever it met a C++ library, with no ties and no memory placement there, so the C++ backend goes. C libraries are imported from their headers as before. C++ headers are still imported, through `extern "C"` wrappers `dz` writes and compiles once into a per-user cache, so calling a function for the first time compiles nothing. The Cranelift backend comes after 0.4 (below).
+A game written for the desktop runs in a browser, built by `dz build --target web` through Emscripten from the same source. It is the first target that is not the machine `dz` runs on, so it brings targets themselves: `#if` reads what the target has, a library's recipe says how it builds there, and C headers are read for it. The web's `usize` is 32 bits, so every test program runs there too. The open question is the frame loop: a browser cannot run a loop that never returns, so either the loop becomes a function the browser calls once a frame, or Emscripten's Asyncify keeps the loop as it is, at a cost in size and speed.
 
 | What | Tasks |
 |---|---|
-| Every test program, every benchmark and every example but `sdl3` (its ImGui panel is C++) built through C, printing what the C++ build prints, through clang, GCC and TCC, with no warning | T-0341 |
-| Threads, the pool of workers, atomics and `#[thread_local]` statics in the C output | T-0341 |
-| A development build through TCC: a one-function edit of a 4,000-line game in a quarter of a second | T-0341 |
-| An optimised build as fast as the C++ output: 0.68 to 0.99 of its time on the nine benchmarks | T-0341 |
-| A release build after an edit to a function compiles only the file it is in | T-0341 |
-| Windows: the C output built by MSVC and clang, with the runtime's files, clocks and threads Windows' own | T-0345 |
-| Installing Dazzle is enough to build and run on Linux and Windows: TCC ships with `dz`, and a debug build uses it when no compiler is named (macOS builds with Xcode's clang) | T-0347 |
-| C is the default: `dz build`, `dz run` and the editor's Run and F5 build through C | T-0351 |
-| C++ headers through generated C wrappers: `sdl3`'s Dear ImGui panel built through C | T-0352 |
-| C is the only output: the C++ backend removed, and `[build] cc` names a project's C compiler | T-0342 |
+| `dz build --target web`: a program built for another machine, and `#if` reading what that machine has | T-0499 |
+| C and C++ headers read for the target, not for the machine `dz` runs on | T-0020 |
+| Regions on a 32-bit target | T-0479 |
+| A page built through Emscripten, and `dz run --target web` serving it | T-0501 |
+| Every test program run on the web target, by Node, in CI | T-0502 |
+| A game's frame loop in a browser, which cannot block | T-0500 |
+| Breakout in a browser, from the source that runs on the desktop | T-0504 |
+| Files a page carries, and saves kept in the browser | T-0505 |
+| The roguelike in a browser | T-0506 |
 
 ## Threads
 
-A program with no `unsafe` has no data race, checked at compile time, and single-threaded code keeps how it works ([Threads](https://dazzle-lang.github.io/tour/threads/), [spec §22](spec/22-threads.md)).
+A program with no `unsafe` has no data race, checked at compile time ([Threads](https://dazzle-lang.github.io/tour/threads/), [spec §22](spec/22-threads.md)). 0.4 built the rest of them; 0.5 takes them to the web, and closes a hole in the check.
 
 | What | Tasks |
 |---|---|
-| `Once` and a channel in the standard library | T-0296 |
-| Results handed back by a `parallel` block, each line's bound by a `let` after the block | T-0267 |
-| [Closures](spec/07-declarations.md) (D-0112) | T-0259 |
-| The proof: the ECS benchmark's systems splitting their loops across cores | T-0295 |
-| Systems on different components side by side in a `parallel` block, on the benchmark's own library | T-0301 |
-
-## Working with a coding agent
-
-An agent given the repository's URL installs `dz`, makes a project, and works with no network after setup ([Coding agents](https://dazzle-lang.github.io/start/agents/)).
-
-| What | Tasks |
-|---|---|
-| Diagnostics for habits brought from Rust and C++ | T-0059 |
-| Checking a game without looking at it | T-0065 |
-| An evaluation that measures how well agents do | T-0252 |
-
-## Checked documentation
-
-Every example in the documents `dz` ships, the primer, the agent's guide, the specification
-and the standard library's comments, is checked by the compiler's own tests, since agents
-copy from them. A program's own documentation comments are not compiled: they are its own
-business.
-
-| What | Tasks |
-|---|---|
-| The shipped documents' examples checked, programs by `dz check` and fragments by the parser | T-0067 |
-
-## Editor speed
-
-Analysis runs on every keystroke in an editor, and constantly under an agent.
-
-| What | Tasks |
-|---|---|
-| Incremental analysis | T-0023 |
-| A keystroke instantiates only what the edited body reaches | T-0428 |
-
-## Memory placement
-
-The rest of [memory placement](https://dazzle-lang.github.io/tour/memory-placement/): fewer drops where a region frees everything, and placement that keeps up with an edit.
-
-| What | Tasks |
-|---|---|
-| A drop skipped for a value built by a function value, or by a trait's default an implementation inherits | T-0340 |
-| An edit re-places only what it can change, not the whole program | T-0291 |
-| Hovering a function says which by-value parameters stay in the call | T-0336 |
+| Threads on the web, through Web Workers | T-0503 |
+| A closure handed to code that runs at the same time has its captures checked as an argument's are | T-0470 |
 
 ## A large program
 
-The safety rules have been checked on programs of a few thousand lines. One of ten thousand shows what they cost to live with, before more is built on them.
+The safety rules have been checked on programs of a few thousand lines. One of ten thousand shows what they cost to live with. The roguelike is about 6,500 lines: next are its monsters and items read from data, animations drawn in frames that allocate nothing, and allies that follow the player between levels.
 
 | What | Tasks |
 |---|---|
 | A program of ten thousand lines or more, written the way Dazzle means to be written, with what hurts recorded | T-0138 |
 
-## After 0.4
+## Safe code that was wrong
 
-- **Packages:** a command that lists newer releases of a dependency pinned by `version`.
+Code with no `unsafe` that the compiler accepts and that does the wrong thing, or keeps memory it should give back. Each is a promise the language makes and does not yet keep everywhere.
+
+| What | Tasks |
+|---|---|
+| The standard library's `kills` clauses checked against its bodies, so a caller's view is never freed under it | T-0456 |
+| A struct's own `drop` runs when the value was built in a region | T-0435 |
+| A value freed in a region that lives as long as the program is reused, not kept until the end | T-0495 |
+| A kill under an `Rc`'s payload refuses only the views it ends | T-0395 |
+| A reversed slice's panic names the right index, and a kill is reported once | T-0396 |
+
+## The language, as decided for 0.4
+
+What was settled on 6 December 2026 and not built in time for 0.4.
+
+| What | Tasks |
+|---|---|
+| `#load` and `#load_bytes`: a file's contents as a constant | T-0441 |
+| `#for` over a type's fields, so a trait's default can walk them in place of a derive | T-0029 |
+| `As<T>`: conversions of a program's own, written with `as` | T-0088 |
+| A handle's `or` with a value as the fallback | T-0003 |
+| A union variant carrying a struct with a constructor | T-0041 |
+| A raw string that holds a backtick | T-0423 |
+| Function pointers: casts, null, an optional `fn`, and C's function-pointer types | T-0094 |
+| C's text that lives as long as the program, as a `const &str` | T-0421 |
+| Named arguments at the call site, designed with the user | T-0068 |
+
+## Tools and libraries, as decided for 0.4
+
+| What | Tasks |
+|---|---|
+| Static and shared libraries built from Dazzle, with an init and a shutdown | T-0083 |
+| The allocators nothing outside the standard library names, removed | T-0159 |
+| A dependency's `pub` dependency named inside a `[names]` value | T-0027 |
+| A recipe for a library of several single-header files, documented | T-0093 |
+| A panic's location named the same however the project's path was spelled | T-0188 |
+| The help of `DZ0415` suggests a clause that is accepted | T-0434 |
+| A profiling API a running program reads: allocations, memory, drops, zones | T-0442 |
+
+## Speed
+
+| What | Tasks |
+|---|---|
+| Fewer values on the heap: two regions in turn | T-0398 |
+| A build after an edit rewrites only the C it changed | T-0424 |
+| A release build's link as fast as in 0.4 | T-0484 |
+| An optional of a small struct laid out so it is fast to read back | T-0437 |
+| Short runs sorted without a branch per element | T-0487 |
+| `String`'s size and growth measured against Rust's | T-0489 |
+| The region stack's last changes measured on Windows | T-0480 |
+
+## Small things agents met
+
+What coding agents writing Dazzle reached for and did not find. Each is a small question of the language's design, settled with the user before it is built.
+
+| What | Tasks |
+|---|---|
+| Compound assignment for the bitwise and shift operators | T-0473 |
+| A literal's `let` or `for` binding takes the type its uses want | T-0475 |
+| `if let` takes the patterns `let` does | T-0455 |
+| `is_empty` on a `str`, and an error that calls a missing method a method, not a field | T-0454 |
+
+## After 0.5
+
 - **The Cranelift backend**, beside C: code generated inside `dz`, with no C compiler, for faster builds and debug builds that run faster than unoptimised C, and a JIT that compiles straight into memory.
 - **Hot reload:** a rebuilt module swapped into a running game, keeping its state, through Cranelift's JIT or a shared library the C backend rebuilds.
+- **Microcontrollers:** builds with no heap and no operating system, for boards such as an Arduino Uno and an STM32, on the targets the web brings.
+- **Threads:** a `parallel for` whose passes add to one result, jobs a program hands the pool of workers itself, with dependencies between them, and a choice of how many workers run.
+- **Packages:** a command that lists newer releases of a dependency pinned by `version`.
 - **The editor:** the rest of the quick fixes.
-- **Threads:** a `parallel for` whose passes add to one result, such as two units striking one target, and jobs a program hands the pool of workers itself, with dependencies between them.
-- **Microcontrollers:** builds with no heap and no operating system, for boards such as an Arduino Uno and an STM32.
-- **The web:** the same game running in a browser, through Emscripten.
 
 The milestones are in [spec §19](spec/19-roadmap.md).
