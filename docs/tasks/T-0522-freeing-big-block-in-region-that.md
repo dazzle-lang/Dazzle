@@ -50,6 +50,25 @@ back in (`pages_reuse`). A block in a slot is given back with its pages kept
   builds a big list each frame and stores it there. It should hold the time, and the memory
   of the one-off case should stay where it is.
 
+## Not reproduced on Linux (2026-12-09)
+
+A program in the measured shape, at `master` after T-0523 (44bf43b5), Linux, i5-13500, never
+discards: `dz_native_pages_discard` is never called (a breakpoint on it, debug build), and the
+whole run takes about 1,770 page faults, where refaulting the list each frame would be some
+86,000. The program: a `World` in `main`'s region holding a `TypeMap`; each of 200 frames
+builds a `List<Entry>` of 55,000 32-byte entries and a `List<Small>` of about 3,000 and
+`insert`s them, dropping last frame's. The same with `reserve(70000)` first, and with the list
+a plain field of `World`, assigned: no discard either. A list that grows past `SCOPE_BIG`
+moves to a slot, and a slot keeps its pages when freed (`free_slot`).
+
+So what the ECS met is in something that program does and this one does not. The session
+with `langbench/ecs` (the user's Windows PC) should first count `pages_discard` calls in its
+Dazzle version with the world in `main`'s region, before changing anything: a breakpoint on
+`dz_native_pages_discard` in a debug build, or the region's `m_discarded`. If there are none
+there either, the cost is elsewhere (the drop of a `TypeMap` entry, say, or the heap), and
+this task's suspect is wrong. T-0524's benchmark in that shape would show it on every
+machine.
+
 ## Where the code is
 
 | Piece | Location |
