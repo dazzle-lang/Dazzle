@@ -2,6 +2,18 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## `DiscardVirtualMemory` declared for MinGW and TCC (T-0497; 2026-12-09)
+
+The Windows half of `pages_discard` calls `DiscardVirtualMemory`, which is Windows 8.1's.
+MinGW's headers declare it only when `_WIN32_WINNT` is at least 0x0603, and they default to
+Windows 7's 0x601, so gcc warned of an implicit declaration in every program's `dz_rt.c`.
+TCC's Windows Server 2003 headers do not declare it at all. CI's Windows rows build with
+clang and MSVC, not gcc, so it was found locally, where five tests that hold the runtime
+warning-clean failed. The runtime now declares it itself under `__TINYC__`, or `__MINGW32__`
+below 0x0603, as it already does for TCC's missing SRW locks. Both import libraries have
+the function. It does not set `_WIN32_WINNT` itself: that would change everything else
+`windows.h` declares, and clash with a user's own `-D_WIN32_WINNT`.
+
 ## A shared C folder used again counts as recently used (T-0496; 2026-12-09)
 
 A benchmark run on Windows with `cl` once failed to link, `LNK1181` on

@@ -432,6 +432,13 @@ __declspec(dllimport) void WINAPI GetSystemTimePreciseAsFileTime(LPFILETIME);
 #define nearbyint(x) floor((x) + 0.5)
 #define nearbyintf(x) ((float)floor((double)(x) + 0.5))
 #endif
+#if defined(__TINYC__) || (defined(__MINGW32__) && (!defined(_WIN32_WINNT) || _WIN32_WINNT < 0x0603))
+// `DiscardVirtualMemory`, for `pages_discard`, is Windows 8.1's (0x0603). MinGW's headers
+// declare it only for a `_WIN32_WINNT` that new and default to Windows 7's, and TCC's have
+// none of it; their import libraries have it, MinGW's `libkernel32.a` and the bundled TCC's
+// `kernel32.def` both, so a declaration is all that is missing (T-0497).
+__declspec(dllimport) DWORD WINAPI DiscardVirtualMemory(PVOID, SIZE_T);
+#endif
 #else
 #include <dirent.h>
 #include <pthread.h>
