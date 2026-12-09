@@ -1,0 +1,444 @@
+{
+  "version": "current",
+  "date": "2026-12-09",
+  "time": "16:46",
+  "commit": "e6cc8d2",
+  "flags": "-O2, link-time optimised",
+  "summary": "The language as it is being built, measured at master: run time and peak memory, each half built once, no build timed.",
+  "machine": {
+    "cpu": "Intel64 Family 6 Model 191 Stepping 2, GenuineIntel",
+    "cores": 20,
+    "os": "Windows-10-10.0.26100-SP0",
+    "commit": "e6cc8d20",
+    "load_before": null,
+    "compilers": {
+      "clang++": "clang version 21.1.0"
+    },
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "load_after": null
+  },
+  "mode": "release",
+  "backend": "c",
+  "results": [
+    {
+      "program": "astar",
+      "cxx": "clang++",
+      "checksum": "353809710345082361",
+      "dazzle": {
+        "median": 0.37345644999999994,
+        "min": 0.3677451999999999,
+        "runs": 10,
+        "peak_kib": 14112
+      },
+      "cpp": {
+        "median": 0.6822280499999995,
+        "min": 0.6544401999999998,
+        "runs": 10,
+        "peak_kib": 18912
+      }
+    },
+    {
+      "program": "ecs",
+      "cxx": "clang++",
+      "checksum": "17608239429708576343",
+      "dazzle": {
+        "median": 0.14544219999999974,
+        "min": 0.14385820000000038,
+        "runs": 10,
+        "peak_kib": 7528
+      },
+      "cpp": {
+        "median": 0.18117265000000238,
+        "min": 0.1797411999999987,
+        "runs": 10,
+        "peak_kib": 4348
+      }
+    },
+    {
+      "program": "expr",
+      "cxx": "clang++",
+      "checksum": "10250790211639376999",
+      "dazzle": {
+        "median": 0.12252464999999901,
+        "min": 0.1185551000000018,
+        "runs": 10,
+        "peak_kib": 90828
+      },
+      "cpp": {
+        "median": 0.19636780000000087,
+        "min": 0.19270129999999597,
+        "runs": 10,
+        "peak_kib": 123584
+      }
+    },
+    {
+      "program": "frame",
+      "cxx": "clang++",
+      "checksum": "699681724039665181",
+      "dazzle": {
+        "median": 0.21986009999999823,
+        "min": 0.21407030000000304,
+        "runs": 10,
+        "peak_kib": 7848
+      },
+      "cpp": {
+        "median": 0.43153845000000146,
+        "min": 0.42181529999999867,
+        "runs": 10,
+        "peak_kib": 5884
+      }
+    },
+    {
+      "program": "frame_systems",
+      "cxx": "clang++",
+      "checksum": "14782712420350268633",
+      "dazzle": {
+        "median": 3.1013982499999884,
+        "min": 3.0350786999999855,
+        "runs": 10,
+        "peak_kib": 25620
+      },
+      "cpp": {
+        "median": 11.587190750000012,
+        "min": 11.008319200000017,
+        "runs": 10,
+        "peak_kib": 33968
+      }
+    },
+    {
+      "program": "frame_temps",
+      "cxx": "clang++",
+      "checksum": "9191804981749868663",
+      "dazzle": {
+        "median": 0.2378317000000152,
+        "min": 0.22809319999998934,
+        "runs": 10,
+        "peak_kib": 10836
+      },
+      "cpp": {
+        "median": 1.41145929999999,
+        "min": 1.3357627999999977,
+        "runs": 10,
+        "peak_kib": 11772
+      }
+    },
+    {
+      "program": "generics",
+      "cxx": "clang++",
+      "checksum": "11963258362604864844",
+      "dazzle": {
+        "median": 0.6009899000000019,
+        "min": 0.5910807000000204,
+        "runs": 10,
+        "peak_kib": 19088
+      },
+      "cpp": {
+        "median": 0.6454120999999873,
+        "min": 0.6368203000000108,
+        "runs": 10,
+        "peak_kib": 17616
+      }
+    },
+    {
+      "program": "json",
+      "cxx": "clang++",
+      "checksum": "3766095076794420772",
+      "dazzle": {
+        "median": 0.15719130000002224,
+        "min": 0.15498080000003256,
+        "runs": 10,
+        "peak_kib": 155668
+      },
+      "cpp": {
+        "median": 0.23452540000002386,
+        "min": 0.22831280000002607,
+        "runs": 10,
+        "peak_kib": 162168
+      }
+    },
+    {
+      "program": "load_once",
+      "cxx": "clang++",
+      "checksum": "7846052336800971175",
+      "dazzle": {
+        "median": 0.11537705000000642,
+        "min": 0.11177140000000918,
+        "runs": 10,
+        "peak_kib": 138900
+      },
+      "cpp": {
+        "median": 0.19742410000000632,
+        "min": 0.1915843999999538,
+        "runs": 10,
+        "peak_kib": 192028
+      }
+    },
+    {
+      "program": "nbody",
+      "cxx": "clang++",
+      "checksum": "1913132127227811948",
+      "dazzle": {
+        "median": 0.24336670000002414,
+        "min": 0.23764720000002626,
+        "runs": 10,
+        "peak_kib": 7676
+      },
+      "cpp": {
+        "median": 0.24347349999999324,
+        "min": 0.23830770000000712,
+        "runs": 10,
+        "peak_kib": 4920
+      }
+    },
+    {
+      "program": "parse_then_build",
+      "cxx": "clang++",
+      "checksum": "129203866",
+      "dazzle": {
+        "median": 0.3310779999999909,
+        "min": 0.3213488999999754,
+        "runs": 10,
+        "peak_kib": 179528
+      },
+      "cpp": {
+        "median": 0.444572600000015,
+        "min": 0.4344834999999989,
+        "runs": 10,
+        "peak_kib": 197376
+      }
+    },
+    {
+      "program": "raytrace",
+      "cxx": "clang++",
+      "checksum": "644683285112667229",
+      "dazzle": {
+        "median": 0.5312228999999604,
+        "min": 0.5239963999999873,
+        "runs": 10,
+        "peak_kib": 8220
+      },
+      "cpp": {
+        "median": 0.5434208500000182,
+        "min": 0.5338103000000274,
+        "runs": 10,
+        "peak_kib": 5480
+      }
+    },
+    {
+      "program": "short_threads",
+      "cxx": "clang++",
+      "checksum": "209980000000",
+      "dazzle": {
+        "median": 1.0001098000000184,
+        "min": 0.8454432999999995,
+        "runs": 10,
+        "peak_kib": 7540
+      },
+      "cpp": {
+        "median": 0.912840100000011,
+        "min": 0.8140539999999987,
+        "runs": 10,
+        "peak_kib": 4652
+      }
+    },
+    {
+      "program": "words",
+      "cxx": "clang++",
+      "checksum": "18012059585114795422",
+      "dazzle": {
+        "median": 0.16058914999999274,
+        "min": 0.1575962000000004,
+        "runs": 10,
+        "peak_kib": 32148
+      },
+      "cpp": {
+        "median": 0.21397214999998937,
+        "min": 0.20301740000002155,
+        "runs": 10,
+        "peak_kib": 32964
+      }
+    }
+  ],
+  "rust": [
+    {
+      "program": "astar",
+      "checksum": "353809710345082361",
+      "versions": {
+        "idiomatic": {
+          "median": 0.3944959499999996,
+          "min": 0.3827374999999975,
+          "runs": 10,
+          "peak_kib": 12096
+        }
+      }
+    },
+    {
+      "program": "ecs",
+      "checksum": "17608239429708576343",
+      "versions": {
+        "collect": {
+          "median": 0.24781670000000133,
+          "min": 0.24615279999999728,
+          "runs": 10,
+          "peak_kib": 5048
+        },
+        "disjoint": {
+          "median": 0.11147695000000368,
+          "min": 0.11096850000000202,
+          "runs": 10,
+          "peak_kib": 5024
+        },
+        "cell": {
+          "median": 0.2477280000000004,
+          "min": 0.24501680000000192,
+          "runs": 10,
+          "peak_kib": 5044
+        }
+      }
+    },
+    {
+      "program": "expr",
+      "checksum": "10250790211639376999",
+      "versions": {
+        "idiomatic": {
+          "median": 0.19512839999999798,
+          "min": 0.1922341000000003,
+          "runs": 10,
+          "peak_kib": 112636
+        }
+      }
+    },
+    {
+      "program": "frame",
+      "checksum": "699681724039665181",
+      "versions": {
+        "idiomatic": {
+          "median": 0.5513006000000011,
+          "min": 0.5432322999999997,
+          "runs": 10,
+          "peak_kib": 6092
+        }
+      }
+    },
+    {
+      "program": "frame_systems",
+      "checksum": "14782712420350268633",
+      "versions": {
+        "idiomatic": {
+          "median": 4.689680150000001,
+          "min": 4.46758490000002,
+          "runs": 10,
+          "peak_kib": 19548
+        }
+      }
+    },
+    {
+      "program": "frame_temps",
+      "checksum": "9191804981749868663",
+      "versions": {
+        "idiomatic": {
+          "median": 1.0197153500000127,
+          "min": 1.0002804000000083,
+          "runs": 10,
+          "peak_kib": 10128
+        }
+      }
+    },
+    {
+      "program": "generics",
+      "checksum": "11963258362604864844",
+      "versions": {
+        "idiomatic": {
+          "median": 0.7183016999999836,
+          "min": 0.7011353999999983,
+          "runs": 10,
+          "peak_kib": 20336
+        }
+      }
+    },
+    {
+      "program": "json",
+      "checksum": "3766095076794420772",
+      "versions": {
+        "idiomatic": {
+          "median": 0.2384290999999905,
+          "min": 0.23205489999998008,
+          "runs": 10,
+          "peak_kib": 182152
+        }
+      }
+    },
+    {
+      "program": "load_once",
+      "checksum": "7846052336800971175",
+      "versions": {
+        "idiomatic": {
+          "median": 0.13015444999999204,
+          "min": 0.1254645999999866,
+          "runs": 10,
+          "peak_kib": 136456
+        }
+      }
+    },
+    {
+      "program": "nbody",
+      "checksum": "1913132127227811948",
+      "versions": {
+        "idiomatic": {
+          "median": 0.2543699499999832,
+          "min": 0.2518574000000058,
+          "runs": 10,
+          "peak_kib": 5088
+        }
+      }
+    },
+    {
+      "program": "parse_then_build",
+      "checksum": "129203866",
+      "versions": {
+        "idiomatic": {
+          "median": 0.43411909999997533,
+          "min": 0.42758040000001074,
+          "runs": 10,
+          "peak_kib": 177120
+        }
+      }
+    },
+    {
+      "program": "raytrace",
+      "checksum": "644683285112667229",
+      "versions": {
+        "idiomatic": {
+          "median": 0.5219440000000191,
+          "min": 0.5142356000000063,
+          "runs": 10,
+          "peak_kib": 6000
+        }
+      }
+    },
+    {
+      "program": "short_threads",
+      "checksum": "209980000000",
+      "versions": {
+        "idiomatic": {
+          "median": 0.9816751000000181,
+          "min": 0.9345528000000058,
+          "runs": 10,
+          "peak_kib": 5168
+        }
+      }
+    },
+    {
+      "program": "words",
+      "checksum": "18012059585114795422",
+      "versions": {
+        "idiomatic": {
+          "median": 0.21749339999999506,
+          "min": 0.20714359999999488,
+          "runs": 10,
+          "peak_kib": 37516
+        }
+      }
+    }
+  ]
+}

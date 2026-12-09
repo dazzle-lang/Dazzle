@@ -39,6 +39,15 @@ versions chart, so the page follows the last run recorded with nothing copied by
 release, `--version 0.5` names the run made at the tag; that one is copied into the site's
 `src/data/benchmarks/` as the release's own, where it stays.
 
+`--runs-only` measures run time and peak memory alone: each half is built once and no build
+is timed, so the whole suite with one compiler takes minutes rather than most of an hour.
+Recorded, it goes to `tests/bench_programs/runs-<system>.json`, one file per operating
+system, and leaves `latest.json` and the history alone; the website shows the Windows one
+beside the Linux run. On Windows, peak memory is the peak working set; the run that is
+recorded there is clang's (`--cxx clang++`), which links with `lld`:
+
+    python tools/bench_programs.py --runs-only --cxx clang++ --record
+
 The numbers are only as good as the machine is quiet. The load average is printed before
 anything runs, and a run on a busy machine says so in its report.
 """
@@ -63,6 +72,14 @@ ROOT = Path(__file__).resolve().parent.parent
 SUITE = ROOT / "tests" / "bench_programs"
 # The last whole run recorded, which the website reads (see the docstring).
 LATEST = SUITE / "latest.json"
+
+
+def runs_only_file():
+    """Where `--runs-only --record` writes: one file per operating system (`linux`, `windows`,
+    `macos`), as `bench_memory.py --record` names its own, beside `latest.json`, which it
+    leaves alone."""
+    system = {"Windows": "windows", "Darwin": "macos"}.get(platform.system(), "linux")
+    return SUITE / f"runs-{system}.json"
 # Where each program is copied to be built, since a rebuild is timed after editing it.
 BUILDS = ROOT / "target" / "bench_programs"
 
@@ -123,6 +140,15 @@ def align_flags(compiler, mode):
     if "g++" in name or "gcc" in name:
         return ALIGN_FLAGS["gcc"]
     return [], []
+
+
+def windows_lld(compiler, mode):
+    """`-fuse-ld=lld` for clang++ in an optimised build on Windows, where its default linker,
+    MSVC's `link.exe`, cannot read link-time optimised objects ("LTO requires -fuse-ld=lld").
+    `dz build` passes it to clang itself."""
+    if os.name == "nt" and mode != "debug" and "clang" in Path(compiler).name:
+        return ["-fuse-ld=lld"]
+    return []
 
 
 def exe(name):
@@ -240,7 +266,16 @@ def build_measure(cxx, work):
 
 
 def run_measured(cmd, measure):
-    """Run `cmd`; return (wall seconds, peak resident KiB or None, stdout)."""
+    """Run `cmd`; return (wall seconds, peak resident KiB or None, stdout). On Windows the
+    peak is the process's peak working set, read before its handle closes, as
+    `bench_memory.py` reads it: Windows has no fork for `measure.cpp`, and a process started
+    there does not inherit the interpreter's memory."""
+    if measure is None and os.name == "nt":
+        # Imported here: `bench_frame_systems` imports this module.
+        import bench_frame_systems
+
+        wall, rss, _, out = bench_frame_systems.run(cmd)
+        return wall, rss, out
     if measure is None:
         wall, done = timed(cmd)
         rss = None
@@ -387,6 +422,33 @@ def build_dazzle(dz, program, cxx, mode, work, builds, tcc=False):
     return binary, clean, rebuilt
 
 
+def cpp_command(program, cxx, mode, source, binary):
+    """The command that builds the C++ half. `-I`: an edited copy is compiled elsewhere, and
+    finds a header beside `main.cpp` (`ecs`'s library) there."""
+    compile_align, link_align = align_flags(cxx, mode)
+    return [cxx, *CXX_FLAGS, *FLAGS[mode], *program_flags(program), *compile_align,
+            *link_align, *windows_lld(cxx, mode), "-I", str(SUITE / program), str(source),
+            "-o", str(binary)]
+
+
+def build_once(dz, program, cxx, mode, work):
+    """Both halves built once, untimed, for `--runs-only`: the two binaries."""
+    project = BUILDS / program
+    shutil.rmtree(project, ignore_errors=True)
+    shutil.copytree(
+        SUITE / program, project, ignore=shutil.ignore_patterns("build", "main.cpp", "*.hpp", "rust")
+    )
+    dz_build(dz, project, cxx, mode)
+    dz_bin = work / exe(f"{program}-dazzle-{cxx}-{mode}")
+    shutil.copy2(project / "build" / "c" / "bin" / exe(module_name(project)), dz_bin)
+    cpp_bin = work / exe(f"{program}-cpp-{cxx}-{mode}")
+    out = subprocess.run(cpp_command(program, cxx, mode, SUITE / program / "main.cpp", cpp_bin),
+                         capture_output=True, text=True, check=False)
+    if out.returncode != 0:
+        sys.exit(f"{cxx} failed on {program}/main.cpp:\n{out.stderr}")
+    return dz_bin, cpp_bin
+
+
 def build_cpp(program, cxx, mode, work, builds):
     """Build the C++ half `builds` times from its source, then `builds` times after the same
     one-line change, one more first that is not counted. One file is one compiler
@@ -394,12 +456,7 @@ def build_cpp(program, cxx, mode, work, builds):
     [(wall, peak KiB)] for each kind."""
 
     def compile_(source, binary, watch=False):
-        # `-I`: the edited copy is compiled elsewhere, and finds a header beside `main.cpp`
-        # (`ecs`'s library) there.
-        compile_align, link_align = align_flags(cxx, mode)
-        cmd = [cxx, *CXX_FLAGS, *FLAGS[mode], *program_flags(program), *compile_align,
-               *link_align, "-I", str(SUITE / program), str(source), "-o", str(binary)]
-        seconds, out = timed(cmd, watch=watch)
+        seconds, out = timed(cpp_command(program, cxx, mode, source, binary), watch=watch)
         if out.returncode != 0:
             sys.exit(f"{cxx} failed on {program}/main.cpp:\n{out.stderr}")
         return seconds, out.peak_kib
@@ -453,18 +510,25 @@ def summarise(walls):
     return {"median": statistics.median(walls), "min": min(walls), "runs": len(walls)}
 
 
-def bench(dz, program, cxx, mode, runs, args, work, measure, builds, tcc=False):
-    dz_bin, cpp_bin, build, rebuild = build_both(dz, program, cxx, mode, work, builds)
-    # Built in debug too, `dz build`'s default and what someone waits on all day; nothing
-    # built in debug is run.
-    _, _, debug_build, debug_rebuild = build_both(dz, program, cxx, "debug", work, builds)
-    # And in debug by the TCC a release ships, which builds when no compiler is named: what
-    # someone who installed Dazzle waits on. It does not depend on `cxx`, so it is built
-    # with the first compiler only.
-    tcc_builds = {}
-    if tcc:
-        _, clean, rebuilt = build_dazzle(dz, program, cxx, "debug", work, builds, tcc=True)
-        tcc_builds = {"tcc_build": build_record(clean), "tcc_rebuild": build_record(rebuilt)}
+def bench(dz, program, cxx, mode, runs, args, work, measure, builds, tcc=False, runs_only=False):
+    # With `runs_only`, each half is built once and no build is timed.
+    timings = {}
+    if runs_only:
+        dz_bin, cpp_bin = build_once(dz, program, cxx, mode, work)
+    else:
+        dz_bin, cpp_bin, build, rebuild = build_both(dz, program, cxx, mode, work, builds)
+        # Built in debug too, `dz build`'s default and what someone waits on all day; nothing
+        # built in debug is run.
+        _, _, debug_build, debug_rebuild = build_both(dz, program, cxx, "debug", work, builds)
+        # Build time in `mode` and in debug: from clean, and after a one-line change.
+        timings = {"build": build, "rebuild": rebuild, "debug_build": debug_build,
+                   "debug_rebuild": debug_rebuild}
+        # And in debug by the TCC a release ships, which builds when no compiler is named:
+        # what someone who installed Dazzle waits on. It does not depend on `cxx`, so it is
+        # built with the first compiler only.
+        if tcc:
+            _, clean, rebuilt = build_dazzle(dz, program, cxx, "debug", work, builds, tcc=True)
+            timings.update(tcc_build=build_record(clean), tcc_rebuild=build_record(rebuilt))
 
     sides = {"dazzle": [str(dz_bin), *args], "cpp": [str(cpp_bin), *args]}
     walls = {"dazzle": [], "cpp": []}
@@ -487,12 +551,7 @@ def bench(dz, program, cxx, mode, runs, args, work, measure, builds, tcc=False):
         "checksum": next(iter(sums)),
         "dazzle": {**summarise(walls["dazzle"]), "peak_kib": rss["dazzle"] or None},
         "cpp": {**summarise(walls["cpp"]), "peak_kib": rss["cpp"] or None},
-        # Build time in `mode` and in debug: from clean, and after a one-line change.
-        "build": build,
-        "rebuild": rebuild,
-        "debug_build": debug_build,
-        "debug_rebuild": debug_rebuild,
-        **tcc_builds,
+        **timings,
     }
 
 
@@ -527,10 +586,7 @@ def build_rust(program, crate, version, mode, work, builds):
     if profile == "release":
         cmd.append("--release")
 
-    env = None
-    if profile == "release" and ALIGNED:
-        env = {**os.environ,
-               "RUSTFLAGS": " ".join([os.environ.get("RUSTFLAGS", ""), *RUST_ALIGN]).strip()}
+    env = rust_env() if profile == "release" else None
 
     def build(watch=False):
         seconds, out = timed(cmd, env=env, watch=watch)
@@ -564,14 +620,45 @@ def build_rust(program, crate, version, mode, work, builds):
     return binary, kind(clean), kind(rebuilt)
 
 
-def bench_rust(program, crate, mode, runs, args, work, measure, builds):
+def rust_env():
+    """The environment an optimised Rust build gets: its code aligned as the other two
+    halves' is, so not on Windows, where theirs is not (`align_flags`); None for the
+    caller's own."""
+    if not aligned_here():
+        return None
+    return {**os.environ,
+            "RUSTFLAGS": " ".join([os.environ.get("RUSTFLAGS", ""), *RUST_ALIGN]).strip()}
+
+
+def aligned_here():
+    """Whether this run aligns code to 64 bytes: not with `--natural-layout`, nor on Windows."""
+    return ALIGNED and os.name != "nt"
+
+
+def build_rust_once(program, crate, version, work):
+    """One version of the Rust half built once, untimed, for `--runs-only`: its binary."""
+    target = BUILDS / f"{program}-rust"
+    cmd = ["cargo", "build", "--locked", "--release", "--manifest-path", str(crate / "Cargo.toml"),
+           "--target-dir", str(target), "--bin", version]
+    out = subprocess.run(cmd, capture_output=True, text=True, check=False, env=rust_env())
+    if out.returncode != 0:
+        sys.exit(f"cargo build failed for {program}/rust:\n{out.stderr}")
+    binary = work / exe(f"{program}-rust-{version}-release")
+    shutil.copy2(target / "release" / exe(version), binary)
+    return binary
+
+
+def bench_rust(program, crate, mode, runs, args, work, measure, builds, runs_only=False):
     """Every version of the Rust half, built as the other two halves are, then run
     alternately, `runs` times each; they must agree."""
     binaries, times = {}, {}
     for v in rust_versions(crate):
+        times[v] = {}
+        if runs_only:
+            binaries[v] = build_rust_once(program, crate, v, work)
+            continue
         binaries[v], build, rebuild = build_rust(program, crate, v, mode, work, builds)
         _, debug_build, debug_rebuild = build_rust(program, crate, v, "debug", work, builds)
-        times[v] = {}
         for key, (seconds, peak) in [("build", build), ("rebuild", rebuild),
                                      ("debug_build", debug_build), ("debug_rebuild", debug_rebuild)]:
             times[v][key] = seconds
@@ -639,14 +726,47 @@ def rust_report(rust_results, results):
         dazzle = {r["cxx"]: r["dazzle"]["median"] for r in results if r["program"] == rr["program"]}
         for v, t in rr["versions"].items():
             ratios = [f"{dazzle[c] / t['median']:.2f}×" if c in dazzle else "—" for c in compilers]
+            build = f"{rr['build']:.2f} s" if "build" in rr else "—"
             lines.append(
                 f"| {rr['program']} | {v} | {ms(t['median'])} | {mib(t['peak_kib'])} "
-                f"| {rr['build']:.2f} s | " + " | ".join(ratios) + " |"
+                f"| {build} | " + " | ".join(ratios) + " |"
             )
     return lines
 
 
+def runs_report(info, results, mode, runs, rust_results):
+    """The report of a `--runs-only` run: run time and peak memory, no builds."""
+    lines = [
+        "| Program | Compiler | Dazzle | C++ | Dazzle / C++ | Peak memory (Dazzle / C++) |",
+        "|---|---|---:|---:|---:|---:|",
+    ]
+    for r in results:
+        d, c = r["dazzle"], r["cpp"]
+        lines.append(
+            f"| {r['program']} | {r['cxx']} | {ms(d['median'])} | {ms(c['median'])} "
+            f"| {d['median'] / c['median']:.2f}× | {mib(d['peak_kib'])} / {mib(c['peak_kib'])} |"
+        )
+    lines += rust_report(rust_results, results)
+    lines += [
+        "",
+        f"Run time is the median of {runs} runs of each half, alternating; peak memory is the "
+        "largest of any run (the peak working set on Windows). Each half built once, in "
+        f"`--{mode}`, and no build timed (`--runs-only`).",
+        "",
+        f"- CPU: {info['cpu']} ({info['cores']} threads)",
+        f"- OS: {info['os']}",
+    ]
+    for cxx, version in info["compilers"].items():
+        lines.append(f"- `{cxx}`: {version}")
+    if rust_results:
+        lines.append(f"- `rustc`: {info.get('rustc')}")
+    lines.append(f"- Dazzle: commit {info['commit']}")
+    return "\n".join(lines) + "\n"
+
+
 def report(info, results, mode, runs, rust_results=()):
+    if results and "build" not in results[0]:
+        return runs_report(info, results, mode, runs, rust_results)
     flags = " ".join(CXX_FLAGS + MODES[mode])
     lines = [
         "| Program | Compiler | Dazzle | C++ | Dazzle / C++ | Peak memory (Dazzle / C++) "
@@ -764,15 +884,15 @@ def report(info, results, mode, runs, rust_results=()):
         "(T-0234) and `-funswitch-loops` (T-0436). A program's `cxx_flags.txt` adds "
         "flags to both of its halves: `raytrace` and `ecs` have `-ffp-contract=off` (T-0174).",
         "- Layout: " + ("every function and loop aligned to 64 bytes, in all three languages "
-                        "(T-0346)." if ALIGNED else "as each compiler lays it out "
-                        "(`--natural-layout`)."),
+                        "(T-0346)." if aligned_here() else "as each compiler lays it out "
+                        "(`--natural-layout`, or Windows)."),
         f"- Dazzle: commit {info['commit']}",
         f"- Load average before / after: {info['load_before']} / {info['load_after']}",
     ]
     return "\n".join(lines) + "\n"
 
 
-def stamp(run, version, summary=None, tcc=False):
+def stamp(run, version, summary=None, tcc=False, runs_only=False):
     """The run with what the website shows of it first: its version, when it was made, the
     commit it measured, how the halves were optimised and a one-line summary."""
     commit = subprocess.run(
@@ -781,7 +901,7 @@ def stamp(run, version, summary=None, tcc=False):
     flags = " ".join(MODES[run["mode"]])
     if run["mode"] != "debug":
         flags = flags.replace(" -flto=auto", ", link-time optimised")
-    if ALIGNED:
+    if aligned_here():
         flags += ", code aligned to 64 bytes"
     if summary is None:
         what = (
@@ -789,11 +909,14 @@ def stamp(run, version, summary=None, tcc=False):
             if version == "current"
             else f"{version} as it was released, measured at its tag"
         )
-        summary = (
-            f"{what}: the C output, built by clang or gcc"
-            + (", and in debug also by the TCC a release ships" if tcc else "")
-            + ", with every build's memory."
-        )
+        if runs_only:
+            summary = f"{what}: run time and peak memory, each half built once, no build timed."
+        else:
+            summary = (
+                f"{what}: the C output, built by clang or gcc"
+                + (", and in debug also by the TCC a release ships" if tcc else "")
+                + ", with every build's memory."
+            )
     now = time.localtime()
     head = {
         "version": version,
@@ -835,9 +958,17 @@ def main():
         action="store_true",
         help="exit 1 if a ratio is worse than the last run recorded, past the threshold",
     )
+    p.add_argument(
+        "--runs-only",
+        action="store_true",
+        help="run time and peak memory only: each half built once, no build timed; with "
+        "--record, written to tests/bench_programs/runs-<system>.json",
+    )
     a = p.parse_args()
     if a.quick and (a.record or a.check):
         sys.exit("--quick runs small inputs, which say nothing about speed: not recorded or compared")
+    if a.runs_only and a.check:
+        sys.exit("--runs-only times no build, and the history compares builds too: not compared")
     global ALIGNED
     ALIGNED = not a.natural_layout
 
@@ -852,7 +983,7 @@ def main():
     if not dz.exists():
         sys.exit(f"{dz} does not exist: build it with `cargo build --release -p dz`, since a "
                  "debug dz makes Dazzle's build time look worse than it is")
-    if bundled_tcc(dz) is None:
+    if bundled_tcc(dz) is None and not a.runs_only:
         print(f"warning: no TCC beside {dz}, so the debug build a release makes with it is "
               "not measured; `python tools/release.py tcc --target <target> --out build/tcc` "
               f"builds one, and its `lib/tcc/` goes in {dz.parent / 'lib'}", file=sys.stderr)
@@ -884,14 +1015,16 @@ def main():
             builds = 1 if a.quick else a.builds
             for i, cxx in enumerate(compilers):
                 print(f"{prog} with {cxx}...", file=sys.stderr)
-                tcc = i == 0 and bundled_tcc(dz) is not None
+                tcc = i == 0 and bundled_tcc(dz) is not None and not a.runs_only
                 results.append(
-                    bench(dz, prog, cxx, a.mode, runs, args, Path(tmp), measure, builds, tcc)
+                    bench(dz, prog, cxx, a.mode, runs, args, Path(tmp), measure, builds, tcc,
+                          runs_only=a.runs_only)
                 )
             crate = rust_crate(prog)
             if crate and cargo:
                 print(f"{prog} in Rust...", file=sys.stderr)
-                rr = bench_rust(prog, crate, a.mode, runs, args, Path(tmp), measure, builds)
+                rr = bench_rust(prog, crate, a.mode, runs, args, Path(tmp), measure, builds,
+                                runs_only=a.runs_only)
                 theirs = {r["checksum"] for r in results if r["program"] == prog}
                 if theirs != {rr["checksum"]}:
                     sys.exit(f"{prog}: the Rust half's checksum {rr['checksum']} is not {theirs}")
@@ -906,16 +1039,19 @@ def main():
         {"machine": info, "mode": a.mode, "backend": "c", "results": results, "rust": rust_results},
         a.version,
         a.summary,
-        tcc=bundled_tcc(dz) is not None,
+        tcc=bundled_tcc(dz) is not None and not a.runs_only,
+        runs_only=a.runs_only,
     )
     if a.json:
         Path(a.json).write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
     whole = set(programs) == {d.name for d in SUITE.iterdir() if (d / "main.cpp").exists()}
     if a.record and whole and a.mode == "release" and not a.quick:
-        LATEST.write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
-        print(f"written to {LATEST.relative_to(ROOT)}, which the website reads", file=sys.stderr)
+        out = runs_only_file() if a.runs_only else LATEST
+        out.write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
+        print(f"written to {out.relative_to(ROOT)}, which the website reads", file=sys.stderr)
 
-    if a.quick:
+    # A run that timed no build is not in the history, whose records compare builds too.
+    if a.quick or a.runs_only:
         return
     # Against the last run recorded on the same CPU and compiler (T-0075): ratios, since
     # the absolute times move between sittings and the ratio within a run much less.
