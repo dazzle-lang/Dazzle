@@ -382,13 +382,18 @@ void dz_run_once(int* state, void (*fill)(void));
 #include <intrin.h>
 #endif
 typedef struct dz_prof_site { const char* name; const char* file; uint32_t line; uint32_t id; } dz_prof_site;
-/* `child`: the time of the calls it made, each with what timing it cost; `below`: how many
-   timed calls were made under it, so its total leaves out what timing them cost. */
-typedef struct dz_prof_frame { uint64_t start; uint64_t child; uint64_t below; uint32_t id; uint32_t pad; } dz_prof_frame;
-/* `active`: how many calls of the function are on this thread's stack, so time below a
-   recursive call is counted in its total once, by the outermost. Signed, since a call that
-   costs less than the timing's measured cost adds a little below zero. */
-typedef struct dz_prof_slot { uint64_t calls; int64_t self; int64_t total; uint32_t active; uint32_t pad; } dz_prof_slot;
+/* `child`: the time the timed calls it made took; `direct`: how many it made, and `below`:
+   how many were made under it at any depth, so the report can leave out what timing each
+   cost it. */
+typedef struct dz_prof_frame { uint64_t start; uint64_t child; uint64_t below; uint32_t id; uint32_t direct; } dz_prof_frame;
+/* As measured, the timing's cost in: `child_calls` and `below_calls` say how much of it to
+   take out of `self` and `total`. `active`: how many calls of the function are on this
+   thread's stack, so time below a recursive call is counted in its total once, by the
+   outermost. */
+typedef struct dz_prof_slot {
+    uint64_t calls; uint64_t self; uint64_t total; uint64_t child_calls; uint64_t below_calls;
+    uint32_t active; uint32_t pad;
+} dz_prof_slot;
 typedef struct dz_prof_thread {
     dz_prof_slot* slots;
     dz_prof_frame* stack;
@@ -399,12 +404,6 @@ typedef struct dz_prof_thread {
     uint32_t pad;
 } dz_prof_thread;
 extern _Thread_local dz_prof_thread* dz_prof_me;
-/* What timing a call costs its caller, in ticks, outside the two reads of the clock: measured
-   as the profiler starts, on a call that does nothing, and left out of the caller's time.
-   What it costs between the two reads stays in the call's own: measured the same way it is
-   more than a call of real code pays, whose work the processor runs beside the reads, and
-   taken out it ranked `json`'s functions further from where callgrind found its time. */
-extern uint64_t dz_prof_cost;
 dz_prof_thread* dz_prof_thread_start(void);
 uint32_t dz_prof_register(dz_prof_site* site);
 void dz_prof_grow(dz_prof_thread* t, uint32_t id);
@@ -451,6 +450,7 @@ static DZ_INLINE void dz_prof_enter(dz_prof_site* site) {
     f->id = id;
     f->child = 0;
     f->below = 0;
+    f->direct = 0;
     t->slots[id].active++;
     f->start = dz_prof_ticks();
 }
@@ -462,14 +462,17 @@ static DZ_INLINE void dz_prof_exit(void) {
     uint64_t spent = now - f->start;
     dz_prof_slot* s = &t->slots[f->id];
     s->calls++;
-    s->self += (int64_t)(spent - f->child);
+    s->self += spent - f->child;
+    s->child_calls += f->direct;
     if (--s->active == 0) {
-        s->total += (int64_t)(spent - f->below * dz_prof_cost);
+        s->total += spent;
+        s->below_calls += f->below;
     }
     if (t->depth != 0) {
         dz_prof_frame* caller = &t->stack[t->depth - 1];
-        caller->child += spent + dz_prof_cost;
+        caller->child += spent;
         caller->below += f->below + 1;
+        caller->direct += 1;
     }
 }
 #endif
@@ -2929,7 +2932,15 @@ void dz_native_atomic_sub(uint8_t* target, const uint8_t* value, uint8_t* out, s
 #include <sys/resource.h>
 #endif
 _Thread_local dz_prof_thread* dz_prof_me;
-uint64_t dz_prof_cost;
+/* What timing a call costs its caller, in ticks, outside the two reads of the clock: what the
+   report takes out of each caller's time. Measured as the report is written, when the
+   processor runs at the speed it ran the program at: measured as the program started, before
+   it had raised its clock, it came out half again too high, and `json`'s functions added up
+   to a fifth of the time they took. What it costs between the two reads stays in the call's
+   own: measured the same way it is more than a call of real code pays, whose work the
+   processor runs beside the reads, and taken out it ranked `json`'s functions further from
+   where callgrind found its time. */
+static uint64_t dz_prof_cost;
 static dz_prof_thread* dz_prof_threads;
 static dz_prof_site** dz_prof_sites;
 static uint32_t dz_prof_count;
@@ -2957,7 +2968,7 @@ static dz_prof_site dz_prof_cal_inner = {"", "", 0, 0};
 /* Measures `dz_prof_cost`: a call timed with nothing in it, a thousand times over under one
    that is timed too, whose own time is then what those thousand cost it. The least of a few
    tries, since anything else the machine does only adds. The two are left out of the report
-   by their calls set back to none. */
+   by their calls set back to none. On the thread writing the report, its stack empty. */
 static void dz_prof_calibrate(dz_prof_thread* t) {
     enum { N = 1000 };
     uint64_t best = UINT64_MAX;
@@ -2992,7 +3003,6 @@ dz_prof_thread* dz_prof_thread_start(void) {
     dz_prof_unlock();
     dz_prof_me = t;
     if (first) {
-        dz_prof_calibrate(t);
         dz_prof_start_ns = dz_native_monotonic_nanos();
         dz_prof_start_ticks = dz_prof_ticks();
     }
@@ -3109,7 +3119,14 @@ void dz_prof_finish(void) {
         }
     }
     dz_prof_lock();
-    if (dz_prof_finished || dz_prof_threads == NULL) {
+    bool started = !dz_prof_finished && dz_prof_threads != NULL;
+    dz_prof_unlock();
+    if (!started) {
+        return;
+    }
+    dz_prof_calibrate(dz_prof_me != NULL ? dz_prof_me : dz_prof_thread_start());
+    dz_prof_lock();
+    if (dz_prof_finished) {
         dz_prof_unlock();
         return;
     }
@@ -3144,13 +3161,14 @@ void dz_prof_finish(void) {
     const char* comma = "";
     for (uint32_t id = 1; id <= dz_prof_count; id++) {
         uint64_t calls = 0;
-        int64_t self = 0;
-        int64_t total = 0;
+        double self = 0.0;
+        double total = 0.0;
         for (dz_prof_thread* t = dz_prof_threads; t != NULL; t = t->next) {
             if (id < t->cap) {
-                calls += t->slots[id].calls;
-                self += t->slots[id].self;
-                total += t->slots[id].total;
+                dz_prof_slot* slot = &t->slots[id];
+                calls += slot->calls;
+                self += (double)slot->self - (double)slot->child_calls * (double)dz_prof_cost;
+                total += (double)slot->total - (double)slot->below_calls * (double)dz_prof_cost;
             }
         }
         if (calls == 0) {
@@ -3163,8 +3181,8 @@ void dz_prof_finish(void) {
         dz_prof_json_string(f, site->file);
         fprintf(f, ", \"line\": %u, \"calls\": %llu, \"self_ns\": %llu, \"total_ns\": %llu}",
                 (unsigned)site->line, (unsigned long long)calls,
-                (unsigned long long)(self > 0 ? (double)self * ns_per_tick : 0.0),
-                (unsigned long long)(total > 0 ? (double)total * ns_per_tick : 0.0));
+                (unsigned long long)(self > 0 ? self * ns_per_tick : 0.0),
+                (unsigned long long)(total > 0 ? total * ns_per_tick : 0.0));
         comma = ",";
     }
     fprintf(f, "\n  ]\n}\n");

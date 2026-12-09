@@ -248,7 +248,7 @@ it, nothing of the profiler is in the program. `[DECIDED — T-0442]`
   failure.
 - **Own time and total time.** A function's own time is its body's, less what the functions
   it called took; its total is with them, counted once in a recursion. Each call costs its
-  caller about ten nanoseconds of timing, which is measured as the program starts and left
+  caller a few nanoseconds of timing, which is measured as the report is written and left
   out of every time; what is left of it is in the times of functions called millions of
   times.
 - **The report.** The program writes `build/profile/<name>.json` as it ends, or as it panics,

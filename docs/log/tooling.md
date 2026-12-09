@@ -4173,10 +4173,14 @@ program the profile stands for. 40 is where callgrind, on the plain build, stopp
 `json` to 245 ms and 11.7 million calls. The program's `main` and each `#[test]` are timed
 whatever their size, so a run's total is theirs.
 
-**Correcting for the timing.** As the profiler starts it times a call that does nothing, a
-thousand times over under one that is timed, and the least of eight tries is what a call
-costs its caller outside the two reads of the clock (7 to 25 ns here, depending on the
-compiler); every caller's time leaves it out. What it costs between the two reads stays in:
+**Correcting for the timing.** As the report is written, the profiler times a call that
+does nothing, a thousand times over under one that is timed, and the least of eight tries is
+what a call costs its caller outside the two reads of the clock; every caller's time leaves
+it out, by the timed calls each function made, which the tables count. It was measured as
+the program started at first, before the processor had raised its clock: the cost came out
+between 7 and 25 ns from run to run of the same program, and at 18 ns `json`'s functions
+added up to 30 ms of its 137. Measured at the end it is 6.8 ns on every run, and they add
+up to 164. What it costs between the two reads stays in:
 measured the same way and taken out too, `json`'s functions added up to 74 ms of the real
 137, and `Parser::string`, 11% in callgrind, fell to 2%. With the caller's cost alone they
 add up to 166 ms and rank as callgrind ranks the plain build (`Writer::write`, `main`,
