@@ -5389,12 +5389,28 @@ body method List::introsort -> void
                 assign =
                   local _7 hi: usize
                   local _9 p: usize
-    call-method List::insertion_sort<O>: void
-      local _0 self: List<T>
-      local _6 lo: usize
-      local _7 hi: usize
-      local _4 order: &O
-      local _5 f: view fn(&T, &T) -> bool
+    if: void
+      binary &&: bool
+        type-query T::is_relocatable: bool
+        binary <=: bool
+          type-query T::size: usize
+          const LIST_BRANCHLESS_SIZE: usize
+      block
+        call-method List::network_sort<O>: void
+          local _0 self: List<T>
+          local _6 lo: usize
+          local _7 hi: usize
+          local _4 order: &O
+          local _5 f: view fn(&T, &T) -> bool
+      block
+        block-value: void
+          block
+            call-method List::insertion_sort<O>: void
+              local _0 self: List<T>
+              local _6 lo: usize
+              local _7 hi: usize
+              local _4 order: &O
+              local _5 f: view fn(&T, &T) -> bool
 body method List::partition -> usize
   param _0 self: List<T>
   param _1 lo: usize
@@ -5499,23 +5515,24 @@ body method List::partition_branchless -> usize
         int 1: usize
     let _7 left: usize
       local _6 first: usize
+    let _8 data: ^mut T
+      field #0: own ^mut T
+        local _0 self: List<T>
     block-value: void
       block
-        let _8 pivot: T
+        let _9 pivot: T
           builtin move_out: T
             index: T
-              field #0: own ^mut T
-                local _0 self: List<T>
+              local _8 data: ^mut T
               local _1 lo: usize
-        let _9 held: T
+        let _10 held: T
           builtin move_out: T
             index: T
-              field #0: own ^mut T
-                local _0 self: List<T>
+              local _8 data: ^mut T
               local _6 first: usize
-        let _10 gap: usize
+        let _11 gap: usize
           local _6 first: usize
-        let _11 i: usize
+        let _12 i: usize
           binary +: usize
             local _6 first: usize
             int 1: usize
@@ -5524,20 +5541,19 @@ body method List::partition_branchless -> usize
           block
             while
               binary <: bool
-                local _11 i: usize
+                local _12 i: usize
                 local _2 hi: usize
               block
-                let _12 goes: usize
+                let _13 goes: usize
                   if: usize
                     call-method SortOrder::before: bool
                       local _3 order: &O
                       ref: &T
-                        local _8 pivot: T
+                        local _9 pivot: T
                       ref: &T
                         index: T
-                          field #0: own ^mut T
-                            local _0 self: List<T>
-                          local _11 i: usize
+                          local _8 data: ^mut T
+                          local _12 i: usize
                       local _4 f: view fn(&T, &T) -> bool
                     block
                       int 0: usize
@@ -5547,52 +5563,47 @@ body method List::partition_branchless -> usize
                           int 1: usize
                 builtin construct: void
                   index: T
-                    field #0: own ^mut T
-                      local _0 self: List<T>
-                    local _10 gap: usize
+                    local _8 data: ^mut T
+                    local _11 gap: usize
                   builtin move_out: T
                     index: T
-                      field #0: own ^mut T
-                        local _0 self: List<T>
+                      local _8 data: ^mut T
                       local _7 left: usize
                 builtin construct: void
                   index: T
-                    field #0: own ^mut T
-                      local _0 self: List<T>
+                    local _8 data: ^mut T
                     local _7 left: usize
                   builtin move_out: T
                     index: T
-                      field #0: own ^mut T
-                        local _0 self: List<T>
-                      local _11 i: usize
+                      local _8 data: ^mut T
+                      local _12 i: usize
                 assign =
-                  local _10 gap: usize
-                  local _11 i: usize
+                  local _11 gap: usize
+                  local _12 i: usize
                 assign +=
                   local _7 left: usize
-                  local _12 goes: usize
+                  local _13 goes: usize
                 assign +=
-                  local _11 i: usize
+                  local _12 i: usize
                   int 1: usize
           block
             block-value: void
               block
                 while
                   binary <: bool
-                    local _11 i: usize
+                    local _12 i: usize
                     local _2 hi: usize
                   block
-                    let _13 goes: usize
+                    let _14 goes: usize
                       if: usize
                         call-method SortOrder::before: bool
                           local _3 order: &O
                           ref: &T
                             index: T
-                              field #0: own ^mut T
-                                local _0 self: List<T>
-                              local _11 i: usize
+                              local _8 data: ^mut T
+                              local _12 i: usize
                           ref: &T
-                            local _8 pivot: T
+                            local _9 pivot: T
                           local _4 f: view fn(&T, &T) -> bool
                         block
                           int 1: usize
@@ -5602,34 +5613,30 @@ body method List::partition_branchless -> usize
                               int 0: usize
                     builtin construct: void
                       index: T
-                        field #0: own ^mut T
-                          local _0 self: List<T>
-                        local _10 gap: usize
+                        local _8 data: ^mut T
+                        local _11 gap: usize
                       builtin move_out: T
                         index: T
-                          field #0: own ^mut T
-                            local _0 self: List<T>
+                          local _8 data: ^mut T
                           local _7 left: usize
                     builtin construct: void
                       index: T
-                        field #0: own ^mut T
-                          local _0 self: List<T>
+                        local _8 data: ^mut T
                         local _7 left: usize
                       builtin move_out: T
                         index: T
-                          field #0: own ^mut T
-                            local _0 self: List<T>
-                          local _11 i: usize
+                          local _8 data: ^mut T
+                          local _12 i: usize
                     assign =
-                      local _10 gap: usize
-                      local _11 i: usize
+                      local _11 gap: usize
+                      local _12 i: usize
                     assign +=
                       local _7 left: usize
-                      local _13 goes: usize
+                      local _14 goes: usize
                     assign +=
-                      local _11 i: usize
+                      local _12 i: usize
                       int 1: usize
-        let _14 goes: usize
+        let _15 goes: usize
           if: usize
             local _5 equal_left: bool
             block
@@ -5637,9 +5644,9 @@ body method List::partition_branchless -> usize
                 call-method SortOrder::before: bool
                   local _3 order: &O
                   ref: &T
-                    local _8 pivot: T
+                    local _9 pivot: T
                   ref: &T
-                    local _9 held: T
+                    local _10 held: T
                   local _4 f: view fn(&T, &T) -> bool
                 block
                   int 0: usize
@@ -5654,9 +5661,9 @@ body method List::partition_branchless -> usize
                     call-method SortOrder::before: bool
                       local _3 order: &O
                       ref: &T
-                        local _9 held: T
+                        local _10 held: T
                       ref: &T
-                        local _8 pivot: T
+                        local _9 pivot: T
                       local _4 f: view fn(&T, &T) -> bool
                     block
                       int 1: usize
@@ -5666,31 +5673,27 @@ body method List::partition_branchless -> usize
                           int 0: usize
         builtin construct: void
           index: T
-            field #0: own ^mut T
-              local _0 self: List<T>
-            local _10 gap: usize
+            local _8 data: ^mut T
+            local _11 gap: usize
           builtin move_out: T
             index: T
-              field #0: own ^mut T
-                local _0 self: List<T>
+              local _8 data: ^mut T
               local _7 left: usize
         builtin construct: void
           index: T
-            field #0: own ^mut T
-              local _0 self: List<T>
+            local _8 data: ^mut T
             local _7 left: usize
           move: T
-            local _9 held: T
+            local _10 held: T
         assign +=
           local _7 left: usize
-          local _14 goes: usize
+          local _15 goes: usize
         builtin construct: void
           index: T
-            field #0: own ^mut T
-              local _0 self: List<T>
+            local _8 data: ^mut T
             local _1 lo: usize
           move: T
-            local _8 pivot: T
+            local _9 pivot: T
     call-method List::exchange: void
       local _0 self: List<T>
       local _1 lo: usize
@@ -5783,6 +5786,111 @@ body method List::median_to -> void
       local _0 self: List<T>
       local _1 lo: usize
       local _5 mid: usize
+body method List::network_sort -> void
+  param _0 self: List<T>
+  param _1 lo: usize
+  param _2 hi: usize
+  param _3 order: &O
+  param _4 f: view fn(&T, &T) -> bool
+  block
+    let _5 n: usize
+      binary -: usize
+        local _2 hi: usize
+        local _1 lo: usize
+    let _6 c: usize
+      cast: usize
+        index: u16
+          const LIST_NETWORK_AT: [18]u16
+          local _5 n: usize
+    let _7 end: usize
+      cast: usize
+        index: u16
+          const LIST_NETWORK_AT: [18]u16
+          binary +: usize
+            local _5 n: usize
+            int 1: usize
+    let _8 data: ^mut T
+      field #0: own ^mut T
+        local _0 self: List<T>
+    while
+      binary <: bool
+        local _6 c: usize
+        local _7 end: usize
+      block
+        let _9 at: [2]usize
+          array: [2]usize
+            binary +: usize
+              local _1 lo: usize
+              cast: usize
+                index: u8
+                  const LIST_NETWORK: [856]u8
+                  binary *: usize
+                    int 2: usize
+                    local _6 c: usize
+            binary +: usize
+              local _1 lo: usize
+              cast: usize
+                index: u8
+                  const LIST_NETWORK: [856]u8
+                  binary +: usize
+                    binary *: usize
+                      int 2: usize
+                      local _6 c: usize
+                    int 1: usize
+        block-value: void
+          block
+            let _10 swaps: usize
+              cast: usize
+                call-method SortOrder::before: bool
+                  local _3 order: &O
+                  ref: &T
+                    index: T
+                      local _8 data: ^mut T
+                      index: usize
+                        local _9 at: [2]usize
+                        int 1: usize
+                  ref: &T
+                    index: T
+                      local _8 data: ^mut T
+                      index: usize
+                        local _9 at: [2]usize
+                        int 0: usize
+                  local _4 f: view fn(&T, &T) -> bool
+            let _11 first: T
+              builtin move_out: T
+                index: T
+                  local _8 data: ^mut T
+                  index: usize
+                    local _9 at: [2]usize
+                    local _10 swaps: usize
+            let _12 second: T
+              builtin move_out: T
+                index: T
+                  local _8 data: ^mut T
+                  index: usize
+                    local _9 at: [2]usize
+                    binary -: usize
+                      int 1: usize
+                      local _10 swaps: usize
+            builtin construct: void
+              index: T
+                local _8 data: ^mut T
+                index: usize
+                  local _9 at: [2]usize
+                  int 0: usize
+              move: T
+                local _11 first: T
+            builtin construct: void
+              index: T
+                local _8 data: ^mut T
+                index: usize
+                  local _9 at: [2]usize
+                  int 1: usize
+              move: T
+                local _12 second: T
+        assign +=
+          local _6 c: usize
+          int 1: usize
 body method List::insertion_sort -> void
   param _0 self: List<T>
   param _1 lo: usize
@@ -6578,6 +6686,886 @@ body impl#33 method hash -> u64
 body const LIST_INSERTION_RUN -> void
   block
     int 16: usize
+body const LIST_NETWORK -> void
+  block
+    array: [856]u8
+      int 0: u8
+      int 1: u8
+      int 0: u8
+      int 1: u8
+      int 0: u8
+      int 2: u8
+      int 1: u8
+      int 2: u8
+      int 0: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 0: u8
+      int 2: u8
+      int 1: u8
+      int 3: u8
+      int 1: u8
+      int 2: u8
+      int 0: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 0: u8
+      int 2: u8
+      int 1: u8
+      int 3: u8
+      int 1: u8
+      int 2: u8
+      int 0: u8
+      int 4: u8
+      int 2: u8
+      int 4: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 0: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 0: u8
+      int 2: u8
+      int 1: u8
+      int 3: u8
+      int 1: u8
+      int 2: u8
+      int 0: u8
+      int 4: u8
+      int 1: u8
+      int 5: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 0: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 0: u8
+      int 2: u8
+      int 1: u8
+      int 3: u8
+      int 4: u8
+      int 6: u8
+      int 1: u8
+      int 2: u8
+      int 5: u8
+      int 6: u8
+      int 0: u8
+      int 4: u8
+      int 1: u8
+      int 5: u8
+      int 2: u8
+      int 6: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 0: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 7: u8
+      int 0: u8
+      int 2: u8
+      int 1: u8
+      int 3: u8
+      int 4: u8
+      int 6: u8
+      int 5: u8
+      int 7: u8
+      int 1: u8
+      int 2: u8
+      int 5: u8
+      int 6: u8
+      int 0: u8
+      int 4: u8
+      int 1: u8
+      int 5: u8
+      int 2: u8
+      int 6: u8
+      int 3: u8
+      int 7: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 0: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 7: u8
+      int 0: u8
+      int 2: u8
+      int 1: u8
+      int 3: u8
+      int 4: u8
+      int 6: u8
+      int 5: u8
+      int 7: u8
+      int 1: u8
+      int 2: u8
+      int 5: u8
+      int 6: u8
+      int 0: u8
+      int 4: u8
+      int 1: u8
+      int 5: u8
+      int 2: u8
+      int 6: u8
+      int 3: u8
+      int 7: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 0: u8
+      int 8: u8
+      int 4: u8
+      int 8: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 6: u8
+      int 8: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 7: u8
+      int 8: u8
+      int 0: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 7: u8
+      int 8: u8
+      int 9: u8
+      int 0: u8
+      int 2: u8
+      int 1: u8
+      int 3: u8
+      int 4: u8
+      int 6: u8
+      int 5: u8
+      int 7: u8
+      int 1: u8
+      int 2: u8
+      int 5: u8
+      int 6: u8
+      int 0: u8
+      int 4: u8
+      int 1: u8
+      int 5: u8
+      int 2: u8
+      int 6: u8
+      int 3: u8
+      int 7: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 0: u8
+      int 8: u8
+      int 1: u8
+      int 9: u8
+      int 4: u8
+      int 8: u8
+      int 5: u8
+      int 9: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 6: u8
+      int 8: u8
+      int 7: u8
+      int 9: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 7: u8
+      int 8: u8
+      int 0: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 7: u8
+      int 8: u8
+      int 9: u8
+      int 0: u8
+      int 2: u8
+      int 1: u8
+      int 3: u8
+      int 4: u8
+      int 6: u8
+      int 5: u8
+      int 7: u8
+      int 8: u8
+      int 10: u8
+      int 1: u8
+      int 2: u8
+      int 5: u8
+      int 6: u8
+      int 9: u8
+      int 10: u8
+      int 0: u8
+      int 4: u8
+      int 1: u8
+      int 5: u8
+      int 2: u8
+      int 6: u8
+      int 3: u8
+      int 7: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 9: u8
+      int 10: u8
+      int 0: u8
+      int 8: u8
+      int 1: u8
+      int 9: u8
+      int 2: u8
+      int 10: u8
+      int 4: u8
+      int 8: u8
+      int 5: u8
+      int 9: u8
+      int 6: u8
+      int 10: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 6: u8
+      int 8: u8
+      int 7: u8
+      int 9: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 7: u8
+      int 8: u8
+      int 9: u8
+      int 10: u8
+      int 0: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 7: u8
+      int 8: u8
+      int 9: u8
+      int 10: u8
+      int 11: u8
+      int 0: u8
+      int 2: u8
+      int 1: u8
+      int 3: u8
+      int 4: u8
+      int 6: u8
+      int 5: u8
+      int 7: u8
+      int 8: u8
+      int 10: u8
+      int 9: u8
+      int 11: u8
+      int 1: u8
+      int 2: u8
+      int 5: u8
+      int 6: u8
+      int 9: u8
+      int 10: u8
+      int 0: u8
+      int 4: u8
+      int 1: u8
+      int 5: u8
+      int 2: u8
+      int 6: u8
+      int 3: u8
+      int 7: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 9: u8
+      int 10: u8
+      int 0: u8
+      int 8: u8
+      int 1: u8
+      int 9: u8
+      int 2: u8
+      int 10: u8
+      int 3: u8
+      int 11: u8
+      int 4: u8
+      int 8: u8
+      int 5: u8
+      int 9: u8
+      int 6: u8
+      int 10: u8
+      int 7: u8
+      int 11: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 6: u8
+      int 8: u8
+      int 7: u8
+      int 9: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 7: u8
+      int 8: u8
+      int 9: u8
+      int 10: u8
+      int 0: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 7: u8
+      int 8: u8
+      int 9: u8
+      int 10: u8
+      int 11: u8
+      int 0: u8
+      int 2: u8
+      int 1: u8
+      int 3: u8
+      int 4: u8
+      int 6: u8
+      int 5: u8
+      int 7: u8
+      int 8: u8
+      int 10: u8
+      int 9: u8
+      int 11: u8
+      int 1: u8
+      int 2: u8
+      int 5: u8
+      int 6: u8
+      int 9: u8
+      int 10: u8
+      int 0: u8
+      int 4: u8
+      int 1: u8
+      int 5: u8
+      int 2: u8
+      int 6: u8
+      int 3: u8
+      int 7: u8
+      int 8: u8
+      int 12: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 10: u8
+      int 12: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 9: u8
+      int 10: u8
+      int 11: u8
+      int 12: u8
+      int 0: u8
+      int 8: u8
+      int 1: u8
+      int 9: u8
+      int 2: u8
+      int 10: u8
+      int 3: u8
+      int 11: u8
+      int 4: u8
+      int 12: u8
+      int 4: u8
+      int 8: u8
+      int 5: u8
+      int 9: u8
+      int 6: u8
+      int 10: u8
+      int 7: u8
+      int 11: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 6: u8
+      int 8: u8
+      int 7: u8
+      int 9: u8
+      int 10: u8
+      int 12: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 7: u8
+      int 8: u8
+      int 9: u8
+      int 10: u8
+      int 11: u8
+      int 12: u8
+      int 0: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 7: u8
+      int 8: u8
+      int 9: u8
+      int 10: u8
+      int 11: u8
+      int 12: u8
+      int 13: u8
+      int 0: u8
+      int 2: u8
+      int 1: u8
+      int 3: u8
+      int 4: u8
+      int 6: u8
+      int 5: u8
+      int 7: u8
+      int 8: u8
+      int 10: u8
+      int 9: u8
+      int 11: u8
+      int 1: u8
+      int 2: u8
+      int 5: u8
+      int 6: u8
+      int 9: u8
+      int 10: u8
+      int 0: u8
+      int 4: u8
+      int 1: u8
+      int 5: u8
+      int 2: u8
+      int 6: u8
+      int 3: u8
+      int 7: u8
+      int 8: u8
+      int 12: u8
+      int 9: u8
+      int 13: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 10: u8
+      int 12: u8
+      int 11: u8
+      int 13: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 9: u8
+      int 10: u8
+      int 11: u8
+      int 12: u8
+      int 0: u8
+      int 8: u8
+      int 1: u8
+      int 9: u8
+      int 2: u8
+      int 10: u8
+      int 3: u8
+      int 11: u8
+      int 4: u8
+      int 12: u8
+      int 5: u8
+      int 13: u8
+      int 4: u8
+      int 8: u8
+      int 5: u8
+      int 9: u8
+      int 6: u8
+      int 10: u8
+      int 7: u8
+      int 11: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 6: u8
+      int 8: u8
+      int 7: u8
+      int 9: u8
+      int 10: u8
+      int 12: u8
+      int 11: u8
+      int 13: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 7: u8
+      int 8: u8
+      int 9: u8
+      int 10: u8
+      int 11: u8
+      int 12: u8
+      int 0: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 7: u8
+      int 8: u8
+      int 9: u8
+      int 10: u8
+      int 11: u8
+      int 12: u8
+      int 13: u8
+      int 0: u8
+      int 2: u8
+      int 1: u8
+      int 3: u8
+      int 4: u8
+      int 6: u8
+      int 5: u8
+      int 7: u8
+      int 8: u8
+      int 10: u8
+      int 9: u8
+      int 11: u8
+      int 12: u8
+      int 14: u8
+      int 1: u8
+      int 2: u8
+      int 5: u8
+      int 6: u8
+      int 9: u8
+      int 10: u8
+      int 13: u8
+      int 14: u8
+      int 0: u8
+      int 4: u8
+      int 1: u8
+      int 5: u8
+      int 2: u8
+      int 6: u8
+      int 3: u8
+      int 7: u8
+      int 8: u8
+      int 12: u8
+      int 9: u8
+      int 13: u8
+      int 10: u8
+      int 14: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 10: u8
+      int 12: u8
+      int 11: u8
+      int 13: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 9: u8
+      int 10: u8
+      int 11: u8
+      int 12: u8
+      int 13: u8
+      int 14: u8
+      int 0: u8
+      int 8: u8
+      int 1: u8
+      int 9: u8
+      int 2: u8
+      int 10: u8
+      int 3: u8
+      int 11: u8
+      int 4: u8
+      int 12: u8
+      int 5: u8
+      int 13: u8
+      int 6: u8
+      int 14: u8
+      int 4: u8
+      int 8: u8
+      int 5: u8
+      int 9: u8
+      int 6: u8
+      int 10: u8
+      int 7: u8
+      int 11: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 6: u8
+      int 8: u8
+      int 7: u8
+      int 9: u8
+      int 10: u8
+      int 12: u8
+      int 11: u8
+      int 13: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 7: u8
+      int 8: u8
+      int 9: u8
+      int 10: u8
+      int 11: u8
+      int 12: u8
+      int 13: u8
+      int 14: u8
+      int 0: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 7: u8
+      int 8: u8
+      int 9: u8
+      int 10: u8
+      int 11: u8
+      int 12: u8
+      int 13: u8
+      int 14: u8
+      int 15: u8
+      int 0: u8
+      int 2: u8
+      int 1: u8
+      int 3: u8
+      int 4: u8
+      int 6: u8
+      int 5: u8
+      int 7: u8
+      int 8: u8
+      int 10: u8
+      int 9: u8
+      int 11: u8
+      int 12: u8
+      int 14: u8
+      int 13: u8
+      int 15: u8
+      int 1: u8
+      int 2: u8
+      int 5: u8
+      int 6: u8
+      int 9: u8
+      int 10: u8
+      int 13: u8
+      int 14: u8
+      int 0: u8
+      int 4: u8
+      int 1: u8
+      int 5: u8
+      int 2: u8
+      int 6: u8
+      int 3: u8
+      int 7: u8
+      int 8: u8
+      int 12: u8
+      int 9: u8
+      int 13: u8
+      int 10: u8
+      int 14: u8
+      int 11: u8
+      int 15: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 10: u8
+      int 12: u8
+      int 11: u8
+      int 13: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 9: u8
+      int 10: u8
+      int 11: u8
+      int 12: u8
+      int 13: u8
+      int 14: u8
+      int 0: u8
+      int 8: u8
+      int 1: u8
+      int 9: u8
+      int 2: u8
+      int 10: u8
+      int 3: u8
+      int 11: u8
+      int 4: u8
+      int 12: u8
+      int 5: u8
+      int 13: u8
+      int 6: u8
+      int 14: u8
+      int 7: u8
+      int 15: u8
+      int 4: u8
+      int 8: u8
+      int 5: u8
+      int 9: u8
+      int 6: u8
+      int 10: u8
+      int 7: u8
+      int 11: u8
+      int 2: u8
+      int 4: u8
+      int 3: u8
+      int 5: u8
+      int 6: u8
+      int 8: u8
+      int 7: u8
+      int 9: u8
+      int 10: u8
+      int 12: u8
+      int 11: u8
+      int 13: u8
+      int 1: u8
+      int 2: u8
+      int 3: u8
+      int 4: u8
+      int 5: u8
+      int 6: u8
+      int 7: u8
+      int 8: u8
+      int 9: u8
+      int 10: u8
+      int 11: u8
+      int 12: u8
+      int 13: u8
+      int 14: u8
+body const LIST_NETWORK_AT -> void
+  block
+    array: [18]u16
+      int 0: u16
+      int 0: u16
+      int 0: u16
+      int 1: u16
+      int 4: u16
+      int 9: u16
+      int 18: u16
+      int 30: u16
+      int 46: u16
+      int 65: u16
+      int 93: u16
+      int 125: u16
+      int 163: u16
+      int 205: u16
+      int 253: u16
+      int 306: u16
+      int 365: u16
+      int 428: u16
 body const LIST_BRANCHLESS_SIZE -> void
   block
     int 32: usize

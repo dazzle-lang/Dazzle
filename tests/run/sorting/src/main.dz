@@ -150,8 +150,146 @@ fn text() {
     println!("paths {} {} {}", paths[0].as_str(), paths[1].as_str(), paths[2].as_str())
 }
 
+/// 32 bytes that move as bytes: sorted by the networks, as numbers are (T-0487).
+struct Wide {
+    pub key: u64 = 0
+    pub rest: [3]u64
+}
+
+/// 40 bytes: past `LIST_BRANCHLESS_SIZE`, so insertion sorted.
+struct Wider {
+    pub key: u64 = 0
+    pub rest: [4]u64
+}
+
+fn wide_before(a: &Wide, b: &Wide) -> bool {
+    return a.key < b.key
+}
+
+fn wider_before(a: &Wider, b: &Wider) -> bool {
+    return a.key < b.key
+}
+
+/// A key of shape `shape` at `i` of `n`, from 0 to 63: random, in order, reversed, all
+/// equal, three values, organ pipe.
+fn shaped(shape: i32, i: usize, n: usize) -> u64 {
+    return switch shape {
+        case 0 { Random::range(0, 64) as u64 }
+        case 1 { (i * 64 / (n + 1)) as u64 }
+        case 2 { ((n - i) * 64 / (n + 1)) as u64 }
+        case 3 { 17 }
+        case 4 { (i % 3) as u64 }
+        default {
+            if i < n / 2 {
+                (i * 128 / (n + 1)) as u64
+            } else {
+                ((n - 1 - i) * 128 / (n + 1)) as u64
+            }
+        }
+    }
+}
+
+/// Whether `keys`, sorted, is in order and holds the keys counted before, from `at` in
+/// `counts`.
+fn sorted_same(keys: &List<u64>, counts: &mut List<i32>, at: usize) -> bool {
+    let mut ok = true
+    for i in 0..keys.len() {
+        ok = ok && (i == 0 || keys[i - 1] <= keys[i])
+        counts[at + keys[i] as usize] -= 1
+    }
+    for k in 0..64 as usize {
+        ok = ok && counts[at + k] == 0
+    }
+    return ok
+}
+
+/// The sorts of short runs, and what calls them (T-0487): every run length a network
+/// sorts, over every input of 0s and 1s, which a network that sorts them sorts every input
+/// (the 0-1 principle); then every length to 300 in six orders, for numbers of two sizes and
+/// a struct of 32 bytes, which take the networks, and one of 40, which does not, each
+/// checked in order and a permutation of what went in.
+fn networks() {
+    let mut zero_one = true
+    for n in 2..17 {
+        for bits in 0..(1 << n) {
+            let mut xs = List<u8>()
+            let mut ones = 0
+            for i in 0..n {
+                let b = (bits >> i & 1) as u8
+                xs.push(b)
+                ones += b as i32
+            }
+            xs.sort()
+            for i in 0..n as usize {
+                zero_one = zero_one && xs[i] == if i + ones as usize >= n as usize { 1 } else { 0 }
+            }
+        }
+    }
+    println!("every network sorts every input of 0s and 1s: {}", zero_one)
+
+    Random::seed(11)
+    let mut ok = [true, true, true, true]
+    for shape in 0..6 {
+        for n in 0..300 {
+            // How many of each key each list was given, 64 to a list.
+            let mut counts = List<i32>()
+            for _ in 0..256 {
+                counts.push(0)
+            }
+            let mut small = List<u8>()
+            let mut big = List<i64>()
+            let mut wide = List<Wide>()
+            let mut wider = List<Wider>()
+            for i in 0..n as usize {
+                let k = shaped(shape, i, n as usize)
+                for t in 0..4 as usize {
+                    counts[t * 64 + k as usize] += 1
+                }
+                small.push(k as u8)
+                big.push(k as i64)
+                wide.push(Wide{ key: k, rest: [k, k, k] })
+                wider.push(Wider{ key: k, rest: [k, k, k, k] })
+            }
+            if n % 2 == 0 {
+                small.sort()
+                big.sort()
+            } else {
+                small.sort_by(fn(a: &u8, b: &u8) -> bool { return a < b })
+                big.sort_by(fn(a: &i64, b: &i64) -> bool { return a < b })
+            }
+            wide.sort_by(wide_before)
+            wider.sort_by(wider_before)
+            let mut keys = List<u64>()
+            for &x in small {
+                keys.push(x as u64)
+            }
+            ok[0] = ok[0] && sorted_same(&keys, &mut counts, 0)
+            keys.clear()
+            for &x in big {
+                keys.push(x as u64)
+            }
+            ok[1] = ok[1] && sorted_same(&keys, &mut counts, 64)
+            keys.clear()
+            for &x in wide {
+                // The rest moves with its key.
+                ok[2] = ok[2] && x.rest[0] == x.key && x.rest[2] == x.key
+                keys.push(x.key)
+            }
+            ok[2] = ok[2] && sorted_same(&keys, &mut counts, 128)
+            keys.clear()
+            for &x in wider {
+                ok[3] = ok[3] && x.rest[0] == x.key && x.rest[3] == x.key
+                keys.push(x.key)
+            }
+            ok[3] = ok[3] && sorted_same(&keys, &mut counts, 192)
+        }
+    }
+    println!("lengths 0..300 in six orders, u8 {} i64 {} 32 bytes {} 40 bytes {}", ok[0], ok[1], ok[2], ok[3])
+}
+
 fn main() {
     integers()
     move_only()
     text()
+    networks()
 }

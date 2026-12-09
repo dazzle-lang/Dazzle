@@ -368,7 +368,11 @@ pub struct List<view T> {
                 hi = p
             }
         }
-        self.insertion_sort(lo, hi, order, f)
+        if T::is_relocatable && sizeof(T) <= LIST_BRANCHLESS_SIZE {
+            self.network_sort(lo, hi, order, f)
+        } else {
+            self.insertion_sort(lo, hi, order, f)
+        }
     }
 
     /// Split `lo..hi` (more than a few elements) around a pivot, the median of the first,
@@ -426,25 +430,28 @@ pub struct List<view T> {
     ) -> usize kills self@items {
         let first = lo + 1
         let mut left = first
+        // The array, read once: the C is built without strict aliasing, so a store of an
+        // element would otherwise read `m_data` again for the next one.
+        let data: ^mut T = m_data
         unsafe {
-            let pivot = move_out(m_data[lo])
-            let held = move_out(m_data[first])
+            let pivot = move_out(data[lo])
+            let held = move_out(data[first])
             let mut gap = first
             let mut i = first + 1
             if equal_left {
                 while i < hi {
-                    let goes: usize = if order.before(&pivot, &m_data[i], f) { 0 } else { 1 }
-                    construct(m_data[gap], move_out(m_data[left]))
-                    construct(m_data[left], move_out(m_data[i]))
+                    let goes: usize = if order.before(&pivot, &data[i], f) { 0 } else { 1 }
+                    construct(data[gap], move_out(data[left]))
+                    construct(data[left], move_out(data[i]))
                     gap = i
                     left += goes
                     i += 1
                 }
             } else {
                 while i < hi {
-                    let goes: usize = if order.before(&m_data[i], &pivot, f) { 1 } else { 0 }
-                    construct(m_data[gap], move_out(m_data[left]))
-                    construct(m_data[left], move_out(m_data[i]))
+                    let goes: usize = if order.before(&data[i], &pivot, f) { 1 } else { 0 }
+                    construct(data[gap], move_out(data[left]))
+                    construct(data[left], move_out(data[i]))
                     gap = i
                     left += goes
                     i += 1
@@ -456,10 +463,10 @@ pub struct List<view T> {
             } else {
                 if order.before(&held, &pivot, f) { 1 } else { 0 }
             }
-            construct(m_data[gap], move_out(m_data[left]))
-            construct(m_data[left], held)
+            construct(data[gap], move_out(data[left]))
+            construct(data[left], held)
             left += goes
-            construct(m_data[lo], pivot)
+            construct(data[lo], pivot)
         }
         self.exchange(lo, left - 1)
         return left - 1
@@ -483,6 +490,35 @@ pub struct List<view T> {
         }
         // The median is in the middle; the pivot is kept at `lo` while the rest is split.
         self.exchange(lo, mid)
+    }
+
+    /// Sort a short run `lo..hi` by the sorting network for its length (`LIST_NETWORK`):
+    /// a fixed sequence of pairs, each put in order by a swap that happens or not without a
+    /// branch, so what the comparisons say costs no misprediction. Insertion sort stops each
+    /// element at an unpredictable place, and on random keys mispredicted about once an
+    /// element: 1.2 a key over a whole sort, against Rust's 0.4 (T-0487). Rust sorts its
+    /// short runs with networks too. Only for elements that move as bytes and are small, as
+    /// `partition_branchless`, since a pair is moved whether it swaps or not.
+    fn network_sort<view O: SortOrder<T>>(&mut self, lo: usize, hi: usize, order: &O, f: view fn(&T, &T) -> bool) kills self@items {
+        let n = hi - lo
+        let mut c = LIST_NETWORK_AT[n] as usize
+        let end = LIST_NETWORK_AT[n + 1] as usize
+        let data: ^mut T = m_data
+        while c < end {
+            let at: [2]usize = [lo + LIST_NETWORK[2 * c] as usize, lo + LIST_NETWORK[2 * c + 1] as usize]
+            unsafe {
+                // The comparison indexes the pair of places, so the one read first is the
+                // one that goes first with no branch: clang branches on `if` or on an
+                // offset times the comparison, GCC on a select of the values, and neither on
+                // this, for numbers or for structs.
+                let swaps = order.before(&data[at[1]], &data[at[0]], f) as usize
+                let first = move_out(data[at[swaps]])
+                let second = move_out(data[at[1 - swaps]])
+                construct(data[at[0]], first)
+                construct(data[at[1]], second)
+            }
+            c += 1
+        }
     }
 
     /// Sort a short run `lo..hi`, each element moved back past the ones after it.
@@ -721,9 +757,56 @@ impl<view T: Hash> Hash for List<T> {
     }
 }
 
-/// Runs this short or shorter are insertion sorted: on so few elements it is faster than
-/// splitting again.
+/// Runs this short or shorter are sorted by a network, or insertion sorted: on so few
+/// elements it is faster than splitting again. At most `LIST_NETWORK`'s largest length.
 const LIST_INSERTION_RUN: usize = 16
+
+/// A sorting network for every run length from 2 to 16, as pairs of positions in the run:
+/// the network for length `n` is the pairs from `LIST_NETWORK_AT[n]` to `LIST_NETWORK_AT[n +
+/// 1]`, each pair `(i, j)`, `i < j`, at `2k` and `2k + 1`. Each is Batcher's odd-even merge
+/// sort for the next power of two, less every pair that reaches past `n`: those inputs are
+/// as if larger than all, so the pair never swaps. 1 to 63 pairs, at most four more than
+/// the fewest known; every one checked to sort every input of 0s and 1s, which a network
+/// that does sorts every input (T-0487). `tools/sort_networks.py` makes and checks them.
+const LIST_NETWORK: [856]u8 = [
+    0, 1, 0, 1, 0, 2, 1, 2, 0, 1, 2, 3, 0, 2, 1, 3, 1, 2, 0, 1, 2, 3, 0, 2, 1, 3, 1, 2, 0,
+    4, 2, 4, 1, 2, 3, 4, 0, 1, 2, 3, 4, 5, 0, 2, 1, 3, 1, 2, 0, 4, 1, 5, 2, 4, 3, 5, 1, 2,
+    3, 4, 0, 1, 2, 3, 4, 5, 0, 2, 1, 3, 4, 6, 1, 2, 5, 6, 0, 4, 1, 5, 2, 6, 2, 4, 3, 5, 1,
+    2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 1, 2, 5, 6, 0, 4, 1, 5,
+    2, 6, 3, 7, 2, 4, 3, 5, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5,
+    7, 1, 2, 5, 6, 0, 4, 1, 5, 2, 6, 3, 7, 2, 4, 3, 5, 1, 2, 3, 4, 5, 6, 0, 8, 4, 8, 2, 4,
+    3, 5, 6, 8, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 2, 1, 3, 4, 6, 5,
+    7, 1, 2, 5, 6, 0, 4, 1, 5, 2, 6, 3, 7, 2, 4, 3, 5, 1, 2, 3, 4, 5, 6, 0, 8, 1, 9, 4, 8,
+    5, 9, 2, 4, 3, 5, 6, 8, 7, 9, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0,
+    2, 1, 3, 4, 6, 5, 7, 8, 10, 1, 2, 5, 6, 9, 10, 0, 4, 1, 5, 2, 6, 3, 7, 2, 4, 3, 5, 1, 2,
+    3, 4, 5, 6, 9, 10, 0, 8, 1, 9, 2, 10, 4, 8, 5, 9, 6, 10, 2, 4, 3, 5, 6, 8, 7, 9, 1, 2,
+    3, 4, 5, 6, 7, 8, 9, 10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 2, 1, 3, 4, 6, 5, 7,
+    8, 10, 9, 11, 1, 2, 5, 6, 9, 10, 0, 4, 1, 5, 2, 6, 3, 7, 2, 4, 3, 5, 1, 2, 3, 4, 5, 6,
+    9, 10, 0, 8, 1, 9, 2, 10, 3, 11, 4, 8, 5, 9, 6, 10, 7, 11, 2, 4, 3, 5, 6, 8, 7, 9, 1, 2,
+    3, 4, 5, 6, 7, 8, 9, 10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 2, 1, 3, 4, 6, 5, 7,
+    8, 10, 9, 11, 1, 2, 5, 6, 9, 10, 0, 4, 1, 5, 2, 6, 3, 7, 8, 12, 2, 4, 3, 5, 10, 12, 1,
+    2, 3, 4, 5, 6, 9, 10, 11, 12, 0, 8, 1, 9, 2, 10, 3, 11, 4, 12, 4, 8, 5, 9, 6, 10, 7, 11,
+    2, 4, 3, 5, 6, 8, 7, 9, 10, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 1, 2, 3, 4, 5,
+    6, 7, 8, 9, 10, 11, 12, 13, 0, 2, 1, 3, 4, 6, 5, 7, 8, 10, 9, 11, 1, 2, 5, 6, 9, 10, 0,
+    4, 1, 5, 2, 6, 3, 7, 8, 12, 9, 13, 2, 4, 3, 5, 10, 12, 11, 13, 1, 2, 3, 4, 5, 6, 9, 10,
+    11, 12, 0, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 4, 8, 5, 9, 6, 10, 7, 11, 2, 4, 3, 5, 6,
+    8, 7, 9, 10, 12, 11, 13, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 1, 2, 3, 4, 5, 6, 7,
+    8, 9, 10, 11, 12, 13, 0, 2, 1, 3, 4, 6, 5, 7, 8, 10, 9, 11, 12, 14, 1, 2, 5, 6, 9, 10,
+    13, 14, 0, 4, 1, 5, 2, 6, 3, 7, 8, 12, 9, 13, 10, 14, 2, 4, 3, 5, 10, 12, 11, 13, 1, 2,
+    3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 0, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 4, 8,
+    5, 9, 6, 10, 7, 11, 2, 4, 3, 5, 6, 8, 7, 9, 10, 12, 11, 13, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+    10, 11, 12, 13, 14, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0, 2, 1, 3, 4,
+    6, 5, 7, 8, 10, 9, 11, 12, 14, 13, 15, 1, 2, 5, 6, 9, 10, 13, 14, 0, 4, 1, 5, 2, 6, 3,
+    7, 8, 12, 9, 13, 10, 14, 11, 15, 2, 4, 3, 5, 10, 12, 11, 13, 1, 2, 3, 4, 5, 6, 9, 10,
+    11, 12, 13, 14, 0, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15, 4, 8, 5, 9, 6, 10,
+    7, 11, 2, 4, 3, 5, 6, 8, 7, 9, 10, 12, 11, 13, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+    13, 14
+]
+
+/// Where each length's network starts in `LIST_NETWORK`, in pairs.
+const LIST_NETWORK_AT: [18]u16 = [
+    0, 0, 0, 1, 4, 9, 18, 30, 46, 65, 93, 125, 163, 205, 253, 306, 365, 428
+]
 
 /// Elements this size or smaller, that move as bytes, are partitioned without a branch on
 /// the comparison (`partition_branchless`), which moves every element; larger ones by

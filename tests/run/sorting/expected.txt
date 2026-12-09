@@ -10,3 +10,5 @@ dropped exactly once: true
 2006 dropped exactly once: true
 strings Zulu app apple zebra émile
 paths a a/z.txt b/a.txt
+every network sorts every input of 0s and 1s: true
+lengths 0..300 in six orders, u8 true i64 true 32 bytes true 40 bytes true

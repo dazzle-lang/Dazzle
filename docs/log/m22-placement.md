@@ -1200,3 +1200,15 @@ stays a size test and a bump. The world of boxes now holds 1.9 MiB, at the regio
 and nothing else moved but `json`, 2 MiB less. A from-the-heap option (A) fixed the memory
 too but ran at the Windows heap's speed, 40% slower there.
 
+## Short runs sorted by networks (T-0487; 2026-12-09)
+
+After T-0486 the sort's short runs were insertion sorted, mispredicting about once an
+element. Small elements that move as bytes now take a sorting network for their run's
+length, from one table of networks for every length 2 to 16, Batcher's pruned, so a pair
+swaps or not with no branch. The spelling of that swap mattered: clang branches on an `if`
+or an offset times the comparison and GCC on a select of values or pointers, but neither on
+a two-element array of positions indexed by the comparison. Reading the array into a local
+was worth as much again, since without strict aliasing every store made the compiler reload
+it. 300 sorts of 85,000 `u32`s and `u64`s: 990 ms to 695 with clang, 957 to 654 with GCC,
+Rust's 472; branch misses now Rust's. `frame_systems` 3.62 s to 3.11, under Rust's 3.20.
+
