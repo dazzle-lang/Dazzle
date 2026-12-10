@@ -4,4 +4,5 @@
 
 fn main() {
     println!("doubled {}", shl::shl_double(21))
+    println!("quadrupled {}", shl::shl_quadruple(5))
 }

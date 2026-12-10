@@ -148,8 +148,9 @@ pub struct CppLib {
     /// `header = "RGFW.h"` — a single-header library. Its declarations are in the header
     /// and its definitions appear only where the implementation macro is defined, so `dz`
     /// compiles one translation unit of its own that includes it with this recipe's
-    /// `defines` in force (spec §15.1).
-    pub header: Option<PathBuf>,
+    /// `defines` in force (spec §15.1). A list, `header = ["sokol_gfx.h", "sokol_gl.h"]`,
+    /// is several that depend on each other, included in order in that one unit (T-0093).
+    pub headers: Vec<PathBuf>,
     pub include_dirs: Vec<PathBuf>,
     pub defines: Vec<String>,
     pub lib_dirs: Vec<PathBuf>,
@@ -1944,7 +1945,7 @@ impl<'a> Loader<'a> {
                     name: STD_LIBC.to_owned(),
                     name_span: Span::DUMMY,
                     sources: Vec::new(),
-                    header: None,
+                    headers: Vec::new(),
                     include_dirs: Vec::new(),
                     defines: Vec::new(),
                     lib_dirs: Vec::new(),
@@ -3278,7 +3279,7 @@ impl<'a> Loader<'a> {
                     name,
                     name_span,
                     sources: l.sources,
-                    header: l.header,
+                    headers: l.headers,
                     include_dirs: l.include_dirs,
                     defines: l.defines,
                     lib_dirs: l.lib_dirs,
@@ -3406,29 +3407,57 @@ impl<'a> Loader<'a> {
             }
             // `header = "RGFW.h"`: a single-header library, whose implementation `dz`
             // compiles itself rather than making you write a one-line `.c` for it
-            // (spec §15.1). A string, not a list — there is one of them.
+            // (spec §15.1). A list is several that depend on each other, sokol's, included
+            // in order in the one unit, so `sokol_gl.h` finds `sokol_gfx.h` before it
+            // (T-0093).
             if key == "header" {
-                match &entry.value {
-                    Value::Str(s, span) => {
-                        let path = normalize(&base.join(s));
-                        if !path.is_file() {
-                            self.diags.push(
-                                Diagnostic::error(
-                                    codes::MANIFEST_BAD_VALUE,
-                                    format!("`{s}` is not a file"),
-                                )
-                                .at(file, *span, "no header here")
-                                .with_help(format!("the path is relative to {base_desc}")),
-                            );
+                let named: Vec<(&String, Span)> = match &entry.value {
+                    Value::Str(s, span) => vec![(s, *span)],
+                    Value::Array(items, _) if !items.is_empty() => {
+                        let strings: Option<Vec<(&String, Span)>> = items
+                            .iter()
+                            .map(|v| match v {
+                                Value::Str(s, span) => Some((s, *span)),
+                                _ => None,
+                            })
+                            .collect();
+                        match strings {
+                            Some(s) => s,
+                            None => {
+                                self.type_error(
+                                    file,
+                                    &entry.value,
+                                    &format!("{}.{key}", table.name),
+                                    "a string naming the library's header, or a list of them",
+                                );
+                                continue;
+                            }
                         }
-                        out.header = Some(path);
                     }
-                    other => self.type_error(
-                        file,
-                        other,
-                        &format!("{}.{key}", table.name),
-                        "a string naming the library's header",
-                    ),
+                    other => {
+                        self.type_error(
+                            file,
+                            other,
+                            &format!("{}.{key}", table.name),
+                            "a string naming the library's header, or a list of them",
+                        );
+                        continue;
+                    }
+                };
+                out.headers.clear();
+                for (s, span) in named {
+                    let path = normalize(&base.join(s));
+                    if !path.is_file() {
+                        self.diags.push(
+                            Diagnostic::error(
+                                codes::MANIFEST_BAD_VALUE,
+                                format!("`{s}` is not a file"),
+                            )
+                            .at(file, span, "no header here")
+                            .with_help(format!("the path is relative to {base_desc}")),
+                        );
+                    }
+                    out.headers.push(path);
                 }
                 continue;
             }
@@ -3637,7 +3666,7 @@ impl<'a> Loader<'a> {
 #[derive(Default)]
 struct Lists {
     sources: Vec<PathBuf>,
-    header: Option<PathBuf>,
+    headers: Vec<PathBuf>,
     include_dirs: Vec<PathBuf>,
     defines: Vec<String>,
     lib_dirs: Vec<PathBuf>,

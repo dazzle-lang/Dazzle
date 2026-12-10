@@ -98,10 +98,23 @@ defines = ["JPH_PROFILE_ENABLED=0"]
 - **`header`** names a single-header library, and replaces `sources` for one. Such a library
   needs exactly one translation unit that includes its header with the implementation define
   in force, and nothing else about that file is interesting, so `dz` writes it rather than
-  making you keep a one-line `.c` beside the header. It is compiled as C for a `.h` header
-  and as C++ otherwise. Forgetting to write that file by hand produces an unresolved symbol
-  at link time, which says nothing about what is actually missing — this is the same recipe
-  without that trap.
+  making you keep a one-line `.c` beside the header. That unit is `#include "<header>"` and
+  nothing else, compiled with the recipe's `defines` and `flags`: as C for a `.h` header and
+  as C++ otherwise. Forgetting to write that file by hand produces an unresolved symbol at
+  link time, which says nothing about what is actually missing — this is the same recipe
+  without that trap. A library of several single headers that depend on each other, as
+  sokol's do, names them all in a list, in the order they are included: the one unit includes
+  each, so `sokol_gl.h` finds `sokol_gfx.h` before it, and one define, `SOKOL_IMPL`, switches
+  on every implementation. It is C++ if any of them is. `[DECIDED — T-0093, the user's call,
+  2026-12-06]`
+
+  ```toml
+  [cpp.libs.sokol]
+  header       = ["sokol_log.h", "sokol_gfx.h", "sokol_app.h", "sokol_glue.h", "util/sokol_gl.h"]
+  include_dirs = [".", "util"]
+  defines      = ["SOKOL_IMPL"]
+  import       = ["sokol_log.h", "sokol_gfx.h", "sokol_app.h", "sokol_glue.h", "sokol_gl.h"]
+  ```
 - **`cmake`** names a library that has a CMake build, in place of every key that says how to
   compile it: `root`, `sources`, `header`, `include_dirs`, `defines`, `lib_dirs` and
   `flags`. `dz` configures, builds and installs it with CMake and its own C and C++

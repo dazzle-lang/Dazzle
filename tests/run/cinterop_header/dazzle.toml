@@ -15,10 +15,11 @@ defines = ["SHLDEF="]
 # A single-header library: `header` replaces `sources`, and `dz` writes the one translation
 # unit that includes it with `SHL_IMPLEMENTATION` defined (spec §15.1). The implementation
 # belongs to that unit alone — were the define shared, every symbol would be defined twice
-# and the link would fail.
+# and the link would fail. `shl_more.h` needs `shl.h` before it, so `header` lists both, in
+# that order, and the one unit includes them so (T-0093).
 [cpp.libs.shl]
 root         = "vendor/shl"
-header       = "shl.h"
+header       = ["shl.h", "shl_more.h"]
 include_dirs = ["."]
 defines      = ["SHL_IMPLEMENTATION"]
-import       = ["shl.h"]
+import       = ["shl.h", "shl_more.h"]

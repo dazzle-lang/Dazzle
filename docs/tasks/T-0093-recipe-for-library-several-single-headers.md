@@ -2,7 +2,7 @@
 id: T-0093
 title: A recipe for a library of several single headers is not documented
 milestone: none
-status: open
+status: done
 kind: feature
 area: llm-tooling
 ---
@@ -73,3 +73,5 @@ Related: [T-0061](T-0061-api-dump-dz-api-module.md) (`dz api`), which would show
 import produced, enum types included, without reading anything else.
 
 **Decided 2026-12-06 (the user):** a recipe's **`header` takes a list**, included in order in one unit (a manifest change).
+
+**Done 2026-12-10 (r244).** `header` takes a list, included in order in the one unit `dz` writes, and §15.1 says what that unit holds; sokol's recipes list their five headers with no `-include`. The other gaps above, documentation only, went to [T-0530](T-0530-using-c-library-patterns-examples-needed.md).

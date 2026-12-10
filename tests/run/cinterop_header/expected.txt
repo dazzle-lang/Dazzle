@@ -1,1 +1,2 @@
 doubled 42
+quadrupled 20

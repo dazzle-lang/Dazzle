@@ -31,11 +31,9 @@ defines = ["SOKOL_GLCORE", "SOKOL_NO_ENTRY"]
 [cpp.libs.sokol]
 git          = "https://github.com/floooh/sokol"
 rev          = "ba938930bd77e7ebcbe3871740a3e0c9d00c96c0"
-header       = "util/sokol_gl.h"
+header       = ["sokol_log.h", "sokol_gfx.h", "sokol_app.h", "sokol_glue.h", "util/sokol_gl.h"]
 include_dirs = [".", "util"]
 defines      = ["SOKOL_IMPL"]
-flags        = ["-include", "sokol_log.h", "-include", "sokol_gfx.h",
-                "-include", "sokol_app.h", "-include", "sokol_glue.h"]
 import       = ["sokol_log.h", "sokol_gfx.h", "sokol_app.h", "sokol_glue.h", "sokol_gl.h"]
 # As in `examples/sokol`: no function keeps a pointer past the call (spec §15.2).
 keeps        = []

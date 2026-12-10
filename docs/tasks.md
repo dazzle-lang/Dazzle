@@ -507,7 +507,6 @@ section, in its order. Other milestones' open tasks come after.
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
-- **[T-0093](tasks/T-0093-recipe-for-library-several-single-headers.md)** A recipe for a library of several single headers is not documented · feature, llm-tooling
 - **[T-0138](tasks/T-0138-game-ten-thousand-lines-test-ties.md)** A game of ten thousand lines, to test ties and placement at scale · feature, language
 - **[T-0139](tasks/T-0139-frame-regions-one-region-per-pass.md)** Frame regions: one region per pass of an update loop · design, ownership
 - **[T-0159](tasks/T-0159-delete-allocators-global-allocators-temp-temparena.md)** "Delete Allocators::Global, Allocators::Temp and TempArena: nothing outside std names an allocator" · feature, stdlib
@@ -523,3 +522,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0430](tasks/T-0430-build-parses-resolves-type-checks-whole.md)** A build parses, resolves and type-checks the whole program again after an edit · deferral, driver
 - **[T-0520](tasks/T-0520-pack-tuple-can-hold-one-value.md)** A pack's tuple can hold one value per element and be read beside the pack · design, language
 - **[T-0521](tasks/T-0521-lends-says-which-places-another-thread.md)** lends says which places another thread may grow, so what a block only writes in place stays in its region · design, concurrency
+- **[T-0530](tasks/T-0530-using-c-library-patterns-examples-needed.md)** "Using a C library: the patterns the examples needed, documented" · feature, llm-tooling
