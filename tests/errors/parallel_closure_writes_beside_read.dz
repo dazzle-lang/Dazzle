@@ -1,0 +1,19 @@
+// expect: DZ0424
+// One call's closure writes `n` while another's reads it, at the same time (spec §22.7).
+
+fn read(f: view fn() -> i32) -> i32 {
+    return f()
+}
+
+fn run(f: view fn()) {
+    f()
+}
+
+fn main() {
+    let mut n = 0
+    parallel {
+        run(fn() { n += 1 })
+        let _r = read(fn() -> i32 { return n })
+    }
+    println!("{}", n)
+}

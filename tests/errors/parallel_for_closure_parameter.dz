@@ -1,0 +1,15 @@
+// expect: DZ0430
+// A closure a function is given may write what it captures, which its type does not say:
+// called by every pass of a `parallel for`, it may write the same places at once (spec §22.7).
+
+fn apply(f: view fn()) {
+    parallel for _i in 0..1000 {
+        f()
+    }
+}
+
+fn main() {
+    let mut n = 0
+    apply(fn() { n += 1 })
+    println!("{}", n)
+}

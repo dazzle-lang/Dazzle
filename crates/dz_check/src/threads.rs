@@ -624,6 +624,46 @@ impl TypeTable {
         })
     }
 
+    /// Whether `ty` holds a view closure (§7.8): its type does not say whether the closure
+    /// writes what it captures, so code that runs at once is taken to (spec §22.7, T-0470).
+    /// A container holds one when its type arguments do.
+    pub fn holds_view_fn(&self, ty: &Ty) -> bool {
+        self.holds_view_fn_in(ty, &mut Vec::new())
+    }
+
+    fn holds_view_fn_in(&self, ty: &Ty, stack: &mut Vec<SymbolId>) -> bool {
+        match ty {
+            Ty::Fn { view, .. } => *view,
+            Ty::OwnPtr { inner, .. }
+            | Ty::Ref { inner, .. }
+            | Ty::Optional(inner)
+            | Ty::Fallible(inner) => self.holds_view_fn_in(inner, stack),
+            Ty::Slice { elem, .. } | Ty::ConstSlice(elem) | Ty::Array { elem, .. } => {
+                self.holds_view_fn_in(elem, stack)
+            }
+            Ty::Tuple(parts) => parts.iter().any(|t| self.holds_view_fn_in(t, stack)),
+            Ty::Named { sym, args } => {
+                if stack.contains(sym) {
+                    return false;
+                }
+                if args.iter().any(|t| self.holds_view_fn_in(t, stack)) {
+                    return true;
+                }
+                stack.push(*sym);
+                let held = self.with_bases(*sym).into_iter().any(|owner| {
+                    let Some(s) = self.struct_sig(owner) else { return false };
+                    let own_args = self.args_as(*sym, args, owner);
+                    self.field_types(owner, &own_args, &s.fields)
+                        .iter()
+                        .any(|t| self.holds_view_fn_in(t, stack))
+                });
+                stack.pop();
+                held
+            }
+            _ => false,
+        }
+    }
+
     fn crosses(&self, ty: &Ty, which: Crossing, stack: &mut Vec<SymbolId>) -> bool {
         match ty {
             // What a raw pointer points at may be anyone's, so the compiler cannot say who

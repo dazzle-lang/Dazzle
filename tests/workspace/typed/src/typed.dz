@@ -2948,6 +2948,45 @@ fn typed_parallel_for(t: &mut Teams, scale: i32) lends t {
     }
 }
 
+// §22.7: a closure's captures are checked as the call's arguments are. One that only reads
+// a `Share` capture runs in every pass, made there or bound once outside the loop; two
+// calls of a `parallel` block each read through one; and one made in a pass may write the
+// pass's own locals, and its own (T-0470).
+fn typed_call_reads(f: view fn() -> i32) -> i32 {
+    return f()
+}
+
+fn typed_call_runs(f: view fn()) {
+    f()
+}
+
+fn typed_parallel_closures(t: &mut Teams, scale: i32) lends t {
+    parallel for &mut s in t.scores {
+        s += typed_call_reads(fn() -> i32 { return scale * 2 })
+    }
+    let doubled = fn() -> i32 { return scale * 2 }
+    parallel for &mut s in t.scores {
+        s += doubled()
+    }
+    parallel {
+        let _a = typed_call_reads(fn() -> i32 { return scale })
+        let _b = typed_call_reads(doubled)
+    }
+    parallel for &mut s in t.scores {
+        let mut mine = 0
+        typed_call_runs(fn() { mine += scale })
+        s += mine
+    }
+    // A closure's own locals are its own, whatever their numbers in its body.
+    parallel for &mut s in t.scores {
+        typed_call_runs(fn() {
+            let mut k = 0
+            k += scale
+        })
+        s += 1
+    }
+}
+
 // §22.4: an `Rc` crosses into parallel code as its value does, every `Rc` of one type taken
 // as one place: calls that only read through `Rc<i32>`s run side by side, beside a call that
 // writes through an `Rc` of another type; every pass of a loop reads one from outside, and

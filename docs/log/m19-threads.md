@@ -1324,3 +1324,18 @@ pages were changed the same way. No rule changed, so no revision row.
 Checking §22.7 against the compiler found a hole, T-0470: a closure's captures are not
 checked where it runs at the same time, so two closures that each write a captured local run
 side by side, and race.
+
+## A closure's captures checked where it runs at the same time (T-0470; 2026-12-10)
+
+§22.7 said a closure handed to code that runs at once has its captures checked as arguments
+are; neither check looked. `run(fn() { n += 1 })` twice in a `parallel` block, or once in a
+`parallel for`, checked clean and raced (29301 for 100003). The flow now gives a `parallel`
+call each capture of a closure argument as an argument of its own, following a local bound
+once to a closure; the checker reports a closure made in a pass that writes a place from
+outside the loop, and a pass using an outer closure that writes or may. Values whose type is
+or holds a `view fn` and whose closure is not known, a parameter or a view struct's field,
+are taken to write everything they view (spec r236). Found on the way: a loop's "from
+outside" test compared a closure body's locals with the loop's body's numbering, so
+`let mut k = 0; k += 1` in a closure made in a pass was refused, DZ0430 on `k`; the loop now
+records how many closures it is inside.
+

@@ -713,6 +713,13 @@ struct Analysis<'a> {
     parallel: Option<(ExprId, Vec<Access>)>,
     /// Where each `move` walked inside such a call took its value from, by the `Move` node.
     moved_from: HashMap<ExprId, Vec<Origin>>,
+    /// Each closure walked, by its node: its captures, each a `&` or a `&mut` of a place,
+    /// and what each reaches, which a call of a `parallel` block given the closure is given
+    /// one by one (spec §22.7, T-0470).
+    closure_envs: HashMap<ExprId, Vec<(ExprId, Value)>>,
+    /// The closure each local that is not `mut` was bound to, so that it is given to such a
+    /// call as the closure itself would be.
+    closure_locals: HashMap<LocalId, ExprId>,
     /// What the place a `&` refers to views, by the `Ref` node, where that place is itself a
     /// view: a slice, `&xs[0..1]`, or a local holding one, `&s`. The checker writes an
     /// argument of `&T` given where a `T` is wanted as `*&x` (`coerce`), and a `Deref`
@@ -1055,6 +1062,8 @@ fn analyse_assuming(
         homes_result: Vec::new(),
         parallel: None,
         moved_from: HashMap::new(),
+        closure_envs: HashMap::new(),
+        closure_locals: HashMap::new(),
         pointees: HashMap::new(),
         elements: HashMap::new(),
         guard_watch: Vec::new(),
@@ -2003,7 +2012,27 @@ impl Analysis<'_> {
             found.extend(handles(self.table, self.body.ty(*r), write, at));
         }
         let signature = call_signature(self.body, callee, args, expression, self.table, self.res);
+        // A closure given to the call is each of its captures given to it: a `&mut` capture
+        // writes its place and a `&` one reads it, as such an argument would (spec §22.7,
+        // T-0470). Taken as one value, a closure reached its captures' views but wrote none.
+        // A capture's node is the compiler's, at the closure's first byte: what is said about
+        // it is said at the closure.
+        let mut given: Vec<(Option<usize>, ExprId, Value, Span)> = Vec::new();
         for (i, (arg, value)) in args.iter().zip(values).enumerate() {
+            let span = self.body.expr(*arg).span;
+            let mut closure = *arg;
+            if let hir::ExprKind::Move(inner) = self.body.expr(closure).kind {
+                closure = inner;
+            }
+            if let hir::ExprKind::Local(l) = self.body.expr(closure).kind {
+                closure = self.closure_locals.get(&l).copied().unwrap_or(closure);
+            }
+            match self.closure_envs.get(&closure) {
+                Some(env) => given.extend(env.iter().map(|(e, v)| (None, *e, v.clone(), span))),
+                None => given.push((Some(i), *arg, value.clone(), span)),
+            }
+        }
+        for (i, arg, value, span) in &given {
             if matches!(self.body.expr(*arg).kind, hir::ExprKind::DefaultArg(_)) {
                 continue;
             }
@@ -2020,24 +2049,27 @@ impl Analysis<'_> {
             };
             let param_reads = signature
                 .as_ref()
-                .and_then(|s| s.sig.params.get(i))
+                .and_then(|s| s.sig.params.get((*i)?))
                 .is_some_and(|p| read_only(&p.ty));
             let ty = self.body.ty(*arg);
             // A handle it reaches is written unless only read through `&`: `&mut` writes the
             // value it holds, and so may one the call is given (spec §14.5, §22.4).
             let reads = read_only(ty) || param_reads;
-            found.extend(handles(self.table, ty, !reads, self.body.expr(*arg).span));
+            found.extend(handles(self.table, ty, !reads, *span));
             let (origins, write) = match ty {
                 Ty::Ref { mutable, .. } | Ty::Slice { mutable, .. } | Ty::Ptr { mutable, .. } => {
                     (&value.views, *mutable && !param_reads)
                 }
                 t if super::points(t) => (&value.views, false),
+                // A view closure whose captures are not known here, or a value holding one: it
+                // may write any of them.
+                t if self.table.holds_view_fn(t) => (&value.views, true),
                 t if self.table.placed_as_view(t) => (&value.views, !self.table.shareable(t)),
                 // Moved, where the checker wrapped it so: its place is written. Otherwise a
                 // copy, which reads its place, or a temporary, which has none.
                 _ => match self.moved_from.get(arg) {
                     Some(from) => {
-                        let at = self.body.expr(*arg).span;
+                        let at = *span;
                         for o in from {
                             let place = Some(self.canonical(o.clone()).target);
                             let a = Access {
@@ -2056,7 +2088,7 @@ impl Analysis<'_> {
                 },
             };
             let grows = may_grow(self.table, ty);
-            let at = self.body.expr(*arg).span;
+            let at = *span;
             let mut reached = reach(self, origins, value.unknown, write, grows, at);
             // A view given by value reaches each type's part as what it holds of it says: a
             // query reading `Velocity` beside writing `Position` reads that part (§22.8).
@@ -5151,6 +5183,11 @@ impl Analysis<'_> {
                     None => value,
                 };
                 if let Some(local) = local {
+                    if let Some(e) = init.filter(|_| !self.body.local(local).mutable) {
+                        if let hir::ExprKind::Closure { .. } = self.body.expr(e).kind {
+                            self.closure_locals.insert(local, e);
+                        }
+                    }
                     self.bind(local, value);
                     self.scopes.last_mut().unwrap().push(Exit::Drop(local));
                 }
@@ -6190,6 +6227,7 @@ impl Analysis<'_> {
                     let value = self.expr(e);
                     values.push((e, value));
                 }
+                self.closure_envs.insert(id, values.clone());
                 self.aggregate(&node.ty, values, node.span)
             }
             hir::ExprKind::ArrayLit(parts) => {

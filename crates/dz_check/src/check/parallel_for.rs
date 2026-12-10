@@ -49,6 +49,9 @@ impl PathStep {
 pub(super) struct ParallelLoop {
     pub(super) first_local: usize,
     pub(super) first_expr: usize,
+    /// How many closures the loop is inside: in a closure made in a pass, locals are
+    /// numbered again from the closure's own first, and every one is the pass's.
+    pub(super) closures: usize,
 }
 
 impl Body<'_, '_> {
@@ -136,6 +139,48 @@ impl Body<'_, '_> {
         self.outer_written(e.span, &name, "written");
     }
 
+    /// A closure made in a pass of the `parallel for` being checked writes its capture of
+    /// `name`, the local `local` or, with none, a field of `self`: an error if that is from
+    /// outside the loop, which every pass's closure would write at once (spec §22.7, T-0470).
+    pub(super) fn parallel_capture_written(
+        &mut self,
+        span: Span,
+        local: Option<LocalId>,
+        name: &str,
+    ) {
+        let Some(pl) = self.parallel_loops.last().copied() else { return };
+        if local.is_some() && !self.outside(pl, local) {
+            return;
+        }
+        self.outer_written(span, name, "written through a closure");
+    }
+
+    /// Whether `local` of the body being checked is from outside the loop `pl`: it is in the
+    /// loop's own body, not a closure's made in a pass, and made before the loop.
+    fn outside(&self, pl: ParallelLoop, local: Option<LocalId>) -> bool {
+        self.closure_frames.len() == pl.closures
+            && local.is_some_and(|l| l.index() < pl.first_local)
+    }
+
+    /// A pass uses `name`, a closure from outside the loop that writes what it captures, or,
+    /// `unknown`, may, or, `holds`, a value holding one: every pass's call of it would write
+    /// the same places at once.
+    fn outer_closure(&mut self, span: Span, name: &str, unknown: bool, holds: bool) {
+        let writes = if unknown { "may write" } else { "writes" };
+        let what = if holds { "which holds a closure that" } else { "a closure that" };
+        let d = Diagnostic::error(
+            codes::PARALLEL_LOOP_WRITES,
+            format!("a pass of `parallel for` uses `{name}`, {what} {writes} what it captures"),
+        )
+        .at(self.cx.file, span, "used by every pass at once")
+        .with_help(
+            "a closure captures by reference, so every pass calling it would write the same \
+             places at the same time; make the closure inside the loop, from what the pass may \
+             write, or call it before or after the loop (spec §22.7)",
+        );
+        self.cx.diags.push(d);
+    }
+
     fn outer_written(&mut self, span: Span, name: &str, how: &str) {
         let already = self.cx.diags.iter().any(|d| {
             d.code == Some(codes::PARALLEL_LOOP_WRITES) && d.labels.iter().any(|l| l.span == span)
@@ -163,7 +208,7 @@ impl Body<'_, '_> {
             ExprKind::Path(p) if p.segments.len() == 1 => {
                 let name = &p.segments[0].name.name;
                 match self.local(name)?.slot {
-                    Slot::Local(id) if id.index() < pl.first_local => Some(name.clone()),
+                    Slot::Local(id) if self.outside(pl, Some(id)) => Some(name.clone()),
                     Slot::SelfField { .. } => Some(name.clone()),
                     _ => None,
                 }
@@ -228,6 +273,14 @@ impl Body<'_, '_> {
                 };
                 let span = self.hir.span(e);
                 self.pass_crossing(span, &inner, Crossing::Share, "every pass reads", &name);
+                if self.cx.table.holds_view_fn(&inner) {
+                    // Known only for a closure bound to the local itself.
+                    let known = self.closure_locals.get(&(pl.closures, root)).copied();
+                    if known != Some(false) {
+                        let holds = !matches!(inner, Ty::Fn { .. });
+                        self.outer_closure(span, &name, known.is_none(), holds);
+                    }
+                }
             }
             let lends = matches!(
                 self.hir.ty(e),

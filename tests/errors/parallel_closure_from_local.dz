@@ -1,0 +1,16 @@
+// expect: DZ0424
+// A closure bound to a local first is checked as the closure itself: given to two calls of a
+// `parallel` block, both write `n` through it (spec §22.7).
+fn run(f: view fn()) {
+    f()
+}
+
+fn main() {
+    let mut n = 0
+    let f = fn() { n += 1 }
+    parallel {
+        run(f)
+        run(f)
+    }
+    println!("{}", n)
+}

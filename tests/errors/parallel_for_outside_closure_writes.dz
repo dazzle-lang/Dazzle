@@ -1,0 +1,15 @@
+// expect: DZ0430
+// A closure from outside the loop that writes what it captures, called by every pass of a
+// `parallel for` at once (spec §22.7).
+fn run(f: view fn()) {
+    f()
+}
+
+fn main() {
+    let mut n = 0
+    let f = fn() { n += 1 }
+    parallel for _i in 0..1000 {
+        run(f)
+    }
+    println!("{}", n)
+}

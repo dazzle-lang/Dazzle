@@ -1,0 +1,14 @@
+// expect: DZ0430
+// A closure made in every pass of a `parallel for` that writes `n`, from outside the loop:
+// every pass writes it at once, as `n += 1` there would (spec §22.7, T-0470).
+fn run(f: view fn()) {
+    f()
+}
+
+fn main() {
+    let mut n = 0
+    parallel for _i in 0..1000 {
+        run(fn() { n += 1 })
+    }
+    println!("{}", n)
+}

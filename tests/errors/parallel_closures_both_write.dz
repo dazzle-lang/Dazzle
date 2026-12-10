@@ -1,0 +1,16 @@
+// expect: DZ0424
+// Two calls of a `parallel` block, each given a closure that writes `n`: a closure captures
+// by reference, so its captures are the call's arguments, and both calls write `n` at once
+// (spec §22.7, T-0470).
+fn run(f: view fn()) {
+    f()
+}
+
+fn main() {
+    let mut n = 0
+    parallel {
+        run(fn() { n += 1 })
+        run(fn() { n += 2 })
+    }
+    println!("{}", n)
+}

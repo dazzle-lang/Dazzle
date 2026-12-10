@@ -319,6 +319,48 @@ A view closure (§7.8) captures by reference, so passed to code that runs at onc
 are checked as that code's arguments are (§22.3): a captured `&mut` crosses only into one
 call, a captured `&` only if it is `Share`.
 
+A closure given to a call of a `parallel` block is each of its captures given to that call: two
+calls whose closures both write `n`, or one writing it while another reads it, are refused as
+two calls writing `n` are. A closure made in a pass of a `parallel for` that writes a place
+from outside the loop writes it on every pass, as the pass writing it itself would.
+
+```dz error=DZ0424
+fn run(f: view fn()) {
+    f()
+}
+
+fn main() {
+    let mut n = 0
+    parallel {
+        run(fn() { n += 1 })
+        run(fn() { n += 2 })     // error: both calls write `n`
+    }
+}
+```
+
+```dz error=DZ0430
+fn run(f: view fn()) {
+    f()
+}
+
+fn main() {
+    let mut n = 0
+    let limit = 10
+    let under = fn() -> bool { return n < limit }
+    parallel for _i in 0..100 {
+        let _u = under()         // fine: `under` only reads
+        run(fn() { n += 1 })     // error: every pass writes `n`
+    }
+}
+```
+
+A closure bound once to a local, `let f = fn() { … }`, is checked as the closure itself is.
+Any other closure's type does not say whether it writes what it captures: a `view fn`
+parameter, or a value holding one, as a view struct may. Given to code that runs at once, such
+a value is taken to write everything it views: two calls of a `parallel` block may not both
+be given one that reaches the same place, and a pass of a `parallel for` may not use one from
+outside the loop.
+
 ## 22.8 Queries keyed by type
 
 `[DECIDED — D-0096, D-0124]`

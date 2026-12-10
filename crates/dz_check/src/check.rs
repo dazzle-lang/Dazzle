@@ -1614,6 +1614,13 @@ struct Body<'a, 'c> {
     /// The `parallel for` loops enclosing what is being checked, innermost last: what a
     /// pass may touch outside its loop (spec §22.3).
     parallel_loops: Vec<parallel_for::ParallelLoop>,
+    /// Each local bound once to a closure, by how many closures it is inside: whether that
+    /// closure writes what it captures, which a pass of a `parallel for` using the local
+    /// would do on every pass at once (spec §22.7, T-0470).
+    closure_locals: HashMap<(usize, LocalId), bool>,
+    /// Each closure built, by how many closures it is inside and its node: whether it writes
+    /// what it captures.
+    closure_writes: HashMap<(usize, hir::ExprId), bool>,
     /// Whether the statement about to be checked is still among the constructor's opening
     /// ones, where `m_map = map` binds a reference field rather than writing through it.
     binding_prefix: bool,
@@ -1746,6 +1753,8 @@ impl<'a, 'c> Body<'a, 'c> {
             parallel_after: Vec::new(),
             deferred: false,
             parallel_loops: Vec::new(),
+            closure_locals: HashMap::new(),
+            closure_writes: HashMap::new(),
             binding_prefix: false,
             read_only_fields: Vec::new(),
             read_only_views: HashSet::new(),
@@ -3713,6 +3722,12 @@ impl<'a, 'c> Body<'a, 'c> {
                     (None, None) => (Ty::Error, None),
                 };
                 let locals = self.bind_pattern(&l.pat, &ty, l.mutable, LocalKind::Let);
+                let depth = self.closure_frames.len();
+                if let (false, [Some(local)], Some(init)) = (l.mutable, locals.as_slice(), init) {
+                    if let Some(writes) = self.closure_writes.get(&(depth, init)).copied() {
+                        self.closure_locals.insert((depth, *local), writes);
+                    }
+                }
                 match (&l.pat.kind, init) {
                     (PatKind::Tuple(_), Some(init)) => hir::StmtKind::LetTuple { locals, init },
                     _ => hir::StmtKind::Let { local: locals.into_iter().next().flatten(), init },
@@ -3888,6 +3903,7 @@ impl<'a, 'c> Body<'a, 'c> {
         let pass = parallel_for::ParallelLoop {
             first_local: self.hir.local_count(),
             first_expr: self.hir.expr_count(),
+            closures: self.closure_frames.len(),
         };
         let (shape, bindings) = if indexed {
             (hir::ForShape::Indexed, self.bind_indexed(f, item))
@@ -6206,6 +6222,17 @@ impl<'a, 'c> Body<'a, 'c> {
         for cap in &captured {
             let source = &frame.sources[cap.source];
             let ty = source.ty.clone();
+            if cap.written {
+                let local = match source.slot {
+                    Slot::Local(id) => Some(Some(id)),
+                    Slot::SelfField { .. } => Some(None),
+                    Slot::Capture(_) => None,
+                };
+                if let Some(local) = local {
+                    let name = source.name.clone();
+                    self.parallel_capture_written(e.span, local, &name);
+                }
+            }
             let place = match source.slot {
                 Slot::Local(id) => self.hir.expr(at, ty.clone(), hir::ExprKind::Local(id)).id,
                 Slot::SelfField { index } => {
@@ -6232,7 +6259,10 @@ impl<'a, 'c> Body<'a, 'c> {
             env.push(self.hir.expr(at, ref_ty, kind).id);
         }
         self.hir.closures.push(body);
-        self.mk(e, fn_ty, hir::ExprKind::Closure { index, env })
+        let closure = self.mk(e, fn_ty, hir::ExprKind::Closure { index, env });
+        let writes = captured.iter().any(|c| c.written);
+        self.closure_writes.insert((self.closure_frames.len(), closure.id), writes);
+        closure
     }
 
     /// A node naming the innermost closure's capture `k`, typed `&T` until the body is seen

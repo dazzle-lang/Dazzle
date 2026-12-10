@@ -33290,6 +33290,122 @@ body fn typed_parallel_for -> void
               call-method Text::len: usize
                 local _9 name: String
             local _1 scale: i32
+body fn typed_call_reads -> i32
+  param _0 f: view fn() -> i32
+  block
+    return: !
+      call-value: i32
+        local _0 f: view fn() -> i32
+body fn typed_call_runs -> void
+  param _0 f: view fn() -> void
+  block
+    call-value: void
+      local _0 f: view fn() -> void
+body fn typed_parallel_closures -> void
+  param _0 t: &mut Teams
+  param _1 scale: i32
+  block
+    parallel for _2 s
+      field #2: [2]i32
+        local _0 t: &mut Teams
+      block
+        assign +=
+          local _2 s: &mut i32
+          call typed_call_reads: i32
+            closure #0: view fn() -> i32
+              ref: &i32
+                local _1 scale: i32
+              body closure #0 -> i32
+                param _0 scale: &i32
+                block
+                  return: !
+                    binary *: i32
+                      deref: i32
+                        local _0 scale: &i32
+                      int 2: i32
+    let _3 doubled: view fn() -> i32
+      closure #1: view fn() -> i32
+        ref: &i32
+          local _1 scale: i32
+        body closure #1 -> i32
+          param _0 scale: &i32
+          block
+            return: !
+              binary *: i32
+                deref: i32
+                  local _0 scale: &i32
+                int 2: i32
+    parallel for _4 s
+      field #2: [2]i32
+        local _0 t: &mut Teams
+      block
+        assign +=
+          local _4 s: &mut i32
+          call-value: i32
+            local _3 doubled: view fn() -> i32
+    parallel
+      into _5 result·: i32
+      call typed_call_reads: i32
+        closure #2: view fn() -> i32
+          ref: &i32
+            local _1 scale: i32
+          body closure #2 -> i32
+            param _0 scale: &i32
+            block
+              return: !
+                deref: i32
+                  local _0 scale: &i32
+      into _6 result·: i32
+      call typed_call_reads: i32
+        local _3 doubled: view fn() -> i32
+    let _7 _a: i32
+      local _5 result·: i32
+    let _8 _b: i32
+      local _6 result·: i32
+    parallel for _9 s
+      field #2: [2]i32
+        local _0 t: &mut Teams
+      block
+        let _10 mine: i32
+          int 0: i32
+        call typed_call_runs: void
+          closure #3: view fn() -> void
+            ref mut: &mut i32
+              local _10 mine: i32
+            ref: &i32
+              local _1 scale: i32
+            body closure #3 -> void
+              param _0 mine: &mut i32
+              param _1 scale: &i32
+              block
+                assign +=
+                  deref: i32
+                    local _0 mine: &mut i32
+                  deref: i32
+                    local _1 scale: &i32
+        assign +=
+          local _9 s: &mut i32
+          local _10 mine: i32
+    parallel for _11 s
+      field #2: [2]i32
+        local _0 t: &mut Teams
+      block
+        call typed_call_runs: void
+          closure #4: view fn() -> void
+            ref: &i32
+              local _1 scale: i32
+            body closure #4 -> void
+              param _1 scale: &i32
+              block
+                let _0 k: i32
+                  int 0: i32
+                assign +=
+                  local _0 k: i32
+                  deref: i32
+                    local _1 scale: &i32
+        assign +=
+          local _11 s: &mut i32
+          int 1: i32
 body fn typed_read_rc -> void
   param _0 r: &Rc<i32>
   param _1 out: &mut i32

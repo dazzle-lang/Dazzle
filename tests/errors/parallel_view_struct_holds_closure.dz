@@ -1,0 +1,22 @@
+// expect: DZ0424
+// A view struct holding a closure: its type does not say whether the closure writes what it
+// captures, so two calls given it are taken to write `n` both (spec §22.7).
+
+view struct Job {
+    pub f: view fn()
+}
+
+fn work(j: Job) {
+    let g = j.f
+    g()
+}
+
+fn main() {
+    let mut n = 0
+    let job = Job{ f: fn() { n += 1 } }
+    parallel {
+        work(job)
+        work(job)
+    }
+    println!("{}", n)
+}
