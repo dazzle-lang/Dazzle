@@ -3,8 +3,9 @@
 in each of its four forms, held against each other rather than against C++ or Rust.
 
 The program's world lives the whole run and is either lent to its systems' `parallel` block
-(`lent`, in a shared region, D-0161) or used by them in turn (`alone`, in a function's region
-that never ends); each frame it builds a 60,000-entry snapshot fresh (`fresh`) or refills the
+(`lent`, in a shared region, D-0161), used by them in turn (`alone`, in a function's region
+that never ends), or lent to systems that never grow it, which ask a command buffer instead,
+applied after each system where the world is made (`buffered`, in a region, T-0549); each frame it builds a 60,000-entry snapshot fresh (`fresh`) or refills the
 lists last frame left in the world (`kept`), as a program tuned by hand would, and as Goose
 makes every program. When placement and the runtime are right, `fresh` costs what `kept` does,
 in time and in page faults, whether the world is lent or not. The C++ and Rust halves cannot
@@ -45,7 +46,7 @@ import bench_regions as br  # noqa: E402
 
 PROGRAM = "ecs_frames"
 FORMS = ("fresh", "kept")
-WORLDS = ("lent", "alone")
+WORLDS = ("lent", "alone", "buffered")
 
 # Past these, `fresh` is paying for being written so.
 SLOWER = 1.10
@@ -136,7 +137,9 @@ def main():
         "",
         f"{units:,} units, {frames} frames; the median of {runs} runs of each cell, alternating, "
         f"whole process included, built by `{cc}`. `lent`: the world lent to its systems' "
-        "`parallel` block; `alone`: the same systems in turn, nothing lent. `fresh`: the "
+        "`parallel` block; `alone`: the same systems in turn, nothing lent; `buffered`: systems "
+        "that never grow the world, asking a command buffer applied after each, so the lent "
+        "world stays in a region (T-0549). `fresh`: the "
         "snapshot built each frame and stored, replacing the last; `kept`: refilled in place. "
         "`heap` is `DZ_REGIONS=0`. Per frame is the whole run over the frames, so it includes "
         "building the world; page faults are the whole run's, over the frames. Peak memory is "

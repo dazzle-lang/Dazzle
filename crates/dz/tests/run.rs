@@ -3088,6 +3088,18 @@ fn whole_program_benchmarks_agree_with_their_cpp_halves() {
             );
             assert_eq!(dazzle, split, "{name}: its parallel mode computes something else");
         }
+        // A program written in several forms (`ecs_frames`, T-0536, T-0549) names each in a
+        // line of `forms_args.txt`, after its small input: every one computes what the
+        // default does.
+        if let Ok(forms) = std::fs::read_to_string(dir.join("forms_args.txt")) {
+            for form in forms.lines().map(str::trim).filter(|l| !l.is_empty()) {
+                let other = checksum(
+                    &Command::new(&exe).args(&args).args(form.split_whitespace()).output().unwrap(),
+                    &format!("{name} {form}"),
+                );
+                assert_eq!(dazzle, other, "{name}: its `{form}` form computes something else");
+            }
+        }
 
         let cpp_exe =
             scratch.join(if cfg!(windows) { format!("{name}.exe") } else { name.clone() });

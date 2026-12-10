@@ -15,9 +15,12 @@
 // lists taken out of the world, cleared, refilled and put back, which keeps their memory as a
 // program written for speed would, and as Goose makes every program. The fourth is `lent`
 // (the default), the world stepped by its systems, which lend it to a `parallel` block, so it
-// is in `run_lent`'s shared region (D-0161); or `alone`, the same systems called in turn
-// with nothing lent, so the world is in `run_alone`'s region for the whole run (T-0522). When
-// placement is right, `fresh` costs what `kept` does, in time and in page faults.
+// is in `run_lent`'s shared region (D-0161); `alone`, the same systems called in turn
+// with nothing lent, so the world is in `run_alone`'s region for the whole run (T-0522); or
+// `buffered`, systems that may write the world but never grow it, asking a command buffer
+// instead, which `apply` carries out after each system, in `run_buffered`, where the world
+// is made: lent and grown by separate calls, the world is in that function's region (T-0549).
+// When placement is right, `fresh` costs what `kept` does, in time and in page faults.
 
 /// Positions are fixed point, `1 << 20` wide; the arena is cut into 64 by 64 cells.
 const ARENA: i32 = 1048576
@@ -147,7 +150,7 @@ fn physics_alone(w: &mut World) kills w {
 }
 
 /// The three run at once: each writes a component of its own.
-fn physics(w: &mut World) kills w lends w {
+fn physics(w: &mut World) lends w {
     parallel {
         movement(w.query<&mut Position, &mut Velocity>())
         aging(w.query<&mut Age>())
@@ -188,7 +191,7 @@ fn snapshot_kept(w: &mut World) kills w {
 }
 
 /// Each unit loses a point of health for each enemy in its cell, up to three.
-fn combat(w: &mut World) kills w {
+fn combat(w: &mut World) {
     let crowd = w.resource<Crowd>()
     for _, &mut h, &t, &p in w.query<&mut Health, &Team, &Position>() {
         let enemies = crowd.counts[cell_of(p.x, p.y) * 2 + 1 - t.side as usize]
@@ -201,7 +204,7 @@ fn combat(w: &mut World) kills w {
 }
 
 /// The snapshot folded into the score, as a renderer would read it.
-fn present(w: &mut World) kills w {
+fn present(w: &mut World) {
     let mut hash = w.resource<Score>().hash
     let snapshot = w.resource<Snapshot>()
     for &s in snapshot.seen {
@@ -229,6 +232,94 @@ fn expire(w: &mut World) kills w {
     }
     w.set_resource(rng)
     w.resource<Replaced>().count += gone.len() as u64
+}
+
+/// What the `buffered` form's systems ask of the world, which only `apply` changes (T-0549).
+/// It is kept beside the world, not in it: a buffer the world held would be the world grown.
+struct Commands {
+    /// Whether `snapshot` refills last frame's lists rather than building new ones.
+    pub kept: bool = false
+    /// This frame's snapshot and crowd, once `ready`; with `kept`, last frame's after `apply`.
+    pub seen:   List<Seen> = List<Seen>()
+    pub counts: List<i32> = List<i32>()
+    pub ready:  bool = false
+    /// The units `expire` found dead or old, and their sides, to be replaced.
+    pub gone:  List<Entity> = List<Entity>()
+    pub sides: List<u32> = List<u32>()
+
+    /// New lists to fill, dropping what it held. Handed over by a `sends`, they are built where
+    /// the buffer lives, as `set_resource`'s are where the world does; assigned to its fields
+    /// in place, they would be on the heap.
+    pub fn hold(&mut self, s: List<Seen>, c: List<i32>) kills self sends s to self, c to self {
+        seen = s
+        counts = c
+    }
+}
+
+fn physics_buffered(w: &mut World, _cmds: &mut Commands) lends w {
+    physics(w)
+}
+
+/// The snapshot and crowd built for `apply` to store: fresh, or refilled in the lists it handed
+/// back last frame.
+fn snapshot_buffered(w: &mut World, cmds: &mut Commands) kills cmds {
+    if !cmds.kept {
+        cmds.hold(List<Seen>(), List<i32>())
+    }
+    cmds.seen.clear()
+    cmds.counts.clear()
+    cmds.counts.resize((CELLS * CELLS * 2) as usize)
+    for e, &p, &t in w.query<&Position, &Team>() {
+        cmds.seen.push(Seen{ entity: e, x: p.x, y: p.y, side: t.side })
+        cmds.counts[cell_of(p.x, p.y) * 2 + t.side as usize] += 1
+    }
+    cmds.ready = true
+}
+
+fn combat_buffered(w: &mut World, _cmds: &mut Commands) {
+    combat(w)
+}
+
+fn present_buffered(w: &mut World, _cmds: &mut Commands) {
+    present(w)
+}
+
+/// The dead and the old, found for `apply` to replace.
+fn expire_buffered(w: &mut World, cmds: &mut Commands) kills cmds {
+    for e, &h, &a, &t in w.query<&Health, &Age, &Team>() {
+        if h.hp <= 0 || a.frames >= LIFESPAN {
+            cmds.gone.push(e)
+            cmds.sides.push(t.side)
+        }
+    }
+    w.resource<Replaced>().count += cmds.gone.len() as u64
+}
+
+/// What the systems asked, done to the world. Called where the world is made, apart from the
+/// call that lends it, so nothing that lends the world also grows it (T-0541): the snapshot and
+/// crowd stored, last frame's dropped or, with `kept`, handed back to be refilled; the dead and
+/// old replaced, as `expire` replaces them.
+fn apply(w: &mut World, cmds: &mut Commands) kills w, cmds sends cmds to w {
+    if cmds.ready {
+        if cmds.kept {
+            cmds.seen = replace(&mut w.resource<Snapshot>().seen, take(&mut cmds.seen))
+            cmds.counts = replace(&mut w.resource<Crowd>().counts, take(&mut cmds.counts))
+        } else {
+            w.set_resource(Snapshot{ seen: take(&mut cmds.seen) })
+            w.set_resource(Crowd{ counts: take(&mut cmds.counts) })
+        }
+        cmds.ready = false
+    }
+    if cmds.gone.len() > 0 {
+        let mut rng: Rng = w.resource<Rng>()
+        for i in 0..cmds.gone.len() {
+            w.despawn(cmds.gone[i])
+            spawn_unit(w, &mut rng, cmds.sides[i])
+        }
+        w.set_resource(rng)
+        cmds.gone.clear()
+        cmds.sides.clear()
+    }
 }
 
 fn setup(world: &mut World, units: i64) kills world {
@@ -282,6 +373,27 @@ fn run_lent(units: i64, frames: i64, kept: bool) {
 }
 
 /// The same systems called in turn, with nothing lent.
+fn run_buffered(units: i64, frames: i64, kept: bool) {
+    let mut world = World()
+    setup(&mut world, units)
+    let mut systems = List<fn(w: &mut World, cmds: &mut Commands) kills cmds lends w>()
+    systems.push(physics_buffered)
+    systems.push(snapshot_buffered)
+    systems.push(combat_buffered)
+    systems.push(present_buffered)
+    systems.push(expire_buffered)
+    let mut cmds = Commands{ kept: kept }
+    for _ in 0..frames {
+        for i in 0..systems.len() {
+            let system: fn(w: &mut World, cmds: &mut Commands) kills cmds lends w = systems[i]
+            system(&mut world, &mut cmds)
+            apply(&mut world, &mut cmds)
+        }
+    }
+    report(&mut world, units, frames)
+}
+
+/// The same systems called in turn, with nothing lent.
 fn run_alone(units: i64, frames: i64, kept: bool) {
     let mut world = World()
     setup(&mut world, units)
@@ -312,9 +424,15 @@ fn main() {
         200
     }
     let kept = args.len() > 3 && args[3].as_str() == "kept"
-    let alone = args.len() > 4 && args[4].as_str() == "alone"
-    if alone {
+    let world = if args.len() > 4 {
+        args[4].as_str()
+    } else {
+        "lent"
+    }
+    if world == "alone" {
         run_alone(units, frames, kept)
+    } else if world == "buffered" {
+        run_buffered(units, frames, kept)
     } else {
         run_lent(units, frames, kept)
     }

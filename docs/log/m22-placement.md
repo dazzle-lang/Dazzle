@@ -1433,3 +1433,15 @@ a heap placement is on another line, that line; then how many of all the allocat
 are. A result or a home is left out, since its caller's site is listed. A reason naming a call
 through a function value said "passed to `a function value`", quoting words as code; it says
 "passed to a function value" now (`call_quoted`), in the hover too.
+
+## T-0549: a command-buffer form of ecs_frames (2026-12-10)
+
+The user's answer to T-0541 without a language change: systems that never kill the world
+they are lent, which ask a command buffer instead, flushed after each system where the world
+is made. `ecs_frames` has it as a third world form, `buffered`; every form prints the same
+checksum, now held by the suite through `forms_args.txt`. `dz placements --heap` found two
+things in the way: lists assigned to the buffer's fields went to the heap (handed over by a
+`sends` method now), and a stale rule in `lend_keeps` (T-0550). With both, the world, buffer
+and lists are in `run_buffered`'s region. On Linux that costs what `alone` does, 6% more a
+frame and 28 MiB more than the shared region: transparent huge pages in the slots (T-0551).
+Windows is not measured yet.
