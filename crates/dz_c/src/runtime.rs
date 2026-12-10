@@ -2829,6 +2829,11 @@ void dz_native_pages_reuse(uint8_t* p, size_t size) {
     (void)p;
     (void)size;
 }
+// Nothing to do: Windows gives a process large pages only when it asks for them.
+void dz_native_pages_small(uint8_t* p, size_t size) {
+    (void)p;
+    (void)size;
+}
 size_t dz_native_pages_granularity(void) {
     SYSTEM_INFO info;
     GetSystemInfo(&info);
@@ -2896,6 +2901,18 @@ void dz_native_pages_reuse(uint8_t* p, size_t size) {
 bool dz_native_pages_commit(uint8_t* p, size_t size) {
     dz_native_pages_reuse(p, size);
     return true;
+}
+// Small pages for `p[0..size]`, not yet touched: where transparent huge pages are on for every
+// mapping, the first touch would take 2 MiB. A slot is a reservation of its own for this, as
+// `dz_pages_map` treats one: an array in it smaller than its first 4 MiB took a whole huge
+// page, and a world of thirty of them 30 MiB more than the heap (T-0551). macOS has none.
+void dz_native_pages_small(uint8_t* p, size_t size) {
+#ifdef MADV_NOHUGEPAGE
+    madvise(p, size, MADV_NOHUGEPAGE);
+#else
+    (void)p;
+    (void)size;
+#endif
 }
 static void dz_pages_unmap(uint8_t* p, size_t size) {
     munmap(p, size);
@@ -3399,6 +3416,7 @@ pub fn native_proto(name: &str) -> Option<&'static str> {
         "pages_decommit" => "void dz_native_pages_decommit(uint8_t* p, size_t size);",
         "pages_discard" => "void dz_native_pages_discard(uint8_t* p, size_t size);",
         "pages_reuse" => "void dz_native_pages_reuse(uint8_t* p, size_t size);",
+        "pages_small" => "void dz_native_pages_small(uint8_t* p, size_t size);",
         "pages_granularity" => "size_t dz_native_pages_granularity(void);",
         "atomic_load" => {
             "void dz_native_atomic_load(const uint8_t* target, uint8_t* out, size_t width);"

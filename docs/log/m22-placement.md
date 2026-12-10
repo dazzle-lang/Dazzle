@@ -1454,3 +1454,14 @@ yet", written a day before r120 gave function types `sends` and `in`, held to wh
 contents handed to the world by `apply` and the world then lent to a system from a list, went
 to the heap. It reads the type's clauses now; a C function pointer's, unknown, still lose it.
 The test is on `ecs_frames` itself: a small program of the same shape did not reproduce it.
+
+## T-0551: a slot's first 4 MiB in small pages (2026-12-10)
+
+On Linux with transparent huge pages `always`, every slot past the first had huge pages from
+its first byte, since T-0476's rule covered a reservation's start and the slots are one
+reservation: an array of 100 KB took 2 MiB, and `ecs_frames`' world in an ordinary region
+held 39 MiB against 11 in the shared one, 5% slower a frame. `grow_slot` now makes a slot's
+first 4 MiB small pages before its first commit (`pages_small`, `MADV_NOHUGEPAGE`; nothing on
+Windows or macOS). The world in a region: 10.4 MiB, as fast as the shared region. `json` pays
+about 3,000 faults more, 5 ms once a run; 2 MiB was tried, and held more for arrays of 2 to 4
+MiB.

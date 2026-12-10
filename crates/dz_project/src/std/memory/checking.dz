@@ -39,3 +39,8 @@ extern fn pages_discard(p: ^mut u8, size: usize)
 /// again: where the system counts such pages apart until told (macOS), they count as the
 /// process's once more. Nothing elsewhere; `pages_commit` does it too.
 extern fn pages_reuse(p: ^mut u8, size: usize)
+
+/// Small pages for `p[0..size]`, before it is first touched: where the system would back it
+/// with huge pages (Linux's transparent huge pages), a first touch takes 2 MiB. Nothing
+/// elsewhere.
+extern fn pages_small(p: ^mut u8, size: usize)

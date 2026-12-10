@@ -15848,6 +15848,11 @@ body fn pages_reuse -> void
   param _1 size: usize
   block
     (empty)
+body fn pages_small -> void
+  param _0 p: ^mut u8
+  param _1 size: usize
+  block
+    (empty)
 body const HEAP_ALIGN -> void
   block
     int 8: usize
@@ -18797,6 +18802,9 @@ body const SCOPE_SLOT_STAGGER_MAX -> void
 body const SCOPE_SLOT_STEP -> void
   block
     int 65536: usize
+body const SCOPE_SLOT_SMALL -> void
+  block
+    int 4194304: usize
 body field-default ScopePool.0 -> void
   block
     null: ^mut u8
@@ -19156,6 +19164,14 @@ body method ScopePool::grow_slot -> bool
         assign =
           local _5 want: usize
           const SCOPE_SLOT: usize
+    if: void
+      binary ==: bool
+        local _4 had: usize
+        int 0: usize
+      block
+        call pages_small: void
+          local _1 slot: ^mut u8
+          const SCOPE_SLOT_SMALL: usize
     let _6 at: ^mut u8
       block-value: &mut u8
         block

@@ -290,6 +290,7 @@ So a read of a region's memory after its end is a use after free the sanitizer r
 | `pages_decommit` | `VirtualFree(MEM_DECOMMIT)` | `madvise(MADV_DONTNEED)`; on macOS `MADV_FREE_REUSABLE` |
 | `pages_discard` | `DiscardVirtualMemory`: the pages stay committed | as `pages_decommit`, over the whole system pages inside the range |
 | `pages_reuse` | nothing | nothing; on macOS `madvise(MADV_FREE_REUSE)` |
+| `pages_small` | nothing | `madvise(MADV_NOHUGEPAGE)`, where defined |
 | `pages_release` | kept (section 6), or `VirtualFree(MEM_RELEASE)` | kept, or `munmap` |
 | the kept reservations' lock | an `SRWLOCK` | a `pthread` mutex |
 
@@ -305,8 +306,14 @@ whether a block is in a slot. A page fault costs about 1 µs (D-0156, from `fram
 memory when it is first touched. Where transparent huge pages are on for every mapping, a
 stack's first touch took 2 MiB (`nbody` 6.1 MiB against the heap's 2.3), so a reservation's
 first 4 MiB have small pages; past them huge pages are worth much to a region holding much
-(`json` 0.131 s with them, 0.193 without) (D-0156). That splits each reservation into two
-mappings, which count against `vm.max_map_count` (T-0478). A page fault costs about 1.2 µs
+(`json` 0.131 s with them, 0.193 without) (D-0156). A slot is the same: the slots are one
+reservation, but each slot's first 4 MiB are made small pages before it is first committed
+(`pages_small`, `SCOPE_SLOT_SMALL`), since an array in a slot took a whole 2 MiB page however
+small it was, and a world of thirty arrays held 39 MiB in an ordinary region against 11 in a
+shared one, 5% slower a frame for zeroing them (T-0551). An array past 4 MiB still gains huge
+pages; `json` pays about 3,000 page faults more, some 5 ms, once. That splits each reservation
+into two mappings, and a slot used into two more, which count against `vm.max_map_count`
+(T-0478). A page fault costs about 1.2 µs
 (D-0156).
 
 **macOS** runs the POSIX branch, where `madvise(MADV_DONTNEED)` only deactivates pages: they

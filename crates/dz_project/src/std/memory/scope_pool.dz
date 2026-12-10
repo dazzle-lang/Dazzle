@@ -89,6 +89,12 @@ pub(module) const SCOPE_SLOT_STAGGER_MAX: usize = 4096
 /// What a slot commits by at least.
 const SCOPE_SLOT_STEP: usize = 65536
 
+/// How much of a slot has small pages, past which the system may give it huge ones: as much
+/// as of a reservation (`dz_pages_map`, T-0476). An array smaller than this took a whole 2 MiB
+/// page in its slot, and a world of thirty of them 30 MiB more than the heap held; a bigger
+/// one gains from huge pages past it (T-0551).
+const SCOPE_SLOT_SMALL: usize = 4194304
+
 /// Where this thread's regions get their memory (spec §14.6, D-0156): one region stack, a
 /// range of address space reserved the first time a region on the thread needs memory and
 /// committed as it is used, and the slots arrays grow in. What the stack keeps committed
@@ -256,6 +262,12 @@ struct ScopePool {
         want = (want + SCOPE_SLOT_STEP - 1) / SCOPE_SLOT_STEP * SCOPE_SLOT_STEP
         if want > SCOPE_SLOT {
             want = SCOPE_SLOT
+        }
+        // Its first commit since the slots were reserved: before anything touches it, its
+        // first `SCOPE_SLOT_SMALL` are made small pages. A reservation kept for the next
+        // thread keeps the setting, and setting it again costs a call and nothing else.
+        if had == 0 {
+            pages_small(slot, SCOPE_SLOT_SMALL)
         }
         let at: ^mut u8 = unsafe {
             &mut slot[had]

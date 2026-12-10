@@ -63,6 +63,10 @@ leak (flat from 1 to 400 frames) and not the world's size (32.6 MiB at 10,000 un
 120,000): it is transparent huge pages in the slots the world's arrays move to, which is
 T-0551, Linux only.
 
+**Since T-0551** (the same day) an ordinary region costs what the shared one does here: with
+small pages for each slot's first 4 MiB, `buffered` runs 1.122 ms a frame and peaks at 12.0
+MiB, `lent` 1.110 ms and 11.1 MiB, `alone` 1.147 ms and 10.4 MiB.
+
 **Windows, the main target, is not measured yet.** It has no transparent huge pages, and its
 heap faults a fresh big block every frame, so the comparison may come out differently there.
 `python tools/bench_ecs_frames.py` on Windows measures it. Whether T-0541 is still wanted turns on
