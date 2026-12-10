@@ -42,7 +42,7 @@ them are both; an `own ^mut T` counts as `T`, so a `Box<T>` is what `T` is. A ra
 **Only `std` implements either by hand**, under `unsafe`, as it writes its containers'
 `kills` clauses by hand (§6.7): `Mutex<T>`, the atomics, `Once<T>` and channels are `Share`;
 `List`, `String`, `HashMap` and the other containers are what their elements are, though
-they hold a `^mut Allocator`, because what a parallel call grows is placed for it (§22.6);
+they hold `std`'s `^mut Allocator`, because what a parallel call grows is placed for it (§22.6);
 `Rc<T>` and `Weak<T>` are §22.4's. A type whose `drop` is `#[main_thread]` (§22.5) is
 neither, and neither is anything holding one, so it only ever dies on the main thread. A
 `#[main_thread] fn` is neither; a plain `fn` is both. A struct with a `virtual` method may,
@@ -271,7 +271,7 @@ type written with it, `#[main_thread] fn(w: &World)`.
 Needing nothing: a `const`; a `#[thread_local]` static, of which each thread has its own
 (§7.7), dropped when its thread ends; a static whose type synchronises, a `Mutex`, an
 atomic or a `Once`; and a static touched only inside `unsafe`, which vouches for it there, as for a `kills`
-clause. `Allocators::Global` is such a one, so allocating runs anywhere. A plain `u64` is
+clause. `std`'s heap is such a one, so allocating runs anywhere. A plain `u64` is
 `Share`, but a static of one is written by assignment, never through `&`, so it is the main
 thread's; which types synchronise is `std`'s to say, with a trait of its own no program names.
 

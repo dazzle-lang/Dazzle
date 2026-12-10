@@ -1,6 +1,6 @@
 /// `Allocators::Global`. Nothing of its own: the C heap is already a good general-purpose
 /// allocator, and the platform's tools understand it (§18.46).
-pub struct Heap {
+pub(module) struct Heap {
 }
 
 /// The strictest alignment the C heap guarantees on every platform Dazzle builds for.

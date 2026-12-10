@@ -92,7 +92,7 @@ const SCOPE_SLOT_STEP: usize = 65536
 /// thread. The whole structure, and the test that holds each rule: `docs/memory.md`.
 ///
 /// Where the reservation fails (`has_stack`), and in the checking build, regions take chunks
-/// from the C heap instead, untracked like `TempArena`'s: the pool keeps a chunk a region
+/// from the C heap instead, untracked: the pool keeps a chunk a region
 /// gave back, for the next, when a chunk of about its size came back before (`give`), so a
 /// region's ordinary chunks recur and the big ones a one-off parse grew into go back.
 struct ScopePool {

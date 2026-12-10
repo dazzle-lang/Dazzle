@@ -481,11 +481,9 @@ Untagged/overlapping storage, should interop ever need it, is a separate `#[raw]
 ## 7.6 Traits
 
 ```dz
-pub trait Allocator {
-    fn alloc(&self, size: usize, align: usize) -> ^mut u8 in self@*
-    fn realloc(&self, p: ^mut u8, old_size: usize, new_size: usize,
-               align: usize) -> ^mut u8 in (self@*, p@*)
-    fn free(&self, p: ^mut u8, size: usize, align: usize)
+pub trait Shape {
+    fn area(&self) -> f32
+    fn name(&self) -> const str
 }
 
 pub trait Drawable {
@@ -501,16 +499,13 @@ pub trait Drawable {
 **A trait is implemented by an `impl` block**, and checked where it is written:
 
 ```dz
-pub struct Arena {
-    m_base: own ^mut u8
-    m_used: usize
+pub struct Circle {
+    pub r: f32
 }
 
-impl Allocator for Arena {
-    fn alloc(&mut self, size: usize, align: usize, loc: SourceLocation) -> ^mut u8 in self { … }
-    fn realloc(&mut self, p: ^mut u8, old_size: usize, new_size: usize, align: usize,
-               loc: SourceLocation) -> ^mut u8 in (self, p) { … }
-    fn free(&mut self, p: ^mut u8, size: usize, align: usize, loc: SourceLocation) { }
+impl Shape for Circle {
+    fn area(&self) -> f32 { return 3.14159 * r * r }
+    fn name(&self) -> const str { return "circle" }
 }
 ```
 
@@ -637,13 +632,13 @@ through a `^Trait` (`DZ0589`, §8.1). The trait's other methods are. `[DECIDED �
 The cost is that `^Drawable` is 16 bytes while `^Sprite` is 8. The compiler will not let you
 silently confuse them, and the LSP shows the fat-pointer-ness on hover.
 
-**`Allocator` is the one exception**: a `^mut Allocator` is one word, the allocator's
-address, and each allocator carries its vtable as a hidden first field, as a C++ class with
-`virtual` functions does. Every container stores the allocator it was placed in (§14.6), so
-the handle's size is paid by every container, where the hidden field is paid by a few
-allocators. It is why only a struct of the implementation's own module, with no type
-parameters, no base and no `virtual` method, may implement `Allocator` (`DZ0587`).
-`[DECIDED — D-0103]`
+**`std`'s `Allocator` is the one exception**: a `^mut Allocator` is one word, the
+allocator's address, and each allocator carries its vtable as a hidden first field, as a C++
+class with `virtual` functions does. Every container stores the allocator it was placed in
+(§14.6), so the handle's size is paid by every container, where the hidden field is paid by a
+few allocators. It is why only a struct of the implementation's own module, with no type
+parameters, no base and no `virtual` method, may implement `Allocator` (`DZ0587`); the trait
+is `std`'s alone (§14), so this binds `std`'s own allocators. `[DECIDED — D-0103]`
 
 ## 7.7 Statics
 
@@ -655,7 +650,7 @@ static FRAME_COUNT: u64 = 0
 pub static PALETTE: [4]Color = [BLACK, WHITE, RED, BLUE]
 
 #[thread_local]
-static SCRATCH: TempArena = TempArena{}
+static SEED: u64 = 1
 ```
 
 - **The type is written.** A static is storage that every user of it relies on, so it is

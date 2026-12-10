@@ -58,13 +58,13 @@ fn block_size(index: i32) -> usize {
 
 fn allocate_block(index: i32) -> ^mut void {
     return unsafe {
-        Allocators::Global.alloc(block_size(index), 8) as ^mut void
+        c::malloc(block_size(index))
     }
 }
 
-fn release_block(ptr: ^mut void, index: i32) {
+fn release_block(ptr: ^mut void, _index: i32) kills ptr {
     unsafe {
-        Allocators::Global.free(ptr as ^mut u8, block_size(index), 8)
+        c::free(ptr)
     }
 }
 

@@ -1,0 +1,17 @@
+// expect: DZ0301, DZ0917
+//
+// The allocators are the standard library's own (spec §14.6, T-0159): the compiler places a
+// program's values, so a program names no allocator and reads no `#placement`. A container
+// of a program's own holds a `List` or a `Box`, or takes raw memory from C, importing
+// `malloc` and `free` from `stdlib.h` with a recipe (spec §15.1).
+
+struct Pool {
+    pub Pool() {
+        let _a = unsafe { #placement }
+    }
+}
+
+fn main() {
+    let _p = unsafe { Allocators::Global.alloc(16, 8) }
+    let _q = Pool()
+}

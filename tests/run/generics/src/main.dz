@@ -69,20 +69,18 @@ struct Pair<T> {
 }
 
 // The M6 criterion (spec §19): an `own` field, a `drop`, a compile-time branch on
-// `T::is_trivially_copyable`, and `construct`/`destroy`, allocating through an `Allocator`:
-// the one the compiler places the buffer in, `#placement` (spec §14.6).
+// `T::is_trivially_copyable`, and `construct`/`destroy`, over memory from C's heap: a
+// program's own raw memory is C's (spec §14, T-0159).
 struct Buffer<T> {
     m_data: own ^mut T
     m_len:  usize
     m_cap:  usize
-    m_allocator: ^mut Allocator = Allocators::Global
 
     // The raw-memory work is `unsafe` (spec §5.2); what `Buffer` offers its users is not.
     pub Buffer(cap: usize) {
-        m_allocator = unsafe { #placement }
-        let a = unsafe { m_allocator or panic!("a Buffer needs an allocator") }
-        // Allocating is safe; calling the bytes `T`s is the part nothing checks.
-        unsafe { m_data = a.alloc(cap * sizeof(T), alignof(T)) as ^mut T }
+        unsafe {
+            m_data = c::malloc(cap * sizeof(T)) as ^mut T
+        }
         m_cap = cap
     }
 
@@ -90,7 +88,9 @@ struct Buffer<T> {
         if m_len == m_cap {
             panic!("buffer full")
         }
-        unsafe { construct(m_data[m_len], v) }
+        unsafe {
+            construct(m_data[m_len], v)
+        }
         m_len += 1
     }
 
@@ -99,23 +99,22 @@ struct Buffer<T> {
     }
 
     pub fn at(&self, i: usize) -> ^mut T in self@* {
-        unsafe { return &mut m_data[i] }
+        unsafe {
+            return &mut m_data[i]
+        }
     }
-
-    // §8.2, §18.26: `T` counts as `Clone` in here, because this `copy` only exists for
-    // instances whose `T` is — `Buffer<i32>` has one, `Buffer<Tracked>` is move-only.
-
-    // §8.3: the branch not taken for this `T` is not emitted at all, so `Buffer<i32>`
-    // has no destroy loop in its C++ and `Buffer<Tracked>` does.
 }
+
+// §8.2, §18.26: `T` counts as `Clone` in here, because this `copy` only exists for
+// instances whose `T` is — `Buffer<i32>` has one, `Buffer<Tracked>` is move-only.
+
+// §8.3: the branch not taken for this `T` is not emitted at all, so `Buffer<i32>`
+// has no destroy loop in its C++ and `Buffer<Tracked>` does.
 
 impl<T: Clone> Clone for Buffer<T> {
     fn clone(&mut self, other: &Self) {
-        // A copy may outlive the scope whose region holds `other`, so it goes to the heap.
-        m_allocator = Allocators::Global
-        let a = unsafe { m_allocator or panic!("a Buffer needs an allocator") }
         unsafe {
-            m_data = a.alloc(other.m_cap * sizeof(T), alignof(T)) as ^mut T
+            m_data = c::malloc(other.m_cap * sizeof(T)) as ^mut T
             if T::is_trivially_copyable {
                 memcpy(m_data, other.m_data, other.m_len * sizeof(T))
             } else {
@@ -142,8 +141,9 @@ impl<T> Drop for Buffer<T> {
         if m_data == null {
             return
         }
-        let a = unsafe { m_allocator or return }
-        unsafe { a.free(m_data as ^mut u8, m_cap * sizeof(T), alignof(T)) }
+        unsafe {
+            c::free(m_data as ^mut void)
+        }
     }
 }
 
@@ -263,6 +263,7 @@ impl<T: Describe2> Describe2 for Boxed<T> {
 
 // §5.3, §8.3: array lengths and un-annotated constants fold at compile time.
 const SLOTS = 4 * 2
+
 const HALF: i32 = SLOTS / 2
 
 fn main() {

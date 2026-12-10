@@ -3,7 +3,10 @@ id: D-0091
 title: Ties: checked reference invalidation, and memory placed by the compiler
 status: decided
 revises: D-0010, D-0080
+revised: r251 (T-0159)
 ---
+
+**Revised since, by r251 (T-0159, the user, 2026-12-06):** what r104 kept for raw memory, `Allocator`, `Allocators::Global`, `Allocators::Temp` and a program's own container reading `#placement`, is gone from programs: `Temp` and `TempArena` are deleted, and the trait, `Global` and `#placement` are `std`'s alone (`DZ0301`, `DZ0917`), since an allocator a program held was the one way around the ties. A program that wants raw memory imports `stdlib.h` with a recipe (§14). The rest is the decision as it was made; the spec is what the language is now.
 
 **Decided: option A, all of it** (r81, 2026-10-27, by the user). References are checked
 against the ties a call kills, every function declares its `kills` clause, and ordinary code

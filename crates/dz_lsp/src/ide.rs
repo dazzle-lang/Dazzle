@@ -1824,7 +1824,7 @@ impl<'a> Query<'a> {
         Some((head, decl.docs.clone(), cpp, module.name.clone()))
     }
 
-    /// `Allocators::Temp`: a constant declared in a type (spec §7.3), reached only through
+    /// `Type::NAME`: a constant declared in a type (spec §7.3), reached only through
     /// the type's name, so it is not among the members a value's `.` offers.
     fn assoc_const(&self, owner: SymbolId, name: &str) -> Option<(FileId, Decl)> {
         let sym = self.res.symbol(owner);

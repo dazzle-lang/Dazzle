@@ -228,8 +228,8 @@ fn every_rule_has_a_failing_case() {
         TIE_PATH_NOT_VISIBLE,
         KILLS_NEEDS_MUT,
         TIE_ON_NON_REFERENCE,
-        // r104 — `#placement` (spec §12.7, §14.6).
-        PLACEMENT_DEFAULT,
+        // r251 — `#placement` is the standard library's (spec §14.6, T-0159).
+        PLACEMENT_OUTSIDE_STD,
         // r109 — a constant zero divisor (spec §5.1, D-0094 point 5).
         DIVISION_BY_ZERO,
         // r119 — homes (D-0097).

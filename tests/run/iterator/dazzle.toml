@@ -3,7 +3,14 @@ name = "iterator"
 sources = ["src/**/*.dz"]
 
 [dependencies]
+c = { cpp = "cstdlib" }
 std = { open = true }
 
 [build]
 output = "executable"
+
+# C's own heap, which this program's container takes its memory from: the allocators are the
+# standard library's own (spec §14, T-0159).
+[cpp.libs.cstdlib]
+import      = ["stdlib.h"]
+thread_safe = ["malloc", "free"]

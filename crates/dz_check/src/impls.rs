@@ -443,6 +443,12 @@ impl Ctx<'_> {
         }
         let mut seen: Vec<u32> = Vec::new();
         for a in args {
+            // An argument that did not resolve was reported where it is written; read it
+            // as the parameter it was meant to be, or the struct would lose its `drop` and
+            // be told it owns a resource it never releases (DZ0412) besides.
+            if a.is_error() {
+                continue;
+            }
             let Ty::Param(p) = a else { return None };
             if seen.contains(&p.id) || !imp.generics.iter().any(|g| g.param.id == p.id) {
                 return None;

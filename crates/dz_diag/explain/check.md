@@ -1373,40 +1373,13 @@ fn main() {
 ## DZ0579
 
 `#placement` is where the value a function makes is placed: a constructor's own value, or
-the result of a function returning something that owns memory (spec 14.6). The body reads
-it, in `unsafe`, to take memory from there. A parameter's default is filled in by each
-caller instead, so `#placement` there would be the caller's placement, handed to whatever
-the function builds, which is the allocator parameter D-0091 took out of the language.
+the result of a function returning something that owns memory (spec 14.6). A `std`
+container reads it, in `unsafe`, to take memory from there. A parameter's default is filled
+in by each caller instead, so `#placement` there would be the caller's placement, handed to
+whatever the function builds, which is the allocator parameter D-0091 took out of the
+language.
 
-```dz
-struct Pool {
-    m_allocator: ^mut Allocator = null
-
-    pub Pool(allocator: ^mut Allocator = unsafe { #placement }) {
-        m_allocator = allocator
-    }
-}
-
-fn main() {
-    let p = Pool()
-    let _ = &p
-}
-```
-
-```dz
-struct Pool {
-    m_allocator: ^mut Allocator = null
-
-    pub Pool() {
-        m_allocator = unsafe { #placement }
-    }
-}
-
-fn main() {
-    let p = Pool()
-    let _ = &p
-}
-```
+No example: `#placement` is the standard library's (DZ0917), so only `std` can write it.
 
 ## DZ0580
 
@@ -1654,68 +1627,7 @@ fields, a generic struct would need a table for each instance, and a struct with
 `virtual` method starts with something else. Keep what the allocator needs in a struct, as a
 field of it if it must be one of those.
 
-```dz
-struct Pool<T> {
-    m_items: ^mut T = null
-}
-
-impl<T> Allocator for Pool<T> {
-    fn alloc(&mut self, size: usize, align: usize, loc: SourceLocation) -> ^mut u8 {
-        return null
-    }
-
-    fn realloc(
-        &mut self,
-        p: ^mut u8,
-        old_size: usize,
-        new_size: usize,
-        align: usize,
-        loc: SourceLocation,
-    ) -> ^mut u8 in self {
-        return null
-    }
-
-    fn free(&mut self, p: ^mut u8, size: usize, align: usize, loc: SourceLocation) {}
-}
-
-fn main() {}
-```
-
-```dz
-struct Counting {
-    pub count: usize = 0
-}
-
-impl Allocator for Counting {
-    fn alloc(&mut self, size: usize, align: usize, loc: SourceLocation) -> ^mut u8 {
-        count += 1
-        return unsafe { Allocators::Global.alloc(size, align, loc) }
-    }
-
-    fn realloc(
-        &mut self,
-        p: ^mut u8,
-        old_size: usize,
-        new_size: usize,
-        align: usize,
-        loc: SourceLocation,
-    ) -> ^mut u8 in self {
-        return unsafe { Allocators::Global.realloc(p, old_size, new_size, align, loc) }
-    }
-
-    fn free(&mut self, p: ^mut u8, size: usize, align: usize, loc: SourceLocation) {
-        Allocators::Global.free(p, size, align, loc)
-    }
-}
-
-fn main() {
-    let mut c = Counting{}
-    let a: &mut Allocator = &mut c
-    let p = a.alloc(16, 8)
-    a.free(p, 16, 8)
-    println!("{} allocation", c.count)
-}
-```
+No example: `Allocator` is the standard library's own (T-0159), so only `std` implements it.
 
 ## DZ0588
 
@@ -2647,5 +2559,41 @@ fn size(text: &str) -> usize {
 
 fn main() {
     println!("{}", size("abc"))
+}
+```
+
+## DZ0917
+
+`#placement` is where the compiler put the value a function makes, as the allocator it
+came from. The allocators are the standard library's own (spec 14.6): the compiler places a
+program's values, its `List`s and `Box`es among them, so a container of a program's own is
+built from those. One that wants raw memory takes it from C, importing `malloc` and `free`
+from `stdlib.h` with a recipe (spec 15.1).
+
+```dz
+struct Pool {
+    m_bytes: ^mut u8 = null
+
+    pub Pool() {
+        let a = unsafe { #placement }
+    }
+}
+
+fn main() {
+    let _p = Pool()
+}
+```
+
+```dz
+struct Pool {
+    m_bytes: List<u8>
+
+    pub Pool() {
+        m_bytes = List<u8>(4096)
+    }
+}
+
+fn main() {
+    let _p = Pool()
 }
 ```

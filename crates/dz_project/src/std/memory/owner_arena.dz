@@ -26,7 +26,7 @@ const OWNER_LARGE: usize = 16384
 ///
 /// Not for ordinary code: a value built in it by hand must be dead before the next reset,
 /// and nothing checks that it is.
-pub struct OwnerArena {
+pub(module) struct OwnerArena {
     /// Where this arena and its chunks come from.
     m_parent: ^mut Allocator = null
     /// The first chunk, where a reset starts again; each links to the next.

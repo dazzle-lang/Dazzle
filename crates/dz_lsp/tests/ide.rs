@@ -77,8 +77,6 @@ fn definition_of_a_std_name_is_its_declaration_in_std() {
     for (fixture, needle, within, declared, file_name) in [
         ("containers", "String>()", 0, "String", "<std>/text/string.dz"),
         ("containers", "List<i32>()", 0, "List", "<std>/collections/list.dz"),
-        ("allocators", "= Allocators::Temp", 2, "Allocators", "<std>/memory/allocators.dz"),
-        ("allocators", "Temp\n", 0, "Temp", "<std>/memory/allocators.dz"),
     ] {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/run").join(fixture);
         let a = analyse(&dir);

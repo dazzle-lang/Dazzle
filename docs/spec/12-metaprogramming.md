@@ -298,19 +298,20 @@ is what lets an assertion macro print `assert(hp > 0)` rather than `assert(false
 #placement       ^mut Allocator   where the value this function makes is placed (§14.6)
 ```
 
-is how a container learns where the compiler put it, so it can take its memory from there:
-in a constructor, where the value being made goes; in a function returning something that
-owns memory, where its result goes; anywhere else, the heap. It is read only in `unsafe`
-(`DZ0528`), since nothing checks what is done with the allocator, and only in a body: unlike
-the intrinsics above it is not the caller's, so a parameter's default cannot be it
-(`DZ0579`). `[DECIDED — D-0091, r104]`
+is how one of `std`'s containers learns where the compiler put it, so it can take its
+memory from there: in a constructor, where the value being made goes; in a function
+returning something that owns memory, where its result goes; anywhere else, the heap. It is
+read only in `unsafe` (`DZ0528`), since nothing checks what is done with the allocator, and
+only in a body: unlike the intrinsics above it is not the caller's, so a parameter's default
+cannot be it (`DZ0579`). It is `std`'s alone, as the allocators are (§14): outside `std` it is
+`DZ0917`. `[DECIDED — D-0091, r104; T-0159]`
 
 ## 12.8 Attributes
 
 ```dz
 #[test]         fn test_buffer_grows() { ... }
 #[bench]        fn bench_push() { ... }
-#[thread_local] static SCRATCH: TempArena = TempArena{}
+#[thread_local] static SEED: u64 = 1
 ```
 
 Attributes deliberately share the `#` sigil with `decl` macros and intrinsics, because they

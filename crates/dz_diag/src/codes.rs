@@ -742,3 +742,6 @@ pub const INTO_UNKNOWN_TIE: &str = "DZ0915";
 /// `into @t` where nothing fills a tie: on a parameter that is no view, or on a function
 /// that makes no view struct (spec §6.7, D-0155).
 pub const INTO_MISPLACED: &str = "DZ0916";
+/// `#placement` outside the standard library: what it gives, a `^mut Allocator`, is `std`'s
+/// alone (spec §14.6, T-0159).
+pub const PLACEMENT_OUTSIDE_STD: &str = "DZ0917";

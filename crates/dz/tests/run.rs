@@ -147,7 +147,7 @@ fn every_program_frees_everything_it_allocates() {
 }
 
 /// The programs whose `expected.txt` is a debug build's: `flags` and `macros` print what
-/// `#if DEBUG` chooses (spec §12.10), and the guards that `elements_guard` and `tie_guard`
+/// `#if DEBUG` chooses (spec §12.10), and the guards `elements_guard` and `tie_guard`
 /// panic on are checked only in a debug build (spec §6.7, T-0116). The optimised half of the
 /// C backend test leaves them out.
 const DEBUG_OUTPUT: &[&str] = &["elements_guard", "flags", "macros", "tie_guard"];
@@ -245,10 +245,10 @@ fn the_c_build_compiles_std_once_per_user() {
     };
     let cache = std::env::temp_dir().join(format!("dz_c_shared_std_cache_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&cache);
-    let first_dir = copy_fixture("allocators", "dz_c_shared_std_allocators");
+    let first_dir = copy_fixture("hello", "dz_c_shared_std_hello");
     let second_dir = copy_fixture("formatting", "dz_c_shared_std_formatting");
     let build = |name: &str, release: bool| {
-        let dir = if name == "allocators" { first_dir.clone() } else { second_dir.clone() };
+        let dir = if name == "hello" { first_dir.clone() } else { second_dir.clone() };
         let mut cmd = Command::new(dz());
         cmd.args(["build", dir.to_str().unwrap(), "--cc", &cc]);
         if release {
@@ -276,7 +276,7 @@ fn the_c_build_compiles_std_once_per_user() {
         found
     };
 
-    build("allocators", false);
+    build("hello", false);
     let first = objects();
     let names: Vec<String> =
         first.iter().map(|(p, _)| p.file_stem().unwrap().to_string_lossy().into_owned()).collect();
@@ -536,9 +536,9 @@ fn regions_run_without_their_stack() {
 /// and doubles the run corpus's time: CI's `sanitizers` job runs it with `--ignored`.
 ///
 /// The checking build (T-0370) is on, so a read of a region's memory after it ended, or of a
-/// container's room after it shrank, is a report too. `region_arena` prints whether the
-/// arena reuses memory, which the check stops by design: it must run clean with the check,
-/// and print its `expected.txt` without it.
+/// container's room after it shrank, is a report too. `region_arena` overwrites a region's
+/// chunk once it is given back, which the check stops by design: it must run clean with the
+/// check, and print its `expected.txt` without it.
 #[test]
 #[ignore]
 fn every_program_is_clean_under_sanitizers() {
@@ -1832,62 +1832,11 @@ fn eprintln_writes_to_stderr() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Memory tracking (spec §14.2), turned on for one build with `--track-memory`: a clean
-/// program says nothing more, a leak is reported at exit with the line that allocated it,
-/// and a double free or a free of the wrong size stops the program at the free. That every
-/// program in `tests/run` frees everything is `every_program_frees_everything_it_allocates`.
-#[test]
-fn a_tracked_build_reports_leaks_and_bad_frees() {
-    if c_compiler().is_none() {
-        eprintln!("skipping: no C compiler available");
-        return;
-    }
-    let run = |dir: &Path| {
-        Command::new(dz())
-            .args(["run", dir.to_str().unwrap(), "--track-memory"])
-            .output()
-            .expect("failed to run dz")
-    };
-
-    let manifest = "[module]\nname = \"tracked\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\n";
-    let leak = scratch(
-        "dz_tracked_leak",
-        manifest,
-        "fn main() {\n    let g = Allocators::Global\n    let kept = g.alloc(24, 8)\n    let _ = kept\n}\n",
-    );
-    let out = run(&leak);
-    // The report goes to stderr, so a leaking program's stdout is still only its own.
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "{stderr}");
-    assert!(out.stdout.is_empty(), "{}", String::from_utf8_lossy(&out.stdout));
-    assert!(stderr.contains("leak: 24 bytes allocated at"), "{stderr}");
-    assert!(stderr.contains("main.dz:3"), "the report names the allocating line:\n{stderr}");
-    let _ = std::fs::remove_dir_all(&leak);
-
-    for (name, body, message) in [
-        ("double", "    g.free(p, 8, 8)\n    g.free(p, 8, 8)\n", "double free"),
-        ("size", "    g.free(p, 16, 8)\n", "free of 16 bytes"),
-    ] {
-        let dir = scratch(
-            &format!("dz_tracked_{name}"),
-            manifest,
-            &format!("fn main() {{\n    let g = Allocators::Global\n    let p = g.alloc(8, 8)\n{body}}}\n"),
-        );
-        let out = run(&dir);
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(!out.status.success(), "{name}: expected a panic");
-        assert!(stderr.contains(message), "{name}: {stderr}");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
-
 /// A tracked build overwrites what it frees with `0xDD` (221), so a read through a dangling
-/// reference sees garbage rather than the old value (T-0131): a small block freed in a
-/// region, which stays in its chunk; a region's chunk once the region ends, which goes back
-/// to the pool; and a block freed in `Allocators::Temp`. All three are still the program's
-/// memory, so reading them is the same on every host; an untracked build reads the old
-/// bytes. The heap's own `free` poisons too, but what C's heap does with a freed block
-/// differs by platform, so it is not read here.
+/// pointer sees garbage rather than the old value (T-0131): here a region's chunk once the
+/// region ends, which goes back to the pool. It is still the program's memory, so reading it
+/// is the same on every host; an untracked build reads the old bytes. What a region or the
+/// heap frees one block at a time is `std`'s to free, and no program reaches it (T-0159).
 #[test]
 fn a_tracked_build_poisons_what_it_frees() {
     if c_compiler().is_none() {
@@ -1899,35 +1848,16 @@ fn a_tracked_build_poisons_what_it_frees() {
 fn main() {
     let mut kept: usize = 0
     {
-        let mut arena = ScopeArena{}
-        let freed = arena.alloc(16, 8)
-        let after = arena.alloc(16, 8)
-        unsafe {
-            freed[0] = 7
-            after[0] = 8
-        }
-        arena.free(freed, 16, 8)
-        println!(\"region free {}\", unsafe { freed[0] })
-        kept = after as usize
+        let mut xs = List<i64>()
+        xs.push(7)
+        xs.push(8)
+        let p: ^i64 = &xs[1]
+        kept = p as usize
     }
-    println!(\"region end {}\", unsafe { (kept as ^mut u8)[0] })
-    let t = Allocators::Temp
-    let a = t.alloc(16, 8)
-    let b = t.alloc(16, 8)
-    unsafe {
-        a[0] = 9
-        b[0] = 10
-    }
-    t.free(a, 16, 8)
-    println!(\"temp free {}\", unsafe { a[0] })
+    println!(\"region end {}\", unsafe { (kept as ^u8)[0] })
 }
 ";
-    for (tracked, expected) in [
-        (true, "region free 221\nregion end 221\ntemp free 221"),
-        // Untracked, a region keeps a block freed out of order for reuse, its first word the
-        // link to the next of its size, null here (T-0398); the rest read what was there.
-        (false, "region free 0\nregion end 8\ntemp free 9"),
-    ] {
+    for (tracked, expected) in [(true, "region end 221"), (false, "region end 8")] {
         let dir = scratch(&format!("dz_poison_{tracked}"), manifest, source);
         let mut args = vec!["run", dir.to_str().unwrap()];
         if tracked {
@@ -3638,7 +3568,6 @@ const WARNING_CLEAN: &[&str] = &[
     "dynamic",
     "flags",
     "location",
-    "allocators",
     "containers",
     "argorder",
     "hashmap",

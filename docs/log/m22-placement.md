@@ -1305,3 +1305,23 @@ T-0435 reported a drop that prints skipped for a value built in a region. It was
 `impl Drop for T`, run by nothing, in a region or on the heap. The real drop runs in a region,
 as `tests/run/drop_prints_in_region` now holds. The parser warns of the look-alike, DZ0221.
 
+
+## No program names an allocator (T-0159, r251; 2026-12-10)
+
+The user's call of 2026-12-06: the allocators were the one way around the ties, so they are
+`std`'s alone. `Allocators::Temp` and `TempArena` are deleted; the `Allocator` trait,
+`Allocators` and its `Global`, `Heap`, `ScopeArena` and `OwnerArena` are `pub(module)`, which
+hides them from programs and leaves them to `std`'s files and the compiler's lookups by name.
+A program naming one gets `DZ0301` with a help pointing at C's `malloc` through a recipe;
+`#placement` outside `std` is the new `DZ0917`. The run programs that took raw memory from
+`Global` import `stdlib.h` instead; `tests/run/allocators` went, and with it the tracked
+build's test of frees into the wrong allocator, which only `std` can now make. The
+arena's API, one call at a time, lost its tests with `region_arena`'s hand-driven half:
+T-0532 is to give `std` tests of its own. `elements_guard` survives over a `List<String>`
+with regions off, since its guard follows only tracked blocks, and a program's C memory is
+not tracked.
+
+Rewriting `iterator` moved the editor-mode corpus's damage points, and one found a cascade:
+an `impl<> Drop for Buffer<T>` whose `T` no longer resolved cost `Buffer` its `drop`, so
+it was also told it owns a resource it never releases (`DZ0412`). `special_owner` now reads
+an argument that did not resolve as the parameter it was meant to be.

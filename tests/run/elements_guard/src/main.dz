@@ -1,47 +1,40 @@
 // With `check_trusted`, a debug build checks a trusted body keeps what its elements own
-// unless its clause kills `[*]` (spec §6.7, T-0116). `clear_wrong` frees every element's
-// text and says nothing, which the guard catches on the way out. The names are longer than
-// a `String` keeps in place, so each owns a block on the heap for the guard to watch.
+// unless its clause kills `[*]` (spec §6.7, T-0116). `clear_wrong` frees the first name's
+// text and says nothing, which the guard catches on the way out. The names are longer than a
+// `String` keeps in place, so each owns a block on the heap for the guard to watch: the
+// guard follows tracked blocks, which with regions off (`dazzle.toml`) are every one, the
+// list's array among them. `m_more` is the pointer tie that makes `Names` a container whose
+// clauses are checked.
+//
+// The element is freed through an address held as a `usize`, which the ties check does not
+// follow: a pointer taken from the list it does, and refuses the program first (T-0159).
 struct Names {
-    m_data: own ^mut String = null
-    m_len:  usize = 0
-    tie @items = m_data
+    m_more:  own ^mut String = null
+    m_names: List<String> = List<String>()
+    tie @items = m_more
+    tie @names = m_names
 
-    pub fn add(&mut self, s: String) kills self@items {
-        unsafe {
-            let fresh = Allocators::Global.alloc((m_len + 1) * sizeof(String), alignof(String), #location) as ^mut String
-            let mut i: usize = 0
-            while i < m_len {
-                construct(fresh[i], move_out(m_data[i]))
-                i += 1
-            }
-            construct(fresh[m_len], s)
-            if m_data != null {
-                Allocators::Global.free(m_data as ^mut u8, m_len * sizeof(String), alignof(String), #location)
-            }
-            m_data = fresh
-        }
-        m_len += 1
+    pub fn add(&mut self, name: String) kills self@names sends name to self {
+        m_names.push(name)
     }
 
     pub fn first_len(&self) -> usize {
-        return unsafe {
-            m_data[0].byte_len()
-        }
+        return m_names[0].byte_len()
     }
 
     pub fn clear_wrong(&mut self) {
-        let mut i: usize = 0
-        while i < m_len {
-            unsafe {
-                destroy(m_data[i])
-            }
-            unsafe {
-                construct(m_data[i], String())
-            }
-            i += 1
+        let first: ^mut String = &mut m_names[0]
+        let at = first as usize
+        unsafe {
+            let p = at as ^mut String
+            destroy(p^)
+            construct(p^, String())
         }
     }
+}
+
+impl Drop for Names {
+    fn drop(&mut self) {}
 }
 
 fn main() {
@@ -51,21 +44,4 @@ fn main() {
     println!("first {}", n.first_len())
     n.clear_wrong()
     println!("not reached")
-}
-
-impl Drop for Names {
-    fn drop(&mut self) {
-        let mut i: usize = 0
-        while i < m_len {
-            unsafe {
-                destroy(m_data[i])
-            }
-            i += 1
-        }
-        if m_data != null {
-            unsafe {
-                Allocators::Global.free(m_data as ^mut u8, m_len * sizeof(String), alignof(String), #location)
-            }
-        }
-    }
 }

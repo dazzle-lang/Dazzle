@@ -8,3 +8,4 @@ std = { open = true }
 [build]
 output = "executable"
 check_trusted = true
+regions = false

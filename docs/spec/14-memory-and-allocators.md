@@ -1,9 +1,9 @@
 # 14. Memory and allocators
 
-> **Ordinary code names no allocator (D-0091, §14.6).** The compiler places memory, and no
-> constructor in `std` takes an allocator (r104). What follows is the `Allocator` trait and
-> the standard allocators beneath that: what a container, `std`'s or a program's own, takes
-> its memory from, in `unsafe` code.
+> **No program names an allocator (D-0091, §14.6, T-0159).** The compiler places memory, and
+> no constructor in `std` takes an allocator (r104). What follows is the `Allocator` trait and
+> the heap beneath it, which are the standard library's own: what `std`'s containers take
+> their memory from, in `unsafe` code. A program that wants raw memory takes it from C.
 
 Dazzle has no global allocator baked into the language. Allocation is a library concern
 expressed through the `Allocator` trait (§7.6), and **which allocator a value's memory
@@ -39,12 +39,28 @@ pub struct List<T> {
   `List` is 32 bytes, and only a plain struct of the implementation's own module may
   implement `Allocator` (`DZ0587`). `[DECIDED — D-0103]`
 
-**Memory comes only from an allocator.** The language has no `alloc` or `free` of its own.
-Underneath `Allocators::Global` is the C heap: the standard library imports `stdlib.h` as a
-C library of its own (§15.1) and calls its `malloc` and `free`, panicking when `malloc`
-returns null (§9.8). Nothing outside `std` can name that import, so a program allocates
-through an `Allocator`. A program that wants C's `malloc` itself imports `stdlib.h` with a
-recipe of its own. `[DECIDED — D-0084]`
+**The trait and every allocator are `std`'s alone.** A program that names `Allocator` or
+`Allocators` is told they are not `pub` to it (`DZ0301`), and one that reads `#placement` is
+refused (`DZ0917`): the compiler places a program's values, `std`'s containers among them,
+and ties check every reference into them (§6.7), which an allocator a program held would get
+around. `[DECIDED — T-0159, amending D-0047 and D-0091]`
+
+**The language has no `alloc` or `free` of its own.** Underneath `std`'s heap is the C heap:
+the standard library imports `stdlib.h` as a C library of its own (§15.1) and calls its
+`malloc` and `free`, panicking when `malloc` returns null (§9.8). Nothing outside `std` can
+name that import. **A program that wants raw memory imports `stdlib.h` with a recipe of its
+own** and calls `malloc` and `free` in `unsafe`, as `examples/ownership` does:
+
+```toml
+[dependencies]
+c = { cpp = "cstdlib" }
+
+[cpp.libs.cstdlib]
+import      = ["stdlib.h"]
+thread_safe = ["malloc", "free"]
+```
+
+`[DECIDED — D-0084, T-0159]`
 
 ## 14.1 Why the compiler chooses, rather than a parameter
 
@@ -63,26 +79,21 @@ them.
 
 ## 14.2 Standard allocators
 
-```dz
-Allocators::Global      // &mut Allocator — the C heap
-Allocators::Temp        // &mut TempArena — this thread's scratch arena
-```
+`std` has two kinds of allocator, both its own: the **heap**, where the compiler puts what it
+cannot put elsewhere (§14.6's last row), and the **regions and arenas** it places the rest in
+(§14.6). No program names either.
 
-Both are associated constants (§7.3): references to statics (§7.7), usable directly —
-`Allocators::Temp.reset()` — and converting to a `^mut Allocator`. No container takes
-either: the compiler places a container (§14.6), and `Global` is the heap it falls back to.
-They are what raw memory is taken from in `unsafe` code.
-
-- **`Global`** is `malloc` and `free`, with nothing of its own in front of them: the C heap is
+- **The heap** is `malloc` and `free`, with nothing of its own in front of them: the C heap is
   already a good general-purpose allocator, and the platform's tools understand it. An
   alignment stricter than the C heap guarantees is over-allocated, with the heap's own
   pointer kept just before the one handed out.
-- **`Temp`** is a pointer bump inside a chunk taken from the heap, a new chunk when one
-  fills, and **freeing does nothing**. `reset()` keeps the first chunk and returns the rest;
-  every pointer it handed out is dangling afterwards. `realloc` of the last allocation grows
-  in place. `used()` says how much of the current chunk a frame took.
+- **A region** is a pointer bump inside chunks the thread keeps for reuse, released in one
+  step when its scope ends (§14.6; `docs/memory.md` has where its memory comes from).
 
-What a frame builds and drops needs no `Temp` of the program's own: the compiler puts it in
+Until r251 `std` also offered programs `Allocators::Global`, the heap, and `Allocators::Temp`,
+a per-thread scratch arena a program reset itself; both went with T-0159.
+
+What a frame builds and drops needs no arena of the program's own: the compiler puts it in
 the region of the function that builds it, released when that function returns (§14.6).
 
 ```dz
@@ -96,13 +107,17 @@ fn update(&mut self, dt: f32) {
 `[build] track_memory = true` in the root manifest — and costs nothing when off: it is the
 standard library's `TRACK_MEMORY` flag (§12.10), and the tracker does not exist without it. With it:
 
-- every `Global` allocation is recorded with its size, alignment and `loc`;
+- every allocation from the heap is recorded with its size, alignment and `loc`;
 - **a leak** — still live when the program ends — is reported with the line that allocated it;
 - **a double free** panics, naming where it was allocated and where it was first freed;
-- **a free the allocator never handed out**, including a `Temp` pointer freed through `Global`
-  or the reverse, panics;
+- **a free the allocator never handed out**, including a region's pointer freed into the
+  heap, panics;
 - **a free whose size or alignment differs** from the allocation panics;
-- **`Temp.reset()` poisons** what it releases with `0xDD`, so a stale read shows.
+- **what is freed is poisoned** with `0xDD`, a region's chunks when the region ends among it,
+  so a stale read shows.
+
+The last three are mistakes only `std`'s own `unsafe` code can make, since no program frees
+into an allocator; a program's mistakes with C's `malloc` are the sanitizers' to find.
 
 **Checking std's trusted clauses.** `std`'s containers write their `kills` clauses by hand
 over `unsafe` code, and §6.7's checker trusts them. A debug build tests the half that costs
@@ -695,9 +710,9 @@ not, as Rust does not. `[DECIDED — D-0122]`
 
 ## 14.6 Placement by the compiler
 
-**Ordinary code never names an allocator.** No constructor takes one, no function passes
-one on, and `Allocators::Temp` is not for user code. The compiler puts each value in the
-most efficient place it can prove safe, the heap last. `[DECIDED — D-0091]`, superseding the
+**No program names an allocator.** No constructor takes one, no function passes one on,
+and the allocators are `std`'s own (§14, T-0159). The compiler puts each value in the most
+efficient place it can prove safe, the heap last. `[DECIDED — D-0091]`, superseding the
 explicit allocator parameter (D-0010, §14.1) and `Allocators::Temp` in user code (D-0047).
 
 | The value | Its memory |
@@ -773,44 +788,31 @@ explicit allocator parameter (D-0010, §14.1) and `Allocators::Temp` in user cod
   `[DECIDED — D-0144]`
 - **A memory budget, a module with no heap, or a target with none** is not expressible yet.
 
-**A container reads where it was placed as `#placement`** (§12.7), in `unsafe`: in a
-constructor, where the value being made goes; in a `clone`, where the copy goes; in a
+**A container of `std`'s reads where it was placed as `#placement`** (§12.7), in `unsafe`:
+in a constructor, where the value being made goes; in a `clone`, where the copy goes; in a
 function returning something that owns memory, where its result goes; anywhere else, the
-heap. `std`'s containers store it and
-allocate from it, and a program's own container can do the same, and is then placed as
-they are:
+heap. `std`'s containers store it and allocate from it. The compiler checks where the value
+goes; what is done with the allocator is the container's to get right, as for anything
+`unsafe`: memory taken from it is freed into it, and a copy is built from the copy's own
+`#placement`, never the original's allocator, since it may outlive the region its original
+is in. A parameter's default cannot be `#placement`, which would make it each caller's
+(`DZ0579`). `[DECIDED — D-0091, r104, r105]`
+
+**A program's own container holds `std`'s**, and is then placed as they are:
 
 ```dz
 struct Pool {
-    m_allocator: ^mut Allocator = Allocators::Global
-    m_data: ^mut u8 = null
+    m_bytes: List<u8>
 
     pub Pool() {
-        m_allocator = unsafe { #placement }     // this pool's region, its caller's, or the heap
-        let a = unsafe { m_allocator or return }
-        m_data = a.alloc(4096, 16)
-    }
-}
-
-impl Drop for Pool {
-    fn drop(&mut self) {
-        let a = unsafe { m_allocator or return }
-        a.free(m_data, 4096, 16)                 // into the allocator it came from
+        m_bytes = List<u8>(4096)     // in this pool's region, its caller's, or the heap
     }
 }
 ```
 
-The compiler checks where the value goes; what is done with the allocator is the
-container's to get right, as for anything `unsafe`: memory taken from it is freed into it,
-and a copy is built from the copy's own `#placement`, never the original's allocator, since
-it may outlive the region its original is in. A parameter's default cannot be
-`#placement`, which would make it each caller's (`DZ0579`). `[DECIDED — D-0091, r104,
-r105]`
-
-`Allocator`, `Allocators`, `TempArena` and the region arena stay in `std`, for containers,
-in `unsafe` code. A container may also take raw memory from C, importing `stdlib.h` itself
-(§14, D-0084), as `examples/ownership` does; that memory is C's heap, wherever the
-container is placed.
+`#placement` outside `std` is `DZ0917` (T-0159). A container that wants raw memory takes it
+from C, importing `stdlib.h` itself (§14, D-0084), as `examples/ownership` does; that memory
+is C's heap, wherever the container is placed, and the container frees it in its `drop`.
 
 Regions and result placement are on in every build unless the root manifest says
 `[build] regions = false` (§3.1), which builds the same program with every value on the

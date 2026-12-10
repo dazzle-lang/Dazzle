@@ -1,8 +1,8 @@
 // The C heap, `malloc`, `realloc` and `free` from `stdlib.h`, imported as `libc` (spec §14.2,
 // §15.1).
 // The standard library's allocators are the only way to it: `Heap`, which is
-// `Allocators::Global`, and the memory `TempArena` and the tracker take for themselves.
-// Nothing outside `std` can name `libc`, so a program allocates through an `Allocator`.
+// `Allocators::Global`, the regions' chunks, and the memory the tracker takes for itself.
+// Nothing outside `std` can name `libc`; a program that wants raw memory imports its own.
 
 /// `size` bytes from `malloc`, aligned for any fundamental type. Running out of memory is a
 /// panic, not an error a program handles (§9.8), and it names the line that allocated.

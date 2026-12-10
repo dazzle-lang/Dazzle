@@ -142,21 +142,6 @@ fn looped() -> usize {
     return s.byte_len()
 }
 
-// Heap: the program's own allocator-taking function, whose use of it is out of sight.
-fn squares_in(n: i32, allocator: ^mut Allocator = Allocators::Global) -> List<i32> {
-    let a = unsafe { allocator or panic!("no allocator") }
-    let scratch = a.alloc(4, 4)
-    a.free(scratch, 4, 4)
-    let mut xs = List<i32>()
-    xs.push(n)
-    return xs
-}
-
-fn own_fn() -> usize {
-    let d = squares_in(3)
-    return d.len()
-}
-
 // Heap: an `Rc`, which a `Weak` can outlive.
 fn counted() -> i32 {
     let _r = Rc<i32>(1)
@@ -169,7 +154,7 @@ fn main() {
     keep(&mut store)
     handed(&mut store)
     tag(&mut store.names)
-    println!("{} {} {} {} {} {}", evens().len(), give(), outer(), looped(), own_fn(), counted())
+    println!("{} {} {} {} {}", evens().len(), give(), outer(), looped(), counted())
 }
 "#;
 
@@ -274,10 +259,7 @@ const WRONG: &[(&str, usize, &str)] = &[
 ];
 
 /// Heap by a fixed rule, whatever is proposed.
-const FIXED: &[(&str, &str)] = &[
-    ("own_fn", "squares_in: heap: made inside `squares_in`"),
-    ("counted", "Rc<i32>: heap: a `Weak` can outlive the scope"),
-];
+const FIXED: &[(&str, &str)] = &[("counted", "Rc<i32>: heap: a `Weak` can outlive the scope")];
 
 #[test]
 fn values_that_stay_in_their_scope_get_its_region() {
@@ -811,12 +793,6 @@ struct Shape {
     pub virtual fn count(&self) -> i32 {
         return 0
     }
-
-    // An allocator of its own says where it builds.
-    pub virtual fn spare(&self, allocator: ^mut Allocator = Allocators::Global) -> List<i32> {
-        let _ = allocator
-        return List<i32>()
-    }
 }
 
 struct Triangle : Shape {
@@ -900,7 +876,7 @@ fn main() {
     let h = Named{}
     let got = h.get() or String()
     println!("{} {} {} {} {}", through_base(&t), direct(&t, &q), handed(&q), looped(&t, 2), got)
-    println!("{} {}", t.count(), q.spare().len())
+    println!("{}", t.count())
 }
 "#,
     );
@@ -926,9 +902,7 @@ fn main() {
     ] {
         assert!(takes(owner, name), "`{owner}::{name}` takes a result placement");
     }
-    for (owner, name) in
-        [("Shape", "count"), ("Shape", "spare"), ("Holder", "get"), ("Named", "get")]
-    {
+    for (owner, name) in [("Shape", "count"), ("Holder", "get"), ("Named", "get")] {
         assert!(!takes(owner, name), "`{owner}::{name}` takes none");
     }
 
@@ -3741,8 +3715,8 @@ fn main() {
 /// A field's default that builds something is built where its struct is placed, as a
 /// constructor's body is (T-0398): a literal that leaves such a field out is a site of its
 /// own, in a region, a container's home or the caller's placement, and a constructor passes
-/// its placement on to the defaults it starts from. A default that builds nothing, `from:
-/// ^mut Allocator = null`, makes no site, and the region check agrees with all of it.
+/// its placement on to the defaults it starts from. A default that builds nothing, `ptr:
+/// ^mut u8 = null`, makes no site, and the region check agrees with all of it.
 #[test]
 fn a_fields_default_is_built_where_its_struct_is_placed() {
     let a = analyse(
@@ -3765,7 +3739,6 @@ struct Made {
 
 struct Lazy {
     pub ptr: ^mut u8 = null
-    pub from: ^mut Allocator = null
 }
 
 fn local() -> usize {

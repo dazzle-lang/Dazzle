@@ -37,14 +37,14 @@ struct Stack {
             m_cap * 2
         }
         unsafe {
-            let fresh = Allocators::Global.alloc(cap * 4, 4, #location) as ^mut i32
+            let fresh = c::malloc(cap * 4) as ^mut i32
             let mut i: usize = 0
             while i < m_len {
                 fresh[i] = m_data[i]
                 i += 1
             }
             if m_data != null {
-                Allocators::Global.free(m_data as ^mut u8, m_cap * 4, 4, #location)
+                c::free(m_data as ^mut void)
             }
             m_data = fresh
         }
@@ -56,7 +56,7 @@ impl Drop for Stack {
     fn drop(&mut self) {
         if m_data != null {
             unsafe {
-                Allocators::Global.free(m_data as ^mut u8, m_cap * 4, 4, #location)
+                c::free(m_data as ^mut void)
             }
         }
     }

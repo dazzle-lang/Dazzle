@@ -43,16 +43,18 @@ fn probe() -> usize {
 /// Whether a region overwrites what it frees with `0xDD`, which only memory tracking does
 /// (`--track-memory`, spec §14.2): a tracked build gives no list a slot and keeps a freed
 /// block's pages. Asked only where regions are on the stack, which the checking build's
-/// never are, so the freed block is still memory the arena holds.
+/// never are, so the block's region, once it ends, is still memory the stack holds. The
+/// address is kept as a `usize`, which the ties check does not follow.
 fn tracked() -> bool {
-    let mut arena = ScopeArena{}
-    let p = arena.alloc(16, 8)
-    unsafe {
-        p[0] = 17
+    let mut kept: usize = 0
+    {
+        let mut xs = List<u8>()
+        xs.push(17)
+        let p: ^u8 = &xs[0]
+        kept = p as usize
     }
-    arena.free(p, 16, 8)
     return unsafe {
-        p[0] == 0xDD
+        (kept as ^u8)[0] == 0xDD
     }
 }
 

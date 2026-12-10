@@ -52,8 +52,8 @@ fn main() {
     let b: Thing? = none
     println!("{}", first_of(a, b, Thing{ n: 4 }))
 
-    let mut arena = ScopeArena{}
-    let bytes = arena.alloc(16, 8)
+    let mut buffer: [16]u8
+    let bytes: ^mut u8 = &mut buffer[0]
     unsafe {
         bytes[4] = 9
     }

@@ -87,7 +87,7 @@ fn main() {
     grow_through(&slot, 3)
     println!("{} {}", f, dot.r)
 
-    // A static behind a handle: the shape of `Allocators::Global` (spec §14.2).
+    // A static behind a handle, the shape `std`'s heap takes (spec §14.2).
     let global: ^mut Shape = unsafe { &mut SHARED }
     let g = unsafe { global or return }
     g.grow(1)

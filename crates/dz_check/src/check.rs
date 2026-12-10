@@ -1932,6 +1932,19 @@ impl<'a, 'c> Body<'a, 'c> {
                 "read `#placement` in the body, where it is where this function's own value \
                  goes (spec §14.6)",
             );
+        } else if !self.cx.ws.module(self.cx.module).embedded {
+            // The allocators are `std`'s own, so a program's container cannot take one
+            // (T-0159).
+            self.cx.error_help(
+                codes::PLACEMENT_OUTSIDE_STD,
+                span,
+                "`#placement` is the standard library's",
+                "an allocator, which only `std`'s containers take",
+                "the compiler places a program's values, `std`'s containers among them, so a \
+                 container of a program's own holds them, a `List<T>` or a `Box<T>`; one that \
+                 wants raw memory takes it from C, importing `malloc` and `free` from \
+                 `stdlib.h` with a recipe (spec §14.6, §15.1)",
+            );
         } else {
             self.require_unsafe(span, "`#placement`");
         }

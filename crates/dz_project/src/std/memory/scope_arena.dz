@@ -58,7 +58,7 @@ const SCOPE_LARGE: usize = 16384
 /// 16 bytes or more, kept for a `realloc` of its size. An array that must move to grow,
 /// because something was built after it, moves to a slot of its own once it is big
 /// (`SCOPE_BIG`), and grows there without moving again. A copy of a value in a region goes
-/// to the heap (`scoped`). Its memory is not tracked, like `TempArena`'s, but under memory
+/// to the heap (`scoped`). Unlike the heap's, its memory is not tracked, but under memory
 /// tracking every block it frees, and everything it held when it ends, is overwritten with
 /// `0xDD`. Where a thread has no stack, and in the checking build, its chunks are the C
 /// heap's (`grow`). The whole structure, and the test that holds each rule:
@@ -68,7 +68,7 @@ const SCOPE_LARGE: usize = 16384
 /// listed from its current chunk's header, not from a field, and a region holds a chunk
 /// whenever it holds a large block, so setting one up is four stores and ending it tests
 /// `m_chunk` alone.
-pub struct ScopeArena {
+pub(module) struct ScopeArena {
     m_chunk: ^mut u8 = null
     m_used:  usize = 0
     m_cap:   usize = 0

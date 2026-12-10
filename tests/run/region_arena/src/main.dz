@@ -1,14 +1,15 @@
-// The region arena (spec §14.6, T-0117): `ScopeArena`, the memory the compiler places
-// values in, used here by hand. Its chunks come from a per-thread pool and double; an
-// allocation of 16 KiB or more is the heap's, a block of its own freed at once; and a copy
-// of a container in a region goes to the heap, since the copy may outlive it. A container
-// is put in a region only by the compiler, so the containers here are in one when regions
-// are on, as `regions_change_nothing` builds every program; with them off, on the heap.
+// The region arena (spec §14.6, T-0117), the memory the compiler places values in, through
+// the containers it places there: an array of 16 KiB or more is the heap's, a block of its
+// own freed at once; and a copy of a container in a region goes to the heap, since the copy
+// may outlive it. A container is put in a region only by the compiler, so the containers
+// here are in one when regions are on, as `regions_change_nothing` builds every program;
+// with them off, on the heap. The arena itself, `ScopeArena`, is `std`'s own, which no
+// program names (spec §14, T-0159), so its allocations one by one are not tested here.
 
 struct Kept {
     pub list: List<i32>
     pub text: String
-    pub map: HashMap<i32, i32>
+    pub map:  HashMap<i32, i32>
 }
 
 // Copies what it is lent into something that outlives the lender's region.
@@ -16,60 +17,11 @@ fn keep(
     into: &mut Kept,
     xs: &List<i32>,
     s: &String,
-    m: &HashMap<i32, i32>,
+    m: &HashMap<i32, i32>
 ) kills into.list, into.text, into.map {
     into.list = xs.clone()
     into.text = s.clone()
     into.map = m.clone()
-}
-
-// Many small allocations, across several chunks: each keeps what was written to it.
-fn small_allocations() {
-    let mut arena = ScopeArena{}
-    let mut at = List<usize>()
-    for i in 0..10000 {
-        let p = arena.alloc(24, 8)
-        unsafe {
-            p[0] = (i % 251) as u8
-            p[23] = (i % 7) as u8
-        }
-        at.push(p as usize)
-    }
-    let mut intact = true
-    let mut aligned = true
-    for i in 0..at.len() {
-        let addr: usize = at[i]
-        let p = unsafe { addr as ^mut u8 }
-        if unsafe { p[0] != (i % 251) as u8 || p[23] != (i % 7) as u8 } {
-            intact = false
-        }
-        if addr % 8 != 0 {
-            aligned = false
-        }
-    }
-    println!("small {} intact {} aligned {}", at.len(), intact, aligned)
-
-    // The last small allocation is given back, and grows in place.
-    let a = arena.alloc(40, 8)
-    arena.free(a, 40, 8)
-    let b = arena.alloc(40, 8)
-    let c = arena.realloc(b, 40, 80, 8)
-    println!("given back {} grown in place {}", a == b, b == c)
-
-    // Resized without moving, as a `List` of values that cannot move as bytes grows: only
-    // the last allocation, at any size. The region stack's rule that the last allocation
-    // grows in place past 16 KiB, where it once became a block of its own (D-0156, T-0477):
-    // "into large true".
-    let d = arena.alloc(64, 8)
-    let e = arena.alloc(16, 8)
-    let last = arena.resize_in_place(e, 16, 48, 8)
-    let earlier = arena.resize_in_place(d, 64, 128, 8)
-    let large = arena.resize_in_place(e, 48, 20000, 8)
-    println!("resized last {} earlier {} into large {}", last, earlier, large)
-
-    // Stricter alignment than a large block keeps stays in a chunk.
-    let wide = arena.alloc(32, 64)
-    println!("align 64 {}", (wide as usize) % 64 == 0)
 }
 
 // A list and a string grown past 16 KiB, in this function's region: their arrays become
@@ -134,44 +86,13 @@ fn interleaved() {
     println!("{} / {}", xs[299], right[199])
 }
 
-// Two arenas one after the other: the second takes the first's chunk back from the pool.
-fn pool_reuse() {
-    let mut first_chunk: usize = 0
-    {
-        let mut arena = ScopeArena{}
-        first_chunk = arena.alloc(100, 8) as usize
-    }
-    let mut arena = ScopeArena{}
-    let chunk = arena.alloc(100, 8) as usize
-    println!("chunk reused {}", chunk == first_chunk)
-
-    // A large block is the heap's, at its own size, and goes back when it is freed.
-    let big = arena.alloc(30000, 16)
-    unsafe {
-        big[0] = 1
-        big[29999] = 2
-    }
-    let ends = unsafe { big[0] + big[29999] }
-    let aligned = (big as usize) % 16 == 0
-    arena.free(big, 30000, 16)
-    println!("large block {} aligned {}", ends, aligned)
-
-    let huge = arena.alloc(5000000, 8)
-    unsafe {
-        huge[0] = 1
-        huge[4999999] = 2
-    }
-    println!("huge {}", unsafe { huge[0] + huge[4999999] })
-}
-
 // Writes over every small piece of memory a new region hands out, as a later scope would.
 fn churn() -> i32 {
-    let mut arena = ScopeArena{}
     let mut pieces = 0
     for _ in 0..2000 {
-        let p = arena.alloc(64, 8)
-        for i in 0..64 {
-            unsafe { p[i] = 0xEE }
+        let mut p = List<u8>(64)
+        for _ in 0..64 {
+            p.push(0xEE)
         }
         pieces += 1
     }
@@ -232,9 +153,7 @@ fn copies_go_to_the_heap() {
 }
 
 fn main() {
-    small_allocations()
     grown_containers()
     interleaved()
-    pool_reuse()
     copies_go_to_the_heap()
 }

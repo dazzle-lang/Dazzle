@@ -20,10 +20,9 @@ declarations), and `dz_native_pages_*` in `crates/dz_c/src/runtime.rs`.
 
 | Memory | What goes in it | Where it comes from |
 |---|---|---|
-| the heap, `Allocators::Global` | whatever placement cannot put elsewhere (§14.6's last row); every value with regions off | `malloc` and `free` (§14.2) |
+| the heap, `std`'s `Allocators::Global` | whatever placement cannot put elsewhere (§14.6's last row); every value with regions off | `malloc` and `free` (§14.2) |
 | a region, `ScopeArena` | values that never leave the scope that builds them (§14.6) | the thread's region stack (sections 2 to 6); chunks from the heap where there is none (section 7) |
 | an owner arena, `OwnerArena` | a container's contents, emptied only all at once (T-0120) | its owner's allocator |
-| `Allocators::Temp`, `TempArena` | `std`'s scratch, not user code | chunks from the heap |
 
 Only regions use the stack. A region is declared first in its scope by the generated C
 (`open_region` in `crates/dz_c/src/lower.rs`), and carries its **site**: a 32-bit FNV-1a

@@ -10,13 +10,11 @@ struct Buffer<T> {
     m_data: own ^mut T
     m_len:  usize
     m_cap:  usize
-    m_allocator: ^mut Allocator = Allocators::Global
 
+    // From C's heap: a program's own raw memory is C's (spec §14, T-0159).
     pub Buffer(cap: usize) {
-        m_allocator = unsafe { #placement }
-        let a = unsafe { m_allocator or panic!("a Buffer needs an allocator") }
         unsafe {
-            m_data = a.alloc(cap * sizeof(T), alignof(T)) as ^mut T
+            m_data = c::malloc(cap * sizeof(T)) as ^mut T
         }
         m_cap = cap
     }
@@ -54,9 +52,8 @@ impl<T> Drop for Buffer<T> {
         if m_data == null {
             return
         }
-        let a = unsafe { m_allocator or return }
         unsafe {
-            a.free(m_data as ^mut u8, m_cap * sizeof(T), alignof(T))
+            c::free(m_data as ^mut void)
         }
     }
 }
@@ -161,6 +158,10 @@ fn main() {
     println!("first is now {}", (list.at(0) or unreachable).id)
 
     // And as a value, when both blocks produce one.
-    let rating = if let m = find_movie(&mut list, "Nemo") { m.rating } else { 0.0 }
+    let rating = if let m = find_movie(&mut list, "Nemo") {
+        m.rating
+    } else {
+        0.0
+    }
     println!("rating {}", rating)
 }

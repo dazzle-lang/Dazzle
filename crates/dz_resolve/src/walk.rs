@@ -1804,6 +1804,17 @@ impl<'a, 'w> Walker<'a, 'w> {
                  bare (spec §3.2)",
                 name.name
             )),
+            // The allocators a program could once name (T-0159).
+            _ if hidden_in.as_deref() == Some("std")
+                && matches!(name.name.as_str(), "Allocator" | "Allocators") =>
+            {
+                d.with_help(
+                    "the heap and its allocators are the standard library's own: the compiler \
+                     places a program's values (spec §14.6), and a container of a program's \
+                     own takes raw memory from C, importing `malloc` and `free` from \
+                     `stdlib.h` with a recipe (spec §14, §15.1)",
+                )
+            }
             _ if hidden_in.is_some() => d.with_help(format!(
                 "module `{}` has a `{}`, but it is not `pub`, so opening the dependency does \
                  not bring it in (spec §3.2, §4)",
