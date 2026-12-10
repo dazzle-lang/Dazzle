@@ -1793,6 +1793,80 @@ fn the_region_check_refuses_nothing_the_proposer_places_in_the_corpus() {
     );
 }
 
+/// Everything the corpus puts on the heap or in a shared region, and why, as `dz placements
+/// --heap` prints it (T-0552). A change to placement, to std, or to a program here that sends
+/// something new out of a region, or takes something back, changes this snapshot, and is
+/// accepted on purpose (`cargo insta review`) or fixed: T-0550's stale rule sent a world to
+/// the heap for a month, and was found by looking at one program by hand.
+///
+/// Programs that import C++ headers are left out: what libclang reads depends on the host.
+/// Every other program must check clean, so none drops out of the snapshot unseen.
+#[test]
+fn what_the_corpus_sends_out_of_a_region_is_pinned() {
+    let root = corpus_root();
+    let mut dirs = Vec::new();
+    for sub in ["examples", "tests/run", "tests/bench_programs"] {
+        dirs.extend(projects(&root.join(sub)));
+    }
+    let mut out = String::new();
+    let mut failed = Vec::new();
+    let (mut pinned, mut skipped) = (0, 0);
+    for dir in &dirs {
+        let rel = dir.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+        let toml = std::fs::read_to_string(dir.join("dazzle.toml")).unwrap_or_default();
+        if toml.contains("cpp =") || toml.contains("cpp=") {
+            skipped += 1;
+            continue;
+        }
+        let a = dz_driver::analyse(dir);
+        if a.diags.has_errors() || a.placements.is_none() {
+            failed.push(rel);
+            continue;
+        }
+        pinned += 1;
+        if a.ws.as_ref().is_some_and(|ws| !ws.module(ws.root).build.regions) {
+            out.push_str(&format!("{rel}: regions are off\n"));
+            continue;
+        }
+        // The corpus root is reached through `..`, and the workspace may hold paths either way.
+        let dir = dir.canonicalize().unwrap();
+        let mut lines = Vec::new();
+        for (_, b) in a.placements.as_ref().unwrap().iter() {
+            // The project's own files, its libraries' included: std's are not on disk, and its
+            // sites are the same in every program.
+            let Some(file) = a.map.try_get(b.file) else { continue };
+            let Ok(path) = file.path().canonicalize() else { continue };
+            let Ok(name) = path.strip_prefix(&dir) else { continue };
+            let name = name.to_string_lossy().replace('\\', "/");
+            for s in &b.sites {
+                if matches!(s.decision, Decision::Heap { .. } | Decision::Shared { .. }) {
+                    let at = file.location(s.span.start as usize);
+                    let mut label = s.label();
+                    // Where it escapes, when that is another line, as `--heap` prints it.
+                    if let Decision::Heap { at: Some(to), .. } = &s.decision {
+                        let to = file.location(to.start as usize).line;
+                        if to != at.line {
+                            label.push_str(&format!(" (line {to})"));
+                        }
+                    }
+                    lines.push((name.clone(), at.line, at.column, s.callee.clone(), label));
+                }
+            }
+        }
+        if lines.is_empty() {
+            continue;
+        }
+        lines.sort();
+        out.push_str(&format!("{rel}\n"));
+        for (name, line, column, callee, label) in lines {
+            out.push_str(&format!("  {name}:{line}:{column} {callee}  {label}\n"));
+        }
+    }
+    assert!(failed.is_empty(), "these programs no longer check clean: {failed:?}");
+    out.push_str(&format!("\n{pinned} programs, {skipped} importing C++ left out\n"));
+    insta::assert_snapshot!(out);
+}
+
 /// `astar`'s maps and path are locals of the functions that build them (T-0104).
 #[test]
 fn astar_places_its_queue_maps_and_path() {

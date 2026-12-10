@@ -1465,3 +1465,11 @@ first 4 MiB small pages before its first commit (`pages_small`, `MADV_NOHUGEPAGE
 Windows or macOS). The world in a region: 10.4 MiB, as fast as the shared region. `json` pays
 about 3,000 faults more, 5 ms once a run; 2 MiB was tried, and held more for arrays of 2 to 4
 MiB.
+
+## T-0552: what the corpus sends out of a region, pinned (2026-12-10)
+
+A snapshot in `dz_flow/tests/placement.rs` of every heap and shared-region site in
+`examples/`, `tests/run` and `tests/bench_programs`, with its reason, as `dz placements --heap`
+prints it: 296 sites in 172 programs, C++-importing ones left out (their headers depend on the
+host). T-0550 sat a month because nothing failed when a placement moved to the heap; with its
+fix reverted, this test fails.

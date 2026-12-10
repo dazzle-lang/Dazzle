@@ -211,6 +211,7 @@ dependencies = [
  "dz_project",
  "dz_resolve",
  "dz_span",
+ "insta",
 ]
 
 [[package]]

@@ -20,3 +20,5 @@ dz_lex.workspace = true
 dz_parse.workspace = true
 # The whole pipeline, macros included, for the placement corpus (tests/placement.rs).
 dz_driver.workspace = true
+# What the corpus sends to the heap or a shared region, pinned (tests/placement.rs).
+insta.workspace = true

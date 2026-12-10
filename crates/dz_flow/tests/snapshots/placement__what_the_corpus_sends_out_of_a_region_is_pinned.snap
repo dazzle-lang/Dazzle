@@ -1,0 +1,370 @@
+---
+source: crates/dz_flow/tests/placement.rs
+expression: out
+---
+examples/ecs
+  src/main.dz:120:21 World  shared region: `main`, lent to another thread
+tests/run/binary_heap
+  src/main.dz:56:20 BinaryHeap<i32>  heap: lent to `drain`, which may build in it, and taken out by `heap.pop` and moved on (line 58)
+  src/main.dz:69:21 List<i32>  heap: passed to `BinaryHeap<i32>` (line 73)
+tests/run/bit_set
+  src/main.dz:73:86 BitSet  heap: passed to `set.eq`
+tests/run/breakout_sim
+  src/main.dz:49:18 play  heap: the value of a block (line 62)
+  src/main.dz:50:16 play  heap: the value of a block (line 62)
+tests/run/channels
+  src/main.dz:28:18 String  heap: passed to `out.send`
+  src/main.dz:69:44 String::from  heap: passed to `spawn`
+  src/main.dz:70:44 String::from  heap: passed to `spawn`
+tests/run/collections
+  src/main.dz:158:38 String  heap: stored in `counts` on every pass of a loop
+  src/main.dz:231:30 String::from  heap: stored in `words` on every pass of a loop
+tests/run/default_bodies
+  src/main.dz:113:21 a copy of `self.name`  heap: returned (line 115)
+  src/main.dz:160:40 String  heap: returned
+tests/run/deque
+  src/main.dz:65:25 String::from  heap: stored in `words` on every pass of a loop
+tests/run/ecs_side_by_side
+  src/main.dz:48:21 World  shared region: `main`, lent to another thread
+tests/run/elements_guard: regions are off
+tests/run/files
+  src/main.dz:19:42 Path  heap: passed to `….eq`
+  src/main.dz:19:69 Path  heap: passed to `….eq`
+  src/main.dz:60:19 File::read_text  heap: moved to `_` (line 64)
+  src/main.dz:62:9 String  heap: moved to `_` (line 64)
+  src/main.dz:65:13 File::read_text  heap: not kept by `let`
+  src/main.dz:67:9 String  heap: not kept by `let`
+tests/run/formatting
+  src/main.dz:146:27 String  heap: passed to `address.eq`
+tests/run/handle_upcast
+  src/main.dz:74:13 Rc<Button>  heap: a `Weak` can outlive the scope
+  src/main.dz:77:16 Rc<UiElement>  heap: a `Weak` can outlive the scope
+  src/main.dz:82:33 Box<Button>  heap: kept as `Box<UiElement>`
+  src/main.dz:92:28 Rc<Fancier>  heap: a `Weak` can outlive the scope
+  src/main.dz:97:29 Box<Fancier>  heap: kept as `Box<Fancy>`
+tests/run/handles
+  src/main.dz:39:17 Rc<Texture>  heap: a `Weak` can outlive the scope
+  src/main.dz:72:13 Rc<i32>  heap: a `Weak` can outlive the scope
+tests/run/hash_map_churn
+  src/main.dz:131:22 String  heap: stored in `words` on every pass of a loop
+tests/run/hazards_drops
+  src/main.dz:55:17 res  heap: moved to `keep` on every pass of a loop
+  src/main.dz:97:23 res  heap: passed to `fallible`
+  src/main.dz:99:24 res  heap: passed to `fallible`
+  src/main.dz:121:26 res  heap: kept as `Res?`
+tests/run/hazards_handles
+  src/main.dz:43:17 Rc<Node>  heap: a `Weak` can outlive the scope
+  src/main.dz:43:38 String::from  heap: passed to `Rc<Node>`
+  src/main.dz:53:29 Rc<Node>  heap: a `Weak` can outlive the scope
+  src/main.dz:53:50 String::from  heap: passed to `Rc<Node>`
+  src/main.dz:62:24 Box<Derived>  heap: kept as `Box<Base>`
+  src/main.dz:66:17 Rc<Node>  heap: a `Weak` can outlive the scope
+  src/main.dz:66:38 String::from  heap: passed to `Rc<Node>`
+  src/main.dz:67:17 Rc<Node>  heap: a `Weak` can outlive the scope
+  src/main.dz:67:38 String::from  heap: passed to `Rc<Node>`
+tests/run/hazards_panic_parallel
+  src/main.dz:16:21 List<Cell>  shared region: `main`, lent to another thread
+  src/main.dz:18:33 List<String>  shared region: `main`, lent to another thread
+tests/run/hazards_region_escapes
+  src/main.dz:15:21 Kept{…}  heap: a static's value
+  src/main.dz:64:13 make  heap: passed to `KEPT.names.push` (line 65)
+  src/main.dz:72:16 make  heap: stored in `inner`, which is stored in turn
+  src/main.dz:82:13 make  heap: passed to `Rc<String>` (line 83)
+  src/main.dz:83:12 Rc<String>  heap: a `Weak` can outlive the scope
+  src/main.dz:95:21 make  heap: moved to `acc` on every pass of a loop
+  src/main.dz:114:17 make3  heap: handed on by `swap_out` from `store` (line 130)
+  src/main.dz:125:17 make  heap: passed to `generic_keep` (line 126)
+tests/run/hazards_region_homes
+  src/main.dz:24:17 String::from  heap: moved on, once taken out of `xs` (line 25)
+  src/main.dz:29:23 String::from  heap: lent to `mine`, which may build in it, and taken out by `mine` and moved on (line 30)
+  src/main.dz:34:23 String::from  heap: lent to `generic_take`, which may build in it, and taken out by `generic_take` and moved on (line 35)
+  src/main.dz:41:17 String::from  heap: moved on, once taken out of `xs` (line 43)
+  src/main.dz:42:17 String::from  heap: moved on, once taken out of `xs` (line 43)
+  src/main.dz:48:21 String::from  heap: moved on, once taken out of `m` (line 50)
+  src/main.dz:49:21 String::from  heap: moved on, once taken out of `m` (line 50)
+  src/main.dz:51:33 String::from  heap: moved on, once taken out of `m` (line 50)
+  src/main.dz:55:21 String::from  heap: moved on, once taken out of `d` (line 57)
+  src/main.dz:56:21 String::from  heap: moved on, once taken out of `d` (line 57)
+  src/main.dz:62:27 String::from  heap: moved on, once taken out of `sm` (line 63)
+  src/main.dz:66:30 String::from  heap: kept as `String?`
+  src/main.dz:68:40 String::from  heap: passed to `replace`
+  src/main.dz:72:23 String::from  heap: taken out by `take` and moved on (line 73)
+  src/main.dz:76:23 String::from  heap: taken out by `replace` and moved on (line 77)
+  src/main.dz:77:38 String::from  heap: passed to `replace`
+  src/main.dz:80:21 Box<String>  heap: taken out by `take` and moved on (line 82)
+  src/main.dz:80:33 String::from  heap: taken out by `take` and moved on (line 82)
+  src/main.dz:86:40 String::from  heap: taken out by `take` and moved on (line 89)
+  src/main.dz:96:17 String::from  heap: taken out by `take` from `xs` (line 97)
+  src/main.dz:99:17 String::from  heap: taken out by `take` from `ys` (line 101)
+tests/run/hazards_region_loops
+  src/main.dz:55:23 List<String>  heap: stored in two places (line 63)
+  src/main.dz:57:22 String  heap: stored in `current`: stored in two places (line 63)
+  src/main.dz:60:23 List<String>  heap: assigned to `current` on every pass of a loop
+  src/main.dz:72:25 a copy of `w`  heap: moved to `best` on every pass of a loop
+tests/run/hazards_region_moves
+  src/main.dz:31:17 String::from  heap: stored in `h.name` (line 32)
+  src/main.dz:33:21 List<String>  heap: stored in `h.parts` (line 35)
+  src/main.dz:34:16 String::from  heap: stored in `c`: stored in `h.parts` (line 35)
+  src/main.dz:40:17 String::from  heap: stored in `arr[…]` (line 41)
+  src/main.dz:43:16 String::from  heap: stored in `g`, which is stored in turn
+  src/main.dz:45:35 String::from  heap: stored in `h.inner` (line 46)
+  src/main.dz:45:98 List<String>  heap: stored in `h.inner` (line 46)
+  src/main.dz:46:19 Box<Holder>  heap: assigned to `h.inner`; only a `let` gets a region
+tests/run/hazards_threads
+  src/main.dz:45:21 List<Cell>  shared region: `main`, lent to another thread
+  src/main.dz:47:33 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:51:26 String  heap: made in a pass of `parallel for` (line 49)
+  src/main.dz:53:27 List<i64>  heap: made in a pass of `parallel for` (line 49)
+  src/main.dz:69:17 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:70:17 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:77:15 Rc<Tex>  heap: a `Weak` can outlive the scope
+tests/run/homes_through_calls
+  src/main.dz:42:19 Bag  heap: lent to `s.make`, which may build in it, and taken out by `s.make` and moved on (line 44)
+  src/main.dz:56:19 Bag  heap: lent to `make_from`, which may build in it, and its elements sent on by `make_from` (line 57)
+  src/main.dz:71:19 Bag  heap: lent to `make_one`, which may build in it, and its elements sent on by `make_one` (line 72)
+  src/main.dz:78:19 Bag  heap: lent to `s.make`, which may build in it, and taken out by `s.make` and moved on (line 80)
+  src/main.dz:87:19 Bag  heap: lent to `bag.make`, which may build in it, and taken out by `bag.make` and moved on (line 88)
+  src/main.dz:103:21 List<String>  heap: lent to a function value, which may build in it, and taken out by a function value and moved on (line 104)
+  src/main.dz:117:14 String::from  heap: passed to a function value
+  src/main.dz:123:14 String::from  heap: passed to `bag.keep`
+tests/run/indexed
+  src/main.dz:106:28 String  heap: passed to `Indexed<Letters>` (line 107)
+tests/run/method_values
+  src/main.dz:71:21 String::from  heap: passed to a function value
+  src/main.dz:80:21 String::from  heap: passed to a function value
+tests/run/optional_owned
+  src/main.dz:49:17 String::from  heap: moved to `_`, once taken out of `source` (line 52)
+  src/main.dz:64:69 Rc<i32>  heap: a `Weak` can outlive the scope
+tests/run/pack_patterns
+  src/main.dz:113:31 Word  heap: passed to `total_size`
+  src/main.dz:113:59 Word  heap: passed to `total_size`
+tests/run/pack_query
+  src/main.dz:173:17 World  shared region: `main`, lent to another thread
+  src/main.dz:174:18 List<Position>  shared region: `main`, lent to another thread
+  src/main.dz:175:18 List<Velocity>  shared region: `main`, lent to another thread
+  src/main.dz:176:18 List<Health>  shared region: `main`, lent to another thread
+tests/run/pack_types
+  src/main.dz:71:45 String  heap: passed to `Deferred<String, i32>`
+tests/run/packs
+  src/main.dz:49:22 String  heap: passed to `call_with`
+  src/main.dz:51:18 String  heap: passed to `twice`
+  src/main.dz:52:18 String  heap: passed to `later`
+  src/main.dz:65:70 String  heap: passed to `how_many`
+  src/main.dz:74:20 String  heap: passed to `around`
+tests/run/parallel
+  src/main.dz:156:35 List<i32>  shared region: `main`, lent to another thread
+  src/main.dz:156:60 List<i32>  shared region: `main`, lent to another thread
+  src/main.dz:156:80 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:170:35 List<i32>  shared region: `main`, lent to another thread
+  src/main.dz:170:60 List<i32>  shared region: `main`, lent to another thread
+  src/main.dz:170:80 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:177:19 Renderer  shared region: `main`, lent to another thread
+  src/main.dz:178:20 Renderer  shared region: `main`, lent to another thread
+  src/main.dz:215:30 String  heap: given to a call in `parallel` (line 217)
+  src/main.dz:222:18 List<i32>  shared region: `main`, lent to another thread
+  src/main.dz:223:18 List<i32>  shared region: `main`, lent to another thread
+tests/run/parallel_for
+  src/main.dz:128:23 List<Enemy>  shared region: `main`, lent to another thread
+  src/main.dz:130:50 List<i32>  heap: stored in `enemies` on every pass of a loop
+  src/main.dz:167:24 List<i32>  heap: made in a pass of `parallel for` (line 166)
+tests/run/parallel_rc
+  src/main.dz:79:15 Rc<Texture>  heap: a `Weak` can outlive the scope
+  src/main.dz:84:21 Rc<Atlas>  heap: a `Weak` can outlive the scope
+tests/run/parallel_results
+  src/main.dz:76:26 build  heap: given to a call in `parallel`
+  src/main.dz:95:20 noisy  heap: given to a call in `parallel`
+  src/main.dz:99:21 noisy  heap: given to a call in `parallel`
+tests/run/parallel_systems
+  src/main.dz:68:21 World  shared region: `main`, lent to another thread
+  src/main.dz:70:71 List<f64>  heap: stored in `world` on every pass of a loop
+tests/run/process
+  src/main.dz:14:29 Process::env  heap: used by an operator
+  src/main.dz:15:26 Process::env  heap: used by an operator
+  src/main.dz:16:23 Process::env  heap: taken out by `if let`
+tests/run/rc_guards
+  src/main.dz:30:29 Rc<Texture>  heap: a `Weak` can outlive the scope
+  src/main.dz:104:17 Rc<Texture>  heap: a `Weak` can outlive the scope
+  src/main.dz:106:9 Rc<Texture>  heap: a `Weak` can outlive the scope
+  src/main.dz:112:18 Rc<Texture>  heap: a `Weak` can outlive the scope
+tests/run/region_arena
+  src/main.dz:49:20 String  heap: stored in `names` on every pass of a loop
+tests/run/region_defaults
+  src/main.dz:50:18 Bin{…}  heap: lent as `&mut` with `out` (line 52)
+  src/main.dz:54:22 String::from  heap: passed to `b.names.push`
+  src/main.dz:69:26 Store{…}  heap: stored in `stores` on every pass of a loop
+tests/run/region_skipped_drops
+  src/main.dz:38:10 List<i32>  heap: assigned to `xs`; only a `let` gets a region
+  src/main.dz:191:43 String  heap: passed to `gathered`
+tests/run/region_temporaries
+  src/main.dz:80:11 item.label  heap: made by a `while` condition, on every pass
+  src/main.dz:93:22 item.label  heap: stored in `names` on every pass of a loop
+  src/main.dz:94:23 a copy of `item.name`  heap: stored in `names` on every pass of a loop
+  src/main.dz:97:13 item.label  heap: assigned to `last` on every pass of a loop (line 96)
+  src/main.dz:99:13 String  heap: assigned to `last` on every pass of a loop (line 96)
+tests/run/regions
+  src/main.dz:357:19 squares  heap: assigned to `store.saved`; only a `let` gets a region
+  src/main.dz:379:18 String::from  heap: passed to a function value
+  src/main.dz:429:16 String::from  heap: handed on by `names.append` from `other` (line 432)
+  src/main.dz:565:16 String::from  heap: given to `store.names`, once taken out of `names` (line 566)
+  src/main.dz:577:20 String::from  heap: stored in `names` on every pass of a loop
+tests/run/relocate
+  src/main.dz:61:21 String  heap: stored in `words` on every pass of a loop
+  src/main.dz:78:40 String::from  heap: stored in `noisy` on every pass of a loop
+  src/main.dz:82:35 String::from  heap: handed on by `noisy.append` from `more` (line 83)
+  src/main.dz:116:24 String::from  heap: moved to `_`, once taken out of `ring` (line 120)
+  src/main.dz:117:25 String::from  heap: moved to `_`, once taken out of `ring` (line 120)
+  src/main.dz:123:25 String::from  heap: moved to `_`, once taken out of `ring` (line 120)
+  src/main.dz:124:24 String::from  heap: moved to `_`, once taken out of `ring` (line 120)
+  src/main.dz:136:23 String::from  heap: stored in `named` on every pass of a loop
+  src/main.dz:139:53 String::from  heap: stored in `named` on every pass of a loop
+tests/run/roguelike_sim
+  src/main.dz:164:19 world.autopilot  heap: stored in `world` on every pass of a loop
+  src/main.dz:165:17 broken  heap: assigned to `fault` on every pass of a loop
+  src/main.dz:167:21 quests_broken  heap: assigned to `fault` on every pass of a loop
+  src/main.dz:171:21 String  heap: assigned to `fault` on every pass of a loop
+  src/main.dz:208:21 World  shared region: `saves`, lent to another thread
+  src/main.dz:223:22 load_text  shared region: `saves`, lent to another thread
+  src/main.dz:270:19 world.autopilot  heap: stored in `world` on every pass of a loop
+  src/main.dz:384:21 World  shared region: `console`, lent to another thread
+  src/main.dz:388:42 String  heap: stored in `world` on every pass of a loop
+  src/main.dz:400:38 String  shared region: `console`, lent to another thread
+  src/main.dz:406:38 String  shared region: `console`, lent to another thread
+  src/main.dz:409:19 world.autopilot  heap: stored in `world` on every pass of a loop
+  src/main.dz:410:17 broken  heap: assigned to `fault` on every pass of a loop
+  src/main.dz:425:20 load_text  shared region: `console`, lent to another thread
+  src/main.dz:440:13 load_text  heap: not kept by `let`
+  src/main.dz:445:13 replay  heap: not kept by `let`
+  src/main.dz:451:21 List<Game>  shared region: `main`, lent to another thread
+  src/main.dz:453:51 String  shared region: `main`, lent to another thread
+  src/main.dz:456:18 play  heap: made in a pass of `parallel for` (line 455)
+tests/run/shared_reads
+  src/main.dz:77:17 World  shared region: `main`, lent to another thread
+  src/main.dz:78:18 List<Position>  shared region: `main`, lent to another thread
+  src/main.dz:79:18 List<Velocity>  shared region: `main`, lent to another thread
+  src/main.dz:80:18 List<Heading>  shared region: `main`, lent to another thread
+tests/run/shared_region
+  src/main.dz:73:20 List<i64>  shared region: `blocks`, lent to another thread
+  src/main.dz:74:21 List<i64>  shared region: `blocks`, lent to another thread
+  src/main.dz:93:21 List<Unit>  shared region: `main`, lent to another thread
+  src/main.dz:94:28 List<i64>  shared region: `main`, lent to another thread
+  src/main.dz:94:48 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:95:28 List<i64>  shared region: `main`, lent to another thread
+  src/main.dz:95:48 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:96:28 List<i64>  shared region: `main`, lent to another thread
+  src/main.dz:96:48 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:97:28 List<i64>  shared region: `main`, lent to another thread
+  src/main.dz:97:48 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:98:28 List<i64>  shared region: `main`, lent to another thread
+  src/main.dz:98:48 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:99:28 List<i64>  shared region: `main`, lent to another thread
+  src/main.dz:99:48 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:100:28 List<i64>  shared region: `main`, lent to another thread
+  src/main.dz:100:48 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:101:28 List<i64>  shared region: `main`, lent to another thread
+  src/main.dz:101:48 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:102:28 List<i64>  shared region: `main`, lent to another thread
+  src/main.dz:102:48 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:103:28 List<i64>  shared region: `main`, lent to another thread
+  src/main.dz:103:48 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:104:28 List<i64>  shared region: `main`, lent to another thread
+  src/main.dz:104:48 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:105:28 List<i64>  shared region: `main`, lent to another thread
+  src/main.dz:105:48 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:106:28 List<i64>  shared region: `main`, lent to another thread
+  src/main.dz:106:48 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:107:28 List<i64>  shared region: `main`, lent to another thread
+  src/main.dz:107:48 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:108:28 List<i64>  shared region: `main`, lent to another thread
+  src/main.dz:108:48 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:109:28 List<i64>  shared region: `main`, lent to another thread
+  src/main.dz:109:48 List<String>  shared region: `main`, lent to another thread
+  src/main.dz:112:32 List<i64>  heap: stored in `alone` on every pass of a loop
+  src/main.dz:112:52 List<String>  heap: stored in `alone` on every pass of a loop
+tests/run/short_strings
+  src/main.dz:77:13 String  heap: stored in `words` on every pass of a loop
+  src/main.dz:79:13 String  heap: stored in `words` on every pass of a loop
+  src/main.dz:87:23 a copy of `w`  heap: stored in `counts` on every pass of a loop
+tests/run/sorting
+  src/main.dz:140:20 String  heap: stored in `names` on every pass of a loop
+tests/run/static_order
+  src/main.dz:46:22 Bag{…}  heap: a static's value
+tests/run/statics
+  src/main.dz:35:19 Log{…}  heap: a static's value
+  src/main.dz:57:21 Log{…}  heap: a static's value
+tests/run/staying_across_modules
+  src/main.dz:40:20 List<String>  heap: passed to `file` (line 42)
+  src/main.dz:41:15 String::from  heap: stored in `kept`: passed to `file` (line 42)
+  src/main.dz:49:21 List<String>  heap: passed to `through_value` (line 51)
+  src/main.dz:50:16 String::from  heap: stored in `given`: passed to `through_value` (line 51)
+tests/run/take_replace
+  src/main.dz:39:39 String  heap: passed to `replace`
+tests/run/threads
+  src/main.dz:107:46 String  heap: passed to `spawn`
+  src/main.dz:111:42 String  heap: passed to `spawn`
+tests/run/trait_generic_methods
+  src/main.dz:100:16 String  heap: passed to `loud.write`
+tests/run/transfers
+  src/main.dz:33:16 String::from  heap: handed on by `store.names.append` from `names` (line 34)
+  src/main.dz:43:20 String::from  heap: moved on, once taken out of `inner` (line 44)
+  src/main.dz:59:16 String::from  heap: passed to `id`, once taken out of `names` (line 61)
+  src/main.dz:68:16 String::from  heap: given to `store.names`, once taken out of `names` (line 70)
+  src/main.dz:69:16 String::from  heap: given to `store.names`, once taken out of `names` (line 70)
+  src/main.dz:78:17 String::from  heap: given to `store.names`, once taken out of `m` (line 80)
+  src/main.dz:79:17 String::from  heap: given to `store.names`, once taken out of `m` (line 80)
+  src/main.dz:80:28 String::from  heap: given to `store.names`, once taken out of `m`
+  src/main.dz:90:16 String::from  heap: stored in `store.maybe`, once taken out of `names` (line 91)
+  src/main.dz:99:16 String::from  heap: given to `store.names`, once taken out of `names` (line 101)
+  src/main.dz:111:16 String::from  heap: passed to `kept.push`, once taken out of `names` (line 114)
+  src/main.dz:127:21 List<String>  heap: lent to `move_last`, which may build in it, and its elements sent on by `move_last` (line 129)
+  src/main.dz:128:16 String::from  heap: handed on by `move_last` from `names` (line 129)
+  src/main.dz:142:21 List<String>  heap: stored in `store.names` (line 144)
+  src/main.dz:143:16 String::from  heap: stored in `names`: stored in `store.names` (line 144)
+  src/main.dz:152:13 String::from  heap: moved on, once taken out of `xs` (line 153)
+  src/main.dz:162:21 List<String>  heap: lent to `last_of`, which may build in it, and taken out by `last_of` and moved on (line 164)
+  src/main.dz:163:16 String::from  heap: handed on by `last_of` from `names` (line 164)
+  src/main.dz:171:21 List<String>  heap: lent to `tag`, which may build in it, and its elements sent on by `move_one` (line 174)
+  src/main.dz:173:16 String::from  heap: handed on by `move_one` from `names` (line 174)
+  src/main.dz:182:21 Shelf  heap: lent to `shelf.put`, which may build in it, and taken out by `shelf.take` and moved on (line 184)
+  src/main.dz:183:15 String::from  heap: given to `store.names`, once taken out of `shelf` (line 184)
+  src/main.dz:267:12 List<String>  heap: assigned to `KEPT`; only a `let` gets a region
+tests/run/unions
+  src/main.dz:147:24 load  heap: assigned to `shelf.slot.asset`; only a `let` gets a region
+  src/main.dz:150:31 load  heap: assigned to `shelf.slot`; only a `let` gets a region
+tests/run/utf8
+  src/main.dz:62:49 String::from_utf8  heap: used by an operator
+tests/run/value_shapes
+  src/main.dz:234:16 named  heap: taken out by `if let`
+  src/main.dz:238:16 named  heap: taken out by `if let`
+  src/main.dz:325:19 String  heap: assigned to `tree` on every pass of a loop (line 324)
+  src/main.dz:326:19 Box<Node>  heap: assigned to `tree` on every pass of a loop (line 324)
+  src/main.dz:327:20 Box<Node>  heap: assigned to `tree` on every pass of a loop (line 324)
+  src/main.dz:352:61 String  heap: a field's default
+tests/run/view_struct_ties
+  src/main.dz:117:24 String  heap: passed to `e.lines().push`
+  src/main.dz:118:24 String  heap: passed to `e.lines().push`
+  src/main.dz:124:24 String  heap: passed to `e.lines().push`
+tests/run/workers
+  src/main.dz:14:21 Seen{…}  heap: a static's value
+  src/main.dz:90:20 List<u64>  shared region: `main`, lent to another thread
+  src/main.dz:91:21 List<u64>  shared region: `main`, lent to another thread
+tests/bench_programs/ecs_frames
+  src/main.dz:358:21 World  shared region: `run_lent`, lent to another thread
+tests/bench_programs/game_frames
+  src/main.dz:168:24 List<bool>  heap: moved to `grid` on every pass of a loop
+  src/main.dz:313:25 flow_field  heap: stored in `world.flow[…]` (line 314)
+tests/bench_programs/json
+  src/main.dz:432:20 text_of  heap: assigned to `name` on every pass of a loop
+  src/main.dz:601:33 List<Key>  heap: the value of a block (line 610)
+  src/main.dz:608:52 String  heap: stored in `fields`: the value of a block (line 610)
+tests/bench_programs/load_once
+  src/main.dz:69:17 build  heap: assigned to `world` on every pass of a loop
+tests/bench_programs/parse_then_build
+  src/main.dz:58:17 build  heap: assigned to `world` on every pass of a loop
+tests/bench_programs/roguelike_frames
+  src/main.dz:297:21 World  heap: assigned to `world` on every pass of a loop
+  src/main.dz:313:19 world.autopilot  heap: stored in `world` on every pass of a loop
+  src/main.dz:316:21 World  heap: assigned to `world` on every pass of a loop
+tests/bench_programs/server
+  src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
+
+172 programs, 30 importing C++ left out
