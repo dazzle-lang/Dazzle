@@ -1396,3 +1396,18 @@ The langbench ECS: 0.578 s to 0.450 s serially, 0.473 to 0.419 with its systems 
 `ecs_frames` 0.276 s to 0.222. Found on the way and filed: a shift of mixed integer widths
 checks clean and then fails in the backend (T-0535).
 
+
+## A shared region holds what the heap would, not twice it (T-0539, 2026-12-10)
+
+The shared region rounded every big block up to a power of two and kept every block a growing
+array left behind, so a lent world held 3 to 5 MiB more than the same world not lent, for no
+speed. A big block is now the size asked; a block growing takes a kept one at most four
+times its size, else grows by `realloc`, and gives the block it leaves back to the heap; a
+block asked for new takes a kept one at most twice its size. The bounds were measured (the
+task has the table): with no bound on growing the arena kept ten 2 MiB blocks at the end of the
+serial ECS, and with twice the snapshot faulted its 1 MB step in every frame.
+
+`ecs_frames`, lent and fresh, 17.7 to 14.2 MiB, as fast; the langbench ECS 45.5 to 40.2 MiB
+serially and 44.1 to 34.4 in `parallel`. The parallel run is 4 to 5% slower: its page faults
+are mostly the heap's, from the results its `parallel` blocks make each frame, and blocks the
+arena gives back now share the heap with them.

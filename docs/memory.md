@@ -435,17 +435,23 @@ not matter. Every operation holds its lock, one atomic word spun on.
   `SHARED_CHUNK_MAX` (1 MiB). Freed, a block moves the bump back if it was the last, or is
   kept by size class, one class a bit width, for the next block of that class or the one
   below it if it is big enough.
-- **Big blocks** are a `malloc` each, behind a 32-byte header (the blocks before and after
-  it, its capacity), rounded up to a power of two. Freed, a block is kept, its pages with
-  it, for the next big block of its class: a list rebuilt every frame takes the same memory
-  every frame, where the heap gave a 2 MB block back and faulted a fresh one in (T-0525).
-  `realloc` grows one in place while it fits.
+- **Big blocks** are a `malloc` each, of the size asked, behind a 32-byte header (the blocks
+  before and after it, its capacity). Freed, a block is kept, its pages with it, for the
+  next big block it holds: a list rebuilt every frame takes the same memory every frame,
+  where the heap gave a 2 MB block back and faulted a fresh one in (T-0525). A block asked
+  for new takes a kept one at most twice its size (`SHARED_NEW_SPARE`), and one growing
+  past its capacity a kept one at most four times (`SHARED_GROW_SPARE`), the smallest that
+  fits; else it grows by the heap's `realloc`. The block a growing one leaves goes back to
+  the heap, not to the kept lists, so an array that doubles leaves no ladder of 64 KiB,
+  128 KiB, ... blocks held to the scope's end (T-0539).
 - **The scope's end** frees every chunk and every block, held or kept.
 - **The checking build and memory tracking** give every allocation its own `malloc`, freed
   when it is freed, so the tools see each one.
 
 What it costs: the langbench ECS with its world lent to its systems' blocks ran 0.578 s on
 the heap and 0.450 s in a shared region, with page faults 184,714 to 15,056 and peak commit
-35.0 to 50.1 MiB (Windows, D-0161). It holds more because it gives nothing back before its
-scope ends and rounds big blocks up. Per-thread lanes, each bumping its own chunk without
+35.0 to 50.1 MiB (Windows, D-0161). That held more because it gave nothing back before its
+scope ended and rounded big blocks up to a power of two; since T-0539 the same program holds
+40.2 MiB serially and 34.4 with its systems in `parallel`, where the heap held 34.9 and 37.6.
+Per-thread lanes, each bumping its own chunk without
 the lock, are for when a contended program shows the lock costs.

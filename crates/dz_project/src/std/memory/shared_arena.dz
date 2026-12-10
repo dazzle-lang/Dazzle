@@ -4,6 +4,11 @@ const SHARED_CLASSES: usize = 48
 /// Allocations at least this big are big blocks of their own (`SharedArena`).
 const SHARED_BIG: usize = 65536
 
+/// How many times its size a kept block may be, to be given to a block asked for new, and to
+/// a block growing (`SharedArena::take_kept`, T-0539).
+const SHARED_NEW_SPARE: usize = 2
+const SHARED_GROW_SPARE: usize = 4
+
 /// The smallest chunk a shared region takes for its small blocks, and the largest it grows to.
 const SHARED_CHUNK: usize = 65536
 const SHARED_CHUNK_MAX: usize = 1048576
@@ -11,11 +16,11 @@ const SHARED_CHUNK_MAX: usize = 1048576
 /// Bytes at the start of a chunk: the chunk before it and its capacity.
 const SHARED_CHUNK_HEADER: usize = 16
 
-/// Bytes at the start of a big block: the big blocks held before and after it, its capacity,
-/// and one word to keep what follows aligned to 16.
+/// Bytes at the start of a big block: the big blocks held before and after it (or the next
+/// kept, in word 1), its capacity, and one word to keep what follows aligned to 16.
 const SHARED_BIG_HEADER: usize = 32
 
-/// A shared region (T-0521, a prototype): the memory the compiler places values in when they
+/// A shared region (T-0521, D-0161): the memory the compiler places values in when they
 /// would be in a block's region but are lent to another thread (spec §22.12), which before
 /// went to the heap. Any thread may allocate and free in it at once, so every operation holds
 /// its lock, an atomic word; it is released when its block ends, all at once, as a region is.
@@ -23,11 +28,13 @@ const SHARED_BIG_HEADER: usize = 32
 /// Its memory comes from the C heap, not the thread's region stack, so which thread grows what
 /// does not matter. A small block, under `SHARED_BIG`, is rounded up to 16 bytes and bumped
 /// from a chunk; freed, it is kept by size class for a later block, or moves the bump back if
-/// it was the last. A big block is a `malloc` of its own, rounded up to a power of two, so
-/// that freed, it is kept with its pages for the next big block of its class: a list rebuilt
-/// every frame takes the same memory every frame and faults no page in, where the heap gave a
-/// 2 MB block back and took a fresh one (T-0525). Where memory is checked (AddressSanitizer,
-/// memory tracking), every block is its own `malloc`, freed when it is freed.
+/// it was the last. A big block is a `malloc` of its own, of the size asked; freed, it is kept
+/// with its pages for the next big block it holds: a list rebuilt every frame takes the same
+/// memory every frame and faults no page in, where the heap gave a 2 MB block back and took a
+/// fresh one (T-0525). A big block grown is grown by the heap's `realloc`, or moved into a kept
+/// block, and the block it leaves goes back to the heap, so an array that doubles leaves
+/// nothing held behind it (T-0539). Where memory is checked (AddressSanitizer, memory
+/// tracking), every block is its own `malloc`, freed when it is freed.
 pub(module) struct SharedArena {
     m_lock:  usize = 0
     m_chunk: ^mut u8 = null
@@ -38,7 +45,8 @@ pub(module) struct SharedArena {
     m_spare: ^mut ^mut u8 = null
     /// The big blocks in use, linked both ways through their headers.
     m_held:  ^mut u8 = null
-    /// Freed big blocks, one list per class, each exactly `2^k` bytes, linked through word 1.
+    /// Freed big blocks, one list per class, class `k` holding blocks of `2^k` to `2^(k+1)`
+    /// bytes, linked through word 1, the capacity in word 2.
     m_kept:  ^mut ^mut u8 = null
 
     fn lock(&mut self) {
@@ -105,37 +113,140 @@ pub(module) struct SharedArena {
         return t
     }
 
-    /// A big block of at least `size` bytes, a kept one where its class has one, listed held.
-    fn big_alloc(&mut self, size: usize) -> ^mut u8 in self@* {
-        let checked = SharedArena::checked()
-        let k = SharedArena::class_up(size)
-        let cap = if checked {
-            size
-        } else {
-            1 as usize << k
+    /// The smallest kept big block that holds `size` bytes, taken off its list; null if none
+    /// does. A block asked for new is given one at most `SHARED_NEW_SPARE` times its size,
+    /// the most a block was rounded up when blocks were powers of two: with no bound a 480 KB
+    /// list took the 2 MB block a list rebuilt each frame had left, and that list then took
+    /// fresh memory. A block growing (`grown`) is given one up to `SHARED_GROW_SPARE` times,
+    /// as it is on its way there: a list rebuilt each frame takes last frame's 2 MB block once
+    /// it passes 512 KB, where growing through the heap faulted its 1 MB step in every frame.
+    /// Measured on the langbench ECS (T-0539): with no bound on growing the serial run held 45.5
+    /// MiB, with twice 37.1 but three times the faults and 6% slower, with four times 40.1 MiB
+    /// and as fast as before.
+    fn take_kept(&mut self, size: usize, grown: bool) -> ^mut u8 in self@* {
+        if m_kept == null {
+            return null
         }
-        let mut block: ^mut u8 = null
-        if !checked && m_kept != null && k < SHARED_CLASSES {
-            unsafe {
-                block = m_kept[k]
-                if block != null {
-                    m_kept[k] = (block as ^mut ^mut u8)[1]
+        let most = size * if grown {
+            SHARED_GROW_SPARE
+        } else {
+            SHARED_NEW_SPARE
+        }
+        let mut k = SharedArena::class_of(size)
+        let last = SharedArena::class_of(most)
+        while k <= last && k < SHARED_CLASSES {
+            // The best in this class: the smallest that fits, and the one before it.
+            let mut best: ^mut u8 = null
+            let mut best_prev: ^mut u8 = null
+            let mut best_cap: usize = 0
+            let mut prev: ^mut u8 = null
+            let mut b = unsafe {
+                m_kept[k]
+            }
+            while b != null {
+                let cap = unsafe {
+                    (b as ^mut usize)[2]
+                }
+                if cap >= size && cap <= most && (best == null || cap < best_cap) {
+                    best = b
+                    best_prev = prev
+                    best_cap = cap
+                }
+                prev = b
+                b = unsafe {
+                    (b as ^mut ^mut u8)[1]
                 }
             }
+            if best != null {
+                unsafe {
+                    let next = (best as ^mut ^mut u8)[1]
+                    if best_prev == null {
+                        m_kept[k] = next
+                    } else {
+                        (best_prev as ^mut ^mut u8)[1] = next
+                    }
+                }
+                // A kept block is the arena's, which the tie walk cannot see through the table.
+                return unsafe {
+                    best
+                }
+            }
+            k += 1
         }
-        if block == null {
-            block = c_malloc(SHARED_BIG_HEADER + cap)
-        }
+        return null
+    }
+
+    /// `block` listed first among the big blocks held.
+    fn hold(&mut self, block: ^mut u8) {
         unsafe {
             let links = block as ^mut ^mut u8
             links[0] = null
             links[1] = m_held
-            (block as ^mut usize)[2] = cap
             if m_held != null {
                 (m_held as ^mut ^mut u8)[0] = block
             }
+            m_held = block
         }
-        m_held = block
+    }
+
+    /// `block` taken off the list of big blocks held.
+    fn unhold(&mut self, block: ^mut u8) {
+        unsafe {
+            let links = block as ^mut ^mut u8
+            let prev = links[0]
+            let next = links[1]
+            if prev == null {
+                m_held = next
+            } else {
+                (prev as ^mut ^mut u8)[1] = next
+            }
+            if next != null {
+                (next as ^mut ^mut u8)[0] = prev
+            }
+        }
+    }
+
+    /// A big block of at least `size` bytes, a kept one where one holds it, listed held. A new
+    /// one is exactly `size` bytes, not rounded up: what it holds over is what the heap's
+    /// would (T-0539).
+    fn big_alloc(&mut self, size: usize) -> ^mut u8 in self@* {
+        let mut block: ^mut u8 = null
+        if !SharedArena::checked() {
+            block = self.take_kept(size, false)
+        }
+        if block == null {
+            block = c_malloc(SHARED_BIG_HEADER + size)
+            unsafe {
+                (block as ^mut usize)[2] = size
+            }
+        }
+        self.hold(block)
+        return unsafe {
+            &mut block[SHARED_BIG_HEADER]
+        }
+    }
+
+    /// The big block `p` grown past its capacity to `new_size`, keeping its first `old_size`
+    /// bytes: into a kept block that holds it, or else by the heap's `realloc`, which may grow
+    /// it where it is. Either way the block it leaves goes back to the heap, not to the kept
+    /// lists: an array that doubles leaves 64 KiB, 128 KiB, ... behind it, which nothing asks
+    /// for again, and kept they were held until the scope ended (T-0539).
+    fn grow_big(&mut self, p: ^mut u8, old_size: usize, new_size: usize) -> ^mut u8 in (self@*, p@*) {
+        let old = SharedArena::big_header(p)
+        self.unhold(old)
+        let mut block = self.take_kept(new_size, true)
+        if block != null {
+            unsafe {
+                memcpy(&mut block[SHARED_BIG_HEADER], p, old_size)
+            }
+            c_free(old)
+        } else {
+            block = c_realloc(old, SHARED_BIG_HEADER + new_size)
+            unsafe {
+                (block as ^mut usize)[2] = new_size
+            }
+        }
+        self.hold(block)
         return unsafe {
             &mut block[SHARED_BIG_HEADER]
         }
@@ -153,23 +264,11 @@ pub(module) struct SharedArena {
         }
     }
 
-    /// A big block unlisted, and kept for the next of its class, or freed where memory is
+    /// A big block unlisted, and kept for the next that it holds, or freed where memory is
     /// checked.
     fn big_free(&mut self, p: ^mut u8) {
         let block = SharedArena::big_header(p)
-        unsafe {
-            let links = block as ^mut ^mut u8
-            let prev = links[0]
-            let next = links[1]
-            if prev == null {
-                m_held = next
-            } else {
-                (prev as ^mut ^mut u8)[1] = next
-            }
-            if next != null {
-                (next as ^mut ^mut u8)[0] = prev
-            }
-        }
+        self.unhold(block)
         let cap = SharedArena::big_cap(p)
         let k = SharedArena::class_of(cap)
         if SharedArena::checked() || k >= SHARED_CLASSES {
@@ -325,6 +424,11 @@ impl Allocator for SharedArena {
         if self.resize_locked(p, old_size, new_size, align) {
             self.unlock()
             return p
+        }
+        if !SharedArena::checked() && SharedArena::is_big(old_size, align) && SharedArena::is_big(new_size, align) {
+            let g = self.grow_big(p, old_size, new_size)
+            self.unlock()
+            return g
         }
         let q = self.alloc_locked(new_size, align)
         let kept = if old_size < new_size {
