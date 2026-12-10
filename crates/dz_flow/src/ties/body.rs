@@ -7038,8 +7038,10 @@ pub(crate) fn sends_to_self(table: &TypeTable, callee: &Callee, arg: usize) -> b
 /// Whether lending a container `&mut`, as argument `arg` of `call`, keeps what it holds
 /// (D-0097). Nothing can leave it there but what the callee's clauses say: a `&mut` cannot be
 /// kept, what its `sends` hands on is followed at the call ([`Analysis::region_clauses`]), and
-/// so is a result `in` its home. That needs clauses: a function value has none yet, and a C
-/// function's are unknown.
+/// so is a result `in` its home. That needs clauses: a C function's are unknown. A function
+/// value's are its type's, which every function it holds is held to (DZ0584, r120), and which
+/// the call follows as a direct call's (`signature_at`); a pointer to a C function has none
+/// (T-0550).
 pub(crate) fn lend_keeps(
     body: &Body,
     table: &TypeTable,
@@ -7048,8 +7050,9 @@ pub(crate) fn lend_keeps(
     arg: usize,
 ) -> bool {
     let hir::ExprKind::Call { callee, args } = &body.expr(call).kind else { return false };
-    if matches!(callee, Callee::Value(_)) {
-        return false;
+    if let Callee::Value(value) = callee {
+        let Ty::Fn { params, kills, .. } = body.ty(*value) else { return false };
+        return matches!(kills, ty::FnKills::Known { .. }) && arg < params.len();
     }
     let Some(signature) = call_signature(body, callee, args, call, table, res) else {
         return false;

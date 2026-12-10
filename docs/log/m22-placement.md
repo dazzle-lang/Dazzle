@@ -1445,3 +1445,12 @@ things in the way: lists assigned to the buffer's fields went to the heap (hande
 and lists are in `run_buffered`'s region. On Linux that costs what `alone` does, 6% more a
 frame and 28 MiB more than the shared region: transparent huge pages in the slots (T-0551).
 Windows is not measured yet.
+
+## T-0550: a container lent through a function value keeps its region (2026-12-10)
+
+`lend_keeps` gave up on a call through a function value, "a function value has none [clauses]
+yet", written a day before r120 gave function types `sends` and `in`, held to what they hold
+(DZ0584) and followed at the call by `signature_at`. So `ecs_frames`' command buffer, its
+contents handed to the world by `apply` and the world then lent to a system from a list, went
+to the heap. It reads the type's clauses now; a C function pointer's, unknown, still lose it.
+The test is on `ecs_frames` itself: a small program of the same shape did not reproduce it.

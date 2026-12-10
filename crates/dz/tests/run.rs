@@ -1075,6 +1075,37 @@ fn dz_placements_heap_lists_only_what_leaves_a_region() {
     assert_eq!(text.trim_end(), "17 allocations, none on the heap or in a shared region");
 }
 
+/// A container lent `&mut` through a function value keeps what was stored into it in its
+/// region, as through a call by name (T-0550): `ecs_frames`' command buffer, lent each pass to
+/// systems stored in a list after `apply` handed what it held to the world, stayed off the
+/// heap only when called by name. Only the lent form's world leaves a region.
+#[test]
+fn a_container_lent_through_a_function_value_keeps_its_region() {
+    let dir = repo_root().join("tests/bench_programs/ecs_frames");
+    let run = |heap: bool| {
+        let mut cmd = Command::new(dz());
+        cmd.arg("placements");
+        if heap {
+            cmd.arg("--heap");
+        }
+        let out = cmd.arg(&dir).output().expect("failed to run dz");
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        normalise(&String::from_utf8_lossy(&out.stdout))
+    };
+    let heap = run(true);
+    let lines: Vec<&str> = heap.lines().collect();
+    assert_eq!(lines.len(), 2, "{heap}");
+    assert!(
+        lines[0].ends_with("World  shared region: `run_lent`, lent to another thread"),
+        "{heap}"
+    );
+    let all = run(false);
+    for site in ["World  region: `run_buffered`", "Commands{…}  region: `run_buffered`"] {
+        assert!(all.lines().any(|l| l.ends_with(site)), "no `{site}`:\n{all}");
+    }
+    assert_eq!(all.matches("home: where `cmds` lives").count(), 2, "{all}");
+}
+
 /// A value in a generic body has its drop skipped per instance, by the instance's code
 /// (T-0147): `gathered<i32>`'s list is in a region and never dropped, and
 /// `gathered<String>`'s and `gathered<Noisy>`'s are, since their elements' drops do more
