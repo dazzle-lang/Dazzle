@@ -34,3 +34,5 @@ type equality, and the checker relied on that equality where it must not: throug
 argument, a `&mut`, the join of two branches or elements, and a trait method's or override's
 signature, a function's `kills` or `#[main_thread]` was dropped. That was a use after free,
 and a data race, in safe code. §6.7 now says where the clauses must agree.
+
+**Refined by D-0161 (r252, 2026-12-10), the user's call:** where this says what is given there "goes to the heap", what is lent now goes to the shared region of the scope it would be in, which any thread may grow; the heap only where it would not be in a region at all. What the clause means, what it keeps apart and what it is checked against are unchanged.

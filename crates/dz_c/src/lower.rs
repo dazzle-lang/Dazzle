@@ -266,6 +266,8 @@ struct Lower<'g, 'a> {
     /// a region for them.
     placement: Option<&'a dz_flow::placement::BodyPlacement>,
     regions: Vec<BlockId>,
+    /// The blocks that declare a shared region (T-0521).
+    shared: Vec<BlockId>,
     /// How many `unsafe` blocks, or an `unsafe` function, the code being lowered is inside.
     unsafe_depth: u32,
     temp: usize,
@@ -376,6 +378,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         regions: placement
             .map(dz_flow::placement::BodyPlacement::region_blocks)
             .unwrap_or_default(),
+        shared: placement.map(dz_flow::placement::BodyPlacement::shared_blocks).unwrap_or_default(),
         unsafe_depth,
         temp: 0,
         ret_c: String::new(),
@@ -1146,6 +1149,9 @@ impl<'g, 'a> Lower<'g, 'a> {
         if self.regions.contains(&id) {
             self.open_region(id);
         }
+        if self.shared.contains(&id) {
+            self.open_shared(id);
+        }
         let block = self.body.block(id);
         let n = block.stmts.len();
         for (i, &s) in block.stmts.iter().enumerate() {
@@ -1423,6 +1429,20 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
     }
 
+    /// Declares the shared region of block `id` (T-0521): a `SharedArena`, dropped after every
+    /// value the block placed in it, as a region is.
+    fn open_shared(&mut self, id: BlockId) {
+        let Some(sym) = self.g.res.lookup(self.g.res.prelude, "SharedArena") else { return };
+        let ty = Ty::Named { sym, args: Vec::new() };
+        let c = self.g.c_ty(&ty);
+        let v = self.g.default_value(&ty);
+        let name = shared_name(id);
+        self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(v) });
+        if let Some(glue) = self.g.drop_glue(&ty) {
+            self.scopes.last_mut().unwrap().drops.insert(0, (Expr::raw(name).addr(), glue));
+        }
+    }
+
     /// A constant's value as a C initializer, when it is an array whose elements are all
     /// literals, which C can place in read-only data: `{ { 1, 2 } }`. `None` for anything
     /// else, which is computed when it is read.
@@ -1477,6 +1497,16 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let arena = Ty::Named { sym, args: Vec::new() };
                 let r = Ty::Ref { mutable: true, inner: std::rc::Rc::new(arena) };
                 let v = Expr::raw(region_name(block)).addr();
+                let ty = self.g.allocator_ptr();
+                self.coerce(v, &r, &ty)
+            }
+            Some(Placed::Shared(block)) if self.shared.contains(&block) => {
+                let Some(sym) = self.g.res.lookup(self.g.res.prelude, "SharedArena") else {
+                    return self.heap_placement();
+                };
+                let arena = Ty::Named { sym, args: Vec::new() };
+                let r = Ty::Ref { mutable: true, inner: std::rc::Rc::new(arena) };
+                let v = Expr::raw(shared_name(block)).addr();
                 let ty = self.g.allocator_ptr();
                 self.coerce(v, &r, &ty)
             }
@@ -7486,6 +7516,11 @@ const OUT_ERROR: &str = "dz_err";
 /// The C name of block `id`'s region.
 fn region_name(id: BlockId) -> String {
     format!("dz_region{}", id.index())
+}
+
+/// The C name of block `id`'s shared region (T-0521).
+fn shared_name(id: BlockId) -> String {
+    format!("dz_shared{}", id.index())
 }
 
 /// Whether the optional `o`, holding an `inner`, holds one, and the value it holds: its

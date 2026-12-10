@@ -921,7 +921,9 @@ fn callee_site<'a>(a: &'a Analysis, file: FileId, text: &str, name: Span) -> Opt
 fn with_memory(hover: Option<String>, site: Option<&Site>) -> Option<String> {
     let Some(site) = site else { return hover };
     let meaning = match &site.decision {
-        Decision::Region { .. } => " — freed all at once when that scope ends",
+        Decision::Region { .. } | Decision::Shared { .. } => {
+            " — freed all at once when that scope ends"
+        }
         Decision::Result { .. } => {
             " — built in the caller's memory, so returning it copies nothing"
         }

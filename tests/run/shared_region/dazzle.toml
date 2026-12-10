@@ -1,0 +1,6 @@
+[module]
+name    = "shared_region"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

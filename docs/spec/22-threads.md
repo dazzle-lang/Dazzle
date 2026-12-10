@@ -299,19 +299,20 @@ thread's; which types synchronise is `std`'s to say, with a trait of its own no 
 
 ## 22.6 Placement
 
-Anything a parallel call receives by value or as `&mut`, and what it builds there, is placed
-as for code the compiler cannot see (§14.6): on the heap, or in the worker's own pool, and
-never in the region of the code that started it, whose arena another worker may be growing at
-the same moment. Each worker has its own region pool. A value `spawn` takes is already on
-the heap, since it outlives every region. So, for `parallel for`, is what a pass makes, and a
-container whose elements a pass is given as `&mut` and may grow.
+A region is grown only by the thread that opened it: its memory is that thread's. So what
+another thread may grow is never in one. What a parallel call is lent as `&mut`, and a
+container whose elements a pass of a `parallel for` is given as `&mut` and may grow, are in
+the **shared region** of the scope whose region they would be in: a second region of that
+scope, opened and ended with it, which any thread may grow, each allocation taking a lock.
+What a parallel call is given by value, and what it builds there, is placed as for code the
+compiler cannot see (§14.6): on the heap. So is what a pass of a `parallel for` makes, since
+a pass runs on a worker, and a value `spawn` takes, since it outlives every region. Each
+worker has its own region pool for what it makes and keeps. `[DECIDED — D-0161]`
 
 A container that reaches a `parallel` call or a `parallel for` from further out, through a
-parameter, is placed
-by a caller that cannot see the block: `lends` in the signature tells it (§22.12), and it puts
-that container on the heap. So a region is only ever grown by the thread that opened it, and
-nothing is locked or checked at run time: a program pays for threads only in what it gives
-them.
+parameter, is placed by a caller that cannot see the block: `lends` in the signature tells it
+(§22.12), and it puts that container in its scope's shared region. Only a scope that lends
+something has a shared region, so a program pays for threads only in what it gives them.
 
 ## 22.7 Closures in parallel code
 
@@ -517,7 +518,7 @@ fn game_loop(w: &mut World) kills w.positions@items, w.velocities@items lends w 
 }
 
 fn main() {
-    let mut w = World{ … }          // on the heap: `game_loop` lends what it is given
+    let mut w = World{ … }          // in main's shared region: `game_loop` lends what it is given
     game_loop(&mut w)
 }
 ```
@@ -525,8 +526,9 @@ fn main() {
 - **`lends p`** says that some call in a `parallel` block, or a pass of a `parallel for`,
   writes what `p` reaches, and may grow it: written through `&mut`, a `&mut self` receiver or a
   view, or an element of it given to each pass as `&mut`, directly or through a function that
-  `lends` it in turn. A caller puts what it gives there on the heap where the function may grow
-  it, which its `kills` clause says.
+  `lends` it in turn. A caller puts what it gives there in its scope's shared region (§22.6)
+  where the function may grow it, which its `kills` clause says; where it would not be in a
+  region at all, a result or a home, on the heap. `[DECIDED — D-0161]`
 - **A caller gives nothing else that reaches it** (DZ0434). The function is checked once, with
   its parameters taken as separate, so `both(&mut xs, &xs)` would have another thread write
   `xs` while the function reads it. The same value twice, a value beside a struct it is a field
@@ -545,7 +547,7 @@ fn main() {
   parenthesised, as `kills` is there (§6.7). A function fits a type that lends at least what
   it does, parameter by position, so one that lends nothing fits any; one that lends more
   than the type says is refused (DZ0428). A call through a value reads the type's `lends`
-  as a call by name reads the function's: the same values go to the heap, the same arguments
+  as a call by name reads the function's: the same values go to a shared region, the same arguments
   are kept apart, and the caller's clause says so. A pointer to a C function lends nothing.
   `[DECIDED — D-0129]`
 - An implementation of a trait method, or an override, lends only what the method it

@@ -720,15 +720,17 @@ explicit allocator parameter (D-0010, §14.1) and `Allocators::Temp` in user cod
 | never leaves its scope | that scope's **region**, released in one step when the scope ends |
 | is returned | **wherever the caller wants the result**, passed to the function out of sight |
 | is the contents of a container emptied only all at once | an **arena that container owns**, reset when it is cleared (so far a private `List` field: T-0120) |
+| never leaves its scope, but another thread may grow it | that scope's **shared region**, which any thread may grow, released with the scope (§22.6) |
 | anything else | **the heap** |
 
 - **A placement is checked like a reference** (§6.7): a region is a tie that dies when its
   scope ends, so a placement that would leave a value in memory that dies too soon fails the
   check, and the value goes to the heap. No placement changes what a program does when it
   runs; `#[no_heap]`, below, is the one place it can decide whether a program compiles.
-- **What code running at the same time receives** is placed as for code the compiler cannot
-  see: on the heap or in the worker's own region pool, never in a region another worker may
-  be growing (§22.6). `[DECIDED — D-0096]`
+- **What code running at the same time receives** is never in a region another thread may
+  be growing (§22.6): what it is lent `&mut` is in a shared region, what it is given by
+  value on the heap, and what it makes in the worker's own region pool.
+  `[DECIDED — D-0096, D-0161]`
 - **A value's owned parts live where the value lives.** A constructor and `clone` build into
   wherever `self` is placed.
 - **A copy is a value of its own**, placed like any other, never where the value it copies

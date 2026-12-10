@@ -1,0 +1,411 @@
+/// The size classes a shared region keeps freed blocks in, one for each bit width.
+const SHARED_CLASSES: usize = 48
+
+/// Allocations at least this big are big blocks of their own (`SharedArena`).
+const SHARED_BIG: usize = 65536
+
+/// The smallest chunk a shared region takes for its small blocks, and the largest it grows to.
+const SHARED_CHUNK: usize = 65536
+const SHARED_CHUNK_MAX: usize = 1048576
+
+/// Bytes at the start of a chunk: the chunk before it and its capacity.
+const SHARED_CHUNK_HEADER: usize = 16
+
+/// Bytes at the start of a big block: the big blocks held before and after it, its capacity,
+/// and one word to keep what follows aligned to 16.
+const SHARED_BIG_HEADER: usize = 32
+
+/// A shared region (T-0521, a prototype): the memory the compiler places values in when they
+/// would be in a block's region but are lent to another thread (spec §22.12), which before
+/// went to the heap. Any thread may allocate and free in it at once, so every operation holds
+/// its lock, an atomic word; it is released when its block ends, all at once, as a region is.
+///
+/// Its memory comes from the C heap, not the thread's region stack, so which thread grows what
+/// does not matter. A small block, under `SHARED_BIG`, is rounded up to 16 bytes and bumped
+/// from a chunk; freed, it is kept by size class for a later block, or moves the bump back if
+/// it was the last. A big block is a `malloc` of its own, rounded up to a power of two, so
+/// that freed, it is kept with its pages for the next big block of its class: a list rebuilt
+/// every frame takes the same memory every frame and faults no page in, where the heap gave a
+/// 2 MB block back and took a fresh one (T-0525). Where memory is checked (AddressSanitizer,
+/// memory tracking), every block is its own `malloc`, freed when it is freed.
+pub(module) struct SharedArena {
+    m_lock:  usize = 0
+    m_chunk: ^mut u8 = null
+    m_used:  usize = 0
+    m_cap:   usize = 0
+    /// Freed small blocks, one list per class, linked through their first word; class `k`
+    /// holds blocks of at least `2^k` bytes, and a block's second word is its size.
+    m_spare: ^mut ^mut u8 = null
+    /// The big blocks in use, linked both ways through their headers.
+    m_held:  ^mut u8 = null
+    /// Freed big blocks, one list per class, each exactly `2^k` bytes, linked through word 1.
+    m_kept:  ^mut ^mut u8 = null
+
+    fn lock(&mut self) {
+        let word: ^mut usize = &mut m_lock
+        let free: usize = 0
+        let held: usize = 1
+        let from: ^usize = &free
+        let to: ^usize = &held
+        loop {
+            let mut out: usize = 1
+            let at: ^mut usize = &mut out
+            unsafe {
+                atomic_compare_exchange(word as ^mut u8, from as ^u8, to as ^u8, at as ^mut u8, sizeof(usize))
+            }
+            if out == 0 {
+                return
+            }
+        }
+    }
+
+    fn unlock(&mut self) {
+        let word: ^mut usize = &mut m_lock
+        let free: usize = 0
+        let from: ^usize = &free
+        unsafe {
+            atomic_store(word as ^mut u8, from as ^u8, sizeof(usize))
+        }
+    }
+
+    /// Whether memory is checked, so every block is its own and is freed at once.
+    fn checked() -> bool {
+        #if TRACK_MEMORY {
+            return true
+        }
+        return memory_checking()
+    }
+
+    fn is_big(size: usize, align: usize) -> bool {
+        return size >= SHARED_BIG || align > 16 || SharedArena::checked()
+    }
+
+    /// The class every block of which holds `size` bytes: the one above its bit width.
+    fn class_up(size: usize) -> usize {
+        if size <= 1 {
+            return 0
+        }
+        return (64 - ((size - 1) as u64).leading_zeros()) as usize
+    }
+
+    /// The class a block of `size` bytes is kept in: its bit width.
+    fn class_of(size: usize) -> usize {
+        return (63 - ((size | 1) as u64).leading_zeros()) as usize
+    }
+
+    fn table() -> ^mut ^mut u8 {
+        let t = unsafe {
+            c_malloc(SHARED_CLASSES * sizeof(usize)) as ^mut ^mut u8
+        }
+        for i in 0..SHARED_CLASSES {
+            unsafe {
+                t[i] = null
+            }
+        }
+        return t
+    }
+
+    /// A big block of at least `size` bytes, a kept one where its class has one, listed held.
+    fn big_alloc(&mut self, size: usize) -> ^mut u8 in self@* {
+        let checked = SharedArena::checked()
+        let k = SharedArena::class_up(size)
+        let cap = if checked {
+            size
+        } else {
+            1 as usize << k
+        }
+        let mut block: ^mut u8 = null
+        if !checked && m_kept != null && k < SHARED_CLASSES {
+            unsafe {
+                block = m_kept[k]
+                if block != null {
+                    m_kept[k] = (block as ^mut ^mut u8)[1]
+                }
+            }
+        }
+        if block == null {
+            block = c_malloc(SHARED_BIG_HEADER + cap)
+        }
+        unsafe {
+            let links = block as ^mut ^mut u8
+            links[0] = null
+            links[1] = m_held
+            (block as ^mut usize)[2] = cap
+            if m_held != null {
+                (m_held as ^mut ^mut u8)[0] = block
+            }
+        }
+        m_held = block
+        return unsafe {
+            &mut block[SHARED_BIG_HEADER]
+        }
+    }
+
+    fn big_header(p: ^mut u8) -> ^mut u8 in p@* {
+        return unsafe {
+            (p as usize - SHARED_BIG_HEADER) as ^mut u8
+        }
+    }
+
+    fn big_cap(p: ^mut u8) -> usize {
+        return unsafe {
+            (SharedArena::big_header(p) as ^mut usize)[2]
+        }
+    }
+
+    /// A big block unlisted, and kept for the next of its class, or freed where memory is
+    /// checked.
+    fn big_free(&mut self, p: ^mut u8) {
+        let block = SharedArena::big_header(p)
+        unsafe {
+            let links = block as ^mut ^mut u8
+            let prev = links[0]
+            let next = links[1]
+            if prev == null {
+                m_held = next
+            } else {
+                (prev as ^mut ^mut u8)[1] = next
+            }
+            if next != null {
+                (next as ^mut ^mut u8)[0] = prev
+            }
+        }
+        let cap = SharedArena::big_cap(p)
+        let k = SharedArena::class_of(cap)
+        if SharedArena::checked() || k >= SHARED_CLASSES {
+            c_free(block)
+            return
+        }
+        if m_kept == null {
+            m_kept = SharedArena::table()
+        }
+        unsafe {
+            (block as ^mut ^mut u8)[1] = m_kept[k]
+            m_kept[k] = block
+        }
+    }
+
+    /// A small block of `size` bytes, a multiple of 16: a kept one, or bumped.
+    fn small_alloc(&mut self, size: usize) -> ^mut u8 in self@* {
+        if m_spare != null {
+            let k = SharedArena::class_up(size)
+            unsafe {
+                let mut p = m_spare[k]
+                let mut at = k
+                if p == null && k > 0 && m_spare[k - 1] != null && (m_spare[k - 1] as ^mut usize)[1] >= size {
+                    at = k - 1
+                    p = m_spare[at]
+                }
+                if p != null {
+                    m_spare[at] = (p as ^mut ^mut u8)[0]
+                    return p
+                }
+            }
+        }
+        if m_chunk == null || m_used + size > m_cap {
+            let mut cap = if m_cap * 2 > SHARED_CHUNK {
+                m_cap * 2
+            } else {
+                SHARED_CHUNK
+            }
+            if cap > SHARED_CHUNK_MAX {
+                cap = SHARED_CHUNK_MAX
+            }
+            if cap < SHARED_CHUNK_HEADER + size {
+                cap = SHARED_CHUNK_HEADER + size
+            }
+            let chunk = c_malloc(cap)
+            unsafe {
+                (chunk as ^mut ^mut u8)[0] = m_chunk
+                (chunk as ^mut usize)[1] = cap
+            }
+            m_chunk = chunk
+            m_cap = cap
+            m_used = SHARED_CHUNK_HEADER
+        }
+        let p: ^mut u8 = unsafe {
+            &mut m_chunk[m_used]
+        }
+        m_used += size
+        return unsafe {
+            p
+        }
+    }
+
+    /// Whether `p`, of `size` bytes, is the last small block bumped.
+    fn is_last(&self, p: ^mut u8, size: usize) -> bool {
+        return m_chunk != null && p as usize + size == m_chunk as usize + m_used
+    }
+
+    fn small_free(&mut self, p: ^mut u8, size: usize) {
+        if self.is_last(p, size) {
+            m_used -= size
+            return
+        }
+        if m_spare == null {
+            m_spare = SharedArena::table()
+        }
+        let k = SharedArena::class_of(size)
+        unsafe {
+            (p as ^mut ^mut u8)[0] = m_spare[k]
+            (p as ^mut usize)[1] = size
+            m_spare[k] = p
+        }
+    }
+
+    fn rounded(size: usize) -> usize {
+        let s = (size + 15) / 16 * 16
+        return if s == 0 {
+            16
+        } else {
+            s
+        }
+    }
+
+    fn alloc_locked(&mut self, size: usize, align: usize) -> ^mut u8 in self@* {
+        if SharedArena::is_big(size, align) {
+            return self.big_alloc(size)
+        }
+        return self.small_alloc(SharedArena::rounded(size))
+    }
+
+    fn free_locked(&mut self, p: ^mut u8, size: usize, align: usize) {
+        if SharedArena::is_big(size, align) {
+            self.big_free(p)
+        } else {
+            self.small_free(p, SharedArena::rounded(size))
+        }
+    }
+
+    /// Whether `p` grows or shrinks to `new_size` where it is, the lock held.
+    fn resize_locked(&mut self, p: ^mut u8, old_size: usize, new_size: usize, align: usize) -> bool {
+        let old_big = SharedArena::is_big(old_size, align)
+        let new_big = SharedArena::is_big(new_size, align)
+        if old_big && new_big {
+            return !SharedArena::checked() && new_size <= SharedArena::big_cap(p)
+        }
+        if old_big || new_big {
+            return false
+        }
+        let old_r = SharedArena::rounded(old_size)
+        let new_r = SharedArena::rounded(new_size)
+        if old_r == new_r {
+            return true
+        }
+        if self.is_last(p, old_r) && m_used - old_r + new_r <= m_cap {
+            m_used = m_used - old_r + new_r
+            return true
+        }
+        return false
+    }
+}
+
+impl Allocator for SharedArena {
+    fn alloc(&mut self, size: usize, align: usize, _loc: SourceLocation) -> ^mut u8 {
+        self.lock()
+        let p = self.alloc_locked(size, align)
+        self.unlock()
+        return p
+    }
+
+    fn realloc(
+        &mut self,
+        p: ^mut u8,
+        old_size: usize,
+        new_size: usize,
+        align: usize,
+        _loc: SourceLocation
+    ) -> ^mut u8 in (self@*, p@*) {
+        self.lock()
+        if p == null {
+            let q = self.alloc_locked(new_size, align)
+            self.unlock()
+            return q
+        }
+        if self.resize_locked(p, old_size, new_size, align) {
+            self.unlock()
+            return p
+        }
+        let q = self.alloc_locked(new_size, align)
+        let kept = if old_size < new_size {
+            old_size
+        } else {
+            new_size
+        }
+        unsafe {
+            memcpy(q, p, kept)
+        }
+        self.free_locked(p, old_size, align)
+        self.unlock()
+        return q
+    }
+
+    fn free(&mut self, p: ^mut u8, size: usize, align: usize, _loc: SourceLocation) {
+        if p == null {
+            return
+        }
+        self.lock()
+        self.free_locked(p, size, align)
+        self.unlock()
+    }
+
+    fn resize_in_place(&mut self, p: ^mut u8, old_size: usize, new_size: usize, align: usize) -> bool {
+        if p == null {
+            return false
+        }
+        self.lock()
+        let done = self.resize_locked(p, old_size, new_size, align)
+        self.unlock()
+        return done
+    }
+
+    fn scoped(&self) -> bool {
+        return true
+    }
+}
+
+impl Drop for SharedArena {
+    /// Everything it holds back to the heap: its big blocks held and kept, its chunks, its
+    /// tables. No thread uses it by now: it ends with the block that lent what is in it, after
+    /// every thread it was lent to was joined.
+    fn drop(&mut self) {
+        let mut block = m_held
+        while block != null {
+            let next = unsafe {
+                (block as ^mut ^mut u8)[1]
+            }
+            c_free(block)
+            block = next
+        }
+        if m_kept != null {
+            for k in 0..SHARED_CLASSES {
+                let mut b = unsafe {
+                    m_kept[k]
+                }
+                while b != null {
+                    let next = unsafe {
+                        (b as ^mut ^mut u8)[1]
+                    }
+                    c_free(b)
+                    b = next
+                }
+            }
+            c_free(unsafe {
+                m_kept as ^mut u8
+            })
+        }
+        if m_spare != null {
+            c_free(unsafe {
+                m_spare as ^mut u8
+            })
+        }
+        let mut chunk = m_chunk
+        while chunk != null {
+            let prev = unsafe {
+                (chunk as ^mut ^mut u8)[0]
+            }
+            c_free(chunk)
+            chunk = prev
+        }
+    }
+}

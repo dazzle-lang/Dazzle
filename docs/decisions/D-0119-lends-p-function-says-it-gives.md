@@ -43,3 +43,5 @@ it may grow.
 
 **Answered in r169** by [D-0129](D-0129-function-type-says-lends.md): a function type says
 `lends`, so a lending function is a value of a type that says so.
+
+**Refined by D-0161 (r252, 2026-12-10), the user's call:** where this says "callers put what they give there on the heap", what is lent now goes to the shared region of the scope it would be in, which any thread may grow; the heap only where it would not be in a region at all. What the clause means, what it keeps apart and what it is checked against are unchanged.

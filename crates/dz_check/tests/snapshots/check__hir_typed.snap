@@ -20212,10 +20212,1039 @@ body static SCOPE_POOL -> void
       #14 (default)
       #15 (default)
       #16 (default)
+body const SHARED_CLASSES -> void
+  block
+    int 48: usize
+body const SHARED_BIG -> void
+  block
+    int 65536: usize
+body const SHARED_CHUNK -> void
+  block
+    int 65536: usize
+body const SHARED_CHUNK_MAX -> void
+  block
+    int 1048576: usize
+body const SHARED_CHUNK_HEADER -> void
+  block
+    int 16: usize
+body const SHARED_BIG_HEADER -> void
+  block
+    int 32: usize
+body field-default SharedArena.0 -> void
+  block
+    int 0: usize
+body field-default SharedArena.1 -> void
+  block
+    null: ^mut u8
+body field-default SharedArena.2 -> void
+  block
+    int 0: usize
+body field-default SharedArena.3 -> void
+  block
+    int 0: usize
+body field-default SharedArena.4 -> void
+  block
+    null: ^mut ^mut u8
+body field-default SharedArena.5 -> void
+  block
+    null: ^mut u8
+body field-default SharedArena.6 -> void
+  block
+    null: ^mut ^mut u8
+body method SharedArena::lock -> void
+  param _0 self: SharedArena
+  block
+    let _1 word: ^mut usize
+      ref mut: &mut usize
+        field #0: usize
+          local _0 self: SharedArena
+    let _2 free: usize
+      int 0: usize
+    let _3 held: usize
+      int 1: usize
+    let _4 from: ^usize
+      ref: &usize
+        local _2 free: usize
+    let _5 to: ^usize
+      ref: &usize
+        local _3 held: usize
+    while (forever)
+      bool true: bool
+      block
+        let _6 out: usize
+          int 1: usize
+        let _7 at: ^mut usize
+          ref mut: &mut usize
+            local _6 out: usize
+        block-value: void
+          block
+            call atomic_compare_exchange: void
+              cast: ^mut u8
+                local _1 word: ^mut usize
+              cast: ^u8
+                local _4 from: ^usize
+              cast: ^u8
+                local _5 to: ^usize
+              cast: ^mut u8
+                local _7 at: ^mut usize
+              type-query usize::size: usize
+        if: void
+          binary ==: bool
+            local _6 out: usize
+            int 0: usize
+          block
+            return: !
+body method SharedArena::unlock -> void
+  param _0 self: SharedArena
+  block
+    let _1 word: ^mut usize
+      ref mut: &mut usize
+        field #0: usize
+          local _0 self: SharedArena
+    let _2 free: usize
+      int 0: usize
+    let _3 from: ^usize
+      ref: &usize
+        local _2 free: usize
+    block-value: void
+      block
+        call atomic_store: void
+          cast: ^mut u8
+            local _1 word: ^mut usize
+          cast: ^u8
+            local _3 from: ^usize
+          type-query usize::size: usize
+body method SharedArena::checked -> bool
+  block
+    return: !
+      call memory_checking: bool
+body method SharedArena::is_big -> bool
+  param _0 size: usize
+  param _1 align: usize
+  block
+    return: !
+      binary ||: bool
+        binary ||: bool
+          binary >=: bool
+            local _0 size: usize
+            const SHARED_BIG: usize
+          binary >: bool
+            local _1 align: usize
+            int 16: usize
+        call-assoc SharedArena::checked: bool
+body method SharedArena::class_up -> usize
+  param _0 size: usize
+  block
+    if: void
+      binary <=: bool
+        local _0 size: usize
+        int 1: usize
+      block
+        return: !
+          int 0: usize
+    return: !
+      cast: usize
+        binary -: u32
+          int 64: u32
+          call-method Integer::leading_zeros: u32
+            cast: u64
+              binary -: usize
+                local _0 size: usize
+                int 1: usize
+body method SharedArena::class_of -> usize
+  param _0 size: usize
+  block
+    return: !
+      cast: usize
+        binary -: u32
+          int 63: u32
+          call-method Integer::leading_zeros: u32
+            cast: u64
+              binary |: usize
+                local _0 size: usize
+                int 1: usize
+body method SharedArena::table -> ^mut ^mut u8
+  block
+    let _0 t: ^mut ^mut u8
+      block-value: ^mut ^mut u8
+        block
+          cast: ^mut ^mut u8
+            call c_malloc: ^mut u8
+              binary *: usize
+                const SHARED_CLASSES: usize
+                type-query usize::size: usize
+    for _1 i
+      range: usize..usize
+        int 0: i32
+        const SHARED_CLASSES: usize
+      block
+        block-value: void
+          block
+            assign =
+              index: ^mut u8
+                local _0 t: ^mut ^mut u8
+                local _1 i: usize
+              null: ^mut u8
+    return: !
+      local _0 t: ^mut ^mut u8
+body method SharedArena::big_alloc -> ^mut u8
+  param _0 self: SharedArena
+  param _1 size: usize
+  block
+    let _2 checked: bool
+      call-assoc SharedArena::checked: bool
+    let _3 k: usize
+      call-assoc SharedArena::class_up: usize
+        local _1 size: usize
+    let _4 cap: usize
+      if: usize
+        local _2 checked: bool
+        block
+          local _1 size: usize
+        block
+          block-value: usize
+            block
+              binary <<: usize
+                cast: usize
+                  int 1: i32
+                local _3 k: usize
+    let _5 block: ^mut u8
+      null: ^mut u8
+    if: void
+      binary &&: bool
+        binary &&: bool
+          unary !: bool
+            local _2 checked: bool
+          binary !=: bool
+            field #6: ^mut ^mut u8
+              local _0 self: SharedArena
+            null: ^mut ^mut u8
+        binary <: bool
+          local _3 k: usize
+          const SHARED_CLASSES: usize
+      block
+        block-value: void
+          block
+            assign =
+              local _5 block: ^mut u8
+              index: ^mut u8
+                field #6: ^mut ^mut u8
+                  local _0 self: SharedArena
+                local _3 k: usize
+            if: void
+              binary !=: bool
+                local _5 block: ^mut u8
+                null: ^mut u8
+              block
+                assign =
+                  index: ^mut u8
+                    field #6: ^mut ^mut u8
+                      local _0 self: SharedArena
+                    local _3 k: usize
+                  index: ^mut u8
+                    cast: ^mut ^mut u8
+                      local _5 block: ^mut u8
+                    int 1: usize
+    if: void
+      binary ==: bool
+        local _5 block: ^mut u8
+        null: ^mut u8
+      block
+        assign =
+          local _5 block: ^mut u8
+          call c_malloc: ^mut u8
+            binary +: usize
+              const SHARED_BIG_HEADER: usize
+              local _4 cap: usize
+    block-value: void
+      block
+        let _6 links: ^mut ^mut u8
+          cast: ^mut ^mut u8
+            local _5 block: ^mut u8
+        assign =
+          index: ^mut u8
+            local _6 links: ^mut ^mut u8
+            int 0: usize
+          null: ^mut u8
+        assign =
+          index: ^mut u8
+            local _6 links: ^mut ^mut u8
+            int 1: usize
+          field #5: ^mut u8
+            local _0 self: SharedArena
+        assign =
+          index: usize
+            cast: ^mut usize
+              local _5 block: ^mut u8
+            int 2: usize
+          local _4 cap: usize
+        if: void
+          binary !=: bool
+            field #5: ^mut u8
+              local _0 self: SharedArena
+            null: ^mut u8
+          block
+            assign =
+              index: ^mut u8
+                cast: ^mut ^mut u8
+                  field #5: ^mut u8
+                    local _0 self: SharedArena
+                int 0: usize
+              local _5 block: ^mut u8
+    assign =
+      field #5: ^mut u8
+        local _0 self: SharedArena
+      local _5 block: ^mut u8
+    return: !
+      block-value: &mut u8
+        block
+          ref mut: &mut u8
+            index: u8
+              local _5 block: ^mut u8
+              const SHARED_BIG_HEADER: usize
+body method SharedArena::big_header -> ^mut u8
+  param _0 p: ^mut u8
+  block
+    return: !
+      block-value: ^mut u8
+        block
+          cast: ^mut u8
+            binary -: usize
+              cast: usize
+                local _0 p: ^mut u8
+              const SHARED_BIG_HEADER: usize
+body method SharedArena::big_cap -> usize
+  param _0 p: ^mut u8
+  block
+    return: !
+      block-value: usize
+        block
+          index: usize
+            cast: ^mut usize
+              call-assoc SharedArena::big_header: ^mut u8
+                local _0 p: ^mut u8
+            int 2: usize
+body method SharedArena::big_free -> void
+  param _0 self: SharedArena
+  param _1 p: ^mut u8
+  block
+    let _2 block: ^mut u8
+      call-assoc SharedArena::big_header: ^mut u8
+        local _1 p: ^mut u8
+    block-value: void
+      block
+        let _3 links: ^mut ^mut u8
+          cast: ^mut ^mut u8
+            local _2 block: ^mut u8
+        let _4 prev: ^mut u8
+          index: ^mut u8
+            local _3 links: ^mut ^mut u8
+            int 0: usize
+        let _5 next: ^mut u8
+          index: ^mut u8
+            local _3 links: ^mut ^mut u8
+            int 1: usize
+        if: void
+          binary ==: bool
+            local _4 prev: ^mut u8
+            null: ^mut u8
+          block
+            assign =
+              field #5: ^mut u8
+                local _0 self: SharedArena
+              local _5 next: ^mut u8
+          block
+            block-value: void
+              block
+                assign =
+                  index: ^mut u8
+                    cast: ^mut ^mut u8
+                      local _4 prev: ^mut u8
+                    int 1: usize
+                  local _5 next: ^mut u8
+        if: void
+          binary !=: bool
+            local _5 next: ^mut u8
+            null: ^mut u8
+          block
+            assign =
+              index: ^mut u8
+                cast: ^mut ^mut u8
+                  local _5 next: ^mut u8
+                int 0: usize
+              local _4 prev: ^mut u8
+    let _6 cap: usize
+      call-assoc SharedArena::big_cap: usize
+        local _1 p: ^mut u8
+    let _7 k: usize
+      call-assoc SharedArena::class_of: usize
+        local _6 cap: usize
+    if: void
+      binary ||: bool
+        call-assoc SharedArena::checked: bool
+        binary >=: bool
+          local _7 k: usize
+          const SHARED_CLASSES: usize
+      block
+        call c_free: void
+          local _2 block: ^mut u8
+        return: !
+    if: void
+      binary ==: bool
+        field #6: ^mut ^mut u8
+          local _0 self: SharedArena
+        null: ^mut ^mut u8
+      block
+        assign =
+          field #6: ^mut ^mut u8
+            local _0 self: SharedArena
+          call-assoc SharedArena::table: ^mut ^mut u8
+    block-value: void
+      block
+        assign =
+          index: ^mut u8
+            cast: ^mut ^mut u8
+              local _2 block: ^mut u8
+            int 1: usize
+          index: ^mut u8
+            field #6: ^mut ^mut u8
+              local _0 self: SharedArena
+            local _7 k: usize
+        assign =
+          index: ^mut u8
+            field #6: ^mut ^mut u8
+              local _0 self: SharedArena
+            local _7 k: usize
+          local _2 block: ^mut u8
+body method SharedArena::small_alloc -> ^mut u8
+  param _0 self: SharedArena
+  param _1 size: usize
+  block
+    if: void
+      binary !=: bool
+        field #4: ^mut ^mut u8
+          local _0 self: SharedArena
+        null: ^mut ^mut u8
+      block
+        let _2 k: usize
+          call-assoc SharedArena::class_up: usize
+            local _1 size: usize
+        block-value: void
+          block
+            let _3 p: ^mut u8
+              index: ^mut u8
+                field #4: ^mut ^mut u8
+                  local _0 self: SharedArena
+                local _2 k: usize
+            let _4 at: usize
+              local _2 k: usize
+            if: void
+              binary &&: bool
+                binary &&: bool
+                  binary &&: bool
+                    binary ==: bool
+                      local _3 p: ^mut u8
+                      null: ^mut u8
+                    binary >: bool
+                      local _2 k: usize
+                      int 0: usize
+                  binary !=: bool
+                    index: ^mut u8
+                      field #4: ^mut ^mut u8
+                        local _0 self: SharedArena
+                      binary -: usize
+                        local _2 k: usize
+                        int 1: usize
+                    null: ^mut u8
+                binary >=: bool
+                  index: usize
+                    cast: ^mut usize
+                      index: ^mut u8
+                        field #4: ^mut ^mut u8
+                          local _0 self: SharedArena
+                        binary -: usize
+                          local _2 k: usize
+                          int 1: usize
+                    int 1: usize
+                  local _1 size: usize
+              block
+                assign =
+                  local _4 at: usize
+                  binary -: usize
+                    local _2 k: usize
+                    int 1: usize
+                assign =
+                  local _3 p: ^mut u8
+                  index: ^mut u8
+                    field #4: ^mut ^mut u8
+                      local _0 self: SharedArena
+                    local _4 at: usize
+            if: void
+              binary !=: bool
+                local _3 p: ^mut u8
+                null: ^mut u8
+              block
+                assign =
+                  index: ^mut u8
+                    field #4: ^mut ^mut u8
+                      local _0 self: SharedArena
+                    local _4 at: usize
+                  index: ^mut u8
+                    cast: ^mut ^mut u8
+                      local _3 p: ^mut u8
+                    int 0: usize
+                return: !
+                  local _3 p: ^mut u8
+    if: void
+      binary ||: bool
+        binary ==: bool
+          field #1: ^mut u8
+            local _0 self: SharedArena
+          null: ^mut u8
+        binary >: bool
+          binary +: usize
+            field #2: usize
+              local _0 self: SharedArena
+            local _1 size: usize
+          field #3: usize
+            local _0 self: SharedArena
+      block
+        let _5 cap: usize
+          if: usize
+            binary >: bool
+              binary *: usize
+                field #3: usize
+                  local _0 self: SharedArena
+                int 2: usize
+              const SHARED_CHUNK: usize
+            block
+              binary *: usize
+                field #3: usize
+                  local _0 self: SharedArena
+                int 2: usize
+            block
+              block-value: usize
+                block
+                  const SHARED_CHUNK: usize
+        if: void
+          binary >: bool
+            local _5 cap: usize
+            const SHARED_CHUNK_MAX: usize
+          block
+            assign =
+              local _5 cap: usize
+              const SHARED_CHUNK_MAX: usize
+        if: void
+          binary <: bool
+            local _5 cap: usize
+            binary +: usize
+              const SHARED_CHUNK_HEADER: usize
+              local _1 size: usize
+          block
+            assign =
+              local _5 cap: usize
+              binary +: usize
+                const SHARED_CHUNK_HEADER: usize
+                local _1 size: usize
+        let _6 chunk: ^mut u8
+          call c_malloc: ^mut u8
+            local _5 cap: usize
+        block-value: void
+          block
+            assign =
+              index: ^mut u8
+                cast: ^mut ^mut u8
+                  local _6 chunk: ^mut u8
+                int 0: usize
+              field #1: ^mut u8
+                local _0 self: SharedArena
+            assign =
+              index: usize
+                cast: ^mut usize
+                  local _6 chunk: ^mut u8
+                int 1: usize
+              local _5 cap: usize
+        assign =
+          field #1: ^mut u8
+            local _0 self: SharedArena
+          local _6 chunk: ^mut u8
+        assign =
+          field #3: usize
+            local _0 self: SharedArena
+          local _5 cap: usize
+        assign =
+          field #2: usize
+            local _0 self: SharedArena
+          const SHARED_CHUNK_HEADER: usize
+    let _7 p: ^mut u8
+      block-value: &mut u8
+        block
+          ref mut: &mut u8
+            index: u8
+              field #1: ^mut u8
+                local _0 self: SharedArena
+              field #2: usize
+                local _0 self: SharedArena
+    assign +=
+      field #2: usize
+        local _0 self: SharedArena
+      local _1 size: usize
+    return: !
+      block-value: ^mut u8
+        block
+          local _7 p: ^mut u8
+body method SharedArena::is_last -> bool
+  param _0 self: SharedArena
+  param _1 p: ^mut u8
+  param _2 size: usize
+  block
+    return: !
+      binary &&: bool
+        binary !=: bool
+          field #1: ^mut u8
+            local _0 self: SharedArena
+          null: ^mut u8
+        binary ==: bool
+          binary +: usize
+            cast: usize
+              local _1 p: ^mut u8
+            local _2 size: usize
+          binary +: usize
+            cast: usize
+              field #1: ^mut u8
+                local _0 self: SharedArena
+            field #2: usize
+              local _0 self: SharedArena
+body method SharedArena::small_free -> void
+  param _0 self: SharedArena
+  param _1 p: ^mut u8
+  param _2 size: usize
+  block
+    if: void
+      call-method SharedArena::is_last: bool
+        local _0 self: SharedArena
+        local _1 p: ^mut u8
+        local _2 size: usize
+      block
+        assign -=
+          field #2: usize
+            local _0 self: SharedArena
+          local _2 size: usize
+        return: !
+    if: void
+      binary ==: bool
+        field #4: ^mut ^mut u8
+          local _0 self: SharedArena
+        null: ^mut ^mut u8
+      block
+        assign =
+          field #4: ^mut ^mut u8
+            local _0 self: SharedArena
+          call-assoc SharedArena::table: ^mut ^mut u8
+    let _3 k: usize
+      call-assoc SharedArena::class_of: usize
+        local _2 size: usize
+    block-value: void
+      block
+        assign =
+          index: ^mut u8
+            cast: ^mut ^mut u8
+              local _1 p: ^mut u8
+            int 0: usize
+          index: ^mut u8
+            field #4: ^mut ^mut u8
+              local _0 self: SharedArena
+            local _3 k: usize
+        assign =
+          index: usize
+            cast: ^mut usize
+              local _1 p: ^mut u8
+            int 1: usize
+          local _2 size: usize
+        assign =
+          index: ^mut u8
+            field #4: ^mut ^mut u8
+              local _0 self: SharedArena
+            local _3 k: usize
+          local _1 p: ^mut u8
+body method SharedArena::rounded -> usize
+  param _0 size: usize
+  block
+    let _1 s: usize
+      binary *: usize
+        binary /: usize
+          binary +: usize
+            local _0 size: usize
+            int 15: usize
+          int 16: usize
+        int 16: usize
+    return: !
+      if: usize
+        binary ==: bool
+          local _1 s: usize
+          int 0: usize
+        block
+          int 16: usize
+        block
+          block-value: usize
+            block
+              local _1 s: usize
+body method SharedArena::alloc_locked -> ^mut u8
+  param _0 self: SharedArena
+  param _1 size: usize
+  param _2 align: usize
+  block
+    if: void
+      call-assoc SharedArena::is_big: bool
+        local _1 size: usize
+        local _2 align: usize
+      block
+        return: !
+          call-method SharedArena::big_alloc: ^mut u8
+            local _0 self: SharedArena
+            local _1 size: usize
+    return: !
+      call-method SharedArena::small_alloc: ^mut u8
+        local _0 self: SharedArena
+        call-assoc SharedArena::rounded: usize
+          local _1 size: usize
+body method SharedArena::free_locked -> void
+  param _0 self: SharedArena
+  param _1 p: ^mut u8
+  param _2 size: usize
+  param _3 align: usize
+  block
+    if: void
+      call-assoc SharedArena::is_big: bool
+        local _2 size: usize
+        local _3 align: usize
+      block
+        call-method SharedArena::big_free: void
+          local _0 self: SharedArena
+          local _1 p: ^mut u8
+      block
+        block-value: void
+          block
+            call-method SharedArena::small_free: void
+              local _0 self: SharedArena
+              local _1 p: ^mut u8
+              call-assoc SharedArena::rounded: usize
+                local _2 size: usize
+body method SharedArena::resize_locked -> bool
+  param _0 self: SharedArena
+  param _1 p: ^mut u8
+  param _2 old_size: usize
+  param _3 new_size: usize
+  param _4 align: usize
+  block
+    let _5 old_big: bool
+      call-assoc SharedArena::is_big: bool
+        local _2 old_size: usize
+        local _4 align: usize
+    let _6 new_big: bool
+      call-assoc SharedArena::is_big: bool
+        local _3 new_size: usize
+        local _4 align: usize
+    if: void
+      binary &&: bool
+        local _5 old_big: bool
+        local _6 new_big: bool
+      block
+        return: !
+          binary &&: bool
+            unary !: bool
+              call-assoc SharedArena::checked: bool
+            binary <=: bool
+              local _3 new_size: usize
+              call-assoc SharedArena::big_cap: usize
+                local _1 p: ^mut u8
+    if: void
+      binary ||: bool
+        local _5 old_big: bool
+        local _6 new_big: bool
+      block
+        return: !
+          bool false: bool
+    let _7 old_r: usize
+      call-assoc SharedArena::rounded: usize
+        local _2 old_size: usize
+    let _8 new_r: usize
+      call-assoc SharedArena::rounded: usize
+        local _3 new_size: usize
+    if: void
+      binary ==: bool
+        local _7 old_r: usize
+        local _8 new_r: usize
+      block
+        return: !
+          bool true: bool
+    if: void
+      binary &&: bool
+        call-method SharedArena::is_last: bool
+          local _0 self: SharedArena
+          local _1 p: ^mut u8
+          local _7 old_r: usize
+        binary <=: bool
+          binary +: usize
+            binary -: usize
+              field #2: usize
+                local _0 self: SharedArena
+              local _7 old_r: usize
+            local _8 new_r: usize
+          field #3: usize
+            local _0 self: SharedArena
+      block
+        assign =
+          field #2: usize
+            local _0 self: SharedArena
+          binary +: usize
+            binary -: usize
+              field #2: usize
+                local _0 self: SharedArena
+              local _7 old_r: usize
+            local _8 new_r: usize
+        return: !
+          bool true: bool
+    return: !
+      bool false: bool
+body impl#130 method alloc -> ^mut u8
+  param _0 self: SharedArena
+  param _1 size: usize
+  param _2 align: usize
+  param _3 _loc: SourceLocation
+  block
+    call-method SharedArena::lock: void
+      local _0 self: SharedArena
+    let _4 p: ^mut u8
+      call-method SharedArena::alloc_locked: ^mut u8
+        local _0 self: SharedArena
+        local _1 size: usize
+        local _2 align: usize
+    call-method SharedArena::unlock: void
+      local _0 self: SharedArena
+    return: !
+      local _4 p: ^mut u8
+body impl#130 method realloc -> ^mut u8
+  param _0 self: SharedArena
+  param _1 p: ^mut u8
+  param _2 old_size: usize
+  param _3 new_size: usize
+  param _4 align: usize
+  param _5 _loc: SourceLocation
+  block
+    call-method SharedArena::lock: void
+      local _0 self: SharedArena
+    if: void
+      binary ==: bool
+        local _1 p: ^mut u8
+        null: ^mut u8
+      block
+        let _6 q: ^mut u8
+          call-method SharedArena::alloc_locked: ^mut u8
+            local _0 self: SharedArena
+            local _3 new_size: usize
+            local _4 align: usize
+        call-method SharedArena::unlock: void
+          local _0 self: SharedArena
+        return: !
+          local _6 q: ^mut u8
+    if: void
+      call-method SharedArena::resize_locked: bool
+        local _0 self: SharedArena
+        local _1 p: ^mut u8
+        local _2 old_size: usize
+        local _3 new_size: usize
+        local _4 align: usize
+      block
+        call-method SharedArena::unlock: void
+          local _0 self: SharedArena
+        return: !
+          local _1 p: ^mut u8
+    let _7 q: ^mut u8
+      call-method SharedArena::alloc_locked: ^mut u8
+        local _0 self: SharedArena
+        local _3 new_size: usize
+        local _4 align: usize
+    let _8 kept: usize
+      if: usize
+        binary <: bool
+          local _2 old_size: usize
+          local _3 new_size: usize
+        block
+          local _2 old_size: usize
+        block
+          block-value: usize
+            block
+              local _3 new_size: usize
+    block-value: void
+      block
+        builtin memcpy: void
+          local _7 q: ^mut u8
+          local _1 p: ^mut u8
+          local _8 kept: usize
+    call-method SharedArena::free_locked: void
+      local _0 self: SharedArena
+      local _1 p: ^mut u8
+      local _2 old_size: usize
+      local _4 align: usize
+    call-method SharedArena::unlock: void
+      local _0 self: SharedArena
+    return: !
+      local _7 q: ^mut u8
+body impl#130 method free -> void
+  param _0 self: SharedArena
+  param _1 p: ^mut u8
+  param _2 size: usize
+  param _3 align: usize
+  param _4 _loc: SourceLocation
+  block
+    if: void
+      binary ==: bool
+        local _1 p: ^mut u8
+        null: ^mut u8
+      block
+        return: !
+    call-method SharedArena::lock: void
+      local _0 self: SharedArena
+    call-method SharedArena::free_locked: void
+      local _0 self: SharedArena
+      local _1 p: ^mut u8
+      local _2 size: usize
+      local _3 align: usize
+    call-method SharedArena::unlock: void
+      local _0 self: SharedArena
+body impl#130 method resize_in_place -> bool
+  param _0 self: SharedArena
+  param _1 p: ^mut u8
+  param _2 old_size: usize
+  param _3 new_size: usize
+  param _4 align: usize
+  block
+    if: void
+      binary ==: bool
+        local _1 p: ^mut u8
+        null: ^mut u8
+      block
+        return: !
+          bool false: bool
+    call-method SharedArena::lock: void
+      local _0 self: SharedArena
+    let _5 done: bool
+      call-method SharedArena::resize_locked: bool
+        local _0 self: SharedArena
+        local _1 p: ^mut u8
+        local _2 old_size: usize
+        local _3 new_size: usize
+        local _4 align: usize
+    call-method SharedArena::unlock: void
+      local _0 self: SharedArena
+    return: !
+      local _5 done: bool
+body impl#130 method scoped -> bool
+  param _0 self: SharedArena
+  block
+    return: !
+      bool true: bool
+body drop SharedArena -> void
+  param _0 self: SharedArena
+  block
+    let _1 block: ^mut u8
+      field #5: ^mut u8
+        local _0 self: SharedArena
+    while
+      binary !=: bool
+        local _1 block: ^mut u8
+        null: ^mut u8
+      block
+        let _2 next: ^mut u8
+          block-value: ^mut u8
+            block
+              index: ^mut u8
+                cast: ^mut ^mut u8
+                  local _1 block: ^mut u8
+                int 1: usize
+        call c_free: void
+          local _1 block: ^mut u8
+        assign =
+          local _1 block: ^mut u8
+          local _2 next: ^mut u8
+    if: void
+      binary !=: bool
+        field #6: ^mut ^mut u8
+          local _0 self: SharedArena
+        null: ^mut ^mut u8
+      block
+        for _3 k
+          range: usize..usize
+            int 0: i32
+            const SHARED_CLASSES: usize
+          block
+            let _4 b: ^mut u8
+              block-value: ^mut u8
+                block
+                  index: ^mut u8
+                    field #6: ^mut ^mut u8
+                      local _0 self: SharedArena
+                    local _3 k: usize
+            while
+              binary !=: bool
+                local _4 b: ^mut u8
+                null: ^mut u8
+              block
+                let _5 next: ^mut u8
+                  block-value: ^mut u8
+                    block
+                      index: ^mut u8
+                        cast: ^mut ^mut u8
+                          local _4 b: ^mut u8
+                        int 1: usize
+                call c_free: void
+                  local _4 b: ^mut u8
+                assign =
+                  local _4 b: ^mut u8
+                  local _5 next: ^mut u8
+        call c_free: void
+          block-value: ^mut u8
+            block
+              cast: ^mut u8
+                field #6: ^mut ^mut u8
+                  local _0 self: SharedArena
+    if: void
+      binary !=: bool
+        field #4: ^mut ^mut u8
+          local _0 self: SharedArena
+        null: ^mut ^mut u8
+      block
+        call c_free: void
+          block-value: ^mut u8
+            block
+              cast: ^mut u8
+                field #4: ^mut ^mut u8
+                  local _0 self: SharedArena
+    let _6 chunk: ^mut u8
+      field #1: ^mut u8
+        local _0 self: SharedArena
+    while
+      binary !=: bool
+        local _6 chunk: ^mut u8
+        null: ^mut u8
+      block
+        let _7 prev: ^mut u8
+          block-value: ^mut u8
+            block
+              index: ^mut u8
+                cast: ^mut ^mut u8
+                  local _6 chunk: ^mut u8
+                int 0: usize
+        call c_free: void
+          local _6 chunk: ^mut u8
+        assign =
+          local _6 chunk: ^mut u8
+          local _7 prev: ^mut u8
 body field-default Unguarded.0 -> void
   block
     null: ^mut T
-body impl#130 method is_null -> bool
+body impl#132 method is_null -> bool
   param _0 self: Unguarded<T>
   block
     return: !
@@ -20223,12 +21252,12 @@ body impl#130 method is_null -> bool
         field #0: ^mut T
           local _0 self: Unguarded<T>
         null: ^mut T
-body impl#130 method guard -> Unguarded<T>
+body impl#132 method guard -> Unguarded<T>
   param _0 self: Unguarded<T>
   block
     return: !
       local _0 self: Unguarded<T>
-body impl#130 method ptr -> ^mut T
+body impl#132 method ptr -> ^mut T
   param _0 self: Unguarded<T>
   block
     return: !
@@ -20332,7 +21361,7 @@ body copy Weak -> void
           ref mut: &mut usize
             field #1: usize
               local _2 h: &mut RcHeader
-body impl#133 method is_null -> bool
+body impl#135 method is_null -> bool
   param _0 self: Weak<T>
   block
     let _1 h: &mut RcHeader
@@ -20352,7 +21381,7 @@ body impl#133 method is_null -> bool
                 field #0: usize
                   local _1 h: &mut RcHeader
         int 0: usize
-body impl#133 method guard -> Rc<T>
+body impl#135 method guard -> Rc<T>
   param _0 self: Weak<T>
   block
     let _1 r: Rc<T>
@@ -20388,7 +21417,7 @@ body impl#133 method guard -> Rc<T>
         local _0 self: Weak<T>
     return: !
       local _1 r: Rc<T>
-body impl#133 method ptr -> ^mut T
+body impl#135 method ptr -> ^mut T
   param _0 self: Weak<T>
   block
     let _1 h: &mut RcHeader
@@ -21216,7 +22245,7 @@ body method Type::value_of -> ^u8
               field #5: &[]FieldInfo
                 local _3 row: &TypeRow
               int 0: usize
-body impl#134 method eq -> bool
+body impl#136 method eq -> bool
   param _0 self: Type
   param _1 rhs: &Type
   block
@@ -21226,7 +22255,7 @@ body impl#134 method eq -> bool
           local _0 self: Type
         field #0: u32
           local _1 rhs: &Type
-body impl#135 method hash -> u64
+body impl#137 method hash -> u64
   param _0 self: Type
   block
     return: !
@@ -21436,7 +22465,7 @@ body method Atomic::target -> ^mut u8
               ref: &T
                 field #0: T
                   local _0 self: Atomic<T>
-body impl#157 method add -> T
+body impl#159 method add -> T
   param _0 self: Atomic<T>
   param _1 value: T
   block
@@ -21458,7 +22487,7 @@ body impl#157 method add -> T
       call atomic_result: T
         ref: &u64
           local _2 out: u64
-body impl#157 method sub -> T
+body impl#159 method sub -> T
   param _0 self: Atomic<T>
   param _1 value: T
   block
@@ -22231,7 +23260,7 @@ body method Chars::offset -> usize
     return: !
       field #1: usize
         local _0 self: Chars
-body impl#176 method valid -> bool
+body impl#178 method valid -> bool
   param _0 self: Chars
   block
     return: !
@@ -22241,7 +23270,7 @@ body impl#176 method valid -> bool
         len: usize
           field #0: &str
             local _0 self: Chars
-body impl#176 method get -> char
+body impl#178 method get -> char
   param _0 self: Chars
   block
     let (_1 c, _)
@@ -22253,7 +23282,7 @@ body impl#176 method get -> char
           local _0 self: Chars
     return: !
       local _1 c: char
-body impl#176 method advance -> void
+body impl#178 method advance -> void
   param _0 self: Chars
   block
     let (_, _1 width)
@@ -22455,7 +23484,7 @@ body fn is_utf8_boundary -> bool
               local _1 at: usize
           int 192: u32
         int 128: u32
-body impl#177 method join -> String
+body impl#179 method join -> String
   param _0 self: &[]&str
   param _1 separator: &str
   block
@@ -22482,7 +23511,7 @@ body impl#177 method join -> String
             local _3 i: usize
     return: !
       local _2 out: String
-body impl#178 method join -> String
+body impl#180 method join -> String
   param _0 self: List<const &str>
   param _1 separator: &str
   block
@@ -22510,7 +23539,7 @@ body impl#178 method join -> String
               local _3 i: usize
     return: !
       local _2 out: String
-body impl#179 method join -> String
+body impl#181 method join -> String
   param _0 self: List<String>
   param _1 separator: &str
   block
@@ -23848,7 +24877,7 @@ body copy String -> void
       local _0 self: String
       call-method String::as_str: &str
         local _1 other: &String
-body impl#182 method eq -> bool
+body impl#184 method eq -> bool
   param _0 self: String
   param _1 rhs: &String
   block
@@ -23858,7 +24887,7 @@ body impl#182 method eq -> bool
           local _0 self: String
         call-method String::as_str: &str
           local _1 rhs: &String
-body impl#183 method cmp -> Ordering
+body impl#185 method cmp -> Ordering
   param _0 self: String
   param _1 rhs: &String
   block
@@ -23870,32 +24899,32 @@ body impl#183 method cmp -> Ordering
         cast: &[]u8
           call-method String::as_str: &str
             local _1 rhs: &String
-body impl#184 method iter -> Chars
+body impl#186 method iter -> Chars
   param _0 self: String
   block
     return: !
       call-method Text::chars: Chars
         local _0 self: String
-body impl#185 method convert -> &cstr
+body impl#187 method convert -> &cstr
   param _0 self: String
   block
     return: !
       call-method String::as_cstr: &cstr
         local _0 self: String
-body impl#186 method convert -> &str
+body impl#188 method convert -> &str
   param _0 self: String
   block
     return: !
       call-method String::as_str: &str
         local _0 self: String
-body impl#187 method add_assign -> void
+body impl#189 method add_assign -> void
   param _0 self: String
   param _1 rhs: &str
   block
     call-method String::push_str: void
       local _0 self: String
       local _1 rhs: &str
-body impl#188 method add_assign -> void
+body impl#190 method add_assign -> void
   param _0 self: String
   param _1 rhs: String
   block
@@ -23903,21 +24932,21 @@ body impl#188 method add_assign -> void
       local _0 self: String
       call-method String::as_str: &str
         local _1 rhs: String
-body impl#189 method add_assign -> void
+body impl#191 method add_assign -> void
   param _0 self: String
   param _1 rhs: char
   block
     call-method String::push: void
       local _0 self: String
       local _1 rhs: char
-body impl#190 method hash -> u64
+body impl#192 method hash -> u64
   param _0 self: String
   block
     return: !
       call-method Hash::hash: u64
         call-method String::as_str: &str
           local _0 self: String
-body impl#191 method format -> void
+body impl#193 method format -> void
   param _0 self: String
   param _1 f: &mut Formatter
   block
@@ -25021,18 +26050,18 @@ body fn cut_bytes_failed -> const &str
               local _7 arg·: SourceLocation
     return: !
       str "": const &str
-body impl#194 method text -> &str
+body impl#196 method text -> &str
   param _0 self: &str
   block
     return: !
       local _0 self: &str
-body impl#195 method iter -> Chars
+body impl#197 method iter -> Chars
   param _0 self: &str
   block
     return: !
       call-ctor Chars#0: Chars
         local _0 self: &str
-body impl#196 method text -> &str
+body impl#198 method text -> &str
   param _0 self: String
   block
     return: !
@@ -25225,14 +26254,14 @@ body method Split::find_end -> void
               len: usize
                 field #0: &str
                   local _0 self: Split
-body impl#197 method valid -> bool
+body impl#199 method valid -> bool
   param _0 self: Split
   block
     return: !
       unary !: bool
         field #4: bool
           local _0 self: Split
-body impl#197 method get -> &str
+body impl#199 method get -> &str
   param _0 self: Split
   block
     return: !
@@ -25243,7 +26272,7 @@ body impl#197 method get -> &str
           local _0 self: Split
         field #3: usize
           local _0 self: Split
-body impl#197 method advance -> void
+body impl#199 method advance -> void
   param _0 self: Split
   block
     if: void
@@ -25317,7 +26346,7 @@ body method Lines::find_end -> void
               len: usize
                 field #0: &str
                   local _0 self: Lines
-body impl#198 method valid -> bool
+body impl#200 method valid -> bool
   param _0 self: Lines
   block
     return: !
@@ -25327,7 +26356,7 @@ body impl#198 method valid -> bool
         len: usize
           field #0: &str
             local _0 self: Lines
-body impl#198 method get -> &str
+body impl#200 method get -> &str
   param _0 self: Lines
   block
     let _1 end: usize
@@ -25360,7 +26389,7 @@ body impl#198 method get -> &str
         field #1: usize
           local _0 self: Lines
         local _1 end: usize
-body impl#198 method advance -> void
+body impl#200 method advance -> void
   param _0 self: Lines
   block
     assign =
@@ -25436,7 +26465,7 @@ body method SplitWhitespace::find_word -> void
       field #2: usize
         local _0 self: SplitWhitespace
       local _3 i: usize
-body impl#199 method valid -> bool
+body impl#201 method valid -> bool
   param _0 self: SplitWhitespace
   block
     return: !
@@ -25446,7 +26475,7 @@ body impl#199 method valid -> bool
         len: usize
           field #0: &str
             local _0 self: SplitWhitespace
-body impl#199 method get -> &str
+body impl#201 method get -> &str
   param _0 self: SplitWhitespace
   block
     return: !
@@ -25457,7 +26486,7 @@ body impl#199 method get -> &str
           local _0 self: SplitWhitespace
         field #2: usize
           local _0 self: SplitWhitespace
-body impl#199 method advance -> void
+body impl#201 method advance -> void
   param _0 self: SplitWhitespace
   block
     call-method SplitWhitespace::find_word: void
@@ -26095,7 +27124,7 @@ body method Duration::is_zero -> bool
         field #0: u64
           local _0 self: Duration
         int 0: u64
-body impl#200 method add -> Duration
+body impl#202 method add -> Duration
   param _0 self: Duration
   param _1 rhs: Duration
   block
@@ -26107,7 +27136,7 @@ body impl#200 method add -> Duration
               local _0 self: Duration
             field #0: u64
               local _1 rhs: Duration
-body impl#201 method sub -> Duration
+body impl#203 method sub -> Duration
   param _0 self: Duration
   param _1 rhs: Duration
   block
@@ -26119,7 +27148,7 @@ body impl#201 method sub -> Duration
               local _0 self: Duration
             field #0: u64
               local _1 rhs: Duration
-body impl#202 method eq -> bool
+body impl#204 method eq -> bool
   param _0 self: Duration
   param _1 rhs: &Duration
   block
@@ -26129,7 +27158,7 @@ body impl#202 method eq -> bool
           local _0 self: Duration
         field #0: u64
           local _1 rhs: &Duration
-body impl#203 method cmp -> Ordering
+body impl#205 method cmp -> Ordering
   param _0 self: Duration
   param _1 rhs: &Duration
   block
@@ -26140,7 +27169,7 @@ body impl#203 method cmp -> Ordering
         ref: &u64
           field #0: u64
             local _1 rhs: &Duration
-body impl#204 method hash -> u64
+body impl#206 method hash -> u64
   param _0 self: Duration
   block
     return: !
@@ -26176,7 +27205,7 @@ body method Instant::since -> Duration
             local _0 self: Instant
           field #0: u64
             local _1 earlier: Instant
-body impl#205 method sub -> Duration
+body impl#207 method sub -> Duration
   param _0 self: Instant
   param _1 rhs: Instant
   block
@@ -26184,7 +27213,7 @@ body impl#205 method sub -> Duration
       call-method Instant::since: Duration
         local _0 self: Instant
         local _1 rhs: Instant
-body impl#206 method add -> Instant
+body impl#208 method add -> Instant
   param _0 self: Instant
   param _1 rhs: Duration
   block
@@ -26196,7 +27225,7 @@ body impl#206 method add -> Instant
               local _0 self: Instant
             call-method Duration::as_nanos: u64
               local _1 rhs: Duration
-body impl#207 method eq -> bool
+body impl#209 method eq -> bool
   param _0 self: Instant
   param _1 rhs: &Instant
   block
@@ -26206,7 +27235,7 @@ body impl#207 method eq -> bool
           local _0 self: Instant
         field #0: u64
           local _1 rhs: &Instant
-body impl#208 method cmp -> Ordering
+body impl#210 method cmp -> Ordering
   param _0 self: Instant
   param _1 rhs: &Instant
   block
@@ -26530,7 +27559,7 @@ body fn use_docket -> String
                 str "": &str
           move: String
             local _6 text·: String
-body impl#209 method before -> bool
+body impl#211 method before -> bool
   param _0 self: Smaller<T>
   param _1 a: &T
   param _2 b: &T
@@ -27516,12 +28545,12 @@ body ctor Crate#0 -> void
       field #0: i32
         local _0 self: Crate
       local _1 w: i32
-body impl#213 method describe -> const &str
+body impl#215 method describe -> const &str
   param _0 self: Crate
   block
     return: !
       str "crate": const &str
-body impl#214 method weight -> i32
+body impl#216 method weight -> i32
   param _0 self: Crate
   block
     return: !
@@ -27665,7 +28694,7 @@ body fn enum_variants_without_naming_the_type -> bool
         binary ==: bool
           local _0 l: Layer
           local _2 b: Layer
-body impl#215 method eq -> bool
+body impl#217 method eq -> bool
   param _0 self: Score
   param _1 rhs: &Score
   block
@@ -27675,7 +28704,7 @@ body impl#215 method eq -> bool
           local _0 self: Score
         field #0: i32
           local _1 rhs: &Score
-body impl#216 method cmp -> Ordering
+body impl#218 method cmp -> Ordering
   param _0 self: Score
   param _1 rhs: &Score
   block
@@ -27793,7 +28822,7 @@ body fn comparing_writable_with_read_only -> bool
         binary ==: bool
           local _5 w: ^mut i32
           local _6 r: ^i32
-body impl#217 method add -> Vec2
+body impl#219 method add -> Vec2
   param _0 self: Vec2
   param _1 rhs: Vec2
   block
@@ -27811,7 +28840,7 @@ body impl#217 method add -> Vec2
               local _0 self: Vec2
             field #1: f32
               local _1 rhs: Vec2
-body impl#218 method mul -> Vec2
+body impl#220 method mul -> Vec2
   param _0 self: Vec2
   param _1 rhs: f32
   block
@@ -28135,7 +29164,7 @@ body fn widths -> void
         call-method Formatter::finish: void
           local _15 fmt·: Formatter
           str "\n": &str
-body impl#219 method valid -> bool
+body impl#221 method valid -> bool
   param _0 self: Upto
   block
     return: !
@@ -28144,13 +29173,13 @@ body impl#219 method valid -> bool
           local _0 self: Upto
         field #1: i32
           local _0 self: Upto
-body impl#219 method get -> i32
+body impl#221 method get -> i32
   param _0 self: Upto
   block
     return: !
       field #0: i32
         local _0 self: Upto
-body impl#219 method advance -> void
+body impl#221 method advance -> void
   param _0 self: Upto
   block
     assign +=
@@ -28343,7 +29372,7 @@ body fn copies -> i32
           local _0 t: (i32, i32)
         tuple-index #1: i32
           local _0 t: (i32, i32)
-body impl#220 method mul -> Scale
+body impl#222 method mul -> Scale
   param _0 self: Scale
   param _1 rhs: f32
   block
@@ -28354,7 +29383,7 @@ body impl#220 method mul -> Scale
             field #0: f32
               local _0 self: Scale
             local _1 rhs: f32
-body impl#221 method mul -> f32
+body impl#223 method mul -> f32
   param _0 self: Scale
   param _1 rhs: Scale
   block
@@ -28396,7 +29425,7 @@ body method Label::shout -> const &str
     return: !
       call-method Label::label: const &str
         local _0 self: Label
-body impl#222 method label -> const &str
+body impl#224 method label -> const &str
   param _0 self: f32
   block
     return: !
@@ -28407,7 +29436,7 @@ body fn labels -> const &str
     return: !
       call-method Label::shout: const &str
         local _0 x: f32
-body impl#223 method label -> const &str
+body impl#225 method label -> const &str
   param _0 self: Wrap<T>
   block
     return: !
@@ -28420,7 +29449,7 @@ body fn wrapped -> const &str
     return: !
       call-method Label::label: const &str
         local _0 w: Wrap<f32>
-body impl#224 method shout -> const &str
+body impl#226 method shout -> const &str
   param _0 self: f32
   block
     return: !
@@ -29040,7 +30069,7 @@ body fn shares_an_abstract -> usize
         cast: usize
           call-method Nullable::is_null: bool
             local _2 watch: Weak<Drawable>
-body impl#227 method measure -> i32
+body impl#229 method measure -> i32
   param _0 self: Drawable
   block
     return: !
@@ -29058,7 +30087,7 @@ body method Square::area -> i32
           local _0 self: Square
         field #2: i32
           local _0 self: Square
-body impl#228 method measure -> i32
+body impl#230 method measure -> i32
   param _0 self: Square
   block
     return: !
@@ -29494,7 +30523,7 @@ body field-default Tile.0 -> void
 body field-default Tile.1 -> void
   block
     int 0: i32
-body impl#229 method eq -> bool
+body impl#231 method eq -> bool
   param _0 self: Tile
   param _1 rhs: &Tile
   block
@@ -29510,7 +30539,7 @@ body impl#229 method eq -> bool
             local _0 self: Tile
           field #1: i32
             local _1 rhs: &Tile
-body impl#230 method hash -> u64
+body impl#232 method hash -> u64
   param _0 self: Tile
   block
     return: !
@@ -29521,7 +30550,7 @@ body impl#230 method hash -> u64
         call-method Hash::hash: u64
           field #1: i32
             local _0 self: Tile
-body impl#231 method eq -> bool
+body impl#233 method eq -> bool
   param _0 self: TileRef
   param _1 rhs: &TileRef
   block
@@ -29531,7 +30560,7 @@ body impl#231 method eq -> bool
           local _0 self: TileRef
         field #0: ^Tile
           local _1 rhs: &TileRef
-body impl#232 method hash -> u64
+body impl#234 method hash -> u64
   param _0 self: TileRef
   block
     return: !
@@ -29613,7 +30642,7 @@ body fn optionals -> i32
 body field-default Heading.0 -> void
   block
     int 0: i32
-body impl#233 method neg -> Heading
+body impl#235 method neg -> Heading
   param _0 self: Heading
   block
     return: !
@@ -29622,7 +30651,7 @@ body impl#233 method neg -> Heading
           unary -: i32
             field #0: i32
               local _0 self: Heading
-body impl#234 method eq -> bool
+body impl#236 method eq -> bool
   param _0 self: Heading
   param _1 rhs: &Heading
   block
@@ -29666,7 +30695,7 @@ body fn total_of -> i32
           local _3 x: i32
     return: !
       local _2 t: i32
-body impl#235 method named -> &str
+body impl#237 method named -> &str
   param _0 self: Heading
   block
     return: !
@@ -29770,7 +30799,7 @@ body fn named_calls -> i32
           int 3: i32
           int 2: i32
           str "d": &str
-body impl#236 method format -> void
+body impl#238 method format -> void
   param _0 self: Heading
   param _1 f: &mut Formatter
   block
@@ -31207,14 +32236,14 @@ body fn count_items -> i32
           int 1: i32
     return: !
       local _2 n: i32
-body impl#237 method valid -> bool
+body impl#239 method valid -> bool
   param _0 self: Flagged<I>
   block
     return: !
       call-method Iterate::valid: bool
         field #0: I
           local _0 self: Flagged<I>
-body impl#237 method get -> (I::Item, bool)
+body impl#239 method get -> (I::Item, bool)
   param _0 self: Flagged<I>
   block
     return: !
@@ -31223,7 +32252,7 @@ body impl#237 method get -> (I::Item, bool)
           field #0: I
             local _0 self: Flagged<I>
         bool true: bool
-body impl#237 method advance -> void
+body impl#239 method advance -> void
   param _0 self: Flagged<I>
   block
     call-method Iterate::advance: void
@@ -31254,7 +32283,7 @@ body fn seen_all -> i32
     return: !
       field #1: i32
         local _0 c: &mut Cursor<I>
-body impl#238 method steps -> SliceIter<String>
+body impl#240 method steps -> SliceIter<String>
   param _0 self: Roster
   block
     return: !
@@ -31304,13 +32333,13 @@ body fn projections -> i32
         call count_items: i32
           local _0 xs: &List<i32>
           fn-item ignore_int: fn(&i32) -> void
-body impl#239 method mul -> Scale
+body impl#241 method mul -> Scale
   param _0 self: f32
   param _1 rhs: Scale
   block
     return: !
       local _1 rhs: Scale
-body impl#240 method convert -> Grams
+body impl#242 method convert -> Grams
   param _0 self: f32
   block
     return: !
@@ -31608,7 +32637,7 @@ body drop Bookshelf -> void
   param _0 self: Bookshelf
   block
     (empty)
-body impl#242 method index -> &String
+body impl#244 method index -> &String
   param _0 self: Bookshelf
   param _1 i: usize
   block
@@ -31619,7 +32648,7 @@ body impl#242 method index -> &String
             field #0: List<String>
               local _0 self: Bookshelf
             local _1 i: usize
-body impl#243 method cut -> &[]String
+body impl#245 method cut -> &[]String
   param _0 self: Bookshelf
   param _1 from: usize
   param _2 to: usize?
@@ -31718,7 +32747,7 @@ body drop Rack -> void
   param _0 self: Rack
   block
     (empty)
-body impl#245 method iter -> SliceIter<i32>
+body impl#247 method iter -> SliceIter<i32>
   param _0 self: Rack
   block
     return: !
@@ -32141,7 +33170,7 @@ body fn dispatch -> void
           local _2 out: &mut List<String>
           move: String
             local _1 v: String
-body impl#246 method lay -> void
+body impl#248 method lay -> void
   param _0 self: Mailbox
   param _1 letter: String
   block
@@ -32149,7 +33178,7 @@ body impl#246 method lay -> void
       local _0 self: Mailbox
       move: String
         local _1 letter: String
-body impl#246 method lift -> String?
+body impl#248 method lift -> String?
   param _0 self: Mailbox
   block
     return: !
@@ -32158,7 +33187,7 @@ body impl#246 method lift -> String?
 body field-default Blank.0 -> void
   block
     int 0: i32
-body impl#247 method lay -> void
+body impl#249 method lay -> void
   param _0 self: Blank
   param _1 letter: String
   block
@@ -32168,7 +33197,7 @@ body impl#247 method lay -> void
       cast: i32
         call-method String::byte_len: usize
           local _1 letter: String
-body impl#247 method lift -> String?
+body impl#249 method lift -> String?
   param _0 self: Blank
   block
     assign -=
@@ -32356,7 +33385,7 @@ body method Recorder::record_twice -> void
 body field-default Tape.0 -> void
   block
     int 0: i32
-body impl#248 method record -> void
+body impl#250 method record -> void
   param _0 self: Tape
   param _1 value: V
   block
@@ -32364,7 +33393,7 @@ body impl#248 method record -> void
       field #0: i32
         local _0 self: Tape
       int 1: i32
-body impl#248 method total -> i32
+body impl#250 method total -> i32
   param _0 self: Tape
   block
     return: !
@@ -33578,7 +34607,7 @@ body fn xs_seen -> usize
 body field-default PackPair.0 -> void
   block
     int 0: i32
-body impl#249 method length -> usize
+body impl#251 method length -> usize
   param _0 self: PackPair<..A>
   block
     return: !
@@ -33800,7 +34829,7 @@ body method Vacant::blank_twice -> Self
 body field-default VacantSlot.0 -> void
   block
     int 0: i32
-body impl#250 method blank -> VacantSlot
+body impl#252 method blank -> VacantSlot
   block
     return: !
       struct-lit VacantSlot: VacantSlot
@@ -33864,11 +34893,11 @@ body fn ref_parameters -> i32
       field #0: i32
         field #0: &Spot
           local _4 v: Viewing<&Spot>
-body impl#251 method width -> usize
+body impl#253 method width -> usize
   block
     return: !
       int 1: usize
-body impl#252 method width -> usize
+body impl#254 method width -> usize
   block
     return: !
       int 2: usize
@@ -34062,7 +35091,7 @@ body fn enum_both_ways -> usize
               local _5 f: Gate
     return: !
       local _2 total: usize
-body impl#253 method add_assign -> void
+body impl#255 method add_assign -> void
   param _0 self: Meters
   param _1 rhs: Meters
   block

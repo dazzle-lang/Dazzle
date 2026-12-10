@@ -499,7 +499,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0498](tasks/T-0498-project-path-with-space-breaks-clang.md)** A project path with a space breaks clang's ThinLTO link, and turns LTO off for every project · bug, build
 - **[T-0509](tasks/T-0509-json-14-slower-than-0-4.md)** "json is 14% slower than 0.4 on Windows: find why and fix it" · feature, memory
 
-## none — not scheduled (17 open)
+## none — not scheduled (16 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -515,6 +515,5 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0410](tasks/T-0410-c-compiler-error-on-function-first.md)** A C compiler error on a function's first line is placed at the function before it · bug, codegen
 - **[T-0424](tasks/T-0424-edit-emit-c-still-remakes-every.md)** An edit's emit C still remakes every file: 165 ms at 100 modules where the module's lowering is 7 ms · bug, codegen
 - **[T-0430](tasks/T-0430-build-parses-resolves-type-checks-whole.md)** A build parses, resolves and type-checks the whole program again after an edit · deferral, driver
-- **[T-0521](tasks/T-0521-lends-says-which-places-another-thread.md)** lends says which places another thread may grow, so what a block only writes in place stays in its region · design, concurrency
 - **[T-0530](tasks/T-0530-using-c-library-patterns-examples-needed.md)** "Using a C library: the patterns the examples needed, documented" · feature, llm-tooling
 - **[T-0532](tasks/T-0532-std-own-memory-has-tests-its.md)** std's own memory has tests of its own: the arenas and the heap, one call at a time · feature, stdlib

@@ -950,7 +950,23 @@ impl BodyPlacement {
                 Decision::Result { .. }
                 | Decision::Home { .. }
                 | Decision::Arena { .. }
+                | Decision::Shared { .. }
                 | Decision::Heap { .. } => None,
+            })
+            .collect();
+        blocks.sort_by_key(|b| b.0);
+        blocks.dedup();
+        blocks
+    }
+
+    /// The blocks that declare a shared region (T-0521), each once, in id order.
+    pub fn shared_blocks(&self) -> Vec<BlockId> {
+        let mut blocks: Vec<BlockId> = self
+            .sites
+            .iter()
+            .filter_map(|s| match s.decision {
+                Decision::Shared { block, .. } => Some(block),
+                _ => None,
             })
             .collect();
         blocks.sort_by_key(|b| b.0);
@@ -963,7 +979,9 @@ impl BodyPlacement {
     pub fn region_for(&self, call: ExprId) -> Option<(usize, BlockId)> {
         match self.placed(call)? {
             (arg, Placed::Region(block)) => Some((arg, block)),
-            (_, Placed::Result | Placed::Home(_) | Placed::Arena { .. }) => None,
+            (_, Placed::Result | Placed::Home(_) | Placed::Arena { .. } | Placed::Shared(_)) => {
+                None
+            }
         }
     }
 
@@ -973,6 +991,7 @@ impl BodyPlacement {
     pub fn placed(&self, call: ExprId) -> Option<(usize, Placed)> {
         self.sites.iter().find(|s| s.call == call).and_then(|s| match s.decision {
             Decision::Region { block, .. } => Some((s.arg, Placed::Region(block))),
+            Decision::Shared { block, .. } => Some((s.arg, Placed::Shared(block))),
             Decision::Result { .. } => Some((s.arg, Placed::Result)),
             Decision::Home { container, .. } => Some((s.arg, Placed::Home(container))),
             Decision::Arena { owner, field, .. } => Some((s.arg, Placed::Arena { owner, field })),
@@ -1046,6 +1065,10 @@ pub enum Decision {
     /// that field is cleared (T-0120): the value is stored into it. `name` names the owner
     /// and `field_name` the field, for a reader.
     Arena { owner: ExprId, field: usize, name: String, field_name: String },
+    /// In the shared region of `block`, released when it ends: it would be in that block's
+    /// region, but it is lent to another thread (spec §22.12), and a region is grown by its
+    /// own thread only. Any thread may allocate in a shared region (T-0521, a prototype).
+    Shared { block: BlockId, scope: String },
     /// On the heap, and why; `at` is the use that decided it, where there is one.
     Heap { why: String, at: Option<Span> },
 }
@@ -1062,6 +1085,9 @@ impl Decision {
             Decision::Arena { name, field_name, .. } => {
                 format!("arena: `{name}`'s for `{field_name}`, reset when it is cleared")
             }
+            Decision::Shared { scope, .. } => {
+                format!("shared region: {scope}, lent to another thread")
+            }
             Decision::Heap { why, .. } => format!("heap: {why}"),
         }
     }
@@ -1072,6 +1098,8 @@ impl Decision {
 pub enum Placed {
     /// The region of this block.
     Region(BlockId),
+    /// The shared region of this block (T-0521).
+    Shared(BlockId),
     /// The body's own hidden result placement.
     Result,
     /// The allocator a container keeps, reached from this expression by [`home_path`].
@@ -1325,8 +1353,22 @@ fn place_body(inputs: &Inputs, body: &Body, proposer: Proposer) -> Option<BodyPl
 
     // Step 1: what is proposed, and why the rest is not.
     let mut decided: Vec<(ExprId, Callable, Proposal)> = Vec::new();
+    // The sites whose value is lent and would be in a block's region: in its shared region.
+    let mut shared: HashSet<ExprId> = HashSet::new();
     for (e, c) in found {
-        let decision = cx.propose(e, &c, proposer);
+        cx.proposing.set(true);
+        cx.lent_seen.set(None);
+        let mut decision = cx.propose(e, &c, proposer);
+        cx.proposing.set(false);
+        if let Some(at) = cx.lent_seen.get() {
+            match decision {
+                Ok(Target::Block(_)) => {
+                    shared.insert(e);
+                }
+                Ok(_) => decision = Err(("lent to another thread".to_owned(), Some(at))),
+                Err(_) => {}
+            }
+        }
         decided.push((e, c, decision));
     }
 
@@ -1383,6 +1425,9 @@ fn place_body(inputs: &Inputs, body: &Body, proposer: Proposer) -> Option<BodyPl
                     Decision::Heap { why: cx.refusal(&r.why), at: Some(r.at) }
                 }
                 None => match target {
+                    Target::Block(block) if shared.contains(&e) => {
+                        Decision::Shared { block, scope: cx.scope(block) }
+                    }
                     Target::Block(block) => Decision::Region { block, scope: cx.scope(block) },
                     Target::Result => Decision::Result { function: cx.function() },
                     Target::Home { recv, .. } => Decision::Home {
@@ -1683,6 +1728,12 @@ struct Cx<'a> {
     /// The locals this body lets another thread change, with where (spec §22.12): empty
     /// unless [`place_body`] walked the body's ties for them.
     lent: HashMap<LocalId, Span>,
+    /// Whether a site is being proposed, and whether its value was found lent to another
+    /// thread on the way, and where: a lent value goes where it would otherwise if that is a
+    /// block's region, but into that block's shared region, which any thread may grow
+    /// (spec §22.12, D-0161). Elsewhere it is the heap, as it was for every lent value.
+    proposing: std::cell::Cell<bool>,
+    lent_seen: std::cell::Cell<Option<Span>>,
     /// The bodies of `parallel for` loops, each pass of which runs on a thread of its own
     /// (spec §22.3), with the loop's span.
     passes: HashMap<BlockId, Span>,
@@ -1738,6 +1789,8 @@ impl<'a> Cx<'a> {
             stmt_block: ById::default(),
             blocks: ById::default(),
             lent: HashMap::new(),
+            proposing: std::cell::Cell::new(false),
+            lent_seen: std::cell::Cell::new(None),
             passes: HashMap::new(),
             uses: HashMap::new(),
             walk: std::cell::OnceCell::new(),
@@ -2313,7 +2366,10 @@ impl<'a> Cx<'a> {
         // Lent to another thread, through a `parallel` block or a function that `lends` it,
         // however it got there: two threads may grow it at once (spec §22.12).
         if let Some(at) = xs.iter().find_map(|x| self.lent.get(x)) {
-            return Escape::Leaves(("lent to another thread".to_owned(), Some(*at)));
+            if !self.proposing.get() {
+                return Escape::Leaves(("lent to another thread".to_owned(), Some(*at)));
+            }
+            self.lent_seen.set(Some(*at));
         }
         let mut uses: Vec<ExprId> = self.uses_of_all(xs);
         uses.sort_by_key(|e| (self.body.expr(*e).span.start, e.0));
@@ -3148,11 +3204,19 @@ impl<'a> Cx<'a> {
         // grow it while another thread grows this body's region (spec §22.6): the heap, as
         // for code the compiler cannot see. Lent as `&`, it is only read.
         // A copy given by value is a value of its own, and the place it was read from stays.
+        // Lent `&mut`, it may be in the shared region of the block it would be in
+        // (spec §22.12, D-0161): a site being proposed notes it and follows it on.
         if let Some(call) = self.parallel_call(e) {
             if !self.lent_shared_to(e, call) {
                 let why = ("given to a call in `parallel`".to_owned(), span(call));
                 let by_value = *up == Up::Expr(call);
-                return if by_value && copy { Escape::Stays } else { Escape::Leaves(why) };
+                if by_value && copy {
+                    return Escape::Stays;
+                }
+                if by_value || !self.proposing.get() {
+                    return Escape::Leaves(why);
+                }
+                self.lent_seen.set(span(call));
             }
         }
         match *up {

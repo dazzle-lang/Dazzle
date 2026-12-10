@@ -1816,6 +1816,7 @@ pub const STD_SOURCES: &[(&str, &str)] = &[
     ("<std>/memory/owner_arena.dz", include_str!("std/memory/owner_arena.dz")),
     ("<std>/memory/scope_arena.dz", include_str!("std/memory/scope_arena.dz")),
     ("<std>/memory/scope_pool.dz", include_str!("std/memory/scope_pool.dz")),
+    ("<std>/memory/shared_arena.dz", include_str!("std/memory/shared_arena.dz")),
     ("<std>/memory/tracker.dz", include_str!("std/memory/tracker.dz")),
     ("<std>/memory/unguarded.dz", include_str!("std/memory/unguarded.dz")),
     ("<std>/memory/weak.dz", include_str!("std/memory/weak.dz")),

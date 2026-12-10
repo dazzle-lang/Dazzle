@@ -13,7 +13,8 @@ every measurement and everything tried, is T-0476. Every number below is quoted 
 T-0476 or T-0478, which name the machine and the run; none is measured here.
 
 The code: `crates/dz_project/src/std/memory/scope_pool.dz` (the stack, what it keeps,
-slots, the fallback), `scope_arena.dz` beside it (a region), `checking.dz` (the natives'
+slots, the fallback), `scope_arena.dz` beside it (a region), `shared_arena.dz` (a shared
+region, section 11), `checking.dz` (the natives'
 declarations), and `dz_native_pages_*` in `crates/dz_c/src/runtime.rs`.
 
 ## 1. The parts
@@ -23,6 +24,7 @@ declarations), and `dz_native_pages_*` in `crates/dz_c/src/runtime.rs`.
 | the heap, `std`'s `Allocators::Global` | whatever placement cannot put elsewhere (§14.6's last row); every value with regions off | `malloc` and `free` (§14.2) |
 | a region, `ScopeArena` | values that never leave the scope that builds them (§14.6) | the thread's region stack (sections 2 to 6); chunks from the heap where there is none (section 7) |
 | an owner arena, `OwnerArena` | a container's contents, emptied only all at once (T-0120) | its owner's allocator |
+| a shared region, `SharedArena` | what another thread may grow and would otherwise be in a region: lent to a `parallel` call, a `parallel for`, or a function that `lends` it (§22.6, D-0161) | chunks and blocks from the heap (section 11) |
 
 Only regions use the stack. A region is declared first in its scope by the generated C
 (`open_region` in `crates/dz_c/src/lower.rs`), and carries its **site**: a 32-bit FNV-1a
@@ -405,6 +407,7 @@ The retention rules, each a line of `tests/run/region_stack` or another program'
 | The last allocation grows in place past 16 KiB (section 2) | `region_arena`: "into large true" |
 | A big array in a long-lived region grows in a slot, so a list rebuilt every frame stays bounded (section 4) | `region_stack`: "a long-lived region keeps a list rebuilt every frame bounded" |
 | A one-off region's big holes give their pages back, `SCOPE_DISCARD` (section 5) | `region_stack`: "a one-off map holds its last table", and "a recurring map keeps its holes" |
+| A shared region, grown by sixteen threads at once, holds what each built and frees it all (section 11) | `shared_region`: every line |
 | A thread's stack goes as it ends, on a thread C started (section 6) | `foreign_thread_regions`: "address space kept", "memory kept" |
 | The kept reservations, `DZ_PAGES_CACHED` | `foreign_thread_regions`: "reservations kept under three stacks" |
 
@@ -413,3 +416,36 @@ own (`native/memory.c`): the resident set on Linux, the commit charge and workin
 Windows, the physical footprint on macOS (T-0482). Under ThreadSanitizer and
 AddressSanitizer, whose shadow of a page stays resident, the lines that see memory given
 back hold vacuously (T-0477).
+
+## 11. Shared regions
+
+A region is grown by its own thread only: its memory is that thread's stack, slots and kept
+chunks. So what another thread may grow, and would otherwise be in a region, is in the
+**shared region** of the same scope instead (spec §22.6, D-0161, T-0521): a `SharedArena`,
+declared in the scope beside its region by `open_shared` in `crates/dz_c/src/lower.rs` and
+dropped after every value in it, as the region is. Placement marks such a site
+`Decision::Shared` (`crates/dz_flow/src/placement.rs`); a scope with none has no shared
+region.
+
+Its memory is the heap's, never a thread's stack, so which thread allocates or frees does
+not matter. Every operation holds its lock, one atomic word spun on.
+
+- **Small blocks**, under `SHARED_BIG` (64 KiB), are rounded to 16 bytes and bumped from
+  chunks `malloc`ed from `SHARED_CHUNK` (64 KiB), each twice the last up to
+  `SHARED_CHUNK_MAX` (1 MiB). Freed, a block moves the bump back if it was the last, or is
+  kept by size class, one class a bit width, for the next block of that class or the one
+  below it if it is big enough.
+- **Big blocks** are a `malloc` each, behind a 32-byte header (the blocks before and after
+  it, its capacity), rounded up to a power of two. Freed, a block is kept, its pages with
+  it, for the next big block of its class: a list rebuilt every frame takes the same memory
+  every frame, where the heap gave a 2 MB block back and faulted a fresh one in (T-0525).
+  `realloc` grows one in place while it fits.
+- **The scope's end** frees every chunk and every block, held or kept.
+- **The checking build and memory tracking** give every allocation its own `malloc`, freed
+  when it is freed, so the tools see each one.
+
+What it costs: the langbench ECS with its world lent to its systems' blocks ran 0.578 s on
+the heap and 0.450 s in a shared region, with page faults 184,714 to 15,056 and peak commit
+35.0 to 50.1 MiB (Windows, D-0161). It holds more because it gives nothing back before its
+scope ends and rounds big blocks up. Per-thread lanes, each bumping its own chunk without
+the lock, are for when a contended program shows the lock costs.

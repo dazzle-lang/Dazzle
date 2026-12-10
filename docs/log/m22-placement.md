@@ -1369,3 +1369,30 @@ The ECS in `main`'s region: 22,000 page faults against 136,000, 93 MiB committed
 run 0.500 s against the heap's 0.668. Every program of `tools/bench_memory.py` the same as
 before within noise. `region_stack`'s rule 10 holds it: a 1.7 MiB snapshot rebuilt from a
 function with its own region open, 200 frames, grew 48 MiB before and 1 MiB now.
+
+## What another thread may grow is in a shared region (T-0521, D-0161, r252; 2026-12-10)
+
+A world lent to its systems' `parallel` block went to the heap with every list made for it,
+since a region is grown only by its own thread; a 2 MB list rebuilt each frame then took fresh
+pages each frame on Windows. Prototyped behind a switch, measured, and made the rule by the
+user's call: what is lent, and would be in a block's region, is in that block's **shared
+region** instead.
+
+- **`std/memory/shared_arena.dz`**, `SharedArena`: one spin lock on an atomic word around
+  every operation; small blocks bumped from heap chunks of 64 KiB to 1 MiB and kept by size
+  class when freed; big blocks a `malloc` each, rounded to a power of two and kept with their
+  pages when freed, grown in place while they fit; everything freed when the scope ends. Under
+  memory checking every block is its own `malloc`.
+- **Placement** (`dz_flow/src/placement.rs`): while a site is proposed, a lent local no
+  longer ends the walk as "lent to another thread"; it is noted and followed, and a site that
+  lands in a block's region becomes `Decision::Shared` for that block. Anywhere else it keeps
+  the heap with the old reason. A value lent `&mut` to a `parallel` call is followed the
+  same way in `fate_as`, where it used to leave as "given to a call in `parallel`".
+- **Codegen** (`dz_c/src/lower.rs`): `open_shared` declares a block's `SharedArena`, its
+  drop first among the block's so it runs last, and `call_placement` passes it.
+
+The langbench ECS: 0.578 s to 0.450 s serially, 0.473 to 0.419 with its systems in
+`parallel` (Goose 0.367), page faults 184,714 to 15,056, peak commit 35.0 to 50.1 MiB;
+`ecs_frames` 0.276 s to 0.222. Found on the way and filed: a shift of mixed integer widths
+checks clean and then fails in the backend (T-0535).
+

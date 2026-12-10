@@ -2,13 +2,16 @@
 id: T-0521
 title: lends says which places another thread may grow, so what a block only writes in place stays in its region
 milestone: none
-status: open
+status: done
 kind: design
 area: concurrency
 ---
 
-**A proposal, for the user to decide (2026-12-09); nothing is built.** It would refine
-D-0119 and D-0129 (spec §22.12), not reverse them.
+**Done, 2026-12-10: lent memory goes to a shared region** (the user's call, D-0161, r252),
+which answers this task's question another way: what is lent no longer goes to the heap, so
+whether `lends` says exactly what other threads may grow matters little, and the clause stays
+as it is. The proposal below is kept as it was put; "Decided and built" at the end of it says
+what was done.
 
 ## The problem
 
@@ -124,10 +127,68 @@ little, and the clause can stay as it is.
   memory has a home in its scope (regions are the architecture); a prototype in
   `ecs_frames`, against the heap, is the first step.
 
-## Questions for the user
+## Decided and built (2026-12-10)
 
-- Whether lent memory goes to a shared region (above) rather than the heap; if it does, the
-  questions below matter far less.
+Prototyped behind a switch and measured; the user then chose it ("yes, it should go to shared
+region"), and it is the rule, with no switch. It is simpler than the design above: **one
+lock**, no lanes.
+
+- **`SharedArena`** (`std/memory/shared_arena.dz`): every operation takes a spin lock, an
+  atomic word. Small blocks, under 64 KiB, are bumped from chunks `malloc`ed from 64 KiB,
+  doubling up to 1 MiB; freed, they are kept by size class, or move the bump back if last.
+  A big block is a `malloc` of its own, rounded up to a power of two; freed, it is kept with
+  its pages for the next of its class, and `realloc` grows it in place while it fits. All of
+  it goes back to the heap when the scope ends. Under memory checking every block is its own
+  `malloc`, freed at once.
+- **Placement**: a site whose value is lent, and which would otherwise be in a block's
+  region, is in that block's shared region (`Decision::Shared`; `dz placements` says "shared
+  region: `main`, lent to another thread"). That is what a `lends` function is given, what a
+  `parallel for` grows, and what a `parallel` block's call is lent `&mut`. A lent site that
+  would be a result, a home or an arena keeps the heap, as before.
+- **`dz_c`**: a block with shared sites declares a `SharedArena`, dropped last, as
+  `open_region` does a region.
+
+**Measured on the prototype** (whole process, median of 10, Windows, clang, Goose's same
+program for scale):
+
+| Program | Heap (today) | Shared region | Goose |
+|---|---|---|---|
+| langbench ECS, serial | 0.578 s | 0.450 s | 0.367 s |
+| langbench ECS, `parallel` systems | 0.473 s | 0.419 s | |
+| `ecs_frames` | 0.276 s | 0.222 s | |
+
+| Program | Page faults, heap → shared | Peak commit, heap → shared |
+|---|---|---|
+| langbench ECS | 184 714 → 15 056 | 35.0 → 50.1 MiB |
+| `ecs_frames` | 90 040 → 5 285 | 12.1 → 18.2 MiB |
+
+The time is the faults: the heap gives a 2 MB block back and takes a fresh one every frame
+(T-0525), and the shared region keeps it. The memory is what it keeps: a big block is never
+given back before the scope ends, and a power of two holds up to twice what was asked, so a
+long-lived scope such as `main`'s holds its peak. T-0522's discard rule for large holes would
+bound it, if that is wanted.
+
+**Tested**: both ECS programs print the same checksum. `tests/run/shared_region` has sixteen
+threads of a `parallel for` grow lists in one shared region at once and checks each sum
+against the same work on one thread, and two lists lent to a `parallel` block grow at once;
+it runs plain, tracked and with regions off, and CI's `tsan` job runs it under
+ThreadSanitizer, which this Windows machine cannot. The three placement tests that pinned the
+heap now pin the shared region: `what_is_lent_to_a_block_is_built_in_a_shared_region`,
+`what_a_parallel_for_grows_is_built_in_a_shared_region` and
+`what_a_parallel_call_is_lent_is_in_a_shared_region`.
+
+**Still the heap**, each by its own rule: what a pass of a `parallel for` makes ("made in a
+pass"), what a `parallel` call is given by value, and lists pushed into a lent container on
+every pass of a loop ("stored on every pass of a loop"), lent or not.
+
+**Left for later**: per-thread lanes in place of the lock, if a contended program shows it
+costs; giving a long-lived shared region's big free blocks back, as T-0522's discard does for
+a region, if its peak matters.
+
+## The questions as they were put
+
+- Whether lent memory goes to a shared region (above) rather than the heap: **yes**, D-0161;
+  so the questions below were not taken up.
 
 - Whether placement should follow what other threads may grow rather than what the
   function may grow, at all.
@@ -145,4 +206,7 @@ little, and the clause can stay as it is.
 | What a body lends, from the tie walk | `crates/dz_flow/src/ties/body.rs`: `record_lends`, `lend_to_thread`, `lend` |
 | The clause checked against the body (DZ0425, DZ0426) | `crates/dz_flow/src/ties/report.rs`: `codes::LENDS_NOT_DECLARED`, `LENDS_NEVER_HAPPENS` |
 | A function fitting a function type's `lends` (DZ0428) | `crates/dz_check/src/check.rs`: `codes::LENDING_FN_AS_VALUE` |
-| The test that holds today's rule | `crates/dz_flow/tests/placement.rs`: `what_is_lent_to_a_block_is_built_on_the_heap` |
+| The tests that hold the rule | `crates/dz_flow/tests/placement.rs`: `what_is_lent_to_a_block_is_built_in_a_shared_region` and the two beside it; `tests/run/shared_region` |
+| The arena | `crates/dz_project/src/std/memory/shared_arena.dz`, listed in `STD_SOURCES` (`crates/dz_project/src/lib.rs`) |
+| The placement | `crates/dz_flow/src/placement.rs`: `Decision::Shared`, `Placed::Shared`, `BodyPlacement::shared_blocks`, `Cx::proposing` and `lent_seen`, the `shared` set in `place_body`, `fate_as` for a `parallel` call lent `&mut` |
+| The codegen | `crates/dz_c/src/lower.rs`: `open_shared`, `shared_name`, `Placed::Shared` in `call_placement` |

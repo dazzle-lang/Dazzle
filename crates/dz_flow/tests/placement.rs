@@ -1569,11 +1569,12 @@ fn main() {
     assert!(body(&a, &p, "start").demoted().is_empty(), "the check refused a placement");
 }
 
-/// What a call of a `parallel` block is lent `&mut` or given by value, and what is made for
-/// it, is on the heap: another thread may grow it while this one grows its region (spec
-/// §22.6). What it is only lent `&` stays, and so does a list lent to a plain call.
+/// What a call of a `parallel` block is lent `&mut` is in the shared region of the block it
+/// would be in, which any thread may grow; what it is given by value, and what is made for it,
+/// is on the heap (spec §22.6, §22.12, D-0161). What it is only lent `&` stays in the region,
+/// and so does a list lent to a plain call.
 #[test]
-fn what_a_parallel_call_is_given_is_built_on_the_heap() {
+fn what_a_parallel_call_is_lent_is_in_a_shared_region() {
     let a = analyse(
         r#"
 fn fill(xs: &mut List<i32>) kills xs@items {
@@ -1605,7 +1606,7 @@ fn main() {
     assert_eq!(
         decisions(&a, &p, "start"),
         [
-            "List<i32>: heap: lent to another thread",
+            "List<i32>: shared region: `start`, lent to another thread",
             "List<i32>: heap: given to a call in `parallel`",
             "List<i32>: region: `start`",
             "List<i32>: region: `start`",
@@ -1615,11 +1616,12 @@ fn main() {
     assert!(body(&a, &p, "start").demoted().is_empty(), "the check refused a placement");
 }
 
-/// What a caller gives a function that `lends` it is on the heap, so no region is ever grown
-/// by two threads (spec §22.12); and so is what a block's call reaches through a reference
-/// local, which the tie walk follows. A list lent to an ordinary call stays.
+/// What a caller gives a function that `lends` it is in the shared region of the block it
+/// would be in, so no thread's own region is ever grown by another (spec §22.12, D-0161); and
+/// so is what a block's call reaches through a reference local, which the tie walk follows. A
+/// list lent to an ordinary call stays in the region.
 #[test]
-fn what_is_lent_to_a_block_is_built_on_the_heap() {
+fn what_is_lent_to_a_block_is_built_in_a_shared_region() {
     let a = analyse(
         r#"
 fn fill(xs: &mut List<i32>) kills xs@items {
@@ -1653,18 +1655,20 @@ fn main() {
     let p = place(&a, Proposer::Rules);
     let ds = decisions(&a, &p, "start");
     assert_eq!(ds.len(), 5, "{ds:?}");
+    eprintln!("DS {ds:?}");
     for d in &ds[..4] {
-        assert!(d.contains(": heap: "), "{d}");
+        assert_eq!(d, "List<i32>: shared region: `start`, lent to another thread");
     }
     assert_eq!(ds[4], "List<i32>: region: `start`");
     assert!(body(&a, &p, "start").demoted().is_empty(), "the check refused a placement");
 }
 
 /// `parallel for` (spec §22.3, §22.6): a list whose elements the passes grow is lent to the
-/// loop's threads, and so is a list a pass makes, since a pass runs on a worker; a list only
-/// read by the passes, and one the loop does not touch, stay in the region.
+/// loop's threads, so it and its elements' lists are in the shared region (D-0161); a list a
+/// pass makes is on the heap, since a pass runs on a worker; a list only read by the passes,
+/// and one the loop does not touch, stay in the region.
 #[test]
-fn what_a_parallel_for_grows_is_built_on_the_heap() {
+fn what_a_parallel_for_grows_is_built_in_a_shared_region() {
     let a = analyse(
         r#"
 struct Unit {
@@ -1690,10 +1694,13 @@ fn main() {
     );
     let p = place(&a, Proposer::Rules);
     let ds = decisions(&a, &p, "start");
-    let heap: Vec<&String> = ds.iter().filter(|d| d.contains(": heap: ")).collect();
-    assert!(ds.iter().any(|d| d.contains("lent to another thread")), "{ds:?}");
-    assert!(ds.iter().any(|d| d.contains("made in a pass of `parallel for`")), "{ds:?}");
-    assert_eq!(heap.len(), 3, "the units, their element's list and `kept`: {ds:?}");
+    let shared = ": shared region: `start`, lent to another thread";
+    assert_eq!(
+        ds.iter().filter(|d| d.ends_with(shared)).count(),
+        2,
+        "the units and their lists: {ds:?}"
+    );
+    assert!(ds.iter().any(|d| d.contains("heap: made in a pass of `parallel for`")), "{ds:?}");
     assert_eq!(ds.iter().filter(|d| d.contains(": region: `start`")).count(), 2, "{ds:?}");
     assert!(body(&a, &p, "start").demoted().is_empty(), "the check refused a placement");
 }

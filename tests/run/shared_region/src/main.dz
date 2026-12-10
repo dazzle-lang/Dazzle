@@ -1,0 +1,120 @@
+// A shared region (spec §22.6, §22.12, D-0161): what another thread may grow is in a region of
+// the scope that made it which any thread may grow, not on the heap. Here sixteen threads grow
+// lists in one at once, in the three ways a value is lent: to a `parallel for`'s passes, to a
+// function that `lends` it, and `&mut` to a `parallel` block's calls. Each sum is checked
+// against the same work done on one thread, so a block handed out twice, or a list grown
+// over another's, shows as a `false`.
+//
+// `dz placements` puts `units` in `main`'s shared region, and `left` and `right` in
+// `blocks`'; `regions_change_nothing` runs it with everything on the heap, and CI's `tsan`
+// job under ThreadSanitizer.
+
+struct Unit {
+    pub seen:  List<i64>
+    pub names: List<String>
+}
+
+/// The work of one unit in round `r`: small lists and big ones, of a size that changes from
+/// round to round, so blocks are freed, kept and taken again.
+fn fill(u: &mut Unit, i: usize, r: i64) kills u.seen@items, u.names@items, u.names[*] {
+    u.seen.clear()
+    for k in 0..200 + (i as i64 * 37 + r * 11) % 9000 {
+        u.seen.push(k + r)
+    }
+    u.names.clear()
+    for k in 0..12 {
+        u.names.push(format!("{}-{}-{}", i, r, k))
+    }
+}
+
+fn sum(units: &List<Unit>) -> i64 {
+    let mut total: i64 = 0
+    for &u in units {
+        for x in u.seen {
+            total += x
+        }
+        for &n in u.names {
+            total += n.len() as i64
+        }
+    }
+    return total
+}
+
+/// One round on every thread at once: each pass grows its own unit's lists.
+fn round(
+    units: &mut List<Unit>,
+    r: i64
+) -> i64 kills units[*].seen@items, units[*].names@items, units[*].names[*] lends units {
+    parallel for i, &mut u in units.indexed() {
+        fill(u, i, r)
+    }
+    return sum(units)
+}
+
+/// The same round on this thread alone.
+fn round_alone(
+    units: &mut List<Unit>,
+    r: i64
+) -> i64 kills units[*].seen@items, units[*].names@items, units[*].names[*] {
+    for i, &mut u in units.indexed() {
+        fill(u, i, r)
+    }
+    return sum(units)
+}
+
+fn grow(xs: &mut List<i64>, n: i64) kills xs@items {
+    for k in 0..n {
+        xs.push(k)
+    }
+}
+
+/// Two lists lent `&mut` to a `parallel` block's calls, grown at once, again and again.
+fn blocks() -> bool {
+    let mut left = List<i64>()
+    let mut right = List<i64>()
+    let mut ok = true
+    for pass in 0..20 {
+        let r = pass as i64
+        left.clear()
+        right.clear()
+        parallel {
+            grow(&mut left, 1000 + r * 500)
+            grow(&mut right, 9000 - r * 300)
+        }
+        ok = ok && left.len() as i64 == 1000 + r * 500 && right.len() as i64 == 9000 - r * 300
+        ok = ok && left[left.len() - 1] == 999 + r * 500
+    }
+    return ok
+}
+
+fn main() {
+    // Built without a loop, so each unit's lists are placed with `units`, in its shared
+    // region; pushed in a loop, they would be the heap's.
+    let mut units = List<Unit>()
+    units.push(Unit{ seen: List<i64>(), names: List<String>() })
+    units.push(Unit{ seen: List<i64>(), names: List<String>() })
+    units.push(Unit{ seen: List<i64>(), names: List<String>() })
+    units.push(Unit{ seen: List<i64>(), names: List<String>() })
+    units.push(Unit{ seen: List<i64>(), names: List<String>() })
+    units.push(Unit{ seen: List<i64>(), names: List<String>() })
+    units.push(Unit{ seen: List<i64>(), names: List<String>() })
+    units.push(Unit{ seen: List<i64>(), names: List<String>() })
+    units.push(Unit{ seen: List<i64>(), names: List<String>() })
+    units.push(Unit{ seen: List<i64>(), names: List<String>() })
+    units.push(Unit{ seen: List<i64>(), names: List<String>() })
+    units.push(Unit{ seen: List<i64>(), names: List<String>() })
+    units.push(Unit{ seen: List<i64>(), names: List<String>() })
+    units.push(Unit{ seen: List<i64>(), names: List<String>() })
+    units.push(Unit{ seen: List<i64>(), names: List<String>() })
+    units.push(Unit{ seen: List<i64>(), names: List<String>() })
+    let mut alone = List<Unit>()
+    for _ in 0..16 {
+        alone.push(Unit{ seen: List<i64>(), names: List<String>() })
+    }
+    let mut same = true
+    for r in 0..12 {
+        same = same && round(&mut units, r) == round_alone(&mut alone, r)
+    }
+    println!("sixteen threads grow lists in one shared region as one thread would {}", same)
+    println!("two lists lent to a parallel block grow at once {}", blocks())
+}
