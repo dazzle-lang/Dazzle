@@ -69,6 +69,31 @@ there either, the cost is elsewhere (the drop of a `TypeMap` entry, say, or the 
 this task's suspect is wrong. T-0524's benchmark in that shape would show it on every
 machine.
 
+## Reproduced on Windows, in part (2026-12-10)
+
+The langbench ECS at `master` 23bf11e0, Windows 11, i5-13500, clang, `--release`, Defender's
+real-time protection off. Its world in `main`'s region (the copy with `lends` taken off, so
+placement keeps it there), against the same program with the discard turned off in a local
+`dz` (`discard` returning `false` at once) and against one that refills a kept list. Page
+faults are the process's whole run (`GetProcessMemoryInfo`); `set` is the time
+`set_resource` takes to store each frame's lists and drop last frame's, over 200 frames:
+
+| Build | Page faults | scan | set |
+|---|---:|---:|---:|
+| world on the heap (lent, as published) | 180,000 | 148-163 ms | 19-22 ms |
+| world in `main`'s region | 135,700 | 76-84 ms | 77-82 ms |
+| the same, discard off | 111,200 | 82-83 ms | 1 ms |
+| a kept list, cleared and refilled | 34,500-37,300 | 40-44 ms | 6-7 ms |
+
+So on Windows the discard happens: it is the whole of `set`'s 80 ms
+(`DiscardVirtualMemory` on each freed 2 MB block), and about 25,000 of the faults. It was
+not counted directly; turning it off is what shows it. It is **not** all of the cost: with
+it off the region still takes some 76,000 more faults than the kept list, about 380 pages a
+frame, and scan twice its time. Something in the region path faults a list's pages in again
+each frame besides the discard: whether the list reaches a slot, whether a freed slot's pages
+stay committed on Windows, or the doubling's earlier blocks, is the next thing to look at,
+with a fault count per step of `grow_to`.
+
 ## Where the code is
 
 | Piece | Location |
