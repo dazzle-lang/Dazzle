@@ -23,7 +23,8 @@ The program's `world[i].len()` and `parts[i].len()` read every string; the C++ h
 Measured the same day, 15 runs, the Dazzle half: g++ 232 to 187 ms (0.88x C++), clang 208 to
 192 ms (0.88x); instructions 3.95 to 3.06 billion (C++ 3.37). Against Rust's half it is 1.06x
 with clang, since Dazzle still reads the text and Rust does not: the program asks for
-characters where the others ask for bytes.
+characters where the others ask for bytes. So it was changed to: its Dazzle half now sums
+`byte_len()`, the size each string keeps, as `size()` and Rust's `len()` are.
 
 `tests/run/text` checks the count against a byte-at-a-time one at every length to 200, built
 of one- to four-byte characters.

@@ -3,6 +3,9 @@
 // The region's chunks go to the thread's pool when it ends; does the pool keep them while
 // the heap grows?
 //
+// The lengths summed are in bytes, the size each string keeps, as C++'s `size()` and Rust's
+// `len()` are; Dazzle's `len()` would count characters, reading every byte (T-0533).
+//
 // Usage: parse_then_build [strings]
 
 fn piece(i: usize) -> String {
@@ -28,7 +31,7 @@ fn parse(n: usize) -> usize {
     }
     let mut h: usize = 0
     for i in 0..parts.len() {
-        h = h + parts[i].len()
+        h = h + parts[i].byte_len()
     }
     return h
 }
@@ -56,7 +59,7 @@ fn main() {
     }
     let mut sum = seed
     for i in 0..world.len() {
-        sum = sum + world[i].len()
+        sum = sum + world[i].byte_len()
     }
     println!("checksum {}", sum)
 }
