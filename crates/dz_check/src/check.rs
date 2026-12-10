@@ -12949,12 +12949,23 @@ impl<'a, 'c> Body<'a, 'c> {
             return;
         }
         let (x, a) = (self.cx.name_of(&expected), self.cx.name_of(&actual));
+        // A value where the success side is a reference to one, `entity.health or 7`: a
+        // handle's or a pointer's `or` hands back the value where it lives, and `7` lives
+        // nowhere. The user kept the refusal (T-0003); `if let` copies the value out.
+        let help = match &expected {
+            Ty::Ref { inner, .. } if assignable(inner, &actual) => format!(
+                "this `or` reaches the value where it lives, a `{x}`, and a fallback value lives \
+                 nowhere; to copy the value out or take the fallback, write `if let v = \
+                 <handle> {{ v }} else {{ <fallback> }}` (spec §9.4)"
+            ),
+            _ => "an `or` clause must produce the success type or diverge (spec §9.4)".to_owned(),
+        };
         self.cx.error_help(
             codes::OR_CLAUSE_TYPE,
             span,
             format!("this `or` clause produces `{a}`, but `{x}` is needed"),
             format!("this is `{a}`"),
-            "an `or` clause must produce the success type or diverge (spec §9.4)",
+            help,
         );
     }
 }

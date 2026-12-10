@@ -2,7 +2,7 @@
 id: T-0003
 title: A handle's `or` with a value fallback
 milestone: M12
-status: open
+status: done
 kind: feature
 area: ownership
 ---
@@ -61,3 +61,5 @@ so it gets a `docs/decisions/D-NNNN` file, a §21 revision row, and matched case
 diagnostic and its `tests/errors` file.
 
 **Decided 2026-12-06 (the user):** option 1, **keep the refusal**, and teach `if let` in the help.
+
+**Done 2026-12-10.** The refusal stays; `DZ0523` on a value fallback for a reference says why and teaches `if let` (`expect_or_clause`, `crates/dz_check/src/check.rs`; `tests/errors/handle_or_with_a_value_fallback.dz`).
