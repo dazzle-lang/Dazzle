@@ -509,7 +509,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0509](tasks/T-0509-json-14-slower-than-0-4.md)** "json is 14% slower than 0.4 on Windows: find why and fix it" · feature, memory
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
 
-## none — not scheduled (16 open)
+## none — not scheduled (17 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -527,3 +527,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0430](tasks/T-0430-build-parses-resolves-type-checks-whole.md)** A build parses, resolves and type-checks the whole program again after an edit · deferral, driver
 - **[T-0530](tasks/T-0530-using-c-library-patterns-examples-needed.md)** "Using a C library: the patterns the examples needed, documented" · feature, llm-tooling
 - **[T-0532](tasks/T-0532-std-own-memory-has-tests-its.md)** std's own memory has tests of its own: the arenas and the heap, one call at a time · feature, stdlib
+- **[T-0543](tasks/T-0543-two-rcs-that-cannot-hold-one.md)** Two Rcs that cannot hold one value are refused in a parallel block as if they could · design, ownership
