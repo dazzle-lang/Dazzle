@@ -163,6 +163,6 @@ where none of this applies.
 | A slot freed with its pages kept | `scope_arena.dz`: `free_slot`; `scope_pool.dz`: `give_slot` |
 | How many slots, how big, what one commits | `scope_pool.dz`: `SCOPE_SLOTS`, `SCOPE_SLOT`, `grow_slot` |
 | A big array in a long-lived region moved to a slot | `scope_arena.dz`: `realloc`, before `resize_in_place` |
-| The hole search | `scope_arena.dz`: `take_spare`, `SCOPE_SPARE_WALK`, `SCOPE_SPARE_UP` |
+| The hole search | `scope_arena.dz`: `take_spare`; for a block of `SCOPE_LARGE` or more, `take_big_spare`, `SCOPE_SPARE_WALK`, `SCOPE_SPARE_UP` (T-0547) |
 | The test | `tests/run/region_stack`: `world_of_lists`, `step` |
 | The rules as written | `docs/memory.md` sections 3 to 5; D-0156 |

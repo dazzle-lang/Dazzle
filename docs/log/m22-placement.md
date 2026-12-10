@@ -1411,3 +1411,16 @@ serial ECS, and with twice the snapshot faulted its 1 MB step in every frame.
 serially and 44.1 to 34.4 in `parallel`. The parallel run is 4 to 5% slower: its page faults
 are mostly the heap's, from the results its `parallel` blocks make each frame, and blocks the
 arena gives back now share the heap with them.
+
+## T-0547: small reallocs back to looking at two heads (2026-12-10)
+
+An A/B of the bench suite before and after the day's Windows commits (37c9282f against
+14ce5963, Linux, clang) found `json` doing 2.3% more instructions, all in `ScopeArena`.
+T-0522's walk of up to eight blocks in `take_spare` ran for every size, and `json`'s small
+strings asked 686,540 times, mostly missing; the bigger `take_spare`, and `keep_spare` beside
+T-0522's new code in `realloc`, also stopped being inlined. A block under `SCOPE_LARGE` now
+looks at the two heads alone, as before; a bigger one goes to `take_big_spare`, T-0522's
+lookup unchanged. `take_spare` and `keep_spare` are `#[inline]`, so that no longer rests on
+LLVM's budget. `json` 1,745 M to 1,712 M instructions (1,706 M before T-0522; the rest is
+the size test T-0522 added to `realloc`). Every other program the same instructions or fewer,
+memory the same within 0.2 MiB.

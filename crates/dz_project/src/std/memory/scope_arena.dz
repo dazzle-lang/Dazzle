@@ -246,6 +246,7 @@ pub(module) struct ScopeArena {
     /// Keep a freed small block for a later allocation of its class: its first word links to
     /// the next block of the class, and its second is its size, doubled, plus one if
     /// `discard` gave its pages back. Class `k` holds blocks of at least `2^k` bytes.
+    #[inline]
     fn keep_spare(&mut self, p: ^mut u8, size: usize, discarded: bool) {
         let mut table = self.spare()
         if table == null {
@@ -277,20 +278,58 @@ pub(module) struct ScopeArena {
     /// A kept block of at least `size` bytes at `align`, or null. The class every block of
     /// which fits is the one above `size`'s, so `size`'s own class is looked in too, for a
     /// block big enough: a 72-byte box freed is in the class of 64, and a 72-byte box asked
-    /// for would otherwise look only in the class of 128, and never find it (T-0495). The
-    /// first `SCOPE_SPARE_WALK` of that class are looked at, not its head alone: a big list
-    /// built and freed every frame, in a region that lives as long as the program, found
-    /// another block of its class freed after it at the head, bumped a fresh one, and the
-    /// region grew by its size every frame (T-0522).
+    /// for would otherwise look only in the class of 128, and never find it (T-0495).
+    ///
+    /// A small block looks at the two heads alone, and the code that does is small enough to
+    /// be inlined into `realloc`, which asks on every move. A big one looks further
+    /// (`take_big_spare`, T-0522). Looking further for small blocks too cost `json`, a program
+    /// of many small strings, 2.3% more instructions, for holes it never found (T-0547).
+    #[inline]
     fn take_spare(&mut self, size: usize, align: usize) -> ^mut u8 in self@* {
         let table = self.spare()
         if table == null || size < 16 {
             return null
         }
-        let k = (64 - ((size - 1) as u64).leading_zeros()) as usize
+        let mut k = (64 - ((size - 1) as u64).leading_zeros()) as usize
         if k >= SCOPE_CLASSES {
             return null
         }
+        if size >= SCOPE_LARGE {
+            return self.take_big_spare(table, k, size, align)
+        }
+        unsafe {
+            let heads = table as ^mut ^mut u8
+            let mut p = heads[k]
+            if p == null && k > 0 {
+                let below = heads[k - 1]
+                if below != null && (below as ^mut usize)[1] / 2 >= size {
+                    k = k - 1
+                    p = below
+                }
+            }
+            if p == null || p as usize % align != 0 {
+                return null
+            }
+            heads[k] = (p as ^mut ^mut u8)[0]
+            if (p as ^mut usize)[1] % 2 != 0 {
+                pages_reuse(p, size)
+            }
+            return p
+        }
+    }
+
+    /// [`take_spare`] for a block of `SCOPE_LARGE` or more, in class `k` of `table`. The first
+    /// `SCOPE_SPARE_WALK` of the class below are looked at, not its head alone: a big list
+    /// built and freed every frame, in a region that lives as long as the program, found
+    /// another block of its class freed after it at the head, bumped a fresh one, and the
+    /// region grew by its size every frame (T-0522).
+    fn take_big_spare(
+        &mut self,
+        table: ^mut u8,
+        k: usize,
+        size: usize,
+        align: usize
+    ) -> ^mut u8 in self@* {
         unsafe {
             let heads = table as ^mut ^mut u8
             // Where the block found is linked from: a head, or the block before it.
@@ -313,7 +352,7 @@ pub(module) struct ScopeArena {
             // A big block takes a hole up to `SCOPE_SPARE_UP` classes bigger before the region
             // grows: a hole left by a block that has stopped recurring is never taken
             // otherwise, and a region that lives as long as the program grows by it (T-0522).
-            if p == null && size >= SCOPE_LARGE {
+            if p == null {
                 let mut up = k + 1
                 while p == null && up < SCOPE_CLASSES && up <= k + SCOPE_SPARE_UP {
                     link = &mut heads[up]

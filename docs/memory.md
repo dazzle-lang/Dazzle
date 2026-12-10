@@ -200,12 +200,13 @@ A block freed in a region stays the region's until it ends, with two exceptions,
   second is its size, doubled, plus one if its pages were discarded. A `realloc` of any
   size, an `alloc` of `SCOPE_LARGE` (16 KiB) or more, and a smaller `alloc` that finds
   its chunk full take a hole before bumping or growing (`take_spare`): the head of the
-  class above the size, whose every block fits, or else the first of the size's own class
-  big enough among `SCOPE_SPARE_WALK` (8), since a 72-byte block freed is in the class of 64
-  (T-0495), and a block of `SCOPE_LARGE` or more the head of up to `SCOPE_SPARE_UP` (2)
+  class above the size, whose every block fits, or else the head of the size's own class if
+  it is big enough, since a 72-byte block freed is in the class of 64 (T-0495). A block of
+  `SCOPE_LARGE` or more looks further (`take_big_spare`): the first big enough among
+  `SCOPE_SPARE_WALK` (8) of its own class, and the head of up to `SCOPE_SPARE_UP` (2)
   classes further up (T-0522: a 480 KB list built each frame never took the 1.9 MB hole two
-  classes up, nor a same-class hole under a smaller one at the head). `alloc`
-  never looks, so it stays one test and a bump; a small block reaches the holes only once
+  classes up, nor a same-class hole under a smaller one at the head; T-0547: small blocks
+  walking too cost `json`, many small strings, 2% more instructions). `alloc` never looks, so it stays one test and a bump; a small block reaches the holes only once
   its chunk is full. That is what bounds a region that lives as long as the program and
   frees as it goes: `main`'s holding a world of boxes, one dying and one born each frame,
   kept every box to its end, 253 MiB after 4 million frames, and holds 1.9 now, the
