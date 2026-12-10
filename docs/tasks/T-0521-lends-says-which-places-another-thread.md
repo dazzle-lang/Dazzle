@@ -66,7 +66,68 @@ grow, separately from what the function grows itself. Two shapes, syntax placeho
 Either way a body is checked against its clause as now (DZ0425, DZ0426), `dz fix` writes
 it, and a function type carries it (DZ0428).
 
+## Looked into on 2026-12-10: a third way, a shared region
+
+The user's view: lent memory should not go to the heap at all; the heap has no advantage
+for it but needing no new runtime code. What was found, and an option that answers it.
+
+**What goes to the heap today** (`dz placements`, a `World` of two lists made in a function):
+
+| The world is | Its lists |
+|---|---|
+| changed in place by a `parallel for` in the function itself | region |
+| given to `fn tick(w: &mut World) lends w`, which kills nothing | region |
+| given to `tick` through a stored `fn(w: &mut World) kills w lends w`, as a list of systems | heap |
+| given to a block where one call grows `w.names` and the other writes `w.units` in place | heap, both lists: a bug, T-0529 |
+
+So changing values in place already stays in the region; the heap comes from a `kills` that
+says something may grow, and the stored type here says it for every system in the list.
+
+**Why it is the heap.** A region is grown by the thread that made it, and only that one.
+Its allocation goes through `SCOPE_POOL`, which is per thread: its stack, its slots, its
+kept chunks (`ScopeArena::grow`, `alloc_slot`, `ScopePool::take`). A worker growing a list
+in `main`'s region would extend its own stack and slots for a region `main` releases, so
+not even a lock around today's region would do. Before `lends`, r151 locked every region
+allocation while a block ran, checked at run time, and cost up to 8% in programs that ran
+no block (D-0119). `malloc` is safe across threads, so the heap took what is lent.
+
+**The option: a shared region.** One more region for a scope that lends something, opened
+and ended with its ordinary region. Placement puts there what it now puts on the heap for
+being lent; everything else in the scope stays in the ordinary region, so only lent
+containers pay.
+
+- Each thread that allocates in it has a **lane**: a current chunk it bumps through and its
+  own holes. A lane takes a lock only to take a new chunk, never on the common path: the
+  per-thread buffers of mimalloc's heaps and the JVM's TLABs.
+- Its chunks come from the heap, as a region's may (docs/memory.md section 7), not from any
+  thread's stack or slots, so which thread grows what does not matter.
+- It ends with its scope, all at once, as any region does. What a frame frees becomes holes
+  the next frame takes, so its pages are not faulted in again, the heap's cost on Windows
+  in T-0525 (a fresh 2 MB block a frame).
+- Chosen when the program is compiled, as now: a program with no block pays nothing,
+  unlike r151.
+
+With it, this task's question mostly goes away: if lending too much costs a lane in a
+region and not the heap, whether `lends` says exactly what other threads may grow matters
+little, and the clause can stay as it is.
+
+**Open, if it is taken.**
+
+- It refines D-0119's "callers put it on the heap": the user's call.
+- Big arrays cannot use a thread's slots, so they grow by doubling heap chunks, and the
+  array outgrown is a hole.
+- Which rule gives a freed big block's pages back (T-0522's discard) holds for it.
+- New runtime code in `std/memory` (`ScopeArena`, `ScopePool`) and `dz_c`'s `open_region`,
+  with tests under ThreadSanitizer (CI's `tsan` rows).
+- Speed is to be measured, not assumed: `ecs_frames` with its world in a region ran 0.246 s
+  against the heap's 0.224 (T-0526), partly T-0522's question. The case for it is that lent
+  memory has a home in its scope (regions are the architecture); a prototype in
+  `ecs_frames`, against the heap, is the first step.
+
 ## Questions for the user
+
+- Whether lent memory goes to a shared region (above) rather than the heap; if it does, the
+  questions below matter far less.
 
 - Whether placement should follow what other threads may grow rather than what the
   function may grow, at all.
