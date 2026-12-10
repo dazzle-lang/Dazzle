@@ -2,6 +2,17 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## A location names its file relative to the root project (T-0188, r242; 2026-12-10)
+
+`#file`, `#location` and so a panic's "at" named the file as the project's path was given:
+`dz run game`, `dz run /home/me/game` and `dz run .` printed three paths, and since every
+generated file holds them, building one project by two spellings compiled every file again
+(T-0012 found it). The user chose the path relative to the root project's directory.
+`Gen::location_path` in `dz_c/src/lib.rs` makes it once per file, both paths made absolute
+first, with `..` for a dependency beside the project and the name as it is for a file with
+no place on disk (`std`'s); the lowering's `location_file` is what `#file` and a location
+write. `#line` keeps the path the debugger needs.
+
 ## The ECS example's query looks each pool up once (T-0519, M15; 2026-12-09)
 
 T-0436 made the benchmark's query test and fetch each pool with one lookup, and left

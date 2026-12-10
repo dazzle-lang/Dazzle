@@ -2,7 +2,7 @@
 id: T-0188
 title: A panic's location names its file as the project's path was spelled on the command line
 milestone: M15
-status: open
+status: done
 kind: design
 area: tooling
 where: `location` in `crates/dz_c/src/lower.rs` and `Gen::location` in `crates/dz_c/src/lib.rs`; the paths `dz_project` gives the source map
@@ -26,3 +26,5 @@ decision and a §21 row, not a compiler fix.
 
 
 **Decided 2026-12-06 (the user):** a location prints its path **relative to the root project's directory**, the same however `dz` was run, and short. A §21 row when built.
+
+**Done 2026-12-10 (r242).** Relative to the root project's directory (`Gen::location_path`, `crates/dz_c/src/lib.rs`).

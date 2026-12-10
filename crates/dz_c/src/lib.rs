@@ -193,6 +193,8 @@ pub struct Gen<'a> {
     no_main: Option<String>,
     /// String literals, deduplicated.
     strings: HashMap<String, String>,
+    /// Each file's path as a location names it (`Gen::location_path`).
+    location_paths: HashMap<dz_span::FileId, String>,
     /// Each literal's name and its text as C writes it.
     string_texts: HashMap<String, String>,
     /// Source locations, by name, each as its initialiser (`Gen::location`).
@@ -343,6 +345,7 @@ pub fn emit(
         unsupported: Vec::new(),
         no_main: None,
         strings: HashMap::new(),
+        location_paths: HashMap::new(),
         string_texts: HashMap::new(),
         locations: HashMap::new(),
         line_directives,
@@ -1524,6 +1527,24 @@ impl<'a> Gen<'a> {
         }
     }
 
+    /// The path a `SourceLocation`, `#file` or a panic names `file` by: relative to the root
+    /// project's directory, so it is the same however `dz` was given the project's path
+    /// (spec §12.7; the user's call, T-0188). A file outside it, a dependency beside the
+    /// project, is reached with `..`; one with no place on disk, `std`'s, keeps its name.
+    pub fn location_path(&mut self, file: dz_span::FileId) -> String {
+        if let Some(p) = self.location_paths.get(&file) {
+            return p.clone();
+        }
+        let Some(path) = self.map.try_get(file).map(|f| f.path().to_path_buf()) else {
+            return String::new();
+        };
+        let root = &self.ws.module(self.ws.root).root_dir;
+        let shown = relative_to(&path, root).unwrap_or(path);
+        let shown = shown.display().to_string().replace('\\', "/");
+        self.location_paths.insert(file, shown.clone());
+        shown
+    }
+
     /// A source location as a constant of each file that names it, `dz_l_…`, named by what
     /// it says. Written in place, `(dz_SourceLocation){ … }`, each call built it on the
     /// stack in three 8-byte stores and copied it out in 16-byte loads no store could
@@ -1582,4 +1603,23 @@ impl<'a> Gen<'a> {
         self.strings.insert(bytes.to_owned(), name.clone());
         name
     }
+}
+
+/// `path` relative to `dir`, both made absolute first, with `..` for each step `dir` goes
+/// below their common part; `None` where either cannot be found on disk.
+fn relative_to(path: &std::path::Path, dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    let path = std::fs::canonicalize(path).ok()?;
+    let dir = std::fs::canonicalize(dir).ok()?;
+    let common = path.components().zip(dir.components()).take_while(|(a, b)| a == b).count();
+    if common == 0 {
+        return None;
+    }
+    let mut out = std::path::PathBuf::new();
+    for _ in dir.components().skip(common) {
+        out.push("..");
+    }
+    for c in path.components().skip(common) {
+        out.push(c);
+    }
+    Some(out)
 }

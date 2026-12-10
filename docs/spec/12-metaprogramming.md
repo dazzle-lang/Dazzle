@@ -268,7 +268,9 @@ which is exactly the `#src_code` behaviour you asked for (and the same trick as 
 `#caller_location` and C++20's `std::source_location`). A defaulted `#location` is the
 call's own position — line and column of the call, and its `function` the caller's name as
 Dazzle spells it, `Counter::bump` for a method. `#module` is the caller's module.
-`[DECIDED — §18.48]`
+`#file` and a location's `file` name the path relative to the root project's directory,
+`src/main.dz`, however `dz` was given the project's path, and a file outside it with `..`:
+`../shared/src/grid.dz`. `[DECIDED — §18.48, T-0188]`
 
 ```dz
 pub fn assert(cond: bool, msg: &str = "", loc: SourceLocation = #location) {

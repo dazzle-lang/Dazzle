@@ -288,6 +288,8 @@ struct Lower<'g, 'a> {
     self_ptr: Option<LocalId>,
     last_line: u32,
     file_name: String,
+    /// The file as a location names it, relative to the root project (T-0188).
+    location_file: String,
     /// A loop's labels, carried out of the closure that lowered its body.
     out_loop_labels: Option<LoopInfo>,
     /// A constructor's value, the object it built, which every `return` in it returns.
@@ -354,6 +356,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         .try_get(body.file)
         .map(|f| f.path().display().to_string().replace('\\', "/"))
         .unwrap_or_default();
+    let location_file = g.location_path(body.file);
     let placement = g.placements.and_then(|p| p.body(&body.owner));
     let unsafe_depth = u32::from(g.owner_is_unsafe(&body.owner));
     let unguarded = dz_flow::ties::unguarded(body, g.table, g.res);
@@ -384,6 +387,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         out_used: false,
         last_line: 0,
         file_name,
+        location_file,
         out_loop_labels: None,
         ctor_ret: None,
         in_guard_scope: false,
@@ -4628,7 +4632,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                         Expr::raw(format!("{}u", if name == "line" { line } else { col }))
                     }
                     "file" => {
-                        let f = self.file_name.clone();
+                        let f = self.location_file.clone();
                         self.str_value(&f)
                     }
                     "function" => {
@@ -4682,7 +4686,7 @@ impl<'g, 'a> Lower<'g, 'a> {
 
     fn location(&mut self, span: dz_span::Span) -> Expr {
         let (line, col) = self.line_column(span);
-        let file = self.file_name.clone();
+        let file = self.location_file.clone();
         let function = self.function_name();
         Expr::raw(self.g.location(&file, &function, line, col))
     }
@@ -6873,7 +6877,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                         Expr::raw(format!("{}u", if name == "line" { line } else { col }))
                     }
                     "file" => {
-                        let f = self.file_name.clone();
+                        let f = self.location_file.clone();
                         self.str_value(&f)
                     }
                     "function" => {
