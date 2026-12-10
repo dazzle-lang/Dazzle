@@ -4281,3 +4281,17 @@ frames. The C++ half includes `ecs`'s header and uses `std::thread`; the Rust ha
 `ecs`'s library, since the suite builds its crate where no path reaches the other, and uses
 `std::thread::scope`. One unrecorded run here: 0.71x C++'s time with clang++, 0.90x Rust's.
 
+## `ecs_frames` held against its own hand-tuned form (T-0536, M15; 2026-12-10)
+
+The suite never saw what an ECS outside it met (T-0525, T-0521, T-0522): `ecs_frames` had the
+shape but was judged against C++ and Rust halves that make a fresh list each frame as it did,
+and so paid what its heap paid; its page faults were printed and never judged; and its world
+was always lent, so a world in a region that never ends was in no benchmark. The program now
+has four forms, chosen by two more arguments that its default leaves as it was: the snapshot
+`fresh` or `kept` (refilled in place, as a program tuned by hand and every Goose program
+does), and the world `lent` to a `parallel` block or used `alone`. `tools/bench_ecs_frames.py`
+runs all four on the heap, with regions, and by an older `dz`, and reports what `fresh`
+costs over `kept` in time and page faults a frame, marking past 1.10 or 100. On Windows the
+`dz` from before T-0522 and T-0521 paid 1.22x (lent) and 1.31x (alone) with about 300 faults
+a frame more; today's is 1.03x and 0.99x with 2.
+

@@ -8,6 +8,16 @@
 // Integer arithmetic only, so every half computes the same game and prints the same
 // checksum. The C++ and Rust halves share `ecs`'s libraries, and run the three systems on
 // threads of their own.
+//
+// Two more arguments choose how the Dazzle half is written, for `tools/bench_ecs_frames.py`
+// (T-0536), which holds each form against the others; every form prints the same checksum.
+// The third is `fresh` (the default), the snapshot built fresh each frame, or `kept`, the
+// lists taken out of the world, cleared, refilled and put back, which keeps their memory as a
+// program written for speed would, and as Goose makes every program. The fourth is `lent`
+// (the default), the world stepped by its systems, which lend it to a `parallel` block, so it
+// is in `run_lent`'s shared region (D-0161); or `alone`, the same systems called in turn
+// with nothing lent, so the world is in `run_alone`'s region for the whole run (T-0522). When
+// placement is right, `fresh` costs what `kept` does, in time and in page faults.
 
 /// Positions are fixed point, `1 << 20` wide; the arena is cut into 64 by 64 cells.
 const ARENA: i32 = 1048576
@@ -129,6 +139,13 @@ fn healing(healed: Query<&mut Health>) {
     }
 }
 
+/// The three in turn, on this thread.
+fn physics_alone(w: &mut World) kills w {
+    movement(w.query<&mut Position, &mut Velocity>())
+    aging(w.query<&mut Age>())
+    healing(w.query<&mut Health>())
+}
+
 /// The three run at once: each writes a component of its own.
 fn physics(w: &mut World) kills w lends w {
     parallel {
@@ -153,6 +170,21 @@ fn snapshot(w: &mut World) kills w {
     }
     w.set_resource(Snapshot{ seen: seen })
     w.set_resource(Crowd{ counts: counts })
+}
+
+/// The frame's snapshot and crowd, refilled into the lists last frame's left in the world.
+fn snapshot_kept(w: &mut World) kills w {
+    let mut seen = take(&mut w.resource<Snapshot>().seen)
+    let mut counts = take(&mut w.resource<Crowd>().counts)
+    seen.clear()
+    counts.clear()
+    counts.resize((CELLS * CELLS * 2) as usize)
+    for e, &p, &t in w.query<&Position, &Team>() {
+        seen.push(Seen{ entity: e, x: p.x, y: p.y, side: t.side })
+        counts[cell_of(p.x, p.y) * 2 + t.side as usize] += 1
+    }
+    w.resource<Snapshot>().seen = seen
+    w.resource<Crowd>().counts = counts
 }
 
 /// Each unit loses a point of health for each enemy in its cell, up to three.
@@ -199,38 +231,19 @@ fn expire(w: &mut World) kills w {
     w.resource<Replaced>().count += gone.len() as u64
 }
 
-fn main() {
-    let args = Process::args()
-    let units = if args.len() > 1 {
-        args[1].parse_i64() or 60000
-    } else {
-        60000
-    }
-    let frames = if args.len() > 2 {
-        args[2].parse_i64() or 200
-    } else {
-        200
-    }
-
-    let mut world = World()
+fn setup(world: &mut World, units: i64) kills world {
     let mut rng = Rng{ state: 42 }
     for i in 0..units {
-        spawn_unit(&mut world, &mut rng, (i % 2) as u32)
+        spawn_unit(world, &mut rng, (i % 2) as u32)
     }
     world.set_resource(rng)
     world.set_resource(Score{})
     world.set_resource(Replaced{})
     world.set_resource(Snapshot{})
     world.set_resource(Crowd{})
-    world.add_system(physics)
-    world.add_system(snapshot)
-    world.add_system(combat)
-    world.add_system(present)
-    world.add_system(expire)
-    for _ in 0..frames {
-        world.step()
-    }
+}
 
+fn report(world: &mut World, units: i64, frames: i64) kills world {
     // Every live unit, in slot order, so all halves fold the same values in the same order.
     let mut checksum: u64 = world.resource<Score>().hash
     let mut alive: u64 = 0
@@ -247,4 +260,62 @@ fn main() {
     let replaced = world.resource<Replaced>().count
     println!("{} units, {} frames: {} alive, {} replaced", units, frames, alive, replaced)
     println!("checksum {}", checksum)
+}
+
+/// The world stepped by the systems it holds, which lend it.
+fn run_lent(units: i64, frames: i64, kept: bool) {
+    let mut world = World()
+    setup(&mut world, units)
+    world.add_system(physics)
+    if kept {
+        world.add_system(snapshot_kept)
+    } else {
+        world.add_system(snapshot)
+    }
+    world.add_system(combat)
+    world.add_system(present)
+    world.add_system(expire)
+    for _ in 0..frames {
+        world.step()
+    }
+    report(&mut world, units, frames)
+}
+
+/// The same systems called in turn, with nothing lent.
+fn run_alone(units: i64, frames: i64, kept: bool) {
+    let mut world = World()
+    setup(&mut world, units)
+    for _ in 0..frames {
+        physics_alone(&mut world)
+        if kept {
+            snapshot_kept(&mut world)
+        } else {
+            snapshot(&mut world)
+        }
+        combat(&mut world)
+        present(&mut world)
+        expire(&mut world)
+    }
+    report(&mut world, units, frames)
+}
+
+fn main() {
+    let args = Process::args()
+    let units = if args.len() > 1 {
+        args[1].parse_i64() or 60000
+    } else {
+        60000
+    }
+    let frames = if args.len() > 2 {
+        args[2].parse_i64() or 200
+    } else {
+        200
+    }
+    let kept = args.len() > 3 && args[3].as_str() == "kept"
+    let alone = args.len() > 4 && args[4].as_str() == "alone"
+    if alone {
+        run_alone(units, frames, kept)
+    } else {
+        run_lent(units, frames, kept)
+    }
 }

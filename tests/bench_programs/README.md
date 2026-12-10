@@ -26,7 +26,7 @@ shows as a ratio that moved (T-0075).
 | `load_once` | a 128 MiB list filled in a function and dropped, as loading a level's file might, then another 128 MiB the program keeps (T-0471) | a large temporary used once, whose memory must be free again before the kept data is built: the peak is one list, not two |
 | `parse_then_build` | 2,000,000 small strings built and summed in a function, as parsing a file might, then 2,000,000 more the program keeps | many small temporaries in a region, then data kept on the heap: whether the first's memory is held while the second grows |
 | `short_threads` | 20,000 threads started one after another, each filling a list of 1,000 numbers and adding its sum to an atomic total (T-0476) | what a thread's memory costs it to start and end; `std::thread` and `thread::spawn` in the C++ and Rust halves |
-| `ecs_frames` | the ECS as `examples/ecs`'s README teaches it: 60,000 units for 200 frames, on a copy of `ecs`'s library with no `#[inline]` and systems that may lend the world to threads; one system runs movement, ageing and healing at once in a `parallel` block, each given only its query, another builds a snapshot of every unit and a count per cell fresh each frame and stores them in the world, replacing the last; units hurt by enemies in their cell or past their lifespan are replaced, about 1,500 a frame (T-0524) | a world lent to a `parallel` block (spec §22.12) and so built on the heap, with every list made for it (T-0521); a 1.2 MB list made and stored each frame, dropping the last (T-0522); a library's small methods called across modules unmarked (T-0523). The C++ and Rust halves share `ecs`'s libraries (Rust's copied) and run the three systems on threads of their own, `std::thread` and `std::thread::scope` |
+| `ecs_frames` | the ECS as `examples/ecs`'s README teaches it: 60,000 units for 200 frames, on a copy of `ecs`'s library with no `#[inline]` and systems that may lend the world to threads; one system runs movement, ageing and healing at once in a `parallel` block, each given only its query, another builds a snapshot of every unit and a count per cell fresh each frame and stores them in the world, replacing the last; units hurt by enemies in their cell or past their lifespan are replaced, about 1,500 a frame (T-0524) | a world lent to a `parallel` block (spec §22.12), and so built in a shared region with every list made for it (D-0161; on the heap until r252, T-0521); a 1.2 MB list made and stored each frame, dropping the last (T-0522); a library's small methods called across modules unmarked (T-0523). The C++ and Rust halves share `ecs`'s libraries (Rust's copied) and run the three systems on threads of their own, `std::thread` and `std::thread::scope`. The Dazzle half has three more forms, held against each other by `tools/bench_ecs_frames.py` (below) |
 
 Each program is a folder: `src/main.dz` and `dazzle.toml` are the Dazzle half,
 `main.cpp` is the C++ half, and `rust/` is the Rust half, a Cargo crate.
@@ -38,6 +38,18 @@ its autopilot, each turn building the strings its window draws, and it is here f
 `server` is a server's memory over time, worker threads handling a stream of requests with
 one large one among them, which `tools/bench_server.py` samples as it runs against its Rust
 half (T-0476).
+
+**`ecs_frames` is also measured against itself** (T-0536), since C++ and Rust cannot say
+what it should cost: written the obvious way, they make a fresh list each frame as its default
+form does, and pay what Dazzle's heap did, so a ratio against them looked fine while the same
+program ran 1.6 times Goose's (T-0525). Two more arguments choose the Dazzle half's form, the
+snapshot `fresh` or `kept` (refilled in place, as a program tuned by hand does and Goose
+makes every program) and the world `lent` to its systems' `parallel` block or used `alone`,
+nothing lent; every form prints the same checksum. `tools/bench_ecs_frames.py` runs all four
+on the heap, with regions, and by an older `dz`, and says what `fresh` costs over `kept` in
+time and page faults a frame. When placement and the runtime are right, nothing: a world lent
+to threads is in a shared region (D-0161) and one that is not in a region that never ends, and
+either keeps a list rebuilt every frame in the same memory (T-0521, T-0522).
 
 The five memory programs are also measured against Dazzle's own heap, built with regions
 off, and against older `dz`s: `tools/bench_memory.py` for run time, peak memory and page
