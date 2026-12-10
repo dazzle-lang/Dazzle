@@ -29416,6 +29416,53 @@ body fn free_motion -> void
           index: Motion
             local _0 m: ^mut Motion
             int 0: usize
+body ctor Gait#0 -> void
+  param _0 self: Gait
+  param _1 stride: f32
+  block
+    assign =
+      field #0: f32
+        local _0 self: Gait
+      local _1 stride: f32
+body fn strides -> f32
+  param _0 g: Gait
+  block
+    let _1 a: Stride
+      union-variant Stride#0 whole: Stride
+        #0
+          call-ctor Gait#0: Gait
+            float 1.5: f32
+    let _2 b: Stride
+      union-variant Stride#0 whole: Stride
+        #0
+          call-ctor Gait#0: Gait
+            float 2: f32
+    let _3 c: Stride
+      union-variant Stride#0 whole: Stride
+        #0
+          local _0 g: Gait
+    let _4 total: f32
+      float 0: f32
+    for _5 s
+      ref: &[3]Stride
+        array: [3]Stride
+          local _1 a: Stride
+          local _2 b: Stride
+          local _3 c: Stride
+      block
+        switch: void
+          local _5 s: &Stride
+          case #0 bind _6 x
+            block
+              assign +=
+                local _4 total: f32
+                field #0: f32
+                  local _6 x: &Gait
+          case #1 bind _
+            block
+              (empty)
+    return: !
+      local _4 total: f32
 body static TALLY -> void
   block
     struct-lit Walking: Walking

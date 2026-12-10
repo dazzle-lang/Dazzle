@@ -355,9 +355,12 @@ impl<'a> Dumper<'a> {
                 let name = self.names.name_of_symbol(owner);
                 node!("enum-variant {name}#{index}")
             }
-            ExprKind::UnionVariant { owner, index, payload } => {
+            ExprKind::UnionVariant { owner, index, payload, whole } => {
                 let name = self.names.name_of_symbol(owner);
-                node!("union-variant {name}#{index}");
+                match whole {
+                    true => node!("union-variant {name}#{index} whole"),
+                    false => node!("union-variant {name}#{index}"),
+                }
                 self.nest(|d| {
                     for (i, f) in payload.iter().enumerate() {
                         match f {

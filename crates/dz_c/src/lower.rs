@@ -4467,9 +4467,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let (owner, index) = (*owner, *index);
                 self.g.enum_value(owner, index)
             }
-            ExprKind::UnionVariant { owner, index, payload } => {
-                let (owner, index, payload) = (*owner, *index, payload.clone());
-                self.union_lit(owner, index, &payload, &ty)
+            ExprKind::UnionVariant { owner, index, payload, whole } => {
+                let (owner, index, payload, whole) = (*owner, *index, payload.clone(), *whole);
+                self.union_lit(owner, index, &payload, whole, &ty)
             }
             ExprKind::Call { callee, args } => {
                 let (callee, args) = (callee.clone(), args.clone());
@@ -5406,6 +5406,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         owner: SymbolId,
         index: usize,
         payload: &[Option<ExprId>],
+        whole: bool,
         ty: &Ty,
     ) -> Expr {
         let c = self.g.c_ty(ty);
@@ -5418,8 +5419,12 @@ impl<'g, 'a> Lower<'g, 'a> {
         };
         let Some(v) = variants.get(index) else { return self.unsupported("a union variant") };
         // A bare variant's payload is the fields of the struct it carries, built whole.
+        // `Event::Sound(5)` and `Event::Sound(s)` give the struct itself (T-0041).
         if let Some(carried) = v.carries {
-            let value = self.struct_lit(carried, payload, &Ty::plain(carried), None);
+            let value = match payload {
+                [Some(e)] if whole => self.as_written(&[*e]).pop().unwrap_or(Expr::raw("0")),
+                _ => self.struct_lit(carried, payload, &Ty::plain(carried), None),
+            };
             return Expr::Compound(
                 c,
                 vec![

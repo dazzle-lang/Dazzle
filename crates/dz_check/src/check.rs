@@ -5784,7 +5784,19 @@ impl<'a, 'c> Body<'a, 'c> {
                     None => self.mk(e, ty, hir::ExprKind::Error),
                 }
             }
-            ExprKind::Call { callee, args } => self.call(callee, args, e),
+            ExprKind::Call { callee, args } => {
+                let variant = match &callee.kind {
+                    ExprKind::Path(p) => self.carried_variant_call(p, args, expected, e),
+                    ExprKind::DotInfer { name, init: None } => {
+                        self.carried_dot_call(name, args, expected, e)
+                    }
+                    _ => None,
+                };
+                match variant {
+                    Some(c) => c,
+                    None => self.call(callee, args, e),
+                }
+            }
             ExprKind::StructLit { path, fields } => {
                 // `Shape::Circle{ … }` is a union value, not a struct: the path names a
                 // variant, and `Shape::Circle` is not a type of its own (spec §7.5).
@@ -9259,41 +9271,9 @@ impl<'a, 'c> Body<'a, 'c> {
         if let ExprKind::Path(p) = &callee.kind {
             if let Some(sym) = self.path_symbol(p) {
                 if self.cx.res.symbol(sym).kind == SymbolKind::Struct {
-                    let ctors =
-                        self.cx.table.struct_sig(sym).map(|s| s.ctors.clone()).unwrap_or_default();
-                    let name = self.cx.res.symbol(sym).name.clone();
-                    let index = self.pick_ctor(&ctors, args, span, &name);
-                    if let Some(sig) = ctors.get(index).cloned() {
-                        // A constructor is a member, private unless it says otherwise, so a
-                        // type can make its values only through its own functions (spec §4).
-                        self.check_member_visible(
-                            sym,
-                            &name,
-                            sig.vis,
-                            sig.span,
-                            callee.span,
-                            "constructor",
-                        );
-                        // A generic struct's parameters are solved exactly as a generic
-                        // function's are: written (`Buffer<f32>(8)`) or inferred from the
-                        // arguments (spec §8.1). The result is the instantiation.
-                        let (sig, ty) = if self.cx.table.is_generic(sym) {
-                            let generic =
-                                FnSig { generics: self.cx.table.type_params(sym).to_vec(), ..sig };
-                            let last = p.segments.last().expect("a path has segments");
-                            let handle = self.cx.is_prelude_handle(sym);
-                            let (solved, targs) =
-                                self.solve_call(&generic, last, args, span, &name, handle);
-                            (solved, Ty::Named { sym, args: targs })
-                        } else {
-                            (sig, Ty::plain(sym))
-                        };
-                        // A C++ constructor is given the object it makes, and may keep it.
-                        self.require_unsafe_call(span, &sig, &format!("{name}::{name}"));
-                        let args = self.check_args(&sig, args, span, &name);
-                        self.refuse_abstract(sym, span);
-                        let callee = hir::Callee::Ctor { owner: sym, index };
-                        return self.mk(e, ty, hir::ExprKind::Call { callee, args });
+                    let last = p.segments.last().expect("a path has segments");
+                    if let Some(c) = self.ctor_call(sym, last, callee.span, args, e) {
+                        return c;
                     }
                 }
             }
@@ -9524,6 +9504,137 @@ impl<'a, 'c> Body<'a, 'c> {
         };
         let callee = hir::Callee::Value(c.id);
         self.mk(e, ty, hir::ExprKind::Call { callee, args: arg_ids })
+    }
+
+    /// `Buffer(8)`: a call of one of `sym`'s constructors, `last` the path's segment that
+    /// may write its type arguments. `None` where no constructor was picked, which
+    /// `pick_ctor` has reported.
+    fn ctor_call(
+        &mut self,
+        sym: SymbolId,
+        last: &dz_ast::PathSegment,
+        callee_span: Span,
+        args: &[Expr],
+        e: &Expr,
+    ) -> Option<Checked> {
+        let span = e.span;
+        let ctors = self.cx.table.struct_sig(sym).map(|s| s.ctors.clone()).unwrap_or_default();
+        let name = self.cx.res.symbol(sym).name.clone();
+        let index = self.pick_ctor(&ctors, args, span, &name);
+        let sig = ctors.get(index).cloned()?;
+        // A constructor is a member, private unless it says otherwise, so a type can make
+        // its values only through its own functions (spec §4).
+        self.check_member_visible(sym, &name, sig.vis, sig.span, callee_span, "constructor");
+        // A generic struct's parameters are solved exactly as a generic function's are:
+        // written (`Buffer<f32>(8)`) or inferred from the arguments (spec §8.1). The result
+        // is the instantiation.
+        let (sig, ty) = if self.cx.table.is_generic(sym) {
+            let generic = FnSig { generics: self.cx.table.type_params(sym).to_vec(), ..sig };
+            let handle = self.cx.is_prelude_handle(sym);
+            let (solved, targs) = self.solve_call(&generic, last, args, span, &name, handle);
+            (solved, Ty::Named { sym, args: targs })
+        } else {
+            (sig, Ty::plain(sym))
+        };
+        // A C++ constructor is given the object it makes, and may keep it.
+        self.require_unsafe_call(span, &sig, &format!("{name}::{name}"));
+        let args = self.check_args(&sig, args, span, &name);
+        self.refuse_abstract(sym, span);
+        let callee = hir::Callee::Ctor { owner: sym, index };
+        Some(self.mk(e, ty, hir::ExprKind::Call { callee, args }))
+    }
+
+    /// `Event::Sound(5)`: a variant carrying a struct is built as its struct is, so the
+    /// call is that struct's constructor's, and `Event::Sound(s)` wraps a `Sound` already
+    /// made (spec §7.5; the user's call, T-0041). `None` where the path is not such a
+    /// variant.
+    fn carried_variant_call(
+        &mut self,
+        p: &Path,
+        args: &[Expr],
+        expected: Option<&Ty>,
+        e: &Expr,
+    ) -> Option<Checked> {
+        let (owner, index) = self.union_variant_path(p)?;
+        self.carried(owner, index)?;
+        let union_args = self.variant_args(p, owner, expected, None);
+        let last = p.segments.last().expect("a path has segments");
+        Some(self.variant_from_call(owner, index, union_args, last, args, e))
+    }
+
+    /// `.Sound(5)` where an `Event` is wanted: [`Self::carried_variant_call`] with the union
+    /// taken from what is expected, as `.Sound{ id: 5 }` takes it (spec §7.5).
+    fn carried_dot_call(
+        &mut self,
+        name: &Ident,
+        args: &[Expr],
+        expected: Option<&Ty>,
+        e: &Expr,
+    ) -> Option<Checked> {
+        let want = match expected.map(|t| self.subst(t))? {
+            Ty::Optional(inner) => (*inner).clone(),
+            t => t,
+        };
+        let Ty::Named { sym: owner, args: union_args } = want else { return None };
+        let index = match self.cx.table.get(owner) {
+            Some(ItemSig::Union { variants, .. }) => {
+                variants.iter().position(|v| v.name == name.name)?
+            }
+            _ => return None,
+        };
+        self.carried(owner, index)?;
+        let last =
+            dz_ast::PathSegment { span: name.span, name: name.clone(), generics: Vec::new() };
+        Some(self.variant_from_call(owner, index, union_args, &last, args, e))
+    }
+
+    /// The struct `owner`'s variant `index` carries, if it is a bare one.
+    fn carried(&self, owner: SymbolId, index: usize) -> Option<SymbolId> {
+        match self.cx.table.get(owner) {
+            Some(ItemSig::Union { variants, .. }) => variants.get(index)?.carries,
+            _ => None,
+        }
+    }
+
+    /// The variant `index` of `owner`, carrying a struct, from a call's arguments: the one
+    /// value wrapped when it is that struct, its constructor's arguments otherwise.
+    fn variant_from_call(
+        &mut self,
+        owner: SymbolId,
+        index: usize,
+        union_args: Vec<Ty>,
+        last: &dz_ast::PathSegment,
+        args: &[Expr],
+        e: &Expr,
+    ) -> Checked {
+        let carried = self.carried(owner, index).expect("a bare variant");
+        let union_ty = Ty::Named { sym: owner, args: union_args };
+        let carried_ty = Ty::plain(carried);
+        let wraps = args.len() == 1
+            && matches!(self.expr_quiet_as(&args[0], &carried_ty),
+                Ty::Named { sym, .. } if sym == carried);
+        let value = if wraps {
+            let c = self.expr(&args[0], Some(&carried_ty));
+            self.expect(&carried_ty, &c.ty, args[0].span);
+            c
+        } else {
+            match self.ctor_call(carried, last, last.span, args, e) {
+                Some(c) => c,
+                None => {
+                    for a in args {
+                        self.expr(a, None);
+                    }
+                    return self.mk(e, Ty::Error, hir::ExprKind::Error);
+                }
+            }
+        };
+        let kind = hir::ExprKind::UnionVariant {
+            owner,
+            index,
+            payload: vec![Some(value.id)],
+            whole: true,
+        };
+        self.mk(e, union_ty, kind)
     }
 
     /// Whether a method called on `base` may take `&mut self`, as
@@ -11074,7 +11185,12 @@ impl<'a, 'c> Body<'a, 'c> {
                         let kind = if carries {
                             self.union_variant_literal(owner, &args, index, &[], seg.name.span)
                         } else {
-                            hir::ExprKind::UnionVariant { owner, index, payload: Vec::new() }
+                            hir::ExprKind::UnionVariant {
+                                owner,
+                                index,
+                                payload: Vec::new(),
+                                whole: false,
+                            }
                         };
                         (Ty::Named { sym: owner, args }, kind)
                     }
@@ -11524,7 +11640,7 @@ impl<'a, 'c> Body<'a, 'c> {
         if let Some(carried) = variant.carries {
             return match self.struct_literal(&Ty::plain(carried), None, fields, span) {
                 hir::ExprKind::StructLit { fields: payload, .. } => {
-                    hir::ExprKind::UnionVariant { owner, index, payload }
+                    hir::ExprKind::UnionVariant { owner, index, payload, whole: false }
                 }
                 _ => hir::ExprKind::Error,
             };
@@ -11540,7 +11656,7 @@ impl<'a, 'c> Body<'a, 'c> {
         // Visibility is the union's, not a per-field thing: a variant's fields are as
         // public as the variant is, so nothing is checked per field here.
         let payload = self.field_values(&instantiated, None, &name, fields, span);
-        hir::ExprKind::UnionVariant { owner, index, payload }
+        hir::ExprKind::UnionVariant { owner, index, payload, whole: false }
     }
 
     /// The type arguments a variant path gives its union: `Maybe<i32>::Some` says them,

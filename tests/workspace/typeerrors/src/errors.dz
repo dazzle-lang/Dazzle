@@ -929,6 +929,24 @@ union Motion {
     Stopped
 }
 
+// §7.5: a bare variant is built as its struct is (T-0041), so its constructor's arguments
+// are checked as the constructor's: `Sail(f32)` is not given a string.
+struct Sail {
+    pub area: f32
+
+    pub Sail(area: f32) {
+        self.area = area
+    }
+}
+
+union Rig {
+    Sail
+}
+
+fn rigged() -> Rig {
+    return Rig::Sail("large")
+}
+
 // §7.7: a static is built from constants.
 fn a_runtime_value() -> i32 {
     return 3

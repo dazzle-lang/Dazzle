@@ -1486,7 +1486,11 @@ impl<'a> Query<'a> {
             }
             ExprKind::EnumVariant { owner, index } => vec![Ref::Variant(*owner, *index)],
             ExprKind::AssocConst { owner, name } => vec![Ref::Method(*owner, name.clone())],
-            ExprKind::UnionVariant { owner, index, payload } => {
+            // `Event::Sound(5)`: the value is the struct, whole, whose own call has its refs.
+            ExprKind::UnionVariant { owner, index, whole: true, .. } => {
+                vec![Ref::Variant(*owner, *index)]
+            }
+            ExprKind::UnionVariant { owner, index, payload, whole: false } => {
                 let mut refs = vec![Ref::Variant(*owner, *index)];
                 refs.extend((0..payload.len()).map(|i| Ref::VariantField(*owner, *index, i)));
                 refs
@@ -2814,13 +2818,15 @@ fn field_hints(body: &Body, table: &TypeTable, text: &str, range: Span, out: &mu
                 Some(s) => (&s.fields, fields),
                 None => continue,
             },
-            ExprKind::UnionVariant { owner, index, payload } => match table.get(*owner) {
-                Some(ItemSig::Union { variants, .. }) => match variants.get(*index) {
-                    Some(v) => (&v.fields, payload),
-                    None => continue,
-                },
-                _ => continue,
-            },
+            ExprKind::UnionVariant { owner, index, payload, whole: false } => {
+                match table.get(*owner) {
+                    Some(ItemSig::Union { variants, .. }) => match variants.get(*index) {
+                        Some(v) => (&v.fields, payload),
+                        None => continue,
+                    },
+                    _ => continue,
+                }
+            }
             _ => continue,
         };
         for (field, value) in fields.iter().zip(values) {

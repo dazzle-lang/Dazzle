@@ -1244,7 +1244,13 @@ impl Whole<'_, '_> {
                 };
                 self.parts(fields, &types)
             }
-            K::UnionVariant { owner, index, payload } => {
+            // `Event::Sound(s)`: the one part is the struct, whole (T-0041).
+            K::UnionVariant { payload, whole: true, .. } => {
+                let types: Vec<Ty> =
+                    payload.iter().flatten().map(|p| body.ty(*p).clone()).collect();
+                self.parts(payload, &types)
+            }
+            K::UnionVariant { owner, index, payload, whole: false } => {
                 let types = match (self.d.table.get(*owner), body.ty(e)) {
                     (Some(dz_check::ItemSig::Union { variants, .. }), Ty::Named { args, .. }) => {
                         match variants.get(*index) {

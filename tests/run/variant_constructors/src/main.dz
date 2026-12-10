@@ -1,0 +1,61 @@
+// Spec §7.5: a variant carrying a struct is built as its struct is (T-0041). A struct with
+// a constructor is built with it, `Event::Sound(5)`, as `Sound(5)` is, or `.Sound(5)` where
+// an `Event` is wanted, and one already made is wrapped, `Event::Sound(s)`. Either way the
+// payload is dropped with the union; `s`, moved, is dropped reset (`drop 0`, spec §6.4).
+
+struct Sound {
+    pub id:   i32
+    pub name: String
+
+    pub Sound(id: i32) {
+        self.id = id
+        name = format!("sound {}", id)
+    }
+}
+
+impl Drop for Sound {
+    fn drop(&mut self) {
+        println!("drop {}", id)
+    }
+}
+
+union Event {
+    Quit {}
+    Sound
+}
+
+fn describe(e: &Event) {
+    switch e {
+        case Sound(&s) {
+            println!("{} is {}", s.id, s.name)
+        }
+        case Quit {
+            println!("quit")
+        }
+    }
+}
+
+fn made() -> Event {
+    return Event::Sound(3)
+}
+
+fn dotted() -> Event {
+    return .Sound(5)
+}
+
+fn main() {
+    let a = Event::Sound(1)
+    describe(&a)
+    let s = Sound(2)
+    let b = Event::Sound(s)
+    describe(&b)
+    describe(&made())
+    describe(&dotted())
+    let mut events = List<Event>()
+    events.push(Event::Sound(4))
+    events.push(Event::Quit{})
+    for &e in &events {
+        describe(e)
+    }
+    println!("end")
+}

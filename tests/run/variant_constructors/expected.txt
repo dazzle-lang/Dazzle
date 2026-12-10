@@ -1,0 +1,13 @@
+1 is sound 1
+2 is sound 2
+3 is sound 3
+5 is sound 5
+4 is sound 4
+quit
+end
+drop 4
+drop 5
+drop 3
+drop 2
+drop 0
+drop 1

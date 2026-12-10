@@ -431,6 +431,11 @@ generic struct (which has nowhere to write its arguments), is an error rather th
 variant: otherwise a misspelling, or a struct added or removed elsewhere, would change what
 the union holds without a word. `[DECIDED — §18.45]`
 
+**It is built as its struct is**, so a struct with a constructor, which has no literal, is
+built through it: `Event::Sound(5)` calls `Sound(5)`, as `Event::Sound{ id: 5 }` is `Sound{
+id: 5 }` for one without. A value already made is wrapped the same way: `Event::Sound(s)`,
+when the one argument is a `Sound`, moves `s` into the union. `[DECIDED — T-0041]`
+
 A union's size is its largest variant plus a tag, aligned. `Shape::Kind` is an
 automatically generated enum of the variant names, so `s.kind()` gives you something cheap
 to store or compare. **A union owns its active payload**: a variant may hold a `String`, a

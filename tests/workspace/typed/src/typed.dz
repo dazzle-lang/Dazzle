@@ -1300,6 +1300,35 @@ fn free_motion(m: ^mut Motion) kills m[*] {
     }
 }
 
+// §7.5: a bare variant is built as its struct is, through its constructor where it has one,
+// and a value of the struct already made is wrapped (T-0041).
+struct Gait {
+    pub stride: f32
+
+    pub Gait(stride: f32) {
+        self.stride = stride
+    }
+}
+
+union Stride {
+    Gait
+    Still {}
+}
+
+fn strides(g: Gait) -> f32 {
+    let a = Stride::Gait(1.5)
+    let b: Stride = .Gait(2)
+    let c = Stride::Gait(g)
+    let mut total: f32 = 0
+    for &s in &[a, b, c] {
+        switch s {
+            case Gait(&x) { total += x.stride }
+            case Still {}
+        }
+    }
+    return total
+}
+
 // §7.7, §6.7: a static is read and changed on the main thread (§22.5), and changed wherever a
 // clause says so. Writing plain data kills nothing, so it needs no clause; a caller names the
 // kill its callee does.

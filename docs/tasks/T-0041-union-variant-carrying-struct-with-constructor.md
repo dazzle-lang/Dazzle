@@ -2,7 +2,7 @@
 id: T-0041
 title: A union variant carrying a struct with a constructor cannot be built
 milestone: M12
-status: open
+status: done
 kind: deferral
 area: checker
 where: `dz_check/src/check.rs`, `union_variant_literal`
@@ -60,3 +60,5 @@ a *literal* specifically is the arbitrary part — in which case it needs no §2
 with the user before building it.
 
 **Decided 2026-12-06 (the user):** **`Event::Sound(5)`**: a variant carrying a struct is built as its struct is, so `Event::Sound(5)` mirrors `Sound(5)` as `Event::Sound{ id: 5 }` mirrors `Sound{ id: 5 }`; several constructors resolve as `Sound(…)` does (T-0036). A `Sound` already made is wrapped with `Event::Sound(s)` when the one argument is already the payload's type.
+
+**Done 2026-12-10 (r240).** `Event::Sound(5)`, `.Sound(5)` and `Event::Sound(s)`, as decided; the HIR's `UnionVariant` has `whole` for a payload that is the struct itself. `tests/run/variant_constructors`, the typed/typeerrors pair.

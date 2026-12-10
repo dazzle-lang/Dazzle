@@ -642,6 +642,9 @@ pub enum ExprKind {
         owner: SymbolId,
         index: usize,
         payload: Vec<Option<ExprId>>,
+        /// For a variant carrying a struct, built as `Event::Sound(5)` or `Event::Sound(s)`:
+        /// `payload` is that one struct value, whole, rather than its fields (T-0041).
+        whole: bool,
     },
 
     // --- calls ---
@@ -1001,10 +1004,11 @@ pub fn remap_children(kind: &ExprKind, f: &mut dyn FnMut(ExprId) -> ExprId) -> O
         K::StructLit { ty, fields } => {
             K::StructLit { ty: *ty, fields: fields.iter().map(|x| x.map(&mut *f)).collect() }
         }
-        K::UnionVariant { owner, index, payload } => K::UnionVariant {
+        K::UnionVariant { owner, index, payload, whole } => K::UnionVariant {
             owner: *owner,
             index: *index,
             payload: payload.iter().map(|x| x.map(&mut *f)).collect(),
+            whole: *whole,
         },
         K::Tuple(xs) => K::Tuple(all(xs, f)),
         K::ArrayLit(xs) => K::ArrayLit(all(xs, f)),
