@@ -25,7 +25,29 @@ pub struct ParseResult {
 pub fn parse(file: FileId, src: &str, tokens: &[Token]) -> ParseResult {
     let mut p = Parser::new(file, src, tokens, None);
     let ast = p.parse_file();
+    note_raw_strings_ended_early(&mut p.diags, tokens);
     ParseResult { ast, diagnostics: p.diags }
+}
+
+/// A raw string ends at the first backtick, so one holding a backtick ends early, and what
+/// follows it, `` `scale by `gain` `` 's `gain`, is reported as if it were code. An error
+/// right where a raw string closed, with no space between, says so (spec §2.5, T-0423).
+fn note_raw_strings_ended_early(diags: &mut Diagnostics, tokens: &[Token]) {
+    let ends: Vec<u32> =
+        tokens.iter().filter(|t| t.kind == TokenKind::RawStr).map(|t| t.span.end).collect();
+    if ends.is_empty() {
+        return;
+    }
+    for d in diags.iter_mut() {
+        let Some((_, span)) = d.primary_span() else { continue };
+        if ends.binary_search(&span.start).is_ok() {
+            d.notes.push(
+                "a raw string ended at the backtick just before this: a raw string cannot hold \
+                 a backtick, unless it is written between hashes, `` #`…`# `` (spec §2.5)"
+                    .to_owned(),
+            );
+        }
+    }
 }
 
 // --- macro expansions (spec §12) ---------------------------------------------------------

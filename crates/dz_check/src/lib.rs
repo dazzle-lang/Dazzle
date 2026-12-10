@@ -5772,8 +5772,7 @@ pub(crate) fn decode_escapes(body: &str) -> String {
 /// is exactly the text between them, line breaks included. An unterminated one, already
 /// reported by the lexer, has no closing backtick and runs to the end of the file.
 pub(crate) fn decode_raw_string_literal(text: &str) -> String {
-    let inner = text.strip_prefix('`').unwrap_or(text);
-    inner.strip_suffix('`').unwrap_or(inner).to_owned()
+    dz_lex::raw_string_body(text).to_owned()
 }
 
 /// Parse a float literal's value, ignoring separators and any type suffix.

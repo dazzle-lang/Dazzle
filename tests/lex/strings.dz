@@ -5,6 +5,9 @@
 `raw
 spanning
 lines`
+#`holds a `backtick``#
+##`holds `# too`##
+#``#
 
 // malformed
 "unterminated

@@ -139,6 +139,7 @@ dependencies = [
  "dz_diag",
  "dz_flow",
  "dz_hir",
+ "dz_lex",
  "dz_mono",
  "dz_project",
  "dz_resolve",

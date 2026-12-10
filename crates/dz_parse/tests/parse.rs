@@ -364,3 +364,19 @@ fn a_function_types_result_takes_in() {
 fn kills_is_not_a_name() {
     assert!(!parse_str("fn f() { let kills = 1 }\n").codes.is_empty());
 }
+
+/// Spec §2.5, T-0423: a raw string ends at its first backtick, so the text after one it held
+/// is parsed as code; the error there says the string ended, and how to hold a backtick.
+#[test]
+fn an_error_where_a_raw_string_ended_early_says_so() {
+    let source = "const S: &str = `scale by `gain`, then clamp`\\n";
+    let mut map = SourceMap::new();
+    let id = map.add("t.dz", source.to_owned());
+    let text = map.get(id).text().to_owned();
+    let lexed = dz_lex::lex(id, &text);
+    let parsed = dz_parse::parse(id, &text, &lexed.tokens);
+    let first = parsed.diagnostics.iter().next().expect("an error");
+    assert!(first.notes.iter().any(|n| n.contains("#`…`#")), "{:?}", first.notes);
+    let clean = dz_parse::parse(id, "fn f() {}\\n", &dz_lex::lex(id, "fn f() {}\\n").tokens);
+    assert!(clean.diagnostics.iter().all(|d| d.notes.is_empty()));
+}

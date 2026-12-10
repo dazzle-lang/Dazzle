@@ -10778,7 +10778,12 @@ impl<'a, 'c> Body<'a, 'c> {
     fn format_holes(&mut self, fmt: &Expr, raw: &str) -> Option<Vec<Hole>> {
         // Offsets inside the literal map straight onto the file: the AST keeps the exact
         // source text. `\u{…}` is the one escape with a brace in it, and is stepped over.
-        let base = fmt.span.start + 1;
+        let base = fmt.span.start
+            + match &fmt.kind {
+                // `` #`…`# ``: past the hashes too.
+                ExprKind::RawStr(t) => dz_lex::raw_string_body_offset(t) as u32,
+                _ => 1,
+            };
         let span_of = |s: usize, e: usize| Span { start: base + s as u32, end: base + e as u32 };
         let escapes = matches!(fmt.kind, ExprKind::Str(_));
 
@@ -13330,7 +13335,7 @@ pub(crate) fn plural(n: usize, word: &str) -> String {
 fn format_literal(fmt: &Expr) -> Option<&str> {
     match &fmt.kind {
         ExprKind::Str(t) => t.strip_prefix('"').and_then(|t| t.strip_suffix('"')),
-        ExprKind::RawStr(t) => t.strip_prefix('`').and_then(|t| t.strip_suffix('`')),
+        ExprKind::RawStr(t) => Some(dz_lex::raw_string_body(t)),
         _ => None,
     }
 }

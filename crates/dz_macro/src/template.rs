@@ -126,7 +126,7 @@ fn lookup<'b>(v: &VarRef, top: &'b Captures, env: &Env<'b>) -> Option<(&'b Bindi
 fn string_value(lit: &str) -> String {
     let inner = lit.strip_prefix('"').and_then(|s| s.strip_suffix('"'));
     let Some(inner) = inner else {
-        return lit.trim_matches('`').to_owned();
+        return dz_lex::raw_string_body(lit).to_owned();
     };
     let mut out = String::new();
     let mut chars = inner.chars();

@@ -173,7 +173,20 @@ impl<'a> Lexer<'a> {
                     }
                 },
                 '"' => self.string(start),
-                '`' => self.raw_string(start),
+                '`' => self.raw_string(start, 0),
+                // `` #`…`# ``: nothing else starts with `#` and a backtick (`#[` is an
+                // attribute, `#name` a macro's), so the hashes open a raw string.
+                '#' if {
+                    let n = self.src[self.pos..].chars().take_while(|c| *c == '#').count();
+                    self.peek_at(n) == Some('`')
+                } =>
+                {
+                    while self.peek() == Some('#') {
+                        self.bump();
+                    }
+                    let hashes = self.src[start..self.pos].len();
+                    self.raw_string(start, hashes)
+                }
                 '\'' => self.char_literal(start),
                 '0'..='9' => self.number(start),
                 c if is_ident_start(c) => self.ident(start),
@@ -541,22 +554,28 @@ impl<'a> Lexer<'a> {
         self.push(TokenKind::Str, start);
     }
 
-    fn raw_string(&mut self, start: usize) {
+    /// `` `text` ``, or `` #`text`# `` with as many `#` as it needs, which holds a backtick:
+    /// it ends only at a backtick followed by that many `#` (spec §2.5, T-0423). `hashes` is
+    /// how many were read before the opening backtick.
+    fn raw_string(&mut self, start: usize, hashes: usize) {
         self.bump(); // opening backtick
         loop {
             match self.peek() {
                 None => {
                     let span = Span::new(start, self.pos);
+                    let close = format!("`{}", "#".repeat(hashes));
                     self.error_labeled(
                         codes::UNTERMINATED_RAW_STRING,
                         span,
                         "unterminated raw string literal",
-                        "this raw string is never closed with `` ` ``",
+                        format!("this raw string is never closed with `` {close} ``"),
                     );
                     break;
                 }
-                Some('`') => {
-                    self.bump();
+                Some('`') if (1..=hashes).all(|i| self.peek_at(i) == Some('#')) => {
+                    for _ in 0..=hashes {
+                        self.bump();
+                    }
                     break;
                 }
                 Some('\r' | '\n') => {

@@ -1,0 +1,13 @@
+// expect: DZ0202
+//
+// A raw string ends at its first backtick (spec §2.5), so this shader's comment ends it, and
+// `gain` is read as a declaration. The error carries a note that the string ended there, and
+// that `` #`…`# `` holds a backtick (D-0159, T-0423).
+
+const FRAG: &str = `
+#version 330 core
+// scale by `gain`, then clamp
+out vec4 color;
+`
+
+fn main() {}

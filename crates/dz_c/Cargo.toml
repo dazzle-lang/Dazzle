@@ -8,6 +8,7 @@ description = "C11 code generation for the Dazzle language (prototype, T-0338)"
 
 [dependencies]
 dz_span.workspace = true
+dz_lex.workspace = true
 dz_diag.workspace = true
 dz_ast.workspace = true
 dz_project.workspace = true

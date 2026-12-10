@@ -172,3 +172,19 @@ fn every_input_ends_with_exactly_one_eof() {
         assert_eq!(k.iter().filter(|k| **k == TokenKind::Eof).count(), 1, "input {src:?}");
     }
 }
+
+/// Spec §2.5, D-0159: a raw string between hashes holds a backtick, and ends only at a
+/// backtick followed by as many `#` as opened it. `#[` and `#name` are untouched.
+#[test]
+fn a_raw_string_between_hashes_holds_a_backtick() {
+    use TokenKind::*;
+    assert_eq!(kinds("#`a `b` c`#"), vec![RawStr, Eof]);
+    assert_eq!(kinds("##`a `# b`##"), vec![RawStr, Eof]);
+    assert_eq!(kinds("#``#"), vec![RawStr, Eof]);
+    assert_eq!(kinds("#[inline]")[0], Hash);
+    assert_eq!(kinds("#name")[0], Hash);
+    assert_eq!(error_codes("#`never closed`"), vec![dz_diag::codes::UNTERMINATED_RAW_STRING]);
+    assert_eq!(dz_lex::raw_string_body("##`a `# b`##"), "a `# b");
+    assert_eq!(dz_lex::raw_string_body("`plain`"), "plain");
+    assert_eq!(dz_lex::raw_string_body("#``#"), "");
+}

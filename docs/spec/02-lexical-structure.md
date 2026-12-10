@@ -87,7 +87,10 @@ the line break rather than swallowing the rest of the file — that is the bug t
 `main.dz` sample is exercising.
 
 Raw strings use backticks: `` `C:\path\no\escapes` ``. Multi-line raw strings are allowed.
-`[PROPOSED]`
+A raw string ends at the next backtick, so one that holds a backtick is written between
+hashes, `` #`scale by `gain``# ``, and ends only at a backtick followed by as many `#` as
+opened it: `` ##`…`## `` holds `` `# ``. Nothing in a raw string is an escape or is trimmed.
+`[DECIDED — D-0159]`
 
 Interpolation is *not* part of the string literal. `println!("Hello {}", name)` uses
 compile-time format-string checking instead (§12.9). `[PROPOSED]`

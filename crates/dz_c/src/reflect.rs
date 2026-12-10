@@ -53,7 +53,7 @@ pub fn read_facts(g: &mut Gen<'_>, files: &HashMap<ModuleId, Vec<ParsedFile>>, s
     let tag = |g: &Gen<'_>, file: dz_span::FileId, span: Option<dz_span::Span>| -> String {
         let Some(span) = span else { return String::new() };
         let Some(f) = g.map.try_get(file) else { return String::new() };
-        f.text()[span.range()].trim_start_matches('`').trim_end_matches('`').to_owned()
+        dz_lex::raw_string_body(&f.text()[span.range()]).to_owned()
     };
     let mut seeds: Vec<SymbolId> = Vec::new();
     for (mid, pfs) in files {

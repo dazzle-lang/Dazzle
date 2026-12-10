@@ -120,6 +120,12 @@
             }
           ]
         },
+        {
+          "comment": "`#`…`#`, which holds a backtick: it ends at a backtick and as many `#` as opened it (spec §2.5).",
+          "name": "string.quoted.other.raw.dazzle",
+          "begin": "(#+)`",
+          "end": "`\\1"
+        },
         { "name": "string.quoted.other.raw.dazzle", "begin": "`", "end": "`" }
       ]
     },

@@ -2,7 +2,7 @@
 id: T-0423
 title: A raw string cannot hold a backtick, and one that does ends it with a misleading error
 milestone: none
-status: open
+status: done
 kind: design
 area: language
 ---
@@ -76,3 +76,5 @@ in `crates/dz_lex/src/lexer.rs` stops at the first one.
 | DZ0202 | the parser's top-level declaration loop, `crates/dz_parse` |
 
 **Decided 2026-12-06 (the user):** **hashes**, Rust's way: `` #`…`# `` holds a backtick, more hashes for more. Part 1, the better error, is built with it.
+
+**Done 2026-12-10 (r241, D-0159).** Hashes, and the note on an error where a raw string ended early.
