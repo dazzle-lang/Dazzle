@@ -89,7 +89,10 @@ What decided the shape:
 
 The suite against `master`, clang, 5 runs: every program 0.97-1.04x, `roguelike_frames`
 0.97x. Rebuild after a one-line edit is level but for `ecs`, 0.59 to 0.89 s, whose program
-file now holds the library's small methods. Keeping a program without `#[inline]` in the
+file now holds the library's small methods. **Measured again 2026-12-10** (clang, release, `ecs`, each
+commit's own programs, 5 builds): it is the build from clean that grew, the C compile 515 to
+747 ms (0.64 to 0.89 s in all), and the rebuild after a one-line edit that fell, 438 to 54 ms
+of C compile, at 03e7d76a against 44bf43b5. Keeping a program without `#[inline]` in the
 suite is T-0524's.
 
 ## Where the code is
