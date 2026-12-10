@@ -43,6 +43,7 @@ usage:
     dz fix --dry-run [path]     list them, changing nothing
     dz placements [path]        where each allocation goes: a region or the heap, and why
     dz placements --format=json the same, as JSON on stdout
+    dz placements --heap        only what goes on the heap or in a shared region, and why
     dz hir   [path]             check and print the typed tree
     dz lex   <file.dz>          tokenize and print the token stream
     dz parse <file.dz>          parse and print the syntax tree
@@ -187,7 +188,7 @@ fn dz_main() -> ExitCode {
             Err(code) => code,
         },
         Some("placements") => match build_args(&args) {
-            Ok(b) => cmd_placements(&b.path, &b.options, b.compilers(), b.json),
+            Ok(b) => cmd_placements(&b.path, &b.options, b.compilers(), b.json, b.heap),
             Err(code) => code,
         },
         Some("hir") => match build_args(&args) {
@@ -638,11 +639,16 @@ fn fix_pass(
 /// placement or the heap, and why (spec §14.6, T-0117). Read off `Analysis::placements`, the
 /// answer codegen and the editor's hint read, through the same label. Only the project's
 /// own files: `std`'s sites are decided too, but are not the reader's to change.
+///
+/// With `heap`, only the sites that cost more than a region: on the heap, or in a shared
+/// region, which takes a lock. A result or a home goes where its caller's site says, which
+/// is listed in its own right, so neither is shown.
 fn cmd_placements(
     entry: &str,
     options: &dz_driver::BuildOptions,
     compilers: cbuild::Compilers<'_>,
     json: bool,
+    heap: bool,
 ) -> ExitCode {
     let analysis = analyse_for_build(entry, options, compilers);
     if analysis.diags.has_errors() {
@@ -669,6 +675,16 @@ fn cmd_placements(
         }
     }
     sites.sort_by_key(|(file, s)| (file.name(), s.span.start));
+    let total = sites.len();
+    if heap {
+        sites.retain(|(_, s)| {
+            matches!(
+                s.decision,
+                dz_flow::placement::Decision::Heap { .. }
+                    | dz_flow::placement::Decision::Shared { .. }
+            )
+        });
+    }
 
     let place = |file: &dz_span::SourceFile, offset: u32| {
         let loc = file.location(offset as usize);
@@ -727,6 +743,33 @@ fn cmd_placements(
         return ExitCode::SUCCESS;
     }
 
+    if heap {
+        for (file, s) in &sites {
+            let (name, line, column) = place(file, s.span.start);
+            // The use that decided it, where it is on another line: `names.append` three
+            // lines below the string it hands on.
+            let mut why = s.label();
+            if let dz_flow::placement::Decision::Heap { at: Some(at), .. } = &s.decision {
+                let (_, at_line, _) = place(file, at.start);
+                if at_line != line {
+                    why.push_str(&format!(" (line {at_line})"));
+                }
+            }
+            println!("{name}:{line}:{column}: {}  {why}", s.callee);
+        }
+        let on_heap = sites
+            .iter()
+            .filter(|(_, s)| matches!(s.decision, dz_flow::placement::Decision::Heap { .. }))
+            .count();
+        let shared = sites.len() - on_heap;
+        let of = format!("{total} allocation{}", if total == 1 { "" } else { "s" });
+        if sites.is_empty() {
+            println!("{of}, none on the heap or in a shared region");
+        } else {
+            println!("{of}: {on_heap} on the heap, {shared} in a shared region");
+        }
+        return ExitCode::SUCCESS;
+    }
     let regions = sites
         .iter()
         .filter(|(_, s)| matches!(s.decision, dz_flow::placement::Decision::Region { .. }))
@@ -1074,6 +1117,8 @@ struct BuildArgs {
     /// `--timings`: how long each phase took, on standard error once the command is done.
     timings: bool,
     cc: Option<String>,
+    /// `dz placements --heap`: only the sites on the heap or in a shared region.
+    heap: bool,
 }
 
 impl BuildArgs {
@@ -1099,6 +1144,7 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
         line_directives: true,
         timings: false,
         cc: None,
+        heap: false,
     };
     let mut rest = args[1..].iter();
     while let Some(a) = rest.next() {
@@ -1120,6 +1166,7 @@ fn build_args(args: &[String]) -> Result<BuildArgs, ExitCode> {
                 }
             }
             "--dry-run" if args[0] == "fix" => out.dry_run = true,
+            "--heap" if args[0] == "placements" => out.heap = true,
             "--no-line-directives" => out.line_directives = false,
             "--timings" => out.timings = true,
             "--backend" => backend(rest.next())?,

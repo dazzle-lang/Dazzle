@@ -1424,3 +1424,12 @@ lookup unchanged. `take_spare` and `keep_spare` are `#[inline]`, so that no long
 LLVM's budget. `json` 1,745 M to 1,712 M instructions (1,706 M before T-0522; the rest is
 the size test T-0522 added to `realloc`). Every other program the same instructions or fewer,
 memory the same within 0.2 MiB.
+
+## T-0548: `dz placements --heap` (2026-12-10)
+
+The user's ask: a way to see only what leaves a region. `dz placements --heap` lists the
+sites on the heap or in a shared region, each with its reason and, where the use that decided
+a heap placement is on another line, that line; then how many of all the allocations those
+are. A result or a home is left out, since its caller's site is listed. A reason naming a call
+through a function value said "passed to `a function value`", quoting words as code; it says
+"passed to a function value" now (`call_quoted`), in the hover too.

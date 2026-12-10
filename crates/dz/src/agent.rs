@@ -33,7 +33,7 @@ mislead you.
 | the C and C++ libraries built ahead, a CMake one taking minutes (start it in the background) | `dz fetch` |
 | how it should be laid out | `dz fmt` (the project), `dz fmt <file.dz>` |
 | what a macro expands to | `dz expand <file.dz>` |
-| where memory is placed | `dz placements --format=json` |
+| where memory is placed | `dz placements --format=json`; `--heap` for only what is on the heap or in a shared region |
 
 Do not guess a name or its arguments: ask `dz api`. To rename something, use
 `dz rename <name> <new>` (`--dry-run` lists the places), which changes what means that name

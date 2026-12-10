@@ -1030,6 +1030,51 @@ fn dz_placements_prints_each_site() {
     assert!(heap["at"]["line"].is_u64(), "a heap decision says where: {heap}");
 }
 
+/// `dz placements --heap` lists only what costs more than a region, the heap and a shared
+/// region, each with why, and the line of the use that decided it where that is another
+/// line; then how many of all the allocations those are (T-0548).
+#[test]
+fn dz_placements_heap_lists_only_what_leaves_a_region() {
+    let placements = |dir: &std::path::Path, json: bool| {
+        let mut cmd = Command::new(dz());
+        cmd.args(["placements", "--heap"]);
+        if json {
+            cmd.arg("--format=json");
+        }
+        let out = cmd.arg(dir).output().expect("failed to run dz");
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        normalise(&String::from_utf8_lossy(&out.stdout))
+    };
+    let text = placements(&run_dir("regions"), false);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 6, "{text}");
+    assert!(
+        lines[0].ends_with(
+            "src/main.dz:357:19: squares  heap: assigned to `store.saved`; only a `let` gets a region"
+        ),
+        "{text}"
+    );
+    // A call through a function value is named in words, not quoted as if it were code.
+    assert!(lines[1].ends_with("heap: passed to a function value"), "{text}");
+    // Decided by `names.append`, three lines below the string it hands on.
+    assert!(
+        lines[2].ends_with(
+            "src/main.dz:429:16: String::from  heap: handed on by `names.append` from `other` (line 432)"
+        ),
+        "{text}"
+    );
+    assert_eq!(lines[5], "113 allocations: 5 on the heap, 0 in a shared region", "{text}");
+
+    let doc: serde_json::Value =
+        serde_json::from_str(&placements(&run_dir("regions"), true)).expect("JSON on stdout");
+    let sites = doc["sites"].as_array().unwrap();
+    assert_eq!(sites.len(), 5);
+    assert!(sites.iter().all(|s| s["placement"] == "heap"), "{doc}");
+
+    let text = placements(&run_dir("branch_temporaries"), false);
+    assert_eq!(text.trim_end(), "17 allocations, none on the heap or in a shared region");
+}
+
 /// A value in a generic body has its drop skipped per instance, by the instance's code
 /// (T-0147): `gathered<i32>`'s list is in a region and never dropped, and
 /// `gathered<String>`'s and `gathered<Noisy>`'s are, since their elements' drops do more

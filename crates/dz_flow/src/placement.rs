@@ -2496,7 +2496,7 @@ impl<'a> Cx<'a> {
             // wrote the callee, so its signature says so, not its body (T-0392).
             if self.taken_args(call).into_iter().any(|a| self.lent_root(a, 0) == Some(x)) {
                 taken_out.get_or_insert((
-                    format!("taken out by `{}` and moved on", self.call_name(call)),
+                    format!("taken out by {} and moved on", self.call_quoted(call)),
                     Some(self.body.expr(call).span),
                 ));
             }
@@ -2528,7 +2528,7 @@ impl<'a> Cx<'a> {
                 .collect();
             let mutates_self = recv.is_some_and(on_x) && sig.takes_self == Some(true);
             if program && (mutates_self || args.iter().any(|a| on_x(*a))) {
-                built.get_or_insert_with(|| self.call_name(call));
+                built.get_or_insert_with(|| self.call_quoted(call));
             }
             let span = Some(self.body.expr(call).span);
             for send in sig.sends.iter().filter(|s| names.contains(&s.what.root.name)) {
@@ -2552,7 +2552,7 @@ impl<'a> Cx<'a> {
                 match into {
                     Some(b) => into_blocks.push(b),
                     None => {
-                        let why = format!("its elements sent on by `{}`", self.call_name(call));
+                        let why = format!("its elements sent on by {}", self.call_quoted(call));
                         left.get_or_insert((why, span));
                     }
                 }
@@ -2561,7 +2561,7 @@ impl<'a> Cx<'a> {
                 && !matches!(self.fate(call, 1), Escape::Stays)
             {
                 left.get_or_insert((
-                    format!("taken out by `{}` and moved on", self.call_name(call)),
+                    format!("taken out by {} and moved on", self.call_quoted(call)),
                     span,
                 ));
             }
@@ -2571,7 +2571,7 @@ impl<'a> Cx<'a> {
         };
         if let Some((why, at)) = left.or(taken_out) {
             return Some(Left::Elsewhere((
-                format!("lent to `{built}`, which may build in it, and {why}"),
+                format!("lent to {built}, which may build in it, and {why}"),
                 at,
             )));
         }
@@ -2846,9 +2846,9 @@ impl<'a> Cx<'a> {
             let call = ExprId(i);
             if self.taken_args(call).into_iter().any(|a| self.element_root(a, 0) == Some(container))
             {
-                let name = self.call_name(call);
+                let name = self.call_quoted(call);
                 return Some((
-                    format!("taken out by `{name}` from"),
+                    format!("taken out by {name} from"),
                     Some(self.body.expr(call).span),
                 ));
             }
@@ -2889,8 +2889,8 @@ impl<'a> Cx<'a> {
                                                 .any(|x| Some(&x.root.name) == param.as_ref())
                                     });
                                     if leaves {
-                                        let name = self.call_name(*call);
-                                        return Some((format!("handed on by `{name}` from"), span));
+                                        let name = self.call_quoted(*call);
+                                        return Some((format!("handed on by {name} from"), span));
                                     }
                                     kept = true;
                                 }
@@ -3322,7 +3322,7 @@ impl<'a> Cx<'a> {
                         }
                         _ => match self.stored_by(p, callee, args, e, depth) {
                             Some(into) if !copy => into,
-                            _ => leaves(format!("passed to `{}`", self.call_name(p)), span(p)),
+                            _ => leaves(format!("passed to {}", self.call_quoted(p)), span(p)),
                         },
                     },
                     hir::ExprKind::Return(_) => {
@@ -3378,6 +3378,15 @@ impl<'a> Cx<'a> {
     }
 
     // --- words --------------------------------------------------------------------------
+
+    /// [`Self::call_name`] as a reason says it: a name in backticks, but a call through a
+    /// function value in words, "passed to a function value", which names nothing to quote.
+    fn call_quoted(&self, call: ExprId) -> String {
+        match &self.body.expr(call).kind {
+            hir::ExprKind::Call { callee: Callee::Value(_), .. } => "a function value".to_owned(),
+            _ => format!("`{}`", self.call_name(call)),
+        }
+    }
 
     fn call_name(&self, call: ExprId) -> String {
         match &self.body.expr(call).kind {
@@ -3438,7 +3447,7 @@ impl<'a> Cx<'a> {
             }
             Refusal::Passed(call) => match self.body.expr(*call).kind {
                 hir::ExprKind::Formatted { .. } => "passed to a formatting macro".to_owned(),
-                _ => format!("passed to `{}`", self.call_name(*call)),
+                _ => format!("passed to {}", self.call_quoted(*call)),
             },
             Refusal::Outlives(block) => format!("outlives {}", self.scope(*block)),
             Refusal::EveryPass => "made on every pass of a loop".to_owned(),
