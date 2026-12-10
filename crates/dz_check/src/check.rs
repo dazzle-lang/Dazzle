@@ -1544,6 +1544,10 @@ struct Body<'a, 'c> {
     /// The locals `if let` bound, so a write to one is explained as an `if let`'s, not a
     /// loop's (spec §9.4).
     if_let_bindings: Vec<hir::LocalId>,
+    /// The locals whose type is §2.5's default for an untyped literal, `let k = 7` and
+    /// `for t in 1..20`, so a use that wants another number can say where to write it
+    /// (T-0475).
+    literal_typed: HashMap<hir::LocalId, LiteralTyped>,
     /// Inside a constructor's `: Base(…)`, which runs before the constructor has begun,
     /// so there is nothing yet to `return` from (spec §7.3).
     in_base_init: bool,
@@ -1699,6 +1703,56 @@ fn default_ctor(cx: &Ctx, t: &Ty, within: Option<SymbolId>) -> Option<usize> {
 /// `std`'s with no constructors, and a field whose type is a struct, whose default may
 /// build what a placement is wanted for. One of numbers and pointers stays its fields'
 /// defaults, which never allocate.
+/// A local typed by §2.5's default for an untyped literal (T-0475): where that literal is,
+/// and the uses of the local, so a mismatch can point at the literal and, when every use
+/// wants the one type, `dz fix` can write it there.
+struct LiteralTyped {
+    name: String,
+    /// `7` or `1..20`, what had nothing to type it.
+    origin: Span,
+    /// Where the type is written: after the `let`'s name as `: u64`, or after the range's
+    /// first literal as a suffix, `1u64`.
+    at: Span,
+    suffix: bool,
+    /// Every read of the local, by span: a probe checks an expression twice, so a set.
+    reads: HashSet<(u32, u32)>,
+    /// The reads reported as `DZ0501`, with the type each wanted.
+    wanted: Vec<(Span, Ty)>,
+    /// Read inside a closure, where reads are not counted: never certain.
+    captured: bool,
+    /// The integer literals' values, when they are plain literals: a type is certain only
+    /// where they fit it, and arithmetic, `60 * 60`, is left to the reader (`None`).
+    values: Option<Vec<i128>>,
+}
+
+/// The values of the untyped integer literals `e` is made of, `7`, `-3` or a range of them;
+/// `None` where it holds anything else, arithmetic or a float.
+fn literal_values(e: &Expr) -> Option<Vec<i128>> {
+    match &e.kind {
+        ExprKind::Int(text) => Some(vec![crate::parse_int_literal(text)?]),
+        ExprKind::Unary { op: dz_ast::UnaryOp::Neg, operand } => {
+            Some(literal_values(operand)?.into_iter().map(|v| -v).collect())
+        }
+        ExprKind::Range { start, end, .. } => {
+            let mut out = Vec::new();
+            for x in [start, end].into_iter().flatten() {
+                out.extend(literal_values(x)?);
+            }
+            Some(out)
+        }
+        _ => None,
+    }
+}
+
+/// An untyped integer literal, `7` or `-7`, as written: no suffix (§2.5). Its own span.
+fn untyped_int(e: &Expr) -> Option<Span> {
+    match &e.kind {
+        ExprKind::Int(text) if crate::literal_suffix_type(text).is_none() => Some(e.span),
+        ExprKind::Unary { op: dz_ast::UnaryOp::Neg, operand } => untyped_int(operand),
+        _ => None,
+    }
+}
+
 fn default_literal(cx: &Ctx, t: &Ty) -> bool {
     let Ty::Named { sym, .. } = t else { return false };
     let Some(sig) = cx.table.struct_sig(*sym) else { return false };
@@ -1732,6 +1786,7 @@ impl<'a, 'c> Body<'a, 'c> {
             stmt_position: false,
             pending_nones: Vec::new(),
             if_let_bindings: Vec::new(),
+            literal_typed: HashMap::new(),
             in_base_init: false,
             in_param_default: false,
             self_mutable: false,
@@ -1913,7 +1968,8 @@ impl<'a, 'c> Body<'a, 'c> {
     }
 
     /// Register the finished body. Called once per body, at the end of checking it.
-    fn finish(self, root: BlockId) {
+    fn finish(mut self, root: BlockId) {
+        self.settle_literal_typed();
         let fallible = self.fallible;
         let mut body = self.hir.finish(root, fallible);
         // Values move by default: the moves the source no longer spells are written into
@@ -2640,6 +2696,14 @@ impl<'a, 'c> Body<'a, 'c> {
                  §14.4)",
             ));
             return;
+        }
+        // `take(t)` wanting a `u64`, where `t` is `i32` only because `1..20` had nothing to
+        // type it: the type belongs at the literal, not a cast at each use (T-0475).
+        if expected.is_numeric() && actual.is_numeric() {
+            if let Some(d) = self.literal_typed_mismatch(&expected, &actual, span) {
+                self.cx.diags.push(d);
+                return;
+            }
         }
         // A numeric mismatch is almost always someone expecting an implicit widening.
         if expected.is_numeric() && actual.is_numeric() {
@@ -3512,6 +3576,169 @@ impl<'a, 'c> Body<'a, 'c> {
     // --- statements -------------------------------------------------------
 
     /// The type a block produces: its final expression statement, or `void`.
+    /// Is this an untyped literal, or arithmetic of nothing but untyped literals, `7` or
+    /// `60 * 60`? What `let` binds from it has §2.5's default type (T-0475).
+    fn literal_only(&self, e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Int(text) | ExprKind::Float(text) => {
+                crate::literal_suffix_type(text).is_none()
+            }
+            ExprKind::Unary { op: dz_ast::UnaryOp::Neg, operand: expr } => self.literal_only(expr),
+            ExprKind::Binary { lhs, rhs, .. } => self.literal_only(lhs) && self.literal_only(rhs),
+            _ => false,
+        }
+    }
+
+    /// Remember that `local` is typed by the default of the literal at `origin`, where the
+    /// source spells it in this file; a macro's binding has nowhere to write a type.
+    fn note_literal_typed(
+        &mut self,
+        local: hir::LocalId,
+        name: &str,
+        origin: Span,
+        at: Span,
+        suffix: bool,
+        values: Option<Vec<i128>>,
+    ) {
+        let Some(file) = self.cx.map.try_get(self.cx.file) else { return };
+        let text = file.text();
+        let spelled = |s: Span| text.get(s.start as usize..s.end as usize);
+        if suffix && (origin.start > at.start || at.end > origin.end) {
+            return;
+        }
+        if !suffix
+            && spelled(Span { start: at.start - name.len() as u32, end: at.start }) != Some(name)
+        {
+            return;
+        }
+        if spelled(origin).is_none() {
+            return;
+        }
+        self.literal_typed.insert(
+            local,
+            LiteralTyped {
+                name: name.to_owned(),
+                origin,
+                at,
+                suffix,
+                reads: HashSet::new(),
+                wanted: Vec::new(),
+                captured: false,
+                values,
+            },
+        );
+    }
+
+    /// `DZ0501` for a read of a literal-typed local that wants another number: the literal
+    /// is pointed at, and the type is offered there (T-0475).
+    fn literal_typed_mismatch(
+        &mut self,
+        expected: &Ty,
+        actual: &Ty,
+        span: Span,
+    ) -> Option<Diagnostic> {
+        let key = (span.start, span.end);
+        let id = *self.literal_typed.iter().find(|(_, t)| t.reads.contains(&key))?.0;
+        let (e, a) = (self.cx.name_of(expected), self.cx.name_of(actual));
+        let t = self.literal_typed.get_mut(&id)?;
+        if !t.wanted.iter().any(|(s, _)| *s == span) {
+            t.wanted.push((span, expected.clone()));
+        }
+        let file = self.cx.file;
+        let text = self.cx.map.try_get(file).map(|f| f.text().to_owned()).unwrap_or_default();
+        let origin = text.get(t.origin.start as usize..t.origin.end as usize).unwrap_or("");
+        let n = &t.name;
+        // A suffix types an integer range; a float is not a range's type.
+        let edit = match (t.suffix, expected) {
+            (true, Ty::Int(_)) => Some(e.clone()),
+            (true, _) => None,
+            (false, _) => Some(format!(": {e}")),
+        };
+        let d = Diagnostic::error(codes::TYPE_MISMATCH, format!("expected `{e}`, found `{a}`"))
+            .at(file, span, format!("this is `{a}`"))
+            .with_secondary(
+                file,
+                t.origin,
+                format!("`{n}` is `{a}` because `{origin}` had nothing to type it"),
+            );
+        let help = match (&edit, t.suffix) {
+            (Some(_), true) => {
+                let lit = text.get(t.origin.start as usize..t.at.end as usize).unwrap_or("");
+                let rest = text.get(t.at.end as usize..t.origin.end as usize).unwrap_or("");
+                format!(
+                    "an untyped literal is `i32` where nothing types it (spec §2.5); type the \
+                     range where it is written, `for {n} in {lit}{e}{rest}`, rather than \
+                     casting each use"
+                )
+            }
+            (Some(_), false) => format!(
+                "an untyped literal is `{a}` where nothing types it (spec §2.5); type the \
+                 binding where it is written, `let {n}: {e} = {origin}`, rather than casting \
+                 each use"
+            ),
+            (None, _) => format!(
+                "Dazzle has no implicit numeric conversions, not even widening (spec §5.1) — \
+                 write `... as {e}`"
+            ),
+        };
+        let d = d.with_help(help);
+        Some(match edit {
+            Some(text) => d.with_suggestion(
+                format!("write `{text}` where `{n}` is typed"),
+                vec![dz_diag::Edit { file, span: t.at, text }],
+            ),
+            None => d,
+        })
+    }
+
+    /// At the end of a body: a literal-typed local whose every use was reported wanting the
+    /// one type is that type, so writing it at the literal is certain, and `dz fix` applies
+    /// it, once (T-0475).
+    fn settle_literal_typed(&mut self) {
+        let file = self.cx.file;
+        for t in std::mem::take(&mut self.literal_typed).into_values() {
+            let Some((_, want)) = t.wanted.first() else { continue };
+            // A probe's report was truncated; only what is still reported counts.
+            let reported: HashSet<(u32, u32)> = self
+                .cx
+                .diags
+                .iter()
+                .filter(|d| d.code == Some(codes::TYPE_MISMATCH))
+                .filter_map(|d| d.primary_span())
+                .filter(|(f, _)| *f == file)
+                .map(|(_, s)| (s.start, s.end))
+                .collect();
+            let wanted: HashSet<(u32, u32)> =
+                t.wanted.iter().map(|(s, _)| (s.start, s.end)).collect();
+            // `let k = 300` wanting a `u8` would be an overflow once typed: a reader's call.
+            let fits = match (want, &t.values) {
+                (Ty::Int(i), Some(vs)) => {
+                    let (lo, hi) = i.range();
+                    vs.iter().all(|v| (lo..=hi).contains(v))
+                }
+                (Ty::Int(_), None) => false,
+                _ => true,
+            };
+            if t.captured
+                || !fits
+                || t.wanted.iter().any(|(_, w)| w != want)
+                || wanted != t.reads
+                || !wanted.is_subset(&reported)
+            {
+                continue;
+            }
+            let first = self.cx.diags.iter_mut().find(|d| {
+                d.code == Some(codes::TYPE_MISMATCH)
+                    && d.primary_span()
+                        .is_some_and(|(f, s)| f == file && wanted.contains(&(s.start, s.end)))
+                    && d.fix.as_ref().is_some_and(|x| x.edits.iter().any(|e| e.span == t.at))
+            });
+            if let Some(fix) = first.and_then(|d| d.fix.as_mut()) {
+                fix.certain = true;
+            }
+        }
+    }
+
     fn block(&mut self, b: &Block, expected: Option<&Ty>) -> CheckedBlock {
         self.block_valued(b, expected, expected.is_some())
     }
@@ -3728,6 +3955,16 @@ impl<'a, 'c> Body<'a, 'c> {
                     (None, None) => (Ty::Error, None),
                 };
                 let locals = self.bind_pattern(&l.pat, &ty, l.mutable, LocalKind::Let);
+                // `let k = 7`: `k` is `i32` because nothing typed the `7` (§2.5, T-0475).
+                if let (PatKind::Ident(name), None, Some(init), [Some(local)]) =
+                    (&l.pat.kind, &l.ty, &l.init, locals.as_slice())
+                {
+                    if ty.is_numeric() && self.literal_only(init) {
+                        let at = Span { start: name.span.end, end: name.span.end };
+                        let values = literal_values(init);
+                        self.note_literal_typed(*local, &name.name, init.span, at, false, values);
+                    }
+                }
                 let depth = self.closure_frames.len();
                 if let (false, [Some(local)], Some(init)) = (l.mutable, locals.as_slice(), init) {
                     if let Some(writes) = self.closure_writes.get(&(depth, init)).copied() {
@@ -3932,7 +4169,24 @@ impl<'a, 'c> Body<'a, 'c> {
         } else {
             let b = &f.bindings[0];
             let shape = if consuming { hir::ForShape::Consuming } else { hir::ForShape::Single };
-            (shape, vec![self.bind_for(b, &item)])
+            let local = self.bind_for(b, &item);
+            // `for t in 1..20`: `t` is `i32` because nothing typed the range (§2.5, T-0475).
+            if let (Some(local), PatKind::Ident(name), ExprKind::Range { start, end, .. }) =
+                (local, &b.pat.kind, &subject_ast.kind)
+            {
+                let (s, e) = (start.as_deref().map(untyped_int), end.as_deref().map(untyped_int));
+                let first = match (s, e) {
+                    (Some(Some(s)), Some(Some(_)) | None) => Some(s),
+                    (None, Some(Some(e))) => Some(e),
+                    _ => None,
+                };
+                if let Some(lit) = first.filter(|_| b.mode == BindMode::Value) {
+                    let at = Span { start: lit.end, end: lit.end };
+                    let values = literal_values(subject_ast);
+                    self.note_literal_typed(local, &name.name, subject_ast.span, at, true, values);
+                }
+            }
+            (shape, vec![local])
         };
         let parallel = f.parallel.is_some();
         if parallel {
@@ -11099,7 +11353,12 @@ impl<'a, 'c> Body<'a, 'c> {
         if p.segments.len() == 1 {
             if let Some(l) = self.local(&first.name.name).cloned() {
                 let kind = match l.slot {
-                    Slot::Local(id) => hir::ExprKind::Local(id),
+                    Slot::Local(id) => {
+                        if let Some(t) = self.literal_typed.get_mut(&id) {
+                            t.reads.insert((e.span.start, e.span.end));
+                        }
+                        hir::ExprKind::Local(id)
+                    }
                     // An unqualified field in a method body is `self.field` (spec §7.3).
                     Slot::SelfField { index } => match self.self_local {
                         Some(base) => {
@@ -11110,6 +11369,10 @@ impl<'a, 'c> Body<'a, 'c> {
                         None => hir::ExprKind::Error,
                     },
                     Slot::Capture(k) => {
+                        let name = &first.name.name;
+                        for t in self.literal_typed.values_mut().filter(|t| t.name == *name) {
+                            t.captured = true;
+                        }
                         let cap = self.capture(k, e.span);
                         hir::ExprKind::Deref(cap)
                     }

@@ -7,8 +7,10 @@ kind: design
 area: language
 ---
 
-**Part 1 needs no input; part 2 is the user's call**, since it would change a `[DECIDED]`
-rule.
+**Part 1 is done (2026-12-10); part 2 is the user's call**, since it would change a
+`[DECIDED]` rule. The user was unsure about it on 2026-12-10, asking whether it would cost
+the loop speed: it would not (the type is found at compile time; the loop is the same C),
+so the question is only clarity and checker complexity. Left open.
 
 Found 2026-12-07 in an agent run that wrote a predator–prey simulation in Dazzle from a
 spec (`~/Documents/llm-bench/ecosim-dz`). Its tests looped over ticks with `for t in 1..20`
@@ -55,6 +57,7 @@ where the type is found. Recommended only if part 1 is not enough in the next ag
 
 | What | Where |
 |---|---|
-| The default for an untyped literal | `default_literal` in `crates/dz_check/src/check.rs` (near line 1673) |
-| DZ0501's "no implicit numeric conversions" help | `crates/dz_check/src/check.rs` (near lines 2620 and 6453) |
+| The default for an untyped literal | `Ty::defaulted` in `crates/dz_hir/src/ty.rs`; a `let` takes it in `element_read`, a range in the `ExprKind::Range` arm of `Body::expr` (`crates/dz_check/src/check.rs`) |
+| Part 1: what a literal typed, and the help | `LiteralTyped`, `note_literal_typed`, `literal_typed_mismatch` and `settle_literal_typed` in `crates/dz_check/src/check.rs`; tested by `tests/errors/literal_typed_binding_wants_another_number.dz` and `fix_types_a_literal_where_every_use_wants_one_type` in `crates/dz/tests/fix.rs` |
+| DZ0501's "no implicit numeric conversions" help | `expect` in `crates/dz_check/src/check.rs`; the operator's, `INVALID_OPERANDS`, in `Body::binary` |
 | The rule | `crates/dz_hir/src/ty.rs` (the doc comment near line 1129); spec §2.5, §5.1 |

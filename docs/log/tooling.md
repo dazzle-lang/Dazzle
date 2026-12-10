@@ -2,6 +2,19 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## DZ0501 points at the literal that made a binding `i32` (T-0475 part 1; 2026-12-10)
+
+`for t in 1..20 { take(t) }` with `take(u64)` said "write `... as u64`" at every use. Now
+the error has a second label at `1..20`, "`t` is `i32` because `1..20` had nothing to type
+it", the help says to type the literal (`for t in 1u64..20`, `let k: u64 = 7`), and the
+edit is offered there. `dz fix` applies it where it is certain: every read of the binding
+was reported wanting the one type, none is in a closure (whose reads go through a capture
+and are not counted), and the literals fit that type (`let big = 300` wanting a `u8` is
+left). The checker keeps `literal_typed` per body, reads by span since a probe checks an
+expression twice, and settles it in `finish`, checking the reports are still there, since a
+probe's are truncated. Reads inside a closure, and `k + 1` as the value that mismatches,
+keep the old help. Part 2, typing the literal from its uses, stays the user's call.
+
 ## A location names its file relative to the root project (T-0188, r242; 2026-12-10)
 
 `#file`, `#location` and so a panic's "at" named the file as the project's path was given:
