@@ -1774,7 +1774,10 @@ fn process_arguments_environment_and_exit_code() {
     assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
     let exe = dir.join("build/c/bin").join(if cfg!(windows) { "process.exe" } else { "process" });
     let out = Command::new(&exe)
-        .args(["héllo wörld", "two", "7"])
+        // Quotes, backslashes before a quote and at the end, a tab and an empty argument: on
+        // Windows the runtime splits the command line itself (T-0537), by the rules Rust
+        // quotes these by.
+        .args(["héllo wörld", "two", r#"say "hi""#, r"c:\dir\", r#"a\\"b"#, "tab\there", "", "7"])
         .env("DZ_PROCESS_GREETING", "✓ hi")
         .output()
         .expect("run the program");
@@ -1782,8 +1785,16 @@ fn process_arguments_environment_and_exit_code() {
     let stdout = normalise(&String::from_utf8_lossy(&out.stdout));
     assert_eq!(
         stdout,
-        "program named true\narguments 3\narg 1 héllo wörld\narg 2 two\narg 3 7\nPATH set true\n\
-         unset true\ngreeting ✓ hi\nexiting with 7"
+        concat!(
+            "program named true\narguments 8\narg 1 héllo wörld\narg 2 two\n",
+            r#"arg 3 say "hi""#,
+            "\n",
+            r"arg 4 c:\dir\",
+            "\n",
+            r#"arg 5 a\\"b"#,
+            "\narg 6 tab\there\narg 7 \narg 8 7\nPATH set true\n",
+            "unset true\ngreeting ✓ hi\nexiting with 7"
+        )
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

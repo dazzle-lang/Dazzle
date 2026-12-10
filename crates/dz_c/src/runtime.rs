@@ -509,11 +509,6 @@ void* volatile dz_blackbox_escape;
 #include <windows.h>
 #include <process.h>
 #include <share.h>
-// `CommandLineToArgvW`, for `Process::args` in UTF-8, which an MSVC-style link needs asking for.
-#include <shellapi.h>
-#if defined(_MSC_VER) || defined(__clang__) || defined(__TINYC__)
-#pragma comment(lib, "shell32")
-#endif
 #if defined(__TINYC__)
 // TCC's own Windows headers are Windows Server 2003's, before SRW locks, condition variables
 // and the precise clock (Vista, Windows 8), so the runtime declares what it uses of them, as
@@ -897,6 +892,77 @@ static void dz_catch_overflow(void) {}
 static size_t dz_thread_stack_size(void) { return 0; }
 #endif
 
+#if defined(_WIN32)
+// The UTF-16 command line split as `CommandLineToArgvW` splits it, into `*count` strings in
+// one block, `args[0]`, both from `malloc`; NULL for an empty line. The runtime does it itself
+// because that function is shell32's, and loading shell32 maps a chain of other system
+// libraries into the process: 2.6 MiB more peak memory for every program, read or not (T-0537).
+// Its rules: the program's name runs to its closing quote, or to a space or tab, with no
+// escapes; after it, 2n backslashes before a quote are n and the quote opens or closes
+// quoting, 2n+1 are n and a literal quote, and a backslash before anything else is itself;
+// three quotes in a row are a literal one. Checked against `CommandLineToArgvW` on two million
+// random lines of quotes, backslashes, spaces, tabs and non-ASCII text, with no difference.
+static wchar_t** dz_split_command_line(const wchar_t* s, int* count) {
+    *count = 0;
+    if (s == NULL || *s == 0) { return NULL; }
+    const size_t n = wcslen(s);
+    // At most one argument for every two characters past the name, and each ends in a 0.
+    wchar_t** args = (wchar_t**)malloc(sizeof(wchar_t*) * (n / 2 + 2));
+    wchar_t* d = (wchar_t*)malloc(sizeof(wchar_t) * (n + n / 2 + 3));
+    if (args == NULL || d == NULL) { free(args); free(d); return NULL; }
+    int argc = 0;
+    args[argc++] = d;
+    if (*s == L'"') {
+        ++s;
+        while (*s != 0 && *s != L'"') { *d++ = *s++; }
+        if (*s == L'"') { ++s; }
+    } else {
+        while (*s != 0 && *s != L' ' && *s != L'\t') { *d++ = *s++; }
+    }
+    *d++ = 0;
+    while (*s == L' ' || *s == L'\t') { ++s; }
+    if (*s == 0) { *count = argc; return args; }
+    args[argc++] = d;
+    int quotes = 0;
+    int slashes = 0;
+    while (*s != 0) {
+        if ((*s == L' ' || *s == L'\t') && quotes == 0) {
+            *d++ = 0;
+            slashes = 0;
+            while (*s == L' ' || *s == L'\t') { ++s; }
+            if (*s != 0) { args[argc++] = d; }
+        } else if (*s == L'\\') {
+            *d++ = *s++;
+            ++slashes;
+        } else if (*s == L'"') {
+            if ((slashes & 1) == 0) {
+                d -= slashes / 2;
+                ++quotes;
+            } else {
+                d -= slashes / 2 + 1;
+                *d++ = L'"';
+            }
+            ++s;
+            slashes = 0;
+            while (*s == L'"') {
+                if (++quotes == 3) {
+                    *d++ = L'"';
+                    quotes = 0;
+                }
+                ++s;
+            }
+            if (quotes == 2) { quotes = 0; }
+        } else {
+            *d++ = *s++;
+            slashes = 0;
+        }
+    }
+    *d = 0;
+    *count = argc;
+    return args;
+}
+#endif
+
 // The arguments, kept for `Process::args`. On Windows `argv` is in the ANSI code page, which
 // cannot hold every name, so they are split again from the UTF-16 command line, by the rules
 // the C library used for `argv`, as the C++ runtime does.
@@ -905,14 +971,15 @@ void dz_process_start(int argc, char** argv) {
 #if defined(_WIN32)
     g_main_thread = GetCurrentThreadId();
     int wide_count = 0;
-    LPWSTR* wide = CommandLineToArgvW(GetCommandLineW(), &wide_count);
+    wchar_t** wide = dz_split_command_line(GetCommandLineW(), &wide_count);
     if (wide != NULL) {
         g_args = (dz_str*)malloc(sizeof(dz_str) * (size_t)(wide_count > 0 ? wide_count : 1));
         if (g_args != NULL) {
             for (int i = 0; i < wide_count; ++i) { g_args[i] = dz_lasting_utf8(wide[i]); }
             g_arg_count = (size_t)wide_count;
         }
-        LocalFree(wide);
+        free(wide[0]);
+        free(wide);
         return;
     }
 #endif

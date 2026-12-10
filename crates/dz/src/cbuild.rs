@@ -584,13 +584,9 @@ pub fn build(
     }
     link.args(&inputs.flags);
     // Windows' C library has its maths in it, and no `m.lib` to name.
+    // The runtime splits Windows' command line itself, so nothing needs shell32 (T-0537).
     if cfg!(not(windows)) {
         link.arg("-lm");
-    } else if tcc {
-        // `CommandLineToArgvW`: the runtime's `#pragma comment(lib, "shell32")` asks MSVC's
-        // and clang's link for it, and MinGW's links it anyway; TCC reads the pragma only in a
-        // compile that also links.
-        link.arg("-lshell32");
     }
     // `DZ_CFLAGS` reach the link too, as `DZ_CXXFLAGS` do the C++ build's: a sanitizer, or
     // what link-time optimisation needs again where it compiles. `DZ_LDFLAGS` reach only the

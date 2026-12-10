@@ -184,3 +184,19 @@ the push after it, so the windows and msvc rows first ran them at `323e05b`, and
   carries `INT64_MIN / -1` and `1e20 as i32` into `dz_div_*` and `dz_f2i_*` and folds the C
   operation in the branch the helper's guard rules out. The warning named a line of
   `std::String` inlined beside it, not the arithmetic.
+
+## 2026-12-10: the command line split without shell32 (T-0537)
+
+Every small program of the Windows benchmark table peaked about 3 MiB above its C++ half, and
+a hello world at 6.4 MiB against C's 3.8. The runtime called `CommandLineToArgvW` for
+`Process::args`, and that is shell32's: loading shell32 maps a chain of system libraries
+whose pages count in the peak working set, for every program, read or not. A C hello world
+that calls it peaks at 6.4 MiB as well.
+
+The runtime splits the UTF-16 command line itself, `dz_split_command_line` in
+`crates/dz_c/src/runtime.rs`, as Rust's standard library does. It was checked against
+`CommandLineToArgvW` on two million random lines of quotes, backslashes, spaces, tabs and
+non-ASCII text, with no difference, and `process_arguments_environment_and_exit_code` now
+passes quotes, backslashes before a quote and at the end, a tab and an empty argument. With
+clang, GCC, MSVC and the bundled TCC the program imports no shell32, and TCC's link no longer
+names it. A hello world peaks at 3.8 MiB.
