@@ -1325,3 +1325,15 @@ Rewriting `iterator` moved the editor-mode corpus's damage points, and one found
 an `impl<> Drop for Buffer<T>` whose `T` no longer resolved cost `Buffer` its `drop`, so
 it was also told it owns a resource it never releases (`DZ0412`). `special_owner` now reads
 an argument that did not resolve as the parameter it was meant to be.
+
+## Counting characters eight bytes at a time (T-0533; 2026-12-10)
+
+`parse_then_build` ran at 1.10x C++'s time with g++. A third of its instructions were
+`Text::len`, which counts characters by reading every byte with a branch each: gcc kept the
+loop byte by byte, about ten instructions a byte, where clang vectorised it. `count_chars`
+loads eight bytes into a `u64`, as `HashMap` loads its control groups, finds the
+continuation bytes by their top two bits and sums them with a multiply; `Text::len` and the
+formatter's count for padding use it. The Dazzle half went from 232 to 187 ms with g++ and
+208 to 192 with clang, 0.88x C++ with both, and from 3.95 to 3.06 billion instructions
+(C++ 3.37). The C++ and Rust halves take byte lengths, where the Dazzle one counts
+characters, so it still reads text the others do not.

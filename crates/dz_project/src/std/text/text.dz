@@ -44,13 +44,7 @@ pub trait Text {
     /// The length in characters. It reads the text, so it takes time in proportion to its
     /// length; `byte_len` is the length in bytes, without reading it.
     fn len(&self) -> usize {
-        let mut n: usize = 0
-        for b in self.text() as &[]u8 {
-            if ((b as u32) & 0xC0) != 0x80 {
-                n += 1
-            }
-        }
-        return n
+        return count_chars(self.text() as &[]u8)
     }
 
     /// Whether there is no text: `name.trim().is_empty()`. A `String`'s own, on its length
@@ -356,6 +350,32 @@ impl Text for String {
     fn text(&self) -> &str {
         return self.as_str()
     }
+}
+
+/// How many characters `bytes` holds: its bytes less those that continue a character, which
+/// are `10xxxxxx`. Eight bytes at a time, as one word whose continuation bytes are found by
+/// their top two bits and summed by a multiply: gcc compiled the loop byte by byte, with a
+/// branch each, about ten instructions a byte, where clang vectorised it (T-0533).
+fn count_chars(bytes: &[]u8) -> usize {
+    let n = bytes.len
+    let mut continuing: usize = 0
+    let mut i: usize = 0
+    while i + 8 <= n {
+        let mut word: u64 = 0
+        unsafe { memcpy(&mut word, &bytes[i], 8) }
+        // Bit 7 of each byte set and bit 6 clear; shifting moves each byte's bit 6 to its
+        // bit 7, and what crosses into the next byte lands in its bit 0, outside the mask.
+        let marks = word & ~(word << 1) & 0x8080808080808080
+        continuing += (((marks >> 7) * 0x0101010101010101) >> 56) as usize
+        i += 8
+    }
+    while i < n {
+        if ((bytes[i] as u32) & 0xC0) == 0x80 {
+            continuing += 1
+        }
+        i += 1
+    }
+    return n - continuing
 }
 
 /// Where character `n` of `bytes` starts: `bytes.len` for the end, `none` past it.

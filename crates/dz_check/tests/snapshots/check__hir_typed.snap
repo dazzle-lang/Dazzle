@@ -9438,24 +9438,12 @@ body method Formatter::write_str_slowly -> void
                       local _2 held: [64]u8
                       int 0: usize
                       local _3 n: usize
-        let _4 bytes: &[]u8
-          cast: &[]u8
-            local _1 s: &str
-        for _5 b
-          local _4 bytes: &[]u8
-          block
-            if: void
-              binary !=: bool
-                binary &: u32
-                  cast: u32
-                    local _5 b: u8
-                  int 192: u32
-                int 128: u32
-              block
-                assign +=
-                  field #11: usize
-                    local _0 self: Formatter
-                  int 1: usize
+        assign +=
+          field #11: usize
+            local _0 self: Formatter
+          call count_chars: usize
+            cast: &[]u8
+              local _1 s: &str
     if: void
       binary <: bool
         field #1: i32
@@ -9503,14 +9491,14 @@ body method Formatter::write_str_slowly -> void
             local _0 self: Formatter
           local _1 s: &str
         return: !
-    let _6 bytes: &[]u8
+    let _4 bytes: &[]u8
       cast: &[]u8
         local _1 s: &str
-    for _7 i
+    for _5 i
       range: usize..usize
         int 0: i32
         len: usize
-          local _6 bytes: &[]u8
+          local _4 bytes: &[]u8
       block
         assign =
           index: u8
@@ -9519,15 +9507,15 @@ body method Formatter::write_str_slowly -> void
             binary +: usize
               field #3: usize
                 local _0 self: Formatter
-              local _7 i: usize
+              local _5 i: usize
           index: u8
-            local _6 bytes: &[]u8
-            local _7 i: usize
+            local _4 bytes: &[]u8
+            local _5 i: usize
     assign +=
       field #3: usize
         local _0 self: Formatter
       len: usize
-        local _6 bytes: &[]u8
+        local _4 bytes: &[]u8
 body method Formatter::write_char -> void
   param _0 self: Formatter
   param _1 c: char
@@ -24004,26 +23992,11 @@ body method Text::rfind -> usize?
 body method Text::len -> usize
   param _0 self: Text
   block
-    let _1 n: usize
-      int 0: usize
-    for _2 b
-      cast: &[]u8
-        call-method Text::text: &str
-          local _0 self: Text
-      block
-        if: void
-          binary !=: bool
-            binary &: u32
-              cast: u32
-                local _2 b: u8
-              int 192: u32
-            int 128: u32
-          block
-            assign +=
-              local _1 n: usize
-              int 1: usize
     return: !
-      local _1 n: usize
+      call count_chars: usize
+        cast: &[]u8
+          call-method Text::text: &str
+            local _0 self: Text
 body method Text::is_empty -> bool
   param _0 self: Text
   block
@@ -24922,6 +24895,82 @@ body impl#196 method text -> &str
     return: !
       call-method String::as_str: &str
         local _0 self: String
+body fn count_chars -> usize
+  param _0 bytes: &[]u8
+  block
+    let _1 n: usize
+      len: usize
+        local _0 bytes: &[]u8
+    let _2 continuing: usize
+      int 0: usize
+    let _3 i: usize
+      int 0: usize
+    while
+      binary <=: bool
+        binary +: usize
+          local _3 i: usize
+          int 8: usize
+        local _1 n: usize
+      block
+        let _4 word: u64
+          int 0: u64
+        block-value: void
+          block
+            builtin memcpy: void
+              ref mut: &mut u64
+                local _4 word: u64
+              ref: &u8
+                index: u8
+                  local _0 bytes: &[]u8
+                  local _3 i: usize
+              int 8: i32
+        let _5 marks: u64
+          binary &: u64
+            binary &: u64
+              local _4 word: u64
+              unary ~: u64
+                binary <<: u64
+                  local _4 word: u64
+                  int 1: u64
+            int 9259542123273814144: u64
+        assign +=
+          local _2 continuing: usize
+          cast: usize
+            binary >>: u64
+              binary *: u64
+                binary >>: u64
+                  local _5 marks: u64
+                  int 7: u64
+                int 72340172838076673: u64
+              int 56: u64
+        assign +=
+          local _3 i: usize
+          int 8: usize
+    while
+      binary <: bool
+        local _3 i: usize
+        local _1 n: usize
+      block
+        if: void
+          binary ==: bool
+            binary &: u32
+              cast: u32
+                index: u8
+                  local _0 bytes: &[]u8
+                  local _3 i: usize
+              int 192: u32
+            int 128: u32
+          block
+            assign +=
+              local _2 continuing: usize
+              int 1: usize
+        assign +=
+          local _3 i: usize
+          int 1: usize
+    return: !
+      binary -: usize
+        local _1 n: usize
+        local _2 continuing: usize
 body fn char_offset -> usize?
   param _0 bytes: &[]u8
   param _1 n: usize

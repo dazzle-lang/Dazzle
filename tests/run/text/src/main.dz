@@ -28,6 +28,32 @@ fn raw_strings() {
     println!("raw {} {} [{}] [{}]", s, s.byte_len, c as &str, SHADER as &str)
 }
 
+// `len` counts a text's characters eight bytes at a time (T-0533): checked against a count a
+// byte at a time at every length up to 200, built of one- to four-byte characters, so each
+// kind of character crosses each place in a word, and a tail of every length is left over.
+fn by_bytes(s: &str) -> usize {
+    let mut n: usize = 0
+    for b in s as &[]u8 {
+        if b as u32 & 0xC0 != 0x80 {
+            n += 1
+        }
+    }
+    return n
+}
+
+fn char_counts() {
+    let pieces = ["a", "é", "日", "😀", "ab", "Ωx"]
+    let mut s = String()
+    let mut wrong = 0
+    for i in 0..200 {
+        s.push_str(pieces[i % 6])
+        if s.len() != by_bytes(s.as_str()) {
+            wrong += 1
+        }
+    }
+    println!("chars at 200 lengths: {} wrong, {} in all, {} bytes", wrong, s.len(), s.byte_len())
+}
+
 fn main() {
     raw_strings()
     let line = String("  player=Ada;score=42;zone=été  ")
@@ -93,4 +119,5 @@ fn main() {
     if let f = "0.1".parse_f32() {
         println!("f32 {}", f)
     }
+    char_counts()
 }

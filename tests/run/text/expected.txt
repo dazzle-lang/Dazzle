@@ -25,3 +25,4 @@ int as float -3
 bad exponent none
 inf none
 f32 0.1
+chars at 200 lengths: 0 wrong, 266 in all, 498 bytes

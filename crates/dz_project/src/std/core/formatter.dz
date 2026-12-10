@@ -97,12 +97,7 @@ pub struct Formatter {
                 m_held_len = 0
                 self.write_str(unsafe { held[0..n] as &str })
             }
-            let bytes = s as &[]u8
-            for b in bytes {
-                if ((b as u32) & 0xC0) != 0x80 {
-                    m_written += 1
-                }
-            }
+            m_written += count_chars(s as &[]u8)
         }
         if m_stream < 0 {
             unsafe { m_out.push_str(s, m_loc) }
