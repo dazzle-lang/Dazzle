@@ -35,6 +35,11 @@ Each program is a folder: `src/main.dz` and `dazzle.toml` are the Dazzle half,
 tables leave them out. `roguelike_frames` is the roguelike of `examples/roguelike` played by
 its autopilot, each turn building the strings its window draws, and it is here for
 `tools/bench_regions.py` to measure placement over a real program's frame loop (T-0312).
+`tools/bench_ab.py` holds two `dz` compilers against each other over the Dazzle halves, by
+default the last commit and the working tree: time, peak memory, page faults and, with
+`--instructions`, callgrind's count, with what moved marked. It is the gate for a change to
+where memory goes (T-0553).
+
 `server` is a server's memory over time, worker threads handling a stream of requests with
 one large one among them, which `tools/bench_server.py` samples as it runs against its Rust
 half (T-0476).

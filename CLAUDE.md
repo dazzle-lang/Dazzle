@@ -319,6 +319,20 @@ These are load-bearing. Breaking one is a real regression even if tests still pa
     read them.
   - When unsure what a change reaches, the whole suite. Accept a changed snapshot only after
     reading its diff, and never one that pins something the test is not about.
+- **A change to where memory goes is measured before it is committed** (the user's rule,
+  2026-12-10). That is `std/memory`, the pages natives in `dz_c`'s runtime, or placement in
+  `dz_flow`. Run `python3 tools/bench_ab.py`, which compares the last commit with the working
+  tree over the whole bench suite: time, peak MiB and page faults, about 3 minutes. Add
+  `--instructions` on Linux when the machine is busy. Put its table in the task file, and
+  explain or fix every row it marks worse; never leave one. Each such change used to be
+  measured on the program that motivated it, and what it cost the others turned up days
+  later: T-0522 cost `json` 2% (T-0547) and every slotted array 2 MiB on Linux (T-0551).
+  Windows is the main target: a change made elsewhere that touches the region allocator
+  says in its task that it has not been measured there. A change to what goes on the heap
+  or in a shared region also changes `dz_flow`'s
+  `what_the_corpus_sends_out_of_a_region_is_pinned` snapshot (T-0552). Read every line of
+  its diff before accepting it: a line that moved to the heap is a regression unless the
+  task says why.
 - **After a push, check CI** (`gh run list --branch master`) and fix a red `master` before
   starting anything else. A push cancels the run before it, so a failure can sit behind
   cancelled runs; the SessionStart hook (`tools/hooks/ci_status.py`) prints `master`'s latest

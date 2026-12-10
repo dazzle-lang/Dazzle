@@ -1473,3 +1473,10 @@ A snapshot in `dz_flow/tests/placement.rs` of every heap and shared-region site 
 prints it: 296 sites in 172 programs, C++-importing ones left out (their headers depend on the
 host). T-0550 sat a month because nothing failed when a placement moved to the heap; with its
 fix reverted, this test fails.
+
+## T-0553: a before-and-after gate, tools/bench_ab.py (2026-12-10)
+
+The last commit against the working tree, or any two compilers, over the bench suite: time,
+peak MiB, page faults, and callgrind instructions with `--instructions`, with what moved
+marked. Against the compiler before T-0551 it marks `json` worse in time and faults, as it
+should. CLAUDE.md now has every change to where memory goes run it before it is committed.
