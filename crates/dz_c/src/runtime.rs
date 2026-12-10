@@ -859,6 +859,9 @@ static void dz_unguard_stack(void) {
     dz_alt_stack = NULL;
 }
 
+// The memory of this thread's guard, for `join` to free once the thread is gone.
+static void* dz_guard_memory(void) { return dz_alt_stack; }
+
 // The main thread's stack is as large as its limit says; unlimited is not known.
 static void dz_catch_overflow(void) {
     struct rlimit limit;
@@ -889,6 +892,7 @@ static size_t dz_thread_stack_size(void) {
 #else
 static void dz_guard_stack(size_t size) { (void)size; }
 static void dz_unguard_stack(void) {}
+static void* dz_guard_memory(void) { return NULL; }
 static void dz_catch_overflow(void) {}
 static size_t dz_thread_stack_size(void) { return 0; }
 #endif
@@ -2320,15 +2324,43 @@ void dz_native_signal_notify(size_t* signal) {
 }
 
 // `spawn`'s thread: `entry(context)` on a new thread; 0 when none could start.
-typedef struct dz_thread_start { void (*entry)(uint8_t*); uint8_t* context; } dz_thread_start;
-typedef struct dz_thread_handle { pthread_t id; } dz_thread_handle;
+//
+// A thread's stack guard (`dz_guard_stack`) is an alternate signal stack: memory, and a call
+// to install it. Taking it down is a second call, needed only because the memory is freed
+// next, and a thread that ends is rid of it anyway. So a thread that `join` is already
+// waiting for leaves its guard up, through the drops of its thread-local statics and to its
+// very end, and `join` frees the memory once the thread is gone: one call a thread, not two
+// (T-0534). A thread that ends first, or is detached, takes its guard down as it ends, as
+// before, since nothing may free the memory while it is still the thread's signal stack.
+// `state` is who got there first: the thread's end, `join` or `detach`.
+enum { DZ_THREAD_RUNNING, DZ_THREAD_JOINING, DZ_THREAD_DETACHED, DZ_THREAD_ENDED };
+typedef struct dz_thread_handle {
+    pthread_t id;
+    void* guard;
+    _Atomic int state;
+} dz_thread_handle;
+typedef struct dz_thread_start {
+    void (*entry)(uint8_t*);
+    uint8_t* context;
+    dz_thread_handle* handle;
+} dz_thread_start;
 
 static void* dz_thread_main(void* raw) {
     const dz_thread_start start = *(dz_thread_start*)raw;
     free(raw);
+    dz_thread_handle* handle = start.handle;
     dz_guard_stack(dz_thread_stack_size());
+    // Read by `join` after `pthread_join`, which orders it after this write.
+    handle->guard = dz_guard_memory();
     start.entry(start.context);
-    dz_unguard_stack();
+    switch (atomic_exchange_explicit(&handle->state, DZ_THREAD_ENDED, memory_order_acq_rel)) {
+        case DZ_THREAD_JOINING: break; // `join` frees the guard and the handle.
+        case DZ_THREAD_DETACHED:
+            dz_unguard_stack();
+            free(handle);
+            break;
+        default: dz_unguard_stack(); break; // `join` or `detach` frees the handle.
+    }
     return NULL;
 }
 
@@ -2340,8 +2372,11 @@ size_t dz_native_thread_start(void (*entry)(uint8_t*), uint8_t* context) {
         free(handle);
         return 0;
     }
+    handle->guard = NULL;
+    atomic_init(&handle->state, DZ_THREAD_RUNNING);
     start->entry = entry;
     start->context = context;
+    start->handle = handle;
     if (pthread_create(&handle->id, NULL, &dz_thread_main, start) != 0) {
         free(start);
         free(handle);
@@ -2350,16 +2385,24 @@ size_t dz_native_thread_start(void (*entry)(uint8_t*), uint8_t* context) {
     return (size_t)handle;
 }
 
-void dz_native_thread_join(size_t handle) {
-    dz_thread_handle* record = (dz_thread_handle*)handle;
-    pthread_join(record->id, NULL);
-    free(record);
+void dz_native_thread_join(size_t raw) {
+    dz_thread_handle* handle = (dz_thread_handle*)raw;
+    const int was =
+        atomic_exchange_explicit(&handle->state, DZ_THREAD_JOINING, memory_order_acq_rel);
+    pthread_join(handle->id, NULL);
+    // Still running when marked, so it left its guard up; it is gone now.
+    if (was == DZ_THREAD_RUNNING) { free(handle->guard); }
+    free(handle);
 }
 
-void dz_native_thread_detach(size_t handle) {
-    dz_thread_handle* record = (dz_thread_handle*)handle;
-    pthread_detach(record->id);
-    free(record);
+void dz_native_thread_detach(size_t raw) {
+    dz_thread_handle* handle = (dz_thread_handle*)raw;
+    pthread_detach(handle->id);
+    // A thread still running frees the handle as it ends.
+    if (atomic_exchange_explicit(&handle->state, DZ_THREAD_DETACHED, memory_order_acq_rel) ==
+        DZ_THREAD_ENDED) {
+        free(handle);
+    }
 }
 
 // A thread's `#[thread_local]` statics are dropped as it ends (spec §7.7), by a key's

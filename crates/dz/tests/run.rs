@@ -1474,6 +1474,15 @@ fn a_stack_overflow_is_a_panic() {
                 "{deep}fn run() {{\n    println!(\"{{}}\", depth(0))\n}}\n\nfn main() {{\n    let mut t = spawn(run)\n    t.join()\n}}\n"
             ),
         ),
+        // After the thread's function has returned, in the drop of a thread-local static:
+        // a thread `join` is waiting for keeps its guard to its very end (T-0534). The sleep
+        // is so that `join` is waiting before the thread ends.
+        (
+            "thread_static_drop",
+            format!(
+                "{deep}struct Deep {{\n    pub n: u64 = 0\n}}\n\nimpl Drop for Deep {{\n    fn drop(&mut self) {{\n        println!(\"{{}}\", depth(n))\n    }}\n}}\n\n#[thread_local]\nstatic DEEP: Deep = Deep{{}}\n\nfn run() {{\n    DEEP.n = 1\n    Time::sleep(Duration::from_millis(50))\n}}\n\nfn main() {{\n    let mut t = spawn(run)\n    t.join()\n}}\n"
+            ),
+        ),
     ];
     for (name, source) in programs {
         let dir = scratch(&format!("dz_stack_overflow_{name}"), manifest, &source);

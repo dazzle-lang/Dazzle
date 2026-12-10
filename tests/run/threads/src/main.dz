@@ -112,6 +112,36 @@ fn main() {
     several.join()
     let mut bare = spawn(say_done)
     bare.join()
+
+    // A thread's end against its join or drop, in each order (T-0534): joined while it
+    // runs, which frees its stack guard in `join`; joined after it ended; dropped while it
+    // runs; dropped after it ended. Each counts itself as it ends.
+    for _ in 0..20 {
+        let mut waited = spawn(nap, 2)
+        waited.join()
+        let mut ended = spawn(nap, 0)
+        Time::sleep(Duration::from_millis(2))
+        ended.join()
+        {
+            let _running = spawn(nap, 2)
+        }
+        {
+            let _finished = spawn(nap, 0)
+            Time::sleep(Duration::from_millis(2))
+        }
+    }
+    while ENDS.load() < 80 {
+    }
+    println!("ends {}", ENDS.load())
+}
+
+static ENDS: Atomic<u32> = Atomic<u32>(0)
+
+fn nap(millis: u64) {
+    if millis > 0 {
+        Time::sleep(Duration::from_millis(millis))
+    }
+    ENDS.add(1)
 }
 
 fn label_range(label: String, first: u32, last: u32) {
