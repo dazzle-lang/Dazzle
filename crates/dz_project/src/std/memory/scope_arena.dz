@@ -33,6 +33,12 @@ const SCOPE_BIG: usize = 65536
 /// end. A region that recurs keeps them, since its next opening reuses the same pages.
 const SCOPE_DISCARD: usize = 262144
 
+/// How many blocks of the class below a size `take_spare` looks at for one big enough.
+const SCOPE_SPARE_WALK: usize = 8
+
+/// How many classes above its own a big block looks in for a hole before the region grows.
+const SCOPE_SPARE_UP: usize = 2
+
 /// Allocations at least this big are not `alloc`'s pointer bump: `alloc_slow` first takes a
 /// hole a freed block of their size class left, as a map's new table takes the room its last
 /// one left (T-0476). A smaller one reaches `alloc_slow` only when its chunk is full, and
@@ -269,32 +275,56 @@ pub(module) struct ScopeArena {
     }
 
     /// A kept block of at least `size` bytes at `align`, or null. The class every block of
-    /// which fits is the one above `size`'s, so the head of `size`'s own class is taken too
-    /// where it is big enough: a 72-byte box freed is in the class of 64, and a 72-byte box
-    /// asked for would otherwise look only in the class of 128, and never find it (T-0495).
+    /// which fits is the one above `size`'s, so `size`'s own class is looked in too, for a
+    /// block big enough: a 72-byte box freed is in the class of 64, and a 72-byte box asked
+    /// for would otherwise look only in the class of 128, and never find it (T-0495). The
+    /// first `SCOPE_SPARE_WALK` of that class are looked at, not its head alone: a big list
+    /// built and freed every frame, in a region that lives as long as the program, found
+    /// another block of its class freed after it at the head, bumped a fresh one, and the
+    /// region grew by its size every frame (T-0522).
     fn take_spare(&mut self, size: usize, align: usize) -> ^mut u8 in self@* {
         let table = self.spare()
         if table == null || size < 16 {
             return null
         }
-        let mut k = (64 - ((size - 1) as u64).leading_zeros()) as usize
+        let k = (64 - ((size - 1) as u64).leading_zeros()) as usize
         if k >= SCOPE_CLASSES {
             return null
         }
         unsafe {
             let heads = table as ^mut ^mut u8
+            // Where the block found is linked from: a head, or the block before it.
+            let mut link: ^mut ^mut u8 = &mut heads[k]
             let mut p = heads[k]
             if p == null && k > 0 {
-                let below = heads[k - 1]
-                if below != null && (below as ^mut usize)[1] / 2 >= size {
-                    k = k - 1
-                    p = below
+                link = &mut heads[k - 1]
+                p = heads[k - 1]
+                let mut looked = 0
+                while p != null && (p as ^mut usize)[1] / 2 < size {
+                    looked += 1
+                    if looked == SCOPE_SPARE_WALK {
+                        p = null
+                    } else {
+                        link = p as ^mut ^mut u8
+                        p = (p as ^mut ^mut u8)[0]
+                    }
+                }
+            }
+            // A big block takes a hole up to `SCOPE_SPARE_UP` classes bigger before the region
+            // grows: a hole left by a block that has stopped recurring is never taken
+            // otherwise, and a region that lives as long as the program grows by it (T-0522).
+            if p == null && size >= SCOPE_LARGE {
+                let mut up = k + 1
+                while p == null && up < SCOPE_CLASSES && up <= k + SCOPE_SPARE_UP {
+                    link = &mut heads[up]
+                    p = heads[up]
+                    up += 1
                 }
             }
             if p == null || p as usize % align != 0 {
                 return null
             }
-            heads[k] = (p as ^mut ^mut u8)[0]
+            link[0] = (p as ^mut ^mut u8)[0]
             // Its pages were given back: where the system counts them apart (macOS), they
             // are the process's again before they are written to (T-0482).
             if (p as ^mut usize)[1] % 2 != 0 {
@@ -489,6 +519,29 @@ impl Allocator for ScopeArena {
         align: usize,
         loc: SourceLocation
     ) -> ^mut u8 in (self@*, p@*) {
+        // A big array growing in a chunk of a region that has not ended before (`main`'s, or
+        // one opened once) moves to a slot rather than growing where it is: freed in the
+        // middle of the chunk it would be a hole the next array, bumped at the top, never
+        // takes. A world in `main`'s region whose systems built a list each frame grew its
+        // chunks by doubling to 165 MiB, a 398 MiB commit (T-0522). A region that recurs
+        // takes its whole chunk back at its end, so there an array grows in place.
+        #if !TRACK_MEMORY {
+            if p != null && new_size > old_size && new_size >= SCOPE_BIG && align <= SCOPE_SLOT_HEADER && !memory_checking() && self.in_chunk(p) {
+                let seen = unsafe {
+                    SCOPE_POOL.seen(m_site)
+                }
+                if !seen {
+                    let q = self.alloc_slot(new_size)
+                    if q != null {
+                        unsafe {
+                            memcpy(q, p, old_size)
+                        }
+                        self.free(p, old_size, align, loc)
+                        return q
+                    }
+                }
+            }
+        }
         if self.resize_in_place(p, old_size, new_size, align) {
             return p
         }

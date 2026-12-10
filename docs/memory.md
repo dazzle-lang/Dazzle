@@ -145,26 +145,39 @@ An array that must move to grow, because something was built after it in its reg
 each array it outgrew as a hole until the region ended: `words` took 26% more than the heap,
 parse then build 17% (T-0476, "The region stack, built"). So in `realloc`, a block that
 cannot grow where it is and whose new size is `SCOPE_BIG` (64 KiB) or more, at an alignment
-up to 64, moves to a **slot**: `SCOPE_SLOT`, 1 GiB of address space of its own, where it
+up to 64, moves to a **slot**: `SCOPE_SLOT`, 256 MiB of address space of its own, where it
 grows by committing (`grow_slot`) and never moves again. Parse then build went from 244 to
 212 MiB with slots, `json` from 187 to 171 (T-0476).
+
+In a region whose site has not ended before (`main`'s, or one opened once), a big array
+moves to a slot as soon as it grows past `SCOPE_BIG`, even where it could grow in place
+(T-0522): grown in place at the top of a chunk and freed in its middle, it left a hole the
+next array, bumped at the new top, never took. An ECS whose world was in `main`'s region,
+its systems replacing a 2 MB list each frame, took heap chunks doubling to 165 MiB, a commit
+of 604 MiB in 200 frames; with this, 93 MiB, and 22 thousand page faults against 136
+thousand. A region that recurs takes its whole chunk back at its end, so there an array
+still grows in place.
 
 - The array starts after `SCOPE_SLOT_HEADER` (64 bytes: the region's slots before and after
   this one, a list that starts at word 2 of the region's current chunk), 64 so what follows
   is aligned for anything a region holds, and then `SCOPE_SLOT_STAGGER` (576 bytes, nine
   cache lines) further for each slot before it (`ScopePool::slot_start`). Every slot starts
-  on a 1 GiB boundary, so with one offset the arrays of a query's storages, walked at the
+  on a boundary of its size, so with one offset the arrays of a query's storages, walked at the
   same row, sat at one offset modulo 4 KiB, in the same cache sets, and a load waited on a
   store to another array as though they overlapped: `ecs_frames` with its world in a region
   ran 0.645 s against the heap's 0.224, for the same instructions in 3x the cycles; staggered,
   0.246 (T-0526).
-- A thread has `SCOPE_SLOTS` (8), reserved together, 8 GiB, the first time one is needed:
+- A thread has `SCOPE_SLOTS` (64), reserved together, 16 GiB, the first time one is needed:
   reserving one costs as much as all of them, and one range keeps `in_slots` one test. The
   most any benchmark held at once is 3 (`json`), the biggest 128 MiB (`parse_then_build`)
-  (T-0478).
-- A slot grows by at least doubling, rounded up to `SCOPE_SLOT_STEP` (64 KiB), up to its
-  end. An array past 1 GiB, or one that finds all eight slots held, moves as it would
-  without slots, into its region's chunks.
+  (T-0478); but an ECS world in a region holds about thirty for its whole run, a storage's
+  values, entities and index each past 64 KiB, and with 8 slots of 1 GiB every list its
+  systems built after them found none (T-0522). 64 is what `m_slot_held`, a `u64`, holds.
+- A slot commits what its array needs, or a quarter more than it has, rounded up to
+  `SCOPE_SLOT_STEP` (64 KiB), up to its end: a list that doubles commits as it does. It
+  doubled its commit before, which held 128 MiB for a 64 MiB list in a one-off region once
+  such a list went to a slot (T-0522). An array past 256 MiB, or one that finds every slot
+  held, moves as it would without slots, into its region's chunks.
 - A slot given back, by its array being freed or its region ending, keeps its committed
   pages for the next array: `take_slot` picks the free slot with the fewest pages that are
   enough, or else the most. The stack's trims (section 3) give free slots' pages back.
@@ -185,8 +198,11 @@ A block freed in a region stays the region's until it ends, with two exceptions,
   second is its size, doubled, plus one if its pages were discarded. A `realloc` of any
   size, an `alloc` of `SCOPE_LARGE` (16 KiB) or more, and a smaller `alloc` that finds
   its chunk full take a hole before bumping or growing (`take_spare`): the head of the
-  class above the size, whose every block fits, or else the head of the size's own class
-  if it is big enough, since a 72-byte block freed is in the class of 64 (T-0495). `alloc`
+  class above the size, whose every block fits, or else the first of the size's own class
+  big enough among `SCOPE_SPARE_WALK` (8), since a 72-byte block freed is in the class of 64
+  (T-0495), and a block of `SCOPE_LARGE` or more the head of up to `SCOPE_SPARE_UP` (2)
+  classes further up (T-0522: a 480 KB list built each frame never took the 1.9 MB hole two
+  classes up, nor a same-class hole under a smaller one at the head). `alloc`
   never looks, so it stays one test and a bump; a small block reaches the holes only once
   its chunk is full. That is what bounds a region that lives as long as the program and
   frees as it goes: `main`'s holding a world of boxes, one dying and one born each frame,
@@ -330,8 +346,8 @@ D-0156, Linux, clang, against the heap with regions off:
   (D-0156). A build that gives everything back at every region's end brings its faults back
   (5 thousand to 307 thousand on Linux) and its time back to the heap's, 3.91 s to 4.28
   against the heap's 4.25 (D-0156): on that program the stack's whole gain is faults.
-- **Address space.** 16 GiB a thread for the stack and 8 GiB more once it needs a slot;
-  8,191 stacks fit in 128 TiB, and a thread past what fits runs on heap chunks (section 7).
+- **Address space.** 16 GiB a thread for the stack and 16 GiB more once it needs a slot
+  (8 GiB before T-0522); 8,191 stacks fit in 128 TiB, 4,095 with their slots, and a thread past what fits runs on heap chunks (section 7).
   Up to four released reservations are kept (section 6).
 - **No memory-over-speed mode** (D-0156's point 3). Measured on Linux, giving everything
   back at every region's end runs the server 45% slower (2.43 s to 3.51) for a peak of
@@ -387,6 +403,7 @@ The retention rules, each a line of `tests/run/region_stack` or another program'
 | An array that must move goes to a slot, once (section 4) | `region_stack`: "a list past 64 KiB moves once" |
 | Arrays in slots start at different offsets modulo 4 KiB (section 4) | `region_stack`: "arrays in slots start apart" |
 | The last allocation grows in place past 16 KiB (section 2) | `region_arena`: "into large true" |
+| A big array in a long-lived region grows in a slot, so a list rebuilt every frame stays bounded (section 4) | `region_stack`: "a long-lived region keeps a list rebuilt every frame bounded" |
 | A one-off region's big holes give their pages back, `SCOPE_DISCARD` (section 5) | `region_stack`: "a one-off map holds its last table", and "a recurring map keeps its holes" |
 | A thread's stack goes as it ends, on a thread C started (section 6) | `foreign_thread_regions`: "address space kept", "memory kept" |
 | The kept reservations, `DZ_PAGES_CACHED` | `foreign_thread_regions`: "reservations kept under three stacks" |

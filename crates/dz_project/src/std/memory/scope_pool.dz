@@ -11,11 +11,16 @@ const SCOPE_NOTED: usize = 16
 
     /// The address space of one slot, where an array that grows below the top of the stack
     /// goes to grow where it is; and how many slots a thread has, reserved together the first
-    /// time one is needed. The most any benchmark held at once is 3 (`json`), the biggest 128
-    /// MiB (`parse_then_build`); an array past its slot, or a ninth, moves as it would
-    /// without slots, into its region's chunks (T-0478).
-    const SCOPE_SLOT: usize = 1073741824
-    const SCOPE_SLOTS: usize = 8
+    /// time one is needed: 64 of 256 MiB, 16 GiB as the stack is. The biggest array any
+    /// benchmark held is 128 MiB (`parse_then_build`); an array past its slot, or a 65th,
+    /// moves as it would without slots, into its region's chunks. Eight of 1 GiB (T-0478)
+    /// were enough for the benchmarks, which hold 3 at once, but not for an ECS world in a
+    /// region: a storage's values, entities and index each pass 64 KiB at 55,000 entities,
+    /// thirty arrays held for the whole run, and every big list built after them each frame
+    /// found no slot, doubled by bumping and left holes, and the region grew 3 MB a frame to
+    /// a 604 MiB commit (T-0522). 64 is what `m_slot_held` holds.
+    const SCOPE_SLOT: usize = 268435456
+    const SCOPE_SLOTS: usize = 64
 }
 
 #if POINTER_32 {
@@ -27,7 +32,7 @@ const SCOPE_NOTED: usize = 16
 
     /// Four slots of 64 MiB, 256 MiB with the stack's: three is the most any benchmark held
     /// at once (`json`). An array past 64 MiB moves into its region's chunks, as one past a
-    /// 64-bit slot's 1 GiB does.
+    /// 64-bit slot's 256 MiB does.
     const SCOPE_SLOT: usize = 67108864
     const SCOPE_SLOTS: usize = 4
 }
@@ -74,7 +79,7 @@ const SCOPE_DECAY: usize = 16
 pub(module) const SCOPE_SLOT_HEADER: usize = 64
 
 /// How much further into its slot each slot's array starts than the slot before's
-/// (`ScopePool::slot_start`): nine cache lines, so no two of eight arrays share a cache set
+/// (`ScopePool::slot_start`): nine cache lines, so no two of 64 arrays share a cache set
 /// at the same row, and a multiple of 64, so each stays aligned for anything.
 const SCOPE_SLOT_STAGGER: usize = 576
 
@@ -228,7 +233,7 @@ struct ScopePool {
         }
     }
 
-    /// Commit `slot` up to `bytes`, at least doubling what it has; false past its end.
+    /// Commit `slot` up to `bytes`, at least a quarter more than it has; false past its end.
     pub(module) fn grow_slot(&mut self, slot: ^mut u8, bytes: usize) -> bool {
         if bytes > SCOPE_SLOT {
             return false
@@ -240,10 +245,13 @@ struct ScopePool {
         if bytes <= had {
             return true
         }
-        let mut want = if bytes > had * 2 {
+        // What it needs, or a quarter more than it has: an array that doubles commits as it
+        // does, where doubling the commit too held 128 MiB for a 64 MiB list in a one-off
+        // region (T-0522), and one that grows by a little at a time still commits rarely.
+        let mut want = if bytes > had + had / 4 {
             bytes
         } else {
-            had * 2
+            had + had / 4
         }
         want = (want + SCOPE_SLOT_STEP - 1) / SCOPE_SLOT_STEP * SCOPE_SLOT_STEP
         if want > SCOPE_SLOT {

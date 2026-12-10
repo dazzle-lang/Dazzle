@@ -1337,3 +1337,35 @@ formatter's count for padding use it. The Dazzle half went from 232 to 187 ms wi
 208 to 192 with clang, 0.88x C++ with both, and from 3.95 to 3.06 billion instructions
 (C++ 3.37). The C++ and Rust halves take byte lengths, where the Dazzle one counts
 characters, so it still reads text the others do not.
+
+## A long-lived region keeps a list rebuilt every frame bounded (T-0522; 2026-12-10)
+
+An ECS with its world in `main`'s region, its systems replacing a 2 MB list each frame,
+committed 604 MiB in 200 frames on Windows, where the heap committed 35; the discard of big
+holes (docs/memory.md section 5) hid it from the working set and cost 80 ms of the frame
+time. Probing `ScopeArena`'s big-block paths found three causes, none of them the discard:
+
+- **8 slots were too few.** The world holds about thirty arrays past 64 KiB for its whole
+  run, so the lists built after them found no slot and doubled by bumping. 64 slots of 256
+  MiB now (`SCOPE_SLOTS`, `SCOPE_SLOT`), 16 GiB a thread once it needs one, where 8 of 1
+  GiB were 8; 64 is what `m_slot_held`, a `u64`, holds.
+- **`take_spare` looked at one block.** The head of the class below a size, never above: a
+  480 KB list bumped fresh beside a 1.9 MB hole each frame. It walks 8 of the class below
+  now, and for 16 KiB or more up to 2 classes above.
+- **Lists grew in place in a long-lived chunk.** With a system's region open above the
+  world's, the world's region took heap chunks, each twice the last (T-0494); a list grew in
+  place into the newest one's free room and was freed in its middle, where the next frame's,
+  bumped at the new top, never went. A big array growing past `SCOPE_BIG` in a region whose
+  site has not ended before now moves to a slot even where it could grow in place. A
+  recurring region still grows it in place.
+
+A slot committed by doubling, so with the third change a 64 MiB list in a one-off region
+committed 128 (`region_stack`'s one-off site); it commits what it needs or a quarter more
+now. Stopping the discard once a region took a discarded hole back was tried and dropped: a
+one-off map's smaller array takes its last table's bigger hole, and the map held every
+table it doubled through.
+
+The ECS in `main`'s region: 22,000 page faults against 136,000, 93 MiB committed, the whole
+run 0.500 s against the heap's 0.668. Every program of `tools/bench_memory.py` the same as
+before within noise. `region_stack`'s rule 10 holds it: a 1.7 MiB snapshot rebuilt from a
+function with its own region open, 200 frames, grew 48 MiB before and 1 MiB now.

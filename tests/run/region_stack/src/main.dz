@@ -271,6 +271,7 @@ fn main() {
     spawn(sharing, stack).join()
     spawn(outer_grows, stack, shows).join()
     spawn(world_of_boxes, slots).join()
+    spawn(world_of_lists, slots).join()
 }
 
 /// The second site of rule 7: its line and its name put its key in `frame_a`'s slot, so a line
@@ -341,4 +342,75 @@ fn world_of_boxes(reuses: bool) {
     let grew = native::committed_mib() - base
     eprintln!("a world of boxes: {} frames, grew {} MiB", sum, grew)
     println!("a long-lived region reuses the boxes it frees {}", !reuses || grew < 4)
+}
+
+/// 32 bytes: an entry of rule 10's snapshot.
+struct Seen {
+    pub id:   u64
+    pub x:    i64
+    pub y:    i64
+    pub team: u64
+}
+
+/// Rule 10's snapshot of `n` entries, built fresh and pushed one at a time, so it doubles
+/// past 64 KiB, as a game's system builds one to store in its world.
+fn snapshot(n: usize, frame: usize) -> List<Seen> {
+    let mut xs = List<Seen>()
+    for i in 0..n {
+        xs.push(Seen{ id: i as u64, x: frame as i64, y: i as i64, team: (i % 2) as u64 })
+    }
+    return xs
+}
+
+/// Rule 10's labels, built after the snapshot each frame, so the snapshot is not the last
+/// thing in its region.
+fn labels(frame: usize) -> List<String> {
+    let mut ls = List<String>()
+    for i in 0..64 {
+        ls.push(format!("unit {} at {}", i, frame))
+    }
+    return ls
+}
+
+/// A frame of rule 10, as a game's system: with its own region open, it stores a fresh
+/// snapshot and fresh labels in its caller's lists and drops last frame's.
+fn step(
+    seen: &mut List<List<Seen>>,
+    names: &mut List<List<String>>,
+    frame: usize
+) -> usize kills seen@items, seen[*], names@items, names[*] {
+    let mut scratch = List<u64>()
+    scratch.push(frame as u64)
+    seen.push(snapshot(55000 + frame * 7 % 300, frame))
+    seen.remove(0)
+    names.push(labels(frame))
+    names.remove(0)
+    return scratch.len()
+}
+
+/// 10. A region that lives as long as its thread, holding a snapshot of 1.7 MiB that each
+/// frame replaces with a fresh one, stays the size of one (T-0522). The snapshot is built
+/// while the system's region is open above the world's, so the world's chunk cannot grow on
+/// the stack and takes chunks from the heap (rule 8). The snapshot grew in place at the top
+/// of such a chunk and was freed in its middle, where the next, bumped at the new top, never
+/// went: the region took a heap chunk twice the last each time one filled, and an ECS's
+/// `main` committed 604 MiB in 200 frames. Now a big array growing in a region that has not
+/// ended before moves to a slot, as one that cannot grow in place does, and a slot keeps its
+/// pages for the next.
+fn world_of_lists(slots: bool) {
+    let mut seen = List<List<Seen>>()
+    seen.push(snapshot(55000, 0))
+    let mut names = List<List<String>>()
+    names.push(labels(0))
+    let mut base = native::committed_mib()
+    let mut steps: usize = 0
+    for frame in 1..200 {
+        if frame == 20 {
+            base = native::committed_mib()
+        }
+        steps += step(&mut seen, &mut names, frame)
+    }
+    let grew = native::committed_mib() - base
+    eprintln!("a world of lists: {} frames, {} kept, grew {} MiB", steps, seen[0].len(), grew)
+    println!("a long-lived region keeps a list rebuilt every frame bounded {}", !slots || grew < 8)
 }
