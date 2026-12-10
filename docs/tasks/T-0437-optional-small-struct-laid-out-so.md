@@ -36,3 +36,10 @@ the ECS one, measured before and after.
 | An optional's C struct | `crates/dz_c/src/types.rs` (`struct {name} {{ bool has; {v} value; }}`) |
 | The runtime's own optionals | `crates/dz_c/src/runtime.rs` (`opt_str`, `opt_f64`, …) |
 | Where it showed | `tests/bench_programs/ecs/libs/ecs/src/query.dz` as T-0301 committed it (96da5a70): `Fetch::entity_if`, `NOBODY`; T-0436 replaced both with a slice of the walked storage's entities. To reproduce, return an `Entity?` from `entity_if` there |
+
+**Measured 2026-12-10, no gain now.** The value first (`{ X value; bool has; }`, with the two
+optionals built by position, `str::from_utf8` and `char::from_u32` in `lower.rs`, written with
+named fields) changed nothing measurable with clang: ecs 125.0 to 124.6 ms, raytrace 466.8 to
+466.5, short_threads 369.9 to 371.2, 15 runs each. T-0436 took the `Entity?` out of the
+ECS query's hot loop, so nothing in the suite returns a small optional per element any more;
+the micro-benchmark this task asks for is still the way to judge it.
