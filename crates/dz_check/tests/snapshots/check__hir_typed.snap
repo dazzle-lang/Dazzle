@@ -30690,6 +30690,36 @@ body fn suffixed_literals -> u64
               local _4 half: f32
               local _5 two: f32
         int 255: u64
+body fn literal_bindings -> f32
+  param _0 limit: u64
+  param _1 scale: f32
+  block
+    let _2 seen: u64
+      int 0: u64
+    for _3 t
+      range: u64..u64
+        int 0: u64
+        int 10: u64
+      block
+        if: void
+          binary <: bool
+            binary +: u64
+              local _3 t: u64
+              int 1: u64
+            local _0 limit: u64
+          block
+            assign +=
+              local _2 seen: u64
+              local _0 limit: u64
+    let _4 k: f32
+      float 2: f32
+    return: !
+      binary +: f32
+        binary *: f32
+          local _1 scale: f32
+          local _4 k: f32
+        cast: f32
+          local _2 seen: u64
 body fn as_wide -> f64
   param _0 x: &T
   block

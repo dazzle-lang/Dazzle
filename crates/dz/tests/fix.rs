@@ -383,27 +383,6 @@ fn fix_calls_a_bare_method_on_self() {
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0));
 }
 
-/// `for t in 1..20` and `let k = 7` bind an `i32` (spec §2.5): where every use wants one other
-/// type, the type is written at the literal. A binding with a use that wants something else,
-/// or whose literal would not fit, keeps its error (T-0475).
-#[test]
-fn fix_types_a_literal_where_every_use_wants_one_type() {
-    let dir = project(
-        "literal_typed",
-        "fn take(t: u64) -> u64 {\n    return t\n}\n\nfn byte(b: u8) -> u8 {\n    return b\n}\n\nfn main() {\n    let mut s: u64 = 0\n    for t in 1..20 {\n        s += take(t)\n    }\n    let k = 7\n    s += take(k)\n    let j = 3\n    s += take(j)\n    let big = 300\n    let b = byte(big)\n    println!(\"{} {} {}\", s, j, b)\n}\n",
-    );
-    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
-    let text = source(&dir);
-    assert!(
-        text.contains("    for t in 1u64..20 {\n") && text.contains("    let k: u64 = 7\n"),
-        "{text}"
-    );
-    // `j` is printed too, and `300` is not a `u8`: both are the reader's to settle.
-    assert!(text.contains("    let j = 3\n") && text.contains("    let big = 300\n"), "{text}");
-    assert!(!out.status.success());
-    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(2));
-}
-
 /// `assert!` and `error!` are functions written as macros: the fix removes the `!` (spec
 /// §12.5, T-0305, row 6).
 #[test]

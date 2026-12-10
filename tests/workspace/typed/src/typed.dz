@@ -1715,6 +1715,19 @@ fn suffixed_literals() -> u64 {
     return big + wrapped as u64 + (lowest as i64 + 128) as u64 + (half * two) as u64 + 0xFFu64
 }
 
+// §2.5, T-0475: a binding of a bare number takes the type its first use wants: a counter, a
+// binding in arithmetic, one assigned to, and an integer wanted as a float.
+fn literal_bindings(limit: u64, scale: f32) -> f32 {
+    let mut seen = 0
+    for t in 0..10 {
+        if t + 1 < limit {
+            seen += limit
+        }
+    }
+    let k = 2
+    return scale * k + seen as f32
+}
+
 // §14.4: `Number` bounds either kind of number; `Integer` and `Float` include it.
 fn as_wide<T: Number>(x: &T) -> f64 {
     return x.to_f64()

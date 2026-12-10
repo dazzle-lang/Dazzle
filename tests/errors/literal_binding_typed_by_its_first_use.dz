@@ -1,0 +1,42 @@
+// expect: DZ0502, DZ0501, DZ0501, DZ0501, DZ0501
+//
+// A binding of a bare number takes the type its first use wants (spec §2.5, T-0475): the
+// number is checked as that type, so `300` does not fit the `u8` `small` wants; a later use
+// that wants another type is a mismatch, said from the first; and a use's type is not taken
+// where the number cannot have it, a float of a range or an integer of `1.5`.
+
+fn take(t: u64) -> u64 {
+    return t
+}
+
+fn small(b: u8) -> u8 {
+    return b
+}
+
+fn index(i: usize) -> usize {
+    return i
+}
+
+fn plain(i: i32) -> i32 {
+    return i
+}
+
+fn half(x: f64) -> f64 {
+    return x / 2.0
+}
+
+fn main() {
+    let big = 300
+    let _a = small(big)
+    let k = 7
+    let _b = take(k)
+    let _c = index(k)
+    let n = 2
+    let _d = plain(n)
+    let _e = take(n)
+    for t in 1..4 {
+        let _f = half(t)
+    }
+    let x = 1.5
+    let _g = take(x)
+}

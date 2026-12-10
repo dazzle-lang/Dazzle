@@ -104,6 +104,13 @@ impl Hir {
         self.bodies().flat_map(|(id, b)| b.with_closures().into_iter().map(move |c| (id, c)))
     }
 
+    /// Drop the body pushed last: a body checked again replaces it (T-0475).
+    pub fn pop(&mut self) {
+        if let Some(b) = self.bodies.pop() {
+            self.index.remove(&b.owner);
+        }
+    }
+
     /// The body pushed last.
     pub fn last(&self) -> Option<&Body> {
         self.bodies.last().map(|b| &**b)

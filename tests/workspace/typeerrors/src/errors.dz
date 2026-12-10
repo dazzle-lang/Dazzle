@@ -1192,6 +1192,14 @@ fn suffix_against_context() -> u16 {
     return 5u8
 }
 
+// §2.5, T-0475: a binding of a bare number has the type its first use wants, and a later
+// use that wants another is a mismatch.
+fn literal_binding_two_uses(limit: u64) -> usize {
+    let k = 7
+    let _wide = limit + k
+    return k
+}
+
 // §14.4: a `bool` is not a `Number`, so there is no random one in a range.
 fn random_bool_range() -> bool {
     return Random::range(false, true)

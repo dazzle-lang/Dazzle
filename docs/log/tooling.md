@@ -2,6 +2,24 @@
 
 Part of the build log in `docs/log/` — what was built and decided, kept as the record. Open work is in `docs/tasks/`; nothing here needs reading to decide what to do next.
 
+## A binding of a bare number takes its first use's type (T-0475 part 2, r250; 2026-12-10)
+
+The user chose part 2: `let k = 7` then `take(k)` wanting a `u64` makes `k` a `u64`.
+The checker types a body in one pass, so it is not unification: the first check records,
+for each binding noted as literal-typed, every use that wants a number type (`expect`, an
+operator's other side when that side is not itself a literal or such a binding, an
+assignment's value), and arithmetic of such bindings and literals alone stands for them, so
+`take(t + 1)` wants of `t`. Where the first use, by source position, wants a type the
+number can take and that is not its default, or a later use disagreed, the body's output is
+dropped (its diagnostics, optionals and `Hir` body) and it is checked again with the
+literal given that type, as if written there, so the overflow check is the literal's own,
+with a label at the use. A body with no such binding is checked once; one typed by another
+binding (`let b = 0` compared with it) takes another pass, at most four. An index's
+expected type is only a hint for a literal, so a hint passed to an expression is not a want:
+only `expect` is. Part 1's `dz fix` path became dead, since a use the number could take
+now types it, and is gone: what remains of its message is for a float wanted of a range and
+an integer of `1.5`, with no edit.
+
 ## DZ0501 points at the literal that made a binding `i32` (T-0475 part 1; 2026-12-10)
 
 `for t in 1..20 { take(t) }` with `take(u64)` said "write `... as u64`" at every use. Now

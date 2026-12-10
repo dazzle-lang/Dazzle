@@ -66,14 +66,40 @@ conversion. An integer with a float suffix (`2f32`) is a float. `[DECIDED]`
 `f64`. `[DECIDED]`
 
 This default applies **only where there is no context to type the literal**, which in
-practice is rare. `let x = 1.5` is `f64`, but `pos.x = 1.5`, `lerp(a, b, 0.5)` and
-`let t: f32 = 1.5` are all `f32`, because the literal is untyped until the surrounding
-expression types it (below). So the `f64` default costs an `f32`-heavy codebase almost
+practice is rare. `pos.x = 1.5`, `lerp(a, b, 0.5)` and `let t: f32 = 1.5` are all `f32`,
+because the literal is untyped until the surrounding expression types it (below), and so is
+`let x = 1.5` when `x` is first used as an `f32`. So the `f64` default costs an `f32`-heavy codebase almost
 nothing while matching what every other language does.
 
 Literals are *untyped* until they meet a context that types them, so `let x: u64 = 5` and
 `let y: f32 = 1` are both fine and neither is a cast. Overflow at the point of typing is a
 compile error: `let b: u8 = 300` does not compile.
+
+**A binding of a bare number takes the type its first use wants.** `let k = 7` and
+`for t in 1..20` bind a number with nothing beside it to type it, and the binding takes its
+type from its first use, in the order of the source, that wants a number type: an argument,
+a `return`, an annotated `let`, an assignment to or from it, the other side of an operator,
+or arithmetic of such bindings and numbers alone, `take(t + 1)`. The number is then that
+type, as if it were written there, `let k: u64 = 7` or `for t in 1u64..20`, so it must fit
+it. A later use that wants another type is a mismatch, said from the first. A binding no use
+types has the default. An index does not type one, since it takes any integer, and neither
+does a use inside a closure. A range takes an integer type only, and a `let` of an integer
+any number type, as `let x: f64 = 7` does; a float stays a float. Only a binding of the
+number itself: `let b = k` has `k`'s type. `[DECIDED — T-0475]`
+
+```dz
+fn take(t: u64) -> u64 { return t }
+
+let mut s: u64 = 0
+for t in 1..20 {
+    s += take(t)       // `t` is a `u64`: its first use wants one
+}
+let k = 7
+s += take(k + 1)       // `k` is a `u64` too
+let n = 2
+let i: i32 = n
+let m = take(n)        // DZ0501: `n` is `i32`, from its first use
+```
 
 A method called on a literal, or on arithmetic of literals alone, has nothing else to type
 it, so it takes the default: `5.hash()` is an `i32`'s, `(3 - 3).sign()` too, and

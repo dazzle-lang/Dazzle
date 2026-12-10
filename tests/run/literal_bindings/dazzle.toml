@@ -1,0 +1,6 @@
+[module]
+name    = "literal_bindings"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

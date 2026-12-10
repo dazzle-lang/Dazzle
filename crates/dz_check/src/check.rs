@@ -218,10 +218,26 @@ fn function_body(
         }
     }
     let (diags_from, optionals_from) = (cx.diags.len(), cx.written_optionals.len());
-    let mut body = Body::new(cx, privileged, sig.ret.clone(), owner, f.name.span);
-    body.self_full = self_full;
-    let root = body.function(f, sig);
-    body.finish(root);
+    // `let k = 7` then `take(k)` wanting a `u64`: `k` is a `u64`. A body is checked in one
+    // pass, so one whose literal-typed bindings meet such a use is checked again, each
+    // literal as the type its first use wants (spec §2.5, T-0475). A binding typed so can
+    // type another, `let b = 0` compared with it, so a few passes at most.
+    let mut types: HashMap<(u32, u32), (Ty, Span)> = HashMap::new();
+    for pass in 0.. {
+        let mut body = Body::new(cx, privileged, sig.ret.clone(), owner.clone(), f.name.span);
+        body.self_full = self_full.clone();
+        body.literal_types = types.clone();
+        let root = body.function(f, sig);
+        let found = body.finish(root);
+        let fresh: Vec<_> = found.into_iter().filter(|(k, _)| !types.contains_key(k)).collect();
+        if fresh.is_empty() || pass == 3 {
+            break;
+        }
+        cx.diags.truncate(diags_from);
+        cx.written_optionals.truncate(optionals_from);
+        cx.hir.pop();
+        types.extend(fresh);
+    }
     if let (Some((key, extent)), Some(made)) = (key, cx.hir.last()) {
         let diags: Vec<Diagnostic> = cx.diags.iter().skip(diags_from).cloned().collect();
         let optionals = &cx.written_optionals[optionals_from..];
@@ -1548,6 +1564,15 @@ struct Body<'a, 'c> {
     /// `for t in 1..20`, so a use that wants another number can say where to write it
     /// (T-0475).
     literal_typed: HashMap<hir::LocalId, LiteralTyped>,
+    /// What an earlier check of this body found for its literal-typed bindings, by the
+    /// literal's span: the type the first use that wants one wants, and that use (§2.5,
+    /// T-0475). The literal is checked as that type, as if it were written there.
+    literal_types: HashMap<(u32, u32), (Ty, Span)>,
+    /// Uses of a literal-typed binding that want a number type: where, and which.
+    literal_wants: Vec<(hir::LocalId, Span, Ty)>,
+    /// `t + 1`, arithmetic of literal-typed bindings and literals alone, by its span, with
+    /// the bindings it reads: a type wanted of it is wanted of them.
+    operand_reads: HashMap<(u32, u32), Vec<hir::LocalId>>,
     /// Inside a constructor's `: Base(…)`, which runs before the constructor has begun,
     /// so there is nothing yet to `return` from (spec §7.3).
     in_base_init: bool,
@@ -1699,49 +1724,23 @@ fn default_ctor(cx: &Ctx, t: &Ty, within: Option<SymbolId>) -> Option<usize> {
     sig.ctors.iter().position(|c| c.required() == 0 && reachable(c))
 }
 
-/// Whether `t` at its default is built as the literal `T{}`: a struct of the program's or
-/// `std`'s with no constructors, and a field whose type is a struct, whose default may
-/// build what a placement is wanted for. One of numbers and pointers stays its fields'
-/// defaults, which never allocate.
-/// A local typed by §2.5's default for an untyped literal (T-0475): where that literal is,
-/// and the uses of the local, so a mismatch can point at the literal and, when every use
-/// wants the one type, `dz fix` can write it there.
+/// A local bound to a bare number, `let k = 7` or `for t in 1..20` (§2.5, T-0475): where the
+/// number is, and the reads of the local, so a use that wants a number type can type it.
 struct LiteralTyped {
     name: String,
-    /// `7` or `1..20`, what had nothing to type it.
+    /// `7` or `1..20`, what had nothing beside it to type it.
     origin: Span,
-    /// Where the type is written: after the `let`'s name as `: u64`, or after the range's
-    /// first literal as a suffix, `1u64`.
-    at: Span,
+    /// A range's, which takes an integer type only.
     suffix: bool,
     /// Every read of the local, by span: a probe checks an expression twice, so a set.
     reads: HashSet<(u32, u32)>,
-    /// The reads reported as `DZ0501`, with the type each wanted.
-    wanted: Vec<(Span, Ty)>,
-    /// Read inside a closure, where reads are not counted: never certain.
-    captured: bool,
-    /// The integer literals' values, when they are plain literals: a type is certain only
-    /// where they fit it, and arithmetic, `60 * 60`, is left to the reader (`None`).
-    values: Option<Vec<i128>>,
-}
-
-/// The values of the untyped integer literals `e` is made of, `7`, `-3` or a range of them;
-/// `None` where it holds anything else, arithmetic or a float.
-fn literal_values(e: &Expr) -> Option<Vec<i128>> {
-    match &e.kind {
-        ExprKind::Int(text) => Some(vec![crate::parse_int_literal(text)?]),
-        ExprKind::Unary { op: dz_ast::UnaryOp::Neg, operand } => {
-            Some(literal_values(operand)?.into_iter().map(|v| -v).collect())
-        }
-        ExprKind::Range { start, end, .. } => {
-            let mut out = Vec::new();
-            for x in [start, end].into_iter().flatten() {
-                out.extend(literal_values(x)?);
-            }
-            Some(out)
-        }
-        _ => None,
-    }
+    /// A read was reported wanting another type.
+    mismatched: bool,
+    /// The binding's type: §2.5's default, or what its first use wanted.
+    ty: Ty,
+    /// The first use that wants a type, where an earlier check found one: the binding has
+    /// the type it wanted.
+    from_use: Option<Span>,
 }
 
 /// An untyped integer literal, `7` or `-7`, as written: no suffix (§2.5). Its own span.
@@ -1753,6 +1752,10 @@ fn untyped_int(e: &Expr) -> Option<Span> {
     }
 }
 
+/// Whether `t` at its default is built as the literal `T{}`: a struct of the program's or
+/// `std`'s with no constructors, and a field whose type is a struct, whose default may
+/// build what a placement is wanted for. One of numbers and pointers stays its fields'
+/// defaults, which never allocate.
 fn default_literal(cx: &Ctx, t: &Ty) -> bool {
     let Ty::Named { sym, .. } = t else { return false };
     let Some(sig) = cx.table.struct_sig(*sym) else { return false };
@@ -1787,6 +1790,9 @@ impl<'a, 'c> Body<'a, 'c> {
             pending_nones: Vec::new(),
             if_let_bindings: Vec::new(),
             literal_typed: HashMap::new(),
+            literal_types: HashMap::new(),
+            literal_wants: Vec::new(),
+            operand_reads: HashMap::new(),
             in_base_init: false,
             in_param_default: false,
             self_mutable: false,
@@ -1967,15 +1973,17 @@ impl<'a, 'c> Body<'a, 'c> {
         Some(self.hir.expr(span, t.clone(), hir::ExprKind::Call { callee, args }))
     }
 
-    /// Register the finished body. Called once per body, at the end of checking it.
-    fn finish(mut self, root: BlockId) {
-        self.settle_literal_typed();
+    /// Register the finished body. Called once per body, at the end of checking it. Gives
+    /// back the types literal-typed bindings take from their uses, for a check again.
+    fn finish(self, root: BlockId) -> Vec<((u32, u32), (Ty, Span))> {
+        let retypes = self.literal_retypes();
         let fallible = self.fallible;
         let mut body = self.hir.finish(root, fallible);
         // Values move by default: the moves the source no longer spells are written into
         // the tree here, before flow, placement or codegen read it (D-0106).
         crate::moves::insert(&mut body, &self.cx.table);
         self.cx.hir.push(body);
+        retypes
     }
 
     // --- scopes -----------------------------------------------------------
@@ -2265,6 +2273,7 @@ impl<'a, 'c> Body<'a, 'c> {
     fn expect(&mut self, expected: &Ty, actual: &Ty, span: Span) {
         let expected = self.subst(expected);
         let actual = self.subst(actual);
+        self.want_literal_type(span, &expected);
         if assignable(&expected, &actual) {
             return;
         }
@@ -3598,7 +3607,7 @@ impl<'a, 'c> Body<'a, 'c> {
         origin: Span,
         at: Span,
         suffix: bool,
-        values: Option<Vec<i128>>,
+        ty: &Ty,
     ) {
         let Some(file) = self.cx.map.try_get(self.cx.file) else { return };
         let text = file.text();
@@ -3619,18 +3628,123 @@ impl<'a, 'c> Body<'a, 'c> {
             LiteralTyped {
                 name: name.to_owned(),
                 origin,
-                at,
                 suffix,
                 reads: HashSet::new(),
-                wanted: Vec::new(),
-                captured: false,
-                values,
+                mismatched: false,
+                ty: ty.clone(),
+                from_use: self.literal_types.get(&(origin.start, origin.end)).map(|(_, at)| *at),
             },
         );
     }
 
-    /// `DZ0501` for a read of a literal-typed local that wants another number: the literal
-    /// is pointed at, and the type is offered there (T-0475).
+    /// `let big = 300` typed `u8` by its first use: an overflow reported since `before`
+    /// in the literal says which use typed it (T-0475).
+    fn literal_typed_by_use(&mut self, before: usize, origin: Span, t: &Ty, at: Span) {
+        let file = self.cx.file;
+        let name = self.cx.name_of(t);
+        for d in self.cx.diags.iter_mut().skip(before) {
+            let inside = d
+                .primary_span()
+                .is_some_and(|(f, s)| f == file && s.start >= origin.start && s.end <= origin.end);
+            if d.code == Some(codes::LITERAL_OUT_OF_RANGE) && inside {
+                let label = format!("a `{name}` because its first use wants one");
+                *d = d.clone().with_secondary(file, at, label);
+            }
+        }
+    }
+
+    /// The literal-typed bindings `span` reads: the binding, where it is one's read, or the
+    /// bindings of arithmetic made of them and literals. `pending` leaves out those already
+    /// typed by a use.
+    fn literal_reads_at(&self, span: Span, pending: bool) -> Vec<hir::LocalId> {
+        let key = (span.start, span.end);
+        let ids: Vec<hir::LocalId> = match self.operand_reads.get(&key) {
+            Some(ids) => ids.clone(),
+            None => self
+                .literal_typed
+                .iter()
+                .filter(|(_, t)| t.reads.contains(&key))
+                .map(|(id, _)| *id)
+                .collect(),
+        };
+        ids.into_iter()
+            .filter(|id| {
+                !pending || self.literal_typed.get(id).is_some_and(|t| t.from_use.is_none())
+            })
+            .collect()
+    }
+
+    /// A use at `span` wants `ty`: if it reads literal-typed bindings, they may take it.
+    fn want_literal_type(&mut self, span: Span, ty: &Ty) {
+        if !matches!(ty, Ty::Int(_) | Ty::Float(_)) {
+            return;
+        }
+        for id in self.literal_reads_at(span, true) {
+            if !self.literal_wants.iter().any(|(l, s, _)| *l == id && *s == span) {
+                self.literal_wants.push((id, span, ty.clone()));
+            }
+        }
+    }
+
+    /// `k < limit`, an operator whose sides differ: `x` wants `other`'s type, unless
+    /// `other` is a literal or a literal-typed binding too, whose type is only a default.
+    fn want_from_operand(&mut self, x: &Expr, other: &Expr, other_ty: &Ty) {
+        if !self.literal_reads_at(other.span, true).is_empty() || self.literal_only(other) {
+            return;
+        }
+        let t = self.subst(other_ty);
+        self.want_literal_type(x.span, &t);
+    }
+
+    /// `t + 1`: arithmetic whose operands are literal-typed bindings and literals stands
+    /// for those bindings, so `take(t + 1)` wanting a `u64` wants it of `t`.
+    fn note_operand_reads(&mut self, e: &Expr, lhs: &Expr, rhs: &Expr) {
+        let mut ids = Vec::new();
+        for x in [lhs, rhs] {
+            let reads = self.literal_reads_at(x.span, false);
+            if reads.is_empty() && !self.literal_only(x) {
+                return;
+            }
+            ids.extend(reads);
+        }
+        if !ids.is_empty() {
+            self.operand_reads.insert((e.span.start, e.span.end), ids);
+        }
+    }
+
+    /// For the next check of this body: each literal-typed binding's first use that wants a
+    /// type it can take, where that changes the binding's type or a later use disagreed
+    /// with it, so it is said from the use.
+    fn literal_retypes(&self) -> Vec<((u32, u32), (Ty, Span))> {
+        let mut out = Vec::new();
+        for (id, t) in &self.literal_typed {
+            if t.from_use.is_some() {
+                continue;
+            }
+            let first = self
+                .literal_wants
+                .iter()
+                .filter(|(l, _, _)| l == id)
+                .min_by_key(|(_, s, _)| (s.start, s.end));
+            let Some((_, at, want)) = first else { continue };
+            // A range takes an integer type, by a suffix; a `let` of an integer literal
+            // any number type, as `let x: f64 = 7` does; one of a float a float type.
+            let takes = matches!(
+                (t.suffix, &t.ty, want),
+                (true, _, Ty::Int(_))
+                    | (false, Ty::Int(_), Ty::Int(_) | Ty::Float(_))
+                    | (false, Ty::Float(_), Ty::Float(_))
+            );
+            if !takes || (*want == t.ty && !t.mismatched) {
+                continue;
+            }
+            out.push(((t.origin.start, t.origin.end), (want.clone(), *at)));
+        }
+        out
+    }
+
+    /// `DZ0501` for a read of a literal-typed local that wants another number: from the use
+    /// that typed it, or, where no use could, from the literal (T-0475).
     fn literal_typed_mismatch(
         &mut self,
         expected: &Ty,
@@ -3640,103 +3754,37 @@ impl<'a, 'c> Body<'a, 'c> {
         let key = (span.start, span.end);
         let id = *self.literal_typed.iter().find(|(_, t)| t.reads.contains(&key))?.0;
         let (e, a) = (self.cx.name_of(expected), self.cx.name_of(actual));
-        let t = self.literal_typed.get_mut(&id)?;
-        if !t.wanted.iter().any(|(s, _)| *s == span) {
-            t.wanted.push((span, expected.clone()));
-        }
         let file = self.cx.file;
+        if let Some(first) = self.literal_typed.get(&id).and_then(|t| t.from_use) {
+            let n = self.literal_typed[&id].name.clone();
+            let mut d = Diagnostic::error(
+                codes::TYPE_MISMATCH,
+                format!("expected `{e}`, found `{a}`"),
+            )
+            .at(file, span, format!("this is `{a}`"));
+            if first != span {
+                d = d.with_secondary(file, first, format!("`{n}` is `{a}` from its first use"));
+            }
+            return Some(d.with_help(format!(
+                "a binding of a bare number takes the type its first use wants (spec §2.5); \
+                 write `... as {e}` here, or write `{n}`'s type where it is bound"
+            )));
+        }
+        let t = self.literal_typed.get_mut(&id)?;
+        t.mismatched = true;
         let text = self.cx.map.try_get(file).map(|f| f.text().to_owned()).unwrap_or_default();
         let origin = text.get(t.origin.start as usize..t.origin.end as usize).unwrap_or("");
         let n = &t.name;
-        // A suffix types an integer range; a float is not a range's type.
-        let edit = match (t.suffix, expected) {
-            (true, Ty::Int(_)) => Some(e.clone()),
-            (true, _) => None,
-            (false, _) => Some(format!(": {e}")),
+        let why = if t.suffix {
+            format!("a range's bounds are integers, so `{n}` cannot be a `{e}`")
+        } else {
+            format!("`{origin}` is a float, which an integer use does not make it")
         };
         let d = Diagnostic::error(codes::TYPE_MISMATCH, format!("expected `{e}`, found `{a}`"))
             .at(file, span, format!("this is `{a}`"))
-            .with_secondary(
-                file,
-                t.origin,
-                format!("`{n}` is `{a}` because `{origin}` had nothing to type it"),
-            );
-        let help = match (&edit, t.suffix) {
-            (Some(_), true) => {
-                let lit = text.get(t.origin.start as usize..t.at.end as usize).unwrap_or("");
-                let rest = text.get(t.at.end as usize..t.origin.end as usize).unwrap_or("");
-                format!(
-                    "an untyped literal is `i32` where nothing types it (spec §2.5); type the \
-                     range where it is written, `for {n} in {lit}{e}{rest}`, rather than \
-                     casting each use"
-                )
-            }
-            (Some(_), false) => format!(
-                "an untyped literal is `{a}` where nothing types it (spec §2.5); type the \
-                 binding where it is written, `let {n}: {e} = {origin}`, rather than casting \
-                 each use"
-            ),
-            (None, _) => format!(
-                "Dazzle has no implicit numeric conversions, not even widening (spec §5.1) — \
-                 write `... as {e}`"
-            ),
-        };
-        let d = d.with_help(help);
-        Some(match edit {
-            Some(text) => d.with_suggestion(
-                format!("write `{text}` where `{n}` is typed"),
-                vec![dz_diag::Edit { file, span: t.at, text }],
-            ),
-            None => d,
-        })
-    }
-
-    /// At the end of a body: a literal-typed local whose every use was reported wanting the
-    /// one type is that type, so writing it at the literal is certain, and `dz fix` applies
-    /// it, once (T-0475).
-    fn settle_literal_typed(&mut self) {
-        let file = self.cx.file;
-        for t in std::mem::take(&mut self.literal_typed).into_values() {
-            let Some((_, want)) = t.wanted.first() else { continue };
-            // A probe's report was truncated; only what is still reported counts.
-            let reported: HashSet<(u32, u32)> = self
-                .cx
-                .diags
-                .iter()
-                .filter(|d| d.code == Some(codes::TYPE_MISMATCH))
-                .filter_map(|d| d.primary_span())
-                .filter(|(f, _)| *f == file)
-                .map(|(_, s)| (s.start, s.end))
-                .collect();
-            let wanted: HashSet<(u32, u32)> =
-                t.wanted.iter().map(|(s, _)| (s.start, s.end)).collect();
-            // `let k = 300` wanting a `u8` would be an overflow once typed: a reader's call.
-            let fits = match (want, &t.values) {
-                (Ty::Int(i), Some(vs)) => {
-                    let (lo, hi) = i.range();
-                    vs.iter().all(|v| (lo..=hi).contains(v))
-                }
-                (Ty::Int(_), None) => false,
-                _ => true,
-            };
-            if t.captured
-                || !fits
-                || t.wanted.iter().any(|(_, w)| w != want)
-                || wanted != t.reads
-                || !wanted.is_subset(&reported)
-            {
-                continue;
-            }
-            let first = self.cx.diags.iter_mut().find(|d| {
-                d.code == Some(codes::TYPE_MISMATCH)
-                    && d.primary_span()
-                        .is_some_and(|(f, s)| f == file && wanted.contains(&(s.start, s.end)))
-                    && d.fix.as_ref().is_some_and(|x| x.edits.iter().any(|e| e.span == t.at))
-            });
-            if let Some(fix) = first.and_then(|d| d.fix.as_mut()) {
-                fix.certain = true;
-            }
-        }
+            .with_secondary(file, t.origin, format!("`{n}` is `{a}`, from `{origin}`"))
+            .with_help(format!("{why} (spec §2.5); write `... as {e}` here"));
+        Some(d)
     }
 
     fn block(&mut self, b: &Block, expected: Option<&Ty>) -> CheckedBlock {
@@ -3928,7 +3976,14 @@ impl<'a, 'c> Body<'a, 'c> {
                     }
                     (None, Some(init)) => {
                         // The binding takes the value's own type: a `const &str` stays one (§5.3).
-                        let c = self.expr_inner(init, None);
+                        // A bare number takes the type its first use wants (§2.5, T-0475).
+                        let found = self.literal_types.get(&(init.span.start, init.span.end));
+                        let found = found.cloned();
+                        let before = self.cx.diags.len();
+                        let c = self.expr_inner(init, found.as_ref().map(|(t, _)| t));
+                        if let Some((t, at)) = &found {
+                            self.literal_typed_by_use(before, init.span, t, *at);
+                        }
                         if matches!(c.ty, Ty::Void) {
                             self.cx.error(
                                 codes::TYPE_MISMATCH,
@@ -3961,8 +4016,8 @@ impl<'a, 'c> Body<'a, 'c> {
                 {
                     if ty.is_numeric() && self.literal_only(init) {
                         let at = Span { start: name.span.end, end: name.span.end };
-                        let values = literal_values(init);
-                        self.note_literal_typed(*local, &name.name, init.span, at, false, values);
+                        let t = ty.clone();
+                        self.note_literal_typed(*local, &name.name, init.span, at, false, &t);
                     }
                 }
                 let depth = self.closure_frames.len();
@@ -4021,6 +4076,10 @@ impl<'a, 'c> Body<'a, 'c> {
                 }
                 let v = self.expr(value, Some(&t.ty));
                 self.require_mutable(target);
+                if self.literal_reads_at(value.span, true).is_empty() && !self.literal_only(value) {
+                    let vt = self.subst(&v.ty).peeled_refs().clone();
+                    self.want_literal_type(target.span, &vt);
+                }
                 if *op == AssignOp::Assign {
                     self.expect(&t.ty, &v.ty, value.span);
                     self.reject_temporary_slice(&t.ty, value, &v.ty);
@@ -4182,8 +4241,8 @@ impl<'a, 'c> Body<'a, 'c> {
                 };
                 if let Some(lit) = first.filter(|_| b.mode == BindMode::Value) {
                     let at = Span { start: lit.end, end: lit.end };
-                    let values = literal_values(subject_ast);
-                    self.note_literal_typed(local, &name.name, subject_ast.span, at, true, values);
+                    let t = self.hir.local_ty(local).clone();
+                    self.note_literal_typed(local, &name.name, subject_ast.span, at, true, &t);
                 }
             }
             (shape, vec![local])
@@ -5797,16 +5856,22 @@ impl<'a, 'c> Body<'a, 'c> {
                 // Whether this range is a `for`'s head, asked before its bounds are checked,
                 // so a range inside one of them is not taken for the head.
                 let head = std::mem::take(&mut self.endless_head) == Some(e.span);
+                // `for t in 1..20` with `t` wanted as a `u64` by its first use (T-0475).
+                let found = self.literal_types.get(&(e.span.start, e.span.end)).cloned();
+                let before = self.cx.diags.len();
                 // `0..counts[0]`, a bound read from a list: a reference to a number is the
                 // number, as an operator's operand is (spec §5.2, D-0132).
                 let start = start.as_ref().map(|x| {
-                    let c = self.expr(x, None);
+                    let c = self.expr(x, found.as_ref().map(|(t, _)| t));
                     self.read_operand(c, x)
                 });
                 let end = end.as_ref().map(|x| {
-                    let c = self.expr(x, None);
+                    let c = self.expr(x, found.as_ref().map(|(t, _)| t));
                     self.read_operand(c, x)
                 });
+                if let Some((t, at)) = &found {
+                    self.literal_typed_by_use(before, e.span, t, *at);
+                }
                 let (s, en) =
                     (start.as_ref().map(|c| c.ty.clone()), end.as_ref().map(|c| c.ty.clone()));
                 let elem = match (s, en) {
@@ -6722,6 +6787,9 @@ impl<'a, 'c> Body<'a, 'c> {
                     self.cx.diags.push(d);
                     return self.mk(e, Ty::Bool, hir::ExprKind::Error);
                 }
+                // `k < limit`: `k`'s first use may be this one (§2.5, T-0475).
+                self.want_from_operand(lhs, rhs, &b.ty);
+                self.want_from_operand(rhs, lhs, &a.ty);
                 if join(&a.ty, &b.ty).is_none()
                     && join(&read_only(&a.ty), &read_only(&b.ty)).is_none()
                 {
@@ -6852,6 +6920,11 @@ impl<'a, 'c> Body<'a, 'c> {
                     }
                 }
                 let ty = ty.unwrap_or_else(|| join(&a.ty, &b.ty).unwrap_or(Ty::Error));
+                if !matches!(op, Shl | Shr) {
+                    self.want_from_operand(lhs, rhs, &b.ty);
+                    self.want_from_operand(rhs, lhs, &a.ty);
+                    self.note_operand_reads(e, lhs, rhs);
+                }
                 (ty, a, b)
             }
             Add | Sub | Mul | Div | Rem => {
@@ -6915,10 +6988,15 @@ impl<'a, 'c> Body<'a, 'c> {
                         break;
                     }
                 }
+                self.want_from_operand(lhs, rhs, &b.ty);
+                self.want_from_operand(rhs, lhs, &a.ty);
                 let ty = match ty {
                     Some(t) => t,
                     None => match join(&a.ty, &b.ty) {
-                        Some(t) => t,
+                        Some(t) => {
+                            self.note_operand_reads(e, lhs, rhs);
+                            t
+                        }
                         None => {
                             let (x, y) = (self.cx.name_of(&a.ty), self.cx.name_of(&b.ty));
                             let o = op.as_str();
@@ -11375,10 +11453,6 @@ impl<'a, 'c> Body<'a, 'c> {
                         None => hir::ExprKind::Error,
                     },
                     Slot::Capture(k) => {
-                        let name = &first.name.name;
-                        for t in self.literal_typed.values_mut().filter(|t| t.name == *name) {
-                            t.captured = true;
-                        }
                         let cap = self.capture(k, e.span);
                         hir::ExprKind::Deref(cap)
                     }

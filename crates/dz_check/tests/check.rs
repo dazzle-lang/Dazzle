@@ -405,10 +405,15 @@ fn untyped_literals_take_the_type_of_their_context() {
 
 #[test]
 fn an_unannotated_float_literal_is_f64() {
-    // spec §18.1 — the default only applies where no context types the literal.
-    assert!(snippet("fn f(v: f32) {\n let total = 0.0\n let x = total + v\n}\n")
-        .contains(&dz_diag::codes::INVALID_OPERANDS));
+    // D-0001 — the default only applies where no context types the literal, and a binding's
+    // first use is one (§2.5, T-0475): `total` is the `f32` that `+ v` wants.
+    assert!(snippet("fn f(v: f32) {\n let total = 0.0\n let x = total + v\n}\n").is_empty());
     assert!(snippet("fn f(v: f32) {\n let total: f32 = 0\n let x = total + v\n}\n").is_empty());
+    // Where its first use wants `f64`, a later `f32` cannot change it.
+    assert!(snippet(
+        "fn f(v: f32) {\n let total = 0.0\n let a: f64 = total\n let x = total + v\n}\n"
+    )
+    .contains(&dz_diag::codes::INVALID_OPERANDS));
 }
 
 #[test]

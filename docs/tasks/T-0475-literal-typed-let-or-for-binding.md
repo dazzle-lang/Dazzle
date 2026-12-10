@@ -2,15 +2,17 @@
 id: T-0475
 title: A literal-typed let or for binding is i32 though its uses want another type
 milestone: M20
-status: open
+status: done
 kind: design
 area: language
 ---
 
-**Part 1 is done (2026-12-10); part 2 is the user's call**, since it would change a
-`[DECIDED]` rule. The user was unsure about it on 2026-12-10, asking whether it would cost
-the loop speed: it would not (the type is found at compile time; the loop is the same C),
-so the question is only clarity and checker complexity. Left open.
+**Done 2026-12-10, r250.** Part 1 (the help points at the literal) landed first; the user
+then chose part 2 the same day: a binding of a bare number takes the type its first use
+wants. It replaced part 1's `dz fix`: a use whose type the number can take now types it, so
+the only mismatches left from the literal are those no edit at the literal fixes (a float
+wanted of a range, an integer of `1.5`), said without one, and a later use disagreeing with
+the first, said from the first.
 
 Found 2026-12-07 in an agent run that wrote a predator–prey simulation in Dazzle from a
 spec (`~/Documents/llm-bench/ecosim-dz`). Its tests looped over ticks with `for t in 1..20`
@@ -58,6 +60,7 @@ where the type is found. Recommended only if part 1 is not enough in the next ag
 | What | Where |
 |---|---|
 | The default for an untyped literal | `Ty::defaulted` in `crates/dz_hir/src/ty.rs`; a `let` takes it in `element_read`, a range in the `ExprKind::Range` arm of `Body::expr` (`crates/dz_check/src/check.rs`) |
-| Part 1: what a literal typed, and the help | `LiteralTyped`, `note_literal_typed`, `literal_typed_mismatch` and `settle_literal_typed` in `crates/dz_check/src/check.rs`; tested by `tests/errors/literal_typed_binding_wants_another_number.dz` and `fix_types_a_literal_where_every_use_wants_one_type` in `crates/dz/tests/fix.rs` |
+| Part 1: what a literal typed, and the help | `LiteralTyped`, `note_literal_typed`, `literal_typed_mismatch` and `settle_literal_typed` in `crates/dz_check/src/check.rs`; its message from the literal kept for what a use cannot type |
 | DZ0501's "no implicit numeric conversions" help | `expect` in `crates/dz_check/src/check.rs`; the operator's, `INVALID_OPERANDS`, in `Body::binary` |
+| Part 2: the wants, and the body checked again | `want_literal_type` (from `expect`, `want_from_operand`, assignment), `note_operand_reads`, `literal_retypes`, and the loop in `function_body`, all in `crates/dz_check/src/check.rs`; the `let` and range arms take `literal_types`; `Hir::pop` drops the first check's body. Tested by `tests/run/literal_bindings`, `tests/errors/literal_binding_typed_by_its_first_use.dz`, typed.dz's `literal_bindings`, errors.dz's `literal_binding_two_uses` |
 | The rule | `crates/dz_hir/src/ty.rs` (the doc comment near line 1129); spec §2.5, §5.1 |

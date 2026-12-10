@@ -487,10 +487,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 - **[T-0529](tasks/T-0529-lent-struct-goes-heap-whole-though.md)** A lent struct goes to the heap whole, though the lending call may grow only one of its lists · bug, threads
 
-## M20 — Working with an agent (1 open)
-
-- **[T-0475](tasks/T-0475-literal-typed-let-or-for-binding.md)** A literal-typed let or for binding is i32 though its uses want another type · design, language
-
 ## M22 — Placement finished (6 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership

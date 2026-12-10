@@ -318,7 +318,7 @@ pub const MISTAKES: &[(&str, &str, &str)] = &[
     ("reference_to_a_range_value", "for &i in 0..2 {\n    r = i\n}", "DZ0549"),
     ("fallible_not_consumed", "fails()", "DZ0510"),
     ("fallible_not_consumed_in_if", "if r == 0 {\n    fails()\n} else {\n    r = 1\n}", "DZ0510"),
-    ("float_into_int", "let f: f32 = 1\nr = f", "DZ0501"),
+    ("float_into_int", "let f: f32 = 1\nlet n: i32 = f\nr = n", "DZ0501"),
     ("variant_without_arguments", "let c = Choice::Neither", "DZ0534"),
     ("names_on_a_non_tuple", "let xs = [1]\nfor a, b in xs {\n    r = a + b\n}", "DZ0549"),
     ("pass_count_is_usize", "let xs = [1]\nfor i, x in xs.indexed() {\n    r = i + x\n}", "DZ0514"),

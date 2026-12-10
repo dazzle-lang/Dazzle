@@ -1,0 +1,43 @@
+// A binding of a bare number takes the type its first use wants (spec §2.5, T-0475): a loop
+// counter passed as a `u64`, a binding used in arithmetic that is, one assigned a `u64`, one
+// compared with one, an integer wanted as a float and a float as an `f32`. One no use types
+// is the default, and an index does not type one, so `i - 2` stays signed.
+
+fn take(t: u64) -> u64 {
+    return t
+}
+
+fn half(x: f32) -> f32 {
+    return x / 2.0
+}
+
+fn main() {
+    let mut s: u64 = 0
+    for t in 1..20 {
+        s += take(t)
+    }
+    let k = 7
+    s += take(k)
+    let j = 3
+    s += take(j * 2 + 1)
+    let mut total = 0
+    total += s
+    let limit = 100
+    let big = s > limit
+    let a = 0
+    let b = 5
+    let under = a < b && a == s
+    let h = 3
+    let x = half(h)
+    let g = 1.5
+    let y = half(g)
+    let n = 4
+    let m = n * 2
+    let xs = [10, 20, 30]
+    let i = 1
+    let neg = i - 2
+    println!("{} {} {} {} {} {} {} {} {}", s, total, big, under, x, y, m, xs[i], neg)
+    // The largest value of the type the use wants, not of `i32`.
+    let wide = 3000000000
+    println!("{}", take(wide))
+}
