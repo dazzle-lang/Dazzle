@@ -92,6 +92,9 @@ pub const TIE_ON_FIELD: &str = "DZ0219";
 /// A pair of a `sends` clause with no `to`: `sends from[*] to store` names what one input
 /// owns, then the input it is handed to (D-0097).
 pub const SENDS_NEEDS_TO: &str = "DZ0220";
+/// A warning: a method named `drop` in a struct's body. It is a method like any other, and
+/// never runs as the value's drop, which is written `impl Drop for T` (spec §6.1, T-0435).
+pub const METHOD_NAMED_DROP: &str = "DZ0221";
 
 // --- DZ00xx: projects and manifests --------------------------------------------
 

@@ -844,7 +844,7 @@ impl<'a> Parser<'a> {
                 self.parse_type_path();
             }
         }
-        let members = self.parse_members(&name.name);
+        let members = self.parse_members(&name.name, true);
         StructDecl { span: self.span_from(start), is_view, name, generics, base, members }
     }
 
@@ -871,7 +871,7 @@ impl<'a> Parser<'a> {
         if let Some(path) = trait_path.clone().filter(|_| self.at(TokenKind::LBrace)) {
             let self_ty = Type { span: path.span, kind: TypeKind::Path(path) };
             let name = self_ty_name(&self_ty);
-            let items = self.parse_members(&name);
+            let items = self.parse_members(&name, true);
             return ImplDecl {
                 span: self.span_from(start),
                 generics,
@@ -883,7 +883,7 @@ impl<'a> Parser<'a> {
         }
         self.expect_in(TokenKind::For, "between the trait and the type it is implemented for");
         let self_ty = self.parse_type();
-        let items = self.parse_members("");
+        let items = self.parse_members("", false);
         ImplDecl {
             span: self.span_from(start),
             generics,
@@ -921,7 +921,9 @@ impl Parser<'_> {
         traits
     }
 
-    fn parse_members(&mut self, struct_name: &str) -> Vec<Member> {
+    /// `own_methods`: the members are a type's own, in its body or an `impl Type { … }`, not
+    /// a trait's or an implementation's of one.
+    fn parse_members(&mut self, struct_name: &str, own_methods: bool) -> Vec<Member> {
         let mut members = Vec::new();
         if !self.expect_in(TokenKind::LBrace, "to begin the body") {
             return members;
@@ -934,18 +936,41 @@ impl Parser<'_> {
             if self.stalled() {
                 continue;
             }
-            members.push(self.parse_member(struct_name));
+            members.push(self.parse_member(struct_name, own_methods));
         }
         self.expect_in(TokenKind::RBrace, "to close the body");
         members
     }
 
-    fn parse_member(&mut self, struct_name: &str) -> Member {
+    /// `fn drop` in a struct's body: a method like any other, which nothing calls when the
+    /// value dies. It looks like the destructor, which is `impl Drop for T`, so a program
+    /// meaning one gets neither, silently (spec §6.1, T-0435). A warning: the method is
+    /// valid, only unlikely to be meant.
+    fn method_named_drop(&mut self, name: &dz_ast::Ident, struct_name: &str) {
+        if !self.should_report() {
+            return;
+        }
+        self.diags.push(
+            dz_diag::Diagnostic::warning(
+                codes::METHOD_NAMED_DROP,
+                format!("`drop` here is a method of `{struct_name}`, not its drop"),
+            )
+            .at(self.file, name.span, "never runs when the value dies")
+            .with_help(format!(
+                "a value's drop is written `impl Drop for {struct_name} {{ fn drop(&mut self) {{ … }} }}`, \
+                 outside the struct; if this is meant as a method, give it another name (spec §6.1)"
+            )),
+        );
+    }
+
+    fn parse_member(&mut self, struct_name: &str, own_methods: bool) -> Member {
         let start = self.start();
         // `#if FLAG { … }` among a type's fields and methods (spec §12.10).
         if self.at_cfg_if() {
             let name = struct_name.to_owned();
-            let c = self.parse_cfg_if("a field or method", &mut |p| Some(p.parse_member(&name)));
+            let c = self.parse_cfg_if("a field or method", &mut |p| {
+                Some(p.parse_member(&name, own_methods))
+            });
             return Member {
                 span: self.span_from(start),
                 docs: Vec::new(),
@@ -962,7 +987,13 @@ impl Parser<'_> {
 
         let kind = match self.peek() {
             TokenKind::Const => MemberKind::Const(self.parse_const()),
-            TokenKind::Fn => MemberKind::Fn(self.parse_fn()),
+            TokenKind::Fn => {
+                let f = self.parse_fn();
+                if f.name.name == "drop" && own_methods {
+                    self.method_named_drop(&f.name, struct_name);
+                }
+                MemberKind::Fn(f)
+            }
             TokenKind::Mut if self.peek_at(1) == TokenKind::Fn => MemberKind::Fn(self.parse_fn()),
             TokenKind::Unsafe if self.at_unsafe_fn() => MemberKind::Fn(self.parse_fn()),
             // `virtual fn draw(&self)` / `override fn draw(&self)` (spec §7.3, 18.32).
@@ -1265,7 +1296,7 @@ impl Parser<'_> {
                         | TokenKind::Override
                         | TokenKind::Const
                 ) {
-                    let mut m = self.parse_member(&name.name);
+                    let mut m = self.parse_member(&name.name, true);
                     if m.docs.is_empty() {
                         m.docs = docs;
                     }
@@ -1370,7 +1401,7 @@ impl Parser<'_> {
         let name = self.parse_ident_or_error();
         let generics = self.parse_generics();
         let supertraits = self.parse_trait_list();
-        let items = self.parse_members(&name.name);
+        let items = self.parse_members(&name.name, false);
         TraitDecl { span: self.span_from(start), name, generics, supertraits, items }
     }
 

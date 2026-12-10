@@ -507,3 +507,43 @@ fn main() {
     move_last(&mut a, &mut b)
 }
 ```
+
+## DZ0221
+
+A warning. A struct's drop, what runs when one of its values dies, is an implementation of
+`Drop`, written beside the struct (spec §6.1). A method named `drop` in the struct's body
+is a method like any other: nothing calls it when the value dies, so whatever it does,
+printing, closing a file, giving something back, never happens.
+
+```dz
+struct Noisy {
+    pub name: String
+
+    fn drop(&mut self) {
+        println!("drop {}", name)
+    }
+}
+
+fn main() {
+    let n = Noisy{ name: String("n") }
+    println!("{}", n.name)
+}
+```
+
+```dz
+struct Noisy {
+    pub name: String
+}
+
+impl Drop for Noisy {
+    fn drop(&mut self) {
+        println!("drop {}", name)
+    }
+}
+
+fn main() {
+    let n = Noisy{ name: String("n") }
+    println!("{}", n.name)
+}
+```
+

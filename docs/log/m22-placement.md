@@ -1298,3 +1298,10 @@ now starts 576 bytes further in than the slot before's (`ScopePool::slot_start`)
 pointer finds its slot by rounding down (`slot_of`): 0.645 s to 0.246, the heap's 0.224. The
 other programs that use slots are level.
 
+## A drop that prints is not skipped in a region; a method named `drop` is warned of (T-0435; 2026-12-10)
+
+T-0435 reported a drop that prints skipped for a value built in a region. It was not a drop:
+`fn drop(&mut self)` inside the struct's body is an ordinary method since drops became
+`impl Drop for T`, run by nothing, in a region or on the heap. The real drop runs in a region,
+as `tests/run/drop_prints_in_region` now holds. The parser warns of the look-alike, DZ0221.
+

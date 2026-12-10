@@ -1,0 +1,9 @@
+[module]
+name    = "drop_prints_in_region"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

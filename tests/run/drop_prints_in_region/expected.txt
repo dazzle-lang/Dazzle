@@ -1,0 +1,9 @@
+made by noisy
+drop made by noisy
+literal 1
+drop literal 1
+pass 0
+drop pass
+pass 1
+drop pass
+end

@@ -1,0 +1,37 @@
+// A drop that prints runs for a value built in a region, as on the heap (spec §6.4, §14.6,
+// T-0435): the region frees a value whole only where its drop does nothing else. Built by a
+// function given the region, by a literal, and in a loop's region on every pass.
+
+struct Noisy {
+    pub name: String
+}
+
+impl Drop for Noisy {
+    fn drop(&mut self) {
+        println!("drop {}", name)
+    }
+}
+
+fn noisy(name: &str) -> Noisy {
+    return Noisy{ name: String(name) }
+}
+
+fn built_by_a_function() {
+    let k = noisy("made by noisy")
+    println!("{}", k.name)
+}
+
+fn built_by_a_literal() {
+    let k = Noisy{ name: format!("literal {}", 1) }
+    println!("{}", k.name)
+}
+
+fn main() {
+    built_by_a_function()
+    built_by_a_literal()
+    for i in 0..2 {
+        let k = noisy("pass")
+        println!("{} {}", k.name, i)
+    }
+    println!("end")
+}

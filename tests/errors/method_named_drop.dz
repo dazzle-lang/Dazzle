@@ -1,0 +1,16 @@
+// expect: DZ0221
+// A method named `drop` in a struct's body is a method like any other: nothing calls it when
+// the value dies, so it never prints. A drop is `impl Drop for Noisy` (spec §6.1, T-0435).
+
+struct Noisy {
+    pub name: String
+
+    fn drop(&mut self) {
+        println!("drop {}", name)
+    }
+}
+
+fn main() {
+    let n = Noisy{ name: String("n") }
+    println!("{}", n.name)
+}
