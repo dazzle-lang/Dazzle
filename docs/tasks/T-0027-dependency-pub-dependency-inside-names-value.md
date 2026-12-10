@@ -2,7 +2,7 @@
 id: T-0027
 title: A dependency's `pub` dependency inside a `[names]` value
 milestone: M9
-status: open
+status: done
 kind: deferral
 area: resolve
 where: `dz_project`, `[names]` parsing
@@ -58,3 +58,5 @@ error case belongs in the manifest-diagnostics corpus rather than `tests/errors`
 not a `.dz` mistake.
 
 **Decided 2026-12-06 (the user):** option 1, **keys only**, with a message that says so.
+
+**Done 2026-12-10.** Keys only; a value with `::` says so and writes the `via` lines (`name_picks`, `crates/dz_project/src/lib.rs`; `a_names_value_written_as_a_path_is_told_to_use_via` in `crates/dz_driver/tests/opened.rs`).

@@ -183,6 +183,10 @@ A dependent may give it a name of its own, and open it, like any dependency:
 rlshapes = { via = "rl::shapes", open = true }
 ```
 
+That key is also how `[names]` chooses one of its names: a `[names]` value is always a key
+of `[dependencies]`, never a path, so `Rectangle = "rlshapes"`, not `Rectangle =
+"rl::shapes"`.
+
 **A private dependency cannot appear in a library's `pub` signature** (`DZ0311`) — a `pub`
 function's parameters and return, a `pub` struct's `pub` fields and methods, a `pub`
 constant's or static's type. `pub fn bounds() -> native::Rectangle` in `myraylib` would hand

@@ -2560,6 +2560,26 @@ impl<'a> Loader<'a> {
                 .chain(deps.cpp.iter().map(|d| d.alias.as_str()))
                 .chain(deps.via.iter().map(|d| d.alias.as_str()))
                 .any(|a| a == dep);
+            // `Rectangle = "rl::shapes"`, the spelling code uses for a dependency's public
+            // dependency: a value is a key, by the user's call (T-0027), and `via` gives the
+            // path one.
+            if !known && dep.contains("::") {
+                let key = dep.rsplit("::").next().filter(|k| !k.is_empty()).unwrap_or("key");
+                self.diags.push(
+                    Diagnostic::error(
+                        codes::MANIFEST_BAD_VALUE,
+                        format!("a `[names]` value is a dependency key, and `{dep}` is a path"),
+                    )
+                    .at(file, *dep_span, "a path, not a key of `[dependencies]`")
+                    .with_help(format!(
+                        "give `{dep}` a key with `via` first, then choose that key: under \
+                         `[dependencies]`, `{key} = {{ via = \"{dep}\", open = true }}`, and \
+                         here, `{} = \"{key}\"` (spec §3.2)",
+                        entry.key
+                    )),
+                );
+                continue;
+            }
             if !known {
                 self.diags.push(
                     Diagnostic::error(

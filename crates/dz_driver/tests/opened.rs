@@ -168,3 +168,33 @@ fn a_module_that_does_not_list_std_cannot_name_it() {
     assert_eq!(errors, vec![codes::UNRESOLVED_NAME], "{rendered}");
     assert!(rendered.contains("add `std = { open = true }`"), "{rendered}");
 }
+
+/// A `[names]` value is a dependency key, by the user's call (T-0027): a path, the spelling
+/// code uses for a public dependency of a dependency, is refused with the two lines that give
+/// it a key with `via` (spec §3.2).
+#[test]
+fn a_names_value_written_as_a_path_is_told_to_use_via() {
+    let dir = std::env::temp_dir().join("dz_driver_names_path");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    let phys = workspace("opened").join("libs/phys");
+    std::fs::write(
+        dir.join("dazzle.toml"),
+        format!(
+            "[module]\nname = \"app\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\n\
+             std  = {{ open = true }}\nphys = {{ path = {:?} }}\n\n[names]\nMeters = \"phys::units\"\n",
+            phys.to_string_lossy().replace('\\', "/")
+        ),
+    )
+    .unwrap();
+    std::fs::write(dir.join("src/main.dz"), "fn main() {}\n").unwrap();
+    let a = dz_driver::analyse(&dir);
+    let rendered = dz_diag::render_to_string(&a.map, &a.diags);
+    let _ = std::fs::remove_dir_all(&dir);
+    let errors: Vec<&str> =
+        a.diags.iter().filter(|d| d.severity == Severity::Error).filter_map(|d| d.code).collect();
+    assert_eq!(errors, vec![codes::MANIFEST_BAD_VALUE], "{rendered}");
+    assert!(rendered.contains("is a dependency key, and `phys::units` is a path"), "{rendered}");
+    assert!(rendered.contains("`units = { via = \"phys::units\", open = true }`"), "{rendered}");
+    assert!(rendered.contains("`Meters = \"units\"`"), "{rendered}");
+}
