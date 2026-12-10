@@ -226,6 +226,15 @@ parallel {
 - **A call writes through every handle it is not lent as `&`**: `&mut` puts a handle in the
   writable place `&mut` of its value needs (§14.5), and a handle given may be the last. An
   `Rc<Button>` and an `Rc<UiElement>` may hold one value, so they meet too.
+- **A call writes the value of every `Rc<T>` its function writes through**, however that
+  function came by the handle: lent one through `&`, it may clone it and write through the
+  clone, or write through one it keeps in a `#[thread_local]` static. Which values each
+  function writes is worked out from the bodies over the whole program, its callees, what it
+  drops and the function values it is given included, as §14.5 says; nothing is written
+  for it. Two calls given `&sprites` that each write a `Texture` through a clone are refused
+  side by side (DZ0424), as two given `&mut` are. `[DECIDED — D-0162]`
+- **A pass of a `parallel for` writes through no `Rc`** (DZ0430), itself or in a call: any
+  handle a pass reaches, one it made included, may hold the value another pass writes.
 - **The passes of a `parallel for` that writes its elements are given no handle** (DZ0599):
   two elements may hold one value. Bound as `&`, each pass only reads through its own.
 - **A pass reads no `Rc` whose value may hold what the passes write** (DZ0433): a loop over

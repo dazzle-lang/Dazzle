@@ -14,8 +14,8 @@ mod body;
 mod narrow;
 mod report;
 pub use body::{
-    analyse_body, analyse_homes, unguarded, BodyAnalysis, BodyKill, Called, HomesFound, Incomplete,
-    InvalidReturn, InvalidUse, KillKind,
+    analyse_body, analyse_body_writing, analyse_homes, unguarded, BodyAnalysis, BodyKill, Called,
+    HomesFound, Incomplete, InvalidReturn, InvalidUse, KillKind,
 };
 pub(crate) use body::{analyse_regions, lend_keeps, sends_to_self, Refusal, RegionRefusal};
 pub use narrow::{body_kills, body_kills_cached, BodyKills, BodyKillsCache};

@@ -1,0 +1,193 @@
+// Spec §14.5, §22.4, T-0544: a function writes the value of an `Rc<T>` however it reaches the
+// handle, so a call is taken to write that value when its body, or anything it runs, writes
+// through any `Rc<T>`: one it was lent through `&` and cloned, one it keeps in a
+// `#[thread_local]`, one a function value it is given, or one stored in a list, writes. A call
+// through a stored function may run any function of the value's type made into one. Worked
+// out over the whole program; nothing is said in a signature.
+//
+// Refused: a view into the value used after such a call (DZ0413), two such calls in one
+// `parallel` block (DZ0424), and a `parallel for` whose passes make one, or write through a
+// clone themselves (DZ0430). Still legal: calls that only read through `Rc`s side by side,
+// and a call that writes through an `Rc` beside one that reaches none.
+// expect: DZ0413, DZ0413, DZ0413, DZ0424, DZ0424, DZ0424, DZ0424, DZ0430, DZ0430, DZ0430
+
+pub struct Unit {
+    pub name: String
+    pub hits: i32
+}
+
+#[thread_local]
+static KEPT: Rc<Unit> = null
+
+// Lent the handle through `&`, and writes through a clone of it.
+fn rename_a_clone(other: &Rc<Unit>) {
+    let mut mine = other.clone()
+    if let &mut m = mine {
+        m.name = String::from("z")
+    }
+}
+
+// Writes through a handle no argument gave it.
+fn rename_kept() {
+    let mut kept = KEPT.clone()
+    if let &mut m = kept {
+        m.name = String::from("k")
+    }
+}
+
+// Only reads, through `&` and through a clone.
+fn hits_of(other: &Rc<Unit>) -> i32 {
+    let mine = other.clone()
+    if let &m = mine {
+        return m.hits
+    }
+    return 0
+}
+
+fn apply(f: fn(o: &Rc<Unit>), o: &Rc<Unit>) {
+    f(o)
+}
+
+fn count(n: &mut i32) {
+    n += 1
+}
+
+// Refused: `rename_a_clone` frees the text `text` views.
+fn renamed_through_a_clone(rc: &Rc<Unit>) {
+    if let &n = rc {
+        let text = n.name.as_str()
+        rename_a_clone(rc)
+        println!("{}", text)
+    }
+}
+
+// Refused: as above, through a handle the callee keeps.
+fn renamed_through_a_kept_handle(rc: &Rc<Unit>) {
+    if let &n = rc {
+        let text = n.name.as_str()
+        rename_kept()
+        println!("{}", text)
+    }
+}
+
+// Refused: `apply` runs the function it is given, which writes.
+fn renamed_through_a_function_value(rc: &Rc<Unit>) {
+    if let &n = rc {
+        let text = n.name.as_str()
+        apply(rename_a_clone, rc)
+        println!("{}", text)
+    }
+}
+
+// Fine: `hits_of` only reads.
+fn read_through_a_clone(rc: &Rc<Unit>) {
+    if let &n = rc {
+        let text = n.name.as_str()
+        let h = hits_of(rc)
+        println!("{} {}", text, h)
+    }
+}
+
+fn refused_in_parallel(rc: &Rc<Unit>) {
+    // Two calls lent `rc` through `&`, each writing through a clone.
+    parallel {
+        rename_a_clone(rc)
+        rename_a_clone(rc)
+    }
+    // One writes through the handle it keeps, while the other reads `rc`'s value.
+    parallel {
+        rename_kept()
+        let _h = hits_of(rc)
+    }
+    // The function value given to `apply` writes.
+    parallel {
+        apply(rename_a_clone, rc)
+        let _g = hits_of(rc)
+    }
+}
+
+fn allowed_in_parallel(rc: &Rc<Unit>) {
+    let mut n = 0
+    parallel {
+        let _a = hits_of(rc)
+        let _b = hits_of(rc)
+    }
+    parallel {
+        rename_a_clone(rc)
+        count(&mut n)
+    }
+}
+
+fn refused_in_passes(rc: &Rc<Unit>) {
+    parallel for _i in 0..4 {
+        rename_a_clone(rc)
+    }
+    parallel for _j in 0..4 {
+        let mut mine = rc.clone()
+        if let &mut m = mine {
+            m.hits += 1
+        }
+    }
+}
+
+fn allowed_in_passes(rc: &Rc<Unit>) {
+    parallel for _i in 0..4 {
+        let _h = hits_of(rc)
+    }
+}
+
+fn look(o: &Rc<Unit>, n: i32) {
+    if let &m = o {
+        if m.hits < n {
+            println!("{}", m.hits)
+        }
+    }
+}
+
+fn run_systems(systems: &List<fn(o: &Rc<Unit>)>, o: &Rc<Unit>) {
+    for s in systems {
+        s(o)
+    }
+}
+
+fn run_lookers(lookers: &List<fn(o: &Rc<Unit>, n: i32)>, o: &Rc<Unit>) {
+    for s in lookers {
+        s(o, 1)
+    }
+}
+
+// A list of functions: a call through one may run any function of the list's type that the
+// program makes into a value. `rename_a_clone` is one, so running the list twice at once is
+// refused, in a block and in a loop's passes.
+fn stored_functions(rc: &Rc<Unit>) {
+    let mut systems = List<fn(o: &Rc<Unit>)>()
+    systems.push(rename_a_clone)
+    parallel {
+        run_systems(&systems, rc)
+        run_systems(&systems, rc)
+    }
+    parallel for _i in 0..4 {
+        run_systems(&systems, rc)
+    }
+    // Fine: no function of this type writes, though functions of another type do.
+    let mut lookers = List<fn(o: &Rc<Unit>, n: i32)>()
+    lookers.push(look)
+    parallel {
+        run_lookers(&lookers, rc)
+        run_lookers(&lookers, rc)
+    }
+}
+
+fn main() {
+    let unit =Rc<Unit>(Unit{ name: String::from("a long enough name to live on the heap"), hits: 0 })
+    KEPT = unit.clone()
+    renamed_through_a_clone(&unit)
+    renamed_through_a_kept_handle(&unit)
+    renamed_through_a_function_value(&unit)
+    read_through_a_clone(&unit)
+    refused_in_parallel(&unit)
+    allowed_in_parallel(&unit)
+    refused_in_passes(&unit)
+    allowed_in_passes(&unit)
+    stored_functions(&unit)
+}

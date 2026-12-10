@@ -34,6 +34,7 @@ pub mod arenas;
 pub mod cache;
 pub mod no_heap;
 pub mod placement;
+pub mod rc_writes;
 pub mod release;
 pub(crate) mod storing;
 pub mod ties;
@@ -62,7 +63,7 @@ pub fn check_files(
     map: &SourceMap,
     only: Option<&std::collections::HashSet<FileId>>,
 ) -> Diagnostics {
-    check_files_with(hir, table, res, map, only, None)
+    check_files_with(hir, table, res, map, only, None, None)
 }
 
 /// [`check_files`], answering each body whose text and the program's interface are what
@@ -77,8 +78,12 @@ pub fn check_files_cached(
     cache: &mut cache::BodyCache,
     salt: u64,
 ) -> Diagnostics {
+    // Which `Rc` values a call writes is read from the callee's body, not its signature, so
+    // a change to any body may change another's findings (T-0544).
+    let writes = rc_writes::RcWrites::of(hir, table, res);
+    let salt = salt ^ writes.fingerprint().rotate_left(17);
     cache.begin(cache::interface(hir, map, salt));
-    check_files_with(hir, table, res, map, None, Some(cache))
+    check_files_with(hir, table, res, map, None, Some(cache), Some(writes))
 }
 
 fn check_files_with(
@@ -88,7 +93,10 @@ fn check_files_with(
     map: &SourceMap,
     only: Option<&std::collections::HashSet<FileId>>,
     mut cache: Option<&mut cache::BodyCache>,
+    writes: Option<rc_writes::RcWrites>,
 ) -> Diagnostics {
+    let writes =
+        std::rc::Rc::new(writes.unwrap_or_else(|| rc_writes::RcWrites::of(hir, table, res)));
     let prelude = prelude_files(res);
     let mut diags = Diagnostics::new();
     let mut unread = Unread::default();
@@ -106,13 +114,13 @@ fn check_files_with(
                 } else {
                     cache.checked += 1;
                     let mut found = Diagnostics::new();
-                    check_body(hir, body, table, res, map, &mut found);
+                    check_body(hir, body, table, res, map, &writes, &mut found);
                     let found: Vec<Diagnostic> = found.iter().cloned().collect();
                     cache::BodyCache::kept(&mut next, key, body.file, extent, &found);
                     diags.extend(found);
                 }
             }
-            _ => check_body(hir, body, table, res, map, &mut diags),
+            _ => check_body(hir, body, table, res, map, &writes, &mut diags),
         }
         // A trait method's parameters are declarations, not bindings anything could read:
         // its body exists only to hold their defaults (spec §7.6).
@@ -133,10 +141,11 @@ fn check_files_with(
 /// runs it, so a mistake in `std` fails there rather than in every build.
 pub fn check_std(hir: &Hir, table: &TypeTable, res: &Resolution, map: &SourceMap) -> Diagnostics {
     let prelude = prelude_files(res);
+    let writes = std::rc::Rc::new(rc_writes::RcWrites::of(hir, table, res));
     let mut diags = Diagnostics::new();
     for (_, body) in hir.bodies() {
         if prelude.contains(&body.file) {
-            check_body(hir, body, table, res, map, &mut diags);
+            check_body(hir, body, table, res, map, &writes, &mut diags);
         }
     }
     diags.sort_by_position();
@@ -156,6 +165,7 @@ fn check_body(
     table: &TypeTable,
     res: &Resolution,
     map: &SourceMap,
+    writes: &std::rc::Rc<rc_writes::RcWrites>,
     diags: &mut Diagnostics,
 ) {
     let mut cx = Flow {
@@ -176,7 +186,7 @@ fn check_body(
     cx.body();
     // References used after their memory was killed, and clauses that do not say what
     // the body kills (spec §6.7).
-    let analysis = ties::analyse_body(body, table, res);
+    let analysis = ties::analyse_body_writing(body, table, res, writes.clone());
     ties::report(hir, body, table, res, map, &analysis, diags);
     ties::report_missing_in(body, table, res, &analysis, diags);
     // What the body does with its inputs' memory, against `sends` and `in x@home` (D-0097).
@@ -185,7 +195,7 @@ fn check_body(
     // A closure's body is checked as a function's, its captures its first parameters
     // (spec §7.8).
     for c in &body.closures {
-        check_body(hir, c, table, res, map, diags);
+        check_body(hir, c, table, res, map, writes, diags);
     }
 }
 

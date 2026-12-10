@@ -642,13 +642,17 @@ if let &mut dst = a {
 }
 ```
 
-**A call may write that value too**, through a handle it is given, and no `kills` says so,
-since in the callee's body the value is no parameter's either. So a call ends a view into
-the value of every `Rc<T>` when it may write one: given a handle through `&mut` or by value,
-or something holding one so; given a closure that captures one other than through `&`; or
-calling a `view fn` whose captures it does not know. Through `&` an `Rc` cannot be written,
-and `std`'s own functions write none. What dies is what the value owns, as when one field is
-written: a view of a plain field stays.
+**A call may write that value too**, and no `kills` says so, since in the callee's body the
+value is no parameter's either. So a call ends a view into the value of every `Rc<T>` when it
+may write one: given a handle through `&mut` or by value, or something holding one so; given
+a closure that captures one other than through `&`; calling a `view fn` whose captures it
+does not know; or **running a function that writes through any `Rc<T>`**, however it came by
+the handle. A function lent an `Rc` through `&` may clone it and write through the clone, or
+write through one it keeps in a `#[thread_local]` static, so the compiler works out from the
+bodies, over the whole program, which `Rc` values each function writes, itself or through
+what it calls, drops or is given to call. Nothing is written for it. `std`'s own functions
+write none. What dies is what the value owns, as when one field is written: a view of a plain
+field stays. `[DECIDED — D-0162]`
 
 ```dz error=DZ0413
 struct Unit {

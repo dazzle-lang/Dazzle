@@ -314,6 +314,9 @@ pub struct BodyAnalysis {
     /// write: a reference to it, a `Box` holding it, a view struct viewing it (spec §22.3,
     /// T-0276).
     pub pass_alias_reads: Vec<PassReadsAlias>,
+    /// `parallel for` loops whose passes write the value of an `Rc`, through a handle of
+    /// their own or in a call: every pass may write that one value (spec §22.4, T-0544).
+    pub pass_handle_writes: Vec<PassWritesHandle>,
     /// The `Guarded` nodes on an `Rc` whose guard can be left out: nothing in the block
     /// it lives in kills the handle's place, so the handle's own count keeps the value alive
     /// for as long as the reference is used (spec §14.5, T-0002).
@@ -745,6 +748,9 @@ struct Analysis<'a> {
     /// The `parallel for` loops being walked, innermost last: what each one's body reads of
     /// the `Rc`s from outside it (see [`PassFrame`]).
     passes: Vec<PassFrame>,
+    /// The `Guarded` nodes through which this body may write an `Rc`'s value, with the
+    /// `Rc` type (T-0544): read only where a `parallel for`'s pass is walked.
+    rc_guard_writes: HashMap<ExprId, Option<Ty>>,
     /// Inside a call to a C or C++ function, whose header says nothing of what it keeps or
     /// kills: what the walk cannot follow there is the recipe's to vouch for (spec §1.1, §15.1).
     foreign: bool,
@@ -760,6 +766,8 @@ struct PassFrame {
     /// The local the loop's subject is a place in, `self` of `self.items`, whose reads
     /// `dz_check` compares field by field (DZ0433), so they are left to it.
     subject_root: Option<LocalId>,
+    /// The loop's subject, which a finding about the whole loop points at.
+    subject: Span,
     /// Every other local from outside read in the body, as what reading it may reach: a
     /// plain local's own place, and what a reference or a view in one points at.
     reads: Vec<(LocalId, Vec<Origin>, Span)>,
@@ -788,10 +796,38 @@ pub struct PassReadsHandle {
     pub subject: Span,
 }
 
+/// A `parallel for` whose passes write the value of an `Rc`: through a handle in the body,
+/// `if let &mut c = handle`, or in a call that does (spec §22.4, T-0544). Any two `Rc`s of a
+/// type may hold one value, so two passes may write the same one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PassWritesHandle {
+    /// The `Rc` type written through, `None` where it cannot be named (a type parameter's).
+    pub rc: Option<Ty>,
+    /// The write, or the call that makes it.
+    pub at: Span,
+    /// Whether `at` is a call, whose callee writes.
+    pub call: bool,
+    /// The loop's subject.
+    pub subject: Span,
+}
+
 /// Analyse one checked function, using only other functions' signatures. Findings are
 /// available independently of enforcement so std and editor support can land together.
 pub fn analyse_body(body: &Body, table: &TypeTable, res: &Resolution) -> BodyAnalysis {
     analyse(body, table, res, None, None, None).0
+}
+
+/// [`analyse_body`], knowing which `Rc` values each function writes (T-0544): a call writes
+/// the value of every `Rc` its callee writes through, however it reached the handle, and a
+/// `parallel` block's calls and a `parallel for`'s passes are held to that.
+pub fn analyse_body_writing(
+    body: &Body,
+    table: &TypeTable,
+    res: &Resolution,
+    writes: std::rc::Rc<crate::rc_writes::RcWrites>,
+) -> BodyAnalysis {
+    let assumed = Assumed { writes: Some(writes), ..Assumed::default() };
+    analyse_assuming(body, table, res, None, None, None, assumed).0
 }
 
 /// [`analyse_body`] as it would be had `who`, whose signature says no `in`, said `in`
@@ -804,7 +840,7 @@ pub(super) fn analyse_body_assuming(
     who: &Called,
     paths: &[TiePath],
 ) -> BodyAnalysis {
-    let assumed = Assumed { ins: Some((who.clone(), paths.to_vec())), kills: Vec::new() };
+    let assumed = Assumed { ins: Some((who.clone(), paths.to_vec())), ..Assumed::default() };
     analyse_assuming(body, table, res, None, None, None, assumed).0
 }
 
@@ -818,7 +854,7 @@ pub(super) fn analyse_body_killing(
     res: &Resolution,
     kills: &[(Called, Vec<TiePath>)],
 ) -> BodyAnalysis {
-    let assumed = Assumed { ins: None, kills: kills.to_vec() };
+    let assumed = Assumed { kills: kills.to_vec(), ..Assumed::default() };
     analyse_assuming(body, table, res, None, None, None, assumed).0
 }
 
@@ -830,6 +866,9 @@ struct Assumed {
     ins: Option<(Called, Vec<TiePath>)>,
     /// Functions taken to say these `kills` clauses, in place of their own (D-0142).
     kills: Vec<(Called, Vec<TiePath>)>,
+    /// Which `Rc` values each function writes, worked out over the whole program (T-0544).
+    /// `None` where only signatures are read: a help's trial, or placement.
+    writes: Option<std::rc::Rc<crate::rc_writes::RcWrites>>,
 }
 
 /// The homes walk (D-0097, T-0200 stage 2): what the body does with the memory its inputs
@@ -1078,8 +1117,13 @@ fn analyse_assuming(
         guards_seen: HashSet::new(),
         guards_kept: HashSet::new(),
         passes: Vec::new(),
+        rc_guard_writes: HashMap::new(),
         foreign: false,
     };
+    if cx.assumed.writes.is_some() {
+        let rc = res.lookup(res.prelude, "Rc");
+        cx.rc_guard_writes = crate::rc_writes::guard_writes(body, rc).into_iter().collect();
+    }
     let signature = body_signature(body, table, res);
     if signature.as_ref().is_some_and(|s| s.sig.is_unsafe) {
         cx.unsafe_depth = 1;
@@ -1726,6 +1770,16 @@ impl Analysis<'_> {
         let mut result = self.call_inner(callee, args, expression);
         if self.live {
             self.rc_values_written(callee, args, expression);
+            if !self.passes.is_empty() {
+                let w = self.call_writes(callee, args);
+                let at = self.body.expr(expression).span;
+                if w.every {
+                    self.pass_writes_handle(None, at, true);
+                }
+                for rc in w.rcs {
+                    self.pass_writes_handle(Some(rc), at, true);
+                }
+            }
         }
         if let Some(r) = &mut self.regions {
             for site in std::mem::take(&mut r.result) {
@@ -1749,6 +1803,26 @@ impl Analysis<'_> {
         result
     }
 
+    /// What the call `callee(args)` writes through `Rc`s in the bodies it runs, worked out
+    /// over the whole program (T-0544); nothing where only signatures are read.
+    fn call_writes(&self, callee: &Callee, args: &[ExprId]) -> crate::rc_writes::Writes {
+        match &self.assumed.writes {
+            Some(w) => w.call(self.table, self.body, callee, args),
+            None => crate::rc_writes::Writes::default(),
+        }
+    }
+
+    /// A pass of the innermost `parallel for` being walked writes the value of an `Rc` at
+    /// `at`: any two `Rc`s of a type may hold one value, so another pass may write it too
+    /// (spec §22.4, T-0544).
+    fn pass_writes_handle(&mut self, rc: Option<Ty>, at: Span, call: bool) {
+        let Some(frame) = self.passes.last() else { return };
+        let w = PassWritesHandle { rc, at, call, subject: frame.subject };
+        if !self.result.pass_handle_writes.contains(&w) {
+            self.result.pass_handle_writes.push(w);
+        }
+    }
+
     /// A call that may write the value of an `Rc` ends this body's views into the value of
     /// every `Rc` whose value may be the same (spec §14.5, T-0527). A callee writes one through
     /// a handle it reaches writably, `&mut` or given by value, and no clause says it: in its
@@ -1763,6 +1837,9 @@ impl Analysis<'_> {
         if self.shared.is_empty() {
             return;
         }
+        // What the callee's body writes, through handles of any kind: one it is lent through
+        // `&` and clones, one it reaches through a `#[thread_local]` (T-0544).
+        let written = self.call_writes(callee, args);
         let read_only = |t: &Ty| {
             matches!(
                 t,
@@ -1784,8 +1861,8 @@ impl Analysis<'_> {
             }
             _ => false,
         };
-        let mut reached: Vec<Ty> = Vec::new();
-        let mut every = false;
+        let mut reached: Vec<Ty> = written.rcs;
+        let mut every = written.every;
         // A closure's captures are what it is given: one bound here is known, any other
         // function value may capture anything.
         let closure_of = |this: &Self, mut e: ExprId| {
@@ -2231,6 +2308,18 @@ impl Analysis<'_> {
             }
             found.extend(reached);
         }
+        // What the callee writes through `Rc`s itself, however it reached the handles: one it
+        // was lent through `&` and cloned, one in a `#[thread_local]` (spec §22.4, T-0544).
+        // Said at the call, which is what writes.
+        let written = self.call_writes(callee, args);
+        let at = self.body.expr(expression).span;
+        let (write, moves, grows) = (true, false, false);
+        for rc in written.rcs {
+            found.push(Access { place: None, shared: Some(rc), write, moves, grows, at });
+        }
+        if written.every {
+            found.push(Access { place: None, shared: None, write, moves, grows, at });
+        }
         // What a call changes on another thread, where it may grow it, is lent: placed on the
         // heap if it is a local of this body, said in the `lends` clause if it is a
         // parameter's (spec §22.12). A value moved in is the call's own, and placement follows
@@ -2394,23 +2483,10 @@ impl Analysis<'_> {
     fn parallel_conflicts(&mut self, calls: &[(ExprId, Vec<Access>)]) {
         for (i, (a, a_reach)) in calls.iter().enumerate() {
             for (b, b_reach) in &calls[i + 1..] {
-                let clash = a_reach.iter().find_map(|x| {
-                    b_reach.iter().find_map(|y| {
-                        if !x.write && !y.write {
-                            return None;
-                        }
-                        let meet = match (&x.shared, &y.shared) {
-                            (Some(a), Some(b)) => self.table.handles_meet(a, b),
-                            (Some(rc), None) => self.meets_shared(rc, &y.place),
-                            (None, Some(rc)) => self.meets_shared(rc, &x.place),
-                            (None, None) => match (&x.place, &y.place) {
-                                (Some(p), Some(q)) => p.covers(q) || q.covers(p),
-                                _ => true,
-                            },
-                        };
-                        meet.then(|| (x.clone(), y.clone()))
-                    })
-                });
+                // Two writes first, so a pair that both write is said as such, though one of
+                // them also reads what it is lent (T-0544).
+                let clash =
+                    [true, false].into_iter().find_map(|both| self.clash(a_reach, b_reach, both));
                 let Some((x, y)) = clash else { continue };
                 let (writer, w, other, o) = if x.write { (a, x, b, y) } else { (b, y, a, x) };
                 let place = match (&w.place, &o.place) {
@@ -2430,6 +2506,32 @@ impl Analysis<'_> {
                 });
             }
         }
+    }
+
+    /// The first two accesses of two calls that meet, one a write, or both when `both`.
+    fn clash(
+        &self,
+        a_reach: &[Access],
+        b_reach: &[Access],
+        both: bool,
+    ) -> Option<(Access, Access)> {
+        a_reach.iter().find_map(|x| {
+            b_reach.iter().find_map(|y| {
+                if !x.write && !y.write || both && !(x.write && y.write) {
+                    return None;
+                }
+                let meet = match (&x.shared, &y.shared) {
+                    (Some(a), Some(b)) => self.table.handles_meet(a, b),
+                    (Some(rc), None) => self.meets_shared(rc, &y.place),
+                    (None, Some(rc)) => self.meets_shared(rc, &x.place),
+                    (None, None) => match (&x.place, &y.place) {
+                        (Some(p), Some(q)) => p.covers(q) || q.covers(p),
+                        _ => true,
+                    },
+                };
+                meet.then(|| (x.clone(), y.clone()))
+            })
+        })
     }
 
     /// A `parallel for` whose passes write their elements, in a container in an `Rc`'s value
@@ -5697,6 +5799,7 @@ impl Analysis<'_> {
                         first_local,
                         handles: Vec::new(),
                         subject_root,
+                        subject: self.body.expr(subject).span,
                         reads: Vec::new(),
                     });
                 }
@@ -6292,6 +6395,9 @@ impl Analysis<'_> {
                 Value::default()
             }
             hir::ExprKind::Guarded { guard, init: init_expr, value } => {
+                if let Some(rc) = self.rc_guard_writes.get(&id).cloned() {
+                    self.pass_writes_handle(rc, self.body.expr(id).span, false);
+                }
                 let handle = self.box_handle(init_expr);
                 // A guard on an `Rc` is watched for the rest of its block: if nothing there
                 // kills the handle's place, the handle's own count is enough (T-0002).

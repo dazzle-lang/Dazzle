@@ -1339,3 +1339,31 @@ outside" test compared a closure body's locals with the loop's body's numbering,
 `let mut k = 0; k += 1` in a closure made in a pass was refused, DZ0430 on `k`; the loop now
 records how many closures it is inside.
 
+
+## Whether a call writes an `Rc`'s value, worked out from the bodies (T-0544; 2026-12-10)
+
+Probing nested `parallel` code found that a function lent an `Rc` through `&` was taken to
+read its value only, though it can clone the handle and write through the clone, or write
+through one kept in a `#[thread_local]`. With no `unsafe`, programs raced (1,953,647 for
+2,000,000; 841,136 for 1,600,000 in a `parallel for`), corrupted the heap pushing to one list
+from four calls, and, on one thread, read freed text after a call renamed it through a clone:
+T-0527's fix assumed the same thing. The user chose the whole-program answer over a clause
+(D-0162, r253).
+
+`dz_flow/src/rc_writes.rs` works out, for every function and closure outside `std`, which
+`Rc<T>` values it may write: a `Guarded` node on an `Rc` whose target is writable, unless an
+`if let` binds it as a copy or `&` or an `or` reads it so; then, to a fixpoint, what it calls
+(a method with its overrides, a trait's method or one not found as every method of the name),
+what it drops (types whose `drop` writes, found through fields and type arguments), and the
+function values it is given. A call through a function's own parameter is its caller's to
+count, where the value is given; any other call through a value, a list of systems' say,
+counts every function and closure made into a value of a type that fits it (the same
+parameters, a result that converts; clauses left out, which only widen what fits), so a list
+of readers is not refused for a writer of another type. Stored functions that change atomics,
+in an `Rc` or a static, are accepted and count exactly (3,600,000 of 3,600,000). The ties walk reads the summary at each call: T-0527's
+`rc_values_written` kills the shared value, `record_parallel` adds a write of the shared
+place at the call, and a call or a writable guard inside a pass is DZ0430. The summary's
+fingerprint goes into the body cache's key, since a body's findings now depend on others'
+bodies. A conflict prefers a pair that both write, so two such calls are said as two writes.
+`tests/flow/rc_written_unseen.dz` holds every program found, refused, beside reads that stay
+side by side.

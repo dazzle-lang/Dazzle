@@ -2,14 +2,14 @@
 id: T-0544
 title: "A handle cloned from an Rc lent as & writes its value unseen: a data race and a use after free in safe code"
 milestone: M19
-status: open
+status: done
 kind: bug
 area: threads
 ---
 
-**High importance: memory unsafety with no `unsafe`.** Found on 2026-12-10, probing the
-user's question of how safe nested `parallel` code is. A design choice for the user before
-it is built (see the end); everything else needs no input.
+**Done 2026-12-10** (D-0162, r253): worked out over the whole program, the user's choice;
+see "What was done" at the end. **High importance: memory unsafety with no `unsafe`.** Found
+on 2026-12-10, probing the user's question of how safe nested `parallel` code is.
 
 ## What is wrong
 
@@ -130,4 +130,17 @@ Either is a §21 row and revises the parts of D-0094 (point 2) and D-0154 that s
 | `#[thread_local]` needing no `#[main_thread]` | `note_static`, `crates/dz_check/src/check.rs` (~2872) |
 | Which counts are atomic, whole program (a model for option 1) | D-0154; `crates/dz_check/src/threads.rs` |
 | The rules | spec §14.5 ("Any two `Rc<T>`s may hold one value"), §22.4, §22.5 |
-| Tests to extend | `tests/flow/rc_shared_value.dz` (single thread), `crates/dz_driver/tests/aliasing.rs`, `tests/run/parallel_rc/` |
+| The summary, worked out over the whole program | `crates/dz_flow/src/rc_writes.rs` (`RcWrites::of`, `guard_writes`) |
+| Where it is read: views, `parallel` calls, passes | `call_writes`, `rc_values_written`, `record_parallel`, `pass_writes_handle`, `crates/dz_flow/src/ties/body.rs` |
+| Its fingerprint in the body cache's key | `check_files_cached`, `crates/dz_flow/src/lib.rs` |
+| The tests | `tests/flow/rc_written_unseen.dz` |
+
+## What was done (2026-12-10)
+
+The first answer, the user's choice (D-0162, r253). `rc_writes.rs` finds each function's
+writes through `Rc`s from its body (a `Guarded` node on an `Rc` whose target is writable and
+not read as a copy or `&`) and, to a fixpoint, from what it calls, drops and is given to call.
+A call then ends views into the value (DZ0413), writes the shared place in a `parallel` block
+(DZ0424), and is refused in a `parallel for`'s pass, as a guard written through there is
+(DZ0430). Every program above is in `tests/flow/rc_written_unseen.dz`, refused, beside reads
+side by side and a writing call beside one that reaches no `Rc`, accepted.

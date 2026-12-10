@@ -296,7 +296,9 @@ pub fn report(
         let writer = call_name(body, res, c.writer);
         let other = call_name(body, res, c.other);
         if let Some(rc) = &c.shared {
-            diags.push(parallel_handle_conflict(file, res, c, rc, &writer, &other));
+            // Said at the whole call: its body writes through a handle of its own (T-0544).
+            let itself = body.expr(c.writer).span == c.writer_at;
+            diags.push(parallel_handle_conflict(file, res, c, rc, &writer, &other, itself));
             continue;
         }
         let place = c.place.as_ref().map(show);
@@ -359,6 +361,34 @@ pub fn report(
             "note: any two `{rc}`s may hold one value, so the check takes every `{rc}` as one \
              (spec §14.5, §22.4)"
         ));
+        diags.push(d);
+    }
+    for w in &a.pass_handle_writes {
+        let rc = match &w.rc {
+            Some(rc) => format!("an `{}`", dz_check::type_name_in_file(res, file, rc)),
+            None => "an `Rc`".to_owned(),
+        };
+        let label = if w.call {
+            format!("this call writes the value of {rc}")
+        } else {
+            format!("this writes the value of {rc}")
+        };
+        let mut d = Diagnostic::error(
+            codes::PARALLEL_LOOP_WRITES,
+            format!("every pass of `parallel for` may write the value of {rc}"),
+        )
+        .at(file, w.at, label)
+        .with_secondary(file, w.subject, "the passes run at the same time")
+        .with_help(
+            "any two handles of one type may hold one value, so two passes may write the same \
+             one at once: write it before or after the loop, or keep what each pass writes in \
+             its own element (spec §22.3, §22.4)",
+        );
+        d.notes.push(
+            "note: a handle the pass clones, makes or keeps counts as much as one it is given: \
+             the check takes every `Rc` of a type as one value (spec §14.5, §22.4)"
+                .to_owned(),
+        );
         diags.push(d);
     }
     for r in &a.pass_alias_reads {
@@ -965,6 +995,7 @@ fn parallel_handle_conflict(
     rc: &Ty,
     writer: &str,
     other: &str,
+    itself: bool,
 ) -> Diagnostic {
     let rc = dz_check::type_name_in_file(res, file, rc);
     let (message, label) = if c.other_writes {
@@ -978,14 +1009,26 @@ fn parallel_handle_conflict(
             format!("`{other}` reads through an `{rc}`"),
         )
     };
-    let mut d = Diagnostic::error(codes::PARALLEL_CONFLICT, message)
-        .at(file, c.other_at, label)
-        .with_secondary(file, c.writer_at, format!("`{writer}` writes through an `{rc}`"))
-        .with_help(
+    let (wrote, help) = if itself {
+        (
+            format!("`{writer}` writes the value of an `{rc}`, through a handle of its own"),
+            "the calls in `parallel` run at the same time, so a value one of them writes is \
+             touched by no other. This call writes through an `Rc` it reaches itself, a clone or \
+             one it keeps, which may hold the same value: call these two one after the other, \
+             or keep what they write out of `Rc`s (spec §22.3, §22.4)",
+        )
+    } else {
+        (
+            format!("`{writer}` writes through an `{rc}`"),
             "the calls in `parallel` run at the same time, so a value one of them writes is \
              touched by no other: lend the one that writes its `Rc` as `&`, or call these two \
              one after the other (spec §22.3, §22.4)",
-        );
+        )
+    };
+    let mut d = Diagnostic::error(codes::PARALLEL_CONFLICT, message)
+        .at(file, c.other_at, label)
+        .with_secondary(file, c.writer_at, wrote)
+        .with_help(help);
     d.notes.push(format!(
         "note: any two `{rc}`s may hold one value, so the check takes every `{rc}` as one \
          (spec §14.5, §22.4)"
