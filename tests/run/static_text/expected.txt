@@ -1,0 +1,2 @@
+dazzle-test 1.2 on software, 15 bytes
+errors 1 2

@@ -198,6 +198,14 @@ defines = ["JPH_PROFILE_ENABLED=0"]
   (`DZ0594`, §22.5); one `same_thread` names is a `#[main_thread] fn(…)`, which any
   function fits. A name the headers do not declare, or a field that holds no callback, is
   an error. `[DECIDED — D-0151]`
+- **`static_text`** names the functions whose text lives as long as the program and never
+  changes, `glGetString` or `SDL_GetPlatform`: each returns a `const &str` (§5.3), measured
+  once where it is returned, which may be kept and returned with no copy and no `unsafe`.
+  Nothing in a header says which text is static, and a function not named still returns
+  `^cstr`: SDL overwrites `SDL_GetError`'s text on the next error, so it is copied into a
+  `String`, `String(e as &str)`. An entry returns `const char *` or a pointer to bytes, as
+  OpenGL's `const GLubyte *` is; a name the headers do not declare, or a function
+  returning anything else, is an error. `[DECIDED — T-0421, the user's call, 2026-12-06]`
 
   ```toml
   [cpp.libs.people]
@@ -206,6 +214,7 @@ defines = ["JPH_PROFILE_ENABLED=0"]
   frees  = ["free_person"]          # Person* make_person(const char*); void free_person(Person*);
   spans  = ["fill_n(out, n)"]       # void fill_n(int* out, size_t n, int v);
   same_thread = ["sapp_desc.frame_userdata_cb"]   # sokol calls it from sapp_run's loop
+  static_text = ["people_version"]   # const char* people_version(void);
   ```
 
 - **A system header is imported only when it is asked for.** `raylib.h` includes

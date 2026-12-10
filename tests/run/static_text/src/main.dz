@@ -1,0 +1,27 @@
+// Text a C library keeps for the whole program, which the recipe's `static_text` names, is a
+// `const &str`: returned from a function and kept with no copy and no `unsafe` (spec §15.1,
+// T-0421). A function not named still returns `^cstr`, copied into a `String`.
+
+#[main_thread]
+fn name() -> const &str {
+    return version::version_name()
+}
+
+#[main_thread]
+fn renderer() -> const &str {
+    return version::version_renderer()
+}
+
+// What C may overwrite or free is measured in `unsafe` and copied at once (spec §5.3).
+fn copied(p: ^cstr) -> String {
+    return String(unsafe { p as &str })
+}
+
+#[main_thread]
+fn main() {
+    let n = name()
+    println!("{} on {}, {} bytes", n, renderer(), n.len())
+    let first = copied(version::version_last_error())
+    let second = copied(version::version_last_error())
+    println!("errors {} {}", first, second)
+}

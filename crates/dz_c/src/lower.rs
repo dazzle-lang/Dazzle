@@ -5688,7 +5688,7 @@ impl<'g, 'a> Lower<'g, 'a> {
         // Likewise what an `or` on this call asks of it (`or_expr`).
         let out_req = self.out_req.take();
         if let Some(v) = self.wrapped_call(e, callee, args, ty) {
-            return v;
+            return self.static_text(callee, v);
         }
         let (fname, recv, callee_body): (Option<String>, Option<ExprId>, Option<crate::BodyRef>) =
             match callee {
@@ -6147,7 +6147,7 @@ impl<'g, 'a> Lower<'g, 'a> {
             self.out_used = true;
             return Expr::call(format!("{fname}{OUT_SUFFIX}"), vals);
         }
-        let call = Expr::call(fname, vals);
+        let call = self.static_text(callee, Expr::call(fname, vals));
         // `xs[i]` on a container is its `index`, which lends `&T`; the checker types the
         // call as the `T` it reads (spec §7.7).
         let lends = callee_body.as_ref().is_some_and(|b| matches!(&b.ret, Ty::Ref { inner, .. } if !matches!(**inner, Ty::Slice { .. } | Ty::ConstSlice(_) | Ty::Str | Ty::ConstStr)));
@@ -6158,6 +6158,22 @@ impl<'g, 'a> Lower<'g, 'a> {
             return call.deref();
         }
         call
+    }
+
+    /// A header's function the recipe's `static_text` names returns C's `char *`, and
+    /// Dazzle's `const &str` is it measured, once, here (spec §15.1, T-0421). No header's
+    /// function returns a `dz_str` of its own, so its result typed `const &str` is one.
+    fn static_text(&self, callee: &hir::Callee, call: Expr) -> Expr {
+        let hir::Callee::Fn { sym, .. } = callee else { return call };
+        if self.g.ws.module(self.g.res.symbol(*sym).module).foreign.is_none() {
+            return call;
+        }
+        match self.g.table.get(*sym) {
+            Some(ItemSig::Fn(sig)) if sig.ret == Ty::ConstStr => {
+                Expr::call("dz_cstr_as_str", vec![Expr::cast("const char*", call)])
+            }
+            _ => call,
+        }
     }
 
     /// A call of what a C++ header declares, through the wrapper `dz` writes over it

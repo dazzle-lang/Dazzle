@@ -1980,7 +1980,15 @@ impl Ctx<'_> {
                         dispatch: Dispatch::Static,
                         variadic: None,
                         params: self.foreign_params(module.id, &f.trust, &d.qualified(), params),
-                        ret: self.foreign_ty(module.id, ret),
+                        // Text the recipe says lives as long as the program, measured once
+                        // where it is returned (spec §15.1, T-0421).
+                        ret: if f.trust.static_text.contains(&d.qualified())
+                            && dz_project::text_pointer(ret)
+                        {
+                            Ty::ConstStr
+                        } else {
+                            self.foreign_ty(module.id, ret)
+                        },
                         fallible: false,
                         takes_self: None,
                         is_mut: false,

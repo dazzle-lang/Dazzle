@@ -193,6 +193,11 @@ pub struct CppLib {
     /// takes one or the field that holds one. Every other callback may run on any thread
     /// (spec §15.1, §22.5, D-0151).
     pub same_thread: Vec<(String, Span)>,
+    /// `static_text = ["glGetString", "SDL_GetPlatform"]`: functions whose text lives as
+    /// long as the program and never changes, so their result is a `const &str` (spec
+    /// §15.1, T-0421). A function not named returns `^cstr`: SDL overwrites
+    /// `SDL_GetError`'s text on the next error, and nothing in the header says which is which.
+    pub static_text: Vec<(String, Span)>,
     /// `uses = ["sdl3"]`: recipes of the same manifest whose headers this library's sources
     /// include, so they are compiled with those recipes' include dirs and shared defines.
     /// ImGui's SDL3 backend includes `SDL3/SDL.h`, which only SDL's CMake install provides,
@@ -601,6 +606,9 @@ pub struct Trust {
     /// `same_thread`: functions as `keeps` names them, and fields as `Type.field`, whose
     /// callbacks run on the calling thread (spec §15.1, D-0151).
     pub same_thread: Vec<String>,
+    /// `static_text`: functions as `keeps` names them, whose text result is a `const &str`
+    /// (spec §15.1, T-0421).
+    pub static_text: Vec<String>,
 }
 
 /// A recipe's `thread_safe` (spec §15.1): none of the library's functions, every one, or the
@@ -681,6 +689,11 @@ impl Workspace {
                 for f in foreign.trust.same_thread {
                     if !shared.trust.same_thread.contains(&f) {
                         shared.trust.same_thread.push(f);
+                    }
+                }
+                for f in foreign.trust.static_text {
+                    if !shared.trust.static_text.contains(&f) {
+                        shared.trust.static_text.push(f);
                     }
                 }
                 id
@@ -1173,6 +1186,51 @@ fn unknown_names(
     }
 }
 
+/// A `static_text` entry names a function, as `keeps` names one, that returns C's text:
+/// `const char *`, or a pointer to bytes, as `glGetString`'s `const GLubyte *` is. A misspelt
+/// one would leave the function returning `^cstr`, and one returning anything else has no
+/// text to call static (spec §15.1, T-0421).
+fn not_text(
+    header: &dz_cppimport::Header,
+    entries: &[(String, Span)],
+    file: FileId,
+    diags: &mut Diagnostics,
+) {
+    use dz_cppimport::DeclKind;
+    unknown_names(header, "static_text", entries, file, diags);
+    for (name, span) in entries {
+        let ret = header.decls.iter().find_map(|d| match &d.kind {
+            DeclKind::Fn { ret, .. } if d.qualified() == *name => Some(ret),
+            _ => None,
+        });
+        let Some(ret) = ret else { continue };
+        if !text_pointer(ret) {
+            diags.push(
+                Diagnostic::error(
+                    codes::MANIFEST_BAD_VALUE,
+                    format!("`static_text` names `{name}`, which does not return C's text"),
+                )
+                .at(file, *span, "not a function returning `const char *`")
+                .with_help(
+                    "`static_text` names functions returning a `const char *` whose text lives \
+                     as long as the program (spec §15.1)",
+                ),
+            );
+        }
+    }
+}
+
+/// Whether a C type is a pointer to C's text: `const char *`, or a pointer to bytes, `const
+/// unsigned char *` or `char *` (spec §15.1, T-0421).
+pub fn text_pointer(ty: &dz_cppimport::CType) -> bool {
+    use dz_cppimport::CType;
+    match ty {
+        CType::CStr => true,
+        CType::Ptr { pointee, .. } => matches!(**pointee, CType::Int(i) if i.bits == 8),
+        _ => false,
+    }
+}
+
 /// A `same_thread` entry names a function or method that takes a callback, as `keeps` names
 /// one, or a field that holds one, `sapp_desc.frame_cb`: a misspelt one would refuse the
 /// callback it meant to allow (spec §15.1, D-0151).
@@ -1553,7 +1611,10 @@ fn import_headers(
                             .collect();
                         if first {
                             unknown_callbacks(&h, &recipe.same_thread, pf_file, diags);
+                            not_text(&h, &recipe.static_text, pf_file, diags);
                         }
+                        let static_text =
+                            recipe.static_text.iter().map(|(n, _)| n.clone()).collect();
                         let same_thread =
                             recipe.same_thread.iter().map(|(n, _)| n.clone()).collect();
                         let trust = Trust {
@@ -1563,6 +1624,7 @@ fn import_headers(
                             frees,
                             spans,
                             same_thread,
+                            static_text,
                         };
                         ws.add_foreign(id, &dep, Foreign { header: h, files: ids, trust });
                     }
@@ -1961,6 +2023,7 @@ impl<'a> Loader<'a> {
                     frees: Vec::new(),
                     spans: Vec::new(),
                     same_thread: Vec::new(),
+                    static_text: Vec::new(),
                     uses: Vec::new(),
                     cmake: None,
                     shared_defines: Vec::new(),
@@ -3030,6 +3093,7 @@ impl<'a> Loader<'a> {
             "frees",
             "spans",
             "same_thread",
+            "static_text",
             "cmake",
             "options",
             "uses",
@@ -3292,6 +3356,7 @@ impl<'a> Loader<'a> {
                     frees: l.frees,
                     spans: l.spans,
                     same_thread: l.same_thread,
+                    static_text: l.static_text,
                     uses: l.uses.into_iter().map(|(n, _)| n).collect(),
                     // Where it builds is the root project's to say, so it is placed when the
                     // whole workspace has been read (`place_cmake_builds`).
@@ -3530,6 +3595,8 @@ impl<'a> Loader<'a> {
                     "spans" => out.spans.push((s.clone(), *span)),
                     // Checked against the header once it is read (`unknown_callbacks`).
                     "same_thread" => out.same_thread.push((s.clone(), *span)),
+                    // Checked against the header once it is read (`not_text`).
+                    "static_text" => out.static_text.push((s.clone(), *span)),
                     // Checked against the manifest's other recipes once all are read.
                     "uses" => out.uses.push((s.clone(), *span)),
                     "sources" => {
@@ -3679,6 +3746,7 @@ struct Lists {
     frees: Vec<(String, Span)>,
     spans: Vec<(String, Span)>,
     same_thread: Vec<(String, Span)>,
+    static_text: Vec<(String, Span)>,
     /// `cmake = "…"`: the folder, checked to hold a `CMakeLists.txt`.
     cmake: Option<PathBuf>,
     options: Vec<(String, String)>,

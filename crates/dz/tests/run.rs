@@ -4876,6 +4876,30 @@ fn a_recipe_same_thread_names_what_the_header_declares() {
     assert_eq!(stderr.matches("error[").count(), 3, "{stderr}");
 }
 
+/// A recipe's `static_text` names a function the header declares that returns C's text (spec
+/// §15.1, T-0421): a misspelt one, and one returning a number, are an error each.
+#[test]
+fn a_recipe_static_text_names_a_function_returning_text() {
+    let dir = scratch(
+        "dz_import_static_text",
+        "[module]\nname = \"a\"\nsources = [\"src/**/*.dz\"]\n\n[dependencies]\nstd = { open = true }\napi = { cpp = \"api\" }\n\n[cpp.libs.api]\ninclude_dirs = [\".\"]\nimport = [\"api.h\"]\nkeeps = []\nstatic_text = [\"api_name\", \"api_bytes\", \"api_nam\", \"api_count\"]\n",
+        "fn main() {\n}\n",
+    );
+    std::fs::write(
+        dir.join("api.h"),
+        "#pragma once\nconst char *api_name(void);\nconst unsigned char *api_bytes(void);\nint api_count(void);\n",
+    )
+    .unwrap();
+    let out = Command::new(dz()).args(["check", dir.to_str().unwrap()]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let _ = std::fs::remove_dir_all(&dir);
+    if stderr.contains("DZ0703") {
+        return; // no libclang here
+    }
+    assert_eq!(stderr.matches("error[DZ0004]").count(), 2, "expected two errors:\n{stderr}");
+    assert_eq!(stderr.matches("error[").count(), 2, "{stderr}");
+}
+
 #[test]
 fn a_c_bit_field_has_no_address() {
     // spec §15.2 — a bit-field is a few bits inside another member, and C++ has no pointer

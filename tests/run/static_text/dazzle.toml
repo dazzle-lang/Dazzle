@@ -1,0 +1,15 @@
+[module]
+name    = "static_text"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+version = { cpp = "version" }
+std     = { open = true }
+
+# `static_text` names the functions whose text lives as long as the program (T-0421).
+[cpp.libs.version]
+root         = "vendor/version"
+include_dirs = ["."]
+import       = ["version.h"]
+keeps        = []
+static_text  = ["version_name", "version_renderer"]

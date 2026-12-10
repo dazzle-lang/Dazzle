@@ -2,7 +2,7 @@
 id: T-0421
 title: C's text that never dies cannot be a const &str, even in unsafe
 milestone: M12
-status: open
+status: done
 kind: design
 area: interop
 ---
@@ -42,3 +42,5 @@ or held as a `^cstr` and measured at each use.
 same `{ ptr, byte_len }` as `p as &str` makes.
 
 **Decided 2026-12-06 (the user):** neither the cast nor leaving it. **The recipe names the functions whose text never dies** (a key such as `static_text = ["glGetString", "SDL_GetPlatform"]`), and the import types their result `const &str`, so no `unsafe` and no cast is written. The user's point: a cast would also let `SDL_GetError`'s text, which SDL overwrites, be called static. A function not named still returns `^cstr`, copied into a `String` or viewed in `unsafe`.
+
+**Done 2026-12-10 (r245).** A recipe's `static_text` lists the functions, whose result imports as `const &str`; a name the headers lack or a function not returning text is `DZ0004`. `tests/run/static_text`.
