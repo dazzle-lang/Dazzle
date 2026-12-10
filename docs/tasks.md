@@ -500,13 +500,14 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0529](tasks/T-0529-lent-struct-goes-heap-whole-though.md)** A lent struct goes to the heap whole, though the lending call may grow only one of its lists · bug, threads
 - **[T-0541](tasks/T-0541-lends-says-what-lent-threads-may.md)** lends says what the lent threads may grow, apart from what the function grows · feature, threads
 
-## M22 — Placement finished (5 open)
+## M22 — Placement finished (6 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0480](tasks/T-0480-measure-region-stack-last-changes-on.md)** Measure the region stack's last changes on Windows · feature, memory
 - **[T-0484](tasks/T-0484-release-build-link-45-ms-slower.md)** A release build's link is 45 ms slower since 0.4 · bug, build
 - **[T-0498](tasks/T-0498-project-path-with-space-breaks-clang.md)** A project path with a space breaks clang's ThinLTO link, and turns LTO off for every project · bug, build
 - **[T-0509](tasks/T-0509-json-14-slower-than-0-4.md)** "json is 14% slower than 0.4 on Windows: find why and fix it" · feature, memory
+- **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
 
 ## none — not scheduled (16 open)
 
