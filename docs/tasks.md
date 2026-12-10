@@ -439,7 +439,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (7 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (8 open)
 
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
@@ -448,6 +448,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0170](tasks/T-0170-literal-passed-where-string-wanted-converts.md)** A literal passed where a String is wanted converts, and the converted copy is placed like a written one · feature, language
 - **[T-0441](tasks/T-0441-load-load-bytes-file-contents-as.md)** '#load and #load_bytes: a file''s contents as a constant' · design, language
 - **[T-0531](tasks/T-0531-tuple-views-static-text-taken-apart.md)** A tuple of views of static text taken apart is refused as not followed · feature, ownership
+- **[T-0538](tasks/T-0538-windows-program-can-be-gui-app.md)** A Windows program can be a GUI app, with no console window · feature, build
 
 ## M13 — Hot reload (§17.6) (1 open)
 
