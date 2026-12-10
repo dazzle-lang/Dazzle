@@ -687,6 +687,10 @@ struct Analysis<'a> {
     /// How many `unsafe` blocks enclose what is walked; an `unsafe fn`'s body starts at one.
     /// Inside, an untied pointer may become a reference (spec §5.2, T-0114).
     unsafe_depth: u32,
+    /// Elements `move_out` took from a slot in the `unsafe` block being walked, with the
+    /// block's depth: what each owns dies when the block ends, unless `construct` put one
+    /// back first ([`Self::move_element_out`], T-0456).
+    moved_out: Vec<(Place, Span, u32)>,
     /// Set only by [`analyse_regions`].
     regions: Option<Regions>,
     /// Set only by [`analyse_homes`].
@@ -1057,6 +1061,7 @@ fn analyse_assuming(
         expected_plain: Vec::new(),
         reported: HashSet::new(),
         unsafe_depth: 0,
+        moved_out: Vec::new(),
         contents: Vec::new(),
         shared: Vec::new(),
         regions,
@@ -1221,6 +1226,8 @@ fn analyse_assuming(
         cx.expr(init);
     }
     cx.block(body.root);
+    // An `unsafe` block left by a `return` or a jump did not end its moves out.
+    cx.end_moves_out(0);
     // By-value parameters are owned by this body and drop after its local scopes. A view
     // taken by value stands for what it views, which is the caller's and outlives the call;
     // a view of its own storage cannot be returned (`own_storage`).
@@ -1244,8 +1251,14 @@ fn analyse_assuming(
             .map(|k| k.place.clone())
             .collect::<Vec<_>>(),
     );
+    // A body the walk did not follow throughout may make kills it did not find, so it is
+    // not held to its clause: a mismatch could be wrong either way. `std`'s are, as far as
+    // the walk went: every program trusts their clauses, and they are the bodies that move
+    // elements by hand, which the walk follows least, so a kill it did find that the clause
+    // leaves out is one the clause must say (T-0456).
+    let in_std = res.module_of_file(body.file) == Some(res.prelude);
     if let Some(signature) =
-        signature.as_ref().filter(|s| s.sig.has_body && cx.result.incomplete.is_empty())
+        signature.as_ref().filter(|s| s.sig.has_body && (cx.result.incomplete.is_empty() || in_std))
     {
         // Compared over the ties each path names, so `s@text` and `s@text@items` agree
         // where the text owns nothing else (§6.7).
@@ -5095,8 +5108,79 @@ impl Analysis<'_> {
         }
         self.unsafe_depth += u32::from(marked);
         let value = self.block_inner(block);
+        if marked {
+            self.end_moves_out(self.unsafe_depth);
+        }
         self.unsafe_depth -= u32::from(marked);
         value
+    }
+
+    /// `move_out(m_data[i])` inside `unsafe`: the slot's own bytes are gone at once, so a
+    /// view into the array ends, but the element still owns what it owned, and only where it
+    /// goes says whether that dies. Put back into a slot of the same container, or of a raw
+    /// array the body allocated (`move_to`'s `fresh`), it is the same memory, owned by the
+    /// same container: `swap`, `shift_up` and growing move elements and kill no `self[*]`,
+    /// as spec §6.7 says a view into an inner list survives them. Anywhere else, dropped,
+    /// returned or put into another input's slot (`append`), it is killed when the block
+    /// ends (T-0456). False where the place is not an element's slot: the caller kills it.
+    fn move_element_out(&mut self, places: &[Origin], span: Span) -> bool {
+        let slot = |o: &Origin| {
+            o.tie != o.target
+                && o.tie.local == o.target.local
+                && o.target.steps.iter().any(|s| matches!(s, Step::Elements | Step::Element(_)))
+        };
+        if self.unsafe_depth == 0 || places.is_empty() || !places.iter().all(slot) {
+            return false;
+        }
+        for origin in places {
+            self.kill(origin.tie.clone(), span, KillKind::Drop);
+            self.moved_out.push((origin.target.clone(), span, self.unsafe_depth));
+        }
+        true
+    }
+
+    /// `construct(dst, …)` of an element `move_out` took: one taken from `dst`'s container,
+    /// or any taken when `dst` is a slot of a raw array this body holds in a local of its
+    /// own, `fresh[i]`, is no longer killed.
+    fn put_element_back(&mut self, dst: ExprId, places: &[Origin]) {
+        if self.moved_out.is_empty() {
+            return;
+        }
+        let own_array = match self.body.expr(dst).kind {
+            hir::ExprKind::Index { base, .. } => match self.body.expr(base).kind {
+                hir::ExprKind::Local(l) => {
+                    !self.body.params.contains(&l)
+                        && matches!(self.body.local(l).ty, Ty::Ptr { .. })
+                }
+                _ => false,
+            },
+            _ => false,
+        };
+        let at = if own_array {
+            Some(0)
+        } else {
+            places
+                .iter()
+                .find_map(|o| self.moved_out.iter().position(|(p, _, _)| p.local == o.target.local))
+        };
+        if let Some(i) = at {
+            self.moved_out.remove(i);
+        }
+    }
+
+    /// The elements taken in an `unsafe` block at `depth` or deeper and never put back:
+    /// what they own is killed, at the `move_out` that took each.
+    fn end_moves_out(&mut self, depth: u32) {
+        let mut ended = Vec::new();
+        self.moved_out.retain(|(p, span, d)| {
+            if *d >= depth {
+                ended.push((p.clone(), *span));
+            }
+            *d < depth
+        });
+        for (place, span) in ended {
+            self.kill(place, span, KillKind::Drop);
+        }
     }
 
     /// Whether `value`, a pointer, has a tie a caller can trust: a view of a place, or what
@@ -6299,6 +6383,7 @@ impl Analysis<'_> {
                     }
                 }
                 let mut first = Value::default();
+                let dst = args.first().copied();
                 for (i, arg) in args.into_iter().enumerate() {
                     let value = self.expr(arg);
                     // `construct(dst, …)`, `destroy(dst)` and `move_out(dst)` act on `dst`
@@ -6308,7 +6393,8 @@ impl Analysis<'_> {
                     if !in_place {
                         self.sink(arg, &value, Refusal::Passed(id));
                     }
-                    if i == 0 && matches!(name.as_str(), "destroy" | "move_out") {
+                    if i == 0 && name == "move_out" && self.move_element_out(&value.places, node.span) {
+                    } else if i == 0 && matches!(name.as_str(), "destroy" | "move_out") {
                         self.kill_places(&value.places, node.span, KillKind::Drop);
                         if value.places.is_empty() {
                             self.incomplete(node.span, "destruction through unknown storage");
@@ -6317,6 +6403,9 @@ impl Analysis<'_> {
                     if i == 0 {
                         first = value;
                     }
+                }
+                if let ("construct", Some(dst)) = (name.as_str(), dst) {
+                    self.put_element_back(dst, &first.places);
                 }
                 // `str::from_utf8(bytes)` is the bytes, as text: it views what they view.
                 if name == "str_from_utf8" {

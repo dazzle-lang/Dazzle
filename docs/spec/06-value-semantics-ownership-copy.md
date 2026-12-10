@@ -945,7 +945,7 @@ fn give(from: &mut List<String>, store: &mut Store)
     sends from[*] to store
 
 pub fn push(&mut self, v: T) kills self@items sends v to self
-pub fn append(&mut self, other: &mut List<T>) kills self@items, other@items sends other[*] to self
+pub fn append(&mut self, other: &mut List<T>) kills self@items, other@items, other[*] sends other[*] to self
 fn stash(xs: &mut List<String>) kills xs@items, xs[*], KEPT sends xs[*] to KEPT
 ```
 
@@ -953,6 +953,9 @@ fn stash(xs: &mut List<String>) kills xs@items, xs[*], KEPT sends xs[*] to KEPT
   static holds (`from[*]`, `from`, the same home); where it goes is a `&mut` parameter,
   `&mut self` or a static (`DZ0583` otherwise). `to` is a word only here. A pair without one
   is `DZ0220`.
+- **What is sent from an input is killed in it**, `from[*]` above and `other[*]` in
+  `append`: a caller's view into an element's own memory, an inner list's array, was tied to
+  `from`, and after the call it is `store`'s to free, which no later kill of `from` would say.
 - **A caller places by it.** Lending a list to `give` beside `store` makes its elements
   go where `store` lives, so the caller places the list in a home that outlives `store`'s;
   lent to a function that sends nothing out of it, the list keeps its region, and so does

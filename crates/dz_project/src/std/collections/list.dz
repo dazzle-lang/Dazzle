@@ -196,7 +196,7 @@ pub struct List<view T> {
 
     /// Move every element of `other` onto the end, in order, leaving `other` empty with its
     /// allocation kept.
-    pub fn append(&mut self, other: &mut List<T>, loc: SourceLocation = #location) kills self@items, other@items sends other[*] to self {
+    pub fn append(&mut self, other: &mut List<T>, loc: SourceLocation = #location) kills self@items, other@items, other[*] sends other[*] to self {
         let n = other.m_len
         if n == 0 {
             return

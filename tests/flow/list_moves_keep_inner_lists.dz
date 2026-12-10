@@ -1,0 +1,40 @@
+// Spec §6.7, T-0456: a view into what an element owns behind a pointer, an inner list's
+// array, survives what moves the elements within their list: growing it, `swap`, `insert`,
+// `reverse`. The element is moved, not dropped, and still owns that array. `append` sends
+// `other`'s elements to another list, which may free them, so it ends such a view: refused.
+// expect: DZ0413
+
+fn grid() -> List<List<i32>> {
+    let mut g = List<List<i32>>()
+    let mut row = List<i32>()
+    row.push(7)
+    g.push(row)
+    g.push(List<i32>())
+    return g
+}
+
+fn moved_within() -> i32 {
+    let mut g = grid()
+    let first = g[0].as_slice()
+    for _i in 0..100 {
+        g.push(List<i32>())
+    }
+    g.swap(0, 1)
+    g.insert(0, List<i32>())
+    g.reverse()
+    return first[0]
+}
+
+fn appended() -> i32 {
+    let mut a = List<List<i32>>()
+    let mut b = grid()
+    let first = b[0].as_slice()
+    a.append(&mut b)
+    a.clear()
+    return first[0]
+}
+
+fn main() {
+    println!("{}", moved_within())
+    println!("{}", appended())
+}

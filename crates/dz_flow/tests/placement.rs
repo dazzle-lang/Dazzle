@@ -3296,7 +3296,7 @@ fn sorted() -> usize {
 }
 
 // `append` moves in another list's elements, which were built elsewhere.
-fn appended(other: &mut List<String>) -> usize kills other@items {
+fn appended(other: &mut List<String>) -> usize kills other@items, other[*] {
     let mut xs = List<String>()
     xs.push(String::from("x"))
     xs.append(other)
