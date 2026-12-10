@@ -435,7 +435,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (7 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (8 open)
 
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
@@ -443,6 +443,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0089](tasks/T-0089-show-where-implicit-conversions-happen-for.md)** Show where implicit conversions happen, for LLMs and debugging · feature, llm-tooling
 - **[T-0170](tasks/T-0170-literal-passed-where-string-wanted-converts.md)** A literal passed where a String is wanted converts, and the converted copy is placed like a written one · feature, language
 - **[T-0441](tasks/T-0441-load-load-bytes-file-contents-as.md)** '#load and #load_bytes: a file''s contents as a constant' · design, language
+- **[T-0520](tasks/T-0520-pack-tuple-can-hold-one-value.md)** A pack's tuple can hold one value per element and be read beside the pack · feature, language
 - **[T-0531](tasks/T-0531-tuple-views-static-text-taken-apart.md)** A tuple of views of static text taken apart is refused as not followed · feature, ownership
 
 ## M13 — Hot reload (§17.6) (1 open)
@@ -500,7 +501,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0509](tasks/T-0509-json-14-slower-than-0-4.md)** "json is 14% slower than 0.4 on Windows: find why and fix it" · feature, memory
 - **[T-0522](tasks/T-0522-freeing-big-block-in-region-that.md)** Freeing a big block in a region that has never ended gives its pages back each time, and a frame refaults them · feature, memory
 
-## none — not scheduled (18 open)
+## none — not scheduled (17 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -517,6 +518,5 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0410](tasks/T-0410-c-compiler-error-on-function-first.md)** A C compiler error on a function's first line is placed at the function before it · bug, codegen
 - **[T-0424](tasks/T-0424-edit-emit-c-still-remakes-every.md)** An edit's emit C still remakes every file: 165 ms at 100 modules where the module's lowering is 7 ms · bug, codegen
 - **[T-0430](tasks/T-0430-build-parses-resolves-type-checks-whole.md)** A build parses, resolves and type-checks the whole program again after an edit · deferral, driver
-- **[T-0520](tasks/T-0520-pack-tuple-can-hold-one-value.md)** A pack's tuple can hold one value per element and be read beside the pack · design, language
 - **[T-0521](tasks/T-0521-lends-says-which-places-another-thread.md)** lends says which places another thread may grow, so what a block only writes in place stays in its region · design, concurrency
 - **[T-0530](tasks/T-0530-using-c-library-patterns-examples-needed.md)** "Using a C library: the patterns the examples needed, documented" · feature, llm-tooling
