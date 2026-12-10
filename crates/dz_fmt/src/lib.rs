@@ -984,7 +984,10 @@ impl<'a> Printer<'a> {
                 format!("&{}{}", if *mutable { "mut " } else { "" }, self.ty(inner))
             }
             TypeKind::Optional(i) => format!("{}?", self.ty(i)),
-            TypeKind::Expand(i) => format!("..{}", self.ty(i)),
+            TypeKind::Expand(i, per) => match per {
+                Some(p) => format!("..{} per {}", self.ty(i), self.ty(p)),
+                None => format!("..{}", self.ty(i)),
+            },
             TypeKind::Tuple(elems) => {
                 format!("({})", elems.iter().map(|e| self.ty(e)).collect::<Vec<_>>().join(", "))
             }
@@ -1131,7 +1134,14 @@ impl<'a> Printer<'a> {
                 "{}{}{}",
                 start.as_ref().map(|s| self.expr_prec(s, 6)).unwrap_or_default(),
                 if *inclusive { "..=" } else { ".." },
-                end.as_ref().map(|s| self.expr_prec(s, 6)).unwrap_or_default()
+                end.as_ref()
+                    .map(|s| match (&s.kind, start) {
+                        // `..row_of(e) or return false`: a leading `..` takes the `or` with
+                        // its operand, as the parser reads it (T-0520).
+                        (ExprKind::Or { .. }, None) => self.expr(s),
+                        _ => self.expr_prec(s, 6),
+                    })
+                    .unwrap_or_default()
             ),
             ExprKind::Ref { mutable, expr } => {
                 format!("&{}{}", if *mutable { "mut " } else { "" }, self.expr_prec(expr, 13))

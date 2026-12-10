@@ -33866,6 +33866,86 @@ body fn add_pair -> i32
       binary +: i32
         local _0 a: i32
         local _1 b: i32
+body method RowQuery::found -> bool
+  param _0 self: RowQuery<..A>
+  param _1 e: i32
+  block
+    assign =
+      field #1: (..usize per A)
+        local _0 self: RowQuery<..A>
+      tuple: (..usize per A)
+        expand: (..usize per A)
+          field #0: (..A)
+            local _0 self: RowQuery<..A>
+          or: usize
+            call-method RowPool::row_of: usize?
+              local _2 pools: A
+              local _1 e: i32
+            return: !
+              bool false: bool
+    return: !
+      bool true: bool
+body method RowQuery::total -> i32
+  param _0 self: RowQuery<..A>
+  block
+    return: !
+      call row_sum: i32
+        array: [1]i32
+          expand: (..i32 per A)
+            field #0: (..A)
+              local _0 self: RowQuery<..A>
+            field #1: (..usize per A)
+              local _0 self: RowQuery<..A>
+            call-method RowPool::at: i32
+              local _1 pools: A
+              local _2 rows: usize
+body method RowQuery::either -> (..usize per A)
+  param _0 self: RowQuery<..A>
+  param _1 e: i32
+  block
+    return: !
+      tuple: (..usize per A)
+        expand: (..usize per A)
+          field #0: (..A)
+            local _0 self: RowQuery<..A>
+          or: usize
+            call-method RowPool::row_of: usize?
+              local _2 pools: A
+              local _1 e: i32
+            int 0: usize
+body fn row_sum -> i32
+  param _0 xs: &[]i32
+  block
+    let _1 t: i32
+      int 0: i32
+    for _2 x
+      local _0 xs: &[]i32
+      block
+        assign +=
+          local _1 t: i32
+          local _2 x: i32
+    return: !
+      local _1 t: i32
+body fn present_count -> usize
+  param _0 xs: (..T?)
+  block
+    return: !
+      binary +: usize
+        type-query (..T)::count: usize
+        call xs_seen: usize
+          array: [1]bool
+            expand: (..bool per T)
+              local _0 xs: (..T?)
+              binary !=: bool
+                move: T?
+                  local _1 xs: T?
+                none: T?
+body fn xs_seen -> usize
+  param _0 bs: &[]bool
+  block
+    return: !
+      call-method Elements::len: usize
+        local _0 bs: &[]bool
 body field-default PackPair.0 -> void
   block
     int 0: i32
@@ -33895,7 +33975,7 @@ body fn lengths -> usize
     return: !
       call pack_sum_of: usize
         array: [1]usize
-          expand: (..usize)
+          expand: (..usize per A)
             local _0 args: (..A)
             call-method PackLength::length: usize
               local _1 args: A
@@ -34181,7 +34261,7 @@ body fn widths_of -> usize
     return: !
       call add_widths: usize
         array: [1]usize
-          expand: (..usize)
+          expand: (..usize per A)
             call-trait-fn Width::width for A: usize
 body fn references_have_widths -> usize
   block

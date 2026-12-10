@@ -889,7 +889,11 @@ impl<'a, 'w> Walker<'a, 'w> {
     fn ty(&mut self, t: &Type) {
         match &t.kind {
             TypeKind::Path(p) => self.path(p, PathUse::Type),
-            TypeKind::Optional(i) | TypeKind::Expand(i) => self.ty(i),
+            TypeKind::Optional(i) | TypeKind::Expand(i, None) => self.ty(i),
+            TypeKind::Expand(i, Some(per)) => {
+                self.ty(i);
+                self.ty(per);
+            }
             TypeKind::Ptr { inner, .. }
             | TypeKind::OwnPtr { inner, .. }
             | TypeKind::Ref { inner, .. } => self.ty(inner),

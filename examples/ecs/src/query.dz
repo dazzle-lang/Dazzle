@@ -10,33 +10,24 @@ trait Fetch {
 
     fn len(&self) -> usize
 
-    // Makes this the pool the query walks if it is `length` long and `taken` says no pool
-    // before it is, once, when the query starts; answers whether it did.
-    fn mark(&mut self, length: usize, taken: &mut bool) -> bool
+    // The entity in each row.
+    fn entities(&self) -> &[]Key<Entity> in self
 
-    // The entity in each row if this is the pool the query walks, and none if not.
-    fn entities_if(&self) -> &[]Key<Entity> in self
+    // The row holding `entity`'s value, if this pool has one.
+    fn row_of(&self, entity: Key<Entity>) -> usize?
 
-    // Whether this pool has `entity`, the one at row `at` of the pool the query walks,
-    // keeping its row for `fetch`. The walked pool has it at `at`, with no lookup.
-    fn find(&mut self, entity: Key<Entity>, at: usize) -> bool
-
-    // The value in the row `find` kept.
-    fn fetch(&mut self) -> Item in self
+    // The value in `row`.
+    fn fetch(&mut self, row: usize) -> Item in self
 }
 
 view struct Read<T> {
-    pub(module) pool:  &SparseSet<T>
-    pub(module) row:   usize = 0
-    pub(module) walks: bool = false
+    pub(module) pool: &SparseSet<T>
 
     tie @items = pool
 }
 
 view struct Write<T> {
-    pub(module) pool:  &mut SparseSet<T>
-    pub(module) row:   usize = 0
-    pub(module) walks: bool = false
+    pub(module) pool: &mut SparseSet<T>
 
     tie @items = pool
 }
@@ -48,29 +39,15 @@ impl<T> Fetch for Read<T> {
         return pool.len()
     }
 
-    fn mark(&mut self, length: usize, taken: &mut bool) -> bool {
-        walks = !taken && pool.len() == length
-        taken = taken || walks
-        return walks
-    }
-
-    fn entities_if(&self) -> &[]Key<Entity> in self {
-        if !walks {
-            return NO_ENTITIES
-        }
+    fn entities(&self) -> &[]Key<Entity> in self {
         return pool.entities()
     }
 
-    fn find(&mut self, entity: Key<Entity>, at: usize) -> bool {
-        if walks {
-            row = at
-            return true
-        }
-        row = pool.row_of(entity) or return false
-        return true
+    fn row_of(&self, entity: Key<Entity>) -> usize? {
+        return pool.row_of(entity)
     }
 
-    fn fetch(&mut self) -> &T in self {
+    fn fetch(&mut self, row: usize) -> &T in self {
         return pool.value(row)
     }
 }
@@ -82,29 +59,15 @@ impl<T> Fetch for Write<T> {
         return pool.len()
     }
 
-    fn mark(&mut self, length: usize, taken: &mut bool) -> bool {
-        walks = !taken && pool.len() == length
-        taken = taken || walks
-        return walks
-    }
-
-    fn entities_if(&self) -> &[]Key<Entity> in self {
-        if !walks {
-            return NO_ENTITIES
-        }
+    fn entities(&self) -> &[]Key<Entity> in self {
         return pool.entities()
     }
 
-    fn find(&mut self, entity: Key<Entity>, at: usize) -> bool {
-        if walks {
-            row = at
-            return true
-        }
-        row = pool.row_of(entity) or return false
-        return true
+    fn row_of(&self, entity: Key<Entity>) -> usize? {
+        return pool.row_of(entity)
     }
 
-    fn fetch(&mut self) -> &mut T in self {
+    fn fetch(&mut self, row: usize) -> &mut T in self {
         return pool.value_mut(row)
     }
 }
@@ -136,14 +99,16 @@ impl<T> Access for &mut T {
     }
 }
 
-// Walks the smallest pool and probes the others by entity. Iteration allocates nothing.
-//
-// Each pool is looked up once per row: `find` both tests and keeps the row `fetch` reads,
-// and the walked pool answers from the row it is at. A pack holds no local per element, so
-// the row lives in each pool rather than in the loop (T-0436 did the same for the
-// benchmark's query, T-0519 for the example).
+// Walks the smallest pool and looks the others up by entity, each once per row: the row
+// each pool has the entity at is kept in `rows`, one per pool (`..usize per A`), which `get`
+// reads, and the walked pool answers from the row the query is at. Iteration allocates
+// nothing (spec §8.7).
 view struct Query<view ..A: Access> {
     pub(module) pools: (..A::Pool)
+    // Which pool the query walks: the shortest, chosen when it starts.
+    walks:             (..bool per A)
+    // Each pool's row for the entity at `row` of the walked one.
+    rows:              (..usize per A)
     row:               usize = 0
     // The walked pool's entities, found once when the query starts. No pool can change
     // while the query holds it, so its length is how many rows there are.
@@ -154,18 +119,23 @@ view struct Query<view ..A: Access> {
     pub(module) fn start(&mut self) {
         let length = shortest(..pools.len())
         let mut taken = false
-        let _ = any(..pools.mark(length, &mut taken))
-        walked = longest(..pools.entities_if())
+        walks = (..first_of(pools.len() == length, &mut taken),)
+        walked = longest(..entities_if(&pools, walks))
         self.seek()
     }
 
     pub(module) fn seek(&mut self) {
-        while row < walked.len() {
-            if every(..pools.find(walked[row], row)) {
-                return
-            }
+        while row < walked.len() && !self.found() {
             row += 1
         }
+    }
+
+    // Whether every pool has the entity at `row`, keeping each one's row; the pools after
+    // the first that lacks it are not asked.
+    fn found(&mut self) -> bool {
+        let entity = walked[row]
+        rows = (..row_in(&pools, walks, entity, row) or return false,)
+        return true
     }
 }
 
@@ -177,13 +147,36 @@ impl<view ..A: Access> Iterate for Query<..A> {
     }
 
     fn get(&mut self) -> Item in self {
-        return (walked[row], ..pools.fetch())
+        return (walked[row], ..pools.fetch(rows))
     }
 
     fn advance(&mut self) {
         row += 1
         self.seek()
     }
+}
+
+// Whether a pool `fits` to be walked and none before it was: the first of the shortest.
+fn first_of(fits: bool, taken: &mut bool) -> bool {
+    let walks = !taken && fits
+    taken = taken || walks
+    return walks
+}
+
+// The entity in each row of the pool the query walks, and none for the others.
+fn entities_if<view P: Fetch>(pool: &P, walks: bool) -> &[]Key<Entity> in pool {
+    if !walks {
+        return NO_ENTITIES
+    }
+    return pool.entities()
+}
+
+// The row `entity` is at in `pool`: the walked pool has it at `at`, with no lookup.
+fn row_in<view P: Fetch>(pool: &P, walks: bool, entity: Key<Entity>, at: usize) -> usize? {
+    if walks {
+        return at
+    }
+    return pool.row_of(entity)
 }
 
 fn shortest(lengths: ..usize) -> usize {
@@ -208,20 +201,4 @@ fn longest(slices: ..&[]Key<Entity>) -> &[]Key<Entity> in slices {
         }
     }
     return found
-}
-
-fn every(answers: ..bool) -> bool {
-    let mut all = true
-    for yes in answers {
-        all = all && yes
-    }
-    return all
-}
-
-fn any(answers: ..bool) -> bool {
-    let mut some = false
-    for yes in answers {
-        some = some || yes
-    }
-    return some
 }

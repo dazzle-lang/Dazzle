@@ -192,7 +192,15 @@ impl<'a> Parser<'a> {
             // `..T`, a pack's types in a list (spec §8.7).
             TokenKind::DotDot => {
                 self.bump();
-                TypeKind::Expand(Box::new(self.parse_type()))
+                let inner = Box::new(self.parse_type());
+                // `..usize per A`: once for each type of `A` (spec §8.7, T-0520).
+                let per = if self.at(TokenKind::Ident) && self.cur_text() == "per" {
+                    self.bump();
+                    Some(Box::new(self.parse_type()))
+                } else {
+                    None
+                };
+                TypeKind::Expand(inner, per)
             }
             TokenKind::Ident => match self.parse_type_path() {
                 Some(p) => TypeKind::Path(p),

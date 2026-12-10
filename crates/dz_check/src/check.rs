@@ -10259,7 +10259,9 @@ impl<'a, 'c> Body<'a, 'c> {
         let rest = &args[fixed..];
         // `f(..xs)`: the caller's slice, passed as it is.
         if let [only] = rest {
-            if let Some(inner) = spread(only).filter(|_| self.expansion(only).is_none()) {
+            if let Some(inner) = spread(only).filter(|_| {
+                self.expansion(only).is_none() && self.mixed_pack_tuples(only).is_none()
+            }) {
                 let c = self.expr(inner, Some(&slice_ty));
                 if !c.ty.is_wildcard()
                     && !matches!(c.ty.peeled_refs(), Ty::Slice { .. } | Ty::Array { .. })
@@ -10284,6 +10286,10 @@ impl<'a, 'c> Body<'a, 'c> {
             // `..args.size()`: one element per element of a pack (spec §8.7).
             if let Some(id) = self.expand_into_slice(a, &elem) {
                 elems.push(id);
+                continue;
+            }
+            if self.refuse_mixed_packs(a, true) {
+                elems.push(self.hir.expr(a.span, Ty::Error, hir::ExprKind::Error).id);
                 continue;
             }
             if spread(a).is_some() {

@@ -1882,8 +1882,8 @@ impl<'a> Cx<'a> {
                 }
             }
             hir::ExprKind::Expand { over, pattern, .. } => {
-                if let Some(over) = over {
-                    sub(self, over);
+                for o in over {
+                    sub(self, o);
                 }
                 sub(self, pattern);
             }

@@ -203,6 +203,28 @@ fn spawn<..A: Send>(entry: fn(..A), args: ..A) -> Thread
         range
           <open>
           path args
+fn rows_of<..A: Pool>(pools: (..A), rows: (..usize per A), e: i32, xs: ..A?) -> bool
+  block
+    let found
+      tuple
+        range
+          <open>
+          or
+            call
+              field .row_of
+                path pools
+              path e
+            return
+              bool false
+    return
+      call
+        path every
+        range
+          <open>
+          call
+            field .has
+              path pools
+            path rows
 fn drain<view T: Iterate>(mut it: T, mut left: i32)
   block
 fn hand_out<ref A, B>(v: &mut A::Target, ref: B) -> A in v

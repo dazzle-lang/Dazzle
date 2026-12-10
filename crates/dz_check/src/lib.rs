@@ -2839,6 +2839,10 @@ fn type_name_at(res: &Resolution, file: Option<FileId>, t: &Ty) -> String {
         Ty::SelfTy => "Self".to_owned(),
         // A pack stands only in a list, where it is written `..T` (spec §8.7).
         Ty::Param(p) if p.pack => format!("..{}", p.name),
+        // `..usize per A` where the type does not name its pack (T-0520).
+        Ty::Each(e) if !e.ty.mentions_param(e.pack.element().id) => {
+            format!("..{} per {}", name_of(&e.ty), e.pack.name)
+        }
         Ty::Each(e) => format!("..{}", name_of(&e.ty)),
         Ty::Param(p) => p.name.to_string(),
         // As written: `T::Item`, and `C::Iter::Item` for a projection of one (spec §8.5).
@@ -3228,7 +3232,7 @@ impl<'a> Ctx<'a> {
             .generics
             .iter()
             .map(|t| match &t.kind {
-                TypeKind::Expand(inner) => self.lower_expansion(inner, t.span),
+                TypeKind::Expand(inner, per) => self.lower_expansion(inner, per.as_deref(), t.span),
                 _ => self.lower_type(t),
             })
             .collect();
@@ -3688,7 +3692,7 @@ impl<'a> Ctx<'a> {
                 }
             }
             TypeKind::Tuple(elems) => Ty::Tuple(self.lower_type_list(elems)),
-            TypeKind::Expand(inner) => {
+            TypeKind::Expand(inner, _) => {
                 let shown = dz_ast::dump::type_str(inner);
                 self.error_help(
                     codes::BAD_PACK_USE,
@@ -3792,14 +3796,39 @@ impl<'a> Ctx<'a> {
     fn lower_type_list(&mut self, ts: &[Type]) -> Vec<Ty> {
         ts.iter()
             .map(|t| match &t.kind {
-                TypeKind::Expand(inner) => self.lower_expansion(inner, t.span),
+                TypeKind::Expand(inner, per) => self.lower_expansion(inner, per.as_deref(), t.span),
                 _ => self.lower_type_inner(t),
             })
             .collect()
     }
 
-    /// `..T` in a list: `T` names a pack in scope, as written, and nothing else.
-    pub(crate) fn lower_expansion(&mut self, inner: &Type, span: Span) -> Ty {
+    /// `..T` in a list: `T` names a pack in scope, as written, and nothing else. With `per`,
+    /// `..usize per A`, the type is repeated once for each type of the pack `A`, which it
+    /// need not name (T-0520).
+    pub(crate) fn lower_expansion(&mut self, inner: &Type, per: Option<&Type>, span: Span) -> Ty {
+        if let Some(per) = per {
+            let Some(Ty::Param(pack)) = self.pack_named(per) else {
+                let shown = dz_ast::dump::type_str(per);
+                self.error_help(
+                    codes::BAD_PACK_USE,
+                    per.span,
+                    format!("`per` takes a pack, and `{shown}` is not one"),
+                    "not a pack",
+                    "`..R per A` is `R` once for each type of the pack `A`, declared `<..A>` \
+                     (spec §8.7)",
+                );
+                return Ty::Error;
+            };
+            let mut scope = HashMap::new();
+            scope.insert(pack.name.to_string(), Ty::Param(pack.element()));
+            self.param_scopes.push(scope);
+            let lowered = self.lower_type_inner(inner);
+            self.param_scopes.pop();
+            if lowered.is_wildcard() {
+                return Ty::Error;
+            }
+            return ty::each(pack, lowered);
+        }
         if let Some(pack) = self.pack_named(inner) {
             return pack;
         }
@@ -4038,7 +4067,7 @@ impl<'a> Ctx<'a> {
             .generics
             .iter()
             .map(|t| match &t.kind {
-                TypeKind::Expand(inner) => self.lower_expansion(inner, t.span),
+                TypeKind::Expand(inner, per) => self.lower_expansion(inner, per.as_deref(), t.span),
                 _ if named_only => self.lower_type_inner(t),
                 _ => self.lower_checked_type(t, handle),
             })
@@ -5395,7 +5424,9 @@ impl<'a> Ctx<'a> {
                 if let dz_ast::TieStep::Keyed(ty, span, _) = step {
                     // `[..List<A::Component>]`: one part for each of the pack's types (§8.7).
                     let lowered = match &ty.kind {
-                        dz_ast::TypeKind::Expand(inner) => self.lower_expansion(inner, ty.span),
+                        dz_ast::TypeKind::Expand(inner, per) => {
+                            self.lower_expansion(inner, per.as_deref(), ty.span)
+                        }
                         _ => self.lower_type(ty),
                     };
                     keys.push((*span, lowered));
@@ -5495,7 +5526,19 @@ impl<'a> Ctx<'a> {
         for (i, p) in params.iter().enumerate() {
             // `args: ..T` where `T` is a pack takes the rest of the arguments, each of its
             // own type, and the body sees the tuple of them (spec §8.7).
-            let pack = if p.variadic { self.pack_named(&p.ty) } else { None };
+            let pack = if p.variadic {
+                self.pack_named(&p.ty).or_else(|| {
+                    // `xs: ..T?`: one `T?` for each type of `T`, as `(..T?)` is (T-0520).
+                    let mut names = Vec::new();
+                    names_in_type(&p.ty, &mut names);
+                    let names_pack = names
+                        .iter()
+                        .any(|n| matches!(self.param_in_scope(n), Some(Ty::Param(q)) if q.pack));
+                    names_pack.then(|| self.lower_expansion(&p.ty, None, p.ty.span))
+                })
+            } else {
+                None
+            };
             let mut ty = match &pack {
                 Some(pack) => Ty::Tuple(vec![pack.clone()]),
                 None => self.lower_type(&p.ty),
@@ -5583,7 +5626,11 @@ pub(crate) fn names_in_type(t: &Type, out: &mut Vec<String>) {
         | TypeKind::Ref { inner, .. }
         | TypeKind::Optional(inner)
         | TypeKind::Const(inner)
-        | TypeKind::Expand(inner) => names_in_type(inner, out),
+        | TypeKind::Expand(inner, None) => names_in_type(inner, out),
+        TypeKind::Expand(inner, Some(per)) => {
+            names_in_type(inner, out);
+            names_in_type(per, out);
+        }
         TypeKind::Array { elem, .. } | TypeKind::Slice { elem, .. } => names_in_type(elem, out),
         TypeKind::Tuple(parts) => parts.iter().for_each(|p| names_in_type(p, out)),
         TypeKind::Fn { params, ret, .. } => {

@@ -145,7 +145,9 @@ own entity. C++'s and Rust's query takes two component types; Dazzle's, since T-
 any number, each `&T` to read or `&mut T` to write (`world.query<&Position, &mut Velocity>()`),
 which is what lets two systems on different components run side by side in a `parallel`
 block. It runs in the time Dazzle's own two-component query did, once gcc was given loop
-unswitching ([T-0436](../../docs/tasks/T-0436-ecs-query-over-pack-costs-1.md)). Dazzle's is `libs/ecs`, a module of its own; C++'s is `ecs.hpp`; Rust's is
+unswitching ([T-0436](../../docs/tasks/T-0436-ecs-query-over-pack-costs-1.md)), and 10% less with gcc
+since it keeps each storage's row in a tuple of its own, `(..usize per A)`, and stops at the
+first storage without the entity ([T-0520](../../docs/tasks/T-0520-pack-tuple-can-hold-one-value.md)). Dazzle's is `libs/ecs`, a module of its own; C++'s is `ecs.hpp`; Rust's is
 `rust/src/ecs.rs`. Each keeps its storages behind its language's handle to a base: a
 `Box` of an abstract `AnyStorage` in Dazzle, a `unique_ptr<AnyStorage>` in C++, a
 `Box<dyn AnyStorage>` in Rust, and turns one back into the component's storage the

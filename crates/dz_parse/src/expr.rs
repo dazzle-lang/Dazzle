@@ -277,7 +277,19 @@ impl<'a> Parser<'a> {
                 let line_ends = self.line_ends_after_current();
                 self.bump();
                 let end = if !line_ends && self.starts_expr() {
-                    Some(Box::new(self.parse_expr_bp(6)))
+                    let mut end = self.parse_expr_bp(6);
+                    // `..row_of(e) or return false`: the `or` is the operand's. A range
+                    // cannot fail, so `(..x) or y` would only ever be an error, and a pattern
+                    // over a pack, `..x`, wants its `or` per element (spec §8.7, T-0520).
+                    if self.at(TokenKind::Or) {
+                        self.bump();
+                        let clause = self.parse_or_clause();
+                        end = Expr {
+                            span: self.span_from(end.span.start),
+                            kind: ExprKind::Or { expr: Box::new(end), clause: Box::new(clause) },
+                        };
+                    }
+                    Some(Box::new(end))
                 } else {
                     None
                 };

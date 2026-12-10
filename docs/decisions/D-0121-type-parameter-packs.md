@@ -5,6 +5,12 @@ status: decided
 revises: D-0056
 ---
 
+**Amended by T-0520 (2026-12-10, by the user, r249):** a pattern may now hold `or` with a value
+or a way out (`return`, `break`, `continue`, `unreachable`, `panic`), run in the order of
+the pack's types, and may name several tuples of one pack, walked in step; `..R per P` is a
+type repeated per type of a pack it need not name, and `xs: ..R` a pack parameter. Blocks,
+branches and formatting macros stay out of patterns, as below.
+
 **Decided, 2026-11-26, r155 and r156: spec §8.7**, with §5.4, §7.2, §22.3 and §22.11. The user's
 choice: asked for the next task, which was the macro `spawn!`, the user asked why a macro was
 needed at all, and answered that what is needed is "`..T` the same way C++ … already

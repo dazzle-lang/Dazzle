@@ -165,6 +165,13 @@ fn spawn<view  ..A: Send>(entry: fn(..A), args: ..A) -> Thread {
     return start<..A>(entry, ..args)
 }
 
+// One value per type of a pack it need not name, a pattern over two of its tuples, and `or`
+// in a pattern (spec §8.7, T-0520).
+fn rows_of<..A: Pool>(pools: (..A), rows: (..usize per  A), e: i32, xs: ..A?) -> bool {
+    let found = (..pools.row_of(e)  or return false,)
+    return every(..pools.has(rows))
+}
+
 // A parameter the body may write (spec §7.2).
 fn drain<view T: Iterate>(mut it: T, mut  left: i32) {}
 

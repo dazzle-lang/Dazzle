@@ -46,9 +46,9 @@ pub(super) enum Slot<'e> {
         node: Ty,
         lead: bool,
     },
-    /// `..pattern`: the pattern once for each element of the pack's tuple `name`, which
-    /// stands for the element inside it (spec §8.7).
-    Expand { spread: &'e Expr, pattern: &'e Expr, name: Option<String>, pack: ty::Param },
+    /// `..pattern`: the pattern once for each element of the pack's tuples `names`, each
+    /// standing for its element inside it, all walked in step (spec §8.7, T-0520).
+    Expand { spread: &'e Expr, pattern: &'e Expr, names: Vec<String>, pack: ty::Param },
     /// An element of a spread already reported, which fits anything, so the count of the
     /// call's arguments is not reported again (invariant 6).
     Broken(&'e Expr),
@@ -103,33 +103,44 @@ impl Body<'_, '_> {
     /// Whether any of `args` spreads a tuple, or repeats a pattern over a pack.
     pub(super) fn has_tuple_spread(&mut self, args: &[Expr]) -> bool {
         args.iter().any(|a| spread(a).is_some())
-            && args.iter().any(|a| self.expansion(a).is_some() || self.spread_tuple(a).is_some())
+            && args.iter().any(|a| {
+                self.expansion(a).is_some()
+                    || self.mixed_pack_tuples(a).is_some()
+                    || self.spread_tuple(a).is_some()
+            })
     }
 
-    /// `..pattern`, when `a` is one: not a place, and naming one pack's tuple, which it is
-    /// repeated over, or else one pack's types (spec §8.7). The pattern, the tuple's name,
-    /// if it is over one, and the pack.
-    pub(super) fn expansion<'e>(
-        &self,
-        a: &'e Expr,
-    ) -> Option<(&'e Expr, Option<String>, ty::Param)> {
+    /// The tuples of packs a pattern names, each with its pack, in the order first named.
+    fn pack_tuples_in(&self, inner: &Expr) -> Vec<(String, ty::Param)> {
+        let mut names = Vec::new();
+        names_in_expr(inner, &mut names);
+        let mut found: Vec<(String, ty::Param)> = Vec::new();
+        for n in names {
+            let Some(local) = self.local(&n) else { continue };
+            let Some((pack, _)) = pack_of_tuple(&local.ty) else { continue };
+            if !found.iter().any(|(m, _)| *m == n) {
+                found.push((n, pack));
+            }
+        }
+        found
+    }
+
+    /// `..pattern`, when `a` is one: not a place, and naming tuples of one pack, which it is
+    /// repeated over in step, or else one pack's types (spec §8.7, T-0520). The pattern, the
+    /// tuples' names, none when it is over the types alone, and the pack.
+    pub(super) fn expansion<'e>(&self, a: &'e Expr) -> Option<(&'e Expr, Vec<String>, ty::Param)> {
         let inner = spread(a)?;
         if is_place(inner) {
             return None;
         }
-        let mut names = Vec::new();
-        names_in_expr(inner, &mut names);
-        let mut found: Option<(String, ty::Param)> = None;
-        for n in names {
-            let Some(local) = self.local(&n) else { continue };
-            let Some((pack, _)) = pack_of_tuple(&local.ty) else { continue };
-            match &found {
-                Some((m, _)) if *m != n => return None,
-                _ => found = Some((n, pack)),
+        let found = self.pack_tuples_in(inner);
+        if let Some((_, pack)) = found.first() {
+            let pack = pack.clone();
+            // Tuples of two packs may differ in length: not walked together.
+            if found.iter().any(|(_, p)| *p != pack) {
+                return None;
             }
-        }
-        if let Some((name, pack)) = found {
-            return Some((inner, Some(name), pack));
+            return Some((inner, found.into_iter().map(|(n, _)| n).collect(), pack));
         }
         // No tuple to walk: `..A::open(world)` and `..world.set<A>()` repeat over the
         // types of the one pack they name.
@@ -144,9 +155,64 @@ impl Body<'_, '_> {
             }
         }
         match packs.as_slice() {
-            [pack] => Some((inner, None, pack.clone())),
+            [pack] => Some((inner, Vec::new(), pack.clone())),
             _ => None,
         }
+    }
+
+    /// `..x.f(y)` where `x` and `y` are tuples of two packs: each is walked by its own pack,
+    /// whose lengths may differ, so they are not walked together (T-0520). The two names.
+    pub(super) fn mixed_pack_tuples(&self, a: &Expr) -> Option<(String, String)> {
+        let inner = spread(a)?;
+        if is_place(inner) {
+            return None;
+        }
+        let found = self.pack_tuples_in(inner);
+        let (first, pack) = found.first()?;
+        let (other, _) = found.iter().find(|(_, p)| p != pack)?;
+        Some((first.clone(), other.clone()))
+    }
+
+    /// A pattern over tuples of two packs, reported when `report` says so; true when it is one.
+    pub(super) fn refuse_mixed_packs(&mut self, a: &Expr, report: bool) -> bool {
+        let Some((x, y)) = self.mixed_pack_tuples(a) else { return false };
+        if report {
+            self.cx.error_help(
+                codes::BAD_SPREAD,
+                a.span,
+                format!("`{x}` and `{y}` are tuples of two packs"),
+                "walked together, but their lengths may differ",
+                "a pattern walks tuples of one pack in step, each as long as the pack is; give \
+                 the second the first's pack, `(..R per A)`, or repeat the pattern over each on \
+                 its own (spec §8.7)",
+            );
+        }
+        true
+    }
+
+    /// The element locals of a pattern's tuples, bound in a scope the caller has pushed: each
+    /// the element of its own tuple, `(..A)`'s an `A` and `(..R)`'s an `R` in terms of `A`'s,
+    /// as writable as its tuple is.
+    fn bind_elements(
+        &mut self,
+        names: &[String],
+        pack: &ty::Param,
+        span: Span,
+    ) -> Vec<hir::LocalId> {
+        let found: Vec<(Ty, bool)> = names
+            .iter()
+            .map(|n| {
+                let l = self.local(n);
+                let element = l.and_then(|l| pack_of_tuple(&l.ty)).map(|(_, element)| element);
+                let ty = element.unwrap_or_else(|| Ty::Param(pack.element()));
+                (ty, l.is_some_and(|l| l.mutable))
+            })
+            .collect();
+        names
+            .iter()
+            .zip(found)
+            .map(|(n, (ty, mutable))| self.bind(n, ty, mutable, LocalKind::Binding, span))
+            .collect()
     }
 
     /// The pattern of an expansion checked with the pack's name standing for one of its
@@ -155,23 +221,13 @@ impl Body<'_, '_> {
     fn check_pattern(
         &mut self,
         pattern: &Expr,
-        name: Option<&str>,
+        names: &[String],
         pack: &ty::Param,
         want: Option<&Ty>,
         span: Span,
-    ) -> (Checked, Option<hir::LocalId>) {
-        // `(..A)`'s element is `A`'s; `(..R)`'s is `R`, written in terms of `A`'s.
-        let element = name
-            .and_then(|n| self.local(n))
-            .and_then(|l| pack_of_tuple(&l.ty))
-            .map(|(_, element)| element);
+    ) -> (Checked, Vec<hir::LocalId>) {
         self.push();
-        // As writable as the tuple it is read from: under `&mut self`, so is each element.
-        let mutable = name.and_then(|n| self.local(n)).is_some_and(|l| l.mutable);
-        let elem = name.map(|n| {
-            let ty = element.unwrap_or_else(|| Ty::Param(pack.element()));
-            self.bind(n, ty, mutable, LocalKind::Binding, span)
-        });
+        let elem = self.bind_elements(names, pack, span);
         let mut scope = HashMap::new();
         scope.insert(pack.name.to_string(), Ty::Param(pack.element()));
         self.cx.param_scopes.push(scope);
@@ -187,24 +243,28 @@ impl Body<'_, '_> {
         (c, elem)
     }
 
-    /// The tuple an expansion walks, read by its name.
-    fn pattern_over(&mut self, name: Option<&str>, at: Span) -> Option<hir::ExprId> {
-        let name = name?;
-        let seg = PathSegment {
-            span: at,
-            name: Ident { name: name.to_owned(), span: at },
-            generics: Vec::new(),
-        };
-        let path = Path { span: at, segments: vec![seg] };
-        let over = Expr { span: at, kind: ExprKind::Path(path) };
-        Some(self.expr(&over, None).id)
+    /// The tuples an expansion walks, each read by its name.
+    fn pattern_over(&mut self, names: &[String], at: Span) -> Vec<hir::ExprId> {
+        names
+            .iter()
+            .map(|name| {
+                let seg = PathSegment {
+                    span: at,
+                    name: Ident { name: name.to_owned(), span: at },
+                    generics: Vec::new(),
+                };
+                let path = Path { span: at, segments: vec![seg] };
+                let over = Expr { span: at, kind: ExprKind::Path(path) };
+                self.expr(&over, None).id
+            })
+            .collect()
     }
 
     /// The type a pattern makes for each element, without building anything.
-    fn pattern_ty(&mut self, pattern: &Expr, name: Option<&str>, pack: &ty::Param) -> Ty {
+    fn pattern_ty(&mut self, pattern: &Expr, names: &[String], pack: &ty::Param) -> Ty {
         let mark = self.hir.mark();
         let before = self.cx.diags.len();
-        let (c, _) = self.check_pattern(pattern, name, pack, None, pattern.span);
+        let (c, _) = self.check_pattern(pattern, names, pack, None, pattern.span);
         self.hir.rollback(mark);
         self.cx.diags.truncate(before);
         c.ty.defaulted()
@@ -216,12 +276,12 @@ impl Body<'_, '_> {
         &mut self,
         spread_at: Span,
         pattern: &Expr,
-        name: Option<&str>,
+        names: &[String],
         pack: &ty::Param,
         want: Option<&Ty>,
     ) -> Checked {
-        let over = self.pattern_over(name, pattern.span);
-        let (c, elem) = self.check_pattern(pattern, name, pack, want, spread_at);
+        let over = self.pattern_over(names, pattern.span);
+        let (c, elem) = self.check_pattern(pattern, names, pack, want, spread_at);
         self.refuse_uncopyable(c.id, pattern.span);
         let entry = ty::each(pack.clone(), c.ty.defaulted());
         let types = Ty::Tuple(vec![Ty::Param(pack.clone())]);
@@ -238,16 +298,32 @@ impl Body<'_, '_> {
             codes::BAD_SPREAD,
             span,
             "this pattern cannot be repeated over a pack",
-            "a block, a branch, `or` or a formatting macro in a pattern",
-            "a pattern repeated per element is made of calls, operators, fields and literals; \
-             put the rest in a function the pattern calls (spec §8.7)",
+            "a block, a branch or a formatting macro in a pattern",
+            "a pattern repeated per element is made of calls, operators, fields, literals and \
+             `or` with a value or a way out, `x or 0`, `x or return`; put the rest in a \
+             function the pattern calls (spec §8.7)",
         );
     }
 
-    /// Whether every node of a pattern is one monomorphization can copy per element.
+    /// Whether every node of a pattern is one monomorphization can copy per element. A way
+    /// out, `return`, `break` or `continue`, only as what an `or` falls back to (T-0520).
     fn copyable_pattern(&self, e: hir::ExprId) -> bool {
-        let mut ok = true;
+        self.copyable_node(e, false)
+    }
+
+    fn copyable_node(&self, e: hir::ExprId, clause: bool) -> bool {
         let kind = self.hir.kind(e).clone();
+        if matches!(
+            kind,
+            hir::ExprKind::Return(_) | hir::ExprKind::Break(_) | hir::ExprKind::Continue(_)
+        ) && !clause
+        {
+            return false;
+        }
+        let fallback = match &kind {
+            hir::ExprKind::Or { clause: hir::OrClause::Value(v), .. } => Some(*v),
+            _ => None,
+        };
         let mut children = Vec::new();
         if hir::remap_children(&kind, &mut |c| {
             children.push(c);
@@ -257,28 +333,16 @@ impl Body<'_, '_> {
         {
             return false;
         }
-        for c in children {
-            ok &= self.copyable_pattern(c);
-        }
-        ok
+        children.into_iter().all(|c| self.copyable_node(c, Some(c) == fallback))
     }
 
     /// A pattern repeated into a variadic slice parameter, each copy an element of the
     /// array the call builds (spec §7.2, §8.7): checked as one variadic argument is.
     pub(super) fn expand_into_slice(&mut self, a: &Expr, elem_ty: &Ty) -> Option<hir::ExprId> {
-        let (pattern, name, pack) = self.expansion(a)?;
-        let name = name.as_deref();
-        let over = self.pattern_over(name, pattern.span);
-        let element = name
-            .and_then(|n| self.local(n))
-            .and_then(|l| pack_of_tuple(&l.ty))
-            .map(|(_, element)| element);
+        let (pattern, names, pack) = self.expansion(a)?;
+        let over = self.pattern_over(&names, pattern.span);
         self.push();
-        let mutable = name.and_then(|n| self.local(n)).is_some_and(|l| l.mutable);
-        let elem = name.map(|n| {
-            let ty = element.unwrap_or_else(|| Ty::Param(pack.element()));
-            self.bind(n, ty, mutable, LocalKind::Binding, a.span)
-        });
+        let elem = self.bind_elements(&names, &pack, a.span);
         let mut scope = HashMap::new();
         scope.insert(pack.name.to_string(), Ty::Param(pack.element()));
         self.cx.param_scopes.push(scope);
@@ -298,8 +362,12 @@ impl Body<'_, '_> {
     pub(super) fn slots<'e>(&mut self, args: &'e [Expr], report: bool) -> Vec<Slot<'e>> {
         let mut out = Vec::with_capacity(args.len());
         for a in args {
-            if let Some((pattern, name, pack)) = self.expansion(a) {
-                out.push(Slot::Expand { spread: a, pattern, name, pack });
+            if self.refuse_mixed_packs(a, report) {
+                out.push(Slot::Broken(a));
+                continue;
+            }
+            if let Some((pattern, names, pack)) = self.expansion(a) {
+                out.push(Slot::Expand { spread: a, pattern, names, pack });
                 continue;
             }
             let Some((tuple, parts)) = self.spread_tuple(a) else {
@@ -380,9 +448,9 @@ impl Body<'_, '_> {
         match s {
             Slot::Arg(a) => self.expr_quiet(a).defaulted(),
             Slot::Elem { ty, .. } | Slot::Run { ty, .. } => ty.clone(),
-            Slot::Expand { pattern, name, pack, .. } => {
-                let (pattern, name, pack) = (*pattern, name.clone(), pack.clone());
-                ty::each(pack.clone(), self.pattern_ty(pattern, name.as_deref(), &pack))
+            Slot::Expand { pattern, names, pack, .. } => {
+                let (pattern, names, pack) = (*pattern, names.clone(), pack.clone());
+                ty::each(pack.clone(), self.pattern_ty(pattern, &names, &pack))
             }
             Slot::Broken(_) => Ty::Error,
         }
@@ -404,15 +472,14 @@ impl Body<'_, '_> {
             }
             (Slot::Arg(a), None) => self.expr(a, None),
             (Slot::Broken(a), _) => self.hir.expr(a.span, Ty::Error, hir::ExprKind::Error),
-            (Slot::Expand { spread, pattern, name, pack }, _) => {
+            (Slot::Expand { spread, pattern, names, pack }, _) => {
                 // What each copy is held to: the element of the entry the list wants.
                 let each_want = match want {
                     Some(Ty::Each(e)) if e.pack == *pack => Some(e.ty.clone()),
                     Some(Ty::Param(p)) if p == pack => Some(Ty::Param(pack.element())),
                     _ => None,
                 };
-                let name = name.as_deref();
-                let c = self.expand_node(spread.span, pattern, name, pack, each_want.as_ref());
+                let c = self.expand_node(spread.span, pattern, names, pack, each_want.as_ref());
                 if let (Some(w), Ty::Tuple(entry)) = (want.filter(|_| how != Want::Hint), &c.ty) {
                     if let Some(e) = entry.first() {
                         self.expect(w, e, spread.span);
@@ -501,7 +568,9 @@ impl Body<'_, '_> {
     /// One type argument as written after a name, where `..T` passes a pack on (spec §8.7).
     pub(super) fn written_type_arg(&mut self, t: &dz_ast::Type, handle: bool) -> Ty {
         match &t.kind {
-            dz_ast::TypeKind::Expand(inner) => self.cx.lower_expansion(inner, t.span),
+            dz_ast::TypeKind::Expand(inner, per) => {
+                self.cx.lower_expansion(inner, per.as_deref(), t.span)
+            }
             _ => self.cx.lower_checked_type(t, handle),
         }
     }

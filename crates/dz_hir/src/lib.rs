@@ -611,17 +611,18 @@ pub enum ExprKind {
         from: TupleEnd,
         to: TupleEnd,
     },
-    /// `..pattern`: `pattern` once for each type of `pack` (spec §8.7). Over a pack's tuple,
-    /// `over`, the local `elem` stands for the element; repeated over the types alone,
-    /// `..A::open(world)`, there is neither. `types` is `(..A)`, which an instance's
+    /// `..pattern`: `pattern` once for each type of `pack` (spec §8.7). Over a pack's tuples,
+    /// `over`, the local of the same index in `elem` stands for each one's element, all of
+    /// them walked in step (T-0520); repeated over the types alone, `..A::open(world)`, both
+    /// are empty. `types` is `(..A)`, which an instance's
     /// substitution makes the types themselves. It fills the one entry of its list that a
     /// pack does, and its type is the tuple of what the pattern makes. Checked once, as the
     /// generic body is; when the body is copied for an instance, [`map_body_types`] makes
     /// it an [`ExprKind::Expanded`], one copy of `pattern` per type, so nothing after
     /// monomorphization meets one.
     Expand {
-        over: Option<ExprId>,
-        elem: Option<LocalId>,
+        over: Vec<ExprId>,
+        elem: Vec<LocalId>,
         pack: ty::Param,
         types: Ty,
         pattern: ExprId,
@@ -856,35 +857,40 @@ fn expand_patterns(b: &mut Body, f: &dyn Fn(&Ty) -> Ty) {
             Ty::Tuple(parts) if known(&parts) => parts,
             _ => continue,
         };
-        // The pack's tuple and its elements' types, which are the pack's types only where the
-        // tuple is `(..A)` itself rather than `(..R)`.
-        let tuple = match over {
-            Some(over) => {
-                let place = match b.expr(over).kind {
-                    ExprKind::Move(p) => p,
-                    _ => over,
-                };
-                match b.ty(place) {
-                    Ty::Tuple(held) if held.len() == parts.len() && known(held) => {
-                        Some((place, held.clone()))
-                    }
-                    _ => continue,
+        // The pack's tuples and their elements' types, which are the pack's types only where
+        // a tuple is `(..A)` itself rather than `(..R)`.
+        let mut tuples = Vec::with_capacity(over.len());
+        for o in &over {
+            let place = match b.expr(*o).kind {
+                ExprKind::Move(p) => p,
+                _ => *o,
+            };
+            match b.ty(place) {
+                Ty::Tuple(held) if held.len() == parts.len() && known(held) => {
+                    tuples.push((place, held.clone()))
                 }
+                _ => break,
             }
-            None => None,
-        };
+        }
+        if tuples.len() != over.len() {
+            continue;
+        }
         let mut copies = Vec::with_capacity(parts.len());
         for (index, part) in parts.iter().enumerate() {
             let mut map = HashMap::new();
             map.insert(pack.element().id, part.clone());
-            let read = match (elem, &tuple) {
-                (Some(local), Some((place, held))) => {
-                    Some(Element { local, place: *place, index, ty: held[index].clone() })
-                }
-                _ => None,
-            };
+            let reads: Vec<Element> = elem
+                .iter()
+                .zip(&tuples)
+                .map(|(local, (place, held))| Element {
+                    local: *local,
+                    place: *place,
+                    index,
+                    ty: held[index].clone(),
+                })
+                .collect();
             let types = |t: &Ty| f(&ty::substitute(t, &map));
-            copies.push(copy_tree(b, pattern, &types, read.as_ref()));
+            copies.push(copy_tree(b, pattern, &types, &reads));
         }
         b.exprs[id.index()].kind = ExprKind::Expanded(copies);
     }
@@ -928,12 +934,12 @@ struct Element {
     ty: Ty,
 }
 
-/// A copy of the tree at `e`, with its types mapped by `types` and the element local read
+/// A copy of the tree at `e`, with its types mapped by `types` and each element local read
 /// from its tuple (spec §8.7). The checker allows in a pattern only what this copies.
-fn copy_tree(b: &mut Body, e: ExprId, types: &dyn Fn(&Ty) -> Ty, read: Option<&Element>) -> ExprId {
+fn copy_tree(b: &mut Body, e: ExprId, types: &dyn Fn(&Ty) -> Ty, read: &[Element]) -> ExprId {
     let mut node = b.expr(e).clone();
-    if let (ExprKind::Local(l), Some(element)) = (&node.kind, read) {
-        if *l == element.local {
+    if let ExprKind::Local(l) = &node.kind {
+        if let Some(element) = read.iter().find(|x| x.local == *l) {
             let base = copy_tree(b, element.place, &|t| t.clone(), read);
             node.kind = ExprKind::TupleIndex { base, index: element.index };
             node.ty = element.ty.clone();
@@ -953,8 +959,9 @@ fn push_expr(b: &mut Body, e: Expr) -> ExprId {
 }
 
 /// `kind` with each node it holds replaced by `f`'s answer, for the kinds a pattern may
-/// be made of (spec §8.7). `None` for one that holds a block, a local or a jump, which a
-/// pattern may not.
+/// be made of (spec §8.7). `None` for one that holds a block, which a pattern may not. An
+/// `or` with a value or `unreachable`, and the jumps its value may be, are mapped: a pattern
+/// may hold them (T-0520), and [`is_jump`] tells a caller that wants none apart.
 pub fn remap_children(kind: &ExprKind, f: &mut dyn FnMut(ExprId) -> ExprId) -> Option<ExprKind> {
     use ExprKind as K;
     Some(match kind {
@@ -1036,19 +1043,36 @@ pub fn remap_children(kind: &ExprKind, f: &mut dyn FnMut(ExprId) -> ExprId) -> O
             };
             K::Call { callee, args: all(args, f) }
         }
+        K::Or { operand, clause } => {
+            let operand = f(*operand);
+            let clause = match clause {
+                OrClause::Value(v) => OrClause::Value(f(*v)),
+                OrClause::Unreachable => OrClause::Unreachable,
+                OrClause::Block { .. } | OrClause::Ignore => return None,
+            };
+            K::Or { operand, clause }
+        }
+        K::Return(x) => K::Return(x.map(&mut *f)),
+        K::Break(l) => K::Break(*l),
+        K::Continue(l) => K::Continue(*l),
         K::Block(_)
         | K::If { .. }
         | K::IfLet { .. }
         | K::Switch { .. }
         | K::Guarded { .. }
         | K::Formatted { .. }
-        | K::Or { .. }
-        | K::Return(_)
-        | K::Break(_)
-        | K::Continue(_)
         | K::SpreadRest { .. }
         | K::Expand { .. } => return None,
     })
+}
+
+/// Whether a node leaves where it is: `return`, `break`, `continue`, or an `or` whose
+/// clause may.
+pub fn is_jump(kind: &ExprKind) -> bool {
+    matches!(
+        kind,
+        ExprKind::Return(_) | ExprKind::Break(_) | ExprKind::Continue(_) | ExprKind::Or { .. }
+    )
 }
 
 /// The compile-time questions every type answers (spec §5.5).

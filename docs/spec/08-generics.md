@@ -386,8 +386,16 @@ let t = spawn(physics_thread, inbox, outbox)      // A is the pack Inbox, Outbox
 - **`..R`, where `R` names the pack, is `R` once for each of its types**: `(..T?)` with `T`
   the pack `i32, f64` is `(i32?, f64?)`. In `R`, `T` is one type of the pack, with the pack's
   bounds.
+- **`..R per P` is `R` once for each type of the pack `P`**, where `R` need not name it:
+  `rows: (..usize per A)` holds a `usize` for each type of `A`, so a struct can keep a value
+  per element of its pack, as a query keeps a row per storage. It is the type a pattern over
+  `A` makes when what it makes does not depend on the element, `(..pools.len(),)`.
+  `[DECIDED — T-0520]`
 - **A pack parameter**, `args: ..T` where `T` is a pack, is the function's variadic parameter
   (§7.2): at most one of either kind, after the fixed parameters, any after it passed by name.
+  `xs: ..R`, where `R` names the pack, takes one `R` for each of its types, and the body sees
+  `(..R)`: `fn all<..T>(xs: ..T?)` called as `all(a, b)` with `a: i32?` and `b: f64?` makes `T`
+  the pack `i32, f64`.
   `xs: ..T` is a variadic slice when `T` is any other type. As a value the function takes the
   pack's types as parameters of their own: `spawn<Inbox, Outbox>` is a
   `fn(fn(Inbox, Outbox), Inbox, Outbox) -> Thread`.
@@ -400,8 +408,21 @@ let t = spawn(physics_thread, inbox, outbox)      // A is the pack Inbox, Outbox
   `describe` on each and passes the results. The pattern is checked once, against the pack's
   bounds (§8.1), and compiled once per element. It may stand wherever a spread may, and in a
   variadic slice parameter, where it folds: `total(..args.size())` sums the sizes. It is made
-  of calls, operators, fields and literals; a block, a branch, `or` or a formatting macro goes
-  in a function the pattern calls. It takes an element where it moves one, and the tuple with
+  of calls, operators, fields, literals and `or`; a block, a branch or a formatting macro goes
+  in a function the pattern calls.
+- **A pattern may name several tuples of one pack**, and walks them in step, each name
+  standing for its own tuple's element: `..pools.value(rows)`, with `pools: (..A)` and
+  `rows: (..usize per A)`, reads each pool at its own row. They are of one pack, so they are
+  as long as each other, checked once where the pattern is written. Tuples of two packs, whose
+  lengths may differ, are not walked together (`DZ0903`). `[DECIDED — T-0520]`
+- **`or` in a pattern** takes, after it, a value, `..pools.row_of(e) or 0`, or a way out:
+  `return`, `break`, `continue`, `unreachable` or `panic`. A block, `or { … }`, is not a
+  pattern's. The copies run in the order of the pack's types, so a way out leaves after the
+  copies before it have run: `rows = (..pools.row_of(e) or return false,)` asks no pool after
+  the first that lacks `e`, and `rows` is written only when every pool has it. A value a copy
+  made before the way out is dropped on it. It lets a pattern call a fallible function,
+  `(..A::open(world) or return,)`, each failure passed on. A leading `..` takes an `or` with its
+  operand, `..x or y` is `..(x or y)`, since a range cannot fail. `[DECIDED — T-0520]` It takes an element where it moves one, and the tuple with
   it. A tuple typed `(..R)`, such as a field `(..A::Pool)`, is walked as `(..A)` is, each
   element an `R`, and an element is as writable as its tuple. A one-entry tuple takes its
   comma, `(..e,)`, since `(..e)` is a parenthesised range.

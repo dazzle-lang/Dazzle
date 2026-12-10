@@ -10,33 +10,24 @@ pub trait Fetch {
 
     fn len(&self) -> usize
 
-    /// Makes this the storage the query walks if it is `length` long and `taken` says no
-    /// storage before it is, once, when the query starts; answers whether it did.
-    fn mark(&mut self, length: usize, taken: &mut bool) -> bool
+    /// The entity in each row.
+    fn entities(&self) -> &[]Entity in self
 
-    /// The entity in each row if this is the storage the query walks, and none if not.
-    fn entities_if(&self) -> &[]Entity in self
+    /// The row holding `entity`'s value, if this storage has one.
+    fn row_of(&self, entity: Entity) -> usize?
 
-    /// Whether this storage has `entity`, the one at row `at` of the storage the query walks,
-    /// keeping its row for `fetch`. The walked storage has it at `at`, with no probe.
-    fn find(&mut self, entity: Entity, at: usize) -> bool
-
-    /// The value in the row `find` kept.
-    fn fetch(&mut self) -> Item in self
+    /// The value in `row`.
+    fn fetch(&mut self, row: usize) -> Item in self
 }
 
 pub view struct Read<T> {
     pub(module) storage: &Storage<T>
-    pub(module) row:     usize = 0
-    pub(module) walks:   bool = false
 
     tie @items = storage
 }
 
 pub view struct Write<T> {
     pub(module) storage: &mut Storage<T>
-    pub(module) row:     usize = 0
-    pub(module) walks:   bool = false
 
     tie @items = storage
 }
@@ -48,29 +39,15 @@ impl<T> Fetch for Read<T> {
         return storage.len()
     }
 
-    fn mark(&mut self, length: usize, taken: &mut bool) -> bool {
-        walks = !taken && storage.len() == length
-        taken = taken || walks
-        return walks
-    }
-
-    fn entities_if(&self) -> &[]Entity in self {
-        if !walks {
-            return NO_ENTITIES
-        }
+    fn entities(&self) -> &[]Entity in self {
         return storage.entities()
     }
 
-    fn find(&mut self, entity: Entity, at: usize) -> bool {
-        if walks {
-            row = at
-            return true
-        }
-        row = storage.row_of(entity) or return false
-        return true
+    fn row_of(&self, entity: Entity) -> usize? {
+        return storage.row_of(entity)
     }
 
-    fn fetch(&mut self) -> &T in self {
+    fn fetch(&mut self, row: usize) -> &T in self {
         return storage.value(row)
     }
 }
@@ -82,29 +59,15 @@ impl<T> Fetch for Write<T> {
         return storage.len()
     }
 
-    fn mark(&mut self, length: usize, taken: &mut bool) -> bool {
-        walks = !taken && storage.len() == length
-        taken = taken || walks
-        return walks
-    }
-
-    fn entities_if(&self) -> &[]Entity in self {
-        if !walks {
-            return NO_ENTITIES
-        }
+    fn entities(&self) -> &[]Entity in self {
         return storage.entities()
     }
 
-    fn find(&mut self, entity: Entity, at: usize) -> bool {
-        if walks {
-            row = at
-            return true
-        }
-        row = storage.row_of(entity) or return false
-        return true
+    fn row_of(&self, entity: Entity) -> usize? {
+        return storage.row_of(entity)
     }
 
-    fn fetch(&mut self) -> &mut T in self {
+    fn fetch(&mut self, row: usize) -> &mut T in self {
         return storage.value_at(row)
     }
 }
@@ -140,10 +103,17 @@ impl<T> Access for &mut T {
 /// others probed by entity. Holds views of the storages, so nothing that could move them may
 /// run while it is in use; reading and writing through it moves nothing, so two queries over
 /// the same storages may be nested (spec §6.7).
+///
+/// Each storage is probed once per row: the row each has the entity at is kept in `rows`, one
+/// per storage (`..usize per A`, spec §8.7), and the walked storage answers from the row the
+/// query is at.
 pub view struct Query<view ..A: Access> {
     pub(module) pools: (..A::Pool)
-    row:               usize = 0
-    entity:            Entity = Entity{ index: 0, generation: 0 }
+    /// Which storage the query walks: the shortest, chosen when it starts.
+    walks: (..bool per A)
+    /// Each storage's row for the entity at `row` of the walked one.
+    rows: (..usize per A)
+    row:  usize = 0
     /// The entity in each row of the storage walked, found once, when the query starts. No
     /// storage can change while the query holds it, so its length is how many rows there
     /// are; reading it from here, not from a copy, lets the C compiler drop the check of
@@ -155,22 +125,24 @@ pub view struct Query<view ..A: Access> {
     pub(module) fn start(&mut self) {
         let length = shortest(..pools.len())
         let mut taken = false
-        let _ = any(..pools.mark(length, &mut taken))
-        walked = longest(..pools.entities_if())
+        walks = (..first_of(pools.len() == length, &mut taken),)
+        walked = longest(..entities_if(&pools, walks))
         self.seek()
     }
 
-    /// Move to the first row at or after `row` whose entity every storage has. Each storage's
-    /// `find` tests whether it is the one walked, which never changes in the loop: the C
-    /// compiler makes one loop per answer, gcc since `dz` asks it to (T-0436).
+    /// Move to the first row at or after `row` whose entity every storage has.
     pub(module) fn seek(&mut self) {
-        while row < walked.len() {
-            entity = walked[row]
-            if every(..pools.find(entity, row)) {
-                return
-            }
+        while row < walked.len() && !self.found() {
             row += 1
         }
+    }
+
+    /// Whether every storage has the entity at `row`, keeping each one's row; the storages
+    /// after the first that lacks it are not probed.
+    fn found(&mut self) -> bool {
+        let entity = walked[row]
+        rows = (..row_in(&pools, walks, entity, row) or return false,)
+        return true
     }
 }
 
@@ -182,13 +154,36 @@ impl<view ..A: Access> Iterate for Query<..A> {
     }
 
     fn get(&mut self) -> Item in self {
-        return (entity, ..pools.fetch())
+        return (walked[row], ..pools.fetch(rows))
     }
 
     fn advance(&mut self) {
         row += 1
         self.seek()
     }
+}
+
+/// Whether a storage `fits` to be walked and none before it was: the first of the shortest.
+fn first_of(fits: bool, taken: &mut bool) -> bool {
+    let walks = !taken && fits
+    taken = taken || walks
+    return walks
+}
+
+/// The entity in each row of the storage the query walks, and none for the others.
+fn entities_if<view P: Fetch>(pool: &P, walks: bool) -> &[]Entity in pool {
+    if !walks {
+        return NO_ENTITIES
+    }
+    return pool.entities()
+}
+
+/// The row `entity` is at in `pool`: the walked storage has it at `at`, with no probe.
+fn row_in<view P: Fetch>(pool: &P, walks: bool, entity: Entity, at: usize) -> usize? {
+    if walks {
+        return at
+    }
+    return pool.row_of(entity)
 }
 
 fn shortest(lengths: ..usize) -> usize {
@@ -213,20 +208,4 @@ fn longest(slices: ..&[]Entity) -> &[]Entity in slices {
         }
     }
     return found
-}
-
-fn every(answers: ..bool) -> bool {
-    let mut all = true
-    for yes in answers {
-        all = all && yes
-    }
-    return all
-}
-
-fn any(answers: ..bool) -> bool {
-    let mut some = false
-    for yes in answers {
-        some = some || yes
-    }
-    return some
 }

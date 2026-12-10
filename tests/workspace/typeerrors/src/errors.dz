@@ -2160,6 +2160,39 @@ fn pattern_with_a_macro<..A: Format>(args: ..A) {
 // §8.7: DZ0902 — `..R` names a pack, and `countof` takes one.
 fn pattern_of_no_pack(_x: (..i32?)) {}
 
+// §8.7, T-0520: DZ0902 — `per` takes a pack.
+fn per_no_pack<T>(_x: (..i32 per T)) {}
+
+// §8.7, T-0520: DZ0903 — a pattern walks tuples of one pack together, since two packs may
+// differ in length; and an `or` in a pattern takes a value or a way out, not a block.
+struct TwoPacks<..A> {
+    pub left: (..A)
+
+    pub fn mixed<..B>(&self, right: (..B)) -> usize {
+        return pack_count(..pair_of(&left, &right))
+    }
+}
+
+fn pair_of<X, Y>(_x: &X, _y: &Y) -> bool {
+    return true
+}
+
+fn pack_count(bs: ..bool) -> usize {
+    return bs.len()
+}
+
+fn maybe_of<T>(_x: &T) -> i32? {
+    return none
+}
+
+fn int_count(xs: ..i32) -> usize {
+    return xs.len()
+}
+
+fn pattern_or_block<..A>(args: ..A) -> usize {
+    return int_count(..maybe_of(&args) or { 0 })
+}
+
 fn count_of_a_type() -> usize {
     return countof(i32)
 }

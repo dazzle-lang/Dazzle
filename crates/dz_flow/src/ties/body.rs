@@ -5924,19 +5924,20 @@ impl Analysis<'_> {
             // A pattern over a pack: its tuple, then the pattern, whose value is what the
             // expansion holds.
             hir::ExprKind::Expand { over, elem, pattern, .. } => {
-                // A pattern that takes the element took the tuple, and has nothing in place.
-                let moved = over.is_some_and(|over| {
-                    matches!(self.body.expr(over).kind, hir::ExprKind::Move(_))
-                });
-                let tuple = over.map(|over| self.expr(over));
-                if let (Some(elem), Some(tuple), false) = (elem, tuple, moved) {
-                    self.elements.insert(elem, tuple.places.clone());
-                    self.state.insert(elem, tuple);
+                // Each tuple walked: a pattern that takes the element took the tuple, and has
+                // nothing in place.
+                for (o, el) in over.iter().zip(&elem) {
+                    let moved = matches!(self.body.expr(*o).kind, hir::ExprKind::Move(_));
+                    let tuple = self.expr(*o);
+                    if !moved {
+                        self.elements.insert(*el, tuple.places.clone());
+                        self.state.insert(*el, tuple);
+                    }
                 }
                 let value = self.expr(pattern);
-                if let Some(elem) = elem {
-                    self.elements.remove(&elem);
-                    self.state.remove(&elem);
+                for el in &elem {
+                    self.elements.remove(el);
+                    self.state.remove(el);
                 }
                 value
             }

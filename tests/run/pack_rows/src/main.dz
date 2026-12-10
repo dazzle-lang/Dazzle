@@ -1,0 +1,147 @@
+// A query keeping one row per pool of a pack (spec §8.7, T-0520): `(..usize per A)` holds a
+// `usize` for each type of `A`; `..pools.at(rows)` walks the pools and the rows together; and
+// `..pools.row_of(e) or return false` stops at the first pool without the entity. Also `or`
+// with a value per element, a fallible call per element passing its error on, a pack
+// parameter `xs: ..T?`, and a value made for a list dropped when a later entry leaves.
+
+trait Pool {
+    fn row_of(&self, e: i32) -> usize?
+    fn at(&self, row: usize) -> i32
+}
+
+struct Evens {
+    pub base: i32
+}
+
+impl Pool for Evens {
+    fn row_of(&self, e: i32) -> usize? {
+        println!("  evens asked {}", e)
+        if e % 2 == 0 {
+            return (e / 2) as usize
+        }
+        return none
+    }
+
+    fn at(&self, row: usize) -> i32 {
+        return base + row as i32
+    }
+}
+
+struct Threes {
+    pub base: i32
+}
+
+impl Pool for Threes {
+    fn row_of(&self, e: i32) -> usize? {
+        println!("  threes asked {}", e)
+        if e % 3 == 0 {
+            return (e / 3) as usize
+        }
+        return none
+    }
+
+    fn at(&self, row: usize) -> i32 {
+        return base + row as i32
+    }
+}
+
+struct Query<..A: Pool> {
+    pub pools: (..A)
+    pub rows:  (..usize per A)
+
+    pub fn found(&mut self, e: i32) -> bool {
+        rows = (..pools.row_of(e) or return false,)
+        return true
+    }
+
+    pub fn value(&self) -> i32 {
+        return sum(..pools.at(rows))
+    }
+
+    pub fn or_zero(&self, e: i32) -> (..usize per A) {
+        return (..pools.row_of(e) or 0,)
+    }
+}
+
+fn sum(xs: ..i32) -> i32 {
+    let mut t = 0
+    for x in xs {
+        t += x
+    }
+    return t
+}
+
+fn opened(n: i32) !-> i32 {
+    if n < 0 {
+        return error(1, "negative")
+    }
+    return n * 10
+}
+
+fn open_all<..T>(xs: ..T) !-> i32 {
+    let _got = (..opened(weight(xs)) or return,)
+    return 1
+}
+
+fn weight<T>(_x: T) -> i32 {
+    return 0 - 1
+}
+
+fn how_many<..T>(xs: ..T?) -> usize {
+    return countof(T) * 10 + present(..(xs != none))
+}
+
+fn present(found: ..bool) -> usize {
+    let mut n: usize = 0
+    for f in found {
+        if f {
+            n += 1
+        }
+    }
+    return n
+}
+
+struct Noisy {
+    pub n: i32
+}
+
+impl Drop for Noisy {
+    fn drop(&mut self) {
+        println!("drop {}", n)
+    }
+}
+
+fn make(n: i32, ok: bool) -> Noisy? {
+    if !ok {
+        return none
+    }
+    return Noisy{ n: n }
+}
+
+fn pair(second: bool) -> i32 {
+    let both = (make(1, true) or return 0, make(2, second) or return 1)
+    return both.0.n + both.1.n
+}
+
+fn main() {
+    let mut q = Query<Evens, Threes>{ pools: (Evens{ base: 100 }, Threes{ base: 200 }), rows: (0, 0) }
+    for e in [3, 4, 6] {
+        println!("{}:", e)
+        if q.found(e) {
+            println!("  rows {} {}, value {}", q.rows.0, q.rows.1, q.value())
+        }
+    }
+    let z = q.or_zero(4)
+    println!("or zero {} {}", z.0, z.1)
+
+    let x = open_all(1, 2.5) or 7
+    println!("opened {}", x)
+
+    let a: i32? = 1
+    let b: f64? = none
+    let c: bool? = true
+    println!("how many {}", how_many(a, b, c))
+
+    println!("pair {}", pair(true))
+    println!("pair {}", pair(false))
+}

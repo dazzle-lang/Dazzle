@@ -3191,6 +3191,48 @@ fn add_pair(a: i32, b: i32) -> i32 {
     return a + b
 }
 
+// §8.7, T-0520: a tuple of one value per type of a pack it does not name, `(..usize per A)`;
+// a pattern walking two tuples of one pack in step; `or` in a pattern, with a value and with
+// a way out; and a pack parameter `xs: ..T?`, one `T?` for each type of `T`.
+trait RowPool {
+    fn row_of(&self, e: i32) -> usize?
+    fn at(&self, row: usize) -> i32
+}
+
+struct RowQuery<..A: RowPool> {
+    pub pools: (..A)
+    pub rows: (..usize per A)
+
+    pub fn found(&mut self, e: i32) -> bool {
+        rows = (..pools.row_of(e) or return false,)
+        return true
+    }
+
+    pub fn total(&self) -> i32 {
+        return row_sum(..pools.at(rows))
+    }
+
+    pub fn either(&self, e: i32) -> (..usize per A) {
+        return (..pools.row_of(e) or 0,)
+    }
+}
+
+fn row_sum(xs: ..i32) -> i32 {
+    let mut t = 0
+    for x in xs {
+        t += x
+    }
+    return t
+}
+
+fn present_count<..T>(xs: ..T?) -> usize {
+    return countof(T) + xs_seen(..(xs != none))
+}
+
+fn xs_seen(bs: ..bool) -> usize {
+    return bs.len()
+}
+
 // §8.7: a pack on a struct and on an implementation, its length, a function taking one as a
 // value, a pattern repeated per element in a value and in a type, and a tuple with a pack
 // and more spread.

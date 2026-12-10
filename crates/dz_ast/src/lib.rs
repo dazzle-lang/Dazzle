@@ -720,8 +720,9 @@ pub enum TypeKind {
     Tuple(Vec<Type>),
     /// `..T`: a pack's types, spliced into the list it is written in — a tuple's elements, a
     /// function type's parameters, a generic's arguments (spec §8.7). Parsed anywhere a type
-    /// is; the checker refuses it outside a list.
-    Expand(Box<Type>),
+    /// is; the checker refuses it outside a list. With `per P`, `..usize per A`, the type is
+    /// repeated once for each type of the pack `P`, which it need not name (T-0520).
+    Expand(Box<Type>, Option<Box<Type>>),
     Fn {
         params: Vec<Type>,
         /// Each parameter's name, where one is written: `fn(world: &mut World)`. A function

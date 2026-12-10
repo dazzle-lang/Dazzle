@@ -848,7 +848,10 @@ pub fn type_str(t: &Type) -> String {
         TypeKind::Tuple(elems) => {
             format!("({})", elems.iter().map(type_str).collect::<Vec<_>>().join(", "))
         }
-        TypeKind::Expand(inner) => format!("..{}", type_str(inner)),
+        TypeKind::Expand(inner, per) => match per {
+            Some(p) => format!("..{} per {}", type_str(inner), type_str(p)),
+            None => format!("..{}", type_str(inner)),
+        },
         TypeKind::Fn {
             params,
             param_names,

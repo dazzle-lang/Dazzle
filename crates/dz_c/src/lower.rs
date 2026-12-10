@@ -599,6 +599,9 @@ impl<'g, 'a> Lower<'g, 'a> {
             if let ExprKind::Local(l) = kind {
                 return known.contains(l);
             }
+            if hir::is_jump(kind) {
+                return false;
+            }
             let mut ok = true;
             let mapped = hir::remap_children(kind, &mut |c| {
                 ok = ok && expr(body, c, known);
@@ -3870,9 +3873,19 @@ impl<'g, 'a> Lower<'g, 'a> {
         // A pack's spread and copies are entries of their own (spec §8.7).
         let items = self.flat_items(args);
         let tys: Vec<Ty> = items.iter().map(|it| self.item_ty(it)).collect();
+        // Whether an entry after this one may leave, `make(2) or return`: a value this one
+        // makes is not yet anyone's, so the way out must drop it (spec §6.4).
+        let leaves_after: Vec<bool> = (0..items.len())
+            .map(|i| {
+                items[i + 1..]
+                    .iter()
+                    .any(|it| matches!(*it, ArgItem::Expr(a) if self.is_control(a)))
+            })
+            .collect();
+        let mut held_for_exit: Vec<String> = Vec::new();
         let mut spread_bases: HashMap<ExprId, (Expr, bool)> = HashMap::new();
         let mut vals: Vec<Expr> = Vec::new();
-        for item in &items {
+        for (i, item) in items.iter().enumerate() {
             let before = self.out.last().map_or(0, Vec::len);
             let v = match *item {
                 ArgItem::Elem { spread, index } => {
@@ -3929,6 +3942,22 @@ impl<'g, 'a> Lower<'g, 'a> {
                     }
                 }
             };
+            // A value made here, with a drop, before an entry that may leave: held in a local
+            // the way out drops, until the list takes it.
+            let v = match *item {
+                ArgItem::Expr(a) if leaves_after[i] && self.made_fresh(a) => {
+                    match self.g.drop_glue(&tys[i]) {
+                        Some(glue) => {
+                            let t = if is_lvalue(&v) { v } else { self.temp_of(&tys[i], v) };
+                            held_for_exit.push(t.clone().addr().text());
+                            self.stmt_drops.push((t.clone().addr(), glue));
+                            t
+                        }
+                        None => v,
+                    }
+                }
+                _ => v,
+            };
             let lifted = self.out.last().map_or(0, Vec::len) > before;
             if lifted && !vals.is_empty() {
                 // Something before this argument may read what its lifted work changes: the
@@ -3970,7 +3999,25 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
             }
         }
+        // Taken by the list now: nothing drops them but what they went into.
+        if !held_for_exit.is_empty() {
+            self.stmt_drops.retain(|(p, _)| !held_for_exit.contains(&p.text()));
+        }
         vals
+    }
+
+    /// Whether `e` makes a value of its own, which no place holds yet: a call, a literal, or
+    /// `or` taking one out of a call. A place read is dropped by its scope instead.
+    fn made_fresh(&self, e: ExprId) -> bool {
+        match &self.body.expr(e).kind {
+            ExprKind::Call { .. }
+            | ExprKind::StructLit { .. }
+            | ExprKind::Tuple(_)
+            | ExprKind::ArrayLit(_)
+            | ExprKind::UnionVariant { .. } => true,
+            ExprKind::Or { operand, .. } => self.made_fresh(*operand),
+            _ => false,
+        }
     }
 
     /// The entries `args` stand for: a pack's copies each, and a spread's elements each, as

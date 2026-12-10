@@ -2,13 +2,19 @@
 id: T-0520
 title: A pack's tuple can hold one value per element and be read beside the pack
 milestone: M12
-status: open
+status: done
 kind: feature
 area: language
 ---
 
-**Decided 2026-12-10, being built.** Proposed 2026-12-09; the user settled the design on
-2026-12-10, in "Settled so far" below, which overrides the sketch and the questions above it.
+**Done 2026-12-10, r249.** Proposed 2026-12-09; the user settled the design on 2026-12-10, in
+"Settled so far" below, which overrides the sketch and the questions above it. Built as
+settled: `(..R per P)`, patterns over several tuples of one pack (two packs are DZ0903),
+`or` with a value or a way out in a pattern, `..x or y` read as `..(x or y)`, and `xs: ..R`
+pack parameters. Building it found a leak, now fixed: a value made for an argument list or a
+tuple was not dropped when a later entry left by `or return`. The three ECS queries now keep
+their rows in `(..usize per A)`: 10% fewer instructions with gcc on `ecs` and `ecs_frames`,
+3% with clang, the same checksums.
 
 ## The problem
 
@@ -148,4 +154,9 @@ helper per use, or the rule relaxed.
 | A repeated type: the DZ0902 for `..usize?` | `crates/dz_check/src/lib.rs`, `lower_expansion` |
 | Patterns over a pack's tuple: which tuple a pattern walks, its type, its expansion | `crates/dz_check/src/check/packs.rs`: `check_pattern`, `pattern_over`, `pattern_ty`, `expand_node`; then `hir::ExprKind::Expand`, copied per element by `dz_mono` |
 | A pack's element named by position (DZ0902) | `crates/dz_check/src/check.rs`, the tuple field access |
+| `per`: parsed, printed, lowered | `crates/dz_parse/src/ty.rs`, `TypeKind::Expand`'s second field; `crates/dz_check/src/lib.rs`, `lower_expansion` |
+| Several tuples in a pattern; two packs refused | `packs.rs`: `pack_tuples_in`, `expansion`, `refuse_mixed_packs`; `hir::ExprKind::Expand`'s `over` and `elem` lists |
+| `or` in a pattern | `packs.rs`, `copyable_node`; `dz_hir`'s `remap_children` and `is_jump`; the parser's prefix `..` in `crates/dz_parse/src/expr.rs` |
+| Drops on a way out of a list | `crates/dz_c/src/lower.rs`, `args_in_order`, `made_fresh` |
+| Tests | `tests/run/pack_rows`; typed.dz's `RowQuery`; errors.dz's `per_no_pack`, `TwoPacks`, `pattern_or_block` |
 | The two queries fixed by hand | `tests/bench_programs/ecs/libs/ecs/src/query.dz` (T-0436), `examples/ecs/src/query.dz` |

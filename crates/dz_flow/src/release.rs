@@ -837,7 +837,7 @@ impl Frees<'_, '_> {
                 self.d.only_frees(self.body.ty(e)) && self.expr(*inner)
             }
             K::Expand { over, pattern, .. } => {
-                let over = over.map_or(true, |o| self.expr(o));
+                let over = over.iter().all(|o| self.expr(*o));
                 self.d.only_frees(self.body.ty(e)) && over && self.expr(*pattern)
             }
             K::Expanded(copies) => all(copies),

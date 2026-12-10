@@ -1,0 +1,6 @@
+[module]
+name    = "pack_rows"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

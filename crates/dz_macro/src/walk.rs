@@ -208,7 +208,11 @@ pub(crate) fn ty<H: Hooks>(h: &mut H, t: &mut Type) {
         | TypeKind::OwnPtr { inner, .. }
         | TypeKind::Ref { inner, .. }
         | TypeKind::Optional(inner)
-        | TypeKind::Expand(inner) => ty(h, inner),
+        | TypeKind::Expand(inner, None) => ty(h, inner),
+        TypeKind::Expand(inner, Some(per)) => {
+            ty(h, inner);
+            ty(h, per);
+        }
         TypeKind::Array { size, elem } => {
             expr(h, size);
             ty(h, elem);

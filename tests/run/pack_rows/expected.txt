@@ -1,0 +1,19 @@
+3:
+  evens asked 3
+4:
+  evens asked 4
+  threes asked 4
+6:
+  evens asked 6
+  threes asked 6
+  rows 3 2, value 305
+  evens asked 4
+  threes asked 4
+or zero 2 0
+opened 7
+how many 32
+drop 2
+drop 1
+pair 3
+drop 1
+pair 1
