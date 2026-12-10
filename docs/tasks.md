@@ -502,7 +502,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0545](tasks/T-0545-parallel-block-let-inside-loop-refused.md)** "A parallel block's let inside a loop is refused as moved twice, naming result·" · bug, ownership
 - **[T-0546](tasks/T-0546-call-through-function-value-in-parallel.md)** A call through a function value in a parallel block checks clean, then the C backend refuses it · bug, backend
 
-## M22 — Placement finished (6 open)
+## M22 — Placement finished (7 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0480](tasks/T-0480-measure-region-stack-last-changes-on.md)** Measure the region stack's last changes on Windows · feature, memory
@@ -510,6 +510,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0498](tasks/T-0498-project-path-with-space-breaks-clang.md)** A project path with a space breaks clang's ThinLTO link, and turns LTO off for every project · bug, build
 - **[T-0509](tasks/T-0509-json-14-slower-than-0-4.md)** "json is 14% slower than 0.4 on Windows: find why and fix it" · feature, memory
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
+- **[T-0551](tasks/T-0551-slots-get-transparent-huge-pages-on.md)** Slots get transparent huge pages on Linux, about 1 MiB more for each array in one · feature, memory
 
 ## none — not scheduled (17 open)
 
