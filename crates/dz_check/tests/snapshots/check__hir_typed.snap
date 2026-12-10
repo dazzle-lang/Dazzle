@@ -29407,6 +29407,44 @@ body fn carried_struct -> f32
         case #1 bind _
           block
             float 0: f32
+body fn quartered -> i32
+  param _0 x: i32
+  block
+    return: !
+      binary /: i32
+        local _0 x: i32
+        int 4: i32
+body fn through_an_address -> i32
+  param _0 p: ^void
+  block
+    let _1 maybe: (fn(i32) -> i32)?
+      block-value: (fn(i32) -> i32)?
+        block
+          cast: (fn(i32) -> i32)?
+            local _0 p: ^void
+    let _2 f: fn(i32) -> i32
+      or: fn(i32) -> i32
+        local _1 maybe: (fn(i32) -> i32)?
+        return: !
+          int 0: i32
+    let _3 back: ^void
+      block-value: ^void
+        block
+          cast: ^void
+            fn-item quartered: fn(i32) -> i32
+    let _4 g: fn(i32) -> i32
+      block-value: fn(i32) -> i32
+        block
+          cast: fn(i32) -> i32
+            local _3 back: ^void
+    return: !
+      binary +: i32
+        call-value: i32
+          local _2 f: fn(i32) -> i32
+          int 4: i32
+        call-value: i32
+          local _4 g: fn(i32) -> i32
+          int 8: i32
 body fn free_motion -> void
   param _0 m: ^mut Motion
   block

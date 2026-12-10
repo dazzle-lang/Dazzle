@@ -1409,6 +1409,16 @@ fn misspelt(ledger: &mut Ledger) kills ledgr {}
 
 fn through_a_view(ledger: &Ledger) kills ledger.lines {}
 
+// §10.6: a function to an address is the programmer's word, so it is written in `unsafe`;
+// and a closure, `view fn`, is not an address at all (T-0094).
+fn address_of(f: fn(i32) -> i32) -> ^void {
+    return f as ^void
+}
+
+fn closure_address(f: view fn(i32) -> i32) -> ^void {
+    return unsafe { f as ^void }
+}
+
 // `[*]` past a reference to a struct with no elements names nothing: only a raw pointer's
 // `[*]` is the value behind it (T-0434), and a reference's is the parameter itself.
 fn behind_a_reference(ledger: &mut Ledger) kills ledger[*] {}

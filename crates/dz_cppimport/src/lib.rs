@@ -209,7 +209,10 @@ impl Header {
                         self.is_value(&CType::Named(target.clone()), seen)
                     }
                     Some(DeclKind::Enum { .. } | DeclKind::Const { .. }) => true,
-                    Some(DeclKind::Fn { .. } | DeclKind::Static { .. }) | None => false,
+                    Some(
+                        DeclKind::Fn { .. } | DeclKind::Static { .. } | DeclKind::FnType { .. },
+                    )
+                    | None => false,
                 }
             }
         }
@@ -319,6 +322,9 @@ pub enum DeclKind {
     Enum { scoped: bool, backing: CInt, variants: Vec<Enumerator> },
     /// `typedef Texture Texture2D`: a second name for a struct or enum.
     Alias { target: String },
+    /// `typedef int (*AddProc)(int, int)`: a name for a function pointer's type, which
+    /// Dazzle names as that `fn` type (spec §15.2; T-0094).
+    FnType { ty: CType },
     /// A global variable, `extern int counter;`: a Dazzle `static` of its type, which C++
     /// owns, builds and destroys (spec §7.7, §15.2; T-0364).
     Static { ty: CType },

@@ -51,6 +51,8 @@ pub enum SymbolKind {
     /// A C++ namespace, which holds the declarations written inside it: Dazzle reaches
     /// them through it, `eng::ui::draw` (spec §15.2).
     Namespace,
+    /// A header's name for a function type, `c::AddProc` (spec §15.2; T-0094).
+    TypeAlias,
 }
 
 impl SymbolKind {
@@ -65,6 +67,7 @@ impl SymbolKind {
             SymbolKind::Static => "static",
             SymbolKind::Macro => "macro",
             SymbolKind::Namespace => "namespace",
+            SymbolKind::TypeAlias => "type",
         }
     }
 
@@ -1062,6 +1065,7 @@ fn collect_foreign(r: &mut Resolution, scope: &mut ModuleScope, module: ModuleId
             DeclKind::Fn { .. } => (SymbolKind::Fn, Vec::new()),
             DeclKind::Const { .. } => (SymbolKind::Const, Vec::new()),
             DeclKind::Static { .. } => (SymbolKind::Static, Vec::new()),
+            DeclKind::FnType { .. } => (SymbolKind::TypeAlias, Vec::new()),
             // A C++ class's `static` member functions and constants are named through it,
             // `Buffer::make`, `Buffer::MAX` (spec §15.2); its other members are reached by
             // `.`, which the checker resolves.

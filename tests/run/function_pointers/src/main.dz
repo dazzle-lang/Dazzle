@@ -1,0 +1,33 @@
+// Function pointers as a C loader hands them out (spec §5.4, §10.6, §15.2; T-0094). A C
+// typedef names its `fn` type, `loader::AddProc`, optional as every C function pointer is;
+// an address is a function through a cast in `unsafe`, a null one `none`, and a function is
+// an address the same way. `(fn(i32) -> i32)?` is an optional function, not a tuple.
+
+fn double(x: i32) -> i32 {
+    return 2 * x
+}
+
+#[main_thread]
+fn find(name: &cstr) -> (fn(i32) -> i32)? {
+    let p = loader::loader_find(name)
+    return unsafe { p as (fn(i32) -> i32)? }
+}
+
+fn main() {
+    let raw = loader::loader_find("add")
+    let add: loader::AddProc = unsafe { raw as loader::AddProc }
+    let sum = add or return
+    println!("add {}", sum(2, 3))
+
+    if let triple = find("triple") {
+        println!("triple {}", triple(5))
+    }
+    let missing = find("nothing")
+    println!("missing {}", missing == none)
+
+    // A Dazzle function out to an address and back.
+    let p = unsafe { double as ^void }
+    let back = unsafe { p as fn(i32) -> i32 }
+    println!("double {}", back(21))
+    println!("apply {}", loader::loader_apply(double, 7))
+}

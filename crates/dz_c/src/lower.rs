@@ -5232,6 +5232,13 @@ impl<'g, 'a> Lower<'g, 'a> {
             (a, b) if views(a) && views(b) => v,
             // Out of range saturates and NaN is 0, where C leaves it undefined (spec §11).
             (Ty::Float(_), Ty::Int(i)) => Expr::call(format!("dz_f2i_{}", i.name()), vec![v]),
+            // A function to or from a data pointer (T-0094), through an integer: C leaves
+            // the direct conversion out of the standard, and MSVC warns of it at `/W4`.
+            (Ty::Fn { .. } | Ty::Optional(_), Ty::Ptr { .. })
+            | (Ty::Ptr { .. }, Ty::Fn { .. } | Ty::Optional(_)) => {
+                let c = self.g.c_ty(to);
+                Expr::cast(c, Expr::cast("uintptr_t", v))
+            }
             (_, Ty::Int(_) | Ty::Float(_) | Ty::Char | Ty::Bool)
             | (_, Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::RawCStr | Ty::CStr | Ty::ConstCStr) => {
                 let c = self.g.c_ty(to);

@@ -2003,6 +2003,7 @@ impl<'a> Query<'a> {
             SymbolKind::Macro => CompletionKind::Macro,
             // A C++ namespace is a scope to reach through, which is what a module is here.
             SymbolKind::Namespace => CompletionKind::Module,
+            SymbolKind::TypeAlias => CompletionKind::Type,
         };
         let detail = self.decl_at(sym.file, sym.span).map(|d| d.header);
         (kind, detail)
@@ -3251,5 +3252,6 @@ fn symbol_class(kind: SymbolKind) -> (TokenClass, bool) {
         SymbolKind::Static => (TokenClass::Variable, false),
         SymbolKind::Macro => (TokenClass::Macro, false),
         SymbolKind::Namespace => (TokenClass::Namespace, false),
+        SymbolKind::TypeAlias => (TokenClass::Type, false),
     }
 }

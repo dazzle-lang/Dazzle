@@ -2,7 +2,7 @@
 id: T-0094
 title: Function pointers: casts, null, optional fn, and C's function-pointer typedefs and globals
 milestone: M12
-status: open
+status: done
 kind: design
 area: interop
 where: `dz_check/src/check.rs` (`check_cast`, comparisons), `dz_parse` (the `(fn…)?` type), `dz_cppimport/src/clang.rs` (`typedef`, the walk's `scope`)
@@ -82,3 +82,5 @@ Files: `dz_check/src/check.rs` (`check_cast`, comparison with `null`/`none`), `d
 the walk), `dz_c` (a cast to the function pointer's C type).
 
 **Decided 2026-12-06 (the user):** **a function type to and from a raw pointer is a cast inside `unsafe`** (`p as fn(i32) -> i32`, `f as ^void`), as `p as ^T` is for data: the programmer's promise that the address is that function, which no language can check (C's `dlsym`, Rust's `transmute`). `none` stays the way to write a missing one; no `null` literal for functions. A C function-pointer typedef imports as an alias of its `fn` type. `(fn…)?` parsing as a tuple is a bug, fixed with it.
+
+**Done 2026-12-10 (r243, D-0160).** Casts between a function, or an optional one, and a raw pointer in `unsafe`; `(fn…)?` an optional function; a C function-pointer typedef imported as a name for its type. One function type becomes another through `^void`, as the decision left it; a direct `fn` to `fn` cast was not asked for. `tests/run/function_pointers`.

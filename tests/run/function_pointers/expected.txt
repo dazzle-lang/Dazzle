@@ -1,0 +1,5 @@
+add 5
+triple 15
+missing true
+double 42
+apply 14

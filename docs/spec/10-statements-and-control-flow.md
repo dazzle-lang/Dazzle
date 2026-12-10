@@ -272,6 +272,7 @@ p as ^u8            // pointer reinterpretation — `unsafe` (§5.2)
 e as u16            // enum to its backing type
 p as usize          // a pointer's address, for aligning or hashing
 n as ^mut u8        // an address back to a pointer — `unsafe` (§5.2)
+p as fn(i32) -> i32 // an address as a function, `dlsym`'s — `unsafe`
 b as char           // a `u8` to the character it is; a wider integer is `char::from_u32(n)`
 ```
 
@@ -293,6 +294,14 @@ compiler Dazzle builds with does this. An `f64` too large for an `f32` becomes i
 NaN stays NaN, as IEEE 754 says; C compilers on IEEE hardware define it so. A pointer reinterpreted with `as` reads the memory there as the type it now
 names, whatever was stored (§16.5's `-fno-strict-aliasing`); that it is aligned for that
 type, and holds a valid value of it, is the `unsafe` block's to vouch for. (T-0133)
+
+**A function and an address convert in `unsafe`.** `p as fn(i32) -> i32` takes a raw
+pointer as the function at that address, as a loader's result is, `dlsym`'s,
+`GetProcAddress`'s or SDL's `SDL_GL_GetProcAddress`; `f as ^void` is a function's address.
+Either is the programmer's word that the address is that function, which no language can
+check, as `p as ^T` is for data. `p as (fn(i32) -> i32)?` gives `none` for a null address.
+A closure, `view fn`, is not an address and converts to none of them; one function type
+becomes another through `^void`. `[DECIDED — D-0160]`
 
 `as` never invokes user code and never fails. Fallible conversions are library functions
 returning `T?`, or marked `!->` when they have something to say about the failure. `as`

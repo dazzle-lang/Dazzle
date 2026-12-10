@@ -404,6 +404,10 @@ and destructuring `let (x, y) = point()`. `[PROPOSED]` A tuple is also what a pa
 `(..T)`, and `..t` spreads one into a call's arguments or another tuple, `(..t, 3)` (§8.7).
 A tuple may have any number of elements.
 
+Parentheses around one type group it: `(fn(i32) -> bool)?` is an optional function, as
+`(&T)?` is an optional reference, since a `?` after a function type belongs to its result
+(§20). `[DECIDED — D-0160]`
+
 ## 5.5 Compile-time type queries
 
 Every type answers a set of queries via `::`, evaluated during checking and usable in `if`

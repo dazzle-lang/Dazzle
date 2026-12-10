@@ -1292,6 +1292,20 @@ fn carried_struct(m: &mut Motion) -> f32 kills m {
     }
 }
 
+// §5.4, §10.6: `(fn(i32) -> i32)?` is an optional function, and a function goes to an
+// address and back through a cast in `unsafe`, a null one becoming `none` (T-0094).
+fn quartered(x: i32) -> i32 {
+    return x / 4
+}
+
+fn through_an_address(p: ^void) -> i32 {
+    let maybe: (fn(i32) -> i32)? = unsafe { p as (fn(i32) -> i32)? }
+    let f = maybe or return 0
+    let back = unsafe { quartered as ^void }
+    let g = unsafe { back as fn(i32) -> i32 }
+    return f(4) + g(8)
+}
+
 // §6.7: what a pointer points at is `p[*]`, a struct with no elements too, so a function that
 // destroys it says so (T-0434).
 fn free_motion(m: ^mut Motion) kills m[*] {

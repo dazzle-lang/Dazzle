@@ -2735,6 +2735,15 @@ impl Walker {
     unsafe fn typedef(&mut self, c: CXCursor, loc: Loc) {
         let name = string(clang_getCursorSpelling(c));
         let under = clang_getCanonicalType(clang_getTypedefDeclUnderlyingType(c));
+        // `typedef void (*GLADloadfunc)(const char*)`: the `fn` type it names (T-0094).
+        if under.kind == CXType_Pointer {
+            if let ty @ CType::Fn { .. } = self.map_type(under) {
+                if self.claim(&name) {
+                    self.push_at(c, name, loc, DeclKind::FnType { ty });
+                }
+            }
+            return;
+        }
         let decl = clang_getTypeDeclaration(under);
         if !matches!(
             clang_getCursorKind(decl),
@@ -3383,7 +3392,7 @@ impl Walker {
                         }
                     }
                 }
-                DeclKind::Static { ty } => collect(ty, d.loc, &mut found),
+                DeclKind::Static { ty } | DeclKind::FnType { ty } => collect(ty, d.loc, &mut found),
                 _ => {}
             }
         }

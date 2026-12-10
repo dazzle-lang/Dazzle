@@ -499,6 +499,8 @@ pub enum ItemSig {
     Const(Ty),
     /// A `static` and its declared type (spec §7.7).
     Static(Ty),
+    /// A header's name for a function type, and that type (spec §15.2; T-0094).
+    TypeAlias(Ty),
 }
 
 /// Everything the body checker needs to know about declarations.
@@ -2150,6 +2152,7 @@ impl Ctx<'_> {
                     }
                     // The alias's name already leads to its target's symbol.
                     DeclKind::Alias { .. } => continue,
+                    DeclKind::FnType { ty } => ItemSig::TypeAlias(self.foreign_ty(module.id, ty)),
                 };
                 self.table.sigs.insert(sym, sig);
             }
@@ -3646,8 +3649,10 @@ impl<'a> Ctx<'a> {
             TypeKind::Ref { mutable, inner } => {
                 Ty::Ref { mutable: *mutable, inner: Rc::new(self.lower_type_inner(inner)) }
             }
+            // `(fn(i32) -> bool)?`: the parentheses group what the `?` applies to, as they do
+            // for `(&T)?` above, rather than making a tuple of one (spec §20, T-0094).
             TypeKind::Optional(i) => {
-                let inner = self.lower_type_inner(i);
+                let inner = self.lower_type_inner(grouped(i));
                 // Whether `inner` is `Nullable` waits for every `impl` to be collected
                 // ([`Ctx::refuse_optional_nullables`]).
                 if matches!(inner, Ty::Named { .. } | Ty::Param(_)) {
@@ -4163,6 +4168,10 @@ impl<'a> Ctx<'a> {
                 let args = self.type_args(sym, seg);
                 Ty::Named { sym, args }
             }
+            SymbolKind::TypeAlias => match self.table.get(sym) {
+                Some(ItemSig::TypeAlias(ty)) => ty.clone(),
+                _ => Ty::Error,
+            },
             other => {
                 let name = self.res.symbol(sym).name.clone();
                 self.error(

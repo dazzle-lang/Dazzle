@@ -6760,6 +6760,30 @@ impl<'a, 'c> Body<'a, 'c> {
                 }
                 _ => false,
             };
+        // A function to and from a raw pointer, `dlsym`'s or `GetProcAddress`'s: the
+        // programmer's word that the address is that function, as `p as ^T` is for data
+        // (spec §10.6, §15.2; the user's call, T-0094).
+        // A closure, `view fn`, is two words and not an address, so it is not one of them.
+        // `(fn(i32) -> i32)?` is C's pointer with `none` as null, so the cast reaches it too:
+        // a null address is `none`.
+        let raw_ptr = |t: &Ty| matches!(t, Ty::Ptr { .. });
+        let fn_like = |t: &Ty| match t {
+            Ty::Fn { view, .. } => !view,
+            Ty::Optional(inner) => matches!(**inner, Ty::Fn { view: false, .. }),
+            _ => false,
+        };
+        let ok = ok
+            || match (from, to) {
+                (f, t) if fn_like(f) && raw_ptr(t) => {
+                    self.require_unsafe(span, "taking a function's address as a pointer");
+                    true
+                }
+                (f, t) if raw_ptr(f) && fn_like(t) => {
+                    self.require_unsafe(span, "calling an address as a function");
+                    true
+                }
+                _ => false,
+            };
         // A string's bytes, viewed; and bytes or a pointer taken as text, which nothing
         // checks is UTF-8 or terminated — `str::from_utf8` is the checked way (spec §5.3).
         let u8_slice =

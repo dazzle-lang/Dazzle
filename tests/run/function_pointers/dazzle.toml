@@ -1,0 +1,14 @@
+[module]
+name    = "function_pointers"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+loader = { cpp = "loader" }
+std    = { open = true }
+
+# A header-only C loader (T-0094): addresses as `void *`, and typedefs naming their types.
+[cpp.libs.loader]
+root         = "vendor/loader"
+include_dirs = ["."]
+import       = ["loader.h"]
+keeps        = []

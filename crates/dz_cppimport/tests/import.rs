@@ -1390,3 +1390,19 @@ class Dtor { public: ~Dtor(); int v; };
     assert!(layout("Abstract").constructs && !layout("Abstract").default_ctor);
     assert!(!layout("Const").default_ctor);
 }
+
+/// A function-pointer typedef, as a loader names what it returns (spec §15.2, T-0094): an
+/// alias of its `fn` type. A variadic one has no `fn` type and is left out.
+#[test]
+fn a_function_pointer_typedef_imports_as_its_fn_type() {
+    let header =
+        "typedef int (*AddProc)(int, int);\ntypedef void (*LogFn)(const char *fmt, ...);\n";
+    let Some(h) = import_text("t0094", "procs.h", header) else { return };
+    match &h.decl("AddProc").expect("AddProc was not imported").kind {
+        DeclKind::FnType { ty } => {
+            assert_eq!(*ty, CType::Fn { params: vec![I32, I32], ret: Box::new(I32) })
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(h.decl("LogFn").is_none());
+}
