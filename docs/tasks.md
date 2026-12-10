@@ -9,6 +9,12 @@ the detail (`python tools/track.py show T-NNNN` prints the same). How tasks work
 
 ## Now
 
+**Next, with high importance (the user's call, 2026-12-10): T-0541**, `lends` saying what the
+lent threads may grow apart from what the function grows, so a world grown on the main thread
+and lent to systems that only change components stays in an ordinary region rather than the
+shared one. A design for the user to settle first: no code until it is decided. The task has
+the problem as measured, the two spellings, the caveats and the questions.
+
 **The 0.5 plan**, set by the user on 2026-12-09: "Adding web support and some other
 improvements of open tasks we have, such as also finishing the 10k line roguelike project
 that wasn't finished on v0.4". Which open tasks those are was proposed the same day as four
@@ -486,12 +492,13 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0505](tasks/T-0505-files-saves-on-web-preloaded-file.md)** Files and saves on the web: a preloaded file system and IndexedDB · feature, std
 - **[T-0506](tasks/T-0506-roguelike-in-browser.md)** The roguelike in a browser · feature, examples
 
-## M19 — Threads (4 open)
+## M19 — Threads (5 open)
 
 - **[T-0443](tasks/T-0443-parallel-for-whose-passes-add-one.md)** A parallel for whose passes add to one shared result · design, concurrency
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 - **[T-0529](tasks/T-0529-lent-struct-goes-heap-whole-though.md)** A lent struct goes to the heap whole, though the lending call may grow only one of its lists · bug, threads
+- **[T-0541](tasks/T-0541-lends-says-what-lent-threads-may.md)** lends says what the lent threads may grow, apart from what the function grows · feature, threads
 
 ## M22 — Placement finished (5 open)
 
