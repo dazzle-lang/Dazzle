@@ -424,7 +424,7 @@ let dt = start.elapsed().as_secs_f32()
 Like the math, these are associated functions and methods of types, not free functions.
 
 **Reading text.** The `Text` trait, implemented for `&str` and `String`, gives both the same
-operations, literals included: `starts_with`, `ends_with`, `find` and `rfind` (a byte
+operations, literals included: `is_empty`, `starts_with`, `ends_with`, `find` and `rfind` (a byte
 offset, `usize?`), `contains`, `trim`, `trim_start`, `trim_end`, `strip_prefix` and
 `strip_suffix` (a `(&str)?`, `none` when the text does not start or end so), `split_once(sep)`
 (the text before and after the first `sep`, a `(&str, &str)?`), `split(separator)`,

@@ -53,6 +53,12 @@ pub trait Text {
         return n
     }
 
+    /// Whether there is no text: `name.trim().is_empty()`. A `String`'s own, on its length
+    /// field, wins over this one (spec §7.6).
+    fn is_empty(&self) -> bool {
+        return self.text().byte_len == 0
+    }
+
     /// Byte `i` of the UTF-8, which may be part of a character; a panic past the end.
     fn byte(&self, i: usize, loc: SourceLocation = #location) -> u8 {
         let bytes = self.text() as &[]u8

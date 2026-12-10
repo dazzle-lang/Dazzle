@@ -1,0 +1,12 @@
+// expect: DZ0505
+//
+// A name called on a `&str` that no method of it has is a method it lacks, said as one with
+// the nearest it has, not "no field … not a struct" (T-0454). `is_empty` itself is `Text`'s.
+
+fn blank(name: &str) -> bool {
+    return name.trim().is_emty()
+}
+
+fn main() {
+    println!("{}", blank("  ") && "x".trim().is_empty() == false)
+}

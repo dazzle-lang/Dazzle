@@ -24484,6 +24484,15 @@ body method Text::len -> usize
               int 1: usize
     return: !
       local _1 n: usize
+body method Text::is_empty -> bool
+  param _0 self: Text
+  block
+    return: !
+      binary ==: bool
+        len: usize
+          call-method Text::text: &str
+            local _0 self: Text
+        int 0: usize
 body method Text::byte -> u8
   param _0 self: Text
   param _1 i: usize
@@ -34420,6 +34429,17 @@ body fn small_conveniences -> usize
         call-method List::len: usize
           field #1: List<String>
             local _1 p: PickPanel
+body fn blank_args -> bool
+  param _0 args: &str
+  param _1 name: &String
+  block
+    return: !
+      binary ||: bool
+        call-method Text::is_empty: bool
+          call-method Text::trim: &str
+            local _0 args: &str
+        call-method String::is_empty: bool
+          local _1 name: &String
 body fn slice_len_and_literal_sign -> i32
   param _0 xs: &List<i32>
   block

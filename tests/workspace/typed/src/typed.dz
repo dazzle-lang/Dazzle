@@ -3500,6 +3500,12 @@ fn small_conveniences(counts: &List<i64>) -> usize {
     return n + p.rows.len()
 }
 
+// T-0454: any text is asked whether it is empty, a `&str` through `Text` and a `String`
+// through its own.
+fn blank_args(args: &str, name: &String) -> bool {
+    return args.trim().is_empty() || name.is_empty()
+}
+
 // T-0308 rows 6 and 7, D-0134: a slice answers `len()` and `is_empty()`, and arithmetic on
 // literals alone has the type `let` would give it.
 fn slice_len_and_literal_sign(xs: &List<i32>) -> i32 {

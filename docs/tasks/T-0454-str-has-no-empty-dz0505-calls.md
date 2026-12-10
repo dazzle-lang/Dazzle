@@ -2,7 +2,7 @@
 id: T-0454
 title: A str has no is_empty, and DZ0505 calls the missing method a field
 milestone: M12
-status: open
+status: done
 kind: feature
 area: stdlib
 ---
@@ -48,3 +48,5 @@ Two things, both small:
 | `Text`, what a `str` and a `String` both read with | `crates/dz_project/src/std/text/text.dz` |
 | `String::is_empty` | `crates/dz_project/src/std/text/string.dz` |
 | The "has no field … not a struct" fallback, after the number and optional cases | `crates/dz_check/src/check.rs`, the field access that reports `NO_SUCH_FIELD` (search `"not a struct"`) |
+
+**Done 2026-12-10 (r246).** `Text::is_empty`, and DZ0505 says "has no method" with the nearest when the name is called.

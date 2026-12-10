@@ -1560,6 +1560,9 @@ struct Body<'a, 'c> {
     /// places that reach *into* a sequence rather than take it as a value. An imported C
     /// array member may only be used there, since C++ cannot copy one (spec §15.2).
     reaching_into: bool,
+    /// The span of a call's callee while it is checked, when that callee is `x.name`: a name
+    /// no field or method has is then a method the type lacks, and is said as one (T-0454).
+    method_callee: Option<Span>,
     /// The span of a `for`'s head while it is checked, when that head may be a range with no
     /// end: the one place one counts, until the body leaves (spec §10.4, T-0051).
     endless_head: Option<Span>,
@@ -1735,6 +1738,7 @@ impl<'a, 'c> Body<'a, 'c> {
             self_local: None,
             unsafe_depth: 0,
             reaching_into: false,
+            method_callee: None,
             endless_head: None,
             writing_member: None,
             member_base: None,
@@ -5703,10 +5707,14 @@ impl<'a, 'c> Body<'a, 'c> {
                     self.writing_member = Some(base.span);
                 }
                 let outer = self.member_base.replace(base.span);
+                let called = self.method_callee.take() == Some(e.span);
                 let b = self.expr(base, None);
                 self.member_base = outer;
                 self.writing_member = writing;
                 self.reaching_into = reached_into;
+                if called {
+                    self.method_callee = Some(e.span);
+                }
                 if matches!(b.ty.peeled_refs(), Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
                     self.require_unsafe(e.span, "reaching through a `^T` with `.`");
                 }
@@ -6829,6 +6837,18 @@ impl<'a, 'c> Body<'a, 'c> {
         }
     }
 
+    /// The methods a type that is not a struct has through the traits implemented for it:
+    /// `Text`'s for a `&str`, a slice's own trait's for a slice (spec §7.6).
+    fn trait_method_names(&self, ty: &Ty) -> Vec<String> {
+        let mut names = Vec::new();
+        for (_, r, _) in self.cx.table.impls_for(ty) {
+            if let Some(sig) = self.cx.table.struct_sig(r.trait_sym) {
+                names.extend(sig.methods.keys().filter(|k| !k.contains('#')).cloned());
+            }
+        }
+        names
+    }
+
     fn field_type(&mut self, base: &Ty, name: &Ident, base_span: Span) -> (Ty, Option<usize>) {
         let peeled = match base.peeled() {
             // `.len` and `.ptr` of static text are those of text (spec §5.3).
@@ -7017,6 +7037,31 @@ impl<'a, 'c> Body<'a, 'c> {
                     "take out what it holds first, and say what happens when there is nothing: \
                      `let v = p or return`, or `if let v = p { … }` (spec §9.4)",
                 );
+                return (Ty::Error, None);
+            }
+            // `text.is_empty()` on a `&str`, `flags.any()` on a slice: called, the name is a
+            // method the type lacks, said as one with the nearest its traits have (T-0454).
+            if self.method_callee.is_some() {
+                let names = self.trait_method_names(&peeled);
+                let mut d = dz_diag::Diagnostic::error(
+                    codes::NO_SUCH_FIELD,
+                    format!("`{t}` has no method `{}`", name.name),
+                )
+                .at(self.cx.file, name.span, "no method by this name");
+                d = match dz_resolve::closest(&name.name, names.iter().map(String::as_str)) {
+                    Some(s) => d.did_you_mean(&s),
+                    None if !names.is_empty() => {
+                        let mut shown: Vec<&str> = names.iter().map(String::as_str).collect();
+                        shown.sort_unstable();
+                        shown.dedup();
+                        let list: Vec<String> =
+                            shown.iter().take(12).map(|n| format!("`{n}`")).collect();
+                        let more = if shown.len() > 12 { ", …" } else { "" };
+                        d.with_help(format!("its methods include {}{more}", list.join(", ")))
+                    }
+                    None => d,
+                };
+                self.cx.diags.push(d);
                 return (Ty::Error, None);
             }
             self.cx.error(
@@ -9485,7 +9530,9 @@ impl<'a, 'c> Body<'a, 'c> {
             }
         }
 
+        let outer = self.method_callee.replace(callee.span);
         let c = self.expr(callee, None);
+        self.method_callee = outer;
         let callee_ty = c.ty.clone();
         let (ty, arg_ids) = match &callee_ty {
             Ty::Fn { params, ret, main_thread, .. } => {
