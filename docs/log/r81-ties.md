@@ -6,6 +6,18 @@ T-0107. How it came about: the regions prototype (T-0104, T-0105, on the branch
 safety rested on rules a test had found. The user's own "ties" idea supplied the checker, and
 D-0091 was decided on 2026-10-27.
 
+## T-0434, r239: `p[*]` is what a pointer parameter points at (2026-12-10)
+
+The channel's `channel_free(state: ^mut ChannelState<T>)` destroyed `state[0]`, and the flow
+pass reported it as killing `state[*]`, with a help saying to write `kills state[*]`, which
+the clause check then refused (`DZ0562`, "`ChannelState<T>` has no elements"): no clause
+was accepted. The user's call was the help's spelling. The path walker in
+`dz_check/src/ties.rs` already took a pointer *field*'s `[*]` as the memory behind it; a
+raw pointer whose target has no elements now does the same wherever the path starts, so a
+pointer to a container keeps naming its elements as before. A reference's `[*]` is still
+refused: its target is the parameter itself. `tests/flow/kills_through_a_pointer.dz`, and
+the typed/typeerrors pair (`free_motion`, `behind_a_reference`).
+
 ## T-0238, r203: an override promises no more than the method it overrides (2026-12-05)
 
 A call through a `&Base` is compiled against the base's signature, clauses and all

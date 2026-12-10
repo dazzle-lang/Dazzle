@@ -1292,6 +1292,14 @@ fn carried_struct(m: &mut Motion) -> f32 kills m {
     }
 }
 
+// §6.7: what a pointer points at is `p[*]`, a struct with no elements too, so a function that
+// destroys it says so (T-0434).
+fn free_motion(m: ^mut Motion) kills m[*] {
+    unsafe {
+        destroy(m[0])
+    }
+}
+
 // §7.7, §6.7: a static is read and changed on the main thread (§22.5), and changed wherever a
 // clause says so. Writing plain data kills nothing, so it needs no clause; a caller names the
 // kill its callee does.

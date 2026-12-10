@@ -1391,6 +1391,10 @@ fn misspelt(ledger: &mut Ledger) kills ledgr {}
 
 fn through_a_view(ledger: &Ledger) kills ledger.lines {}
 
+// `[*]` past a reference to a struct with no elements names nothing: only a raw pointer's
+// `[*]` is the value behind it (T-0434), and a reference's is the parameter itself.
+fn behind_a_reference(ledger: &mut Ledger) kills ledger[*] {}
+
 fn count_lines(ledger: &Ledger) -> usize in ledger {
     return ledger.lines.len()
 }

@@ -508,7 +508,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0509](tasks/T-0509-json-14-slower-than-0-4.md)** "json is 14% slower than 0.4 on Windows: find why and fix it" · feature, memory
 - **[T-0522](tasks/T-0522-freeing-big-block-in-region-that.md)** Freeing a big block in a region that has never ended gives its pages back each time, and a frame refaults them · feature, memory
 
-## none — not scheduled (20 open)
+## none — not scheduled (19 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -527,6 +527,5 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0423](tasks/T-0423-raw-string-cannot-hold-backtick-one.md)** A raw string cannot hold a backtick, and one that does ends it with a misleading error · design, language
 - **[T-0424](tasks/T-0424-edit-emit-c-still-remakes-every.md)** An edit's emit C still remakes every file: 165 ms at 100 modules where the module's lowering is 7 ms · bug, codegen
 - **[T-0430](tasks/T-0430-build-parses-resolves-type-checks-whole.md)** A build parses, resolves and type-checks the whole program again after an edit · deferral, driver
-- **[T-0434](tasks/T-0434-dz0415-help-suggests-kills-p-for.md)** DZ0415's help suggests kills p[*] for a pointer to a struct, which DZ0562 refuses · bug, ownership
 - **[T-0520](tasks/T-0520-pack-tuple-can-hold-one-value.md)** A pack's tuple can hold one value per element and be read beside the pack · design, language
 - **[T-0521](tasks/T-0521-lends-says-which-places-another-thread.md)** lends says which places another thread may grow, so what a block only writes in place stays in its region · design, concurrency

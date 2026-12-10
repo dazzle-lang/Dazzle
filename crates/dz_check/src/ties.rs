@@ -1338,6 +1338,14 @@ impl Walker<'_> {
                         (Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. }, true) => {
                             ty = (**inner).clone();
                         }
+                        // A pointer to a value with no elements, a parameter `state: ^mut
+                        // ChannelState<T>`: its `[*]` is the value behind it, which the flow
+                        // pass already names so when the body destroys it (T-0434).
+                        (Ty::Ptr { inner, .. } | Ty::OwnPtr { inner, .. }, false)
+                            if elements_in(self.table, &ty).is_none() =>
+                        {
+                            ty = (**inner).clone();
+                        }
                         _ => match elements_in(self.table, &ty) {
                             Some(Some(elem)) => ty = elem,
                             // Past a map's entries, into the part of one that can change:
@@ -1356,9 +1364,10 @@ impl Walker<'_> {
                                     *s,
                                     format!("`{n}` has no elements"),
                                     "nothing for `[*]` to name",
-                                    "`[*]` names the elements of an array, a slice, a pointer \
-                                     field, or a type with an `Index` or `Iterable` \
-                                     implementation (spec §6.7)",
+                                    "`[*]` names the elements of an array, a slice, or a type \
+                                     with an `Index` or `Iterable` implementation, or what a \
+                                     raw pointer points at; a reference's target is named by \
+                                     the path without `[*]` (spec §6.7)",
                                 ));
                             }
                         },

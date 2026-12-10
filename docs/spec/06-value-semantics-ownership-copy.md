@@ -346,7 +346,9 @@ every place under it has the same type.
 an `Index` or an `Iterable` implementation. Inside `List`, the elements are `m_data[i]`,
 behind a pointer; `tie [*] = m_data[*]` is what makes `&m_data[i]` a view in `self@items`
 whose element is `self[*]`, so growing the array ends the view and leaves what the element
-owns alone. `[*]` on a pointer field names the array it points at. A type that declares
+owns alone. `[*]` on a pointer field names the array it points at, and on a pointer
+parameter whose target has no elements, the value it points at: a function destroying it
+says `fn free(state: ^mut State) kills state[*]`. A type that declares
 no `tie [*]` still has `[*]` in its signatures; only its own body cannot follow its
 elements.
 

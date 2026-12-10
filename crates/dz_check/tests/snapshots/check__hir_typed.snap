@@ -1,6 +1,5 @@
 ---
 source: crates/dz_check/tests/check.rs
-assertion_line: 364
 expression: r.hir
 ---
 body field-default BinaryHeap.0 -> void
@@ -29408,6 +29407,15 @@ body fn carried_struct -> f32
         case #1 bind _
           block
             float 0: f32
+body fn free_motion -> void
+  param _0 m: ^mut Motion
+  block
+    block-value: void
+      block
+        builtin destroy: void
+          index: Motion
+            local _0 m: ^mut Motion
+            int 0: usize
 body static TALLY -> void
   block
     struct-lit Walking: Walking

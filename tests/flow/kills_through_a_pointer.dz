@@ -1,0 +1,20 @@
+// Spec §6.7: what a pointer parameter points at is named `p[*]`, even when it is a struct
+// with no elements, so a function destroying it can say so (T-0434). The first leaves its
+// clause out and is told to write `kills state[*]`; the second writes it, and is clean.
+// expect: DZ0415
+
+struct State {
+    pub items: List<i32>
+}
+
+fn free_without(state: ^mut State) {
+    unsafe {
+        destroy(state[0])
+    }
+}
+
+fn free_with(state: ^mut State) kills state[*] {
+    unsafe {
+        destroy(state[0])
+    }
+}

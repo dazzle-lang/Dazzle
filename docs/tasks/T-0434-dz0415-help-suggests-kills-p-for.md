@@ -2,7 +2,7 @@
 id: T-0434
 title: DZ0415's help suggests kills p[*] for a pointer to a struct, which DZ0562 refuses
 milestone: none
-status: open
+status: done
 kind: bug
 area: ownership
 ---
@@ -38,3 +38,5 @@ typed/typeerrors pair.
 | The code that met it | `Sender`'s and `Receiver`'s `drop`, `crates/dz_project/src/std/sync/` |
 
 **Decided 2026-12-06 (the user):** **`state[*]`**, accepted on a pointer to a value that is not a container, as the help already teaches.
+
+**Done 2026-12-10 (r239).** The clause check takes a raw pointer's `[*]` as the value behind it when that has no elements (`walk` in `crates/dz_check/src/ties.rs`); `tests/flow/kills_through_a_pointer.dz` and the typed/typeerrors pair pin it.
