@@ -6110,8 +6110,19 @@ impl Analysis<'_> {
                     target.views = views;
                     target.unknown = false;
                 } else if let Some(root) = self.shared_root(guard) {
-                    // Any two `Rc<T>`s may share one value, so every one's is one place.
+                    // Any two `Rc<T>`s may share one value, so every one's is one place: the
+                    // value, `@value`, kept by its allocation, as a `Box`'s is (D-0094 point
+                    // 3). Taken as the guard's `ptr()`, a call's result with no `in`, it was
+                    // anywhere in the guard, so a kill of one field, `n.name.push_str(…)`,
+                    // ended every view into the value (T-0395).
                     for origin in &mut target.views {
+                        if origin.target.local == guard && origin.anywhere() {
+                            let at = Place::local(root);
+                            origin.tie = at.followed_by(&[Step::Storage]);
+                            origin.target = at.followed_by(&[Step::Storage, Step::Elements]);
+                            origin.broad = false;
+                            continue;
+                        }
                         if origin.target.local == guard {
                             origin.target.local = root;
                         }

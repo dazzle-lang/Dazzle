@@ -1,8 +1,9 @@
 // Spec §14.5, D-0094 point 2: any two `Rc<T>`s may hold one value, so the check takes the
 // value every `Rc<T>` and `Weak<T>` holds as one place. A call given two of them, one to
 // change, is refused, and so is a view through one used after a kill through another. One
-// handle alone, or handles of different types, change nothing.
-// expect: DZ0413, DZ0413
+// handle alone, or handles of different types, change nothing. A kill of one field of the
+// value ends views into that field's memory, not views of the value's other fields (T-0395).
+// expect: DZ0413, DZ0413, DZ0413
 
 fn append_copy(dst: &mut List<String>, src: &List<String>) kills dst@items {
     for &s in src {
@@ -52,6 +53,28 @@ fn two_types(a: Rc<List<String>>, b: &mut Rc<List<i32>>) {
     }
 }
 
+pub struct Unit {
+    pub name: String
+    pub hits: i32
+}
+
+// Fine: `push_str` kills `n.name`'s text, and `n.name` and `n.hits` are read after it.
+fn one_field_killed(rc: &mut Rc<Unit>) {
+    if let &mut n = rc {
+        n.name.push_str("x")
+        println!("{} {}", n.name, n.hits)
+    }
+}
+
+// Refused: a view of `n.name`'s text, used after `push_str` may have moved it.
+fn text_kept_across_a_push(rc: &mut Rc<Unit>) {
+    if let &mut n = rc {
+        let text = n.name.as_str()
+        n.name.push_str("x")
+        println!("{} {}", text, n.hits)
+    }
+}
+
 fn main() {
     two_handles()
     let mut list = List<String>()
@@ -62,4 +85,7 @@ fn main() {
     one_handle(&mut c)
     let mut numbers = Rc<List<i32>>(List<i32>())
     two_types(a, &mut numbers)
+    let mut unit = Rc<Unit>(Unit{ name: String::from("u"), hits: 0 })
+    one_field_killed(&mut unit)
+    text_kept_across_a_push(&mut unit)
 }

@@ -407,10 +407,9 @@ the release workflow and installer (T-0076).
 **When asked what there is to work on**, answer from the 0.5 plan at the top of this
 section, in its order. Other milestones' open tasks come after.
 
-## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (2 open)
+## M5 — Ownership: `own`, `copy`, `drop`, `move`, flow analysis (1 open)
 
-- **[T-0395](tasks/T-0395-kill-under-rc-payload-refuses-every.md)** A kill under an Rc's payload refuses every view into it · feature, ownership
-- **[T-0396](tasks/T-0396-reversed-slice-panic-names-wrong-index.md)** A reversed slice's panic names the wrong index, and some kills are reported twice · bug, diagnostics
+- **[T-0527](tasks/T-0527-function-given-rc-writes-its-shared.md)** A function given an Rc writes its shared value while its caller views into it: a use after free in safe code · bug, ownership
 
 ## M7b — Full C and C++ interop (6 open)
 
