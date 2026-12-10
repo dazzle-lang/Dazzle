@@ -156,6 +156,8 @@ pub const EXPORTS: &str = "Step, Ctx, Shape, Choice, Res, Pt, LIMIT, NAME, none_
 
 /// `(name, body, value left in r)`.
 pub const CONSTRUCTS: &[(&str, &str, i32)] = &[
+    // `&=`, `|=`, `^^=`, `<<=`, `>>=` on an integer (T-0473).
+    ("bitwise_assign", "let mut b = 12\nb &= 10\nb |= 1\nb ^^= 2\nb <<= 2\nb >>= 1\nr = b", 22),
     ("enum_switch", "let s = Step::Stop\nswitch s {\n    case Go { r = 1 }\n    case Stop { r = 2 }\n}", 2),
     (
         "int_switch",
@@ -322,6 +324,7 @@ pub const MISTAKES: &[(&str, &str, &str)] = &[
     ("pass_count_is_usize", "let xs = [1]\nfor i, x in xs.indexed() {\n    r = i + x\n}", "DZ0514"),
     ("condition_not_bool", "if r {\n    r = 1\n}", "DZ0508"),
     ("assign_to_immutable", "let q = 1\nq = 2\nr = q", "DZ0507"),
+    ("bitwise_assign_on_a_float", "let mut f: f32 = 1\nf |= 2\nr = 1", "DZ0514"),
     ("assign_through_shared_reference", "let q = 1\nlet p = &q\np = 2\nr = q", "DZ0507"),
     // `Pt{ x: 1 }` builds `y` as 0 (D-0132); a field whose type has no default to build
     // must be given.

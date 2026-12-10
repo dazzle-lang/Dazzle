@@ -14,6 +14,11 @@ fn assign_op(k: TokenKind) -> Option<AssignOp> {
         TokenKind::StarEq => AssignOp::Mul,
         TokenKind::SlashEq => AssignOp::Div,
         TokenKind::PercentEq => AssignOp::Rem,
+        TokenKind::AmpEq => AssignOp::BitAnd,
+        TokenKind::PipeEq => AssignOp::BitOr,
+        TokenKind::CaretCaretEq => AssignOp::BitXor,
+        TokenKind::ShlEq => AssignOp::Shl,
+        TokenKind::ShrEq => AssignOp::Shr,
         _ => return None,
     })
 }

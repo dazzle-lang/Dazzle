@@ -81,4 +81,21 @@ fn main() {
     let mut n = 0
     xs[place(&mut n)] += value(&mut n)
     println!("{}", xs[0])
+
+    // The bitwise operators assign too, on integers, as the operators take them (T-0473):
+    // a hash step, and flags set, cleared and flipped in an element.
+    let mut h: u64 = 0x9E3779B97F4A7C15
+    h ^^= h >> 33
+    h <<= 1
+    h >>= 3
+    println!("{}", h)
+    let mut flags = [0u8, 0u8]
+    flags[1] |= 0b1010
+    flags[1] &= 0b0110
+    flags[1] ^^= 0b0001
+    println!("{} {}", flags[0], flags[1])
+    let mut wide: i32 = -16
+    wide >>= 2
+    wide <<= 33
+    println!("{}", wide)
 }

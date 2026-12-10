@@ -273,7 +273,7 @@
         { "name": "keyword.operator.range.dazzle", "match": "\\.\\.=?" },
         { "name": "keyword.operator.comparison.dazzle", "match": "==|!=|<=|>=" },
         { "name": "keyword.operator.logical.dazzle", "match": "&&|\\|\\||!" },
-        { "name": "keyword.operator.assignment.compound.dazzle", "match": "[+\\-*/%]=" },
+        { "name": "keyword.operator.assignment.compound.dazzle", "match": "(?:\\^\\^|<<|>>|[+\\-*/%&|])=" },
         { "name": "keyword.operator.bitwise.dazzle", "match": "\\^\\^|<<|>>|~|\\|" },
         { "name": "keyword.operator.pointer.dazzle", "match": "\\^" },
         { "name": "keyword.operator.reference.dazzle", "match": "&" },

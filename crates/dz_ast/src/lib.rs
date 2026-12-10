@@ -851,6 +851,13 @@ pub enum AssignOp {
     Mul,
     Div,
     Rem,
+    /// `&=`, `|=`, `^^=`, `<<=`, `>>=`: on integers alone, as the operators are (spec
+    /// §11.1, T-0473).
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
 }
 
 impl AssignOp {
@@ -862,7 +869,20 @@ impl AssignOp {
             AssignOp::Mul => "*=",
             AssignOp::Div => "/=",
             AssignOp::Rem => "%=",
+            AssignOp::BitAnd => "&=",
+            AssignOp::BitOr => "|=",
+            AssignOp::BitXor => "^^=",
+            AssignOp::Shl => "<<=",
+            AssignOp::Shr => ">>=",
         }
+    }
+
+    /// The bitwise ones, which only an integer takes.
+    pub fn is_bitwise(&self) -> bool {
+        matches!(
+            self,
+            AssignOp::BitAnd | AssignOp::BitOr | AssignOp::BitXor | AssignOp::Shl | AssignOp::Shr
+        )
     }
 }
 

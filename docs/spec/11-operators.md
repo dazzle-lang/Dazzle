@@ -20,12 +20,18 @@ Highest to lowest:
 13  ||
 14  or                            failure clause (non-associative)
 15  =  +=  -=  *=  /=  %=          assignment (statement, not expression)
+    &=  |=  ^^=  <<=  >>=
 ```
 
 Comparison is non-associative: `a < b < c` is a syntax error, not a silent bug. Mixing `&`,
 `|`, and `^^` with comparison requires parentheses. `[PROPOSED]`
 
 `or` is non-associative too: `a() or b() or c` is a syntax error (§9.4). `[DECIDED]`
+
+**The bitwise operators assign too**: `x ^^= x >> 33` is `x = x ^^ (x >> 33)`, and `&=`,
+`|=`, `<<=` and `>>=` alike, a shift's count taken modulo the width as the operator's is.
+They take an integer, as `&`, `|`, `^^`, `<<` and `>>` do, and are not overloaded, since
+those operators are not (§11.2). `[DECIDED — T-0473, the user's call, 2026-12-10]`
 
 **A `<` after a cast's type compares unless it opens generic arguments that close.**
 `k as i64 < max` is `(k as i64) < max`, with no parentheses needed, and so is

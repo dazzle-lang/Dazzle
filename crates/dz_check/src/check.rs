@@ -3773,7 +3773,11 @@ impl<'a, 'c> Body<'a, 'c> {
                 }
                 // `out += format!(…)` on a type that is not a number: its `AddAssign`, in
                 // place (spec §11.2, D-0131).
-                if *op != AssignOp::Assign && !t.ty.is_wildcard() && !t.ty.is_numeric() {
+                if *op != AssignOp::Assign
+                    && !op.is_bitwise()
+                    && !t.ty.is_wildcard()
+                    && !t.ty.is_numeric()
+                {
                     break 'assign self.assign_through_trait(*op, &t, target, value, s.span);
                 }
                 let v = self.expr(value, Some(&t.ty));
@@ -3785,8 +3789,18 @@ impl<'a, 'c> Body<'a, 'c> {
                         self.check_bitfield_constant(&field, value);
                     }
                 } else {
-                    // Compound assignment desugars to `a = a op b` (spec §11.2).
-                    if !t.ty.is_wildcard() && !t.ty.is_numeric() {
+                    // Compound assignment desugars to `a = a op b` (spec §11.2). The bitwise
+                    // ones take integers, as `&`, `|`, `^^`, `<<` and `>>` do (T-0473).
+                    if op.is_bitwise() && !t.ty.is_wildcard() && !t.ty.is_integral() {
+                        let name = self.cx.name_of(&t.ty);
+                        let o = op.as_str();
+                        self.cx.error(
+                            codes::INVALID_OPERANDS,
+                            target.span,
+                            format!("`{o}` needs an integer, found `{name}`"),
+                            "not an integer",
+                        );
+                    } else if !t.ty.is_wildcard() && !t.ty.is_numeric() {
                         let name = self.cx.name_of(&t.ty);
                         let o = op.as_str();
                         self.cx.error(

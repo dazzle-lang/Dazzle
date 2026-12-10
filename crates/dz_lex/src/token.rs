@@ -104,6 +104,13 @@ pub enum TokenKind {
     StarEq,
     SlashEq,
     PercentEq,
+    /// `&=`, `|=`, `^^=`, `<<=`, `>>=`: the bitwise operators' compound assignment
+    /// (spec §11.1, T-0473).
+    AmpEq,
+    PipeEq,
+    CaretCaretEq,
+    ShlEq,
+    ShrEq,
     Eq,
     EqEq,
     BangEq,
@@ -225,6 +232,11 @@ impl TokenKind {
             StarEq => "*=",
             SlashEq => "/=",
             PercentEq => "%=",
+            AmpEq => "&=",
+            PipeEq => "|=",
+            CaretCaretEq => "^^=",
+            ShlEq => "<<=",
+            ShrEq => ">>=",
             Eq => "=",
             EqEq => "==",
             BangEq => "!=",
@@ -334,6 +346,11 @@ impl TokenKind {
                 | StarEq
                 | SlashEq
                 | PercentEq
+                | AmpEq
+                | PipeEq
+                | CaretCaretEq
+                | ShlEq
+                | ShrEq
                 | Eq
                 | EqEq
                 | BangEq

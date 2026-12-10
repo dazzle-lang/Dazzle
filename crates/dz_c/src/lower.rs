@@ -1805,6 +1805,11 @@ impl<'g, 'a> Lower<'g, 'a> {
                     AssignOp::Mul => BinaryOp::Mul,
                     AssignOp::Div => BinaryOp::Div,
                     AssignOp::Rem => BinaryOp::Rem,
+                    AssignOp::BitAnd => BinaryOp::BitAnd,
+                    AssignOp::BitOr => BinaryOp::BitOr,
+                    AssignOp::BitXor => BinaryOp::BitXor,
+                    AssignOp::Shl => BinaryOp::Shl,
+                    AssignOp::Shr => BinaryOp::Shr,
                     AssignOp::Assign => unreachable!(),
                 };
                 let p =

@@ -13,6 +13,8 @@ fn assignment(w: &mut World) {
     w.count *= 2
     w.count /= 2
     w.count %= 3
+    w.flags |= 4
+    w.hash ^^= w.hash >> 33
     w.players[0].health -= damage
 }
 

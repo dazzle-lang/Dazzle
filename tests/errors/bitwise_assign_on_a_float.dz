@@ -1,0 +1,10 @@
+// expect: DZ0514
+//
+// `&=`, `|=`, `^^=`, `<<=` and `>>=` take integers, as `&`, `|`, `^^`, `<<` and `>>` do
+// (spec §11.1, T-0473): a float has no bits to set.
+
+fn main() {
+    let mut x: f32 = 1.5
+    x |= 2
+    println!("{}", x)
+}

@@ -2,7 +2,7 @@
 id: T-0473
 title: No compound assignment for bitwise and shift operators: ^^=, &=, |=, <<=, >>=
 milestone: M20
-status: open
+status: done
 kind: design
 area: language
 ---
@@ -52,3 +52,5 @@ Either way, add the case to `tests/errors/` (option 2) or to `tests/run/compound
 | The traits for compound assignment | `crates/dz_project/src/std/core/assign_ops.dz`; their lookup in `crates/dz_check/src/check.rs` |
 | Spec | §11.1 (the table), §2 (tokens), D-0131 |
 | An existing run test | `tests/run/compound_assign` |
+
+**Done 2026-12-10 (r247).** Option 1, the user's call: the five operators, on integers. Not overloaded, as the binary bitwise operators are not; a `BitAnd` family of traits for both would be a design of its own.

@@ -43,6 +43,17 @@ fn assignment(w: &mut World)
       field .count
         path w
       int 3
+    assign |=
+      field .flags
+        path w
+      int 4
+    assign ^^=
+      field .hash
+        path w
+      binary >>
+        field .hash
+          path w
+        int 33
     assign -=
       field .health
         index

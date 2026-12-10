@@ -100,6 +100,7 @@ compile-time format-string checking instead (§12.9). `[PROPOSED]`
 ```
 +   -   *   /   %          arithmetic
 +=  -=  *=  /=  %=         compound assignment
+&=  |=  ^^=  <<=  >>=      compound assignment, bitwise (§11.1)
 ==  !=  <   >   <=  >=     comparison
 &&  ||  !                  logical
 &   |   ^^  ~   <<  >>     bitwise   (^^ is xor; ^ is reserved for pointers)

@@ -773,7 +773,11 @@ impl<'a> Lexer<'a> {
                 if self.eat('=') {
                     LtEq
                 } else if self.eat('<') {
-                    Shl
+                    if self.eat('=') {
+                        ShlEq
+                    } else {
+                        Shl
+                    }
                 } else {
                     Lt
                 }
@@ -782,7 +786,13 @@ impl<'a> Lexer<'a> {
                 if self.eat('=') {
                     GtEq
                 } else if self.eat('>') {
-                    Shr
+                    // `>>=` is a shift's assignment. A type's arguments closing on an `=`
+                    // are written with a space, `List<List<i32>> = …`, as `>=` already asks.
+                    if self.eat('=') {
+                        ShrEq
+                    } else {
+                        Shr
+                    }
                 } else {
                     Gt
                 }
@@ -790,6 +800,8 @@ impl<'a> Lexer<'a> {
             '&' => {
                 if self.eat('&') {
                     AmpAmp
+                } else if self.eat('=') {
+                    AmpEq
                 } else {
                     Amp
                 }
@@ -797,6 +809,8 @@ impl<'a> Lexer<'a> {
             '|' => {
                 if self.eat('|') {
                     PipePipe
+                } else if self.eat('=') {
+                    PipeEq
                 } else {
                     Pipe
                 }
@@ -804,7 +818,11 @@ impl<'a> Lexer<'a> {
             // `^` is the pointer sigil, so xor has to be `^^` (spec §2.6).
             '^' => {
                 if self.eat('^') {
-                    CaretCaret
+                    if self.eat('=') {
+                        CaretCaretEq
+                    } else {
+                        CaretCaret
+                    }
                 } else {
                     Caret
                 }
