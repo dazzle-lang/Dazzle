@@ -3,7 +3,10 @@
 // change, is refused, and so is a view through one used after a kill through another. One
 // handle alone, or handles of different types, change nothing. A kill of one field of the
 // value ends views into that field's memory, not views of the value's other fields (T-0395).
-// expect: DZ0413, DZ0413, DZ0413
+// A call that may write an `Rc<T>`'s value, given a handle through `&mut` or by value, or a
+// closure that writes one, ends views into the value of every `Rc<T>`, though no clause
+// says it (T-0527); given one through `&`, or `std`'s own calls, it ends none.
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
 
 fn append_copy(dst: &mut List<String>, src: &List<String>) kills dst@items {
     for &s in src {
@@ -75,6 +78,70 @@ fn text_kept_across_a_push(rc: &mut Rc<Unit>) {
     }
 }
 
+fn rename(other: &mut Rc<Unit>) {
+    if let &mut m = other {
+        m.name = String::from("z")
+    }
+}
+
+fn rename_owned(mut other: Rc<Unit>) {
+    if let &mut m = other {
+        m.name = String::from("z")
+    }
+}
+
+fn hits_of(other: &Rc<Unit>) -> i32 {
+    if let &m = other {
+        return m.hits
+    }
+    return 0
+}
+
+// Refused: `rename` frees the text `text` views, through `other`, which may be `rc`.
+fn renamed_through_a_call(rc: &Rc<Unit>, other: &mut Rc<Unit>) {
+    if let &n = rc {
+        let text = n.name.as_str()
+        let hits = &n.hits
+        rename(other)
+        println!("{}", hits)
+        println!("{}", text)
+    }
+}
+
+// Refused: a handle given by value may be written as well.
+fn renamed_by_value(rc: &Rc<Unit>, other: &Rc<Unit>) {
+    if let &n = rc {
+        let text = n.name.as_str()
+        rename_owned(other.clone())
+        println!("{}", text)
+    }
+}
+
+// Refused: the closure writes the value through its capture.
+fn renamed_in_a_closure(rc: &Rc<Unit>, other: &mut Rc<Unit>) {
+    if let &n = rc {
+        let text = n.name.as_str()
+        let f = fn() {
+            if let &mut m = other {
+                m.name = String::from("z")
+            }
+        }
+        f()
+        println!("{}", text)
+    }
+}
+
+// Fine: read through `&`, cloned, counted, and kept in a list.
+fn only_read(rc: &Rc<Unit>, other: &Rc<Unit>) {
+    let mut kept = List<Rc<Unit>>()
+    if let &n = rc {
+        let text = n.name.as_str()
+        let hits = hits_of(other)
+        kept.push(other.clone())
+        println!("{} {} {}", text, hits, other.count())
+    }
+}
+
 fn main() {
     two_handles()
     let mut list = List<String>()
@@ -88,4 +155,9 @@ fn main() {
     let mut unit = Rc<Unit>(Unit{ name: String::from("u"), hits: 0 })
     one_field_killed(&mut unit)
     text_kept_across_a_push(&mut unit)
+    let mut other = unit.clone()
+    renamed_through_a_call(&unit, &mut other)
+    renamed_by_value(&unit, &other)
+    renamed_in_a_closure(&unit, &mut other)
+    only_read(&unit, &other)
 }

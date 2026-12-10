@@ -627,6 +627,36 @@ if let &mut dst = a {
 }
 ```
 
+**A call may write that value too**, through a handle it is given, and no `kills` says so,
+since in the callee's body the value is no parameter's either. So a call ends a view into
+the value of every `Rc<T>` when it may write one: given a handle through `&mut` or by value,
+or something holding one so; given a closure that captures one other than through `&`; or
+calling a `view fn` whose captures it does not know. Through `&` an `Rc` cannot be written,
+and `std`'s own functions write none. What dies is what the value owns, as when one field is
+written: a view of a plain field stays.
+
+```dz error=DZ0413
+struct Unit {
+    pub name: String
+}
+
+fn rename(other: &mut Rc<Unit>) {
+    if let &mut m = other {
+        m.name = String::from("z")
+    }
+}
+
+fn main() {
+    let rc = Rc<Unit>(Unit{ name: String::from("a name too long to be kept in place") })
+    let mut other = rc.clone()
+    if let &n = rc {
+        let text = n.name.as_str()
+        rename(&mut other)             // `other` is `rc`: it frees what `text` views
+        println!("{}", text)           // error
+    }
+}
+```
+
 It costs nothing at run time. The price is a rare refusal: a view into one `Rc<Texture>`'s
 value kept across a kill through a different `Rc<Texture>`, fixed by copying out what is
 kept. Handles of different types, an `Rc<List<String>>` and an `Rc<List<i32>>`, are apart.

@@ -2,7 +2,7 @@
 id: T-0527
 title: A function given an Rc writes its shared value while its caller views into it: a use after free in safe code
 milestone: M5
-status: open
+status: done
 kind: bug
 area: ownership
 ---
@@ -49,11 +49,29 @@ check's `handles(…, write, …)` does for §22.4. Add the program above to
 `tests/flow/rc_shared_value.dz` as refused, beside a call given `&Rc<Unit>` only, which
 cannot write and stays accepted.
 
+## What was done (2026-12-10)
+
+The second way above, with no new spelling: the caller takes a call that may write an
+`Rc<T>`'s value as ending its views into the value of every `Rc<T>` whose value may be the
+same (`handles_meet`), what the value owns and not its plain fields (`KillKind::Call` on the
+shared root's `@value`). A call may write one when it is given a handle through `&mut` or by
+value, or something holding one so (`handles_reached` of the argument's type, unless its
+parameter is `&`), or the receiver so; when a closure given to it captures one other than
+through `&` (a `&` capture of a `&mut` still writes); and, for every `Rc` type, when it calls a
+`view fn` whose captures are not known here. `std`'s calls write none: its generic code cannot
+open a caller's `T`, and `Rc`'s and `Weak`'s own methods only count owners, so `rc.clone()`
+and `list.push(rc.clone())` end nothing. Spec §14.5, r238.
+
+The whole suite, every example and the roguelike included, gained no refusal.
+`tests/flow/rc_shared_value.dz` has the program above refused, by `&mut`, by value and in
+a closure, beside reads through `&`, a clone, a count and a push into a list, accepted.
+
 ## Where the code is
 
 | What | Where |
 |---|---|
 | The shared place of a body's `Rc<T>`s | `shared_root` and the `Guarded` arm of `expr`, `crates/dz_flow/src/ties/body.rs` |
+| A call that may write an `Rc`'s value | `rc_values_written`, called from `call`, `crates/dz_flow/src/ties/body.rs` |
 | How a call's kills reach the caller's views, `Rc`s included | the call's clause loop around `through_handle`, `crates/dz_flow/src/ties/body.rs` |
 | What a parallel call reaches through `Rc`s | `handles`, used by `record_parallel` |
 | The tests | `tests/flow/rc_shared_value.dz` |

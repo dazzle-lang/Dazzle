@@ -1724,6 +1724,9 @@ impl Analysis<'_> {
 
     fn call(&mut self, callee: &Callee, args: &[ExprId], expression: ExprId) -> Value {
         let mut result = self.call_inner(callee, args, expression);
+        if self.live {
+            self.rc_values_written(callee, args, expression);
+        }
         if let Some(r) = &mut self.regions {
             for site in std::mem::take(&mut r.result) {
                 if !result.owned.contains(&site) {
@@ -1744,6 +1747,113 @@ impl Analysis<'_> {
             }
         }
         result
+    }
+
+    /// A call that may write the value of an `Rc` ends this body's views into the value of
+    /// every `Rc` whose value may be the same (spec §14.5, T-0527). A callee writes one through
+    /// a handle it reaches writably, `&mut` or given by value, and no clause says it: in its
+    /// body the value is one place for its type, under no parameter. So the call is taken to
+    /// write the value of each `Rc` type its writable arguments and receiver reach, of each a
+    /// closure given to it captures other than through `&`, and of every one when it calls a
+    /// `view fn` whose captures are not known. `std`'s functions write none: its generic code
+    /// cannot open a caller's `T`, and `Rc`'s and `Weak`'s own methods only count owners.
+    /// What dies is what the value owns: a view of a plain field, `n.hits`, still reads valid
+    /// memory, as after a write of the field.
+    fn rc_values_written(&mut self, callee: &Callee, args: &[ExprId], expression: ExprId) {
+        if self.shared.is_empty() {
+            return;
+        }
+        let read_only = |t: &Ty| {
+            matches!(
+                t,
+                Ty::Ref { mutable: false, .. }
+                    | Ty::Slice { mutable: false, .. }
+                    | Ty::ConstSlice(_)
+            )
+        };
+        let prelude = |sym: SymbolId, trait_too: bool| {
+            let s = self.res.symbol(sym);
+            s.module == self.res.prelude && (trait_too || s.kind != dz_resolve::SymbolKind::Trait)
+        };
+        let in_std = match callee {
+            Callee::Fn { sym, .. } => prelude(*sym, false),
+            Callee::Ctor { owner, .. } | Callee::Assoc { owner, .. } => prelude(*owner, false),
+            // A trait's method may run the program's own implementation.
+            Callee::Method { owner, .. } | Callee::BaseMethod { owner, .. } => {
+                prelude(*owner, false)
+            }
+            _ => false,
+        };
+        let mut reached: Vec<Ty> = Vec::new();
+        let mut every = false;
+        // A closure's captures are what it is given: one bound here is known, any other
+        // function value may capture anything.
+        let closure_of = |this: &Self, mut e: ExprId| {
+            if let hir::ExprKind::Move(inner) = this.body.expr(e).kind {
+                e = inner;
+            }
+            if let hir::ExprKind::Local(l) = this.body.expr(e).kind {
+                e = this.closure_locals.get(&l).copied().unwrap_or(e);
+            }
+            this.closure_envs.get(&e).map(|env| env.iter().map(|(c, _)| *c).collect::<Vec<_>>())
+        };
+        let captured = |this: &Self, captures: Vec<ExprId>, reached: &mut Vec<Ty>| {
+            // A capture is a reference to what it captures, or the value moved in: through
+            // `&` it still writes what a `&mut` it captured points at.
+            for c in captures {
+                let t = match this.body.ty(c) {
+                    Ty::Ref { mutable: false, inner } => inner.as_ref(),
+                    t => t,
+                };
+                let writes = match t {
+                    Ty::Ref { mutable, .. } | Ty::Ptr { mutable, .. } => *mutable,
+                    _ => !matches!(this.body.ty(c), Ty::Ref { mutable: false, .. }),
+                };
+                if writes {
+                    reached.extend(this.table.handles_reached(t));
+                }
+            }
+        };
+        if let Callee::Value(f) = callee {
+            match closure_of(self, *f) {
+                Some(captures) => captured(self, captures, &mut reached),
+                None => every = self.table.holds_view_fn(self.body.ty(*f)),
+            }
+        }
+        if !in_std {
+            let signature =
+                call_signature(self.body, callee, args, expression, self.table, self.res);
+            if let Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } = callee {
+                if signature.as_ref().map_or(true, |s| s.sig.takes_self != Some(false)) {
+                    reached.extend(self.table.handles_reached(self.body.ty(*recv)));
+                }
+            }
+            for (i, arg) in args.iter().enumerate() {
+                if matches!(self.body.expr(*arg).kind, hir::ExprKind::DefaultArg(_)) {
+                    continue;
+                }
+                let ty = self.body.ty(*arg);
+                let param_reads = signature
+                    .as_ref()
+                    .and_then(|s| s.sig.params.get(i))
+                    .is_some_and(|p| read_only(&p.ty));
+                if !read_only(ty) && !param_reads {
+                    reached.extend(self.table.handles_reached(ty));
+                }
+            }
+        }
+        for arg in args {
+            if let Some(captures) = closure_of(self, *arg) {
+                captured(self, captures, &mut reached);
+            }
+        }
+        let span = self.body.expr(expression).span;
+        for (ty, root) in self.shared.clone() {
+            if every || reached.iter().any(|rc| self.table.handles_meet(&ty, rc)) {
+                let value = Place::local(root).followed_by(&[Step::Storage, Step::Elements]);
+                self.kill(value, span, KillKind::Call);
+            }
+        }
     }
 
     fn call_inner(&mut self, callee: &Callee, args: &[ExprId], expression: ExprId) -> Value {
