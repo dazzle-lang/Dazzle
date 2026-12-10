@@ -241,7 +241,7 @@ fn sharing(stack: bool) {
     for i in 0..10 {
         let a = frame_a()
         let after_a = native::committed_mib()
-        let b = second_frame_same_slot()
+        let b = second_frame_sharing_a_slot()
         let after_b = native::committed_mib()
         if i > 0 && after_a - a < least {
             least = after_a - a
@@ -274,9 +274,10 @@ fn main() {
     spawn(world_of_lists, slots).join()
 }
 
-/// The second site of rule 7: its line and its name put its key in `frame_a`'s slot, so a line
-/// added above it needs another name, found by hashing the key as `dz_c`'s `open_region` does.
-fn second_frame_same_slot() -> i32 {
+/// The second site of rule 7: its line and the length of its name put its key in `frame_a`'s
+/// slot. A line added above either moves it out, and `dz_c`'s `region_sites` test then fails
+/// and says so (T-0554): T-0495 did, and this printed `true` for a day with the rule broken.
+fn second_frame_sharing_a_slot() -> i32 {
     let mut xs = List<Page>()
     return fill(&mut xs, PAGES)
 }

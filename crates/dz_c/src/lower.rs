@@ -1415,14 +1415,10 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             None => format!("{}", span.start),
         };
-        let site = key
-            .bytes()
-            .fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
-            & 0xffff_ffff;
         self.push(Stmt::Assign {
             place: Expr::raw(format!("{name}.m_site")),
             op: "=",
-            value: Expr::raw(format!("{}u", site | 1)),
+            value: Expr::raw(format!("{}u", crate::region_site(&key))),
         });
         if let Some(glue) = self.g.drop_glue(&ty) {
             self.scopes.last_mut().unwrap().drops.insert(0, (Expr::raw(name).addr(), glue));

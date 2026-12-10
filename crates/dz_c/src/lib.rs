@@ -52,6 +52,17 @@ use pieces::{FnPiece, Helper, Program};
 use types::{sanitize, Types};
 pub use wrap::{units as wrapper_units, Unit as WrapperUnit};
 
+/// A region's site, as the region stack sees it (`ScopeArena::m_site`): a hash of `key`,
+/// `module:path/in/module:line:column` of where the region's block starts, odd so it is never
+/// 0. Public so a test can say which of a program's sites share a slot of the stack's table
+/// (`tests/region_sites.rs`, T-0554).
+pub fn region_site(key: &str) -> u64 {
+    let hash = key
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
+    (hash & 0xffff_ffff) | 1
+}
+
 pub struct Emitted {
     /// Each file's name, relative to the output directory, and its text.
     pub files: Vec<(String, String)>,

@@ -463,3 +463,56 @@ scope ended and rounded big blocks up to a power of two; since T-0539 the same p
 40.2 MiB serially and 34.4 with its systems in `parallel`, where the heap held 34.9 and 37.6.
 Per-thread lanes, each bumping its own chunk without
 the lock, are for when a contended program shows the lock costs.
+
+## 12. The thresholds, and what holds each
+
+Every number the allocator was tuned by, and what notices when it is wrong (T-0554,
+2026-12-10, Linux). Each was changed in turn, to a quarter and four times its value or to
+"off", in a build of its own: first against the memory programs of `tests/run` (eighteen,
+`region_stack` among them), then, where no test noticed, through `tools/bench_ab.py` against
+the bench suite, `ecs_frames`' forms included. "Held by a test" means a test fails; "by a
+benchmark", that only the gate shows it; "nowhere here", that neither moved, on this system.
+
+| Threshold | Value | Held by | What moved |
+|---|---|---|---|
+| `SCOPE_BIG` | 64 KiB | a test | 256 KiB or never: `region_stack`'s "a list past 64 KiB moves once". 16 KiB: nothing |
+| `SCOPE_SLOT` | 256 MiB | a test | 16 MiB: `region_stack` |
+| `SCOPE_DECAY` | 16 | a test | 2 or a million: `region_stack`'s two decay lines |
+| `SCOPE_SLOT_STAGGER` | 576 | a test, at 0 | 0: "arrays in slots start apart". 64: nothing, though T-0526 chose nine cache lines so 64 arrays share no set |
+| `SCOPE_DISCARD` | 256 KiB | a test, when off | off: "a one-off map holds its last table". 64 KiB or 1 MiB: nothing |
+| `SCOPE_SITE_PROBES` | 8 | a test, again | 1: nothing at first. T-0495 had moved `region_stack`'s two sites out of one slot on 2026-12-09, so the line printed `true` with the rule broken. Fixed here; `dz_c`'s `region_sites` test now fails when they part |
+| `SCOPE_SLOTS` | 64 | a benchmark | 8: `ecs_frames fresh alone` 10.2 to 45.2 MiB, 11% slower; the other region forms 1 to 3 MiB more |
+| `SCOPE_SPARE_UP` | 2 | a benchmark | 0: `words` 27.7 to 29.1 MiB, 15% more faults |
+| `SCOPE_LARGE` | 16 KiB | a benchmark | never (no big block looks for a hole): `words` 1.2 MiB more. 4 KiB or 64 KiB: nothing |
+| The reservation's small-page prefix (`dz_pages_map`) | 4 MiB | a benchmark (Linux) | 0: 1.5 to 4 MiB more for every small program (`short_threads` 2.0 to 6.1), fewer faults for the big ones |
+| `SCOPE_SLOT_SMALL` | 4 MiB | a benchmark (Linux) | 0: `ecs_frames` with its world in a region, 10 to 39 MiB (T-0551) |
+| `SCOPE_SPARE_WALK` | 8 | nowhere here | 1 or 64: nothing. T-0522 measured it on Windows; T-0480 measures it there |
+| `SCOPE_COMMIT`, `SCOPE_MARGIN`, `SCOPE_SLOT_STEP`, `grow_slot`'s quarter | 1 MiB, 64 KiB, 64 KiB, 1/4 | nowhere here | nothing: committing is free on Linux; they are Windows's (T-0517, T-0522), and T-0480 measures them there |
+| `SHARED_NEW_SPARE`, `SHARED_GROW_SPARE` | 2, 4 | nowhere here | 64: nothing. T-0539 measured them on the langbench ECS, not in the suite (T-0480) |
+| `DZ_PAGES_CACHED` | 4 | nowhere here | 1: nothing; `short_threads` runs one thread at a time, so one kept is enough. `foreign_thread_regions` holds only that at most four are kept |
+| `SCOPE_NOTED` | 16 | nowhere here | 1 or 64: nothing; it is the heap fallback's, which the bench suite never reaches |
+| `SCOPE_SITES` | 512 | nowhere here | 16: nothing; no program here has more than a few dozen sites (T-0555) |
+| `SCOPE_CHUNK`, `SCOPE_STEP` | 64 KiB, 16 KiB | nowhere here | a quarter or four times: nothing past noise |
+| `SHARED_CHUNK`, `SHARED_CHUNK_MAX` | 64 KiB, 1 MiB | nowhere here | 4 KiB; 64 KiB or 64 MiB: nothing |
+| `OWNER_CHUNK`, `OWNER_LARGE` | 4 KiB, 16 KiB | nowhere here | 256 B or 64 KiB; 1 KiB or never: nothing |
+
+What it says:
+
+- **Six thresholds are held by a test, and only by one program**, `region_stack`, and three
+  of them only at an extreme: `SCOPE_SLOT_STAGGER` at 0, `SCOPE_DISCARD` when off,
+  `SCOPE_BIG` when larger. A value halved is seen by nothing.
+- **Five are held only by the benchmarks**, which nothing ran before a change until T-0553's
+  gate. Two of them are Linux's huge pages, and the gate's `ecs_frames` forms are what show
+  `SCOPE_SLOTS` and `SCOPE_SLOT_SMALL`.
+- **Seven matter only on Windows or on a path the suite does not take** (the heap fallback,
+  threads that overlap, the langbench ECS): what they were set by is a measurement in a
+  task, and nothing repeats it. T-0480 lists them.
+- **The rest change nothing within four times their value**: constants a program does not
+  feel, which need no defending. `SCOPE_SPARE_WALK` is the one of them that is code, a loop
+  in `take_big_spare`; if Windows shows no gain from it either, it goes.
+- **Two are cliffs**, not slopes: a 65th array past 64 KiB, or a 513th recurring site, falls
+  back to exactly what the threshold was sized against, chunks doubling by bumping (T-0522's
+  604 MiB) or a region giving its memory back every frame (T-0490's 612,155 faults). T-0555.
+- **Three rules are numbers in code, not named**: the decay's seven eighths, `grow_slot`'s
+  quarter, and `slot_start`'s `% 4096`, which is `SCOPE_SLOT_STAGGER_MAX`; and the 4 MiB of
+  small pages is written twice, in C for a reservation and in Dazzle for a slot. T-0556.

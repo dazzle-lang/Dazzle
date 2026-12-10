@@ -107,6 +107,21 @@ Still open:
 - **`words`, `parse_then_build` and `nbody`:** 5%, 6% and 7% slower than v040. `nbody`
   barely allocates, so its 7% is not region memory.
 
+## Thresholds only Windows can judge (T-0554, 2026-12-10)
+
+T-0554 changed each of the region allocator's thresholds in turn on Linux. These moved
+nothing there, since committing is free on Linux or the suite does not take their path, and
+were set by a measurement on Windows that nothing repeats. Run each with `tools/bench_ab.py`,
+the threshold changed in the head's build, and record the result in `docs/memory.md` section
+12:
+
+- `SCOPE_COMMIT` (1 MiB), `SCOPE_MARGIN` (64 KiB): T-0517's `short_threads`.
+- `SCOPE_SLOT_STEP` (64 KiB) and `grow_slot`'s quarter: T-0522's ECS, `ecs_frames` with its
+  world in a region (`kept alone`).
+- `SCOPE_SPARE_WALK` (8): T-0522. At 1 it moved nothing on Linux; if it moves nothing here
+  either, the walk in `take_big_spare` goes, and `SCOPE_SPARE_UP` stays (`words`).
+- `SHARED_NEW_SPARE` (2), `SHARED_GROW_SPARE` (4): T-0539's langbench ECS.
+
 ## Where the code is
 
 | What | Where |

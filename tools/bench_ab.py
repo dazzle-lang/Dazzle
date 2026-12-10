@@ -20,8 +20,11 @@ commit, so a second run against it builds nothing. The head is the working tree'
 built `--release` first. Both build each program with the same C compiler (`--cc`, clang by
 default), flags and alignment as `bench_programs.py` does.
 
+`ecs_frames` runs in each of its forms (`forms_args.txt`) as a row of its own: its world in a
+region showed what its default form, lent to threads, did not (T-0522, T-0551).
+
 A row is marked when its median and its fastest run both moved by more than 2% the same way,
-memory by half a MiB, or faults by a tenth and 500. It exits 1 when the two compilers' programs
+memory by half a MiB and 2%, or faults by a tenth and 500. It exits 1 when the two compilers' programs
 print different checksums: then they compute different things. A full run of the suite, 7
 runs a side, takes about 3 minutes on Linux, more on Windows; the first program prints how
 long the rest will take.
@@ -91,30 +94,46 @@ def build(dz, program, tag, cxx):
     return project / "build" / "c" / "bin" / bp.exe(bp.module_name(project))
 
 
-def measured(binary, measure):
+def measured(cmd, measure):
     """(wall seconds, peak KiB, minor page faults, stdout) of one run."""
     if os.name == "nt":
         import bench_frame_systems
 
-        wall, peak, faults, out = bench_frame_systems.run([str(binary)])
+        wall, peak, faults, out = bench_frame_systems.run(cmd)
         return wall, peak, faults, out
-    done = subprocess.run([str(measure), str(binary)], capture_output=True, text=True,
-                          check=False)
+    done = subprocess.run([str(measure), *cmd], capture_output=True, text=True, check=False)
     m = re.search(r"^measure: (\S+) (\d+) (\d+)$", done.stderr, re.M)
     if done.returncode != 0 or not m:
-        sys.exit(f"{binary} failed:\n{done.stderr}")
+        sys.exit(f"{' '.join(cmd)} failed:\n{done.stderr}")
     return float(m.group(1)), int(m.group(2)), int(m.group(3)), done.stdout
 
 
-def instructions(binary):
+def instructions(cmd):
     """What callgrind counts for one run: the same on a busy machine as on a quiet one."""
     out = WORK / "callgrind.out"
-    done = subprocess.run(["valgrind", "--tool=callgrind", f"--callgrind-out-file={out}",
-                           str(binary)], capture_output=True, text=True, check=False)
+    done = subprocess.run(["valgrind", "--tool=callgrind", f"--callgrind-out-file={out}", *cmd],
+                          capture_output=True, text=True, check=False)
     m = re.search(r"Collected : (\d+)", done.stderr)
     if done.returncode != 0 or not m:
-        sys.exit(f"callgrind failed on {binary}:\n{done.stderr[-2000:]}")
+        sys.exit(f"callgrind failed on {' '.join(cmd)}:\n{done.stderr[-2000:]}")
     return int(m.group(1))
+
+
+# The inputs a program's other forms (`forms_args.txt`) follow: its defaults, spelled out,
+# since a form's arguments come after them. `ecs_frames`' world in a region showed T-0522's
+# and T-0551's costs where its default form, lent to threads, showed nothing.
+FORM_INPUT = {"ecs_frames": ["60000", "200"]}
+
+
+def forms(program):
+    """(name, arguments) for each way the suite runs `program`: its default, and its forms."""
+    out = [(program, [])]
+    path = bp.SUITE / program / "forms_args.txt"
+    if path.is_file() and program in FORM_INPUT:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                out.append((f"{program} {line.strip()}", [*FORM_INPUT[program], *line.split()]))
+    return out
 
 
 def moved(base, head, by):
@@ -149,7 +168,9 @@ def marks(row):
     t, t_min = moved(base["ms"], head["ms"], 0.02), moved(base["min_ms"], head["min_ms"], 0.02)
     if t and t == t_min:
         out.append(f"time {t}")
-    if abs(head["mib"] - base["mib"]) >= 0.5:
+    # Half a MiB, or 2% of a big program: `expr` (86 MiB) and `parse_then_build` (172) land
+    # 0.8 MiB apart from run to run whatever changed, eighteen times in T-0554's review.
+    if abs(head["mib"] - base["mib"]) >= max(0.5, base["mib"] * 0.02):
         out.append(f"memory {'worse' if head['mib'] > base['mib'] else 'better'}")
     if abs(head["faults"] - base["faults"]) > max(500, base["faults"] / 10):
         out.append(f"faults {'worse' if head['faults'] > base['faults'] else 'better'}")
@@ -208,8 +229,10 @@ def main():
     for i, program in enumerate(programs):
         a = build(base, program, "base", cxx)
         b = build(head, program, "head", cxx)
-        rows.append(compare(program, a, b, args.runs, measure, args.instructions))
-        print(f"{program}: {marks(rows[-1]) or 'no change'}", file=sys.stderr, flush=True)
+        for name, extra in forms(program):
+            rows.append(compare(name, [str(a), *extra], [str(b), *extra], args.runs, measure,
+                                args.instructions))
+            print(f"{name}: {marks(rows[-1]) or 'no change'}", file=sys.stderr, flush=True)
         if i == 0 and len(programs) > 1:
             took = time.monotonic() - started
             print(f"  ({took:.0f} s; about {took * (len(programs) - 1) / 60:.0f} min for the "

@@ -1480,3 +1480,13 @@ The last commit against the working tree, or any two compilers, over the bench s
 peak MiB, page faults, and callgrind instructions with `--instructions`, with what moved
 marked. Against the compiler before T-0551 it marks `json` worse in time and faults, as it
 should. CLAUDE.md now has every change to where memory goes run it before it is committed.
+
+## T-0554: the allocator's thresholds, and what holds each (2026-12-10)
+
+Each of 24 thresholds was changed in turn (54 changes) against the eighteen memory programs of
+`tests/run`, then through `tools/bench_ab.py`: 49 failed no test, only `region_stack` noticed
+any, five are held only by benchmarks, seven matter only on Windows or paths the suite never
+takes (now in T-0480). `region_stack`'s probes line had been vacuous since T-0495 moved its two
+sites out of one slot; `dz_c`'s `region_sites` test now fails when they part. The gate runs
+`ecs_frames`' forms and ignores 2% memory noise. Section 12 of `docs/memory.md` is the table;
+T-0555 (two cliffs) and T-0556 (unnamed numbers, the 4 MiB written twice) are what is left.
