@@ -394,7 +394,10 @@ pub(crate) fn expr<H: Hooks>(h: &mut H, e: &mut Expr) {
         ExprKind::If(i) => {
             expr(h, &mut i.cond);
             if let Some(b) = &mut i.binding {
-                h.binder(&mut b.name);
+                match &mut b.pat {
+                    Some(p) => pat(h, p),
+                    None => h.binder(&mut b.name),
+                }
             }
             block(h, &mut i.then);
             if let Some(x) = &mut i.else_branch {

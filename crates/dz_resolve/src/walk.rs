@@ -1126,7 +1126,10 @@ impl<'a, 'w> Walker<'a, 'w> {
                 match &i.binding {
                     Some(b) => {
                         self.push_scope();
-                        self.bind(&b.name.name, b.name.span);
+                        match &b.pat {
+                            Some(p) => self.bind_pattern(p),
+                            None => self.bind(&b.name.name, b.name.span),
+                        }
                         self.block(&i.then);
                         self.pop_scope();
                     }

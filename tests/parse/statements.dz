@@ -4,6 +4,13 @@ fn bindings() {
     let z: Buffer<u8>
     let _ = returns_something()
     let (a, b) = point()
+    let ((c, _), d) = nested()
+    if let (name, args) = text.split_once(" ") {
+        run(name, args)
+    }
+    if let mut ((x, _), y) = found() {
+        x += y
+    }
 }
 
 fn assignment(w: &mut World) {

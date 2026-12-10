@@ -18,6 +18,10 @@ pub struct Ident {
     pub name: String,
 }
 
+/// The name an `if let` with a pattern binds what it takes out to, before the pattern takes
+/// it apart: no source can write it (T-0455).
+pub const IF_LET_WHOLE: &str = "if·let";
+
 impl Ident {
     pub fn new(span: Span, name: impl Into<String>) -> Ident {
         Ident { span, name: name.into() }
@@ -1124,7 +1128,12 @@ pub struct IfExpr {
 
 #[derive(Clone, Debug)]
 pub struct IfBinding {
+    /// The name bound. With a [`IfBinding::pat`], one no source can write, which the checker
+    /// takes apart into the pattern's names.
     pub name: Ident,
+    /// `if let (name, args) = text.split_once(" ")`: the patterns `let` takes (spec §9.4,
+    /// T-0455); `None` for one name.
+    pub pat: Option<Pat>,
     /// `if let mut v` — a copy that may be changed. Only with [`BindMode::Value`].
     pub mutable: bool,
     /// `v`, `&v` or `&mut v`, as a `for` or `case` binding holds its element (spec §9.4).

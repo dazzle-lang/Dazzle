@@ -17,6 +17,26 @@ fn bindings()
     let (a, b)
       call
         path point
+    let ((c, _), d)
+      call
+        path nested
+    if let (name, args)
+      call
+        field .split_once
+          path text
+        str " "
+      block
+        call
+          path run
+          path name
+          path args
+    if let mut ((x, _), y)
+      call
+        path found
+      block
+        assign +=
+          path x
+          path y
 fn assignment(w: &mut World)
   block
     assign =

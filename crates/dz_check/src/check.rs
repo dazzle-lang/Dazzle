@@ -3545,6 +3545,8 @@ impl<'a, 'c> Body<'a, 'c> {
 
     /// A block whose final expression is its value exactly when `wanted` says so.
     fn block_valued(&mut self, b: &Block, expected: Option<&Ty>, wanted: bool) -> CheckedBlock {
+        let split = split_nested_lets(b);
+        let b = split.as_ref().unwrap_or(b);
         self.push();
         let mut result = Ty::Void;
         let mut stmts = Vec::new();
@@ -5950,12 +5952,45 @@ impl<'a, 'c> Body<'a, 'c> {
                         let local = self.bind(
                             &b.name.name,
                             bound,
-                            b.mutable,
+                            // With a pattern, the `mut` is its names', not the whole's.
+                            b.mutable && b.pat.is_none(),
                             LocalKind::Binding,
                             b.name.span,
                         );
                         self.if_let_bindings.push(local);
-                        let then = self.block_valued(&i.then, expected, wanted);
+                        // `if let (name, args) = …`: what was taken out is bound whole, then
+                        // taken apart by a `let` of the pattern, as `let` takes one apart
+                        // (spec §9.4, T-0455).
+                        let then = match &b.pat {
+                            Some(p) => {
+                                let whole = Expr {
+                                    span: b.name.span,
+                                    kind: ExprKind::Path(Path {
+                                        span: b.name.span,
+                                        segments: vec![dz_ast::PathSegment {
+                                            span: b.name.span,
+                                            name: b.name.clone(),
+                                            generics: Vec::new(),
+                                        }],
+                                    }),
+                                };
+                                let parts = Stmt {
+                                    span: p.span,
+                                    docs: Default::default(),
+                                    kind: StmtKind::Let(dz_ast::LetStmt {
+                                        span: p.span,
+                                        mutable: b.mutable,
+                                        pat: p.clone(),
+                                        ty: None,
+                                        init: Some(whole),
+                                    }),
+                                };
+                                let mut then = i.then.clone();
+                                then.stmts.insert(0, parts);
+                                self.block_valued(&then, expected, wanted)
+                            }
+                            None => self.block_valued(&i.then, expected, wanted),
+                        };
                         self.pop();
                         (Ok((local, subject.id)), then)
                     }
@@ -13575,4 +13610,73 @@ fn builtin_call_type(name: &str) -> Ty {
         "counted_across_threads" => Ty::Bool,
         _ => Ty::Void,
     }
+}
+
+/// `let ((a, b), c) = e` as `let (tuple·0, c) = e` and then `let (a, b) = tuple·0`: one
+/// level of a tuple at a time, which is what a `let` of a tuple binds (`LetTuple`, whose
+/// names are one list). `None` when no `let` in the block nests (spec §10.1, T-0455).
+fn split_nested_lets(b: &Block) -> Option<Block> {
+    let nests = |p: &dz_ast::Pat| match &p.kind {
+        PatKind::Tuple(elems) => elems.iter().any(|e| matches!(e.kind, PatKind::Tuple(_))),
+        _ => false,
+    };
+    if !b.stmts.iter().any(|s| matches!(&s.kind, StmtKind::Let(l) if nests(&l.pat))) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(b.stmts.len());
+    let mut hidden = 0usize;
+    let mut todo: std::collections::VecDeque<Stmt> = b.stmts.iter().cloned().collect();
+    while let Some(s) = todo.pop_front() {
+        let StmtKind::Let(l) = &s.kind else {
+            out.push(s);
+            continue;
+        };
+        if !nests(&l.pat) {
+            out.push(s);
+            continue;
+        }
+        let PatKind::Tuple(elems) = &l.pat.kind else { unreachable!() };
+        let mut outer = Vec::with_capacity(elems.len());
+        let mut inner = Vec::new();
+        for e in elems {
+            if !matches!(e.kind, PatKind::Tuple(_)) {
+                outer.push(e.clone());
+                continue;
+            }
+            // A name no source can write, for the part the next `let` takes apart.
+            let name = Ident { span: e.span, name: format!("tuple·{hidden}") };
+            hidden += 1;
+            let whole = Expr {
+                span: e.span,
+                kind: ExprKind::Path(Path {
+                    span: e.span,
+                    segments: vec![dz_ast::PathSegment {
+                        span: e.span,
+                        name: name.clone(),
+                        generics: Vec::new(),
+                    }],
+                }),
+            };
+            outer.push(dz_ast::Pat { span: e.span, kind: PatKind::Ident(name) });
+            // Its own nesting is taken apart when this one comes round in its turn.
+            inner.push(Stmt {
+                span: e.span,
+                docs: Default::default(),
+                kind: StmtKind::Let(dz_ast::LetStmt {
+                    span: e.span,
+                    mutable: l.mutable,
+                    pat: e.clone(),
+                    ty: None,
+                    init: Some(whole),
+                }),
+            });
+        }
+        let mut first = l.clone();
+        first.pat = dz_ast::Pat { span: l.pat.span, kind: PatKind::Tuple(outer) };
+        out.push(Stmt { span: s.span, docs: s.docs.clone(), kind: StmtKind::Let(first) });
+        for (i, st) in inner.into_iter().enumerate() {
+            todo.insert(i, st);
+        }
+    }
+    Some(Block { span: b.span, stmts: out })
 }

@@ -400,7 +400,8 @@ view fn(i32) -> bool    a closure, or a function, of that signature (§7.8)
 ```
 
 Tuples exist mainly for multiple return values; they have positional access `t.0`, `t.1`
-and destructuring `let (x, y) = point()`. `[PROPOSED]` A tuple is also what a pack is kept in,
+and destructuring `let (x, y) = point()`, nested as deep as the tuple is,
+`let ((x, y), z) = …`, and in an `if let` the same way (§9.4). `[PROPOSED]` A tuple is also what a pack is kept in,
 `(..T)`, and `..t` spreads one into a call's arguments or another tuple, `(..t, 3)` (§8.7).
 A tuple may have any number of elements.
 

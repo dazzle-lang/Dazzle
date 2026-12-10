@@ -2,7 +2,7 @@
 id: T-0455
 title: if let takes the patterns let does: if let (x, y) = text.split_once(" ")
 milestone: M14
-status: open
+status: done
 kind: feature
 area: language
 ---
@@ -30,3 +30,5 @@ the patterns `let` itself takes, which cannot fail.
 | `let`'s patterns parsed | `crates/dz_parse/src/` (the `let` statement's pattern) |
 | The rule | spec §10.1 (`docs/spec/10-statements-and-control-flow.md`), §9.4 (`09-errors-and-absence.md`) |
 | Where it was met | `examples/roguelike/game/src/console.dz`; T-0138's "A console of commands" |
+
+**Done 2026-12-10 (r248).** Tuples, `_`, nesting and `mut`, by `let`'s own code; `&` before a pattern refused. Nested tuple `let`s, which gave invalid C, fixed with it. The refutable-pattern question above did not come up. The console (`examples/roguelike/game/src/console.dz`) can now drop its two-step form; left to T-0138.

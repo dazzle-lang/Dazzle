@@ -1,0 +1,50 @@
+// `if let` takes the patterns `let` does (spec §9.4, T-0455): a console's command and its
+// arguments taken apart where the text is split, `_` for a part not wanted, a tuple inside a
+// tuple, and `mut` for every name. A `let` takes a nested tuple apart the same way.
+
+struct Hit {
+    pub at:     (i32, i32)
+    pub damage: i32
+}
+
+fn first_hit(hits: &List<Hit>) -> ((i32, i32), i32)? {
+    if hits.len() == 0 {
+        return none
+    }
+    return (hits[0].at, hits[0].damage)
+}
+
+fn run(line: &String) {
+    if let (name, args) = line.split_once(" ") {
+        println!("{} with [{}]", name, args.trim())
+    } else {
+        println!("{} alone", line)
+    }
+}
+
+fn main() {
+    run(&String("heal 5 "))
+    run(&String("look"))
+
+    let mut hits = List<Hit>()
+    if let ((x, y), _) = first_hit(&hits) {
+        println!("never {} {}", x, y)
+    } else {
+        println!("no hits")
+    }
+    hits.push(Hit{ at: (3, 4), damage: 7 })
+    if let mut ((x, _), damage) = first_hit(&hits) {
+        x += damage
+        println!("x {}", x)
+    }
+
+    let total = if let ((x, y), d) = first_hit(&hits) {
+        x + y + d
+    } else {
+        0
+    }
+    println!("total {}", total)
+
+    let (((a, b), c), d) = (((1, 2), 3), 4)
+    println!("{} {} {} {}", a, b, c, d)
+}

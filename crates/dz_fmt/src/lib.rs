@@ -1185,7 +1185,7 @@ impl<'a> Printer<'a> {
                         "if let {}{}{} = {}",
                         b.mode.prefix(),
                         if b.mutable { "mut " } else { "" },
-                        b.name.name,
+                        b.pat.as_ref().map_or_else(|| b.name.name.clone(), dump::pat_str),
                         self.expr(&i.cond)
                     ),
                     None => format!("if {}", self.expr(&i.cond)),

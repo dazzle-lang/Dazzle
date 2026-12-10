@@ -710,6 +710,13 @@ fn if_let_on_a_plain_value(n: i32) {
     }
 }
 
+// §9.4, T-0455: an `if let` pattern has the shape of what it takes out.
+fn if_let_pattern_of_the_wrong_size(line: &String) {
+    if let (a, b, c) = line.split_once(" ") {
+        return
+    }
+}
+
 // 18.61: `&mut` in an `if let` needs something writable, and a plain binding copies.
 fn if_let_mut_through_a_read_only_pointer(p: ^i32) {
     if let &mut x = p {

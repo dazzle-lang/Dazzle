@@ -567,7 +567,7 @@ impl<'a> Dumper<'a> {
                         "if let {}{}{}",
                         b.mode.prefix(),
                         if b.mutable { "mut " } else { "" },
-                        b.name.name
+                        b.pat.as_ref().map_or_else(|| b.name.name.clone(), pat_str)
                     )),
                     None => self.line(format_args!("if")),
                 }

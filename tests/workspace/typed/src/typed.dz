@@ -986,6 +986,24 @@ fn optional_presence(v: i32?) -> bool {
     return v == none || none != v
 }
 
+// §9.4, T-0455: `if let` takes the patterns `let` does: a tuple taken apart, `_`, a tuple
+// inside a tuple, and `mut` for every name. A `let` nests the same way.
+fn command_of(line: &String) -> i32 {
+    if let (name, _) = line.split_once(" ") {
+        return name.byte_len as i32
+    }
+    return 0
+}
+
+fn spread(found: ((i32, i32), i32)?) -> i32 {
+    let ((a, b), c) = ((1, 2), 3)
+    if let mut ((x, _), y) = found {
+        x += y
+        return x + a + b + c
+    }
+    return 0
+}
+
 // §9.4: `if let` binds what `or` would produce, in the first block only. A pointer
 // parameter has no tie, so it is vouched for in `unsafe`, as for `or` (§5.2).
 fn if_let_forms(o: i32?, p: ^mut Vec3) -> f32 {

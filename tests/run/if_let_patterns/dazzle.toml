@@ -1,0 +1,6 @@
+[module]
+name    = "if_let_patterns"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }

@@ -702,9 +702,27 @@ impl<'a> Parser<'a> {
             // after a `&` is left for the name check to report.
             let mode = self.parse_bind_mode();
             let mutable = mode == BindMode::Value && self.eat(TokenKind::Mut);
-            let name = self.parse_ident_or_error();
+            // `if let (name, args) = …`: a pattern, as `let` takes (spec §9.4, T-0455).
+            let (name, pat) = if self.at(TokenKind::LParen) {
+                if mode != BindMode::Value {
+                    let span = self.peek_token().span;
+                    self.error_help(
+                        codes::EXPECTED_PATTERN,
+                        span,
+                        "a reference binding names one value",
+                        "a pattern after `&`",
+                        "refer to the whole and read its parts, `if let &p = … { p.0 }`, or take \
+                         the parts by value, `if let (a, b) = …` (spec §9.4)",
+                    );
+                }
+                let pat = self.parse_pat();
+                let name = dz_ast::Ident { span: pat.span, name: dz_ast::IF_LET_WHOLE.to_owned() };
+                (name, Some(pat))
+            } else {
+                (self.parse_ident_or_error(), None)
+            };
             self.expect_in(TokenKind::Eq, "after the `if let` binding");
-            Some(dz_ast::IfBinding { name, mutable, mode })
+            Some(dz_ast::IfBinding { name, pat, mutable, mode })
         } else {
             None
         };

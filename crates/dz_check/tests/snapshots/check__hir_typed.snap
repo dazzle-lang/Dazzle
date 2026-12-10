@@ -28845,6 +28845,55 @@ body fn optional_presence -> bool
         binary !=: bool
           none: i32?
           local _0 v: i32?
+body fn command_of -> i32
+  param _0 line: &String
+  block
+    if-let: void
+      call-method Text::split_once: (&str, &str)?
+        local _0 line: &String
+        str " ": &str
+      bind _1 if·let
+      block
+        let (_2 name, _)
+          local _1 if·let: (&str, &str)
+        return: !
+          cast: i32
+            len: usize
+              local _2 name: &str
+    return: !
+      int 0: i32
+body fn spread -> i32
+  param _0 found: ((i32, i32), i32)?
+  block
+    let (_1 tuple·0, _2 c)
+      tuple: ((i32, i32), i32)
+        tuple: (i32, i32)
+          int 1: i32
+          int 2: i32
+        int 3: i32
+    let (_3 a, _4 b)
+      local _1 tuple·0: (i32, i32)
+    if-let: void
+      local _0 found: ((i32, i32), i32)?
+      bind _5 if·let
+      block
+        let (_6 tuple·0, _7 y)
+          local _5 if·let: ((i32, i32), i32)
+        let (_8 x, _)
+          local _6 tuple·0: (i32, i32)
+        assign +=
+          local _8 x: i32
+          local _7 y: i32
+        return: !
+          binary +: i32
+            binary +: i32
+              binary +: i32
+                local _8 x: i32
+                local _3 a: i32
+              local _4 b: i32
+            local _2 c: i32
+    return: !
+      int 0: i32
 body fn if_let_forms -> f32
   param _0 o: i32?
   param _1 p: ^mut Vec3

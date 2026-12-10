@@ -1,0 +1,6 @@
+heal with [5]
+look alone
+no hits
+x 10
+total 14
+1 2 3 4

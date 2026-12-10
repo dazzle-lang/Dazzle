@@ -221,6 +221,14 @@ if let &mut v = p { … }     // v: &mut T, and writes land there
 - **`&mut v`** needs something writable: a `^mut T`, a `&mut T?`, or an optional or handle
   in a place that may be written — a `let mut`, a field through `&mut self` (`DZ0507`).
 
+**The binding is a pattern, as `let`'s is** (§10.1): a tuple of names taken apart, `_` for a
+part not wanted, a tuple inside a tuple, and `mut` before it for every name.
+`if let (name, args) = line.split_once(" ") { … }` takes the command and its arguments out of
+the `(&str, &str)?` in one step. A pattern takes its parts by value; `&` and `&mut` name one
+value, so `if let &(a, b)` is refused (`DZ0207`): refer to the whole, `if let &p = … { p.0 }`.
+A pattern of the wrong shape for what is inside is `DZ0501`. `[DECIDED — T-0455, the user's
+call, 2026-12-07]`
+
 So `if let &mut p = ptr` is the checked pointer-to-reference conversion of §5.2. The binding
 exists in the first block only, `else if` chains as for any `if`, and `if let` is an
 expression when both blocks produce a value. It does not take a fallible call: its `else`

@@ -435,7 +435,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0032](tasks/T-0032-name-expansion-resolves-where-macro-declared.md)** A name an expansion resolves where the macro is declared must be `pub` there · deferral, macros
 - **[T-0033](tasks/T-0033-hygiene-renames-by-name-within-one.md)** Hygiene renames by name within one expansion · deferral, macros
 
-## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (6 open)
+## M12 — Stdlib pass: `List`, `String`, `HashMap`, allocators, math (7 open)
 
 - **[T-0049](tasks/T-0049-trait-objects-that-are-not-object.md)** Trait objects that are not object-safe · deferral, codegen
 - **[T-0084](tasks/T-0084-remove-extern-fn-std-reaches-os.md)** Remove extern fn: std reaches the OS through header imports · feature, interop
@@ -443,16 +443,16 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0089](tasks/T-0089-show-where-implicit-conversions-happen-for.md)** Show where implicit conversions happen, for LLMs and debugging · feature, llm-tooling
 - **[T-0170](tasks/T-0170-literal-passed-where-string-wanted-converts.md)** A literal passed where a String is wanted converts, and the converted copy is placed like a written one · feature, language
 - **[T-0441](tasks/T-0441-load-load-bytes-file-contents-as.md)** '#load and #load_bytes: a file''s contents as a constant' · design, language
+- **[T-0531](tasks/T-0531-tuple-views-static-text-taken-apart.md)** A tuple of views of static text taken apart is refused as not followed · feature, ownership
 
 ## M13 — Hot reload (§17.6) (1 open)
 
 - **[T-0257](tasks/T-0257-panic-in-game-code-must-not.md)** A panic in game code must not take down an editor that runs the game in-process · design, tooling
 
-## M14 — `dz test` — tests as a language feature (9 open)
+## M14 — `dz test` — tests as a language feature (8 open)
 
 - **[T-0442](tasks/T-0442-profiling-api-running-program-reads-allocations.md)** 'A profiling API a running program reads: allocations, memory, drops, zones' · feature, tooling
 - **[T-0445](tasks/T-0445-build-profiles-project-named-builds-their.md)** 'Build profiles: a project''s named builds, their flags, and log levels' · design, tooling
-- **[T-0455](tasks/T-0455-if-let-takes-patterns-let-does.md)** if let takes the patterns let does: if let (x, y) = text.split_once(" ") · feature, language
 - **[T-0511](tasks/T-0511-profiler-memory-by-line-peaks-what.md)** Profiler: memory by line, peaks, what was live at the peak, region sites, leaks · feature, tooling
 - **[T-0512](tasks/T-0512-profiler-api-running-program-reads-profile.md)** Profiler: the API a running program reads, Profile::now, zones and the tables · feature, tooling
 - **[T-0513](tasks/T-0513-logging-log-debug-log-info-log.md)** Logging: log_debug!, log_info!, log_warn!, log_error!, --log, a sink; panic! through the log · feature, tooling

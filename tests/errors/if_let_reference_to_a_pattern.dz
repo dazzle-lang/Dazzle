@@ -1,0 +1,14 @@
+// expect: DZ0207
+//
+// A reference binding names one value, so `&` takes no pattern after it in an `if let`: refer
+// to the whole and read its parts, or take the parts by value (spec §9.4, T-0455).
+
+fn found() -> (i32, i32)? {
+    return (1, 2)
+}
+
+fn main() {
+    if let &(a, b) = found() {
+        println!("{} {}", a, b)
+    }
+}
