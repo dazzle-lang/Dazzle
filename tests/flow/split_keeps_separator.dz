@@ -1,8 +1,9 @@
 // Spec §6.7, T-0275: `split` hands back a `Split`, which holds a view of the separator as
 // well as of the text, so it is `in (self, separator)`. Refused: growing the separator's
 // `String` while the split is still walked, which read freed memory and split wrongly. Still
-// legal: a literal separator, and a separator that outlives the walk.
-// expect: DZ0413, DZ0413
+// legal: a literal separator, and a separator that outlives the walk. Reported where the loop
+// reads the split, not again for each piece read through it (T-0396).
+// expect: DZ0413
 
 fn grows_separator() {
     let t = String::from("a, b, c")

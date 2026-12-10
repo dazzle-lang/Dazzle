@@ -1,9 +1,10 @@
 // Spec §6.7, D-0093, T-0206: a `for` over a view struct that implements `Iterate` walks what
 // the struct views, as a loop over the container would. Refused: growing the list inside
-// the loop, both as the loop's next pass and as a use of the binding, whether the iterator
+// the loop, which ends the loop's next pass and the binding both, reported once, where the
+// binding is used (T-0396), whether the iterator
 // is a call, a local, or hands back a tuple. Accepted: a `break` right after the kill, and
 // growing another list.
-// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// expect: DZ0413, DZ0413, DZ0413
 
 view struct One<T> {
     pub(module) pool: &mut List<T>

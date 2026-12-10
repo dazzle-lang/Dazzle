@@ -720,6 +720,8 @@ struct Analysis<'a> {
     /// The closure each local that is not `mut` was bound to, so that it is given to such a
     /// call as the closure itself would be.
     closure_locals: HashMap<LocalId, ExprId>,
+    /// A drop's reads are being walked ([`Self::drop_reads`]).
+    dropping: bool,
     /// What the place a `&` refers to views, by the `Ref` node, where that place is itself a
     /// view: a slice, `&xs[0..1]`, or a local holding one, `&s`. The checker writes an
     /// argument of `&T` given where a `T` is wanted as `*&x` (`coerce`), and a `Deref`
@@ -1064,6 +1066,7 @@ fn analyse_assuming(
         moved_from: HashMap::new(),
         closure_envs: HashMap::new(),
         closure_locals: HashMap::new(),
+        dropping: false,
         pointees: HashMap::new(),
         elements: HashMap::new(),
         guard_watch: Vec::new(),
@@ -4482,8 +4485,14 @@ impl Analysis<'_> {
         if let Some(origin) = value.origins().into_iter().find(|o| o.dead.is_some()) {
             // `observe(&c.r)` reads `c` first; the argument around it is the same mistake.
             let killed = origin.dead.as_ref().unwrap();
+            // Nor is a second use of what one kill ended: `t` read twice after the push that
+            // freed its text is one mistake, reported at its first use, as Rust reports a
+            // borrow once; a loop's element and the loop's next pass are one too (T-0396). A
+            // drop that reads it is reported apart: there the mistake does something.
             if self.result.invalid_uses.iter().any(|u| {
-                &u.killed == killed && u.span.start >= span.start && u.span.end <= span.end
+                &u.killed == killed
+                    && (u.span.start >= span.start && u.span.end <= span.end
+                        || u.tie == origin.tie && !u.by_drop && !self.dropping)
             }) {
                 return;
             }
@@ -4515,7 +4524,9 @@ impl Analysis<'_> {
         }
         let Some(value) = self.state.get(&local).cloned() else { return };
         let before = self.result.invalid_uses.len();
+        self.dropping = true;
         self.read(&value, span);
+        self.dropping = false;
         for u in &mut self.result.invalid_uses[before..] {
             u.by_drop = true;
         }

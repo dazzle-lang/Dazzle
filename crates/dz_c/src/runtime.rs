@@ -204,6 +204,7 @@ DZ_NORETURN void dz_tie_killed(const char* function, const char* tie);
 DZ_NORETURN void dz_panic_str(dz_str message, dz_SourceLocation where);
 DZ_NORETURN void dz_static_cycle(const char* name);
 DZ_NORETURN void dz_panic_bounds(size_t index, size_t length, const dz_SourceLocation* where);
+DZ_NORETURN void dz_panic_range(size_t lo, size_t hi, const dz_SourceLocation* where);
 DZ_NORETURN void dz_panic_at(const char* message, const dz_SourceLocation* where);
 DZ_NORETURN void dz_panic_cpp(const char* function, const char* what, const void* where);
 void* dz_cpp_anchor(void* obj);
@@ -252,7 +253,7 @@ DZ_ACCESS size_t dz_index(size_t i, size_t len, const dz_SourceLocation* where) 
 /// `xs[lo..hi]`'s bounds, checked in every build as an index is (spec §5.3).
 DZ_ACCESS void dz_check_range(size_t lo, size_t hi, size_t len, const dz_SourceLocation* where) {
     if (hi > len) { dz_panic_bounds(hi, len, where); }
-    if (lo > hi) { dz_panic_bounds(lo, hi, where); }
+    if (lo > hi) { dz_panic_range(lo, hi, where); }
 }
 
 /// Division and remainder, defined where C leaves them undefined (spec §5.1): by zero
@@ -707,6 +708,16 @@ void dz_panic_enum(uint64_t value, bool is_signed, const char* name, const dz_So
 void dz_panic_bounds(size_t index, size_t length, const dz_SourceLocation* where) {
     fflush(stdout);
     fprintf(stderr, "panic: index %zu is out of bounds for length %zu\n", index, length);
+    dz_write_location(*where);
+    fflush(stderr);
+    dz_abort();
+}
+
+// A range that starts past its end: `arr[3..1]` (spec §5.3, T-0396). Reported as an index
+// out of bounds, it named the end as the length.
+void dz_panic_range(size_t lo, size_t hi, const dz_SourceLocation* where) {
+    fflush(stdout);
+    fprintf(stderr, "panic: range %zu..%zu starts past its end\n", lo, hi);
     dz_write_location(*where);
     fflush(stderr);
     dz_abort();

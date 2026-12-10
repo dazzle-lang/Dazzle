@@ -1,7 +1,8 @@
 // Spec §6.7: a loop over a container walks the container's memory, and each element it
 // hands out points into it. A call in the body that moves that memory ends the element
-// and the loop itself; one that moves nothing, or a `break` right after it, is fine.
-// expect: DZ0413, DZ0413, DZ0413
+// and the loop itself, reported once, where the element is used (T-0396); one that moves
+// nothing, or a `break` right after it, is fine.
+// expect: DZ0413, DZ0413
 
 struct Enemy {
     pub hp: i32

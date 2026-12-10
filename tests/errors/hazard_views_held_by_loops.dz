@@ -1,7 +1,8 @@
-// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
+// expect: DZ0413, DZ0413, DZ0413, DZ0413, DZ0413, DZ0413
 //
 // A loop's own view of its container, and views of arrays and view structs, held across
-// what frees them: each is to be refused.
+// what frees them: each is to be refused, once for each kill (T-0396): a loop whose element
+// was reported is not reported again for its next pass.
 view struct Window {
     pub items: &[]String
 }

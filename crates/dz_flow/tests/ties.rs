@@ -910,8 +910,9 @@ fn unused_defer_branch(w: &mut World, flag: bool) kills w.bag@items {
         assert_eq!(a.invalid_uses.len(), 1, "{name}: {a:#?}");
         assert!(a.incomplete.is_empty(), "{a:#?}");
     }
+    // Each return reads `p` after the deferred kill: one mistake, reported once (T-0396).
     let a = fixture.analysis("two_returns");
-    assert_eq!(a.invalid_uses.len(), 2, "{a:#?}");
+    assert_eq!(a.invalid_uses.len(), 1, "{a:#?}");
     clean(&fixture.analysis("unused_defer_branch"));
 }
 
@@ -1038,7 +1039,9 @@ fn copy_out(xs: &mut List<i32>) kills xs@items { for &x in xs { xs.push(x); brea
     let a = fixture.analysis("walk_grow");
     let mut passes: Vec<bool> = a.invalid_uses.iter().map(|u| u.next_pass).collect();
     passes.sort();
-    assert_eq!(passes, [false, true], "`e`, and the loop's next pass: {a:#?}");
+    // `e` used after the push, and the loop's next pass, both ended by one kill: reported once,
+    // at `e` (T-0396).
+    assert_eq!(passes, [false], "`e`, not again for the loop's next pass: {a:#?}");
     for name in ["walk_grow_unused", "walk_map"] {
         let a = fixture.analysis(name);
         assert!(
