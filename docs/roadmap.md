@@ -53,7 +53,7 @@ A program with no `unsafe` has no data race, checked at compile time ([Threads](
 
 ## A large program
 
-The safety rules have been checked on programs of a few thousand lines. One of ten thousand shows what they cost to live with. The roguelike is about 6,500 lines: next are its monsters and items read from data, animations drawn in frames that allocate nothing, and allies that follow the player between levels.
+The safety rules have been checked on programs of a few thousand lines. One of ten thousand shows what they cost to live with. The roguelike is about 7,000 lines, its monsters and gear now data read when a game begins: next are animations drawn in frames that allocate nothing, and allies that follow the player between levels.
 
 | What | Tasks |
 |---|---|

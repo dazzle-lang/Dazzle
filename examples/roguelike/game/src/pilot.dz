@@ -95,7 +95,7 @@ impl World {
         }
         let strong = fn(who: &Key<Actor>) -> bool {
             let a = self.actors.get(who) or return false
-            return breed(a.kind).xp >= 25
+            return (a.breed or unreachable).xp >= 25
         }
         for _ in foes.filter(strong) {
             return true
@@ -175,15 +175,16 @@ impl World {
         let hero = self.hero()
         for &q in self.quests.filter(fn(q) { return !q.done }) {
             switch q.goal {
-                case Slay(s) {
+                case Slay(&s) {
                     if hero.hp * 3 < hero.max_hp * 2 {
                         continue
                     }
-                    let kind = s.kind
+                    let wanted = s.breed or continue
                     let quarry = fn(p: Point) -> bool {
                         let who = self.actor_at(p) or return false
                         let a = self.actors.get(who) or return false
-                        return a.kind == kind && self.map.is_visible(p)
+                        let b = a.breed or return false
+                        return b.id == wanted.id && self.map.is_visible(p)
                     }
                     if let dir = self.first_step_to(quarry, false) {
                         return dir
@@ -294,7 +295,7 @@ impl World {
             let shooter = fn(p: Point) -> bool {
                 let who = self.actor_at(p) or return false
                 let a = self.actors.get(who) or return false
-                let b = breed(a.kind)
+                let b = a.breed or unreachable
                 return !a.is_peaceful() && self.map.is_visible(p) && (b.reach > 1 || b.bolt != none)
             }
             if let dir = self.first_step_to(shooter, false) {

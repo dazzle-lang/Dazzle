@@ -1,0 +1,58 @@
+# What a hero wields, wears and shoots with, read when a game begins (`read_armoury`,
+# bestiary.dz): a line `weapon`, `armour` or `bow` names a thing, and the lines under it
+# say what it does.
+#
+#   weapon <name>  then  attack <n>
+#   armour <name>  then  defense <n>
+#   bow <name>     then  damage <n> range <n>
+#
+# and every one of them `grade <n>`: what is found is graded by the depth, half of it and
+# a little more, and of each kind the last whose grade is at most that is what lies there.
+# A kind's grades go up in this file's order, and its first is 0.
+
+weapon dagger
+attack   1
+grade    0
+
+weapon short sword
+attack   2
+grade    1
+
+weapon long sword
+attack   3
+grade    2
+
+weapon great axe
+attack   5
+grade    3
+
+armour leather armour
+defense  1
+grade    0
+
+armour ring mail
+defense  2
+grade    1
+
+armour chain mail
+defense  3
+grade    2
+
+armour plate armour
+defense  4
+grade    3
+
+bow short bow
+damage   2
+range    6
+grade    0
+
+bow long bow
+damage   4
+range    8
+grade    2
+
+bow crossbow
+damage   6
+range    7
+grade    3

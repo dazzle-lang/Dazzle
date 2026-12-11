@@ -105,7 +105,8 @@ fn draw_map(world: &World) -> usize {
     }
     for &a in world.actors.values() {
         if world.map.is_visible(a.at) {
-            sum += glyph(breed(a.kind).glyph)
+            let b = a.breed or unreachable
+            sum += glyph(b.glyph)
         }
     }
     return sum

@@ -8,7 +8,7 @@
 //     <height rows of tiles>
 //     <height rows of 0 and 1: what has been seen>
 //     actors <count>
-//     actor <kind> <x> <y> <health> … <items in its pack>      then that many `item` lines,
+//     actor <breed> <x> <y> <health> … <items in its pack>     then that many `item` lines,
 //                                                              then its `effect` lines
 //     loot <count>
 //     loot <x> <y> <price>                                     then one `item` line
@@ -19,15 +19,17 @@
 //     trap <x> <y> <what> <found>
 //     quests <count>
 //     quest <what> <a> <b> <progress> <done> <reward>          a `name <text>` line follows
-//                                                              one that asks for a thing
+//                                                              one that asks for a thing or
+//                                                              a kind of creature, by its id
 //     history <seed> <count>                                   then that many actions, as
 //                                                              a replay writes them
 //
 // Version 2 (effects, ranged attacks, shops and traps) put the number of an actor's
 // effects where version 1 had its turns of poison, and added the rest. Version 4 added the
-// quests.
+// quests. Version 5 names a creature by its breed's id, `goblin`, where the breeds were
+// numbered before they were data.
 
-const SAVE_VERSION: i64 = 4
+const SAVE_VERSION: i64 = 5
 
 fn tile_char(tile: Tile) -> char {
     return switch tile {
@@ -140,7 +142,7 @@ fn write_actor(out: &mut String, a: &Actor, is_player: bool) kills out@text {
     } else {
         -1
     }
-    out += format!("actor {} {} {} {} {} {} {} {} ", a.kind as i32, a.at.x, a.at.y, a.hp, a.max_hp, a.attack, a.defense, a.effects.len())
+    out += format!("actor {} {} {} {} {} {} {} {} ", (a.breed or unreachable).id, a.at.x, a.at.y, a.hp, a.max_hp, a.attack, a.defense, a.effects.len())
     out += format!("{} {} {} {} {} ", a.gold, a.xp, a.level, wielded, worn)
     out += format!("{} {} {} {} {} {} {} {}\n", mind, goal.x, goal.y, patience, player, a.pack.len(), launcher, a.trail.len())
     for &item in a.pack {
@@ -188,8 +190,8 @@ fn write_traps(out: &mut String, traps: &List<Trap>) kills out@text {
 
 fn write_quest(out: &mut String, q: &Quest) kills out@text {
     let (what, a, b) = switch q.goal {
-        case Slay(s) {
-            (0, s.kind as i32, s.wanted)
+        case Slay(&s) {
+            (0, 0, s.wanted)
         }
         case Reach(r) {
             (1, r.depth, 0)
@@ -205,6 +207,10 @@ fn write_quest(out: &mut String, q: &Quest) kills out@text {
     switch q.goal {
         case Find(&f) {
             out += format!("name {}\n", f.name)
+        }
+        case Slay(&s) {
+            let b = s.breed or unreachable
+            out += format!("name {}\n", b.id)
         }
         default {}
     }
@@ -339,10 +345,22 @@ fn read_item(line: &str) !-> Item {
     return Item{ name: String(name), kind: kind }
 }
 
-fn read_actor(line: &str, lines: &mut Lines) !-> Actor {
-    let a = numbers(line, "actor", 21) or return
-    let kind = Kind::from_value(a[0]) or return error("no creature is numbered {}", a[0])
-    let mut actor = Actor(kind, Point{ x: a[1] as i32, y: a[2] as i32 })
+/// The breed an `actor` line names, and the line with its id taken out: the numbers after.
+fn actor_breed(line: &str, bestiary: &Bestiary) !-> (Rc<Breed>, String) {
+    let rest = line.strip_prefix("actor ") or return error("a save's `actor` line is missing")
+    let (id, numbers) = rest.split_once(" ") or return error("an `actor` line is short")
+    let breed = bestiary.find(id)
+    if breed == null {
+        return error("no creature is called `{}`", id)
+    }
+    // A number where the breed was keeps every place after it where it was.
+    return (breed, format!("actor 0 {}", numbers))
+}
+
+fn read_actor(line: &str, lines: &mut Lines, bestiary: &Bestiary) !-> Actor {
+    let (breed, rest) = actor_breed(line, bestiary) or return
+    let a = numbers(rest.as_str(), "actor", 21) or return
+    let mut actor = Actor(breed, Point{ x: a[1] as i32, y: a[2] as i32 })
     actor.hp = a[3] as i32
     actor.max_hp = a[4] as i32
     actor.attack = a[5] as i32
@@ -453,14 +471,17 @@ fn read_traps(lines: &mut Lines) !-> List<Trap> {
     return traps
 }
 
-fn read_quest(lines: &mut Lines) !-> Quest {
+fn read_quest(lines: &mut Lines, bestiary: &Bestiary) !-> Quest {
     let q = numbers(next_line(lines) or return, "quest", 6) or return
     let goal = switch q[0] {
         case 0 {
-            Goal::Slay{
-                kind: Kind::from_value(q[1]) or return error("no creature is numbered {}", q[1]),
-                wanted: q[2] as i32,
+            let line = next_line(lines) or return
+            let id = line.strip_prefix("name ") or return error("a quest to slay names no creature")
+            let breed = bestiary.find(id)
+            if breed == null {
+                return error("no creature is called `{}`", id)
             }
+            Goal::Slay{ breed: breed, wanted: q[2] as i32 }
         }
         case 1 {
             Goal::Reach{ depth: q[1] as i32 }
@@ -503,8 +524,9 @@ pub fn load_text(text: &str) !-> World {
     let actors = numbers(next_line(&mut lines) or return, "actors", 1) or return
     for _ in 0..actors[0] {
         let line = next_line(&mut lines) or return
-        let is_player = (numbers(line, "actor", 20) or return)[17] == 1
-        let actor = read_actor(line, &mut lines) or return
+        let (_, rest) = actor_breed(line, &world.bestiary) or return
+        let is_player = (numbers(rest.as_str(), "actor", 20) or return)[17] == 1
+        let actor = read_actor(line, &mut lines, &world.bestiary) or return
         if !world.map.walkable(actor.at) {
             return error("a save has someone standing in rock")
         }
@@ -544,7 +566,7 @@ pub fn load_text(text: &str) !-> World {
         let actors = numbers(next_line(&mut lines) or return, "actors", 1) or return
         for _ in 0..actors[0] {
             let line = next_line(&mut lines) or return
-            let actor = read_actor(line, &mut lines) or return
+            let actor = read_actor(line, &mut lines, &world.bestiary) or return
             if !level.map.walkable(actor.at) {
                 return error("a save has someone standing in rock on level {}", h[0])
             }
@@ -569,7 +591,7 @@ pub fn load_text(text: &str) !-> World {
     let quests = numbers(next_line(&mut lines) or return, "quests", 1) or return
     world.quests.clear()
     for _ in 0..quests[0] {
-        world.quests.push(read_quest(&mut lines) or return)
+        world.quests.push(read_quest(&mut lines, &world.bestiary) or return)
     }
     let h = numbers(next_line(&mut lines) or return, "history", 2) or return
     world.seed = h[0] as u64

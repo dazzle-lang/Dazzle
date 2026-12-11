@@ -1,0 +1,408 @@
+// The creatures and the gear as data (T-0138): `data/breeds.txt` and `data/gear.txt`, put
+// in the game when it is built (`#load`) and read when a world is made. Each breed is
+// read once, into an `Rc`, which every actor of it holds; a wrong line is an `Error` that
+// names its file and line.
+
+const BREEDS_TEXT: &str = #load("../data/breeds.txt")
+
+const GEAR_TEXT: &str = #load("../data/gear.txt")
+
+/// What makes one kind of creature differ from another.
+pub struct Breed {
+    /// What a save and the code call it: `archer`.
+    pub id: String
+    /// What the player reads: `goblin archer`.
+    pub name:    String
+    pub glyph:   char = '?'
+    pub hp:      i32 = 0
+    pub attack:  i32 = 0
+    pub defense: i32 = 0
+    /// How far it sees.
+    pub sight: i32 = 0
+    /// Hits from this far away, where it has a clear line.
+    pub reach: i32 = 1
+    /// Runs when its health falls below a quarter.
+    pub coward: bool = false
+    pub xp:     i32 = 0
+    /// What its bite leaves on whoever it hurts.
+    pub bite: Lasting? = none
+    /// Flits about: half its steps go anywhere.
+    pub erratic: bool = false
+    /// What it casts at the player from afar, now and then.
+    pub bolt: Bolt? = none
+    /// The arrows it carries, from the first up to the second: what it drops when it dies.
+    pub arrows: (i32, i32)? = none
+    /// How deep it is met (`Bestiary::random`); `none` for one never drawn.
+    pub rank: i32? = none
+
+    /// Whether it is the player's.
+    pub fn is_player(&self) -> bool {
+        return id.as_str() == "player"
+    }
+}
+
+/// Every breed, in the order its file gives them.
+pub struct Bestiary {
+    pub breeds: List<Rc<Breed>>
+
+    /// The breed called `id`, or null when there is none.
+    pub fn find(&self, id: &str) -> Rc<Breed> {
+        for &r in breeds {
+            if let &b = r {
+                if b.id.as_str() == id {
+                    return r.clone()
+                }
+            }
+        }
+        return null
+    }
+
+    /// The breed whose name the player reads is `name`, or null when there is none.
+    pub fn named(&self, name: &str) -> Rc<Breed> {
+        for &r in breeds {
+            if let &b = r {
+                if b.name.as_str() == name && !b.is_player() {
+                    return r.clone()
+                }
+            }
+        }
+        return null
+    }
+
+    /// The breed called `id`, which `read_bestiary` made sure is there.
+    pub fn get(&self, id: &str) -> Rc<Breed> {
+        let r = self.find(id)
+        if r == null {
+            panic!("the bestiary has no `{}`", id)
+        }
+        return r
+    }
+
+    /// A kind of monster fit for `depth`: a number from 0 to 11 plus twice the depth, and the
+    /// first breed ranked above it.
+    pub fn random(&self, depth: i32, rng: &mut Rng) -> Rc<Breed> {
+        let pick = rng.range(0, 12) + depth * 2
+        let mut last: Rc<Breed> = null
+        for &r in breeds {
+            if let &b = r {
+                if let rank = b.rank {
+                    if pick < rank {
+                        return r.clone()
+                    }
+                    last = r.clone()
+                }
+            }
+        }
+        return last
+    }
+}
+
+/// One thing a hero wields, wears or shoots with, as `data/gear.txt` gives it.
+pub enum GearKind {
+    Weapon
+    Armour
+    Bow
+}
+
+pub struct Gear {
+    pub kind: GearKind
+    /// What is found: its name, and what it does.
+    pub item: Item
+    /// How deep it begins to be found.
+    pub grade: i32 = 0
+}
+
+/// Every piece of gear, in the order its file gives them.
+pub struct Armoury {
+    pub gear: List<Gear>
+
+    /// A thing of `kind` for `grade`: the last of that kind whose grade is at most it.
+    pub fn pick(&self, kind: GearKind, grade: i32) -> Item {
+        let mut found: usize? = none
+        for i, &g in gear.indexed() {
+            if g.kind == kind && g.grade <= grade {
+                found = i
+            }
+        }
+        let i = found or panic!("the armoury has no {} of grade {}", gear_word(kind), grade)
+        return gear[i].item.clone()
+    }
+}
+
+fn gear_word(kind: GearKind) -> const &str {
+    return switch kind {
+        case Weapon { "weapon" }
+        case Armour { "armour" }
+        case Bow { "bow" }
+    }
+}
+
+/// The game's own creatures. Its data is in the game, so a mistake in it is the game's, and
+/// met the first time a world is made.
+pub fn the_bestiary() -> Bestiary {
+    return read_bestiary(BREEDS_TEXT, "breeds.txt") or { e ->
+        panic!("{}", e.message)
+    }
+}
+
+/// The game's own gear, as `the_bestiary` reads its creatures.
+pub fn the_armoury() -> Armoury {
+    return read_armoury(GEAR_TEXT, "gear.txt") or { e ->
+        panic!("{}", e.message)
+    }
+}
+
+/// A line's word and the rest of it, past the spaces between.
+fn word_of(line: &str) -> (&str, &str) in line {
+    let (word, rest) = line.split_once(" ") or return (line, "")
+    return (word, rest.trim())
+}
+
+fn number(file: &str, n: i32, word: &str, value: &str) !-> i32 {
+    let v = value.parse_i64() or return error("{}, line {}: `{}` is not a number, for `{}`", file, n, value, word)
+    return v as i32
+}
+
+fn effect_named(file: &str, n: i32, name: &str) !-> Effect {
+    for &e in Effect::variants() {
+        if effect_name(e) == name {
+            return e
+        }
+    }
+    return error("{}, line {}: no effect is called `{}`", file, n, name)
+}
+
+fn bolt_named(file: &str, n: i32, name: &str) !-> Bolt {
+    for &b in Bolt::variants() {
+        if bolt_name(b) == name {
+            return b
+        }
+    }
+    return error("{}, line {}: no bolt is called `{}`", file, n, name)
+}
+
+/// A breed read in full: it has a name, a glyph and some health.
+fn finished(file: &str, b: &Breed) !-> void {
+    if b.name.is_empty() {
+        return error("{}: the breed `{}` has no name", file, b.id.as_str())
+    }
+    if b.glyph == '?' {
+        return error("{}: the breed `{}` has no glyph", file, b.id.as_str())
+    }
+    if b.hp <= 0 {
+        return error("{}: the breed `{}` has no health", file, b.id.as_str())
+    }
+}
+
+/// The breeds in `text`, as `data/breeds.txt` writes them; `file` is what an error calls it.
+pub fn read_bestiary(text: &str, file: &str) !-> Bestiary {
+    let mut out = Bestiary{}
+    // The breed being read, once a `breed` line has begun one.
+    let mut breed = Breed{ id: String(), name: String() }
+    let mut reading = false
+    let mut n = 0
+    for raw in text.lines() {
+        n += 1
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("#") {
+            continue
+        }
+        let (word, rest) = word_of(line)
+        if word == "breed" {
+            if rest.is_empty() {
+                return error("{}, line {}: a breed with no id", file, n)
+            }
+            if out.find(rest) != null || reading && breed.id.as_str() == rest {
+                return error("{}, line {}: a second breed called `{}`", file, n, rest)
+            }
+            let done = replace(&mut breed, Breed{ id: String(rest), name: String() })
+            if reading {
+                finished(file, &done) or return
+                out.breeds.push(Rc<Breed>(done))
+            }
+            reading = true
+            continue
+        }
+        if !reading {
+            return error("{}, line {}: `{}` before any `breed`", file, n, word)
+        }
+        switch word {
+            case "name" {
+                breed.name = String(rest)
+            }
+            case "glyph" {
+                if rest.len() != 1 {
+                    return error("{}, line {}: a glyph is one character, not `{}`", file, n, rest)
+                }
+                breed.glyph = rest.char(0)
+            }
+            case "health" {
+                breed.hp = number(file, n, word, rest) or return
+            }
+            case "attack" {
+                breed.attack = number(file, n, word, rest) or return
+            }
+            case "defense" {
+                breed.defense = number(file, n, word, rest) or return
+            }
+            case "sight" {
+                breed.sight = number(file, n, word, rest) or return
+            }
+            case "reach" {
+                breed.reach = number(file, n, word, rest) or return
+            }
+            case "xp" {
+                breed.xp = number(file, n, word, rest) or return
+            }
+            case "rank" {
+                breed.rank = number(file, n, word, rest) or return
+            }
+            case "coward" {
+                breed.coward = true
+            }
+            case "erratic" {
+                breed.erratic = true
+            }
+            case "bite" {
+                let (name, after) = word_of(rest)
+                let (turns, strength) = word_of(after)
+                let mut lasting = Lasting{ effect: effect_named(file, n, name) or return, turns: number(file, n, word, turns) or return }
+                if !strength.is_empty() {
+                    lasting.strength = number(file, n, word, strength) or return
+                }
+                breed.bite = lasting
+            }
+            case "bolt" {
+                breed.bolt = bolt_named(file, n, rest) or return
+            }
+            case "arrows" {
+                let (from, to) = word_of(rest)
+                breed.arrows = (number(file, n, word, from) or return, number(file, n, word, to) or return)
+            }
+            default {
+                return error("{}, line {}: a breed has no `{}`", file, n, word)
+            }
+        }
+    }
+    if reading {
+        finished(file, &breed) or return
+        out.breeds.push(Rc<Breed>(breed))
+    }
+    for id in ["player", "keeper"] {
+        if out.find(id) == null {
+            return error("{}: there is no `{}`", file, id)
+        }
+    }
+    return out
+}
+
+/// The gear in `text`, as `data/gear.txt` writes it; `file` is what an error calls it.
+pub fn read_armoury(text: &str, file: &str) !-> Armoury {
+    let mut out = Armoury{}
+    let mut n = 0
+    for raw in text.lines() {
+        n += 1
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("#") {
+            continue
+        }
+        let (word, rest) = word_of(line)
+        let kind = switch word {
+            case "weapon" { GearKind::Weapon }
+            case "armour" { GearKind::Armour }
+            case "bow" { GearKind::Bow }
+            default { none }
+        }
+        if let k = kind {
+            if rest.is_empty() {
+                return error("{}, line {}: a {} with no name", file, n, word)
+            }
+            let item = switch k {
+                case Weapon {
+                    Item{ name: String(rest), kind: ItemKind::Weapon{ attack: 0 } }
+                }
+                case Armour {
+                    Item{ name: String(rest), kind: ItemKind::Armor{ defense: 0 } }
+                }
+                case Bow {
+                    Item{ name: String(rest), kind: ItemKind::Launcher{ damage: 0, range: 0 } }
+                }
+            }
+            // A grade lower than the last of its kind's would never be picked.
+            let mut last = -1
+            for &g in out.gear {
+                if g.kind == k {
+                    last = g.grade
+                }
+            }
+            out.gear.push(Gear{ kind: k, item: item, grade: last.max(0) })
+            continue
+        }
+        if out.gear.len() == 0 {
+            return error("{}, line {}: `{}` before any gear", file, n, word)
+        }
+        let at = out.gear.len() - 1
+        let g = &mut out.gear[at]
+        let value = number(file, n, word, rest) or return
+        switch word {
+            case "grade" {
+                g.grade = value
+            }
+            case "attack" {
+                switch g.item.kind {
+                    case Weapon(&mut w) {
+                        w.attack = value
+                    }
+                    default {
+                        return error("{}, line {}: only a weapon has an attack", file, n)
+                    }
+                }
+            }
+            case "defense" {
+                switch g.item.kind {
+                    case Armor(&mut a) {
+                        a.defense = value
+                    }
+                    default {
+                        return error("{}, line {}: only armour has a defense", file, n)
+                    }
+                }
+            }
+            case "damage" {
+                switch g.item.kind {
+                    case Launcher(&mut l) {
+                        l.damage = value
+                    }
+                    default {
+                        return error("{}, line {}: only a bow does damage", file, n)
+                    }
+                }
+            }
+            case "range" {
+                switch g.item.kind {
+                    case Launcher(&mut l) {
+                        l.range = value
+                    }
+                    default {
+                        return error("{}, line {}: only a bow has a range", file, n)
+                    }
+                }
+            }
+            default {
+                return error("{}, line {}: gear has no `{}`", file, n, word)
+            }
+        }
+    }
+    for k in [GearKind::Weapon, GearKind::Armour, GearKind::Bow] {
+        let mut first: i32? = none
+        for &g in out.gear {
+            if g.kind == k && first == none {
+                first = g.grade
+            }
+        }
+        if first != 0 {
+            return error("{}: no {} of grade 0, which the first level finds", file, gear_word(k))
+        }
+    }
+    return out
+}

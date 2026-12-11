@@ -1,0 +1,158 @@
+# The creatures of the dungeon, read when a game begins (`read_bestiary`, bestiary.dz).
+#
+# A breed begins with a line `breed <id>`, and the lines under it, up to the next, say what
+# it is: a word and its value, or a word alone for a trait. The id is what a save and the
+# code call it; `name` is what the player reads. Left out, `reach` is 1 and the rest none.
+#
+#   glyph    the character it is drawn as
+#   health, attack, defense
+#   sight    how far it sees
+#   reach    how far it hits from, along a clear line
+#   xp       what killing it teaches
+#   coward   runs when its health falls below a quarter
+#   erratic  half its steps go anywhere
+#   bite     what its bite leaves on whoever it hurts: an effect, its turns, its strength
+#   bolt     what it casts from afar, now and then
+#   arrows   carries a quiver of arrows: from the first number up to the second
+#   rank     how deep it is met: a monster is drawn as a number from 0 to 11 plus twice the
+#            depth, and the first breed, in this file's order, whose rank is above it
+#            appears. A breed with no rank is never drawn.
+
+breed player
+name     you
+glyph    @
+health   30
+attack   3
+defense  1
+sight    9
+xp       0
+
+breed rat
+name     rat
+glyph    r
+health   4
+attack   2
+defense  0
+sight    5
+xp       2
+coward
+rank     5
+
+breed bat
+name     bat
+glyph    b
+health   5
+attack   2
+defense  2
+sight    6
+xp       4
+erratic
+rank     7
+
+breed goblin
+name     goblin
+glyph    g
+health   8
+attack   3
+defense  1
+sight    7
+xp       5
+coward
+rank     10
+
+breed archer
+name     goblin archer
+glyph    a
+health   6
+attack   3
+defense  0
+sight    8
+reach    5
+xp       7
+coward
+arrows   2 7
+rank     12
+
+breed spider
+name     cave spider
+glyph    s
+health   7
+attack   2
+defense  1
+sight    6
+xp       9
+bite     poisoned 6
+rank     14
+
+breed shaman
+name     kobold shaman
+glyph    k
+health   9
+attack   2
+defense  1
+sight    8
+xp       16
+coward
+bolt     frost
+rank     15
+
+breed orc
+name     orc
+glyph    o
+health   16
+attack   5
+defense  2
+sight    7
+xp       12
+rank     16
+
+breed beetle
+name     fire beetle
+glyph    B
+health   12
+attack   4
+defense  3
+sight    5
+xp       14
+bite     burning 3 2
+rank     18
+
+breed ghoul
+name     ghoul
+glyph    z
+health   22
+attack   6
+defense  2
+sight    7
+xp       28
+bite     slowed 5
+rank     20
+
+breed troll
+name     troll
+glyph    T
+health   32
+attack   8
+defense  3
+sight    6
+xp       30
+rank     22
+
+breed wraith
+name     wraith
+glyph    W
+health   20
+attack   7
+defense  4
+sight    10
+xp       40
+rank     1000
+
+breed keeper
+name     shopkeeper
+glyph    &
+health   60
+attack   9
+defense  5
+sight    8
+xp       80

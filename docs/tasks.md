@@ -481,12 +481,13 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0505](tasks/T-0505-files-saves-on-web-preloaded-file.md)** Files and saves on the web: a preloaded file system and IndexedDB · feature, std
 - **[T-0506](tasks/T-0506-roguelike-in-browser.md)** The roguelike in a browser · feature, examples
 
-## M19 — Threads (4 open)
+## M19 — Threads (5 open)
 
 - **[T-0443](tasks/T-0443-parallel-for-whose-passes-add-one.md)** A parallel for whose passes add to one shared result · design, concurrency
 - **[T-0444](tasks/T-0444-jobs-with-dependencies-handed-pool.md)** Jobs with dependencies handed to the pool · design, concurrency
 - **[T-0474](tasks/T-0474-no-way-choose-how-many-workers.md)** No way to choose how many workers run parallel code · design, concurrency
 - **[T-0529](tasks/T-0529-lent-struct-goes-heap-whole-though.md)** A lent struct goes to the heap whole, though the lending call may grow only one of its lists · bug, threads
+- **[T-0561](tasks/T-0561-or-on-handle-in-writable-place.md)** An or on a handle in a writable place, only read through, counts as writing the Rc's value · feature, threads
 
 ## M22 — Placement finished (7 open)
 

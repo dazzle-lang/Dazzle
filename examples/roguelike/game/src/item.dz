@@ -147,18 +147,6 @@ fn scroll(spell: Spell) -> Item {
     return Item{ name: format!("scroll of {}", spell_name(spell)), kind: ItemKind::Scroll{ spell: spell } }
 }
 
-fn weapon(attack: i32, name: &str) -> Item {
-    return Item{ name: String(name), kind: ItemKind::Weapon{ attack: attack } }
-}
-
-fn armor(defense: i32, name: &str) -> Item {
-    return Item{ name: String(name), kind: ItemKind::Armor{ defense: defense } }
-}
-
-fn launcher(damage: i32, range: i32, name: &str) -> Item {
-    return Item{ name: String(name), kind: ItemKind::Launcher{ damage: damage, range: range } }
-}
-
 fn wand(bolt: Bolt, charges: i32) -> Item {
     return Item{
         name: format!("wand of {}", bolt_name(bolt)),
@@ -166,8 +154,9 @@ fn wand(bolt: Bolt, charges: i32) -> Item {
     }
 }
 
-/// Something to find at `depth`: better gear, and more gold, the deeper it lies.
-pub fn random_item(depth: i32, rng: &mut Rng) -> Item {
+/// Something to find at `depth`: better gear, and more gold, the deeper it lies. The gear
+/// is the armoury's (`data/gear.txt`).
+pub fn random_item(depth: i32, rng: &mut Rng, armoury: &Armoury) -> Item {
     let pick = rng.range(0, 100)
     if pick < 30 {
         return Item{ name: String("gold"), kind: ItemKind::Gold{ amount: rng.roll(depth + 1, 8) } }
@@ -203,17 +192,7 @@ pub fn random_item(depth: i32, rng: &mut Rng) -> Item {
     }
     let grade = (depth + rng.range(0, 3)) / 2
     if pick < 82 {
-        return switch grade {
-            case 0, 1 {
-                launcher(2, 6, "short bow")
-            }
-            case 2 {
-                launcher(4, 8, "long bow")
-            }
-            default {
-                launcher(6, 7, "crossbow")
-            }
-        }
+        return armoury.pick(GearKind::Bow, grade)
     }
     if pick < 86 {
         let bolt = switch rng.range(0, 4) {
@@ -225,33 +204,7 @@ pub fn random_item(depth: i32, rng: &mut Rng) -> Item {
         return wand(bolt, rng.range(3, 7))
     }
     if pick < 93 {
-        return switch grade {
-            case 0 {
-                weapon(1, "dagger")
-            }
-            case 1 {
-                weapon(2, "short sword")
-            }
-            case 2 {
-                weapon(3, "long sword")
-            }
-            default {
-                weapon(5, "great axe")
-            }
-        }
+        return armoury.pick(GearKind::Weapon, grade)
     }
-    return switch grade {
-        case 0 {
-            armor(1, "leather armour")
-        }
-        case 1 {
-            armor(2, "ring mail")
-        }
-        case 2 {
-            armor(3, "chain mail")
-        }
-        default {
-            armor(4, "plate armour")
-        }
-    }
+    return armoury.pick(GearKind::Armour, grade)
 }

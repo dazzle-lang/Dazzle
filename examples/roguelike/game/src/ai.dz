@@ -87,7 +87,7 @@ impl World {
         // It may have died earlier this turn.
         let me = self.actors.get_mut(who) or return
         let hero_at = self.hero().at
-        let b = breed(me.kind)
+        let b = &me.breed or unreachable
         let apart = me.at.distance(hero_at)
         let sees = apart <= b.sight && self.map.is_visible(me.at)
         me.mind = next_mind(me, hero_at, sees, &mut self.rng)
@@ -145,7 +145,7 @@ impl World {
 
 /// What a monster's mind becomes, given what it can see.
 fn next_mind(me: &Actor, hero_at: Point, sees: bool, rng: &mut Rng) -> Mind {
-    let b = breed(me.kind)
+    let b = me.breed or unreachable
     if b.coward && me.hp * 4 < me.max_hp {
         return Mind::Fleeing{}
     }

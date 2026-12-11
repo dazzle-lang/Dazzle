@@ -97,8 +97,8 @@ fn name_and_count(args: &str, what: &str) !-> (&str, i32) in args {
     return (text.cut_bytes(0, space).trim_end(), count_from(last, "a count", MOST_GIVEN) or return)
 }
 
-/// Every thing `give` can give, one of each.
-fn things() -> List<Item> {
+/// Every thing `give` can give, one of each: the gear is the armoury's.
+fn things(armoury: &Armoury) -> List<Item> {
     let mut out = List<Item>()
     out.push(potion(8, "healing potion"))
     out.push(potion(20, "strong healing potion"))
@@ -108,32 +108,24 @@ fn things() -> List<Item> {
     for &spell in Spell::variants() {
         out.push(scroll(spell))
     }
-    out.push(launcher(2, 6, "short bow"))
-    out.push(launcher(4, 8, "long bow"))
-    out.push(launcher(6, 7, "crossbow"))
     for &bolt in Bolt::variants() {
         out.push(wand(bolt, 5))
     }
-    out.push(weapon(1, "dagger"))
-    out.push(weapon(2, "short sword"))
-    out.push(weapon(3, "long sword"))
-    out.push(weapon(5, "great axe"))
-    out.push(armor(1, "leather armour"))
-    out.push(armor(2, "ring mail"))
-    out.push(armor(3, "chain mail"))
-    out.push(armor(4, "plate armour"))
+    for &g in armoury.gear {
+        out.push(g.item.clone())
+    }
     return out
 }
 
 /// The thing called `name`, `count` of it where it comes in a stack or a heap.
-fn thing_named(name: &str, count: i32) !-> Item {
+fn thing_named(name: &str, count: i32, armoury: &Armoury) !-> Item {
     if name == "gold" {
         return Item{ name: String("gold"), kind: ItemKind::Gold{ amount: count } }
     }
     if name == "arrows" {
         return arrows(count)
     }
-    for &thing in things() {
+    for &thing in things(armoury) {
         if thing.name.as_str() == name {
             return thing.clone()
         }
@@ -147,7 +139,7 @@ fn give(
     args: &str
 ) !-> String kills w.actors[*].pack[*].kind, w.actors[*].pack@items, w.log@lines {
     let (name, count) = name_and_count(args, "thing") or return
-    let thing = thing_named(name, count) or return
+    let thing = thing_named(name, count, &w.armoury) or return
     let hero = w.hero_mut()
     switch thing.kind {
         case Gold {
@@ -251,20 +243,13 @@ fn heal(w: &mut World, args: &str) !-> String kills w.actors[*].effects@items {
     return format!("You are healed by {}, to {} of {}, and {} harms cured.", healed, hero.hp, hero.max_hp, cured)
 }
 
-/// The creature called `name`, whose `breed` says so.
-fn kind_named(name: &str) !-> Kind {
-    for &kind in Kind::variants() {
-        if kind != Kind::Player && breed(kind).name == name {
-            return kind
-        }
-    }
-    return error("no creature is called `{}`", name)
-}
-
 /// `summon <creature> [count]`: each on the free cell nearest the player, hunting them.
 fn summon(w: &mut World, args: &str) !-> String kills w.actors@items {
     let (name, count) = name_and_count(args, "creature") or return
-    let kind = kind_named(name) or return
+    let breed = w.bestiary.named(name)
+    if breed == null {
+        return error("no creature is called `{}`", name)
+    }
     if count > MOST_SUMMONED {
         return error("at most {} at once, not {}", MOST_SUMMONED, count)
     }
@@ -272,7 +257,7 @@ fn summon(w: &mut World, args: &str) !-> String kills w.actors@items {
     let mut called = 0
     for _ in 0..count {
         let at = w.free_cell_near(near) or break
-        let mut monster = Actor(kind, at)
+        let mut monster = Actor(breed.clone(), at)
         monster.mind = Mind::Hunting{ last_seen: near, patience: 12 }
         let _ = w.actors.insert(monster)
         called += 1

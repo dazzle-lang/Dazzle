@@ -47,7 +47,7 @@ impl World {
 
     /// Make `room` a shop at `depth`: its keeper by the way in, and goods on its floor.
     fn stock(&mut self, room: Room) kills self.actors@items, self.shop, self.loot@items {
-        let mut keeper = Actor(Kind::Keeper, room.center())
+        let mut keeper = Actor(self.bestiary.get("keeper"), room.center())
         keeper.mind = Mind::Keeping{ post: room.center() }
         let key = self.actors.insert(keeper)
         self.shop = Shop{ room: room, keeper: key }
@@ -57,11 +57,11 @@ impl World {
             if at == room.center() || self.loot_at(at) != none {
                 continue
             }
-            let mut item = random_item(self.depth + 1, &mut self.rng)
+            let mut item = random_item(self.depth + 1, &mut self.rng, &self.armoury)
             // A shop sells no gold.
             switch item.kind {
                 case Gold {
-                    item = random_item(self.depth + 1, &mut self.rng)
+                    item = random_item(self.depth + 1, &mut self.rng, &self.armoury)
                 }
                 default {}
             }

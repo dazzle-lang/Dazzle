@@ -101,7 +101,8 @@ impl World {
     pub fn look(&mut self) kills self.log@lines {
         let before = map.seen_count()
         let hero = self.hero()
-        field_of_view(&mut self.map, hero.at, breed(hero.kind).sight)
+        let sight = (hero.breed or unreachable).sight
+        field_of_view(&mut self.map, hero.at, sight)
         self.note_seen(map.seen_count() - before)
     }
 }

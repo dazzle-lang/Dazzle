@@ -5,7 +5,7 @@
 /// What a quest asks for.
 pub union Goal {
     /// Kill `wanted` of one kind of creature.
-    Slay { kind: Kind, wanted: i32 }
+    Slay { breed: Rc<Breed>, wanted: i32 }
     /// Get down to `depth`.
     Reach { depth: i32 }
     /// See `cells` cells, over every level.
@@ -26,17 +26,17 @@ pub struct Quest {
 /// What a `Find` quest may ask for: things every game has a fair chance of meeting.
 const FINDABLE: [4]const &str = ["healing potion", "potion of might", "scroll of fire", "potion of speed"]
 
-/// What a `Slay` quest may ask for: creatures of the first levels.
-const QUARRY: [4]Kind = [Kind::Rat, Kind::Goblin, Kind::Bat, Kind::Spider]
+/// What a `Slay` quest may ask for: creatures of the first levels, by their ids.
+const QUARRY: [4]const &str = ["rat", "goblin", "bat", "spider"]
 
 /// The quests a game begins with. From a stream of numbers of their own, so they do not
 /// change the dungeon the same seed makes.
-pub fn quests_for(seed: u64) -> List<Quest> {
+pub fn quests_for(seed: u64, bestiary: &Bestiary) -> List<Quest> {
     let mut rng = Rng(seed ^^ 0x9e3779b97f4a7c15)
     let mut out = List<Quest>()
-    let kind = QUARRY[rng.range(0, 4) as usize]
+    let breed = bestiary.get(QUARRY[rng.range(0, 4) as usize])
     let wanted = rng.range(3, 7)
-    out.push(Quest{ goal: Goal::Slay{ kind: kind, wanted: wanted }, reward: wanted * 8 })
+    out.push(Quest{ goal: Goal::Slay{ breed: breed, wanted: wanted }, reward: wanted * 8 })
     let depth = rng.range(3, LAST_DEPTH + 1)
     // The player begins on level 1, so that far is done already.
     out.push(Quest{ goal: Goal::Reach{ depth: depth }, progress: 1, reward: depth * 10 })
@@ -50,7 +50,7 @@ pub fn quests_for(seed: u64) -> List<Quest> {
 /// How far a quest must go: the count, depth or cells it asks for, and 1 for a thing found.
 pub fn quest_target(q: &Quest) -> i32 {
     return switch q.goal {
-        case Slay(s) { s.wanted }
+        case Slay(&s) { s.wanted }
         case Reach(r) { r.depth }
         case Explore(e) { e.cells }
         case Find { 1 }
@@ -60,8 +60,9 @@ pub fn quest_target(q: &Quest) -> i32 {
 /// What a quest asks, in words.
 pub fn goal_text(goal: &Goal) -> String {
     return switch goal {
-        case Slay(s) {
-            format!("slay {} of the {}", s.wanted, breed(s.kind).name)
+        case Slay(&s) {
+            let b = s.breed or unreachable
+            format!("slay {} of the {}", s.wanted, b.name)
         }
         case Reach(r) {
             format!("reach level {}", r.depth)
@@ -85,15 +86,16 @@ pub fn quest_text(q: &Quest) -> String {
 }
 
 impl World {
-    /// A creature of `kind` has died.
-    fn note_slain(&mut self, kind: Kind) kills self.log@lines {
+    /// A creature of `breed` has died.
+    fn note_slain(&mut self, breed: &Breed) kills self.log@lines {
         for i in 0..quests.len() {
             if quests[i].done {
                 continue
             }
             switch quests[i].goal {
-                case Slay(s) {
-                    if s.kind == kind {
+                case Slay(&s) {
+                    let wanted = s.breed or unreachable
+                    if wanted.id == breed.id {
                         quests[i].progress += 1
                     }
                 }

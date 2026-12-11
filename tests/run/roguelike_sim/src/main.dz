@@ -49,7 +49,7 @@ fn broken(world: &World) -> String {
                 }
             }
         }
-        if a.kind == Kind::Keeper && a.is_peaceful() {
+        if a.is("keeper") && a.is_peaceful() {
             let shop = world.shop or return String("a shopkeeper keeps no shop")
             if !shop.room.contains(a.at) {
                 return String("the shopkeeper has left the shop")

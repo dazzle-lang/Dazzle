@@ -85,6 +85,9 @@ pub struct World {
     pub kept: List<KeptLevel?>
     /// What the player has been asked to do, done and not.
     pub quests: List<Quest>
+    /// Every kind of creature, and every piece of gear, as the game's data gives them.
+    pub bestiary: Bestiary
+    pub armoury:  Armoury
 
     pub World(seed: u64) {
         map = Map(1, 1)
@@ -93,8 +96,10 @@ pub struct World {
             kept.push(none)
         }
         self.seed = seed
-        quests = quests_for(seed)
-        self.build_level(Actor(Kind::Player, Point{}))
+        bestiary = the_bestiary()
+        armoury = the_armoury()
+        quests = quests_for(seed, &bestiary)
+        self.build_level(Actor(bestiary.get("player"), Point{}))
         log.add(String("You enter the dungeon."))
         self.look()
     }
@@ -117,10 +122,10 @@ pub struct World {
             for _ in 0..monsters {
                 let at = room.random_cell(&mut rng)
                 if at != level.stairs && self.actor_at(at) == none {
-                    let mut monster = Actor(random_kind(depth, &mut rng), at)
-                    // An archer's arrows are what it leaves when it dies.
-                    if monster.kind == Kind::Archer {
-                        monster.pack.push(arrows(rng.range(2, 7)))
+                    let mut monster = Actor(bestiary.random(depth, &mut rng), at)
+                    // A quiver is what an archer leaves when it dies.
+                    if let (from, to) = (&monster.breed or unreachable).arrows {
+                        monster.pack.push(arrows(rng.range(from, to)))
                     }
                     let _ = actors.insert(monster)
                 }
@@ -128,7 +133,7 @@ pub struct World {
             if rng.chance(55) {
                 let at = room.random_cell(&mut rng)
                 if at != level.stairs {
-                    let _ = loot.insert(Loot{ at: at, item: random_item(depth, &mut rng) })
+                    let _ = loot.insert(Loot{ at: at, item: random_item(depth, &mut rng, &armoury) })
                 }
             }
         }
@@ -343,7 +348,7 @@ pub struct World {
         let up = map.find(Tile::Upstairs) or Point{}
         let down = map.find(Tile::Stairs) or Point{}
         let mut level = KeptLevel{ map: Map(1, 1), up: up, down: down }
-        let mut hero = Actor(Kind::Player, Point{})
+        let mut hero = Actor(bestiary.get("player"), Point{})
         // In the order they are in, which a removal changes: it moves the last into the gap.
         let mut keys = List<Key<Actor>>()
         for i in 0..actors.len() {

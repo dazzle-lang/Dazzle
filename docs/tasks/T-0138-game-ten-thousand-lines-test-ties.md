@@ -21,14 +21,13 @@ below are all done (quests, aimed spells, menus and the replay). What that secti
 2. **Write the next "Next"** toward 10,000 lines, chosen from what the three features found
    (the section's "Where to stop"). **Done 2026-12-06**: "Next, from 2026-12-06" below, six
    features, built in its order.
-3. **Features 1 to 3 of it are done** (2026-12-06 and 2026-12-07; the third, the console, is
-   "A console of commands" below). **Next is feature 4, breeds and items from data in
-   `Rc`**, then 5 and 6, each as that section's "How" says, with
-   `tools/bench_regions.py --quick roguelike_frames` and the sim under ASan and UBSan (the
-   commands are in "A console of commands") run after each. Before feature 4, read the frame
-   loop's peak in "A console of commands": it rose from 1.7–1.8 MiB to 2.1–2.3 with the
-   console, a frame still allocating nothing, and feature 4 changes what every `Actor` holds,
-   so measure the commit before it on the same day first, as that section did. `cargo test -p dz --test run`'s
+3. **Features 1 to 4 of it are done** (2026-12-06 to 2026-12-11; the fourth is "Breeds and
+   gear from data" below). **Next is feature 5, animations from a turn's events**, then 6,
+   each as that section's "How" says, with `tools/bench_regions.py --quick roguelike_frames`
+   and the sim under ASan and UBSan (the commands are in "A console of commands") run after
+   each. Feature 5 changes what a frame does, so measure the frame loop's peak at the commit
+   before it on the same day first, with `peak` over ten alternating runs as "Breeds and gear
+   from data" did: `bench_regions`' two runs are inside the noise. `cargo test -p dz --test run`'s
    `dz_fetch_builds_the_libraries_a_check_and_a_build_then_reuse`, "`dz build` ran CMake
    again", failed on this machine before T-0452 and is not the game's.
 
@@ -41,6 +40,7 @@ too.
 | Piece | Location |
 |---|---|
 | The rules, over `std` only: module `rogue` | `examples/roguelike/game/src/` — `world.dz` (the `World`, a turn), `combat.dz` (blows), `effect.dz` (what lasts: poison, haste, …), `ranged.dz` (bows, arrows, wands, a missile's flight), `shop.dz`, `trap.dz`, `replay.dz` (a game as its seed and actions), `describe.dz` (a cell, and the quests, in words), `quest.dz` (goals, their progress noted where things happen, rewards), `grid.dz` (a value per cell; the scent and safety maps, flooded over a closure), `ai.dz`, `pack.dz` (items and spells), `save.dz` (a game as text, and read back), `fov.dz`, `dungeon.dz`, `map.dz`, `actor.dz`, `item.dz`, `log.dz`, `rng.dz`, `point.dz` |
+| Every breed and piece of gear, as data read by `#load` when a game begins: `Bestiary` of `Rc<Breed>`, `Armoury` of `Gear`, each read line by line into an `Error` naming the line | `examples/roguelike/game/src/bestiary.dz`, `examples/roguelike/game/data/breeds.txt`, `gear.txt` |
 | An autopilot that knows only what the player has seen, steering by closures | `examples/roguelike/game/src/pilot.dz` |
 | The console's commands, a table of fallible function values, and `World::command`, which runs a line; `Action::Command` and going to a level (`arrive`, `go_to_level`) in `world.dz`, the line in a replay in `replay.dz` | `examples/roguelike/game/src/console.dz` |
 | The window, with raylib: a pack screen, a look command, aiming, eight games watched at once, the console on `:` | `examples/roguelike/src/main.dz` |
@@ -115,6 +115,7 @@ what it found about the language under a heading of its own.
    value held in a table; what fits such a type and what is refused.
 
 4. **Breeds and items from data, shared in `Rc`** (about 600 lines, a third of it data).
+   **Done 2026-12-11**, "Breeds and gear from data" below.
    *In the game:* the 160-line `breed(kind)` switch and the items' tables become text
    (`game/data/`), read once into a `Bestiary` of `Rc<Breed>`, which every `Actor` holds;
    reading it is fallible line by line, a wrong line an `Error` naming it. The save writes
@@ -324,6 +325,85 @@ warm, and one edit to a body then a rebuild, with the numbers beside
 that, toward 10,000, is chosen from what those three found: write it as the next "Next".
 If a feature finds that D-0142 hurts (a caller that wanted the list, an offer that was
 wrong), stop growing and write that up first, since the user decided it from 4,500 lines.
+
+## Breeds and gear from data (2026-12-11)
+
+Feature 4 of "Next, from 2026-12-06". The 160-line `breed(kind)` switch, `random_kind`'s
+thresholds and the gear tables of `random_item` and the console's `give` are text:
+`game/data/breeds.txt` (158 lines) and `gear.txt` (58), put in the program with `#load`
+([T-0441](T-0441-load-load-bytes-file-contents-as.md), built first for it)
+and read when a `World` is made into a `Bestiary` of `Rc<Breed>` and an `Armoury`, by
+`read_bestiary` and `read_armoury` in `game/src/bestiary.dz` (408 lines). A wrong line is an
+`Error` naming its file and line. Every `Actor` holds its breed's `Rc`, a `Slay` quest holds
+one, a breed's rank in the file says how deep it is met, and an archer's quiver is its
+breed's `arrows 2 7`. The save names a breed by its id, `actor goblin …`, so it is version 5.
+The games are the same: the sim prints its `expected.txt` unchanged, byte for byte. The game
+and the window are 5,942 lines (5,782 before), 6,760 with the sim and the frame loop, and
+the data 216 more.
+
+**What the language did:**
+
+- **Two worlds sharing `Rc<Breed>`s could not be played side by side**, the sim's two
+  `parallel` blocks (DZ0424) and the window's eight watched games (DZ0599), though nothing
+  writes a `Breed`: T-0266's rules took a handle lent as `&mut` as written, from its type,
+  while D-0162's analysis from the bodies already knew better. **The user's call: refine
+  §22.4**, [T-0558](T-0558-two-calls-lent-holders-rcs-sharing.md), D-0165, r257: a handle is
+  written only where a body writes through it. Both now build, and `Breed`'s counts are
+  atomic, as the brief predicted.
+- **No method can hand back a view of an `Rc`'s value** (§14.5: what `or` takes lives in its
+  guard, a local count), so `Actor::breed() -> &Breed` was refused (DZ0413), whatever its
+  clause. The field is `pub breed: Rc<Breed>` and each reader takes its own guard,
+  `let b = a.breed or unreachable`, at 18 places; `name()` returns a `String`. As the
+  language means it, not a bug, but it is the first place the game wanted an accessor the
+  language cannot write.
+- **An `or` on a handle in a writable place is a write**, even when only read through: its
+  result is `&mut Breed`, and `rc_writes::guard_writes` takes the type, not the use. Five
+  readers where the actor is `&mut` (`me`, `victim`, `dead`, `monster`, the AI's `me`) made
+  `advance` write every `Breed` and brought DZ0424 and DZ0430 back; each takes `&me.breed or
+  unreachable` instead, and was tested one by one. The other thirteen need no `&`. A use
+  that only reads could be taken as a read: [T-0561](T-0561-or-on-handle-in-writable-place.md).
+- **Two compiler bugs, both silent**: a `switch` on a payload reached through a reference
+  wrote a copy, so every weapon read from data had an attack of 0 and the games changed
+  ([T-0559](T-0559-switch-on-payload-reached-through-reference.md)); and `let (_, rest) =
+  actor_breed(…)` never dropped the discarded `Rc`, so each world read back from a save leaked
+  its breeds, which LeakSanitizer and `--track-memory` found
+  ([T-0560](T-0560-tuple-part-discarded-with-in-let.md)). And one in definite return:
+  `panic!("none")` at a function's end was DZ0405 where `panic!("{}", x)` was not
+  ([T-0557](T-0557-function-whose-last-statement-panic-with.md)); the user's call: a panic
+  ends a path, so the trait fix's stub now checks clean and panics if called.
+
+**The three questions:**
+
+- `dz fix` wrote no `kills` at all: nothing the feature changed in a body rippled into a
+  signature. The one clause it wrote is `word_of`'s `in line`, narrower than the `in line@*`
+  of the first draft, which was taken out to let it.
+- One DZ0413 came: `let (word, rest) = line.split_once(" ") or (line, "")`, where the
+  fallback tuple made `rest` a value of its own, so `rest.trim()` returned a view of a local.
+  `or return (line, "")` says the same and builds; no clause was on offer or wanted.
+- Two fields on `World`, `bestiary` and `armoury`, changed no signature: the clause counts of
+  the game, the window, the sim and the frame loop differ only by the functions added and
+  removed.
+
+**The checks.** At 3c8e28dd the same day, before the feature: the frame loop's regions build
+196 ms, peak 2.2–2.4 MiB; the sim 0.675 s. After it:
+
+- The sim under ASan and UBSan, `DZ_REGIONS` 1 and 0, prints its `expected.txt` with no
+  report, and `--track-memory` reports no leak (after T-0560).
+- `bench_regions --quick roguelike_frames`: 191–194 ms, regions not slower; its peak column
+  said 2.6 MiB for regions against 2.2 for the heap, past the 10% line. Not real: ten runs
+  of each of the four builds, alternating, from a small C launcher
+  (`peak.c`, `fork`, `wait4`): before, heap 2,301 KB and regions 2,400 on average; after,
+  2,316 and 2,335, every build ranging over 0.4 MB from run to run. A frame allocates
+  nothing on the heap: valgrind counts 321 allocations over 2,000 turns at four frames a turn
+  and at none. The run allocates 11 more than before, the breeds' `Rc`s, and 178 KB in all
+  where it was 405 KB; the program is 34 KB more code.
+- A game costs the same with `Breed`'s counts atomic: the sim's release build, six
+  alternating runs each, 675 ms before and 678 after.
+- `cargo test -p dz --test run` passes whole, 104 tests, `every_example_builds` and the
+  sim's `expected.txt` among them; `dz check` of the game, the sim and the frame loop shows
+  no warning, and `dz fix` has nothing to apply.
+- The window, by eye: a new game's `@` and its stats from data, `summon cave spider 2` and
+  `give crossbow` through the console, and the eight watched games playing on every core.
 
 ## A console of commands (2026-12-07)
 

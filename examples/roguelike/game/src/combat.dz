@@ -5,7 +5,8 @@ impl World {
         let me = self.actors.get_mut(who) or return false
         // A confused or a flitting creature does not always go where it means to.
         let mut dir = dir
-        if (me.has(Effect::Confused) || breed(me.kind).erratic) && self.rng.chance(50) {
+        let erratic = (&me.breed or unreachable).erratic
+        if (me.has(Effect::Confused) || erratic) && self.rng.chance(50) {
             dir = NEIGHBOURS[self.rng.range(0, 8) as usize]
         }
         let to = me.at + dir
@@ -63,12 +64,12 @@ impl World {
         victim.hp -= damage
         let name = victim.name()
         if target == self.player {
-            let mut by = "trap"
+            let mut by = String("trap")
             let mut bite: Lasting? = none
             if let f = from {
                 if let &striker = self.actors.get(f) {
                     by = striker.name()
-                    bite = breed(striker.kind).bite
+                    bite = (striker.breed or unreachable).bite
                 }
             }
             self.log.add(format!("The {} hits you for {}.", by, damage))
@@ -81,7 +82,8 @@ impl World {
         } else {
             self.log.add(format!("You hit the {} for {}.", name, damage))
             // Whatever it was doing, it knows where its enemy is now.
-            if breed(victim.kind).coward && victim.hp * 4 < victim.max_hp {
+            let coward = (&victim.breed or unreachable).coward
+            if coward && victim.hp * 4 < victim.max_hp {
                 victim.mind = Mind::Fleeing{}
             } else {
                 victim.mind = Mind::Hunting{ last_seen: self.hero().at, patience: 12 }
@@ -103,14 +105,15 @@ impl World {
         let mut dead = self.actors.remove(target) or return
         self.log.add(format!("The {} dies.", dead.name()))
         self.slain += 1
-        self.note_slain(dead.kind)
+        let b = &dead.breed or unreachable
+        self.note_slain(b)
         loop {
             let item = dead.pack.pop() or break
             let _ = self.loot.insert(Loot{ at: dead.at, item: item })
         }
         let hero = self.hero_mut()
         hero.gold += dead.gold
-        if hero.gain_xp(breed(dead.kind).xp) {
+        if hero.gain_xp(b.xp) {
             self.log.add(format!("You feel stronger: level {}.", hero.level))
         }
     }
