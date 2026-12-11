@@ -121,6 +121,9 @@ the threshold changed in the head's build, and record the result in `docs/memory
 - `SCOPE_SPARE_WALK` (8): T-0522. At 1 it moved nothing on Linux; if it moves nothing here
   either, the walk in `take_big_spare` goes, and `SCOPE_SPARE_UP` stays (`words`).
 - `SHARED_NEW_SPARE` (2), `SHARED_GROW_SPARE` (4): T-0539's langbench ECS.
+- The shared region against an ordinary one: `python tools/bench_ecs_frames.py`, `lent` against
+  `buffered`. Equal on Linux, so T-0541 was closed with no change (D-0163); if `lent` costs
+  more here, it reopens, with D-0163's option D first.
 
 ## Where the code is
 

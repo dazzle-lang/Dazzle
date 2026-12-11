@@ -50,7 +50,6 @@ A program with no `unsafe` has no data race, checked at compile time ([Threads](
 |---|---|
 | Threads on the web, through Web Workers | T-0503 |
 | A closure handed to code that runs at the same time has its captures checked as an argument's are | T-0470 |
-| Memory lent to threads that only change it stays in an ordinary region, not a shared one | T-0541 |
 
 ## A large program
 

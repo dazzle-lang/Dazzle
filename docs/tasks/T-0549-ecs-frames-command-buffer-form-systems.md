@@ -69,8 +69,9 @@ MiB, `lent` 1.110 ms and 11.1 MiB, `alone` 1.147 ms and 10.4 MiB.
 
 **Windows, the main target, is not measured yet.** It has no transparent huge pages, and its
 heap faults a fresh big block every frame, so the comparison may come out differently there.
-`python tools/bench_ecs_frames.py` on Windows measures it. Whether T-0541 is still wanted turns on
-that, and on T-0551.
+`python tools/bench_ecs_frames.py` on Windows measures it. Whether T-0541 is still wanted turned on
+that, and on T-0551: it was closed with no change on 2026-12-11 (D-0163), and reopens if
+Windows shows `lent` costing more than `buffered`.
 
 ## Where the code is
 

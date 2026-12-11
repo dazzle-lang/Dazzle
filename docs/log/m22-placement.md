@@ -1496,3 +1496,10 @@ T-0555 (two cliffs) and T-0556 (unnamed numbers, the 4 MiB written twice) are wh
 `SCOPE_SMALL_PAGES` in the pool now gives both the stack and each slot their first 4 MiB in
 small pages; `dz_pages_map` no longer does it for every reservation. The decay's seven eighths,
 `grow_slot`'s quarter and `slot_start`'s 4096 are named. The gate marked nothing.
+
+## T-0541 closed, no change to `lends` (2026-12-11, D-0163)
+
+The user's call, once the shared region measured no dearer than an ordinary one on Linux
+(`ecs_frames` lent 1.110 ms and 11.1 MiB a frame, buffered 1.122 ms and 12.0 MiB). A world
+kept in a region uses a command buffer (T-0549). Reopened if Windows differs; then a property
+of the world's type first.

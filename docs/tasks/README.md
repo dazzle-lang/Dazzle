@@ -20,12 +20,6 @@ python tools/track.py check                      # headers, ids, milestones, §-
 
 ## Now
 
-**Next, with high importance (the user's call, 2026-12-10): T-0541**, `lends` saying what the
-lent threads may grow apart from what the function grows, so a world grown on the main thread
-and lent to systems that only change components stays in an ordinary region rather than the
-shared one. A design for the user to settle first: no code until it is decided. The task has
-the problem as measured, the two spellings, the caveats and the questions.
-
 **The 0.5 plan**, set by the user on 2026-12-09: "Adding web support and some other
 improvements of open tasks we have, such as also finishing the 10k line roguelike project
 that wasn't finished on v0.4". Which open tasks those are was proposed the same day as four

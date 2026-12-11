@@ -2,14 +2,21 @@
 id: T-0541
 title: lends says what the lent threads may grow, apart from what the function grows
 milestone: M19
-status: open
+status: done
 kind: feature
 area: threads
 ---
 
-**Next, with high importance** (the user's call, 2026-12-10: "write this as something to look
-next with high importance"). A design for the user to settle before anything is built; no
-code yet. It refines D-0119 and D-0161, so settling it is a decision and a §21 row.
+**Closed on 2026-12-11 with no change to the language (D-0163)**, the user's call: "close".
+By then the shared region cost nothing measurable on Linux: `ecs_frames`' world lent, in the
+shared region, ran 1.110 ms a frame at 11.1 MiB, and the same world in an ordinary region with
+its systems recording spawns in a command buffer (T-0549) 1.122 ms at 12.0 MiB, once T-0551
+had taken the huge pages out of its slots. A program that wants its world in a region uses a
+command buffer, as `ecs_frames buffered` does. Reopened only if Windows shows the shared
+region costing something (`tools/bench_ecs_frames.py`, T-0480); then D-0163's option D,
+a property of the world's type, first. What follows is the problem as it was put.
+
+It was marked **next, with high importance** (the user's call, 2026-12-10).
 
 ## The problem
 

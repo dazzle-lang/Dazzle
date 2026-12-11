@@ -7,8 +7,8 @@ kind: feature
 area: memory
 ---
 
-Agreed with the user on 2026-12-10 as the next fix after T-0539; see also T-0541, which is to
-be settled first or alongside.
+Agreed with the user on 2026-12-10 as the next fix after T-0539; see also T-0541, closed with
+no change on 2026-12-11 (D-0163).
 
 In the langbench ECS's `parallel` run, `snapshot` builds its two results in a block:
 
