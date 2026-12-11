@@ -338,6 +338,18 @@ These are load-bearing. Breaking one is a real regression even if tests still pa
   it, and the pin file it prints is committed with the change only once the task explains
   each moved row. Pins are made by a run on their own system: a Linux or macOS row moved
   by a change made on Windows is re-pinned from that CI run's log, never guessed.
+- **What a change to memory may trade** (the user's rule, 2026-12-11). Judged per bench
+  program, on every system and compiler it was measured on:
+  - **Between programs: no program may get worse**, whatever the others gain. Worse is past
+    the noise: 3% in time on Windows (`bench_ab`, same build both sides, moved up to 3.1%),
+    1% in instructions on Linux, or past the pins' tolerance in peak and faults. A change
+    that makes one worse is fixed, or that one loss goes to the user as an exception, said
+    so in the task; it is never landed on the strength of the others' gains.
+  - **Within a program: speed first, capped.** A program may spend up to 2% more peak for
+    each 1% it gets faster, and never more than 10% or 4 MiB in all. T-0550 (6% faster,
+    +9% peak) and `SHARED_GROW_SPARE` 2 to 4 (9% faster, +8%) pass; 4 to 64 (2% faster,
+    +12%) does not. More peak bought by nothing is worse, as above.
+  - Page faults are no currency of their own: what they cost shows in time and in peak.
 - **After a push, check CI** (`gh run list --branch master`) and fix a red `master` before
   starting anything else. A push cancels the run before it, so a failure can sit behind
   cancelled runs; the SessionStart hook (`tools/hooks/ci_status.py`) prints `master`'s latest

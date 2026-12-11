@@ -1551,3 +1551,13 @@ form: 87,413 faults to 3,518, 276 ms to 207, 15.7 MiB to 13.3, even with its kep
 other program moved. Its pin, a range of 63 to 112 thousand faults, is one value again: the
 modes were the Windows heap's. Whether `take` should leave a field in its container's home
 instead of the heap is left to the user.
+
+## What a change to memory may trade (2026-12-11)
+
+The user's rule, in `CLAUDE.md`'s conventions: no bench program may get worse past the noise,
+whatever the others gain, and within one program up to 2% more peak for each 1% faster,
+capped at 10% or 4 MiB. The noise was measured with one build on both sides of `bench_ab`
+on Windows (clang, `--release`, 7 runs a side): time moved up to 2% (an earlier run, 3.1%),
+peak 0.1 MiB, faults a few dozen. So time is judged past 3% on Windows; on Linux
+`--instructions` is finer. Made after this session's trades had no rule to settle them:
+T-0550 bought 6% for 1.25 MiB, `SHARED_GROW_SPARE` 9% for 3 MiB.
