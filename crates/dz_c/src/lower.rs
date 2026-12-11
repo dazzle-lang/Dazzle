@@ -3539,11 +3539,16 @@ impl<'g, 'a> Lower<'g, 'a> {
         let sty = self.ty(subject).clone();
         let s = self.expr(subject);
         let by_pointer = matches!(sty, Ty::Ref { .. });
+        let peeled = sty.peeled_refs().clone();
+        let is_union = matches!(&peeled, Ty::Named { sym, .. } if matches!(self.g.table.get(*sym), Some(ItemSig::Union { .. })));
         let s = if s.is_simple() {
             s
-        } else if !by_pointer && is_lvalue(&s) {
-            // A place, `g->item.kind`: an arm's `&mut` binding writes its payload, so the
-            // switch reads it where it is, through a pointer taken once, never a copy (T-0559).
+        } else if !by_pointer && is_union && is_lvalue(&s) {
+            // A union in a place, `g->item.kind`: an arm's `&mut` binding writes its payload,
+            // so the switch reads it where it is, through a pointer taken once, never a copy
+            // (T-0559). Only a union: an enum, an integer or a `str` is only compared, and a
+            // pointer to a C library's enum would be typed with Dazzle's name for it, which
+            // MSVC refuses (C4133).
             let c = self.g.c_ty(&sty);
             let name = self.fresh("t");
             self.push(Stmt::Decl { ty: format!("{c}*"), name: name.clone(), init: Some(s.addr()) });
@@ -3558,8 +3563,6 @@ impl<'g, 'a> Lower<'g, 'a> {
             }
             t
         };
-        let peeled = sty.peeled_refs().clone();
-        let is_union = matches!(&peeled, Ty::Named { sym, .. } if matches!(self.g.table.get(*sym), Some(ItemSig::Union { .. })));
         let is_str = matches!(peeled, Ty::Str | Ty::ConstStr);
         // C's `case` takes an integer constant only: a `const` is a function in C, so a
         // `switch` with one among its cases is a chain of comparisons too.
