@@ -1513,3 +1513,17 @@ rules climbed only through what holds a value and stopped at the arm. Safe, sinc
 is the heap, but `master` failed the test that the two agree. Both now climb out of a block
 to the `switch`, `if` or `or` it is the value of (`placement::value_parents`, `held_top`).
 `bench_ab`: the same instructions on every program.
+
+## T-0480: the Windows thresholds, and 0.4 again (2026-12-11)
+
+The seven thresholds T-0554 left to Windows, each at a quarter and four times its value in
+a `dz` of its own, on the i5-13500 with clang. The commit sizes and the slot steps moved
+nothing there either. `SHARED_GROW_SPARE` is held by the langbench ECS, as T-0539 found (2:
+10% slower; 64: 45.6 MiB against 40.7). `SCOPE_SPARE_WALK` at 1 was marked slower twice on
+programs not seen to take it, so the walk stays. The shared region costs nothing against an
+ordinary one (`lent` against `alone`). Against v0.4.0, every program the evening run left
+open is now faster, with less memory and fewer faults. `frame_systems` is the exception: it
+holds 1.9 MiB more, its recurring peak. T-0550, landed before the gate, was measured too: 6%
+faster on `ecs_frames`' buffered form, 1.3 MiB more at its peak. That form still faults
+420 pages a frame in a region, which is not the discard or the decay: T-0564. Tables in
+T-0480 and `docs/memory.md` section 12.

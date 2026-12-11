@@ -2,7 +2,7 @@
 id: T-0480
 title: Measure the region stack's last changes on Windows
 milestone: M22
-status: open
+status: done
 kind: feature
 area: memory
 ---
@@ -112,7 +112,7 @@ Still open:
 `python tools/bench_ab.py --base c17192dc` on another Windows machine (i5-13500, clang 21.1),
 over T-0544 to T-0559, including T-0547, T-0550, T-0551 and T-0556: the whole suite within
 noise but for `ecs_frames`' buffered form, which T-0550 made 6% faster and 1.3 MiB higher at
-its peak (its task has the table). The thresholds below were not run.
+its peak (its task has the table).
 
 ## Thresholds only Windows can judge (T-0554, 2026-12-10)
 
@@ -131,6 +131,67 @@ the threshold changed in the head's build, and record the result in `docs/memory
 - The shared region against an ordinary one: `python tools/bench_ecs_frames.py`, `lent` against
   `buffered`. Equal on Linux, so T-0541 was closed with no change (D-0163); if `lent` costs
   more here, it reopens, with D-0163's option D first.
+
+## Done, 2026-12-11
+
+On the i5-13500 (Windows 11 26100, clang 21.1, `--release`), at b995f73c. Each threshold was
+set to about a quarter and four times its value in a `dz` of its own, std edited, built and
+restored, and run through `tools/bench_ab.py` against the same `dz` unchanged (7 runs a
+side, 9 to 11 for reruns). The results are in `docs/memory.md` section 12's rows:
+
+- **`SCOPE_COMMIT`** (256 KiB, 4 MiB) and **`SCOPE_MARGIN`** (16, 256 KiB), on
+  `short_threads`, `frame_temps`, `json`, `expr`, `frame_systems`: nothing past 3%, the same
+  peak and faults. T-0517's gap was the whole MiB committed at once, and its fix commits
+  doubling from the margin, so neither size reaches a small thread.
+- **`SCOPE_SLOT_STEP`** (16, 256 KiB) and **`SCOPE_SLOT_GROWTH`** (1, 16), on `ecs_frames`'
+  six forms: nothing. The default form's peak reads 13.8 or 14.3 MiB from one run to the
+  next with the same `dz`, so the gate marks it now and then either way.
+- **`SCOPE_SPARE_WALK`**: at 64, nothing in the whole suite. At 1, `short_threads` 1.17x and
+  `frame_systems` 1.07x slower, then 1.04x and 1.04x over 11 runs, no memory or faults
+  moving. Probably noise or layout, but not shown free, so the walk stays.
+- **`SHARED_GROW_SPARE`**, on the langbench ECS (10 runs, round-robin):
+
+  | `SHARED_GROW_SPARE` | serial | peak commit | parallel | peak commit |
+  |---|---:|---:|---:|---:|
+  | 2 | 0.468 s (1.10x) | 37.7 MiB | 0.432 s | 34.7 MiB |
+  | 4 (as is) | 0.425 s | 40.7 MiB | 0.429 s | 34.8 MiB |
+  | 64 | 0.417 s | 45.6 MiB | 0.433 s | 34.8 MiB |
+
+  T-0539's table again: 4 stays. **`SHARED_NEW_SPARE`** at 1 or 8 moves nothing there or in
+  `ecs_frames`.
+- **`lent` against `buffered`** (`bench_ecs_frames.py --cc clang`, a frame's median of 10):
+
+  | Build | lent fresh | lent kept | buffered fresh | buffered kept | alone fresh | alone kept |
+  |---|---:|---:|---:|---:|---:|---:|
+  | regions | 1.089 ms | 1.079 | 1.356 | 1.031 | 1.087 | 1.099 |
+  | heap | 1.292 | 1.088 | 1.317 | 1.065 | 1.342 | 1.119 |
+
+  The shared region costs nothing against an ordinary one running the same systems: `lent`
+  against `alone`, 1.089 against 1.087 fresh and 1.079 against 1.099 kept. Against
+  `buffered`, kept `lent` is 4.7% slower with regions and 2.2% on the heap, where no region is
+  shared; the forms differ (lent runs its systems in a `parallel` block, buffered applies a
+  command buffer), so about 2.5% may be the shared region's. T-0541 is not reopened for that;
+  whether it should be is the user's call. Fresh `buffered` is the slowest cell, 420 faults a
+  frame more than kept: T-0564.
+
+Found on the way: `SCOPE_DISCARD` off gave `words` 28.6 to 34.4 MiB and moved neither
+`json` nor `ecs_frames`; `SCOPE_DECAY` off moved nothing in `ecs_frames`.
+
+**The "still open" of the evening run, against v0.4.0** (`bench_ab.py --base v0.4.0`, 9
+runs, clang, not `cl`, which `bench_ab.py` does not build with):
+
+| Program | v0.4.0 | now | | Peak | Faults |
+|---|---:|---:|---:|---|---|
+| `short_threads` | 1022 ms | 964 ms | 0.94x | 6.6 to 4.0 MiB | 105,073 to 79,510 |
+| `words` | 164 ms | 149 ms | 0.91x | 33.5 to 28.6 MiB | 15,168 to 9,125 |
+| `parse_then_build` | 344 ms | 295 ms | 0.86x | 326.3 to 172.3 MiB | 132,103 to 95,577 |
+| `nbody` | 244 ms | 240 ms | 0.98x | 6.7 to 4.5 MiB | 1,903 to 1,224 |
+| `json` | 169 ms | 153 ms | 0.91x | 173.6 to 149.1 MiB | 60,375 to 38,407 |
+| `frame_systems` | 12,084 ms | 3,110 ms | 0.26x | 20.1 to 22.0 MiB | 1,575,279 to 13,948 |
+
+None is slower than 0.4 on this machine. `frame_systems`' 1.9 MiB more is the stack keeping
+a recurring frame's peak (section 3 of `docs/memory.md`). `json` on the i7-7700 with `cl`
+stays T-0509's.
 
 ## Where the code is
 

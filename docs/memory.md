@@ -479,16 +479,18 @@ benchmark", that only the gate shows it; "nowhere here", that neither moved, on 
 | `SCOPE_SLOT` | 256 MiB | a test | 16 MiB: `region_stack` |
 | `SCOPE_DECAY` | 16 | a test | 2 or a million: `region_stack`'s two decay lines |
 | `SCOPE_SLOT_STAGGER` | 576 | a test, at 0 | 0: "arrays in slots start apart". 64: nothing, though T-0526 chose nine cache lines so 64 arrays share no set |
-| `SCOPE_DISCARD` | 256 KiB | a test, when off | off: "a one-off map holds its last table". 64 KiB or 1 MiB: nothing |
+| `SCOPE_DISCARD` | 256 KiB | a test, when off | off: "a one-off map holds its last table". 64 KiB or 1 MiB: nothing. Windows, off: `words` 28.6 to 34.4 MiB; `json`, `parse_then_build` and `ecs_frames` the same time and faults (T-0480) |
 | `SCOPE_SITE_PROBES` | 8 | a test, again | 1: nothing at first. T-0495 had moved `region_stack`'s two sites out of one slot on 2026-12-09, so the line printed `true` with the rule broken. Fixed here; `dz_c`'s `region_sites` test now fails when they part |
 | `SCOPE_SLOTS` | 64 | a benchmark | 8: `ecs_frames fresh alone` 10.2 to 45.2 MiB, 11% slower; the other region forms 1 to 3 MiB more |
 | `SCOPE_SPARE_UP` | 2 | a benchmark | 0: `words` 27.7 to 29.1 MiB, 15% more faults |
 | `SCOPE_LARGE` | 16 KiB | a benchmark | never (no big block looks for a hole): `words` 1.2 MiB more. 4 KiB or 64 KiB: nothing |
 | `SCOPE_SMALL_PAGES`, for the stack | 4 MiB | a benchmark (Linux) | 0: 1.5 to 4 MiB more for every small program (`short_threads` 2.0 to 6.1), fewer faults for the big ones |
 | `SCOPE_SMALL_PAGES`, for a slot | 4 MiB | a benchmark (Linux) | 0: `ecs_frames` with its world in a region, 10 to 39 MiB (T-0551) |
-| `SCOPE_SPARE_WALK` | 8 | nowhere here | 1 or 64: nothing. T-0522 measured it on Windows; T-0480 measures it there |
-| `SCOPE_COMMIT`, `SCOPE_MARGIN`, `SCOPE_SLOT_STEP`, `grow_slot`'s quarter | 1 MiB, 64 KiB, 64 KiB, 1/4 | nowhere here | nothing: committing is free on Linux; they are Windows's (T-0517, T-0522), and T-0480 measures them there |
-| `SHARED_NEW_SPARE`, `SHARED_GROW_SPARE` | 2, 4 | nowhere here | 64: nothing. T-0539 measured them on the langbench ECS, not in the suite (T-0480) |
+| `SCOPE_SPARE_WALK` | 8 | a benchmark, weakly (Windows) | Linux, 1 or 64: nothing. Windows, 64: nothing; 1: `short_threads` 1.17x and `frame_systems` 1.07x, then 1.04x and 1.04x over 11 runs, no memory or fault moving. The walk stays (T-0480) |
+| `SCOPE_COMMIT`, `SCOPE_MARGIN` | 1 MiB, 64 KiB | nowhere here, on Windows either | Linux: nothing, committing is free. Windows, a quarter or four times each, on `short_threads`, `frame_temps`, `json`, `expr`, `frame_systems`: nothing past 3%, the same peak and faults. T-0517's gap came from committing the whole MiB at once; since its fix the stack commits doubling from the margin, so neither moves a small thread (T-0480) |
+| `SCOPE_SLOT_STEP`, `SCOPE_SLOT_GROWTH` | 64 KiB, 4 | nowhere here, on Windows either | Linux: nothing. Windows, 16 or 256 KiB, a whole or a sixteenth more: nothing in `ecs_frames`' six forms (T-0480) |
+| `SHARED_GROW_SPARE` | 4 | the langbench ECS (Windows), outside the suite | 64: nothing in the suite. The langbench ECS serial run on Windows: 2 is 10% slower at 37.7 MiB, 64 is 45.6 MiB, 4 is 0.425 s at 40.7 MiB, as T-0539 measured (T-0480). Its parallel run moves with none |
+| `SHARED_NEW_SPARE` | 2 | nowhere here | 64: nothing. Windows, 1 or 8: nothing in `ecs_frames` or the langbench ECS. T-0539 set it against a block taking any kept one, which no program here does |
 | `DZ_PAGES_CACHED` | 4 | nowhere here | 1: nothing; `short_threads` runs one thread at a time, so one kept is enough. `foreign_thread_regions` holds only that at most four are kept |
 | `SCOPE_NOTED` | 16 | nowhere here | 1 or 64: nothing; it is the heap fallback's, which the bench suite never reaches |
 | `SCOPE_SITES` | 512 | nowhere here | 16: nothing; no program here has more than a few dozen sites (T-0555) |
@@ -504,12 +506,17 @@ What it says:
 - **Five are held only by the benchmarks**, which nothing ran before a change until T-0553's
   gate. Two of them are Linux's huge pages, and the gate's `ecs_frames` forms are what show
   `SCOPE_SLOTS` and a slot's small pages.
-- **Seven matter only on Windows or on a path the suite does not take** (the heap fallback,
-  threads that overlap, the langbench ECS): what they were set by is a measurement in a
-  task, and nothing repeats it. T-0480 lists them.
+- **Seven were thought to matter only on Windows or on a path the suite does not take**
+  (the heap fallback, threads that overlap, the langbench ECS). T-0480 ran them on Windows
+  on 2026-12-11 (i5-13500, clang 21.1, each against the same `dz` unchanged). Only
+  `SHARED_GROW_SPARE` is held, by the langbench ECS, which is not in the suite. The commit
+  sizes and the slot steps moved nothing on Windows either.
 - **The rest change nothing within four times their value**: constants a program does not
   feel, which need no defending. `SCOPE_SPARE_WALK` is the one of them that is code, a loop
-  in `take_big_spare`; if Windows shows no gain from it either, it goes.
+  in `take_big_spare`. On Windows the walk cut to 1 was marked slower twice, on
+  `short_threads` and `frame_systems`, with nothing else moving. That is probably noise or
+  code layout, since neither program was seen to take the walk, but removing the walk was
+  not shown to be free, so it stays.
 - **Two are cliffs**, not slopes: a 65th array past 64 KiB, or a 513th recurring site, falls
   back to exactly what the threshold was sized against, chunks doubling by bumping (T-0522's
   604 MiB) or a region giving its memory back every frame (T-0490's 612,155 faults). T-0555.
