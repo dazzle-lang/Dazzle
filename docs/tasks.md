@@ -489,7 +489,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0529](tasks/T-0529-lent-struct-goes-heap-whole-though.md)** A lent struct goes to the heap whole, though the lending call may grow only one of its lists · bug, threads
 - **[T-0561](tasks/T-0561-or-on-handle-in-writable-place.md)** An or on a handle in a writable place, only read through, counts as writing the Rc's value · feature, threads
 
-## M22 — Placement finished (7 open)
+## M22 — Placement finished (8 open)
 
 - **[T-0398](tasks/T-0398-fewer-heap-placements-corpus-heap-sites.md)** "Fewer heap placements: the corpus's heap sites, by reason" · feature, ownership
 - **[T-0484](tasks/T-0484-release-build-link-45-ms-slower.md)** A release build's link is 45 ms slower since 0.4 · bug, build
@@ -498,6 +498,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0542](tasks/T-0542-what-parallel-block-calls-return-each.md)** What a parallel block's calls return each frame goes on the heap · feature, memory
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
+- **[T-0566](tasks/T-0566-take-leaves-x-empty-in-its.md)** take leaves x empty in its own home, not on the heap · feature, memory
 
 ## none — not scheduled (16 open)
 
