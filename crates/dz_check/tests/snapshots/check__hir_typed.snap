@@ -28091,6 +28091,41 @@ body fn typed_passes_with_handles -> void
                 local _1 p: &mut Puppet
               field #0: i32
                 local _3 s: &Skin
+body field-default Ticket.0 -> void
+  block
+    call-ctor String#0: String
+body fn slot_is_taken -> bool
+  param _0 s: &Slot
+  block
+    return: !
+      switch: bool
+        local _0 s: &Slot
+        case #0 bind _1 _
+          block
+            bool true: bool
+        default
+          block
+            bool false: bool
+body fn taken_slot -> Slot
+  block
+    return: !
+      union-variant Slot#0: Slot
+        #0
+          struct-lit Ticket: Ticket
+            #0
+              call-ctor String#0: String
+                str "seat": &str
+body fn fresh_slot_is_taken -> bool
+  block
+    return: !
+      switch: bool
+        call taken_slot: Slot
+        case #0 bind _0 _
+          block
+            bool true: bool
+        default
+          block
+            bool false: bool
 body field-default Bookcase.0 -> void
   block
     call-ctor List#0: List<String>

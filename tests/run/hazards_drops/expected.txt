@@ -1,6 +1,14 @@
 drop d1
 kept d2
 drop d2
+left s1
+drop s1
+left s2
+drop s2
+drop s3
+value 1
+returning from s4
+drop s4
 drop if-then
 after if
 drop sw-many

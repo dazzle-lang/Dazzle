@@ -3549,7 +3549,14 @@ impl<'g, 'a> Lower<'g, 'a> {
             self.push(Stmt::Decl { ty: format!("{c}*"), name: name.clone(), init: Some(s.addr()) });
             Expr::raw(name).deref()
         } else {
-            self.temp_of(&sty, s)
+            // A value, `switch holder()`: the switch's own temporary, dropped when its
+            // statement ends, or as a jump in an arm leaves it (T-0562). No arm moves its
+            // payload out, since a payload that is not plain is bound by reference (DZ0403).
+            let t = self.temp_of(&sty, s);
+            if let Some(glue) = self.g.drop_glue(&sty) {
+                self.stmt_drops.push((t.clone().addr(), glue));
+            }
+            t
         };
         let peeled = sty.peeled_refs().clone();
         let is_union = matches!(&peeled, Ty::Named { sym, .. } if matches!(self.g.table.get(*sym), Some(ItemSig::Union { .. })));

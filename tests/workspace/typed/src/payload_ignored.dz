@@ -1,0 +1,29 @@
+// §10.3: `_` binds nothing, so an arm may ignore a payload that is not plain data (T-0562);
+// binding it by value, a copy, is DZ0403 in `typeerrors`.
+
+struct Ticket {
+    pub label: String
+}
+
+union Slot {
+    Taken { ticket: Ticket }
+    Free { n: i32 }
+}
+
+fn slot_is_taken(s: &Slot) -> bool {
+    return switch s {
+        case Taken(_) { true }
+        default { false }
+    }
+}
+
+fn taken_slot() -> Slot {
+    return Slot::Taken{ ticket: Ticket{ label: String("seat") } }
+}
+
+fn fresh_slot_is_taken() -> bool {
+    return switch taken_slot() {
+        case Taken(_) { true }
+        default { false }
+    }
+}

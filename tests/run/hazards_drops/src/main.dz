@@ -97,8 +97,39 @@ fn discarded() {
     println!("kept {}", kept.name)
 }
 
+fn either_of(n: &str) -> Either {
+    return Either::Left{ r: res(n) }
+}
+
+/// A switch on a temporary drops it when its statement ends, or as a `return` leaves an arm,
+/// however the arm binds the payload (T-0562): `s1` to `s4` were never dropped.
+fn switched_temporaries() -> i32 {
+    switch either_of("s1") {
+        case Left(_) { println!("left s1") }
+        default {}
+    }
+    switch either_of("s2") {
+        case Left(&l) { println!("left {}", l.r.name) }
+        default {}
+    }
+    let n = switch either_of("s3") {
+        case Left { 1 }
+        default { 0 }
+    }
+    println!("value {}", n)
+    switch either_of("s4") {
+        case Left(&l) {
+            println!("returning from {}", l.r.name)
+            return 1
+        }
+        default {}
+    }
+    return 0
+}
+
 fn main() {
     discarded()
+    let _ = switched_temporaries()
     temporaries(3)
     maybe_take(res("m1"), true)
     maybe_take(res("m2"), false)

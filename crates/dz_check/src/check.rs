@@ -13001,6 +13001,8 @@ impl<'a, 'c> Body<'a, 'c> {
         subject_ty: &Ty,
     ) -> Ty {
         match pat.mode {
+            // `case Has(_)` binds nothing, so it copies nothing (T-0562).
+            BindMode::Value if pat.binding.as_ref().is_some_and(|b| b.name == "_") => payload,
             BindMode::Value => {
                 if let Ty::Variant(owner, index, args) = &payload {
                     let fields = match self.cx.table.get(*owner) {

@@ -1,6 +1,7 @@
 // expect: DZ0403
 //
-// `o` would copy a payload holding a `Res`, which cannot be copied; `&o` refers to it.
+// `o` would copy a payload holding a `Res`, which cannot be copied; `&o` refers to it. `_`
+// binds nothing and is accepted (`tests/workspace/typed/src/payload_ignored.dz`, T-0562).
 
 struct Res {
     pub n: i32
