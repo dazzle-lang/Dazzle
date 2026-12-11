@@ -1106,6 +1106,51 @@ fn a_container_lent_through_a_function_value_keeps_its_region() {
     assert_eq!(all.matches("home: where `cmds` lives").count(), 2, "{all}");
 }
 
+/// A value built in a container's home finds it through every part that keeps an allocator,
+/// not the first alone (T-0564): `apply` takes `cmds.seen` and `cmds.counts`, which leaves
+/// them on the heap, and `snapshot_buffered`'s new lists, "home: where `cmds` lives", read the
+/// heap from `cmds.seen` and went there every frame, 420 page faults a frame on Windows, with
+/// `Commands` in `run_buffered`'s region. `cmds.gone`, never taken, still says the region.
+/// It only generates C, so it needs no C compiler.
+#[test]
+fn a_home_is_read_through_every_part_of_its_container() {
+    fn copy_dir(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for e in std::fs::read_dir(from).unwrap().flatten() {
+            let p = e.path();
+            if p.file_name().is_some_and(|n| n == "build" || n == "rust") {
+                continue;
+            }
+            if p.is_dir() {
+                copy_dir(&p, &to.join(e.file_name()));
+            } else {
+                std::fs::copy(&p, to.join(e.file_name())).unwrap();
+            }
+        }
+    }
+    let dir = std::env::temp_dir().join("dz_home_through_parts");
+    let _ = std::fs::remove_dir_all(&dir);
+    copy_dir(&repo_root().join("tests/bench_programs/ecs_frames"), &dir);
+    let out = Command::new(dz())
+        .args(["c", dir.to_str().unwrap()])
+        .env_remove("DZ_REGIONS")
+        .output()
+        .expect("failed to run dz");
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let c = std::fs::read_to_string(dir.join("build/c/frames.c")).unwrap();
+    let head = "\nvoid frames__snapshot_buffered(";
+    let start = c
+        .match_indices(head)
+        .map(|(i, _)| i + 1)
+        .find(|&i| c[i..].lines().next().is_some_and(|l| l.ends_with('{')))
+        .unwrap_or_else(|| panic!("no `{head}`\n{c}"));
+    let body = &c[start..start + c[start..].find("\n}\n").unwrap()];
+    for part in ["seen", "counts", "gone", "sides"] {
+        assert!(body.contains(&format!("->{part}.m_allocator.data != NULL")), "{part}:\n{body}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A value in a generic body has its drop skipped per instance, by the instance's code
 /// (T-0147): `gathered<i32>`'s list is in a region and never dropped, and
 /// `gathered<String>`'s and `gathered<Noisy>`'s are, since their elements' drops do more

@@ -1538,3 +1538,16 @@ moves it too much, while peak and faults move by a few pages. The first pins sho
 input. That row is pinned as a range, and the modes are T-0564's first lead. Windows is pinned
 with clang and `cl`. Linux and macOS get their pins from the first CI run, whose log prints
 them.
+
+## A home is read through every part of its container (T-0564; 2026-12-11)
+
+`ecs_frames`' buffered form built its snapshot on the heap every frame while `dz placements`
+said its region. A value placed in a container's home is built in the allocator the container
+keeps, and a container that keeps none is reached through its parts; the C read the first,
+`cmds.seen`, which `apply` had emptied with `take`, leaving a default list on the heap. Any
+part's allocator lives at least as long as the container (D-0097), so `home_placement` now
+takes the first of up to four parts that is neither null nor the heap. The fresh buffered
+form: 87,413 faults to 3,518, 276 ms to 207, 15.7 MiB to 13.3, even with its kept form; no
+other program moved. Its pin, a range of 63 to 112 thousand faults, is one value again: the
+modes were the Windows heap's. Whether `take` should leave a field in its container's home
+instead of the heap is left to the user.

@@ -7,7 +7,7 @@ astar  11040  7853
 ecs  4100  1102
 ecs_frames  14644  4148
 ecs_frames fresh alone  12904  3404
-ecs_frames fresh buffered  15856  63437..111991
+ecs_frames fresh buffered  13676  3518
 ecs_frames kept alone  11692  3098
 ecs_frames kept buffered  13564  3492
 ecs_frames kept lent  13324  3573

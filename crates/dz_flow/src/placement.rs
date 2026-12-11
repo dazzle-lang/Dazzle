@@ -1325,29 +1325,49 @@ struct Inputs<'a> {
 /// keeps one, or holds a part that does; a program's own type, through a field holding one.
 /// Through references, never through a pointer or an element.
 pub fn home_path(table: &TypeTable, ty: &Ty) -> Option<Vec<String>> {
-    fn go(table: &TypeTable, ty: &Ty, depth: usize) -> Option<Vec<String>> {
-        if depth > 6 {
-            return None;
+    home_paths(table, ty, 1).into_iter().next()
+}
+
+/// Up to `most` of the paths [`home_path`] chooses from, in field order. A type that keeps
+/// an allocator itself has that one path. For a struct that does not, each of its parts may
+/// say: a part assigned later may come from a home that lives longer than the container's,
+/// never shorter (D-0097), so any part's allocator is safe for the container's home, and the
+/// one that is not the heap is the nearer. `take` leaves a field's list on the heap, so a
+/// container whose first list was taken read as the heap's, and `ecs_frames`' command buffer
+/// built every frame's lists there while its placement said its region (T-0564).
+pub fn home_paths(table: &TypeTable, ty: &Ty, most: usize) -> Vec<Vec<String>> {
+    fn go(table: &TypeTable, ty: &Ty, depth: usize, most: usize, out: &mut Vec<Vec<String>>) {
+        if depth > 6 || out.len() >= most {
+            return;
         }
-        let Ty::Named { sym, args } = ty.peeled_refs() else { return None };
-        let s = table.struct_sig(*sym)?;
+        let Ty::Named { sym, args } = ty.peeled_refs() else { return };
+        let Some(s) = table.struct_sig(*sym) else { return };
         let types = table.field_types(*sym, args, &s.fields);
         for (f, fty) in s.fields.iter().zip(&types) {
             if f.name == "m_allocator" && matches!(fty, Ty::Ptr { .. }) {
-                return Some(vec![f.name.clone()]);
+                out.push(vec![f.name.clone()]);
+                return;
             }
         }
         for (f, fty) in s.fields.iter().zip(&types) {
             if matches!(fty, Ty::Named { .. }) {
-                if let Some(mut rest) = go(table, fty, depth + 1) {
+                let mut inner = Vec::new();
+                go(table, fty, depth + 1, most - out.len(), &mut inner);
+                for mut rest in inner {
                     rest.insert(0, f.name.clone());
-                    return Some(rest);
+                    out.push(rest);
+                }
+                if out.len() >= most {
+                    return;
                 }
             }
         }
-        None
     }
-    go(table, ty, 0)
+    let mut out = Vec::new();
+    if most > 0 {
+        go(table, ty, 0, most, &mut out);
+    }
+    out
 }
 
 /// Where a site is proposed to go, or why it keeps the heap and where that was decided.

@@ -1533,20 +1533,52 @@ impl<'g, 'a> Lower<'g, 'a> {
     }
 
     /// The allocator a container keeps, reached through its fields (D-0097): where a call
-    /// placed in the container's home builds.
+    /// placed in the container's home builds. A container that keeps none itself is read
+    /// through its parts, the first that is neither the heap nor null, else the first: a part
+    /// may be on the heap, which lives longer, while the container is in a region, as after
+    /// `take` (T-0564), and any part's allocator lives as long as the container.
     fn home_placement(&mut self, container: ExprId) -> Option<Expr> {
         let ty = self.ty(container).clone();
-        let path = dz_flow::placement::home_path(self.g.table, &ty)?;
-        let mut v = self.expr(container);
-        for (i, f) in path.iter().enumerate() {
-            let f = field_name(f);
-            v = if i == 0 && matches!(ty, Ty::Ref { .. } | Ty::Ptr { .. }) {
-                v.arrow(f)
-            } else {
-                v.field(f)
-            };
+        let paths = dz_flow::placement::home_paths(self.g.table, &ty, HOME_PARTS);
+        let through = matches!(ty, Ty::Ref { .. } | Ty::Ptr { .. });
+        let reach = |base: Expr, path: &[String], arrow: bool| {
+            path.iter().enumerate().fold(base, |v, (i, f)| {
+                let f = field_name(f);
+                if i == 0 && arrow {
+                    v.arrow(f)
+                } else {
+                    v.field(f)
+                }
+            })
+        };
+        let first = paths.first()?.clone();
+        let v = self.expr(container);
+        if paths.len() == 1 {
+            return Some(reach(v, &first, through));
         }
-        Some(v)
+        // The container once, by its address, since it may be a call's result.
+        let base = if through {
+            let c = self.g.c_ty(&ty);
+            let name = self.fresh("p");
+            self.push(Stmt::Decl { ty: c, name: name.clone(), init: Some(v) });
+            Expr::raw(name)
+        } else {
+            self.pointer_temp(&ty, v)
+        };
+        let heap = self.heap_placement();
+        let alloc = self.g.allocator_ptr();
+        let heap = self.temp_of(&alloc, heap);
+        // From the last part back: `a kept ? a : (b kept ? b : … : first)`.
+        let mut chosen = reach(base.clone(), &first, true);
+        for path in paths.iter().rev() {
+            let part = reach(base.clone(), path, true);
+            let data = part.clone().field("data");
+            let set = Expr::Binary("!=", Box::new(data.clone()), Box::new(Expr::raw("NULL")));
+            let off_heap = Expr::Binary("!=", Box::new(data), Box::new(heap.clone().field("data")));
+            let kept = Expr::Binary("&&", Box::new(set), Box::new(off_heap));
+            chosen = Expr::Cond(Box::new(kept), Box::new(part), Box::new(chosen));
+        }
+        Some(chosen)
     }
 
     /// The arena `owner` keeps for its field `field` (T-0120), made the first time from
@@ -7654,6 +7686,9 @@ fn never_returns(body: &Body) -> bool {
 /// The C name of a function's hidden result placement: where its caller wants its result
 /// built (spec §14.6, T-0117 stage 2).
 const RESULT_PLACEMENT: &str = "dz_result";
+
+/// How many of a container's parts `home_placement` looks through for its home (T-0564).
+const HOME_PARTS: usize = 4;
 
 /// The fallible out form's parameters ([`out_kind`]): where its value and its error go.
 const OUT_VALUE: &str = "dz_out";

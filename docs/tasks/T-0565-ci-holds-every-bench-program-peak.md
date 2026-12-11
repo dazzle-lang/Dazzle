@@ -46,6 +46,8 @@ pin, with clang and with `cl /WX`. The `SCOPE_DISCARD`-off build from T-0480 fai
 ## Left to do
 
 - Commit `linux-gcc.txt` and `macos-clang.txt` from the first CI run's log, then close this.
+  Take them from a run that includes T-0564's fix: the runs on b71c992a measured
+  `ecs_frames fresh buffered` on the heap, about 80,000 faults more than it makes now.
 
 ## Where the code is
 
