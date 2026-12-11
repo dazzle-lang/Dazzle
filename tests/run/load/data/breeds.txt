@@ -1,0 +1,4 @@
+goblin 8 3
+orc 16 5
+# a comment, and a line with "quotes", a \ and ??= in it
+troll 32 8

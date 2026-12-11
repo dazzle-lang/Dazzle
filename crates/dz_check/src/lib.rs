@@ -5777,7 +5777,7 @@ pub(crate) fn parse_int_literal(text: &str) -> Option<i128> {
 /// what was written. The HIR keeps the value, because everything downstream wants the
 /// bytes. The lexer has already rejected malformed escapes, so anything unrecognised here
 /// is passed through rather than reported a second time.
-pub(crate) fn decode_string_literal(text: &str) -> String {
+pub fn decode_string_literal(text: &str) -> String {
     // A string's quotes or a character's — not both, or `"'a'"` lost its own.
     let body = text
         .strip_prefix('"')
@@ -5835,7 +5835,7 @@ pub(crate) fn decode_escapes(body: &str) -> String {
 /// Strip the backticks of a raw string literal, which has no escapes (spec §2.5): its value
 /// is exactly the text between them, line breaks included. An unterminated one, already
 /// reported by the lexer, has no closing backtick and runs to the end of the file.
-pub(crate) fn decode_raw_string_literal(text: &str) -> String {
+pub fn decode_raw_string_literal(text: &str) -> String {
     dz_lex::raw_string_body(text).to_owned()
 }
 

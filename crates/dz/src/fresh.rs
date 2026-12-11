@@ -254,6 +254,17 @@ fn try_write(
         }
         inputs.insert(path, input);
     }
+    // And what each `#load` read, the same way (spec §12.7).
+    for l in analysis.map.all_loaded() {
+        let path = cwd.join(&l.path);
+        let read = fnv1a(l.bytes.as_deref().ok()?);
+        let mut input = Input::of(&path)?;
+        if input.hash != read {
+            input.hash = read;
+            input.modified = 0;
+        }
+        inputs.insert(path, input);
+    }
 
     let mut text = format!("{FORMAT}\n{key}end key\n");
     text.push_str(&format!("cxx {}\t{cxx}\n", tool_line(cxx)?));

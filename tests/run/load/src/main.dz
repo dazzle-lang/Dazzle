@@ -1,0 +1,40 @@
+// Spec §12.7, T-0441: `#load` puts a file's text in the program as a `const &str`, and
+// `#load_bytes` its bytes as a `const &[]u8`, both read when the program is built.
+
+/// A table of creatures, one to a line: a name, its health and its attack.
+const BREEDS: &str = #load("../data/breeds.txt")
+
+/// Bytes no text could hold: a zero, a 255, a lone carriage return.
+const BYTES: const &[]u8 = #load_bytes("../data/bytes.bin")
+
+/// A field's default may be a file, since what it gives is static.
+struct Sign {
+    pub text: const &str = #load(`../data/breeds.txt`)
+}
+
+fn main() {
+    // The text is the file's, byte for byte: its quotes, its backslash and its `??=`.
+    print!("{}", BREEDS)
+    let mut lines = 0
+    for _ in BREEDS.lines() {
+        lines += 1
+    }
+    println!("{} bytes, {} lines", BREEDS.byte_len, lines)
+    for line in BREEDS.lines() {
+        if line.starts_with("#") {
+            continue
+        }
+        let (name, rest) = line.split_once(" ") or (line, "")
+        println!("{}: {}", name, rest)
+    }
+
+    let mut sum = 0
+    for b in BYTES {
+        sum += b as i32
+    }
+    println!("{} bytes, first {}, last {}, sum {}", BYTES.len(), BYTES[0], BYTES[BYTES.len() - 1], sum)
+
+    // The same file loaded twice is the same text, in a local as in a constant.
+    let again = #load("../data/breeds.txt")
+    println!("same: {}", again == Sign{}.text)
+}

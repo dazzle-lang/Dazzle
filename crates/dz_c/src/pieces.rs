@@ -561,7 +561,7 @@ pub fn assemble<'p>(
     }
     let strings: FastMap<&str, Line> = (p.strings.iter())
         .map(|(n, s)| {
-            let text = format!("static const char {n}[] = \"{s}\";\n");
+            let text = format!("static const char {n}[] = {s};\n");
             let types = type_words(&text);
             (n.as_str(), Line { text, strings: Vec::new(), types })
         })

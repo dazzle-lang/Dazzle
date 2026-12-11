@@ -2990,3 +2990,29 @@ error[DZ0531]: `Smaller<i64>` does not implement `Order<i32>`
      │            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `O` is bounded by `Order<i32>`
      │
      = help: implement it: `impl Order<i32> for Smaller<i64> { … }` (spec §7.6)
+
+error[DZ0918]: `#load` takes the path of a file, as one string literal
+     ┌─ typeerrors/src/errors.dz:2523:18
+     │
+2523 │     return #load(path)
+     │                  ^^^^ not a string literal
+     │
+     = help: write the path out: `#load("data/file.txt")`, from the directory of this source file; it is read when the program is built (spec §12.7)
+
+error[DZ0919]: cannot read `../data/nowhere.bin`: there is no such file
+     ┌─ typeerrors/src/errors.dz:2528:24
+     │
+2528 │     return #load_bytes("../data/nowhere.bin")
+     │                        ^^^^^^^^^^^^^^^^^^^^^ this file
+     │
+     = note: looked for at typeerrors/src/../data/nowhere.bin
+     = help: a path is read from the directory of the source file that names it (spec §12.7)
+
+error[DZ0920]: `../data/not_text.bin` is not UTF-8 text
+     ┌─ typeerrors/src/errors.dz:2533:18
+     │
+2533 │     return #load("../data/not_text.bin")
+     │                  ^^^^^^^^^^^^^^^^^^^^^^ `#load` reads text
+     │
+     = note: looked for at typeerrors/src/../data/not_text.bin
+     = help: `#load_bytes` reads any file, as a `const &[]u8` (spec §12.7)

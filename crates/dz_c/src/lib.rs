@@ -204,7 +204,7 @@ pub struct Gen<'a> {
     /// The root module, when it has no `main` to build a program around.
     no_main: Option<String>,
     /// String literals, deduplicated.
-    strings: HashMap<String, String>,
+    strings: HashMap<Vec<u8>, String>,
     /// Each file's path as a location names it (`Gen::location_path`).
     location_paths: HashMap<dz_span::FileId, String>,
     /// Each literal's name and its text as C writes it.
@@ -1578,43 +1578,83 @@ impl<'a> Gen<'a> {
 
     /// A string literal's bytes as a static array, shared by every use of the same text in
     /// a file. Named by its text, so the name does not depend on what else the program says.
-    fn string_literal(&mut self, bytes: &str) -> String {
+    fn string_literal(&mut self, text: &str) -> String {
+        self.byte_literal(text.as_bytes())
+    }
+
+    /// Bytes as a static `char` array with a zero after them, shared by every use of the
+    /// same bytes in a file: a string literal's, or a file's that `#load` read (spec §12.7).
+    /// Named by its bytes, so the name does not depend on what else the program says.
+    fn byte_literal(&mut self, bytes: &[u8]) -> String {
         if let Some(n) = self.strings.get(bytes) {
             return n.clone();
         }
         // FNV-1a: the same in every build, unlike `std`'s hasher.
         let mut h: u64 = 0xCBF2_9CE4_8422_2325;
-        for b in bytes.bytes() {
+        for &b in bytes {
             h ^= u64::from(b);
             h = h.wrapping_mul(0x0100_0000_01B3);
         }
         let name = format!("dz_s_{h:016x}");
-        let mut lit = String::new();
-        let mut octal = false;
-        for b in bytes.bytes() {
-            // A digit after an octal escape is its own character, since the escape has its
-            // three digits, but `cl.exe` warns that it may not be (C4125): the literal is
-            // closed and opened again between the two, which C joins (`"\247" "14"`).
-            if octal && b.is_ascii_digit() {
-                lit.push_str("\" \"");
-            }
-            octal = false;
-            match b {
-                b'"' => lit.push_str("\\\""),
-                b'\\' => lit.push_str("\\\\"),
-                b'\n' => lit.push_str("\\n"),
-                b'\t' => lit.push_str("\\t"),
-                b'\r' => lit.push_str("\\r"),
-                0x20..=0x7e => lit.push(b as char),
-                _ => {
-                    let _ = write!(lit, "\\{b:03o}");
-                    octal = true;
+        // `cl.exe` refuses a string literal of more than 16,380 bytes (C2026), and one joined
+        // from pieces past 65,535 (C1091): a file `#load` reads may be megabytes. Past the
+        // first limit the array is written a byte at a time, which any size may be.
+        let lit = if bytes.len() > 16_000 {
+            let mut lit = String::with_capacity(bytes.len() * 5 + 8);
+            lit.push('{');
+            for (i, b) in bytes.iter().enumerate() {
+                if i % 24 == 0 {
+                    lit.push('\n');
                 }
+                let _ = write!(lit, "'\\x{b:02x}',");
             }
-        }
+            lit.push_str("\n0 }");
+            lit
+        } else {
+            let mut lit = String::from("\"");
+            let mut octal = false;
+            let mut question = false;
+            for &b in bytes {
+                // A digit after an octal escape is its own character, since the escape has
+                // its three digits, but `cl.exe` warns that it may not be (C4125): the
+                // literal is closed and opened again between the two, which C joins
+                // (`"\247" "14"`).
+                if octal && b.is_ascii_digit() {
+                    lit.push_str("\" \"");
+                }
+                octal = false;
+                match b {
+                    b'"' => lit.push_str("\\\""),
+                    b'\\' => lit.push_str("\\\\"),
+                    b'\n' => lit.push_str("\\n"),
+                    b'\t' => lit.push_str("\\t"),
+                    b'\r' => lit.push_str("\\r"),
+                    // `??=` and the other trigraphs are still read in strict C11: a `?`
+                    // after a `?` is escaped, so none ever forms.
+                    b'?' if question => lit.push_str("\\?"),
+                    0x20..=0x7e => lit.push(b as char),
+                    _ => {
+                        let _ = write!(lit, "\\{b:03o}");
+                        octal = true;
+                    }
+                }
+                question = b == b'?';
+            }
+            lit.push('"');
+            lit
+        };
         self.string_texts.insert(name.clone(), lit);
         self.strings.insert(bytes.to_owned(), name.clone());
         name
+    }
+
+    /// What the `#load` or `#load_bytes` whose path is `path` in `body` read (spec §12.7):
+    /// the checker refused any it could not.
+    fn loaded_bytes(&self, file: dz_span::FileId, path: dz_span::Span) -> &[u8] {
+        match self.map.loaded(file, path.start).map(|l| &l.bytes) {
+            Some(Ok(b)) => b,
+            _ => &[],
+        }
     }
 }
 

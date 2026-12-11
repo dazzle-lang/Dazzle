@@ -745,3 +745,11 @@ pub const INTO_MISPLACED: &str = "DZ0916";
 /// `#placement` outside the standard library: what it gives, a `^mut Allocator`, is `std`'s
 /// alone (spec §14.6, T-0159).
 pub const PLACEMENT_OUTSIDE_STD: &str = "DZ0917";
+/// `#load` or `#load_bytes` given anything but one string literal: the path is read before
+/// the program is checked, so it must be written out (spec §12.7, T-0441).
+pub const LOAD_NOT_LITERAL: &str = "DZ0918";
+/// The file a `#load` or `#load_bytes` names cannot be read (spec §12.7, T-0441).
+pub const LOAD_UNREADABLE: &str = "DZ0919";
+/// A file `#load` reads as text is not UTF-8; `#load_bytes` takes it as bytes (spec §12.7,
+/// T-0441).
+pub const LOAD_NOT_UTF8: &str = "DZ0920";

@@ -1,0 +1,10 @@
+goblin 8 3
+orc 16 5
+# a comment, and a line with "quotes", a \ and ??= in it
+troll 32 8
+88 bytes, 4 lines
+goblin: 8 3
+orc: 16 5
+troll: 32 8
+8 bytes, first 0, last 13, sum 788
+same: true

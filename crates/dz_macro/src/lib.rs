@@ -45,6 +45,30 @@ pub struct Record {
     pub def_span: Span,
 }
 
+/// The literal each `#name(…)` among `names` in `ast` has for its first argument, with where
+/// it is: what a `#load` reads is found by its path's literal (spec §12.7). An argument that
+/// is no literal is left to the checker to report.
+pub fn intrinsic_literals(ast: &mut SourceFileAst, names: &[&str]) -> Vec<(Span, Expr)> {
+    struct Find<'n> {
+        names: &'n [&'n str],
+        found: Vec<(Span, Expr)>,
+    }
+    impl walk::Hooks for Find<'_> {
+        fn expr(&mut self, e: &mut Expr) {
+            if let ExprKind::Intrinsic { name, args } = &e.kind {
+                if let Some(a) = args.first().filter(|_| self.names.contains(&name.name.as_str())) {
+                    if matches!(a.kind, ExprKind::Str(_) | ExprKind::RawStr(_)) {
+                        self.found.push((a.span, a.clone()));
+                    }
+                }
+            }
+        }
+    }
+    let mut find = Find { names, found: Vec::new() };
+    walk::items(&mut find, &mut ast.items);
+    find.found
+}
+
 /// Expand every invocation in the workspace, in place, and say what was expanded.
 pub fn expand(
     ws: &Workspace,

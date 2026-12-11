@@ -1,6 +1,5 @@
 ---
 source: crates/dz_check/tests/check.rs
-assertion_line: 364
 expression: r.hir
 ---
 body field-default BinaryHeap.0 -> void
@@ -27888,6 +27887,37 @@ body fn use_docket -> String
                 str "": &str
           move: String
             local _6 text·: String
+body const GREETING -> void
+  block
+    intrinsic #load: &str
+      str "../data/greeting.txt": const &str
+body const RAW -> void
+  block
+    intrinsic #load_bytes: const &[]u8
+      str "../data/greeting.txt": const &str
+body field-default LoadedBanner.0 -> void
+  block
+    intrinsic #load: const &str
+      str "../data/greeting.txt": const &str
+body fn greeting_bytes -> usize
+  block
+    let _0 local: const &[]u8
+      intrinsic #load_bytes: const &[]u8
+        str "../data/greeting.txt": const &str
+    return: !
+      binary +: usize
+        binary +: usize
+          call-method Elements::len: usize
+            local _0 local: &[]u8
+          call-method Elements::len: usize
+            const RAW: &[]u8
+        len: usize
+          const GREETING: &str
+body fn loaded_banner -> LoadedBanner
+  block
+    return: !
+      struct-lit LoadedBanner: LoadedBanner
+        #0 (default)
 body impl#211 method before -> bool
   param _0 self: Smaller<T>
   param _1 a: &T

@@ -2597,3 +2597,29 @@ fn main() {
     let _p = Pool()
 }
 ```
+
+## DZ0918
+
+`#load` and `#load_bytes` read their file when the program is built, before anything in it
+runs, so the path is written out as a string literal: a local, a constant or a call is a
+value the program has only when it runs. A program that picks among files at run time
+loads each with its own `#load`, or opens the one it wants with `File::open` (spec 12.7).
+
+No example: the right program needs a file beside its source to load.
+
+## DZ0919
+
+The file a `#load` or `#load_bytes` names could not be read. Its path is read from the
+directory of the source file that names it, not from where `dz` runs, so a project can be
+built from anywhere: `#load("../data/map.txt")` in `src/main.dz` is `data/map.txt` beside
+`src`. The note says where it was looked for (spec 12.7).
+
+No example: the file it is about is not a Dazzle program.
+
+## DZ0920
+
+`#load` gives a file as a `const &str`, which is UTF-8 text, so a file that is not, an
+image or a UTF-16 text, is refused rather than made into text that is not. `#load_bytes`
+gives any file as its bytes, a `const &[]u8` (spec 12.7).
+
+No example: the file it is about is not a Dazzle program.

@@ -4747,6 +4747,25 @@ impl<'g, 'a> Lower<'g, 'a> {
                         };
                         self.str_value(&text.unwrap_or_default())
                     }
+                    // A file's bytes, read by the driver, in a static array (spec §12.7).
+                    "load" | "load_bytes" => {
+                        let path = match &ex.kind {
+                            ExprKind::Intrinsic { args, .. } => {
+                                args.first().map(|a| self.body.expr(*a).span)
+                            }
+                            _ => None,
+                        };
+                        let Some(path) = path else {
+                            return self.unsupported(format!("`#{name}` with no path"));
+                        };
+                        let bytes = self.g.loaded_bytes(self.body.file, path).to_vec();
+                        let n = self.g.byte_literal(&bytes);
+                        if name == "load" {
+                            return Expr::raw(format!("dz_str_of({n}, {})", bytes.len()));
+                        }
+                        let c = self.g.c_ty(&ty);
+                        Expr::raw(format!("(({c}){{ (uint8_t*){n}, {} }})", bytes.len()))
+                    }
                     _ => self.unsupported(format!("`#{name}`")),
                 }
             }

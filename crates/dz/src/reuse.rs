@@ -490,6 +490,13 @@ fn source_hash(
         all.push(0);
         all.extend_from_slice(file.text().as_bytes());
         all.push(0);
+        // A file its `#load`s read is a source of the module too (spec §12.7).
+        for l in map.loaded_by(id) {
+            all.extend_from_slice(l.path.to_string_lossy().as_bytes());
+            all.push(0);
+            all.extend_from_slice(l.bytes.as_deref().unwrap_or_default());
+            all.push(0);
+        }
     }
     fnv1a(&all)
 }

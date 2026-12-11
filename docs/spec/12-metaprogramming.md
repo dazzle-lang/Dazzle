@@ -288,6 +288,28 @@ The generated C passes a pre-built static `SourceLocation` at each call site: ze
 cost, no `__FILE__` macro trickery.
 
 ```dz sketch
+#load("path")        const &str   a file's text, read when the program is built
+#load_bytes("path")  const &[]u8  a file's bytes, the same way
+```
+
+put a file in the program, as Rust's `include_str!` and `include_bytes!` and Zig's
+`@embedFile` do: a level, a table of creatures, a shader, an icon. The path is a string
+literal (`DZ0918`), plain or raw, read from the directory of the source file that names it,
+so a project builds the same from wherever `dz` is run. A file that cannot be read is
+`DZ0919`, with where it was looked for; `#load` of a file that is not UTF-8 is `DZ0920`, and
+`#load_bytes` takes any file. The text is the file's exactly: its line endings, and a byte
+order mark if it has one. What either gives is static, so it may be kept anywhere a `const
+&str` or `const &[]T` may (§5.3), a constant's value or a field's default among them, and
+costs nothing when the program runs: the bytes are in it, and a program built for a place
+with no file system, a browser, has them too. A file is an input of the module that loads it:
+editing it builds that module again, as editing its source does. `[DECIDED — T-0441, r256]`
+
+```dz sketch
+const BREEDS: &str = #load("../data/breeds.txt")   // beside `src`
+const ICON: const &[]u8 = #load_bytes("../art/icon.png")
+```
+
+```dz sketch
 #expr_text(e)    str    the literal source text of expression `e`
 ```
 

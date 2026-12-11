@@ -201,6 +201,19 @@ impl Shared {
 #[derive(Default)]
 pub struct SourceMap {
     files: Vec<SourceFile>,
+    /// What each `#load` and `#load_bytes` read, by the file it is written in and where its
+    /// path's literal starts (spec §12.7). Read before checking, so that every phase after
+    /// it is a function of the map and no phase reads the disk.
+    loaded: std::collections::BTreeMap<(FileId, u32), Loaded>,
+}
+
+/// A file a `#load` or `#load_bytes` names, as it was read.
+pub struct Loaded {
+    /// Where it was looked for: the path written, from the directory of the file it is
+    /// written in.
+    pub path: PathBuf,
+    /// Its bytes, or why it could not be read.
+    pub bytes: Result<std::sync::Arc<[u8]>, String>,
 }
 
 impl SourceMap {
@@ -255,6 +268,26 @@ impl SourceMap {
 
     pub fn iter(&self) -> impl Iterator<Item = &SourceFile> {
         self.files.iter()
+    }
+
+    /// Record what the `#load` whose path's literal starts at `at` in `by` read.
+    pub fn add_loaded(&mut self, by: FileId, at: u32, loaded: Loaded) {
+        self.loaded.insert((by, at), loaded);
+    }
+
+    /// What the `#load` whose path's literal starts at `at` in `by` read.
+    pub fn loaded(&self, by: FileId, at: u32) -> Option<&Loaded> {
+        self.loaded.get(&(by, at))
+    }
+
+    /// What the `#load`s written in `by` read, in the order they are written.
+    pub fn loaded_by(&self, by: FileId) -> impl Iterator<Item = &Loaded> {
+        self.loaded.range((by, 0)..=(by, u32::MAX)).map(|(_, l)| l)
+    }
+
+    /// Every file a `#load` read.
+    pub fn all_loaded(&self) -> impl Iterator<Item = &Loaded> {
+        self.loaded.values()
     }
 }
 

@@ -6446,6 +6446,11 @@ impl<'a, 'c> Body<'a, 'c> {
             ExprKind::Intrinsic { name, args } if FORMAT_MACROS.contains(&name.name.as_str()) => {
                 self.format_macro(e, name, args)
             }
+            ExprKind::Intrinsic { name, args }
+                if matches!(name.name.as_str(), "load" | "load_bytes") =>
+            {
+                self.load(e, name, args)
+            }
             ExprKind::Intrinsic { name, args } => {
                 let args = args.iter().map(|a| self.expr(a, None).id).collect();
                 // spec §12.7
@@ -6463,6 +6468,92 @@ impl<'a, 'c> Body<'a, 'c> {
             // its expansion said why (spec §12.11).
             ExprKind::MacroCall(_) | ExprKind::Error => self.mk(e, Ty::Error, hir::ExprKind::Error),
         }
+    }
+
+    /// `#load("path")`, a file's text as a `const &str`, or `#load_bytes("path")`, its bytes
+    /// as a `const &[]u8` (spec §12.7, T-0441). The driver read the file before checking
+    /// (`SourceMap::loaded`); the C holds its bytes, so it costs nothing at run time.
+    fn load(&mut self, e: &Expr, name: &dz_ast::Ident, args: &[Expr]) -> Checked {
+        let text = name.name == "load";
+        let ty = if text { Ty::ConstStr } else { Ty::ConstSlice(Rc::new(Ty::Int(IntTy::U8))) };
+        let literal = match args {
+            [a] if matches!(a.kind, ExprKind::Str(_) | ExprKind::RawStr(_)) => Some(a),
+            _ => None,
+        };
+        let Some(path) = literal else {
+            let span = args.first().map_or(e.span, |a| a.span);
+            self.cx.error_help(
+                codes::LOAD_NOT_LITERAL,
+                span,
+                format!("`#{}` takes the path of a file, as one string literal", name.name),
+                "not a string literal",
+                format!(
+                    "write the path out: `#{}(\"data/file.txt\")`, from the directory of this \
+                     source file; it is read when the program is built (spec §12.7)",
+                    name.name
+                ),
+            );
+            for a in args {
+                self.expr(a, None);
+            }
+            return self.mk(e, Ty::Error, hir::ExprKind::Error);
+        };
+        let arg = self.expr(path, Some(&Ty::ConstStr)).id;
+        let written = match &path.kind {
+            ExprKind::RawStr(t) => crate::decode_raw_string_literal(t),
+            ExprKind::Str(t) => crate::decode_string_literal(t),
+            _ => String::new(),
+        };
+        // Where it was looked for, a note of its own: the directory it is read from is the
+        // one mistake this cannot show at the literal.
+        let looked = |at: &std::path::Path| {
+            format!("looked for at {}", at.display().to_string().replace('\\', "/"))
+        };
+        let ok = match self.cx.map.loaded(self.cx.file, path.span.start) {
+            Some(dz_span::Loaded { bytes: Ok(bytes), path: at }) => {
+                if text && std::str::from_utf8(bytes).is_err() {
+                    let d = Diagnostic::error(
+                        codes::LOAD_NOT_UTF8,
+                        format!("`{written}` is not UTF-8 text"),
+                    )
+                    .at(self.cx.file, path.span, "`#load` reads text")
+                    .with_note(looked(at))
+                    .with_help("`#load_bytes` reads any file, as a `const &[]u8` (spec §12.7)");
+                    self.cx.diags.push(d);
+                    false
+                } else {
+                    true
+                }
+            }
+            Some(dz_span::Loaded { bytes: Err(why), path: at }) => {
+                let d = Diagnostic::error(
+                    codes::LOAD_UNREADABLE,
+                    format!("cannot read `{written}`: {why}"),
+                )
+                .at(self.cx.file, path.span, "this file")
+                .with_note(looked(at))
+                .with_help(
+                    "a path is read from the directory of the source file that names it \
+                     (spec §12.7)",
+                );
+                self.cx.diags.push(d);
+                false
+            }
+            // Not read: a pipeline that checks without the driver's `load::read`.
+            None => {
+                self.cx.error(
+                    codes::LOAD_UNREADABLE,
+                    path.span,
+                    "this file was not read before the program was checked",
+                    "this file",
+                );
+                false
+            }
+        };
+        if !ok {
+            return self.mk(e, Ty::Error, hir::ExprKind::Error);
+        }
+        self.mk(e, ty, hir::ExprKind::Intrinsic { name: name.name.clone(), args: vec![arg] })
     }
 
     /// Push the node the checker just decided on, tagged with its source expression.

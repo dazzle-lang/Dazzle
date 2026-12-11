@@ -1,0 +1,19 @@
+// Spec §12.7, T-0441: `#load` is a file's text as a `const &str` and `#load_bytes` its bytes
+// as a `const &[]u8`, read when the program is built. Everything here must type-check.
+
+const GREETING: &str = #load("../data/greeting.txt")
+const RAW: const &[]u8 = #load_bytes(`../data/greeting.txt`)
+
+/// Static text, so it may be kept anywhere, a `const &str` field among them.
+struct LoadedBanner {
+    pub text: const &str = #load("../data/greeting.txt")
+}
+
+fn greeting_bytes() -> usize {
+    let local = #load_bytes("../data/greeting.txt")
+    return local.len() + RAW.len() + GREETING.byte_len
+}
+
+fn loaded_banner() -> LoadedBanner {
+    return LoadedBanner{}
+}

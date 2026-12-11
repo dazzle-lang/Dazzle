@@ -2514,3 +2514,21 @@ pub struct Ranked<view T> {
         return order.before(&value, other)
     }
 }
+
+// --- T-0441: `#load` and `#load_bytes` (spec §12.7) -----------------------------------------
+
+// The path is read when the program is built, so it is written out: DZ0918.
+fn load_from_a_local() -> const &str {
+    let path = "../data/not_text.bin"
+    return #load(path)
+}
+
+// A file that is not there: DZ0919.
+fn load_what_is_not_there() -> const &[]u8 {
+    return #load_bytes("../data/nowhere.bin")
+}
+
+// `#load` reads text, and this is not UTF-8: DZ0920. `#load_bytes` would take it.
+fn load_bytes_as_text() -> const &str {
+    return #load("../data/not_text.bin")
+}

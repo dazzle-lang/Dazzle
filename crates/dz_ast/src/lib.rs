@@ -662,6 +662,8 @@ pub const INTRINSICS: &[&str] = &[
     "location",
     "expr_text",
     "placement",
+    "load",
+    "load_bytes",
     "print",
     "println",
     "eprint",

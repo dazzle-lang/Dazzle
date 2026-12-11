@@ -77,6 +77,8 @@ impl Fixture {
         for (id, parsed) in files.iter_mut() {
             dz_driver::cfg::strip(&ws, &flags, *id, parsed, &mut diags);
         }
+        // What `#load` names, read as the driver reads it (spec §12.7).
+        dz_driver::load::read(&mut files, &mut map);
         dz_resolve::join_methods(&mut files, &mut diags);
         let res = dz_resolve::resolve(&ws, &files);
         diags.extend(res.diagnostics.clone());

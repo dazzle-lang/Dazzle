@@ -14,6 +14,7 @@ use dz_resolve::{ParsedFile, Resolution};
 use dz_span::{FileId, SourceMap};
 
 pub mod cfg;
+pub mod load;
 pub use cfg::BuildOptions;
 
 /// How long each phase of one build took, in the order they ran: what `--timings` prints.
@@ -426,6 +427,9 @@ pub fn analyse_selecting(
     }
 
     lap = timings.lap("#if and macros", lap);
+
+    // What `#load` names is read once the trees are final, before anything checks them.
+    load::read(&mut files, &mut map);
 
     // Each flag says whether the phase's diagnostics are still worth showing: true until
     // some earlier phase has reported an error.
@@ -945,6 +949,11 @@ fn layer_keys(
             if let Some(source) = map.try_get(pf.file) {
                 source.path().hash(&mut h);
                 source.text().hash(&mut h);
+            }
+            // What its `#load`s read is part of what it says (spec §12.7).
+            for l in map.loaded_by(pf.file) {
+                l.path.hash(&mut h);
+                l.bytes.as_deref().ok().hash(&mut h);
             }
         }
         if ends.contains(&(m.id.0 + 1)) {

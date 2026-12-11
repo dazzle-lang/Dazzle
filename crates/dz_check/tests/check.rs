@@ -81,6 +81,8 @@ fn check(entry: &Path) -> Checked {
     for (id, parsed) in files.iter_mut() {
         dz_driver::cfg::strip(&ws, &flags, *id, parsed, &mut diags);
     }
+    // What `#load` names, read as the driver reads it (spec §12.7).
+    dz_driver::load::read(&mut files, &mut map);
     dz_resolve::join_methods(&mut files, &mut diags);
     let resolution = dz_resolve::resolve(&ws, &files);
     let resolve_failed = resolution.diagnostics.has_errors();
@@ -248,6 +250,10 @@ fn every_rule_has_a_failing_case() {
         BAD_PACK_DECLARATION,
         BAD_PACK_USE,
         BAD_SPREAD,
+        // r256 — `#load` and `#load_bytes` (spec §12.7, T-0441).
+        LOAD_NOT_LITERAL,
+        LOAD_UNREADABLE,
+        LOAD_NOT_UTF8,
     ] {
         assert!(r.codes.contains(&expected), "expected {expected} in:\n{}", r.rendered);
     }
