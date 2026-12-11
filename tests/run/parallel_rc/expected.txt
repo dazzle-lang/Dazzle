@@ -1,4 +1,5 @@
 block 1136000 1136000 65
 atlas 20000 1000 1 1
 loop 8000 65
+lent 25600 25600 50 129
 released 4 100 1 true

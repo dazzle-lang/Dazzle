@@ -1,0 +1,36 @@
+// §22.4 (D-0165): a handle lent as `&mut`, or held in an element a pass writes, is written only
+// where a body writes through it. Calls that replace and drop handles sharing one value run
+// side by side, and so do passes that do it to their own elements: that only counts.
+
+struct Skin {
+    pub hue: i32
+}
+
+struct Puppet {
+    pub skin:  Rc<Skin>
+    pub steps: i32
+}
+
+fn puppet_walk(p: &mut Puppet, skin: &Rc<Skin>) {
+    p.steps += 1
+    p.skin = skin.clone()
+}
+
+fn typed_lent_handles(skin: &Rc<Skin>) -> i32 {
+    let mut a = Puppet{ skin: skin.clone(), steps: 0 }
+    let mut b = Puppet{ skin: skin.clone(), steps: 0 }
+    parallel {
+        puppet_walk(&mut a, skin)
+        puppet_walk(&mut b, skin)
+    }
+    return a.steps + b.steps
+}
+
+fn typed_passes_with_handles(puppets: &mut List<Puppet>) lends puppets {
+    parallel for &mut p in puppets {
+        p.steps += 1
+        if let &s = p.skin {
+            p.steps += s.hue
+        }
+    }
+}

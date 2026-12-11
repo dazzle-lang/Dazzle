@@ -267,6 +267,11 @@ that memory while the threads that share it run.
 - **A `parallel for` pass writes only its own element** (`DZ0430`, `DZ0433`). A function
   that lets another thread write a parameter says so with `lends`, and its callers keep that
   argument apart from their others (§22.12).
+- **An `Rc`'s value is written on another thread only where a body writes through a
+  handle** (D-0162, D-0165), which the compiler works out over the whole program. A handle a
+  call is lent as `&mut` or holds in its element is otherwise read: replacing it writes the
+  place that holds it, which the rule between calls sees as the argument's own, and dropping it
+  lowers an atomic count (D-0154), so the value is freed only once no thread holds a handle.
 - **What crosses is `Send` or `Share`** (§22.2), and `&` is read-only all the way down. So
   a shared `&` is the site of no event on any thread.
 - **`spawn` takes no views**, only values, so no thread outlives the frame its references

@@ -28020,6 +28020,77 @@ body fn checked_half -> i32
             builtin panic: !
               call-method Formatter::message_text: &str
                 local _2 fmt·: Formatter
+body fn puppet_walk -> void
+  param _0 p: &mut Puppet
+  param _1 skin: &Rc<Skin>
+  block
+    assign +=
+      field #1: i32
+        local _0 p: &mut Puppet
+      int 1: i32
+    assign =
+      field #0: Rc<Skin>
+        local _0 p: &mut Puppet
+      deref: Rc<Skin>
+        local _1 skin: &Rc<Skin>
+body fn typed_lent_handles -> i32
+  param _0 skin: &Rc<Skin>
+  block
+    let _1 a: Puppet
+      struct-lit Puppet: Puppet
+        #0
+          deref: Rc<Skin>
+            local _0 skin: &Rc<Skin>
+        #1
+          int 0: i32
+    let _2 b: Puppet
+      struct-lit Puppet: Puppet
+        #0
+          deref: Rc<Skin>
+            local _0 skin: &Rc<Skin>
+        #1
+          int 0: i32
+    parallel
+      call puppet_walk: void
+        ref mut: &mut Puppet
+          local _1 a: Puppet
+        local _0 skin: &Rc<Skin>
+      call puppet_walk: void
+        ref mut: &mut Puppet
+          local _2 b: Puppet
+        local _0 skin: &Rc<Skin>
+    return: !
+      binary +: i32
+        field #1: i32
+          local _1 a: Puppet
+        field #1: i32
+          local _2 b: Puppet
+body fn typed_passes_with_handles -> void
+  param _0 puppets: &mut List<Puppet>
+  block
+    parallel for _1 p
+      call-method IterableMut::iter_mut: SliceIterMut<Puppet>
+        local _0 puppets: &mut List<Puppet>
+      block
+        assign +=
+          field #1: i32
+            local _1 p: &mut Puppet
+          int 1: i32
+        if-let: void
+          guarded: ^mut Skin
+            guard _2 _guard
+            call-method Nullable::guard: Rc<Skin>
+              field #0: Rc<Skin>
+                local _1 p: &mut Puppet
+            call-method Nullable::ptr: ^mut Skin
+              local _2 _guard: Rc<Skin>
+          bind _3 s
+          block
+            assign +=
+              field #1: i32
+                local _1 p: &mut Puppet
+              field #0: i32
+                local _3 s: &Skin
 body field-default Bookcase.0 -> void
   block
     call-ctor List#0: List<String>

@@ -2285,7 +2285,9 @@ impl Analysis<'_> {
             let grows = may_grow(self.table, self.body.ty(*r));
             let at = self.body.expr(*r).span;
             found.extend(reach(self, origins, value.unknown, write, grows, at));
-            found.extend(self.handle_accesses(*r, write, at));
+            // Its handles are read here; what the method writes through them, or any other
+            // handle, is its body's, below (spec §22.4, D-0165).
+            found.extend(self.handle_accesses(*r, false, at));
         }
         let signature = call_signature(self.body, callee, args, expression, self.table, self.res);
         // A closure given to the call is each of its captures given to it: a `&mut` capture
@@ -2328,10 +2330,11 @@ impl Analysis<'_> {
                 .and_then(|s| s.sig.params.get((*i)?))
                 .is_some_and(|p| read_only(&p.ty));
             let ty = self.body.ty(*arg);
-            // A handle it reaches is written unless only read through `&`: `&mut` writes the
-            // value it holds, and so may one the call is given (spec §14.5, §22.4).
-            let reads = read_only(ty) || param_reads;
-            found.extend(self.handle_accesses(*arg, !reads, *span));
+            // A handle it reaches is read, however it is lent: the call writes an `Rc`'s value
+            // only where its body does, which `call_writes` below says (spec §22.4, D-0165).
+            // Replacing or dropping a handle writes the place that holds it, seen above as
+            // the argument's own, and lowers a count that is atomic here (D-0154).
+            found.extend(self.handle_accesses(*arg, false, *span));
             let (origins, write) = match ty {
                 Ty::Ref { mutable, .. } | Ty::Slice { mutable, .. } | Ty::Ptr { mutable, .. } => {
                     (&value.views, *mutable && !param_reads)

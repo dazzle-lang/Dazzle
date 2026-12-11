@@ -1417,3 +1417,17 @@ at 12,600 and 37,800 lines: a writing call killed one place per birthplace it ma
 thousands through a `&mut World`. It now kills only the birthplaces the body's guards hold,
 and what a struct reaches is worked out once per struct; the cost is 16% at both sizes. The
 whole suite passed with no result changed.
+
+## Handles lent as `&mut` are read unless a body writes them (T-0558, D-0165, r257; 2026-12-11)
+
+T-0266's two type-only rules for handles in parallel code are gone. `record_parallel` takes
+every handle an argument or receiver reaches as read; what a call writes through any handle is
+`call_writes`'s, from the bodies over the whole program (T-0544). The checker's
+`elements_share_handles` (DZ0599 for an element holding a handle) is removed: a pass that writes
+through one is DZ0430, said by `dz_flow` at the write. Replacing a handle writes its holder's
+place, which the rule between calls already sees, and dropping one lowers an atomic count, so
+neither is a write of the value. The roguelike met it: with an `Rc<Breed>` in every `Actor`,
+two games played side by side were refused though nothing writes a `Breed`.
+`tests/run/parallel_rc` swaps handles sharing one value from two calls and from every pass, and
+its counts come back exact under ThreadSanitizer. The one-thread rule, a call given `&mut` ends
+views into every value of the type, is unchanged.

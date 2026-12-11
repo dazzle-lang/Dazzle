@@ -2088,8 +2088,7 @@ An argument of a call in `parallel { … }` is reached from another thread while
 (spec §22.2, §22.3). Lent as `&T`, it may be read on two threads at once, so `T` is `Share`;
 lent as `&mut T` or given by value, it is the other thread's for a while, so `T` is `Send`. A
 raw pointer may point at anyone's memory, and a `&mut` inside a view is a second way to write
-it. An `Rc` or a `Weak` crosses as its value does (§22.4), and a `parallel for` whose passes
-write their elements gives none of them one, since two elements may hold one value.
+it. An `Rc` or a `Weak` crosses as its value does (§22.4).
 
 ```dz
 struct Sprite {

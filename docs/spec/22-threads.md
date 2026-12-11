@@ -241,20 +241,25 @@ parallel {
   since every thread that reaches one may read it; lent as `&mut` or given by value, `T` is
   `Send`, since the call may write the value, or drop it as its last owner (DZ0599). What holds
   one crosses the same way: a `List<Rc<Texture>>` as `Texture` does.
-- **A call writes through every handle it is not lent as `&`**: `&mut` puts a handle in the
-  writable place `&mut` of its value needs (§14.5), and a handle given may be the last. An
+- **Only a body writes an `Rc`'s value.** A handle a call is lent as `&mut`, is given, or
+  reaches through what it is lent is read, unless the function writes through it, which the
+  next rule finds. Replacing a handle writes the place that holds it, which the rule between
+  calls already keeps apart; dropping one, the last included, lowers a count that is atomic
+  here, and the value goes only when no handle anywhere is left. So two calls lent worlds
+  whose actors share `Rc<Breed>`s run side by side when neither writes a `Breed`. An
   `Rc<Button>` and an `Rc<UiElement>` may hold one value, so they meet too.
+  `[DECIDED — D-0165]`
 - **A call writes the value of every `Rc<T>` its function writes through**, however that
   function came by the handle: lent one through `&`, it may clone it and write through the
   clone, or write through one it keeps in a `#[thread_local]` static. Which values each
   function writes is worked out from the bodies over the whole program, its callees, what it
   drops and the function values it is given included, as §14.5 says; nothing is written
   for it. Two calls given `&sprites` that each write a `Texture` through a clone are refused
-  side by side (DZ0424), as two given `&mut` are. `[DECIDED — D-0162]`
+  side by side (DZ0424), as two given `&mut` that do it are. `[DECIDED — D-0162]`
 - **A pass of a `parallel for` writes through no `Rc`** (DZ0430), itself or in a call: any
   handle a pass reaches, one it made included, may hold the value another pass writes.
-- **The passes of a `parallel for` that writes its elements are given no handle** (DZ0599):
-  two elements may hold one value. Bound as `&`, each pass only reads through its own.
+- **A pass may hold handles in the element it writes**, and replace or drop them: two
+  elements may hold one value, which no pass writes, by the rule above. `[DECIDED — D-0165]`
 - **A pass reads no `Rc` whose value may hold what the passes write** (DZ0433): a loop over
   `bag.items`, where `bag` is an `Rc<Bag>`'s value, reads no other `Rc<Bag>` in its body.
 

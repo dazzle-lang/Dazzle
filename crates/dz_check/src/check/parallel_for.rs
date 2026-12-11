@@ -84,7 +84,9 @@ impl Body<'_, '_> {
     }
 
     /// Hold each binding to what may cross to the thread its pass runs on: an element lent
-    /// as `&mut` or copied is `Send`, one lent as `&` is `Share` (spec §22.2).
+    /// as `&mut` or copied is `Send`, one lent as `&` is `Share` (spec §22.2). An element may
+    /// hold handles whose values others share: a pass that writes through one is refused
+    /// where it does, by `dz_flow` (DZ0430; spec §22.4, D-0165).
     pub(super) fn parallel_elements(&mut self, bindings: &[Option<LocalId>], span: Span) {
         for l in bindings.iter().flatten() {
             let ty = self.hir.local_ty(*l).clone();
@@ -94,41 +96,7 @@ impl Body<'_, '_> {
                 t => (Crossing::Send, t.clone()),
             };
             self.pass_crossing(span, &inner, which, "each pass is given", "");
-            if which == Crossing::Send {
-                self.elements_share_handles(span, &inner);
-            }
         }
-    }
-
-    /// An element each pass may write that reaches an `Rc` or a `Weak`: two elements may hold
-    /// the same value, and every pass runs at once, so the passes would write it together
-    /// (spec §22.4). Read through `&`, each pass only reads it.
-    fn elements_share_handles(&mut self, span: Span, ty: &Ty) {
-        if ty.is_wildcard() {
-            return;
-        }
-        let Some(rc) = self.cx.table.handles_reached(ty).into_iter().next() else { return };
-        let message = if matches!(ty, Ty::Named { sym, .. } if self.cx.table.is_handle(*sym)) {
-            format!("each pass of `parallel for` may write through its `{}`", self.cx.name_of(ty))
-        } else {
-            format!(
-                "each pass of `parallel for` may write `{}`, which holds an `{}`",
-                self.cx.name_of(ty),
-                self.cx.name_of(&rc)
-            )
-        };
-        let rc = self.cx.name_of(&rc);
-        self.cx.error_help(
-            codes::PARALLEL_NOT_SEND,
-            span,
-            message,
-            format!("two elements may hold one `{rc}`'s value"),
-            format!(
-                "any two `{rc}`s may hold one value, so passes that each write through their own \
-                 may write it together; bind the element as `&` to read it, or loop with `for` \
-                 (spec §22.4)"
-            ),
-        );
     }
 
     /// `e` is about to be written: an error if it is a place outside the `parallel for`

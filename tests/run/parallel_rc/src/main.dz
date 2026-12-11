@@ -69,6 +69,23 @@ fn release(t: Rc<Texture>, out: &mut i32) {
     }
 }
 
+/// Is lent sprites whose handles share one value with another call's sprites: it swaps each
+/// for a clone of the next, a count up and one down, and reads through it (D-0165).
+fn shuffle(sprites: &mut List<Sprite>, out: &mut i64) {
+    let mut sum: i64 = 0
+    let n = sprites.len()
+    for _ in 0..200 {
+        for i in 0..n {
+            let next = sprites[(i + 1) % n].texture.clone()
+            sprites[i].texture = next
+            if let &t = sprites[i].texture {
+                sum += t.width as i64
+            }
+        }
+    }
+    out = sum
+}
+
 fn spin(n: &mut i32) {
     for _ in 0..100 {
         n += 1
@@ -126,6 +143,33 @@ fn main() {
         total += w as i64
     }
     println!("loop {} {}", total, tex.count())
+
+    // Two calls lent sprites as `&mut`, every handle sharing `tex`'s value: swapping and
+    // dropping handles only counts, so they run side by side (D-0165). Then each pass of a
+    // loop swaps its own sprite's handle.
+    let mut left = List<Sprite>()
+    let mut right = List<Sprite>()
+    for i in 0..32 {
+        left.push(Sprite{ texture: tex.clone(), x: i })
+        right.push(Sprite{ texture: tex.clone(), x: i })
+    }
+    let mut l: i64 = 0
+    let mut r: i64 = 0
+    for _ in 0..10 {
+        parallel {
+            shuffle(&mut left, &mut l)
+            shuffle(&mut right, &mut r)
+        }
+    }
+    for _ in 0..50 {
+        parallel for &mut s in left {
+            s.texture = tex.clone()
+            s.x += 1
+        }
+    }
+    println!("lent {} {} {} {}", l, r, left[0].x, tex.count())
+    left.clear()
+    right.clear()
 
     // The last `Rc` given to a call, which drops the value on its thread.
     sprites.clear()

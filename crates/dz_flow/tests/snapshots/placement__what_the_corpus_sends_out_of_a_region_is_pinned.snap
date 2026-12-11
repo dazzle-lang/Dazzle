@@ -168,8 +168,10 @@ tests/run/parallel_for
   src/main.dz:130:50 List<i32>  heap: stored in `enemies` on every pass of a loop
   src/main.dz:167:24 List<i32>  heap: made in a pass of `parallel for` (line 166)
 tests/run/parallel_rc
-  src/main.dz:79:15 Rc<Texture>  heap: a `Weak` can outlive the scope
-  src/main.dz:84:21 Rc<Atlas>  heap: a `Weak` can outlive the scope
+  src/main.dz:96:15 Rc<Texture>  heap: a `Weak` can outlive the scope
+  src/main.dz:101:21 Rc<Atlas>  heap: a `Weak` can outlive the scope
+  src/main.dz:150:20 List<Sprite>  shared region: `main`, lent to another thread
+  src/main.dz:151:21 List<Sprite>  shared region: `main`, lent to another thread
 tests/run/parallel_results
   src/main.dz:76:26 build  heap: given to a call in `parallel`
   src/main.dz:95:20 noisy  heap: given to a call in `parallel`

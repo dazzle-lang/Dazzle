@@ -1,6 +1,7 @@
-// expect: DZ0599
+// expect: DZ0430
 // Two elements may hold `Rc`s to one value, so passes that each write through their own
-// element's would write that value together (spec §22.4).
+// element's would write that value together (spec §22.4). Holding them is fine (D-0165): it is
+// the write through one that is refused.
 
 fn main() {
     let shared = Rc<i32>(0)
