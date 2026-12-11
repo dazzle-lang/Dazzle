@@ -33,6 +33,13 @@ Comparison is non-associative: `a < b < c` is a syntax error, not a silent bug. 
 They take an integer, as `&`, `|`, `^^`, `<<` and `>>` do, and are not overloaded, since
 those operators are not (§11.2). `[DECIDED — T-0473, the user's call, 2026-12-10]`
 
+**A shift's count is any integer.** In `x << k` and `x >> k`, and in `<<=` and `>>=`, `k`
+is a number of places, apart from the type of the value it shifts: `x` and `k` may have
+different integer types, and the result has `x`'s. `usize << u64` and `i64 >> u8` need no
+cast, as they do not in C or Rust. The count is still taken modulo `x`'s width. The other
+binary operators take operands of one type (§5.1). `[DECIDED — T-0535, the user's call,
+2026-12-11]`
+
 **A `<` after a cast's type compares unless it opens generic arguments that close.**
 `k as i64 < max` is `(k as i64) < max`, with no parentheses needed, and so is
 `k as i64 < n + 1`: what follows the `<` does not end in a `>`. `x as Wrapper<i32>` is still

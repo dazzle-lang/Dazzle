@@ -17,6 +17,7 @@ u8 add 44 mul 32 sub 156 shl 144 shr 100
 cmp false true true
 bitnot 55 true 27
 shift 72 true
+widths 8 64 144 32 -16
 i8 true -64 -128
 u16 true 1 1 0
 sub true 255

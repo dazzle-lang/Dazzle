@@ -2810,163 +2810,183 @@ error[DZ0908]: `Enum` cannot be implemented
      │
      = help: an enum's `from_value`, `from_name`, `variants` and `name` come with it; for another type, write those functions in its body (spec §7.4)
 
-error[DZ0514]: `+=` cannot be applied to `String` with a `bool`
-     ┌─ typeerrors/src/errors.dz:2337:5
+error[DZ0514]: `<<` needs integer operands, found `{float}`
+     ┌─ typeerrors/src/errors.dz:2335:22
      │
-2337 │     s += true
+2335 │     let mut y = x << 2.5
+     │                      ^^^ not an integer
+
+error[DZ0514]: `<<=` needs an integer count, found `{float}`
+     ┌─ typeerrors/src/errors.dz:2336:11
+     │
+2336 │     y <<= 1.5
+     │           ^^^ not an integer
+
+error[DZ0514]: `&` cannot mix `u32` and `u64`
+     ┌─ typeerrors/src/errors.dz:2342:12
+     │
+2342 │     return x & m
+     │            ^^^^^ operands have different types
+     │
+     = help: Dazzle has no implicit numeric conversions, not even widening (spec §5.1) — cast one side with `as`
+
+error[DZ0514]: `+=` cannot be applied to `String` with a `bool`
+     ┌─ typeerrors/src/errors.dz:2349:5
+     │
+2349 │     s += true
      │     ^ `String` does not implement `AddAssign<bool>`
      │
      = help: `String` takes `char`, `String`, `&str` on the right of `+=` (spec §11.2)
 
 error[DZ0512]: missing field in `HoldsNeeds`
-     ┌─ typeerrors/src/errors.dz:2356:12
+     ┌─ typeerrors/src/errors.dz:2368:12
      │
-2356 │     return HoldsNeeds{ count: 1 }
+2368 │     return HoldsNeeds{ count: 1 }
      │            ^^^^^^^^^^^^^^^^^^^^^^ `inner` not initialised
      │
      = help: a field may be left out when it has a default: its own `= …`, or its type's, which a reference and a type whose constructors all take arguments do not have (spec §6.2)
 
 error[DZ0505]: `i32` has no field or method `signum`
-     ┌─ typeerrors/src/errors.dz:2362:14
+     ┌─ typeerrors/src/errors.dz:2374:14
      │
-2362 │     return n.signum()
+2374 │     return n.signum()
      │              ^^^^^^ not something a number has
      │
      = help: did you mean `sign`?
 
 error[DZ0562]: a tie path ends at the entries of `HashSet<i32>`
-     ┌─ typeerrors/src/errors.dz:2370:43
+     ┌─ typeerrors/src/errors.dz:2382:43
      │
-2370 │ fn scatter(f: &mut Flock) kills f.seen[*].x {
+2382 │ fn scatter(f: &mut Flock) kills f.seen[*].x {
      │                                           ^ nothing further to name
      │
      = help: end the path where it is; it already names all of that memory (spec §6.7)
 
 error[DZ0531]: `<` cannot be applied to `&[]i32`
-     ┌─ typeerrors/src/errors.dz:2376:12
+     ┌─ typeerrors/src/errors.dz:2388:12
      │
-2376 │     return a < b
+2388 │     return a < b
      │            ^^^^^ `&[]i32` does not implement `Ord`
      │
      = help: operators are traits (spec §11.2) — implement it: `impl Ord for &[]i32 { … }`
 
 error[DZ0403]: `s` would be a copy of a `String`, which is not plain data
-     ┌─ typeerrors/src/errors.dz:2381:13
+     ┌─ typeerrors/src/errors.dz:2393:13
      │
-2381 │     let s = names[0]
+2393 │     let s = names[0]
      │             ^^^^^^^^ a copy of the element
      │
      = help: refer to the element with `&`, or `&mut` to change it, and write `.clone()` where a copy is wanted (spec §6.3, §11.2)
 
 error[DZ0403]: this value would be a copy of a `String`, which is not plain data
-     ┌─ typeerrors/src/errors.dz:2389:9
+     ┌─ typeerrors/src/errors.dz:2401:9
      │
-2389 │         names[0]
+2401 │         names[0]
      │         ^^^^^^^^ a copy of the element
      │
      = help: refer to the element with `&`, or `&mut` to change it, and write `.clone()` where a copy is wanted (spec §6.3, §11.2)
 
 error[DZ0403]: this value would be a copy of a `String`, which is not plain data
-     ┌─ typeerrors/src/errors.dz:2391:9
+     ┌─ typeerrors/src/errors.dz:2403:9
      │
-2391 │         names[1]
+2403 │         names[1]
      │         ^^^^^^^^ a copy of the element
      │
      = help: refer to the element with `&`, or `&mut` to change it, and write `.clone()` where a copy is wanted (spec §6.3, §11.2)
 
 error[DZ0501]: this `if`'s arms disagree: `i32` and `&str`
-     ┌─ typeerrors/src/errors.dz:2399:12
+     ┌─ typeerrors/src/errors.dz:2411:12
      │  
-2399 │       } else {
+2411 │       } else {
      │ ╭────────────^
-2400 │ │         "one"
-2401 │ │     }
+2412 │ │         "one"
+2413 │ │     }
      │ ╰─────^ this arm is `&str`
      │  
      = help: every arm of an `if` that gives a value gives the same type; write the type it should be, `let x: T = …`, or convert the arm that differs
 
 error[DZ0910]: the type of `word` is not known here
-     ┌─ typeerrors/src/errors.dz:2408:20
+     ┌─ typeerrors/src/errors.dz:2420:20
      │
-2408 │     let shout = fn(word) { println!("{}", word) }
+2420 │     let shout = fn(word) { println!("{}", word) }
      │                    ^^^^ nothing says what this parameter is
      │
      = help: a closure's parameters take their types from the `view fn` it is passed as; where there is none, write it: `fn(word: T)` (spec §7.8)
 
 error[DZ0501]: expected `fn(i32) -> i32`, found `fn(i32) !-> i32`
-     ┌─ typeerrors/src/errors.dz:2418:33
+     ┌─ typeerrors/src/errors.dz:2430:33
      │
-2418 │     let _f: fn(r: i32) -> i32 = fallible_as_plain_target
+2430 │     let _f: fn(r: i32) -> i32 = fallible_as_plain_target
      │                                 ^^^^^^^^^^^^^^^^^^^^^^^^ this is `fn(i32) !-> i32`
 
 error[DZ0511]: `u32 as char` may make a `char` that is no Unicode scalar value
-     ┌─ typeerrors/src/errors.dz:2424:12
+     ┌─ typeerrors/src/errors.dz:2436:12
      │
-2424 │     return n as char
+2436 │     return n as char
      │            ^^^^^^^^^ may be no character
      │
      = help: `as` never fails, so it converts only a `u8` to a `char`; for a wider integer, `char::from_u32(n)` is a `char?`, `none` for a surrogate or a value past 0x10FFFF: `char::from_u32(n) or '?'` (spec §10.6)
 
 error[DZ0511]: 0xD800 is no Unicode scalar value, so no `char`
-     ┌─ typeerrors/src/errors.dz:2428:12
+     ┌─ typeerrors/src/errors.dz:2440:12
      │
-2428 │     return 0xD800 as char
+2440 │     return 0xD800 as char
      │            ^^^^^^^^^^^^^^ not a character
      │
      = help: a `char` is a Unicode scalar value, up to 0x10FFFF and none of the surrogates 0xD800 to 0xDFFF (spec §5.1)
 
 error[DZ0913]: a range with no end is not a value
-     ┌─ typeerrors/src/errors.dz:2435:13
+     ┌─ typeerrors/src/errors.dz:2447:13
      │
-2435 │     let r = (3..)
+2447 │     let r = (3..)
      │             ^^^^^ this range has no end to hold
      │
      = help: a range with no end is written only where its end is known: `for i in 5..`, which counts until the loop leaves, or `xs[5..]`, which ends at the length. Give this one an end, `5..n` (spec §10.4)
 
 error[DZ0913]: a range with no end is not a value
-     ┌─ typeerrors/src/errors.dz:2442:17
+     ┌─ typeerrors/src/errors.dz:2454:17
      │
-2442 │     for i, x in (3..).indexed() {
+2454 │     for i, x in (3..).indexed() {
      │                 ^^^^^ this range has no end to hold
      │
      = help: a range with no end is written only where its end is known: `for i in 5..`, which counts until the loop leaves, or `xs[5..]`, which ends at the length. Give this one an end, `5..n` (spec §10.4)
 
 error[DZ0914]: `@*` cannot be named here: a `kills` names a place and everything it owns already, so `kills self` says it
-     ┌─ typeerrors/src/errors.dz:2452:40
+     ┌─ typeerrors/src/errors.dz:2464:40
      │
-2452 │     pub fn empty(&mut self) kills self@* {
+2464 │     pub fn empty(&mut self) kills self@* {
      │                                        ^ `@*` here
      │
      = help: `@*` says a result may be anywhere in a value, what it owns included: `-> &T in self@*` (spec §6.7)
 
 error[DZ0439]: `label` returns `&str`, which holds a view, and says no `in`
-     ┌─ typeerrors/src/errors.dz:2459:24
+     ┌─ typeerrors/src/errors.dz:2471:24
      │
-2459 │     fn label(&self) -> &str
+2471 │     fn label(&self) -> &str
      │                        ^^^^ no `in` says where this points
      │
      = help: a method with no body cannot show where in `self` its result is, so it says anywhere: `in self@*`; an implementation may say less (spec §6.7)
 
 error[DZ0915]: `Marker` has no tie `@txt`
-     ┌─ typeerrors/src/errors.dz:2468:33
+     ┌─ typeerrors/src/errors.dz:2480:33
      │
-2468 │     pub Marker(text: &str into @txt) {
+2480 │     pub Marker(text: &str into @txt) {
      │                                 ^^^ no such tie
      │
      = help: `Marker` declares `@text` (spec §6.7)
 
 error[DZ0916]: `marker_size` makes no view struct for `into @text` to fill
-     ┌─ typeerrors/src/errors.dz:2473:33
+     ┌─ typeerrors/src/errors.dz:2485:33
      │
-2473 │ fn marker_size(text: &str into @text) -> usize {
+2485 │ fn marker_size(text: &str into @text) -> usize {
      │                                 ^^^^ no view struct is made here
      │
      = help: `into @t` is written on a constructor's parameter, or on a function's whose result is a view struct, and says which of its ties the argument fills (spec §6.7)
 
 error[DZ0531]: `Smaller<i64>` does not implement `Order<i32>`
-     ┌─ typeerrors/src/errors.dz:2482:12
+     ┌─ typeerrors/src/errors.dz:2494:12
      │
-2482 │     return r.ahead_of(&2, &Smaller<i64>{})
+2494 │     return r.ahead_of(&2, &Smaller<i64>{})
      │            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `O` is bounded by `Order<i32>`
      │
      = help: implement it: `impl Order<i32> for Smaller<i64> { … }` (spec §7.6)

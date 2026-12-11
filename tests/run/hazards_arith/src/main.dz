@@ -138,6 +138,14 @@ fn narrow() {
     println!("cmp {} {} {}", a + b > id_u8(250), a + b == id_u8(44), a * b < id_u8(40))
     println!("bitnot {} {} {}", ~a, ~a == id_u8(55), ~a >> id_u8(1))
     println!("shift {} {}", a << id_u8(1) >> id_u8(1), a << id_u8(1) == id_u8(144))
+    // A count of another width (T-0535), taken modulo the value's width as any count is.
+    let x: usize = 1
+    let k: u64 = 3
+    let nine: u64 = 9
+    let mut y = x << k
+    y <<= id_u8(2)
+    let neg: i64 = -64
+    println!("widths {} {} {} {} {}", x << k, a << k, a << nine, y, neg >> id_u8(2))
     let c = id_i8(127)
     println!("i8 {} {} {}", c + id_i8(1) < id_i8(0), (c + id_i8(1)) / id_i8(2), -(c + id_i8(1)))
     let d = id_u16(65535)

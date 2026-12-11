@@ -4121,7 +4121,21 @@ impl<'a, 'c> Body<'a, 'c> {
                             "not a numeric type",
                         );
                     }
-                    self.expect(&t.ty, &v.ty, value.span);
+                    // A shift's count is any integer, as in `a << b` (T-0535).
+                    if matches!(op, AssignOp::Shl | AssignOp::Shr) {
+                        if !v.ty.is_wildcard() && !v.ty.is_integral() {
+                            let name = self.cx.name_of(&v.ty);
+                            let o = op.as_str();
+                            self.cx.error(
+                                codes::INVALID_OPERANDS,
+                                value.span,
+                                format!("`{o}` needs an integer count, found `{name}`"),
+                                "not an integer",
+                            );
+                        }
+                    } else {
+                        self.expect(&t.ty, &v.ty, value.span);
+                    }
                     if matches!(op, AssignOp::Div | AssignOp::Rem) && t.ty.is_integral() {
                         self.reject_zero_divisor(op.as_str(), value);
                     }
@@ -6932,7 +6946,30 @@ impl<'a, 'c> Body<'a, 'c> {
                         break;
                     }
                 }
-                let ty = ty.unwrap_or_else(|| join(&a.ty, &b.ty).unwrap_or(Ty::Error));
+                let ty = match ty {
+                    Some(t) => t,
+                    // A shift's count is any integer, a number of places apart from the
+                    // value's type, taken modulo its width (spec §11.1, T-0535): the result is
+                    // the shifted value's type. `usize << u64` was the error type with no
+                    // diagnostic, and reached the C backend.
+                    None if matches!(op, Shl | Shr) => a.ty.clone(),
+                    None => match join(&a.ty, &b.ty) {
+                        Some(t) => t,
+                        None => {
+                            let (x, y) = (self.cx.name_of(&a.ty), self.cx.name_of(&b.ty));
+                            let o = op.as_str();
+                            self.cx.error_help(
+                                codes::INVALID_OPERANDS,
+                                span,
+                                format!("`{o}` cannot mix `{x}` and `{y}`"),
+                                "operands have different types",
+                                "Dazzle has no implicit numeric conversions, not even widening \
+                                 (spec §5.1) — cast one side with `as`",
+                            );
+                            Ty::Error
+                        }
+                    },
+                };
                 if !matches!(op, Shl | Shr) {
                     self.want_from_operand(lhs, rhs, &b.ty);
                     self.want_from_operand(rhs, lhs, &a.ty);

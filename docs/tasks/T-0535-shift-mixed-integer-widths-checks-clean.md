@@ -2,10 +2,19 @@
 id: T-0535
 title: A shift of mixed integer widths checks clean, then the C backend fails
 milestone: M3
-status: open
+status: done
 kind: bug
 area: checker
 ---
+
+**Done on 2026-12-11.** The user's rule: a shift's count is any integer (spec §11.1, r254).
+`x << k` and `x >> k` have `x`'s type whatever integer `k` is, and so do `<<=` and `>>=`,
+whose count is no longer held to the target's type; a count that is not an integer is still
+DZ0514. The lowering already took the count modulo the width through `unsigned`, which keeps
+the low bits of a wider count, so the C needed nothing. `&`, `|` and `^^` of two integer
+types were the error type with no diagnostic too; they are now DZ0514 "cannot mix", as `+`
+is. Cases: `typed/` `shifts_by_another_width`, `typeerrors/` `shifts_by_a_float`, and a
+`widths` line in `tests/run/hazards_arith` (`u8 << u64` by 9 is by 1, as the width says).
 
 Found 2026-12-10, writing `std/memory/shared_arena.dz` for T-0521.
 
@@ -37,3 +46,6 @@ if the shift is allowed.
 |---|---|
 | `DZ0514`, mixed operands | `crates/dz_diag/src/codes.rs`, `INVALID_OPERANDS` |
 | Where the backend names the error type | `crates/dz_c/src/types.rs`, `self.unsupported(format!("the type {other:?}"))` |
+| A binary shift's type, and `&` `|` `^^` mixing | `crates/dz_check/src/check.rs`, the `BitAnd | BitOr | BitXor | Shl | Shr` arm of the binary operators |
+| `<<=` and `>>=`'s count | `crates/dz_check/src/check.rs`, compound assignment, after `op.is_bitwise()` |
+| How a count is lowered, modulo the width | `crates/dz_c/src/lower.rs`, `BinaryOp::Shl | BinaryOp::Shr` in the binary lowering |

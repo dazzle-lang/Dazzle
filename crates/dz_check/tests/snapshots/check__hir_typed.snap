@@ -33441,6 +33441,31 @@ body fn divisions -> f64
         binary /: f64
           float 1: f64
           float 0: f64
+body fn shifts_by_another_width -> usize
+  param _0 x: usize
+  param _1 k: u64
+  param _2 small: u8
+  block
+    let _3 y: usize
+      binary <<: usize
+        local _0 x: usize
+        local _1 k: u64
+    assign >>=
+      local _3 y: usize
+      local _2 small: u8
+    let _4 z: i64
+      binary >>: i64
+        int -64: i64
+        local _2 small: u8
+    return: !
+      binary +: usize
+        binary +: usize
+          local _3 y: usize
+          cast: usize
+            local _4 z: i64
+        binary <<: usize
+          local _0 x: usize
+          int 3: usize
 body field-default Mailbox.0 -> void
   block
     call-ctor List#0: List<String>

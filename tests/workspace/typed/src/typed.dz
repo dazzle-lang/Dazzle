@@ -2462,6 +2462,15 @@ fn divisions(hash: i32, n: i32) -> f64 {
     return (shifted / -1) as f64 + 1.0 / 0.0
 }
 
+// §11.1, T-0535: a shift's count is any integer, a number of places apart from the value's
+// type; the result is the shifted value's type.
+fn shifts_by_another_width(x: usize, k: u64, small: u8) -> usize {
+    let mut y = x << k
+    y >>= small
+    let z: i64 = -64 >> small
+    return y + (z as usize) + (x << 3)
+}
+
 // D-0097: homes. `sends` says what a function hands from one input to another, by value or
 // through `&mut`, into `&mut` or a static; `in x@home` says an owned result lives in an
 // input's home. Clauses come in either order.

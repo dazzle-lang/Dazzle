@@ -2330,6 +2330,18 @@ impl Enum for NotAnEnum {
     }
 }
 
+// §11.1, T-0535: a shift's count is any integer, but an integer (DZ0514).
+fn shifts_by_a_float(x: u32) -> u32 {
+    let mut y = x << 2.5
+    y <<= 1.5
+    return y
+}
+
+// §5.1, T-0535: `&`, `|` and `^^` take one integer type, as `+` does (DZ0514).
+fn masks_of_two_widths(x: u32, m: u64) -> u32 {
+    return x & m
+}
+
 // §11.2, D-0131: `+=` on a type that is not a number needs its `AddAssign` for the value's
 // type (DZ0514).
 fn appends_a_bool() {
