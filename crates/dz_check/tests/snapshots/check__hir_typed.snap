@@ -27964,6 +27964,62 @@ body fn ranked_generic -> bool
         local _1 other: &T
         ref: &Smaller<T>
           struct-lit Smaller: Smaller<T>
+body fn first_positive -> i32
+  param _0 xs: &List<i32>
+  block
+    for _1 x
+      call-method Iterable::iter: SliceIter<i32>
+        local _0 xs: &List<i32>
+      block
+        if: void
+          binary >: bool
+            deref: i32
+              local _1 x: &i32
+            int 0: i32
+          block
+            return: !
+              deref: i32
+                local _1 x: &i32
+    builtin panic: !
+      str "no positive number": &str
+body fn checked_half -> i32
+  param _0 x: i32
+  block
+    if: void
+      binary ==: bool
+        binary %: i32
+          local _0 x: i32
+          int 2: i32
+        int 0: i32
+      block
+        return: !
+          binary /: i32
+            local _0 x: i32
+            int 2: i32
+    block-value: !
+      block
+        formatted: !
+          bind _1 arg·
+            ref: &i32
+              local _0 x: i32
+          block
+            let _2 fmt·: Formatter
+              call-assoc Formatter::message: Formatter
+            call-method Formatter::begin_arg: void
+              local _2 fmt·: Formatter
+              str "": &str
+              str "": &str
+            call-method Format::format: void
+              deref: i32
+                local _1 arg·: &i32
+              ref mut: &mut Formatter
+                local _2 fmt·: Formatter
+            call-method Formatter::finish: void
+              local _2 fmt·: Formatter
+              str " is odd": &str
+            builtin panic: !
+              call-method Formatter::message_text: &str
+                local _2 fmt·: Formatter
 body field-default Bookcase.0 -> void
   block
     call-ctor List#0: List<String>

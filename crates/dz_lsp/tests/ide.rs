@@ -1403,12 +1403,12 @@ fn an_incomplete_impl_offers_each_missing_method() {
     assert!(!codes.contains(&dz_diag::codes::TRAIT_MEMBER_MISMATCH), "{codes:?}");
 }
 
-/// A stub for a method that returns something leaves `DZ0405` behind: `panic` is not one of
-/// the forms that satisfy definite return (§10.5), so the fix scaffolds the method and the
-/// compiler goes on saying it is unfinished. Pinned because it is a deliberate choice —
-/// the alternative, returning a default, compiles and is silently wrong.
+/// A stub for a method that returns something is `panic!("not implemented")`, which never
+/// comes back (spec §9.8, T-0557): it checks clean, as a void method's stub does, and panics
+/// if it is called. Pinned because the alternative, returning a default, compiles and is
+/// silently wrong; a panic says where it is.
 #[test]
-fn a_stub_for_a_returning_method_still_asks_to_be_written() {
+fn a_stub_for_a_returning_method_panics_until_it_is_written() {
     let source = "trait Measure {\n    fn size(&self) -> i32\n}\n\n\
                   struct Crate2 {\n    pub n: i32 = 0\n}\n\n\
                   impl Measure for Crate2 {\n}\n";
@@ -1423,7 +1423,8 @@ fn a_stub_for_a_returning_method_still_asks_to_be_written() {
     let after = analyse_with(&root(), &overlay, Mode::Editor);
     let codes: Vec<&str> = after.diags.iter().filter_map(|d| d.code).collect();
     assert!(!codes.contains(&dz_diag::codes::MISSING_TRAIT_MEMBER), "{codes:?}");
-    assert!(codes.contains(&dz_diag::codes::MISSING_RETURN), "{codes:?}");
+    assert!(!codes.contains(&dz_diag::codes::MISSING_RETURN), "{codes:?}");
+    assert!(fixed.contains("panic!(\"not implemented\")"), "{fixed}");
 }
 
 /// A cursor nowhere near a fixable diagnostic is offered nothing.

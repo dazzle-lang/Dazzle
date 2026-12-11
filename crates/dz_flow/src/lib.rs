@@ -1031,7 +1031,8 @@ impl<'a> Flow<'a> {
                 for a in args {
                     self.value(a);
                 }
-                false
+                // `panic!("…")` with nothing to format is a builtin, and never comes back.
+                matches!(self.body.ty(e), Ty::Never)
             }
 
             hir::ExprKind::Block(b) => self.block(b),
