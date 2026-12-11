@@ -25,12 +25,15 @@ use dz_hir::ty::{assignable, Ty};
 use dz_hir::{Body, BodyOwner, Callee, ExprId, ExprKind, Hir};
 use dz_resolve::{Resolution, SymbolId};
 
+use crate::births::{BirthSet, Births};
+
 /// The `Rc` values a function may write: each as the `Rc<T>` every handle of that value's
-/// type stands for, or `every` when one of them cannot be named (a type parameter's).
+/// type stands for, with the birthplaces of the handles it writes through (T-0543), or
+/// `every` when one of them cannot be named (a type parameter's).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Writes {
     pub every: bool,
-    pub rcs: Vec<Ty>,
+    pub rcs: Vec<(Ty, BirthSet)>,
 }
 
 impl Writes {
@@ -45,18 +48,20 @@ impl Writes {
             self.every = true;
             changed = true;
         }
-        for rc in &other.rcs {
-            changed |= self.add_rc(rc);
+        for (rc, births) in &other.rcs {
+            changed |= self.add_rc(rc, births);
         }
         changed
     }
 
-    fn add_rc(&mut self, rc: &Ty) -> bool {
-        if self.rcs.contains(rc) {
-            return false;
+    fn add_rc(&mut self, rc: &Ty, births: &BirthSet) -> bool {
+        match self.rcs.iter_mut().find(|(t, _)| t == rc) {
+            Some((_, had)) => had.union(births),
+            None => {
+                self.rcs.push((rc.clone(), births.clone()));
+                true
+            }
         }
-        self.rcs.push(rc.clone());
-        true
     }
 }
 
@@ -86,12 +91,15 @@ pub struct RcWrites {
     by_method: HashMap<String, Vec<BodyOwner>>,
     /// Every body of the program outside `std`.
     owners: HashSet<BodyOwner>,
+    /// Where each handle may have been made (T-0543).
+    pub births: Births,
 }
 
 impl RcWrites {
     pub fn of(hir: &Hir, table: &TypeTable, res: &Resolution) -> RcWrites {
         let prelude = crate::prelude_files(res);
         let rc_sym = res.lookup(res.prelude, "Rc");
+        let births = Births::of(hir, table, res);
         let mut by_method: HashMap<String, Vec<BodyOwner>> = HashMap::new();
         let mut owners: HashSet<BodyOwner> = HashSet::new();
         let mut droppers: HashSet<SymbolId> = HashSet::new();
@@ -119,10 +127,11 @@ impl RcWrites {
         let mut made_values: Vec<(BodyOwner, Ty)> = Vec::new();
         for body in &program {
             let mut node = Node::default();
-            for (_, rc) in guard_writes(body, rc_sym) {
+            for (guarded, rc) in guard_writes(body, rc_sym) {
+                let ExprKind::Guarded { guard, .. } = body.expr(guarded).kind else { continue };
                 match rc {
                     Some(rc) if !rc.has_params() => {
-                        node.direct.add_rc(&rc);
+                        node.direct.add_rc(&rc, &births.local(body, guard));
                     }
                     _ => node.direct.every = true,
                 }
@@ -216,7 +225,7 @@ impl RcWrites {
             .into_iter()
             .filter_map(|(o, ty)| Some((ty, by_owner.get(&o)?.clone())))
             .collect();
-        RcWrites { by_owner, made, by_method, owners }
+        RcWrites { by_owner, made, by_method, owners, births }
     }
 
     /// What the call `callee(args)` in `body` may write, through the bodies it runs and the
@@ -272,6 +281,7 @@ impl RcWrites {
             self.by_owner.iter().map(|(o, w)| format!("{o:?}={w:?}")).collect();
         lines.sort();
         lines.push(format!("made={:?}", self.made));
+        lines.push(format!("births={}", self.births.fingerprint()));
         let mut h = std::collections::hash_map::DefaultHasher::new();
         lines.hash(&mut h);
         h.finish()

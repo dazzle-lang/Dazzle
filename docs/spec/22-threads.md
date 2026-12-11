@@ -207,9 +207,27 @@ worker's message and location.
 ## 22.4 `Rc` across threads
 
 There is no `Arc`. **`Rc<T>` and `Weak<T>` cross into a parallel loop and a `parallel` block**, and
-are checked by type, as one thread already checks them (§14.5): every `Rc<T>` of one `T` is one
-place. Calls that only read through `Rc<Texture>` run side by side; a call that writes through
-any `Rc<Texture>` conflicts with every other call that reaches one (DZ0424).
+are checked as one thread already checks them (§14.5): the value of every `Rc<T>` of one `T`
+and one birthplace is one place. Calls that only read through `Rc<Texture>` run side by side;
+a call that writes through an `Rc<Texture>` conflicts with every other call that reaches one
+that may come from the same `Rc<Texture>(…)` (DZ0424). Two handles made apart are written
+side by side:
+
+```dz
+let mut left = Rc<Counter>(Counter{ value: 1 })
+let mut right = Rc<Counter>(Counter{ value: 2 })
+if let &mut a = left {
+    if let &mut b = right {
+        parallel {
+            increment(a)               // `left` and `right` hold two values
+            increment(b)
+        }
+    }
+}
+```
+
+`[DECIDED — D-0164]`
+
 
 ```dz
 parallel {

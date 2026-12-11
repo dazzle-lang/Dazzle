@@ -31,6 +31,7 @@ use dz_resolve::Resolution;
 use dz_span::{FileId, SourceMap, Span};
 
 pub mod arenas;
+pub mod births;
 pub mod cache;
 pub mod no_heap;
 pub mod placement;

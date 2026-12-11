@@ -1,0 +1,161 @@
+// Spec §14.5, §22.4 (T-0543): two `Rc<T>`s may hold one value only if they may have been made
+// by the same `Rc<T>(…)`, or one was given where the compiler does not follow it. Handles
+// whose birthplaces differ are written side by side; every way one handle can come to hold
+// another's value is still refused: a clone, one helper made both, two elements of a list,
+// a field assigned from another, a closure that copied one into the other, and a value
+// passed through a generic function.
+// expect: DZ0424, DZ0424, DZ0424, DZ0424, DZ0424, DZ0424, DZ0424
+
+struct Counter {
+    pub value: i32
+}
+
+fn increment(c: &mut Counter) {
+    c.value += 1
+}
+
+fn made_apart() {
+    let mut left = Rc<Counter>(Counter{ value: 1 })
+    let mut right = Rc<Counter>(Counter{ value: 2 })
+    if let &mut a = left {
+        if let &mut b = right {
+            parallel {
+                increment(a)
+                increment(b)
+            }
+        }
+    }
+}
+
+struct Game {
+    pub player: Rc<Counter> = Rc<Counter>(Counter{ value: 0 })
+    pub enemy:  Rc<Counter>
+    pub ally:   Rc<Counter>
+
+    pub Game() {
+        enemy = Rc<Counter>(Counter{ value: 5 })
+        ally = enemy.clone()
+    }
+}
+
+/// Fields made at different places, one by a default and one by the constructor.
+fn fields_apart(g: &mut Game) {
+    if let &mut a = g.player {
+        if let &mut b = g.enemy {
+            parallel {
+                increment(a)
+                increment(b)
+            }
+        }
+    }
+}
+
+fn cloned() {
+    let mut left = Rc<Counter>(Counter{ value: 1 })
+    let mut right = left.clone()
+    if let &mut a = left {
+        if let &mut b = right {
+            parallel {
+                increment(a)
+                increment(b)   // the same value
+            }
+        }
+    }
+}
+
+fn make() -> Rc<Counter> {
+    return Rc<Counter>(Counter{ value: 0 })
+}
+
+fn one_maker() {
+    let mut left = make()
+    let mut right = make()
+    if let &mut a = left {
+        if let &mut b = right {
+            parallel {
+                increment(a)
+                increment(b)   // one birthplace for both
+            }
+        }
+    }
+}
+
+fn in_a_list() {
+    let mut all = List<Rc<Counter>>()
+    all.push(Rc<Counter>(Counter{ value: 1 }))
+    all.push(Rc<Counter>(Counter{ value: 2 }))
+    let mut left = all[0].clone()
+    let mut right = all[1].clone()
+    if let &mut a = left {
+        if let &mut b = right {
+            parallel {
+                increment(a)
+                increment(b)   // a list's elements are not told apart
+            }
+        }
+    }
+}
+
+/// `ally` is assigned from `enemy` in the constructor.
+fn field_from_field(g: &mut Game) {
+    if let &mut a = g.enemy {
+        if let &mut b = g.ally {
+            parallel {
+                increment(a)
+                increment(b)
+            }
+        }
+    }
+}
+
+fn through_a_closure() {
+    let mut left = Rc<Counter>(Counter{ value: 1 })
+    let mut right = Rc<Counter>(Counter{ value: 2 })
+    let copy = fn() { right = left.clone() }
+    copy()
+    if let &mut a = left {
+        if let &mut b = right {
+            parallel {
+                increment(a)
+                increment(b)
+            }
+        }
+    }
+}
+
+fn same<T>(x: T) -> T in x@home {
+    return x
+}
+
+fn through_a_generic() {
+    let mut left = Rc<Counter>(Counter{ value: 1 })
+    let mut right = same(left.clone())
+    if let &mut a = left {
+        if let &mut b = right {
+            parallel {
+                increment(a)
+                increment(b)
+            }
+        }
+    }
+}
+
+/// Swapped through `&mut`: either may now hold either's value.
+fn swapped(left: &mut Rc<Counter>, right: &mut Rc<Counter>) {
+    let other = right.clone()
+    left = other
+}
+
+fn through_a_reference() {
+    let mut left = Rc<Counter>(Counter{ value: 1 })
+    let mut right = Rc<Counter>(Counter{ value: 2 })
+    swapped(&mut left, &mut right)
+    if let &mut a = left {
+        if let &mut b = right {
+            parallel {
+                increment(a)
+                increment(b)
+            }
+        }
+    }
+}

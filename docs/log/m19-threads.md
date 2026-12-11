@@ -1392,3 +1392,28 @@ checker's hidden local `result·`. The checker binds each call's result to that 
 local again. Its `Parallel` arm now revives every result local after the calls, as a `let`
 does. A diagnostic that would name a local whose name ends in `·` says "what this call
 returns" instead (invariant 5), though nothing reaches it now.
+
+
+## Two `Rc`s made apart are written apart (T-0543; 2026-12-11)
+
+Two `Rc<Counter>`s, each made by its own `Rc<Counter>(…)` and never copied, were refused
+side by side in a `parallel` block: every `Rc<T>`'s value was one place (D-0094 point 2).
+The user ruled out a two-handle guard and a `Mutex` inside `Rc`, asked whether the language
+could track the handles, and chose the whole program (D-0164, r255).
+
+`dz_flow/src/births.rs` numbers every `Rc<T>(…)` of the program and follows, flow-
+insensitively, which birthplaces each handle may come from: through handle locals (a
+reference local stands for what it points at), fields declared as handles, keyed by the
+declaring struct, and the parameters and results of bodies only called by name. Anything else
+goes to a pool that always holds `UNKNOWN`, and a cell written out of sight takes the pool in.
+`RcWrites` carries the result, so every walk given the whole program has it, and each type a
+function writes now carries its birthplaces. In the ties walk a guard's value is
+`root.Storage.Element(b)` per birthplace, apart as two literal indices are, and two accesses
+through `Rc`s meet only when their birthplaces do.
+
+Compile time, measured before settling: the roguelike's `dz check` 188.0 ms to 188.7 ms,
+everything real within 1.5%. A generated all-`Rc` program first took 8 and 45 times as long
+at 12,600 and 37,800 lines: a writing call killed one place per birthplace it may write,
+thousands through a `&mut World`. It now kills only the birthplaces the body's guards hold,
+and what a struct reaches is worked out once per struct; the cost is 16% at both sizes. The
+whole suite passed with no result changed.

@@ -629,22 +629,38 @@ A clause names what is inside the value through the tie: a function changing the
 node's name declares `kills self.node@value.name@text`. `[DECIDED — D-0094, revising
 §18.62]`
 
-**Any two `Rc<T>`s may hold one value**, and nothing at compile time says which do, so the
-ties check (§6.7) takes the value every `Rc<T>` and `Weak<T>` holds as one place. A view
-through one is ended by a kill through another, and a call given two of them, one to
-change, is refused as a call given one list twice is:
+**Two `Rc<T>`s hold one value only if they may come from one `Rc<T>(…)`.** Each
+`Rc<T>(…)` written in the program is a *birthplace*, and the compiler works out, over the
+whole program, which birthplaces each handle may come from. It follows a handle through
+locals, through fields of the program's structs (one field is one set, whatever value holds
+it), through the parameters and results of functions, constructors and non-virtual methods
+called by name, and through `clone`, `guard` and `Weak`. A handle put anywhere else (a `List`
+or other container, a tuple, a static, a type parameter, a function value, a closure, a
+`virtual` or trait method) may afterwards be any handle put in such a place, or one made
+where the compiler cannot see. Nothing is written for it, and nothing runs.
+
+The ties check (§6.7) takes the value every `Rc<T>` and `Weak<T>` of one birthplace holds as
+one place. A view through one is ended by a kill through another that may share a
+birthplace with it, and a call given two such, one to change, is refused as a call given one
+list twice is:
 
 ```dz
+let mut a = Rc<List<String>>(List<String>())
+let mut b = a.clone()
 if let &mut dst = a {
-    if let &src = b {                  // `a` and `b` are both `Rc<List<String>>`
+    if let &src = b {
         append_copy(&mut dst, &src)    // error: `src` may be the list `dst` grows
     }
 }
 ```
 
+Made by two `Rc<List<String>>(…)`s and never put in one place, `a` and `b` hold two lists,
+and the same call is accepted. Two elements of one `List<Rc<T>>`, or two handles one helper
+made, may still hold one value. `[DECIDED — D-0164, the user's call, 2026-12-11]`
+
 **A call may write that value too**, and no `kills` says so, since in the callee's body the
-value is no parameter's either. So a call ends a view into the value of every `Rc<T>` when it
-may write one: given a handle through `&mut` or by value, or something holding one so; given
+value is no parameter's either. So a call ends a view into the value of every `Rc<T>` that
+may share a birthplace with one it may write: given a handle through `&mut` or by value, or something holding one so; given
 a closure that captures one other than through `&`; calling a `view fn` whose captures it
 does not know; or **running a function that writes through any `Rc<T>`**, however it came by
 the handle. A function lent an `Rc` through `&` may clone it and write through the clone, or

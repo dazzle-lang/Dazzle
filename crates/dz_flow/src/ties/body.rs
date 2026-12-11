@@ -163,6 +163,9 @@ struct Access {
     /// is then `None`, and the access meets every other that reaches an `Rc` of a type whose
     /// value may be the same (spec §22.4).
     shared: Option<Ty>,
+    /// The birthplaces of the handles `shared` is reached through, when known: the access
+    /// meets one of another birthplace in none (T-0543).
+    births: Option<crate::births::BirthSet>,
     write: bool,
     /// The write is a move: the call is given the value, not lent it.
     moves: bool,
@@ -224,7 +227,15 @@ fn handles(table: &TypeTable, ty: &Ty, write: bool, at: Span) -> Vec<Access> {
     table
         .handles_reached(ty)
         .into_iter()
-        .map(|rc| Access { place: None, shared: Some(rc), write, moves: false, grows: false, at })
+        .map(|rc| Access {
+            place: None,
+            shared: Some(rc),
+            births: None,
+            write,
+            moves: false,
+            grows: false,
+            at,
+        })
         .collect()
 }
 
@@ -715,6 +726,9 @@ struct Analysis<'a> {
     /// The first guard local of each `Rc<T>` type in this body, which stands for every value
     /// an `Rc<T>` or `Weak<T>` shares: any two may hold one (D-0094 point 2, T-0124).
     shared: Vec<(Ty, LocalId)>,
+    /// The birthplaces this body's guards have put under each root of [`Self::shared`]
+    /// (T-0543): only views of those can be ended by a call that writes through an `Rc`.
+    shared_births: HashMap<LocalId, crate::births::BirthSet>,
     /// The call of a `parallel` block being walked, and what its arguments reach, filled in
     /// by [`Self::call_inner`] for that call alone, not for calls inside its arguments.
     parallel: Option<(ExprId, Vec<Access>)>,
@@ -1103,6 +1117,7 @@ fn analyse_assuming(
         moved_out: Vec::new(),
         contents: Vec::new(),
         shared: Vec::new(),
+        shared_births: HashMap::new(),
         regions,
         homes,
         homes_result: Vec::new(),
@@ -1776,7 +1791,7 @@ impl Analysis<'_> {
                 if w.every {
                     self.pass_writes_handle(None, at, true);
                 }
-                for rc in w.rcs {
+                for (rc, _) in w.rcs {
                     self.pass_writes_handle(Some(rc), at, true);
                 }
             }
@@ -1801,6 +1816,33 @@ impl Analysis<'_> {
             }
         }
         result
+    }
+
+    /// Where each handle of the program may have been made (T-0543), when the whole program
+    /// is known; `None` where only signatures are read, and every `Rc<T>`'s value is one
+    /// place.
+    fn births(&self) -> Option<&crate::births::Births> {
+        self.assumed.writes.as_deref().map(|w| &w.births)
+    }
+
+    /// Add to `into` the birthplaces of the handles argument `e` reaches.
+    fn births_reached(&self, e: ExprId, into: &mut Option<crate::births::BirthSet>) {
+        if let (Some(births), Some(all)) = (self.births(), into.as_mut()) {
+            all.union(&births.reached(self.table, self.res, self.body, e));
+        }
+    }
+
+    /// What argument or receiver `e` reaches through the `Rc`s and `Weak`s in it, one access
+    /// for each type of value, with the birthplaces of the handles it reaches when known.
+    fn handle_accesses(&self, e: ExprId, write: bool, at: Span) -> Vec<Access> {
+        let mut found = handles(self.table, self.body.ty(e), write, at);
+        if let Some(births) = self.births() {
+            let reached = births.reached(self.table, self.res, self.body, e);
+            for a in &mut found {
+                a.births = Some(reached.clone());
+            }
+        }
+        found
     }
 
     /// What the call `callee(args)` writes through `Rc`s in the bodies it runs, worked out
@@ -1861,7 +1903,14 @@ impl Analysis<'_> {
             }
             _ => false,
         };
-        let mut reached: Vec<Ty> = written.rcs;
+        // The birthplaces of every handle written through, or `None` where one is not known.
+        let mut births = self.births().map(|_| crate::births::BirthSet::default());
+        for (_, b) in &written.rcs {
+            if let Some(all) = &mut births {
+                all.union(b);
+            }
+        }
+        let mut reached: Vec<Ty> = written.rcs.into_iter().map(|(t, _)| t).collect();
         let mut every = written.every;
         // A closure's captures are what it is given: one bound here is known, any other
         // function value may capture anything.
@@ -1893,9 +1942,15 @@ impl Analysis<'_> {
         };
         if let Callee::Value(f) = callee {
             match closure_of(self, *f) {
-                Some(captures) => captured(self, captures, &mut reached),
+                Some(captures) => {
+                    births = None;
+                    captured(self, captures, &mut reached)
+                }
                 None => every = self.table.holds_view_fn(self.body.ty(*f)),
             }
+        }
+        if every {
+            births = None;
         }
         if !in_std {
             let signature =
@@ -1903,6 +1958,7 @@ impl Analysis<'_> {
             if let Callee::Method { recv, .. } | Callee::BaseMethod { recv, .. } = callee {
                 if signature.as_ref().map_or(true, |s| s.sig.takes_self != Some(false)) {
                     reached.extend(self.table.handles_reached(self.body.ty(*recv)));
+                    self.births_reached(*recv, &mut births);
                 }
             }
             for (i, arg) in args.iter().enumerate() {
@@ -1916,19 +1972,34 @@ impl Analysis<'_> {
                     .is_some_and(|p| read_only(&p.ty));
                 if !read_only(ty) && !param_reads {
                     reached.extend(self.table.handles_reached(ty));
+                    self.births_reached(*arg, &mut births);
                 }
             }
         }
         for arg in args {
             if let Some(captures) = closure_of(self, *arg) {
+                births = None;
                 captured(self, captures, &mut reached);
             }
         }
         let span = self.body.expr(expression).span;
         for (ty, root) in self.shared.clone() {
             if every || reached.iter().any(|rc| self.table.handles_meet(&ty, rc)) {
-                let value = Place::local(root).followed_by(&[Step::Storage, Step::Elements]);
-                self.kill(value, span, KillKind::Call);
+                // Only the values of the handles written through, where their birthplaces
+                // are known (T-0543).
+                // Only those this body has views of can be ended: one kill each, not one for
+                // every birthplace the call may write, which may be thousands.
+                let steps: Vec<Step> = match (&births, self.shared_births.get(&root)) {
+                    (Some(b), Some(here)) => {
+                        here.iter().filter(|x| b.contains(*x)).map(birth_step).collect()
+                    }
+                    (Some(_), None) => Vec::new(),
+                    (None, _) => vec![Step::Elements],
+                };
+                for step in steps {
+                    let value = Place::local(root).followed_by(&[Step::Storage, step]);
+                    self.kill(value, span, KillKind::Call);
+                }
             }
         }
     }
@@ -2195,11 +2266,13 @@ impl Analysis<'_> {
                 let moves = false;
                 let mut out = Vec::new();
                 if origins.is_empty() && unknown && write {
-                    out.push(Access { place: None, shared: None, write, moves, grows, at });
+                    let births = None;
+                    out.push(Access { place: None, shared: None, births, write, moves, grows, at });
                 }
                 for o in origins {
-                    let place = this.canonical(o.clone()).target;
-                    out.push(Access { place: Some(place), shared: None, write, moves, grows, at });
+                    let place = Some(this.canonical(o.clone()).target);
+                    let births = None;
+                    out.push(Access { place, shared: None, births, write, moves, grows, at });
                 }
                 out
             };
@@ -2212,7 +2285,7 @@ impl Analysis<'_> {
             let grows = may_grow(self.table, self.body.ty(*r));
             let at = self.body.expr(*r).span;
             found.extend(reach(self, origins, value.unknown, write, grows, at));
-            found.extend(handles(self.table, self.body.ty(*r), write, at));
+            found.extend(self.handle_accesses(*r, write, at));
         }
         let signature = call_signature(self.body, callee, args, expression, self.table, self.res);
         // A closure given to the call is each of its captures given to it: a `&mut` capture
@@ -2258,7 +2331,7 @@ impl Analysis<'_> {
             // A handle it reaches is written unless only read through `&`: `&mut` writes the
             // value it holds, and so may one the call is given (spec §14.5, §22.4).
             let reads = read_only(ty) || param_reads;
-            found.extend(handles(self.table, ty, !reads, *span));
+            found.extend(self.handle_accesses(*arg, !reads, *span));
             let (origins, write) = match ty {
                 Ty::Ref { mutable, .. } | Ty::Slice { mutable, .. } | Ty::Ptr { mutable, .. } => {
                     (&value.views, *mutable && !param_reads)
@@ -2278,6 +2351,7 @@ impl Analysis<'_> {
                             let a = Access {
                                 place,
                                 shared: None,
+                                births: None,
                                 write: true,
                                 moves: true,
                                 grows: false,
@@ -2314,11 +2388,12 @@ impl Analysis<'_> {
         let written = self.call_writes(callee, args);
         let at = self.body.expr(expression).span;
         let (write, moves, grows) = (true, false, false);
-        for rc in written.rcs {
-            found.push(Access { place: None, shared: Some(rc), write, moves, grows, at });
+        for (rc, births) in written.rcs {
+            let (shared, births) = (Some(rc), Some(births));
+            found.push(Access { place: None, shared, births, write, moves, grows, at });
         }
         if written.every {
-            found.push(Access { place: None, shared: None, write, moves, grows, at });
+            found.push(Access { place: None, shared: None, births: None, write, moves, grows, at });
         }
         // What a call changes on another thread, where it may grow it, is lent: placed on the
         // heap if it is a local of this body, said in the `lends` clause if it is a
@@ -2520,10 +2595,14 @@ impl Analysis<'_> {
                 if !x.write && !y.write || both && !(x.write && y.write) {
                     return None;
                 }
+                let births_meet = match (&x.births, &y.births) {
+                    (Some(a), Some(b)) => a.meets(b),
+                    _ => true,
+                };
                 let meet = match (&x.shared, &y.shared) {
-                    (Some(a), Some(b)) => self.table.handles_meet(a, b),
-                    (Some(rc), None) => self.meets_shared(rc, &y.place),
-                    (None, Some(rc)) => self.meets_shared(rc, &x.place),
+                    (Some(a), Some(b)) => self.table.handles_meet(a, b) && births_meet,
+                    (Some(rc), None) => self.meets_shared(rc, x.births.as_ref(), &y.place),
+                    (None, Some(rc)) => self.meets_shared(rc, y.births.as_ref(), &x.place),
                     (None, None) => match (&x.place, &y.place) {
                         (Some(p), Some(q)) => p.covers(q) || q.covers(p),
                         _ => true,
@@ -2655,9 +2734,23 @@ impl Analysis<'_> {
 
     /// Whether `place` may be in the value of an `Rc` of type `rc`: it is rooted where this
     /// body's views through such an `Rc` are (see `shared_root`), or it cannot be followed.
-    fn meets_shared(&self, rc: &Ty, place: &Option<Place>) -> bool {
+    fn meets_shared(
+        &self,
+        rc: &Ty,
+        births: Option<&crate::births::BirthSet>,
+        place: &Option<Place>,
+    ) -> bool {
         let Some(p) = place else { return true };
-        self.shared.iter().any(|(t, root)| *root == p.local && self.table.handles_meet(t, rc))
+        // The value of one birthplace's handles is under its own element of the root
+        // (T-0543): apart from an access reaching none of that birthplace.
+        let born = match (births, p.steps.get(1)) {
+            (Some(b), Some(Step::Element(Index::Literal(at)))) => b.contains(*at as u32),
+            _ => true,
+        };
+        born && self
+            .shared
+            .iter()
+            .any(|(t, root)| *root == p.local && self.table.handles_meet(t, rc))
     }
 
     /// The signature a call's clauses are read from: its callee's, or, through a function
@@ -6427,21 +6520,60 @@ impl Analysis<'_> {
                     // 3). Taken as the guard's `ptr()`, a call's result with no `in`, it was
                     // anywhere in the guard, so a kill of one field, `n.name.push_str(…)`,
                     // ended every view into the value (T-0395).
-                    for origin in &mut target.views {
+                    // Where the handle's birthplaces are known, each one's value is an element
+                    // of its own under the root, apart from every other's (T-0543).
+                    let value_steps: Vec<Step> = match self.births() {
+                        Some(b) => {
+                            let born = b.local(self.body, guard);
+                            self.shared_births.entry(root).or_default().union(&born);
+                            born.iter().map(birth_step).collect()
+                        }
+                        None => vec![Step::Elements],
+                    };
+                    // A path from the guard is a path into its value: under each birthplace's
+                    // element where they are known, under the root where they are not.
+                    let births_known = self.births().is_some();
+                    let mut views = Vec::new();
+                    for origin in std::mem::take(&mut target.views) {
                         if origin.target.local == guard && origin.anywhere() {
                             let at = Place::local(root);
-                            origin.tie = at.followed_by(&[Step::Storage]);
-                            origin.target = at.followed_by(&[Step::Storage, Step::Elements]);
-                            origin.broad = false;
+                            for step in &value_steps {
+                                let mut o = origin.clone();
+                                o.tie = at.followed_by(&[Step::Storage]);
+                                o.target = at.followed_by(&[Step::Storage, step.clone()]);
+                                o.broad = false;
+                                views.push(o);
+                            }
                             continue;
                         }
-                        if origin.target.local == guard {
-                            origin.target.local = root;
+                        if births_known
+                            && (origin.target.local == guard || origin.tie.local == guard)
+                        {
+                            let under = |p: &Place, step: &Step| {
+                                if p.local != guard {
+                                    return p.clone();
+                                }
+                                let at = Place::local(root).followed_by(&[Step::Storage, step.clone()]);
+                                at.followed_by(&p.steps)
+                            };
+                            for step in &value_steps {
+                                let mut o = origin.clone();
+                                o.target = under(&origin.target, step);
+                                o.tie = under(&origin.tie, step);
+                                views.push(o);
+                            }
+                            continue;
                         }
-                        if origin.tie.local == guard {
-                            origin.tie.local = root;
+                        let mut o = origin;
+                        if o.target.local == guard {
+                            o.target.local = root;
                         }
+                        if o.tie.local == guard {
+                            o.tie.local = root;
+                        }
+                        views.push(o);
                     }
+                    target.views = views;
                 }
                 target
             }
@@ -7407,4 +7539,10 @@ fn ends_viewed(body: &hir::Body, table: &TypeTable, kill: &BodyKill) -> bool {
         };
     }
     false
+}
+
+/// The step under an `Rc` root that stands for the value of the handles made at birthplace
+/// `b` (T-0543): an element of its own, which no other birthplace's is.
+fn birth_step(b: u32) -> Step {
+    Step::Element(Index::Literal(i128::from(b)))
 }

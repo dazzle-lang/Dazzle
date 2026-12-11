@@ -202,8 +202,20 @@ Inside the body, `xs@items` and `SCORES.list@items` were separate roots, so the 
 the caller holds no view of its own into `SCORES`. Now the push through `xs` ends `first`,
 since `Scores` holds a `List<i32>`. Both programs are in `tests/errors/`.
 
-The `Rc` case is the same shape, and is closed: every value of an `Rc`'s type is one place,
-inside a body and at a call (§14.5, `tests/errors/kill_beside_an_rc_to_the_same_value.dz`).
+The `Rc` case is the same shape, and is closed: the values of every `Rc` of one type and one
+birthplace are one place, inside a body and at a call (§14.5,
+`tests/errors/kill_beside_an_rc_to_the_same_value.dz`).
+
+What makes birthplaces sound (D-0164, `dz_flow/src/births.rs`) is one rule kept in both
+directions. A handle used anywhere the walk does not record as a flow into a cell goes into
+the pool, and a cell written anywhere the walk does not see (a `&mut` to it given away, a
+closure capturing it, a binding by a pattern, a parameter of a body not only called by name)
+takes the pool in. The pool always holds `UNKNOWN`, so two handles neither of which the walk
+followed always meet, and a guard on a handle with no birthplace found counts as `UNKNOWN`'s.
+Fields are keyed by the struct that declares them, so a value of a derived struct read
+through its base shares the set. `tests/flow/rc_birthplaces.dz` holds every way found for one
+handle to come to hold another's value: a clone, one helper, a list, a field assigned from
+another, a closure, a generic function, a swap through `&mut`.
 
 ## 7. Inside a body, the analysis over-approximates
 
