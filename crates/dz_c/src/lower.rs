@@ -1281,7 +1281,16 @@ impl<'g, 'a> Lower<'g, 'a> {
                     _ => Vec::new(),
                 };
                 for (i, l) in locals.iter().enumerate() {
-                    let Some(l) = l else { continue };
+                    let Some(l) = l else {
+                        // `_` discards its part, which no name holds: it is dropped with the
+                        // statement's temporaries (T-0560). Reached through a reference, the
+                        // tuple is not this statement's to drop.
+                        let glue = parts.get(i).and_then(|p| self.g.drop_glue(p));
+                        if let (false, Some(glue)) = (through, glue) {
+                            self.stmt_drops.push((t.clone().field(format!("v{i}")).addr(), glue));
+                        }
+                        continue;
+                    };
                     let lt = self.body.local(*l).ty.clone();
                     let c = self.g.c_ty(&lt);
                     let name = self.names[l.index()].clone();

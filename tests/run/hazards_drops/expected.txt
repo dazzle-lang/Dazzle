@@ -1,3 +1,6 @@
+drop d1
+kept d2
+drop d2
 drop if-then
 after if
 drop sw-many

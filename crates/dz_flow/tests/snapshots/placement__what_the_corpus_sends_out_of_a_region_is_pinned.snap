@@ -49,9 +49,9 @@ tests/run/hash_map_churn
   src/main.dz:131:22 String  heap: stored in `words` on every pass of a loop
 tests/run/hazards_drops
   src/main.dz:55:17 res  heap: moved to `keep` on every pass of a loop
-  src/main.dz:97:23 res  heap: passed to `fallible`
-  src/main.dz:99:24 res  heap: passed to `fallible`
-  src/main.dz:121:26 res  heap: kept as `Res?`
+  src/main.dz:105:23 res  heap: passed to `fallible`
+  src/main.dz:107:24 res  heap: passed to `fallible`
+  src/main.dz:129:26 res  heap: kept as `Res?`
 tests/run/hazards_handles
   src/main.dz:43:17 Rc<Node>  heap: a `Weak` can outlive the scope
   src/main.dz:43:38 String::from  heap: passed to `Rc<Node>`

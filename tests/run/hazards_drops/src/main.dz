@@ -90,7 +90,15 @@ fn temporaries(n: i32) {
     println!("{} {}", a, s.byte_len())
 }
 
+/// A part a `let` discards with `_` is dropped with the statement, the kept one with its
+/// scope (T-0560): `d1` was never dropped.
+fn discarded() {
+    let (_, kept) = (res("d1"), res("d2"))
+    println!("kept {}", kept.name)
+}
+
 fn main() {
+    discarded()
     temporaries(3)
     maybe_take(res("m1"), true)
     maybe_take(res("m2"), false)
