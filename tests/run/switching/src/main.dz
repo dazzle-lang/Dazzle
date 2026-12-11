@@ -78,6 +78,19 @@ fn make() -> Shape {
     return Shape::Rect{ w: 2, h: 3 }
 }
 
+/// A shape in a field, reached through a reference: the switch writes it where it is
+/// (T-0559), where it once wrote a copy and the change was lost.
+struct Framed {
+    pub shape: Shape
+}
+
+fn grow_framed(f: &mut Framed) {
+    switch f.shape {
+        case Circle(&mut c) { c.radius += 10 }
+        default {}
+    }
+}
+
 fn grow(s: &mut Shape) {
     switch s {
         case Circle(&mut c) { c.radius += 1 }
@@ -162,6 +175,19 @@ fn main() {
     grow(&mut sh)
     switch sh {
         case Circle(c) { println!("{}", c.radius) }
+        default {}
+    }
+
+    let mut frames = List<Framed>()
+    frames.push(Framed{ shape: Shape::Circle{ radius: 1 } })
+    let f = &mut frames[0]
+    switch f.shape {
+        case Circle(&mut c) { c.radius += 100 }
+        default {}
+    }
+    grow_framed(&mut frames[0])
+    switch frames[0].shape {
+        case Circle(c) { println!("framed {}", c.radius) }
         default {}
     }
 
