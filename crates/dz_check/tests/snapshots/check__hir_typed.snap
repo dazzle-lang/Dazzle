@@ -18790,6 +18790,9 @@ body const SCOPE_SITE_PROBES -> void
 body const SCOPE_DECAY -> void
   block
     int 16: usize
+body const SCOPE_DECAY_EIGHTHS -> void
+  block
+    int 7: usize
 body const SCOPE_SLOT_HEADER -> void
   block
     int 64: usize
@@ -18802,7 +18805,10 @@ body const SCOPE_SLOT_STAGGER_MAX -> void
 body const SCOPE_SLOT_STEP -> void
   block
     int 65536: usize
-body const SCOPE_SLOT_SMALL -> void
+body const SCOPE_SLOT_GROWTH -> void
+  block
+    int 4: usize
+body const SCOPE_SMALL_PAGES -> void
   block
     int 4194304: usize
 body field-default ScopePool.0 -> void
@@ -18926,7 +18932,7 @@ body method ScopePool::slot_start -> usize
           binary *: usize
             local _2 i: usize
             const SCOPE_SLOT_STAGGER: usize
-          int 4096: usize
+          const SCOPE_SLOT_STAGGER_MAX: usize
 body method ScopePool::take_slot -> ^mut u8
   param _0 self: ScopePool
   param _1 bytes: usize
@@ -19126,43 +19132,41 @@ body method ScopePool::grow_slot -> bool
       block
         return: !
           bool true: bool
-    let _5 want: usize
+    let _5 more: usize
+      binary +: usize
+        local _4 had: usize
+        binary /: usize
+          local _4 had: usize
+          const SCOPE_SLOT_GROWTH: usize
+    let _6 want: usize
       if: usize
         binary >: bool
           local _2 bytes: usize
-          binary +: usize
-            local _4 had: usize
-            binary /: usize
-              local _4 had: usize
-              int 4: usize
+          local _5 more: usize
         block
           local _2 bytes: usize
         block
           block-value: usize
             block
-              binary +: usize
-                local _4 had: usize
-                binary /: usize
-                  local _4 had: usize
-                  int 4: usize
+              local _5 more: usize
     assign =
-      local _5 want: usize
+      local _6 want: usize
       binary *: usize
         binary /: usize
           binary -: usize
             binary +: usize
-              local _5 want: usize
+              local _6 want: usize
               const SCOPE_SLOT_STEP: usize
             int 1: usize
           const SCOPE_SLOT_STEP: usize
         const SCOPE_SLOT_STEP: usize
     if: void
       binary >: bool
-        local _5 want: usize
+        local _6 want: usize
         const SCOPE_SLOT: usize
       block
         assign =
-          local _5 want: usize
+          local _6 want: usize
           const SCOPE_SLOT: usize
     if: void
       binary ==: bool
@@ -19171,8 +19175,8 @@ body method ScopePool::grow_slot -> bool
       block
         call pages_small: void
           local _1 slot: ^mut u8
-          const SCOPE_SLOT_SMALL: usize
-    let _6 at: ^mut u8
+          const SCOPE_SMALL_PAGES: usize
+    let _7 at: ^mut u8
       block-value: &mut u8
         block
           ref mut: &mut u8
@@ -19182,9 +19186,9 @@ body method ScopePool::grow_slot -> bool
     if: void
       unary !: bool
         call pages_commit: bool
-          local _6 at: ^mut u8
+          local _7 at: ^mut u8
           binary -: usize
-            local _5 want: usize
+            local _6 want: usize
             local _4 had: usize
       block
         return: !
@@ -19196,7 +19200,7 @@ body method ScopePool::grow_slot -> bool
             field #16: ^mut usize
               local _0 self: ScopePool
             local _3 i: usize
-          local _5 want: usize
+          local _6 want: usize
     return: !
       bool true: bool
 body method ScopePool::give_slot -> void
@@ -19313,7 +19317,7 @@ body method ScopePool::ended -> void
                 binary *: usize
                   field #10: usize
                     local _0 self: ScopePool
-                  int 7: usize
+                  const SCOPE_DECAY_EIGHTHS: usize
               block
                 assign =
                   field #12: usize
@@ -19779,6 +19783,10 @@ body method ScopePool::has_stack -> bool
           bool true: bool
         return: !
           bool false: bool
+    call pages_small: void
+      field #3: ^mut u8
+        local _0 self: ScopePool
+      const SCOPE_SMALL_PAGES: usize
     return: !
       bool true: bool
 body method ScopePool::holds -> bool

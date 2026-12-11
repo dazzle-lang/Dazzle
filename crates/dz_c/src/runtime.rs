@@ -2861,16 +2861,10 @@ void dz_native_sleep_nanos(uint64_t nanos) {
 
 // Pages from the system, for the region stack (D-0156). Mapped readable and writable at once, without
 // reserving swap: a page costs memory only once it is touched, so committing is nothing.
-// The first 4 MiB of a reservation have small pages: where transparent huge pages are on
-// for every mapping, a region stack's first touch would take 2 MiB, which is most of a
-// small program. Past them, huge pages, which a region holding much memory gains from.
+// Which part has small pages is the pool's to say (`pages_small`, `SCOPE_SMALL_PAGES`).
 static uint8_t* dz_pages_map(size_t size) {
     void* p = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-    if (p == MAP_FAILED) { return NULL; }
-#ifdef MADV_NOHUGEPAGE
-    madvise(p, size < ((size_t)4 << 20) ? size : ((size_t)4 << 20), MADV_NOHUGEPAGE);
-#endif
-    return (uint8_t*)p;
+    return p == MAP_FAILED ? NULL : (uint8_t*)p;
 }
 // Giving pages back (T-0482). Linux frees them at `MADV_DONTNEED`, and touching them again
 // maps fresh zeroed pages. macOS takes `MADV_DONTNEED` as a hint that only deactivates them:
@@ -2903,9 +2897,8 @@ bool dz_native_pages_commit(uint8_t* p, size_t size) {
     return true;
 }
 // Small pages for `p[0..size]`, not yet touched: where transparent huge pages are on for every
-// mapping, the first touch would take 2 MiB. A slot is a reservation of its own for this, as
-// `dz_pages_map` treats one: an array in it smaller than its first 4 MiB took a whole huge
-// page, and a world of thirty of them 30 MiB more than the heap (T-0551). macOS has none.
+// mapping, the first touch would take 2 MiB. The pool asks it for the start of its stack and
+// of each slot (`SCOPE_SMALL_PAGES`, T-0476, T-0551, T-0556). macOS has none.
 void dz_native_pages_small(uint8_t* p, size_t size) {
 #ifdef MADV_NOHUGEPAGE
     madvise(p, size, MADV_NOHUGEPAGE);

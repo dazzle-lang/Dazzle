@@ -1490,3 +1490,9 @@ takes (now in T-0480). `region_stack`'s probes line had been vacuous since T-049
 sites out of one slot; `dz_c`'s `region_sites` test now fails when they part. The gate runs
 `ecs_frames`' forms and ignores 2% memory noise. Section 12 of `docs/memory.md` is the table;
 T-0555 (two cliffs) and T-0556 (unnamed numbers, the 4 MiB written twice) are what is left.
+
+## T-0556: one rule for small pages, the unnamed numbers named (2026-12-11)
+
+`SCOPE_SMALL_PAGES` in the pool now gives both the stack and each slot their first 4 MiB in
+small pages; `dz_pages_map` no longer does it for every reservation. The decay's seven eighths,
+`grow_slot`'s quarter and `slot_start`'s 4096 are named. The gate marked nothing.

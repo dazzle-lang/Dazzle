@@ -129,7 +129,7 @@ no background thread and no pause (D-0156: a frame's cost counted, not timed).
 - **A recurring site keeps its peak.** `m_high` is the most the top reached since the
   peak's site last ended. A recurring site that ends with `m_high` above `m_stack_peak`
   makes that the peak and itself its site (`m_peak_site`).
-- **The decay.** An ending of the peak's site under seven eighths of the peak is a miss;
+- **The decay.** An ending of the peak's site under seven eighths of the peak (`SCOPE_DECAY_EIGHTHS`) is a miss;
   one at or above it clears the count. At `SCOPE_DECAY` (16) misses in a row, the peak
   comes down to what the site reached this time and the stack is trimmed to it, free slots
   too. Other sites' endings change neither the peak nor the count. A frame whose spike
@@ -285,7 +285,7 @@ So a read of a region's memory after its end is a use after free the sanitizer r
 
 | Native | Windows | Linux and macOS |
 |---|---|---|
-| `pages_reserve` | `VirtualAlloc(MEM_RESERVE, PAGE_NOACCESS)` | `mmap` read-write, `MAP_PRIVATE \| MAP_ANONYMOUS \| MAP_NORESERVE`; the first 4 MiB `MADV_NOHUGEPAGE`, where defined |
+| `pages_reserve` | `VirtualAlloc(MEM_RESERVE, PAGE_NOACCESS)` | `mmap` read-write, `MAP_PRIVATE \| MAP_ANONYMOUS \| MAP_NORESERVE` |
 | `pages_commit` | `VirtualAlloc(MEM_COMMIT, PAGE_READWRITE)` | nothing; on macOS `madvise(MADV_FREE_REUSE)` |
 | `pages_decommit` | `VirtualFree(MEM_DECOMMIT)` | `madvise(MADV_DONTNEED)`; on macOS `MADV_FREE_REUSABLE` |
 | `pages_discard` | `DiscardVirtualMemory`: the pages stay committed | as `pages_decommit`, over the whole system pages inside the range |
@@ -304,12 +304,12 @@ whether a block is in a slot. A page fault costs about 1 µs (D-0156, from `fram
 
 **Linux.** Committing is nothing: `MAP_NORESERVE` maps the range at once, and a page costs
 memory when it is first touched. Where transparent huge pages are on for every mapping, a
-stack's first touch took 2 MiB (`nbody` 6.1 MiB against the heap's 2.3), so a reservation's
-first 4 MiB have small pages; past them huge pages are worth much to a region holding much
-(`json` 0.131 s with them, 0.193 without) (D-0156). A slot is the same: the slots are one
-reservation, but each slot's first 4 MiB are made small pages before it is first committed
-(`pages_small`, `SCOPE_SLOT_SMALL`), since an array in a slot took a whole 2 MiB page however
-small it was, and a world of thirty arrays held 39 MiB in an ordinary region against 11 in a
+stack's first touch took 2 MiB (`nbody` 6.1 MiB against the heap's 2.3), so the stack's
+first `SCOPE_SMALL_PAGES` (4 MiB) have small pages, set by the pool as it reserves it
+(`pages_small`); past them huge pages are worth much to a region holding much (`json` 0.131 s
+with them, 0.193 without) (D-0156). A slot is the same: the slots are one reservation, but
+each slot's first 4 MiB are made small pages before it is first committed, since an array in
+a slot took a whole 2 MiB page however small it was, and a world of thirty arrays held 39 MiB in an ordinary region against 11 in a
 shared one, 5% slower a frame for zeroing them (T-0551). An array past 4 MiB still gains huge
 pages; `json` pays about 3,000 page faults more, some 5 ms, once. That splits each reservation
 into two mappings, and a slot used into two more, which count against `vm.max_map_count`
@@ -484,8 +484,8 @@ benchmark", that only the gate shows it; "nowhere here", that neither moved, on 
 | `SCOPE_SLOTS` | 64 | a benchmark | 8: `ecs_frames fresh alone` 10.2 to 45.2 MiB, 11% slower; the other region forms 1 to 3 MiB more |
 | `SCOPE_SPARE_UP` | 2 | a benchmark | 0: `words` 27.7 to 29.1 MiB, 15% more faults |
 | `SCOPE_LARGE` | 16 KiB | a benchmark | never (no big block looks for a hole): `words` 1.2 MiB more. 4 KiB or 64 KiB: nothing |
-| The reservation's small-page prefix (`dz_pages_map`) | 4 MiB | a benchmark (Linux) | 0: 1.5 to 4 MiB more for every small program (`short_threads` 2.0 to 6.1), fewer faults for the big ones |
-| `SCOPE_SLOT_SMALL` | 4 MiB | a benchmark (Linux) | 0: `ecs_frames` with its world in a region, 10 to 39 MiB (T-0551) |
+| `SCOPE_SMALL_PAGES`, for the stack | 4 MiB | a benchmark (Linux) | 0: 1.5 to 4 MiB more for every small program (`short_threads` 2.0 to 6.1), fewer faults for the big ones |
+| `SCOPE_SMALL_PAGES`, for a slot | 4 MiB | a benchmark (Linux) | 0: `ecs_frames` with its world in a region, 10 to 39 MiB (T-0551) |
 | `SCOPE_SPARE_WALK` | 8 | nowhere here | 1 or 64: nothing. T-0522 measured it on Windows; T-0480 measures it there |
 | `SCOPE_COMMIT`, `SCOPE_MARGIN`, `SCOPE_SLOT_STEP`, `grow_slot`'s quarter | 1 MiB, 64 KiB, 64 KiB, 1/4 | nowhere here | nothing: committing is free on Linux; they are Windows's (T-0517, T-0522), and T-0480 measures them there |
 | `SHARED_NEW_SPARE`, `SHARED_GROW_SPARE` | 2, 4 | nowhere here | 64: nothing. T-0539 measured them on the langbench ECS, not in the suite (T-0480) |
@@ -503,7 +503,7 @@ What it says:
   `SCOPE_BIG` when larger. A value halved is seen by nothing.
 - **Five are held only by the benchmarks**, which nothing ran before a change until T-0553's
   gate. Two of them are Linux's huge pages, and the gate's `ecs_frames` forms are what show
-  `SCOPE_SLOTS` and `SCOPE_SLOT_SMALL`.
+  `SCOPE_SLOTS` and a slot's small pages.
 - **Seven matter only on Windows or on a path the suite does not take** (the heap fallback,
   threads that overlap, the langbench ECS): what they were set by is a measurement in a
   task, and nothing repeats it. T-0480 lists them.
@@ -513,6 +513,8 @@ What it says:
 - **Two are cliffs**, not slopes: a 65th array past 64 KiB, or a 513th recurring site, falls
   back to exactly what the threshold was sized against, chunks doubling by bumping (T-0522's
   604 MiB) or a region giving its memory back every frame (T-0490's 612,155 faults). T-0555.
-- **Three rules are numbers in code, not named**: the decay's seven eighths, `grow_slot`'s
+- **Three rules were numbers in code, not named**: the decay's seven eighths, `grow_slot`'s
   quarter, and `slot_start`'s `% 4096`, which is `SCOPE_SLOT_STAGGER_MAX`; and the 4 MiB of
-  small pages is written twice, in C for a reservation and in Dazzle for a slot. T-0556.
+  small pages was written twice, in C for a reservation and in Dazzle for a slot. Since
+  T-0556 they are `SCOPE_DECAY_EIGHTHS`, `SCOPE_SLOT_GROWTH`, the stagger's maximum, and one
+  `SCOPE_SMALL_PAGES` the pool applies to both.
