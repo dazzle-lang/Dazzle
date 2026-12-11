@@ -1382,3 +1382,13 @@ Every DZ0801 had no label, so a gap in the backend named no place in the program
 lowering now keeps the span of the expression it is in, and a gap points at it. That is the
 closest expression, not always the one at fault: it is the best the backend can do without
 threading a span into every `unsupported`.
+
+
+## A `parallel` block's `let` in a loop (T-0545; 2026-12-11)
+
+A block that bound a result, in a loop, was refused on the second pass as DZ0401, naming the
+checker's hidden local `result·`. The checker binds each call's result to that local and the
+`let` after the block moves it out; the move pass saw the move but not the block writing the
+local again. Its `Parallel` arm now revives every result local after the calls, as a `let`
+does. A diagnostic that would name a local whose name ends in `·` says "what this call
+returns" instead (invariant 5), though nothing reaches it now.

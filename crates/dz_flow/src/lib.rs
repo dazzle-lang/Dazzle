@@ -647,11 +647,17 @@ impl<'a> Flow<'a> {
             // Followed one call after another: whatever two calls would make of the same
             // place at once, a move in one beside a read in the other included, the ties
             // analysis refuses (spec §22.3), so the order cannot show.
-            hir::StmtKind::Parallel { calls, .. } => {
-                let calls = calls.clone();
+            // Each call's result is written to its hidden local every time the block runs,
+            // as a `let` binds anew, so the `let` after the block that moves it out leaves
+            // nothing moved for the next pass of a loop to find (T-0545).
+            hir::StmtKind::Parallel { calls, results } => {
+                let (calls, results) = (calls.clone(), results.clone());
                 let mut diverges = false;
                 for c in calls {
                     diverges |= self.value(c);
+                }
+                for r in results.into_iter().flatten() {
+                    self.revive(&Place { local: r, path: Vec::new() });
                 }
                 diverges
             }
@@ -1198,7 +1204,14 @@ impl<'a> Flow<'a> {
     fn check_live(&mut self, p: &Place, span: Span) {
         let hit = self.moved.iter().find(|(q, _)| q.overlaps(p)).map(|(q, s)| (q.clone(), *s));
         let Some((q, at)) = hit else { return };
+        // A local the checker made, as a `parallel` result's `result·`, has no name in the
+        // program: say what it holds instead (invariant 5, T-0545).
         let name = self.body.local(p.local).name.clone();
+        let name = if name.ends_with('·') {
+            "what this call returns".to_owned()
+        } else {
+            format!("`{name}`")
+        };
         let whole = q.is_prefix_of(p);
         // The move and the use being the same expression means the loop carried it round:
         // the value was moved on the previous iteration, not before the loop.
@@ -1206,7 +1219,7 @@ impl<'a> Flow<'a> {
         let d = if whole && self.freed.contains(&at) {
             Diagnostic::error(
                 codes::USE_AFTER_MOVE,
-                format!("`{name}` was freed and cannot be used again"),
+                format!("{name} was freed and cannot be used again"),
             )
             .at(self.file, span, "used here after it was freed")
             .with_secondary(self.file, at, "freed here")
@@ -1218,7 +1231,7 @@ impl<'a> Flow<'a> {
         } else if whole {
             Diagnostic::error(
                 codes::USE_AFTER_MOVE,
-                format!("`{name}` was moved and cannot be used again"),
+                format!("{name} was moved and cannot be used again"),
             )
             .at(
                 self.file,
@@ -1244,7 +1257,7 @@ impl<'a> Flow<'a> {
             let field = self.field_path(&q);
             Diagnostic::error(
                 codes::USE_OF_PARTIAL_MOVE,
-                format!("`{name}` is only partly there: `{field}` was moved out of it"),
+                format!("{name} is only partly there: `{field}` was moved out of it"),
             )
             .at(self.file, span, "the whole value is used here")
             .with_secondary(self.file, at, "this field was moved out")

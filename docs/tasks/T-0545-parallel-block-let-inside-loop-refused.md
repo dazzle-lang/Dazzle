@@ -2,12 +2,21 @@
 id: T-0545
 title: "A parallel block's let inside a loop is refused as moved twice, naming result·"
 milestone: M19
-status: open
+status: done
 kind: bug
 area: ownership
 ---
 
-**Needs no input.** Found on 2026-12-10. A `parallel` block that binds a result, in a loop,
+**Done on 2026-12-11.** The move pass (`dz_flow/src/lib.rs`, `StmtKind::Parallel`) now
+revives every result local a block binds, after its calls, as a `let` revives its own: the
+block writes each one again every time it runs. A message that would name a local the
+checker made, one whose name ends in `·`, says "what this call returns" instead of the
+name. `tests/flow/parallel_result_in_loop.dz` holds a block in a `for`, a `while`, and a
+loop in a `parallel for`'s body, all accepted (six false DZ0401s before), beside a result
+moved twice in one pass, still refused and named `r`. `tests/run/parallel_results` runs the
+reported program's shape and prints each pass.
+
+Found on 2026-12-10. A `parallel` block that binds a result, in a loop,
 is refused on the second pass, and the message names the checker's hidden local:
 
 ```dz
@@ -54,6 +63,6 @@ body.
 | What | Where |
 |---|---|
 | The hidden result local, `result·`, and the `let` that reads it after the block | `crates/dz_check/src/check/parallel.rs` (~136, the `lets` loop after it) |
-| Moves and re-initialisation in loops, DZ0401 | `crates/dz_flow/src/` (the move pass: where an assignment re-initialises a local) |
+| Moves and re-initialisation in loops, DZ0401 | `crates/dz_flow/src/lib.rs`: `stmt`'s `StmtKind::Parallel` arm revives the results; `revive`, `check_live` (the message) |
 | How the C backend writes the results | `parallel`, `crates/dz_c/src/lower.rs` (~6727) |
 | The rule | spec §22.3, "A `let` binds what its call returns" |

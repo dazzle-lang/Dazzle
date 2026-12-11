@@ -1,0 +1,58 @@
+// Spec §22.3: a `let` in a `parallel` block binds what its call returns, there after the
+// block. In a loop, the block runs again and binds anew, so the value the `let` moved out on
+// one pass is not missing on the next (T-0545). Moving it twice in one pass still is.
+// expect: DZ0401
+
+fn make(n: i32) -> String {
+    return format!("x{}", n)
+}
+
+fn idle() {}
+
+fn take(_s: String) {}
+
+fn in_a_for() {
+    for i in 0..3 {
+        parallel {
+            idle()
+            let r = make(i)
+        }
+        take(r)
+    }
+}
+
+fn in_a_while() {
+    let mut i = 0
+    while i < 3 {
+        parallel {
+            let a = make(i)
+            let b = make(i + 1)
+        }
+        take(a)
+        take(b)
+        i += 1
+    }
+}
+
+fn in_a_parallel_for(lists: &mut List<List<String>>) kills lists[*]@items lends lists {
+    parallel for &mut names in lists {
+        for _ in 0..2 {
+            parallel {
+                idle()
+                let r = make(1)
+            }
+            names.push(r)
+        }
+    }
+}
+
+fn twice_in_one_pass() {
+    for i in 0..3 {
+        parallel {
+            idle()
+            let r = make(i)
+        }
+        take(r)
+        take(r)
+    }
+}

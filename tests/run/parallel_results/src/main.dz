@@ -110,7 +110,31 @@ fn all_well() !-> i32 {
     return a + b
 }
 
+/// In a loop the block binds anew on every pass, so what one pass's `let` moved out is not
+/// missing on the next (T-0545).
+fn each_pass() {
+    for i in 0..3 {
+        parallel {
+            noop()
+            let r = pass_name(i)
+            let name = label(i)
+        }
+        println!("{} {}", r, name)
+    }
+}
+
+fn noop() {}
+
+fn pass_name(i: i32) -> String {
+    return format!("pass {}", i)
+}
+
+fn label(i: i32) -> String {
+    return format!("label {}", i * 10)
+}
+
 fn main() {
+    each_pass()
     let mut xs = List<i32>()
     for i in 0..1000 {
         xs.push(i * 3 - 500)
