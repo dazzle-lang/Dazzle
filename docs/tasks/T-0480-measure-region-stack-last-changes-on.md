@@ -107,6 +107,13 @@ Still open:
 - **`words`, `parse_then_build` and `nbody`:** 5%, 6% and 7% slower than v040. `nbody`
   barely allocates, so its 7% is not region memory.
 
+## The commits up to b6cb22b9, 2026-12-11
+
+`python tools/bench_ab.py --base c17192dc` on another Windows machine (i5-13500, clang 21.1),
+over T-0544 to T-0559, including T-0547, T-0550, T-0551 and T-0556: the whole suite within
+noise but for `ecs_frames`' buffered form, which T-0550 made 6% faster and 1.3 MiB higher at
+its peak (its task has the table). The thresholds below were not run.
+
 ## Thresholds only Windows can judge (T-0554, 2026-12-10)
 
 T-0554 changed each of the region allocator's thresholds in turn on Linux. These moved

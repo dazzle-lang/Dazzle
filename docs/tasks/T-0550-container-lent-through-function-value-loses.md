@@ -40,6 +40,28 @@ the refusal before the change, with or without nested loops, a constructor or a 
 `sends`; what else `ecs_frames` does that makes the pair stored was not found, so the test is
 on the program that showed it.
 
+## Measured on Windows, 2026-12-11
+
+This landed before `tools/bench_ab.py` (T-0553), so it was not measured when committed. It
+turned up when every commit from `c17192dc` to `b6cb22b9` was run on Windows (i5-13500, clang
+21.1, `--release`). There, the `ecs_frames` buffered rows were the only change: neither
+`nbody`'s 1.088x in the first run (0.998x over 11) nor any other program changed. The base
+was moved to this commit's parent (`2bc2ec22~1`), where the change shows, and to this
+commit, where it does not, so the change is this commit's alone:
+
+| `ecs_frames` | ms before | ms after | MiB before | MiB after | faults before | faults after |
+|---|---|---|---|---|---|---|
+| fresh buffered | 292.7 | 275.1 (0.940x) | 14.3 | 15.7 | 107,749 | 87,317 |
+| kept buffered | 221.6 | 222.2 | 14.4 | 13.2 | 3,840 | 3,492 |
+
+The other `ecs_frames` rows did not move. This is what the change was for: the buffer is in
+`run_buffered`'s region, not on the heap, so a frame makes no heap calls for it and touches
+no fresh heap pages. The fresh world's peak is 1.3 MiB higher, about what the buffer's arrays
+grow through. The region keeps the blocks a growing array leaves until it reuses them or
+ends, where the heap hands them back at once. That reading has not been checked with
+`dz placements` or a profile. The kept world, whose region already holds what the buffer
+grows into, peaks 1.2 MiB lower.
+
 ## Where the code is
 
 | Piece | Location |
