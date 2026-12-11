@@ -199,7 +199,8 @@ pub struct Gen<'a> {
     helper_defs: String,
     /// The trait tables, after the functions they point at are declared.
     vtable_defs: String,
-    unsupported: Vec<String>,
+    /// What the backend does not build yet, and where, when it knows.
+    unsupported: Vec<(String, Option<(dz_span::FileId, dz_span::Span)>)>,
     /// The root module, when it has no `main` to build a program around.
     no_main: Option<String>,
     /// String literals, deduplicated.
@@ -476,7 +477,7 @@ pub fn emit(
             Some(p) => {
                 fresh.natives.insert(format!("dz_native_{n}"), p.to_owned());
             }
-            None => g.unsupported.push(format!("the native function `{n}`")),
+            None => g.unsupported.push((format!("the native function `{n}`"), None)),
         }
     }
     fresh.types = std::mem::take(&mut g.types.defs).into_iter().collect();
@@ -581,17 +582,18 @@ pub fn emit(
         );
     }
     let mut seen = HashSet::new();
-    for u in g.unsupported.into_iter().filter(|u| seen.insert(u.clone())) {
-        diagnostics.push(
-            dz_diag::Diagnostic::error(
-                dz_diag::codes::CODEGEN_UNSUPPORTED,
-                format!("{u}: the C backend does not build this yet"),
-            )
-            .with_help(
-                "this is a gap in the compiler, not a mistake in the program: please \
-                 report it",
-            ),
+    for (u, at) in g.unsupported.into_iter().filter(|(u, _)| seen.insert(u.clone())) {
+        let mut d = dz_diag::Diagnostic::error(
+            dz_diag::codes::CODEGEN_UNSUPPORTED,
+            format!("{u}: the C backend does not build this yet"),
         );
+        // Where it is, so a user can find the line (T-0546): a gap had no label at all.
+        if let Some((file, span)) = at {
+            d = d.with_label(dz_diag::Label::primary(file, span, "not built yet"));
+        }
+        diagnostics.push(d.with_help(
+            "this is a gap in the compiler, not a mistake in the program: please report it",
+        ));
     }
     Emitted { files, sources, diagnostics, pieces: fresh, facts: records, reflects }
 }
@@ -1046,7 +1048,7 @@ impl<'a> Gen<'a> {
     }
 
     fn unsupported(&mut self, what: String) {
-        self.unsupported.push(what);
+        self.unsupported.push((what, None));
     }
 
     /// A module's name as part of a C identifier.

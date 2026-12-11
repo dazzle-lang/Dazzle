@@ -2,12 +2,24 @@
 id: T-0546
 title: A call through a function value in a parallel block checks clean, then the C backend refuses it
 milestone: M19
-status: open
+status: done
 kind: bug
 area: backend
 ---
 
-**Needs no input.** Found on 2026-12-10. §22.12 gives a list of systems typed `fn(w: &mut
+**Done on 2026-12-11.** `parallel`'s lowering builds a call through a function value as it does
+one by name (`parallel_value_job`): the value is evaluated first, as a call's callee is, and
+goes into the job struct as its first field beside the arguments; the job's thunk calls
+through it, and through a `view fn` with its captures (`call_view_fn`'s two forms), and
+writes the result to the `let` after the block as the named path does
+(`parallel_result`, now shared). DZ0801 now has a label: the lowering keeps the span of the
+expression it is in (`at`), and every gap reported points at it; the two `parallel` gaps
+point at the call. `tests/run/parallel_systems` runs a system given two worlds through a
+function value, and a plain function's result and a closure's from one block; clean under
+clang and gcc, debug and release. No program in the corpus still reaches a DZ0801, so the
+label is checked by reading the code, not by a test.
+
+Found on 2026-12-10. §22.12 gives a list of systems typed `fn(w: &mut
 World) lends w`, and a function value of that type is a call like any other, so a block
 may run one:
 

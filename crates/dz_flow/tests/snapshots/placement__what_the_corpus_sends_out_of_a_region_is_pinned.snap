@@ -175,8 +175,9 @@ tests/run/parallel_results
   src/main.dz:95:20 noisy  heap: given to a call in `parallel`
   src/main.dz:99:21 noisy  heap: given to a call in `parallel`
 tests/run/parallel_systems
-  src/main.dz:68:21 World  shared region: `main`, lent to another thread
-  src/main.dz:70:71 List<f64>  heap: stored in `world` on every pass of a loop
+  src/main.dz:104:65 List<f64>  heap: stored in `other` on every pass of a loop
+  src/main.dz:106:21 World  shared region: `main`, lent to another thread
+  src/main.dz:108:71 List<f64>  heap: stored in `world` on every pass of a loop
 tests/run/process
   src/main.dz:14:29 Process::env  heap: used by an operator
   src/main.dz:15:26 Process::env  heap: used by an operator

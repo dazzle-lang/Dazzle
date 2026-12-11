@@ -1367,3 +1367,18 @@ fingerprint goes into the body cache's key, since a body's findings now depend o
 bodies. A conflict prefers a pair that both write, so two such calls are said as two writes.
 `tests/flow/rc_written_unseen.dz` holds every program found, refused, beside reads that stay
 side by side.
+
+
+## A `parallel` call through a function value (T-0546; 2026-12-11)
+
+A `parallel` block whose call went through a function value, a system of a list of them
+(§22.12), checked clean and then stopped `dz build` with a DZ0801 that named no line. The
+lowering made jobs only for calls by name. `parallel_value_job` now evaluates the value first,
+as a call's callee is, and stores it in the job beside the arguments; the job's thunk calls
+through it, a `view fn` with its captures as `call_view_fn` does, and writes a result to the
+`let` after the block through the same `parallel_result` as a named call.
+
+Every DZ0801 had no label, so a gap in the backend named no place in the program. The
+lowering now keeps the span of the expression it is in, and a gap points at it. That is the
+closest expression, not always the one at fault: it is the best the backend can do without
+threading a span into every `unsupported`.

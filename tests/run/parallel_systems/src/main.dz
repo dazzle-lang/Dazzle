@@ -64,7 +64,45 @@ fn drive(w: &mut World) kills w.bodies[*].trail@items lends w {
     f(&mut w)
 }
 
+/// A system that only writes what it is lent, in place.
+fn slow_down(w: &mut World) lends w {
+    parallel for &mut b in w.bodies {
+        b.speed = b.speed * 0.5
+    }
+}
+
+/// A block runs a function value it is given, once for each world (T-0546).
+fn run_both(f: fn(w: &mut World) lends w, w1: &mut World, w2: &mut World) lends (w1, w2) {
+    parallel {
+        f(w1)
+        f(w2)
+    }
+}
+
+fn speed_of(w: &World) -> f64 {
+    let mut total: f64 = 0.0
+    for &b in w.bodies {
+        total += b.speed
+    }
+    return total
+}
+
+/// A block's calls through function values hand back their results, a plain function's
+/// and a closure's, which reads what it captured (T-0546).
+fn speeds(f: fn(w: &World) -> f64, w1: &World, w2: &World, scale: f64) -> f64 {
+    let scaled = fn(w: &World) -> f64 { return speed_of(w) * scale }
+    parallel {
+        let a = f(w1)
+        let b = scaled(w2)
+    }
+    return a + b
+}
+
 fn main() {
+    let mut other = World()
+    for i in 0..10 {
+        other.bodies.push(Body{ x: 0.0, speed: i as f64, trail: List<f64>() })
+    }
     let mut world = World()
     for i in 0..1000 {
         world.bodies.push(Body{ x: 0.0, speed: (i % 7) as f64, trail: List<f64>() })
@@ -83,4 +121,7 @@ fn main() {
         steps += b.trail.len()
     }
     println!("{} bodies, {} moved, {} recorded, {} names", world.bodies.len(), total, steps, world.names.len())
+    println!("speeds {}", speeds(speed_of, &world, &other, 2.0))
+    run_both(slow_down, &mut world, &mut other)
+    println!("slowed {}", speeds(speed_of, &world, &other, 2.0))
 }

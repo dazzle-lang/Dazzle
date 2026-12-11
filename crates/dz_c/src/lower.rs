@@ -324,6 +324,8 @@ struct Lower<'g, 'a> {
     /// argument it passes in `call_arg_tys`, for the job's argument struct.
     want_arg_tys: bool,
     call_arg_tys: Option<Vec<String>>,
+    /// The expression being lowered, for a gap's diagnostic to point at (T-0546).
+    at: dz_span::Span,
     /// The fields a constructor's opening assignments build (T-0263): their targets, which
     /// are initialised, with no old value to drop.
     ctor_init_targets: Vec<ExprId>,
@@ -401,6 +403,7 @@ pub fn lower(g: &mut Gen<'_>, body: &Body, name: &str) -> Lowered {
         self_ptr: None,
         want_arg_tys: false,
         call_arg_tys: None,
+        at: dz_span::Span::DUMMY,
         ctor_init_targets: Vec::new(),
         stmt_out_depth: 1,
         stmt_scope_depth: 0,
@@ -707,7 +710,8 @@ impl<'g, 'a> Lower<'g, 'a> {
     }
 
     fn unsupported(&mut self, what: impl Into<String>) -> Expr {
-        self.g.unsupported(what.into());
+        let at = (self.at != dz_span::Span::DUMMY).then_some((self.body.file, self.at));
+        self.g.unsupported.push((what.into(), at));
         Expr::raw("0")
     }
 
@@ -4197,6 +4201,13 @@ impl<'g, 'a> Lower<'g, 'a> {
     }
 
     fn expr(&mut self, e: ExprId) -> Expr {
+        let outer = std::mem::replace(&mut self.at, self.body.expr(e).span);
+        let v = self.expr_here(e);
+        self.at = outer;
+        v
+    }
+
+    fn expr_here(&mut self, e: ExprId) -> Expr {
         // `x.clone()` is `x` marked as copied (spec §6.3): its copy, made from where it is.
         if self.body.is_clone(e) {
             let ty = self.ty(e).clone();
@@ -6726,6 +6737,16 @@ impl<'g, 'a> Lower<'g, 'a> {
             if !matches!(self.body.expr(c).kind, ExprKind::Call { .. }) {
                 continue;
             }
+            // Through a function value, a system of §22.12's list (T-0546).
+            if let ExprKind::Call { callee: hir::Callee::Value(f), args } = &self.body.expr(c).kind
+            {
+                let (f, args) = (*f, args.clone());
+                let result = results.get(i).copied().flatten();
+                if let Some(job) = self.parallel_value_job(c, f, &args, result) {
+                    jobs.push(job);
+                }
+                continue;
+            }
             self.want_arg_tys = true;
             self.call_arg_tys = None;
             let call = self.expr(c);
@@ -6738,6 +6759,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     (f, vals, tys)
                 }
                 _ => {
+                    self.at = self.body.expr(c).span;
                     self.unsupported("a call in a `parallel` block other than of a function");
                     continue;
                 }
@@ -6748,18 +6770,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                 let placement = self.g.allocator_ptr();
                 tys.push(self.g.c_ty(&placement));
             }
-            let result = results.get(i).copied().flatten().map(|r| {
-                let ty = self.body.local(r).ty.clone();
-                let c = self.g.c_ty(&ty);
-                let name = self.names[r.index()].clone();
-                self.push(Stmt::Decl { ty: c.clone(), name: name.clone(), init: None });
-                if let Some(glue) = self.g.drop_glue(&ty) {
-                    let place = Expr::raw(name.clone()).addr();
-                    self.scopes.last_mut().unwrap().drops.push((place, glue));
-                    self.parallel_results.push(r);
-                }
-                (c, name)
-            });
+            let result = results.get(i).copied().flatten().map(|r| self.parallel_result(r));
             // Named after the function it is in, not numbered across the program, so that a
             // module's C does not depend on what was lowered before it (T-0348).
             let job = format!("{}__job{}", self.fn_c_name, self.lifted_count);
@@ -6809,6 +6820,96 @@ impl<'g, 'a> Lower<'g, 'a> {
         let run =
             Expr::call("dz_native_parallel_run", vec![Expr::raw(all), Expr::raw(n.to_string())]);
         self.push(Stmt::Expr(run));
+    }
+
+    /// The local a `parallel` call's result is written to: declared here, and dropped with
+    /// this scope unless the `let` after the block moves it out (T-0267). Its C type and name.
+    fn parallel_result(&mut self, r: LocalId) -> (String, String) {
+        let ty = self.body.local(r).ty.clone();
+        let c = self.g.c_ty(&ty);
+        let name = self.names[r.index()].clone();
+        self.push(Stmt::Decl { ty: c.clone(), name: name.clone(), init: None });
+        if let Some(glue) = self.g.drop_glue(&ty) {
+            let place = Expr::raw(name.clone()).addr();
+            self.scopes.last_mut().unwrap().drops.push((place, glue));
+            self.parallel_results.push(r);
+        }
+        (c, name)
+    }
+
+    /// A `parallel` call through a function value (T-0546): the value is evaluated first, as
+    /// a call's callee is, and goes into the job beside the arguments (§22.3); the job's
+    /// thunk calls through it, and through a `view fn` with its captures, as `call` does.
+    fn parallel_value_job(
+        &mut self,
+        call: ExprId,
+        f: ExprId,
+        args: &[ExprId],
+        result: Option<LocalId>,
+    ) -> Option<String> {
+        let fty = self.ty(f).peeled().clone();
+        let Ty::Fn { params, ret, view, .. } = &fty else {
+            self.at = self.body.expr(call).span;
+            self.unsupported("a call in a `parallel` block through a value that is not a function");
+            return None;
+        };
+        if params.len() != args.len() {
+            self.at = self.body.expr(call).span;
+            self.unsupported(
+                "a `parallel` call through a function value with a variadic parameter",
+            );
+            return None;
+        }
+        let fv = self.expr(f);
+        let given = self.args_in_order(args);
+        let mut vals = vec![fv];
+        let mut tys = vec![self.g.c_ty(&fty)];
+        for ((v, a), p) in given.into_iter().zip(args).zip(params.iter()) {
+            let at = self.ty(*a).clone();
+            vals.push(self.coerce(v, &at, p));
+            tys.push(self.g.c_ty(p));
+        }
+        if self.g.passes_result(ret) {
+            vals.push(self.call_placement(call));
+            let placement = self.g.allocator_ptr();
+            tys.push(self.g.c_ty(&placement));
+        }
+        let result = result.map(|r| self.parallel_result(r));
+        let job = format!("{}__job{}", self.fn_c_name, self.lifted_count);
+        self.lifted_count += 1;
+        let mut fields: String =
+            tys.iter().enumerate().map(|(i, t)| format!(" {t} a{i};")).collect();
+        if let Some((c, _)) = &result {
+            let _ = write!(fields, " {c}* out;");
+        }
+        let passed: Vec<Expr> = (1..tys.len()).map(|i| Expr::raw(format!("c->a{i}"))).collect();
+        let through = Expr::raw("c->a0");
+        let called = if *view {
+            self.call_view_fn(through, params, ret, passed)
+        } else {
+            Expr::CallPtr(Box::new(through), passed)
+        };
+        let entry = self.g.types.entry(&job);
+        entry.def = format!("typedef struct {job} {{{fields} }} {job};\n");
+        entry.holds = tys.iter().map(|t| t.trim_end_matches('*').trim().to_owned()).collect();
+        let store = if result.is_some() { "*c->out = " } else { "" };
+        let _ = writeln!(self.g.helper_protos, "static void {job}_run(void* context);");
+        let _ = write!(
+            self.g.helper_defs,
+            "static void {job}_run(void* context) {{\n    {job}* c = ({job}*)context;\n    {store}{};\n}}\n\n",
+            called.text()
+        );
+        let ctx = self.fresh("job");
+        self.push(Stmt::Decl { ty: job.clone(), name: ctx.clone(), init: None });
+        for (i, v) in vals.into_iter().enumerate() {
+            let place = Expr::raw(format!("{ctx}.a{i}"));
+            self.push(Stmt::Assign { place, op: "=", value: v });
+        }
+        if let Some((_, name)) = result {
+            let place = Expr::raw(format!("{ctx}.out"));
+            self.push(Stmt::Assign { place, op: "=", value: Expr::raw(name).addr() });
+        }
+        Some(format!("{{{job}_run, &{ctx}}}"))
     }
 
     /// The pointer a polymorphic receiver is read through, when it is one: the receiver
