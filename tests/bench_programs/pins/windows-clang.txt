@@ -1,0 +1,25 @@
+# Peak memory (KiB) and page faults of each bench program on windows with clang,
+# the median of a run of tools/bench_pins.py --bless, or lo..hi where its runs
+# spread past the tolerance (T-0565). Rewritten by a run on this system only; a
+# change to a row is explained in its commit.
+# program  peak_kib  faults
+astar  11040  7853
+ecs  4100  1102
+ecs_frames  14644  4148
+ecs_frames fresh alone  12904  3404
+ecs_frames fresh buffered  15856  63437..111991
+ecs_frames kept alone  11692  3098
+ecs_frames kept buffered  13564  3492
+ecs_frames kept lent  13324  3573
+expr  87804  22523
+frame  4776  1351
+frame_systems  22512  13944
+frame_temps  7760  2883
+generics  15992  5217
+json  152644  38409
+load_once  135712  96543
+nbody  4592  1225
+parse_then_build  176460  95576
+raytrace  5124  1434
+short_threads  4084  79514
+words  29312  9124

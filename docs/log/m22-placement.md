@@ -1527,3 +1527,14 @@ holds 1.9 MiB more, its recurring peak. T-0550, landed before the gate, was meas
 faster on `ecs_frames`' buffered form, 1.3 MiB more at its peak. That form still faults
 420 pages a frame in a region, which is not the discard or the decay: T-0564. Tables in
 T-0480 and `docs/memory.md` section 12.
+
+## T-0565: CI holds peak memory and page faults (2026-12-11)
+
+`tools/bench_pins.py`, a step on every row of CI's matrix. It holds each bench program's
+median peak and faults, `ecs_frames`' forms included, to `tests/bench_programs/pins/`, per
+system and compiler, and fails on a move either way. Time is left to `bench_ab.py`: a runner
+moves it too much, while peak and faults move by a few pages. The first pins showed that
+`ecs_frames fresh buffered` faults in modes, 63, 87 or 112 thousand times for one binary and
+input. That row is pinned as a range, and the modes are T-0564's first lead. Windows is pinned
+with clang and `cl`. Linux and macOS get their pins from the first CI run, whose log prints
+them.

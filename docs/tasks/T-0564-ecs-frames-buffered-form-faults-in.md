@@ -36,6 +36,17 @@ of each.
 - **Not the decay** (`SCOPE_DECAY`, trimming free slots after 16 low endings): a build with it
   off, the same faults (87,313 against 87,873).
 
+## It has modes
+
+The same binary with the same input does not fault the same each run. Fifteen runs on
+2026-12-11 (clang, Windows): ten at about 87,500 faults (0.262–0.277 s), five at about
+63,450 (0.252–0.256 s). In nine runs by `tools/bench_pins.py`, one went as high as 112,000,
+with `cl` 110,600. Nothing else in the suite varies by more than a few faults. Something that
+changes from run to run decides it, likely an address: ASLR moves where the slots and the
+chunks are. That is the first lead: what in the slot or spare paths depends on an address
+(alignment to a slot's size, a hash of a pointer, a page boundary), and why the low mode
+still faults 300 pages a frame more than the kept form.
+
 ## Where to look
 
 The alone form does the same work in the same kind of region (`run_alone`'s, also one-off):

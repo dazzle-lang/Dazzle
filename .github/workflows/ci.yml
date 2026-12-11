@@ -300,6 +300,20 @@ jobs:
       - name: dz bench
         run: cargo run -p dz -- bench tests/bench
 
+      # Every bench program's peak memory and page faults, held to what this row pinned in
+      # `tests/bench_programs/pins/` (T-0565): a change to where memory goes that makes some
+      # other program worse fails here, on the system where it does. Time is not held; it
+      # moves too much on a runner. A failure prints the pin file to commit once each moved
+      # row is explained.
+      # PowerShell, not bash: Git Bash would turn the msvc row's `DZ_CFLAGS=/WX` into a path
+      # (`C:/Program Files/Git/WX`), which `cl` warns about and ignores.
+      - name: Peak memory and page faults
+        shell: pwsh
+        run: |
+          $py = if ($IsWindows) { "python" } else { "python3" }
+          & $py tools/bench_pins.py --cc $env:DZ_CC
+          exit $LASTEXITCODE
+
       # The TCC a release ships (T-0347), built as the release builds it and put where `dz`
       # finds a release's, `lib/tcc/` beside the folder `dz` is in; then every C program
       # through it with no compiler named. Last, and taken away after, so nothing above ran

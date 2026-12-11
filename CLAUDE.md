@@ -332,7 +332,12 @@ These are load-bearing. Breaking one is a real regression even if tests still pa
   or in a shared region also changes `dz_flow`'s
   `what_the_corpus_sends_out_of_a_region_is_pinned` snapshot (T-0552). Read every line of
   its diff before accepting it: a line that moved to the heap is a regression unless the
-  task says why.
+  task says why. CI then holds every bench program's peak memory and page faults on each
+  system and compiler, `tests/bench_programs/pins/` (T-0565): run `python3
+  tools/bench_pins.py` before pushing such a change. A row that moves, better or worse, fails
+  it, and the pin file it prints is committed with the change only once the task explains
+  each moved row. Pins are made by a run on their own system: a Linux or macOS row moved
+  by a change made on Windows is re-pinned from that CI run's log, never guessed.
 - **After a push, check CI** (`gh run list --branch master`) and fix a red `master` before
   starting anything else. A push cancels the run before it, so a failure can sit behind
   cancelled runs; the SessionStart hook (`tools/hooks/ci_status.py`) prints `master`'s latest
