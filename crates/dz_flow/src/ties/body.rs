@@ -3936,24 +3936,14 @@ impl Analysis<'_> {
             return false;
         };
         let body = self.body;
-        let mut parent: HashMap<ExprId, ExprId> = HashMap::new();
-        for i in 0..body.exprs.len() as u32 {
-            for c in crate::storing::children(body, ExprId(i)) {
-                parent.insert(c, ExprId(i));
-            }
-        }
+        let parent = crate::placement::value_parents(body);
         // `format!`'s text is stored as the macro's value (T-0149).
-        let mut top = crate::placement::formatted_by(body, call).unwrap_or(call);
-        while let Some(&p) = parent.get(&top) {
-            if !crate::placement::holds_part(body, self.res, p, top) {
-                break;
-            }
-            top = p;
-        }
+        let from = crate::placement::formatted_by(body, call).unwrap_or(call);
+        let top = crate::placement::held_top(body, self.res, &parent, from);
         // The argument itself, or a `let`'s value moved into the call as surely
         // ([`crate::storing::stored_after_let`]).
         let (p, i) = match parent.get(&top) {
-            Some(&p) => {
+            Some(&(p, _)) => {
                 let hir::ExprKind::Call { args, .. } = &body.expr(p).kind else { return false };
                 let Some(i) = args.iter().position(|a| *a == top) else { return false };
                 (p, i)
@@ -3981,19 +3971,8 @@ impl Analysis<'_> {
     fn grown_each_pass(&self, call: ExprId, frame: usize) -> bool {
         let Some(regions) = &self.regions else { return false };
         let body = self.body;
-        let mut parent: HashMap<ExprId, ExprId> = HashMap::new();
-        for i in 0..body.exprs.len() as u32 {
-            for c in crate::storing::children(body, ExprId(i)) {
-                parent.insert(c, ExprId(i));
-            }
-        }
-        let mut top = call;
-        while let Some(&p) = parent.get(&top) {
-            if !crate::placement::holds_part(body, self.res, p, top) {
-                break;
-            }
-            top = p;
-        }
+        let parent = crate::placement::value_parents(body);
+        let top = crate::placement::held_top(body, self.res, &parent, call);
         let Some(y) = crate::storing::grown_by(body, self.table, self.res, top) else {
             return false;
         };

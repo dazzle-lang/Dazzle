@@ -1503,3 +1503,13 @@ The user's call, once the shared region measured no dearer than an ordinary one 
 (`ecs_frames` lent 1.110 ms and 11.1 MiB a frame, buffered 1.122 ms and 12.0 MiB). A world
 kept in a region uses a command buffer (T-0549). Reopened if Windows differs; then a property
 of the world's type first.
+
+## The region check follows an arm's value out, as the proposer does (T-0563; 2026-12-11)
+
+The roguelike's gear names, each made on every pass of `read_armoury`'s loop as an arm's
+value, kept by a `let` and pushed into a list that keeps everything, were placed by the
+proposer where the caller keeps the armoury and refused by the region check, whose loop
+rules climbed only through what holds a value and stopped at the arm. Safe, since a refusal
+is the heap, but `master` failed the test that the two agree. Both now climb out of a block
+to the `switch`, `if` or `or` it is the value of (`placement::value_parents`, `held_top`).
+`bench_ab`: the same instructions on every program.

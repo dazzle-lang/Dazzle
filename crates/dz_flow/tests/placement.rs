@@ -2116,6 +2116,42 @@ fn main() {
     }
 }
 
+/// An arm's value kept by a `let` and pushed on every pass into a list that keeps
+/// everything is built where the list lives: the region check climbs out of the arm to the
+/// `switch` and its `let`, as the proposer does, and accepts it (T-0563). It stopped at the
+/// arm's value and refused every one, so the roguelike's gear names kept the heap.
+#[test]
+fn an_arm_value_kept_by_a_let_and_pushed_is_built_where_the_list_lives() {
+    let a = analyse(
+        r#"
+fn named(n: i32) -> List<String> {
+    let mut out = List<String>()
+    for i in 0..n {
+        let name = switch i % 2 {
+            case 0 { String("even") }
+            default { String("odd") }
+        }
+        out.push(name)
+    }
+    return out
+}
+fn main() {
+    println!("{}", named(3).len())
+}
+"#,
+    );
+    let p = place(&a, Proposer::Rules);
+    assert_eq!(
+        decisions(&a, &p, "named"),
+        [
+            "List<String>: result: where `named`'s caller keeps it",
+            "String: result: where `named`'s caller keeps it",
+            "String: result: where `named`'s caller keeps it"
+        ]
+    );
+    assert!(body(&a, &p, "named").demoted().is_empty());
+}
+
 /// A value stored into a container is built where the container lives, and the region
 /// check follows it back out: popped and kept elsewhere, or lent out with the container as
 /// `&mut`, it keeps the heap. On every pass of a loop it goes there only when the container

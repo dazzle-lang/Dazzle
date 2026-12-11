@@ -366,9 +366,9 @@ tests/bench_programs/load_once
 tests/bench_programs/parse_then_build
   src/main.dz:58:17 build  heap: assigned to `world` on every pass of a loop
 tests/bench_programs/roguelike_frames
-  src/main.dz:297:21 World  heap: assigned to `world` on every pass of a loop
-  src/main.dz:313:19 world.autopilot  heap: stored in `world` on every pass of a loop
-  src/main.dz:316:21 World  heap: assigned to `world` on every pass of a loop
+  src/main.dz:298:21 World  heap: assigned to `world` on every pass of a loop
+  src/main.dz:314:19 world.autopilot  heap: stored in `world` on every pass of a loop
+  src/main.dz:317:21 World  heap: assigned to `world` on every pass of a loop
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 

@@ -209,6 +209,70 @@ pub(crate) fn holds_part(body: &Body, res: &Resolution, parent: ExprId, e: ExprI
     }
 }
 
+/// Every expression's parent, as [`crate::storing::children`] gives them, with one more
+/// edge each from a block's value to the `switch`, `if`, `if let`, `or` or plain block it
+/// is the value of, marked `true`: that one holds the value whole, moved out of its block,
+/// as the proposer's `valued_by` follows it (T-0334). A formatting macro's body is not one.
+pub(crate) fn value_parents(body: &Body) -> HashMap<ExprId, (ExprId, bool)> {
+    let mut up = HashMap::new();
+    for i in 0..body.exprs.len() as u32 {
+        let p = ExprId(i);
+        for c in crate::storing::children(body, p) {
+            up.insert(c, (p, false));
+        }
+        if matches!(body.ty(p), Ty::Void | Ty::Never | Ty::Error) {
+            continue;
+        }
+        let mut valued = |b: BlockId| {
+            if let Some(&s) = body.block(b).stmts.last() {
+                if let hir::StmtKind::Expr(v) = body.stmt(s).kind {
+                    up.insert(v, (p, true));
+                }
+            }
+        };
+        match &body.expr(p).kind {
+            hir::ExprKind::Block(b) => valued(*b),
+            hir::ExprKind::If { then, else_branch, .. }
+            | hir::ExprKind::IfLet { then, else_branch, .. } => {
+                valued(*then);
+                if let Some(b) = else_branch {
+                    valued(*b);
+                }
+            }
+            hir::ExprKind::Switch { arms, default, .. } => {
+                for arm in arms {
+                    valued(arm.body);
+                }
+                if let Some(b) = default {
+                    valued(*b);
+                }
+            }
+            hir::ExprKind::Or { clause: hir::OrClause::Block { body: b, .. }, .. } => valued(*b),
+            _ => {}
+        }
+    }
+    up
+}
+
+/// What holds `e`'s value as its own, climbed as far as anything does: through
+/// [`holds_part`], and out of a block to the expression it is the value of
+/// ([`value_parents`]). The loop rules of the region check climb this way, as the proposer
+/// does, so the check accepts what the proposer places (T-0563).
+pub(crate) fn held_top(
+    body: &Body,
+    res: &Resolution,
+    up: &HashMap<ExprId, (ExprId, bool)>,
+    mut e: ExprId,
+) -> ExprId {
+    while let Some(&(p, valued)) = up.get(&e) {
+        if !valued && !holds_part(body, res, p, e) {
+            break;
+        }
+        e = p;
+    }
+    e
+}
+
 /// Whether `e` is a field of `self`, by fields alone: `m_items`, `self.a.b`. What a
 /// constructor builds there lives where the value it makes is placed.
 pub(crate) fn self_field(body: &Body, e: ExprId) -> bool {
