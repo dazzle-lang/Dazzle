@@ -1147,8 +1147,9 @@ pub struct Circle : Drawable {
     pub radius: i32 = 2
 
     pub override fn area(&self) -> i32 {
-        // `protected` is reachable from a derived type, and so is the base's own field.
-        return radius * radius * scale + depth
+        // `protected` is reachable from a derived type, and so is the base's own field,
+        // bare or through `self` (T-0570).
+        return radius * radius * scale + depth + self.depth - self.scale + scale
     }
 
     pub override fn label(&self) -> i32 {

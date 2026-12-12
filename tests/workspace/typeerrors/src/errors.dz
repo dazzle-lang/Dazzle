@@ -811,6 +811,18 @@ pub struct Abstract {
     pub fn fixed(&self) -> i32 { return 2 }
 }
 
+// A base's private field is the base's alone: a derived type does not see it (spec §4,
+// T-0570).
+pub struct Sealed {
+    m_secret: i32 = 0
+}
+
+pub struct Peeker : Sealed {
+    pub fn peek(&self) -> i32 {
+        return m_secret
+    }
+}
+
 // Abstract: inherits a body-less `virtual` and does not override it.
 pub struct StillAbstract : Abstract {
     pub n: i32 = 0

@@ -5,6 +5,16 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A derived struct does not see its base's private fields (T-0570; 2026-12-12)
+
+§4 gives a private field to its struct's own methods and `protected` to those that inherit,
+and a derived struct's methods read a base's private field three ways. `self.m_id` and a
+literal's `m_id: 5` were checked against the derived struct, whose fields begin with copies of
+its bases'; they are now checked against the struct that declares the field (`field_declarer`).
+A bare `m_id` passed `dz check` and failed `dz build` with DZ0801, since the checker left it out
+of scope and the name then fell through without a word; it is DZ0506 now. The help names
+`protected` when the code is in a type that inherits.
+
 ## A number nothing types must fit an `i32` (T-0571; 2026-12-12)
 
 `let d = 3000000000` wrapped to `-1294967296`: a literal no context typed was given `i32` in the

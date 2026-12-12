@@ -963,6 +963,20 @@ impl TypeTable {
 
     /// `sym` and then each of its bases, nearest first. Stops at a cycle, which
     /// `flatten_bases` has already reported and broken (spec §7.3, 18.32).
+    /// The struct that declares the field `name` of `sym`: `sym` itself, or the base it
+    /// inherited the field from. A derived struct's fields begin with copies of its bases',
+    /// and a field's visibility is its declaring struct's to grant (spec §4, T-0570).
+    pub fn field_declarer(&self, sym: SymbolId, name: &str) -> SymbolId {
+        self.with_bases(sym)
+            .into_iter()
+            .find(|x| {
+                self.struct_sig(*x).is_some_and(|s| {
+                    s.fields[s.inherited.min(s.fields.len())..].iter().any(|f| f.name == name)
+                })
+            })
+            .unwrap_or(sym)
+    }
+
     pub fn with_bases(&self, sym: SymbolId) -> Vec<SymbolId> {
         let mut chain = vec![sym];
         let mut at = self.struct_sig(sym).and_then(|s| s.base);

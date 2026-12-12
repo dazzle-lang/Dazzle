@@ -7671,7 +7671,10 @@ impl<'a, 'c> Body<'a, 'c> {
             let _ = base_span;
             return (Ty::Error, None);
         };
-        self.check_member_visible(sym, &field.name, field.vis, field.span, name.span, "field");
+        // A base's field is the base's to show: a private one is not the derived type's
+        // (spec §4, T-0570).
+        let declarer = self.cx.table.field_declarer(sym, &field.name);
+        self.check_member_visible(declarer, &field.name, field.vis, field.span, name.span, "field");
         (self.cx.instantiate(sym, &args, &field.ty), Some(index))
     }
 
@@ -9424,6 +9427,11 @@ impl<'a, 'c> Body<'a, 'c> {
                 "`protected` is visible to `{owner_name}` and the types that inherit from \
                  it, and to nothing else — inherit from `{owner_name}`, or mark this \
                  {what} `pub` (spec §4, §7.3)"
+            ),
+            // A type that inherits it is what `protected` opens a member to.
+            _ if self.self_ty.is_some_and(|s| self.cx.table.inherits_from(s, owner)) => format!(
+                "this {what} is private to `{owner_name}`, and a type that inherits from it \
+                 does not see it; mark it `protected` to open it to them (spec §4, §7.3)"
             ),
             _ => format!("this {what} is private to `{owner_name}`; mark it `pub` or `pub(module)` (spec §4)"),
         };
@@ -11636,6 +11644,32 @@ impl<'a, 'c> Body<'a, 'c> {
                 };
                 return self.mk(e, l.ty.clone(), kind);
             }
+            // A field of `self` that is not in scope bare is one its method may not see: a
+            // base's private field, which the resolver let through for the checker to judge
+            // (spec §4, §7.3). Without this it became an error no one reported, and the
+            // build failed on it (T-0570).
+            if let Some(Ty::Named { sym, .. }) = self.self_local_ty.clone() {
+                let field = self
+                    .cx
+                    .table
+                    .struct_sig(sym)
+                    .and_then(|s| s.fields.iter().find(|f| f.name == first.name.name).cloned());
+                if let Some(f) = field {
+                    let declarer = self.cx.table.field_declarer(sym, &f.name);
+                    let errors = self.cx.diags.len();
+                    self.check_member_visible(
+                        declarer,
+                        &f.name,
+                        f.vis,
+                        f.span,
+                        first.name.span,
+                        "field",
+                    );
+                    if self.cx.diags.len() > errors {
+                        return self.mk(e, Ty::Error, hir::ExprKind::Error);
+                    }
+                }
+            }
             if dz_resolve::BUILTIN_FNS.contains(&first.name.name.as_str()) {
                 // Only meaningful when called; `call` handles that before reaching here.
                 return self.mk(e, Ty::Error, hir::ExprKind::Error);
@@ -12214,6 +12248,7 @@ impl<'a, 'c> Body<'a, 'c> {
             let (decl_name, decl_vis, decl_span, decl_ty) =
                 (field.name.clone(), field.vis, field.span, field.ty.clone());
             if let Some(sym) = vis_owner {
+                let sym = self.cx.table.field_declarer(sym, &decl_name);
                 self.check_member_visible(sym, &decl_name, decl_vis, decl_span, name.span, "field");
             }
             let want = self.subst(&decl_ty);

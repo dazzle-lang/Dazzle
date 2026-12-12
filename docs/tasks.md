@@ -509,7 +509,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 
-## none — not scheduled (56 open)
+## none — not scheduled (55 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -527,7 +527,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0430](tasks/T-0430-build-parses-resolves-type-checks-whole.md)** A build parses, resolves and type-checks the whole program again after an edit · deferral, driver
 - **[T-0530](tasks/T-0530-using-c-library-patterns-examples-needed.md)** "Using a C library: the patterns the examples needed, documented" · feature, llm-tooling
 - **[T-0532](tasks/T-0532-std-own-memory-has-tests-its.md)** std's own memory has tests of its own: the arenas and the heap, one call at a time · feature, stdlib
-- **[T-0570](tasks/T-0570-derived-struct-methods-read-base-private.md)** A derived struct's methods read a base's private fields, even from another module · bug, checker
 - **[T-0572](tasks/T-0572-or-on-str-or-t-held.md)** `or` on a `(&str)?` or `(&[]T)?` held in a local or a parameter needs `unsafe` · bug, ownership
 - **[T-0573](tasks/T-0573-t-two-words-in-c-where.md)** A `(&T)?` is two words in C where the spec makes it one pointer · bug, codegen
 - **[T-0574](tasks/T-0574-t-accepted-as-parameter-type.md)** `(^T)?` is accepted as a parameter type · bug, checker

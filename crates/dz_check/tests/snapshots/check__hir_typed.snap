@@ -30516,15 +30516,24 @@ body method Circle::area -> i32
   block
     return: !
       binary +: i32
-        binary *: i32
-          binary *: i32
-            field #2: i32
-              local _0 self: Circle
-            field #2: i32
+        binary -: i32
+          binary +: i32
+            binary +: i32
+              binary *: i32
+                binary *: i32
+                  field #2: i32
+                    local _0 self: Circle
+                  field #2: i32
+                    local _0 self: Circle
+                field #1: i32
+                  local _0 self: Circle
+              field #0: i32
+                local _0 self: Circle
+            field #0: i32
               local _0 self: Circle
           field #1: i32
             local _0 self: Circle
-        field #0: i32
+        field #1: i32
           local _0 self: Circle
 body method Circle::label -> i32
   param _0 self: Circle

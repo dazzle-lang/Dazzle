@@ -1,0 +1,42 @@
+// expect: DZ0506, DZ0506, DZ0506, DZ0506
+//
+// A private field is visible only inside its own struct's methods; `protected` is what opens
+// one to the structs that inherit it (spec §4, T-0570). A derived struct's method reaching
+// the base's private `m_id`, bare, through `self`, from outside the derived struct and in a
+// literal of the derived struct, is refused each time. The base's `protected` and `pub` fields
+// and its own methods are not.
+
+struct Base {
+    m_id: i32 = 1
+    protected m_kept: i32 = 2
+    pub shown: i32 = 3
+
+    pub fn id(&self) -> i32 {
+        return m_id + self.m_id
+    }
+}
+
+struct Derived : Base {
+    m_own: i32 = 4
+
+    pub fn bare(&self) -> i32 {
+        return m_id
+    }
+
+    pub fn through_self(&self) -> i32 {
+        return self.m_id
+    }
+
+    pub fn allowed(&self) -> i32 {
+        return m_kept + self.m_kept + shown + m_own + self.id()
+    }
+
+    pub fn built() -> Derived {
+        return Derived{ m_id: 5 }
+    }
+}
+
+fn main() {
+    let d = Derived{}
+    println!("{} {} {} {}", d.bare(), d.through_self(), d.allowed(), d.m_id)
+}
