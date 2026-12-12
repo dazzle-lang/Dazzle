@@ -174,3 +174,19 @@ fn a_cmake_recipe_refuses_the_keys_that_build_from_source() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A recipe named `libc` clashes with the standard library's, which the compiler makes and no
+/// manifest holds: the error says so, and points at nothing in `std`'s sources (T-0594).
+#[test]
+fn a_recipe_named_like_std_s_own_is_refused_at_the_recipe_alone() {
+    let manifest = "[module]\nname = \"app\"\nsources = [\"src/*.dz\"]\n\n\
+        [cpp.libs.libc]\nimport = [\"stdlib.h\"]\n";
+    let dir =
+        project("libc_recipe", &[("dazzle.toml", manifest), ("src/main.dz", "fn main() {}\n")]);
+    let analysis = analyse_with(&dir, &|_| None, Mode::Build);
+    let clashes: Vec<_> = analysis.diags.iter().filter(|d| d.code == Some("DZ0004")).collect();
+    assert_eq!(clashes.len(), 1, "{clashes:?}");
+    assert_eq!(clashes[0].message, "library `libc` is the standard library's");
+    assert_eq!(clashes[0].labels.len(), 1, "{:?}", clashes[0].labels);
+    let _ = std::fs::remove_dir_all(&dir);
+}

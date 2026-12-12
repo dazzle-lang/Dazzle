@@ -966,11 +966,25 @@ pub fn load_for(
     }
 
     // Two recipes for one library would compile it twice and link its symbols twice.
-    let mut seen: HashMap<&str, (FileId, Span)> = HashMap::new();
+    let mut seen: HashMap<&str, (FileId, Span, ModuleId)> = HashMap::new();
     for m in &modules {
         for lib in &m.cpp.libs {
             match seen.get(lib.name.as_str()) {
-                Some(&(first_file, first_span)) => diags.push(
+                // The standard library's recipe is made by the compiler and written nowhere,
+                // so there is no line to point at: say whose name it is (T-0594).
+                Some(&(_, _, first)) if first == prelude => diags.push(
+                    Diagnostic::error(
+                        codes::MANIFEST_BAD_VALUE,
+                        format!("library `{}` is the standard library's", lib.name),
+                    )
+                    .at(m.manifest, lib.name_span, "a recipe std already has")
+                    .with_help(format!(
+                        "`{}` is the C library as `std` imports it, and only `std` names it (spec \
+                         §14.2): give this recipe another name",
+                        lib.name
+                    )),
+                ),
+                Some(&(first_file, first_span, _)) => diags.push(
                     Diagnostic::error(
                         codes::MANIFEST_BAD_VALUE,
                         format!("library `{}` has two recipes", lib.name),
@@ -980,7 +994,7 @@ pub fn load_for(
                     .with_help("keep one; a module that depends on it sees its headers already (spec §15.1)"),
                 ),
                 None => {
-                    seen.insert(&lib.name, (m.manifest, lib.name_span));
+                    seen.insert(&lib.name, (m.manifest, lib.name_span, m.id));
                 }
             }
         }
