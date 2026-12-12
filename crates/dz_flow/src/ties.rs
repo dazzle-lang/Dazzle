@@ -934,8 +934,8 @@ fn or_pointer(ty: &Ty) -> bool {
     match ty {
         Ty::Ptr { .. } | Ty::OwnPtr { .. } | Ty::RawCStr => true,
         // Not `(&T)?`, a reference or nothing: it is never untied, since only safe code makes
-        // one (T-0323).
-        Ty::Optional(i) => matches!(**i, Ty::Str | Ty::Slice { .. }),
+        // one (T-0323). Nor `(&str)?` and `(&[]T)?`, which are the same for text and a slice:
+        // they were `^str` and `^[]T`, pointers, before D-0138 (T-0572).
         _ => false,
     }
 }

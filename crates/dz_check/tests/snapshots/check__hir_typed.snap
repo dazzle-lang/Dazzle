@@ -28323,6 +28323,28 @@ body fn literals_take_their_context -> void
       bool true: bool
     let _7 h: usize
       int 0: usize
+body fn optional_views -> usize
+  param _0 text: (&str)?
+  param _1 xs: (&[]i32)?
+  block
+    let _2 t: &str
+      or: &str
+        local _0 text: (&str)?
+        return: !
+          int 0: usize
+    if-let: void
+      local _1 xs: (&[]i32)?
+      bind _3 s
+      block
+        return: !
+          binary +: usize
+            call-method Text::len: usize
+              local _2 t: &str
+            call-method Elements::len: usize
+              local _3 s: &[]i32
+    return: !
+      call-method Text::len: usize
+        local _2 t: &str
 body fn literals_at_the_ends_of_their_default -> i64
   block
     let _0 lowest: i32

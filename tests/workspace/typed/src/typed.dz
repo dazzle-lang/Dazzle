@@ -70,6 +70,16 @@ fn literals_take_their_context() {
     let h: usize = 0
 }
 
+// Text and a slice that may be absent are a reference or nothing, as `(&T)?` is: `or` and
+// `if let` take one apart in safe code, a parameter as a local (spec §5.6, D-0138, T-0572).
+fn optional_views(text: (&str)?, xs: (&[]i32)?) -> usize {
+    let t = text or return 0
+    if let s = xs {
+        return t.len() + s.len()
+    }
+    return t.len()
+}
+
 // A number nothing types is an `i32` and must fit one (spec §2.5, T-0571): the ends of the
 // range do, and a number past it does when a later use types it.
 fn literals_at_the_ends_of_their_default() -> i64 {

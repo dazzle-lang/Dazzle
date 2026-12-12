@@ -5,6 +5,12 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## `or` on a `(&str)?` or `(&[]T)?` parameter is safe (T-0572; 2026-12-12)
+
+`s or return` on a `(&str)?` or `(&[]T)?` parameter was DZ0418, "this pointer has no tie":
+`dz_flow` still took both for the pointers `^str` and `^[]T` they replaced in r179 (D-0138).
+They are a reference or nothing, as `(&T)?` is, which T-0323 had already taken out.
+
 ## A recursion with no way out builds without a warning (T-0578; 2026-12-12)
 
 GCC and clang warned `-Winfinite-recursion` on the C of a function that calls itself on every
