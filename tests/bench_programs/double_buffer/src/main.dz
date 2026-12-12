@@ -1,0 +1,170 @@
+// A game's event queue as a double buffer (T-0566): every frame takes the events queued so
+// far and handles them, and handling one queues more for the next frame, into the list just
+// emptied. An event system, a command list swapped each frame, a message bus: everyday game
+// code, and the case `take` must keep in its home.
+//
+// The queue's list is taken with `take(&mut m_pending)`, which hands back what it held and
+// leaves it empty (spec §6.4, D-0141). Where the emptied list grows next is the question: in
+// the queue's own home, the region it was placed in (spec §14.6), or the heap.
+//
+// `level` builds the queue in the region of a function called once a level, which recurs;
+// `run` builds one queue in `main`, whose region lives the whole run, and empties it at each
+// level's start. The two print the same checksum.
+//
+// Usage: double_buffer [frames] [level|run]
+
+/// SplitMix64.
+struct Rng {
+    m_state: u64 = 0
+
+    pub Rng(seed: u64) {
+        m_state = seed
+    }
+
+    pub fn next(&mut self) -> u64 {
+        m_state += 0x9E3779B97F4A7C15
+        let mut z = m_state
+        z = (z ^^ z >> 30) * 0xBF58476D1CE4E5B9
+        z = (z ^^ z >> 27) * 0x94D049BB133111EB
+        return z ^^ z >> 31
+    }
+}
+
+/// 16 bytes and a label, which every sixteenth event has.
+struct Event {
+    pub kind:   i32 = 0
+    pub target: u32 = 0
+    pub amount: i64 = 0
+    pub label:  String = String()
+}
+
+/// The events of this frame and the next.
+struct Queue {
+    m_pending: List<Event> = List<Event>()
+
+    tie @pending = m_pending
+
+    pub fn push(&mut self, e: Event) kills self@pending sends e to self {
+        m_pending.push(e)
+    }
+
+    pub fn len(&self) -> usize {
+        return m_pending.len()
+    }
+
+    /// Every event queued so far, and the queue left empty for the next frame's.
+    pub fn drain(&mut self) -> List<Event> in self@home kills self@pending {
+        return take(&mut m_pending)
+    }
+
+    pub fn clear(&mut self) kills self@pending {
+        m_pending.clear()
+    }
+}
+
+const UNITS: usize = 4096
+
+const LEVELS: i64 = 8
+
+/// How many events frame `frame` spawns besides those queued: 30,000 to 49,999.
+fn count(frame: i64) -> usize {
+    return (30000 + frame * 7919 % 20000) as usize
+}
+
+fn spawn(queue: &mut Queue, rng: &mut Rng, frame: i64) kills queue@pending {
+    let n = count(frame)
+    for i in 0..n {
+        let r = rng.next()
+        let kind = (r & 3) as i32
+        let target = (r >> 8 & 4095) as u32
+        let amount = (r >> 20 & 63) as i64 - 16
+        if i % 16 == 0 {
+            let label = format!("e{}-{}", frame, r & 0xFFF)
+            queue.push(Event{ kind: kind, target: target, amount: amount, label: label })
+        } else {
+            queue.push(Event{ kind: kind, target: target, amount: amount })
+        }
+    }
+}
+
+/// Handles every event taken from the queue: a hit or a heal changes a unit, and a hit that
+/// leaves it below zero queues its death for the next frame, which queues a respawn.
+fn handle(
+    queue: &mut Queue,
+    hp: &mut List<i64>,
+    batch: &List<Event>,
+    sum: u64
+) -> u64 kills queue@pending {
+    let mut h = sum
+    for &e in batch {
+        let t = e.target as usize
+        if e.kind == 0 || e.kind == 1 {
+            hp[t] -= e.amount
+            if hp[t] < 0 {
+                queue.push(Event{ kind: 2, target: e.target, amount: hp[t] })
+            }
+        } else if e.kind == 2 {
+            queue.push(Event{ kind: 3, target: e.target, amount: 100, label: format!("r{}", t) })
+        } else {
+            hp[t] = e.amount
+        }
+        h = (h ^^ (e.kind as u64 ^^ e.target as u64 ^^ e.amount as u64) ^^ e.label.len() as u64) * 1099511628211
+    }
+    return h
+}
+
+fn frames_of(
+    queue: &mut Queue,
+    rng: &mut Rng,
+    level: i64,
+    frames: i64,
+    sum: u64
+) -> u64 kills queue@pending {
+    let mut hp = List<i64>()
+    for _ in 0..UNITS {
+        hp.push(100)
+    }
+    let mut h = sum
+    for frame in 0..frames {
+        spawn(queue, rng, level * frames + frame)
+        let batch = queue.drain()
+        h = handle(queue, &mut hp, &batch, h)
+    }
+    return (h ^^ queue.len() as u64) * 1099511628211
+}
+
+/// One level, its queue made in the region of this call.
+fn level(rng: &mut Rng, level: i64, frames: i64, sum: u64) -> u64 {
+    let mut queue: Queue
+    return frames_of(&mut queue, rng, level, frames, sum)
+}
+
+fn main() {
+    let args = Process::args()
+    let frames = if args.len() > 1 {
+        args[1].parse_i64() or 100
+    } else {
+        100
+    }
+    let run = args.len() > 2 && args[2].as_str() == "run"
+
+    let mut rng = Rng(1234)
+    let mut sum: u64 = 1469598103934665603
+    if run {
+        let mut queue: Queue
+        for l in 0..LEVELS {
+            queue.clear()
+            sum = frames_of(&mut queue, &mut rng, l, frames, sum)
+        }
+    } else {
+        for l in 0..LEVELS {
+            sum = level(&mut rng, l, frames, sum)
+        }
+    }
+    println!("{} frames, {}", frames * LEVELS, if run {
+        "run"
+    } else {
+        "level"
+    })
+    println!("checksum {}", sum)
+}

@@ -10451,7 +10451,7 @@ body fn take -> T
   param _0 x: &mut T
   block
     let _1 fresh: T
-      (uninitialised)
+      defaults: T
     return: !
       call replace: T
         local _0 x: &mut T
@@ -17809,6 +17809,47 @@ body method ScopeArena::take_big_spare -> ^mut u8
               local _3 size: usize
         return: !
           local _7 p: ^mut u8
+body method ScopeArena::holds_big_hole -> bool
+  param _0 self: ScopeArena
+  block
+    let _1 table: ^mut u8
+      call-method ScopeArena::spare: ^mut u8
+        local _0 self: ScopeArena
+    if: void
+      binary ==: bool
+        local _1 table: ^mut u8
+        null: ^mut u8
+      block
+        return: !
+          bool false: bool
+    let _2 from: usize
+      cast: usize
+        binary -: u32
+          int 63: u32
+          call-method Integer::leading_zeros: u32
+            cast: u64
+              const SCOPE_BIG: usize
+    block-value: void
+      block
+        let _3 heads: ^mut ^mut u8
+          cast: ^mut ^mut u8
+            local _1 table: ^mut u8
+        for _4 k
+          range: usize..usize
+            local _2 from: usize
+            const SCOPE_CLASSES: usize
+          block
+            if: void
+              binary !=: bool
+                index: ^mut u8
+                  local _3 heads: ^mut ^mut u8
+                  local _4 k: usize
+                null: ^mut u8
+              block
+                return: !
+                  bool true: bool
+    return: !
+      bool false: bool
 body method ScopeArena::discard -> bool
   param _0 self: ScopeArena
   param _1 p: ^mut u8
@@ -18379,8 +18420,11 @@ body impl#127 method realloc -> ^mut u8
                 field #3: usize
                   local _0 self: ScopeArena
         if: void
-          unary !: bool
-            local _6 seen: bool
+          binary ||: bool
+            unary !: bool
+              local _6 seen: bool
+            call-method ScopeArena::holds_big_hole: bool
+              local _0 self: ScopeArena
           block
             let _7 q: ^mut u8
               call-method ScopeArena::alloc_slot: ^mut u8

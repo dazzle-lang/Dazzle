@@ -373,6 +373,25 @@ pub(module) struct ScopeArena {
         }
     }
 
+    /// Whether a block of `SCOPE_BIG` or more was freed in the region and is kept as a hole:
+    /// the classes of the hole table from `SCOPE_BIG`'s up (T-0566).
+    fn holds_big_hole(&self) -> bool {
+        let table = self.spare()
+        if table == null {
+            return false
+        }
+        let from = (63 - (SCOPE_BIG as u64).leading_zeros()) as usize
+        unsafe {
+            let heads = table as ^mut ^mut u8
+            for k in from..SCOPE_CLASSES {
+                if heads[k] != null {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     /// The whole pages of a freed block go to the system, unless the region recurs
     /// (`SCOPE_DISCARD`), and whether they did. Its first page stays, since `keep_spare`
     /// links it from there.
@@ -563,13 +582,17 @@ impl Allocator for ScopeArena {
         // middle of the chunk it would be a hole the next array, bumped at the top, never
         // takes. A world in `main`'s region whose systems built a list each frame grew its
         // chunks by doubling to 165 MiB, a 398 MiB commit (T-0522). A region that recurs
-        // takes its whole chunk back at its end, so there an array grows in place.
+        // takes its whole chunk back at its end, so there an array grows in place, unless the
+        // region already holds a big hole: then its opening frees big arrays as it goes, and
+        // what the array bumps at the top stays until that opening ends. A level of frames
+        // whose event queue, in the level's region, was taken and refilled each frame held
+        // every frame's queue, 412 MiB in 100 frames (T-0566).
         #if !TRACK_MEMORY {
             if p != null && new_size > old_size && new_size >= SCOPE_BIG && align <= SCOPE_SLOT_HEADER && !memory_checking() && self.in_chunk(p) {
                 let seen = unsafe {
                     SCOPE_POOL.seen(m_site)
                 }
-                if !seen {
+                if !seen || self.holds_big_hole() {
                     let q = self.alloc_slot(new_size)
                     if q != null {
                         unsafe {

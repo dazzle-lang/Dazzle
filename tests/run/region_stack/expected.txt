@@ -11,3 +11,4 @@ two recurring sites in one slot keep it true
 a region grown under another leaves its memory free true
 a long-lived region reuses the boxes it frees true
 a long-lived region keeps a list rebuilt every frame bounded true
+a recurring region keeps a queue taken every frame bounded true

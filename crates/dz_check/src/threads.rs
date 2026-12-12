@@ -241,6 +241,7 @@ impl CountWalk<'_> {
             | ExprKind::TypeQuery { .. }
             | ExprKind::Reflect { .. }
             | ExprKind::DefaultArg(_)
+            | ExprKind::Defaults
             | ExprKind::Break(_)
             | ExprKind::Continue(_) => Vec::new(),
         };

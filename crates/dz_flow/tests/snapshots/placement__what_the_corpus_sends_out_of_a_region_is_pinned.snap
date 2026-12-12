@@ -297,8 +297,7 @@ tests/run/statics
   src/main.dz:35:19 Log{…}  heap: a static's value
   src/main.dz:57:21 Log{…}  heap: a static's value
 tests/run/staying_across_modules
-  src/main.dz:40:20 List<String>  heap: passed to `file` (line 42)
-  src/main.dz:41:15 String::from  heap: stored in `kept`: passed to `file` (line 42)
+  src/main.dz:41:15 String::from  heap: stored in `kept`, which is stored in turn
   src/main.dz:49:21 List<String>  heap: passed to `through_value` (line 51)
   src/main.dz:50:16 String::from  heap: stored in `given`: passed to `through_value` (line 51)
 tests/run/take_replace
@@ -372,4 +371,4 @@ tests/bench_programs/roguelike_frames
 tests/bench_programs/server
   src/main.dz:61:42 String::from  heap: stored in `totals` on every pass of a loop
 
-173 programs, 30 importing C++ left out
+174 programs, 30 importing C++ left out

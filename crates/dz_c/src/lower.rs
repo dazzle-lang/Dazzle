@@ -1904,6 +1904,59 @@ impl<'g, 'a> Lower<'g, 'a> {
         self.g.member_name(*sym, args, &member, &format!("new{index}"))
     }
 
+    /// `let x: T` in an instance, `T` now `ty` (T-0566): built as `let x: U` is where `U` is
+    /// written (`dz_check`'s `default_built`), by the constructor that needs no argument, its
+    /// defaults given, or as a literal of its fields' defaults; in the placement chosen for
+    /// `e`, which an instance whose type keeps no allocator leaves unused.
+    fn defaults(&mut self, e: ExprId, ty: &Ty) -> Expr {
+        let Ty::Named { sym, args } = ty else { return self.g.default_value(ty) };
+        let (sym, args) = (*sym, args.clone());
+        let Some(sig) = self.g.table.struct_sig(sym).cloned() else {
+            return self.g.default_value(ty);
+        };
+        let foreign = self.g.ws.module(self.g.res.symbol(sym).module).foreign.is_some();
+        if sig.is_union || foreign {
+            return self.g.default_value(ty);
+        }
+        let ctor = sig
+            .ctors
+            .iter()
+            .position(|c| c.required() == 0 && c.vis == dz_ast::Vis::Public)
+            .or_else(|| sig.ctors.iter().position(|c| c.required() == 0));
+        if let Some(index) = ctor {
+            let member = BodyOwner::Ctor { owner: sym, index };
+            let fname = self.g.member_name(sym, &args, &member, &format!("new{index}"));
+            let body = self.g.member_body(sym, &args, &member);
+            if let (Some(fname), Some(b)) = (fname, body) {
+                // A `#location` default names where the `let` is (spec §7.2).
+                let outer = self.call_span.replace(self.body.expr(e).span);
+                let skip =
+                    usize::from(b.params.first().is_some_and(|p| b.local(*p).name == "self"));
+                let mut vals = Vec::new();
+                for (i, p) in b.params.iter().skip(skip).enumerate() {
+                    let Some(d) = b.param_defaults.get(i).copied().flatten() else {
+                        self.call_span = outer;
+                        return self.unsupported("a constructor with no arguments that needs one");
+                    };
+                    let v = self.default_arg(&b, d, &format!("{fname}__default{i}"));
+                    let (from, to) = (b.expr(d).ty.clone(), b.local(*p).ty.clone());
+                    vals.push(self.coerce(v, &from, &to));
+                }
+                self.call_span = outer;
+                if self.g.takes_result(&b.owner) {
+                    let p = self.call_placement(e);
+                    vals.push(p);
+                }
+                return Expr::call(fname, vals);
+            }
+        }
+        if sig.ctors.is_empty() && !sig.no_default {
+            let n = sig.fields.len();
+            return self.struct_lit(sym, &vec![None; n], ty, Some(e));
+        }
+        self.g.default_value(ty)
+    }
+
     fn pointer_temp(&mut self, ty: &Ty, place: Expr) -> Expr {
         let c = self.g.c_ty(ty);
         let name = self.fresh("p");
@@ -4845,6 +4898,7 @@ impl<'g, 'a> Lower<'g, 'a> {
                     None => self.unsupported("an argument left to a default that is not there"),
                 }
             }
+            ExprKind::Defaults => self.defaults(e, &ty),
             // A pack's copies and a spread are lowered by the list they stand in
             // (`args_in_order`); here only where no list holds them (spec §8.7).
             ExprKind::Spread { .. }

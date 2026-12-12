@@ -117,7 +117,7 @@ fn hoard(xs: List<i32>, store: &mut Store) kills store.saved sends xs to store {
     store.saved = xs
 }
 
-// Heap: passed by value to a parameter that is kept.
+// In `store`'s home: passed by value to a function whose `sends xs to store` keeps it there.
 fn handed(store: &mut Store) kills store.saved {
     let xs = List<i32>()
     hoard(xs, store)
@@ -254,7 +254,6 @@ const PLACED: &[(&str, &[&str])] = &[
 /// The wrong placements: the function, its site's index, and the proposer's reason.
 const WRONG: &[(&str, usize, &str)] = &[
     ("keep", 0, "List<i32>: heap: stored in `store.saved`"),
-    ("handed", 0, "List<i32>: heap: passed to `hoard`"),
     ("looped", 1, "String::from: heap: assigned to `s` on every pass of a loop"),
 ];
 
@@ -296,6 +295,9 @@ fn values_that_leave_their_scope_keep_the_heap_and_say_why() {
     // Pushed into a list it was lent, by `push`'s `sends v to self`: built where the list
     // lives, whatever its caller made of it (D-0097, T-0150).
     assert_eq!(decisions(&a, &p, "tag"), ["String::from: home: where `names` lives"]);
+    // Given to a function whose `sends xs to store` hands it to a struct it was lent: built
+    // where that struct lives, as for a method's `sends v to self` (T-0566). It was the heap.
+    assert_eq!(decisions(&a, &p, "handed"), ["List<i32>: home: where `store` lives"]);
     // The lists `main` builds are a struct literal's fields, placed where the struct is:
     // `store` is only lent, so in `main`'s region (round 3). `evens().len()` reads a
     // temporary, which `main`'s region holds until `main` ends (T-0334).

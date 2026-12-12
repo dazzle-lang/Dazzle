@@ -771,6 +771,11 @@ pub enum ExprKind {
     /// `index` (not counting `self`). Only where a later parameter is passed by name — a
     /// default at the end needs nothing, since C++ fills it in (spec §7.2).
     DefaultArg(usize),
+    /// `let x: T` for a type parameter `T`: the value an instance's type has at its
+    /// defaults, built as `let x: List<i32>` builds one, by the constructor that takes no
+    /// arguments or field by field (spec §6.2). It is a site, so it is built where placement
+    /// puts it: `take`'s emptied value in the home of what it empties (T-0566).
+    Defaults,
 }
 
 /// A concrete copy of a generic body (spec §8.4): every type in it with `map` applied.
@@ -989,7 +994,8 @@ pub fn remap_children(kind: &ExprKind, f: &mut dyn FnMut(ExprId) -> ExprId) -> O
         | K::EnumVariant { .. }
         | K::TypeQuery { .. }
         | K::Reflect { .. }
-        | K::DefaultArg(_) => kind.clone(),
+        | K::DefaultArg(_)
+        | K::Defaults => kind.clone(),
         K::Field { base, index } => K::Field { base: f(*base), index: *index },
         K::TupleIndex { base, index } => K::TupleIndex { base: f(*base), index: *index },
         K::Index { base, index } => {

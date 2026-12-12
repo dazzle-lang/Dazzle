@@ -2106,7 +2106,7 @@ impl Analysis<'_> {
             }
             // A value in a lent container's home, handed to that container by a call whose
             // `sends` says so, is where it belongs (D-0097): a copy made there too.
-            let roots = self.home_sent_roots(callee, i);
+            let roots = self.home_sent_roots(callee, args, i);
             if !roots.is_empty() && self.is_copy(*arg) {
                 let site = self.regions.as_ref().and_then(|r| r.by_call.get(arg).copied());
                 let home = site.and_then(|s| {
@@ -4480,8 +4480,24 @@ impl Analysis<'_> {
     }
 
     /// The inputs a call's receiver is under, when the callee's `sends` hands its argument
-    /// `arg` to its receiver (D-0097): where a value in one of their homes belongs.
-    fn home_sent_roots(&self, callee: &Callee, arg: usize) -> Vec<LocalId> {
+    /// `arg` to its receiver (D-0097): where a value in one of their homes belongs. For a
+    /// function, the inputs under the argument given for the parameter its `sends` hands
+    /// `arg` to, as `replace(x, v)`'s `sends v to x` (T-0566).
+    fn home_sent_roots(&self, callee: &Callee, args: &[ExprId], arg: usize) -> Vec<LocalId> {
+        if let Callee::Fn { sym, .. } = callee {
+            let Some(ItemSig::Fn(sig)) = self.table.get(*sym) else { return Vec::new() };
+            let Some(param) = sig.params.get(arg).map(|p| p.name.as_str()) else {
+                return Vec::new();
+            };
+            let to = sig.sends.iter().find(|s| {
+                s.what.root.name == param && s.what.steps.is_empty() && s.to.steps.is_empty()
+            });
+            let j = to.and_then(|to| sig.params.iter().position(|p| p.name == to.to.root.name));
+            return match j.and_then(|j| args.get(j)) {
+                Some(given) => self.input_roots(*given),
+                None => Vec::new(),
+            };
+        }
         let (Callee::Method { recv, owner, name, .. }
         | Callee::BaseMethod { recv, owner, name, .. }) = callee
         else {
