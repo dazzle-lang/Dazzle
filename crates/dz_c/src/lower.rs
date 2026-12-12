@@ -5196,6 +5196,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                     | Ty::OwnPtr { .. }
                     | Ty::RawCStr => Expr::binary(sym, a, b),
                     Ty::Named { sym: s, .. } if self.g.is_enum(*s) => Expr::binary(sym, a, b),
+                    // Two plain functions, as the C pointers they are: the same function or
+                    // not (spec §5.4, T-0612). The checker refuses a `view fn` and an order.
+                    Ty::Fn { view: false, .. } => Expr::binary(sym, a, b),
                     Ty::Optional(inner)
                         if matches!(self.body.expr(rhs).kind, ExprKind::NoneOpt)
                             || matches!(self.body.expr(lhs).kind, ExprKind::NoneOpt) =>

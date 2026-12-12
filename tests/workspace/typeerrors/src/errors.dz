@@ -281,6 +281,16 @@ fn immutable_array_as_mutable_slice() {
     fills(storage)
 }
 
+// A `view fn` may hold a closure and what it captured, so two are not compared: DZ0922. And
+// functions have no order: DZ0514 (spec §5.4, T-0612).
+fn same_view(a: view fn(i32) -> i32, b: view fn(i32) -> i32) -> bool {
+    return a == b
+}
+
+fn ordered_functions(a: fn(i32) -> i32, b: fn(i32) -> i32) -> bool {
+    return a < b
+}
+
 // `&` lends an array as a `[]T` only, however writable the array: a `[]mut T` needs `&mut`,
 // and the `&` is not read as a copy of the array instead (spec §5.3, T-0581).
 fn grows_first(xs: &mut []String) kills xs[*]@text {

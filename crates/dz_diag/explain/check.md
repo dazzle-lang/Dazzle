@@ -2653,3 +2653,35 @@ fn main() {
     println!("{}", scale(3))
 }
 ```
+
+## DZ0922
+
+Two `view fn` values are not compared. A `view fn` may hold a closure, which is its code and
+the address of what it captured, so two closures of the same code over different values, or of
+different code over the same ones, have no one answer to `==`. Two plain `fn` values compare:
+they are equal when they name the same function. Compare those, or what the closures compute
+(spec 5.4).
+
+```dz
+fn same(a: view fn(i32) -> i32, b: view fn(i32) -> i32) -> bool {
+    return a == b
+}
+
+fn main() {
+    println!("{}", same(fn(x) { return x }, fn(x) { return x }))
+}
+```
+
+```dz
+fn id(x: i32) -> i32 {
+    return x
+}
+
+fn same(a: fn(i32) -> i32, b: fn(i32) -> i32) -> bool {
+    return a == b
+}
+
+fn main() {
+    println!("{}", same(id, id))
+}
+```

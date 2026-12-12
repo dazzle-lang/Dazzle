@@ -1,0 +1,27 @@
+// Spec §5.4, T-0612: two plain function values are equal when they name the same function,
+// passed as parameters, held in locals and in an optional, which is compared with `none`.
+
+fn depth(n: i32) -> i32 {
+    return n
+}
+
+fn twice(n: i32) -> i32 {
+    return n * 2
+}
+
+fn same(a: fn(i32) -> i32, b: fn(i32) -> i32) -> bool {
+    return a == b
+}
+
+fn main() {
+    let f = depth
+    let g = twice
+    println!("{} {} {} {}", f == depth, f != g, same(depth, twice), same(g, twice))
+    let mut h: (fn(i32) -> i32)? = none
+    println!("{}", h == none)
+    h = g
+    println!("{}", h != none)
+    if let k = h {
+        println!("{} {}", k == twice, k(21))
+    }
+}

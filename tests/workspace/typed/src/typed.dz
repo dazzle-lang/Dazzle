@@ -112,6 +112,12 @@ fn borrowed_arrays_as_slices() -> usize {
     return b.len() + c.len()
 }
 
+// Two plain functions are equal when they name the same function, and one that may be absent
+// is compared with `none` (spec §5.4, T-0612).
+fn same_function(a: fn(i32) -> i32, b: fn(i32) -> i32, c: (fn(i32) -> i32)?) -> bool {
+    return a == b || a != b && c == none
+}
+
 // An array of what is not plain data is lent as a slice too, not read out of the reference:
 // `&names` for a `&[]String`, through a `&[2]String`, and for a generic `&[]T`, whose `T`
 // is the element (spec §5.3, T-0581).

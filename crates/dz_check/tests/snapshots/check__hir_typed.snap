@@ -28424,6 +28424,23 @@ body fn borrowed_arrays_as_slices -> usize
         call-method Elements::len: usize
           slice: &[]i32
             local _3 c: &mut []i32
+body fn same_function -> bool
+  param _0 a: fn(i32) -> i32
+  param _1 b: fn(i32) -> i32
+  param _2 c: (fn(i32) -> i32)?
+  block
+    return: !
+      binary ||: bool
+        binary ==: bool
+          local _0 a: fn(i32) -> i32
+          local _1 b: fn(i32) -> i32
+        binary &&: bool
+          binary !=: bool
+            local _0 a: fn(i32) -> i32
+            local _1 b: fn(i32) -> i32
+          binary ==: bool
+            local _2 c: (fn(i32) -> i32)?
+            none: (fn(i32) -> i32)?
 body fn names_count -> usize
   param _0 xs: &[]String
   block

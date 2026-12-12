@@ -542,6 +542,13 @@ Parentheses around one type group it: `(fn(i32) -> bool)?` is an optional functi
 `(&T)?` is an optional reference, since a `?` after a function type belongs to its result
 (§20). (D-0160)
 
+**Two plain function values compare with `==` and `!=`**, and are equal when they name the
+same function. A function value is never null: one that may be absent is `(fn(…) -> T)?`,
+compared with `none`. Two functions whose code is identical may compare equal where the
+linker folds them into one, as MSVC's does in an optimised build (`/OPT:ICF`). A `view fn`
+is not compared (DZ0922): it may hold a closure and what it captured, so two have no one
+answer. Functions have no order. (D-0167)
+
 ## 5.5 Compile-time type queries
 
 Every type answers a set of queries through `::`. They are evaluated during checking, and an

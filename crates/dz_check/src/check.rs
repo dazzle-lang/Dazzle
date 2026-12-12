@@ -7078,6 +7078,37 @@ impl<'a, 'c> Body<'a, 'c> {
                 if self.needs_operator_trait(a.ty.peeled_refs()) {
                     return self.comparison_through_trait(op, &a, &b, rhs, e);
                 }
+                // Two plain functions are equal when they name the same function, which is how
+                // C compares their pointers (spec §5.4, T-0612). A `view fn` may hold a closure
+                // and what it captured, so it has no such answer; and functions have no order.
+                if let Ty::Fn { view, .. } = a.ty.peeled_refs() {
+                    let view = *view || matches!(b.ty.peeled_refs(), Ty::Fn { view: true, .. });
+                    if view && matches!(op, Eq | Ne) {
+                        let t = self.cx.name_of(&a.ty);
+                        self.cx.error_help(
+                            codes::VIEW_FN_COMPARED,
+                            span,
+                            format!("cannot compare two `{t}` values"),
+                            "a `view fn` may hold a closure",
+                            "a `view fn` may hold a closure and what it captured, so two have no \
+                             one answer to `==`; compare plain `fn` values, which are equal when \
+                             they name the same function (spec §5.4)",
+                        );
+                        return self.mk(e, Ty::Bool, hir::ExprKind::Error);
+                    }
+                    if !matches!(op, Eq | Ne) {
+                        let t = self.cx.name_of(&a.ty);
+                        self.cx.error_help(
+                            codes::INVALID_OPERANDS,
+                            span,
+                            format!("cannot order two `{t}` values"),
+                            "functions have no order",
+                            "two functions are equal or not, by `==` and `!=`, and that is all \
+                             (spec §5.4)",
+                        );
+                        return self.mk(e, Ty::Bool, hir::ExprKind::Error);
+                    }
+                }
                 // A slice, an array or a tuple has no `Eq` or `Ord` (spec §11.2). Left to the
                 // machine as a number is, it reached C++, which has no operator for it.
                 if matches!(

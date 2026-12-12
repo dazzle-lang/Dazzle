@@ -758,3 +758,7 @@ pub const LOAD_NOT_UTF8: &str = "DZ0920";
 /// a call leaves them out from the end (spec §7.2, T-0584). The parameters after a variadic one
 /// are passed by name and not held to it.
 pub const DEFAULT_NOT_TRAILING: &str = "DZ0921";
+/// `==` or `!=` on two `view fn` values: one may hold a closure and what it captured, so
+/// "the same" has no one meaning. Two plain `fn` values compare as the functions they name
+/// (spec §5.4, T-0612).
+pub const VIEW_FN_COMPARED: &str = "DZ0922";

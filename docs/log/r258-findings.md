@@ -5,6 +5,12 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## Two functions compare (T-0612; 2026-12-12)
+
+`f == g` on two function values checked clean and failed to build. Two plain functions now
+compare, equal when they name the same function (D-0167); a `view fn`, which may hold a
+closure, is `DZ0922`, and functions have no order.
+
 ## Six more reserved words (T-0585; 2026-12-12)
 
 `collect` was reserved in the spec and a name to the compiler. It is reserved now, and so are
