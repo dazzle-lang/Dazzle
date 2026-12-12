@@ -509,7 +509,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 
-## none — not scheduled (39 open)
+## none — not scheduled (38 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -533,7 +533,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0579](tasks/T-0579-value-passed-program-own-free-function.md)** A value passed to a program's own free function with `sends` or `in` is placed on the heap · bug, memory
 - **[T-0585](tasks/T-0585-collect-reserved-by-spec-but-not.md)** `collect` is reserved by the spec but not by the compiler · bug, language
 - **[T-0587](tasks/T-0587-stable-vtable-ids-which-7-6.md)** Stable vtable ids, which §7.6 and §17.6 describe, are not built · feature, codegen
-- **[T-0598](tasks/T-0598-profiler-folds-functions-by-its-own.md)** The profiler folds functions by its own rule, not by what the C compiler inlines · design, tooling
 - **[T-0599](tasks/T-0599-rules-marked-proposed-that-are-already.md)** Rules marked [PROPOSED] that are already built · design, language
 - **[T-0600](tasks/T-0600-export-reads-as-decided-but-not.md)** `#[export]` reads as decided but is not built and has no marker · design, interop
 - **[T-0602](tasks/T-0602-struct-with-owner-arena-field-not.md)** A struct with an owner-arena field is not laid out like the C struct of its fields · design, codegen

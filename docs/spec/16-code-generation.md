@@ -363,8 +363,11 @@ build's C is kept apart from an unprofiled one's, in `build/c/profile/`. Without
 `--profile`, nothing of the profiler is in the program.
 
 - **What is timed.** Every function, method, constructor, copy, drop and closure, except one
-  of under 40 expressions or one marked `#[inline]` (§12.8): the C compiler inlines those, and
-  their time is their caller's, as it is in the program the profile stands for. The
+  of under 40 expressions as written or one marked `#[inline]` (§12.8), in every build. Those
+  are what an optimised build copies into each calling file for the C compiler to inline
+  (§16.5), so their time is their caller's, as it is in the optimised program, and a debug
+  build's profile names the same functions as an optimised one's, though its C compiler
+  inlined nothing. The
   program's `main` and each `#[test]` are timed whatever their size, so a run's total is
   theirs. Every way out of a function is timed: each `return`, the end of its body, and a
   `!->` failure.

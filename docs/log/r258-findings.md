@@ -5,6 +5,12 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## What the profiler leaves out, said as it is (T-0598; 2026-12-12)
+
+§16.7 said the profiler leaves out the functions the C compiler inlines. It cannot know them:
+it leaves out the small ones and `#[inline]` ones, in every build, which an optimised build
+copies to be inlined. The spec says so.
+
 ## A short `String` on 32 bits (T-0603; 2026-12-12)
 
 §14.2 said a `String` keeps up to 15 bytes inside it, which is so on a 64-bit target. On a
