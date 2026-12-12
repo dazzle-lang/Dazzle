@@ -1,0 +1,30 @@
+// `T::name` is the type as its source writes it (spec §5.5, T-0586): an enum's, a struct's
+// and a builtin's, and in a generic body the type it was given. `k.name()` is the variant's.
+
+enum Kind {
+    Small
+    Large
+}
+
+struct Point {
+    pub x: i32
+}
+
+struct Pair<T> {
+    pub a: T
+}
+
+fn named<T>() {
+    println!("{} {}", T::name, T::name.len())
+}
+
+fn main() {
+    let k = Kind::Large
+    println!("{} {}", k.name(), Kind::name)
+    println!("{} {}", Point::name, i32::name)
+    named<Pair<f32>>()
+    named<List<String>>()
+    named<i32?>()
+    let n: &str = u8::name
+    println!("{} {}", n, n.len())
+}

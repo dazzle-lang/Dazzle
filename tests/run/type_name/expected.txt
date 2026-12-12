@@ -1,0 +1,6 @@
+Large Kind
+Point i32
+Pair<f32> 9
+List<String> 12
+i32? 4
+u8 2

@@ -5515,7 +5515,13 @@ impl<'g, 'a> Lower<'g, 'a> {
                 Ty::Tuple(ts) => Expr::raw(format!("{}", ts.len())),
                 _ => Expr::raw("1"),
             },
-            hir::TypeQuery::Name => self.unsupported("the type query `name`"),
+            // The type as its source writes it (spec §5.5), at this instance when in a generic
+            // (T-0586): a `&str` of a literal, as a string literal is.
+            hir::TypeQuery::Name => {
+                let name = dz_check::type_name(self.g.res, t);
+                let n = self.g.string_literal(&name);
+                Expr::raw(format!("dz_str_of({n}, {})", name.len()))
+            }
         }
     }
 

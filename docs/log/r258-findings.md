@@ -5,6 +5,12 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## `T::name` is built (T-0586; 2026-12-12)
+
+§5.5's `T::name`, the type's source-level name, was typed by the checker and refused by the C
+backend as DZ0801, a gap. It is a string literal of `dz_check::type_name` now, made at the
+instance, so a generic's `T::name` names the type it was given.
+
 ## Defaults are trailing (T-0584; 2026-12-12)
 
 §7.2 says defaults are trailing, and `fn early(a: i32 = 1, b: i32)` was accepted. A positional
