@@ -5,6 +5,12 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## An `Rc` is not `Send` because it is an `Rc` (T-0592; 2026-12-12)
+
+Sending an `Rc<i32>` to another thread said "its field `m_header` holds a raw pointer", a
+private field of `std`'s. It now says the `Rc` itself is to blame, its count not being atomic,
+and a path through `std`'s types names only fields the program can see.
+
 ## Why two `Rc`s are one value, said as D-0164 has it (T-0591; 2026-12-12)
 
 `DZ0424` and three other diagnostics noted that "any two `Rc<T>`s may hold one value", which

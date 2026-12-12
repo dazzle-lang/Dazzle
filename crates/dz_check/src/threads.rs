@@ -352,6 +352,11 @@ impl crate::Ctx<'_> {
             Ty::Param(_) | Ty::Assoc(_) => {
                 format!("`{}`, whose bounds do not say so", self.name_of(&b.ty))
             }
+            Ty::Named { sym, .. } if self.table.is_handle(*sym) => {
+                let name = self.name_of(&b.ty);
+                let a = if name.starts_with('R') { "an" } else { "a" };
+                format!("{a} `{name}`, whose count is not atomic, so two threads would race on it")
+            }
             Ty::Named { .. } if self.table.dies_on_main_thread(&b.ty) => {
                 format!("a `{}`, whose drop runs on the main thread only", self.name_of(&b.ty))
             }
@@ -722,6 +727,11 @@ impl TypeTable {
                 at = value.clone();
                 continue 'down;
             }
+            // Anywhere else a handle is to blame itself, not the private field of `std`'s that
+            // makes it so: an `Rc` is never `Send` (spec §22.2, T-0592).
+            if self.is_handle(*sym) {
+                break;
+            }
             if self.own_drop_on_main_thread(*sym) || self.hand_impl_for(*sym, which).is_some() {
                 break;
             }
@@ -732,7 +742,13 @@ impl TypeTable {
                 let types = self.field_types(owner, &own_args, &s.fields);
                 for (f, t) in s.fields.iter().zip(types) {
                     if !self.crosses(&t, which, &mut Vec::new()) {
-                        path.push(f.name.clone());
+                        // A field `std` keeps to itself, a `Box`'s `m_ptr`, is no name the
+                        // program knows: what it holds is said, at the place the program does.
+                        let unseen = self.std_structs.contains(&owner)
+                            && !matches!(f.vis, dz_ast::Vis::Public);
+                        if !unseen {
+                            path.push(f.name.clone());
+                        }
                         at = match t {
                             Ty::OwnPtr { inner, .. } => (*inner).clone(),
                             other => other,

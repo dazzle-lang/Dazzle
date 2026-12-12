@@ -580,6 +580,8 @@ pub struct TypeTable {
     /// The standard library's traits by name, for the ones the primitives implement
     /// (spec §11.2, §14.4).
     prelude_names: HashMap<SymbolId, String>,
+    /// The standard library's structs, whose fields short of `pub` a diagnostic does not name.
+    std_structs: std::collections::HashSet<SymbolId>,
     /// Every `view struct`, known from pass 0 (spec §6.7).
     view_structs: std::collections::HashSet<SymbolId>,
 }
@@ -1810,6 +1812,7 @@ impl<'a> Ctx<'a> {
                 drop_impls: HashMap::new(),
                 copy_impls: HashMap::new(),
                 prelude_names: HashMap::new(),
+                std_structs: std::collections::HashSet::new(),
                 view_structs: std::collections::HashSet::new(),
             },
             hir: Hir::default(),
@@ -1836,6 +1839,9 @@ impl<'a> Ctx<'a> {
         for (i, s) in res.symbols.iter().enumerate() {
             if s.module == res.prelude && s.kind == SymbolKind::Trait {
                 cx.table.prelude_names.insert(SymbolId(i as u32), s.name.clone());
+            }
+            if s.module == res.prelude && s.kind == SymbolKind::Struct {
+                cx.table.std_structs.insert(SymbolId(i as u32));
             }
         }
         cx
