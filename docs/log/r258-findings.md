@@ -5,6 +5,12 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## Principle 1 says where memory comes from (T-0601; 2026-12-12)
+
+Principle 1 said "if a line of Dazzle allocates, it says so", which compiler placement made
+untrue: `xs.push(v)` allocates and names no allocator. It now says you can always see where a
+line's memory comes from, which the editor and `dz placements` show.
+
 ## An array of `String`s lent as a slice (T-0581; 2026-12-12)
 
 `count(&names)`, `names` a `[2]String` and `count` taking a `&[]String`, was DZ0402: the

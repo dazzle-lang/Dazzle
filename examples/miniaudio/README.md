@@ -38,8 +38,8 @@ Am F C G   (6.85714 s at 48000 Hz)
 - **C's nested structs, as they are.** miniaudio's device configuration keeps its playback
   settings in a struct with no name of its own, and they are set exactly as in C:
   `config.playback.format = ma::ma_format::ma_format_f32`.
-- **No garbage collector and no hidden allocation**, which is what an audio callback needs:
-  nothing in `fill` can pause for memory.
+- **No garbage collector, and nothing in `fill` allocates**, which is what an audio callback
+  needs: nothing there can pause for memory.
 
 ## Files
 

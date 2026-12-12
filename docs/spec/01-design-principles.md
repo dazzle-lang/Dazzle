@@ -6,9 +6,11 @@ encapsulation, RAII, and the layered abstractions a large codebase needs.
 
 The principles, in priority order. When two conflict, the earlier one wins.
 
-1. **You can always see the machine.** No hidden allocations, no hidden control flow, no
-   garbage collector, no runtime you did not ask for. If a line of Dazzle allocates, it
-   says so.
+1. **You can always see the machine.** No hidden control flow, no garbage collector, no
+   runtime you did not ask for. You can always see where a line's memory comes from: the
+   compiler places each value in a region, an arena or on the heap (§14.6), the editor shows
+   it on hover and `dz placements` for a whole program, and what is freed is freed at a
+   known point (§6).
 2. **Destruction is deterministic and automatic.** RAII, with three special members instead
    of C++'s five-and-a-half: a constructor, `clone`, and `drop` (§6).
 3. **Encapsulation is enforced, not conventional.** Private is the default (§4). The
