@@ -5,6 +5,14 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A base's fields are in scope in an `impl` block of the derived type (T-0610; 2026-12-12)
+
+§7.3 puts a base's fields in scope unqualified in the derived type's methods. The resolver did
+so for a method in the struct's body and not for one in an `impl` block, a trait's `impl` or
+an `impl Drop`, where even a `pub` one was "cannot find value". `fields_of_type` adds the bases'
+fields as the body does, and the checker judges which a method may read, as there: a private
+one is T-0570's DZ0506.
+
 ## A derived struct does not see its base's private fields (T-0570; 2026-12-12)
 
 §4 gives a private field to its struct's own methods and `protected` to those that inherit,

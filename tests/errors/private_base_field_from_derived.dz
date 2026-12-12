@@ -1,10 +1,10 @@
-// expect: DZ0506, DZ0506, DZ0506, DZ0506
+// expect: DZ0506, DZ0506, DZ0506, DZ0506, DZ0506
 //
 // A private field is visible only inside its own struct's methods; `protected` is what opens
 // one to the structs that inherit it (spec §4, T-0570). A derived struct's method reaching
-// the base's private `m_id`, bare, through `self`, from outside the derived struct and in a
-// literal of the derived struct, is refused each time. The base's `protected` and `pub` fields
-// and its own methods are not.
+// the base's private `m_id`, bare, through `self`, in a literal of the derived struct and in
+// one of its `impl` blocks (T-0610), and from outside, is refused each time. The base's
+// `protected` and `pub` fields and its own methods are not.
 
 struct Base {
     m_id: i32 = 1
@@ -33,6 +33,12 @@ struct Derived : Base {
 
     pub fn built() -> Derived {
         return Derived{ m_id: 5 }
+    }
+}
+
+impl Derived {
+    pub fn in_impl(&self) -> i32 {
+        return m_id + m_kept + shown
     }
 }
 

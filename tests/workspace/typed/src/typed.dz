@@ -1159,6 +1159,24 @@ pub struct Circle : Drawable {
     }
 }
 
+// A base's `pub` and `protected` fields are in scope bare in an `impl` block of the derived
+// type, and in a trait's `impl` for it, as in its body (spec §7.3, T-0610).
+impl Circle {
+    pub fn depth_and_scale(&self) -> i32 {
+        return depth + scale + radius
+    }
+}
+
+pub trait Sized2 {
+    fn size2(&self) -> i32
+}
+
+impl Sized2 for Circle {
+    fn size2(&self) -> i32 {
+        return scale * radius + depth
+    }
+}
+
 // An override may promise less than the method it overrides (spec §6.7, T-0238): a call
 // through a `&Pantry` reads `Pantry::file`'s `kills self`, one on a `Larder` its own.
 pub struct Pantry {

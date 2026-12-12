@@ -49,7 +49,7 @@ struct Named : Plain {
 
 impl Drop for Named {
     fn drop(&mut self) {
-        println!("drop named {}", self.id)
+        println!("drop named {}", id)
     }
 }
 

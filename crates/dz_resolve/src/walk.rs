@@ -705,12 +705,26 @@ impl<'a, 'w> Walker<'a, 'w> {
     fn fields_of_type(&self, t: &Type) -> Vec<String> {
         let Some(sym) = self.struct_of(t) else { return Vec::new() };
         let s = self.r.symbol(sym);
-        s.members
+        let own_module = s.module == self.module;
+        let mut fields: Vec<String> = s
+            .members
             .iter()
             .filter(|m| m.sort == crate::MemberSort::Field)
-            .filter(|m| s.module == self.module || m.vis == Vis::Public)
+            .filter(|m| own_module || m.vis == Vis::Public)
             .map(|m| m.name.clone())
-            .collect()
+            .collect();
+        // A base's fields are in scope as the type's own are, in an `impl` block as in the
+        // type's body (spec §7.3, T-0610); which of them a method may read is the checker's
+        // to judge, as there.
+        if let Some(base) = s.base {
+            for m in self.r.members_with_bases(base) {
+                let shown = own_module || m.vis == Vis::Public;
+                if m.sort == crate::MemberSort::Field && shown && !fields.contains(&m.name) {
+                    fields.push(m.name.clone());
+                }
+            }
+        }
+        fields
     }
 
     /// A type's members. `owner` is the type's name when other modules can use it, so the
