@@ -2196,6 +2196,9 @@ implements the trait, so an optional of one would have two ways to be empty, `nu
 `none`. Write the type without `?`. A generic's optional that holds a handle, such as what
 `pop` on a `List<Box<T>>` returns, becomes the handle with `or null` (spec 5.6, D-0127).
 
+A C pointer, `^T`, is the same: it may already be `null`, so `(^T)?` is not a type either. Write
+`^T`, or `(&T)?` for a safe reference or nothing (D-0138).
+
 ```dz
 struct Node {
     pub next: Box<Node>?

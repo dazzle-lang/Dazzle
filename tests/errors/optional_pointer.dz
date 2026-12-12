@@ -1,0 +1,30 @@
+// expect: DZ0907, DZ0907, DZ0907, DZ0907, DZ0907
+//
+// `(^T)?` is not a type: a pointer may already be null (spec §5.6, D-0138 point 5, T-0574). As
+// a field, a parameter, a result, a `let`'s type and an owning pointer's, it is refused once
+// each. A pointer itself, a safe reference or nothing, `(&T)?`, and `own ^T?`, an owning
+// pointer to an optional, are other types and stay right.
+
+struct Holder {
+    pub p: (^i32)?
+    pub q: ^i32 = null
+    pub r: (own ^i32)?
+}
+
+fn param(p: (^i32)?) -> i32 {
+    return 0
+}
+
+fn result() -> (^i32)? {
+    return none
+}
+
+fn reference(xs: &List<i32>) -> (&i32)? in xs@items {
+    return xs.get(0)
+}
+
+fn main() {
+    let _q: (^i32)? = none
+    let xs = List<i32>()
+    println!("{} {}", param(none), reference(&xs) == none)
+}

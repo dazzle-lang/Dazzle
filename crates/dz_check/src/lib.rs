@@ -1847,13 +1847,34 @@ impl<'a> Ctx<'a> {
     /// instance's.
     fn refuse_optional_nullables(&mut self) {
         let written = std::mem::take(&mut self.written_optionals);
-        let Some(nullable) = self.prelude_trait("Nullable") else { return };
-        let bound = TraitRef { trait_sym: nullable, args: Vec::new(), span: Span::DUMMY };
+        let nullable = self.prelude_trait("Nullable");
+        let bound =
+            nullable.map(|n| TraitRef { trait_sym: n, args: Vec::new(), span: Span::DUMMY });
         // A signature's types are lowered more than once: one mistake, one diagnostic.
         let mut seen = HashSet::new();
         for (file, span, inner) in written {
-            if !self.table.implements(&inner, &bound) || !seen.insert((file, span.start, span.end))
-            {
+            if !seen.insert((file, span.start, span.end)) {
+                continue;
+            }
+            // `(^T)?`: a pointer may already be null, so it is not a type (spec §5.6, D-0138
+            // point 5), the same rule as a `Nullable` type's, for C's empty case (T-0574).
+            if matches!(inner, Ty::Ptr { .. } | Ty::OwnPtr { .. }) {
+                let shown = self.name_of(&inner);
+                self.diags.push(
+                    Diagnostic::error(
+                        codes::OPTIONAL_NULLABLE,
+                        format!("`{shown}` may already be null, so it has no optional"),
+                    )
+                    .at(file, span, format!("write `{shown}`"))
+                    .with_help(
+                        "a pointer already says it may be absent: write it without `?`, and \
+                         test it with `== null` or `or`; a safe reference or nothing is `(&T)?` \
+                         (spec 5.6)",
+                    ),
+                );
+                continue;
+            }
+            if !bound.as_ref().is_some_and(|b| self.table.implements(&inner, b)) {
                 continue;
             }
             let shown = self.name_of(&inner);
@@ -3684,8 +3705,11 @@ impl<'a> Ctx<'a> {
             TypeKind::Optional(i) => {
                 let inner = self.lower_type_inner(grouped(i));
                 // Whether `inner` is `Nullable` waits for every `impl` to be collected
-                // ([`Ctx::refuse_optional_nullables`]).
-                if matches!(inner, Ty::Named { .. } | Ty::Param(_)) {
+                // ([`Ctx::refuse_optional_nullables`]), which refuses a pointer's there too.
+                if matches!(
+                    inner,
+                    Ty::Named { .. } | Ty::Param(_) | Ty::Ptr { .. } | Ty::OwnPtr { .. }
+                ) {
                     self.written_optionals.push((self.file, t.span, inner.clone()));
                 }
                 Ty::Optional(Rc::new(inner))

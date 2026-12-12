@@ -5,6 +5,14 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## `(^T)?` is not a type (T-0574; 2026-12-12)
+
+A pointer may already be null, so §5.6 and D-0138 make an optional of one no type. It was
+accepted as a field, a parameter, a result and a `let`'s type. It is `DZ0907` now, the code of
+the same rule for a `Nullable` type, with a message of its own and a help pointing at `(&T)?`;
+`own ^T` the same. Written optionals were recorded for that check only when their inner type
+was named or a parameter, so a pointer's never reached it.
+
 ## A base's fields are in scope in an `impl` block of the derived type (T-0610; 2026-12-12)
 
 §7.3 puts a base's fields in scope unqualified in the derived type's methods. The resolver did
