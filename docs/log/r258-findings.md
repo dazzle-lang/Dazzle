@@ -5,6 +5,11 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## The xor help offers nothing that does not parse (T-0597; 2026-12-12)
+
+`a ^ b` is read as the xor it was meant to be, with a help that said `^` before a value takes
+its address, `^x`, which does not parse. The help names `^^` and the postfix `p^` alone now.
+
 ## A `List` element bound by value is DZ0402, as every element is (T-0589; 2026-12-12)
 
 `let s = names[0]` on a `List<String>` was `DZ0403`, a copy, where §6.4 names `DZ0402` for a move

@@ -90,8 +90,7 @@ impl<'a> Parser<'a> {
                     span,
                     "`^` is not xor in Dazzle: xor is `^^`",
                     "xor in C, C++ and Rust",
-                    "write `a ^^ b`; `^` after a value dereferences a pointer, `p^`, and before \
-                     one takes its address, `^x` (spec §11.1)",
+                    "write `a ^^ b`; `^` after a pointer dereferences it, `p^` (spec §11.1)",
                 ) {
                     self.fix_last("write `^^`", span, "^^");
                 }

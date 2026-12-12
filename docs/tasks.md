@@ -509,7 +509,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 
-## none — not scheduled (45 open)
+## none — not scheduled (44 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -544,7 +544,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0594](tasks/T-0594-dz0004-points-user-recipe-named-libc.md)** DZ0004 points a user recipe named `libc` at `binary_heap.dz` as std's · bug, tooling
 - **[T-0595](tasks/T-0595-dz0511-help-still-says-cstr-arrives.md)** DZ0511's help still says a `cstr` arrives with `String` (M12) · bug, tooling
 - **[T-0596](tasks/T-0596-decl-macro-called-without-brackets-gets.md)** A `decl` macro called without brackets gets DZ0201, not DZ0610 · bug, tooling
-- **[T-0597](tasks/T-0597-parser-xor-help-suggests-x-which.md)** The parser's xor help suggests `^x`, which is not an expression · bug, tooling
 - **[T-0598](tasks/T-0598-profiler-folds-functions-by-its-own.md)** The profiler folds functions by its own rule, not by what the C compiler inlines · design, tooling
 - **[T-0599](tasks/T-0599-rules-marked-proposed-that-are-already.md)** Rules marked [PROPOSED] that are already built · design, language
 - **[T-0600](tasks/T-0600-export-reads-as-decided-but-not.md)** `#[export]` reads as decided but is not built and has no marker · design, interop

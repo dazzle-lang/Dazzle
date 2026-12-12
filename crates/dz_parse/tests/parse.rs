@@ -140,6 +140,21 @@ fn chained_comparison_is_rejected() {
     assert_eq!(p.codes, vec![dz_diag::codes::CHAINED_COMPARISON]);
 }
 
+/// `a ^ b` is C's xor, read as `^^` with a help that names only what `^` is in Dazzle, the
+/// postfix dereference: there is no prefix `^`, so offering `^x` sent a reader to a second
+/// error (spec §11.1, T-0597).
+#[test]
+fn the_xor_help_offers_nothing_that_does_not_parse() {
+    let mut map = SourceMap::new();
+    let id = map.add("t.dz", "fn f() { let x = a ^ b }".to_owned());
+    let text = map.get(id).text().to_owned();
+    let lexed = dz_lex::lex(id, &text);
+    let parsed = dz_parse::parse(id, &text, &lexed.tokens);
+    let notes: Vec<&String> = parsed.diagnostics.iter().flat_map(|d| &d.notes).collect();
+    assert!(notes.iter().any(|n| n.contains("`a ^^ b`")), "{notes:?}");
+    assert!(!notes.iter().any(|n| n.contains("`^x`")), "{notes:?}");
+}
+
 #[test]
 fn chained_or_is_rejected() {
     // spec §9.4, §11.1 — `or` is non-associative. The first clause has already produced a
