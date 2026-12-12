@@ -1821,7 +1821,7 @@ fn another_modules_inline_reaches_its_instances() {
 }
 
 /// Every index of a `List` in a loop is checked, whether or not the loop grows it: `dst` is
-/// shorter than `src`, and the write past its end panics in every build. (The C++ output
+/// shorter than `src`, and the write past its end panics in every build, naming its line. (The C++ output
 /// indexed such a loop's lists through slices taken before it, T-0215; the C output reaches
 /// its speed without, and the check is `List`'s own.)
 #[test]
@@ -1846,6 +1846,9 @@ fn a_viewed_list_is_still_bounds_checked() {
             stderr.contains("index 3 is out of bounds for a List of length 3"),
             "{mode}: {stderr}"
         );
+        // At the caller's line, `dst[i] = …`, not at `List`'s check in `std` (invariant 5,
+        // T-0576): the index operator takes the caller's `#location`.
+        assert!(stderr.contains("at src/main.dz:3:9"), "{mode}: {stderr}");
         assert!(!String::from_utf8_lossy(&out.stdout).contains("unreached"), "{mode}");
     }
     let _ = std::fs::remove_dir_all(&dir);

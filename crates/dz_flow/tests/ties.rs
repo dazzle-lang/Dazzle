@@ -131,11 +131,11 @@ pub struct Bag<T> {
 }
 impl<T> Index<usize> for Bag<T> {
     type Output = T
-    fn index(&self, i: usize) -> &T in self@items { return unsafe { &data[i] } }
+    fn index(&self, i: usize, loc: SourceLocation = #location) -> &T in self@items { return unsafe { &data[i] } }
 }
 impl<T> IndexMut<usize> for Bag<T> {
     type Output = T
-    fn index_mut(&mut self, i: usize) -> &mut T in self@items { return unsafe { &mut data[i] } }
+    fn index_mut(&mut self, i: usize, loc: SourceLocation = #location) -> &mut T in self@items { return unsafe { &mut data[i] } }
 }
 pub struct World {
     pub bag: Bag<Text>
@@ -1195,7 +1195,7 @@ impl Drop for Shelf {
 }
 impl Index<usize> for Shelf {
     type Output = Text
-    fn index(&self, i: usize) -> &Text in self@items { return unsafe { &m_data[i] } }
+    fn index(&self, i: usize, loc: SourceLocation = #location) -> &Text in self@items { return unsafe { &m_data[i] } }
 }
 "#,
     );

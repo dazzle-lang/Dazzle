@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## An index panics at its line (T-0576; 2026-12-12)
+
+An out-of-range `List` index panicked at `<std>/collections/list.dz`, not at the line that
+indexed. `Index::index` and `IndexMut::index_mut` now take `loc: SourceLocation = #location`,
+as `Slice::cut` does (r262), and `List`'s and `Deque`'s checks pass it to their panics. An
+imported C++ `operator[]` keeps its own signature and still builds.
+
 ## Two functions compare (T-0612; 2026-12-12)
 
 `f == g` on two function values checked clean and failed to build. Two plain functions now

@@ -298,17 +298,17 @@ impl<view T: Clone> Clone for Deque<T> {
 }
 
 // Out of line, as `List`'s are, so `index` stays small enough to inline (T-0157).
-fn deque_index_out_of_bounds(i: usize, len: usize) {
-    panic!("index {} is out of bounds for a Deque of length {}", i, len)
+fn deque_index_out_of_bounds(i: usize, len: usize, loc: SourceLocation) {
+    panic!("index {} is out of bounds for a Deque of length {}", i, len, loc)
 }
 
 /// `d[i]`, the `i`th element from the front.
 impl<view T> Index<usize> for Deque<T> {
     type Output = T
 
-    fn index(&self, i: usize) -> &T in self@items {
+    fn index(&self, i: usize, loc: SourceLocation = #location) -> &T in self@items {
         if i >= m_len {
-            deque_index_out_of_bounds(i, m_len)
+            deque_index_out_of_bounds(i, m_len, loc)
         }
         return unsafe {
             &m_data[self.slot(i)]
@@ -319,9 +319,9 @@ impl<view T> Index<usize> for Deque<T> {
 impl<view T> IndexMut<usize> for Deque<T> {
     type Output = T
 
-    fn index_mut(&mut self, i: usize) -> &mut T in self@items {
+    fn index_mut(&mut self, i: usize, loc: SourceLocation = #location) -> &mut T in self@items {
         if i >= m_len {
-            deque_index_out_of_bounds(i, m_len)
+            deque_index_out_of_bounds(i, m_len, loc)
         }
         return unsafe {
             &mut m_data[self.slot(i)]

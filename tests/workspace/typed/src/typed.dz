@@ -2357,7 +2357,7 @@ impl Drop for Bookshelf {
 impl Index<usize> for Bookshelf {
     type Output = String
 
-    fn index(&self, i: usize) -> &String in self@items {
+    fn index(&self, i: usize, loc: SourceLocation = #location) -> &String in self@items {
         return &m_books[i]
     }
 }

@@ -85,12 +85,16 @@ pub trait Rem<Rhs = Self> { type Output; fn rem(&self, rhs: Rhs) -> Output }
 pub trait Neg              { type Output; fn neg(&self) -> Output }
 pub trait Eq               { fn eq(&self, rhs: &Self) -> bool }
 pub trait Ord : Eq         { fn cmp(&self, rhs: &Self) -> Ordering }
-pub trait Index<I>         { view type Output; fn index(&self, i: I) -> &Output in self@* }
-pub trait IndexMut<I>      { view type Output; fn index_mut(&mut self, i: I) -> &mut Output in self@* }
+pub trait Index<I>         { view type Output; fn index(&self, i: I, loc: SourceLocation = #location) -> &Output in self@* }
+pub trait IndexMut<I>      { view type Output; fn index_mut(&mut self, i: I, loc: SourceLocation = #location) -> &mut Output in self@* }
 ```
 
 A game language without `v1 + v2 * scalar` for vectors and matrices is not usable, so this
 is not optional.
+
+`b[i]` passes `loc`, the line that indexed, so an index out of range panics there and not
+inside the container's `index`, as `cut`'s range does (T-0576). An implementation declares
+it, and may ignore it.
 
 An imported C++ class's operators are its operator traits, so `a + b` and `grid[i]` reach its
 `operator+` and `operator[]` (§15.2).

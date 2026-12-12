@@ -824,8 +824,8 @@ const LIST_BRANCHLESS_SIZE: usize = 32
 // The panics of the checks every index makes, out of line: formatted inside the check, the
 // message made `index` and `index_mut` too large for the C++ compiler to inline into a
 // loop, which then paid a call per element (T-0157).
-fn list_index_out_of_bounds(i: usize, len: usize) {
-    panic!("index {} is out of bounds for a List of length {}", i, len)
+fn list_index_out_of_bounds(i: usize, len: usize, loc: SourceLocation) {
+    panic!("index {} is out of bounds for a List of length {}", i, len, loc)
 }
 
 fn list_swap_out_of_bounds(i: usize, j: usize, len: usize) {
@@ -840,9 +840,9 @@ impl<view T> Index<usize> for List<T> {
     type Output = T
 
     #[inline]
-    fn index(&self, i: usize) -> &T in self@items {
+    fn index(&self, i: usize, loc: SourceLocation = #location) -> &T in self@items {
         if i >= m_len {
-            list_index_out_of_bounds(i, m_len)
+            list_index_out_of_bounds(i, m_len, loc)
         }
         return unsafe { &m_data[i] }
     }
@@ -900,9 +900,9 @@ impl<view T> IndexMut<usize> for List<T> {
     type Output = T
 
     #[inline]
-    fn index_mut(&mut self, i: usize) -> &mut T in self@items {
+    fn index_mut(&mut self, i: usize, loc: SourceLocation = #location) -> &mut T in self@items {
         if i >= m_len {
-            list_index_out_of_bounds(i, m_len)
+            list_index_out_of_bounds(i, m_len, loc)
         }
         return unsafe { &mut m_data[i] }
     }

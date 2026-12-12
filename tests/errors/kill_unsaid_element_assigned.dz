@@ -20,7 +20,7 @@ struct Names {
 impl Index<usize> for Names {
     type Output = String
 
-    fn index(&self, i: usize) -> &String in self@items {
+    fn index(&self, i: usize, loc: SourceLocation = #location) -> &String in self@items {
         return unsafe {
             &m_data[i]
         }

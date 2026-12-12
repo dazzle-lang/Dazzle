@@ -1525,46 +1525,51 @@ body copy Deque -> void
 body fn deque_index_out_of_bounds -> void
   param _0 i: usize
   param _1 len: usize
+  param _2 loc: SourceLocation
   block
     block-value: !
       block
         formatted: !
-          bind _2 arg·
-            ref: &usize
-              local _0 i: usize
           bind _3 arg·
             ref: &usize
+              local _0 i: usize
+          bind _4 arg·
+            ref: &usize
               local _1 len: usize
+          bind _5 arg·
+            local _2 loc: SourceLocation
           block
-            let _4 fmt·: Formatter
+            let _6 fmt·: Formatter
               call-assoc Formatter::message: Formatter
             call-method Formatter::begin_arg: void
-              local _4 fmt·: Formatter
+              local _6 fmt·: Formatter
               str "index ": &str
-              str "": &str
-            call-method Format::format: void
-              deref: usize
-                local _2 arg·: &usize
-              ref mut: &mut Formatter
-                local _4 fmt·: Formatter
-            call-method Formatter::begin_arg: void
-              local _4 fmt·: Formatter
-              str " is out of bounds for a Deque of length ": &str
               str "": &str
             call-method Format::format: void
               deref: usize
                 local _3 arg·: &usize
               ref mut: &mut Formatter
-                local _4 fmt·: Formatter
+                local _6 fmt·: Formatter
+            call-method Formatter::begin_arg: void
+              local _6 fmt·: Formatter
+              str " is out of bounds for a Deque of length ": &str
+              str "": &str
+            call-method Format::format: void
+              deref: usize
+                local _4 arg·: &usize
+              ref mut: &mut Formatter
+                local _6 fmt·: Formatter
             call-method Formatter::finish: void
-              local _4 fmt·: Formatter
+              local _6 fmt·: Formatter
               str "": &str
             builtin panic: !
               call-method Formatter::message_text: &str
-                local _4 fmt·: Formatter
+                local _6 fmt·: Formatter
+              local _5 arg·: SourceLocation
 body impl#5 method index -> &T
   param _0 self: Deque<T>
   param _1 i: usize
+  param _2 loc: SourceLocation
   block
     if: void
       binary >=: bool
@@ -1576,6 +1581,7 @@ body impl#5 method index -> &T
           local _1 i: usize
           field #2: usize
             local _0 self: Deque<T>
+          local _2 loc: SourceLocation
     return: !
       block-value: &T
         block
@@ -1589,6 +1595,7 @@ body impl#5 method index -> &T
 body impl#6 method index_mut -> &mut T
   param _0 self: Deque<T>
   param _1 i: usize
+  param _2 loc: SourceLocation
   block
     if: void
       binary >=: bool
@@ -1600,6 +1607,7 @@ body impl#6 method index_mut -> &mut T
           local _1 i: usize
           field #2: usize
             local _0 self: Deque<T>
+          local _2 loc: SourceLocation
     return: !
       block-value: &mut T
         block
@@ -7576,43 +7584,47 @@ body const LIST_BRANCHLESS_SIZE -> void
 body fn list_index_out_of_bounds -> void
   param _0 i: usize
   param _1 len: usize
+  param _2 loc: SourceLocation
   block
     block-value: !
       block
         formatted: !
-          bind _2 arg·
-            ref: &usize
-              local _0 i: usize
           bind _3 arg·
             ref: &usize
+              local _0 i: usize
+          bind _4 arg·
+            ref: &usize
               local _1 len: usize
+          bind _5 arg·
+            local _2 loc: SourceLocation
           block
-            let _4 fmt·: Formatter
+            let _6 fmt·: Formatter
               call-assoc Formatter::message: Formatter
             call-method Formatter::begin_arg: void
-              local _4 fmt·: Formatter
+              local _6 fmt·: Formatter
               str "index ": &str
-              str "": &str
-            call-method Format::format: void
-              deref: usize
-                local _2 arg·: &usize
-              ref mut: &mut Formatter
-                local _4 fmt·: Formatter
-            call-method Formatter::begin_arg: void
-              local _4 fmt·: Formatter
-              str " is out of bounds for a List of length ": &str
               str "": &str
             call-method Format::format: void
               deref: usize
                 local _3 arg·: &usize
               ref mut: &mut Formatter
-                local _4 fmt·: Formatter
+                local _6 fmt·: Formatter
+            call-method Formatter::begin_arg: void
+              local _6 fmt·: Formatter
+              str " is out of bounds for a List of length ": &str
+              str "": &str
+            call-method Format::format: void
+              deref: usize
+                local _4 arg·: &usize
+              ref mut: &mut Formatter
+                local _6 fmt·: Formatter
             call-method Formatter::finish: void
-              local _4 fmt·: Formatter
+              local _6 fmt·: Formatter
               str "": &str
             builtin panic: !
               call-method Formatter::message_text: &str
-                local _4 fmt·: Formatter
+                local _6 fmt·: Formatter
+              local _5 arg·: SourceLocation
 body fn list_swap_out_of_bounds -> void
   param _0 i: usize
   param _1 j: usize
@@ -7669,6 +7681,7 @@ body fn list_swap_out_of_bounds -> void
 body impl#34 method index -> &T
   param _0 self: List<T>
   param _1 i: usize
+  param _2 loc: SourceLocation
   block
     if: void
       binary >=: bool
@@ -7680,6 +7693,7 @@ body impl#34 method index -> &T
           local _1 i: usize
           field #1: usize
             local _0 self: List<T>
+          local _2 loc: SourceLocation
     return: !
       block-value: &T
         block
@@ -7775,6 +7789,7 @@ body impl#38 method iter_mut -> SliceIterMut<T>
 body impl#39 method index_mut -> &mut T
   param _0 self: List<T>
   param _1 i: usize
+  param _2 loc: SourceLocation
   block
     if: void
       binary >=: bool
@@ -7786,6 +7801,7 @@ body impl#39 method index_mut -> &mut T
           local _1 i: usize
           field #1: usize
             local _0 self: List<T>
+          local _2 loc: SourceLocation
     return: !
       block-value: &mut T
         block
@@ -10243,6 +10259,18 @@ body method Iterable::filter -> Filter<Iter>
         call-method Iterable::iter: Iter
           local _0 self: Iterable
         local _1 keep: view fn(Iter::Item) -> bool
+body defaults Index::index -> &Output
+  param _0 self: Index<I>
+  param _1 i: I
+  param _2 loc: SourceLocation
+  block
+    (empty)
+body defaults IndexMut::index_mut -> &mut Output
+  param _0 self: IndexMut<I>
+  param _1 i: I
+  param _2 loc: SourceLocation
+  block
+    (empty)
 body defaults Slice::cut -> Output
   param _0 self: Slice
   param _1 from: usize
@@ -33437,6 +33465,7 @@ body drop Bookshelf -> void
 body impl#245 method index -> &String
   param _0 self: Bookshelf
   param _1 i: usize
+  param _2 loc: SourceLocation
   block
     return: !
       ref: &String

@@ -2459,7 +2459,7 @@ struct Names {
 impl Index<usize> for Names {
     type Output = String
 
-    fn index(&self, i: usize) -> &String in self@names {
+    fn index(&self, i: usize, loc: SourceLocation = #location) -> &String in self@names {
         return m_names[i]
     }
 }
