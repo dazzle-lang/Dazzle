@@ -1,6 +1,8 @@
 // expect: DZ0424
-// Any two `Rc<u32>`s may hold one value, so a call that writes through one conflicts with
-// every other call that reaches an `Rc<u32>`, even a different one (spec §14.5, §22.4).
+// Handles kept in one field of a struct are taken as one set, whatever value holds them, so
+// the two `Sprite.texture`s may hold one value, though each was made by an `Rc<u32>(…)` of its
+// own: a call that writes through one conflicts with a call that reads the other (spec §14.5,
+// §22.4).
 
 struct Sprite {
     pub texture: Rc<u32>

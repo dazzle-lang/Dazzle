@@ -406,8 +406,9 @@ impl TypeTable {
 
     /// [`Self::crossing_blocker`], for what crosses into a `parallel` block or a `parallel
     /// for`, where an `Rc<T>` or a `Weak<T>` crosses as its `T` does (spec §22.4): its counts
-    /// are atomic in such a program, and the check between calls takes every `Rc<T>` as one
-    /// place. `spawn`, whose thread nothing waits for, asks `Send` itself, which neither is.
+    /// are atomic in such a program, and the check between calls takes every `Rc<T>` that may
+    /// come from one `Rc<T>(…)` as one place (§14.5). `spawn`, whose thread nothing waits
+    /// for, asks `Send` itself, which neither is.
     pub fn parallel_crossing_blocker(&self, ty: &Ty, which: Crossing) -> Option<Blocker> {
         let saved = HANDLES_CROSS.with(|f| f.replace(true));
         let blocker = self.crossing_blocker(ty, which);

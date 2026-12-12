@@ -38,10 +38,7 @@ pub fn report(
         let rc = matches!(ty, Ty::Named { sym, .. } if Some(sym) == rc_sym);
         (rc && super::is_guard(body, p.local)).then(|| {
             let rc = dz_check::type_name_in_file(res, file, &body.local(p.local).ty);
-            format!(
-                "any two `{rc}`s may hold one value, so the check takes every `{rc}` as one \
-                 (spec §14.5)"
-            )
+            shared_note(&rc)
         })
     };
     let start = diags.iter().count();
@@ -296,7 +293,8 @@ pub fn report(
         let writer = call_name(body, res, c.writer);
         let other = call_name(body, res, c.other);
         if let Some(rc) = &c.shared {
-            // Said at the whole call: its body writes through a handle of its own (T-0544).
+            // Said at the whole call: its body writes through a handle, one it was given or one
+            // it reaches itself, which the walk does not tell apart (T-0544, T-0591).
             let itself = body.expr(c.writer).span == c.writer_at;
             diags.push(parallel_handle_conflict(file, res, c, rc, &writer, &other, itself));
             continue;
@@ -357,10 +355,7 @@ pub fn report(
              another's; read what the passes need out of the `Rc` before the loop (spec §22.3, \
              §22.4)",
         );
-        d.notes.push(format!(
-            "note: any two `{rc}`s may hold one value, so the check takes every `{rc}` as one \
-             (spec §14.5, §22.4)"
-        ));
+        d.notes.push(format!("note: {}", shared_note(&rc)));
         diags.push(d);
     }
     for w in &a.pass_handle_writes {
@@ -430,10 +425,7 @@ pub fn report(
         );
         if let Some(rc) = &c.shared {
             let rc = dz_check::type_name_in_file(res, file, rc);
-            d.notes.push(format!(
-                "note: any two `{rc}`s may hold one value, so the check takes every `{rc}` as \
-                 one (spec §14.5, §22.4)"
-            ));
+            d.notes.push(format!("note: {}", shared_note(&rc)));
         }
         diags.push(d);
     }
@@ -987,7 +979,7 @@ fn report_lends(
 
 /// The function a call calls, as the program names it: `physics`, `world.step`.
 /// Two calls of a `parallel` block that reach an `Rc` of one type, one of them writing
-/// through it: any two may hold one value, so the check takes them as one (spec §22.4).
+/// through it: two that may come from one `Rc<T>(…)` hold one value (spec §14.5, §22.4).
 fn parallel_handle_conflict(
     file: dz_span::FileId,
     res: &Resolution,
@@ -1011,10 +1003,10 @@ fn parallel_handle_conflict(
     };
     let (wrote, help) = if itself {
         (
-            format!("`{writer}` writes the value of an `{rc}`, through a handle of its own"),
+            format!("`{writer}` writes the value of an `{rc}`"),
             "the calls in `parallel` run at the same time, so a value one of them writes is \
-             touched by no other. This call writes through an `Rc` it reaches itself, a clone or \
-             one it keeps, which may hold the same value: call these two one after the other, \
+             touched by no other. This call writes through an `Rc`, one it is given or one it \
+             reaches itself, which may hold the same value: call these two one after the other, \
              or keep what they write out of `Rc`s (spec §22.3, §22.4)",
         )
     } else {
@@ -1029,11 +1021,19 @@ fn parallel_handle_conflict(
         .at(file, c.other_at, label)
         .with_secondary(file, c.writer_at, wrote)
         .with_help(help);
-    d.notes.push(format!(
-        "note: any two `{rc}`s may hold one value, so the check takes every `{rc}` as one \
-         (spec §14.5, §22.4)"
-    ));
+    d.notes.push(format!("note: {}", shared_note(&rc)));
     d
+}
+
+/// Why two `Rc`s of one type are taken as one value: they may come from one `Rc<T>(…)`,
+/// which the check follows through locals, fields and calls by name, and not through a
+/// container, a tuple, a type parameter or a function value (spec §14.5, D-0164).
+fn shared_note(rc: &str) -> String {
+    format!(
+        "two `{rc}`s hold one value only if they may come from one `{rc}(…)`, and these may: \
+         one may be a clone of the other, or both kept where every handle is taken as any other \
+         kept there, one field of a struct, a container, a tuple or a type parameter (spec §14.5)"
+    )
 }
 
 fn call_name(body: &Body, res: &Resolution, call: dz_hir::ExprId) -> String {

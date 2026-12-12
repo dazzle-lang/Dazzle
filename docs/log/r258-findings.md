@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## Why two `Rc`s are one value, said as D-0164 has it (T-0591; 2026-12-12)
+
+`DZ0424` and three other diagnostics noted that "any two `Rc<T>`s may hold one value", which
+D-0164's birthplaces made untrue. One note now says why these two may: a clone, or kept where
+handles are not told apart. `DZ0424`'s label no longer says the call writes "through a handle
+of its own" when it was given the handle.
+
 ## `construct` takes one value (T-0588; 2026-12-12)
 
 §14.3 wrote `construct(dst, args...)`, a spelling never built: `construct` takes the
