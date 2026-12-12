@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A `decl` macro written `name!` is told its spelling (T-0596; 2026-12-12)
+
+`point! Here`, a `decl` macro written as an `expr` one is, was the parser's `DZ0201`, "expected
+`(`": the parser cannot know a macro's kind. In a statement's or a declaration's place it reads
+the line as `#point` would be read and leaves the call to `dz_macro`, which says `DZ0610` for a
+`decl` macro and the same `DZ0201` for any other kind.
+
 ## An operator on an unbounded `T` is told to bound it (T-0593; 2026-12-12)
 
 `a > b` on an unbounded `T` said "implement it: `impl Ord for T { … }`", which cannot be written

@@ -623,6 +623,11 @@ pub struct MacroCall {
     /// Written `name!`, as an `expr` or `stmt` macro is, rather than `#name`, as a `decl`
     /// macro is. Which one the macro takes is known only once it is found (spec §12.5).
     pub bang: bool,
+    /// Written `name!` with no bracketed group after it, in a statement or a declaration's
+    /// place, where the rest of the line is taken as a `decl` macro's would be: `dz_macro`
+    /// reports it as the spelling a `decl` macro does not take (`DZ0610`), or, for any other
+    /// kind, as the group it lacks (spec §12.5, T-0596).
+    pub ungrouped: bool,
     /// Everything after the name, which the pattern is matched against.
     pub tokens: Vec<MacroToken>,
 }

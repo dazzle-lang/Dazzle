@@ -326,6 +326,19 @@ impl<'a> Expander<'a> {
             );
             return None;
         }
+        // `log! x`: an `expr` or `stmt` macro with no group after it, which the parser left
+        // to be told apart from a `decl` macro's misspelling above.
+        if call.ungrouped {
+            self.diags.push(
+                Diagnostic::error(
+                    codes::EXPECTED_TOKEN,
+                    format!("expected `(` after `{}!`", call.path_text()),
+                )
+                .at(self.file, call.name_span, "expected the macro's arguments after this")
+                .with_help("`name!` is followed by one bracketed group, `name!(…)` (spec §12.5)"),
+            );
+            return None;
+        }
         let fits = match pos {
             Position::Decl => kind == MacroKind::Decl,
             Position::Stmt => true,

@@ -1,0 +1,27 @@
+// expect: DZ0610, DZ0610, DZ0201
+//
+// `name!` with no bracketed group after it, where a statement or a declaration stands: a
+// `decl` macro's arguments run to the end of the line, so `point! Here` is its misspelling,
+// told as one (`DZ0610`), at the top level and in a body. An `expr` macro written so lacks its
+// group (`DZ0201`). One error each (spec §12.5, T-0596).
+
+macro point -> decl {
+    pattern { $name: ident }
+    expand {
+        struct $name {
+            pub x: i32 = 0
+        }
+    }
+}
+
+macro twice -> expr {
+    pattern { ( $a: expr ) }
+    expand { $a * 2 }
+}
+
+point! Here
+
+fn main() {
+    point! There
+    twice! 3
+}

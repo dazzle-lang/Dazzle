@@ -126,11 +126,17 @@ impl<'a> Parser<'a> {
         let name_span = self.span_from(start);
 
         let mut tokens = Vec::new();
+        let mut ungrouped = false;
         if in_expression || bang {
             let takes_group = matches!(self.peek(), TokenKind::LParen | TokenKind::LBracket)
                 || (self.at(TokenKind::LBrace) && self.no_struct_literal == 0);
             if takes_group {
                 self.collect_group(&mut tokens);
+            } else if bang && !in_expression {
+                // `machine! Door …` where a `decl` macro may stand: read as `#machine` would
+                // be, and left to `dz_macro`, which knows the kind, to say what is wrong.
+                ungrouped = true;
+                self.collect_to_line_end(&mut tokens);
             } else if bang {
                 let span = self.peek_token().span;
                 let found = self.describe_current();
@@ -147,7 +153,7 @@ impl<'a> Parser<'a> {
             self.collect_to_line_end(&mut tokens);
         }
         self.saw_macro_call = true;
-        MacroCall { span: self.span_from(start), name_span, path, bang, tokens }
+        MacroCall { span: self.span_from(start), name_span, path, bang, ungrouped, tokens }
     }
 
     /// `#file`, `#location`, `#expr_text(e)` — and `println!("…", x)`, the formatting
