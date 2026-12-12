@@ -1,8 +1,11 @@
 ---
 id: D-0117
 title: "spawn(f, value): a thread is started by a function and one moved value"
-status: open
+status: decided
 ---
+
+**Decided by the user, 2026-12-12, as built (D-0168, T-0599).** What follows was the
+proposal, and this function is the rule; the points it leaves open stay later work.
 
 **Where it stands.** The user asked for the next threading task on 2026-11-24. D-0096 and
 §22.3 decide `spawn!(f(a, b))`, which starts a thread and gives back a handle that joins it,

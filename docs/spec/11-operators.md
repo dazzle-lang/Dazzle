@@ -30,7 +30,10 @@ Operators bind in this order, highest first:
 `(a < b) < c`, a silent bug.
 
 **A bitwise operator mixed with a comparison needs parentheses.** `(a & b) == c`
-says what it means; `a & b == c` would be refused.
+says what it means; `a & b == c` is refused (DZ0222), and so are `|` and `^^` beside any
+comparison, on either side. Dazzle binds `&` tighter than `==`, as the table says, so the
+bare form would be `(a & b) == c`; C, C++ and Rust read the same text as `a & (b == c)`, and
+one reader or the other would be misled. (D-0168)
 
 **`or` does not chain either.** `a() or b() or c` is an error (DZ0211); §9.4 says why.
 

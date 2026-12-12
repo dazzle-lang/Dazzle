@@ -1,8 +1,11 @@
 ---
 id: D-0114
 title: "Mutex<T>: lock returns a guard that unlocks when dropped"
-status: open
+status: decided
 ---
+
+**Decided by the user, 2026-12-12, as built (D-0168, T-0599).** What follows was the
+proposal, and this API is the rule; the points it leaves open stay later work.
 
 **Where it stands.** The user asked for the mutex on 2026-11-23. D-0096 requires `Mutex<T>`
 and gives it no API, so what is built (§22.10, r147) is the smallest shape that fits the

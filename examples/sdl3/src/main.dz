@@ -86,7 +86,7 @@ fn main() {
                     settings.paused = !settings.paused
                 }
             } else if ev.type == sdl::SDL_EVENT_MOUSE_MOTION && !panel_mouse {
-                if ev.motion.state & sdl::SDL_BUTTON_LMASK != 0 {
+                if (ev.motion.state & sdl::SDL_BUTTON_LMASK) != 0 {
                     camera.yaw -= ev.motion.xrel * 0.006
                     camera.pitch = (camera.pitch + ev.motion.yrel * 0.006).clamp(0.05, 1.4)
                 }

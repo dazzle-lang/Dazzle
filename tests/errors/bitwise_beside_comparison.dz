@@ -1,0 +1,16 @@
+// expect: DZ0222, DZ0222, DZ0222, DZ0222
+//
+// A bitwise `&`, `|` or `^^` beside a comparison is parenthesised (spec §11.1, D-0168):
+// Dazzle reads `a & b == c` as `(a & b) == c`, and C as `a & (b == c)`. One error for each
+// comparison, on whichever side; a parenthesised operand and a shift are not refused.
+
+fn main() {
+    let a: u32 = 6
+    let b: u32 = 2
+    let x = a & b == 2
+    let y = 2 != a | b
+    let z = a ^^ b < 9
+    let w = a & b == b | a
+    let fine = (a & b) == 2 && 2 == (a ^^ b) && a << 1 == 12
+    println!("{} {} {} {} {}", x, y, z, w, fine)
+}

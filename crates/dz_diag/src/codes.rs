@@ -95,6 +95,9 @@ pub const SENDS_NEEDS_TO: &str = "DZ0220";
 /// A warning: a method named `drop` in a struct's body. It is a method like any other, and
 /// never runs as the value's drop, which is written `impl Drop for T` (spec §6.1, T-0435).
 pub const METHOD_NAMED_DROP: &str = "DZ0221";
+/// `a & b == c`: a bitwise `&`, `|` or `^^` as a comparison's operand, unparenthesised.
+/// Dazzle and C group it differently (spec §11.1, T-0599).
+pub const BITWISE_IN_COMPARISON: &str = "DZ0222";
 
 // --- DZ00xx: projects and manifests --------------------------------------------
 

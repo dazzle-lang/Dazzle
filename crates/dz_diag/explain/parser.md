@@ -547,3 +547,27 @@ fn main() {
 }
 ```
 
+## DZ0222
+
+A bitwise `&`, `|` or `^^` that is a comparison's operand is parenthesised. Dazzle binds
+`&` tighter than `==`, so `a & b == c` would be `(a & b) == c`; C, C++ and Rust read the
+same text as `a & (b == c)`. Written bare it misleads one reader or the other, so the
+parentheses say which is meant (spec 11.1).
+
+```dz
+fn main() {
+    let flags: u32 = 6
+    if flags & 2 == 2 {
+        println!("set")
+    }
+}
+```
+
+```dz
+fn main() {
+    let flags: u32 = 6
+    if (flags & 2) == 2 {
+        println!("set")
+    }
+}
+```

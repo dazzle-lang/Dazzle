@@ -39,3 +39,35 @@ Marked `[PROPOSED]` too, and not checked against the compiler when this list was
   frame loop); not built (M13).
 
 Found on 2026-12-12, while the website's tour was rewritten and the specification revised (r258), by running the spec's and the tour's samples with `dz`. Not fixed then: the user asked for it to be written down and looked at later.
+
+## Done so far (2026-12-12)
+
+The user's call: the built rules are settled as built, in D-0168, which settles D-0114
+(`Mutex<T>`) and D-0117 (`spawn`) too; the parentheses rule is built (`DZ0222`, r263), with a
+certain fix that parenthesises the operand as Dazzle already read it, applied to `std`
+(`bit_set`, `scope_pool`), `examples/sdl3` and `tests/run/text`.
+
+## Left, for the user
+
+- **`try_alloc` does not fit as §9.8 writes it.** No program holds an allocator (§14.1), and
+  `std` gives none a raw `alloc` or `free`, so the `^mut u8` that `try_alloc(n)` returns
+  could never be freed. What the use (a memory budget, streaming) wants is Rust's shape: a
+  container's `try_reserve(n) !-> void`, which fails instead of panicking and leaves the
+  container as it was. Built only once the user chooses it.
+- **The five unchecked rules**, checked:
+  - §2.4: identifiers compare by exact code points, as said (`café` in NFC and in NFD are
+    two names); the formatter's warning on one not in NFC form is not built.
+  - §2.5, §12.9: no interpolation, as said. But `println!("{x}", …)` gives two `DZ0526`
+    for one mistake, the count and the name, against invariant 6.
+  - §8.3: the query is substituted, `if (true)`, but the dead branch is still in the C,
+    which the C compiler then drops; "not emitted" is not built. A comparison of queries,
+    `T::size > 4`, is folded as well, which "only" does not list.
+  - §15.3: `@(...)` is not built: `describe@(i32)(7)` is `DZ0201` at the `@`, and the
+    recovery adds a second error at the end of the file.
+  - §17.6: hot reload is M13, not built.
+
+| Where | |
+|---|---|
+| `crates/dz_parse/src/expr.rs`, `parse_expr_bp` | `DZ0222`, and `bare_op`, what tells `a & b` from `(a & b)` |
+| `crates/dz_fmt/src/lib.rs`, `ExprKind::Binary` | keeps the parentheses, which the tree does not hold |
+| `docs/decisions/D-0168-*.md` | the rules settled as built |

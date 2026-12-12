@@ -1103,7 +1103,7 @@ impl<'a> Printer<'a> {
                 format!("{}{}", op.as_str(), self.expr_prec(operand, 13))
             }
             ExprKind::Binary { op, lhs, rhs } => {
-                let (mut l, r) = binary_prec(*op);
+                let (mut l, mut r) = binary_prec(*op);
                 // Comparison is non-associative (§11.1): `(a == b) == c` keeps its
                 // parentheses, since `a == b == c` does not parse.
                 if matches!(
@@ -1124,6 +1124,25 @@ impl<'a> Printer<'a> {
                 // The other operators after a type do not read as anything else.
                 if *op == BinaryOp::Lt && ends_in_cast(lhs) {
                     l = 16;
+                }
+                // `(a & b) == c`: a bitwise operand of a comparison keeps its parentheses,
+                // which the parser requires (DZ0222, spec §11.1), though they change nothing.
+                if op.is_comparison() {
+                    let bitwise = |e: &Expr| {
+                        matches!(
+                            e.kind,
+                            ExprKind::Binary {
+                                op: BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor,
+                                ..
+                            }
+                        )
+                    };
+                    if bitwise(lhs) {
+                        l = 16;
+                    }
+                    if bitwise(rhs) {
+                        r = 16;
+                    }
                 }
                 format!("{} {} {}", self.expr_prec(lhs, l), op.as_str(), self.expr_prec(rhs, r))
             }

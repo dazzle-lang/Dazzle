@@ -5,6 +5,15 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## `a & b == c` needs parentheses; the built rules settled (T-0599; 2026-12-12)
+
+The rules the spec had proposed and the compiler built are settled as built (D-0168, with
+D-0114 and D-0117). `a & b == c` is `DZ0222` now, with a certain fix that parenthesises the
+operand as Dazzle read it; the parser tells a bare operand from a parenthesised one by what
+`parse_expr_bp` built itself, and the formatter writes the parentheses back, since the tree
+does not keep them. `try_alloc` and what the check of the five unchecked rules found went
+to the user.
+
 ## An index panics at its line (T-0576; 2026-12-12)
 
 An out-of-range `List` index panicked at `<std>/collections/list.dz`, not at the line that

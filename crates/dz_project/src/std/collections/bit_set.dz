@@ -49,7 +49,7 @@ pub struct BitSet {
         let bit: u64 = 1 << (n % 64) as u64
         let was: u64 = m_words[word]
         m_words[word] = was | bit
-        return was & bit == 0
+        return (was & bit) == 0
     }
 
     /// Take `n` out, saying whether it was there. The set never shrinks.
@@ -61,7 +61,7 @@ pub struct BitSet {
         let bit: u64 = 1 << (n % 64) as u64
         let was: u64 = m_words[word]
         m_words[word] = was & ~bit
-        return was & bit != 0
+        return (was & bit) != 0
     }
 
     pub fn contains(&self, n: usize) -> bool {
@@ -69,7 +69,7 @@ pub struct BitSet {
         if word >= m_words.len() {
             return false
         }
-        return m_words[word] & 1 << (n % 64) as u64 != 0
+        return (m_words[word] & 1 << (n % 64) as u64) != 0
     }
 
     /// Take every integer out and keep the allocation.

@@ -74,6 +74,8 @@ impl<'a> Parser<'a> {
         let mut lhs = self.parse_prefix();
         lhs = self.parse_postfix(lhs);
         lhs = self.parse_casts(lhs);
+        // The operator of `lhs` when this loop built it, not parentheses (`bare_op`).
+        let mut lhs_op: Option<BinaryOp> = None;
 
         loop {
             let mut op_kind = self.peek();
@@ -108,6 +110,7 @@ impl<'a> Parser<'a> {
                     span: self.span_from(start),
                     kind: ExprKind::Or { expr: Box::new(lhs), clause: Box::new(clause) },
                 };
+                lhs_op = None;
                 // `a() or b() or c` is rejected rather than silently misparsed. An `or`
                 // clause already produces the success type or diverges (spec §9.4), so a
                 // second `or` can only apply to a value that has stopped being fallible —
@@ -143,12 +146,46 @@ impl<'a> Parser<'a> {
                     span: self.span_from(start),
                     kind: ExprKind::Range { start: Some(Box::new(lhs)), end, inclusive },
                 };
+                lhs_op = None;
                 continue;
             }
 
             let op_tok = self.bump();
             let op = binary_op(op_kind).expect("infix_bp and binary_op must agree");
             let rhs = self.parse_expr_bp(r_bp);
+            let rhs_op = self.bare_op.take();
+
+            // `a & b == c` is `(a & b) == c` in Dazzle, where `&` binds tighter, and
+            // `a & (b == c)` in C, C++ and Rust: written either way it misleads someone, so
+            // the operand is parenthesised (spec §11.1). Only bare: `(a & b) == c` says it.
+            if op.is_comparison() {
+                for (side_op, side) in [(lhs_op, &lhs), (rhs_op, &rhs)] {
+                    let Some(bit) = side_op.filter(|o| {
+                        matches!(o, BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor)
+                    }) else {
+                        continue;
+                    };
+                    let reported = self.report_help(
+                        codes::BITWISE_IN_COMPARISON,
+                        side.span,
+                        format!("`{}` beside `{}` needs parentheses", bit.as_str(), op.as_str()),
+                        "parenthesise this",
+                        format!(
+                            "write `(x {b} y) {o} z`: Dazzle reads `x {b} y {o} z` so, and C reads \
+                             it as `x {b} (y {o} z)` (spec §11.1)",
+                            b = bit.as_str(),
+                            o = op.as_str()
+                        ),
+                    );
+                    // The fix keeps Dazzle's meaning, which is what the program did.
+                    let text = self.src.get(side.span.start as usize..side.span.end as usize);
+                    if let (true, Some(text)) = (reported, text) {
+                        let text = format!("({text})");
+                        self.fix_last("parenthesise it", side.span, &text);
+                    }
+                    break;
+                }
+            }
 
             // `a < b < c` is rejected rather than silently misparsed (spec §11.1).
             if op.is_comparison() {
@@ -175,8 +212,10 @@ impl<'a> Parser<'a> {
                 span: self.span_from(start),
                 kind: ExprKind::Binary { op, lhs: Box::new(lhs), rhs: Box::new(rhs) },
             };
+            lhs_op = Some(op);
         }
 
+        self.bare_op = lhs_op;
         lhs
     }
 

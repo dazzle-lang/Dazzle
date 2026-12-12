@@ -268,6 +268,10 @@ pub(crate) struct Parser<'a> {
     /// An `#if` or a macro invocation was parsed: see [`SourceFileAst::has_cfg_if`].
     pub(crate) saw_cfg_if: bool,
     pub(crate) saw_macro_call: bool,
+    /// The operator of the binary expression `parse_expr_bp` last built itself, unwrapped:
+    /// `None` when what it returned came whole from a prefix, parentheses among them. Read
+    /// to refuse `a & b == c` but not `(a & b) == c` (spec §11.1).
+    pub(crate) bare_op: Option<BinaryOp>,
 }
 
 impl<'a> Parser<'a> {
@@ -285,6 +289,7 @@ impl<'a> Parser<'a> {
             pos: 0,
             diags: Diagnostics::new(),
             no_struct_literal: 0,
+            bare_op: None,
             pending_gt: None,
             cast_type: false,
             last_error_at: None,

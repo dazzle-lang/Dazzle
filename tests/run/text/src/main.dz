@@ -34,7 +34,7 @@ fn raw_strings() {
 fn by_bytes(s: &str) -> usize {
     let mut n: usize = 0
     for b in s as &[]u8 {
-        if b as u32 & 0xC0 != 0x80 {
+        if (b as u32 & 0xC0) != 0x80 {
             n += 1
         }
     }
