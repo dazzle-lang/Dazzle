@@ -516,6 +516,8 @@ error[DZ0504]: `construct` takes 1 or 2 arguments, found 3
     │
 460 │     unsafe { construct(p[0], 1, 2) }
     │              ^^^^^^^^^^^^^^^^^^^^^ wrong number of arguments
+    │
+    = help: `construct` stores one value: give it the constructor's call, `construct(dst, T(a, b))` (spec §14.3)
 
 error[DZ0526]: this format string has 2 placeholders but 1 argument was given
     ┌─ typeerrors/src/errors.dz:465:14

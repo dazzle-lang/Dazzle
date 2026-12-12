@@ -10068,16 +10068,30 @@ impl<'a, 'c> Body<'a, 'c> {
                 if let Some((lo, hi)) = builtin_arity(&name) {
                     if args.len() < lo || args.len() > hi {
                         let want = if lo == hi { lo.to_string() } else { format!("{lo} or {hi}") };
-                        self.cx.error(
-                            codes::WRONG_ARG_COUNT,
-                            span,
-                            format!(
-                                "`{name}` takes {want} {}, found {}",
-                                plural(hi, "argument"),
-                                args.len()
-                            ),
-                            "wrong number of arguments",
+                        let msg = format!(
+                            "`{name}` takes {want} {}, found {}",
+                            plural(hi, "argument"),
+                            args.len()
                         );
+                        if name == "construct" && args.len() > hi {
+                            // A constructor's arguments make the value, which `construct`
+                            // then stores (spec §14.3, T-0588).
+                            self.cx.error_help(
+                                codes::WRONG_ARG_COUNT,
+                                span,
+                                msg,
+                                "wrong number of arguments",
+                                "`construct` stores one value: give it the constructor's call, \
+                                 `construct(dst, T(a, b))` (spec §14.3)",
+                            );
+                        } else {
+                            self.cx.error(
+                                codes::WRONG_ARG_COUNT,
+                                span,
+                                msg,
+                                "wrong number of arguments",
+                            );
+                        }
                         for a in args {
                             self.expr(a, None);
                         }

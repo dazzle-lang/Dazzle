@@ -391,12 +391,13 @@ Container authors need to construct, destroy and move values in raw memory. Thre
 intrinsics do it:
 
 ```dz
-construct(dst, args...)   // build a value in dst from args, or from a value; with none, at its defaults
+construct(dst, value)     // store the value in dst; construct(dst) builds one at its defaults
 destroy(dst)              // run dst's drop, leave the storage raw
 move_out(dst)             // the value, moved out; the storage is left raw, as after destroy
 ```
 
-In the C the compiler emits, `construct` stores the value into the storage, `destroy` calls
+A constructor's arguments make the value `construct` is given: `construct(m_data[i], T(a,
+b))`. In the C the compiler emits, `construct` stores the value into the storage, `destroy` calls
 the type's drop (nothing, for a type with none), and `move_out` reads the value out and
 leaves the storage as it is. They are the only place in the language where a value can be
 observed in a not-yet-constructed state, so all three are `unsafe` (§5.2), as are `memcpy`

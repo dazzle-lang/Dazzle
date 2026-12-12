@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## `construct` takes one value (T-0588; 2026-12-12)
+
+§14.3 wrote `construct(dst, args...)`, a spelling never built: `construct` takes the
+storage and one value, or the storage alone for a value at its defaults. The spec now says so,
+and that a constructor's arguments go to the constructor, `construct(dst, T(a, b))`, which
+`DZ0504`'s help now offers for a third argument.
+
 ## A loop over a literal's words (T-0580; 2026-12-12)
 
 `for word in line.split_whitespace()`, `line` a literal, was DZ0436: the iterator is in `line`,
