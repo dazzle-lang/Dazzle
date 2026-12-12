@@ -509,7 +509,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 
-## none — not scheduled (36 open)
+## none — not scheduled (37 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -547,3 +547,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0619](tasks/T-0619-inherited-eq-hash-ord-format-ignore.md)** Inherited Eq, Hash, Ord and Format ignore the derived struct's fields · design, language
 - **[T-0620](tasks/T-0620-floats-are-eq-ord-though-nan.md)** Floats are Eq and Ord though NaN breaks both, as it breaks Hash · design, language
 - **[T-0621](tasks/T-0621-macro-expr-capture-written-twice-evaluated.md)** A macro's expr capture written twice is evaluated twice · design, language
+- **[T-0622](tasks/T-0622-comparing-value-with-itself-makes-clang.md)** Comparing a value with itself makes clang and gcc warn in the generated C · bug, codegen
