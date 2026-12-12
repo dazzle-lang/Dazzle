@@ -1,0 +1,48 @@
+// expect: DZ0415
+// A function that reaches its own array's elements, once, inside `unsafe`, is still held to
+// its `kills` clause: `add` grows the array through `grow` and says nothing, so a caller
+// keeping `first()` across it would read freed memory (spec §6.7, T-0567, issue 44). Until
+// T-0567 indexing a tied pointer excused the whole body from its clause outside `std`, and
+// `add` was accepted, while the same body without `m_data[m_len] = v` was refused.
+
+struct Stack {
+    m_data: own ^mut i32 = null
+    m_len:  usize = 0
+    tie @items = m_data
+
+    fn grow(&mut self) kills self@items {
+        unsafe {
+            m_data = null
+        }
+    }
+
+    pub fn first(&self) -> &i32 in self@items {
+        return unsafe {
+            &m_data[0]
+        }
+    }
+
+    pub fn add(&mut self, v: i32) {
+        self.grow()
+        unsafe {
+            m_data[m_len] = v
+        }
+        m_len += 1
+    }
+}
+
+impl Drop for Stack {
+    fn drop(&mut self) {
+        unsafe {
+            m_data = null
+        }
+    }
+}
+
+fn main() {
+    let mut s = Stack{}
+    s.add(1)
+    let r = s.first()
+    s.add(2)
+    println!("{}", r)
+}

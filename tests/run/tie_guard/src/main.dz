@@ -1,4 +1,9 @@
-// A debug build checks a trusted body's clause at its edges (spec §6.7, T-0116). `Stack`'s`n// bodies index its array, so the checker trusts their clauses; `push_wrong` grows the array`n// and its clause does not say so, which the guard catches on the way out.
+// A debug build checks a body's clause at its edges (spec §6.7, T-0116), for what the
+// checker cannot see. `push_wrong` grows the array and its clause does not say so; it
+// replaces `m_data` through a raw pointer to the field, which the checker does not follow
+// (what it does there `unsafe` vouches for, §1.1), so the guard catches it on the way out.
+// Until T-0567 it grew through `grow()`, and the checker let that pass because the body
+// indexed its array; now that kill is DZ0415 at compile time.
 struct Stack {
     m_data: own ^mut i32 = null
     m_len:  usize = 0
@@ -14,10 +19,20 @@ struct Stack {
     }
 
     pub fn push_wrong(&mut self, v: i32) {
-        self.grow()
+        let cap = m_cap * 2
         unsafe {
-            m_data[m_len] = v
+            let fresh = c::malloc(cap * 4) as ^mut i32
+            let mut i: usize = 0
+            while i < m_len {
+                fresh[i] = m_data[i]
+                i += 1
+            }
+            fresh[m_len] = v
+            c::free(m_data as ^mut void)
+            let field: ^mut own ^mut i32 = &mut m_data
+            field[0] = fresh
         }
+        m_cap = cap
         m_len += 1
     }
 

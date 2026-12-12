@@ -1,0 +1,73 @@
+// expect: DZ0415, DZ0415, DZ0415, DZ0415
+// The container of `container_by_hand_with_its_clauses.dz` with each clause cut short: every
+// body indexes its array, and each is held to its clause all the same (T-0567). `push` grows
+// through `grow` and says nothing; `swap` moves elements and says nothing; `set` drops an
+// element and does not say `self[*]`; `pop` takes one out and says only `self@items`. Until
+// T-0567 all four were accepted, and a caller's reference across any of them was not ended.
+
+struct Names {
+    m_data: own ^mut String = null
+    m_len:  usize = 0
+    m_cap:  usize = 0
+    tie @items = m_data
+    tie [*] = m_data[*]
+
+    fn grow(&mut self) kills self@items {
+        if m_len < m_cap {
+            return
+        }
+        unsafe {
+            m_data = null
+        }
+        m_cap = 4
+    }
+
+    pub fn push(&mut self, v: String) sends v to self {
+        self.grow()
+        unsafe {
+            construct(m_data[m_len], v)
+        }
+        m_len += 1
+    }
+
+    pub fn swap(&mut self, i: usize, j: usize) {
+        unsafe {
+            let a = move_out(m_data[i])
+            construct(m_data[i], move_out(m_data[j]))
+            construct(m_data[j], a)
+        }
+    }
+
+    pub fn set(&mut self, i: usize, v: String) sends v to self {
+        unsafe {
+            m_data[i] = v
+        }
+    }
+
+    pub fn pop(&mut self) -> String in self@home kills self@items {
+        m_len -= 1
+        return unsafe {
+            move_out(m_data[m_len])
+        }
+    }
+}
+
+impl Index<usize> for Names {
+    type Output = String
+
+    fn index(&self, i: usize) -> &String in self@items {
+        return unsafe {
+            &m_data[i]
+        }
+    }
+}
+
+impl Drop for Names {
+    fn drop(&mut self) {
+        unsafe {
+            m_data = null
+        }
+    }
+}
+
+fn main() {}

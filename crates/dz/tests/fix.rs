@@ -1204,3 +1204,25 @@ fn a_rust_closure_is_respelled_as_dazzle_s() {
     assert!(text.contains("let apart = fn(p: i32) -> i32 { return p * 2 }"), "{text}");
     assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{text}");
 }
+
+/// A function that indexes its own array is held to its clause like any other, so `dz fix`
+/// writes the kill it leaves out: until T-0567 (issue 44) the indexing excused the body from
+/// the comparison, and `dz fix` wrote nothing while `add` freed what callers still viewed.
+#[test]
+fn fix_writes_the_kill_of_a_body_that_indexes_its_array() {
+    let dir = project(
+        "indexes_its_array",
+        "struct Stack {\n    m_data: own ^mut i32 = null\n    m_len: usize = 0\n    \
+         tie @items = m_data\n\n    \
+         fn grow(&mut self) kills self@items {\n        unsafe {\n            m_data = null\n        }\n    }\n\n    \
+         pub fn add(&mut self, v: i32) {\n        self.grow()\n        unsafe {\n            \
+         m_data[m_len] = v\n        }\n        m_len += 1\n    }\n}\n\n\
+         impl Drop for Stack {\n    fn drop(&mut self) {\n        unsafe {\n            m_data = null\n        }\n    }\n}\n\n\
+         fn main() {\n    let mut s = Stack{}\n    s.add(1)\n}\n",
+    );
+    let out = Command::new(dz()).arg("fix").arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    let text = source(&dir);
+    assert!(text.contains("pub fn add(&mut self, v: i32) kills self@items {"), "{text}");
+    assert_eq!(json(&dir)["diagnostics"].as_array().map(Vec::len), Some(0), "{text}");
+}

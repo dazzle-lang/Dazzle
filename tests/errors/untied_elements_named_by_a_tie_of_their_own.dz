@@ -1,0 +1,50 @@
+// expect: DZ0413, DZ0413
+// A type with no `tie [*]` names its elements' memory with a tie of its own,
+// `tie @data = m_data[*]`, which is how the clause of a body that assigns an element is
+// written (the help of DZ0415 offers it, as for any private field). A view a caller holds in
+// `@data` ends at a call that kills `@data`, `assign`, and at one that kills `@items`,
+// `replace`, since `@items` is the pointer the elements are behind (spec §6.7, T-0567).
+
+struct Names {
+    m_data: own ^mut String = null
+    m_len:  usize = 0
+    tie @items = m_data
+    tie @data = m_data[*]
+
+    pub fn text(&self, i: usize) -> &str in self@data@text {
+        return unsafe {
+            m_data[i].as_str()
+        }
+    }
+
+    pub fn replace(&mut self, i: usize, v: String) kills self@items sends v to self {
+        unsafe {
+            destroy(m_data[i])
+            construct(m_data[i], v)
+        }
+    }
+
+    pub fn assign(&mut self, i: usize, v: String) kills self@data sends v to self {
+        unsafe {
+            m_data[i] = v
+        }
+    }
+}
+
+impl Drop for Names {
+    fn drop(&mut self) {
+        unsafe {
+            m_data = null
+        }
+    }
+}
+
+fn main() {
+    let mut names = Names{}
+    let t = names.text(0)
+    names.replace(0, String::from("x"))
+    println!("{}", t)
+    let u = names.text(0)
+    names.assign(0, String::from("y"))
+    println!("{}", u)
+}

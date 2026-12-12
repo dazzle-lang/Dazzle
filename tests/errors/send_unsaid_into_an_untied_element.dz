@@ -1,0 +1,29 @@
+// expect: DZ0421
+// A value stored into an element of a container's own array goes where the container's
+// memory is, so a caller must place it there: `replace` needs `sends v to self`, whether or
+// not the type declares `tie [*]` (D-0097, T-0567). Until T-0567 a type with no `tie [*]`
+// made a body that indexed its array one the homes walk gave up on, and `replace` was
+// accepted with no `sends`.
+
+struct Names {
+    m_data: own ^mut String = null
+    m_len:  usize = 0
+    tie @items = m_data
+
+    pub fn replace(&mut self, i: usize, v: String) kills self@items {
+        unsafe {
+            destroy(m_data[i])
+            construct(m_data[i], v)
+        }
+    }
+}
+
+impl Drop for Names {
+    fn drop(&mut self) {
+        unsafe {
+            m_data = null
+        }
+    }
+}
+
+fn main() {}

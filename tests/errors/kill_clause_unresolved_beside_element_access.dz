@@ -1,0 +1,35 @@
+// expect: DZ0562
+// A clause that names no tie is its own mistake, said once (invariant 6): holding a body
+// that indexes its array to its clause (T-0567) adds no DZ0415 for what `add` kills, since
+// there is no clause to compare it with. The checker stops at `self@elements`; the ties
+// walk's own guard for a clause that did not resolve (`clause_known`) is behind that.
+
+struct Stack {
+    m_data: own ^mut i32 = null
+    m_len:  usize = 0
+    tie @items = m_data
+
+    fn grow(&mut self) kills self@items {
+        unsafe {
+            m_data = null
+        }
+    }
+
+    pub fn add(&mut self, v: i32) kills self@elements {
+        self.grow()
+        unsafe {
+            m_data[m_len] = v
+        }
+        m_len += 1
+    }
+}
+
+impl Drop for Stack {
+    fn drop(&mut self) {
+        unsafe {
+            m_data = null
+        }
+    }
+}
+
+fn main() {}

@@ -1,0 +1,38 @@
+// expect: DZ0415
+// Assigning an element of a container's own array drops the element it held, and with it
+// that element's text, so a view into it, `names[0].as_str()`, ends: `set` kills
+// `self[*]` and must say so (spec §6.7, T-0567). Until T-0567 a body that indexed its array
+// was not compared with its clause outside `std`, and `set` was accepted with none.
+
+struct Names {
+    m_data: own ^mut String = null
+    m_len:  usize = 0
+    tie @items = m_data
+    tie [*] = m_data[*]
+
+    pub fn set(&mut self, i: usize, v: String) sends v to self {
+        unsafe {
+            m_data[i] = v
+        }
+    }
+}
+
+impl Index<usize> for Names {
+    type Output = String
+
+    fn index(&self, i: usize) -> &String in self@items {
+        return unsafe {
+            &m_data[i]
+        }
+    }
+}
+
+impl Drop for Names {
+    fn drop(&mut self) {
+        unsafe {
+            m_data = null
+        }
+    }
+}
+
+fn main() {}

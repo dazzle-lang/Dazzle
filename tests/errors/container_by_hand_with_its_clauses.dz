@@ -1,0 +1,100 @@
+// expect: (none)
+// A container written by hand over its own array, every function saying what it kills, is
+// accepted: holding a body that indexes its array to its clause (T-0567) asks for nothing
+// these do not say. Reading an element kills nothing; growing kills `@items`; moving
+// elements within the array kills `@items` and not `[*]` (T-0456); replacing or taking one
+// out kills `[*]` too (spec §6.7's table for `std`'s containers).
+
+struct Names {
+    m_data: own ^mut String = null
+    m_len:  usize = 0
+    m_cap:  usize = 0
+    tie @items = m_data
+    tie [*] = m_data[*]
+
+    fn grow(&mut self) kills self@items {
+        if m_len < m_cap {
+            return
+        }
+        unsafe {
+            m_data = null
+        }
+        m_cap = 4
+    }
+
+    pub fn len(&self) -> usize {
+        return m_len
+    }
+
+    pub fn first_len(&self) -> usize {
+        return unsafe {
+            m_data[0].len()
+        }
+    }
+
+    pub fn push(&mut self, v: String) kills self@items sends v to self {
+        self.grow()
+        unsafe {
+            construct(m_data[m_len], v)
+        }
+        m_len += 1
+    }
+
+    pub fn swap(&mut self, i: usize, j: usize) kills self@items {
+        unsafe {
+            let a = move_out(m_data[i])
+            construct(m_data[i], move_out(m_data[j]))
+            construct(m_data[j], a)
+        }
+    }
+
+    pub fn set(&mut self, i: usize, v: String) kills self[*] sends v to self {
+        unsafe {
+            m_data[i] = v
+        }
+    }
+
+    pub fn replace(&mut self, i: usize, v: String) kills self[*], self@items sends v to self {
+        unsafe {
+            destroy(m_data[i])
+            construct(m_data[i], v)
+        }
+    }
+
+    pub fn pop(&mut self) -> String in self@home kills self@items, self[*] {
+        m_len -= 1
+        return unsafe {
+            move_out(m_data[m_len])
+        }
+    }
+}
+
+impl Index<usize> for Names {
+    type Output = String
+
+    fn index(&self, i: usize) -> &String in self@items {
+        return unsafe {
+            &m_data[i]
+        }
+    }
+}
+
+impl Drop for Names {
+    fn drop(&mut self) {
+        unsafe {
+            m_data = null
+        }
+    }
+}
+
+fn main() {
+    let mut names = Names{}
+    names.push(String::from("a"))
+    names.push(String::from("b"))
+    names.swap(0, 1)
+    names.set(0, String::from("c"))
+    names.replace(1, String::from("d"))
+    let n = names.first_len() + names[0].len() + names.len()
+    let last = names.pop()
+    println!("{} {}", n, last)
+}

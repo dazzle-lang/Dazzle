@@ -946,7 +946,9 @@ pub fn analyse_homes(body: &Body, table: &TypeTable, res: &Resolution) -> HomesF
     }
     // Where the views walk gives up is not where homes are lost: a body over a pointer's
     // elements is trusted for its views (T-0116), and destroying through a pointer moves
-    // nothing, but this walk follows what `construct` and `move_out` move there.
+    // nothing, but this walk follows what `construct` and `move_out` move there. A type with
+    // no `tie [*]` is the same to it: its elements are still in the pointer's memory, and a
+    // value stored there still goes where that memory is (T-0567).
     found.incomplete = analysis
         .incomplete
         .into_iter()
@@ -954,6 +956,7 @@ pub fn analyse_homes(body: &Body, table: &TypeTable, res: &Resolution) -> HomesF
             !matches!(
                 i.reason,
                 "a body over a tied pointer's elements is trusted"
+                    | "the type declares no `tie [*]` for this pointer"
                     | "destruction through unknown storage"
             )
         })
@@ -1310,15 +1313,15 @@ fn analyse_assuming(
             .map(|k| k.place.clone())
             .collect::<Vec<_>>(),
     );
-    // A body the walk did not follow throughout may make kills it did not find, so it is
-    // not held to its clause: a mismatch could be wrong either way. `std`'s are, as far as
-    // the walk went: every program trusts their clauses, and they are the bodies that move
-    // elements by hand, which the walk follows least, so a kill it did find that the clause
-    // leaves out is one the clause must say (T-0456).
-    let in_std = res.module_of_file(body.file) == Some(res.prelude);
-    if let Some(signature) =
-        signature.as_ref().filter(|s| s.sig.has_body && (cx.result.incomplete.is_empty() || in_std))
-    {
+    // A body the walk did not follow throughout may make kills it did not find, but a kill it
+    // did find is one the body makes: what it found is a lower bound, so one the clause
+    // leaves out is one the clause must say (T-0456). So every body is held to its clause
+    // as far as the walk went; only a clause that did not resolve has nothing to compare.
+    // This was `std`'s alone until T-0567 (issue 44): a function that indexed its own array
+    // once, in `unsafe`, was not compared at all, and a kill in its safe code went unsaid.
+    let clause_known =
+        cx.result.incomplete.iter().all(|i| i.reason != "the body's tie paths do not resolve");
+    if let Some(signature) = signature.as_ref().filter(|s| s.sig.has_body && clause_known) {
         // Compared over the ties each path names, so `s@text` and `s@text@items` agree
         // where the text owns nothing else (§6.7).
         let scope = signature.scope(table, res);
