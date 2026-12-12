@@ -1,0 +1,17 @@
+---
+id: T-0587
+title: Stable vtable ids, which §7.6 and §17.6 describe, are not built
+milestone: none
+status: open
+kind: feature
+area: codegen
+---
+
+Spec §7.6 and §17.6 say each trait table has a stable id. Nothing in the C backend gives a
+table an id. Hot reload (§17.6) is what needs it.
+
+| Where | |
+|---|---|
+| `crates/dz_c/src/dyns.rs`, `poly.rs` | where trait tables are written |
+
+Found on 2026-12-12, while the website's tour was rewritten and the specification revised (r258), by running the spec's and the tour's samples with `dz`. Not fixed then: the user asked for it to be written down and looked at later.

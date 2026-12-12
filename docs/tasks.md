@@ -499,7 +499,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 
-## none — not scheduled (16 open)
+## none — not scheduled (54 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -517,3 +517,41 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0430](tasks/T-0430-build-parses-resolves-type-checks-whole.md)** A build parses, resolves and type-checks the whole program again after an edit · deferral, driver
 - **[T-0530](tasks/T-0530-using-c-library-patterns-examples-needed.md)** "Using a C library: the patterns the examples needed, documented" · feature, llm-tooling
 - **[T-0532](tasks/T-0532-std-own-memory-has-tests-its.md)** std's own memory has tests of its own: the arenas and the heap, one call at a time · feature, stdlib
+- **[T-0568](tasks/T-0568-or-return-in-function-returning-optional.md)** `or return` in a function returning an optional writes a bare `return;` in C · bug, codegen
+- **[T-0569](tasks/T-0569-base-drop-does-not-run-for.md)** A base's drop does not run for a derived struct that has nothing else to drop · bug, codegen
+- **[T-0570](tasks/T-0570-derived-struct-methods-read-base-private.md)** A derived struct's methods read a base's private fields, even from another module · bug, checker
+- **[T-0571](tasks/T-0571-unsuffixed-integer-literal-too-big-for.md)** An unsuffixed integer literal too big for `i32` is accepted and wraps · bug, checker
+- **[T-0572](tasks/T-0572-or-on-str-or-t-held.md)** `or` on a `(&str)?` or `(&[]T)?` held in a local or a parameter needs `unsafe` · bug, ownership
+- **[T-0573](tasks/T-0573-t-two-words-in-c-where.md)** A `(&T)?` is two words in C where the spec makes it one pointer · bug, codegen
+- **[T-0574](tasks/T-0574-t-accepted-as-parameter-type.md)** `(^T)?` is accepted as a parameter type · bug, checker
+- **[T-0575](tasks/T-0575-or-unreachable-panics-without-naming-its.md)** `or unreachable` panics without naming its line · bug, runtime
+- **[T-0576](tasks/T-0576-list-index-out-range-panics-at.md)** A `List` index out of range panics at a line in std, not at the caller's · bug, stdlib
+- **[T-0577](tasks/T-0577-panic-prints-no-stack-trace-in.md)** A panic prints no stack trace in a debug build, as §9.8 and §16.4 say it does · feature, runtime
+- **[T-0578](tasks/T-0578-gcc-warns-winfinite-recursion-on-c.md)** gcc warns `-Winfinite-recursion` on the C of a recursion with no base case · bug, codegen
+- **[T-0579](tasks/T-0579-value-passed-program-own-free-function.md)** A value passed to a program's own free function with `sends` or `in` is placed on the heap · bug, memory
+- **[T-0580](tasks/T-0580-split-whitespace-on-string-literal-refused.md)** `split_whitespace()` on a string literal is refused in a `for` loop · bug, ownership
+- **[T-0581](tasks/T-0581-array-string-refused-where-string-wanted.md)** An array of `String`s is refused where a `&[]String` is wanted · bug, checker
+- **[T-0582](tasks/T-0582-slice-array-bound-name-refused-as.md)** A slice of an array bound to a name is refused as a temporary array · bug, checker
+- **[T-0583](tasks/T-0583-or-at-end-line-continues-statement.md)** A `?` or `>>` at the end of a line continues the statement onto the next · bug, language
+- **[T-0584](tasks/T-0584-default-arguments-are-not-required-come.md)** Default arguments are not required to come last · bug, checker
+- **[T-0585](tasks/T-0585-collect-reserved-by-spec-but-not.md)** `collect` is reserved by the spec but not by the compiler · bug, language
+- **[T-0586](tasks/T-0586-kind-name-without-call-fails-in.md)** `Kind::name` without a call fails in the C backend · feature, codegen
+- **[T-0587](tasks/T-0587-stable-vtable-ids-which-7-6.md)** Stable vtable ids, which §7.6 and §17.6 describe, are not built · feature, codegen
+- **[T-0588](tasks/T-0588-construct-dst-args-takes-at-most.md)** `construct(dst, args...)` takes at most one value · bug, stdlib
+- **[T-0589](tasks/T-0589-moving-string-out-xs-i-dz0403.md)** Moving a `String` out of `xs[i]` is DZ0403 where §6.4 names DZ0402 · bug, tooling
+- **[T-0590](tasks/T-0590-one-mistake-gives-two-errors-in.md)** One mistake gives two errors in three places · bug, tooling
+- **[T-0591](tasks/T-0591-dz0424-note-says-every-rc-t.md)** DZ0424's note says every `Rc<T>` is one place, against §14.5's birthplaces · bug, tooling
+- **[T-0592](tasks/T-0592-send-error-for-rc-i32-names.md)** The `Send` error for `Rc<i32>` names its raw-pointer field as the reason · bug, tooling
+- **[T-0593](tasks/T-0593-dz0531-help-suggests-impl-ord-for.md)** DZ0531's help suggests `impl Ord for T` where the fix is the bound `T: Ord` · bug, tooling
+- **[T-0594](tasks/T-0594-dz0004-points-user-recipe-named-libc.md)** DZ0004 points a user recipe named `libc` at `binary_heap.dz` as std's · bug, tooling
+- **[T-0595](tasks/T-0595-dz0511-help-still-says-cstr-arrives.md)** DZ0511's help still says a `cstr` arrives with `String` (M12) · bug, tooling
+- **[T-0596](tasks/T-0596-decl-macro-called-without-brackets-gets.md)** A `decl` macro called without brackets gets DZ0201, not DZ0610 · bug, tooling
+- **[T-0597](tasks/T-0597-parser-xor-help-suggests-x-which.md)** The parser's xor help suggests `^x`, which is not an expression · bug, tooling
+- **[T-0598](tasks/T-0598-profiler-folds-functions-by-its-own.md)** The profiler folds functions by its own rule, not by what the C compiler inlines · design, tooling
+- **[T-0599](tasks/T-0599-rules-marked-proposed-that-are-already.md)** Rules marked [PROPOSED] that are already built · design, language
+- **[T-0600](tasks/T-0600-export-reads-as-decided-but-not.md)** `#[export]` reads as decided but is not built and has no marker · design, interop
+- **[T-0601](tasks/T-0601-1-principle-that-line-which-allocates.md)** §1's principle that a line which allocates says so does not fit placement · design, language
+- **[T-0602](tasks/T-0602-struct-with-owner-arena-field-not.md)** A struct with an owner-arena field is not laid out like the C struct of its fields · design, codegen
+- **[T-0603](tasks/T-0603-short-string-holds-about-7-bytes.md)** A short `String` holds about 7 bytes inline on a 32-bit target, not 15 · design, stdlib
+- **[T-0604](tasks/T-0604-where-clone-made-by-assignment-goes.md)** Where a clone made by assignment goes, and where a `parallel for` pass's values go · design, memory
+- **[T-0605](tasks/T-0605-hover-note-for-fat-trait-pointers.md)** Hover's note for fat trait pointers and `own` fields is not built · feature, editor
