@@ -4693,8 +4693,9 @@ impl<'a, 'c> Body<'a, 'c> {
     }
 
     /// The element's value when `init`, checked as `c`, reads one by indexing a type with
-    /// `Index`: the element's type for plain data, and for anything else DZ0403, said of
-    /// `who`, and `Ty::Error`. `None` for anything that is not such a read. A `let` with no
+    /// `Index`: the element's type for plain data, and for anything else DZ0402, said of
+    /// `who`, and `Ty::Error`: an element is not the function's to reset, as an array's or a
+    /// slice's is not (spec §6.4, T-0589). `None` for anything that is not such a read. A `let` with no
     /// type takes it (D-0140), and so does an `if` or `switch` arm whose value nothing gives
     /// a type, so `if k { xs[0] } else { 4 }` is the element, as over an array (T-0493).
     fn read_element(&mut self, init: &Expr, c: &Checked, who: &str) -> Option<Ty> {
@@ -4713,13 +4714,17 @@ impl<'a, 'c> Body<'a, 'c> {
         }
         let t = self.cx.name_of(&element);
         let mut d = Diagnostic::error(
-            codes::IMPLICIT_COPY,
-            format!("{who} would be a copy of a `{t}`, which is not plain data"),
+            codes::MOVE_OUT_OF_BORROW,
+            format!(
+                "{who} would move a `{t}` out of an element, which is not the function's to reset"
+            ),
         )
-        .at(self.cx.file, init.span, "a copy of the element")
+        .at(self.cx.file, init.span, "the element belongs to the container")
         .with_help(
-            "refer to the element with `&`, or `&mut` to change it, and write `.clone()` \
-             where a copy is wanted (spec §6.3, §11.2)",
+            "a value is moved only out of something the function owns, since the source is \
+             reset to its defaults (spec §6.4): refer to the element with `&`, or `&mut` to \
+             change it, write `.clone()` where a copy is wanted, or `take(&mut …)` to move it \
+             out and leave its defaults",
         );
         if let Some(file) = self.cx.map.try_get(self.cx.file) {
             let s = init.span;

@@ -2905,29 +2905,29 @@ error[DZ0531]: `<` cannot be applied to `&[]i32`
      │
      = help: operators are traits (spec §11.2) — implement it: `impl Ord for &[]i32 { … }`
 
-error[DZ0403]: `s` would be a copy of a `String`, which is not plain data
+error[DZ0402]: `s` would move a `String` out of an element, which is not the function's to reset
      ┌─ typeerrors/src/errors.dz:2426:13
      │
 2426 │     let s = names[0]
-     │             ^^^^^^^^ a copy of the element
+     │             ^^^^^^^^ the element belongs to the container
      │
-     = help: refer to the element with `&`, or `&mut` to change it, and write `.clone()` where a copy is wanted (spec §6.3, §11.2)
+     = help: a value is moved only out of something the function owns, since the source is reset to its defaults (spec §6.4): refer to the element with `&`, or `&mut` to change it, write `.clone()` where a copy is wanted, or `take(&mut …)` to move it out and leave its defaults
 
-error[DZ0403]: this value would be a copy of a `String`, which is not plain data
+error[DZ0402]: this value would move a `String` out of an element, which is not the function's to reset
      ┌─ typeerrors/src/errors.dz:2434:9
      │
 2434 │         names[0]
-     │         ^^^^^^^^ a copy of the element
+     │         ^^^^^^^^ the element belongs to the container
      │
-     = help: refer to the element with `&`, or `&mut` to change it, and write `.clone()` where a copy is wanted (spec §6.3, §11.2)
+     = help: a value is moved only out of something the function owns, since the source is reset to its defaults (spec §6.4): refer to the element with `&`, or `&mut` to change it, write `.clone()` where a copy is wanted, or `take(&mut …)` to move it out and leave its defaults
 
-error[DZ0403]: this value would be a copy of a `String`, which is not plain data
+error[DZ0402]: this value would move a `String` out of an element, which is not the function's to reset
      ┌─ typeerrors/src/errors.dz:2436:9
      │
 2436 │         names[1]
-     │         ^^^^^^^^ a copy of the element
+     │         ^^^^^^^^ the element belongs to the container
      │
-     = help: refer to the element with `&`, or `&mut` to change it, and write `.clone()` where a copy is wanted (spec §6.3, §11.2)
+     = help: a value is moved only out of something the function owns, since the source is reset to its defaults (spec §6.4): refer to the element with `&`, or `&mut` to change it, write `.clone()` where a copy is wanted, or `take(&mut …)` to move it out and leave its defaults
 
 error[DZ0501]: this `if`'s arms disagree: `i32` and `&str`
      ┌─ typeerrors/src/errors.dz:2444:12

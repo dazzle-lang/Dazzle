@@ -1,4 +1,4 @@
-// expect: DZ0403
+// expect: DZ0402
 //
 // An `if` arm that reads an element through `Index` is the element's value, as `let x =
 // xs[i]` is (D-0140, T-0493), so an element that is not plain data is refused there too,

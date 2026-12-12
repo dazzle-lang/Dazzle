@@ -2421,14 +2421,14 @@ fn slices_ordered(a: &[]i32, b: &[]i32) -> bool {
     return a < b
 }
 
-// D-0140: an element that is not plain data is not copied by a binding (DZ0403).
+// D-0140: an element that is not plain data is not moved out by a binding (DZ0402, T-0589).
 fn element_not_plain(names: &List<String>) -> usize {
     let s = names[0]
     return s.byte_len()
 }
 
 // T-0493: an `if` arm that reads an element is its value, so one not plain data is refused
-// (DZ0403), and arms whose value is wanted must agree (DZ0501).
+// (DZ0402), and arms whose value is wanted must agree (DZ0501).
 fn element_arm_not_plain(names: &List<String>, k: bool) -> usize {
     let s = if k {
         names[0]

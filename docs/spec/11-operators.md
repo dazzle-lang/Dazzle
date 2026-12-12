@@ -166,9 +166,9 @@ opposite things:
   through `was`. `was = 3` is an error, since `was` is not `mut`.
 - A reference is asked for: `let r = &xs[i]`, or `let r = &mut xs[i]` to change the
   element.
-- An element that is not plain data is not copied by a binding, as a `for`'s is not (§10.4).
-  `let s = names[i]` on a `List<String>` is `DZ0403`, whose fix writes `&names[i]`;
-  `names[i].clone()` copies it.
+- An element that is not plain data is not copied by a binding, as a `for`'s is not (§10.4),
+  nor moved out, since it is not the function's to reset (§6.4). `let s = names[i]` on a
+  `List<String>` is `DZ0402`, whose fix writes `&names[i]`; `names[i].clone()` copies it.
 - **An `if` or `switch` arm, or a block, whose value is such a read** and that nothing gives a
   type, is the element's value too. `let s = if k { xs[0] } else { 4 }` is the element's
   value, as over an array, so it joins the literal; `if k { xs[0] } else { xs[1] }` is a copy,

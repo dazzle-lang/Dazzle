@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A `List` element bound by value is DZ0402, as every element is (T-0589; 2026-12-12)
+
+`let s = names[0]` on a `List<String>` was `DZ0403`, a copy, where §6.4 names `DZ0402` for a move
+out of an element, and where the same `let` over an array or a slice, or `names[0]` passed to a
+call, was `DZ0402` already. The checker's `read_element` raised the odd one; it says `DZ0402`
+and its reason now, and §11.2's sentence names it. Compiler work: no program changes meaning.
+
 ## Every construct against every shape it meets, built and run (T-0609; 2026-12-12)
 
 `crates/dz/tests/shapes.rs` generates three programs, one per axis: every way out of a function
