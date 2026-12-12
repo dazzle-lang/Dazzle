@@ -232,5 +232,9 @@ A keyword is never an identifier.
 | `per` | in a pack's type, `..usize per A` | §8.7 |
 | `syntax`, `pattern`, `expand` | in a `macro`'s body | §12.1 |
 
-**Reserved for future use:** `async`, `await`, `where`, `yield`, `comptime` and `collect`
-(§9.9). A reserved word used as a name is an error (DZ0206).
+**Reserved for future use:** `async`, `await`, `where`, `yield`, `comptime`, `collect`
+(§9.9), `try` and `final`. A reserved word used as a name is an error (DZ0206). (D-0166)
+
+**Reserved because other languages use them:** `match`, `catch` and `throw`. Dazzle writes
+`switch` for `match` (§10.3) and has no exceptions (§9), so these are answered with what Dazzle
+writes instead, and are never names either. (D-0166)

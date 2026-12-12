@@ -2834,7 +2834,7 @@ fn make_noisy(id: i32) !-> Noisy {
     return Noisy{ id: id }
 }
 
-fn collect(n: i32) !-> List<Rec> {
+fn gather(n: i32) !-> List<Rec> {
     let mut out = List<Rec>()
     for i in 0..n {
         let r = make(i) or return
@@ -2868,7 +2868,7 @@ fn shelve_noisy(shelf: &mut List<Noisy>) !-> void kills shelf@items {
 }
 
 fn main() {
-    let all = collect(3) or unreachable
+    let all = gather(3) or unreachable
     let some = collect_some(3) or unreachable
     println!(\"{} {} {}\", all.len(), some.len(), all[2].tags[0])
     let a = first_pre(1) or 0

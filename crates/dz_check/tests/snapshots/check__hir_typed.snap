@@ -1,6 +1,5 @@
 ---
 source: crates/dz_check/tests/check.rs
-assertion_line: 372
 expression: r.hir
 ---
 body field-default BinaryHeap.0 -> void
@@ -33930,7 +33929,7 @@ body method Mailbox::post -> void
         local _0 self: Mailbox
       move: String
         local _1 letter: String
-body method Mailbox::collect -> String?
+body method Mailbox::fetch -> String?
   param _0 self: Mailbox
   block
     return: !
@@ -33988,7 +33987,7 @@ body impl#249 method lift -> String?
   param _0 self: Mailbox
   block
     return: !
-      call-method Mailbox::collect: String?
+      call-method Mailbox::fetch: String?
         local _0 self: Mailbox
 body field-default Blank.0 -> void
   block

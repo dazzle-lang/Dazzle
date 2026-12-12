@@ -448,4 +448,7 @@ pub fn keyword(text: &str) -> Option<TokenKind> {
 
 /// Reserved for future use (spec §2.7). Lexed as identifiers today; the parser will
 /// reject them with a clear message rather than a confusing syntax error.
-pub const RESERVED: &[&str] = &["async", "await", "where", "yield", "comptime"];
+pub const RESERVED: &[&str] = &[
+    "async", "await", "where", "yield", "comptime", "collect", "try", "final", "match", "catch",
+    "throw",
+];

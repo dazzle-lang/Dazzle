@@ -2581,7 +2581,7 @@ pub struct Mailbox {
         m_letters.push(letter)
     }
 
-    pub fn collect(&mut self) -> String? in self@home kills self@letters@items, self@letters[*] {
+    pub fn fetch(&mut self) -> String? in self@home kills self@letters@items, self@letters[*] {
         return m_letters.pop()
     }
 }
@@ -2619,7 +2619,7 @@ impl Tray for Mailbox {
     }
 
     fn lift(&mut self) -> String? in self@home kills self@letters@items, self@letters[*] {
-        return self.collect()
+        return self.fetch()
     }
 }
 

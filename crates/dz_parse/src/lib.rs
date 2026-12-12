@@ -674,12 +674,24 @@ impl<'a> Parser<'a> {
             let t = self.bump();
             let name = self.prev_text();
             if dz_lex::RESERVED.contains(&name) {
+                // Words another language spends on what Dazzle writes otherwise say what that
+                // is: they are reserved so a habit is answered, not read as a name (§2.7).
+                let help = match name {
+                    "match" => {
+                        "Dazzle's `match` is `switch` (spec §10.3); as a name, choose another"
+                    }
+                    "throw" | "catch" | "try" => {
+                        "Dazzle has no exceptions: a function that can fail returns `error(...)`, \
+                         and its caller handles it with `or` (spec §9); as a name, choose another"
+                    }
+                    _ => "choose a different name (spec §2.7 lists the reserved words)",
+                };
                 self.error_help(
                     codes::RESERVED_KEYWORD,
                     t.span,
                     format!("`{name}` is reserved for future use"),
                     "reserved word",
-                    "choose a different name (spec §2.7 lists the reserved words)",
+                    help,
                 );
             }
             return Some(Ident::new(t.span, name));

@@ -1,0 +1,16 @@
+// expect: DZ0206, DZ0206, DZ0206, DZ0206, DZ0206, DZ0206, DZ0206, DZ0206
+//
+// A reserved word names nothing (spec §2.7, D-0166): those kept for later, `collect`, `try`,
+// `final`, `yield`, and those other languages spend on what Dazzle writes otherwise,
+// `match`, `catch` and `throw`. One error each, at the name, and none for its uses after it.
+
+fn main() {
+    let collect = 1
+    let try = 2
+    let final = 3
+    let yield = 4
+    let match = 5
+    let catch = 6
+    let throw = 7
+    let where = 8
+}

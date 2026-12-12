@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## Six more reserved words (T-0585; 2026-12-12)
+
+`collect` was reserved in the spec and a name to the compiler. It is reserved now, and so are
+`try`, `final`, `match`, `catch` and `throw` (D-0166): the first two for what they may yet be,
+the last three because other languages spend them on what Dazzle writes as `switch`, `or` and
+`error(...)`, which the error says.
+
 ## What the profiler leaves out, said as it is (T-0598; 2026-12-12)
 
 §16.7 said the profiler leaves out the functions the C compiler inlines. It cannot know them:
