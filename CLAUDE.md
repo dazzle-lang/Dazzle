@@ -22,17 +22,18 @@ hook (`.claude/settings.json`) runs `git pull --ff-only` and prints the result; 
 the pull failed, or the pull cannot fast-forward cleanly (uncommitted changes, a conflict, a
 diverged branch), stop and tell the user rather than stashing, rebasing or resolving it.
 
-Where it stands: 0.4 is released (2026-12-07, at r230; 0.3 was 2026-12-02 at r186, 0.2
-2026-11-17, 0.1 2026-11-04). M0–M8, M10, M11, M14 and M15 are done, and M21's tasks; most of
-M9 (`dz lsp` and the VS Code extension) was pulled forward; what 0.3 and 0.4 were is in the
-`## Now` section of `docs/tasks/README.md`. **The next release is 0.5** (the user's plan,
-2026-12-09), at the top of that section and in `docs/roadmap.md`: the web (M18, `dz build
---target web` through Emscripten, breakout and then the roguelike in a browser), the
-roguelike finished at ten thousand lines (T-0138), and open work the user chose: safe code
-that was wrong, what 0.4 decided and did not build, speed, and what agents met. 0.5 is the
-plan's target; the code's version stays 0.4 until the user asks for the release.
-**`docs/tasks.md` is the backlog** — what is next, and every open task by milestone.
-Spec §19 is the roadmap.
+Where it stands: 0.4.1 is released (2026-12-12, at r258; 0.4 was 2026-12-07 at r230, 0.3
+2026-12-02 at r186, 0.2 2026-11-17, 0.1 2026-11-04). M0–M8, M10, M11, M14 and M15 are done,
+and M21's tasks; most of M9 (`dz lsp` and the VS Code extension) was pulled forward; what
+0.3 and 0.4 were is in the `## Now` section of `docs/tasks/README.md`. **The next release is
+0.5** (the user's plan, 2026-12-09), at the top of that section and in `docs/roadmap.md`:
+the web (M18, `dz build --target web` through Emscripten, breakout and then the roguelike in
+a browser), the roguelike finished at ten thousand lines (T-0138), and open work the user
+chose: what the spec's rewrite (r258) found and how to keep the two in step, first (the
+user's call, 2026-12-12), safe code that was wrong, what 0.4 decided and did not build,
+speed, and what agents met. 0.5 is the plan's target; the code's version stays 0.4.1 until
+the user asks for the release. **`docs/tasks.md` is the backlog** — what is next, and every
+open task by milestone. Spec §19 is the roadmap.
 
 **The website lives in `dazzle-lang/dazzle-lang.github.io`** and is two versions of the
 docs (2026-11-30, the user's call): the latest release's at the root, built from that
@@ -114,11 +115,12 @@ but design changes are the user's call, not something to slip into an implementa
 
 ### The version is 0.4
 
-**0.4 was released on 2026-12-07** (`v0.4.0`, at revision 230), 0.3 on 2026-12-02 (`v0.3.0`,
-at revision 186), 0.2 on 2026-11-17 (`v0.2.0`, at revision 143) and 0.1 on 2026-11-04
-(`v0.1.0`, at revision 117), each the user's decision. A compiler release is a tag, `v0.4.N`,
-built and published by `.github/workflows/release.yml`, with `docs/releases/<tag>.md`, when
-there is one, as its notes; tag one only when the user asks for a release.
+**0.4.1 was released on 2026-12-12** (`v0.4.1`, at revision 258), 0.4 on 2026-12-07
+(`v0.4.0`, at revision 230), 0.3 on 2026-12-02 (`v0.3.0`, at revision 186), 0.2 on
+2026-11-17 (`v0.2.0`, at revision 143) and 0.1 on 2026-11-04 (`v0.1.0`, at revision 117),
+each the user's decision. A compiler release is a tag, `v0.4.N`, built and published by
+`.github/workflows/release.yml`, with `docs/releases/<tag>.md`, when there is one, as its
+notes; tag one only when the user asks for a release.
 
 **Do not bump the version number** past 0.4: the next version is the user's call. The spec
 is *revised*, not versioned: `r1`, `r2`, … in §21. If a change feels big enough to deserve a

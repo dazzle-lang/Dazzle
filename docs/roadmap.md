@@ -1,5 +1,5 @@
 ---
-description: The plan for Dazzle 0.5: games in a browser, a program of ten thousand lines finished, safe code that was wrong fixed, what 0.4 decided and did not build, and speed, then what comes after.
+description: The plan for Dazzle 0.5: games in a browser, a program of ten thousand lines finished, safe code that was wrong fixed, the specification and the compiler brought in step, what 0.4 decided and did not build, and speed, then what comes after.
 ---
 
 # 0.5, and what comes after
@@ -20,7 +20,7 @@ description: The plan for Dazzle 0.5: games in a browser, a program of ten thous
      page about it (the Threads part's is the threads page's). `python3 tools/track.py check`
      holds the format. -->
 
-**0.4 was released on 7 December 2026**: C as Dazzle's output, the rest of threads, tools for coding agents, documentation whose examples are checked, and a faster editor. Its [release notes](https://github.com/dazzle-lang/Dazzle/releases/tag/v0.4.0) say what it brought.
+**0.4 was released on 7 December 2026**: C as Dazzle's output, the rest of threads, tools for coding agents, documentation whose examples are checked, and a faster editor. Its [release notes](https://github.com/dazzle-lang/Dazzle/releases/tag/v0.4.0) say what it brought. **0.4.1 followed on 12 December**, with what 0.5's plan had done by then and a specification rewritten to be read ([its notes](https://github.com/dazzle-lang/Dazzle/releases/tag/v0.4.1)).
 
 **The plan for 0.5 was set on 9 December 2026**: the same game running in a browser, the large program 0.4 did not finish, and the open work below. A part is done when every row in it is; the release comes when the plan's parts are done.
 
@@ -70,6 +70,40 @@ Code with no `unsafe` that the compiler accepts and that does the wrong thing, o
 | A value freed in a region that lives as long as the program is reused, not kept until the end | T-0495 |
 | A kill under an `Rc`'s payload refuses only the views it ends | T-0395 |
 | A reversed slice's panic names the right index, and a kill is reported once | T-0396 |
+| A function that indexes its own array is held to its `kills` clause | T-0567 |
+| C the compiler writes wrong: `or return` in a function returning an optional, a base's `drop` skipped, an optional reference laid out unlike the spec says | T-0568, T-0569, T-0573 |
+| A base's private fields kept private from a derived struct in another module, and an integer literal too big for its type refused, not wrapped | T-0570, T-0571 |
+
+## What the specification allows, built as it says
+
+Running every sample while the specification was rewritten found programs it allows that the compiler refuses, programs it forbids that the compiler accepts, and parts it describes that are not built.
+
+| What | Tasks |
+|---|---|
+| Programs refused that the specification allows: `or` on an optional slice or text held in a local, an array of `String`s as a `&[]String`, a slice of a named array, `split_whitespace()` in a `for` | T-0572, T-0580, T-0581, T-0582 |
+| Programs accepted that the specification forbids: `(^T)?` as a parameter, a default argument before a plain one, `collect` as a name, a statement carried past a trailing `?` or `>>` | T-0574, T-0584, T-0585, T-0583 |
+| What it describes and is not built: `construct` with several values, `Kind::name` without a call, stable vtable ids, hover's note on fat trait pointers and `own` fields | T-0588, T-0586, T-0587, T-0605 |
+| A value given to a program's own function with `sends` or `in` placed where the signature says, not on the heap | T-0579 |
+| The C of a recursion with no base case compiles without a warning on gcc | T-0578 |
+
+## Errors and panics that point at the right place
+
+| What | Tasks |
+|---|---|
+| A panic names the line of the program that caused it: `or unreachable`, an index out of range, and a stack trace in a debug build | T-0575, T-0576, T-0577 |
+| One mistake, one error, with the code the specification names and a help that works | T-0589, T-0590, T-0593, T-0596, T-0597 |
+| Errors whose reasons are wrong or out of date: one place for every `Rc`, `Send` refused for a pointer field, a recipe named `libc`, where a `cstr` comes from | T-0591, T-0592, T-0594, T-0595 |
+
+## The specification and the compiler in step
+
+Rules no test held let the two drift apart. These hold every rule by a test, and settle what the rewrite left as a question.
+
+| What | Tasks |
+|---|---|
+| The specification's samples say the error or the output they claim, and a test checks each | T-0608 |
+| The C the compiler writes built warning-free on gcc and clang, as it is on MSVC | T-0607 |
+| Every construct tried against every shape it meets, built and run | T-0609 |
+| Questions the rewrite raised, settled with the user: rules marked proposed that are built, `#[export]`, the rule that a line which allocates says so, a short `String` on 32 bits, a struct laid out with its owner's arena, where a clone and a `parallel for` pass's values go, what the profiler folds | T-0599, T-0600, T-0601, T-0603, T-0602, T-0604, T-0598 |
 
 ## The language, as decided for 0.4
 

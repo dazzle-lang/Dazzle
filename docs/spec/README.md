@@ -1,6 +1,6 @@
 # The Dazzle Language Specification
 
-**Version:** 0.4 (released 2026-12-07), revision 258
+**Version:** 0.4.1 (released 2026-12-12), revision 258
 **Status:** Dazzle programs compile to C and run. They own, move and drop their resources
 deterministically, have no undefined behaviour outside `unsafe`, data races included (§1.1,
 §22), and get their memory where the compiler places it (§14.6). The language has generics,
@@ -11,7 +11,8 @@ add to one result and jobs with dependencies (§22), some editor features (§17.
 Cranelift backend (§16). The language is young and still changes. Open work is the backlog,
 `docs/tasks.md`; what was built, and why, is in `docs/log/`.
 **Releases:** 0.1 on 2026-11-04 (revision 117), 0.2 on 2026-11-17 (revision 143), 0.3 on
-2026-12-02 (revision 186), and 0.4 on 2026-12-07 (revision 230). This document is revised,
+2026-12-02 (revision 186), 0.4 on 2026-12-07 (revision 230), and 0.4.1 on 2026-12-12
+(revision 258). This document is revised,
 not versioned: each revision in §21 is a change to the language, and each compiler release
 (`v0.4.0`, …) carries one revision.
 **Target:** a light, safe systems language that builds fast, for the places C++ is used

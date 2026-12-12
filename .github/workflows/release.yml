@@ -59,7 +59,7 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             echo "DZ_RELEASE=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
           else
-            echo "DZ_RELEASE=0.4.0-dev.${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+            echo "DZ_RELEASE=0.4.1-dev.${GITHUB_SHA::7}" >> "$GITHUB_ENV"
           fi
 
       - name: Build dz
@@ -215,7 +215,7 @@ jobs:
           irm https://dazzle-lang.github.io/install.ps1 | iex
           \`\`\`
 
-          Each archive holds \`dz\` and, on Linux and Windows, the libclang it reads C and C++ headers with (LLVM ${LLVM_VERSION}). The one thing \`dz\` needs from the machine is a C++17 compiler: clang++ or g++. On macOS, Xcode's command line tools give both. More: [installing Dazzle](https://dazzle-lang.github.io/start/install/).
+          Each archive holds \`dz\` and, on Linux and Windows, the libclang it reads C and C++ headers with (LLVM ${LLVM_VERSION}) and TCC, which builds a debug build with no compiler of your own (Linux needs the C library's headers, \`libc6-dev\` or your system's equivalent). An optimised build uses clang, GCC or MSVC; on macOS, Xcode's command line tools give what every build needs. More: [installing Dazzle](https://dazzle-lang.github.io/start/install/).
 
           **VS Code:** download \`dazzle.vsix\` below and run \`code --install-extension dazzle.vsix\`. It uses the \`dz\` on your PATH.
           EOF

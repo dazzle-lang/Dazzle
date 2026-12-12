@@ -13,7 +13,7 @@ the detail (`python tools/track.py show T-NNNN` prints the same). How tasks work
 improvements of open tasks we have, such as also finishing the 10k line roguelike project
 that wasn't finished on v0.4". Which open tasks those are was proposed the same day as four
 groups, parts 3 to 6 below, and the user took all four. Its parts are `docs/roadmap.md`'s,
-row by row. 0.5 is the plan's target, not the code's version: the code stays at 0.4 until
+row by row. 0.5 is the plan's target, not the code's version: the code stays at 0.4.1 until
 the user asks for the release.
 
 1. **The web (M18)**, the headline. In this order: targets, `dz build --target web` and how
@@ -48,6 +48,16 @@ the user asks for the release.
    T-0480.
 6. **What agents met**: T-0473, T-0475, T-0455, T-0454, each a small language design for the
    user; T-0518 (`k as i64 < max` compares) is done.
+7. **What the spec's rewrite found (r258)**, added by the user on 2026-12-12 and to come
+   first, once 0.4.1 is out ("let's tackle those first"): the findings T-0568 to T-0605,
+   grouped in `docs/roadmap.md` as wrong C and checker holes (into part 3), what the spec
+   allows built as it says, and errors and panics that point at the right place; and what
+   keeps the spec and the compiler from drifting apart again, T-0607 to T-0609, with the
+   design questions the rewrite raised (T-0598 to T-0604) for the user.
+
+**0.4.1 is released (2026-12-12, `v0.4.1`, at r258)**, the user's call: what the 0.5 plan had
+done by then, released for the website's rewritten pages. Its notes are
+`docs/releases/v0.4.1.md`.
 
 Not in 0.5: the Cranelift backend (T-0343), hot reload (M13), boards (M17, which will build
 on T-0499's targets), the parked threads work (T-0443, T-0444, and T-0474 with them), and the

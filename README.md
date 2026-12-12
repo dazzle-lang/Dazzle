@@ -319,7 +319,7 @@ Dazzle publishes [nine end-to-end benchmarks](https://dazzle-lang.github.io/proj
 against C++ and Rust, with methodology and results. They are useful measurements of
 those programs—not a blanket performance guarantee.
 
-**Dazzle 0.4 was released on December 7, 2026.** It compiles to C, built by clang, GCC,
+**Dazzle 0.4.1 was released on December 12, 2026**, after 0.4 on December 7. It compiles to C, built by clang, GCC,
 MSVC or the TCC it ships with, on Linux, macOS, and Windows; the C++ backend is gone
 ([why](#why-dazzle-left-c-behind)). The language is young and continues to change. The
 standard library is growing, and parts of the editor tooling are unfinished. 0.4 has safe
@@ -332,7 +332,7 @@ freed memory and no data races, checked at compile time. `unsafe` blocks and the
 C libraries you call carry their own safety obligations.
 
 [Current status](https://dazzle-lang.github.io/project/status/)
-· [Release notes](docs/releases/v0.4.0.md)
+· [Release notes](docs/releases/v0.4.1.md)
 · [The roadmap](docs/roadmap.md)
 · [Roadmap and backlog](docs/tasks.md)
 
