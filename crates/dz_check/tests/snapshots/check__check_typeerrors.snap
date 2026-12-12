@@ -613,13 +613,13 @@ error[DZ0917]: `#placement` is the standard library's
     │
     = help: the compiler places a program's values, `std`'s containers among them, so a container of a program's own holds them, a `List<T>` or a `Box<T>`; one that wants raw memory takes it from C, importing `malloc` and `free` from `stdlib.h` with a recipe (spec §14.6, §15.1)
 
-error[DZ0511]: a runtime `str` cannot become a `cstr` yet
+error[DZ0511]: a runtime `str` cannot become a `cstr`
     ┌─ typeerrors/src/errors.dz:527:12
     │
 527 │     return s as &cstr
     │            ^^^^^^^^^^ not a string literal
     │
-    = help: a `str` has no zero after its last byte, so a C string needs a copy of it — an owning one, which arrives with the stdlib's `String` (spec §5.3, §19 M12). A string literal is a `cstr` as it is
+    = help: a `str` has no zero after its last byte, so a C string needs a copy of it: `String(s)` makes one, which a C function's `&cstr` parameter takes as it is, and `.as_cstr()` borrows it as a `&cstr` while the `String` lives (spec §5.3). A string literal is a `cstr` as it is
 
 error[DZ0501]: expected `^mut i32`, found `^i32`
     ┌─ typeerrors/src/errors.dz:534:12

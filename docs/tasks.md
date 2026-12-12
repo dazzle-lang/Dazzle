@@ -509,7 +509,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 
-## none — not scheduled (43 open)
+## none — not scheduled (42 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -541,7 +541,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0591](tasks/T-0591-dz0424-note-says-every-rc-t.md)** DZ0424's note says every `Rc<T>` is one place, against §14.5's birthplaces · bug, tooling
 - **[T-0592](tasks/T-0592-send-error-for-rc-i32-names.md)** The `Send` error for `Rc<i32>` names its raw-pointer field as the reason · bug, tooling
 - **[T-0593](tasks/T-0593-dz0531-help-suggests-impl-ord-for.md)** DZ0531's help suggests `impl Ord for T` where the fix is the bound `T: Ord` · bug, tooling
-- **[T-0595](tasks/T-0595-dz0511-help-still-says-cstr-arrives.md)** DZ0511's help still says a `cstr` arrives with `String` (M12) · bug, tooling
 - **[T-0596](tasks/T-0596-decl-macro-called-without-brackets-gets.md)** A `decl` macro called without brackets gets DZ0201, not DZ0610 · bug, tooling
 - **[T-0598](tasks/T-0598-profiler-folds-functions-by-its-own.md)** The profiler folds functions by its own rule, not by what the C compiler inlines · design, tooling
 - **[T-0599](tasks/T-0599-rules-marked-proposed-that-are-already.md)** Rules marked [PROPOSED] that are already built · design, language

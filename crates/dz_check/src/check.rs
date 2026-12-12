@@ -7389,10 +7389,11 @@ impl<'a, 'c> Body<'a, 'c> {
             self.cx.error_help(
                 codes::INVALID_CAST,
                 span,
-                "a runtime `str` cannot become a `cstr` yet",
+                "a runtime `str` cannot become a `cstr`",
                 "not a string literal",
-                "a `str` has no zero after its last byte, so a C string needs a copy of it — \
-                 an owning one, which arrives with the stdlib's `String` (spec §5.3, §19 M12). \
+                "a `str` has no zero after its last byte, so a C string needs a copy of it: \
+                 `String(s)` makes one, which a C function's `&cstr` parameter takes as it is, \
+                 and `.as_cstr()` borrows it as a `&cstr` while the `String` lives (spec §5.3). \
                  A string literal is a `cstr` as it is",
             );
             return;

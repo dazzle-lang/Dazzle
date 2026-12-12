@@ -5,6 +5,12 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## DZ0511 says how to make a `cstr` of a runtime `str` (T-0595; 2026-12-12)
+
+`s as &cstr` on a runtime `&str` said it "cannot become a `cstr` yet" and that the copy it needs
+"arrives with the stdlib's `String` (M12)", which arrived long ago. The help says to write
+`String(s)`, passed as it is or borrowed with `.as_cstr()`, as §5.3 does.
+
 ## A recipe named like std's own is told so (T-0594; 2026-12-12)
 
 A project's `[cpp.libs.libc]` was refused as a second recipe with "first declared here" on
