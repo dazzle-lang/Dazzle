@@ -5,6 +5,14 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A type ending in `?` or `>>` ends its line (T-0583; 2026-12-12)
+
+`let mut x: i32?` and `let mut xs: List<Box<Node>>` took the next line into their statement:
+the lexer writes no terminator after `?` (kept for Rust's `f()?`, which is reported) or `>>` (a
+shift), as tokens that may continue a line. The parser knows better once a statement is whole,
+a consumed `?` or `>>` having closed a type, and ends the statement where the file's line
+ends, as it did after an open range.
+
 ## One mistake, one error, in four more places (T-0590; 2026-12-12)
 
 Four mistakes each gave more errors than one (invariant 6). A fallible call bound with no `or`

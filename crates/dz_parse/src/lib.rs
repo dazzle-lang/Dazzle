@@ -446,15 +446,27 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Whether the token just consumed is a range's `..` or `..=` and a line ends after it,
-    /// so a range that ended there with no end ends its statement too (T-0051).
-    pub(crate) fn open_range_ended_line(&self) -> bool {
+    /// Whether the token just consumed hid a line's end from the lexer, which writes no
+    /// terminator after a token that may continue a line (§2.2), and a line ends after it:
+    ///
+    /// - a range's `..` or `..=`, so a range that ended there with no end ends its statement
+    ///   too (T-0051);
+    /// - a type's `?`, `let mut x: i32?`: `?` is kept on the lexer's list for Rust's `f()?`,
+    ///   which is reported, and is never infix, so a type that ends with it ends its line
+    ///   (T-0583);
+    /// - a `>>` that closed two type argument lists, `List<Box<Node>>`, which is two `>`,
+    ///   each of which ends a line (§2.2): a shift takes its operand before a statement's end
+    ///   is asked for, so a `>>` consumed by then closed types (T-0583).
+    pub(crate) fn prev_hid_line_end(&self) -> bool {
         if self.texts.is_some() || self.pending_gt.is_some() || self.pos == 0 {
             return false;
         }
         match (self.tokens.get(self.pos - 1), self.tokens.get(self.pos)) {
             (Some(prev), Some(cur))
-                if matches!(prev.kind, TokenKind::DotDot | TokenKind::DotDotEq) =>
+                if matches!(
+                    prev.kind,
+                    TokenKind::DotDot | TokenKind::DotDotEq | TokenKind::Question | TokenKind::Shr
+                ) =>
             {
                 self.src
                     .get(prev.span.end as usize..cur.span.start as usize)

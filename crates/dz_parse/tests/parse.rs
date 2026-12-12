@@ -140,6 +140,17 @@ fn chained_comparison_is_rejected() {
     assert_eq!(p.codes, vec![dz_diag::codes::CHAINED_COMPARISON]);
 }
 
+/// A type ends its line: `?` and a `>>` that closes two argument lists keep the lexer from
+/// writing a terminator, as tokens that may continue a line, but neither does here, so the next
+/// line is a statement of its own (spec §2.2, T-0583). A shift still continues.
+#[test]
+fn a_type_ending_in_a_question_mark_or_two_closing_angles_ends_its_line() {
+    let p = parse_str("fn f() {\n    let mut x: i32?\n    x = 5\n    let mut xs: List<Box<Node>>\n    xs.clear()\n}");
+    assert!(p.codes.is_empty(), "{:?}", p.codes);
+    assert_eq!(p.dump.matches("let").count(), 2, "{}", p.dump);
+    assert_eq!(expr_shape("a >>\n    2"), "binary >> path a int 2");
+}
+
 /// `a ^ b` is C's xor, read as `^^` with a help that names only what `^` is in Dazzle, the
 /// postfix dereference: there is no prefix `^`, so offering `^x` sent a reader to a second
 /// error (spec §11.1, T-0597).
