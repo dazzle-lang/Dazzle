@@ -1,0 +1,100 @@
+// `or return` passes a failure up (spec §9.5): from a `T?` or a `^T` into a function returning
+// an optional, it returns `none`; into one returning nothing, it returns. Each form here
+// returns through it once and succeeds once (T-0568).
+
+pub enum Code : u32 {
+    Odd = 1
+}
+
+pub struct Big {
+    pub a:    i64 = 0
+    pub b:    i64 = 0
+    pub c:    i64 = 0
+    pub d:    i64 = 0
+    pub name: String = String()
+}
+
+fn half(n: i32) -> i32? {
+    if n % 2 != 0 {
+        return none
+    }
+    return n / 2
+}
+
+fn find(xs: ^[4]i32, want: i32) -> ^i32 in xs[*] {
+    for i, x in xs.indexed() {
+        if x == want {
+            return &xs[i]
+        }
+    }
+    return null
+}
+
+fn halve(n: i32) !-> i32 {
+    if n % 2 != 0 {
+        return error(Code::Odd, "{} is odd", n)
+    }
+    return n / 2
+}
+
+// `T?` into `U?`.
+fn quarter(n: i32) -> i32? {
+    let h = half(n) or return
+    return half(h)
+}
+
+// `T?` into a `(&str)?`, which C holds as two words.
+fn named(text: &str, n: i32) -> (&str)? in text {
+    let h = half(n) or return
+    return text.slice_bytes(0, h as usize)
+}
+
+// `T?` into an optional large enough to be returned through a pointer.
+fn big(n: i32) -> Big? {
+    let h = half(n) or return
+    return Big{ a: h as i64, name: String::from("big") }
+}
+
+// `^T` into `U?`.
+fn after(xs: ^[4]i32, want: i32) -> i32? {
+    let p = find(xs, want) or return
+    return p + 1
+}
+
+// `T?` and `^T` into nothing.
+fn say_half(n: i32) {
+    let h = half(n) or return
+    println!("half of {} is {}", n, h)
+}
+
+fn say_found(xs: ^[4]i32, want: i32) {
+    let p = find(xs, want) or return
+    println!("found {}", p)
+}
+
+// A `!->` call into a `!->` function.
+fn eighth(n: i32) !-> i32 {
+    let h = halve(n) or return
+    let q = halve(h) or return
+    return halve(q)
+}
+
+fn main() {
+    println!("quarter(3) is none: {}", quarter(3) == none)
+    println!("quarter(8) is {}", quarter(8) or -1)
+    println!("named(3) is none: {}", named("words", 3) == none)
+    println!("named(4) is {}", named("words", 4) or "none")
+    println!("big(3) is none: {}", big(3) == none)
+    if let b = big(6) {
+        println!("big(6) is {} {}", b.a, b.name)
+    }
+    let xs = [1, 2, 3, 4]
+    println!("after(9) is none: {}", after(&xs, 9) == none)
+    println!("after(3) is {}", after(&xs, 3) or -1)
+    say_half(3)
+    say_half(10)
+    say_found(&xs, 9)
+    say_found(&xs, 2)
+    println!("eighth(12) is {}", eighth(12) or -1)
+    println!("eighth(16) is {}", eighth(16) or -1)
+}

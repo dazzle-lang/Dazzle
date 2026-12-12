@@ -1,0 +1,12 @@
+quarter(3) is none: true
+quarter(8) is 2
+named(3) is none: true
+named(4) is wo
+big(3) is none: true
+big(6) is 3 big
+after(9) is none: true
+after(3) is 4
+half of 10 is 5
+found 2
+eighth(12) is -1
+eighth(16) is 2

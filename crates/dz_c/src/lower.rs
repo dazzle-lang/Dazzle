@@ -2786,6 +2786,22 @@ impl<'g, 'a> Lower<'g, 'a> {
                 }
                 self.finish_return();
             }
+            // A bare `return` in a body whose result is optional is `or return` passing a
+            // failure up: it returns `none` (spec §9.5). The checker allows no other.
+            None if !self.body.fallible
+                && self.ctor_ret.is_none()
+                && matches!(self.body.ret, Ty::Optional(_)) =>
+            {
+                let c = self.g.c_ty(&self.body.ret.clone());
+                let none = Expr::call(format!("dz_none__{c}"), vec![]);
+                if self.out_value {
+                    self.return_out_value(none);
+                    return;
+                }
+                self.drop_temps_on_exit(0);
+                self.drop_scopes_from(0);
+                self.push(Stmt::Return(Some(none)));
+            }
             None => self.finish_return(),
         }
     }

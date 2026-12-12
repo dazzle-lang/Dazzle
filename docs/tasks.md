@@ -527,7 +527,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0430](tasks/T-0430-build-parses-resolves-type-checks-whole.md)** A build parses, resolves and type-checks the whole program again after an edit · deferral, driver
 - **[T-0530](tasks/T-0530-using-c-library-patterns-examples-needed.md)** "Using a C library: the patterns the examples needed, documented" · feature, llm-tooling
 - **[T-0532](tasks/T-0532-std-own-memory-has-tests-its.md)** std's own memory has tests of its own: the arenas and the heap, one call at a time · feature, stdlib
-- **[T-0568](tasks/T-0568-or-return-in-function-returning-optional.md)** `or return` in a function returning an optional writes a bare `return;` in C · bug, codegen
 - **[T-0569](tasks/T-0569-base-drop-does-not-run-for.md)** A base's drop does not run for a derived struct that has nothing else to drop · bug, codegen
 - **[T-0570](tasks/T-0570-derived-struct-methods-read-base-private.md)** A derived struct's methods read a base's private fields, even from another module · bug, checker
 - **[T-0571](tasks/T-0571-unsuffixed-integer-literal-too-big-for.md)** An unsuffixed integer literal too big for `i32` is accepted and wraps · bug, checker
@@ -568,3 +567,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0607](tasks/T-0607-ci-holds-gcc-clang-werror-on.md)** CI holds gcc and clang to -Werror on the generated C, as it holds msvc to /WX · feature, testing
 - **[T-0608](tasks/T-0608-spec-samples-carry-what-they-claim.md)** The spec's samples carry what they claim: an expected error code or output, checked by doc_examples · feature, testing
 - **[T-0609](tasks/T-0609-run-level-combination-tests-every-construct.md)** Run-level combination tests: every construct against every shape it meets, built and run · feature, testing
+- **[T-0611](tasks/T-0611-string-literal-returned-as-const-str.md)** A string literal returned as a (const &str)? is refused as text that may die · bug, checker
