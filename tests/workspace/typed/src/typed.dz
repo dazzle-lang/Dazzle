@@ -102,6 +102,16 @@ fn literals_as_optional_const_text() -> usize {
     return given + label_len(held.label) + all.len()
 }
 
+// `&a` of an array bound by `let` is the array as a slice, as `a[..]` is (spec §5.3, T-0582).
+fn borrowed_arrays_as_slices() -> usize {
+    let a = [1u8, 2, 3]
+    let b: &[]u8 = &a
+    let mut m = [1, 2]
+    let c: &mut []i32 = &mut m
+    c[0] = 5
+    return b.len() + c.len()
+}
+
 // Text and a slice that may be absent are a reference or nothing, as `(&T)?` is: `or` and
 // `if let` take one apart in safe code, a parameter as a local (spec §5.6, D-0138, T-0572).
 fn optional_views(text: (&str)?, xs: (&[]i32)?) -> usize {

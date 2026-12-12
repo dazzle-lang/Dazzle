@@ -5,6 +5,11 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## `&a` of a named array is a slice (T-0582; 2026-12-12)
+
+`let b: &[]u8 = &a` was DZ0507, "temporary array", where `a` is a binding: the check asked
+whether `&a` was a place, not `a`. It asks of what `&` borrows now; `&[1, 2]` is still refused.
+
 ## A string literal is a `(const &str)?` where one is wanted (T-0611; 2026-12-12)
 
 A literal returned, bound, passed, pushed or stored as a `(const &str)?` was DZ0501: a literal

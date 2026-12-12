@@ -28391,6 +28391,37 @@ body fn literals_as_optional_const_text -> usize
               local _1 held: TextTag
         call-method List::len: usize
           local _2 all: List<(const &str)?>
+body fn borrowed_arrays_as_slices -> usize
+  block
+    let _0 a: [3]u8
+      array: [3]u8
+        int 1: u8
+        int 2: i32
+        int 3: i32
+    let _1 b: &[]u8
+      deref: [3]u8
+        ref: &[3]u8
+          local _0 a: [3]u8
+    let _2 m: [2]i32
+      array: [2]i32
+        int 1: i32
+        int 2: i32
+    let _3 c: &mut []i32
+      deref: [2]i32
+        ref mut: &mut [2]i32
+          local _2 m: [2]i32
+    assign =
+      index: i32
+        local _3 c: &mut []i32
+        int 0: usize
+      int 5: i32
+    return: !
+      binary +: usize
+        call-method Elements::len: usize
+          local _1 b: &[]u8
+        call-method Elements::len: usize
+          slice: &[]i32
+            local _3 c: &mut []i32
 body fn optional_views -> usize
   param _0 text: (&str)?
   param _1 xs: (&[]i32)?

@@ -12522,7 +12522,13 @@ impl<'a, 'c> Body<'a, 'c> {
         else {
             return;
         };
-        if self.place_mutability(value).is_some() {
+        // `&a` and `&mut a` are the array `a` as a slice, as `a` is (T-0582): whether it is a
+        // place is asked of `a`, so `&[1, 2]` stays refused.
+        let array = match &value.kind {
+            ExprKind::Ref { expr, .. } => expr.as_ref(),
+            _ => value,
+        };
+        if self.place_mutability(array).is_some() {
             return;
         }
         let shown = self.cx.name_of(target);
