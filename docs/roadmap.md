@@ -73,6 +73,8 @@ Code with no `unsafe` that the compiler accepts and that does the wrong thing, o
 | A function that indexes its own array is held to its `kills` clause | T-0567 |
 | C the compiler writes wrong: `or return` in a function returning an optional, a base's `drop` skipped, an optional reference laid out unlike the spec says | T-0568, T-0569, T-0573 |
 | A base's private fields kept private from a derived struct in another module, and an integer literal too big for its type refused, not wrapped | T-0570, T-0571 |
+| A sort given an order that is not strict stays inside the list, C keeps no pointer into a `String` without `unsafe`, a pointer gets a second owner only in `unsafe`, and an error's message never turns into another's | T-0614, T-0615, T-0616, T-0617 |
+| Rules that let code which looks right do the wrong thing, settled with the user: an `unsafe fn`'s body, a `drop` run on a moved-from value, inherited comparisons, floats ordered with NaN, a macro argument evaluated twice | T-0613, T-0618, T-0619, T-0620, T-0621 |
 
 ## What the specification allows, built as it says
 
