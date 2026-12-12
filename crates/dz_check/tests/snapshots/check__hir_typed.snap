@@ -28323,6 +28323,74 @@ body fn literals_take_their_context -> void
       bool true: bool
     let _7 h: usize
       int 0: usize
+body field-default TextTag.0 -> void
+  block
+    none: (const &str)?
+body const PLAIN_LABEL -> void
+  block
+    str "plain": const &str
+body fn label_of -> (const &str)?
+  param _0 n: i32
+  block
+    if: void
+      binary <: bool
+        local _0 n: i32
+        int 0: i32
+      block
+        return: !
+          none: (const &str)?
+    if: void
+      binary ==: bool
+        local _0 n: i32
+        int 0: i32
+      block
+        return: !
+          const PLAIN_LABEL: const &str
+    return: !
+      str "positive": const &str
+body fn label_len -> usize
+  param _0 l: (const &str)?
+  block
+    let _1 t: const &str
+      or: const &str
+        local _0 l: (const &str)?
+        return: !
+          int 0: usize
+    return: !
+      call-method Text::len: usize
+        local _1 t: &str
+body fn literals_as_optional_const_text -> usize
+  block
+    let _0 a: (const &str)?
+      str "bound": const &str
+    let _1 held: TextTag
+      struct-lit TextTag: TextTag
+        #0
+          str "stored": const &str
+    let _2 all: List<(const &str)?>
+      call-ctor List#0: List<(const &str)?>
+    call-method List::push: void
+      local _2 all: List<(const &str)?>
+      str "pushed": const &str
+    let _3 given: usize
+      binary +: usize
+        binary +: usize
+          call label_len: usize
+            local _0 a: (const &str)?
+          call label_len: usize
+            str "passed": const &str
+        call label_len: usize
+          call label_of: (const &str)?
+            int 1: i32
+    return: !
+      binary +: usize
+        binary +: usize
+          local _3 given: usize
+          call label_len: usize
+            field #0: (const &str)?
+              local _1 held: TextTag
+        call-method List::len: usize
+          local _2 all: List<(const &str)?>
 body fn optional_views -> usize
   param _0 text: (&str)?
   param _1 xs: (&[]i32)?

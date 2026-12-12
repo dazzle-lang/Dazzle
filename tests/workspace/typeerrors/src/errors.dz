@@ -43,6 +43,11 @@ fn literal_out_of_range() {
     let b: u8 = 300
 }
 
+// A `String`'s text may die, so it is no `(const &str)?` (spec §5.3, T-0611).
+fn optional_const_text(s: &String) -> (const &str)? {
+    return s.as_str()
+}
+
 // Defaults are trailing: `b` has none after `a`, which has one (spec §7.2, T-0584).
 fn default_not_trailing(a: i32 = 1, b: i32) -> i32 {
     return a + b

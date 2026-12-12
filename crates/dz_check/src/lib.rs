@@ -2787,8 +2787,18 @@ fn type_name_at(res: &Resolution, file: Option<FileId>, t: &Ty) -> String {
             _ => unreachable!(),
         },
         // A reference or nothing, parenthesised as it is written: `&i32?` would read as a
-        // reference to an optional (T-0323).
-        Ty::Optional(i) if matches!(**i, Ty::Ref { .. } | Ty::Fn { .. }) => {
+        // reference to an optional (T-0323), and `const &str?` as much (T-0611).
+        Ty::Optional(i)
+            if matches!(
+                **i,
+                Ty::Ref { .. }
+                    | Ty::Fn { .. }
+                    | Ty::ConstStr
+                    | Ty::CStr
+                    | Ty::ConstCStr
+                    | Ty::ConstSlice(_)
+            ) =>
+        {
             format!("({})?", name_of(i))
         }
         Ty::Optional(i) => format!("{}?", name_of(i)),

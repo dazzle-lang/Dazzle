@@ -42,3003 +42,3011 @@ error[DZ0502]: `300` does not fit in `u8`
    │
    = help: valid values are 0 to 255
 
-error[DZ0921]: `b` has no default, but `a` before it has
-   ┌─ typeerrors/src/errors.dz:47:37
+error[DZ0501]: expected `const &str`, found `&str`
+   ┌─ typeerrors/src/errors.dz:48:12
    │
-47 │ fn default_not_trailing(a: i32 = 1, b: i32) -> i32 {
+48 │     return s.as_str()
+   │            ^^^^^^^^^^ this text may point into memory that dies
+   │
+   = help: a `const &str` is text in static storage, a literal or a constant's, and nothing ever kills it; a `str` may view a `String`, so it cannot become one. Keep the text as a `String`, or make the field or result a `str` (spec §5.3)
+
+error[DZ0921]: `b` has no default, but `a` before it has
+   ┌─ typeerrors/src/errors.dz:52:37
+   │
+52 │ fn default_not_trailing(a: i32 = 1, b: i32) -> i32 {
    │                                     ^ a parameter with no default after one with a default
    │
    = help: defaults are trailing, so a call can leave them out from the end: give `b` a default, or move it before `a` (spec §7.2)
 
 error[DZ0907]: `^i32` may already be null, so it has no optional
-   ┌─ typeerrors/src/errors.dz:52:24
+   ┌─ typeerrors/src/errors.dz:57:24
    │
-52 │ fn optional_pointer(p: (^i32)?) {
+57 │ fn optional_pointer(p: (^i32)?) {
    │                        ^^^^^^^ write `^i32`
    │
    = help: a pointer already says it may be absent: write it without `?`, and test it with `== null` or `or`; a safe reference or nothing is `(&T)?` (spec 5.6)
 
 error[DZ0502]: `3000000000` does not fit in `i32`, the type a number with nothing to type it takes
-   ┌─ typeerrors/src/errors.dz:57:13
+   ┌─ typeerrors/src/errors.dz:62:13
    │
-57 │     let d = 3000000000
+62 │     let d = 3000000000
    │             ^^^^^^^^^^ outside the range of `i32`
    │
    = help: give it a type that holds it: a suffix, `i64` or `u64`, or a type on its binding, `let n: i64 = …` (spec §2.5)
 
 error[DZ0514]: `+` cannot mix `i32` and `i64`
-   ┌─ typeerrors/src/errors.dz:62:12
+   ┌─ typeerrors/src/errors.dz:67:12
    │
-62 │     return a + b
+67 │     return a + b
    │            ^^^^^ operands have different types
    │
    = help: Dazzle has no implicit numeric conversions, not even widening (spec §5.1) — cast one side with `as`
 
 error[DZ0508]: `if` needs a `bool`, found `i32`
-   ┌─ typeerrors/src/errors.dz:66:8
+   ┌─ typeerrors/src/errors.dz:71:8
    │
-66 │     if n {
+71 │     if n {
    │        ^ this is `i32`
    │
    = help: there is no truthiness in Dazzle — compare explicitly, e.g. `x != 0` or `p != null` (spec §10.1)
 
 error[DZ0508]: `while` needs a `bool`, found `Vec3`
-   ┌─ typeerrors/src/errors.dz:72:11
+   ┌─ typeerrors/src/errors.dz:77:11
    │
-72 │     while v {
+77 │     while v {
    │           ^ this is `Vec3`
    │
    = help: there is no truthiness in Dazzle — compare explicitly, e.g. `x != 0` or `p != null` (spec §10.1)
 
 error[DZ0505]: `Vec3` has no field `w`
-   ┌─ typeerrors/src/errors.dz:78:14
+   ┌─ typeerrors/src/errors.dz:83:14
    │
-78 │     return v.w
+83 │     return v.w
    │              ^ unknown field
    │
    = help: did you mean `x`?
 
 error[DZ0506]: field `Counter::count` is not visible here
-   ┌─ typeerrors/src/errors.dz:82:14
+   ┌─ typeerrors/src/errors.dz:87:14
    │
 21 │     count:      u32
    │     ----- declared here
    ·
-82 │     return c.count
+87 │     return c.count
    │              ^^^^^ private field
    │
    = help: this field is private to `Counter`; mark it `pub` or `pub(module)` (spec §4)
 
 error[DZ0520]: `Counter` has no method `increment`
-   ┌─ typeerrors/src/errors.dz:86:14
+   ┌─ typeerrors/src/errors.dz:91:14
    │
-86 │     return c.increment()
+91 │     return c.increment()
    │              ^^^^^^^^^ unknown method
 
 error[DZ0507]: `bump` needs a mutable receiver
-   ┌─ typeerrors/src/errors.dz:90:5
+   ┌─ typeerrors/src/errors.dz:95:5
    │
-90 │     c.bump()
+95 │     c.bump()
    │     ^ this is not mutable
    │
    = help: a parameter is written only when it is `mut`: declare it as `mut c` in the signature (spec §7.2)
 
 error[DZ0507]: cannot assign to `total`
-   ┌─ typeerrors/src/errors.dz:95:5
-   │
-95 │     total = 2
-   │     ^^^^^ not mutable
-   │
-   = help: declare it as `let mut total` to allow assignment
+    ┌─ typeerrors/src/errors.dz:100:5
+    │
+100 │     total = 2
+    │     ^^^^^ not mutable
+    │
+    = help: declare it as `let mut total` to allow assignment
 
 error[DZ0505]: `Vec3` has no field `w`
-    ┌─ typeerrors/src/errors.dz:103:36
+    ┌─ typeerrors/src/errors.dz:108:36
     │
-103 │     return Vec3{ x: 1, y: 2, z: 3, w: 4 }
+108 │     return Vec3{ x: 1, y: 2, z: 3, w: 4 }
     │                                    ^ unknown field
     │
     = help: did you mean `x`?
 
 error[DZ0504]: `length` expects 1 argument, found 2
-    ┌─ typeerrors/src/errors.dz:107:12
+    ┌─ typeerrors/src/errors.dz:112:12
     │
-107 │     return length(v, v)
+112 │     return length(v, v)
     │            ^^^^^^^^^^^^ wrong number of arguments
 
 error[DZ0511]: cannot cast `Vec3` to `i32`
-    ┌─ typeerrors/src/errors.dz:115:12
+    ┌─ typeerrors/src/errors.dz:120:12
     │
-115 │     return v as i32
+120 │     return v as i32
     │            ^^^^^^^^ invalid conversion
     │
     = help: `as` converts between numbers, between pointers, and from an enum to its backing type; it never runs user code (spec §10.6)
 
 error[DZ0515]: `i32` cannot be indexed
-    ┌─ typeerrors/src/errors.dz:119:12
+    ┌─ typeerrors/src/errors.dz:124:12
     │
-119 │     return n[0]
+124 │     return n[0]
     │            ^ not an array or slice
 
 error[DZ0518]: `i32` cannot be dereferenced
-    ┌─ typeerrors/src/errors.dz:123:12
+    ┌─ typeerrors/src/errors.dz:128:12
     │
-123 │     return n^
+128 │     return n^
     │            ^^ not a pointer
     │
     = help: postfix `^` dereferences a `^T`; `.` already reaches through pointers on its own (spec §5.2)
 
 error[DZ0513]: `switch` on `Shape` is not exhaustive
-    ┌─ typeerrors/src/errors.dz:127:5
+    ┌─ typeerrors/src/errors.dz:132:5
     │  
-127 │ ╭     switch s {
-128 │ │         case Circle(c) {
-129 │ │             return 1
-130 │ │         }
+132 │ ╭     switch s {
+133 │ │         case Circle(c) {
+134 │ │             return 1
+135 │ │         }
     · │
-133 │ │         }
-134 │ │     }
+138 │ │         }
+139 │ │     }
     │ ╰─────^ `Point` not covered
     │  
     = help: add the missing arms, or a `default` arm (spec §10.3)
 
 error[DZ0505]: `Shape` has no variant `Triangle`
-    ┌─ typeerrors/src/errors.dz:140:14
+    ┌─ typeerrors/src/errors.dz:145:14
     │
-140 │         case Triangle {
+145 │         case Triangle {
     │              ^^^^^^^^ unknown variant
 
 error[DZ0510]: fallible call not consumed
-    ┌─ typeerrors/src/errors.dz:166:5
+    ┌─ typeerrors/src/errors.dz:171:5
     │
-166 │     may_fail()
+171 │     may_fail()
     │     ^^^^^^^^^^ this may fail, and the failure is discarded
     │
     = help: add an `or` clause: `or return` to propagate, `or <value>` to fall back, or `or ignore` to drop it deliberately (spec §9.7)
 
 error[DZ0516]: the failure has nowhere to go
-    ┌─ typeerrors/src/errors.dz:171:27
+    ┌─ typeerrors/src/errors.dz:176:27
     │
-171 │     let v = may_fail() or return
+176 │     let v = may_fail() or return
     │                           ^^^^^^ `or return` propagates, and this signature cannot carry it
     │
     = help: mark this function `!->`, or handle the failure here with a fallback or a block (spec §9.5)
 
 error[DZ0525]: `or` needs something that can fail, found `i32`
-    ┌─ typeerrors/src/errors.dz:177:12
+    ┌─ typeerrors/src/errors.dz:182:12
     │
-177 │     return n or 0
+182 │     return n or 0
     │            ^ this cannot fail
     │
     = help: `or` applies to a fallible call, a `T?`, or a `^T` (spec §9.4)
 
 error[DZ0523]: `i32?` has no failure value to bind as `e`
-    ┌─ typeerrors/src/errors.dz:182:26
+    ┌─ typeerrors/src/errors.dz:187:26
     │
-182 │     let v = maybe() or { e ->
+187 │     let v = maybe() or { e ->
     │                          ^ nothing to bind here
     │
     = help: only a fallible call carries an `Error`; write `or { … }` with no binding (spec §9.4)
 
 error[DZ0523]: this `or` clause produces `&str`, but `i32` is needed
-    ┌─ typeerrors/src/errors.dz:190:24
+    ┌─ typeerrors/src/errors.dz:195:24
     │
-190 │     let v = maybe() or "not an i32"
+195 │     let v = maybe() or "not an i32"
     │                        ^^^^^^^^^^^^ this is `&str`
     │
     = help: an `or` clause must produce the success type or diverge (spec §9.4)
 
 error[DZ0524]: `ignore` produces no value
-    ┌─ typeerrors/src/errors.dz:196:27
+    ┌─ typeerrors/src/errors.dz:201:27
     │
-196 │     let v = may_fail() or ignore
+201 │     let v = may_fail() or ignore
     │                           ^^^^^^ nothing to bind here
     │
     = help: `or ignore` is statement position only; to keep a value supply a fallback instead (spec §9.4)
 
 error[DZ0911]: `ignore` is only written in an `or` clause
-    ┌─ typeerrors/src/errors.dz:203:5
+    ┌─ typeerrors/src/errors.dz:208:5
     │
-203 │     ignore
+208 │     ignore
     │     ^^^^^^ no failure is being handled here
     │
     = help: `ignore` drops the failure an `or` was given: `f() or ignore`, or `f() or { ignore; return }` (spec §9.4)
 
 warning[DZ0912]: this `return` drops the error without saying so
-    ┌─ typeerrors/src/errors.dz:210:9
+    ┌─ typeerrors/src/errors.dz:215:9
     │
-210 │         return 0
+215 │         return 0
     │         ^^^^^^^^ the error is dropped here
     │
     = help: to pass the error on, write `or return`; to drop it on purpose, say so with `or { ignore; return }`; or bind it, `or { e -> … }` (spec §9.5)
 
 error[DZ0522]: expected `&i32`, found `^i32`
-    ┌─ typeerrors/src/errors.dz:217:15
+    ┌─ typeerrors/src/errors.dz:222:15
     │
-217 │     takes_ref(a_pointer())
+222 │     takes_ref(a_pointer())
     │               ^^^^^^^^^^^ a pointer may be null; a reference may not
     │
     = help: check it once where it enters scope: `let x = p or return`, or `or unreachable` if it provably cannot be null (spec §5.2)
 
 error[DZ0521]: `none` needs an optional type here
-    ┌─ typeerrors/src/errors.dz:221:13
+    ┌─ typeerrors/src/errors.dz:226:13
     │
-221 │     let x = none
+226 │     let x = none
     │             ^^^^ nothing here expects a `T?`
     │
     = help: `none` is the empty case of `T?` (spec §9.1)
 
 error[DZ0501]: `i32` cannot be iterated
-    ┌─ typeerrors/src/errors.dz:226:14
+    ┌─ typeerrors/src/errors.dz:231:14
     │
-226 │     for i in n {
+231 │     for i in n {
     │              ^ not iterable
     │
     = help: `for` works over ranges, arrays, slices, and any type that implements `Iterate` (spec §8.5, §10.4)
 
 error[DZ0505]: `Shape::Circle` has no field `diameter`
-    ┌─ typeerrors/src/errors.dz:237:22
+    ┌─ typeerrors/src/errors.dz:242:22
     │
-237 │             return c.diameter
+242 │             return c.diameter
     │                      ^^^^^^^^ unknown field
 
 error[DZ0505]: `Shape::Circle` has no field `w`
-    ┌─ typeerrors/src/errors.dz:246:27
+    ┌─ typeerrors/src/errors.dz:251:27
     │
-246 │     return Shape::Circle{ w: 1 }
+251 │     return Shape::Circle{ w: 1 }
     │                           ^ unknown field
 
 error[DZ0505]: `Error` has no field `reason`
-    ┌─ typeerrors/src/errors.dz:252:11
+    ┌─ typeerrors/src/errors.dz:257:11
     │
-252 │         e.reason
+257 │         e.reason
     │           ^^^^^^ unknown field
 
 error[DZ0507]: cannot assign to an element of a read-only slice
-    ┌─ typeerrors/src/errors.dz:260:5
+    ┌─ typeerrors/src/errors.dz:265:5
     │
-260 │     xs[0] = 1
+265 │     xs[0] = 1
     │     ^^^^^ not mutable
     │
     = help: `[]i32` is a read-only view; write `[]mut i32` to allow assignment through it (spec §5.3)
 
 error[DZ0501]: expected `&mut []i32`, found `&[]i32`
-    ┌─ typeerrors/src/errors.dz:266:11
+    ┌─ typeerrors/src/errors.dz:271:11
     │
-266 │     fills(xs)
+271 │     fills(xs)
     │           ^^ this is `&[]i32`
 
 error[DZ0507]: cannot view `storage` as `&mut []i32`
-    ┌─ typeerrors/src/errors.dz:276:11
+    ┌─ typeerrors/src/errors.dz:281:11
     │
-276 │     fills(storage)
+281 │     fills(storage)
     │           ^^^^^^^ this array is not writable
     │
     = help: a `[]mut T` may be written through, so the array behind it must be mutable — declare it with `let mut` (spec §5.3)
 
 error[DZ0531]: `T` has no method `cmp`
-    ┌─ typeerrors/src/errors.dz:292:14
+    ┌─ typeerrors/src/errors.dz:297:14
     │
-292 │     return a.cmp(&b) == 0
+297 │     return a.cmp(&b) == 0
     │              ^^^ not provided by `Same`
     │
     = help: `T` is bounded by `Same`, and that is the whole of what it can do here — add `cmp` to one of those traits, or add a bound to `T` (spec §8.1)
 
 error[DZ0531]: `T` has no field `count`
-    ┌─ typeerrors/src/errors.dz:297:14
+    ┌─ typeerrors/src/errors.dz:302:14
     │
-297 │     return a.count
+302 │     return a.count
     │              ^^^^^ `T` has no bounds, so it has no fields
     │
     = help: an unbounded `T` supports only being moved, default-initialised, dropped, and queried with `T::` — add a bound like `T: SomeTrait` to give it more (spec §8.2)
 
 error[DZ0530]: `Layer` is an enum, not a trait
-    ┌─ typeerrors/src/errors.dz:301:28
+    ┌─ typeerrors/src/errors.dz:306:28
     │
-301 │ fn bound_is_not_a_trait<T: Layer>(a: T) -> i32 {
+306 │ fn bound_is_not_a_trait<T: Layer>(a: T) -> i32 {
     │                            ^^^^^ not a trait
     │
     = help: a bound names a trait, which is the whole of what the parameter may then do inside the body (spec §8.1)
 
 error[DZ0532]: `impl Rank for Incomplete` does not implement `cmp`
-    ┌─ typeerrors/src/errors.dz:310:6
+    ┌─ typeerrors/src/errors.dz:315:6
     │
-310 │ impl Rank for Incomplete {
+315 │ impl Rank for Incomplete {
     │      ^^^^ `Rank` requires `cmp`
     │
     = help: add `fn cmp(&self, rhs: &Incomplete) -> i32` (spec §7.6)
 
 error[DZ0531]: `Incomplete` implements `Rank` but not `Same`, which it requires
-    ┌─ typeerrors/src/errors.dz:310:6
+    ┌─ typeerrors/src/errors.dz:315:6
     │
-310 │ impl Rank for Incomplete {
+315 │ impl Rank for Incomplete {
     │      ^^^^ `Rank` requires `Same`
     │
     = help: add `impl Same for Incomplete { … }` (spec §7.6)
 
 error[DZ0533]: `eq` does not match `Same::eq`
-    ┌─ typeerrors/src/errors.dz:319:8
+    ┌─ typeerrors/src/errors.dz:324:8
     │
-319 │     fn eq(&self, rhs: &WrongSignature) -> i32 {
+324 │     fn eq(&self, rhs: &WrongSignature) -> i32 {
     │        ^^ returns `i32`, but the trait declares `bool`
     │
     = help: `Same` declares `fn eq(&self, rhs: &WrongSignature) -> bool`
 
 error[DZ0531]: `Plain` does not implement `Same`
-    ┌─ typeerrors/src/errors.dz:330:12
+    ┌─ typeerrors/src/errors.dz:335:12
     │
-330 │     return unrelated(p, p)
+335 │     return unrelated(p, p)
     │            ^^^^^^^^^^^^^^^ `T` is bounded by `Same`
     │
     = help: implement it: `impl Same for Plain { … }` (spec §7.6)
 
 error[DZ0534]: cannot infer `T` in this call to `uninferrable`
-    ┌─ typeerrors/src/errors.dz:343:12
+    ┌─ typeerrors/src/errors.dz:348:12
     │
-343 │     return uninferrable()
+348 │     return uninferrable()
     │            ^^^^^^^^^^^^^^ `T` is not determined by any argument
     │
     = help: write it out: `uninferrable<T>(…)` (spec §8.1)
 
 error[DZ0534]: `OneParam` takes 1 type argument, but 2 were given
-    ┌─ typeerrors/src/errors.dz:351:27
+    ┌─ typeerrors/src/errors.dz:356:27
     │
-351 │ fn too_many_type_args(p: &OneParam<i32, f32>) -> i32 {
+356 │ fn too_many_type_args(p: &OneParam<i32, f32>) -> i32 {
     │                           ^^^^^^^^^^^^^^^^^^ expected 1, found 2
     │
     = help: `OneParam` is declared with 1 type parameter
 
 error[DZ0501]: expected `[8]i32`, found 2 elements
-    ┌─ typeerrors/src/errors.dz:359:21
+    ┌─ typeerrors/src/errors.dz:364:21
     │
-359 │     let a: [8]i32 = [1, 2]
+364 │     let a: [8]i32 = [1, 2]
     │                     ^^^^^^ this array has 2 elements
     │
     = help: an array literal lists exactly as many elements as its type has; `let mut a: [N]T` gives a zeroed one instead (spec §5.3, §6.2)
 
 error[DZ0501]: this array's elements disagree: `i32` and `&str`
-    ┌─ typeerrors/src/errors.dz:365:17
+    ┌─ typeerrors/src/errors.dz:370:17
     │
-365 │     let a = [1, "two", 3]
+370 │     let a = [1, "two", 3]
     │                 ^^^^^ expected `i32`, found `&str`
     │
     = help: every element of an array has the same type; annotate the binding to say which (spec §5.3)
 
 error[DZ0521]: cannot infer the element type of an empty array
-    ┌─ typeerrors/src/errors.dz:371:13
+    ┌─ typeerrors/src/errors.dz:376:13
     │
-371 │     let a = []
+376 │     let a = []
     │             ^^ no expected type here
     │
     = help: annotate the binding, e.g. `let a: [0]i32 = []` (spec §5.3)
 
 error[DZ0507]: cannot store a temporary array as `&[]i32`
-    ┌─ typeerrors/src/errors.dz:377:21
+    ┌─ typeerrors/src/errors.dz:382:21
     │
-377 │     let s: &[]i32 = [1, 2, 3]
+382 │     let s: &[]i32 = [1, 2, 3]
     │                     ^^^^^^^^^ this array does not outlive the statement
     │
     = help: a slice is a view, so it would point at storage that is already gone — bind the array first, then take a slice of the binding (spec §5.3)
 
 error[DZ0507]: cannot store a temporary array as `&[]i32`
-    ┌─ typeerrors/src/errors.dz:382:12
+    ┌─ typeerrors/src/errors.dz:387:12
     │
-382 │     return [1, 2, 3]
+387 │     return [1, 2, 3]
     │            ^^^^^^^^^ this array does not outlive the statement
     │
     = help: a slice is a view, so it would point at storage that is already gone — bind the array first, then take a slice of the binding (spec §5.3)
 
 error[DZ0531]: `==` cannot be applied to `Plain`
-    ┌─ typeerrors/src/errors.dz:390:12
+    ┌─ typeerrors/src/errors.dz:395:12
     │
-390 │     return a == b
+395 │     return a == b
     │            ^^^^^^ `Plain` does not implement `Eq`
     │
     = help: operators are traits (spec §11.2) — implement it: `impl Eq for Plain { … }`
 
 error[DZ0531]: `<` cannot be applied to `Plain`
-    ┌─ typeerrors/src/errors.dz:394:12
+    ┌─ typeerrors/src/errors.dz:399:12
     │
-394 │     return a < b
+399 │     return a < b
     │            ^^^^^ `Plain` does not implement `Ord`
     │
     = help: operators are traits (spec §11.2) — implement it: `impl Ord for Plain { … }`
 
 error[DZ0514]: cannot compare `&mut String` with `&Plain`
-    ┌─ typeerrors/src/errors.dz:399:12
+    ┌─ typeerrors/src/errors.dz:404:12
     │
-399 │     return a == b
+404 │     return a == b
     │            ^^^^^^ operands have different types
     │
     = help: Dazzle has no implicit conversions (spec §5.1) — cast one side
 
 error[DZ0531]: `+` cannot be applied to `Plain`
-    ┌─ typeerrors/src/errors.dz:404:12
+    ┌─ typeerrors/src/errors.dz:409:12
     │
-404 │     return a + b
+409 │     return a + b
     │            ^^^^^ `Plain` does not implement `Add`
     │
     = help: operators are traits (spec §11.2) — implement it: `impl Add for Plain { … }`
 
 error[DZ0501]: expected `f32`, found `Plain`
-    ┌─ typeerrors/src/errors.dz:421:16
+    ┌─ typeerrors/src/errors.dz:426:16
     │
-421 │     return a * b
+426 │     return a * b
     │                ^ this is `Plain`
 
 error[DZ0505]: `T` has no compile-time query `length`
-    ┌─ typeerrors/src/errors.dz:428:15
+    ┌─ typeerrors/src/errors.dz:433:15
     │
-428 │     return T::length
+433 │     return T::length
     │               ^^^^^^ unknown query
     │
     = help: a type answers `size`, `align`, `name`, `is_trivially_copyable`, `is_relocatable`, `is_copyable`, `has_drop` (spec §5.5)
 
 error[DZ0501]: expected `usize`, found `bool`
-    ┌─ typeerrors/src/errors.dz:433:12
+    ┌─ typeerrors/src/errors.dz:438:12
     │
-433 │     return T::is_relocatable
+438 │     return T::is_relocatable
     │            ^^^^^^^^^^^^^^^^^ this is `bool`
 
 error[DZ0501]: `sizeof` takes a type, and `n` is a value
-    ┌─ typeerrors/src/errors.dz:438:19
+    ┌─ typeerrors/src/errors.dz:443:19
     │
-438 │     return sizeof(n)
+443 │     return sizeof(n)
     │                   ^ not a type
     │
     = help: `n` is a `i32`, so write `sizeof(i32)` (spec §5.5)
 
 error[DZ0501]: array length must be a constant
-    ┌─ typeerrors/src/errors.dz:443:13
+    ┌─ typeerrors/src/errors.dz:448:13
     │
-443 │     let a: [n]i32
+448 │     let a: [n]i32
     │             ^ not a non-negative constant
     │
     = help: an array length is an integer made of literals, operators and other `const`s, folded at compile time (spec §5.3, §8.3)
 
 error[DZ0504]: `construct` takes 1 or 2 arguments, found 3
-    ┌─ typeerrors/src/errors.dz:449:14
+    ┌─ typeerrors/src/errors.dz:454:14
     │
-449 │     unsafe { construct(p[0], 1, 2) }
+454 │     unsafe { construct(p[0], 1, 2) }
     │              ^^^^^^^^^^^^^^^^^^^^^ wrong number of arguments
 
 error[DZ0526]: this format string has 2 placeholders but 1 argument was given
-    ┌─ typeerrors/src/errors.dz:454:14
+    ┌─ typeerrors/src/errors.dz:459:14
     │
-454 │     println!("{} and {}", x)
+459 │     println!("{} and {}", x)
     │              ^^^^^^^^^^^ 2 `{}` here
     │
     = help: each `{}` takes one argument, in order; write `{{` or `}}` for a literal brace (spec §12.9)
 
 error[DZ0526]: `{:x}` does not suit `f32`
-    ┌─ typeerrors/src/errors.dz:458:15
+    ┌─ typeerrors/src/errors.dz:463:15
     │
-458 │     println!("{:x}", f)
+463 │     println!("{:x}", f)
     │               ^^^^ hex needs an integer
     │
     = help: `{:x}` and `{:X}` write an integer in hex, `{:.N}` a float with N decimals, `{:p}` a pointer's address; `{:N}` pads anything to N characters, and `{:0N}` a number with zeros, as in `{:08x}` (spec §12.9)
 
 error[DZ0526]: `{:08}` does not suit `&str`
-    ┌─ typeerrors/src/errors.dz:463:15
+    ┌─ typeerrors/src/errors.dz:468:15
     │
-463 │     println!("{:08}", s)
+468 │     println!("{:08}", s)
     │               ^^^^^ a zero fill needs a number
     │
     = help: `{:x}` and `{:X}` write an integer in hex, `{:.N}` a float with N decimals, `{:p}` a pointer's address; `{:N}` pads anything to N characters, and `{:0N}` a number with zeros, as in `{:08x}` (spec §12.9)
 
 error[DZ0526]: the format string must be a string literal
-    ┌─ typeerrors/src/errors.dz:467:14
+    ┌─ typeerrors/src/errors.dz:472:14
     │
-467 │     println!(s)
+472 │     println!(s)
     │              ^ not a literal
     │
     = help: it is parsed at compile time, which is what makes a mismatch an error rather than garbage — write `println!("{}", value)` (spec §12.9)
 
 error[DZ0527]: `Vec3` does not implement `Format`
-    ┌─ typeerrors/src/errors.dz:471:20
+    ┌─ typeerrors/src/errors.dz:476:20
     │
-471 │     println!("{}", v)
+476 │     println!("{}", v)
     │                    ^ no way to write this
     │
     = help: write `impl Format for Vec3` to give it a way to be written, or format the fields you mean (spec §12.9)
 
 error[DZ0526]: format strings do not interpolate names
-    ┌─ typeerrors/src/errors.dz:475:21
+    ┌─ typeerrors/src/errors.dz:480:21
     │
-475 │     println!("hp is {hp}", hp)
+480 │     println!("hp is {hp}", hp)
     │                     ^^^^ not a placeholder
     │
     = help: write `{}` and pass `hp` as an argument — interpolation is deliberately absent (spec §12.9)
 
 error[DZ0528]: dereferencing a `^T` is unsafe
-    ┌─ typeerrors/src/errors.dz:485:12
+    ┌─ typeerrors/src/errors.dz:490:12
     │
-485 │     return p^
+490 │     return p^
     │            ^^ outside an `unsafe` block
     │
     = help: wrap it in `unsafe { … }` — nothing checks that the memory is still there. To use a pointer safely, turn it into a reference once with `p or …` (spec §5.2)
 
 error[DZ0528]: reaching through a `^T` with `.` is unsafe
-    ┌─ typeerrors/src/errors.dz:489:12
+    ┌─ typeerrors/src/errors.dz:494:12
     │
-489 │     return v.x
+494 │     return v.x
     │            ^^^ outside an `unsafe` block
     │
     = help: wrap it in `unsafe { … }` — nothing checks that the memory is still there. To use a pointer safely, turn it into a reference once with `p or …` (spec §5.2)
 
 error[DZ0528]: indexing a `^T` is unsafe
-    ┌─ typeerrors/src/errors.dz:493:12
+    ┌─ typeerrors/src/errors.dz:498:12
     │
-493 │     return p[1]
+498 │     return p[1]
     │            ^^^^ outside an `unsafe` block
     │
     = help: wrap it in `unsafe { … }` — nothing checks that the memory is still there. To use a pointer safely, turn it into a reference once with `p or …` (spec §5.2)
 
 error[DZ0528]: calling `unsafe fn raw_write` is unsafe
-    ┌─ typeerrors/src/errors.dz:497:5
+    ┌─ typeerrors/src/errors.dz:502:5
     │
-497 │     raw_write(p)
+502 │     raw_write(p)
     │     ^^^^^^^^^^^^ outside an `unsafe` block
     │
     = help: wrap it in `unsafe { … }` — nothing checks that the memory is still there. To use a pointer safely, turn it into a reference once with `p or …` (spec §5.2)
 
 error[DZ0528]: `destroy` is unsafe
-    ┌─ typeerrors/src/errors.dz:502:5
+    ┌─ typeerrors/src/errors.dz:507:5
     │
-502 │     destroy(p[0])
+507 │     destroy(p[0])
     │     ^^^^^^^^^^^^^ outside an `unsafe` block
     │
     = help: wrap it in `unsafe { … }` — nothing checks that the memory is still there. To use a pointer safely, turn it into a reference once with `p or …` (spec §5.2)
 
 error[DZ0528]: a pointer cast is unsafe
-    ┌─ typeerrors/src/errors.dz:506:12
+    ┌─ typeerrors/src/errors.dz:511:12
     │
-506 │     return p as ^u8
+511 │     return p as ^u8
     │            ^^^^^^^^ outside an `unsafe` block
     │
     = help: wrap it in `unsafe { … }` — nothing checks that the memory is still there. To use a pointer safely, turn it into a reference once with `p or …` (spec §5.2)
 
 error[DZ0917]: `#placement` is the standard library's
-    ┌─ typeerrors/src/errors.dz:515:27
+    ┌─ typeerrors/src/errors.dz:520:27
     │
-515 │         let _a = unsafe { #placement }
+520 │         let _a = unsafe { #placement }
     │                           ^^^^^^^^^^ an allocator, which only `std`'s containers take
     │
     = help: the compiler places a program's values, `std`'s containers among them, so a container of a program's own holds them, a `List<T>` or a `Box<T>`; one that wants raw memory takes it from C, importing `malloc` and `free` from `stdlib.h` with a recipe (spec §14.6, §15.1)
 
 error[DZ0511]: a runtime `str` cannot become a `cstr` yet
-    ┌─ typeerrors/src/errors.dz:522:12
+    ┌─ typeerrors/src/errors.dz:527:12
     │
-522 │     return s as &cstr
+527 │     return s as &cstr
     │            ^^^^^^^^^^ not a string literal
     │
     = help: a `str` has no zero after its last byte, so a C string needs a copy of it — an owning one, which arrives with the stdlib's `String` (spec §5.3, §19 M12). A string literal is a `cstr` as it is
 
 error[DZ0501]: expected `^mut i32`, found `^i32`
-    ┌─ typeerrors/src/errors.dz:529:12
+    ┌─ typeerrors/src/errors.dz:534:12
     │
-529 │     return xs.ptr
+534 │     return xs.ptr
     │            ^^^^^^ this is `^i32`
 
 error[DZ0507]: cannot assign to memory behind a read-only pointer
-    ┌─ typeerrors/src/errors.dz:534:14
+    ┌─ typeerrors/src/errors.dz:539:14
     │
-534 │     unsafe { p^ = 1 }
+539 │     unsafe { p^ = 1 }
     │              ^^ not mutable
     │
     = help: `^i32` is only read through; a `^mut` pointer allows writing (spec §5.2)
 
 error[DZ0507]: cannot assign to memory behind a read-only pointer
-    ┌─ typeerrors/src/errors.dz:538:14
+    ┌─ typeerrors/src/errors.dz:543:14
     │
-538 │     unsafe { v.x = 1.0 }
+543 │     unsafe { v.x = 1.0 }
     │              ^^^ not mutable
     │
     = help: `^Vec3` is only read through; a `^mut` pointer allows writing (spec §5.2)
 
 error[DZ0501]: expected `^mut i32`, found `^i32`
-    ┌─ typeerrors/src/errors.dz:543:12
+    ┌─ typeerrors/src/errors.dz:548:12
     │
-543 │     return p
+548 │     return p
     │            ^ this is `^i32`
 
 error[DZ0501]: expected `^mut i32`, found `&i32`
-    ┌─ typeerrors/src/errors.dz:547:12
+    ┌─ typeerrors/src/errors.dz:552:12
     │
-547 │     return r
+552 │     return r
     │            ^ this is `&i32`
 
 error[DZ0507]: `construct` cannot write to memory behind a read-only pointer
-    ┌─ typeerrors/src/errors.dz:552:24
+    ┌─ typeerrors/src/errors.dz:557:24
     │
-552 │     unsafe { construct(p[0], 1) }
+557 │     unsafe { construct(p[0], 1) }
     │                        ^^^^ not writable
     │
     = help: `^i32` is only read through; a `^mut` pointer allows writing (spec §5.2)
 
 error[DZ0507]: `memcpy` writes through its first argument
-    ┌─ typeerrors/src/errors.dz:556:21
+    ┌─ typeerrors/src/errors.dz:561:21
     │
-556 │     unsafe { memcpy(dst, src, 4) }
+561 │     unsafe { memcpy(dst, src, 4) }
     │                     ^^^ this is a read-only `^u8`
     │
     = help: the destination must be a `^mut` pointer (spec §5.2, §14.3)
 
 error[DZ0531]: `Unique` does not implement `Clone`
-    ┌─ typeerrors/src/errors.dz:573:12
+    ┌─ typeerrors/src/errors.dz:578:12
     │
-573 │     return keep_copy(u)
+578 │     return keep_copy(u)
     │            ^^^^^^^^^^^^ `T` is bounded by `Clone`
     │
     = help: implement it: `impl Clone for Unique { … }` (spec §7.6)
 
 error[DZ0537]: `Twice` has more than one method named `go`
-    ┌─ typeerrors/src/errors.dz:582:12
+    ┌─ typeerrors/src/errors.dz:587:12
     │
-582 │     pub fn go(&self) {}
+587 │     pub fn go(&self) {}
     │            ^^ declared again here
     │
     = help: a struct declares each method once, in its body or in an `impl` block of its module; to implement one trait at several arguments, like `Mul<f32>` and `Mul<Vec2>`, write one `impl` for each (spec §7.3, §18.27)
 
 error[DZ0538]: more than one `mul` accepts `{integer}`
-    ┌─ typeerrors/src/errors.dz:606:12
+    ┌─ typeerrors/src/errors.dz:611:12
     │
-606 │     return w * 3
+611 │     return w * 3
     │            ^^^^^ ambiguous call
     │
     = help: give the argument a type — `3 as i64`, say — so that exactly one fits (spec §18.27)
 
 error[DZ0539]: `impl Add for i32` belongs with `Add` or with `i32`
-    ┌─ typeerrors/src/errors.dz:612:6
+    ┌─ typeerrors/src/errors.dz:617:6
     │
-612 │ impl Add for i32 {
+617 │ impl Add for i32 {
     │      ^^^ neither it, the type, nor a type it is given is declared in this module
     │
     = help: a trait taking type arguments may also be implemented where one of them is declared, as `impl ImplicitAs<Vec2> for rl::Vector2` is with `Vec2`; otherwise wrap the type in a struct of your own (spec §7.6)
 
 error[DZ0539]: `Same` cannot be implemented for every type at once
-    ┌─ typeerrors/src/errors.dz:621:9
+    ┌─ typeerrors/src/errors.dz:626:9
     │
-621 │ impl<T> Same for T {
+626 │ impl<T> Same for T {
     │         ^^^^ this is any type at all
     │
     = help: implement `Same` for each type that needs it, or for a generic type such as `List<T>` — an implementation for every type would overlap all the others (spec §7.6)
 
 error[DZ0539]: `Same` cannot be implemented for a pointer type
-    ┌─ typeerrors/src/errors.dz:628:6
+    ┌─ typeerrors/src/errors.dz:633:6
     │
-628 │ impl Same for ^Twin {
+633 │ impl Same for ^Twin {
     │      ^^^^ `^Twin` is a pointer
     │
     = help: a method call on `^Twin` reaches through to `Twin`, so this could never be called; implement `Same` for `Twin`, or wrap the pointer in a struct of your own and implement it for that (spec §7.6)
 
 error[DZ0539]: `Drop` can only be implemented for a struct, in its own module
-    ┌─ typeerrors/src/errors.dz:635:6
+    ┌─ typeerrors/src/errors.dz:640:6
     │
-635 │ impl Drop for f32 {
+640 │ impl Drop for f32 {
     │      ^^^^ not allowed for `f32` here
     │
     = help: `Drop` becomes the struct's C++ destructor, so it is part of the struct's definition and covers every instance — `impl<T> Drop for List<T>`, not one instance (spec §6.1)
 
 error[DZ0540]: `Same` is implemented twice for `Twin`
-    ┌─ typeerrors/src/errors.dz:649:6
+    ┌─ typeerrors/src/errors.dz:654:6
     │
-643 │ impl Same for Twin {
+648 │ impl Same for Twin {
     │      ---- the first
     ·
-649 │ impl Same for Twin {
+654 │ impl Same for Twin {
     │      ^^^^ a second implementation
     │
     = help: a type has one implementation of a trait for each set of arguments, or a call could not know which to use (spec §7.6)
 
 error[DZ0533]: `also` is not a method of `Same`
-    ┌─ typeerrors/src/errors.dz:664:8
+    ┌─ typeerrors/src/errors.dz:669:8
     │
-664 │     fn also(&self) -> i32 {
+669 │     fn also(&self) -> i32 {
     │        ^^^^ not in the trait
     │
     = help: an implementation holds exactly the trait's methods; a method of the type's own goes in the struct (spec §7.6)
 
 error[DZ0538]: `shout` is provided by both `Yell` and `Holler`
-    ┌─ typeerrors/src/errors.dz:694:14
+    ┌─ typeerrors/src/errors.dz:699:14
     │
-694 │     return c.shout()
+699 │     return c.shout()
     │              ^^^^^ ambiguous method
     │
     = help: name the trait to choose one: `Yell::shout(&v, …)` (spec §7.6)
 
 error[DZ0520]: `drop` cannot be called by name
-    ┌─ typeerrors/src/errors.dz:699:7
+    ┌─ typeerrors/src/errors.dz:704:7
     │
-699 │     u.drop()
+704 │     u.drop()
     │       ^^^^ runs by itself
     │
     = help: a value's `drop` runs by itself at the end of its scope; to end its life early, write `let _ = x`, which moves it nowhere and drops it there (spec §6.5)
 
 error[DZ0514]: cannot compare `i32?` with `i32?`
-    ┌─ typeerrors/src/errors.dz:704:12
+    ┌─ typeerrors/src/errors.dz:709:12
     │
-704 │     return a == b
+709 │     return a == b
     │            ^^^^^^ an optional is compared only with `none`
     │
     = help: `x == none` asks whether it is empty, and `x == v` whether it holds `v` where `v` is a number, `bool`, `char`, enum or text; to use the value, take it out with `or` first (spec §9.4)
 
 error[DZ0529]: `if let` cannot take a fallible call
-    ┌─ typeerrors/src/errors.dz:710:16
+    ┌─ typeerrors/src/errors.dz:715:16
     │
-710 │     if let v = may_fail() {
+715 │     if let v = may_fail() {
     │                ^^^^^^^^^^ this may fail with an `Error`
     │
     = help: `else` has no `Error` to hand over, so the failure would be dropped unseen — handle it with `or` (spec §9.4)
 
 error[DZ0525]: `if let` needs a `T?` or a `^T`, found `i32`
-    ┌─ typeerrors/src/errors.dz:716:16
+    ┌─ typeerrors/src/errors.dz:721:16
     │
-716 │     if let v = n {
+721 │     if let v = n {
     │                ^ this is always present
     │
     = help: `if let` takes the value out of something that may be empty; for a `bool`, write a plain `if` (spec §9.4)
 
 error[DZ0501]: cannot destructure `(&str, &str)` into 3 bindings
-    ┌─ typeerrors/src/errors.dz:723:12
+    ┌─ typeerrors/src/errors.dz:728:12
     │
-723 │     if let (a, b, c) = line.split_once(" ") {
+728 │     if let (a, b, c) = line.split_once(" ") {
     │            ^^^^^^^^^ not a tuple of the right size
 
 error[DZ0507]: cannot refer to this value with `&mut x`
-    ┌─ typeerrors/src/errors.dz:730:17
+    ┌─ typeerrors/src/errors.dz:735:17
     │
-730 │     if let &mut x = p {
+735 │     if let &mut x = p {
     │                 ^ it is read-only here
     │
     = help: take it out of a `let mut`, a `&mut` or a `^mut`, or read it with `&` (spec §9.4)
 
 error[DZ0507]: cannot refer to this value with `&mut x`
-    ┌─ typeerrors/src/errors.dz:736:17
+    ┌─ typeerrors/src/errors.dz:741:17
     │
-736 │     if let &mut x = h {
+741 │     if let &mut x = h {
     │                 ^ it is read-only here
     │
     = help: take it out of a `let mut`, a `&mut` or a `^mut`, or read it with `&` (spec §9.4)
 
 error[DZ0507]: cannot assign to `x`
-    ┌─ typeerrors/src/errors.dz:743:9
+    ┌─ typeerrors/src/errors.dz:748:9
     │
-743 │         x += 1
+748 │         x += 1
     │         ^ not mutable
     │
     = help: `x` is a copy of the value, or a read-only reference to it; bind it as `if let &mut x` to change the value where it lives (spec §9.4)
 
 error[DZ0541]: `Yell` is not a struct
-    ┌─ typeerrors/src/errors.dz:757:25
+    ┌─ typeerrors/src/errors.dz:762:25
     │
-757 │ pub struct NotAStruct : Yell {
+762 │ pub struct NotAStruct : Yell {
     │                         ^^^^ not a struct
     │
     = help: a trait is implemented, not inherited from: write `impl Trait for Type { … }` (spec §7.6)
 
 error[DZ0542]: field `left` is already inherited from `Panel`
-    ┌─ typeerrors/src/errors.dz:763:9
+    ┌─ typeerrors/src/errors.dz:768:9
     │
-749 │     pub left: i32 = 0
+754 │     pub left: i32 = 0
     │         ---- inherited from here
     ·
-763 │     pub left: i32 = 5
+768 │     pub left: i32 = 5
     │         ^^^^ redeclared here
     │
     = help: a name means one thing in a type, whichever declaration it came from — rename this field, or drop it and use the base's (spec §7.3)
 
 error[DZ0501]: expected `Panel`, found `Framed`
-    ┌─ typeerrors/src/errors.dz:768:20
+    ┌─ typeerrors/src/errors.dz:773:20
     │
-768 │     let p: Panel = f
+773 │     let p: Panel = f
     │                    ^ a whole `Framed`, which is bigger than a `Panel`
     │
     = help: a `Framed` is a `Panel` only behind a reference or a pointer — write `&…` or `^…`. Copying one into a `Panel` would drop everything `Framed` adds, which Dazzle does not do silently (spec §7.3)
 
 error[DZ0501]: expected `&mut Panel`, found `&Framed`
-    ┌─ typeerrors/src/errors.dz:774:20
+    ┌─ typeerrors/src/errors.dz:779:20
     │
-774 │     writes_a_panel(f)
+779 │     writes_a_panel(f)
     │                    ^ this is `&Framed`
 
 error[DZ0543]: `ForgetsTheBase` must construct its base `Measured`
-    ┌─ typeerrors/src/errors.dz:793:9
+    ┌─ typeerrors/src/errors.dz:798:9
     │
-793 │     pub ForgetsTheBase(e: i32) {
+798 │     pub ForgetsTheBase(e: i32) {
     │         ^^^^^^^^^^^^^^ no base initialiser
     │
     = help: `Measured` has a constructor, so it cannot be left to default — write `ForgetsTheBase(…) : Measured(…) { … }` (spec §7.3)
 
 error[DZ0541]: `Measured` is not this type's base
-    ┌─ typeerrors/src/errors.dz:800:37
+    ┌─ typeerrors/src/errors.dz:805:37
     │
-800 │     pub InitialisesTheWrongBase() : Measured(1) {}
+805 │     pub InitialisesTheWrongBase() : Measured(1) {}
     │                                     ^^^^^^^^ its base is `Panel`
     │
     = help: a base initialiser constructs the one base the struct declares: write `: Panel(…)` (spec §7.3)
 
 error[DZ0552]: a base initialiser cannot `return`
-    ┌─ typeerrors/src/errors.dz:805:61
+    ┌─ typeerrors/src/errors.dz:810:61
     │
-805 │     pub ReturnsFromTheBase(width: i32?) : Measured(width or return) {}
+810 │     pub ReturnsFromTheBase(width: i32?) : Measured(width or return) {}
     │                                                             ^^^^^^ the base is built before the constructor begins
     │
     = help: give the argument a value to fall back on — `x or 0`, `x or { … }` — or `panic` (spec §7.3)
 
 error[DZ0543]: `Measured` has a constructor, so it is not built with a literal
-    ┌─ typeerrors/src/errors.dz:810:13
+    ┌─ typeerrors/src/errors.dz:815:13
     │
-810 │     let m = Measured{ w: 2 }
+815 │     let m = Measured{ w: 2 }
     │             ^^^^^^^^^^^^^^^^ `Measured` declares a constructor
     │
     = help: call it: `Measured(…)` (spec §7.2)
 
 error[DZ0506]: field `Sealed::m_secret` is not visible here
-    ┌─ typeerrors/src/errors.dz:831:16
+    ┌─ typeerrors/src/errors.dz:836:16
     │
-826 │     m_secret: i32 = 0
+831 │     m_secret: i32 = 0
     │     -------- declared here
     ·
-831 │         return m_secret
+836 │         return m_secret
     │                ^^^^^^^^ private field
     │
     = help: this field is private to `Sealed`, and a type that inherits from it does not see it; mark it `protected` to open it to them (spec §4, §7.3)
 
 error[DZ0545]: `Abstract` is abstract, so there is no value of it
-    ┌─ typeerrors/src/errors.dz:841:34
+    ┌─ typeerrors/src/errors.dz:846:34
     │
-841 │ fn holds_an_abstract_by_value(a: Abstract) -> i32 {
+846 │ fn holds_an_abstract_by_value(a: Abstract) -> i32 {
     │                                  ^^^^^^^^ abstract type by value
     │
     = help: `Abstract::area` is a `virtual fn` with no body — write `&Abstract` or `^Abstract` and pass a type that overrides it (spec §7.3)
 
 error[DZ0545]: `Abstract` is abstract, so there is no value of it
-    ┌─ typeerrors/src/errors.dz:846:41
+    ┌─ typeerrors/src/errors.dz:851:41
     │
-846 │ fn boxes_abstracts_by_value(b: Box<List<Abstract>>) -> usize {
+851 │ fn boxes_abstracts_by_value(b: Box<List<Abstract>>) -> usize {
     │                                         ^^^^^^^^ abstract type by value
     │
     = help: `Abstract::area` is a `virtual fn` with no body — write `&Abstract` or `^Abstract` and pass a type that overrides it (spec §7.3)
 
 error[DZ0545]: `Abstract` is abstract, so there is no value of it
-    ┌─ typeerrors/src/errors.dz:852:36
+    ┌─ typeerrors/src/errors.dz:857:36
     │
-852 │ fn shares_abstracts_by_value(r: Rc<[2]Abstract>) -> usize {
+857 │ fn shares_abstracts_by_value(r: Rc<[2]Abstract>) -> usize {
     │                                    ^^^^^^^^^^^ abstract type by value
     │
     = help: `Abstract::area` is a `virtual fn` with no body — write `&Abstract` or `^Abstract` and pass a type that overrides it (spec §7.3)
 
 error[DZ0545]: `StillAbstract` is abstract and cannot be built
-    ┌─ typeerrors/src/errors.dz:857:13
+    ┌─ typeerrors/src/errors.dz:862:13
     │
-857 │     let a = StillAbstract{}
+862 │     let a = StillAbstract{}
     │             ^^^^^^^^^^^^^^^ `Abstract::area` has no body
     │
     = help: `StillAbstract` inherits `Abstract::area` and does not override it — add `override fn area(…) { … }` to `StillAbstract` (spec §7.3)
 
 error[DZ0544]: `OverridesNothing::missing` overrides nothing
-    ┌─ typeerrors/src/errors.dz:863:21
+    ┌─ typeerrors/src/errors.dz:868:21
     │
-863 │     pub override fn missing(&self) -> i32 { return 0 }
+868 │     pub override fn missing(&self) -> i32 { return 0 }
     │                     ^^^^^^^ no base declares this method
     │
     = help: `override` replaces a base's `virtual fn missing`; without one to replace, drop the `override` and this is an ordinary method (spec §7.3)
 
 error[DZ0544]: `Abstract::fixed` is not `virtual`
-    ┌─ typeerrors/src/errors.dz:869:21
+    ┌─ typeerrors/src/errors.dz:874:21
     │
-820 │     pub fn fixed(&self) -> i32 { return 2 }
+825 │     pub fn fixed(&self) -> i32 { return 2 }
     │            ----- declared here, without `virtual`
     ·
-869 │     pub override fn fixed(&self) -> i32 { return 3 }
+874 │     pub override fn fixed(&self) -> i32 { return 3 }
     │                     ^^^^^ cannot be overridden
     │
     = help: a method is dispatched statically unless it says otherwise — mark `Abstract`'s `virtual fn fixed` to let a derived type replace it (spec §7.3)
 
 error[DZ0544]: `DriftedSignature::label` does not match the method it overrides
-    ┌─ typeerrors/src/errors.dz:875:21
+    ┌─ typeerrors/src/errors.dz:880:21
     │
-819 │     pub virtual fn label(&self) -> i32 { return 1 }
+824 │     pub virtual fn label(&self) -> i32 { return 1 }
     │                    ----- overriding this
     ·
-875 │     pub override fn label(&self, extra: i32) -> i32 { return extra }
+880 │     pub override fn label(&self, extra: i32) -> i32 { return extra }
     │                     ^^^^^ it takes 1 argument(s) where `Abstract::label` takes 0
     │
     = help: an override is reached through a `&Base`, which is compiled against the base's signature — so the two must be the same (spec §7.3)
 
 error[DZ0909]: `WidePantry::file` kills `self.notes@items`, and `Pantry::file` allows `self.books@items`
-    ┌─ typeerrors/src/errors.dz:888:37
+    ┌─ typeerrors/src/errors.dz:893:37
     │
-884 │     pub virtual fn file(&mut self) kills self.books@items {}
+889 │     pub virtual fn file(&mut self) kills self.books@items {}
     │                    ---- the clauses a call through a `&Pantry` reads
     ·
-888 │     pub override fn file(&mut self) kills self.notes@items {
+893 │     pub override fn file(&mut self) kills self.notes@items {
     │                                     ^^^^^^^^^^^^^^^^^^^^^^ kills more than the method it overrides allows
     │
     = help: a call through a `&Pantry` relies on the base's clause: kill no more, or widen `Pantry::file`'s `kills`; `kills self` there allows any kill in `self` (spec §6.7)
 
 error[DZ0542]: `label` is already inherited from `Abstract`
-    ┌─ typeerrors/src/errors.dz:896:12
+    ┌─ typeerrors/src/errors.dz:901:12
     │
-819 │     pub virtual fn label(&self) -> i32 { return 1 }
+824 │     pub virtual fn label(&self) -> i32 { return 1 }
     │                    ----- inherited from here
     ·
-896 │     pub fn label(&self) -> i32 { return 9 }
+901 │     pub fn label(&self) -> i32 { return 9 }
     │            ^^^^^ redeclared here
     │
     = help: a name means one thing in a type — write `override fn label` to replace `Abstract`'s, or rename this one (spec §7.3)
 
 error[DZ0506]: field `Abstract::inner` is not visible here
-    ┌─ typeerrors/src/errors.dz:902:18
+    ┌─ typeerrors/src/errors.dz:907:18
     │
-816 │     protected inner: i32 = 0
+821 │     protected inner: i32 = 0
     │               ----- declared here
     ·
-902 │         return a.inner
+907 │         return a.inner
     │                  ^^^^^ private field
     │
     = help: `protected` is visible to `Abstract` and the types that inherit from it, and to nothing else — inherit from `Abstract`, or mark this field `pub` (spec §4, §7.3)
 
 error[DZ0501]: `&Unrelated` does not inherit from `Abstract`
-    ┌─ typeerrors/src/errors.dz:908:28
+    ┌─ typeerrors/src/errors.dz:913:28
     │
-908 │     return Abstract::label(u)
+913 │     return Abstract::label(u)
     │                            ^ not a `Abstract`
     │
     = help: `Abstract::label` is called on a `Abstract` or on something that inherits from one (spec §7.3)
 
 error[DZ0546]: `a_test_that_takes_an_argument` cannot be a test: a test takes no arguments
-    ┌─ typeerrors/src/errors.dz:914:4
+    ┌─ typeerrors/src/errors.dz:919:4
     │
-914 │ fn a_test_that_takes_an_argument(n: i32) {}
+919 │ fn a_test_that_takes_an_argument(n: i32) {}
     │    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the runner has nothing to pass
     │
     = help: a test is `#[test] fn name() { … }`; it passes by returning and fails by panicking (spec §19 M14)
 
 error[DZ0546]: `a_test_that_returns_a_value` cannot be a test: a test returns nothing
-    ┌─ typeerrors/src/errors.dz:917:4
+    ┌─ typeerrors/src/errors.dz:922:4
     │
-917 │ fn a_test_that_returns_a_value() -> i32 {
+922 │ fn a_test_that_returns_a_value() -> i32 {
     │    ^^^^^^^^^^^^^^^^^^^^^^^^^^^ the runner has nothing to do with a value
     │
     = help: a test is `#[test] fn name() { … }`; it passes by returning and fails by panicking (spec §19 M14)
 
 error[DZ0546]: `a_test_that_is_fallible` cannot be a test: a test is not fallible
-    ┌─ typeerrors/src/errors.dz:922:4
+    ┌─ typeerrors/src/errors.dz:927:4
     │
-922 │ fn a_test_that_is_fallible() !-> i32 {
+927 │ fn a_test_that_is_fallible() !-> i32 {
     │    ^^^^^^^^^^^^^^^^^^^^^^^ report the failure with `panic`, which is what a failing one does
     │
     = help: a test is `#[test] fn name() { … }`; it passes by returning and fails by panicking (spec §19 M14)
 
 error[DZ0546]: `a_test_with_type_parameters` cannot be a test: a test has no type parameters
-    ┌─ typeerrors/src/errors.dz:927:4
+    ┌─ typeerrors/src/errors.dz:932:4
     │
-927 │ fn a_test_with_type_parameters<T>() {}
+932 │ fn a_test_with_type_parameters<T>() {}
     │    ^^^^^^^^^^^^^^^^^^^^^^^^^^^ there is no instance to run
     │
     = help: a test is `#[test] fn name() { … }`; it passes by returning and fails by panicking (spec §19 M14)
 
 error[DZ0547]: a `case` label must be a constant
-    ┌─ typeerrors/src/errors.dz:933:14
+    ┌─ typeerrors/src/errors.dz:938:14
     │
-933 │         case m { return 1 }
+938 │         case m { return 1 }
     │              ^ computed at run time
     │
     = help: a label is a literal, a `const`, or arithmetic on those — something known while compiling. To compare against a value only known at run time, use `if` (spec §10.3)
 
 error[DZ0547]: a `case` on `Shape` names a variant
-    ┌─ typeerrors/src/errors.dz:940:14
+    ┌─ typeerrors/src/errors.dz:945:14
     │
-940 │         case 3 { return 1 }
+945 │         case 3 { return 1 }
     │              ^ not a variant name
     │
     = help: an enum or union is matched by variant: `case Idle`, `case Walking(w)` (spec §10.3)
 
 error[DZ0548]: this value is already matched by an earlier `case`
-    ┌─ typeerrors/src/errors.dz:948:14
+    ┌─ typeerrors/src/errors.dz:953:14
     │
-948 │         case 2 { return 2 }
+953 │         case 2 { return 2 }
     │              ^ matched twice
     │
     = help: an arm runs only for what no earlier arm matched, so this label never would; remove it (spec §10.3)
 
 error[DZ0551]: no struct named `Stopped` for this variant to carry
-    ┌─ typeerrors/src/errors.dz:956:5
+    ┌─ typeerrors/src/errors.dz:961:5
     │
-956 │     Stopped
+961 │     Stopped
     │     ^^^^^^^ not a struct in scope
     │
     = help: a variant with no payload is written `Stopped {}`; a bare `Stopped` carries the struct of that name (spec §7.5)
 
 error[DZ0501]: expected `f32`, found `&str`
-    ┌─ typeerrors/src/errors.dz:974:22
+    ┌─ typeerrors/src/errors.dz:979:22
     │
-974 │     return Rig::Sail("large")
+979 │     return Rig::Sail("large")
     │                      ^^^^^^^ this is `&str`
 
 error[DZ0553]: `STARTS_AT_RUN_TIME` must be built from constants
-    ┌─ typeerrors/src/errors.dz:982:34
+    ┌─ typeerrors/src/errors.dz:987:34
     │
-982 │ static STARTS_AT_RUN_TIME: i32 = a_runtime_value()
+987 │ static STARTS_AT_RUN_TIME: i32 = a_runtime_value()
     │                                  ^^^^^^^^^^^^^^^^^ computed when the program starts
     │
     = help: a `static` starts as a literal, a `const`, `null`, `none`, or a struct, array or variant literal of those; fill it in from `main` if it needs more (spec §7.7)
 
 error[DZ0563]: `ACCOUNTS` is less visible than `records`, whose callers must see it
-    ┌─ typeerrors/src/errors.dz:993:30
+    ┌─ typeerrors/src/errors.dz:998:30
     │
-993 │ pub fn records(v: i32) kills ACCOUNTS.entries@items {
+998 │ pub fn records(v: i32) kills ACCOUNTS.entries@items {
     │                              ^^^^^^^^ not visible to every caller
     │
     = help: every caller of `records` names what it kills in a clause of its own: make the static `pub`, or the function no more visible than the static (spec §6.7)
 
 error[DZ0520]: `Factory::make` takes no `self`
-     ┌─ typeerrors/src/errors.dz:1005:14
+     ┌─ typeerrors/src/errors.dz:1010:14
      │
-1005 │     return f.make()
+1010 │     return f.make()
      │              ^^^^ called on a value
      │
      = help: call it through the type: `Factory::make(…)` (spec §7.3)
 
 error[DZ0501]: expected `&Named`, found `&Factory`
-     ┌─ typeerrors/src/errors.dz:1018:18
+     ┌─ typeerrors/src/errors.dz:1023:18
      │
-1018 │     return named(f)
+1023 │     return named(f)
      │                  ^ this is `&Factory`
 
 error[DZ0553]: `COMPUTED` must be a constant or the address of a static
-     ┌─ typeerrors/src/errors.dz:1023:31
+     ┌─ typeerrors/src/errors.dz:1028:31
      │
-1023 │     pub const COMPUTED: i32 = a_runtime_value()
+1028 │     pub const COMPUTED: i32 = a_runtime_value()
      │                               ^^^^^^^^^^^^^^^^^ computed when it is used
      │
      = help: a constant in a type is a literal, a `const`, a literal built of those, or `&STATIC` / `unsafe { &mut STATIC }` (spec §7.3)
 
 error[DZ0528]: making a pointer from an address is unsafe
-     ┌─ typeerrors/src/errors.dz:1028:12
+     ┌─ typeerrors/src/errors.dz:1033:12
      │
-1028 │     return n as ^mut u8
+1033 │     return n as ^mut u8
      │            ^^^^^^^^^^^^ outside an `unsafe` block
      │
      = help: wrap it in `unsafe { … }` — nothing checks that the memory is still there. To use a pointer safely, turn it into a reference once with `p or …` (spec §5.2)
 
 error[DZ0528]: taking bytes as a `str` without checking them is unsafe
-     ┌─ typeerrors/src/errors.dz:1033:12
+     ┌─ typeerrors/src/errors.dz:1038:12
      │
-1033 │     return bytes as &str
+1038 │     return bytes as &str
      │            ^^^^^^^^^^^^^ outside an `unsafe` block
      │
      = help: wrap it in `unsafe { … }` — nothing checks that the memory is still there. To use a pointer safely, turn it into a reference once with `p or …` (spec §5.2)
 
 error[DZ0501]: a slice of a pointer needs its end
-     ┌─ typeerrors/src/errors.dz:1038:21
+     ┌─ typeerrors/src/errors.dz:1043:21
      │
-1038 │     return unsafe { p[1..] }
+1043 │     return unsafe { p[1..] }
      │                     ^^^^^^ no end
      │
      = help: a pointer carries no length, so write where the slice stops: `p[0..n]` (spec §5.3)
 
 error[DZ0515]: `Plain` cannot be indexed
-     ┌─ typeerrors/src/errors.dz:1043:12
+     ┌─ typeerrors/src/errors.dz:1048:12
      │
-1043 │     return p[0]
+1048 │     return p[0]
      │            ^ no `Index` implementation
      │
      = help: implement `Index` for `Plain`, and `IndexMut` to write through it (spec §11.2)
 
 error[DZ0526]: this format string has 1 placeholder but 0 arguments were given
-     ┌─ typeerrors/src/errors.dz:1048:12
+     ┌─ typeerrors/src/errors.dz:1053:12
      │
-1048 │     panic!("at {}", loc)
+1053 │     panic!("at {}", loc)
      │            ^^^^^^^ 1 `{}` here
      │
      = help: each `{}` takes one argument, in order; write `{{` or `}}` for a literal brace (spec §12.9)
 
 error[DZ0501]: expected `bool`, found `i32`
-     ┌─ typeerrors/src/errors.dz:1053:12
+     ┌─ typeerrors/src/errors.dz:1058:12
      │
-1053 │     assert(n)
+1058 │     assert(n)
      │            ^ this is `i32`
 
 error[DZ0554]: `ys` is a second variadic parameter
-     ┌─ typeerrors/src/errors.dz:1058:30
+     ┌─ typeerrors/src/errors.dz:1063:30
      │
-1058 │ fn variadic_twice(xs: ..i32, ys: ..i32) {}
+1063 │ fn variadic_twice(xs: ..i32, ys: ..i32) {}
      │                              ^^^^^^^^^ one variadic parameter already takes the rest
      │
      = help: a function has at most one: the arguments after the fixed ones are its (spec §7.2)
 
 error[DZ0554]: `xs` cannot have a default
-     ┌─ typeerrors/src/errors.dz:1060:33
+     ┌─ typeerrors/src/errors.dz:1065:33
      │
-1060 │ fn variadic_default(xs: ..i32 = 0) {}
+1065 │ fn variadic_default(xs: ..i32 = 0) {}
      │                                 ^ a default on a variadic parameter
      │
      = help: leaving its arguments out already gives it none (spec §7.2)
 
 error[DZ0554]: a spread must be the only variadic argument
-     ┌─ typeerrors/src/errors.dz:1067:20
+     ┌─ typeerrors/src/errors.dz:1072:20
      │
-1067 │     return adds(1, ..xs) + adds(..n) + adds(1, true)
+1072 │     return adds(1, ..xs) + adds(..n) + adds(1, true)
      │                    ^^^^ spread beside other arguments
      │
      = help: `adds(..xs)` passes a slice as it is; to add values, build the slice you want first (spec §7.2)
 
 error[DZ0554]: `..` spreads a slice or an array, not `i32`
-     ┌─ typeerrors/src/errors.dz:1067:33
+     ┌─ typeerrors/src/errors.dz:1072:33
      │
-1067 │     return adds(1, ..xs) + adds(..n) + adds(1, true)
+1072 │     return adds(1, ..xs) + adds(..n) + adds(1, true)
      │                                 ^^^ not a sequence
      │
      = help: pass the values one by one, or spread a `[]T` (spec §7.2)
 
 error[DZ0501]: expected `i32`, found `bool`
-     ┌─ typeerrors/src/errors.dz:1067:48
+     ┌─ typeerrors/src/errors.dz:1072:48
      │
-1067 │     return adds(1, ..xs) + adds(..n) + adds(1, true)
+1072 │     return adds(1, ..xs) + adds(..n) + adds(1, true)
      │                                                ^^^^ this is `bool`
 
 error[DZ0558]: `scaled` has no parameter `bi` to pass by name
-     ┌─ typeerrors/src/errors.dz:1078:38
+     ┌─ typeerrors/src/errors.dz:1083:38
      │
-1078 │     let a = scaled(1, needed = true, bi = 2)
+1083 │     let a = scaled(1, needed = true, bi = 2)
      │                                      ^^ no such parameter
      │
      = help: `scaled` takes `by`, `needed` by name (spec §7.2)
 
 error[DZ0558]: `by` is passed twice
-     ┌─ typeerrors/src/errors.dz:1079:46
+     ┌─ typeerrors/src/errors.dz:1084:46
      │
-1079 │     let b = scaled(1, by = 2, needed = true, by = 3)
+1084 │     let b = scaled(1, by = 2, needed = true, by = 3)
      │                                              ^^ already passed
 
 error[DZ0558]: `scaled` needs `needed` passed by name
-     ┌─ typeerrors/src/errors.dz:1080:13
+     ┌─ typeerrors/src/errors.dz:1085:13
      │
-1080 │     let c = scaled(1, by = 2)
+1085 │     let c = scaled(1, by = 2)
      │             ^^^^^^^^^^^^^^^^^ no `needed = …`
      │
      = help: it comes after the variadic parameter and has no default — add `needed = …` (spec §7.2)
 
 error[DZ0558]: an argument without a name after one with a name
-     ┌─ typeerrors/src/errors.dz:1081:38
+     ┌─ typeerrors/src/errors.dz:1086:38
      │
-1081 │     let d = scaled(1, needed = true, 2)
+1086 │     let d = scaled(1, needed = true, 2)
      │                                      ^ positional argument after a named one
      │
      = help: arguments passed by name come last — pass this one before them (spec §7.2)
 
 error[DZ0558]: `adds` has no parameter `xs` to pass by name
-     ┌─ typeerrors/src/errors.dz:1082:18
+     ┌─ typeerrors/src/errors.dz:1087:18
      │
-1082 │     let e = adds(xs = 1)
+1087 │     let e = adds(xs = 1)
      │                  ^^ no such parameter
      │
      = help: `xs` comes before `adds`'s variadic parameter, so it is passed by position; only the parameters after it are passed by name (spec §7.2)
 
 error[DZ0558]: `n` is passed by name, and nothing here takes it
-     ┌─ typeerrors/src/errors.dz:1083:22
+     ┌─ typeerrors/src/errors.dz:1088:22
      │
-1083 │     variadic_default(n = 1)
+1088 │     variadic_default(n = 1)
      │                      ^ not a parameter passed by name
      │
      = help: only a parameter after a variadic one is passed by name; pass this one by position (spec §7.2)
 
 error[DZ0526]: this format string has 2 placeholders but 1 argument was given
-     ┌─ typeerrors/src/errors.dz:1094:21
+     ┌─ typeerrors/src/errors.dz:1099:21
      │
-1094 │     let a = format!("{} {}", 1)
+1099 │     let a = format!("{} {}", 1)
      │                     ^^^^^^^ 2 `{}` here
      │
      = help: each `{}` takes one argument, in order; write `{{` or `}}` for a literal brace (spec §12.9)
 
 error[DZ0526]: the format string must be a string literal
-     ┌─ typeerrors/src/errors.dz:1095:21
+     ┌─ typeerrors/src/errors.dz:1100:21
      │
-1095 │     let b = format!(fmt, 1)
+1100 │     let b = format!(fmt, 1)
      │                     ^^^ not a literal
      │
      = help: it is parsed at compile time, which is what makes a mismatch an error rather than garbage — write `println!("{}", value)` (spec §12.9)
 
 error[DZ0526]: `{:x}` does not suit `f64`
-     ┌─ typeerrors/src/errors.dz:1096:22
+     ┌─ typeerrors/src/errors.dz:1101:22
      │
-1096 │     let c = format!("{:x}", 1.5)
+1101 │     let c = format!("{:x}", 1.5)
      │                      ^^^^ hex needs an integer
      │
      = help: `{:x}` and `{:X}` write an integer in hex, `{:.N}` a float with N decimals, `{:p}` a pointer's address; `{:N}` pads anything to N characters, and `{:0N}` a number with zeros, as in `{:08x}` (spec §12.9)
 
 error[DZ0527]: `Unwritten` does not implement `Format`
-     ┌─ typeerrors/src/errors.dz:1097:27
+     ┌─ typeerrors/src/errors.dz:1102:27
      │
-1097 │     let d = format!("{}", h)
+1102 │     let d = format!("{}", h)
      │                           ^ no way to write this
      │
      = help: write `impl Format for Unwritten` to give it a way to be written, or format the fields you mean (spec §12.9)
 
 error[DZ0526]: `{:p}` does not suit `i32`
-     ┌─ typeerrors/src/errors.dz:1112:15
+     ┌─ typeerrors/src/errors.dz:1117:15
      │
-1112 │     println!("{:p} {:08p}", n, p)
+1117 │     println!("{:p} {:08p}", n, p)
      │               ^^^^ an address needs a pointer
      │
      = help: `{:x}` and `{:X}` write an integer in hex, `{:.N}` a float with N decimals, `{:p}` a pointer's address; `{:N}` pads anything to N characters, and `{:0N}` a number with zeros, as in `{:08x}` (spec §12.9)
 
 error[DZ0526]: `{:08p}` does not suit `^i32`
-     ┌─ typeerrors/src/errors.dz:1112:20
+     ┌─ typeerrors/src/errors.dz:1117:20
      │
-1112 │     println!("{:p} {:08p}", n, p)
+1117 │     println!("{:p} {:08p}", n, p)
      │                    ^^^^^^ an address is padded with spaces, not zeros
      │
      = help: `{:x}` and `{:X}` write an integer in hex, `{:.N}` a float with N decimals, `{:p}` a pointer's address; `{:N}` pads anything to N characters, and `{:0N}` a number with zeros, as in `{:08x}` (spec §12.9)
 
 error[DZ0527]: `^i32` cannot be written into an `Error`
-     ┌─ typeerrors/src/errors.dz:1113:24
+     ┌─ typeerrors/src/errors.dz:1118:24
      │
-1113 │     return error("{}", p)
+1118 │     return error("{}", p)
      │                        ^ what this points at has no way to be written here
      │
      = help: an error's message writes a pointer's address with `{:p}`; for what it points at, write `p^` (spec §9.2, §12.9)
 
 error[DZ0527]: `Shade` does not implement `Format`
-     ┌─ typeerrors/src/errors.dz:1117:26
+     ┌─ typeerrors/src/errors.dz:1122:26
      │
-1117 │     println!("{} {} {}", s, o, p)
+1122 │     println!("{} {} {}", s, o, p)
      │                          ^ no way to write this
      │
      = help: an enum is written through its backing integer: `x as i32` (spec §7.4)
 
 error[DZ0527]: `i32?` does not implement `Format`
-     ┌─ typeerrors/src/errors.dz:1117:29
+     ┌─ typeerrors/src/errors.dz:1122:29
      │
-1117 │     println!("{} {} {}", s, o, p)
+1122 │     println!("{} {} {}", s, o, p)
      │                             ^ no way to write this
      │
      = help: take the value out first, with `or` or `if let` (spec §9.4)
 
 error[DZ0527]: `^i32` does not implement `Format`
-     ┌─ typeerrors/src/errors.dz:1117:32
+     ┌─ typeerrors/src/errors.dz:1122:32
      │
-1117 │     println!("{} {} {}", s, o, p)
+1122 │     println!("{} {} {}", s, o, p)
      │                                ^ no way to write this
      │
      = help: `{}` writes what a pointer points at, one level down: write `p^` to reach further, or `{:p}` for the address (spec §12.9)
 
 error[DZ0558]: `println!` has no parameter `allocator` to pass by name
-     ┌─ typeerrors/src/errors.dz:1118:23
+     ┌─ typeerrors/src/errors.dz:1123:23
      │
-1118 │     println!("{}", 1, allocator = 1)
+1123 │     println!("{}", 1, allocator = 1)
      │                       ^^^^^^^^^ no such parameter
      │
      = help: `println!` takes nothing by name (spec §12.9)
 
 error[DZ0558]: `format!` has no parameter `colour` to pass by name
-     ┌─ typeerrors/src/errors.dz:1119:30
+     ┌─ typeerrors/src/errors.dz:1124:30
      │
-1119 │     let t = format!("{}", 1, colour = 2)
+1124 │     let t = format!("{}", 1, colour = 2)
      │                              ^^^^^^ no such parameter
      │
      = help: `format!` takes nothing by name (spec §12.9)
 
 error[DZ0558]: `format!` has no parameter `allocator` to pass by name
-     ┌─ typeerrors/src/errors.dz:1120:30
+     ┌─ typeerrors/src/errors.dz:1125:30
      │
-1120 │     let u = format!("{}", 2, allocator = 2)
+1125 │     let u = format!("{}", 2, allocator = 2)
      │                              ^^^^^^^^^ no such parameter
      │
      = help: the compiler places the text `format!` builds, so no allocator is passed (spec §14.6)
 
 error[DZ0526]: `print!` needs a format string
-     ┌─ typeerrors/src/errors.dz:1123:5
+     ┌─ typeerrors/src/errors.dz:1128:5
      │
-1123 │     print!()
+1128 │     print!()
      │     ^^^^^^^^ no format string
      │
      = help: write `print!("…")` (spec §12.9)
 
 error[DZ0526]: a format string cannot be checked against a spread
-     ┌─ typeerrors/src/errors.dz:1124:23
+     ┌─ typeerrors/src/errors.dz:1129:23
      │
-1124 │     println!("{} {}", ..xs)
+1129 │     println!("{} {}", ..xs)
      │                       ^^^^ how many values `..` gives is not known here
      │
      = help: pass the values one by one, so each `{}` has its own; for however many there are, write a loop — `for x in xs { print!("{} ", x) }` — and a macro that forwards its arguments repeats them in its pattern (spec §12.9)
 
 error[DZ0557]: `shout` cannot have type parameters of its own
-     ┌─ typeerrors/src/errors.dz:1144:22
+     ┌─ typeerrors/src/errors.dz:1149:22
      │
-1144 │     virtual fn shout<T>(&self, v: T) {
+1149 │     virtual fn shout<T>(&self, v: T) {
      │                      ^ a type parameter of the method
      │
      = help: a `virtual` method has one slot in the vtable, and an instance per type argument would need one each; take the varying part as a trait reference instead (spec §7.3, §8.1)
 
 error[DZ0589]: `ShowAny::show` has type parameters of its own, and cannot be called through a `^ShowAny`
-     ┌─ typeerrors/src/errors.dz:1154:7
+     ┌─ typeerrors/src/errors.dz:1159:7
      │
-1154 │     s.show(3)
+1159 │     s.show(3)
      │       ^^^^ called through a trait object
      │
      = help: a trait object's vtable has one function per method, and this one is a function per type argument: call it on a value whose type is known, or a parameter bounded by `ShowAny`, `fn f<W: ShowAny>(w: &W)` (D-0108)
 
 error[DZ0531]: `Box<i32>` does not implement `Clone`
-     ┌─ typeerrors/src/errors.dz:1158:13
+     ┌─ typeerrors/src/errors.dz:1163:13
      │
-1158 │     let _ = c.both(owned)
+1163 │     let _ = c.both(owned)
      │             ^^^^^^^^^^^^^ `T` is bounded by `Clone`
      │
      = help: implement it: `impl Clone for Box<i32> { … }` (spec §7.6)
 
 error[DZ0534]: cannot infer `T` in this call to `Crate2::fresh`
-     ┌─ typeerrors/src/errors.dz:1159:18
+     ┌─ typeerrors/src/errors.dz:1164:18
      │
-1159 │     let _: i32 = Crate2::fresh()
+1164 │     let _: i32 = Crate2::fresh()
      │                  ^^^^^^^^^^^^^^^ `T` is not determined by any argument
      │
      = help: write it out: `Crate2::fresh<T>(…)` (spec §8.1)
 
 error[DZ0534]: `plain` takes no type arguments
-     ┌─ typeerrors/src/errors.dz:1160:14
+     ┌─ typeerrors/src/errors.dz:1165:14
      │
-1160 │     return c.plain<i32>()
+1165 │     return c.plain<i32>()
      │              ^^^^^ not a generic function
      │
      = help: `plain` has no type parameters of its own; remove `<…>` (spec §8.1)
 
 error[DZ0501]: expected `Rc<Framed>`, found `Rc<Panel>`
-     ┌─ typeerrors/src/errors.dz:1166:12
+     ┌─ typeerrors/src/errors.dz:1171:12
      │
-1166 │     return base
+1171 │     return base
      │            ^^^^ this is `Rc<Panel>`
 
 error[DZ0501]: expected `i64`, found `i64?`
-     ┌─ typeerrors/src/errors.dz:1171:12
+     ┌─ typeerrors/src/errors.dz:1176:12
      │
-1171 │     return s.parse_i64()
+1176 │     return s.parse_i64()
      │            ^^^^^^^^^^^^^ this is `i64?`
 
 error[DZ0531]: `List<Plain>` has `sort` only when `Plain` implements `Ord`
-     ┌─ typeerrors/src/errors.dz:1176:8
+     ┌─ typeerrors/src/errors.dz:1181:8
      │
-1176 │     xs.sort()
+1181 │     xs.sort()
      │        ^^^^ `Plain` does not implement `Ord`
      │
      = help: `sort` comes from `Sort`, implemented for `List<Plain>` when its argument is `Ord`: implement `Ord` for `Plain` (spec §7.6)
 
 error[DZ0501]: expected `view fn(&i32, &i32) -> bool`, found `fn(i32, i32) -> bool`
-     ┌─ typeerrors/src/errors.dz:1177:16
+     ┌─ typeerrors/src/errors.dz:1182:16
      │
-1177 │     ys.sort_by(by_value)
+1182 │     ys.sort_by(by_value)
      │                ^^^^^^^^ this is `fn(i32, i32) -> bool`
 
 error[DZ0514]: cannot compare `i32` with `&str`
-     ┌─ typeerrors/src/errors.dz:1186:12
+     ┌─ typeerrors/src/errors.dz:1191:12
      │
-1186 │     return x == "three"
+1191 │     return x == "three"
      │            ^^^^^^^^^^^^ operands have different types
      │
      = help: Dazzle has no implicit conversions (spec §5.1) — cast one side
 
 error[DZ0531]: `List<Plain>` has `contains` only when `Plain` implements `Eq`
-     ┌─ typeerrors/src/errors.dz:1192:20
+     ┌─ typeerrors/src/errors.dz:1197:20
      │
-1192 │     let found = xs.contains(&Plain{ n: 1 })
+1197 │     let found = xs.contains(&Plain{ n: 1 })
      │                    ^^^^^^^^ `Plain` does not implement `Eq`
      │
      = help: `contains` comes from `Search`, implemented for `List<Plain>` when its argument is `Eq`: implement `Eq` for `Plain` (spec §7.6)
 
 error[DZ0531]: `List<Box<i32>>` has `fill` only when `Box<i32>` implements `Clone`
-     ┌─ typeerrors/src/errors.dz:1193:8
+     ┌─ typeerrors/src/errors.dz:1198:8
      │
-1193 │     ts.fill(Box<i32>(3))
+1198 │     ts.fill(Box<i32>(3))
      │        ^^^^ `Box<i32>` does not implement `Clone`
      │
      = help: `fill` comes from `Extend`, implemented for `List<Box<i32>>` when its argument is `Clone`: implement `Clone` for `Box<i32>` (spec §7.6)
 
 error[DZ0520]: `HashMap<i32, i32>` has no method `get_str`
-     ┌─ typeerrors/src/errors.dz:1194:19
+     ┌─ typeerrors/src/errors.dz:1199:19
      │
-1194 │     let named = m.get_str("hero") == null
+1199 │     let named = m.get_str("hero") == null
      │                   ^^^^^^^ unknown method
      │
      = help: `get_str` comes from `StrKeys`, which is implemented for `HashMap<String, V>` and not for this type (spec §7.6)
 
 error[DZ0531]: `f32` does not implement `Hash`
-     ┌─ typeerrors/src/errors.dz:1195:18
+     ┌─ typeerrors/src/errors.dz:1200:18
      │
-1195 │     let floats = HashSet<f32>()
+1200 │     let floats = HashSet<f32>()
      │                  ^^^^^^^^^^^^^^ `T` is bounded by `Hash`
      │
      = help: `f32` is built in, and implements only what the language gives it; wrap it in a struct that implements `Hash` (spec §7.6)
 
 error[DZ0507]: `String` can be looped over, but not written through
-     ┌─ typeerrors/src/errors.dz:1201:19
+     ┌─ typeerrors/src/errors.dz:1206:19
      │
-1201 │     for &mut c in s {
+1206 │     for &mut c in s {
      │                   ^ implements `Iterable`, not `IterableMut`
      │
      = help: bind each element with `&e` to read it, or implement `IterableMut` (spec §10.4)
 
 error[DZ0502]: `300` does not fit in `u8`
-     ┌─ typeerrors/src/errors.dz:1208:12
+     ┌─ typeerrors/src/errors.dz:1213:12
      │
-1208 │     return 300u8
+1213 │     return 300u8
      │            ^^^^^ outside the range of `u8`
      │
      = help: valid values are 0 to 255
 
 error[DZ0501]: expected `u16`, found `u8`
-     ┌─ typeerrors/src/errors.dz:1212:12
+     ┌─ typeerrors/src/errors.dz:1217:12
      │
-1212 │     return 5u8
+1217 │     return 5u8
      │            ^^^ this is `u8`
      │
      = help: Dazzle has no implicit numeric conversions, not even widening (spec §5.1) — write `... as u16`
 
 error[DZ0501]: expected `usize`, found `u64`
-     ┌─ typeerrors/src/errors.dz:1220:12
+     ┌─ typeerrors/src/errors.dz:1225:12
      │
-1219 │     let _wide = limit + k
+1224 │     let _wide = limit + k
      │                         - `k` is `u64` from its first use
-1220 │     return k
+1225 │     return k
      │            ^ this is `u64`
      │
      = help: a binding of a bare number takes the type its first use wants (spec §2.5); write `... as usize` here, or write `k`'s type where it is bound
 
 error[DZ0531]: `bool` does not implement `Number`
-     ┌─ typeerrors/src/errors.dz:1225:12
+     ┌─ typeerrors/src/errors.dz:1230:12
      │
-1225 │     return Random::range(false, true)
+1230 │     return Random::range(false, true)
      │            ^^^^^^^^^^^^^^^^^^^^^^^^^^ `T` is bounded by `Number`
      │
      = help: `bool` is built in, and implements only what the language gives it; wrap it in a struct that implements `Number` (spec §7.6)
 
 error[DZ0510]: fallible call not consumed
-     ┌─ typeerrors/src/errors.dz:1231:5
+     ┌─ typeerrors/src/errors.dz:1236:5
      │
-1231 │     File::remove(p)
+1236 │     File::remove(p)
      │     ^^^^^^^^^^^^^^^ this may fail, and the failure is discarded
      │
      = help: add an `or` clause: `or return` to propagate, `or <value>` to fall back, or `or ignore` to drop it deliberately (spec §9.7)
 
 error[DZ0501]: expected `&mut []u8`, found `&[]u8`
-     ┌─ typeerrors/src/errors.dz:1234:20
+     ┌─ typeerrors/src/errors.dz:1239:20
      │
-1234 │     let _ = f.read(buf[..]) or return
+1239 │     let _ = f.read(buf[..]) or return
      │                    ^^^^^^^ this is `&[]u8`
 
 error[DZ0531]: `-` cannot be applied to `Plain`
-     ┌─ typeerrors/src/errors.dz:1239:12
+     ┌─ typeerrors/src/errors.dz:1244:12
      │
-1239 │     return -p
+1244 │     return -p
      │            ^^ `Plain` does not implement `Neg`
      │
      = help: operators are traits (spec §11.2) — implement it: `impl Neg for Plain { … }`
 
 error[DZ0502]: `-129` does not fit in `i8`
-     ┌─ typeerrors/src/errors.dz:1243:12
+     ┌─ typeerrors/src/errors.dz:1248:12
      │
-1243 │     return -129
+1248 │     return -129
      │            ^^^^ outside the range of `i8`
      │
      = help: valid values are -128 to 127
 
 error[DZ0507]: `Readings` can be looped over, but not written through
-     ┌─ typeerrors/src/errors.dz:1261:19
+     ┌─ typeerrors/src/errors.dz:1266:19
      │
-1261 │     for &mut v in r {
+1266 │     for &mut v in r {
      │                   ^ implements `Iterable`, not `IterableMut`
      │
      = help: bind each element with `&e` to read it, or implement `IterableMut` (spec §10.4)
 
 error[DZ0507]: cannot refer to these elements with `&mut`
-     ┌─ typeerrors/src/errors.dz:1267:19
+     ┌─ typeerrors/src/errors.dz:1272:19
      │
-1267 │     for &mut x in xs {
+1272 │     for &mut x in xs {
      │                   ^^ the container is read-only here
      │
      = help: declare it `let mut`, or pass it as `&mut` (spec §10.4)
 
 error[DZ0501]: expected `i32`, found `i32?`
-     ┌─ typeerrors/src/errors.dz:1275:18
+     ┌─ typeerrors/src/errors.dz:1280:18
      │
-1275 │     let n: i32 = o
+1280 │     let n: i32 = o
      │                  ^ this is `i32?`
 
 error[DZ0521]: `none` needs an optional type here
-     ┌─ typeerrors/src/errors.dz:1280:24
+     ┌─ typeerrors/src/errors.dz:1285:24
      │
-1280 │     let x = if alive { none } else { none }
+1285 │     let x = if alive { none } else { none }
      │                        ^^^^ nothing here expects a `T?`
      │
      = help: `none` is the empty case of `T?`; give the binding a type, `let x: i32? = …`, or make another arm a value (spec §9.1)
 
 error[DZ0521]: `none` needs an optional type here
-     ┌─ typeerrors/src/errors.dz:1280:38
+     ┌─ typeerrors/src/errors.dz:1285:38
      │
-1280 │     let x = if alive { none } else { none }
+1285 │     let x = if alive { none } else { none }
      │                                      ^^^^ nothing here expects a `T?`
      │
      = help: `none` is the empty case of `T?`; give the binding a type, `let x: i32? = …`, or make another arm a value (spec §9.1)
 
 error[DZ0514]: `+` cannot be applied to `Layer`
-     ┌─ typeerrors/src/errors.dz:1285:12
+     ┌─ typeerrors/src/errors.dz:1290:12
      │
-1285 │     return l + l == l
+1290 │     return l + l == l
      │            ^ not a numeric type
 
 error[DZ0531]: `f32` does not implement `Hash`
-     ┌─ typeerrors/src/errors.dz:1290:13
+     ┌─ typeerrors/src/errors.dz:1295:13
      │
-1290 │     let m = HashMap<f32, i32>()
+1295 │     let m = HashMap<f32, i32>()
      │             ^^^^^^^^^^^^^^^^^^^ `K` is bounded by `Hash`
      │
      = help: `f32` is built in, and implements only what the language gives it; wrap it in a struct that implements `Hash` (spec §7.6)
 
 error[DZ0504]: `typeof` takes one type and no arguments
-     ┌─ typeerrors/src/errors.dz:1298:13
+     ┌─ typeerrors/src/errors.dz:1303:13
      │
-1298 │     let a = typeof<i32>(1)
+1303 │     let a = typeof<i32>(1)
      │             ^^^^^^^^^^^^^^ not the form this call has
      │
      = help: write `typeof<T>()` (spec §13.1)
 
 error[DZ0504]: `typeof` takes one type and no arguments
-     ┌─ typeerrors/src/errors.dz:1299:13
+     ┌─ typeerrors/src/errors.dz:1304:13
      │
-1299 │     let b = typeof(3)
+1304 │     let b = typeof(3)
      │             ^^^^^^^^^ not the form this call has
      │
      = help: write `typeof<T>()` (spec §13.1)
 
 error[DZ0534]: `List` needs type arguments
-     ┌─ typeerrors/src/errors.dz:1300:20
+     ┌─ typeerrors/src/errors.dz:1305:20
      │
-1300 │     let c = sizeof(List)
+1305 │     let c = sizeof(List)
      │                    ^^^^ expected 1, found none
      │
      = help: write `List<T>` (spec §8.1)
 
 error[DZ0528]: calling `unsafe fn count` is unsafe
-     ┌─ typeerrors/src/errors.dz:1301:13
+     ┌─ typeerrors/src/errors.dz:1306:13
      │
-1301 │     let d = typeof<List<i32>>().count(value)
+1306 │     let d = typeof<List<i32>>().count(value)
      │             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ outside an `unsafe` block
      │
      = help: wrap it in `unsafe { … }` — nothing checks that the memory is still there. To use a pointer safely, turn it into a reference once with `p or …` (spec §5.2)
 
 error[DZ0559]: a union cannot declare a method named `kind`
-     ┌─ typeerrors/src/errors.dz:1310:12
+     ┌─ typeerrors/src/errors.dz:1315:12
      │
-1310 │     pub fn kind(&self) -> i32 {
+1315 │     pub fn kind(&self) -> i32 {
      │            ^^^^ every union already has `kind()`
      │
      = help: `s.kind()` names the active variant (spec §7.5); choose another name
 
 error[DZ0559]: a union's method cannot be `virtual` or `override`
-     ┌─ typeerrors/src/errors.dz:1314:16
+     ┌─ typeerrors/src/errors.dz:1319:16
      │
-1314 │     virtual fn turn(&self) {}
+1319 │     virtual fn turn(&self) {}
      │                ^^^^ nothing inherits from a union
      │
      = help: remove `virtual` / `override` (spec §7.3, §7.5)
 
 error[DZ0507]: cannot assign to `self`
-     ┌─ typeerrors/src/errors.dz:1317:9
+     ┌─ typeerrors/src/errors.dz:1322:9
      │
-1317 │         self = .Low{}
+1322 │         self = .Low{}
      │         ^^^^ not mutable
      │
      = help: a field is written through `&mut self`, a `let mut` value or a `^mut` pointer; this method takes `&self`, so make it take `&mut self` (spec §7.3)
 
 error[DZ0520]: `Dial` has no method `spin`
-     ┌─ typeerrors/src/errors.dz:1322:7
+     ┌─ typeerrors/src/errors.dz:1327:7
      │
-1322 │     d.spin()
+1327 │     d.spin()
      │       ^^^^ unknown method
 
 error[DZ0538]: more than one constructor of `Interval` accepts ({integer})
-     ┌─ typeerrors/src/errors.dz:1343:12
+     ┌─ typeerrors/src/errors.dz:1348:12
      │
-1343 │     return Interval(3).hi
+1348 │     return Interval(3).hi
      │            ^^^^^^^^^^^ ambiguous constructor call
      │
      = help: give an argument a type — `3 as i64`, say — or pass the argument a default would have supplied, so that exactly one constructor fits (spec §7.2)
 
 error[DZ0534]: `Frame` needs type arguments
-     ┌─ typeerrors/src/errors.dz:1356:18
+     ┌─ typeerrors/src/errors.dz:1361:18
      │
-1356 │ struct Unnamed : Frame {
+1361 │ struct Unnamed : Frame {
      │                  ^^^^^ expected 1, found none
      │
      = help: write `Frame<T>` (spec §8.1)
 
 error[DZ0501]: expected `&Frame<f32>`, found `&Badge`
-     ┌─ typeerrors/src/errors.dz:1364:18
+     ┌─ typeerrors/src/errors.dz:1369:18
      │
-1364 │     return wider(b)
+1369 │     return wider(b)
      │                  ^ this is `&Badge`
 
 error[DZ0501]: expected `Key<Vec3>`, found `Key<Counter>`
-     ┌─ typeerrors/src/errors.dz:1370:28
+     ┌─ typeerrors/src/errors.dz:1375:28
      │
-1370 │     return points.contains(k)
+1375 │     return points.contains(k)
      │                            ^ this is `Key<Counter>`
 
 error[DZ0507]: cannot assign to `v`
-     ┌─ typeerrors/src/errors.dz:1374:18
+     ┌─ typeerrors/src/errors.dz:1379:18
      │
-1374 │     let w = &mut v
+1379 │     let w = &mut v
      │                  ^ not mutable
      │
      = help: `v` is a `&Vec3`, and nothing is written through a `&`: take it as `&mut Vec3` (spec §5.2)
 
 error[DZ0501]: expected `i32`, found `T::Item`
-     ┌─ typeerrors/src/errors.dz:1381:12
+     ┌─ typeerrors/src/errors.dz:1386:12
      │
-1381 │     return it.get()
+1386 │     return it.get()
      │            ^^^^^^^^ this is `T::Item`
 
 error[DZ0560]: `T` has no associated type `Size`
-     ┌─ typeerrors/src/errors.dz:1384:55
+     ┌─ typeerrors/src/errors.dz:1389:55
      │
-1384 │ fn no_such_associated_type<T: Iterate>(it: &mut T) -> T::Size {
+1389 │ fn no_such_associated_type<T: Iterate>(it: &mut T) -> T::Size {
      │                                                       ^^^^^^^ no bound declares it
      │
      = help: an associated type comes from a bound: none of `T`'s declares `type Size` (spec §8.5)
 
 error[DZ0501]: expected `&cstr`, found `&String`
-     ┌─ typeerrors/src/errors.dz:1414:20
+     ┌─ typeerrors/src/errors.dz:1419:20
      │
-1414 │     let c: &cstr = s
+1419 │     let c: &cstr = s
      │                    ^ this is `&String`
      │
      = help: `String` converts to `&cstr` on its own only where it is passed as an argument, so that what the conversion borrows is not kept past the call (spec §7.2); here, convert it yourself
 
 error[DZ0501]: expected `&cstr`, found `Pounds`
-     ┌─ typeerrors/src/errors.dz:1420:16
+     ┌─ typeerrors/src/errors.dz:1425:16
      │
-1420 │     takes_cstr(p)
+1425 │     takes_cstr(p)
      │                ^ this is `Pounds`
      │
      = help: `Pounds` converts to `Ounces` and `Ounces` to `&cstr`, but an argument is converted once at most (spec §7.2); convert it to `Ounces` yourself first
 
 error[DZ0539]: `impl ImplicitAs for i32` belongs with `ImplicitAs` or with `i32`
-     ┌─ typeerrors/src/errors.dz:1424:6
+     ┌─ typeerrors/src/errors.dz:1429:6
      │
-1424 │ impl ImplicitAs<&cstr> for i32 {
+1429 │ impl ImplicitAs<&cstr> for i32 {
      │      ^^^^^^^^^^^^^^^^^ neither it, the type, nor a type it is given is declared in this module
      │
      = help: a trait taking type arguments may also be implemented where one of them is declared, as `impl ImplicitAs<Vec2> for rl::Vector2` is with `Vec2`; otherwise wrap the type in a struct of your own (spec §7.6)
 
 error[DZ0563]: `Ledger::m_notes` is less visible than `leak`, whose callers must see it
-     ┌─ typeerrors/src/errors.dz:1439:39
+     ┌─ typeerrors/src/errors.dz:1444:39
      │
-1439 │     pub fn leak(&mut self) kills self.m_notes {}
+1444 │     pub fn leak(&mut self) kills self.m_notes {}
      │                                       ^^^^^^^ not visible to every caller
      │
      = help: a clause names only what every caller of `leak` can see: make the field as visible as the function, or have `Ledger` declare a tie for it, `tie @notes = m_notes`, and name the tie instead (spec §6.7)
 
 error[DZ0562]: a tie path ends at `@notes`, which ties fields of different types
-     ┌─ typeerrors/src/errors.dz:1440:45
+     ┌─ typeerrors/src/errors.dz:1445:45
      │
-1440 │     pub fn retag(&mut self) kills self@notes[*] {}
+1445 │     pub fn retag(&mut self) kills self@notes[*] {}
      │                                             ^^^ nothing further to name
      │
      = help: end the path where it is; it already names all of that memory (spec §6.7)
 
 error[DZ0562]: `ledgr` is not a parameter of `misspelt`, or a static
-     ┌─ typeerrors/src/errors.dz:1443:40
+     ┌─ typeerrors/src/errors.dz:1448:40
      │
-1443 │ fn misspelt(ledger: &mut Ledger) kills ledgr {}
+1448 │ fn misspelt(ledger: &mut Ledger) kills ledgr {}
      │                                        ^^^^^ no parameter or static of this name
      │
      = help: a tie path starts at one of the function's parameters, at `self` in a method, or at a static (spec §6.7)
 
 error[DZ0564]: `through_a_view` kills through `ledger`, which it cannot change
-     ┌─ typeerrors/src/errors.dz:1445:42
+     ┌─ typeerrors/src/errors.dz:1450:42
      │
-1445 │ fn through_a_view(ledger: &Ledger) kills ledger.lines {}
+1450 │ fn through_a_view(ledger: &Ledger) kills ledger.lines {}
      │                                          ^^^^^^ taken as `&Ledger`
      │
      = help: a function kills only through a `&mut` or `^mut` parameter, or `&mut self`; what it takes by value is its own, and dies with it (spec §6.7)
 
 error[DZ0528]: taking a function's address as a pointer is unsafe
-     ┌─ typeerrors/src/errors.dz:1450:12
+     ┌─ typeerrors/src/errors.dz:1455:12
      │
-1450 │     return f as ^void
+1455 │     return f as ^void
      │            ^^^^^^^^^^ outside an `unsafe` block
      │
      = help: wrap it in `unsafe { … }` — nothing checks that the memory is still there. To use a pointer safely, turn it into a reference once with `p or …` (spec §5.2)
 
 error[DZ0511]: cannot cast `view fn(i32) -> i32` to `^void`
-     ┌─ typeerrors/src/errors.dz:1454:21
+     ┌─ typeerrors/src/errors.dz:1459:21
      │
-1454 │     return unsafe { f as ^void }
+1459 │     return unsafe { f as ^void }
      │                     ^^^^^^^^^^ invalid conversion
      │
      = help: `as` converts between numbers, between pointers, and from an enum to its backing type; it never runs user code (spec §10.6)
 
 error[DZ0562]: `Ledger` has no elements
-     ┌─ typeerrors/src/errors.dz:1459:56
+     ┌─ typeerrors/src/errors.dz:1464:56
      │
-1459 │ fn behind_a_reference(ledger: &mut Ledger) kills ledger[*] {}
+1464 │ fn behind_a_reference(ledger: &mut Ledger) kills ledger[*] {}
      │                                                        ^^^ nothing for `[*]` to name
      │
      = help: `[*]` names the elements of an array, a slice, or a type with an `Index` or `Iterable` implementation, or what a raw pointer points at; a reference's target is named by the path without `[*]` (spec §6.7)
 
 error[DZ0565]: the result has type `usize`, which points into nothing
-     ┌─ typeerrors/src/errors.dz:1461:45
+     ┌─ typeerrors/src/errors.dz:1466:45
      │
-1461 │ fn count_lines(ledger: &Ledger) -> usize in ledger {
+1466 │ fn count_lines(ledger: &Ledger) -> usize in ledger {
      │                                             ^^^^^^ nothing to say this of
      │
      = help: `in` says where a reference, a pointer, a slice or a `str` points (spec §6.7)
 
 error[DZ0570]: `pick_line` returns `&List<i32>`, which may point into `a` or `b`: the signature must say which
-     ┌─ typeerrors/src/errors.dz:1467:41
+     ┌─ typeerrors/src/errors.dz:1472:41
      │
-1467 │ fn pick_line(a: &Ledger, b: &Ledger) -> &List<i32> {
+1472 │ fn pick_line(a: &Ledger, b: &Ledger) -> &List<i32> {
      │                                         ^^^^^^^^^^ no `in` says where this points
      │
      = help: say what the result points into after its type: `in a`, or `in (a, b)` if it may be in any of them (spec §6.7)
 
 error[DZ0570]: `split_note` returns `(&str, &str)?`, which may point into `s` or `sep`: the signature must say which
-     ┌─ typeerrors/src/errors.dz:1471:38
+     ┌─ typeerrors/src/errors.dz:1476:38
      │
-1471 │ fn split_note(s: &str, sep: &str) -> (&str, &str)? {
+1476 │ fn split_note(s: &str, sep: &str) -> (&str, &str)? {
      │                                      ^^^^^^^^^^^^^ no `in` says where this points
      │
      = help: say what the result points into after its type: `in s`, or `in (s, sep)` if it may be in any of them (spec §6.7)
 
 error[DZ0571]: `title` returns `&str`, which holds a view, but takes nothing it could point into
-     ┌─ typeerrors/src/errors.dz:1475:15
+     ┌─ typeerrors/src/errors.dz:1480:15
      │
-1475 │ fn title() -> &str {
+1480 │ fn title() -> &str {
      │               ^^^^ points into nothing its caller can see
      │
      = help: return text that never dies as `const &str`, return something owned (`String`, `List`), take what the result points into as a parameter, or name the static it points into, `in SCORES.list@items` (spec §6.7)
 
 error[DZ0571]: `titled` returns `(i32, &str)`, which holds a view, but takes nothing it could point into
-     ┌─ typeerrors/src/errors.dz:1479:16
+     ┌─ typeerrors/src/errors.dz:1484:16
      │
-1479 │ fn titled() -> (i32, &str) {
+1484 │ fn titled() -> (i32, &str) {
      │                ^^^^^^^^^^^ points into nothing its caller can see
      │
      = help: return text that never dies as `const &str`, return something owned (`String`, `List`), take what the result points into as a parameter, or name the static it points into, `in SCORES.list@items` (spec §6.7)
 
 error[DZ0567]: `Drawer` declares `@socks` twice
-     ┌─ typeerrors/src/errors.dz:1490:10
+     ┌─ typeerrors/src/errors.dz:1495:10
      │
-1490 │     tie @socks = m_socks@items
+1495 │     tie @socks = m_socks@items
      │          ^^^^^ declared again here
      │
      = help: list everything `@socks` stands for in one declaration, `tie @socks = a, b` (spec §6.7)
 
 error[DZ0562]: `Drawer` has no elements
-     ┌─ typeerrors/src/errors.dz:1491:9
+     ┌─ typeerrors/src/errors.dz:1496:9
      │
-1491 │     tie [*] = m_socks[*]
+1496 │     tie [*] = m_socks[*]
      │         ^^^ nothing for `[*]` to name
      │
      = help: `tie [*]` says where the elements of a type with an `Index` or `Iterable` implementation live (spec §6.7)
 
 error[DZ0562]: a tie stands for memory inside the type, so its path starts at a field
-     ┌─ typeerrors/src/errors.dz:1492:18
+     ┌─ typeerrors/src/errors.dz:1497:18
      │
-1492 │     tie @whole = self
+1497 │     tie @whole = self
      │                  ^^^^ not a field
      │
      = help: name one of the type's fields: `tie @items = m_data` (spec §6.7)
 
 error[DZ0563]: `HashMap::m_keys` is private to `HashMap`
-     ┌─ typeerrors/src/errors.dz:1493:23
+     ┌─ typeerrors/src/errors.dz:1498:23
      │
-1493 │     tie @keys = m_map.m_keys
+1498 │     tie @keys = m_map.m_keys
      │                       ^^^^^^ not visible here
      │
      = help: a tie names another type's memory through that type's ties: have `HashMap` declare a tie for it, `tie @keys = m_keys`, and name the tie instead (spec §6.7)
 
 error[DZ0562]: `Drawer` has no field `m_sock`
-     ┌─ typeerrors/src/errors.dz:1494:17
+     ┌─ typeerrors/src/errors.dz:1499:17
      │
-1494 │     tie @lost = m_sock
+1499 │     tie @lost = m_sock
      │                 ^^^^^^ no such field
      │
      = help: a tie path goes through a struct's fields (spec §6.7)
 
 error[DZ0568]: this function kills `l.lines`, and the function type allows nothing
-     ┌─ typeerrors/src/errors.dz:1508:16
+     ┌─ typeerrors/src/errors.dz:1513:16
      │
-1508 │     run_ledger(spend, l)
+1513 │     run_ledger(spend, l)
      │                ^^^^^ kills more than the type allows
      │
      = help: a function type's `kills` clause is the most a function stored in it may kill, and every call through it relies on that: name the kill in the type, `fn(xs: &mut List<i32>) kills xs@items`, or store a function that kills no more (spec §6.7)
 
 error[DZ0562]: `ledger` is not a parameter of `fn(…)`, or a static
-     ┌─ typeerrors/src/errors.dz:1511:41
+     ┌─ typeerrors/src/errors.dz:1516:41
      │
-1511 │ fn misnamed(f: fn(l: &mut Ledger) kills ledger.lines) {}
+1516 │ fn misnamed(f: fn(l: &mut Ledger) kills ledger.lines) {}
      │                                         ^^^^^^ no parameter or static of this name
      │
      = help: a tie path starts at one of the function's parameters, at `self` in a method, or at a static (spec §6.7)
 
 error[DZ0564]: `fn(…)` kills through `l`, which it cannot change
-     ┌─ typeerrors/src/errors.dz:1513:42
+     ┌─ typeerrors/src/errors.dz:1518:42
      │
-1513 │ fn through_a_ref(f: fn(l: &Ledger) kills l.lines) {}
+1518 │ fn through_a_ref(f: fn(l: &Ledger) kills l.lines) {}
      │                                          ^ taken as `&Ledger`
      │
      = help: a function kills only through a `&mut` or `^mut` parameter, or `&mut self`; what it takes by value is its own, and dies with it (spec §6.7)
 
 error[DZ0570]: this function type returns `&Ledger`, which may point into `a` or `b`: the type must say which
-     ┌─ typeerrors/src/errors.dz:1519:19
+     ┌─ typeerrors/src/errors.dz:1524:19
      │
-1519 │ fn pick_either(f: fn(a: &Ledger, b: &Ledger) -> &Ledger) {}
+1524 │ fn pick_either(f: fn(a: &Ledger, b: &Ledger) -> &Ledger) {}
      │                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `in` says where this points
      │
      = help: say what the result points into after its type: `in a`, or `in (a, b)` if it may be in any of them (spec §6.7)
 
 error[DZ0571]: this function type returns `&str`, which holds a view, but takes nothing it could point into
-     ┌─ typeerrors/src/errors.dz:1521:16
+     ┌─ typeerrors/src/errors.dz:1526:16
      │
-1521 │ fn named_by(f: fn() -> &str) {}
+1526 │ fn named_by(f: fn() -> &str) {}
      │                ^^^^^^^^^^^^ points into nothing its caller can see
      │
      = help: a function stored here could only return memory that never dies: make the result `const &str`, something owned (`String`, `List`), or take what it points into as a parameter (spec §6.7)
 
 error[DZ0439]: this function type returns `&Ledger`, which holds a view, and says no `in`
-     ┌─ typeerrors/src/errors.dz:1523:18
+     ┌─ typeerrors/src/errors.dz:1528:18
      │
-1523 │ fn one_ledger(f: fn(l: &Ledger) -> &Ledger) {}
+1528 │ fn one_ledger(f: fn(l: &Ledger) -> &Ledger) {}
      │                  ^^^^^^^^^^^^^^^^^^^^^^^^^ no `in` says where this points
      │
      = help: say where in `l` a function stored here may return: `in l@*` is anywhere in it, what it owns included; a narrower place, as a declaration's `in` names one, holds every function stored here to it (spec §6.7)
 
 error[DZ0439]: this function type returns `&Ledger`, which holds a view, and says no `in`
-     ┌─ typeerrors/src/errors.dz:1525:19
+     ┌─ typeerrors/src/errors.dz:1530:19
      │
-1525 │ fn one_unnamed(f: fn(&Ledger) -> &Ledger) {}
+1530 │ fn one_unnamed(f: fn(&Ledger) -> &Ledger) {}
      │                   ^^^^^^^^^^^^^^^^^^^^^^ no `in` says where this points
      │
      = help: name the parameter and say where in it the result points: `fn(a: &T) -> &T in a@*` is anywhere in `a` (spec §6.7)
 
 error[DZ0439]: this function type returns `&Ledger`, which holds a view, and says no `in`
-     ┌─ typeerrors/src/errors.dz:1528:15
+     ┌─ typeerrors/src/errors.dz:1533:15
      │
-1528 │     pub pick: fn(l: &Ledger) -> &Ledger
+1533 │     pub pick: fn(l: &Ledger) -> &Ledger
      │               ^^^^^^^^^^^^^^^^^^^^^^^^^ no `in` says where this points
      │
      = help: say where in `l` a function stored here may return: `in l@*` is anywhere in it, what it owns included; a narrower place, as a declaration's `in` names one, holds every function stored here to it (spec §6.7)
 
 error[DZ0439]: this function type returns `&Ledger`, which holds a view, and says no `in`
-     ┌─ typeerrors/src/errors.dz:1536:12
+     ┌─ typeerrors/src/errors.dz:1541:12
      │
-1536 │     let f: fn(m: &Ledger) -> &Ledger = same_ledger
+1541 │     let f: fn(m: &Ledger) -> &Ledger = same_ledger
      │            ^^^^^^^^^^^^^^^^^^^^^^^^^ no `in` says where this points
      │
      = help: say where in `m` a function stored here may return: `in m@*` is anywhere in it, what it owns included; a narrower place, as a declaration's `in` names one, holds every function stored here to it (spec §6.7)
 
 error[DZ0572]: this function's result may point into any of `a`, `b`, and the function type's into `a`
-     ┌─ typeerrors/src/errors.dz:1549:21
+     ┌─ typeerrors/src/errors.dz:1554:21
      │
-1549 │     return run_pick(either_ledger, a, b)
+1554 │     return run_pick(either_ledger, a, b)
      │                     ^^^^^^^^^^^^^ its result may point where the type does not allow
      │
      = help: a function type's `in` is everything the result of a function stored in it may point into, and every call through it relies on that: widen the type, `fn(a: &T, b: &T) -> &T in (a, b)`, or store a function whose result points into no more (spec §6.7)
 
 error[DZ0517]: a struct field cannot hold `SliceIter<i32>`, which is a view
-     ┌─ typeerrors/src/errors.dz:1558:13
+     ┌─ typeerrors/src/errors.dz:1563:13
      │
-1558 │     pub it: SliceIter<i32>
+1563 │     pub it: SliceIter<i32>
      │             ^^^^^^^^^^^^^^ a view lives only where a reference does
      │
      = help: declare `HoldsIter` a `view struct`, which is itself placed as a reference is, or keep the view in a local (spec §6.7)
 
 error[DZ0517]: `SliceIter<i32>` is a view, and `T` is not a `view` parameter
-     ┌─ typeerrors/src/errors.dz:1566:17
+     ┌─ typeerrors/src/errors.dz:1571:17
      │
-1566 │     let _kept = keep(xs.iter())
+1571 │     let _kept = keep(xs.iter())
      │                 ^^^^^^^^^^^^^^^ a view given where it could be stored
      │
      = help: a view lives only where a reference does, and a value of `T` may be stored in a container or a field; keep the view in a local, or declare the parameter `view T` where it is only passed on (spec §6.7)
 
 error[DZ0517]: `SliceIter<i32>` is a view, and `T` is not a `view` parameter
-     ┌─ typeerrors/src/errors.dz:1567:17
+     ┌─ typeerrors/src/errors.dz:1572:17
      │
-1567 │     let _many = Box<SliceIter<i32>>(xs.iter())
+1572 │     let _many = Box<SliceIter<i32>>(xs.iter())
      │                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a view given where it could be stored
      │
      = help: a view lives only where a reference does, and a value of `T` may be stored in a container or a field; keep the view in a local, or declare the parameter `view T` where it is only passed on (spec §6.7)
 
 error[DZ0517]: `&i32` is a reference, and `T` is not a `view` parameter
-     ┌─ typeerrors/src/errors.dz:1575:18
+     ┌─ typeerrors/src/errors.dz:1580:18
      │
-1575 │     let _boxed = Box<&i32>(&a)
+1580 │     let _boxed = Box<&i32>(&a)
      │                  ^^^^^^^^^^^^^ a reference given where it could be stored
      │
      = help: a view lives only where a reference does, and a value of `T` may be stored in a container or a field; keep the view in a local, or declare the parameter `view T` where it is only passed on (spec §6.7)
 
 error[DZ0517]: `&i32` is a reference, and `T` is not a `view` parameter
-     ┌─ typeerrors/src/errors.dz:1576:17
+     ┌─ typeerrors/src/errors.dz:1581:17
      │
-1576 │     let _kept = keep(&a)
+1581 │     let _kept = keep(&a)
      │                 ^^^^^^^^ a reference given where it could be stored
      │
      = help: a view lives only where a reference does, and a value of `T` may be stored in a container or a field; keep the view in a local, or declare the parameter `view T` where it is only passed on (spec §6.7)
 
 error[DZ0517]: a struct field cannot hold `List<&str>`, which is a view
-     ┌─ typeerrors/src/errors.dz:1580:16
+     ┌─ typeerrors/src/errors.dz:1585:16
      │
-1580 │     pub words: List<&str>
+1585 │     pub words: List<&str>
      │                ^^^^^^^^^^ a view lives only where a reference does
      │
      = help: declare `HoldsWords` a `view struct`, which is itself placed as a reference is, or keep the view in a local (spec §6.7)
 
 error[DZ0517]: `T` is a `view` parameter, so `Takes` may hold a view
-     ┌─ typeerrors/src/errors.dz:1583:13
+     ┌─ typeerrors/src/errors.dz:1588:13
      │
-1583 │ trait Takes<view T> {
+1588 │ trait Takes<view T> {
      │             ^^^^^^ may be given a view
      │
      = help: only a function, an `impl` or a `view struct` takes a `view` parameter, and a trait is none of them (spec §6.7)
 
 error[DZ0517]: `I` reaches `Around`'s `view` parameter, so it may be a view
-     ┌─ typeerrors/src/errors.dz:1591:6
+     ┌─ typeerrors/src/errors.dz:1596:6
      │
-1591 │ impl<I: Iterate> Iterate for Around<I> {
+1596 │ impl<I: Iterate> Iterate for Around<I> {
      │      ^ not declared `view`
      │
      = help: write `impl<view I: …>`, so the implementation treats a value of `I` as the view it may be (spec §6.7)
 
 error[DZ0517]: `SliceIter<i32>` is a view, and `Source`'s `Out` is not a `view type`
-     ┌─ typeerrors/src/errors.dz:1613:10
+     ┌─ typeerrors/src/errors.dz:1618:10
      │
-1613 │     type Out = SliceIter<i32>
+1618 │     type Out = SliceIter<i32>
      │          ^^^ a view chosen where it could be stored
      │
      = help: generic code may store a value of `Out` anywhere; only a trait that declares `view type Out` takes a view for it (spec §6.7)
 
 error[DZ0573]: `add` kills `self.lines@items`, and `Tally::add` allows nothing
-     ┌─ typeerrors/src/errors.dz:1629:31
+     ┌─ typeerrors/src/errors.dz:1634:31
      │
-1629 │     fn add(&mut self, n: i32) kills self.lines@items {
+1634 │     fn add(&mut self, n: i32) kills self.lines@items {
      │                               ^^^^^^^^^^^^^^^^^^^^^^ kills more than the trait allows
      │
      = help: a call through `Tally` relies on the trait's clause: kill no more, or widen `Tally::add`'s `kills`; `kills self` there allows any kill in `self` (spec §6.7)
 
 error[DZ0573]: `pick`'s result may point into `self`, `other`, and `Tally::pick`'s into `other`
-     ┌─ typeerrors/src/errors.dz:1633:8
+     ┌─ typeerrors/src/errors.dz:1638:8
      │
-1633 │     fn pick(&self, other: &Ledger) -> &Ledger in (self, other) {
+1638 │     fn pick(&self, other: &Ledger) -> &Ledger in (self, other) {
      │        ^^^^ its result may point where the trait's may not
      │
      = help: a call through `Tally` relies on the trait's `in`: point into no more, or widen `Tally::pick`'s (spec §6.7)
 
 error[DZ0517]: a union's payload cannot hold `SliceIter<i32>`, which is a view
-     ┌─ typeerrors/src/errors.dz:1639:17
+     ┌─ typeerrors/src/errors.dz:1644:17
      │
-1639 │     Steps { it: SliceIter<i32> }
+1644 │     Steps { it: SliceIter<i32> }
      │                 ^^^^^^^^^^^^^^ a view lives only where a reference does
      │
      = help: a view lives in a local, a parameter or a result; keep it there, or store what it views (spec §6.7)
 
 error[DZ0517]: a static cannot hold `Chars?`, which is a view
-     ┌─ typeerrors/src/errors.dz:1643:17
+     ┌─ typeerrors/src/errors.dz:1648:17
      │
-1643 │ static FOREVER: Chars? = none
+1648 │ static FOREVER: Chars? = none
      │                 ^^^^^^ a view lives only where a reference does
      │
      = help: a view lives in a local, a parameter or a result; keep it there, or store what it views (spec §6.7)
 
 error[DZ0533]: `view` is said by the trait, not by `impl Iterate for Ticks`
-     ┌─ typeerrors/src/errors.dz:1650:15
+     ┌─ typeerrors/src/errors.dz:1655:15
      │
-1650 │     view type Item = i32
+1655 │     view type Item = i32
      │               ^^^^ `view` written on a choice
      │
      = help: write `type Item` here; the trait declares `view type Item` when an implementation may choose a view for it (spec §6.7)
 
 error[DZ0501]: expected `const &str`, found `&str`
-     ┌─ typeerrors/src/errors.dz:1672:14
+     ┌─ typeerrors/src/errors.dz:1677:14
      │
-1672 │     p.text = s.as_str()
+1677 │     p.text = s.as_str()
      │              ^^^^^^^^^^ this text may point into memory that dies
      │
      = help: a `const &str` is text in static storage, a literal or a constant's, and nothing ever kills it; a `str` may view a `String`, so it cannot become one. Keep the text as a `String`, or make the field or result a `str` (spec §5.3)
 
 error[DZ0501]: expected `const &str`, found `&str`
-     ┌─ typeerrors/src/errors.dz:1676:12
+     ┌─ typeerrors/src/errors.dz:1681:12
      │
-1676 │     return s.as_str()
+1681 │     return s.as_str()
      │            ^^^^^^^^^^ this text may point into memory that dies
      │
      = help: a `const &str` is text in static storage, a literal or a constant's, and nothing ever kills it; a `str` may view a `String`, so it cannot become one. Keep the text as a `String`, or make the field or result a `str` (spec §5.3)
 
 error[DZ0569]: `const i32` is not a type
-     ┌─ typeerrors/src/errors.dz:1679:16
+     ┌─ typeerrors/src/errors.dz:1684:16
      │
-1679 │ fn not_text(x: const i32) {}
+1684 │ fn not_text(x: const i32) {}
      │                ^^^^^^^^^ only `const &str` is
      │
      = help: `const` before a type says its memory is static, and only text has that so far: `const &str`, a literal or a constant's (spec §5.3)
 
 error[DZ0574]: this constructor does not bind `m_crate` first
-     ┌─ typeerrors/src/errors.dz:1692:9
+     ┌─ typeerrors/src/errors.dz:1697:9
      │
-1692 │     pub LateBound(c: &Crate) {
+1697 │     pub LateBound(c: &Crate) {
      │         ^^^^^^^^^ a reference field left with nothing to refer to
      │
      = help: a reference has no default, so `LateBound`'s constructor begins by binding each reference field, before any other statement: `m_crate = …` (spec §6.7)
 
 error[DZ0574]: reference field `m_crate` cannot have a default
-     ┌─ typeerrors/src/errors.dz:1699:23
+     ┌─ typeerrors/src/errors.dz:1704:23
      │
-1699 │     m_crate: &Crate = &Crate{}
+1704 │     m_crate: &Crate = &Crate{}
      │                       ^^^^^^^^ a default here
      │
      = help: a reference field is given its referent by each literal, or by the constructor's opening statements (spec §6.7)
 
 error[DZ0574]: `m_first` cannot refer into the struct that holds it
-     ┌─ typeerrors/src/errors.dz:1707:19
+     ┌─ typeerrors/src/errors.dz:1712:19
      │
-1707 │         m_first = &m_crates[0]
+1712 │         m_first = &m_crates[0]
      │                   ^^^^^^^^^^^^ refers into `self`
      │
      = help: a copy or a move of the struct would leave it referring to the old one; bind it to something the struct views (spec §6.7)
 
 error[DZ0507]: cannot assign to field `c`
-     ┌─ typeerrors/src/errors.dz:1715:9
+     ┌─ typeerrors/src/errors.dz:1720:9
      │
-1715 │         c = Crate{}
+1720 │         c = Crate{}
      │         ^ not mutable
      │
      = help: a field is written through `&mut self`, a `let mut` value or a `^mut` pointer; this method takes `&self`, so make it take `&mut self` (spec §7.3)
 
 error[DZ0574]: `ReadOnly` holds a reference, so it has no defaults
-     ┌─ typeerrors/src/errors.dz:1720:9
+     ┌─ typeerrors/src/errors.dz:1725:9
      │
-1720 │     let r: ReadOnly
+1725 │     let r: ReadOnly
      │         ^ declared with no value
      │
      = help: a reference field must refer to something from the start; give the binding a value: `let x = …` (spec §6.2, §6.7)
 
 error[DZ0517]: a struct field cannot hold `&Crate`
-     ┌─ typeerrors/src/errors.dz:1724:14
+     ┌─ typeerrors/src/errors.dz:1729:14
      │
-1724 │     m_crate: &Crate
+1729 │     m_crate: &Crate
      │              ^^^^^^ references live only on the stack
      │
      = help: use `^T` for a stored pointer — a reference in a field could outlive what it points at, and Dazzle has no lifetimes to catch that (spec §5.2)
 
 error[DZ0501]: expected `i32?`, found `(&i32)?`
-     ┌─ typeerrors/src/errors.dz:1738:19
+     ┌─ typeerrors/src/errors.dz:1743:19
      │
-1738 │     let o: i32? = final_item(xs.iter())
+1743 │     let o: i32? = final_item(xs.iter())
      │                   ^^^^^^^^^^^^^^^^^^^^^ this is `(&i32)?`
 
 error[DZ0575]: `str` is not a type
-     ┌─ typeerrors/src/errors.dz:1744:17
+     ┌─ typeerrors/src/errors.dz:1749:17
      │
-1744 │ fn bare_text(s: str) -> usize {
+1749 │ fn bare_text(s: str) -> usize {
      │                 ^^^ write `&str`
      │
      = help: text is borrowed from what owns it, so it is written as a reference (spec §5.3)
 
 error[DZ0575]: `const str` is not a type
-     ┌─ typeerrors/src/errors.dz:1748:19
+     ┌─ typeerrors/src/errors.dz:1753:19
      │
-1748 │ const OLD_STATIC: const str = "old"
+1753 │ const OLD_STATIC: const str = "old"
      │                   ^^^^^^^^^ write `const &str`
      │
      = help: static text is borrowed too, from memory that never dies (spec §5.3)
 
 error[DZ0575]: `str?` is not a type
-     ┌─ typeerrors/src/errors.dz:1750:27
+     ┌─ typeerrors/src/errors.dz:1755:27
      │
-1750 │ fn maybe_text(s: &str) -> str? in s {
+1755 │ fn maybe_text(s: &str) -> str? in s {
      │                           ^^^^ write `(&str)?`
      │
      = help: text is borrowed, so text that may be absent is a reference or nothing (spec §5.3)
 
 error[DZ0575]: `&mut str` is not a type
-     ┌─ typeerrors/src/errors.dz:1754:20
+     ┌─ typeerrors/src/errors.dz:1759:20
      │
-1754 │ fn written_text(s: &mut str) {}
+1759 │ fn written_text(s: &mut str) {}
      │                    ^^^^^^^^ write `&str`
      │
      = help: text is only read through a reference; to change it, change the `String` that owns it (spec §5.3)
 
 error[DZ0575]: `^str` is not a type
-     ┌─ typeerrors/src/errors.dz:1756:27
+     ┌─ typeerrors/src/errors.dz:1761:27
      │
-1756 │ fn empty_text(s: &str) -> ^str in s {
+1761 │ fn empty_text(s: &str) -> ^str in s {
      │                           ^^^^ write `(&str)?`
      │
      = help: text that may be absent is a reference or nothing, empty when it is `none`; `^` is C's pointer (spec §5.3)
 
 error[DZ0501]: `(&i32)?` is empty when it is `none`, not `null`
-     ┌─ typeerrors/src/errors.dz:1763:16
+     ┌─ typeerrors/src/errors.dz:1768:16
      │
-1763 │         return null
+1768 │         return null
      │                ^^^^ `none` for an optional
      │
      = help: a reference or nothing is an optional like any other, `none` when there is nothing; `null` is a C pointer's, `^T` (spec §9.4, T-0323)
 
 error[DZ0517]: a struct field cannot hold `&str`, which is a view
-     ┌─ typeerrors/src/errors.dz:1769:15
+     ┌─ typeerrors/src/errors.dz:1774:15
      │
-1769 │     pub text: &str
+1774 │     pub text: &str
      │               ^^^^ a view lives only where a reference does
      │
      = help: text that never dies, a literal's or a constant's, is `const &str`, which a field may hold (spec §5.3)
      = help: otherwise store a `String`, declare `Note` a `view struct`, which is itself placed as a reference is, or keep the text in a local (spec §6.7)
 
 error[DZ0517]: `&str` is a view, and `T` is not a `view` parameter
-     ┌─ typeerrors/src/errors.dz:1774:17
+     ┌─ typeerrors/src/errors.dz:1779:17
      │
-1774 │     let _kept = Box<&str>(s)
+1779 │     let _kept = Box<&str>(s)
      │                 ^^^^^^^^^^^^ a view given where it could be stored
      │
      = help: a view lives only where a reference does, and a value of `T` may be stored in a container or a field; keep the view in a local, or declare the parameter `view T` where it is only passed on (spec §6.7)
 
 error[DZ0577]: `[]i32` is not a type
-     ┌─ typeerrors/src/errors.dz:1779:19
+     ┌─ typeerrors/src/errors.dz:1784:19
      │
-1779 │ fn bare_slice(xs: []i32) -> usize {
+1784 │ fn bare_slice(xs: []i32) -> usize {
      │                   ^^^^^ write `&[]i32`
      │
      = help: a slice is borrowed from what owns its elements, so it is written as a reference (spec §5.3)
 
 error[DZ0577]: `[]mut i32` is not a type
-     ┌─ typeerrors/src/errors.dz:1783:23
+     ┌─ typeerrors/src/errors.dz:1788:23
      │
-1783 │ fn bare_mut_slice(xs: []mut i32) {}
+1788 │ fn bare_mut_slice(xs: []mut i32) {}
      │                       ^^^^^^^^^ write `&mut []i32`
      │
      = help: a slice is borrowed from what owns its elements, so it is written as a reference, and the reference says it may write them (spec §5.3)
 
 error[DZ0577]: `&[]mut i32` is not a type
-     ┌─ typeerrors/src/errors.dz:1785:22
+     ┌─ typeerrors/src/errors.dz:1790:22
      │
-1785 │ fn misplaced_mut(xs: &[]mut i32) {}
+1790 │ fn misplaced_mut(xs: &[]mut i32) {}
      │                      ^^^^^^^^^^ write `&mut []i32`
      │
      = help: a slice is borrowed from what owns its elements, so it is written as a reference, and the reference says it may write them (spec §5.3)
 
 error[DZ0517]: a struct field cannot hold `&[]i32`, which is a view
-     ┌─ typeerrors/src/errors.dz:1788:16
+     ┌─ typeerrors/src/errors.dz:1793:16
      │
-1788 │     pub items: &[]i32
+1793 │     pub items: &[]i32
      │                ^^^^^^ a view lives only where a reference does
      │
      = help: declare `Window` a `view struct`, which is itself placed as a reference is, or keep the view in a local (spec §6.7)
 
 error[DZ0517]: `&[]i32` is a view, and `T` is not a `view` parameter
-     ┌─ typeerrors/src/errors.dz:1792:17
+     ┌─ typeerrors/src/errors.dz:1797:17
      │
-1792 │     let _kept = Box<&[]i32>(xs)
+1797 │     let _kept = Box<&[]i32>(xs)
      │                 ^^^^^^^^^^^^^^^ a view given where it could be stored
      │
      = help: a view lives only where a reference does, and a value of `T` may be stored in a container or a field; keep the view in a local, or declare the parameter `view T` where it is only passed on (spec §6.7)
 
 error[DZ0578]: `cstr` is not a type
-     ┌─ typeerrors/src/errors.dz:1797:14
+     ┌─ typeerrors/src/errors.dz:1802:14
      │
-1797 │ fn bare_c(c: cstr) {}
+1802 │ fn bare_c(c: cstr) {}
      │              ^^^^ write `&cstr`
      │
      = help: a C string is borrowed from what owns it, so it is written as a reference: `&cstr`; a literal's is `const &cstr`, and C's own pointer `^cstr` (spec §5.3, §15.2)
 
 error[DZ0578]: `&mut cstr` is not a type
-     ┌─ typeerrors/src/errors.dz:1799:17
+     ┌─ typeerrors/src/errors.dz:1804:17
      │
-1799 │ fn written_c(c: &mut cstr) {}
+1804 │ fn written_c(c: &mut cstr) {}
      │                 ^^^^^^^^^ write `&cstr`
      │
      = help: a C string is borrowed from what owns it, so it is written as a reference: `&cstr`; a literal's is `const &cstr`, and C's own pointer `^cstr` (spec §5.3, §15.2)
 
 error[DZ0517]: a struct field cannot hold `&cstr`, which is a view
-     ┌─ typeerrors/src/errors.dz:1802:15
+     ┌─ typeerrors/src/errors.dz:1807:15
      │
-1802 │     pub text: &cstr
+1807 │     pub text: &cstr
      │               ^^^^^ a view lives only where a reference does
      │
      = help: declare `CHolder` a `view struct`, which is itself placed as a reference is, or keep the view in a local (spec §6.7)
 
 error[DZ0528]: reading C's `^cstr` as text is unsafe
-     ┌─ typeerrors/src/errors.dz:1806:12
+     ┌─ typeerrors/src/errors.dz:1811:12
      │
-1806 │     return (c as &str).byte_len
+1811 │     return (c as &str).byte_len
      │            ^^^^^^^^^^^ outside an `unsafe` block
      │
      = help: wrap it in `unsafe { … }` — nothing checks that the memory is still there. To use a pointer safely, turn it into a reference once with `p or …` (spec §5.2)
 
 error[DZ0580]: `%` by a constant zero
-     ┌─ typeerrors/src/errors.dz:1813:19
+     ┌─ typeerrors/src/errors.dz:1818:19
      │
-1813 │     return hash % NO_SLOTS
+1818 │     return hash % NO_SLOTS
      │                   ^^^^^^^^ this divisor is always zero
      │
      = help: an integer division by zero panics when it runs (spec §5.1); divide by something else, or write `panic!` if failing here is the point
 
 error[DZ0581]: `Cottage` declares `@home`, which every value that owns memory has
-     ┌─ typeerrors/src/errors.dz:1820:10
+     ┌─ typeerrors/src/errors.dz:1825:10
      │
-1820 │     tie @home = m_rooms@items
+1825 │     tie @home = m_rooms@items
      │          ^^^^ reserved
      │
      = help: `@home` is the region or heap a value was placed in, which no struct declares; give this tie another name (D-0097)
 
 error[DZ0582]: `@home` cannot be named here: a home is never killed, since it is the region or heap the value was placed in
-     ┌─ typeerrors/src/errors.dz:1823:55
+     ┌─ typeerrors/src/errors.dz:1828:55
      │
-1823 │ fn cleared_home(rooms: &mut List<String>) kills rooms@home {
+1828 │ fn cleared_home(rooms: &mut List<String>) kills rooms@home {
      │                                                       ^^^^ `@home` here
      │
      = help: `@home` ends a path after a result's `in`, for an owned result taken out of an input: `-> T in xs@home` (D-0097)
 
 error[DZ0583]: `kept_in_view` sends to `rooms`, which it cannot change
-     ┌─ typeerrors/src/errors.dz:1827:71
+     ┌─ typeerrors/src/errors.dz:1832:71
      │
-1827 │ fn kept_in_view(letter: String, rooms: &List<String>) sends letter to rooms {
+1832 │ fn kept_in_view(letter: String, rooms: &List<String>) sends letter to rooms {
      │                                                                       ^^^^^ taken as `&List<String>`
      │
      = help: a function sends what it was given by value, or takes through a `&mut` parameter or `&mut self`, into a `&mut` parameter, `&mut self` or a static (D-0097)
 
 error[DZ0585]: method `shape` has the name of a field of the same type
-     ┌─ typeerrors/src/errors.dz:1836:12
+     ┌─ typeerrors/src/errors.dz:1841:12
      │
-1836 │     pub fn shape(&self) -> i32 {
+1841 │     pub fn shape(&self) -> i32 {
      │            ^^^^^ a second `shape` in one type
      │
      = help: a field and a method may not share a name: inside a method a bare `shape` would name either; rename one, a getter `shape()` say to `get_shape()` or the field to `m_shape` (spec §7.3)
 
 error[DZ0515]: `Shelf` cannot be sliced
-     ┌─ typeerrors/src/errors.dz:1848:16
+     ┌─ typeerrors/src/errors.dz:1853:16
      │
-1848 │     let some = shelf[0..1]
+1853 │     let some = shelf[0..1]
      │                ^^^^^ not a sequence
      │
      = help: `[a..b]` works on arrays, slices, `List`, and a type that implements `Slice` (and `SliceMut` to write through it): implement it for `Shelf` (spec §5.3)
 
 error[DZ0515]: text is not indexed with brackets
-     ┌─ typeerrors/src/errors.dz:1855:17
+     ┌─ typeerrors/src/errors.dz:1860:17
      │
-1855 │     let first = name[0]
+1860 │     let first = name[0]
      │                 ^^^^ bytes or characters?
      │
      = help: say the unit: `s.byte(i)` counts bytes, as `find` and `byte_len` do, and `s.char(i)` characters; each panics where its `get_` or `slice_` twin gives `none` (spec §5.3)
 
 error[DZ0586]: text's length says its unit: `byte_len` or `len()`
-     ┌─ typeerrors/src/errors.dz:1856:17
+     ┌─ typeerrors/src/errors.dz:1861:17
      │
-1856 │     return name.len
+1861 │     return name.len
      │                 ^^^ bytes or characters?
      │
      = help: `s.byte_len` is the length in bytes, what `s.len` was; `s.len()` counts the characters (spec §5.3)
 
 error[DZ0588]: a `Box<Meter>` cannot be used as a `Box<Gauge>`: `Gauge` has no `virtual` method
-     ┌─ typeerrors/src/errors.dz:1871:12
+     ┌─ typeerrors/src/errors.dz:1876:12
      │
-1871 │     return d
+1876 │     return d
      │            ^ dropping this through a `Box<Gauge>` would drop and free only a `Gauge`
      │
      = help: a `Box` reaches what it holds through the vtable, so give `Gauge` a `virtual` method, or keep the `Box<Meter>`; an `Rc<Gauge>` converts without one (spec §14.5)
 
 error[DZ0501]: expected `i32`, found `&str`
-     ┌─ typeerrors/src/errors.dz:1877:25
+     ┌─ typeerrors/src/errors.dz:1882:25
      │
-1877 │     Text { width: i32 = "wide" }
+1882 │     Text { width: i32 = "wide" }
      │                         ^^^^^^ this is `&str`
 
 error[DZ0507]: cannot assign to memory behind a read-only reference
-     ┌─ typeerrors/src/errors.dz:1891:9
+     ┌─ typeerrors/src/errors.dz:1896:9
      │
-1891 │         count += 1
+1896 │         count += 1
      │         ^^^^^ not mutable
      │
      = help: `count` is a `&mut` reached through a `&`, so it reads as `&`: nothing reachable through a `&` is written. Take `&mut self`, or a `&mut`, to write through it (spec §5.2)
 
 error[DZ0507]: `push` needs a mutable receiver
-     ┌─ typeerrors/src/errors.dz:1895:9
+     ┌─ typeerrors/src/errors.dz:1900:9
      │
-1895 │         seen.push(1)
+1900 │         seen.push(1)
      │         ^^^^ this is not mutable
      │
      = help: `seen` is a `&mut` reached through a `&`, so it reads as `&`: nothing reachable through a `&` is written. Take `&mut self`, or a `&mut`, to write through it (spec §5.2)
 
 error[DZ0507]: cannot assign to memory behind a read-only reference
-     ┌─ typeerrors/src/errors.dz:1900:5
+     ┌─ typeerrors/src/errors.dz:1905:5
      │
-1900 │     t.count += 1
+1905 │     t.count += 1
      │     ^^^^^^^ not mutable
      │
      = help: `count` is a `&mut` reached through a `&`, so it reads as `&`: nothing reachable through a `&` is written. Take `&mut self`, or a `&mut`, to write through it (spec §5.2)
 
 error[DZ0507]: `advance` needs a mutable receiver
-     ┌─ typeerrors/src/errors.dz:1906:5
+     ┌─ typeerrors/src/errors.dz:1911:5
      │
-1906 │     it.advance()
+1911 │     it.advance()
      │     ^^ this is not mutable
      │
      = help: a parameter is written only when it is `mut`: declare it as `mut it` in the signature (spec §7.2)
 
 error[DZ0591]: `n` is a reference, so `mut` changes nothing
-     ┌─ typeerrors/src/errors.dz:1910:23
+     ┌─ typeerrors/src/errors.dz:1915:23
      │
-1910 │ fn mut_on_a_reference(mut n: &mut i32) {
+1915 │ fn mut_on_a_reference(mut n: &mut i32) {
      │                       ^^^^^^^^^^^^^^^ `mut` on a `&mut i32`
      │
      = help: a reference is never pointed elsewhere: assigning to it writes through it, and `&mut` in its type is what makes that possible; remove `mut` (spec §7.2)
 
 error[DZ0531]: `f32` does not implement `AtomicValue`
-     ┌─ typeerrors/src/errors.dz:1917:14
+     ┌─ typeerrors/src/errors.dz:1922:14
      │
-1917 │     let _a = Atomic<f32>(1.0)
+1922 │     let _a = Atomic<f32>(1.0)
      │              ^^^^^^^^^^^^^^^^ `T` is bounded by `AtomicValue`
      │
      = help: `AtomicValue` is private to the module that declares it, which decides what implements it; use one of those types
 
 error[DZ0531]: `Atomic<bool>` has `add` only when `bool` implements `AtomicInteger`
-     ┌─ typeerrors/src/errors.dz:1921:7
+     ┌─ typeerrors/src/errors.dz:1926:7
      │
-1921 │     a.add(true)
+1926 │     a.add(true)
      │       ^^^ `bool` does not implement `AtomicInteger`
      │
      = help: `AtomicInteger` is private to the module that declares it, which decides what implements it; use one of those types
 
 error[DZ0553]: `ATOMIC_FROM_A_CALL` must be built from constants
-     ┌─ typeerrors/src/errors.dz:1924:42
+     ┌─ typeerrors/src/errors.dz:1929:42
      │
-1924 │ static ATOMIC_FROM_A_CALL: Atomic<i32> = Atomic<i32>(a_runtime_value())
+1929 │ static ATOMIC_FROM_A_CALL: Atomic<i32> = Atomic<i32>(a_runtime_value())
      │                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ computed when the program starts
      │
      = help: a `static` starts as a literal, a `const`, `null`, `none`, or a struct, array or variant literal of those; fill it in from `main` if it needs more (spec §7.7)
 
 error[DZ0507]: cannot assign to `value`
-     ┌─ typeerrors/src/errors.dz:1930:5
+     ┌─ typeerrors/src/errors.dz:1935:5
      │
-1930 │     value = 1
+1935 │     value = 1
      │     ^^^^^ not mutable
      │
      = help: `value` is a `&i32`, and nothing is written through a `&`: get a `&mut i32` instead, as `get_mut` hands out through a `&mut` where `get` hands out a `&` (spec §5.2)
 
 error[DZ0553]: `MUTEX_FROM_A_CALL` must be built from constants
-     ┌─ typeerrors/src/errors.dz:1933:40
+     ┌─ typeerrors/src/errors.dz:1938:40
      │
-1933 │ static MUTEX_FROM_A_CALL: Mutex<i32> = Mutex<i32>(a_runtime_value())
+1938 │ static MUTEX_FROM_A_CALL: Mutex<i32> = Mutex<i32>(a_runtime_value())
      │                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ computed when the program starts
      │
      = help: a `static` starts as a literal, a `const`, `null`, `none`, or a struct, array or variant literal of those; fill it in from `main` if it needs more (spec §7.7)
 
 error[DZ0592]: `touches_a_plain_static` runs on the main thread only, and does not say so
-     ┌─ typeerrors/src/errors.dz:1941:5
+     ┌─ typeerrors/src/errors.dz:1946:5
      │
-1941 │     ERROR_FRAMES += 1
+1946 │     ERROR_FRAMES += 1
      │     ^^^^^^^^^^^^ touches the static `ERROR_FRAMES`
      │
      = help: a function that touches a plain static, or calls one that does or C that needs the main thread, is written `#[main_thread]`, so no other thread ever runs it; or reach the static through a `Mutex` or an atomic (spec §22.5)
 
 error[DZ0592]: `calls_a_main_thread_function` runs on the main thread only, and does not say so
-     ┌─ typeerrors/src/errors.dz:1950:5
+     ┌─ typeerrors/src/errors.dz:1955:5
      │
-1950 │     on_the_main_thread()
+1955 │     on_the_main_thread()
      │     ^^^^^^^^^^^^^^^^^^^^ calls `on_the_main_thread`, which runs on the main thread only
      │
      = help: a function that touches a plain static, or calls one that does or C that needs the main thread, is written `#[main_thread]`, so no other thread ever runs it; or reach the static through a `Mutex` or an atomic (spec §22.5)
 
 error[DZ0593]: `marked_for_nothing` is `#[main_thread]`, and nothing in it needs to be
-     ┌─ typeerrors/src/errors.dz:1953:1
+     ┌─ typeerrors/src/errors.dz:1958:1
      │
-1953 │ #[main_thread]
+1958 │ #[main_thread]
      │ ^^^^^^^^^^^^^^ nothing in the body needs the main thread
      │
      = help: `#[main_thread]` keeps a function off every other thread, so it is written only where the body touches a plain static or calls what does (spec §22.5)
      = note: any function fits a `#[main_thread] fn` type, so the mark is not needed to pass `marked_for_nothing` where one is wanted (spec §22.5)
 
 error[DZ0594]: this function runs on the main thread only, and the function type does not say so
-     ┌─ typeerrors/src/errors.dz:1959:20
+     ┌─ typeerrors/src/errors.dz:1964:20
      │
-1959 │     let _f: fn() = on_the_main_thread
+1964 │     let _f: fn() = on_the_main_thread
      │                    ^^^^^^^^^^^^^^^^^^ a `#[main_thread]` function
      │
      = help: a function type without `#[main_thread]` may be called on any thread, so a function that touches a plain static or C that needs the main thread cannot be one; write the type `#[main_thread] fn(…)`, or store a function that runs anywhere (spec §22.5)
 
 error[DZ0595]: `tick` runs on the main thread only, and `TicksOnce::tick` may run on any
-     ┌─ typeerrors/src/errors.dz:1968:9
+     ┌─ typeerrors/src/errors.dz:1973:9
      │
-1968 │         ERROR_FRAMES += 1
+1973 │         ERROR_FRAMES += 1
      │         ^^^^^^^^^^^^ touches the static `ERROR_FRAMES`
      │
      = help: a call through `TicksOnce::tick` may run on any thread, so what implements it may not need the main thread: reach the static through a `Mutex` or an atomic, or mark `TicksOnce::tick` `#[main_thread]` (spec §22.5)
 
 error[DZ0596]: `Share` cannot be implemented outside the standard library
-     ┌─ typeerrors/src/errors.dz:1978:6
+     ┌─ typeerrors/src/errors.dz:1983:6
      │
-1978 │ impl Share for Pointing {
+1983 │ impl Share for Pointing {
      │      ^^^^^ `Pointing` is `Share` exactly when its fields are
      │
      = help: the compiler works out `Share` from a type's fields, so a type has it by holding what has it; to share a value between threads, hold it in a `Mutex` or an atomic (spec §22.2)
 
 error[DZ0531]: `Pointing` does not implement `Send`
-     ┌─ typeerrors/src/errors.dz:1984:17
+     ┌─ typeerrors/src/errors.dz:1989:17
      │
-1984 │     let mut t = spawn(reads_one, Pointing{})
+1989 │     let mut t = spawn(reads_one, Pointing{})
      │                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `..A` is bounded by `Send`
      │
      = help: its field `at` holds a raw pointer, which may point at anyone's memory: a type is `Send` exactly when everything it holds is, and a raw pointer that is not `own`, a view, an `Rc` or a value whose drop is the main thread's never is; share through a `Mutex` or an atomic instead (spec §22.2)
 
 error[DZ0597]: a statement in `parallel` is one call
-     ┌─ typeerrors/src/errors.dz:2009:18
+     ┌─ typeerrors/src/errors.dz:2014:18
      │
-2009 │         let _m = 1
+2014 │         let _m = 1
      │                  ^ this is not a call
      │
      = help: each line of `parallel { … }` is a call to a function or a method, and the calls run at the same time; work out what they need before the block (spec §22.3)
 
 error[DZ0597]: a call in `parallel` whose result is lost
-     ┌─ typeerrors/src/errors.dz:2010:9
+     ┌─ typeerrors/src/errors.dz:2015:9
      │
-2010 │         doubled(2)
+2015 │         doubled(2)
      │         ^^^^^^^^^^ this returns `i32`
      │
      = help: bind what it returns with `let`, which is there after the block: `let x = f(…)` (spec §22.3)
 
 error[DZ0598]: a call in `parallel` runs on another thread, and this one needs the main thread
-     ┌─ typeerrors/src/errors.dz:2011:9
+     ┌─ typeerrors/src/errors.dz:2016:9
      │
-2011 │         on_the_main_thread()
+2016 │         on_the_main_thread()
      │         ^^^^^^^^^^^^^^^^^^^^ calls `on_the_main_thread`, which runs on the main thread only
      │
      = help: every call in `parallel` but the first runs on a thread of its own, so none may touch a plain static or call C that needs the main thread; call it before or after the block (spec §22.3, §22.5)
 
 error[DZ0599]: `Pointing` may not cross to another thread lent as `&`
-     ┌─ typeerrors/src/errors.dz:2012:24
+     ┌─ typeerrors/src/errors.dz:2017:24
      │
-2012 │         reads_pointing(&p)
+2017 │         reads_pointing(&p)
      │                        ^^ `Pointing` is not `Share`
      │
      = help: an argument lent as `&` is read by another thread while this one may read it too, so its type is `Share`; `Pointing` is not, since its field `at` holds a raw pointer, which may point at anyone's memory (spec §22.2, §22.3)
 
 error[DZ0599]: `Rc<Pointing>` may not cross to another thread lent as `&`
-     ┌─ typeerrors/src/errors.dz:2013:27
+     ┌─ typeerrors/src/errors.dz:2018:27
      │
-2013 │         reads_rc_pointing(&rp)
+2018 │         reads_rc_pointing(&rp)
      │                           ^^^ `Rc<Pointing>` is not `Share`
      │
      = help: an argument lent as `&` is read by another thread while this one may read it too, so its type is `Share`; `Rc<Pointing>` is not, since its value's field `at` holds a raw pointer, which may point at anyone's memory (spec §22.2, §22.3)
 
 error[DZ0599]: `Pointing` may not cross back from another thread as a result
-     ┌─ typeerrors/src/errors.dz:2033:17
+     ┌─ typeerrors/src/errors.dz:2038:17
      │
-2033 │         let p = points()
+2038 │         let p = points()
      │                 ^^^^^^^^ `Pointing` is not `Send`
      │
      = help: a call's result is made on another thread and handed back to this one, so its type is `Send`; `Pointing` is not, since its field `at` holds a raw pointer, which may point at anyone's memory (spec §22.2, §22.3)
 
 error[DZ0510]: fallible call not consumed
-     ┌─ typeerrors/src/errors.dz:2034:17
+     ┌─ typeerrors/src/errors.dz:2039:17
      │
-2034 │         let n = parses("1")
+2039 │         let n = parses("1")
      │                 ^^^^^^^^^^^ a failure cannot be stored, only handled
      │
      = help: add an `or` clause: `let v = f() or return`, or `let v = f() or <fallback>` (spec §9.7)
 
 error[DZ0430]: a pass of `parallel for` writes `total`, which every pass shares
-     ┌─ typeerrors/src/errors.dz:2044:9
+     ┌─ typeerrors/src/errors.dz:2049:9
      │
-2044 │         total += x
+2049 │         total += x
      │         ^^^^^ written by every pass at once
      │
      = help: the passes run at the same time, so each writes only the element it is given; change what the loop needs before or after it, or keep it in the element (spec §22.3)
 
 error[DZ0433]: a pass of `parallel for` reaches `xs`, whose elements the passes write
-     ┌─ typeerrors/src/errors.dz:2045:14
+     ┌─ typeerrors/src/errors.dz:2050:14
      │
-2045 │         x += xs[0]
+2050 │         x += xs[0]
      │              ^^^^^ another pass may be writing what this reads
      │
      = help: each pass reaches the container it loops over only through the element it is given; read what the loop needs from it before the loop (spec §22.3)
 
 error[DZ0431]: `break` would leave a pass of `parallel for`
-     ┌─ typeerrors/src/errors.dz:2047:13
+     ┌─ typeerrors/src/errors.dz:2052:13
      │
-2047 │             break
+2052 │             break
      │             ^^^^^ the other passes are running at the same time
      │
      = help: no pass can stop the others, so a pass ends only by reaching the end of the body or by `continue`; work out what should stop the loop before it, or loop with `for` (spec §22.3)
 
 error[DZ0598]: a pass of `parallel for` runs on another thread, and this needs the main thread
-     ┌─ typeerrors/src/errors.dz:2049:9
+     ┌─ typeerrors/src/errors.dz:2054:9
      │
-2049 │         on_the_main_thread()
+2054 │         on_the_main_thread()
      │         ^^^^^^^^^^^^^^^^^^^^ calls `on_the_main_thread`, which runs on the main thread only
      │
      = help: the passes run on several threads at once, so none may touch a plain static or call C that needs the main thread; do it before or after the loop (spec §22.3, §22.5)
 
 error[DZ0432]: `parallel for` cannot split `HashMapIterMut<i32, i32>` between threads
-     ┌─ typeerrors/src/errors.dz:2051:5
+     ┌─ typeerrors/src/errors.dz:2056:5
      │
-2051 │     parallel for _, &mut age in ages {
+2056 │     parallel for _, &mut age in ages {
      │     ^^^^^^^^ `HashMapIterMut<i32, i32>` is not `ParallelIterate`
      │
      = help: a `parallel for` loops over a range, an array, a slice, or a container whose iterator implements `ParallelIterate`, as a `List`'s does (spec §22.3)
 
 error[DZ0427]: `lends_what_it_reads` cannot lend `xs`
-     ┌─ typeerrors/src/errors.dz:2067:46
+     ┌─ typeerrors/src/errors.dz:2072:46
      │
-2067 │ fn lends_what_it_reads(xs: &List<i32>) lends xs {}
+2072 │ fn lends_what_it_reads(xs: &List<i32>) lends xs {}
      │                                              ^^ taken as `&List<i32>`
      │
      = help: `lends` names a parameter the function can change its caller's memory through, `&mut` or `&mut self`, that a call in a `parallel` block may change; what it owns or only reads needs nothing (spec §22.12)
 
 error[DZ0428]: this function lends `a`, `b`, and the function type allows nothing
-     ┌─ typeerrors/src/errors.dz:2081:81
+     ┌─ typeerrors/src/errors.dz:2086:81
      │
-2081 │     let _f: fn(a: &mut List<i32>, b: &mut List<i32>) kills (a@items, b@items) = lends_both
+2086 │     let _f: fn(a: &mut List<i32>, b: &mut List<i32>) kills (a@items, b@items) = lends_both
      │                                                                                 ^^^^^^^^^^ lends more than the type allows
      │
      = help: a call through a function type puts what it gives on the heap, and keeps its arguments apart, by the type's `lends`: name the parameter there, `fn(w: &mut World) kills w lends w`, or store a function that lends no more (spec §22.12)
 
 error[DZ0429]: this lends `a`, and `Grows::grow` does not
-     ┌─ typeerrors/src/errors.dz:2089:91
+     ┌─ typeerrors/src/errors.dz:2094:91
      │
-2089 │     fn grow(&mut self, a: &mut List<i32>, b: &mut List<i32>) kills a@items, b@items lends a {
+2094 │     fn grow(&mut self, a: &mut List<i32>, b: &mut List<i32>) kills a@items, b@items lends a {
      │                                                                                           ^ more than the method it implements lends
      │
      = help: a call through `Grows::grow` places what it gives by that method's clause, so it would not be on the heap; write the same `lends` on `Grows::grow`, or keep this one's calls apart from a `parallel` block (spec §22.12)
 
 error[DZ0506]: constructor `PrivatelyBuilt::PrivatelyBuilt` is not visible here
-     ┌─ typeerrors/src/errors.dz:2107:14
+     ┌─ typeerrors/src/errors.dz:2112:14
      │
-2101 │     PrivatelyBuilt(start: i32) {
+2106 │     PrivatelyBuilt(start: i32) {
      │     -------------- declared here
      ·
-2107 │     let _s = PrivatelyBuilt(1)
+2112 │     let _s = PrivatelyBuilt(1)
      │              ^^^^^^^^^^^^^^ private constructor
      │
      = help: this constructor is private to `PrivatelyBuilt`; mark it `pub` or `pub(module)` (spec §4)
 
 error[DZ0590]: `PrivatelyBuilt` has no default to build here
-     ┌─ typeerrors/src/errors.dz:2113:9
+     ┌─ typeerrors/src/errors.dz:2118:9
      │
-2113 │     let _s: PrivatelyBuilt
+2118 │     let _s: PrivatelyBuilt
      │         ^^ declared with no value
      │
      = help: a type with constructors is default-built only through one that takes no arguments and is visible here; give the binding a value, `let x = …`, made by a constructor or function of `PrivatelyBuilt` (spec §6.2)
 
 error[DZ0590]: this constructor leaves `inner` with no value
-     ┌─ typeerrors/src/errors.dz:2119:9
+     ┌─ typeerrors/src/errors.dz:2124:9
      │
-2119 │     pub LeavesAFieldEmpty() {
+2124 │     pub LeavesAFieldEmpty() {
      │         ^^^^^^^^^^^^^^^^^ a field whose type has no default to build here
      │
      = help: assign it at the top of the constructor, before any `return`: `inner = …`, or give the field a default where it is declared (spec §6.2)
 
 error[DZ0901]: the pack `..A` is not the last type parameter
-     ┌─ typeerrors/src/errors.dz:2124:15
+     ┌─ typeerrors/src/errors.dz:2129:15
      │
-2124 │ fn pack_first<..A, B>(_b: B) {}
+2129 │ fn pack_first<..A, B>(_b: B) {}
      │               ^^^ a pack before another parameter
      │
      = help: a pack takes every type argument after the fixed ones, so it comes last, and there is at most one (spec §8.7)
 
 error[DZ0902]: `A` is a pack, not a type
-     ┌─ typeerrors/src/errors.dz:2128:24
+     ┌─ typeerrors/src/errors.dz:2133:24
      │
-2128 │ fn pack_alone<..A>(_x: A) {}
+2133 │ fn pack_alone<..A>(_x: A) {}
      │                        ^ a pack written as one type
      │
      = help: a pack stands for several types: write `..A` where several may go, `(..A)` or `fn(..A)`, or take its values as `args: ..A` (spec §8.7)
 
 error[DZ0902]: `T` names no pack, so `..T` is not a type
-     ┌─ typeerrors/src/errors.dz:2130:26
+     ┌─ typeerrors/src/errors.dz:2135:26
      │
-2130 │ fn dots_on_one<T>(_f: fn(..T)) {}
+2135 │ fn dots_on_one<T>(_f: fn(..T)) {}
      │                          ^^^ `..` before a type with no pack in it
      │
      = help: `..` repeats a type once for each type of a pack it names, `..Option<A>` for `<..A>`; a list of known types is written out, `(A, B)` (spec §8.7)
 
 error[DZ0902]: `..A` is not a type of its own
-     ┌─ typeerrors/src/errors.dz:2132:34
+     ┌─ typeerrors/src/errors.dz:2137:34
      │
-2132 │ fn pack_outside_a_list<..A>(_r: &..A) {}
+2137 │ fn pack_outside_a_list<..A>(_r: &..A) {}
      │                                  ^^^ a pack's types outside a list
      │
      = help: `..A` stands for several types, so it is written where several may go: a tuple, `(..A)`, or a function type's parameters, `fn(..A)` (spec §8.7)
 
 error[DZ0902]: element `0` is in the pack `..A`, which has no positions
-     ┌─ typeerrors/src/errors.dz:2135:19
+     ┌─ typeerrors/src/errors.dz:2140:19
      │
-2135 │     let _x = args.0
+2140 │     let _x = args.0
      │                   ^ a pack's element named by position
      │
      = help: how many types `A` holds is up to each call; pass the elements on together, spread: `f(..t)` (spec §8.7)
 
 error[DZ0903]: `add_two` takes a fixed number of arguments, and a pack's is up to each call
-     ┌─ typeerrors/src/errors.dz:2145:20
+     ┌─ typeerrors/src/errors.dz:2150:20
      │
-2145 │     return add_two(..args)
+2150 │     return add_two(..args)
      │                    ^^^^^^ a pack spread into fixed parameters
      │
      = help: a pack is passed on whole, to a function that takes one: a pack parameter, `args: ..T`, or a function value of type `fn(..T)` (spec §8.7)
 
 error[DZ0903]: `..` spreads a tuple that is not a place
-     ┌─ typeerrors/src/errors.dz:2153:22
+     ┌─ typeerrors/src/errors.dz:2158:22
      │
-2153 │     return add_two(..make_two())
+2158 │     return add_two(..make_two())
      │                      ^^^^^^^^^^ not a local, a parameter or a field
      │
      = help: each element is read from the tuple in turn, so the tuple must be kept somewhere: bind it first, `let t = …`, and spread `..t` (spec §8.7)
 
 error[DZ0903]: this pattern cannot be repeated over a pack
-     ┌─ typeerrors/src/errors.dz:2160:17
+     ┌─ typeerrors/src/errors.dz:2165:17
      │
-2160 │     show_each(..format!("{}", args))
+2165 │     show_each(..format!("{}", args))
      │                 ^^^^^^^^^^^^^^^^^^^ a block, a branch or a formatting macro in a pattern
      │
      = help: a pattern repeated per element is made of calls, operators, fields, literals and `or` with a value or a way out, `x or 0`, `x or return`; put the rest in a function the pattern calls (spec §8.7)
 
 error[DZ0902]: `i32?` names no pack, so `..i32?` is not a type
-     ┌─ typeerrors/src/errors.dz:2164:28
+     ┌─ typeerrors/src/errors.dz:2169:28
      │
-2164 │ fn pattern_of_no_pack(_x: (..i32?)) {}
+2169 │ fn pattern_of_no_pack(_x: (..i32?)) {}
      │                            ^^^^^^ `..` before a type with no pack in it
      │
      = help: `..` repeats a type once for each type of a pack it names, `..Option<A>` for `<..A>`; a list of known types is written out, `(A, B)` (spec §8.7)
 
 error[DZ0902]: `per` takes a pack, and `T` is not one
-     ┌─ typeerrors/src/errors.dz:2167:34
+     ┌─ typeerrors/src/errors.dz:2172:34
      │
-2167 │ fn per_no_pack<T>(_x: (..i32 per T)) {}
+2172 │ fn per_no_pack<T>(_x: (..i32 per T)) {}
      │                                  ^ not a pack
      │
      = help: `..R per A` is `R` once for each type of the pack `A`, declared `<..A>` (spec §8.7)
 
 error[DZ0903]: `left` and `right` are tuples of two packs
-     ┌─ typeerrors/src/errors.dz:2175:27
+     ┌─ typeerrors/src/errors.dz:2180:27
      │
-2175 │         return pack_count(..pair_of(&left, &right))
+2180 │         return pack_count(..pair_of(&left, &right))
      │                           ^^^^^^^^^^^^^^^^^^^^^^^^ walked together, but their lengths may differ
      │
      = help: a pattern walks tuples of one pack in step, each as long as the pack is; give the second the first's pack, `(..R per A)`, or repeat the pattern over each on its own (spec §8.7)
 
 error[DZ0903]: this pattern cannot be repeated over a pack
-     ┌─ typeerrors/src/errors.dz:2196:24
+     ┌─ typeerrors/src/errors.dz:2201:24
      │
-2196 │     return int_count(..maybe_of(&args) or { 0 })
+2201 │     return int_count(..maybe_of(&args) or { 0 })
      │                        ^^^^^^^^^^^^^^^^^^^^^^^^ a block, a branch or a formatting macro in a pattern
      │
      = help: a pattern repeated per element is made of calls, operators, fields, literals and `or` with a value or a way out, `x or 0`, `x or return`; put the rest in a function the pattern calls (spec §8.7)
 
 error[DZ0902]: `countof` takes a pack, and `i32` is not one
-     ┌─ typeerrors/src/errors.dz:2200:20
+     ┌─ typeerrors/src/errors.dz:2205:20
      │
-2200 │     return countof(i32)
+2205 │     return countof(i32)
      │                    ^^^ not a pack
      │
      = help: `countof(A)` is how many types the pack `A`, declared `<..A>`, holds; a tuple's length is known where its type is written out (spec §8.7)
 
 error[DZ0905]: `Error` is provided by the language, and is not built with a literal
-     ┌─ typeerrors/src/errors.dz:2206:13
+     ┌─ typeerrors/src/errors.dz:2211:13
      │
-2206 │     let e = Error{ code: 3 }
+2211 │     let e = Error{ code: 3 }
      │             ^^^^^^^^^^^^^^^^ not a literal the language accepts
      │
      = help: build one with `error(code, "…")` (spec §9.2)
 
 error[DZ0501]: expected `fn(&Tick) -> void`, found `fn(&mut Tick) -> void`
-     ┌─ typeerrors/src/errors.dz:2221:27
+     ┌─ typeerrors/src/errors.dz:2226:27
      │
-2221 │     let f: fn(t: &Tick) = Tick::up
+2226 │     let f: fn(t: &Tick) = Tick::up
      │                           ^^^^^^^^ this is `fn(&mut Tick) -> void`
 
 error[DZ0504]: `Fresh::fresh` does not say which type's to call
-     ┌─ typeerrors/src/errors.dz:2242:23
+     ┌─ typeerrors/src/errors.dz:2247:23
      │
-2242 │     let c: FreshBox = Fresh::fresh()
+2247 │     let c: FreshBox = Fresh::fresh()
      │                       ^^^^^^^^^^^^^^ no type
      │
      = help: a trait's function with no receiver is called on a type that implements it: `T::fresh()`, `Self::fresh()` or the type's own name (spec §7.6)
 
 error[DZ0531]: `A` is a `ref` parameter, and `i32` is not a reference
-     ┌─ typeerrors/src/errors.dz:2253:12
+     ┌─ typeerrors/src/errors.dz:2258:12
      │
-2253 │     return ref_count(3)
+2258 │     return ref_count(3)
      │            ^^^^^^^^^^^^ `ref A` takes a `&T` or a `&mut T`
      │
      = help: give it `&i32` to read or `&mut i32` to write: the body is checked once for both, with `A::Target` the `i32` (spec §22.8)
 
 error[DZ0560]: `T` has no associated type `Target`
-     ┌─ typeerrors/src/errors.dz:2257:13
+     ┌─ typeerrors/src/errors.dz:2262:13
      │
-2257 │     let _x: T::Target
+2262 │     let _x: T::Target
      │             ^^^^^^^^^ no bound declares it
      │
      = help: `Target` is the type a reference points at, which a `ref` parameter has: write `ref T`, which then takes only a `&T` or a `&mut T` (spec §22.8)
 
 error[DZ0539]: `Gauged` cannot be implemented for a reference type
-     ┌─ typeerrors/src/errors.dz:2268:6
+     ┌─ typeerrors/src/errors.dz:2273:6
      │
-2268 │ impl Gauged for &mut Reading {
+2273 │ impl Gauged for &mut Reading {
      │      ^^^^^^ `Gauged::measure` takes `self`
      │
      = help: a method call on `&mut Reading` reaches through to `Reading`, so `measure` could not be called; a reference implements only traits whose functions take no `self`, so implement `Gauged` for `Reading`, or wrap the reference in a `view struct` and implement it for that (spec §7.6)
 
 error[DZ0907]: `Rc<i32>` is `Nullable`, so it has no optional
-     ┌─ typeerrors/src/errors.dz:2275:28
+     ┌─ typeerrors/src/errors.dz:2280:28
      │
-2275 │ fn optional_handle(shared: Rc<i32>?) {}
+2280 │ fn optional_handle(shared: Rc<i32>?) {}
      │                            ^^^^^^^^ write `Rc<i32>`
      │
      = help: a `Nullable` type already says it may hold nothing: write it without `?`, and test it with `== null`, `if let` or `or` (spec 5.6)
 
 error[DZ0501]: expected `&List<fn(&mut List<i32>) -> void>`, found `&List<fn(xs: &mut List<i32>) -> void kills xs@items>`
-     ┌─ typeerrors/src/errors.dz:2287:45
+     ┌─ typeerrors/src/errors.dz:2292:45
      │
-2287 │     let _q: &List<fn(xs: &mut List<i32>)> = killing
+2292 │     let _q: &List<fn(xs: &mut List<i32>)> = killing
      │                                             ^^^^^^^ this is `&List<fn(xs: &mut List<i32>) -> void kills xs@items>`
 
 error[DZ0501]: expected `&mut fn(xs: &mut List<i32>) -> void kills xs@items`, found `&mut fn(&mut List<i32>) -> void`
-     ┌─ typeerrors/src/errors.dz:2296:17
+     ┌─ typeerrors/src/errors.dz:2301:17
      │
-2296 │     put_killing(&mut f)
+2301 │     put_killing(&mut f)
      │                 ^^^^^^ this is `&mut fn(&mut List<i32>) -> void`
 
 error[DZ0568]: this function kills `xs@items`, and the function type allows nothing
-     ┌─ typeerrors/src/errors.dz:2303:38
+     ┌─ typeerrors/src/errors.dz:2308:38
      │
-2303 │     let _q: fn(xs: &mut List<i32>) = both[1]
+2308 │     let _q: fn(xs: &mut List<i32>) = both[1]
      │                                      ^^^^^^^ kills more than the type allows
      │
      = help: a function type's `kills` clause is the most a function stored in it may kill, and every call through it relies on that: name the kill in the type, `fn(xs: &mut List<i32>) kills xs@items`, or store a function that kills no more (spec §6.7)
 
 error[DZ0533]: `run` does not match `ClauseRunner::run`
-     ┌─ typeerrors/src/errors.dz:2313:8
+     ┌─ typeerrors/src/errors.dz:2318:8
      │
-2313 │     fn run(&self, _f: fn(xs: &mut List<i32>)) {}
+2318 │     fn run(&self, _f: fn(xs: &mut List<i32>)) {}
      │        ^^^ parameter 1 is `fn(&mut List<i32>) -> void`, but the trait declares `fn(xs: &mut List<i32>) -> void kills xs@items`
      │
      = help: `ClauseRunner` declares `fn run(&self, f: fn(xs: &mut List<i32>) -> void kills xs@items)`
 
 error[DZ0544]: `ClauseDerived::run` does not match the method it overrides
-     ┌─ typeerrors/src/errors.dz:2321:21
+     ┌─ typeerrors/src/errors.dz:2326:21
      │
-2317 │     pub virtual fn run(&self, _f: fn(xs: &mut List<i32>) kills xs@items) {}
+2322 │     pub virtual fn run(&self, _f: fn(xs: &mut List<i32>) kills xs@items) {}
      │                    --- overriding this
      ·
-2321 │     pub override fn run(&self, _f: fn(xs: &mut List<i32>)) {}
+2326 │     pub override fn run(&self, _f: fn(xs: &mut List<i32>)) {}
      │                     ^^^ argument 1 is `fn(&mut List<i32>) -> void` where `ClauseBase::run` has `fn(xs: &mut List<i32>) -> void kills xs@items`
      │
      = help: an override is reached through a `&Base`, which is compiled against the base's signature — so the two must be the same (spec §7.3)
 
 error[DZ0427]: `fn(…)` cannot lend `n`
-     ┌─ typeerrors/src/errors.dz:2326:44
+     ┌─ typeerrors/src/errors.dz:2331:44
      │
-2326 │ fn type_lends_a_value(_f: fn(n: i32) lends n) {}
+2331 │ fn type_lends_a_value(_f: fn(n: i32) lends n) {}
      │                                            ^ taken as `i32`
      │
      = help: `lends` names a parameter the function can change its caller's memory through, `&mut` or `&mut self`, that a call in a `parallel` block may change; what it owns or only reads needs nothing (spec §22.12)
 
 error[DZ0428]: this function lends `xs`, and the function type allows nothing
-     ┌─ typeerrors/src/errors.dz:2336:13
+     ┌─ typeerrors/src/errors.dz:2341:13
      │
-2336 │     fs.push(bump_seen)
+2341 │     fs.push(bump_seen)
      │             ^^^^^^^^^ lends more than the type allows
      │
      = help: a call through a function type puts what it gives on the heap, and keeps its arguments apart, by the type's `lends`: name the parameter there, `fn(w: &mut World) kills w lends w`, or store a function that lends no more (spec §22.12)
 
 error[DZ0908]: `Enum` cannot be implemented
-     ┌─ typeerrors/src/errors.dz:2343:6
+     ┌─ typeerrors/src/errors.dz:2348:6
      │
-2343 │ impl Enum for NotAnEnum {
+2348 │ impl Enum for NotAnEnum {
      │      ^^^^ every enum has `Enum` already, and nothing else can
      │
      = help: an enum's `from_value`, `from_name`, `variants` and `name` come with it; for another type, write those functions in its body (spec §7.4)
 
 error[DZ0514]: `<<` needs integer operands, found `{float}`
-     ┌─ typeerrors/src/errors.dz:2363:22
+     ┌─ typeerrors/src/errors.dz:2368:22
      │
-2363 │     let mut y = x << 2.5
+2368 │     let mut y = x << 2.5
      │                      ^^^ not an integer
 
 error[DZ0514]: `<<=` needs an integer count, found `{float}`
-     ┌─ typeerrors/src/errors.dz:2364:11
+     ┌─ typeerrors/src/errors.dz:2369:11
      │
-2364 │     y <<= 1.5
+2369 │     y <<= 1.5
      │           ^^^ not an integer
 
 error[DZ0514]: `&` cannot mix `u32` and `u64`
-     ┌─ typeerrors/src/errors.dz:2370:12
+     ┌─ typeerrors/src/errors.dz:2375:12
      │
-2370 │     return x & m
+2375 │     return x & m
      │            ^^^^^ operands have different types
      │
      = help: Dazzle has no implicit numeric conversions, not even widening (spec §5.1) — cast one side with `as`
 
 error[DZ0514]: `+=` cannot be applied to `String` with a `bool`
-     ┌─ typeerrors/src/errors.dz:2377:5
+     ┌─ typeerrors/src/errors.dz:2382:5
      │
-2377 │     s += true
+2382 │     s += true
      │     ^ `String` does not implement `AddAssign<bool>`
      │
      = help: `String` takes `char`, `String`, `&str` on the right of `+=` (spec §11.2)
 
 error[DZ0512]: missing field in `HoldsNeeds`
-     ┌─ typeerrors/src/errors.dz:2396:12
+     ┌─ typeerrors/src/errors.dz:2401:12
      │
-2396 │     return HoldsNeeds{ count: 1 }
+2401 │     return HoldsNeeds{ count: 1 }
      │            ^^^^^^^^^^^^^^^^^^^^^^ `inner` not initialised
      │
      = help: a field may be left out when it has a default: its own `= …`, or its type's, which a reference and a type whose constructors all take arguments do not have (spec §6.2)
 
 error[DZ0505]: `i32` has no field or method `signum`
-     ┌─ typeerrors/src/errors.dz:2402:14
+     ┌─ typeerrors/src/errors.dz:2407:14
      │
-2402 │     return n.signum()
+2407 │     return n.signum()
      │              ^^^^^^ not something a number has
      │
      = help: did you mean `sign`?
 
 error[DZ0562]: a tie path ends at the entries of `HashSet<i32>`
-     ┌─ typeerrors/src/errors.dz:2410:43
+     ┌─ typeerrors/src/errors.dz:2415:43
      │
-2410 │ fn scatter(f: &mut Flock) kills f.seen[*].x {
+2415 │ fn scatter(f: &mut Flock) kills f.seen[*].x {
      │                                           ^ nothing further to name
      │
      = help: end the path where it is; it already names all of that memory (spec §6.7)
 
 error[DZ0531]: `<` cannot be applied to `&[]i32`
-     ┌─ typeerrors/src/errors.dz:2416:12
+     ┌─ typeerrors/src/errors.dz:2421:12
      │
-2416 │     return a < b
+2421 │     return a < b
      │            ^^^^^ `&[]i32` does not implement `Ord`
      │
      = help: operators are traits (spec §11.2) — implement it: `impl Ord for &[]i32 { … }`
 
 error[DZ0403]: `s` would be a copy of a `String`, which is not plain data
-     ┌─ typeerrors/src/errors.dz:2421:13
+     ┌─ typeerrors/src/errors.dz:2426:13
      │
-2421 │     let s = names[0]
+2426 │     let s = names[0]
      │             ^^^^^^^^ a copy of the element
      │
      = help: refer to the element with `&`, or `&mut` to change it, and write `.clone()` where a copy is wanted (spec §6.3, §11.2)
 
 error[DZ0403]: this value would be a copy of a `String`, which is not plain data
-     ┌─ typeerrors/src/errors.dz:2429:9
+     ┌─ typeerrors/src/errors.dz:2434:9
      │
-2429 │         names[0]
+2434 │         names[0]
      │         ^^^^^^^^ a copy of the element
      │
      = help: refer to the element with `&`, or `&mut` to change it, and write `.clone()` where a copy is wanted (spec §6.3, §11.2)
 
 error[DZ0403]: this value would be a copy of a `String`, which is not plain data
-     ┌─ typeerrors/src/errors.dz:2431:9
+     ┌─ typeerrors/src/errors.dz:2436:9
      │
-2431 │         names[1]
+2436 │         names[1]
      │         ^^^^^^^^ a copy of the element
      │
      = help: refer to the element with `&`, or `&mut` to change it, and write `.clone()` where a copy is wanted (spec §6.3, §11.2)
 
 error[DZ0501]: this `if`'s arms disagree: `i32` and `&str`
-     ┌─ typeerrors/src/errors.dz:2439:12
+     ┌─ typeerrors/src/errors.dz:2444:12
      │  
-2439 │       } else {
+2444 │       } else {
      │ ╭────────────^
-2440 │ │         "one"
-2441 │ │     }
+2445 │ │         "one"
+2446 │ │     }
      │ ╰─────^ this arm is `&str`
      │  
      = help: every arm of an `if` that gives a value gives the same type; write the type it should be, `let x: T = …`, or convert the arm that differs
 
 error[DZ0910]: the type of `word` is not known here
-     ┌─ typeerrors/src/errors.dz:2448:20
+     ┌─ typeerrors/src/errors.dz:2453:20
      │
-2448 │     let shout = fn(word) { println!("{}", word) }
+2453 │     let shout = fn(word) { println!("{}", word) }
      │                    ^^^^ nothing says what this parameter is
      │
      = help: a closure's parameters take their types from the `view fn` it is passed as; where there is none, write it: `fn(word: T)` (spec §7.8)
 
 error[DZ0501]: expected `fn(i32) -> i32`, found `fn(i32) !-> i32`
-     ┌─ typeerrors/src/errors.dz:2458:33
+     ┌─ typeerrors/src/errors.dz:2463:33
      │
-2458 │     let _f: fn(r: i32) -> i32 = fallible_as_plain_target
+2463 │     let _f: fn(r: i32) -> i32 = fallible_as_plain_target
      │                                 ^^^^^^^^^^^^^^^^^^^^^^^^ this is `fn(i32) !-> i32`
 
 error[DZ0511]: `u32 as char` may make a `char` that is no Unicode scalar value
-     ┌─ typeerrors/src/errors.dz:2464:12
+     ┌─ typeerrors/src/errors.dz:2469:12
      │
-2464 │     return n as char
+2469 │     return n as char
      │            ^^^^^^^^^ may be no character
      │
      = help: `as` never fails, so it converts only a `u8` to a `char`; for a wider integer, `char::from_u32(n)` is a `char?`, `none` for a surrogate or a value past 0x10FFFF: `char::from_u32(n) or '?'` (spec §10.6)
 
 error[DZ0511]: 0xD800 is no Unicode scalar value, so no `char`
-     ┌─ typeerrors/src/errors.dz:2468:12
+     ┌─ typeerrors/src/errors.dz:2473:12
      │
-2468 │     return 0xD800 as char
+2473 │     return 0xD800 as char
      │            ^^^^^^^^^^^^^^ not a character
      │
      = help: a `char` is a Unicode scalar value, up to 0x10FFFF and none of the surrogates 0xD800 to 0xDFFF (spec §5.1)
 
 error[DZ0913]: a range with no end is not a value
-     ┌─ typeerrors/src/errors.dz:2475:13
+     ┌─ typeerrors/src/errors.dz:2480:13
      │
-2475 │     let r = (3..)
+2480 │     let r = (3..)
      │             ^^^^^ this range has no end to hold
      │
      = help: a range with no end is written only where its end is known: `for i in 5..`, which counts until the loop leaves, or `xs[5..]`, which ends at the length. Give this one an end, `5..n` (spec §10.4)
 
 error[DZ0913]: a range with no end is not a value
-     ┌─ typeerrors/src/errors.dz:2482:17
+     ┌─ typeerrors/src/errors.dz:2487:17
      │
-2482 │     for i, x in (3..).indexed() {
+2487 │     for i, x in (3..).indexed() {
      │                 ^^^^^ this range has no end to hold
      │
      = help: a range with no end is written only where its end is known: `for i in 5..`, which counts until the loop leaves, or `xs[5..]`, which ends at the length. Give this one an end, `5..n` (spec §10.4)
 
 error[DZ0914]: `@*` cannot be named here: a `kills` names a place and everything it owns already, so `kills self` says it
-     ┌─ typeerrors/src/errors.dz:2492:40
+     ┌─ typeerrors/src/errors.dz:2497:40
      │
-2492 │     pub fn empty(&mut self) kills self@* {
+2497 │     pub fn empty(&mut self) kills self@* {
      │                                        ^ `@*` here
      │
      = help: `@*` says a result may be anywhere in a value, what it owns included: `-> &T in self@*` (spec §6.7)
 
 error[DZ0439]: `label` returns `&str`, which holds a view, and says no `in`
-     ┌─ typeerrors/src/errors.dz:2499:24
+     ┌─ typeerrors/src/errors.dz:2504:24
      │
-2499 │     fn label(&self) -> &str
+2504 │     fn label(&self) -> &str
      │                        ^^^^ no `in` says where this points
      │
      = help: a method with no body cannot show where in `self` its result is, so it says anywhere: `in self@*`; an implementation may say less (spec §6.7)
 
 error[DZ0915]: `Marker` has no tie `@txt`
-     ┌─ typeerrors/src/errors.dz:2508:33
+     ┌─ typeerrors/src/errors.dz:2513:33
      │
-2508 │     pub Marker(text: &str into @txt) {
+2513 │     pub Marker(text: &str into @txt) {
      │                                 ^^^ no such tie
      │
      = help: `Marker` declares `@text` (spec §6.7)
 
 error[DZ0916]: `marker_size` makes no view struct for `into @text` to fill
-     ┌─ typeerrors/src/errors.dz:2513:33
+     ┌─ typeerrors/src/errors.dz:2518:33
      │
-2513 │ fn marker_size(text: &str into @text) -> usize {
+2518 │ fn marker_size(text: &str into @text) -> usize {
      │                                 ^^^^ no view struct is made here
      │
      = help: `into @t` is written on a constructor's parameter, or on a function's whose result is a view struct, and says which of its ties the argument fills (spec §6.7)
 
 error[DZ0531]: `Smaller<i64>` does not implement `Order<i32>`
-     ┌─ typeerrors/src/errors.dz:2522:12
+     ┌─ typeerrors/src/errors.dz:2527:12
      │
-2522 │     return r.ahead_of(&2, &Smaller<i64>{})
+2527 │     return r.ahead_of(&2, &Smaller<i64>{})
      │            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `O` is bounded by `Order<i32>`
      │
      = help: implement it: `impl Order<i32> for Smaller<i64> { … }` (spec §7.6)
 
 error[DZ0918]: `#load` takes the path of a file, as one string literal
-     ┌─ typeerrors/src/errors.dz:2551:18
+     ┌─ typeerrors/src/errors.dz:2556:18
      │
-2551 │     return #load(path)
+2556 │     return #load(path)
      │                  ^^^^ not a string literal
      │
      = help: write the path out: `#load("data/file.txt")`, from the directory of this source file; it is read when the program is built (spec §12.7)
 
 error[DZ0919]: cannot read `../data/nowhere.bin`: there is no such file
-     ┌─ typeerrors/src/errors.dz:2556:24
+     ┌─ typeerrors/src/errors.dz:2561:24
      │
-2556 │     return #load_bytes("../data/nowhere.bin")
+2561 │     return #load_bytes("../data/nowhere.bin")
      │                        ^^^^^^^^^^^^^^^^^^^^^ this file
      │
      = note: looked for at typeerrors/src/../data/nowhere.bin
      = help: a path is read from the directory of the source file that names it (spec §12.7)
 
 error[DZ0920]: `../data/not_text.bin` is not UTF-8 text
-     ┌─ typeerrors/src/errors.dz:2561:18
+     ┌─ typeerrors/src/errors.dz:2566:18
      │
-2561 │     return #load("../data/not_text.bin")
+2566 │     return #load("../data/not_text.bin")
      │                  ^^^^^^^^^^^^^^^^^^^^^^ `#load` reads text
      │
      = note: looked for at typeerrors/src/../data/not_text.bin

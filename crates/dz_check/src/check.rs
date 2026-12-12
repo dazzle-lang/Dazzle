@@ -5492,14 +5492,23 @@ impl<'a, 'c> Body<'a, 'c> {
     /// The other coercion that needs a node is reading a `&T` where a `T` is wanted: it
     /// copies the referent (spec §5.2, §18.35). Made explicit as a `Deref` so flow sees the
     /// read — and reports `DZ0402` when `T` is move-only — and codegen sees the copy.
+    /// Whether `expected` is a `const &str` or a `(const &str)?`, where text that never dies
+    /// keeps its type (spec §5.3, T-0611).
+    fn wants_const_str(&self, expected: Option<&Ty>) -> bool {
+        match expected.map(|t| self.subst(t)) {
+            Some(Ty::ConstStr) => true,
+            Some(Ty::Optional(inner)) => *inner == Ty::ConstStr,
+            _ => false,
+        }
+    }
+
     fn expr(&mut self, e: &Expr, expected: Option<&Ty>) -> Checked {
         let mut checked = self.expr_inner(e, expected);
         // A `const &str` read where no `const &str` is wanted is a plain `str`: one C++ type,
         // so nothing converts, and every operation on text applies (spec §5.3). Where a place
         // of it is written, its type is kept (`assign`, `&mut`).
-        if checked.ty == Ty::ConstStr
-            && !matches!(expected.map(|t| self.subst(t)), Some(Ty::ConstStr))
-        {
+        // A `(const &str)?` wants one too, which becomes its optional (T-0611).
+        if checked.ty == Ty::ConstStr && !self.wants_const_str(expected) {
             self.hir.set_expr_type(checked.id, Ty::Str);
             checked.ty = Ty::Str;
         }
@@ -5607,8 +5616,9 @@ impl<'a, 'c> Body<'a, 'c> {
             ExprKind::Str(text) => {
                 let ty = match expected.map(|t| self.subst(t)) {
                     Some(t @ (Ty::CStr | Ty::ConstCStr | Ty::RawCStr)) => t,
-                    // And a `const &str` wherever one is wanted: it never dies (spec §5.3).
-                    Some(Ty::ConstStr) => Ty::ConstStr,
+                    // And a `const &str` wherever one is wanted, or a `(const &str)?`: it
+                    // never dies (spec §5.3, T-0611).
+                    _ if self.wants_const_str(expected) => Ty::ConstStr,
                     _ => Ty::Str,
                 };
                 let kind = hir::ExprKind::Str(decode_string_literal(text));
@@ -5617,7 +5627,7 @@ impl<'a, 'c> Body<'a, 'c> {
             ExprKind::RawStr(text) => {
                 let ty = match expected.map(|t| self.subst(t)) {
                     Some(t @ (Ty::CStr | Ty::ConstCStr | Ty::RawCStr)) => t,
-                    Some(Ty::ConstStr) => Ty::ConstStr,
+                    _ if self.wants_const_str(expected) => Ty::ConstStr,
                     _ => Ty::Str,
                 };
                 let kind = hir::ExprKind::Str(decode_raw_string_literal(text));

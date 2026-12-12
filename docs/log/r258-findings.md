@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A string literal is a `(const &str)?` where one is wanted (T-0611; 2026-12-12)
+
+A literal returned, bound, passed, pushed or stored as a `(const &str)?` was DZ0501: a literal
+took `const &str` only where exactly that was expected, and a `const &str` read elsewhere
+became a `&str`, and neither looked inside an optional. Both do now. The mismatch also spelt the
+type `const &str?`; optionals of the `const` and C text types are parenthesised as written.
+
 ## `or unreachable` names its line (T-0575; 2026-12-12)
 
 §9.4 says a failed `or unreachable` panics naming its line, and it printed only `panic: reached

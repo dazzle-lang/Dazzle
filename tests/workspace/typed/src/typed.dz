@@ -70,6 +70,38 @@ fn literals_take_their_context() {
     let h: usize = 0
 }
 
+// A string literal is a `(const &str)?` wherever one is wanted, as it is a `const &str`: returned,
+// bound, passed, pushed and stored, and so is a constant (spec §5.3, T-0611).
+pub struct TextTag {
+    pub label: (const &str)? = none
+}
+
+const PLAIN_LABEL: const &str = "plain"
+
+fn label_of(n: i32) -> (const &str)? {
+    if n < 0 {
+        return none
+    }
+    if n == 0 {
+        return PLAIN_LABEL
+    }
+    return "positive"
+}
+
+fn label_len(l: (const &str)?) -> usize {
+    let t = l or return 0
+    return t.len()
+}
+
+fn literals_as_optional_const_text() -> usize {
+    let a: (const &str)? = "bound"
+    let held = TextTag{ label: "stored" }
+    let mut all: List<(const &str)?>
+    all.push("pushed")
+    let given = label_len(a) + label_len("passed") + label_len(label_of(1))
+    return given + label_len(held.label) + all.len()
+}
+
 // Text and a slice that may be absent are a reference or nothing, as `(&T)?` is: `or` and
 // `if let` take one apart in safe code, a parameter as a local (spec §5.6, D-0138, T-0572).
 fn optional_views(text: (&str)?, xs: (&[]i32)?) -> usize {
