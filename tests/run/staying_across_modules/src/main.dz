@@ -35,7 +35,7 @@ fn summed() -> usize {
     return n
 }
 
-// Kept by `report::file` in a list that outlives this function: on the heap.
+// Kept by `report::file` in a list that outlives this function: in that list's home.
 fn filed(into: &mut List<List<String>>) -> usize kills into@items {
     let mut kept = List<String>()
     kept.push(String::from("filed, long enough to need memory"))

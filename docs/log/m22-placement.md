@@ -1561,3 +1561,34 @@ on Windows (clang, `--release`, 7 runs a side): time moved up to 2% (an earlier 
 peak 0.1 MiB, faults a few dozen. So time is judged past 3% on Windows; on Linux
 `--instructions` is finer. Made after this session's trades had no rule to settle them:
 T-0550 bought 6% for 1.25 MiB, `SHARED_GROW_SPARE` 9% for 3 MiB.
+
+## `take` leaves `x` empty in its own home (T-0566; 2026-12-12)
+
+The user's call on T-0564's finding: what `take(&mut x)` leaves goes where `x` was placed, not
+on the heap. `take`'s `let fresh: T` had no expression, since for a type parameter the checker
+had no constructor to call, so placement never saw it and the C built the instance's field
+defaults, the heap's allocator among them. It is now `ExprKind::Defaults`, a site built in each
+instance as `let x: U` is where `U` is written, its no-argument constructor run with its
+defaults given (it took only the field defaults before), and placed: a function's
+`sends v to x` now places `v` in the home of what `x` lends, as a method's `sends v to self`
+did, and a `let` handed to a function call, returned or not, counts as surely given. `take`'s
+default is "home: where `x` lives", `x->m_allocator` for a list.
+
+The peak the task feared in `main`'s region did not come: slots and the discard reuse what each
+frame drops, and the queue there beat the heap at once. It came in a region that recurs. A
+level's region held its queue, taken and refilled each frame: 412 MiB by the level's 100th
+frame, against the heap's 10.8, because the emptied list grew at the top, moved up past the
+labels pushed between its events, while each frame's batch was dropped below it, and a
+recurring region keeps its holes until it ends. So
+in a region that recurs and holds a hole of 64 KiB or more, a big array growing in place now
+moves to a slot, as T-0522 made it do in a region opened once. `double_buffer`, a new bench
+program in all three languages, is that queue: 2.7 s to 1.3 s in a level's region at 11.8 MiB
+against 10.8, and 2.6 s to 1.4 s in `main`'s at 8.7 against 10.1, a million page faults to
+five thousand. No other program moved. `region_stack`'s rule 11 holds the allocator's part:
+150 MiB without it.
+
+The suite found the region check behind the proposer: it followed a value into its home
+only through a method's `sends v to self`, and now reads a function's `sends v to x` too, so
+`staying_across_modules`' list given to `report::file` is built where the list it is filed in
+lives. `DZ0590`, a generic `let x: T` instanced with a type that has no defaults, looked for a
+`let` with no value; `take`'s has one now, and `dz_mono` reads it as none.

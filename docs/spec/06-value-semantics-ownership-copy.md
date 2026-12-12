@@ -197,7 +197,9 @@ the value `x` holds and leaves `x` at its defaults, as a moved-from local is lef
 `kept.push(take(&mut level))`, not a copy of it. Each says `kills x` in its signature, so a
 reference into the old value ends with the call (§6.7). `take` needs `x`'s type to have
 defaults where it is called (§6.2, `DZ0590` at the call); `replace` does not. They are Rust's
-`mem::take` and `mem::replace`. `[DECIDED — D-0141]`
+`mem::take` and `mem::replace`. What `take` leaves is built in `x`'s own home (§14.6, D-0097):
+a list in a region is emptied there, and grows there again, as an event queue taken and
+refilled every frame does. `[DECIDED — D-0141]`
 
 **`move(x)` is not written any more** (`DZ0423`, whose fix removes it). It was how a value was
 moved before values moved by default; `move` stays a reserved word, so old code gets that

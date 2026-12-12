@@ -158,7 +158,12 @@ next array, bumped at the new top, never took. An ECS whose world was in `main`'
 its systems replacing a 2 MB list each frame, took heap chunks doubling to 165 MiB, a commit
 of 604 MiB in 200 frames; with this, 93 MiB, and 22 thousand page faults against 136
 thousand. A region that recurs takes its whole chunk back at its end, so there an array
-still grows in place.
+still grows in place, unless the region holds a hole of `SCOPE_BIG` or more
+(`holds_big_hole`): then its opening frees big arrays as it goes, and what the array bumps at
+the top stays until that opening ends, which may be a level of frames away. An event queue
+in a level's region, taken and refilled every frame (`take` leaves it empty in its own home,
+§6.4), held every frame's queue, 412 MiB by a level's 100th frame; with this, 11.8 MiB, the
+heap's 10.8, in half the time (`double_buffer`, T-0566).
 
 - The array starts after `SCOPE_SLOT_HEADER` (64 bytes: the region's slots before and after
   this one, a list that starts at word 2 of the region's current chunk), 64 so what follows
@@ -414,6 +419,7 @@ The retention rules, each a line of `tests/run/region_stack` or another program'
 | Arrays in slots start at different offsets modulo 4 KiB (section 4) | `region_stack`: "arrays in slots start apart" |
 | The last allocation grows in place past 16 KiB (section 2) | `region_arena`: "into large true" |
 | A big array in a long-lived region grows in a slot, so a list rebuilt every frame stays bounded (section 4) | `region_stack`: "a long-lived region keeps a list rebuilt every frame bounded" |
+| In a region that recurs and holds a big hole, a big array grows in a slot, so a queue taken every frame stays bounded (section 4) | `region_stack`: "a recurring region keeps a queue taken every frame bounded" |
 | A one-off region's big holes give their pages back, `SCOPE_DISCARD` (section 5) | `region_stack`: "a one-off map holds its last table", and "a recurring map keeps its holes" |
 | A shared region, grown by sixteen threads at once, holds what each built and frees it all (section 11) | `shared_region`: every line |
 | A thread's stack goes as it ends, on a thread C started (section 6) | `foreign_thread_regions`: "address space kept", "memory kept" |

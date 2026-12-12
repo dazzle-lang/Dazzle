@@ -1967,6 +1967,11 @@ impl<'a, 'c> Body<'a, 'c> {
     /// D-0115). `let xs: List<u8>` is `List<u8>()`, and so is a field `items: List<u8>`
     /// left at its default. `None` for a type built from its fields' defaults.
     fn default_built(&mut self, t: &Ty, span: Span) -> Option<Checked> {
+        // A type parameter's is built in each instance as its type's is, and placed: what
+        // `take` leaves behind stays in the home of what it empties (T-0566).
+        if let Ty::Param(_) = t {
+            return Some(self.hir.expr(span, t.clone(), hir::ExprKind::Defaults));
+        }
         let Ty::Named { sym, args } = t else { return None };
         let Some(index) = default_ctor(self.cx, t, self.self_ty) else {
             // One with no constructors, and a field of a struct's type, is `T{}`: each field

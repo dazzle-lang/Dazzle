@@ -24,6 +24,13 @@ in `std` with `move_out` and `construct` through a pointer, as a container moves
 (§14.3). `D-0106` proposed `take(self.name)` and left it to the implementation; this is it,
 taking `&mut`.
 
+**`x` left in its own home** (the user, 2026-12-11, [T-0566](../tasks/T-0566-take-leaves-x-empty-in-its.md):
+"it shouldn't move to the heap"). The defaults `take` leaves were built where nothing placed
+them, on the heap, so a list in a region moved to the heap halfway through its life while
+the checker and `dz placements` still named its region. They are built in `x`'s home, as any
+value `sends` hands to `x` is (D-0097). Where memory goes is not what a program means, so it
+has no §21 row.
+
 **A reference to an optional compares with `none`** (row 2). `kept[i] != none` on a
 `List<Level?>` was `DZ0521`: `kept[i]` is a reference to the optional, and `none` asked for
 an optional. The user chose to make it valid, over keeping it an error with a better

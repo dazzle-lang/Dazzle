@@ -805,6 +805,7 @@ impl Frees<'_, '_> {
             | K::EnumVariant { .. }
             | K::TypeQuery { .. }
             | K::DefaultArg(_)
+            | K::Defaults
             | K::SpreadRest { .. }
             | K::Break(_)
             | K::Continue(_) => true,
@@ -1323,6 +1324,13 @@ impl Whole<'_, '_> {
         let mut ok = true;
         for s in (0..body.stmts.len() as u32).map(StmtId) {
             match body.stmt(s).kind {
+                // A type parameter's defaults (T-0566): as a `let` with no value, since what
+                // an instance builds is out of sight here.
+                hir::StmtKind::Let { local: Some(x), init: Some(i) }
+                    if x == l && matches!(body.expr(i).kind, hir::ExprKind::Defaults) =>
+                {
+                    ok = false;
+                }
                 hir::StmtKind::Let { local: Some(x), init: Some(i) } if x == l => {
                     bound = true;
                     ok &= self.value(i, false);

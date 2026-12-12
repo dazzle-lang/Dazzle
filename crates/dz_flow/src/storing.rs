@@ -816,6 +816,8 @@ pub(crate) fn owns(table: &TypeTable, ty: &Ty) -> bool {
 /// call given the local itself, `move(x)`, and no statement between them ends the
 /// pass (`break`, `continue`) or gives the local a new value, which would drop this one
 /// while its region kept the memory. A `return` ends every pass, so it does not count.
+/// The call may be a function's, `replace(x, fresh)`, and returned, as `take`'s is
+/// (T-0566): whatever the function does with it, it does on every pass that gets there.
 ///
 /// A list built over several statements and then pushed is the case:
 ///
@@ -838,7 +840,12 @@ pub(crate) fn stored_after_let(body: &Body, top: ExprId) -> Option<(ExprId, usiz
     let at = block.stmts.iter().position(|t| *t == s)?;
     for &t in &block.stmts[at + 1..] {
         if let hir::StmtKind::Expr(e) = body.stmt(t).kind {
-            if let hir::ExprKind::Call { callee: Callee::Method { .. }, args } = &body.expr(e).kind
+            let e = match body.expr(e).kind {
+                hir::ExprKind::Return(Some(v)) => v,
+                _ => e,
+            };
+            if let hir::ExprKind::Call { callee: Callee::Method { .. } | Callee::Fn { .. }, args } =
+                &body.expr(e).kind
             {
                 // Only `move(x)`: `x` alone is a copy, and the original still dies here. It may
                 // be moved in as part of a literal the call is given, `push(Member{ key: k,

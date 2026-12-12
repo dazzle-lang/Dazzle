@@ -272,11 +272,11 @@ fn main() {
     spawn(outer_grows, stack, shows).join()
     spawn(world_of_boxes, slots).join()
     spawn(world_of_lists, slots).join()
+    spawn(level_of_frames, slots).join()
 }
 
-/// The second site of rule 7: its line and the length of its name put its key in `frame_a`'s
-/// slot. A line added above either moves it out, and `dz_c`'s `region_sites` test then fails
-/// and says so (T-0554): T-0495 did, and this printed `true` for a day with the rule broken.
+/// The second site of rule 7, its key in `frame_a`'s slot by its line and its name's length:
+/// a line added above moves it, which `dz_c`'s `region_sites` test catches (T-0554, T-0566).
 fn second_frame_sharing_a_slot() -> i32 {
     let mut xs = List<Page>()
     return fill(&mut xs, PAGES)
@@ -414,4 +414,62 @@ fn world_of_lists(slots: bool) {
     let grew = native::committed_mib() - base
     eprintln!("a world of lists: {} frames, {} kept, grew {} MiB", steps, seen[0].len(), grew)
     println!("a long-lived region keeps a list rebuilt every frame bounded {}", !slots || grew < 8)
+}
+
+/// Rule 11's event: 48 bytes, so a frame's 60,000 are about 3 MiB, and every sixteenth has a
+/// label long enough to need memory.
+struct Event {
+    pub kind:  u64 = 0
+    pub frame: u64 = 0
+    pub a:     u64 = 0
+    pub label: String = String()
+}
+
+/// A level of rule 11: its queue in this call's region, taken every frame and refilled, as
+/// a game's event queue is. A labelled event's label goes where the queue lives, between
+/// its pushes, so the queue cannot grow in place; handling one queues another for the next
+/// frame. What the process committed past its tenth frame by its last, and the events
+/// handled.
+fn level_of_events(frames: usize) -> (i32, u64) {
+    let mut queue = List<Event>()
+    let mut base = native::committed_mib()
+    let mut handled: u64 = 0
+    for frame in 0..frames {
+        if frame == 10 {
+            base = native::committed_mib()
+        }
+        for i in 0..60000 {
+            if i % 16 == 0 {
+                let label = String::from("a label long enough to need memory")
+                queue.push(Event{ kind: 1, frame: frame as u64, a: i as u64, label: label })
+            } else {
+                queue.push(Event{ kind: 0, frame: frame as u64, a: i as u64 })
+            }
+        }
+        let batch = take(&mut queue)
+        for &e in &batch {
+            if e.kind == 1 {
+                queue.push(Event{ kind: 2, frame: frame as u64, a: e.a })
+            }
+        }
+        handled += batch.len() as u64
+    }
+    return (native::committed_mib() - base, handled)
+}
+
+/// 11. A region that recurs, whose opening lives many frames, keeps an event queue taken and
+/// refilled every frame the size of one (T-0566). `take` leaves the queue empty in its own
+/// home, this region, where it grows again each frame, moved up past the labels pushed
+/// between, while the last frame's batch is dropped below it, a hole. A region that recurs
+/// grew an array at its top, since it takes its whole chunk back at its end; but that end is
+/// a level away, and the holes stayed: 150 MiB by the second level's last frame. Now a big
+/// array growing in a region that holds
+/// a big hole moves to a slot, as in one that has not ended before, and the slot the
+/// dropped batch gives back is the next frame's. The first level opens the site once; the
+/// second is the one that recurs.
+fn level_of_frames(slots: bool) {
+    let (_, first) = level_of_events(60)
+    let (grew, handled) = level_of_events(60)
+    eprintln!("a level of events: {} and {} handled, the second grew {} MiB", first, handled, grew)
+    println!("a recurring region keeps a queue taken every frame bounded {}", !slots || grew < 8)
 }

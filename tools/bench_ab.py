@@ -122,7 +122,9 @@ def instructions(cmd):
 # The inputs a program's other forms (`forms_args.txt`) follow: its defaults, spelled out,
 # since a form's arguments come after them. `ecs_frames`' world in a region showed T-0522's
 # and T-0551's costs where its default form, lent to threads, showed nothing.
-FORM_INPUT = {"ecs_frames": ["60000", "200"]}
+# `double_buffer`'s queue in `main`'s region, which lives the whole run, is where a list
+# emptied by `take` in its own home could grow where the heap stayed flat (T-0566).
+FORM_INPUT = {"ecs_frames": ["60000", "200"], "double_buffer": ["100"]}
 
 
 def forms(program):

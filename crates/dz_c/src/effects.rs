@@ -63,7 +63,12 @@ pub(crate) fn expr_effects(body: &hir::Body, e: ExprId) -> bool {
     let fields = |fs: &[Option<ExprId>]| fs.iter().any(opt);
     let blk = |b: &Option<BlockId>| b.is_some_and(|b| block_effects(body, b));
     match &body.expr(e).kind {
-        K::Call { .. } | K::Builtin { .. } | K::Formatted { .. } | K::Guarded { .. } => true,
+        // A type parameter's defaults may run a constructor.
+        K::Call { .. }
+        | K::Builtin { .. }
+        | K::Formatted { .. }
+        | K::Guarded { .. }
+        | K::Defaults => true,
         K::Error
         | K::SpreadRest { .. }
         | K::Int(_)

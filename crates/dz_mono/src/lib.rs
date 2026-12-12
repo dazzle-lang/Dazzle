@@ -1117,8 +1117,15 @@ impl Worklist<'_> {
             }
         }
         for s in &b.stmts {
-            if let StmtKind::Let { local: Some(l), init: None } = &s.kind {
-                self.refuse_default_binding(b, *l);
+            // `let x: T` for a type parameter is a `Defaults` expression (T-0566).
+            match &s.kind {
+                StmtKind::Let { local: Some(l), init: None } => self.refuse_default_binding(b, *l),
+                StmtKind::Let { local: Some(l), init: Some(e) }
+                    if matches!(b.expr(*e).kind, ExprKind::Defaults) =>
+                {
+                    self.refuse_default_binding(b, *l)
+                }
+                _ => {}
             }
         }
         // `for x in it` calls the iterator's `valid`, `get` and `advance` (spec §10.4).

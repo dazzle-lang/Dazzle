@@ -1,0 +1,9 @@
+[module]
+name    = "double_buffer"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

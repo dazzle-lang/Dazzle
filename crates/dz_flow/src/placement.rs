@@ -1407,6 +1407,8 @@ fn place_body(inputs: &Inputs, body: &Body, proposer: Proposer) -> Option<BodyPl
             found.push((e, c));
         } else if let Some(c) = placed_literal(table, res, results, body, e) {
             found.push((e, c));
+        } else if let Some(c) = placed_defaults(body, e) {
+            found.push((e, c));
         } else if copied(table, res, body, e) {
             copies.push(e);
         }
@@ -1608,6 +1610,24 @@ fn placed_literal(
         result: true,
         rc: false,
         name: format!("{}{{…}}", res.symbol(*sym).name),
+    })
+}
+
+/// `let x: T` for a type parameter `T` (T-0566): a site in every instance, placed as a
+/// literal at its defaults is. An instance whose type keeps no allocator builds it as it
+/// would anywhere, and the placement goes unused; one that keeps one builds it there, so
+/// `take`'s emptied value is in the home of what it empties, not on the heap. A `view T` is
+/// placed as a reference is, and has nothing to build.
+fn placed_defaults(body: &Body, e: ExprId) -> Option<Callable> {
+    let node = body.expr(e);
+    let hir::ExprKind::Defaults = node.kind else { return None };
+    let Ty::Param(p) = node.ty.peeled() else { return None };
+    (!p.view).then(|| Callable {
+        arg: 0,
+        std: true,
+        result: true,
+        rc: false,
+        name: format!("{}{{…}}", p.name),
     })
 }
 
@@ -2719,6 +2739,40 @@ impl<'a> Cx<'a> {
         (sends && home_path(self.table, self.body.ty(recv)).is_some()).then_some(input)
     }
 
+    /// The same for a function, which hands argument `arg` to another of its parameters by
+    /// its `sends` clause (T-0566): `replace(x, v)`, `sends v to x`, builds `v` in the home
+    /// of what `x` lends, when the argument given for `x` is a path of a parameter of this
+    /// body. Its type may be a type parameter, whose home an instance reads if its type
+    /// keeps one (`dz_c`'s `home_placement`), and builds on the heap if not.
+    fn home_argument(
+        &self,
+        callee: &Callee,
+        args: &[ExprId],
+        arg: usize,
+    ) -> Option<(ExprId, LocalId)> {
+        let Callee::Fn { .. } = callee else { return None };
+        let sig = self.callee_sig(callee)?;
+        let param = &sig.params.get(arg)?.name;
+        let to = sig.sends.iter().find(|s| {
+            s.what.root.name == *param && s.what.steps.is_empty() && s.to.steps.is_empty()
+        })?;
+        let j = sig.params.iter().position(|p| p.name == to.to.root.name)?;
+        let recv = *args.get(j)?;
+        let mut e = recv;
+        let input = loop {
+            match self.body.expr(e).kind {
+                hir::ExprKind::Local(l) if self.body.params.contains(&l) => break l,
+                hir::ExprKind::Field { base, .. }
+                | hir::ExprKind::TupleIndex { base, .. }
+                | hir::ExprKind::Deref(base) => e = base,
+                _ => return None,
+            }
+        };
+        let ty = self.body.ty(recv);
+        let generic = matches!(ty.peeled_refs(), Ty::Param(p) if !p.view);
+        (generic || home_path(self.table, ty).is_some()).then_some((recv, input))
+    }
+
     /// A value given to the container `recv`'s home: there, when it is given on every call
     /// of this body that makes it, so the home holds no more than the container keeps.
     fn home_target(&self, recv: ExprId, input: LocalId, direct: bool) -> Proposal {
@@ -2733,11 +2787,16 @@ impl<'a> Cx<'a> {
     /// Whether the value `top` a `let` keeps is moved, as surely as an argument, into a call
     /// on the receiver `recv` ([`crate::storing::stored_after_let`]).
     fn surely_stored_into(&self, top: ExprId, recv: ExprId) -> bool {
-        let Some((call, _)) = crate::storing::stored_after_let(self.body, top) else {
+        let Some((call, i)) = crate::storing::stored_after_let(self.body, top) else {
             return false;
         };
-        matches!(&self.body.expr(call).kind,
-            hir::ExprKind::Call { callee: Callee::Method { recv: r, .. }, .. } if *r == recv)
+        match &self.body.expr(call).kind {
+            hir::ExprKind::Call { callee: Callee::Method { recv: r, .. }, .. } => *r == recv,
+            hir::ExprKind::Call { callee: callee @ Callee::Fn { .. }, args } => {
+                self.home_argument(callee, args, i).is_some_and(|(r, _)| r == recv)
+            }
+            _ => false,
+        }
     }
 
     /// Whether the value `top`, which a `let` keeps, reaches `container` on every pass as
@@ -2824,6 +2883,9 @@ impl<'a> Cx<'a> {
             if let Some(input) = self.home_receiver(*recv, callee, i) {
                 return Some(Escape::IntoHome { recv: *recv, input, direct: depth == 0 });
             }
+        }
+        if let Some((recv, input)) = self.home_argument(callee, args, i) {
+            return Some(Escape::IntoHome { recv, input, direct: depth == 0 });
         }
         // Inferred from the callee's body, where it also says whether every call keeps it;
         // for a call that reaches no one body, the callee's `sends` says it is stored, but not

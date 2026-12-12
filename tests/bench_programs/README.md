@@ -2,7 +2,7 @@
 
 `tests/bench` compares Dazzle and C++ one construct at a time: an indexed load, a
 destructor, a virtual call. That shows the constructs compile to the same thing. It does not
-show what a *program* costs. These do: fourteen programs a C++ programmer would recognise as
+show what a *program* costs. These do: sixteen programs a C++ programmer would recognise as
 real work, each written in Dazzle, C++ and Rust, idiomatically, and timed end to end (T-0090).
 `nbody` is the one that runs on every core. The last five were written for how Dazzle's
 regions keep their memory (T-0471, T-0476) and given their C++ and Rust halves after, so
@@ -27,6 +27,7 @@ shows as a ratio that moved (T-0075).
 | `parse_then_build` | 2,000,000 small strings built and summed in a function, as parsing a file might, then 2,000,000 more the program keeps | many small temporaries in a region, then data kept on the heap: whether the first's memory is held while the second grows |
 | `short_threads` | 20,000 threads started one after another, each filling a list of 1,000 numbers and adding its sum to an atomic total (T-0476) | what a thread's memory costs it to start and end; `std::thread` and `thread::spawn` in the C++ and Rust halves |
 | `ecs_frames` | the ECS as `examples/ecs`'s README teaches it: 60,000 units for 200 frames, on a copy of `ecs`'s library with no `#[inline]` and systems that may lend the world to threads; one system runs movement, ageing and healing at once in a `parallel` block, each given only its query, another builds a snapshot of every unit and a count per cell fresh each frame and stores them in the world, replacing the last; units hurt by enemies in their cell or past their lifespan are replaced, about 1,500 a frame (T-0524) | a world lent to a `parallel` block (spec §22.12), and so built in a shared region with every list made for it (D-0161; on the heap until r252, T-0521); a 1.2 MB list made and stored each frame, dropping the last (T-0522); a library's small methods called across modules unmarked (T-0523). The C++ and Rust halves share `ecs`'s libraries (Rust's copied) and run the three systems on threads of their own, `std::thread` and `std::thread::scope`. The Dazzle half has five more forms, held against each other by `tools/bench_ecs_frames.py` (below), two of them a command buffer the systems ask instead of growing the world, so the lent world stays in a region (`buffered`, T-0549); `forms_args.txt` has the test suite check each prints the default's checksum |
+| `double_buffer` | a game's event queue as a double buffer: 8 levels of 100 frames, each spawning 30,000 to 50,000 events into the queue, taking them all with `take` and handling them, which queues deaths and respawns for the next frame into the list just emptied (T-0566) | `take` on a list in a region, which leaves it empty in its own home, refilled the same frame while the taken batch is alive and dropped after; `level` (the default) makes the queue in a function's region, which recurs once a level, and `run` in `main`'s, which lives the whole run. The C++ and Rust halves take with `std::exchange` and `mem::take`, on the heap |
 
 Each program is a folder: `src/main.dz` and `dazzle.toml` are the Dazzle half,
 `main.cpp` is the C++ half, and `rust/` is the Rust half, a Cargo crate.
