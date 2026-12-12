@@ -302,6 +302,12 @@ fn unbounded_has_no_members<T>(a: T) -> i32 {
     return a.count
 }
 
+// §11.2: an operator is a trait, which a `T` has only by its bound; the help adds the bound,
+// not an `impl` (T-0593).
+fn unbounded_compared<T>(a: T, b: T) -> bool {
+    return a > b
+}
+
 // §8.1: a bound must name a trait.
 fn bound_is_not_a_trait<T: Layer>(a: T) -> i32 {
     return 0

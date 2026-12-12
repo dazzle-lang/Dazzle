@@ -8238,15 +8238,24 @@ impl<'a, 'c> Body<'a, 'c> {
 
     fn operator_needs_trait(&mut self, op: &str, t: &Ty, trait_name: &str, span: Span) {
         let shown = self.cx.name_of(t);
+        // A type parameter is given a trait by its bound, not by an `impl` (T-0593).
+        let help = if matches!(t, Ty::Param(_)) {
+            format!(
+                "operators are traits (spec §11.2): bound `{shown}` by it, `{shown}: \
+                 {trait_name}`, and the body may use `{op}` on it (spec §8.2)"
+            )
+        } else {
+            format!(
+                "operators are traits (spec §11.2) — implement it: `impl {trait_name} for \
+                 {shown} {{ … }}`"
+            )
+        };
         self.cx.error_help(
             codes::UNSATISFIED_BOUND,
             span,
             format!("`{op}` cannot be applied to `{shown}`"),
             format!("`{shown}` does not implement `{trait_name}`"),
-            format!(
-                "operators are traits (spec §11.2) — implement it: `impl {trait_name} for \
-                 {shown} {{ … }}`"
-            ),
+            help,
         );
     }
 

@@ -5,6 +5,11 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## An operator on an unbounded `T` is told to bound it (T-0593; 2026-12-12)
+
+`a > b` on an unbounded `T` said "implement it: `impl Ord for T { … }`", which cannot be written
+for a type parameter. Its help adds the bound, `T: Ord`, now; a named type's is unchanged.
+
 ## DZ0511 says how to make a `cstr` of a runtime `str` (T-0595; 2026-12-12)
 
 `s as &cstr` on a runtime `&str` said it "cannot become a `cstr` yet" and that the copy it needs
