@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## `or unreachable` names its line (T-0575; 2026-12-12)
+
+§9.4 says a failed `or unreachable` panics naming its line, and it printed only `panic: reached
+code marked unreachable`: the runtime's `dz_unreachable` took no location. It calls
+`dz_panic_unreachable` with the operand's location now, in every build but an optimised one
+inside `unsafe`, where the path is assumed not taken.
+
 ## `or` on a `(&str)?` or `(&[]T)?` parameter is safe (T-0572; 2026-12-12)
 
 `s or return` on a `(&str)?` or `(&[]T)?` parameter was DZ0418, "this pointer has no tie":

@@ -1,0 +1,14 @@
+// `or unreachable` that fails panics naming the line of what failed (spec §9.4, T-0575), in a
+// debug build and an optimised one alike.
+
+fn pick(xs: &List<i32>, i: usize) -> i32 {
+    let v = xs.get(i) or unreachable
+    return v
+}
+
+fn main() {
+    let mut xs: List<i32>
+    xs.push(4)
+    println!("{}", pick(&xs, 0))
+    println!("{}", pick(&xs, 3))
+}

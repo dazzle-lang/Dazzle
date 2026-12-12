@@ -3834,7 +3834,8 @@ impl<'g, 'a> Lower<'g, 'a> {
                 OutValue::None => {}
             });
             let error = plan.error.clone();
-            let bad = self.nested(|l| l.or_failure(clause, &dest, Some(error), true));
+            let at = self.body.expr(operand).span;
+            let bad = self.nested(|l| l.or_failure(clause, at, &dest, Some(error), true));
             self.push(Stmt::If { cond: o, then: good, els: bad });
             return;
         }
@@ -3870,7 +3871,9 @@ impl<'g, 'a> Lower<'g, 'a> {
                 l.put(&dest, value, ty);
             }
         });
-        let bad = self.nested(|l| l.or_failure(clause, &dest, error.map(OutError::Field), false));
+        let at = self.body.expr(operand).span;
+        let bad =
+            self.nested(|l| l.or_failure(clause, at, &dest, error.map(OutError::Field), false));
         self.push(Stmt::If { cond: ok, then: good, els: bad });
     }
 
@@ -3912,7 +3915,8 @@ impl<'g, 'a> Lower<'g, 'a> {
         }
         let o = self.expr(operand);
         let o = if is_lvalue(&o) && o.is_simple() { o } else { self.temp_of(&oty, o) };
-        let bad = self.nested(|l| l.or_failure(&clause, &Dest::None, None, false));
+        let at = self.body.expr(operand).span;
+        let bad = self.nested(|l| l.or_failure(&clause, at, &Dest::None, None, false));
         self.push(Stmt::If { cond: o.clone().field("has"), then: Vec::new(), els: bad });
         Some(o.field("value").text())
     }
@@ -3966,9 +3970,11 @@ impl<'g, 'a> Lower<'g, 'a> {
     /// What an `or`'s clause does when its operand failed, `error` being the operand's error
     /// when it has one. With `out`, the operand was a call in its out form, and the error is
     /// where `out_plan` put it.
+    /// `at` is the operand's span, which `or unreachable` names when it panics.
     fn or_failure(
         &mut self,
         clause: &hir::OrClause,
+        at: dz_span::Span,
         dest: &Dest,
         error: Option<OutError>,
         out: bool,
@@ -4017,12 +4023,14 @@ impl<'g, 'a> Lower<'g, 'a> {
             // build assume the success path and drop the check: a wrong assumption there is
             // undefined behaviour, which safe code never reaches (spec §9.4, D-0020, D-0094).
             hir::OrClause::Unreachable => {
-                let f = if self.unsafe_depth > 0 && self.g.optimized {
-                    "DZ_UNREACHABLE"
+                let call = if self.unsafe_depth > 0 && self.g.optimized {
+                    Expr::call("DZ_UNREACHABLE", vec![])
                 } else {
-                    "dz_unreachable"
+                    // Naming the line of what failed (spec §9.4, T-0575).
+                    let loc = self.location(at);
+                    Expr::call("dz_panic_unreachable", vec![loc])
                 };
-                self.push(Stmt::Expr(Expr::call(f, vec![])));
+                self.push(Stmt::Expr(call));
             }
         }
     }
@@ -5771,7 +5779,10 @@ impl<'g, 'a> Lower<'g, 'a> {
                 };
                 Expr::call("dz_panic_str", vec![msg, loc])
             }
-            "unreachable" => Expr::call("dz_unreachable", vec![]),
+            "unreachable" => {
+                let loc = self.location(span);
+                Expr::call("dz_panic_unreachable", vec![loc])
+            }
             "memcpy" | "memmove" => {
                 // The two places are raw pointers: a `&str` or `&[]T` given for one is the
                 // view's own address, not the view (spec §5.2).

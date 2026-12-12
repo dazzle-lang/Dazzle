@@ -212,6 +212,9 @@ void* dz_cpp_anchor(void* obj);
    `switch` (spec §15.2, T-0379). A signed one's value as a signed number. */
 DZ_NORETURN void dz_panic_enum(uint64_t value, bool is_signed, const char* name, const dz_SourceLocation* where);
 DZ_NORETURN void dz_unreachable(void);
+/* `or unreachable` and `unreachable()` reached: a panic naming the line (spec §9.4, T-0575).
+   `dz_unreachable` is for the paths the compiler itself knows cannot be taken. */
+DZ_NORETURN void dz_panic_unreachable(dz_SourceLocation where);
 /* The passes of a `parallel for` over an inclusive range whose ends are `apart`: from MIN to
    MAX of a 64-bit type that is one more than any machine counts, so it is refused (spec §22.3,
    T-0402). */
@@ -720,6 +723,10 @@ void dz_panic_range(size_t lo, size_t hi, const dz_SourceLocation* where) {
 
 void dz_unreachable(void) {
     dz_panic("reached code marked unreachable");
+}
+
+void dz_panic_unreachable(dz_SourceLocation where) {
+    dz_panic_at("reached code marked unreachable", &where);
 }
 
 #if defined(_WIN32)
