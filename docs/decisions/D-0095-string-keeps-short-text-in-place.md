@@ -8,6 +8,11 @@ status: decided
 answering the question [T-0156](../tasks/T-0156-string-always-allocates-short-text-kept.md)
 put. Built in r114.
 
+**Revised since**, by T-0489 (2026-12-09): a `String` is three words, 24 bytes, on a 64-bit
+target, not 32. The short text is two machine words less its zero, so 15 bytes there and 7 on
+a 32-bit target, where a `String` is four words, 16 bytes (§14.2, T-0603). The rest is the
+decision as it was made; the spec is what the language is now.
+
 **The question.** A `String` was a `List<u8>` and its closing zero, so every non-empty string
 allocated. `std::string` keeps up to 15 bytes inside the object. In
 `tests/bench_programs/words`, nearly every word is that short, so the Dazzle half made

@@ -213,11 +213,12 @@ characters, §5.3), `capacity` and `is_empty`. `as_str()` borrows the text, and 
 borrows it as a C string, since the bytes are always followed by a zero. `==` compares
 text, and a clone copies it. `format!("…", args)` builds one from a format string (§12.9).
 
-**Text of up to 15 bytes is kept inside the `String`**, allocating nothing, as
-`std::string` keeps it; longer text is where the compiler places the string (§14.6). Short
-text moves with its `String`, so a view of it dies when the string moves, and when a list
-holding it grows, sorts or swaps (§6.7). (D-0095) On a 64-bit target a `String` is
-three words, 24 bytes.
+**Short text is kept inside the `String`**, allocating nothing, as `std::string` keeps
+it: up to 15 bytes on a 64-bit target, where a `String` is three words, 24 bytes, and up to 7
+on a 32-bit one, the web among them, where it is four words, 16 bytes. Longer text is where
+the compiler places the string (§14.6). Short text moves with its `String`, so a view of it
+dies when the string moves, and when a list holding it grows, sorts or swaps (§6.7).
+(D-0095)
 
 **`HashMap<K: Hash + Eq, V>`** maps keys to values, in `std`. `HashMap<K, V>()` is
 empty and allocates nothing; `HashMap<K, V>(capacity)` has room for `capacity` entries.

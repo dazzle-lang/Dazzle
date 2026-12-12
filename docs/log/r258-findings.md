@@ -5,6 +5,11 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A short `String` on 32 bits (T-0603; 2026-12-12)
+
+§14.2 said a `String` keeps up to 15 bytes inside it, which is so on a 64-bit target. On a
+32-bit one, the web among them, a `String` is 16 bytes and keeps 7. The spec gives both.
+
 ## Principle 1 says where memory comes from (T-0601; 2026-12-12)
 
 Principle 1 said "if a line of Dazzle allocates, it says so", which compiler placement made

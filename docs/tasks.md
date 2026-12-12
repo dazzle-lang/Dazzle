@@ -509,7 +509,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 
-## none — not scheduled (40 open)
+## none — not scheduled (39 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -537,7 +537,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0599](tasks/T-0599-rules-marked-proposed-that-are-already.md)** Rules marked [PROPOSED] that are already built · design, language
 - **[T-0600](tasks/T-0600-export-reads-as-decided-but-not.md)** `#[export]` reads as decided but is not built and has no marker · design, interop
 - **[T-0602](tasks/T-0602-struct-with-owner-arena-field-not.md)** A struct with an owner-arena field is not laid out like the C struct of its fields · design, codegen
-- **[T-0603](tasks/T-0603-short-string-holds-about-7-bytes.md)** A short `String` holds about 7 bytes inline on a 32-bit target, not 15 · design, stdlib
 - **[T-0604](tasks/T-0604-where-clone-made-by-assignment-goes.md)** Where a clone made by assignment goes, and where a `parallel for` pass's values go · design, memory
 - **[T-0605](tasks/T-0605-hover-note-for-fat-trait-pointers.md)** Hover's note for fat trait pointers and `own` fields is not built · feature, editor
 - **[T-0607](tasks/T-0607-ci-holds-gcc-clang-werror-on.md)** CI holds gcc and clang to -Werror on the generated C, as it holds msvc to /WX · feature, testing

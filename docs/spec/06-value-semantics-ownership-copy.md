@@ -452,7 +452,7 @@ means the place's own bytes (below).
 
 **A view inside an element dies with the array**, though `list@items` and `list[*]@text` are
 separate places. What a path reaches from an element through no pointer is in the element's
-own bytes, which move when the array does. A `String` keeps text of up to 15 bytes in place
+own bytes, which move when the array does. A `String` keeps short text in place
 (§14.2), so `list[i].as_str()` dies when the list grows, sorts or swaps, as `&list[i].name`
 does, and so does a method's reference into an element, `list[i].left_of()`. What an element
 owns behind a pointer stays where it is: a view into one inner list of a `List<List<i32>>`
