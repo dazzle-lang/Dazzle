@@ -1,8 +1,8 @@
 # 22. Threads
 
-`[DECIDED — D-0096, D-0112, D-0118, D-0119, D-0120]` A program with no `unsafe` has no
-undefined behaviour (§1.1), and that promise holds across threads: **such a program has no
-data race**, and the compiler checks it. Single-threaded code does not change for it.
+A program with no `unsafe` has no undefined behaviour (§1.1), and that promise holds across
+threads: **such a program has no data race**, and the compiler checks it (D-0096, D-0112,
+D-0118, D-0119, D-0120). Single-threaded code does not change for it.
 Everything §5 to §14 allow on one thread stays allowed, a `&mut` beside a `&` included
 (D-0094). The stricter rule of this section applies only where code runs at the same time as
 other code, and is checked there.
@@ -55,7 +55,7 @@ The compiler works both out from a type's fields, as it works out whether a type
 - A `#[main_thread] fn` is neither; a plain `fn` is both.
 - A struct with a `virtual` method may, behind a `Box` or a pointer, be any struct that
   inherits it (§7.3). So it is `Send`, `Share` and free of a main-thread drop only if every
-  one of them is too. `[DECIDED — D-0125]`
+  one of them is too. (D-0125)
 
 **Only `std` implements either by hand**, under `unsafe`, as it writes its containers' `kills`
 clauses by hand (§6.7):
@@ -90,7 +90,7 @@ hold it to this section's rule; user code never writes that attribute.
 ### `parallel for`
 
 **`parallel for`** is a loop whose passes run on every core, each pass given an element no
-other pass is given. `[DECIDED — D-0120]`
+other pass is given. (D-0120)
 
 ```dz
 let dt = clock.delta()
@@ -116,7 +116,7 @@ and below `passes()`.
   `List`), the count is the element's place in the whole loop, what a plain `for` counts.
 - An iterator that skips, such as a query past entities it does not match, or a filter,
   hands out fewer elements than passes. Its counts then have gaps, and which ones depends on
-  how many cores cut the loop. `[DECIDED]`
+  how many cores cut the loop.
 
 **When it ends.** The loop ends when every pass has, and what follows sees every pass's
 writes.
@@ -160,8 +160,7 @@ program ends, as the main thread's are.
 
 ### `parallel { … }`
 
-**`parallel { … }`** runs a few calls at the same time, and ends when every one has.
-`[DECIDED — D-0118, D-0153]`
+**`parallel { … }`** runs a few calls at the same time, and ends when every one has. (D-0118, D-0153)
 
 ```dz
 parallel {
@@ -276,7 +275,7 @@ if let &mut a = left {
 }
 ```
 
-`[DECIDED — D-0164]`
+See D-0164.
 
 ```dz
 parallel {
@@ -296,25 +295,22 @@ parallel {
   between calls already keeps apart. Dropping one, the last included, lowers a count that is
   atomic here, and the value goes only when no handle anywhere is left. So two calls lent
   worlds whose actors share `Rc<Breed>`s run side by side when neither writes a `Breed`. An
-  `Rc<Button>` and an `Rc<UiElement>` may hold one value, so they meet too.
-  `[DECIDED — D-0165]`
+  `Rc<Button>` and an `Rc<UiElement>` may hold one value, so they meet too. (D-0165)
 - **A call writes the value of every `Rc<T>` its function writes through**, however the
   function came by the handle. Lent one through `&`, it may clone it and write through the
   clone, or write through one it keeps in a `#[thread_local]` static. Which values each
   function writes is worked out from the bodies over the whole program, as §14.5 says: its
   callees, what it drops and the function values it is given included. Nothing is written in
   a signature for it. Two calls given `&sprites` that each write a `Texture` through a clone
-  are refused side by side (DZ0424), as two given `&mut` that do it are.
-  `[DECIDED — D-0162]`
+  are refused side by side (DZ0424), as two given `&mut` that do it are. (D-0162)
 - **A pass of a `parallel for` writes through no `Rc`** (DZ0430), itself or in a call. Any
   handle a pass reaches, one it made included, may hold the value another pass writes.
 - **A pass may hold handles in the element it writes**, and replace or drop them. Two
-  elements may hold one value, which no pass writes, by the rule above.
-  `[DECIDED — D-0165]`
+  elements may hold one value, which no pass writes, by the rule above. (D-0165)
 - **A pass reads no `Rc` whose value may hold what the passes write** (DZ0433). A loop over
   `bag.items`, where `bag` is an `Rc<Bag>`'s value, reads no other `Rc<Bag>` in its body.
 
-**Atomic counts.** `[DECIDED — D-0154]` An `Rc<T>`'s counts are atomic when code running at
+**Atomic counts.** (D-0154) An `Rc<T>`'s counts are atomic when code running at
 the same time may reach a `T`'s value, and plain integers otherwise. So a program pays for
 atomics only on the handles its parallel code touches; the compiler sees the whole program
 (§8.4).
@@ -395,8 +391,7 @@ that no program names.
 ## 22.6 Placement
 
 Where a parallel call's memory lives. **A region is grown only by the thread that opened
-it**: its memory is that thread's (§14.6). So what another thread may grow is never in one.
-`[DECIDED — D-0161]`
+it**: its memory is that thread's (§14.6). So what another thread may grow is never in one. (D-0161)
 
 - **The shared region.** What a parallel call is lent as `&mut`, and a container whose
   elements a pass of a `parallel for` is given as `&mut` and may grow, are in the shared
@@ -466,7 +461,7 @@ use one from outside the loop.
 
 ## 22.8 Queries keyed by type
 
-`[DECIDED — D-0096, D-0124]`
+See D-0096 and D-0124.
 
 An ECS keeps one storage per component type in one map, and a query holds several of them.
 To the ties check (§6.7) the map would be one place, so two systems on different components
@@ -520,8 +515,8 @@ mutably may contain it or be contained by it. Otherwise it writes the part.
 
 ## 22.9 Atomics
 
-`[DECIDED — D-0113]` **`Atomic<T>`** is a value several threads may read and write at once.
-`T` is `bool` or an integer type, and nothing else can be made one.
+**`Atomic<T>`** is a value several threads may read and write at once (D-0113). `T` is
+`bool` or an integer type, and nothing else can be made one.
 
 ```dz
 static NEXT_ID: Atomic<u32> = Atomic<u32>(0)
@@ -551,7 +546,7 @@ separate counters. `clone` makes a new one from a single read. A `static` of one
 
 ## 22.10 `Mutex<T>`
 
-`[PROPOSED — D-0114]` **`Mutex<T>`** owns a value that one thread at a time may reach.
+**`Mutex<T>`** owns a value that one thread at a time may reach (D-0114).
 `lock()` waits for its turn and returns a **`MutexGuard<T>`**. Dropping the guard releases the
 lock.
 
@@ -580,8 +575,8 @@ is **not reentrant**: locking one the thread already holds waits forever.
 
 ## 22.11 Starting a thread
 
-`[PROPOSED — D-0117]` **`spawn(entry, args…)`** runs `entry(args…)` on a new thread and returns
-a **`Thread`**, the handle that joins it. Its arguments are a pack (§8.7, D-0121): any number,
+**`spawn(entry, args…)`** runs `entry(args…)` on a new thread and returns a **`Thread`**, the
+handle that joins it (D-0117). Its arguments are a pack (§8.7, D-0121): any number,
 each of its own type, `fn spawn<..A: Send>(entry: fn(..A), args: ..A) -> Thread`.
 
 ```dz
@@ -606,8 +601,8 @@ placed on the heap, never in a region of the code that started the thread (§22.
 
 ## 22.12 Lending to a block: `lends`
 
-`[DECIDED — D-0119]` A function whose body gives a parameter to a `parallel` block or a
-`parallel for`, to be written there, says so in its signature with `lends`.
+A function whose body gives a parameter to a `parallel` block or a `parallel for`, to be
+written there, says so in its signature with `lends` (D-0119).
 
 Where memory lives is decided by the function that makes it. It puts the memory in its
 region, used by one thread at a time, unless it knows two threads may grow it at once
@@ -638,14 +633,13 @@ fn main() {
   receiver or a view, or an element of it given to each pass as `&mut`, directly or through a
   function that `lends` it in turn. A caller puts what it gives there in its scope's shared
   region (§22.6), where the function may grow it, which its `kills` clause says. Where the
-  value would not be in a region at all, a result or a home, it goes on the heap.
-  `[DECIDED — D-0161]`
+  value would not be in a region at all, a result or a home, it goes on the heap. (D-0161)
 - **A caller gives nothing else that reaches it** (DZ0434). The function is checked once,
   with its parameters taken as separate, so `both(&mut xs, &xs)` would have another thread
   write `xs` while the function reads it. Refused: the same value twice, a value beside a
   struct it is a field of, two elements that may be one, and the value inside an `Rc` beside
   an `Rc` that may hold it (§14.5). Allowed: two values, two fields, and two elements whose
-  indices differ. A `kills` clause keeps its argument apart the same way (§6.7). `[DECIDED]`
+  indices differ. A `kills` clause keeps its argument apart the same way (§6.7).
 - **It names whole parameters** the function can change its caller's memory through: a
   `&mut`, `[]mut` or `^mut` one, `self` for `&mut self`, or a view taken by value
   (DZ0427). What is lent as `&` is only read, and what is given by value is the function's
@@ -660,7 +654,7 @@ fn main() {
   than the type says is refused (DZ0428). A call through a value reads the type's `lends` as
   a call by name reads the function's: the same values go to a shared region, the same
   arguments are kept apart, and the caller's clause says so. A pointer to a C function lends
-  nothing. `[DECIDED — D-0129]`
+  nothing. (D-0129)
 - **An implementation of a trait method, or an override,** lends only what the method it
   implements says (DZ0429).
 
@@ -683,8 +677,8 @@ threads never write what a third reads, so nothing is locked or checked at run t
 
 ## 22.13 `Once<T>`
 
-`[DECIDED — D-0152]` **`Once<T>`** is a value built the first time it is asked for, by
-whichever thread asks first, and read by every thread after. It is made from the function that
+**`Once<T>`** is a value built the first time it is asked for, by whichever thread asks
+first, and read by every thread after (D-0152). It is made from the function that
 builds it, a `fn() -> T`, so a `static` may start as one, and the value is never missing:
 
 ```dz
@@ -715,8 +709,8 @@ fn square(i: usize) -> i32 {
 
 ## 22.14 Channels
 
-`[DECIDED — D-0152]` A **channel** carries values from any number of threads to one, in the
-order each sender sent them. `channel<T>()` makes its two ends, a **`Sender<T>`** and a
+A **channel** carries values from any number of threads to one, in the order each sender
+sent them (D-0152). `channel<T>()` makes its two ends, a **`Sender<T>`** and a
 **`Receiver<T>`**:
 
 ```dz

@@ -36,7 +36,7 @@ Each block's last expression is its arm's value, and the arms must agree on one 
 - An arm that reads an element through `Index` gives the element's value, as `let x = xs[i]`
   does (§11.2).
 
-A `switch`'s arms are joined the same way (§10.3). `[DECIDED — D-0140]`
+A `switch`'s arms are joined the same way (§10.3). (D-0140)
 
 ## 10.2 `while`
 
@@ -61,7 +61,7 @@ outer: loop {
 ```
 
 **Neither carries a value.** A loop is a statement, so there is nothing for a value to
-become. A result is assigned to a variable declared before the loop. `[DECIDED — D-0028]`
+become. A result is assigned to a variable declared before the loop. (D-0028)
 
 **`loop`** runs its body until a `break` leaves it or a `return` leaves the function. It
 takes a label as `while` and `for` do:
@@ -83,10 +83,10 @@ written in it, and none naming its label from a loop inside it. Nothing after su
 runs, so a function that promises a value may end with it, as `next_token` does.
 
 **A `while` may always end, whatever its condition.** So a function ending in `while true`
-still needs a `return` after it (`DZ0405`). `[DECIDED — D-0102]`
+still needs a `return` after it (`DZ0405`). (D-0102)
 
 **`while true` is a warning**, `DZ0906`, with `loop` as its fix. `dz fix` applies it and
-keeps a label: `outer: while true {` becomes `outer: loop {`. `[DECIDED — D-0102]`
+keeps a label: `outer: while true {` becomes `outer: loop {`. (D-0102)
 
 ## 10.3 `switch`
 
@@ -112,7 +112,7 @@ switch state {
   (§10.4). `case Walking(w)` is a copy that cannot be changed, `case Walking(&w)` a read-only
   reference, and `case Falling(&mut f)` a writable one. `&mut` needs the value switched on to
   be writable: a `let mut`, a `&mut` or a `^mut`. A payload that cannot be copied is bound
-  with `&` or `&mut`. `[DECIDED — D-0043]`
+  with `&` or `&mut`. (D-0043)
 - **`switch` is also an expression** when every arm yields the same type.
 - **Naming the same variant or value in two labels is an error** (`DZ0548`): the later one
   could never match.
@@ -162,7 +162,7 @@ for id, &btn, &mut state in query { ... } // a tuple element, taken apart
 **A range's bounds are evaluated once**, before the first pass: the start, then the end
 (§7.2). `for i in 0..xs.len()` runs as many passes as `xs` had elements when the loop began,
 whatever the body pushes, and `for i in 0..next()` calls `next()` once. A bound that should be
-read again on every pass belongs in a `while` loop's condition. `[DECIDED — D-0099]`
+read again on every pass belongs in a `while` loop's condition. (D-0099)
 
 **A range with no end** counts up until the body leaves, by `break` or `return`: `for i in
 5.. { … }`. It counts to its type's largest value, and the step past that panics (§9.8):
@@ -172,19 +172,19 @@ It is written only where its end is known: the head of a `for`, and a cut, `xs[5
 ends at the sequence's length (§11.2). Anywhere else it is refused (`DZ0913`): held in a
 `let`, passed to a function, counted through `indexed()`, or in a `parallel for`, it would be
 a value with no end to hold. A range ends with its line: `let r = 3..` does not take the next
-line for its end. `[DECIDED]`
+line for its end.
 
 ### How a binding holds its element
 
 **How a binding holds its element is written on the binding**, not on the sequence, as C++
-writes `auto`, `const auto&` and `auto&`. `[DECIDED — D-0042]`
+writes `auto`, `const auto&` and `auto&`. (D-0042)
 
 - **`e`** is a copy that cannot be changed, of an element that is plain data (§6.3). Writing
   `e.hp -= 1` would change a copy and nothing else, so it is an error, with a help pointing
   at `&mut e`. An element that is not plain data, a `String` or a type with a `drop`, is
   never copied by a binding (`DZ0403`): refer to it with `&e`, and write `e.clone()` where a
   copy is wanted. Over an array the function owns, such a loop consumes the array instead
-  (below). `[DECIDED — D-0106]`
+  (below). (D-0106)
 - **`&e`** refers to the element, read-only. Nothing is copied.
 - **`&mut e`** refers to the element and may change it: `e.hp -= 1`, or `e = 0` for a number,
   writes into the sequence (§5.2). The sequence must be writable, a `let mut` array, a `&mut`
@@ -207,7 +207,7 @@ several names always mean the parts of one element and never anything else.
 plain data, moves each element out into `e` and leaves `entities` moved-from (§6.4). An array
 the function owns is a local, a by-value parameter, or a field of either. A value used by
 value moves, and the loop uses the array that way. It is the one way to take such elements by
-value. A loop over an iterator moves the iterator into the loop. `[DECIDED — D-0106]`
+value. A loop over an iterator moves the iterator into the loop. (D-0106)
 
 ### Counting, mapping and filtering
 
@@ -243,8 +243,6 @@ elements `keep` returns `true` for. Each is a method of `Iterable`, over a fresh
 - An element `keep` keeps is asked of the iterator again when it is handed out, so a
   `Filter` over a `Map` calls `f` twice for it.
 
-`[DECIDED]`
-
 ### How `for` runs
 
 `for e in xs` is the three `Iterate` methods (§8.5), with the iterator in a scope of its own
@@ -278,7 +276,7 @@ pub trait IterableMut {
 ```
 
 `List` and `HashMap` implement both. A `HashMap`'s `Item` is `(&K, &V)`, so `for k, &v in
-map`. A generic function can take `C: Iterable` and loop over it. `[DECIDED — D-0051]`
+map`. A generic function can take `C: Iterable` and loop over it. (D-0051)
 
 - `e` is bound from `Item`, read off the implementer.
 - `advance` runs after the body on every completed pass, and `continue` jumps to it rather
@@ -293,7 +291,7 @@ map`. A generic function can take `C: Iterable` and loop over it. `[DECIDED — 
 for _, &mut p, &v in w.query<&mut Position, &Velocity>()`. The head is written as above, over
 anything whose iterator implements `ParallelIterate`. Each pass gets an element no other pass
 gets, the body may only read what it uses from outside the loop, and `break` and `return` are
-errors (§22.3). `[DECIDED — D-0096, D-0120]`
+errors (§22.3). (D-0096, D-0120)
 
 ## 10.5 `defer`
 
@@ -332,13 +330,13 @@ value (§5.1), and `as` never fails. So `n as char` takes a `u8`, every value of
 or a constant that is one, `0x41 as char`. A constant that is not, a surrogate `0xD800` or
 `0x110000`, is refused, and so is any other integer (`DZ0511`). A wider integer goes through
 `char::from_u32(n)`, a `char?` that is `none` for a surrogate or a value past `0x10FFFF`:
-`char::from_u32(code) or '?'`. A `char` converts to any integer. `[DECIDED]`
+`char::from_u32(code) or '?'`. A `char` converts to any integer.
 
 ### Numbers
 
 **A float converted to an integer drops its fraction**, toward zero. One outside the
 integer's range **saturates**, at the type's `MIN` or `MAX`, and NaN becomes 0: `1e20 as i32`
-is `2147483647`, `-1.5 as u8` is `0`. C leaves both undefined. `[DECIDED — D-0094 point 5]`
+is `2147483647`, `-1.5 as u8` is `0`. C leaves both undefined. (D-0094 point 5)
 
 **An integer converted to a narrower one keeps its low bits**, in two's complement: `300 as
 i8` is `44`, `-129 as i8` is `127`. C leaves the signed case to the compiler, and every
@@ -359,7 +357,7 @@ SDL's `SDL_GL_GetProcAddress`. `f as ^void` is a function's address. Either is t
 programmer's word that the address is that function, which no language can check, as `p as
 ^T` is for data. `p as (fn(i32) -> i32)?` gives `none` for a null address. A closure, `view
 fn`, is not an address and converts to none of these. One function type becomes another
-through `^void`. `[DECIDED — D-0160]`
+through `^void`. (D-0160)
 
 ### What `as` does not do
 

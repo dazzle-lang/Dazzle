@@ -71,7 +71,7 @@ or a key a table does not have, is an error. `[cpp]` takes `include_dirs`, `defi
   per-user cache exactly as a git dependency is (§3.2). Every path, `root` included, is then
   relative to the fetched repository. A `cmake` library (below) may be fetched too, and its
   CMake build runs as a vendored one's does, on the commit the lockfile pins. `version` or
-  `rev` without `git` is an error. `[DECIDED — D-0110]`
+  `rev` without `git` is an error. (D-0110)
 - **`[cpp.target.<os>]`** and **`[cpp.libs.<name>.target.<os>]`** add to their base table
   when building for that target: `windows`, `linux`, `macos` or `web`. The target is the one
   `--target` names, else the host (§12.10), so a web build on Windows reads `target.web`.
@@ -124,7 +124,7 @@ says nothing about what is missing.
 A library of several single headers that depend on each other, as sokol's do, lists them
 all, in the order they are included. The one file includes each in turn, so `sokol_gl.h`
 finds `sokol_gfx.h` before it, and one define, `SOKOL_IMPL`, switches on every
-implementation. The file is C++ if any of the headers is. `[DECIDED]`
+implementation. The file is C++ if any of the headers is.
 
 ```toml
 [cpp.libs.sokol]
@@ -138,7 +138,7 @@ import       = ["sokol_log.h", "sokol_gfx.h", "sokol_app.h", "sokol_glue.h", "so
 
 **`cmake`** names the folder of a library that has a CMake build. It replaces every key that
 says how to compile the library: `root`, `sources`, `header`, `include_dirs`, `defines`,
-`lib_dirs` and `flags`, any of which beside it is an error. `[DECIDED — D-0090]`
+`lib_dirs` and `flags`, any of which beside it is an error. (D-0090)
 
 ```toml
 [cpp.libs.sdl3]
@@ -172,7 +172,7 @@ import  = ["SDL3/SDL.h"]
 
 A library that needs a configure step and has no CMake build can ship its binaries through
 `lib_dirs` and `link_libs`, or have the configure step's output generated once and
-vendored. `[DECIDED]`
+vendored.
 
 ### What Dazzle code sees: `import`
 
@@ -209,7 +209,7 @@ fn main() {
 - A system library needs no sources, only its link names and the header:
   `[cpp.libs.opengl]` with `import = ["GL/gl.h"]` under `target.linux`.
 - There is no `import cpp` in a source file. A header is named once, beside the recipe that
-  builds it, so renaming or replacing a library touches one table. `[DECIDED — D-0057]`
+  builds it, so renaming or replacing a library touches one table. (D-0057)
 
 The compiler runs **libclang** over the header with the configured include paths and
 defines, walks the resulting tree, and makes the declarations Dazzle can see. The generated
@@ -232,7 +232,7 @@ are passed over. A recipe that names a system header itself, `[cpp.libs.libc]` w
 includes, since a C library spreads one header's API over several (`malloc` is in
 `corecrt_malloc.h` on Windows). A system file belongs to the requested header that included
 it first, so a system header is best requested in a recipe of its own. This is how the
-standard library reaches the C heap (§14.2). `[DECIDED — D-0084]`
+standard library reaches the C heap (§14.2). (D-0084)
 
 ### What a recipe vouches for
 
@@ -246,12 +246,12 @@ not declare is an error.
 - **`keeps`** vouches for the library's functions, and lists the ones that keep a pointer
   past the call, which stay `unsafe` to call. `keeps = []` says none do. Without `keeps`, a
   function that takes a pointer is `unsafe` to call; one that takes only values is safe
-  either way (§15.2). `[DECIDED — D-0094]`
+  either way (§15.2). (D-0094)
 - **`thread_safe`** vouches that the library's functions may be called from any thread, at
   the same time. `thread_safe = true` says it of the whole library; `thread_safe = ["f",
   "g"]` of the functions listed. Without it, every function the library declares is
   `#[main_thread]` (§22.5), as raylib's and SDL's must be: they draw through a context only
-  the main thread has. `[DECIDED — D-0096]`
+  the main thread has. (D-0096)
 - **`frees`** names the functions that free the pointer they are given. The handle is gone
   after the call, as a moved value is, so using it again is refused (`DZ0401`), and a new
   value assigned to it revives it. An entry names a free function, which frees its first
@@ -261,8 +261,7 @@ not declare is an error.
   []i32` for an `int *` and `&[]i32` for a `const int *`, and gives C the slice's address
   and its length, converted to the parameter's type. So `c::fill_n(&mut xs, 1)` cannot
   overrun `xs`. The pointer must be to a type, not `void`, and one length counts one
-  pointer. A function, a parameter or a pair the header does not have is an error.
-  `[DECIDED — D-0094]`
+  pointer. A function, a parameter or a pair the header does not have is an error. (D-0094)
 - **`same_thread`** names the callbacks the library calls only on the thread that called
   it, during the call. An entry names the function that takes the callback,
   `glfwSetKeyCallback` or `hz::call_twice`, or the field that holds it,
@@ -270,14 +269,14 @@ not declare is an error.
   library may call on a thread of its own, so a `#[main_thread]` function handed to it is
   refused where it is handed over (`DZ0594`, §22.5). One `same_thread` names is a
   `#[main_thread] fn(…)`, which any function fits. A field that holds no callback is an
-  error. `[DECIDED — D-0151]`
+  error. (D-0151)
 - **`static_text`** names the functions whose text lives as long as the program and never
   changes, `glGetString` or `SDL_GetPlatform`. Each returns a `const &str` (§5.3), measured
   once where it is returned, which may be kept and returned with no copy and no `unsafe`.
   A function not named still returns `^cstr`: SDL overwrites `SDL_GetError`'s text on the
   next error, so that text is copied into a `String`, `String(e as &str)`. An entry must
   return `const char *` or a pointer to bytes, as OpenGL's `const GLubyte *` is; one
-  returning anything else is an error. `[DECIDED]`
+  returning anything else is an error.
 
 ```toml
 [cpp.libs.people]
@@ -501,7 +500,7 @@ and fields as its own, and its bases' in turn: `sq.doubled()` calls `Shape::doub
 ### Unions
 
 A C `union` is a type whose members are the same memory, as in C. It is not a Dazzle
-`union`, which is tagged (§7.5). `[DECIDED — D-0041]`
+`union`, which is tagged (§7.5). (D-0041)
 
 - A literal sets one member; setting more is `DZ0705`, since all but the last would be
   overwritten.
@@ -545,15 +544,14 @@ A variadic function of **printf's kind**, declared `format(printf, N, N+1)` with
 as the last fixed parameter, as `ImGui::Text(const char* fmt, ...)` and `SDL_Log` are, takes
 one text where the format was: `ImGui::Text(format!("{} fps", fps))`. The call passes it
 after a `"%s"` format, so a `%` in it is printed, never read as a specifier, and nothing
-unchecked crosses. Any other variadic function is not imported; use a fixed-arity one.
-`[DECIDED — D-0111]`
+unchecked crosses. Any other variadic function is not imported; use a fixed-arity one. (D-0111)
 
 ### C++'s standard library
 
 **A C++ standard library type does not cross**: `std::string`, `std::vector<T>`,
 `std::function`, `std::unique_ptr<T>` and the rest. A declaration whose type uses one by
 value or by reference is left out, with its reason shown, and a program reaches it through
-a shim of its own (§15.6). `[DECIDED — D-0147, D-0150]`
+a shim of its own (§15.6). (D-0147, D-0150)
 
 Three forms cross, since none of them carries ownership:
 
@@ -601,14 +599,14 @@ imgui::ImGui_ImplOpenGL3_Init("#version 330 core")   // the header's globals kee
 - The full path stays valid, and is a hint (`DZ0319`) whose fix, which `dz fix` applies,
   drops the key: `imgui::ImGui::Begin` becomes `ImGui::Begin`.
 
-`[DECIDED — D-0109]`
+See D-0109.
 
 ### Which calls are safe
 
 The importer only teaches the compiler what exists. A call into a C header is emitted as the
 call it names, `InitWindow(1280, 720, "Dazzle")`, and one into a C++ header as a call to its
 wrapper (§15.6). **Whether it is safe to call depends on what it can be handed, and on what
-its recipe vouches for** (§15.1). `[DECIDED — D-0094]`
+its recipe vouches for** (§15.1). (D-0094)
 
 - **A function that takes only values is safe to call.** Numbers, enums, a C string, a
   callback, a handle, and a struct by value with no pointer inside it, checked through every
@@ -674,7 +672,7 @@ rl::DrawTextureEx@(Texture2D, Vector2, f32, f32, Color)(tex, pos, 0, 1, tint)
 ```
 
 The `@(...)` suffix names a specific signature. It is rarely needed, and exists so that no
-header is ever uncallable. `[PROPOSED]`
+header is ever uncallable.
 
 ## 15.4 Templates
 
@@ -733,7 +731,7 @@ A member function template with no instance named is left out, with the reason, 
 class's own instance does not take its base's.
 
 Why: this covers the real cases, a handful of instances per project, without the enormous
-complexity of unifying two different generic systems. `[DECIDED]`
+complexity of unifying two different generic systems.
 
 ## 15.5 Exporting Dazzle to C
 
@@ -759,7 +757,7 @@ A header is **C++** when it declares something only C++ has, and does not parse 
 is a namespace, a class with methods, an `enum class`, a reference or a default argument, a
 function with C++ linkage, or a template named in `[cpp.instantiate]`. A header that is C,
 or that parses as C whatever its extension, is included by the generated C and called
-directly. A C++ one never is, since C cannot read it. `[DECIDED — D-0146]`
+directly. A C++ one never is, since C cannot read it. (D-0146)
 
 - **The whole header is wrapped.** `dz` writes an `extern "C"` function over each of its
   functions, methods and constructors, one for each arity when there are default arguments,
@@ -808,14 +806,13 @@ limit``. One that is not a `std::exception` says so. A destructor's exception, a
 default constructor run for a value built at its default (§15.2), are panics too, with no
 location, since no call is written where they run. Each wrapper puts its call in a `try`,
 which costs nothing where nothing throws, and which is left out where the compiler has
-exceptions off. `[DECIDED — D-0149]`
+exceptions off. (D-0149)
 
 **A Dazzle struct does not inherit a C++ class** (`DZ0541`). A library's virtual functions,
 Jolt's `ContactListener` or a renderer's backend, are implemented in C++ the program writes,
 in a file the recipe's `sources` build. That class forwards each virtual function to a
 Dazzle function, through a function pointer and the state the program gives it. The error
-that refuses `struct Printer : pr::Listener` writes that class to start from:
-`[DECIDED — D-0148]`
+that refuses `struct Printer : pr::Listener` writes that class to start from (D-0148):
 
 ```cpp
 class DzListener final : public pr::Listener {
@@ -830,7 +827,7 @@ public:
 is left out (§15.2), and a program calls it through a C++ file of its own, listed in the
 recipe's `sources`, whose header holds plain functions, views and handles. The conversion,
 and any copy it makes, is then in code the programmer wrote. The help of a declaration left
-out for that reason prints a shim to start from. `[DECIDED — D-0147]`
+out for that reason prints a shim to start from. (D-0147)
 
 ```cpp
 // shim.hpp, imported by the recipe: what the program sees

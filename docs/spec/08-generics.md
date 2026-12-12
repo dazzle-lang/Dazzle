@@ -5,7 +5,7 @@ written in angle brackets after its name: `Buffer<T>`. Dazzle checks a generic's
 at its definition, against what its parameters' bounds allow. It then makes a concrete copy
 of the generic for each set of type arguments the program uses, which is called
 **monomorphization** (§8.4). The generated C has no generics in it: each instance is plain C,
-named for the Dazzle it came from (§16.2). `[DECIDED]`
+named for the Dazzle it came from (§16.2).
 
 ## 8.1 Declaration and bounds
 
@@ -61,7 +61,7 @@ the receiver, or from the path for a method with no receiver. Each combination o
 arguments is an instance of its own (§8.4).
 
 **A `virtual` or `override` method cannot have type parameters of its own** (`DZ0557`). A
-vtable slot holds one function, and such a method would be many. `[DECIDED — D-0066]`
+vtable slot holds one function, and such a method would be many. (D-0066)
 
 **A trait's method may have them.** Each implementation then has one function per type
 argument, made where the call's receiver type is known: a value of a concrete type, a
@@ -87,7 +87,7 @@ Writer::write<f64>(&mut log, 2.5)
 
 **A generic method cannot be called through a trait object**, `^Writer` or `&Writer`
 (`DZ0589`). The object's vtable has one function per method, and a generic method is many.
-The trait's other methods are called through the object as usual (§7.6). `[DECIDED — D-0108]`
+The trait's other methods are called through the object as usual (§7.6). (D-0108)
 
 ### Generic functions and methods as values
 
@@ -105,7 +105,6 @@ The method's clauses are held to the function type, as a function's are (§6.7).
 A function type's parameters must match the function's exactly: a method that takes `&mut
 Counter` is not a `fn(&Counter)` (`DZ0501`). A caller through the value passes only what its
 type says, so a looser type would let it pass a read-only receiver to a method that writes.
-`[DECIDED]`
 
 ### Function types that may fail
 
@@ -125,7 +124,7 @@ make the local or parameter `!->` too. A method value fits the same way. So does
 whose result is written `!->` when its body may fail.
 
 So a function type need not be fallible to be safe to call. A type that may fail is for the
-places that must accept functions that do, and those places accept both. `[DECIDED]`
+places that must accept functions that do, and those places accept both.
 
 ## 8.2 Unbounded parameters
 
@@ -140,15 +139,13 @@ moves (§6.4). The instance may well be `Buffer<f32>`, where a copy would cost n
 body is checked once, for every `T`, and means one thing for each.
 
 **A `T: Clone` may be cloned**, `x.clone()`. Every cloneable type (§6.3) satisfies `Clone`,
-primitives and plain data included, whether or not it has an `impl Clone`.
-`[DECIDED — D-0026, D-0106]`
+primitives and plain data included, whether or not it has an `impl Clone`. (D-0026, D-0106)
 
 **A container is cloneable exactly when its elements are**, by bounding its `impl Clone`
 rather than the container. `impl<T: Clone> Clone for Buffer<T>` gives `Buffer<f32>` a `clone`
 and leaves `Buffer<File>` move-only, while `Buffer<File>` stays a perfectly good type. Inside
 that `clone`, `T` is `Clone` because the implementation says so. Bounding the struct instead,
-`Buffer<T: Clone>`, would shut out every element type that owns a resource.
-`[DECIDED — D-0026]`
+`Buffer<T: Clone>`, would shut out every element type that owns a resource. (D-0026)
 
 ## 8.3 Compile-time branches
 
@@ -175,7 +172,7 @@ impl<T: Clone> Clone for Buffer<T> {
 **A condition made only of compile-time queries is folded during monomorphization**: the
 dead branch is not emitted and is not in the C output. "Only" means type queries (§5.5),
 `bool` constants, and `!`, `&&` and `||` over them. A condition that also reads a value at run
-time is an ordinary `if`, and both branches are emitted. `[PROPOSED]`
+time is an ordinary `if`, and both branches are emitted.
 
 **Folding happens after checking, not instead of it.** Both branches are checked against the
 bounds, for every `T`, exactly as the rest of the body is (§8.1), so a branch that only makes
@@ -268,14 +265,14 @@ so `SliceIter<T>` could implement `Iterate<&T>`, `Iterate<T>` and `Iterate<u8>` 
 and `for e in xs` would have no way to know which was meant: every loop would need an
 annotation. An associated type is chosen by the *implementer*, so each type has exactly one
 answer and inference always succeeds. **Generic parameters are inputs; associated types are
-outputs.** `[PROPOSED]`
+outputs.**
 
 **An associated type may carry bounds**, `type Item : Format`, which the implementer's choice
 must satisfy.
 
 **Each implementation chooses its own.** A type that implements one trait at several
 arguments answers for each separately: `impl Mul<Vec4> for Mat4` has `type Output = Vec4`, and
-`impl Mul<f32> for Mat4` has `type Output = Mat4` (§11.2). `[DECIDED — D-0029]`
+`impl Mul<f32> for Mat4` has `type Output = Mat4` (§11.2). (D-0029)
 
 ### Associated types in a generic body
 
@@ -315,8 +312,6 @@ takes a `view` parameter. The associated types `Iterate::Item` and `Iterable::It
   type, never the projection. `T::Output` for a number is the number: `i32 + i32` is an `i32`
   (§11.2).
 
-`[DECIDED]`
-
 ### Why three methods and not one `next() -> Item?`
 
 The one-method form is what every `Option`-returning iterator uses, and it does not work in
@@ -343,7 +338,7 @@ than a test of an optional on every pass.
 The cost is three methods per implementer instead of one, and an iterator has to hold its
 current position where `get` can read it. That is natural for slices, ranges, arrays and
 maps. An iterator that must fetch a value to discover whether there is one has to keep it
-inside itself until `get` asks. `[DECIDED — D-0021]`
+inside itself until `get` asks. (D-0021)
 
 ## 8.6 Why Dazzle monomorphizes instead of emitting C++ templates
 
@@ -378,7 +373,7 @@ struct or function named for its Dazzle origin (§16.2):
 struct engine_Buffer_1_f32 { /* ... */ };
 ```
 
-`[DECIDED — D-0014]`
+See D-0014.
 
 ## 8.7 Type parameter packs
 
@@ -419,8 +414,7 @@ let t = spawn(physics_thread, inbox, outbox)      // A is the pack Inbox, Outbox
 - **`..R per P` is `R` once for each type of the pack `P`**, where `R` need not name `P`.
   `rows: (..usize per A)` holds a `usize` for each type of `A`, so a struct can keep a value
   per element of its pack, as a query keeps a row per storage. It is the type a pattern over
-  `A` makes when what it makes does not depend on the element, `(..pools.len(),)`.
-  `[DECIDED — D-0121]`
+  `A` makes when what it makes does not depend on the element, `(..pools.len(),)`. (D-0121)
 - **A pack parameter**, `args: ..T` where `T` is a pack, is the function's variadic parameter
   (§7.2). A function has at most one of either kind, after the fixed parameters; any
   parameter after it is passed by name. `xs: ..R`, where `R` names the pack, takes one `R`
@@ -448,7 +442,7 @@ let t = spawn(physics_thread, inbox, outbox)      // A is the pack Inbox, Outbox
   standing for its own tuple's element: `..pools.value(rows)`, with `pools: (..A)` and `rows:
   (..usize per A)`, reads each pool at its own row. Tuples of one pack are as long as each
   other, which is checked once, where the pattern is written. Tuples of two packs, whose
-  lengths may differ, are not walked together (`DZ0903`). `[DECIDED — D-0121]`
+  lengths may differ, are not walked together (`DZ0903`). (D-0121)
 - **`or` in a pattern** takes, after it, a value, `..pools.row_of(e) or 0`, or a way out:
   `return`, `break`, `continue`, `unreachable` or `panic`. A block, `or { … }`, is not allowed
   in a pattern. The copies run in the order of the pack's types, so a way out leaves after the
@@ -456,7 +450,7 @@ let t = spawn(physics_thread, inbox, outbox)      // A is the pack Inbox, Outbox
   the first that lacks `e`, and `rows` is written only when every pool has it. A value an
   earlier copy made is dropped on the way out. This lets a pattern call a fallible function,
   `(..A::open(world) or return,)`, each failure passed on. A leading `..` takes an `or` with
-  its operand, `..x or y` is `..(x or y)`, since a range cannot fail. `[DECIDED — D-0121]`
+  its operand, `..x or y` is `..(x or y)`, since a range cannot fail. (D-0121)
 - **Where a pattern moves an element, it takes the element, and the tuple with it.** A tuple typed
   `(..R)`, such as a field `(..A::Pool)`, is walked as `(..A)` is, each element an `R`, and an
   element is as writable as its tuple. A one-element tuple needs its comma, `(..e,)`, since
@@ -464,7 +458,7 @@ let t = spawn(physics_thread, inbox, outbox)      // A is the pack Inbox, Outbox
 - **A pattern that names no pack's tuple repeats over a pack's types alone**: once for each
   type of the one pack it names, `(..A::open(world),)` or `total(..A::width())`. Either way
   the pattern runs once per type, so a value it moves that is not the element is gone for the
-  second (`DZ0401`). `[DECIDED — D-0124]`
+  second (`DZ0401`). (D-0124)
 
 ### Counting, inference and instances
 
@@ -473,5 +467,4 @@ let t = spawn(physics_thread, inbox, outbox)      // A is the pack Inbox, Outbox
 - **Inference** reads the pack off what its parameter is given, or off a function type,
   patterns included: `fn(..A?)` matched with `fn(i32?, f64?)` makes `A` the pack `i32, f64`.
 - **Each pack a generic is given is its own instance** (§8.4). A value of `(..T)` may be
-  moved, stored, dropped and spread, and crosses to another thread when the bounds say so.
-  `[DECIDED — D-0121]`
+  moved, stored, dropped and spread, and crosses to another thread when the bounds say so. (D-0121)

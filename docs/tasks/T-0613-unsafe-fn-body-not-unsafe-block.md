@@ -7,7 +7,7 @@ kind: design
 area: language
 ---
 
-Spec §5.4 says of an `unsafe fn`: "Its body is an `unsafe` block, and calling it needs one".
+Spec §5.2 says of an `unsafe fn`: "Its body is an `unsafe` block, and calling it needs one".
 That makes one keyword say two different things:
 
 1. **Callers must uphold something the compiler cannot see** ("`p` points at a live `i32`",
@@ -53,5 +53,5 @@ Three places start a function's body at one level of `unsafe` when the function 
 | `crates/dz_check/src/check.rs`, `unsafe_depth = 1` (about line 3212) | the checker: raw-memory operations and unsafe calls (`require_unsafe`, `require_unsafe_call`) |
 | `crates/dz_flow/src/ties/body.rs`, `cx.unsafe_depth = 1` (about line 1147) | ties: what `unsafe` vouches for (`vouched`, untied references) |
 | `crates/dz_c/src/lower.rs`, `owner_is_unsafe` (about line 365) and `crates/dz_c/src/lib.rs` | C emission: `or unreachable` unchecked in optimised builds (about line 4026) |
-| `docs/spec/05-types.md`, §5.4 "An `unsafe fn`" | the rule |
+| `docs/spec/05-types.md`, §5.2 "An `unsafe fn`" | the rule |
 | `docs/spec/09-errors-and-absence.md`, `or unreachable`, and `docs/spec/01-design-principles.md` | where the spec repeats "an `unsafe fn`'s body" |

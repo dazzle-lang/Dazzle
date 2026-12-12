@@ -1,7 +1,7 @@
 # 4. Visibility
 
 Visibility says which code may name a declaration. There are four levels, and the default
-is private. `[DECIDED]`
+is private.
 
 | On | `private` (default) | `protected` | `pub(module)` | `pub` |
 |---|---|---|---|---|
@@ -89,7 +89,7 @@ where nothing can inherit (`DZ0201`).
 
 ### Constructors
 
-**A constructor is a member like any other** `[DECIDED — D-0115]`. One with no keyword is
+**A constructor is a member like any other** (D-0115). One with no keyword is
 private, so a type can make its values only through functions of its own:
 
 ```dz

@@ -6,7 +6,7 @@ specification, it names the compiler's internals.
 
 ## 17.1 Implementation
 
-The compiler is written in **Rust** `[DECIDED]`, as a Cargo workspace of these crates:
+The compiler is written in **Rust**, as a Cargo workspace of these crates:
 
 ```
 crates/
@@ -142,7 +142,7 @@ the link. Principle 6 is "compile fast", and this is how a build shows where its
   lines.
 
 The editor formats in the same project's style. Nothing else is configurable, so every
-project reads alike. `[DECIDED — D-0133]`
+project reads alike. (D-0133)
 
 ## 17.4 Language server
 
@@ -203,7 +203,7 @@ every corpus to what it covers.
 A test asserts diagnostic codes, never message text, so the wording stays free to improve.
 `insta` provides `cargo insta review` for accepting snapshot changes.
 
-Every `[DECIDED]` rule in this document should end up with at least one test.
+Every rule in this document should end up with at least one test.
 
 ## 17.6 Hot reload — constraints to honour now
 
@@ -241,5 +241,3 @@ reload needs, and must stay that way:
    reload; everything else is rebuilt. Not designed yet.
 4. **Reload safety.** A swap may happen only where no reloaded code is on the stack: in
    practice, the top of the frame loop.
-
-`[PROPOSED]`

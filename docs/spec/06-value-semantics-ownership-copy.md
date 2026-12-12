@@ -36,7 +36,7 @@ the struct's own module, and for the struct itself, every instance of it:
 take no bounds, since a destructor cannot exist for some instances and not others.
 
 **Neither is called by name.** `drop` runs where §6.5 says, and `clone` runs on every
-`a.clone()` (§6.3). `[DECIDED — D-0031, D-0106]`
+`a.clone()` (§6.3). (D-0031, D-0106)
 
 There is no move constructor, no move assignment, no copy assignment, no default constructor
 to write and no rule of five. The compiler makes everything else from these three: a move, an
@@ -60,7 +60,7 @@ view struct holding one has no defaults: it is built by a literal or a construct
 binds the reference first (§6.7).
 
 **`let f: File` is legal only if `File` has a default where it is written**, as in C++
-(`DZ0590`). `[DECIDED — D-0115]`
+(`DZ0590`). (D-0115)
 
 - A type with constructors needs one that can be called with no arguments and is visible
   there (§4). So a private constructor keeps `let x: T` out of other code, and so does having
@@ -74,7 +74,7 @@ binds the reference first (§6.7).
 takes no arguments.** `let x: T`, and a field written with no `= …`, run that constructor
 with its parameters at their defaults, as `T()` would, and are placed where that call would
 be (§14.6). So a field `items: List<u8>` means `items: List<u8> = List<u8>()`. A type without
-constructors is built from its fields' defaults, as `T{}` would be. `[DECIDED — D-0115]`
+constructors is built from its fields' defaults, as `T{}` would be. (D-0115)
 
 **A generic body is checked once**, so its `let x: T` is a demand on each instance: a type
 argument with no default there is `DZ0590` at that `let`, naming the instance.
@@ -134,8 +134,7 @@ release the same resource twice. Move the value instead, or give `File` an `impl
 **A binding never copies a value that is not plain.** `for s in names` over a
 `List<String>`, `if let s = self.name` and `case Circle(c)` would each be a copy, and each is
 `DZ0403`. Refer to the value with `&s` instead, and write `s.clone()` where a copy is wanted.
-A loop over an array the function owns is the exception: it moves the elements out (§6.4).
-`[DECIDED — D-0106]`
+A loop over an array the function owns is the exception: it moves the elements out (§6.4). (D-0106)
 
 **`own` on a field is what makes a type move-only.** It is not a comment: it declares that the
 struct is responsible for a resource, which makes the whole struct move-only.
@@ -144,12 +143,12 @@ struct is responsible for a resource, which makes the whole struct move-only.
 one, to compare it with `null`, to dereference it or to hand it to a release function, copies
 a pointer and nothing else. What is move-only is the struct that declares the field, because
 that is the thing with a `drop` to run. Otherwise `if handle != null` inside `File`'s `drop`
-would move out of `self`. `[DECIDED]`
+would move out of `self`.
 
 **Acquiring ownership is an ordinary assignment.** A plain `^T` may be stored into an
 `own ^T` field: that is what keeping the pointer a C library's create function or `malloc`
 returned (§14, §15) means. The reverse is allowed too, since an `own ^T` satisfies a `^T`,
-so `own` narrows nothing where the pointer is used. `[DECIDED]`
+so `own` narrows nothing where the pointer is used.
 
 ## 6.4 Move semantics
 
@@ -187,7 +186,7 @@ fn main() {
 of a `.` or an index, a comparison's operands, and a formatting macro's arguments. A loop over
 an array the function owns, binding each element by value, moves the elements out when they
 are not plain: `for r in rs` consumes `rs`, and a later use of `rs` is `DZ0401`. A loop over
-an iterator moves the iterator into the loop. `[DECIDED — D-0106]`
+an iterator moves the iterator into the loop. (D-0106)
 
 **A moved-from value is reset**, not left in some unspecified state as in C++:
 
@@ -199,24 +198,24 @@ an iterator moves the iterator into the loop. `[DECIDED — D-0106]`
 
 **A move runs none of the program's code.** So running the moved-from value's `drop` is always
 safe, and always a no-op for the resource. A move costs a few stores, and removes a whole
-category of bug. `[DECIDED — D-0116]`
+category of bug. (D-0116)
 
 **A local a function returns is moved too**, like any other value used by value. `return l`
 hands `l`'s value to the caller, and `l`, now reset, is dropped as the function ends, so a
 `drop` that prints shows it at its defaults. This holds in every shape of function and on
 every C compiler: whether a returned local is dropped is never left to the compiler. Plain
-data has no `drop`, so there is nothing to see. `[DECIDED — D-0143]`
+data has no `drop`, so there is nothing to see. (D-0143)
 
 **A generic body always moves a `T`**, since `T` may not be plain. `let b = a` in a
 `Buffer<T>` moves `a` for `Buffer<i32>` as for `Buffer<File>`, and the body writes
 `a.clone()`, under `T: Clone`, to keep it. One rule for every instance is what keeps a generic
-body honest. `[DECIDED — D-0033, D-0106]`
+body honest. (D-0033, D-0106)
 
 **A move needs a place the function owns.** A move resets its source, and a function has no
 right to reset what is behind a `&` or a `^`, a `static`, or an array element. So reading a
 `String` by value through `p^`, through a reference's field or out of `xs[i]` is `DZ0402`,
 whose fix writes `.clone()`. A local, a by-value parameter, and a field of either are fine,
-and a field moved out of a local is tracked field by field. `[DECIDED]`
+and a field moved out of a local is tracked field by field.
 
 **`take` and `replace` move out of a place behind `&mut`.** `std`'s `take(&mut x)` hands back
 the value `x` holds and leaves `x` at its defaults, as a moved-from local is left.
@@ -227,11 +226,10 @@ default where it is called (§6.2; `DZ0590` at the call), and `replace` does not
 Rust's `mem::take` and `mem::replace`.
 
 What `take` leaves is built in `x`'s own home (§14.6, D-0097). A list in a region is emptied
-there, and grows there again, as an event queue taken and refilled every frame does.
-`[DECIDED — D-0141]`
+there, and grows there again, as an event queue taken and refilled every frame does. (D-0141)
 
 **`move(x)` is an error** (`DZ0423`): a value moves without it, and the fix removes the call.
-`move` stays a reserved word. `[DECIDED — D-0106]`
+`move` stays a reserved word. (D-0106)
 
 **A move hands on ownership, not memory.** The value's memory stays in its **home**, the
 region or heap the compiler placed it in (§14.6), so `let b = a` steals a pointer however much
@@ -239,7 +237,7 @@ region or heap the compiler placed it in (§14.6), so `let b = a` steals a point
 value's. Inside one function, the compiler sees every move, and places the value at its
 birth in a home that outlives everywhere it goes. Across a call, the signature says where
 ownership goes, with `sends` and `in x@home` (§6.7). A move never copies by itself, and
-nothing about it is decided at run time. `[DECIDED — D-0097]`
+nothing about it is decided at run time. (D-0097)
 
 **The same flow analysis checks use before assignment** where default initialisation does
 not apply. A `let` with no type and no initialiser is rejected outright, and a partly moved
@@ -249,8 +247,7 @@ if every arm does, since §10.3 has already proved there is no other path.
 
 **What is not checked here** is whether a `^T` made in `unsafe` dangles. Whether a `&T` is
 used after a call moved or freed what it points at *is* checked, by ties (§6.7). Ties are a
-light lifetime system: a tie belongs to a type, and is never a generic parameter of it.
-`[DECIDED — D-0091]`
+light lifetime system: a tie belongs to a type, and is never a generic parameter of it. (D-0091)
 
 ## 6.5 Drop
 
@@ -293,11 +290,10 @@ temporary, a `&str`, `&cstr`, slice, reference or pointer taken from it through 
 field, an index or a slice, may be handed to a call in the same statement, which finishes
 first. **Keeping one is `DZ0407`**, whether by `let`, by assignment or by `return`. Bind the
 owner first, `let owned = String(name)`, and take the view from it. A function's result is not
-followed into its arguments, since what it returns need not point into them.
-`[DECIDED — D-0081]`
+followed into its arguments, since what it returns need not point into them. (D-0081)
 
 **A type with an `own` field and no `drop` is an error** (`DZ0412`): it owns a resource and
-never releases it. `[DECIDED — D-0004]`
+never releases it. (D-0004)
 
 ```
 error[DZ0412]: `File` owns a resource but never releases it
@@ -369,7 +365,7 @@ which Dazzle allows (§6.7), are defined in C too.
 
 A reference must never be used after the memory it points into has moved or been freed.
 Ownership (§6.4) already rules out a use after a move. **Ties** rule out the other half: a
-reference into storage that a call has since grown, shrunk or replaced. `[DECIDED — D-0091]`
+reference into storage that a call has since grown, shrunk or replaced. (D-0091)
 
 ```dz error=DZ0413
 fn main() {
@@ -463,7 +459,7 @@ owns behind a pointer stays where it is: a view into one inner list of a `List<L
 survives pushing another.
 
 **`[*]` names the elements of what a `for` can walk**: an array, a slice, or a type with an
-`Index<usize>` or an `Iterable` implementation. `[DECIDED — D-0137]`
+`Index<usize>` or an `Iterable` implementation. (D-0137)
 
 - Through `Index` the elements have a type, so a path can go on into them (`list[*]@text`).
 - A type that can only be iterated, a `SlotMap` or a `HashMap`, is named whole at `[*]`, keys
@@ -534,7 +530,7 @@ payload, or a short `String`'s text, `@text`. Such a result says the deeper plac
 - A place reached through a view, a parameter `s: &str` or a field `m_text: &str` that a `tie`
   names, is what the view points at, as a parameter `w: &mut World` is the `World`.
 
-`[DECIDED — D-0155]`
+See D-0155.
 
 **`@*` is anywhere under a place, what it owns included**: `-> &T in self@*`. It is for a
 result that may be anywhere: a trait method's or a function type's, which have no body to say
@@ -549,14 +545,14 @@ writes the narrowest clause the body's returns give: `in w.hero` for `return &mu
 `in w.hero.pack@items` for `return &w.hero.pack[0]`, `in (w.hero, w.villain)` for a body
 returning from both, and the parameter itself for four places under it. A method with no body
 has no returns to read, and a `virtual` one or a trait's default is shared by everything that
-overrides it, so those get `in self@*`. `[DECIDED — D-0155]`
+overrides it, so those get `in self@*`. (D-0155)
 
 - With more than one view input and no `in`, the error is `DZ0570`, which names them.
 - With no view input, a reference, slice or `&str` result points into nothing the caller can
   see die (`DZ0571`). Text that never dies is a `const &str` instead.
 - A function type says it too (below).
 - An `extern fn`, which is C's and whose signature the importer writes, may leave `in` out.
-  Its result is then anywhere in its one view input. `[DECIDED — D-0155]`
+  Its result is then anywhere in its one view input. (D-0155)
 
 ```dz
 fn strip_prefix(&self, prefix: &str) -> (&str)? in self   // `prefix` is an input too
@@ -591,8 +587,7 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   The compiler works out what each body kills, through what it assigns, moves and drops and
   the clauses of what it calls, and holds the clause to it: a kill the clause leaves out is
   `DZ0415`, where the kill happens. The clause may say more than the body does, a path the
-  body never kills or one wider than what dies, and a caller is held to what it says.
-  `[DECIDED — D-0135]`
+  body never kills or one wider than what dies, and a caller is held to what it says. (D-0135)
 
   ```dz
   fn fill(xs: &mut List<i32>) {
@@ -626,15 +621,14 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   says more than its body kills, and what the body kills leaves the reference alone, the error
   names the narrower clause to write on that function, and on those it calls that say more
   than they kill too, and the editor offers the edit. `dz fix` makes it only to clauses it
-  wrote itself in the same run: one its author wrote is a promise, and is left.
-  `[DECIDED — D-0142]`
+  wrote itself in the same run: one its author wrote is a promise, and is left. (D-0142)
 - **A view's memory is the caller's, however the view is held.** What a clause names through a
   view struct's field is ended in what the field views: `kills w.items[*].points@items` ends
   the caller's list, which its other views point into. Through a view taken by value, no
   clause can name anything (`DZ0564`), so a body may end nothing through one, neither by a
   copy of it nor from an optional (`DZ0415`): take it as `&mut`, `w: &mut Write`, and say what
   dies. Moving or dropping the view itself, and its own fields, are the function's own
-  business. `[DECIDED — D-0126]`
+  business. (D-0126)
 - **A constructor says it too**, after its parameters and any base initialiser, where a
   function's return type would be: `Registry(all: &mut List<i32>) kills all@items { … }`.
   What it builds is not yet anyone's, so it names only what its parameters reach.
@@ -679,7 +673,7 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   it. A function's clause names only a static every caller can see, so a `pub` function's
   names a `pub` static (`DZ0563`). A result tied to one says so with `in`:
   `fn first() -> &i32 in SCORES.list@items`. A kill of a static inside `unsafe` is vouched for
-  there, and is no kill a clause must name. `[DECIDED — D-0094]`
+  there, and is no kill a clause must name. (D-0094)
 - **A trait method's clause is the most an implementation may kill**, and a function type's is
   the most a function stored in it may. A function type names its parameters when its clause
   does: `fn(world: &mut World) kills world`. There, more than one path is parenthesised,
@@ -713,7 +707,7 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   view input and no `in` the error is `DZ0439`, and `dz fix` writes `in a@*`, anywhere in it,
   since the type has no body to say less. Several view inputs and no `in` is `DZ0570`, and a
   view from none is `DZ0571`, as for a declaration. This holds wherever a function type is
-  written: a parameter, a result, a field, a binding's type. `[DECIDED — D-0155]` A call
+  written: a parameter, a result, a field, a binding's type. (D-0155) A call
   through a value of the type gives a result tied as the type says. A function fits only a
   type whose `in` covers its own, parameter by position (`DZ0572` otherwise):
   `first(a, b) -> &T in a` fits `-> &T in (a, b)`, and not the other way round. An `in` after
@@ -757,7 +751,6 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   ```
 
   A clause still names elements as `[*]`: a function cannot say which element it kills.
-  `[DECIDED]`
 - **A call kills what its clause names, at the call's arguments.** At a call, a reference in a
   tie that the callee's clause kills is dead afterwards, and using it is an error:
 
@@ -812,7 +805,7 @@ fn rebuild(world: &mut World) kills world               // anything reachable fr
   }
   ```
 
-  `[DECIDED — D-0094]`
+  See D-0094.
 - **A value with a `drop` uses its views when it is dropped**, at the end of its scope or when
   it is assigned over, since its `drop` may read them where no line shows it. A view struct
   with a `drop`, dropped after what it views was killed, is `DZ0413`. One with no `drop`, such
@@ -873,7 +866,7 @@ so a list of words has no `extend`. An implementation that holds for a view is w
 `impl<view T>`, and its body is checked as if `T` were a view. `Eq`, `Hash`, `Clone`, `Search`
 and `Sort` are written so, so two lists of words compare, hash, key a map, sort and clone, and
 the clone views the same text, not a copy of it. `Key<&str>`, whose `T` no field holds, is no
-view. `[DECIDED — D-0136]`
+view. (D-0136)
 
 **A container of views holds what it is given**, as an array of views does: whatever `push`,
 `insert` or another `sends v to self` hands it. A kill of what any of it views ends the whole
@@ -883,8 +876,7 @@ the text and not the container, so a word popped from a list outlives the list's
 `@home`, read for a view). A function that hands a view to a container it was lent says so
 with `sends w to xs` (`DZ0421` without), since the caller's container views it from then on. A
 view of the function's own local handed there is `DZ0413`. A container of views frees only its
-array when dropped and reads nothing it holds, so it may be made before the text it views.
-`[DECIDED — D-0136]`
+array when dropped and reads nothing it holds, so it may be made before the text it views. (D-0136)
 
 **A view struct's tie on a view field names what the field views**, not the field. So a method
 returning through it gives a result that outlives the view struct, in whatever the struct was
@@ -995,7 +987,7 @@ method that hands one out over its own parts says where with `in`:
   declares none.
 - `into` is a keyword only there.
 
-`[DECIDED — D-0155]`
+See D-0155.
 
 **A view struct given to a function stands for what it views**, as a slice or a `&str` does.
 A function's view inputs are its reference, pointer, slice and `&str` parameters and `self`,
@@ -1071,7 +1063,7 @@ value's home is the shortest of its parts' homes, and a part's home is never sho
 owner's: a list assigned to a field of a struct in a region may be on the heap, but not the
 other way round. Each part keeps its own home, per path, as every tie is kept:
 `store.saved@home` may be the heap while `store@home` is a region, so moving `store.saved` out
-is judged by the heap, and moving `store` whole by the region. `[DECIDED — D-0097]`
+is judged by the heap, and moving `store` whole by the region. (D-0097)
 
 **A `sends` clause** says what a function hands from one input to another. It is written after
 the return type with its `kills`, in either order:
@@ -1118,7 +1110,7 @@ A caller keeps such a result where the argument is, not where it keeps results i
 fresh. The body is held to it both ways (`DZ0421`, `DZ0422`), and `dz fix` writes it where no
 `in` is written yet. `@home` names nothing anywhere else: not in a `kills` clause, not on a
 view's or a parameter's `in`, not in a `sends` path, and not on a value that owns no memory
-(`DZ0582`). `[DECIDED — D-0097]`
+(`DZ0582`). (D-0097)
 
 **Where there is no body, `sends` and `in x@home` are promises**, as `kills` is. A trait
 method's say the most an implementation may send and whose homes its result may be in, and a
@@ -1146,7 +1138,7 @@ fn take(f: fn(xs: &mut List<String>) -> String in xs@home kills xs, xs: &mut Lis
 fn put(f: fn(xs: &mut List<String>, s: String) kills xs@items sends s to xs, xs: &mut List<String>) kills xs@items
 ```
 
-`[DECIDED — D-0097]`
+See D-0097.
 
 `std` says this for every container: `sends` on `List`'s `push`, `insert` and `append`, on
 `HashMap`'s `insert`, `replace` and `get_or_insert`, and on `HashSet`'s and `SlotMap`'s

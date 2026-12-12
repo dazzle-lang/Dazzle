@@ -11,8 +11,8 @@ construct, the `or` clause (§9.4):
 
 **`T?` is a type; `!` is a signature marker and never a type.** There is no `T!` to store in
 a field, annotate a `let` with, or point at. The asymmetry is deliberate: an optional is a
-shape of data, and a failure is control flow, so the notation keeps them apart.
-`[DECIDED — D-0007]` A function type is a signature, so it carries the marker as a function
+shape of data, and a failure is control flow, so the notation keeps them apart. (D-0007)
+A function type is a signature, so it carries the marker as a function
 does, `fn(&str) !-> i32`, and a call through a value of it is a fallible call (§8.1).
 
 ## 9.1 Producing them
@@ -54,7 +54,7 @@ fn checked_hp(hp: i32) !-> i32 {
 - **A `T` becomes a `T?` wherever a `T?` is expected**: `let hp: i32? = 100`, an argument to
   a `T?` parameter, an assignment, and the arms of an `if` or `switch` whose other arms are
   `T?` or `none`. So `if alive { 100 } else { none }` is an `i32?`. A `T?` never becomes a
-  `T` without `or`. `[DECIDED — D-0053]`
+  `T` without `or`. (D-0053)
 - `none` is a keyword literal, valid only where a `T?` is expected (`DZ0521` elsewhere).
 - `error(...)` builds an `Error`, and is valid only in a `!->` function (`DZ0516` elsewhere).
   It takes an optional code, a format string, and arguments (§12.9). **It never allocates.**
@@ -78,8 +78,7 @@ static storage, filled in by `#location` (§12.7), and `e.location.line` reads i
 an error tells you where it came from at no run-time cost, which is most of what a stack trace
 would have given you. `location` is the one reference the language stores in a struct. D-0003
 bans stored references because one could outlive what it points at, and a location lives in
-static storage for the whole run of the program. User structs still cannot store one.
-`[DECIDED — D-0030]`
+static storage for the whole run of the program. User structs still cannot store one. (D-0030)
 
 **`error(...)` keeps four errors' messages at once.** It never allocates, so the text it
 formats and the location it records go into one of four static slots, and the fifth error
@@ -100,7 +99,7 @@ collects errors to report later copies what it needs out of each as it goes,
 **`Error` and `SourceLocation` are provided by the language, not by the standard library.**
 Both names are in scope everywhere with no import, like `bool` and `i32`, because `or { e ->
 … }` binds one and there is nowhere for an import to come from. They are the only two structs
-with that status. `[DECIDED]`
+with that status.
 
 Domain-specific codes are ordinary enums, and `error(...)` takes one as its code:
 
@@ -116,7 +115,7 @@ fn find_asset(path: &str) !-> i32 {
 > `Error`; there is no per-call error type. This is what buys the native representation and
 > makes propagation free of conversion rules. If exhaustive matching on error kinds is ever
 > genuinely needed, the reserved extension syntax is `LoadError!-> Texture`, which can be
-> added without breaking anything. `[DECIDED — D-0007]`
+> added without breaking anything. (D-0007)
 
 ## 9.3 Representation
 
@@ -167,7 +166,7 @@ an instance of it. The clause forms are:
 | `unreachable` | assert non-failure; see below |
 | `ignore` | statement position only; discards the value |
 
-- The error binding must be named explicitly. There is no implicit `it`. `[PROPOSED]`
+- The error binding must be named explicitly. There is no implicit `it`.
 - On a `T?` or a `^T` there is no payload, so `{ e -> … }` is an error (`DZ0523`); write
   `{ … }`.
 - `or` binds looser than `||` and tighter than assignment, and is **non-associative**
@@ -185,7 +184,7 @@ let config = load_config(&path) or { load_config(&default_path) or Config{} }
 Read it outside-in: try the first path; if that fails, try the default; if that fails too,
 use the defaults. Each fallible call has exactly one clause, and the nesting is visible rather
 than inferred from precedence. Flat chaining cannot express this, so it is rejected rather
-than silently misread. `[DECIDED]`
+than silently misread.
 
 ### `or unreachable`
 
@@ -201,7 +200,7 @@ let i = scores.index_of(&best) or unreachable              // panics, naming thi
 let j = unsafe { scores.index_of(&best) or unreachable }   // checked in debug, free in release
 ```
 
-`[DECIDED — D-0020, D-0094 point 4]`
+See D-0020 and D-0094 (point 4).
 
 ### `or ignore`
 
@@ -216,7 +215,7 @@ let x = File::read_text(&path) or ignore            // error[DZ0524]: `ignore` p
 `ignore` is also a statement inside a block clause, where it marks a deliberate drop (§9.5):
 `f() or { ignore; return }`. It does nothing else, and anywhere but an `or` clause it is an
 error (`DZ0911`). A closure is a body of its own, so an `ignore` in one belongs to no clause
-around it. `[DECIDED — D-0019]`
+around it. (D-0019)
 
 ### `if let`
 
@@ -253,15 +252,14 @@ part not wanted, a tuple inside a tuple, and `mut` before it for every name. `if
 args) = line.split_once(" ") { … }` takes the command and its arguments out of the `(&str,
 &str)?` in one step. A pattern takes its parts by value. `&` and `&mut` name one value, so `if
 let &(a, b)` is refused (`DZ0207`); refer to the whole instead, `if let &p = … { p.0 }`. A
-pattern of the wrong shape for what is inside is `DZ0501`. `[DECIDED]`
+pattern of the wrong shape for what is inside is `DZ0501`.
 
 So `if let &mut p = ptr` is the checked pointer-to-reference conversion of §5.2. The binding
 exists in the first block only. `else if` chains as it does for any `if`, and `if let` is an
 expression when both blocks produce a value.
 
 `if let` does not take a fallible call (`DZ0529`). Its `else` has no `Error` to hand over, so
-the failure would be dropped unseen, which §9.5 exists to prevent; that is `or`'s job.
-`[DECIDED — D-0036, D-0061]`
+the failure would be dropped unseen, which §9.5 exists to prevent; that is `or`'s job. (D-0036, D-0061)
 
 ### Comparing an optional
 
@@ -273,7 +271,7 @@ is a reference to the optional, asks whether that element holds one (D-0141).
 for a `usize?` and a `usize`, is `false` when `wielded` is empty, and `!=` is its opposite.
 That is for a payload compared as the machine does: a number, `bool`, `char`, an enum or text.
 A struct's `Eq` is reached by taking the value out first, with `or`. Nothing else compares a
-`T?`, and two optionals have no `==` (`DZ0514`, D-0036). `[DECIDED — D-0132]`
+`T?`, and two optionals have no `==` (`DZ0514`, D-0036). (D-0132)
 
 ## 9.5 Propagation: `or return`
 
@@ -316,14 +314,13 @@ fn update_hud(path: &Path) {
 }
 ```
 
-A clause that binds and uses the error is plainly deliberate, so neither form warns.
-`[DECIDED — D-0008]`
+A clause that binds and uses the error is plainly deliberate, so neither form warns. (D-0008)
 
 **A block clause that is given an `Error` and leaves by `return`, but neither binds the error
 nor says `ignore`, drops the error without saying so, and warns** (`DZ0912`). In a `!->`
 function it is the trap the braces set: `f() or return` passes the error on, while `f() or {
 return }` returns success with the error gone. A `T?` or a `^T` has no error to drop, and a
-fallback value, `or { 0 }`, is not a `return`, so neither warns. `[DECIDED — D-0019]`
+fallback value, `or { 0 }`, is not a `return`, so neither warns. (D-0019)
 
 ## 9.6 Fallback
 
@@ -357,7 +354,7 @@ fn save(file: &mut File, data: &[]u8, buf: &mut []u8) !-> void {
 `T?` and `^T` are ordinary values and are not subject to this rule: they may be stored,
 passed and returned freely. The rule exists because a fallible call carries an `Error` that
 someone has to look at, and a result that outlived its statement could be forgotten before
-anyone did. `[DECIDED]`
+anyone did.
 
 ## 9.8 What is *not* an error: panics
 
@@ -370,7 +367,7 @@ The location is the `panic!`'s own line, unless a `SourceLocation` is passed as 
 argument**, after the format arguments: `panic!("missing {}", what, loc)`. That is how a
 helper reports its caller's line: it takes `loc: SourceLocation = #location` (§12.7) and hands
 it on. A `SourceLocation` cannot be formatted, so it is never mistaken for a value.
-`assert(cond, msg = "")` is the standard library's helper of this kind. `[DECIDED]`
+`assert(cond, msg = "")` is the standard library's helper of this kind.
 
 ```dz
 fn need(what: &str, loc: SourceLocation = #location) {
@@ -396,7 +393,7 @@ crossing a boundary you do not control.
 panics on failure (§14). `fn try_alloc(n: usize) !-> ^mut u8` covers the rare code (console
 memory budgets, streaming) that genuinely handles running out of memory. Making every
 allocation fallible would put `or return` on every line of `Buffer` for a case that, on a PC
-game, means the process is already dead. `[PROPOSED]`
+game, means the process is already dead.
 
 A panic is a call into the Dazzle runtime (§16.4), which ends the process. There is no
 unwinding, so nothing a program calls needs exceptions.
@@ -413,4 +410,4 @@ for path in manifest { load_asset(path) collect errs }
 ```
 
 Nothing in this section forecloses it, because it is another eliminator rather than a new
-type. It is not built. `[OPEN — D-0018]`
+type. It is not built. (D-0018)

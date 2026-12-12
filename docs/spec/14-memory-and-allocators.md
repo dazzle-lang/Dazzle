@@ -3,7 +3,7 @@
 **No program names an allocator.** The compiler decides where each value's memory comes
 from: the region of the scope the value lives in, the place a caller wants a result, or the
 heap (§14.6). Ties check every reference into that memory (§6.7), so no choice can leave a
-reference dangling. `[DECIDED — D-0091]`
+reference dangling. (D-0091)
 
 The allocators are the standard library's own. `std`'s containers take memory from them in
 `unsafe` code, through the `Allocator` trait below. A program sees what the compiler chose,
@@ -16,7 +16,7 @@ wants raw memory takes it from C.
 `Allocator` or `Allocators` cannot find them (`DZ0301`), and one that reads `#placement`
 (§12.7) is refused (`DZ0917`). The compiler places a program's values, `std`'s containers
 among them, and ties check every reference into them. An allocator a program held, and
-freed into itself, would get around both. `[DECIDED — D-0047, D-0091]`
+freed into itself, would get around both. (D-0047, D-0091)
 
 ```dz error=DZ0301
 fn main() {
@@ -41,7 +41,7 @@ import      = ["stdlib.h"]
 thread_safe = ["malloc", "free"]
 ```
 
-`[DECIDED — D-0084]`
+See D-0084.
 
 ### The `Allocator` trait
 
@@ -74,7 +74,7 @@ pub struct List<T> {
 }
 ```
 
-- **`&mut self`**: an arena changes on every allocation. `[DECIDED — D-0047]`
+- **`&mut self`**: an arena changes on every allocation. (D-0047)
 - **Sized free**: `free` is told the size and alignment the allocation was made with, so an
   allocator needs no header to remember them, and tracking can check them.
 - **`loc`** is the caller's location (§12.7). A container forwards the one it was given, so a
@@ -90,8 +90,7 @@ pub struct List<T> {
   address alone: each allocator keeps the table of its functions as a hidden first field.
   So a container pays one word for its allocator: a `List` is 32 bytes on a 64-bit target,
   and a `String` 24. Only a plain struct of the implementation's own module, with no type
-  parameters, no base and no `virtual` method, may implement `Allocator` (`DZ0587`).
-  `[DECIDED — D-0103]`
+  parameters, no base and no `virtual` method, may implement `Allocator` (`DZ0587`). (D-0103)
 
 ## 14.1 Why the compiler chooses, rather than a parameter
 
@@ -205,7 +204,7 @@ slice in, and `fill(v)` overwrites every element. The first two grow the list, `
 self@items` as `push` does, so a view of an element ends there and a slice of the list
 itself is refused (`DZ0413`), which growing would free mid-copy; `fill` `kills self[*]`,
 ending a view into what an element owned (§6.7). A list of `Eq` elements is `Eq`, and of
-`Hash` elements `Hash`, so a list can key a map. `[DECIDED — D-0081]`
+`Hash` elements `Hash`, so a list can key a map. (D-0081)
 
 **`String`** is owned UTF-8 text, in `std`. `String("x")` or `String::from("x")` copy a
 `&str`. It has `push_str`, `push` (a `char`, encoded), `insert(at, c)`, `insert_str(at, s)`,
@@ -217,7 +216,7 @@ text, and a clone copies it. `format!("…", args)` builds one from a format str
 **Text of up to 15 bytes is kept inside the `String`**, allocating nothing, as
 `std::string` keeps it; longer text is where the compiler places the string (§14.6). Short
 text moves with its `String`, so a view of it dies when the string moves, and when a list
-holding it grows, sorts or swaps (§6.7). `[DECIDED — D-0095]` On a 64-bit target a `String` is
+holding it grows, sorts or swaps (§6.7). (D-0095) On a 64-bit target a `String` is
 three words, 24 bytes.
 
 **`HashMap<K: Hash + Eq, V>`** maps keys to values, in `std`. `HashMap<K, V>()` is
@@ -260,7 +259,7 @@ let tex = textures.get_str(name) or return
 was not, the set is unchanged and `v` dropped), `contains(&v)`, `remove(&v)` (whether it was
 there), `retain`, `clear`, `reserve`, `len`, `is_empty`, `capacity`, and `for &v in set`. A
 `HashSet<String>` also answers `contains_str` and `remove_str` (**`StrSet`**). It is
-cloneable when `T` is, and move-only otherwise. `[DECIDED — D-0081]`
+cloneable when `T` is, and move-only otherwise. (D-0081)
 
 **`BinaryHeap<T: Ord>`** is a priority queue, in `std`. `pop()` takes out the **largest**
 element as a `T?`, as C++'s `priority_queue` and Rust's `BinaryHeap` do, and `peek()` is a
@@ -273,7 +272,7 @@ otherwise.
 For the smallest first, each element goes in a **`Reverse<T: Ord>`**, whose one field,
 `value`, it orders the other way round: `BinaryHeap<Reverse<Node>>`, with
 `Reverse<Node>{ value: n }` pushed and `.value` read from what `pop` gives. A `Reverse` is
-plain data when `T` is, and cloneable when `T` is. `[DECIDED — D-0098]`
+plain data when `T` is, and cloneable when `T` is. (D-0098)
 
 ```dz
 let mut open = BinaryHeap<Reverse<Node>>()
@@ -353,7 +352,7 @@ reads as absent from then on. That holds after the slot holds a new value too, u
 version comes round again, after 2³¹ reuses of that one slot. `T` is checked: a
 `Key<Enemy>` is not a `Key<Bullet>`. `Key<T>()` is the null key, which no map holds, and
 `is_null()` asks for it; `Key<T>(index, version)` rebuilds a key from what `index()` and
-`version()` read. `[DECIDED — D-0083]`
+`version()` read. (D-0083)
 
 ```dz
 struct Turret {
@@ -379,7 +378,7 @@ type from what the reference is wanted to point at.
 **A container's elements live in its home** (§6.7): what `push` or `insert` is given is
 built where the container is, and what `pop` or `remove` hands back is still there, which
 their `sends` and `in self@home` say. A container keeps the allocator it was placed in, which
-is how a function lent one builds into it (§14.6). `[DECIDED — D-0097]`
+is how a function lent one builds into it (§14.6). (D-0097)
 
 `std`'s regions and arenas are plain structs of its own implementing the trait. Asking the
 compiler to place values in an allocator of the program's choosing, under a memory budget or
@@ -402,7 +401,7 @@ the type's drop (nothing, for a type with none), and `move_out` reads the value 
 leaves the storage as it is. They are the only place in the language where a value can be
 observed in a not-yet-constructed state, so all three are `unsafe` (§5.2), as are `memcpy`
 and `memmove`. `move_out` is how `List::pop` returns an element, and how growing a list of
-move-only elements carries them to the new memory. `[DECIDED — D-0016, D-0050]`
+move-only elements carries them to the new memory. (D-0016, D-0050)
 
 Beside them, two intrinsics copy bytes. `memcpy(dst, src, n)` copies `n` bytes between
 places that do not overlap, and `memmove(dst, src, n)` between places that may: it is what
@@ -414,8 +413,7 @@ be written through.
 forgotten, never dropped or read. That is every type Dazzle defines, since a Dazzle move is
 its fields' moves and a reset of the source, never code of the program's own. It is not an
 imported C++ class with a destructor, whose move constructor is C++ code, nor an opaque C
-handle. Moved as bytes, a value leaves no reset source behind, so no `drop` runs on one.
-`[DECIDED — D-0105]`
+handle. Moved as bytes, a value leaves no reset source behind, so no `drop` runs on one. (D-0105)
 
 So `List` grows, shifts and appends with one `realloc`, `memmove` or `memcpy` for a
 relocatable element, `Deque` grows with two copies of its ring, and `HashMap` moves each
@@ -446,7 +444,7 @@ a program uses is instantiated and emitted, so a flat, always-present library co
 program nothing it does not call.
 
 The name `std` is reserved: a project named `std`, or a dependency key `std` with a `path`,
-is an error. `[DECIDED — D-0057]`
+is an error. (D-0057)
 
 **`take(&mut x)` and `replace(&mut x, v)`** move a value out of a place the caller lends,
 leaving its defaults or `v` (§6.4, D-0141). A module's own declaration of either name is
@@ -486,11 +484,11 @@ the one its bare name means, as for any opened dependency; `std::take` names `st
   `.MinusOneToOne` for OpenGL and raylib, `.ZeroToOne` for Vulkan, Direct3D, Metal and
   SDL3's GPU API. The wrong one still draws, with geometry near the camera clipped away, so
   it is written at every call; a program fixed to one API names it once in a `const` or
-  picks it with `#if` (§12.10). `[DECIDED — D-0086]`
+  picks it with `#if` (§12.10). (D-0086)
 
 Methods rather than free functions throughout, since there is no overloading (D-0005) and
 one name must work across `f32`, `f64` and every vector: `a.lerp(b, t)` is the same call on
-each. There is no generic `Vec3<T>`. `[DECIDED — D-0055]`
+each. There is no generic `Vec3<T>`. (D-0055)
 
 **Time** holds:
 
@@ -539,15 +537,14 @@ for line in text.lines() {
 let volume = setting.trim().parse_f32() or 1.0
 ```
 
-`[DECIDED — D-0071, D-0081]`
+See D-0071 and D-0081.
 
 **Sorting.** `xs.sort()` orders a `List` of anything `Ord` by `<` — through the `Sort`
 trait — and `xs.sort_by(before)` by any strict order, a `fn(&T, &T) -> bool`; `xs.swap(i,
 j)` exchanges two elements. The sort is an introsort, as `std::sort` is: quicksort, with
 insertion sort for short runs and a heapsort once quicksort splits badly. It allocates
 nothing, is `n log n` at worst, and is not stable. `String`, `&str` and `Path` are `Ord` by
-their bytes, which for UTF-8 is code-point order, not a language's alphabetical one. `[DECIDED —
-D-0070]`
+their bytes, which for UTF-8 is code-point order, not a language's alphabetical one. (D-0070)
 
 **`Random`** is one generator per thread, called through its type with no value to hold:
 `Random::next_u32()`, `next_u64()`, `next_f32()` and `next_f64()` (the floats in `[0, 1)`),
@@ -555,7 +552,7 @@ D-0070]`
 `Random::range<f32>(-1.0, 1.0)` a float — `Random::chance(p)`, and `Random::unit_vec2()` and
 `unit_vec3()`, directions spread evenly. It seeds itself from the clocks on first use, so
 runs differ; `Random::seed(n)` makes this thread's numbers repeat exactly. The generator is
-SplitMix64: fast and well distributed, and not for cryptography. `[DECIDED — D-0067]`
+SplitMix64: fast and well distributed, and not for cryptography. (D-0067)
 
 **Text is UTF-8.** A `&str` views UTF-8 bytes and a `String` owns them; a character outside
 ASCII takes two to four bytes, so every length and position says its unit (§5.3):
@@ -577,7 +574,7 @@ Characters are decoded as they are read:
 Positions that `find`, `split` and the rest hand back are bytes, which is a step to reach.
 Reaching a character by its number, `len()` and the `_chars` methods read the text from the
 start, so they take time in proportion to the position: they are methods that say so, never
-`s[i]`. `[DECIDED — D-0069, D-0100]`
+`s[i]`. (D-0069, D-0100)
 
 **A C string from text.** A `&str` has no zero after it, so it is not a `&cstr`; a literal
 is, as a `const &cstr` (§5.3). A `String` keeps a zero after its bytes, and `as_cstr()`
@@ -593,7 +590,7 @@ rl::DrawText(format!("hp {}", hp), 8, 8, 20, rl::RED)
 
 `rl::LoadFileText(String(name).as_cstr())` is the same, since a temporary lives to the
 end of its statement; binding that `&cstr` with `let` keeps a view of a temporary, which is an
-error (`DZ0407`, §6.5). `[DECIDED — D-0039, D-0081, D-0089]`
+error (`DZ0407`, §6.5). (D-0039, D-0081, D-0089)
 
 **Files** are reached through three types, and no free functions:
 
@@ -628,7 +625,7 @@ let text = File::read_text(&save) or { e ->
 
 Every call that touches the disk is fallible (§9), and its error's `code` is an `IoError`:
 `NotFound`, `PermissionDenied`, `AlreadyExists`, `InvalidData` or `Other`. Paths are UTF-8
-everywhere, including on Windows. `[DECIDED — D-0068]`
+everywhere, including on Windows. (D-0068)
 
 **The process**: `Process::args()`, the command line as a `List<String>` with the program
 first, in UTF-8 on every platform; `Process::env(name)`, a variable as a `String?`; and
@@ -709,7 +706,7 @@ if let &n = self.node {
 ```
 
 A clause names what is inside the value through the tie: a function changing the boxed
-node's name declares `kills self.node@value.name@text`. `[DECIDED — D-0094]`
+node's name declares `kills self.node@value.name@text`. (D-0094)
 
 **Two `Rc<T>`s hold one value only if they may come from one `Rc<T>(…)`.** Each
 `Rc<T>(…)` written in the program is a *birthplace*, and the compiler works out, over the
@@ -743,7 +740,7 @@ if let &mut dst = a {
 
 Made by two `Rc<List<String>>(…)`s and never put in one place, `a` and `b` hold two lists,
 and the same call is accepted. Two elements of one `List<Rc<T>>`, or two handles one helper
-made, may still hold one value. `[DECIDED — D-0164]`
+made, may still hold one value. (D-0164)
 
 **A call may write that value too**, and no `kills` says so, since in the callee's body the
 value is no parameter's either. So a call ends a view into the value of every `Rc<T>` that
@@ -759,7 +756,7 @@ through the clone, or write through one it keeps in a `#[thread_local]` static. 
 compiler works out from the bodies, over the whole program, which `Rc` values each function
 writes, itself or through what it calls, drops or is given to call. Nothing is written for
 it, and `std`'s own functions write none. What dies is what the value owns, as when one field
-is written: a view of a plain field stays. `[DECIDED — D-0162]`
+is written: a view of a plain field stays. (D-0162)
 
 ```dz error=DZ0413
 struct Unit {
@@ -786,7 +783,7 @@ fn main() {
 It costs nothing at run time. The price is a rare refusal: a view into one `Rc<Texture>`'s
 value kept across a kill through a different `Rc<Texture>` that may share its birthplace,
 fixed by copying out what is kept. Handles of different types, an `Rc<List<String>>` and an
-`Rc<List<i32>>`, are apart. `[DECIDED — D-0094]`
+`Rc<List<i32>>`, are apart. (D-0094)
 
 **`Nullable`** is the trait behind this, and any type may implement it. It has `is_null`;
 `guard`, what `or` and `if let` hold for the duration, itself `Nullable`; and `ptr`, the
@@ -795,7 +792,7 @@ value's address or `null`. `Rc` and `Weak` guard with an `Rc`, and `Box` with an
 
 **A handle to a derived struct converts to a handle to its base**, as a reference does
 (§7.3): an `Rc<Button>` is accepted where an `Rc<UiElement>` is wanted, sharing the same
-count, and likewise `Weak`. `[DECIDED — D-0064]`
+count, and likewise `Weak`. (D-0064)
 
 **A `Box` is one word**, its value's address, as C++'s `unique_ptr` is. The allocator the
 value came from is in the allocation, in the word before the value. The box drops and frees
@@ -803,9 +800,9 @@ the type it holds, or, when that type has a `virtual` method (§7.3), the type t
 made as, which its vtable names. So **a `Box<Button>` converts to a `Box<UiElement>` only
 when `UiElement` has a `virtual` method**, its own or a base's (`DZ0588`): with none,
 dropping it would free only a `UiElement`. An `Rc` keeps the type its value was made as in
-its allocation, and converts to any base. `[DECIDED — D-0104]`
+its allocation, and converts to any base. (D-0104)
 
-A handle to a trait object is not supported yet. `[DECIDED — D-0062]`
+A handle to a trait object is not supported yet. (D-0062)
 
 **A cycle of `Rc`s leaks, and that is safe.** Two values whose `Rc`s point at each other keep
 each other's count above zero, so neither is dropped. That is a leak, not undefined
@@ -814,13 +811,13 @@ as a parent or a `prev`, is a `Weak`, which keeps nothing alive. A build with `t
 names a leaked cycle at exit: each value on it, by the line that made it, and which link to
 make a `Weak`. Release builds pay nothing. The language could refuse the writes that close a
 cycle, but only by also refusing correct code that links a shared node in place, so it does
-not, as Rust does not. `[DECIDED — D-0122]`
+not, as Rust does not. (D-0122)
 
 ## 14.6 Placement by the compiler
 
 **The compiler puts each value in the most efficient place it can prove safe, the heap
 last.** No constructor takes an allocator, no function passes one on, and the allocators
-are `std`'s own (§14). `[DECIDED — D-0091]`
+are `std`'s own (§14). (D-0091)
 
 | The value | Its memory |
 |---|---|
@@ -863,13 +860,13 @@ decide whether a program compiles.
 - **What code running at the same time receives** is never in a region another thread may
   be growing (§22.6). What it is lent `&mut` is in a shared region. What it is given by
   value, and what a pass of a `parallel for` makes, is on the heap. What a worker makes and
-  keeps is in its own region pool. `[DECIDED — D-0096, D-0161]`
+  keeps is in its own region pool. (D-0096, D-0161)
 - **A value's owned parts live where the value lives.** A constructor and `clone` build into
   wherever `self` is placed.
 - **A clone is a value of its own**, placed like any other, never where the value it copies
   lives: `let names = other.names.clone()` builds its copy in a region when it outlives
   none. A clone made by assignment, or by C or C++ code the compiler does not see, is on the
-  heap. `[DECIDED — D-0091]`
+  heap. (D-0091)
 - **A value stored into a container lives where the container lives**: what `names.push(…)`
   or `map.insert(…)` is given, when the container is a local of the function. It goes to the
   heap instead when it is taken back out (`pop`, `remove`) and kept somewhere the region
@@ -883,19 +880,18 @@ decide whether a program compiles.
   container to a function of the program's own then takes it to hold values in its own
   region. It places the container so that what leaves it, by a `sends` or an `in x@home`
   result, outlives nothing: in the region of the outermost block it goes into, or on the
-  heap. `[DECIDED — D-0097]`
+  heap. (D-0097)
 - **A value built on every pass of a loop and stored into a container** goes where the
   container lives, a region the loop does not end, only when the container keeps everything
   it is given, so the region grows no faster than the container.
   A map does when each insert follows a lookup of the same key that found nothing, which
-  replaces nothing. `[DECIDED — D-0091]`
+  replaces nothing. (D-0091)
 - **A value assigned to a local lives where the local lives**, as a `let`'s does, and so
   does each part of a tuple `let`. Built on every pass of a loop the local outlives, it goes
   there only when the local grows from itself: every assignment holds the value it replaces,
   as `lhs = Expr::Binary{ lhs: Box(lhs), rhs: Box(rhs) }` does, and nothing else drops or
   gives away what the local holds. Nothing a pass makes then dies before the region does, so
-  a parser's nodes go into the region of the statement they belong to.
-  `[DECIDED — D-0091]`
+  a parser's nodes go into the region of the statement they belong to. (D-0091)
 - **Every function that returns something owning memory** takes where its result goes, out
   of sight: free functions, methods, trait methods, `virtual` methods and their overrides,
   and function values alike. A `virtual` method's result is placed by the signature of the
@@ -908,7 +904,7 @@ decide whether a program compiles.
   That needs three things: the type's drop, proven for each instance, does nothing but give
   memory back (`String`, `List<i32>`, `List<String>`; not `File`, which closes a handle, nor
   `Rc`); the value was built whole in the region, and everything put into it since was too;
-  and nothing has replaced a part of it. No program can tell. `[DECIDED — D-0091]`
+  and nothing has replaced a part of it. No program can tell. (D-0091)
 - **An owner arena** so far covers a private `List` field of owning values that its struct
   only reads, pushes to and clears, filled by a caller in the struct's own module through a
   local.
@@ -924,7 +920,7 @@ stays in the call, so that what a caller passes keeps the caller's region.
 ### `#[no_heap]`
 
 **`#[no_heap]` on a function or a method says that nothing it does, and nothing it calls,
-allocates on the heap** (`DZ0437`). `[DECIDED — D-0144]`
+allocates on the heap** (`DZ0437`). (D-0144)
 
 - Each placement that would be the heap is an error at the allocation, with the reason the
   editor shows for it. So is a call that leads to one, pointing at both.
@@ -954,7 +950,7 @@ What is done with the allocator is the container's to get right, as for anything
 memory taken from it is freed into it, and a copy is built from the copy's own
 `#placement`, never the original's allocator, since it may outlive the region its original
 is in. A parameter's default cannot be `#placement`, which would make it each caller's
-(`DZ0579`). `[DECIDED — D-0091]`
+(`DZ0579`). (D-0091)
 
 **A program's own container holds `std`'s**, and is then placed as they are. `#placement`
 outside `std` is `DZ0917`.

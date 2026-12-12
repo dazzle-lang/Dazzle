@@ -5,7 +5,7 @@ macros (§12.1–§12.6, §12.11), the compiler's own intrinsics (§12.7), attri
 format strings (§12.9) and build-flag conditionals (§12.10).
 
 Dazzle's metaprogramming is the **declarative macro**: a macro declares the syntax it
-accepts and the code it expands to. `[DECIDED]`
+accepts and the code it expands to.
 
 The reason for this choice over running code at compile time is tooling. A macro declares
 its grammar up front, so the editor can parse an invocation, complete inside it, and report
@@ -19,7 +19,7 @@ The notation reuses what the rest of the language already means:
 - what runs while expanding is spelled with `#`, which always means "the compiler does
   something here" (§12.8): `#for`, `#if`, `#error`.
 
-`[DECIDED — D-0075]`
+See D-0075.
 
 ## 12.1 Anatomy
 
@@ -189,12 +189,12 @@ In `expand`:
 - A line break in `expand` ends a statement, as it does anywhere else in Dazzle source.
 
 A `$x` that nothing captured, or a `#for` over a capture that is not a repetition, is an
-error in the macro's declaration (DZ0606). `[DECIDED — D-0075]`
+error in the macro's declaration (DZ0606). (D-0075)
 
 ## 12.4 Hygiene
 
 Names in an expansion follow four rules. Together they make a macro safe to use without
-reading its body. `[DECIDED — D-0076]`
+reading its body. (D-0076)
 
 **Locals the expansion introduces are its own.** A `let`, a parameter, a `for` or `case`
 binding, or an `or { e -> … }` name written in `expand` cannot be seen by captured code, and
@@ -272,8 +272,7 @@ reserved (§12.8), and the other spelling of any of them is an error (DZ0217).
 **The invocation is replaced by its expansion:** declarations where the invocation was,
 statements into the enclosing block (opening no scope, as a statement `#if` does), and an
 expression in place. An expansion may itself invoke macros, which expand in turn, up to a
-depth of 64 (DZ0605). An expansion may not declare a macro (DZ0608).
-`[DECIDED — D-0009, D-0077]`
+depth of 64 (DZ0605). An expansion may not declare a macro (DZ0608). (D-0009, D-0077)
 
 ## 12.6 Errors inside macros
 
@@ -305,7 +304,7 @@ macro point -> decl {
 fn main() {}
 ```
 
-**A diagnostic points where its code was written.** `[DECIDED — D-0079]`
+**A diagnostic points where its code was written.** (D-0079)
 
 - A mistake inside captured code, such as a state's body, is reported there, in the user's
   own text, as if no macro were involved.
@@ -345,7 +344,7 @@ defaulted `#location` is the call's own position:
 
 `#file`, and a location's `file`, name the path relative to the root project's directory,
 `src/main.dz`, however `dz` was given the project's path. A file outside that directory is
-named with `..`: `../shared/src/grid.dz`. `[DECIDED — D-0048]`
+named with `..`: `../shared/src/grid.dz`. (D-0048)
 
 ```dz
 pub fn assert(cond: bool, msg: &str = "", loc: SourceLocation = #location) {
@@ -364,7 +363,7 @@ location costs nothing at run time.
 
 **`#load` and `#load_bytes` put a file in the program**, as Rust's `include_str!` and
 `include_bytes!` and Zig's `@embedFile` do: a level, a table of creatures, a shader, an
-icon. `[DECIDED]`
+icon.
 
 | Intrinsic | Type | Is |
 |---|---|---|
@@ -389,11 +388,11 @@ const ICON: const &[]u8 = #load_bytes("../art/icon.png")
   module again, as editing its source does.
 
 **`#expr_text(e)`**, a `&str`, is the source text of the expression `e` as written. It lets
-an assertion macro print `assert(hp > 0)` rather than `assert(false)`. `[PROPOSED]`
+an assertion macro print `assert(hp > 0)` rather than `assert(false)`.
 
 **`#placement`**, a `^mut Allocator`, is where the value this function makes is placed
 (§14.6). It is how one of `std`'s containers learns where the compiler put it, so that it
-can take its memory from there. `[DECIDED — D-0091]`
+can take its memory from there. (D-0091)
 
 - In a constructor, it is where the value being made goes.
 - In a function returning something that owns memory, it is where the result goes.
@@ -419,7 +418,7 @@ are the same kind of thing: **`#` means "the compiler does something here at com
 time."** An attribute is a macro in attribute position: `#[derive(Serialize)]` is a
 compile-time transform on the declaration after it, no different in kind from `#machine`.
 What reads like a call, an `expr` or `stmt` macro or a formatting macro, is `name!` instead,
-so that it looks like the call it stands for. `[DECIDED — D-0002]`
+so that it looks like the call it stands for. (D-0002)
 
 The forms are told apart by their first tokens, so the parser never has to guess:
 
@@ -440,8 +439,7 @@ macro may not be called `file`, `line`, `column`, `function`, `module`, `locatio
 `expr_text`, `placement`, `load`, `load_bytes`, `print`, `println`, `eprint`, `eprintln`,
 `panic`, `format` or `error` (DZ0607).
 
-**Every attribute is one the language defines, written where it applies.**
-`[DECIDED — D-0060]`
+**Every attribute is one the language defines, written where it applies.** (D-0060)
 
 - An attribute the language does not have is an error (DZ0314). A misspelled `#[tset]`
   accepted in silence would leave a test out of every run, and nothing would say so.
@@ -458,8 +456,7 @@ macro may not be called `file`, `line`, `column`, `function`, `module`, `locatio
 | `#[no_heap]` | a function or a method with a body | nothing it does, and nothing it calls, allocates on the heap; checked against placement's decisions (§14.6, D-0144) |
 | `#[parallel]` | a function or macro of `std` | what it runs, runs at the same time, and is checked by §22.3's rule; `std`'s own, never written in a program. A `parallel { … }` block and a `parallel for` need none: they are the keyword's (D-0118, D-0120) |
 
-**`#[inline]` changes where a body is compiled and how it is called, never what it does.**
-`[DECIDED — D-0107]`
+**`#[inline]` changes where a body is compiled and how it is called, never what it does.** (D-0107)
 
 - A module is compiled on its own. Without the attribute, a call from another module is a
   call even in an optimised build, unless the function is small. An optimised build copies a
@@ -532,7 +529,7 @@ value, in plain decimal with no exponent, and with no point when it is whole: `1
 `0.30000000000000004` for `0.1 + 0.2`, `1000000000000000000000` for `1e21`, as Rust's `{}`
 writes them. An `f32` is written as an `f32`, so `0.1_f32` is `0.1`, not the digits of the
 `f64` it widens to. Infinities and NaN are `inf`, `-inf` and `NaN`, and negative zero is
-`-0`. `{:.N}` writes `N` digits after the point, rounded. `[DECIDED — D-0101]`
+`-0`. `{:.N}` writes `N` digits after the point, rounded. (D-0101)
 
 **A width comes first and combines with the rest**: `{:8x}`, `{:08X}`, `{:10.3}`,
 `{:010.3}`.
@@ -645,7 +642,7 @@ log!("warn", "hp is {} of {}", hp, max_hp)   // a missing argument is reported a
 lowers to its arguments, evaluated and kept as a call's are, then for each placeholder the
 text before it, its spec, and a direct call to the argument's own `Format::format`. There is
 no vtable, so a generic implementation serves as well as any, and `print!` writes straight to
-the stream, with no `String` in between. `[DECIDED — D-0073, D-0080, D-0082]`
+the stream, with no `String` in between. (D-0073, D-0080, D-0082)
 
 `error(…)` (§9.1) checks its format string the same way, but keeps its message in static
 storage (§9.2). So it writes only the built-in kinds, and a pointer only by its address,
@@ -653,7 +650,7 @@ storage (§9.2). So it writes only the built-in kinds, and a pointer only by its
 
 Interpolation (`"hp is {hp}"`) is deliberately absent for now. It hides a name lookup inside
 a literal, which complicates the lexer, the editor's rename, and macro capture. It can be
-added later as pure sugar over this. `[PROPOSED]`
+added later as pure sugar over this.
 
 ## 12.10 Compile-time conditionals
 
@@ -698,7 +695,7 @@ fn note_allocation(p: ^mut u8, size: usize, loc: SourceLocation = #location) {
   `usize`'s: `POINTER_32` on the web, `POINTER_64` on every desktop `dz` builds for. Width
   is tested by these, never by the operating system. Code that needs no `#if` may test
   `sizeof(usize)`, a constant. A manifest's `target.<os>` tables follow the target too
-  (§15.1). `[DECIDED — D-0157]`
+  (§15.1). (D-0157)
 - **Whose flags**: a package reads its own flags bare, and a dependency's through the
   dependency: `#if engine::PROFILE`. A package's flags are turned on by what depends on it
   (`engine = { path = "…", flags = ["PROFILE"] }`), or from the command line for one build:
@@ -708,7 +705,7 @@ fn note_allocation(p: ^mut u8, size: usize, loc: SourceLocation = #location) {
 - **The inactive branch is parsed, not checked.** It is formatted and shown by the editor,
   but never resolved or type-checked, so it may name what exists only on another platform or
   under another flag. The cost is that a branch nobody builds can rot unnoticed; the gain is
-  that platform code can be written at all. `[DECIDED — D-0048]`
+  that platform code can be written at all. (D-0048)
 
 ## 12.11 When macros expand
 
@@ -724,4 +721,4 @@ What that gives up is a macro asking questions of a type: a macro cannot be hand
 iterate `T::fields`. A macro that generates code for each field, such as serialization or an
 editor's inspector, takes the declaration itself and reads its fields from the tokens
 (§13.4). Iterating the fields of a type parameter is a compile-time loop over an
-instantiation, not a macro, and is deferred. `[DECIDED — D-0074]`
+instantiation, not a macro, and is deferred. (D-0074)

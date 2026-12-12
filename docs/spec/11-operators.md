@@ -29,22 +29,21 @@ Operators bind in this order, highest first:
 **Comparison does not chain.** `a < b < c` is an error (DZ0205), where C reads it as
 `(a < b) < c`, a silent bug.
 
-**A bitwise operator mixed with a comparison needs parentheses.** `[PROPOSED]` `(a & b) == c`
+**A bitwise operator mixed with a comparison needs parentheses.** `(a & b) == c`
 says what it means; `a & b == c` would be refused.
 
 **`or` does not chain either.** `a() or b() or c` is an error (DZ0211); §9.4 says why.
-`[DECIDED]`
 
 **The bitwise operators assign too.** `x ^^= x >> 33` is `x = x ^^ (x >> 33)`, and `&=`,
 `|=`, `<<=` and `>>=` are alike. They take integers, as `&`, `|`, `^^`, `<<` and `>>` do
 (DZ0514 for any other operand). None of them is overloaded, since those operators are not
-(§11.2). `[DECIDED]`
+(§11.2).
 
 **A shift's count is any integer.** In `x << k` and `x >> k`, and in `<<=` and `>>=`, `k` is a
 number of places, apart from the type of the value it shifts. So `x` and `k` may have
 different integer types, and the result has `x`'s: `usize << u64` and `i64 >> u8` need no
 cast, as in C and Rust. The count is taken modulo `x`'s width. Every other binary operator
-takes two operands of one type (§5.1). `[DECIDED]`
+takes two operands of one type (§5.1).
 
 **A `<` after a cast compares, unless it opens generic arguments that close.**
 `k as i64 < max` is `(k as i64) < max`, and so is `k as i64 < n + 1`, since nothing after
@@ -56,7 +55,6 @@ still compare, since nothing postfix may follow a cast:
 - a `>>` that reads as a shift: `x as T < a >> 2` is `(x as T) < (a >> 2)`.
 
 Any other reading as a comparison would be a chained one, which is an error anyway.
-`[DECIDED]`
 
 ```dz
 fn main() {
@@ -92,7 +90,7 @@ pub trait IndexMut<I>      { view type Output; fn index_mut(&mut self, i: I) -> 
 ```
 
 A game language without `v1 + v2 * scalar` for vectors and matrices is not usable, so this
-is not optional. `[DECIDED]`
+is not optional.
 
 An imported C++ class's operators are its operator traits, so `a + b` and `grid[i]` reach its
 `operator+` and `operator[]` (§15.2).
@@ -139,7 +137,7 @@ let b = v * w        // Mul<Vec2>
 This is the only overloading Dazzle has (D-0005), and the only place it is needed: the
 argument whose type decides is right there at the call. A literal that fits several
 implementations and defaults to none of them, `3` against `Mul<i64>` and `Mul<u8>`, is an
-error asking for its type (DZ0538). `[DECIDED — D-0027, D-0029]`
+error asking for its type (DZ0538). (D-0027, D-0029)
 
 ### The right-hand side by value, the compared side by reference
 
@@ -153,7 +151,7 @@ opposite things:
   so `a == b` would destroy `b`. `Self` is the receiver's own type there, so `&` can always
   reach it.
 
-`[DECIDED — D-0025]`
+See D-0025.
 
 ### Indexing
 
@@ -174,7 +172,7 @@ opposite things:
   value, as over an array, so it joins the literal; `if k { xs[0] } else { xs[1] }` is a copy,
   not a reference.
 
-`[DECIDED — D-0140]`
+See D-0140.
 
 ### Slicing
 
@@ -189,7 +187,7 @@ pub trait SliceMut { view type Output; fn cut_mut(&mut self, from: usize, to: us
 `b[x..]` passes `none` for `to`, which the implementation reads as its length. `b[..y]`
 passes `0` for `from`, so `b` is evaluated once. A range that does not fit panics in `cut`,
 at `loc`, the line that cut. `Output` is a view, `&[]T` say. `List` implements both in
-`std`. Text does not, since a position in text says its unit (§5.3). `[DECIDED — D-0100]`
+`std`. Text does not, since a position in text says its unit (§5.3). (D-0100)
 
 ### Compound assignment
 
@@ -216,7 +214,7 @@ out += '!'                            // AddAssign<char>
 - An implementation's `kills` names what its body kills, no more than the trait's
   `kills self`. `String`'s is `kills self@text`.
 
-`[DECIDED — D-0131]`
+See D-0131.
 
 ### What cannot be overloaded
 

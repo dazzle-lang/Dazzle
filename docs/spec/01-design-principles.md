@@ -78,7 +78,7 @@ The principles, in priority order. When two conflict, the earlier one wins.
     it a page at a time (TCC, Apple's clang): its first write may land past the stack's
     end rather than fault.
 
-  `[DECIDED — D-0094]`
+  See D-0094.
 - **A garbage collector, green threads, or any implicit runtime.**
 - **Source compatibility with C++, or calling it directly.** Dazzle calls C. A C++ header is
   reached through `extern "C"` wrappers `dz` writes over it (§15.6; D-0145, D-0146).

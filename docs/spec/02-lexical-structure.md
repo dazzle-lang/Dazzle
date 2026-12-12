@@ -5,7 +5,7 @@ ends, comments, names, literals, operators and keywords.
 
 ## 2.1 Source encoding
 
-A source file is UTF-8 text, with the extension `.dz`. `[DECIDED]`
+A source file is UTF-8 text, with the extension `.dz`.
 
 - A UTF-8 byte order mark at the very start of a file is allowed, and skipped.
 - A UTF-16 file is refused with a diagnostic that says to convert it to UTF-8, and so is any
@@ -42,7 +42,7 @@ Two operators may end a line without continuing it. `>` closes a type's argument
 too. A range also ends with its line: `let r = 3..` is a range with no end, and the next
 line is not its end (§10.4).
 
-Semicolons are legal but never required, and `dz fmt` removes them. `[PROPOSED]`
+Semicolons are legal but never required, and `dz fmt` removes them.
 
 ## 2.3 Comments
 
@@ -53,7 +53,7 @@ Semicolons are legal but never required, and `dz fmt` removes them. `[PROPOSED]`
 fn hello() {}
 ```
 
-- A block comment nests, so commenting out code that holds one works. `[DECIDED]` A block
+- A block comment nests, so commenting out code that holds one works. A block
   comment that is never closed is an error (DZ0106).
 - A doc comment is `///` and attaches to the declaration, member or variant after it.
   `////` or more is a plain comment.
@@ -65,7 +65,7 @@ An identifier begins with a Unicode `XID_Start` character or `_`, and continues 
 
 Identifiers are compared by exact code points, with no normalisation. So `á` written as one
 code point and `á` written as `a` plus a combining accent are two different identifiers. The
-formatter warns on an identifier that is not in NFC form. `[PROPOSED]`
+formatter warns on an identifier that is not in NFC form.
 
 ## 2.5 Literals
 
@@ -84,7 +84,7 @@ formatter warns on an identifier that is not in NFC form. `[PROPOSED]`
 
 **Suffixes.** A number may end with its type: `i8`, `i16`, `i32`, `i64`, `isize`, `u8`,
 `u16`, `u32`, `u64`, `usize`, `f32` or `f64`, or `f`, short for `f32`: `10i8`, `20u32`,
-`1.5f32`, `1.5f`. `[DECIDED]`
+`1.5f32`, `1.5f`.
 
 - A suffix **is** the literal's type, wherever it is written. `let n = 5u8` is a `u8`;
   `300u8` does not fit; and `5u8` where a `u16` is wanted is a mismatch, not a conversion.
@@ -94,7 +94,7 @@ formatter warns on an identifier that is not in NFC form. `[PROPOSED]`
   the integer `0x1F32`.
 
 **Default types.** An unsuffixed integer literal is `i32`, and an unsuffixed float literal
-is `f64`. `[DECIDED]`
+is `f64`.
 
 A literal is *untyped* until it meets a context that types it, and the default applies only
 where nothing does. That is rare: `pos.x = 1.5`, `lerp(a, b, 0.5)` and `let t: f32 = 1.5` are
@@ -123,8 +123,6 @@ type.
   `let x: f64 = 7` does; a float stays a float.
 - Only a binding of the number itself is typed this way: `let b = k` has `k`'s type.
 
-`[DECIDED]`
-
 ```dz
 fn take(t: u64) -> u64 { return t }
 
@@ -141,7 +139,7 @@ let m = take(n)        // error: DZ0501, `n` is an `i32` from its first use
 
 A method called on a literal, or on arithmetic of literals alone, has nothing else to type
 it, so the literal takes the default: `5.hash()` is an `i32`'s, `(3 - 3).sign()` too, and
-`(-2.5).abs()` an `f64`'s. `[DECIDED — D-0134]`
+`(-2.5).abs()` an `f64`'s. (D-0134)
 
 **Characters.** `'a'`, `'\n'`, `'\u{1F600}'`. A `char` is a Unicode scalar value, 32 bits.
 A character literal holds exactly one character, or one escape (DZ0111).
@@ -154,7 +152,7 @@ A line break inside a string literal is an error (DZ0104). The string ends at th
 break, so one missing `"` does not turn the rest of the file into a string.
 
 **Raw strings** are written between backticks: `` `C:\path\no\escapes` ``. Nothing in a raw
-string is an escape or is trimmed, and it may run over several lines. `[DECIDED — D-0159]`
+string is an escape or is trimmed, and it may run over several lines. (D-0159)
 
 - A raw string ends at the next backtick. One that holds a backtick is written between
   hashes, `` #`scale by `gain``# ``, and ends only at a backtick followed by as many `#` as
@@ -162,7 +160,7 @@ string is an escape or is trimmed, and it may run over several lines. `[DECIDED 
 - A raw string that is never closed is an error (DZ0105).
 
 Interpolation is *not* part of the string literal: `println!("Hello {}", name)` uses a
-format string checked at compile time instead (§12.9). `[PROPOSED]`
+format string checked at compile time instead (§12.9).
 
 ## 2.6 Operators and punctuation
 
@@ -197,12 +195,11 @@ A character that begins no token is an error (DZ0102).
 
 **`^` is the pointer sigil, so xor is `^^`.** `^` is a pointer type before a type (`^T`) and
 a dereference after a value (`p^`), so it cannot also be xor. Odin makes the same trade.
-`[DECIDED]`
 
 **`?` is postfix and binds to the type before it**, so access sigils always sit outside it:
 `^T?` is a pointer to an optional `T`. This is the one place the language reads right to
 left, on purpose: the access says how you reach a value, and `?` says what the value is.
-`!` never appears in a type, so `^T!` is not a parse problem; it is not a thing. `[DECIDED]`
+`!` never appears in a type, so `^T!` is not a parse problem; it is not a thing.
 
 ## 2.7 Keywords
 

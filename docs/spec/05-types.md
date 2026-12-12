@@ -18,7 +18,7 @@ void                  the type of a function that returns nothing
 that go past its range come back round, for signed types as well as unsigned ones. Java and
 C# do the same; C leaves signed overflow undefined. A program that wants something else says
 so with the methods of `Integer` (§14.4): `a.checked_add(b)` gives a `T?`, and
-`a.saturating_sub(b)` stops at the limit. `[DECIDED — D-0063]`
+`a.saturating_sub(b)` stops at the limit. (D-0063)
 
 ```dz
 fn main() {
@@ -42,12 +42,12 @@ an answer exists, it wraps. Where none does, it panics, as an index out of bound
 | a negative value shifted left | wraps, as a multiplication by a power of two would |
 | `>>` on a signed value | arithmetic: the sign is copied in |
 
-A float divided by zero is an infinity or NaN, as IEEE 754 says. `[DECIDED — D-0094 point 5]`
+A float divided by zero is an infinity or NaN, as IEEE 754 says. (D-0094 point 5)
 
 **There are no implicit numeric conversions**, in either direction, not even widening. `let
 a: i64 = some_i32` is an error (`DZ0501`); write `some_i32 as i64`. Untyped literals are the
 only exception (§2.5). A silent conversion is one of the most common sources of bugs in C and
-C++ game code, and forbidding it costs nothing. `[DECIDED]`
+C++ game code, and forbidding it costs nothing.
 
 ## 5.2 Pointers and references
 
@@ -68,7 +68,7 @@ own what they point at.
 A reference is what a function takes. It is never null. **A reference cannot be stored in a
 struct field**, cannot be heap-allocated, and cannot be `own`ed (`DZ0517`). So a reference
 lives only on the stack, in a local, a parameter or a result, and cannot outlive its frame by
-being smuggled into a heap object. `[DECIDED — D-0003]`
+being smuggled into a heap object. (D-0003)
 
 A `view struct` is the one exception, which D-0093 makes: it may hold views, a `&T` among
 them, and is itself placed as a reference is (§6.7). Its constructor binds a reference field
@@ -98,8 +98,7 @@ field of a view struct (§6.7) reached through a `&` reads as a `&`, and a `^mut
 writes nothing that `T` reaches. An iterator that hands out `&mut` items takes `&mut self` to
 do it (`Iterate::get`, §10.4). Inside `unsafe`, a `^mut` field may still be written, which the
 block vouches for; this is how `std`'s `Rc` writes its count. The rule is what lets two
-threads read through one `&` (§22.2), and on one thread it makes a `&` mean what it says.
-`[DECIDED — D-0096]`
+threads read through one `&` (§22.2), and on one thread it makes a `&` mean what it says. (D-0096)
 
 ### Raw pointers: `^T` and `^mut T`
 
@@ -108,7 +107,7 @@ anywhere, and carry no guarantees. They are how a scene graph with parent back-p
 built, and keeping them valid is the programmer's job. A `^T` is only read through; a `^mut
 T` may be written through as well (writing through a `^T` is `DZ0507`). They stand to each
 other as `&T` and `&mut T` do, and as `&[]T` and `&mut []T` do: read-only unless `mut` is
-written. `[DECIDED — D-0037]`
+written. (D-0037)
 
 `null` is a value of every pointer type, `^T` and `^mut T` alike. There is no null `&T`.
 
@@ -127,7 +126,7 @@ an argument, a field. Reading cannot fail, so it is not spelled out. Only plain 
 read this way (§6.3). Any other value would have to be moved, and nothing may be moved out of
 a borrow (`DZ0402`, §6.4); a copy of it is written `r.clone()`, which in a generic body needs
 `T: Clone` (D-0106). Where no type is wanted, a reference stays a reference: `let r2 = r` is
-another `&T`. `[DECIDED — D-0035]`
+another `&T`. (D-0035)
 
 ```dz
 struct Movie { pub id: i32 }
@@ -162,7 +161,7 @@ writable is behind it.
 
 **Writing through a reference.** Assigning to a `&mut T` writes the `T` it refers to, since a
 reference cannot be pointed elsewhere: `x = 1` and `x += 1` on an `x: &mut i32` change the
-caller's integer. Through a `&T` that is an error (`DZ0507`). `[DECIDED — D-0044]`
+caller's integer. Through a `&T` that is an error (`DZ0507`). (D-0044)
 
 ### Converting between them
 
@@ -219,7 +218,7 @@ pointer converts without one.
 The reference it produces is as writable as the pointer: a `^mut T` gives a `&mut T`, and a
 `^T` gives a `&T`. Non-null is the only guarantee a reference carries that a pointer does
 not, so it is worth one line at the boundary. The check happens once, where the pointer
-enters scope, rather than on every function entry downstream. `[DECIDED — D-0016, D-0037]`
+enters scope, rather than on every function entry downstream. (D-0016, D-0037)
 
 ### `unsafe`
 
@@ -284,14 +283,14 @@ behaviour (§1.1). It relaxes no other rule: moving out of `p^` is still `DZ0402
 container's raw-memory work sits behind the safe interface it offers. Pointers are the escape
 hatch, not the everyday tool: shared ownership is the standard library's `Rc<T>`, sole
 ownership of a heap value is `Box<T>`, and a reference that notices its target is gone is
-`Weak<T>` (§14.5). `[DECIDED — D-0016]`
+`Weak<T>` (§14.5). (D-0016)
 
 ### Auto-referencing
 
 Method receivers are auto-referenced: `buf.resize(8)` works, and passes `&mut buf` when
 `resize` takes `&mut self`. Free functions are **not** auto-referenced: you write
 `resize(&mut buf, 8)`, so that reading a call site tells you whether the callee can modify the
-argument. `[PROPOSED]`
+argument.
 
 ## 5.3 Arrays, slices, and strings
 
@@ -324,7 +323,7 @@ time; the difference is entirely in the type.
 Why not one `[]T` whose writability follows the binding that holds it: a slice is a *view*,
 so its binding says nothing about the elements. A `fn fill(dst: &[]f32)` could then never be
 written, and there would be no spelling for "you may read these and not write them", which is
-the whole reason `&` and `&mut` exist. `[DECIDED — D-0022]`
+the whole reason `&` and `&mut` exist. (D-0022)
 
 **Indexing an array or slice is bounds-checked in every build**, release included. It is safe
 code, so an out-of-range `buf[i]` panics with the file, line, index and length rather than
@@ -332,7 +331,7 @@ reading past the end. A loop over `0..xs.len` pays nothing for the check, since 
 proves it redundant. Where the check does cost, the unchecked read is spelled out: `xs.ptr` is
 the first element as a pointer, and indexing that is pointer arithmetic, inside `unsafe`.
 `.ptr` is as writable as its view: a `&mut []T` or a writable array gives a `^mut T`, and a
-`&[]T` or a read-only array a `^T` (§5.2). `[DECIDED — D-0037]`
+`&[]T` or a read-only array a `^T` (§5.2). (D-0037)
 
 **Indexing a `^T` is pointer arithmetic**, as in C: `p[i]` is the `i`th `T` after `p`. It is
 never checked, because a pointer carries no length to check against, which is why it is
@@ -344,19 +343,17 @@ It works on an array, a slice, or a type that implements `Slice` (§11.2), which
 Both ends are checked when it runs, as an index is: an end past the length, or `a > b`,
 panics at the line that cut. On a pointer it is `unsafe` and unchecked, and the end must be
 written, since a pointer carries no length. The slice is as writable as what it views: a
-`&mut []T`, a `^mut T`, or an array or `List` that may be written gives a `&mut []T`.
-`[DECIDED — D-0050, D-0100]`
+`&mut []T`, a `^mut T`, or an array or `List` that may be written gives a `&mut []T`. (D-0050, D-0100)
 
 **Each has a way that does not panic.** `xs.get(i)` is a `(&T)?` and `xs.slice(a, b)` a
 `(&[]T)?`, `none` exactly where `xs[i]` and `xs[a..b]` would panic; `get_mut` and `slice_mut`
 give writable ones. `xs[a..b]` is for a range the program computed and knows is valid.
 `slice` is for one that comes from input, where failure is a case to handle: `let part =
 xs.slice(a, b) or return`. An array has its slice's methods, and a writable slice has a
-read-only one's too. `[DECIDED — D-0100]`
+read-only one's too. (D-0100)
 
 **A slice answers `len()` and `is_empty()`** as a `List` does, beside its `len` field, so "how
-many" has one spelling on every collection: `world.actors.values().len()`.
-`[DECIDED — D-0134]`
+many" has one spelling on every collection: `world.actors.values().len()`. (D-0134)
 
 Because `?` binds to the type name, `&[]T?` is a slice **of optionals**. A slice that may be
 absent is `(&[]T)?`, a reference or nothing, as text that may be absent is `(&str)?` (D-0093,
@@ -392,7 +389,7 @@ Three rules, each of which keeps the literal readable rather than clever:
 The element type comes from the annotation when there is one, so `[4]f32 = [1, 2, 3, 4]`
 gives four `f32`s rather than four `i32`s converted (there are no implicit conversions,
 §5.1). With no annotation the elements must agree, and an untyped literal defaults as §2.5
-says. `[DECIDED — D-0024]`
+says. (D-0024)
 
 ### Text
 
@@ -434,7 +431,7 @@ names its unit. Each panics where its `get_` or `slice_` twin gives `none`:
 `DZ0586`). A byte position is a step: positions from `find` and `split` are bytes. A cut by
 bytes also panics, or gives `none`, when an end falls inside a character, so a piece is always
 text. Reaching a character reads the text from the start, so it costs time in proportion to
-the position, which is why it is a method and never `s[i]`. `[DECIDED — D-0100]`
+the position, which is why it is a method and never `s[i]`. (D-0100)
 
 ```dz
 fn main() {
@@ -449,7 +446,7 @@ fn main() {
 **A `&str` is `{ ptr, byte_len }`**, and `s.ptr` and `s.byte_len` read them. Its bytes are
 `s as &[]u8`. The way back is `str::from_utf8(bytes)`, a `(&str)?` that is `none` when the
 bytes are not well-formed UTF-8. `bytes as &str` skips the check and is `unsafe`, as is `p as
-&cstr` for a `^u8`. `[DECIDED — D-0050]`
+&cstr` for a `^u8`. (D-0050)
 
 ### Static text: `const &str`
 
@@ -492,7 +489,7 @@ fn main() {
 }
 ```
 
-Only `&str` may follow `const`: `const i32` is `DZ0569`. `[DECIDED — D-0092, D-0093]`
+Only `&str` may follow `const`: `const i32` is `DZ0569`. (D-0092, D-0093)
 
 ### C strings
 
@@ -521,7 +518,7 @@ string needs a copy, and a copy has to be owned and freed. That owning C string 
 `String`, which keeps a zero after its bytes and frees them when dropped. `String(name)`
 copies, and its `as_cstr()` borrows the copy as a `&cstr` (§14.4). A `String` passed as an
 argument where a C string is wanted is borrowed that way on its own (§7.2). `s.as_str()`
-borrows the text. `[DECIDED — D-0039, D-0081, D-0089]`
+borrows the text. (D-0039, D-0081, D-0089)
 
 ## 5.4 Compound types
 
@@ -537,13 +534,13 @@ view fn(i32) -> bool    a closure, or a function, of that signature (§7.8)
 
 Tuples exist mainly for multiple return values. They have positional access, `t.0` and
 `t.1`, and destructuring, `let (x, y) = point()`, nested as deep as the tuple is: `let ((x,
-y), z) = …`. An `if let` takes them apart the same way (§9.4). `[PROPOSED]` A tuple is also
+y), z) = …`. An `if let` takes them apart the same way (§9.4). A tuple is also
 what a pack is kept in, `(..T)`, and `..t` spreads one into a call's arguments or another
 tuple, `(..t, 3)` (§8.7). A tuple may have any number of elements.
 
 Parentheses around one type group it: `(fn(i32) -> bool)?` is an optional function, as
 `(&T)?` is an optional reference, since a `?` after a function type belongs to its result
-(§20). `[DECIDED — D-0160]`
+(§20). (D-0160)
 
 ## 5.5 Compile-time type queries
 
@@ -604,7 +601,7 @@ what a safe lookup hands back, tied as the reference is: `xs.get(i)`, `map.get(&
 - `(^T)?` is not a type: a pointer already says it may be absent.
 
 `^T`, by contrast, is C's pointer, read only in `unsafe` or turned into a reference where its
-tie is known (§5.2). `[DECIDED — D-0138]`
+tie is known (§5.2). (D-0138)
 
 ```dz
 fn main() {
@@ -626,6 +623,6 @@ what lets `== null`, `if let` and `or` use it as it is. So `T?` written over one
 parameter bounded by `Nullable`, is `DZ0907`: write `T`. Only what is written is refused. A
 generic's own `T?` given such a type stays an optional, as for every other instance, so that a
 `List<Box<Node>>`'s `pop` still tells an empty list from a popped `null`; `pop() or null` is
-the box. `[DECIDED — D-0127]`
+the box. (D-0127)
 
 Fallibility is not in this table because it is not a property of a value. See §9.

@@ -3,7 +3,6 @@
 **A module is a project, and a project is a module.** A project is declared by a
 `dazzle.toml` at its root, which names the module and lists the files that belong to it.
 Folders only organise files: the compiler never infers anything from the directory layout.
-`[DECIDED]`
 
 This is the C# and CMake model, not Odin's or Go's, where a folder is a package.
 
@@ -86,7 +85,7 @@ module-visible declarations without importing anything. Moving `player.dz` from
 
 **What a module can name is declared once, in its `dazzle.toml`, and holds in every one of
 its files.** There is no `import` line to repeat at the top of each file, and one file
-cannot call a library `rl` while the next calls it `raylib`. `[DECIDED — D-0057]`
+cannot call a library `rl` while the next calls it `raylib`. (D-0057)
 
 ```toml
 [dependencies]
@@ -118,7 +117,7 @@ of a dependency (below). It may add `open`, `pub` and `flags`, and a `cpp` one `
   `imgui = { cpp = "imgui", namespaces = ["ImGui"] }` makes `ImGui::Begin` mean
   `imgui::ImGui::Begin` in every file of the module. The key still reaches the header's
   global declarations, `imgui::ImGui_ImplSDL3_Init`. The name must not already be used in
-  the module (`DZ0318`, §15.2). `[DECIDED — D-0109]`
+  the module (`DZ0318`, §15.2). (D-0109)
 
 ### Finding a bare name
 
@@ -145,7 +144,7 @@ Why: reordering a manifest or upgrading a library must never silently change whi
 declaration a name means. A dependency that adds a name the module already declares changes
 nothing, since the module's own declarations come first. One that adds a name another opened
 dependency exports breaks only the lines that write that name bare. Two names for one
-declaration, such as a C `typedef`, are not a conflict. `[DECIDED — D-0057]`
+declaration, such as a C `typedef`, are not a conflict. (D-0057)
 
 **A dependency nothing in the module names is a warning** on its manifest line (`DZ0313`).
 Naming it means a path through its key, an import, an opened name, a `[names]` choice, or a
@@ -180,7 +179,7 @@ noise = { git = "https://github.com/someone/noise", rev = "6e9f4c…" }        #
 - **Fetched source is source.** The repository's `dazzle.toml`, at its root, is read like
   any dependency's, and its own dependencies are resolved from it. Nothing in it is run,
   except a `[cpp.libs]` recipe with a CMake build, which is built as one in the repository
-  is (§15.1). `[DECIDED — D-0110]`
+  is (§15.1). (D-0110)
 
 ### Public dependencies
 
@@ -215,7 +214,7 @@ function's parameters and result, a `pub` struct's `pub` fields and methods, a `
 constant's or static's type. `pub fn bounds() -> native::Rectangle` in `myraylib` would hand
 its users a value whose type they cannot write. The fix is to mark `native` `pub`, or to
 return a type of the module's own. An executable has no dependents, so the rule does not
-apply to one. `[DECIDED — D-0058]`
+apply to one. (D-0058)
 
 ### `import` in a file
 
@@ -230,7 +229,7 @@ import engine::render as gfx    // a shorter name for a path, in this file
 The path starts at a name the module already has: a dependency key, or a public dependency
 inside one (`rl::shapes`). An import cannot reach a module the manifest does not list
 (`DZ0303`). Any other form, such as a bare `import phys`, is `DZ0312`, since the manifest
-already declares what it would. `[DECIDED — D-0057]`
+already declares what it would. (D-0057)
 
 ### `::` everywhere, and what a module's name is
 
@@ -246,7 +245,7 @@ a dependent chose.
 ### Cycles
 
 Circular dependencies between modules are an error (`DZ0006`). Circular references *within*
-a module are fine: declaration order never matters inside a module. `[DECIDED]`
+a module are fine: declaration order never matters inside a module.
 
 ## 3.3 `::` versus `.`
 
@@ -265,13 +264,13 @@ buf.length()                    // method on a value
 p.field                         // auto-derefs through ^ and & as deep as needed
 ```
 
-There is no `->`: `.` dereferences pointers automatically. `[DECIDED]`
+There is no `->`: `.` dereferences pointers automatically.
 
 **There is no turbofish.** Generic arguments are written the same way in expressions as in
 types: `Buffer<f32>::with_capacity(8)`, not `Buffer::<f32>::…`. Rust needs the extra `::`
 because `a < b > (c)` is a valid expression there. In Dazzle comparison is
 **non-associative** (§11.1), so that is already a syntax error and the ambiguity does not
-exist. `[DECIDED]`
+exist.
 
 The same holds for a method's own type arguments after `.`: `list.map<f32>(to_float)`
 (§8.1). They are taken as type arguments only when a call follows the `>`, so `n.len < max`
@@ -279,4 +278,4 @@ is still a comparison.
 
 The one remaining case is an argument list: `f(a<b, c>(d))` could be two comparisons or one
 generic call. The parser takes the **generic reading**, and the comparisons are written
-`f((a < b), (c > (d)))`. `[PROPOSED]`
+`f((a < b), (c > (d)))`.

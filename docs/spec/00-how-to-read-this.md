@@ -3,14 +3,10 @@
 This specification is the contract the compiler is built against: where the two disagree,
 the compiler is wrong. Each change to the language is a revision row in §21.
 
-A rule carries one of three markers:
-
-- **`[DECIDED]`** — settled. When the marker names a decision, `[DECIDED — D-0094]`, that
-  file in `docs/decisions/` (§18) records the question and why it was settled so.
-- **`[PROPOSED]`** — a recommendation not yet settled, written as if decided so it can be
-  judged in context. It may still be rejected.
-- **`[OPEN]`** — a question still to be answered. Each is a decision with `status: open`
-  (§18).
+Each rule is stated as the language has it. A rule that settled a question cites the
+decision, `(D-0094)`: that file in `docs/decisions/` (§18) records the question and why it
+was settled so. Questions still open are kept there, with `status: open`, or as tasks in
+`docs/tasks/`, and are not marked in the text.
 
 Every code sample is a valid Dazzle program, or a statement or declaration of one, unless it
 is marked invalid. A line that is an error says so in an `// error:` comment, usually with

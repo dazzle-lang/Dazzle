@@ -2,7 +2,7 @@
 
 Reflection lets a program ask, while it runs, what a type is made of: its name, size, fields
 and variants. It is **a static table the compiler generates**, in the Odin spirit: your data
-carries nothing, and the metadata lives in read-only memory beside it. `[DECIDED]`
+carries nothing, and the metadata lives in read-only memory beside it.
 
 ## 13.1 The type table
 
@@ -12,7 +12,7 @@ The compiler writes one table per program, and a `Type` names one entry of it.
 - **A `Type` that nothing gave a value names no type**, and panics when asked anything.
 - **Nothing in your structs stores a `Type`** unless you put one there yourself.
 - **Everything about a type is asked by calling a function of its `Type`.** No part of the
-  table is a public field. `[DECIDED — D-0128]`
+  table is a public field. (D-0128)
 
 The table's types are ordinary declarations of the standard library (§14.4):
 
@@ -73,8 +73,7 @@ impl VariantInfo {
 
 ### What each kind answers
 
-**Every kind of type is described**, so generic code can walk any value it is handed.
-`[DECIDED — D-0059]`
+**Every kind of type is described**, so generic code can walk any value it is handed. (D-0059)
 
 | `kind()` | What else it answers |
 |---|---|
@@ -117,7 +116,7 @@ if t.generic_type() == typeof<List>() {
   arguments. Its `generic_type()` is itself.
 - **A pack's types are each one generic argument** (§8.7).
 
-`[DECIDED — D-0128]`
+See D-0128.
 
 ### Reading containers
 
@@ -144,7 +143,7 @@ pub struct Player {
 }
 ```
 
-The tag comes after the type and the default. `[DECIDED — D-0059]`
+The tag comes after the type and the default. (D-0059)
 
 ## 13.2 What gets included
 

@@ -48,7 +48,7 @@ fn spawn(w: &mut World, pos: Vec3, hp: i32 = 100) -> EntityId { ... }
   Iterate>(mut it: T)` may step `it`, `fn countdown(mut n: i32)` may count `n` down, and `mut
   rest: &str` may cut `rest` shorter. A parameter taken by value is the function's own copy,
   so writing it changes nothing the caller sees: `mut` is not part of the function's type,
-  and a call is written the same either way. `[DECIDED]`
+  and a call is written the same either way.
 - **A reference parameter takes no `mut`** (`DZ0591`). A reference is never pointed
   elsewhere, and assigning to one writes through it (§5.2): its type, `&mut T`, is already
   what allows the write.
@@ -58,7 +58,7 @@ fn spawn(w: &mut World, pos: Vec3, hp: i32 = 100) -> EntityId { ... }
 - **Default arguments are trailing, and are evaluated at the call site.** That is what lets
   `loc: SourceLocation = #location` name the caller's line rather than the function's.
 - **There is no function overloading**: one name, one function (`DZ0302` for a second
-  function of the name). `[DECIDED — D-0005]` Imported C++ overloads are the exception
+  function of the name). (D-0005) Imported C++ overloads are the exception
   (§15.3), because Dazzle does not control those headers.
 
 **Constructors may be overloaded**, on the number and types of their parameters, since
@@ -83,7 +83,7 @@ only a `List`. So `BinaryHeap<T>(16)` reaches `capacity: usize`, not `items: Lis
 
 **Arguments are evaluated left to right**, each completely before the next. In
 `println!("{} {}", touch(), COUNT.hits)`, `touch()` has run by the time `COUNT.hits` is read.
-The receiver of a method call is evaluated before its arguments. `[DECIDED — D-0049]`
+The receiver of a method call is evaluated before its arguments. (D-0049)
 
 **The same holds for every expression with more than one operand**:
 
@@ -98,7 +98,7 @@ The receiver of a method call is evaluated before its arguments. `[DECIDED — D
 
 **Assignment is the one exception: the value is evaluated before the place it is stored
 in.** In `xs[next()] = compute()`, `compute()` runs first. This holds for `=` and for every
-compound assignment alike. `[DECIDED — D-0049]`
+compound assignment alike. (D-0049)
 
 ### Implicit conversion of arguments
 
@@ -130,8 +130,7 @@ rl::LoadTexture(path)                                                 // a Path,
   does not (§5.1).
 
 Where an `impl` of `ImplicitAs` may be written follows the orphan rule, which counts the
-trait's argument (§7.6): `impl ImplicitAs<Vec2> for rl::Vector2` belongs with `Vec2`.
-`[DECIDED — D-0089]`
+trait's argument (§7.6): `impl ImplicitAs<Vec2> for rl::Vector2` belongs with `Vec2`. (D-0089)
 
 ### Variadic parameters
 
@@ -171,7 +170,7 @@ sum(..numbers)      // spread: an existing slice or array, passed as it is
 
 A C variadic function is imported only when it is of `printf`'s kind, and then takes one
 text in place of its format and arguments; any other is left out of the import (§15.2,
-D-0111). `[DECIDED — D-0056]`
+D-0111). (D-0056)
 
 ### Arguments passed by name
 
@@ -194,7 +193,7 @@ total(loc = here, scale = 2)          // any order; no variadic arguments at all
 - **One with a default may be left out**, whichever others are given; its default is
   evaluated at the call, as any default is. One with no default must be passed (`DZ0558`).
 - **`name = value` is a name only inside an argument list.** Assignment is a statement, never
-  an expression, so the two cannot be confused. `[DECIDED — D-0072]`
+  an expression, so the two cannot be confused. (D-0072)
 
 ### `extern fn`
 
@@ -206,8 +205,7 @@ u64`, with no braces. It is how `std` reaches the clocks and the file system.
 - **It has no type parameters and is not fallible** (`DZ0556`); the Dazzle function that
   calls it builds any `Error`.
 
-A program reaches C and C++ through a library its `dazzle.toml` imports instead (§15.1).
-`[DECIDED — D-0065]`
+A program reaches C and C++ through a library its `dazzle.toml` imports instead (§15.1). (D-0065)
 
 ## 7.3 Structs
 
@@ -270,7 +268,7 @@ impl World {
   instead (`DZ0320`, §7.6).
 - **A union's or an enum's methods stay in its body** (`DZ0321`).
 
-`[DECIDED — D-0139]`
+See D-0139.
 
 ### Associated functions and constants
 
@@ -298,7 +296,7 @@ hidden pointer to its type's table of methods, placed where the first such struc
 chain begins its own fields.
 
 Where size matters, order the fields yourself, largest alignment first: `a: u8, b: u64, c:
-u8` is 24 bytes, and `b: u64, a: u8, c: u8` is 16. `[DECIDED — D-0085]`
+u8` is 24 bytes, and `b: u64, a: u8, c: u8` is 16. (D-0085)
 
 ### Struct literals
 
@@ -312,7 +310,7 @@ let s: ButtonState = .Transition{}             // leading-dot inference from exp
 its type's default where the literal is written, as `let x: T` would build it (§6.2): a
 number is 0, a `List` empty, a `Point` its own defaults. A field whose type has no default
 there must be listed (`DZ0512`): a reference, a view struct, and a type whose constructors
-all take arguments. `[DECIDED — D-0132]`
+all take arguments. (D-0132)
 
 A type that has a constructor is not built with a literal (`DZ0543`; see Constructors below).
 
@@ -320,7 +318,7 @@ A type that has a constructor is not built with a literal (`DZ0543`; see Constru
 
 **`: Base` after a struct's name names the one struct it inherits from**: `struct Button :
 UiElement`. There is one base, never more, and never a trait (`DZ0541`); a trait is
-implemented with `impl` (§7.6). `[DECIDED — D-0032]`
+implemented with `impl` (§7.6). (D-0032)
 
 ```dz
 pub struct UiElement {
@@ -420,8 +418,7 @@ let s = Sprite::Selected
 - **A `switch` on an enum must be exhaustive** or carry a `default` arm (`DZ0513`).
 
 **Every enum implements `Eq`, `Hash` and `Ord`** without an `impl`, like the integers it is
-made of. `==` and `<` compare values, so an enum is a `HashMap` key and satisfies `T: Ord`.
-`[DECIDED — D-0054]`
+made of. `==` and `<` compare values, so an enum is a `HashMap` key and satisfies `T: Ord`. (D-0054)
 
 **Every enum is also `std`'s `Enum`**, with nothing written. It gives the way back from a
 number or a name, the list of variants, and a variant's name:
@@ -443,7 +440,7 @@ fn parse<E: Enum>(n: i64) -> E? { return E::from_value(n) }
 - **No `impl Enum` may be written**, for an enum or anything else (`DZ0908`).
 - **An enum declared by a C or C++ header (§15) has none of these functions.**
 
-`[DECIDED — D-0130]`
+See D-0130.
 
 **A variant may be written `.Selected` wherever the enum is already known**, which is most
 places worth writing one:
@@ -461,7 +458,7 @@ the enum from, including `let s = Sprite::Selected`, since a bare `let` has noth
 from (`DZ0521` for `let s = .Selected`). The leading dot is the same mechanism a union
 variant uses (§7.5), and the same one `.Circle{ radius: 1 }` uses. It is written
 `.Selected`, never `Sprite.Selected`, because `.` is the runtime operator and its left side
-is always a value (§3.3). `[DECIDED — D-0024]`
+is always a value (§3.3). (D-0024)
 
 ## 7.5 Unions
 
@@ -490,7 +487,7 @@ switch s {
 **A payload field may have a default**, as a struct field may (§6.2, §7.3): `Rect { w: f32,
 h: f32 = 1 }`. The default is checked against the field's type, and a variant literal may
 leave the field out, `Shape::Rect{ w: 2 }`. The union's own default is its first variant,
-holding that variant's defaults. `[DECIDED]`
+holding that variant's defaults.
 
 ### A variant that is an existing struct
 
@@ -525,14 +522,13 @@ type.
 **A bare name must name a non-generic struct** (`DZ0551`). A name with no struct of that name
 in scope is an error, not an empty variant, and so is one naming an enum, a union, a trait or
 a generic struct, which has nowhere to write its arguments. Otherwise a misspelling, or a
-struct added or removed elsewhere, would change what the union holds without a word.
-`[DECIDED — D-0045]`
+struct added or removed elsewhere, would change what the union holds without a word. (D-0045)
 
 **The variant is built as its struct is.** A struct with a constructor has no literal, so its
 variant is built through the constructor: `Event::Sound(5)` calls `Sound(5)`, as
 `Event::Sound{ id: 5 }` is `Sound{ id: 5 }` for a struct without one. A value already made is
 wrapped the same way: `Event::Sound(s)`, when the one argument is a `Sound`, moves `s` into
-the union. `[DECIDED]`
+the union.
 
 ### Size, kind and ownership
 
@@ -544,7 +540,7 @@ cheap to store or compare.
 **A union owns its active payload.** A variant may hold a `String`, a `List` or a struct with
 a `drop`. The union drops whichever variant is active when it dies, drops the old variant
 before a new one is assigned, and moves by moving the active payload. A union is copyable
-only when every variant is. `[DECIDED — D-0052]`
+only when every variant is. (D-0052)
 
 ### Methods
 
@@ -582,7 +578,7 @@ union ButtonState {
   its variants (D-0052). So a union has no constructors, `clone` or `drop` of its own.
 - **`kind` is taken** by the generated `s.kind()` (`DZ0559`).
 
-`[DECIDED — D-0078]`
+See D-0078.
 
 **Untagged, overlapping storage is a C `union`.** One imported from a header keeps that
 meaning (§15.2). Should Dazzle code ever need one of its own, it would be a separate
@@ -651,7 +647,7 @@ It is also what keeps implementations from colliding. Two libraries cannot both 
 third's trait for a fourth's type, so a program using both is never left to choose. Code
 that can see both the trait and the type can always see the implementation that joins them.
 To implement someone else's trait for someone else's type, wrap the type in a struct of your
-own. `[DECIDED — D-0031]`
+own. (D-0031)
 
 **A trait's type arguments count too.** `impl Mul<Vec2> for f32` and `impl ImplicitAs<Vec2>
 for rl::Vector2` may be written in the module that declares `Vec2`. The types an `impl` joins
@@ -659,15 +655,13 @@ are its type, then each of the trait's arguments in order, and any one declared 
 is enough. It stays collision-free: two modules could only both write one implementation if
 each named the other's type, which would make their dependencies a cycle (§3.2). As in Rust,
 a bare type parameter before the module's own type ends the search: `impl<T> Pair<T, Mine>
-for Theirs` would also cover `Pair<Yours, Mine>`, which `Yours`'s module could write too.
-`[DECIDED — D-0087]`
+for Theirs` would also cover `Pair<Yours, Mine>`, which `Yours`'s module could write too. (D-0087)
 
 **An imported header's types belong to the module that carries its recipe** (§15.1). That
 module may implement any trait for them, as if it had declared them: `impl Mul for
 rl::Matrix`, so raylib's own matrix takes `*`. There is one such module in any build, since
 two recipes for one library are an error. Methods are not added this way: a struct's
-methods are written in its body (§7.3), and the header already wrote this one's.
-`[DECIDED — D-0088]`
+methods are written in its body (§7.3), and the header already wrote this one's. (D-0088)
 
 ### Generic implementations
 
@@ -696,13 +690,13 @@ impl<T> Access for &mut T { type Pool = Write<T> … }
 ```
 
 A trait with a method that takes `self` cannot be implemented for a reference (`DZ0539`): a
-call of it on a `&T` would reach `T`'s instead. `[DECIDED — D-0124]`
+call of it on a `&T` would reach `T`'s instead. (D-0124)
 
 ### Calling a trait's methods and functions
 
 **A type's own method wins over a trait's** of the same name. When two traits both provide a
 method, the call names the one it means: `Describe::name(&v)`. `drop` and an `impl Clone`'s
-`clone` are never called by name (§6.1); `a.clone()` is the copy. `[DECIDED — D-0031]`
+`clone` are never called by name (§6.1); `a.clone()` is the copy. (D-0031)
 
 **A trait's function with no receiver is called on a type** that implements the trait, and
 reaches that type's implementation:
@@ -732,7 +726,7 @@ let s = Small::zero()                             // on a type that implements i
   them is renamed.
 - **A trait object cannot hold such a function** (see Dynamic dispatch below).
 
-`[DECIDED — D-0123]`
+See D-0123.
 
 ### Static and dynamic dispatch
 
@@ -751,8 +745,8 @@ struct TraitPtr {
 
 **The vtable lives in static storage, and the object carries nothing**: no vtable pointer,
 no header, no size change. A `Vec3` implementing `Drawable` is still 12 bytes. This is the
-principle reflection follows too (§13): metadata sits beside the data, never inside it.
-`[DECIDED — D-0006]` The cost is that `^Drawable` is 16 bytes on a 64-bit target, where
+principle reflection follows too (§13): metadata sits beside the data, never inside it. (D-0006)
+The cost is that `^Drawable` is 16 bytes on a 64-bit target, where
 `^Sprite` is 8. The compiler never lets the two be confused, and the editor shows which is
 which on hover.
 
@@ -762,8 +756,7 @@ lets dynamic dispatch be re-resolved after a hot-reload swap (§17.6).
 
 **A method with type parameters of its own has no slot in the vtable.** It is one function
 per type argument, so it is called on a value whose type is known, or through a bound, and
-not through a `^Trait` (`DZ0589`, §8.1). The trait's other methods are called as usual.
-`[DECIDED — D-0108]`
+not through a `^Trait` (`DZ0589`, §8.1). The trait's other methods are called as usual. (D-0108)
 
 **`std`'s `Allocator` is the one exception to the fat pointer.** A `^mut Allocator` is one
 word, the allocator's address, and each allocator carries its vtable as a hidden first
@@ -772,7 +765,7 @@ allocator it was placed in (§14.6), so a two-word handle would be paid by every
 where the hidden field is paid by a few allocators. So only a struct of the
 implementation's own module, with no type parameters, no base and no `virtual` method, may
 implement `Allocator` (`DZ0587`). The trait is `std`'s alone (§14), so this rule binds
-`std`'s own allocators. `[DECIDED — D-0103]`
+`std`'s own allocators. (D-0103)
 
 ## 7.7 Statics
 
@@ -804,8 +797,7 @@ static SEED: u64 = 1
   - a static read while it is being built has no value to give, and the program panics,
     naming it.
 
-  A static of constants alone exists before the program runs and costs nothing to read.
-  `[DECIDED — D-0094]`
+  A static of constants alone exists before the program runs and costs nothing to read. (D-0094)
 - **Reading a static and changing one are both safe, and checked as a parameter is** (§6.7).
   A static is one place for the whole program, so a reference into it dies when something
   kills what it points into. A function that kills memory a static owns says so in its
@@ -813,7 +805,7 @@ static SEED: u64 = 1
   SCORES.list@items`. Every caller names that kill in its own clause in turn, up to an entry
   point: `main`, a `#[test]` or a `#[bench]`, which nothing calls. A write that kills
   nothing, such as `FRAME_COUNT += 1`, needs no clause. A kill inside `unsafe` is vouched
-  for there and needs none either. `[DECIDED — D-0094]`
+  for there and needs none either. (D-0094)
 - **Nothing moves out of a static**, and a move-only one is not copied either (`DZ0402`). It
   belongs to the program rather than to any function, exactly as a borrow does.
 - **Every static with something to drop is dropped when the program ends**, after `main`
@@ -823,15 +815,14 @@ static SEED: u64 = 1
   - within a module, in reverse order of declaration.
 
   Each is reset as it is dropped, as a moved-from value is (§6.4). So a drop that runs later
-  and reads a static already dropped sees an empty value, never freed memory.
-  `[DECIDED — D-0094]`
+  and reads a static already dropped sees an empty value, never freed memory. (D-0094)
 - **A function that touches a plain static is `#[main_thread]`** (§22.5), as is every
   function calling one, so threads never race on it (`DZ0592`). A `const`, a
   `#[thread_local]` static, a static whose type synchronises (a `Mutex`, an atomic, a
-  `Once`) and one touched only inside `unsafe` need nothing. `[DECIDED — D-0096]`
+  `Once`) and one touched only inside `unsafe` need nothing. (D-0096)
 
 **A `const` has no storage and is folded into its uses; a `static` is one place in memory.**
-`std`'s allocators (§14.2) are statics of its own. `[DECIDED — D-0046]`
+`std`'s allocators (§14.2) are statics of its own. (D-0046)
 
 **A C or C++ header's global variable is a static too** (§15.2): read, written and checked as
 one, `#[main_thread]` included. The library owns it, so it is built and dropped by C or C++,
@@ -839,8 +830,8 @@ not in the order above.
 
 ## 7.8 Closures
 
-`[DECIDED — D-0112]` A **closure** is a function without a name, written where it is used,
-that may use the locals around it:
+A **closure** is a function without a name, written where it is used, that may use the
+locals around it (D-0112):
 
 ```dz
 enemies.sort_by(fn(a, b) { return a.hp < b.hp })

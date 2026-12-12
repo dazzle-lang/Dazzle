@@ -265,7 +265,10 @@ These are load-bearing. Breaking one is a real regression even if tests still pa
   label says what is wrong *at that span*, and the help says what to do about it.
 - **Tests**: snapshot corpora for breadth (`tests/lex/*.dz`), plus targeted unit tests that
   pin one spec rule each so a regression names the rule it broke instead of producing a
-  large snapshot diff. Every `[DECIDED]` rule in the spec should end up with a test.
+  large snapshot diff. Every rule in the spec should end up with a test. The spec carries
+  no status markers (`[DECIDED]`, `[PROPOSED]`, `[OPEN]`, removed 2026-12-12, the user's
+  call): a rule cites its decision as `(D-NNNN)`, and an unsettled one is a decision with
+  `status: open` or a task, never a note in the spec's text.
 - **A test must not depend on the host.** CI runs on Linux, macOS and Windows, and it has
   caught this three separate times — each one a test that passed only on the machine it was
   written on:

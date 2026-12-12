@@ -136,7 +136,7 @@ This matters more than it sounds:
 
 A source file is named by its absolute path, so a debugger started anywhere finds it. `std`'s
 lines name copies of its sources in the per-user cache (§16.6), so stepping into
-`List::push` opens it. `[DECIDED]`
+`List::push` opens it.
 
 `dz build --no-line-directives` leaves them out, to debug the generated C itself.
 
@@ -166,7 +166,7 @@ and a region is carved from the pages the runtime reserves.
 
 So there is no allocator in the runtime beyond the C library's heap and the operating
 system's pages, no I/O beyond what `std`'s natives ask for and a panic message to stderr, and
-no global constructors. `[DECIDED]`
+no global constructors.
 
 ## 16.5 Compilation flags
 
@@ -261,7 +261,7 @@ debug build uses that system compiler too, with a note saying why, when the proj
 library TCC cannot build: one built with CMake, one with C++ sources or compiled as
 Objective-C, or macOS frameworks to link. **A compiler named explicitly is not probed
 first**: if it is not there, the build fails saying so, rather than quietly using another
-one. `[DECIDED]`
+one.
 
 ```toml
 [build]
@@ -360,7 +360,7 @@ no other tool: `dz run --profile`, `dz build --profile` and `dz test --profile`,
 each function's body, a read of the processor's cycle counter and a few stores into a table
 of the thread's own, and turns on the standard library's `PROFILE` flag (§12.10). A profiled
 build's C is kept apart from an unprofiled one's, in `build/c/profile/`. Without
-`--profile`, nothing of the profiler is in the program. `[DECIDED]`
+`--profile`, nothing of the profiler is in the program.
 
 - **What is timed.** Every function, method, constructor, copy, drop and closure, except one
   of under 40 expressions or one marked `#[inline]` (§12.8): the C compiler inlines those, and
