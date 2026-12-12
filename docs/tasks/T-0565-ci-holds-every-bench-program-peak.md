@@ -43,6 +43,18 @@ Checked on Windows (i5-13500): two runs against fresh pins passed with every row
 pin, with clang and with `cl /WX`. The `SCOPE_DISCARD`-off build from T-0480 failed it on
 `words` (29,312 to 35,248 KiB, MEMORY WORSE, exit 1).
 
+**Windows pins are shared by different machines, and `short_threads`' faults differ between them.**
+The first CI run with the step on Windows (459ff89a) failed both Windows rows on
+`short_threads` alone (FAULTS BETTER). It starts 20,000 threads one after another, and what
+each costs in faults depends on the machine. Each machine's runs agree to 0.2%, and both
+compilers give the same: the i5-13500 the pins were made on 79,514, CI's Windows runner 75,393
+(clang) and 75,362 (cl), an i7-7700 71,495 (clang) and 71,625 (cl). The i7-7700 gives
+71,568 with the `dz` of c6775f16 as well, where the pins were last made, so no commit moved it.
+Its pin is the range of the three machines, `71460..79514` (clang) and `71537..79509` (cl),
+which a move the size of T-0550's 19% still leaves. Peak varies by machine as well, though
+less: CI's Windows runner is 0.3 to 0.4 MiB below every pin and the i7-7700 0.7 to 0.9 MiB,
+all inside the 1 MiB tolerance.
+
 ## Left to do
 
 - Commit `linux-gcc.txt` and `macos-clang.txt` from the first CI run's log, then close this.

@@ -21,5 +21,5 @@ load_once  135704  96545
 nbody  4592  1224
 parse_then_build  176428  95571
 raytrace  5112  1432
-short_threads  4080  79509
+short_threads  4080  71537..79509
 words  29316  9124
