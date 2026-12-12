@@ -1,5 +1,6 @@
 ---
 source: crates/dz_check/tests/check.rs
+assertion_line: 372
 expression: r.hir
 ---
 body field-default BinaryHeap.0 -> void
@@ -5466,21 +5467,25 @@ body method List::partition -> usize
           local _7 j: usize
           int 1: usize
         while
-          block-value: bool
-            block
-              call-method SortOrder::before: bool
-                local _3 order: &O
-                ref: &T
-                  index: T
-                    field #0: own ^mut T
-                      local _0 self: List<T>
-                    local _1 lo: usize
-                ref: &T
-                  index: T
-                    field #0: own ^mut T
-                      local _0 self: List<T>
-                    local _7 j: usize
-                local _4 f: view fn(&T, &T) -> bool
+          binary &&: bool
+            binary >: bool
+              local _7 j: usize
+              local _1 lo: usize
+            block-value: bool
+              block
+                call-method SortOrder::before: bool
+                  local _3 order: &O
+                  ref: &T
+                    index: T
+                      field #0: own ^mut T
+                        local _0 self: List<T>
+                      local _1 lo: usize
+                  ref: &T
+                    index: T
+                      field #0: own ^mut T
+                        local _0 self: List<T>
+                      local _7 j: usize
+                  local _4 f: view fn(&T, &T) -> bool
           block
             assign -=
               local _7 j: usize

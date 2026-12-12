@@ -304,7 +304,9 @@ pub struct List<view T> {
     }
 
     /// Put the elements in order: afterwards no element is `before` one ahead of it.
-    /// `before` must be a strict order — `a < b`, not `a <= b`. An introsort: quicksort,
+    /// `before` should be a strict order — `a < b`, not `a <= b`. With one that is not, the
+    /// elements come back in an unspecified order, all of them, and nothing is read outside
+    /// the list (T-0614). An introsort: quicksort,
     /// insertion sort for short runs, and heapsort where quicksort goes too deep. So no
     /// memory is allocated and no input takes more than `n log n` steps; equal elements may
     /// change places. Small elements that move as bytes are split without a branch on the
@@ -392,8 +394,10 @@ pub struct List<view T> {
                 i += 1
             }
             j -= 1
-            // The pivot itself, at `lo`, is not after itself, so this scan stops by `lo`.
-            while unsafe { order.before(&m_data[lo], &m_data[j], f) } {
+            // A strict order stops this scan at the pivot, which is not after itself; one
+            // that is not strict (`<=`) would carry it past `lo`, and `j` past zero, so it is
+            // bounded as the scan up is (T-0614).
+            while j > lo && unsafe { order.before(&m_data[lo], &m_data[j], f) } {
                 j -= 1
             }
             if i >= j {

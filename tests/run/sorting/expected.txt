@@ -12,3 +12,6 @@ strings Zulu app apple zebra émile
 paths a a/z.txt b/a.txt
 every network sorts every input of 0s and 1s: true
 lengths 0..300 in six orders, u8 true i64 true 32 bytes true 40 bytes true
+orders that are not strict keep every element: true
+500 small by <=: true
+300 tokens by <= dropped exactly once: true

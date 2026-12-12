@@ -2,7 +2,7 @@
 id: T-0614
 title: sort_by with an order that is not strict reads past the list
 milestone: none
-status: open
+status: done
 kind: bug
 area: stdlib
 ---

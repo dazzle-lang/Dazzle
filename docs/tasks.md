@@ -509,7 +509,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 
-## none — not scheduled (42 open)
+## none — not scheduled (41 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -545,7 +545,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0608](tasks/T-0608-spec-samples-carry-what-they-claim.md)** The spec's samples carry what they claim: an expected error code or output, checked by doc_examples · feature, testing
 - **[T-0612](tasks/T-0612-comparing-two-function-values-passes-checker.md)** Comparing two function values passes the checker and fails in the C backend · bug, codegen
 - **[T-0613](tasks/T-0613-unsafe-fn-body-not-unsafe-block.md)** An unsafe fn's body is not an unsafe block: unsafe operations in it need their own · design, language
-- **[T-0614](tasks/T-0614-sort-by-with-order-that-not.md)** sort_by with an order that is not strict reads past the list · bug, stdlib
 - **[T-0615](tasks/T-0615-c-string-borrowed-from-string-counts.md)** A C string borrowed from a String counts as a value, so C may keep a pointer into it · bug, interop
 - **[T-0616](tasks/T-0616-storing-pointer-into-own-field-safe.md)** Storing a pointer into an own field is safe, so two owners can free one pointer · bug, ownership
 - **[T-0617](tasks/T-0617-error-message-copied-from-another-error.md)** An error message copied from another error changes once its slot is reused · design, runtime

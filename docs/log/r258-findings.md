@@ -210,3 +210,19 @@ with a `(&str)?` result. `return_value` in `dz_c`'s lowering now returns the opt
 §9.5 says. `tests/run/or_return` passes a failure up from a `T?`, a `^T` and a `!->` call into
 an `i32?`, a `(&str)?`, an optional large enough to go through a pointer, nothing, and a `!->`
 function, once failing and once not.
+
+## A sort given an order that is not strict stays inside the list (T-0614; 2026-12-12)
+
+`List::sort_by` with `a <= b` read past the start of the list. The Hoare partition, which
+sorts elements over `LIST_BRANCHLESS_SIZE` or ones that cannot move as bytes, scanned down from
+the right with no bound, trusting the pivot to stop it by not being before itself; a `<=`
+order says it is, so on a run of equal elements `j` passed the pivot, wrapped from 0, and read
+`m_data[usize::MAX]` inside `unsafe`, reached from safe code. Found by a review of the spec for
+safety holes after a Reddit review of the 0.4 docs. The scan is now bounded by `j > lo`, as the
+one up is by `last`; every other loop in the sort was already bounded by its range, and every
+split leaves at least one element behind, so an order that answers at random terminates too.
+§14.4 says what such an order gives (r259): an unspecified order, every element still there.
+`tests/run/sorting` sorts 40-byte elements by `<=`, by an order that always says yes, one that
+always says no and a coin's toss, in six shapes, and small and move-only ones by `<=`; before
+the fix it crashed. Not measured with `bench_ab`: the bound is one compare per step of a scan
+that only large or non-relocatable elements take.

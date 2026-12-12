@@ -543,7 +543,9 @@ See D-0071 and D-0081.
 trait — and `xs.sort_by(before)` by any strict order, a `fn(&T, &T) -> bool`; `xs.swap(i,
 j)` exchanges two elements. The sort is an introsort, as `std::sort` is: quicksort, with
 insertion sort for short runs and a heapsort once quicksort splits badly. It allocates
-nothing, is `n log n` at worst, and is not stable. `String`, `&str` and `Path` are `Ord` by
+nothing, is `n log n` at worst, and is not stable. An order that is not strict, `a <= b` or
+one that answers at random, leaves the elements in an unspecified order, every one of them
+still there: it never reads outside the list. `String`, `&str` and `Path` are `Ord` by
 their bytes, which for UTF-8 is code-point order, not a language's alphabetical one. (D-0070)
 
 **`Random`** is one generator per thread, called through its type with no value to hold:

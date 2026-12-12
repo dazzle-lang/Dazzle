@@ -287,9 +287,82 @@ fn networks() {
     println!("lengths 0..300 in six orders, u8 {} i64 {} 32 bytes {} 40 bytes {}", ok[0], ok[1], ok[2], ok[3])
 }
 
+/// Whether `wider` holds the keys counted in `counts`, each with its own rest, in any order.
+fn same_keys(wider: &List<Wider>, counts: &mut List<i32>) -> bool {
+    let mut ok = true
+    for &x in wider {
+        ok = ok && x.rest[0] == x.key && x.rest[3] == x.key
+        counts[x.key as usize] -= 1
+    }
+    for k in 0..64 as usize {
+        ok = ok && counts[k] == 0
+    }
+    return ok
+}
+
+/// Orders that are not strict (T-0614): `<=`, one that always answers `true`, one that
+/// always answers `false`, and a coin's toss. The elements come back in an order the spec
+/// leaves unspecified, but every one of them comes back, and nothing is read past the
+/// list: before T-0614 the split of elements past `LIST_BRANCHLESS_SIZE` scanned down past
+/// its pivot whenever the pivot was before itself.
+#[main_thread]
+fn not_strict() {
+    Random::seed(13)
+    let mut ok = true
+    for order in 0..4 {
+        for shape in 0..6 {
+            for n in [0, 1, 2, 17, 40, 300] {
+                let mut counts = List<i32>()
+                for _ in 0..64 {
+                    counts.push(0)
+                }
+                let mut wider = List<Wider>()
+                for i in 0..n as usize {
+                    let k = shaped(shape, i, n as usize)
+                    counts[k as usize] += 1
+                    wider.push(Wider{ key: k, rest: [k, k, k, k] })
+                }
+                switch order {
+                    case 0 { wider.sort_by(fn(a: &Wider, b: &Wider) -> bool { return a.key <= b.key }) }
+                    case 1 { wider.sort_by(fn(_a: &Wider, _b: &Wider) -> bool { return true }) }
+                    case 2 { wider.sort_by(fn(_a: &Wider, _b: &Wider) -> bool { return false }) }
+                    default { wider.sort_by(fn(_a: &Wider, _b: &Wider) -> bool { return Random::range(0, 2) == 0 }) }
+                }
+                ok = ok && wider.len() == n as usize && same_keys(&wider, &mut counts)
+            }
+        }
+    }
+    println!("orders that are not strict keep every element: {}", ok)
+
+    // Small elements, split without a branch, and move-only ones, each dropped once.
+    let mut small = List<i32>()
+    let mut sum = 0
+    for i in 0..500 {
+        small.push(i % 5)
+        sum += i % 5
+    }
+    small.sort_by(fn(a: &i32, b: &i32) -> bool { return a <= b })
+    let mut after = 0
+    for x in small {
+        after += x
+    }
+    println!("500 small by <=: {}", after == sum && small.len() == 500)
+
+    let before = DROPS
+    {
+        let mut tokens = List<Token>()
+        for i in 0..300 {
+            tokens.push(Token{ rank: 1 + i % 4 })
+        }
+        tokens.sort_by(fn(a: &Token, b: &Token) -> bool { return a.rank <= b.rank })
+    }
+    println!("300 tokens by <= dropped exactly once: {}", DROPS - before == 300)
+}
+
 fn main() {
     integers()
     move_only()
     text()
     networks()
+    not_strict()
 }
