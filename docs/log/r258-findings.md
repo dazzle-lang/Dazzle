@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A loop over a literal's words (T-0580; 2026-12-12)
+
+`for word in line.split_whitespace()`, `line` a literal, was DZ0436: the iterator is in `line`,
+and a `&str` local that views no place was taken for one whose views are not known. It views
+static text, which nothing kills, so the loop is followed and its words hold nothing that
+dies. `lines()` was refused the same way and is accepted with it.
+
 ## A type ending in `?` or `>>` ends its line (T-0583; 2026-12-12)
 
 `let mut x: i32?` and `let mut xs: List<Box<Node>>` took the next line into their statement:

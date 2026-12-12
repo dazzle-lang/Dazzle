@@ -1,0 +1,38 @@
+// Spec §6.7, T-0580: a loop over the words or lines of a `&str` local given a literal walks
+// static text, which no place names: its elements hold nothing that dies, and may be kept
+// past any kill. Refused, still: the words of a `&str` that views a `String`, kept past a
+// push to it, which moves its text.
+// expect: DZ0413
+
+fn kept_past_a_push() -> usize {
+    let mut keep = List<&str>()
+    let mut s = String::from("a b")
+    let t: &str = s.as_str()
+    for w in t.split_whitespace() {
+        keep.push(w)
+    }
+    s.push_str(" c")
+    return keep.len()
+}
+
+fn words_of_a_literal() -> usize {
+    let mut keep = List<&str>()
+    let mut s = String::from("a b")
+    let line = "  10 20 30  "
+    for word in line.split_whitespace() {
+        keep.push(word)
+    }
+    let t: &str = "x y"
+    for word in t.split_whitespace() {
+        keep.push(word)
+    }
+    for l in line.lines() {
+        keep.push(l)
+    }
+    s.clear()
+    return keep.len() + s.len()
+}
+
+fn main() {
+    println!("{} {}", kept_past_a_push(), words_of_a_literal())
+}

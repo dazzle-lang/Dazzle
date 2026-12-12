@@ -1729,9 +1729,17 @@ impl Analysis<'_> {
             return None;
         }
         let mut viewed: Vec<Origin> = Vec::new();
+        // Whether some input was a local view of nothing that dies, a `&str` given a literal:
+        // the words of `t.split_whitespace()` are in the literal, which no place names
+        // (spec §6.7, T-0580).
+        let mut of_static = false;
         for origin in value.places.iter().chain(&value.views) {
             let held = match self.what_it_views(origin) {
                 Some(held) => held,
+                None if origin.target.steps.is_empty() && self.views_only_statics(origin) => {
+                    of_static = true;
+                    continue;
+                }
                 // A view parameter stands for what it views, the caller's (D-0093): its
                 // elements are named under it, as a reference parameter's are.
                 None if origin.target.steps.is_empty()
@@ -1755,7 +1763,18 @@ impl Analysis<'_> {
                 }
             }
         }
-        (!viewed.is_empty()).then_some(viewed)
+        (!viewed.is_empty() || of_static).then_some(viewed)
+    }
+
+    /// Whether `origin` is a local view that holds exactly nothing that dies: a `&str` local
+    /// given a literal, whose value is known and views no place.
+    fn views_only_statics(&self, origin: &Origin) -> bool {
+        let local = origin.target.local;
+        self.table.placed_as_view(super::local_ty(self.body, self.table, local).peeled())
+            && self
+                .state
+                .get(&local)
+                .is_some_and(|v| v.exact && !v.unknown && v.views.is_empty() && v.places.is_empty())
     }
 
     /// Where each element of the container `base` denotes is, as a loop over it sees them.
@@ -5747,6 +5766,8 @@ impl Analysis<'_> {
                             // and the loop's next pass.
                             Some(viewed) => {
                                 followed = true;
+                                // Over static text alone: its elements hold nothing that dies.
+                                static_subject = viewed.is_empty();
                                 let element: Vec<Origin> = viewed
                                     .iter()
                                     .map(|o| {
