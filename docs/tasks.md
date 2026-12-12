@@ -538,7 +538,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0587](tasks/T-0587-stable-vtable-ids-which-7-6.md)** Stable vtable ids, which §7.6 and §17.6 describe, are not built · feature, codegen
 - **[T-0588](tasks/T-0588-construct-dst-args-takes-at-most.md)** `construct(dst, args...)` takes at most one value · bug, stdlib
 - **[T-0589](tasks/T-0589-moving-string-out-xs-i-dz0403.md)** Moving a `String` out of `xs[i]` is DZ0403 where §6.4 names DZ0402 · bug, tooling
-- **[T-0590](tasks/T-0590-one-mistake-gives-two-errors-in.md)** One mistake gives two errors in three places · bug, tooling
+- **[T-0590](tasks/T-0590-one-mistake-gives-two-errors-in.md)** One mistake gives several errors in four places · bug, tooling
 - **[T-0591](tasks/T-0591-dz0424-note-says-every-rc-t.md)** DZ0424's note says every `Rc<T>` is one place, against §14.5's birthplaces · bug, tooling
 - **[T-0592](tasks/T-0592-send-error-for-rc-i32-names.md)** The `Send` error for `Rc<i32>` names its raw-pointer field as the reason · bug, tooling
 - **[T-0593](tasks/T-0593-dz0531-help-suggests-impl-ord-for.md)** DZ0531's help suggests `impl Ord for T` where the fix is the bound `T: Ord` · bug, tooling
