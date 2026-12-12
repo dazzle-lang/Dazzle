@@ -1,0 +1,27 @@
+// expect: DZ0510, DZ0501, DZ0514
+//
+// Three mistakes, each once (invariant 6, T-0590): a fallible call bound with no `or` is bound
+// as its success would be, so printing it says nothing more; `null` for an optional is said by
+// the literal, not again by the comparison; and a macro's argument already refused inside is
+// not refused again by the formatting it is given to.
+
+macro max -> expr {
+    pattern { ( $a: expr , $b: expr ) }
+    expand { if $a > $b { $a } else { $b } }
+}
+
+fn half(n: i32) !-> i32 {
+    return n / 2
+}
+
+fn main() {
+    let h = half(7)
+    println!("{}", h)
+    let mut xs = List<i32>()
+    xs.push(1)
+    if xs.get(0) == null {
+        println!("none")
+    }
+    let hp = 3
+    println!("{}", max!(hp, "seven"))
+}

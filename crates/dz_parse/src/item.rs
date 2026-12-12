@@ -336,6 +336,27 @@ impl<'a> Parser<'a> {
 
     // --- generics ---------------------------------------------------------
 
+    /// A function's name. A keyword followed by the parameters or the type parameters, `fn
+    /// own(&self)`, was meant as the name: said once and taken as it, so the rest of the
+    /// signature parses. Left where it was, it was read again as what it begins, `own` as an
+    /// `own` field in a struct, and one mistake gave four errors (T-0590).
+    fn parse_fn_name(&mut self) -> Ident {
+        if self.peek().is_keyword() && matches!(self.peek_at(1), TokenKind::LParen | TokenKind::Lt)
+        {
+            let t = self.bump();
+            let name = self.prev_text();
+            self.error_help(
+                codes::EXPECTED_TOKEN,
+                t.span,
+                format!("expected a name, found keyword `{name}`"),
+                "a keyword cannot name a function",
+                format!("choose another name: `{name}` is a keyword (spec §2.7)"),
+            );
+            return Ident::new(t.span, name);
+        }
+        self.parse_ident_or_error()
+    }
+
     pub(crate) fn parse_generics(&mut self) -> Generics {
         let start = self.start();
         if !self.at(TokenKind::Lt) {
@@ -456,7 +477,7 @@ impl<'a> Parser<'a> {
             }
         }
         self.bump(); // `fn`
-        let name = self.parse_ident_or_error();
+        let name = self.parse_fn_name();
         let generics = self.parse_generics();
         let (self_param, params) = self.parse_params();
         // `!->` in place of `->` marks the signature fallible (spec §9). A fallible

@@ -4052,7 +4052,15 @@ impl<'a, 'c> Body<'a, 'c> {
                                  `let v = f() or <fallback>` (spec §9.7)",
                             );
                         }
-                        (self.element_read(init, &l.pat, &c), Some(c.id))
+                        // Bound as the clause the help offers would leave it, the value of a
+                        // call that succeeded, and `void` as nothing at all: every use of the
+                        // binding was a second error otherwise (T-0590).
+                        let ty = match &c.ty {
+                            Ty::Fallible(inner) => (**inner).clone(),
+                            Ty::Void => Ty::Error,
+                            _ => self.element_read(init, &l.pat, &c),
+                        };
+                        (ty, Some(c.id))
                     }
                     // The parser already reported `let` with neither.
                     (None, None) => (Ty::Error, None),
@@ -6940,6 +6948,16 @@ impl<'a, 'c> Body<'a, 'c> {
                 if let (Some(n), true) =
                     (null_side, matches!(op, Eq | Ne) && (opt_ref(&a.ty) || opt_ref(&b.ty)))
                 {
+                    // On the right, `null` was checked against the left's type and has said
+                    // this already, with the same fix: one mistake, one error (T-0590).
+                    let file = self.cx.file;
+                    let said =
+                        self.cx.diags.iter().any(|d| {
+                            d.primary_span().is_some_and(|(f, s)| f == file && s == n.span)
+                        });
+                    if said {
+                        return self.mk(e, Ty::Bool, hir::ExprKind::Error);
+                    }
                     let x = self.cx.name_of(if opt_ref(&a.ty) { &a.ty } else { &b.ty });
                     let edit =
                         dz_diag::Edit { file: self.cx.file, span: n.span, text: "none".to_owned() };
@@ -11356,6 +11374,16 @@ impl<'a, 'c> Body<'a, 'c> {
 
     /// An argument of a formatting macro with no `Format`, said as what to do about it.
     fn not_formattable(&mut self, t: &Ty, at: Span) {
+        // An argument already wrong inside, `max!(hp, "seven")` whose comparison was refused and
+        // whose arms then disagree, has no type worth naming: one mistake, one error (T-0590).
+        let file = self.cx.file;
+        let inside = self.cx.diags.iter().any(|d| {
+            d.primary_span()
+                .is_some_and(|(f, s)| f == file && at.start <= s.start && s.end <= at.end)
+        });
+        if inside {
+            return;
+        }
         let shown = self.cx.name_of(t);
         let help = match t {
             Ty::Named { sym, .. } if self.cx.res.symbol(*sym).kind == SymbolKind::Enum => {

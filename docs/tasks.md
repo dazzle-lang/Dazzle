@@ -509,7 +509,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 
-## none — not scheduled (40 open)
+## none — not scheduled (39 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -537,7 +537,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0585](tasks/T-0585-collect-reserved-by-spec-but-not.md)** `collect` is reserved by the spec but not by the compiler · bug, language
 - **[T-0587](tasks/T-0587-stable-vtable-ids-which-7-6.md)** Stable vtable ids, which §7.6 and §17.6 describe, are not built · feature, codegen
 - **[T-0588](tasks/T-0588-construct-dst-args-takes-at-most.md)** `construct(dst, args...)` takes at most one value · bug, stdlib
-- **[T-0590](tasks/T-0590-one-mistake-gives-two-errors-in.md)** One mistake gives several errors in four places · bug, tooling
 - **[T-0591](tasks/T-0591-dz0424-note-says-every-rc-t.md)** DZ0424's note says every `Rc<T>` is one place, against §14.5's birthplaces · bug, tooling
 - **[T-0592](tasks/T-0592-send-error-for-rc-i32-names.md)** The `Send` error for `Rc<i32>` names its raw-pointer field as the reason · bug, tooling
 - **[T-0598](tasks/T-0598-profiler-folds-functions-by-its-own.md)** The profiler folds functions by its own rule, not by what the C compiler inlines · design, tooling

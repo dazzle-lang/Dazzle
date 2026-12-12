@@ -5,6 +5,17 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## One mistake, one error, in four more places (T-0590; 2026-12-12)
+
+Four mistakes each gave more errors than one (invariant 6). A fallible call bound with no `or`
+gave `DZ0510` and then `DZ0527` wherever the binding was printed: it is bound as its success
+would be now. `xs.get(0) == null` gave `DZ0501` and `DZ0514` on the one token: the comparison
+is quiet when the literal has spoken. `println!("{}", max!(hp, "seven"))` gave the comparison's
+`DZ0514` and then `DZ0527` for the `void` of an `if` whose arms disagree: an argument already
+wrong inside is not refused again. And `fn own(&self)` in a struct, an `impl` or a trait gave
+four, the parser reading `own` again as an `own` field: a keyword before the parameters is
+taken as the name it was meant to be, with one error.
+
 ## A `decl` macro written `name!` is told its spelling (T-0596; 2026-12-12)
 
 `point! Here`, a `decl` macro written as an `expr` one is, was the parser's `DZ0201`, "expected

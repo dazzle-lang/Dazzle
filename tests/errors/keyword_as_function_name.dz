@@ -1,0 +1,23 @@
+// expect: DZ0201, DZ0201, DZ0201
+//
+// A keyword where a function's name stands, with its parameters or type parameters after it,
+// was meant as the name: one error each, and the rest of the signature and the body parse.
+// `own` once gave four, read again as the start of an `own` field (spec §2.7, T-0590).
+
+struct Base {
+    pub id: i32 = 1
+    pub fn own(&self) -> i32 {
+        return id
+    }
+}
+
+trait Named {
+    fn struct(&self) -> i32
+    fn other(&self) -> i32
+}
+
+fn own<T>(x: T) -> i32 {
+    return 0
+}
+
+fn main() {}
