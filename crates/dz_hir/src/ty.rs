@@ -1195,6 +1195,15 @@ pub fn assignable(expected: &Ty, actual: &Ty) -> bool {
         // additionally needs the array's *place* to be writable, which is not a question a
         // type can answer — the caller checks it (see `coerce_to_slice` in `dz_check`).
         (Ty::Slice { elem: a, .. }, Ty::Array { elem: b, .. }) => assignable(a, b),
+        // And a reference to one is a view of its elements already, `&[N]T` a `&[]T` (spec
+        // §5.3): it lends the array, which a read of the array behind it would move when its
+        // elements are not plain data (T-0581). `&mut` for a `[]mut T`, as `&mut T` for `&T`.
+        (Ty::Slice { mutable, elem: a }, Ty::Ref { mutable: have, inner })
+            if matches!(&**inner, Ty::Array { .. }) && (*have || !*mutable) =>
+        {
+            let Ty::Array { elem: b, .. } = &**inner else { unreachable!() };
+            assignable(a, b) && (!*mutable || same_clauses(a, b))
+        }
 
         (Ty::Range(a), Ty::Range(b)) => assignable(a, b),
         // Static text is text; text is not static (spec §5.3).

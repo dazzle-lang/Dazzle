@@ -1,0 +1,31 @@
+// Spec §5.3, T-0581: an array of what is not plain data, lent as a slice by `&` or `&mut`,
+// passed on through a `&[N]T`, and to a generic `&[]T` whose `T` is its element. The array is
+// lent, not read out of the reference, so it is still whole after each call.
+
+fn count(xs: &[]String) -> usize {
+    return xs.len()
+}
+
+fn count_t<T>(xs: &[]T) -> usize {
+    return xs.len()
+}
+
+fn shout(xs: &mut []String) kills xs[*]@text {
+    for i in 0..xs.len() {
+        xs[i].push_str("!")
+    }
+}
+
+fn main() {
+    let mut names = [String("ada"), String("bo")]
+    println!("{}", count(&names))
+    println!("{}", count_t(&names))
+    let p: &[2]String = &names
+    println!("{}", count(p))
+    let s: &[]String = &names
+    println!("{} {}", s.len(), s[1])
+    shout(&mut names)
+    println!("{} {}", names[0], names[1])
+    let nums = [1, 2, 3]
+    println!("{} {}", count_t(&nums), count_t(nums))
+}

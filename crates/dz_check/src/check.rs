@@ -5548,8 +5548,17 @@ impl<'a, 'c> Body<'a, 'c> {
                 Ty::Optional(v) => (**v).clone(),
                 other => other.clone(),
             };
+            // Not an array a slice is wanted of, which a reference lends as one when it may
+            // (`assignable`) and which a read would move: `&names` for a `&mut []String` is a
+            // `&` where a `&mut` is wanted, not a copy of the array (T-0581).
+            let lends_array = matches!(&value, Ty::Slice { .. })
+                && matches!(&got, Ty::Ref { inner, .. } if matches!(&**inner, Ty::Array { .. }));
             if let Ty::Ref { inner, .. } = &got {
-                if !want.is_wildcard() && !assignable(&want, &got) && assignable(&value, inner) {
+                if !want.is_wildcard()
+                    && !lends_array
+                    && !assignable(&want, &got)
+                    && assignable(&value, inner)
+                {
                     return self.hir.expr(
                         e.span,
                         (**inner).clone(),
@@ -13946,6 +13955,14 @@ fn unify(pattern: &Ty, actual: &Ty, out: &mut HashMap<u32, Ty>) {
         // A slice parameter also matches a fixed array, which coerces to one (§5.3).
         (Ty::Slice { elem: a, .. }, Ty::Slice { elem: b, .. } | Ty::Array { elem: b, .. }) => {
             unify(a, b, out)
+        }
+        // And so does a reference to one, `&names` for a `&[]T` (T-0581).
+        (Ty::Slice { elem: a, .. }, Ty::Ref { inner, .. })
+            if matches!(&**inner, Ty::Array { .. }) =>
+        {
+            if let Ty::Array { elem: b, .. } = &**inner {
+                unify(a, b, out)
+            }
         }
         (Ty::Array { elem: a, .. }, Ty::Array { elem: b, .. }) => unify(a, b, out),
         (Ty::Tuple(a), Ty::Tuple(b)) => unify_list(a, b, out),

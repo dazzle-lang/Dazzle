@@ -28399,17 +28399,15 @@ body fn borrowed_arrays_as_slices -> usize
         int 2: i32
         int 3: i32
     let _1 b: &[]u8
-      deref: [3]u8
-        ref: &[3]u8
-          local _0 a: [3]u8
+      ref: &[3]u8
+        local _0 a: [3]u8
     let _2 m: [2]i32
       array: [2]i32
         int 1: i32
         int 2: i32
     let _3 c: &mut []i32
-      deref: [2]i32
-        ref mut: &mut [2]i32
-          local _2 m: [2]i32
+      ref mut: &mut [2]i32
+        local _2 m: [2]i32
     assign =
       index: i32
         local _3 c: &mut []i32
@@ -28422,6 +28420,46 @@ body fn borrowed_arrays_as_slices -> usize
         call-method Elements::len: usize
           slice: &[]i32
             local _3 c: &mut []i32
+body fn names_count -> usize
+  param _0 xs: &[]String
+  block
+    return: !
+      call-method Elements::len: usize
+        local _0 xs: &[]String
+body fn any_count -> usize
+  param _0 xs: &[]T
+  block
+    return: !
+      call-method Elements::len: usize
+        local _0 xs: &[]T
+body fn owning_arrays_as_slices -> usize
+  block
+    let _0 names: [2]String
+      array: [2]String
+        call-ctor String#0: String
+          str "ada": &str
+        call-ctor String#0: String
+          str "bo": &str
+    let _1 whole: &[2]String
+      ref: &[2]String
+        local _0 names: [2]String
+    let _2 s: &[]String
+      ref: &[2]String
+        local _0 names: [2]String
+    return: !
+      binary +: usize
+        binary +: usize
+          binary +: usize
+            call names_count: usize
+              ref: &[2]String
+                local _0 names: [2]String
+            call names_count: usize
+              local _1 whole: &[2]String
+          call any_count: usize
+            ref: &[2]String
+              local _0 names: [2]String
+        call-method Elements::len: usize
+          local _2 s: &[]String
 body fn optional_views -> usize
   param _0 text: (&str)?
   param _1 xs: (&[]i32)?

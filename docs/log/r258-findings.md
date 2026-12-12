@@ -5,6 +5,14 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## An array of `String`s lent as a slice (T-0581; 2026-12-12)
+
+`count(&names)`, `names` a `[2]String` and `count` taking a `&[]String`, was DZ0402: the
+checker read the array out of the reference, which moved it, since `&[2]String` was not
+assignable to `&[]String`. It is now, as §5.3 says, and inference looks through the
+reference, so a generic `&[]T` takes it too. The C backend already sliced a reference to an
+array; it needed nothing.
+
 ## An `Rc` is not `Send` because it is an `Rc` (T-0592; 2026-12-12)
 
 Sending an `Rc<i32>` to another thread said "its field `m_header` holds a raw pointer", a

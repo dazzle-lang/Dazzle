@@ -112,6 +112,24 @@ fn borrowed_arrays_as_slices() -> usize {
     return b.len() + c.len()
 }
 
+// An array of what is not plain data is lent as a slice too, not read out of the reference:
+// `&names` for a `&[]String`, through a `&[2]String`, and for a generic `&[]T`, whose `T`
+// is the element (spec §5.3, T-0581).
+fn names_count(xs: &[]String) -> usize {
+    return xs.len()
+}
+
+fn any_count<T>(xs: &[]T) -> usize {
+    return xs.len()
+}
+
+fn owning_arrays_as_slices() -> usize {
+    let names = [String("ada"), String("bo")]
+    let whole: &[2]String = &names
+    let s: &[]String = &names
+    return names_count(&names) + names_count(whole) + any_count(&names) + s.len()
+}
+
 // Text and a slice that may be absent are a reference or nothing, as `(&T)?` is: `or` and
 // `if let` take one apart in safe code, a parameter as a local (spec §5.6, D-0138, T-0572).
 fn optional_views(text: (&str)?, xs: (&[]i32)?) -> usize {
