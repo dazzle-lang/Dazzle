@@ -5,6 +5,14 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A base's drop runs for a derived struct with nothing else to drop (T-0569; 2026-12-12)
+
+`struct Sub : Plain`, where `Plain` has a `drop` and `Sub` has nothing of its own to drop,
+never ran `Plain`'s: a leak of whatever the base owns. The drop glue already walked the bases,
+but was gated by the checker's `needs_drop`, which looked at the struct's own `drop` and fields
+only. It now asks `base_has_drop` as `copyable` did, so the type was already move-only and the
+fix cannot drop a copy twice. `tests/run/base_drop` runs the forms, in the order §6.5 gives.
+
 ## `or return` in a function returning an optional returns `none` (T-0568; 2026-12-12)
 
 A bare `return` reached through `or return` in a body whose result is an optional was lowered

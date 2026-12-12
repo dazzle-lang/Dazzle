@@ -1,0 +1,17 @@
+areas 0 9
+drop shape 7
+drop shape 1
+subs 1 3
+drop plain 10
+drop plain 9
+named 12
+drop named 11
+drop label 12
+drop plain 11
+took sub 4
+drop plain 13
+2 subs
+drop plain 15
+drop plain 14
+kept 7
+drop plain 16

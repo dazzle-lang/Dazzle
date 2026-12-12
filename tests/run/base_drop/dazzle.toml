@@ -1,0 +1,9 @@
+[module]
+name    = "base_drop"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

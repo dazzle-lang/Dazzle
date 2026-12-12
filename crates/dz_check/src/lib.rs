@@ -1181,9 +1181,13 @@ impl TypeTable {
             // its `T` fields are `Owner`s, which the declaration alone cannot say.
             Ty::Named { sym: id, args } => match self.get(*id) {
                 // An imported C++ class's destructor is its drop (T-0352).
+                // A base's `drop` runs when its derived value dies (spec §6.5, §7.3), so a
+                // derived struct with nothing of its own to drop still needs one: answered from
+                // its own fields alone, `Sub : Plain` never ran `Plain`'s drop (T-0569).
                 Some(ItemSig::Struct(s)) => {
                     s.drop.is_some()
                         || s.cpp_owned
+                        || self.base_has_drop(*id)
                         || self.field_types(*id, args, &s.fields).iter().any(|t| self.needs_drop(t))
                 }
                 Some(ItemSig::Union { variants, .. }) => variants

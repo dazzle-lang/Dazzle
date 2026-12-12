@@ -1,0 +1,94 @@
+// A base's `drop` runs when a value of a derived struct dies, after the derived struct's own
+// `drop` and fields (spec §6.5, §7.3), even when the derived struct has nothing else to drop
+// (T-0569).
+
+struct Shape {
+    pub id: i32
+    pub virtual fn area(&self) -> i32 {
+        return 0
+    }
+}
+
+impl Drop for Shape {
+    fn drop(&mut self) {
+        println!("drop shape {}", id)
+    }
+}
+
+struct Square : Shape {
+    pub side: i32
+    pub override fn area(&self) -> i32 {
+        return side * side
+    }
+}
+
+struct Plain {
+    pub id: i32
+}
+
+impl Drop for Plain {
+    fn drop(&mut self) {
+        println!("drop plain {}", id)
+    }
+}
+
+// Nothing of its own to drop.
+struct Sub : Plain {
+    pub x: i32
+}
+
+// Two levels down, still nothing of its own.
+struct SubSub : Sub {
+    pub y: i32
+}
+
+// A drop of its own, and a field that has one: its drop, its field's, then the base's.
+struct Named : Plain {
+    pub name: Label
+}
+
+impl Drop for Named {
+    fn drop(&mut self) {
+        println!("drop named {}", self.id)
+    }
+}
+
+struct Label {
+    pub text: i32
+}
+
+impl Drop for Label {
+    fn drop(&mut self) {
+        println!("drop label {}", text)
+    }
+}
+
+fn take(s: Sub) {
+    println!("took sub {}", s.x)
+}
+
+fn main() {
+    {
+        let sh = Shape{ id: 1 }
+        let sq = Square{ id: 7, side: 3 }
+        println!("areas {} {}", sh.area(), sq.area())
+    }
+    {
+        let sb = Sub{ id: 9, x: 1 }
+        let ss = SubSub{ id: 10, x: 2, y: 3 }
+        println!("subs {} {}", sb.x, ss.y)
+    }
+    {
+        let n = Named{ id: 11, name: Label{ text: 12 } }
+        println!("named {}", n.name.text)
+    }
+    take(Sub{ id: 13, x: 4 })
+    let mut subs = List<Sub>()
+    subs.push(Sub{ id: 14, x: 5 })
+    subs.push(Sub{ id: 15, x: 6 })
+    println!("{} subs", subs.len())
+    subs.clear()
+    let moved = Sub{ id: 16, x: 7 }
+    let kept = moved
+    println!("kept {}", kept.x)
+}
