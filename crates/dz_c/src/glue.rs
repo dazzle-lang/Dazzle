@@ -261,9 +261,15 @@ impl<'a> Gen<'a> {
         fn named(g: &Gen<'_>, t: &Ty, depth: usize, seen: &mut Vec<Ty>) -> bool {
             match t {
                 Ty::Named { sym, args } => {
-                    let own_drop = g.hir.find(&BodyOwner::Drop(*sym)).is_some()
-                        || g.table.drop_impl(*sym).is_some();
-                    if own_drop && g.res.symbol(*sym).module != g.res.prelude {
+                    // A base's `drop` runs on a derived value too (spec §7.3), so it counts as
+                    // the type's own: `struct Sub : Plain` with nothing of its own, moved,
+                    // still runs `Plain`'s drop on the reset value (D-0143, T-0609).
+                    let user_drop = g.table.with_bases(*sym).into_iter().any(|b| {
+                        (g.hir.find(&BodyOwner::Drop(b)).is_some()
+                            || g.table.drop_impl(b).is_some())
+                            && g.res.symbol(b).module != g.res.prelude
+                    });
+                    if user_drop {
                         return false;
                     }
                     let fields_ok = match g.table.get(*sym) {

@@ -1,6 +1,7 @@
 // A base's `drop` runs when a value of a derived struct dies, after the derived struct's own
 // `drop` and fields (spec §6.5, §7.3), even when the derived struct has nothing else to drop
-// (T-0569).
+// (T-0569). It runs on a moved-from one too, at its defaults, as any `drop` does (D-0143):
+// `push`'s parameters and `moved` print `drop plain 0` (T-0609).
 
 struct Shape {
     pub id: i32

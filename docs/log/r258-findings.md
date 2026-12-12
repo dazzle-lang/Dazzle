@@ -5,6 +5,21 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## Every construct against every shape it meets, built and run (T-0609; 2026-12-12)
+
+`crates/dz/tests/shapes.rs` generates three programs, one per axis: every way out of a function
+in every result type it can be written in; every drop shape on every inheritance shape, dying
+seven ways; and every place a value lives (local, field, list element, `Box`, an inner block's
+region) left every way it can be (move, `take`, `replace`, return, `push`). Each line it
+expects is worked out from the spec's rule beside the generator, and each program is built with
+clang and gcc, warning-free, optimised, with `--track-memory` and with regions off.
+
+It found one bug: a struct whose only `drop` is a base's was moved as plain data, so a
+moved-from `struct Sub : Plain` never ran `Plain`'s drop at its defaults, which D-0143 says
+it does. `dz_c` leaves out a moved-from local's drop only where it runs nothing but `std`'s
+code, and `drop_is_std_only` looked at the type and not its bases, as `needs_drop` did before
+T-0569. `tests/run/base_drop` had pinned the wrong output and now prints the three drops.
+
 ## `&a` of a named array is a slice (T-0582; 2026-12-12)
 
 `let b: &[]u8 = &a` was DZ0507, "temporary array", where `a` is a binding: the check asked
