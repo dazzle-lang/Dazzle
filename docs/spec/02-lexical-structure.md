@@ -1,25 +1,35 @@
 # 2. Lexical structure
 
-The existing Odin lexer already implements much of this; it will be ported to Rust (§17)
-with the rules below as its specification.
+This section says how source text becomes tokens: the encoding of a file, where a statement
+ends, comments, names, literals, operators and keywords.
 
 ## 2.1 Source encoding
 
-Source files are UTF-8. A UTF-8 BOM is permitted and stripped. UTF-16 files are rejected
-with a diagnostic telling the user to convert. `\r\n` and lone `\r` are normalised to `\n`
-before lexing, so column numbers are always measured in the normalised text. `[DECIDED]`
-File extension: `.dz`.
+A source file is UTF-8 text, with the extension `.dz`. `[DECIDED]`
+
+- A UTF-8 byte order mark at the very start of a file is allowed, and skipped.
+- A UTF-16 file is refused with a diagnostic that says to convert it to UTF-8, and so is any
+  file that is not valid UTF-8 (DZ0101).
+- A line ends at `\n`, at `\r\n` or at a lone `\r`. Each is one line break, so line and
+  column numbers are the same whichever ending an editor wrote.
+- An invisible character anywhere else is an error (DZ0103): a byte order mark after the
+  start, a zero-width space or joiner, a word joiner, or a non-breaking space. The editor
+  does not show it, so a line would not read as what the compiler sees.
 
 ## 2.2 Terminators
 
-Dazzle is newline-terminated. A newline emits a `TERMINATOR` token, as does `;`.
-Consecutive terminators collapse into one, and terminators are suppressed:
+A statement ends at the end of its line; no `;` is needed. Dazzle is newline-terminated: a
+line break makes a terminator token, and so does `;`. Several terminators in a row count as
+one.
 
-- immediately after an infix or prefix operator (`+`, `=`, `,`, `&&`, …),
-- immediately after an opening `(`, `[`, or `{` that begins an expression or argument list,
-- immediately before a closing `)` or `]`.
+A line break is not a terminator where the line plainly goes on:
 
-That is what lets a call wrap across lines without a continuation character:
+- right after an infix or prefix operator (`+`, `=`, `,`, `&&`, `!`, …), which needs an
+  operand after it;
+- right after an opening `(`, `[` or `{`;
+- right before a closing `)` or `]`.
+
+So a call wraps across lines with no continuation character:
 
 ```dz
 let view = Mat4::look_at(Vec3{ x: 0, y: 2, z: 5 },
@@ -27,65 +37,93 @@ let view = Mat4::look_at(Vec3{ x: 0, y: 2, z: 5 },
                          Vec3{ x: 0, y: 1, z: 0 })
 ```
 
+Two operators may end a line without continuing it. `>` closes a type's arguments, so
+`items: List<Item>` ends its line. `^` after a value dereferences it, so `let v = p^` does
+too. A range also ends with its line: `let r = 3..` is a range with no end, and the next
+line is not its end (§10.4).
+
 Semicolons are legal but never required, and `dz fmt` removes them. `[PROPOSED]`
 
 ## 2.3 Comments
 
-```dz sketch
-// line comment
-/* block comment /* which nests */ still a comment */
-/// doc comment, attaches to the next declaration, surfaced by the LSP on hover
+```dz
+// a line comment
+/* a block comment /* which nests */ still a comment */
+/// a doc comment: it attaches to the next declaration, and the editor shows it on hover
+fn hello() {}
 ```
 
-Nested block comments are supported. `[DECIDED]`
+- A block comment nests, so commenting out code that holds one works. `[DECIDED]` A block
+  comment that is never closed is an error (DZ0106).
+- A doc comment is `///` and attaches to the declaration, member or variant after it.
+  `////` or more is a plain comment.
 
 ## 2.4 Identifiers
 
 An identifier begins with a Unicode `XID_Start` character or `_`, and continues with
-`XID_Continue` or `_`. Identifiers are compared by exact code points; no normalisation is
-performed, so `aá` written two different ways are two different identifiers. The formatter
-warns on non-NFC identifiers. `[PROPOSED]`
+`XID_Continue` characters or `_`. A keyword or a reserved word is not an identifier (§2.7).
+
+Identifiers are compared by exact code points, with no normalisation. So `á` written as one
+code point and `á` written as `a` plus a combining accent are two different identifiers. The
+formatter warns on an identifier that is not in NFC form. `[PROPOSED]`
 
 ## 2.5 Literals
 
-**Integers.** `42`, `1_000_000`, `0xDEAD_BEEF`, `0o755`, `0b1010_1010`. Underscores are
-separators and may not lead or trail. A malformed prefix (`1x42`, `0xx35`) is a diagnostic,
-not two tokens.
+**Integers.** `42`, `1_000_000`, `0xDEAD_BEEF`, `0o755`, `0b1010_1010`.
 
-**Floats.** `3.14`, `1_000.5`, `1e9`, `2.5e-3`. A second `.` in a numeric literal
-(`4.535.346`) is a diagnostic that reports the full malformed span rather than silently
-lexing a member access — this is already what the Odin lexer's `has_multiple_dots` flag
-does, and it should be preserved.
+- `_` separates digits. It may not lead, which would make a name, or trail (DZ0112).
+- A malformed literal is one diagnostic, never two tokens: `1x42` and `0xx35` (DZ0108).
+- A digit the base does not have is an error at that digit: `0b102` (DZ0109).
 
-**Suffixes.** `10i8`, `20u32`, `1.5f32`, `1.5f64`, plus the shorthand `1.5f` for `f32`.
-A suffix **is** the literal's type, wherever it is written: `let n = 5u8` is a `u8`,
-`300u8` does not fit, and `5u8` where a `u16` is wanted is a mismatch rather than a
-conversion. An integer with a float suffix (`2f32`) is a float. `[DECIDED]`
+**Floats.** `3.14`, `1_000.5`, `1e9`, `2.5e-3`.
 
-**Default types.** An unsuffixed integer literal is `i32`; an unsuffixed float literal is
-`f64`. `[DECIDED]`
+- A `.` begins a fraction only when a digit follows it, so `0..n` is a range and `1.max(2)`
+  a method call.
+- A second `.` in a number, `4.535.346`, is an error over the whole literal (DZ0108). It is
+  never read as a field access, which would hide the typo.
 
-This default applies **only where there is no context to type the literal**, which in
-practice is rare. `pos.x = 1.5`, `lerp(a, b, 0.5)` and `let t: f32 = 1.5` are all `f32`,
-because the literal is untyped until the surrounding expression types it (below), and so is
-`let x = 1.5` when `x` is first used as an `f32`. So the `f64` default costs an `f32`-heavy codebase almost
-nothing while matching what every other language does.
+**Suffixes.** A number may end with its type: `i8`, `i16`, `i32`, `i64`, `isize`, `u8`,
+`u16`, `u32`, `u64`, `usize`, `f32` or `f64`, or `f`, short for `f32`: `10i8`, `20u32`,
+`1.5f32`, `1.5f`. `[DECIDED]`
 
-Literals are *untyped* until they meet a context that types them, so `let x: u64 = 5` and
-`let y: f32 = 1` are both fine and neither is a cast. Overflow at the point of typing is a
-compile error: `let b: u8 = 300` does not compile.
+- A suffix **is** the literal's type, wherever it is written. `let n = 5u8` is a `u8`;
+  `300u8` does not fit; and `5u8` where a `u16` is wanted is a mismatch, not a conversion.
+- A float suffix makes an integer a float: `2f32` is `2.0`.
+- Any other suffix is an error (DZ0110), and so is an integer suffix on a float, `1.5u8`.
+- A hexadecimal literal takes only an integer suffix, since `f` is a hex digit: `0x1f32` is
+  the integer `0x1F32`.
+
+**Default types.** An unsuffixed integer literal is `i32`, and an unsuffixed float literal
+is `f64`. `[DECIDED]`
+
+A literal is *untyped* until it meets a context that types it, and the default applies only
+where nothing does. That is rare: `pos.x = 1.5`, `lerp(a, b, 0.5)` and `let t: f32 = 1.5` are
+all `f32`, and so is `let x = 1.5` when `x` is first used as an `f32` (below). So the `f64`
+default costs an `f32`-heavy program almost nothing, and matches what most languages do.
+
+Typing a literal is never a cast: `let x: u64 = 5` and `let y: f32 = 1` are both fine. A
+literal that does not fit the type it is given is an error: `let b: u8 = 300` (DZ0502).
 
 **A binding of a bare number takes the type its first use wants.** `let k = 7` and
-`for t in 1..20` bind a number with nothing beside it to type it, and the binding takes its
-type from its first use, in the order of the source, that wants a number type: an argument,
-a `return`, an annotated `let`, an assignment to or from it, the other side of an operator,
-or arithmetic of such bindings and numbers alone, `take(t + 1)`. The number is then that
-type, as if it were written there, `let k: u64 = 7` or `for t in 1u64..20`, so it must fit
-it. A later use that wants another type is a mismatch, said from the first. A binding no use
-types has the default. An index does not type one, since it takes any integer, and neither
-does a use inside a closure. A range takes an integer type only, and a `let` of an integer
-any number type, as `let x: f64 = 7` does; a float stays a float. Only a binding of the
-number itself: `let b = k` has `k`'s type. `[DECIDED — T-0475]`
+`for t in 1..20` bind a number with nothing beside it to type it. Such a binding takes its
+type from its first use, in source order, that wants a number type:
+
+- an argument, a `return`, an annotated `let`, or an assignment to or from it;
+- the other side of an operator;
+- arithmetic of such bindings and numbers alone, as in `take(t + 1)`.
+
+The number is then that type, as if it were written there (`let k: u64 = 7`,
+`for t in 1u64..20`), so it must fit it. A later use that wants another type is a mismatch,
+reported against the type the first use gave (DZ0501). A binding no use types has the default
+type.
+
+- An index does not type a binding, since it takes any integer, and neither does a use inside
+  a closure.
+- A range takes an integer type only. The `let` of an integer takes any number type, as
+  `let x: f64 = 7` does; a float stays a float.
+- Only a binding of the number itself is typed this way: `let b = k` has `k`'s type.
+
+`[DECIDED]`
 
 ```dz
 fn take(t: u64) -> u64 { return t }
@@ -98,28 +136,33 @@ let k = 7
 s += take(k + 1)       // `k` is a `u64` too
 let n = 2
 let i: i32 = n
-let m = take(n)        // DZ0501: `n` is `i32`, from its first use
+let m = take(n)        // error: DZ0501, `n` is an `i32` from its first use
 ```
 
 A method called on a literal, or on arithmetic of literals alone, has nothing else to type
-it, so it takes the default: `5.hash()` is an `i32`'s, `(3 - 3).sign()` too, and
+it, so the literal takes the default: `5.hash()` is an `i32`'s, `(3 - 3).sign()` too, and
 `(-2.5).abs()` an `f64`'s. `[DECIDED — D-0134]`
 
 **Characters.** `'a'`, `'\n'`, `'\u{1F600}'`. A `char` is a Unicode scalar value, 32 bits.
+A character literal holds exactly one character, or one escape (DZ0111).
 
-**Strings.** `"hello"` with escapes `\n \r \t \\ \" \0 \xNN \u{...}`. A newline inside a
-non-raw string literal is a diagnostic, and the lexer must recover by ending the string at
-the line break rather than swallowing the rest of the file — that is the bug the current
-`main.dz` sample is exercising.
+**Strings.** `"hello"`, with the escapes `\n`, `\r`, `\t`, `\\`, `\"`, `\'`, `\0`, `\xNN`
+(two hex digits) and `\u{…}` (one to six hex digits). A character literal takes the same
+escapes. Any other escape is an error (DZ0107).
 
-Raw strings use backticks: `` `C:\path\no\escapes` ``. Multi-line raw strings are allowed.
-A raw string ends at the next backtick, so one that holds a backtick is written between
-hashes, `` #`scale by `gain``# ``, and ends only at a backtick followed by as many `#` as
-opened it: `` ##`…`## `` holds `` `# ``. Nothing in a raw string is an escape or is trimmed.
-`[DECIDED — D-0159]`
+A line break inside a string literal is an error (DZ0104). The string ends at the line
+break, so one missing `"` does not turn the rest of the file into a string.
 
-Interpolation is *not* part of the string literal. `println!("Hello {}", name)` uses
-compile-time format-string checking instead (§12.9). `[PROPOSED]`
+**Raw strings** are written between backticks: `` `C:\path\no\escapes` ``. Nothing in a raw
+string is an escape or is trimmed, and it may run over several lines. `[DECIDED — D-0159]`
+
+- A raw string ends at the next backtick. One that holds a backtick is written between
+  hashes, `` #`scale by `gain``# ``, and ends only at a backtick followed by as many `#` as
+  opened it: `` ##`…`## `` may hold `` `# ``.
+- A raw string that is never closed is an error (DZ0105).
+
+Interpolation is *not* part of the string literal: `println!("Hello {}", name)` uses a
+format string checked at compile time instead (§12.9). `[PROPOSED]`
 
 ## 2.6 Operators and punctuation
 
@@ -129,46 +172,68 @@ compile-time format-string checking instead (§12.9). `[PROPOSED]`
 &=  |=  ^^=  <<=  >>=      compound assignment, bitwise (§11.1)
 ==  !=  <   >   <=  >=     comparison
 &&  ||  !                  logical
-&   |   ^^  ~   <<  >>     bitwise   (^^ is xor; ^ is reserved for pointers)
+&   |   ^^  ~   <<  >>     bitwise   (^^ is xor; ^ is the pointer sigil)
 &   &mut                   reference formation
 ^                          pointer type / dereference
 =                          assignment
-.                          member access (auto-derefs through ^ and &)
+.                          member access (reads through ^ and &)
 ::                         scope access (module, enum, associated item, type query)
-..  ..=                    exclusive / inclusive range
+..  ..=                    exclusive / inclusive range; before a type, a pack (§8.7)
 ->                         return type
 ?                          postfix optional-type suffix (§5.6)
 !->                        fallible return marker, in a signature or a function type only (§9)
 or                         failure clause (§9.4)
 #[...]                     attribute
-#                          compiler intrinsic / macro invocation
+#                          compiler intrinsic, macro invocation, #if (§12)
+!                          after a name: a macro invocation, max!(a, b) (§12.5)
 @                          a tie, in a tie path (§6.7)
-$                          macro variable
+$                          a macro variable (§12.3)
 _                          discard binding
+:   ,   ;                  type annotation, separator, terminator (§2.2)
+( ) [ ] { }                brackets
 ```
 
-`^` is the most contested character in the grammar: it is the pointer sigil (`^T`, `p^`),
-which means it cannot also be xor. Xor is therefore `^^`. Odin makes the same trade and it
-causes no practical friction. `[DECIDED]`
+A character that begins no token is an error (DZ0102).
 
-`?` is postfix and binds to the type name, so access sigils always sit outside it: `^T?`
-is a pointer to an optional `T`. This is the one place the language reads right-to-left,
-and it is deliberate — access describes how you reach a value, `?` describes the value.
+**`^` is the pointer sigil, so xor is `^^`.** `^` is a pointer type before a type (`^T`) and
+a dereference after a value (`p^`), so it cannot also be xor. Odin makes the same trade.
+`[DECIDED]`
+
+**`?` is postfix and binds to the type before it**, so access sigils always sit outside it:
+`^T?` is a pointer to an optional `T`. This is the one place the language reads right to
+left, on purpose: the access says how you reach a value, and `?` says what the value is.
 `!` never appears in a type, so `^T!` is not a parse problem; it is not a thing. `[DECIDED]`
 
 ## 2.7 Keywords
 
 ```
-as       break     case     const    continue  defer     else     enum
-extern   false     fn       for      if        ignore    impl     import
-in       kills     lends    let      loop     macro    module    move      mut      none     null
-or       own       pub      return   self      Self      sends    struct
-switch   static    tie      trait    true      unreachable         union     unsafe
-while    parallel
+as        break     case      const     continue  defer     else      enum
+extern    false     fn        for       if        ignore    impl      import
+in        kills     lends     let       loop      macro     module    move
+mut       none      null      or        override  own       parallel  protected
+pub       return    self      Self      sends     static    struct    switch
+tie       trait     true      union     unreachable         unsafe    virtual   while
 ```
 
-`clone` and `drop` are not keywords: they are the methods of the `Clone` and `Drop` traits
-(§6.1), and ordinary names otherwise. `move` is a keyword that nothing uses any more: values
-move by default, and `move(x)` is an error saying so (§6.4, D-0106).
+A keyword is never an identifier.
 
-Reserved for future use: `async`, `await`, `impl`, `where`, `yield`, `comptime`, `collect`.
+- `clone` and `drop` are not keywords. They are the methods of the `Clone` and `Drop` traits
+  (§6.1), and ordinary names otherwise.
+- `move` has no use: values move by default, and `move(x)` is an error that says so (DZ0423;
+  §6.4, D-0106).
+
+**Some words are keywords only in one place**, and ordinary names everywhere else:
+
+| Word | Is a keyword | § |
+|---|---|---|
+| `view` | before `struct`, `type`, a type parameter, and `fn` in a type | §6.7, §7.8 |
+| `ref` | before a type parameter | §22.8 |
+| `type` | as a member: an associated type | §8.5 |
+| `default` | as an arm of a `switch` | §10.3 |
+| `into` | before `@` after a parameter's type | §6.7 |
+| `to` | in a `sends` pair | §6.7 |
+| `per` | in a pack's type, `..usize per A` | §8.7 |
+| `syntax`, `pattern`, `expand` | in a `macro`'s body | §12.1 |
+
+**Reserved for future use:** `async`, `await`, `where`, `yield`, `comptime` and `collect`
+(§9.9). A reserved word used as a name is an error (DZ0206).

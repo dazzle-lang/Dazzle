@@ -1,8 +1,11 @@
 # 11. Operators
 
+This section says how tightly each operator binds (§11.1), and which operators a type of a
+program's own may give a meaning to, through which traits (§11.2).
+
 ## 11.1 Precedence
 
-Highest to lowest:
+Operators bind in this order, highest first:
 
 ```
 1   ::  .  ()  []  ^(deref)        postfix
@@ -23,37 +26,57 @@ Highest to lowest:
     &=  |=  ^^=  <<=  >>=
 ```
 
-Comparison is non-associative: `a < b < c` is a syntax error, not a silent bug. Mixing `&`,
-`|`, and `^^` with comparison requires parentheses. `[PROPOSED]`
+**Comparison does not chain.** `a < b < c` is an error (DZ0205), where C reads it as
+`(a < b) < c`, a silent bug.
 
-`or` is non-associative too: `a() or b() or c` is a syntax error (§9.4). `[DECIDED]`
+**A bitwise operator mixed with a comparison needs parentheses.** `[PROPOSED]` `(a & b) == c`
+says what it means; `a & b == c` would be refused.
 
-**The bitwise operators assign too**: `x ^^= x >> 33` is `x = x ^^ (x >> 33)`, and `&=`,
-`|=`, `<<=` and `>>=` alike, a shift's count taken modulo the width as the operator's is.
-They take an integer, as `&`, `|`, `^^`, `<<` and `>>` do, and are not overloaded, since
-those operators are not (§11.2). `[DECIDED — T-0473, the user's call, 2026-12-10]`
+**`or` does not chain either.** `a() or b() or c` is an error (DZ0211); §9.4 says why.
+`[DECIDED]`
 
-**A shift's count is any integer.** In `x << k` and `x >> k`, and in `<<=` and `>>=`, `k`
-is a number of places, apart from the type of the value it shifts: `x` and `k` may have
-different integer types, and the result has `x`'s. `usize << u64` and `i64 >> u8` need no
-cast, as they do not in C or Rust. The count is still taken modulo `x`'s width. The other
-binary operators take operands of one type (§5.1). `[DECIDED — T-0535, the user's call,
-2026-12-11]`
+**The bitwise operators assign too.** `x ^^= x >> 33` is `x = x ^^ (x >> 33)`, and `&=`,
+`|=`, `<<=` and `>>=` are alike. They take integers, as `&`, `|`, `^^`, `<<` and `>>` do
+(DZ0514 for any other operand). None of them is overloaded, since those operators are not
+(§11.2). `[DECIDED]`
 
-**A `<` after a cast's type compares unless it opens generic arguments that close.**
-`k as i64 < max` is `(k as i64) < max`, with no parentheses needed, and so is
-`k as i64 < n + 1`: what follows the `<` does not end in a `>`. `x as Wrapper<i32>` is still
-a cast to a generic type, and so is `x as Vec<Vec<i32>> < y`, compared after. Nothing
-postfix follows a cast, so where the arguments do close, two cases are still comparisons:
-an operand straight after the `>`, as in `f(x as T < a, b > c)`, which is two arguments,
-and a `>>` written as a shift, `x as T < a >> 2`, which is `(x as T) < (a >> 2)`. Any other
-reading as a comparison would be a chained one, which is an error anyway. `[DECIDED]`
-(T-0518)
+**A shift's count is any integer.** In `x << k` and `x >> k`, and in `<<=` and `>>=`, `k` is a
+number of places, apart from the type of the value it shifts. So `x` and `k` may have
+different integer types, and the result has `x`'s: `usize << u64` and `i64 >> u8` need no
+cast, as in C and Rust. The count is taken modulo `x`'s width. Every other binary operator
+takes two operands of one type (§5.1). `[DECIDED]`
+
+**A `<` after a cast compares, unless it opens generic arguments that close.**
+`k as i64 < max` is `(k as i64) < max`, and so is `k as i64 < n + 1`, since nothing after
+the `<` ends in a `>`. `x as Wrapper<i32>` is a cast to a generic type, and so is
+`x as Vec<Vec<i32>> < y`, which then compares. Where the arguments would close, two cases
+still compare, since nothing postfix may follow a cast:
+
+- an operand straight after the `>`: `f(x as T < a, b > c)` is two arguments;
+- a `>>` that reads as a shift: `x as T < a >> 2` is `(x as T) < (a >> 2)`.
+
+Any other reading as a comparison would be a chained one, which is an error anyway.
+`[DECIDED]`
+
+```dz
+fn main() {
+    let mut h: u64 = 12345678901
+    h ^^= h >> 33               // h = h ^^ (h >> 33)
+    let n: usize = 1
+    let k: u8 = 3
+    let wide = n << k           // a usize: the count may be any integer
+    let max: i64 = 10
+    if k as i64 < max {         // (k as i64) < max
+        println!("{} {}", h, wide)
+    }
+}
+```
 
 ## 11.2 Operator overloading
 
-Overloading is via traits, and only for the operators where a user type genuinely has the
-same meaning:
+A type of a program's own gives meaning to an operator by implementing one of `std`'s
+operator traits. Only the operators below can be overloaded, and only where a user type
+means the same thing a number does.
 
 ```dz
 pub trait Add<Rhs = Self> { type Output; fn add(&self, rhs: Rhs) -> Output }
@@ -64,52 +87,37 @@ pub trait Rem<Rhs = Self> { type Output; fn rem(&self, rhs: Rhs) -> Output }
 pub trait Neg              { type Output; fn neg(&self) -> Output }
 pub trait Eq               { fn eq(&self, rhs: &Self) -> bool }
 pub trait Ord : Eq         { fn cmp(&self, rhs: &Self) -> Ordering }
-pub trait Index<I>         { type Output; fn index(&self, i: I) -> &Output in self@* }
-pub trait IndexMut<I>      { type Output; fn index_mut(&mut self, i: I) -> &mut Output in self@* }
+pub trait Index<I>         { view type Output; fn index(&self, i: I) -> &Output in self@* }
+pub trait IndexMut<I>      { view type Output; fn index_mut(&mut self, i: I) -> &mut Output in self@* }
 ```
-
-`b[i]` on a user type calls `index_mut` when `b` is a writable place that implements
-`IndexMut` — so `b[i] = v` and `b[i] += 1` write through it — and `index` otherwise.
-
-**A `let` with no type takes the element's value**, as one over an array's index does:
-`let was = xs[i]` copies a plain-data element, so a later `xs[i] = 5` does not show through
-`was`, and `was = 3` is an error, since `was` is not `mut`. A reference is asked for:
-`let r = &xs[i]`, or `let r = &mut xs[i]` to change the element. An element that is not plain
-data is not copied by a binding, as a `for`'s is not (§10.4): `let s = names[i]` on a
-`List<String>` is `DZ0403`, whose fix writes `&names[i]`, and `names[i].clone()` copies it.
-**So does an `if` or `switch` arm, or a block,** whose value is such a read and that nothing
-gives a type: `let s = if k { xs[0] } else { 4 }` is the element's value, as over an array,
-so it joins the literal, and `if k { xs[0] } else { xs[1] }` is a copy, not a reference.
-`[DECIDED — D-0140]`
-
-`b[x..y]` on a user type is its `Slice`, and its `SliceMut` where `b` is a writable place,
-in the same way (§5.3):
-
-```dz
-pub trait Slice    { view type Output; fn cut(&self, from: usize, to: usize?, loc: SourceLocation = #location) -> Output in self }
-pub trait SliceMut { view type Output; fn cut_mut(&mut self, from: usize, to: usize?, loc: SourceLocation = #location) -> Output in self }
-```
-
-`b[x..]` passes `none` for `to`, which the implementation reads as its length, and `b[..y]`
-passes `0` for `from`, so `b` is evaluated once. A range that does not fit panics in `cut`,
-at `loc`, the line that cut. `Output` is a view, `&[]T` say. `List` implements them in
-`std`; text does not, since a position in text says its unit (§5.3). `[DECIDED — D-0100]`
 
 A game language without `v1 + v2 * scalar` for vectors and matrices is not usable, so this
 is not optional. `[DECIDED]`
 
-**The primitives implement them**, so a bound is satisfied by a number exactly as by a user
-type — `fn largest<T: Ord>` accepts an `i32`. Every integer and float is `Eq`, `Ord`, `Add`,
-`Sub`, `Mul` and `Div`; integers are also `Rem`; signed integers and floats are `Neg`;
-`bool` is `Eq`, `char` is `Eq` and `Ord`, and text, `&str`, is `Eq`, `Hash` and `Ord`, by its
-bytes as `String` is: `"app" < "apple"`, and a `List<&str>` sorts. Each arithmetic implementation has `Rhs =
-Self` and nothing else, since there are no implicit numeric conversions (§5.1). The
-operators on these types are still the machine's own — the implementations exist to satisfy
-bounds, not to put a call where an `add` instruction was.
+An imported C++ class's operators are its operator traits, so `a + b` and `grid[i]` reach its
+`operator+` and `operator[]` (§15.2).
 
-**A type may implement one operator trait at several arguments**, one `impl` each, and the
-right operand's type picks one — an exact match first, then the type an untyped literal would
-default to. Each implementation chooses its own associated types:
+### The primitives implement them
+
+A bound is satisfied by a number exactly as by a user type: `fn largest<T: Ord>` accepts an
+`i32`.
+
+- Every integer and float is `Eq`, `Ord`, `Add`, `Sub`, `Mul` and `Div`.
+- Integers are also `Rem`.
+- Signed integers and floats are `Neg`.
+- `bool` is `Eq`, and `char` is `Eq` and `Ord`.
+- Text, `&str`, is `Eq`, `Hash` and `Ord`, by its bytes, as `String` is: `"app" < "apple"`,
+  and a `List<&str>` sorts.
+
+Each arithmetic implementation has `Rhs = Self` and no other, since there are no implicit
+numeric conversions (§5.1). The operators on these types are still the machine's own: the
+implementations exist to satisfy bounds, not to put a call where an `add` instruction was.
+
+### One operator, several right-hand types
+
+A type may implement one operator trait at several arguments, one `impl` each. The right
+operand's type picks the implementation: an exact match first, then the type an untyped
+literal would default to. Each implementation chooses its own associated types:
 
 ```dz
 impl Mul<f32> for Vec2 {
@@ -128,32 +136,66 @@ let a = v * 2.0      // Mul<f32>
 let b = v * w        // Mul<Vec2>
 ```
 
-That is the only overloading there is (§18.5), and the only place it is needed: the argument
-whose type decides is right there at the call. A literal that fits several and defaults to
-none — `3` against `Mul<i64>` and `Mul<u8>` — is an error asking for its type.
-`[DECIDED — §18.27, §18.29]`
+This is the only overloading Dazzle has (D-0005), and the only place it is needed: the
+argument whose type decides is right there at the call. A literal that fits several
+implementations and defaults to none of them, `3` against `Mul<i64>` and `Mul<u8>`, is an
+error asking for its type (DZ0538). `[DECIDED — D-0027, D-0029]`
 
-**The right-hand side is taken by value, and the comparison side by reference.** That is not
-an inconsistency; the two cases want opposite things.
+### The right-hand side by value, the compared side by reference
 
-- `Rhs` may be a scalar. `Vec3 : Mul<f32>` is the whole point of the `Rhs` parameter, and a
-  `&f32` cannot be read — `&T` reaches through `.` for members and is otherwise not a value
-  (§5.2). By value it is also the better signature for what these traits are for: a 4-byte
-  copy beats an indirection, and `Vec3`, `Mat4` and friends are copyable by construction.
-- `Eq` and `Ord` take `&Self` because **comparing must not consume.** A move-only type
-  (§6.3) passed by value would be moved, so `a == b` would destroy `b` — and comparison is
-  exactly the operation that has no business doing that. `Self` is the receiver's own type
-  there, so it is always something `&` can reach into.
+The arithmetic traits take `Rhs` by value, and `Eq` and `Ord` take `&Self`. The two cases want
+opposite things:
 
-`[DECIDED — §18.25]`
+- **`Rhs` may be a scalar.** `Vec3 : Mul<f32>` is what the `Rhs` parameter is for. By value
+  is also the better signature for the types these traits serve: a 4-byte copy beats an
+  indirection, and `Vec3`, `Mat4` and the like are plain data (§6.3).
+- **Comparing must not consume.** A move-only type (§6.3) passed by value would be moved,
+  so `a == b` would destroy `b`. `Self` is the receiver's own type there, so `&` can always
+  reach it.
 
-**Not overloadable:** `&&`, `||`, `!` (short-circuiting must stay predictable), `=`
-(assignment is defined by §6), `.` and `::`, and there is no `operator()`.
+`[DECIDED — D-0025]`
 
-**Compound assignment is overloaded on its own.** On numbers `a += b` is the machine's own,
-as it always was. On any other type it is that type's `AddAssign`, which changes `a` in
-place, and so `-=`, `*=`, `/=` and `%=` with `SubAssign`, `MulAssign`, `DivAssign` and
-`RemAssign`:
+### Indexing
+
+`b[i]` on a user type calls `index_mut` where `b` is a writable place that implements
+`IndexMut`, so `b[i] = v` and `b[i] += 1` write through it. Anywhere else it calls `index`.
+
+**A `let` with no type takes the element's value**, as it does over an array's index:
+
+- `let was = xs[i]` copies a plain-data element, so a later `xs[i] = 5` does not show
+  through `was`. `was = 3` is an error, since `was` is not `mut`.
+- A reference is asked for: `let r = &xs[i]`, or `let r = &mut xs[i]` to change the
+  element.
+- An element that is not plain data is not copied by a binding, as a `for`'s is not (§10.4).
+  `let s = names[i]` on a `List<String>` is `DZ0403`, whose fix writes `&names[i]`;
+  `names[i].clone()` copies it.
+- **An `if` or `switch` arm, or a block, whose value is such a read** and that nothing gives a
+  type, is the element's value too. `let s = if k { xs[0] } else { 4 }` is the element's
+  value, as over an array, so it joins the literal; `if k { xs[0] } else { xs[1] }` is a copy,
+  not a reference.
+
+`[DECIDED — D-0140]`
+
+### Slicing
+
+`b[x..y]` on a user type calls its `Slice`, or its `SliceMut` where `b` is a writable place
+(§5.3):
+
+```dz
+pub trait Slice    { view type Output; fn cut(&self, from: usize, to: usize?, loc: SourceLocation = #location) -> Output in self@* }
+pub trait SliceMut { view type Output; fn cut_mut(&mut self, from: usize, to: usize?, loc: SourceLocation = #location) -> Output in self@* }
+```
+
+`b[x..]` passes `none` for `to`, which the implementation reads as its length. `b[..y]`
+passes `0` for `from`, so `b` is evaluated once. A range that does not fit panics in `cut`,
+at `loc`, the line that cut. `Output` is a view, `&[]T` say. `List` implements both in
+`std`. Text does not, since a position in text says its unit (§5.3). `[DECIDED — D-0100]`
+
+### Compound assignment
+
+**Compound assignment is overloaded on its own.** On numbers `a += b` is the machine's own.
+On any other type it calls that type's `AddAssign`, which changes `a` in place. `-=`, `*=`,
+`/=` and `%=` call `SubAssign`, `MulAssign`, `DivAssign` and `RemAssign`:
 
 ```dz
 pub trait AddAssign<Rhs = Self> {
@@ -166,9 +208,18 @@ out += format!("{}\n", version)       // AddAssign<String>
 out += '!'                            // AddAssign<char>
 ```
 
-`std`'s `String` implements `AddAssign` for `&str`, `String` and `char`. A type with an `Add`
-does not get `+=` from it: building a new value and assigning it is not what `+=` says, and
-a type that wants both writes both. The value is still evaluated before the place, as for
-every assignment (§18.49), so `xs[next()] += compute()` runs `compute()` first. An
-implementation's `kills` names what its body kills, no more than the trait's `kills self`;
-`String`'s is `kills self@text`. `[DECIDED — D-0131]`
+- `std`'s `String` implements `AddAssign` for `&str`, `String` and `char`.
+- **A type with an `Add` does not get `+=` from it.** Building a new value and assigning it
+  is not what `+=` says, so a type that wants both writes both.
+- The value is evaluated before the place, as in every assignment (§7.2, D-0049):
+  `xs[next()] += compute()` runs `compute()` first.
+- An implementation's `kills` names what its body kills, no more than the trait's
+  `kills self`. `String`'s is `kills self@text`.
+
+`[DECIDED — D-0131]`
+
+### What cannot be overloaded
+
+`&&`, `||` and `!`, so short-circuiting stays predictable; `=`, since assignment is defined
+by §6; `.` and `::`. There is no `operator()`. The bitwise operators `&`, `|`, `^^`, `<<`
+and `>>`, and their compound assignments, have no trait: they take integers only (§11.1).

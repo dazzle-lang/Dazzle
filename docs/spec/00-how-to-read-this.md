@@ -1,16 +1,24 @@
 # 0. How to read this document
 
-This is the language's design, and the contract the compiler is built against: where the
-two disagree, the compiler is wrong. Every change to it is a revision row in §21. It is
-still meant to be argued with. Three markers appear throughout:
+This specification is the contract the compiler is built against: where the two disagree,
+the compiler is wrong. Each change to the language is a revision row in §21.
 
-- **`[DECIDED]`** — settled. Implementation may proceed against it.
-- **`[PROPOSED]`** — my recommendation, written as if decided so you can judge it in
-  context. Reject freely; nothing depends on it yet.
-- **`[OPEN]`** — a genuine fork that needs your call. All of them are collected in §18.
+A rule carries one of three markers:
 
-Every code sample here is intended to be a valid Dazzle program (or a deliberately invalid
-one, marked as such). They double as the compiler's first test corpus.
+- **`[DECIDED]`** — settled. When the marker names a decision, `[DECIDED — D-0094]`, that
+  file in `docs/decisions/` (§18) records the question and why it was settled so.
+- **`[PROPOSED]`** — a recommendation not yet settled, written as if decided so it can be
+  judged in context. It may still be rejected.
+- **`[OPEN]`** — a question still to be answered. Each is a decision with `status: open`
+  (§18).
+
+Every code sample is a valid Dazzle program, or a statement or declaration of one, unless it
+is marked invalid. A line that is an error says so in an `// error:` comment, usually with
+the diagnostic code the compiler gives, such as `DZ0401`. `dz explain DZ0401` prints what a
+code means, with a wrong and a right program.
+
+Sections cite one another as `§6.4`. The numbers never change, so code, commits and other
+documents cite them too.
 
 ## 0.1 The whole language on one page
 
@@ -20,47 +28,50 @@ If you read nothing else, read this. Everything after it is detail.
 // no imports: dazzle.toml names what every file can use — `std`, `engine`, `rl` (§3.2)
 
 pub struct Buffer<T> {                // private by default; pub / pub(module) / (nothing)
-    m_data: own ^mut T                // own ^mut T  this struct frees it -> Buffer is move-only
-    m_len:  u32                       // fields default-initialise; no uninitialised memory
-    tie @items = m_data               // a public name for the memory it owns (§6.7)
+    m_items: List<T>                  // owns memory -> Buffer moves; `.clone()` copies it
+    m_pushes: u32                     // fields default-initialise; no uninitialised memory
+    tie @items = m_items@items        // a public name for the memory it owns (§6.7)
 
-    pub Buffer(cap: u32) { ... }          // constructor; no allocator: the compiler places memory
+    pub Buffer(cap: usize) { m_items.reserve(cap) }   // constructor; no allocator anywhere
 
-    pub fn length(&self) -> u32 { return m_len }                    // &self     = reads
-    pub fn resize(&mut self, n: u32) kills self@items { ... }       // &mut self = mutates
+    pub fn length(&self) -> usize { return m_items.len() }          // &self     = reads
+    pub fn push(&mut self, v: T) kills self@items sends v to self { // &mut self = mutates
+        m_items.push(v)
+        m_pushes += 1
+    }
 }
 
 impl<T> Drop for Buffer<T> {                    // destructor -> runs deterministically at scope end
-    fn drop(&mut self) { ... }
+    fn drop(&mut self) { println!("{} pushes", m_pushes) }
 }
 
 impl<T: Clone> Clone for Buffer<T> {            // copy constructor -> `b.clone()` when T is
-    fn clone(&mut self, other: &Self) { ... }
+    fn clone(&mut self, other: &Self) { m_items = other.m_items.clone() }
 }
 ```
 
 | Concept | Syntax | One-line rule |
 |---|---|---|
-| Refer to a value | `&T` `&mut T` `^T` `^mut T` `own ^mut T` | `&`/`&mut` are non-null and **stack-only**; nothing reachable through a `&` is written; `^` is a C pointer, read-only unless `^mut`; `own ^` means you free it; `^T` → `&T` needs an `or` clause, `&T` → `^T` is free, and reading or writing *through* a pointer is `unsafe` |
+| Refer to a value | `&T` `&mut T` `^T` `^mut T` `own ^mut T` | `&`/`&mut` are non-null and **stack-only**; nothing reachable through a `&` is written; `^` is a C pointer, read-only unless `^mut`; `own ^` means you free it; `^T` → `&T` needs an `or` clause, `&T` → `^T` is free, and reading or writing *through* a pointer is `unsafe` (§5.2) |
 | Move vs copy | `let b = a` / `let b = a.clone()` | a value that owns anything moves when it is used by value, and is copied only by `.clone()`; plain data copies (§6.3, §6.4) |
 | Invalidation | `fn push(&mut self, v: T) kills self@items` | every function says which ties (`@items`) it may end; a reference into a killed tie is an error to use; aliasing stays legal (§6.7) |
-| Memory | `List<T>()` | no allocator in ordinary code: the compiler places each value — the scope's region, the caller's result, else the heap; `#[no_heap]` refuses the heap in a function and what it calls (§14.6) |
+| Memory | `List<T>()` | a program names no allocator: the compiler places each value — the scope's region, the caller's result, else the heap; `#[no_heap]` refuses the heap in a function and what it calls (§14.6) |
 | Homes | `fn push(&mut self, v: T) sends v to self` / `fn pop(&mut self) -> T? in self@home` | a value's memory stays where it was placed, its home; a function says where it hands what its inputs own (`sends`) and which input's home an owned result is in (`in x@home`), and callers place by it (§6.4, §6.7) |
-| Absence | `T?` | postfix, binds to the type name. `^T?` is a pointer to an optional; an optional pointer is just `^T` |
-| Failure | `fn f(…) !-> T` | `!` marks the *signature*, never a type. There is no `T!` to store, annotate, or point at. A function type is a signature, so it may: `fn(&str) !-> i32` |
-| Handle anything fallible | `let v = f() or { e -> … }` | one clause for `T!`, `T?`, and `^T` alike |
+| Absence | `T?` | postfix, binds to the type name. `^T?` is a pointer to an optional; an optional pointer is just `^T` (§9) |
+| Failure | `fn f(…) !-> T` | `!` marks the *signature*, never a type: there is no `T!` to store, annotate or point at. A function type is a signature, so it may: `fn(&str) !-> i32` (§9) |
+| Handle anything fallible | `let v = f() or { e -> … }` | one clause for a call that may fail, a `T?` and a `^T` alike (§9.4) |
 | Propagate | `f() or return` | only where the enclosing signature can carry the failure |
 | Fall back | `f() or Textures::Missing` | "on failure use this instead" — the common case in game code |
-| Sum type | `union S { A{…} B{} C }` + `switch` | tagged, exhaustive, no fallthrough; bare `C` carries `struct C` |
-| Interface | `trait X` + `impl X for Y` | bound `<T: X>` = static dispatch; `^X` = fat pointer, object stays the same size (`std`'s `^mut Allocator` alone is one word, D-0103); an `impl` lives with the trait or with the type, so a module can add a trait to a type it did not write |
-| Generics | `fn f<T: Ord>(…)` | checked once at the definition, then monomorphized by Dazzle |
+| Sum type | `union S { A{…} B{} C }` + `switch` | tagged, exhaustive, no fallthrough; bare `C` carries `struct C` (§7.5) |
+| Interface | `trait X` + `impl X for Y` | bound `<T: X>` = static dispatch; `^X` = fat pointer, so the object stays the same size; an `impl` lives with the trait or with the type, so a module can add a trait to a type it did not write (§7.6) |
+| Generics | `fn f<T: Ord>(…)` | checked once at the definition, then monomorphized by Dazzle (§8) |
 | Packs | `fn call<..A>(f: fn(..A), args: ..A) { f(..args) }` | any number of types, as C++'s `Ts...`; the body sees a tuple, `..t` spreads one, `..g(args)` repeats a pattern per element, `countof(A)` counts them (§8.7) |
 | Closures | `xs.sort_by(fn(a, b) { return a.hp < b.hp })` | a function without a name; captures what it uses by reference, worked out from use; a view, never stored (§7.8) |
 | Threads | `parallel for &mut e in xs { … }`, `parallel { a(…) b(…) }` | passes and calls run at once; what one writes no other touches, checked at compile time; `Send`/`Share` say what crosses; statics and C are `#[main_thread]`; a function that gives a parameter to a block says `lends` (§22) |
-| Module | one `dazzle.toml` = one module | folders mean nothing; `name = "engine::render"` for nesting |
-| Metaprogramming | `macro m -> decl { … }`, invoked `#m …`; an `expr` or `stmt` macro `m!(…)` | declarative pattern → expand, so the LSP can complete inside it |
-| Reflection | `typeof<T>()` | one static table; your structs carry zero extra bytes |
-| Compiles to | two backends: C, built by any C compiler (clang, GCC, MSVC, TCC), and Cranelift, for faster builds and a JIT (D-0145) | with `#line` back to `.dz`, so debuggers and profilers show your source; C headers are imported and called directly, C++ ones through `extern "C"` wrappers `dz` writes (§15.6). Cranelift is planned (§16) |
+| Module | one `dazzle.toml` = one module | folders mean nothing; a dependency's key is the name every file writes, `rl::DrawLine`, and `open = true` writes its exports bare (§3) |
+| Metaprogramming | `macro m -> decl { … }`, invoked `#m …`; an `expr` or `stmt` macro `m!(…)` | declarative pattern → expand, so the LSP can complete inside it (§12) |
+| Reflection | `typeof<T>()` | one static table; your structs carry zero extra bytes (§13) |
+| Compiles to | C, built by any C compiler (clang, GCC, MSVC, TCC) | with `#line` back to `.dz`, so debuggers and profilers show your source; C headers are imported and called directly, C++ ones through `extern "C"` wrappers `dz` writes (§15.6); a Cranelift backend, for faster builds and a JIT, is planned (§16, D-0145) |
 
 **The five rules that shape everything else:** private by default · no implicit numeric
 conversions · every value is initialised · moved-from values reset, running no code · a

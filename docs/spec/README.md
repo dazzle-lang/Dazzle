@@ -1,42 +1,27 @@
 # The Dazzle Language Specification
 
-**Version:** 0.4 (released 2026-12-07), revision 257
-**Status:** M0–M8, M10, M11, M14 and M15 implemented, and most of M9, M12 and M19 — Dazzle
-programs compile to C and run, own, move and drop their resources deterministically, have no
-undefined behaviour outside `unsafe`, data races included (§1.1, §22), get their memory where the
-compiler places it (§14.6), have generics, traits, unions, macros, closures and reflection,
-call C libraries, and C++ ones through C wrappers, that `dz` builds from vendored source, run
-about as fast as the same programs written in C++, and are edited with a language server
-that analyses incrementally. Still to come: the editor lacks some code actions (M9), and the
-standard library, which has carried a game written without C++ (M12's criterion), is still
-growing. Threads (§22) are built: `parallel for`, `parallel` blocks and their results,
-`spawn`, `Mutex`, atomics, `Once` and channels; a `parallel for` whose passes add to one
-result, and jobs with dependencies, are not (M19).
-Open work is the backlog, `docs/tasks.md`; what was built, milestone by milestone, is in `docs/log/`.
-
-**0.1 was released on 2026-11-04**, at revision 117, by the author's decision: a language
-server to work in (§19 M9), a standard library a game is written against (M12), and C++
-interop (M7) were all there. **0.2 was released on 2026-11-17**, at revision 143, again the
-author's decision: memory placed across calls, incremental builds, Dear ImGui called as C++
-writes it, dependencies fetched with git, and benchmarks level with C++. **0.3 was released on
-2026-12-02**, at revision 186, the author's call: threads checked at compile time, tools for
-coding agents, MSVC, and memory placement finished, with what its plan left moved to 0.4.
-**0.4 was released on 2026-12-07**, at revision 230, the author's call: C as the output in
-place of C++, C++ headers still imported through C, TCC shipped with `dz`, closures and the
-rest of threads, and every result that points saying where. The language is still
-young and still changes. This document is revised, not versioned: the revision numbers in §21
-track *changes to the language*, and the compiler's releases (`v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, …) say
-which revision they carry.
+**Version:** 0.4 (released 2026-12-07), revision 258
+**Status:** Dazzle programs compile to C and run. They own, move and drop their resources
+deterministically, have no undefined behaviour outside `unsafe`, data races included (§1.1,
+§22), and get their memory where the compiler places it (§14.6). The language has generics,
+traits, unions, macros, closures, reflection and threads, and calls C libraries, and C++ ones
+through C wrappers, which `dz` fetches and builds from source. A language server analyses a
+program as it is edited. Still to come: builds for the web, a `parallel for` whose passes
+add to one result and jobs with dependencies (§22), some editor features (§17.4), and the
+Cranelift backend (§16). The language is young and still changes. Open work is the backlog,
+`docs/tasks.md`; what was built, and why, is in `docs/log/`.
+**Releases:** 0.1 on 2026-11-04 (revision 117), 0.2 on 2026-11-17 (revision 143), 0.3 on
+2026-12-02 (revision 186), and 0.4 on 2026-12-07 (revision 230). This document is revised,
+not versioned: each revision in §21 is a change to the language, and each compiler release
+(`v0.4.0`, …) carries one revision.
 **Target:** a light, safe systems language that builds fast, for the places C++ is used
-today: games and engines, embedded systems, tools, and real-time code. Up to 0.3 it compiled
-to C++17 and imported C++ headers; from 0.4 its foreign interface is C and it has two
-backends: C, built by any C compiler (clang, GCC, MSVC, TCC), and, planned, Cranelift, for
-faster builds and a JIT (D-0145, r187). C++ cost the edit-and-run loop its speed and, at a C++
-library, the language its ties and placement.
+today: games and engines, embedded systems, tools, and real-time code. Its output is C,
+built by any C compiler (clang, GCC, MSVC, TCC), and its foreign interface is C's; a
+Cranelift backend, for faster builds and a JIT, is planned (D-0145).
 
-One file per top-level section; **start with §0.1**, the whole language on one page. Section
-numbers are stable and are what code, commits and the other documents cite (`spec §6.4`);
-the file names only make them findable.
+There is one file per top-level section. **Start with §0.1**, the whole language on one
+page. Section numbers never change: code, commits and the other documents cite them
+(`spec §6.4`), and the file names only make them easier to find.
 
 | § | Section |
 |---|---|
@@ -55,7 +40,7 @@ the file names only make them findable.
 | §12 | [Metaprogramming](12-metaprogramming.md) |
 | §13 | [Reflection](13-reflection.md) |
 | §14 | [Memory and allocators](14-memory-and-allocators.md) |
-| §15 | [C++ interoperability](15-c-interoperability.md) |
+| §15 | [C and C++ interoperability](15-c-interoperability.md) |
 | §16 | [Code generation](16-code-generation.md) |
 | §17 | [Compiler architecture and toolchain](17-compiler-architecture-and-toolchain.md) |
 | §18 | [Decisions log](18-decisions-log.md) |

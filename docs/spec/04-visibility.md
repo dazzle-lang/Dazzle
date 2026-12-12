@@ -1,6 +1,7 @@
 # 4. Visibility
 
-Four levels. Default is private. `[DECIDED]`
+Visibility says which code may name a declaration. There are four levels, and the default
+is private. `[DECIDED]`
 
 | On | `private` (default) | `protected` | `pub(module)` | `pub` |
 |---|---|---|---|---|
@@ -10,32 +11,86 @@ Four levels. Default is private. `[DECIDED]`
 | Constructor | callable only inside the struct's own functions | also by the structs that inherit it, as `: Base(…)` | callable anywhere in the module | callable by importers |
 | Enum / union variant | always as visible as its type | — | — | — |
 
-**`protected` is a different axis from the other three**, which is why it is spelled on its
-own rather than as a `pub(…)` form. `private`, `pub(module)` and `pub` widen by *where the
-code is written* — this type, this module, anywhere. `protected` widens by *what the type
-is*: a struct that inherits from this one may reach the member wherever it is written, and
-a struct that does not may not, however close it sits. It exists because of inheritance
-(§7.3) and means nothing without it, so it is refused on a top-level declaration, where
-nothing can inherit.
+A struct's own methods are those in its body and in its `impl` blocks (§7.3), and those of
+a trait's `impl` for it written in its module (§7.6). A union's methods follow the same rules
+as a struct's, and a trait's methods are as visible as the trait.
 
-Note the deliberate asymmetry: at top level, `private` and `pub(module)` mean the same
-thing, because the module *is* the encapsulation boundary and there is no file-level
-privacy. `pub(module)` earns its keep on **struct members**, where it expresses "the rest of
-this engine may touch this field, but nobody who imports the engine may."
+Naming what is not visible is an error: a top-level declaration of another module is
+`DZ0304`, and a field, method or constructor is `DZ0506`.
 
-```dz
-pub struct SpriteBatch {
-    m_verts:                List<Vertex>     // private: only SpriteBatch's own methods
-    pub(module) m_gl_handle: u32             // the rest of the engine may poke this
-    pub         count:       u32             // anyone may read
+```dz error=DZ0506
+pub struct Player {
+    m_hp: i32 = 100                 // private
+    pub name: String
 
-    pub fn draw(&mut self, s: &Sprite) { ... }
-    fn flush(&mut self) { ... }          // private helper
+    pub Player(n: const &str) { name = String(n) }
+
+    pub fn hp(&self) -> i32 { return m_hp }
+}
+
+fn main() {
+    let p = Player("Ada")
+    println!("{} {}", p.name, p.hp())
+    println!("{}", p.m_hp)          // error DZ0506: `m_hp` is private to `Player`
 }
 ```
 
-**A constructor is a member like any other** `[DECIDED — D-0115]`, so one with no keyword is
-private, and a type can make its values only through functions of its own:
+### Module and member levels
+
+**At top level, `private` and `pub(module)` mean the same thing.** The module is the
+encapsulation boundary, and there is no privacy narrower than a module for a top-level
+declaration. `pub(module)` is for **struct members**, where it says "the rest of this module
+may use this, but nobody who imports the module may":
+
+```dz
+pub struct SpriteBatch {
+    m_verts:                 List<Vertex>     // private: only SpriteBatch's own methods
+    pub(module) m_gl_handle: u32              // the rest of the engine may use this
+    pub         count:       u32              // anyone may read
+
+    pub fn draw(&mut self, s: &Sprite) { ... }
+    fn flush(&mut self) { ... }               // private helper
+}
+```
+
+**There is no file-private level.** It would make every helper weigh two boundaries
+instead of one. Its main benefit, keeping the parts of a module from depending on each
+other by accident, comes better from keeping modules small.
+
+### `protected`
+
+**`protected` opens a member to the structs that inherit from its struct** (§7.3), wherever
+they are written, and to nothing else. It is a different axis from the other three, which is
+why it is a keyword of its own rather than a `pub(…)` form. `private`, `pub(module)` and
+`pub` widen by *where the code is written*: this type, this module, anywhere. `protected`
+widens by *what the type is*: a struct that inherits may reach the member, and one that does
+not may not, however close it sits.
+
+```dz error=DZ0506
+struct Unit {
+    protected m_hp: i32 = 10
+
+    protected fn hurt(&mut self, n: i32) { m_hp -= n }
+}
+
+struct Archer : Unit {
+    pub fn trip(&mut self) { self.hurt(1) }   // Archer inherits from Unit
+}
+
+fn main() {
+    let mut a = Archer{}
+    a.trip()
+    a.hurt(1)                                 // error DZ0506: main does not inherit Unit
+}
+```
+
+`protected` means nothing without inheritance, so it is refused on a top-level declaration,
+where nothing can inherit (`DZ0201`).
+
+### Constructors
+
+**A constructor is a member like any other** `[DECIDED — D-0115]`. One with no keyword is
+private, so a type can make its values only through functions of its own:
 
 ```dz
 pub struct Handle {
@@ -49,10 +104,6 @@ pub struct Handle {
 }
 ```
 
-It governs default initialisation too: `let h: Handle` needs a constructor taking no arguments
-that is visible where it is written (§6.2).
-
-**Why no file-private.** It was considered and rejected: it adds a fourth level, forces
-every helper to think about two boundaries instead of one, and its main benefit —
-preventing accidental coupling inside a module — is better achieved by keeping modules
-small.
+Calling it from outside is `DZ0506`. Its visibility governs default initialisation too:
+`let h: Handle` needs a constructor that takes no arguments and is visible where it is
+written (§6.2), and is `DZ0590` without one.

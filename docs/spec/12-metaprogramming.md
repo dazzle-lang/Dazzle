@@ -1,20 +1,59 @@
 # 12. Metaprogramming
 
+This section covers what the compiler does with a program before and while it checks it:
+macros (§12.1–§12.6, §12.11), the compiler's own intrinsics (§12.7), attributes (§12.8),
+format strings (§12.9) and build-flag conditionals (§12.10).
+
 Dazzle's metaprogramming is the **declarative macro**: a macro declares the syntax it
 accepts and the code it expands to. `[DECIDED]`
 
-The reason for this choice over comptime code execution is tooling: because a macro
-declares its grammar up front, the LSP can parse a macro invocation, complete inside it,
-and report errors at the right span — none of which is possible when a macro is an opaque
-function that eats tokens.
+The reason for this choice over running code at compile time is tooling. A macro declares
+its grammar up front, so the editor can parse an invocation, complete inside it, and report
+an error at the right place. None of that is possible when a macro is an opaque function
+that eats tokens.
 
-The notation reuses what the rest of the language already means. A capture is written
-like a parameter, `$name: kind`; repetition and absence are written like the types that
-mean them, `[]K` and `K?`; and what runs while expanding is spelled with `#`, which always
-means "the compiler does something here" (§12.8) — `#for`, `#if`, `#error`.
-`[DECIDED — §18.75]`
+The notation reuses what the rest of the language already means:
+
+- a capture is written like a parameter, `$name: kind`;
+- repetition and absence are written like the types that mean them, `[]K` and `K?`;
+- what runs while expanding is spelled with `#`, which always means "the compiler does
+  something here" (§12.8): `#for`, `#if`, `#error`.
+
+`[DECIDED — D-0075]`
 
 ## 12.1 Anatomy
+
+A macro is a declaration, `macro NAME -> KIND { … }`. Its body is a `pattern`, the grammar
+of an invocation, and an `expand`, the code an invocation becomes:
+
+```dz
+macro max -> expr {
+    pattern { ( $a: expr , $b: expr ) }
+    expand {
+        if $a > $b { $a } else { $b }
+    }
+}
+
+fn main() {
+    let v = max!(3, 7)
+    println!("{}", v)
+}
+```
+
+- `macro NAME -> KIND` says where the macro may be invoked: `decl` where a declaration may
+  be, `stmt` where a statement may be, or `expr` where an expression may be, which includes
+  a statement. A `type` macro is reserved and not yet available (DZ0606).
+- `pattern { … }` is the grammar of everything after the macro's name in an invocation.
+- `expand { … }` is the output: Dazzle source with `$` holes, and `#for`, `#if` and
+  `#error` to shape it (§12.3).
+- `syntax Name { … }` declares a reusable sub-grammar, written in `PascalCase` like a type.
+  It keeps a pattern readable. A capture of one has a field for each capture inside it,
+  which is how nested repetition is reached (`$s.fields` below).
+- A macro is private to its module by default, like any declaration, and `pub macro`
+  exports it (§12.5). Two macros of one name in one module are an error (DZ0609).
+
+A larger macro shows every part. `machine` turns a list of states into a struct for each
+state, and a union over them whose `step` runs the active state:
 
 ```dz
 macro machine -> decl {
@@ -58,7 +97,7 @@ macro machine -> decl {
             }
 
             // One frame: the active state decides whether there is a next one.
-            pub fn step(&mut self, $params) {
+            pub fn step(&mut self, $params) kills self {
                 let next: $name? = switch self {
                     #for s in $states {
                         case $s.name(&mut st) { st.update(#for p in $params[,] { $p.name }) }
@@ -93,18 +132,6 @@ macro machine -> decl {
 }
 ```
 
-- `macro NAME -> KIND` declares where the macro may be invoked: `decl` (where a
-  declaration may be), `stmt` (where a statement may be) or `expr` (where an expression may
-  be, which includes a statement). A `type` macro is reserved and not yet available.
-- `syntax Name { … }` declares a reusable sub-grammar, written in `PascalCase` like a type.
-  It is what keeps a pattern readable, and a capture of one has a field per capture inside
-  it, which is how nested repetition is reached (`$s.fields`).
-- `pattern { … }` is the grammar of everything after the macro's name in an invocation.
-- `expand { … }` is the output: Dazzle source with `$` holes, and `#for`, `#if` and
-  `#error` to shape it.
-- A macro is a declaration like any other: private to its module by default, `pub macro`
-  to export it (§12.5).
-
 ## 12.2 Fragment kinds
 
 A capture is `$name: kind`. The kind is one of these, or the name of a `syntax` rule:
@@ -117,72 +144,97 @@ A capture is `$name: kind`. The kind is one of these, or the name of a `syntax` 
 | `expr` | an expression |
 | `stmt` | one statement |
 | `block` | a braced block, `{ … }` |
-| `code` | statements, up to the bracket that closes the group they are in — a block's inside |
+| `code` | statements, up to the bracket that closes the group they are in: a block's inside |
 | `decl` | one declaration |
 | `Name` | the `syntax Name` rule |
 
-Each built-in kind is parsed by the *real* parser, so a `type` hole in a macro gets the same
-diagnostics, the same completion, and the same hover as a type written anywhere else.
+Each built-in kind is parsed by the language's own parser. So a `type` hole in a macro gets
+the same diagnostics, completion and hover as a type written anywhere else. A kind that is
+neither built in nor a `syntax` rule of the macro is an error (DZ0606).
 
 ## 12.3 Repetition and options
 
 In a pattern, the shape of a capture is written the way a type is:
 
-- `$x: K?` — optional: matched if the invocation has one here.
-- `$xs: []K` — zero or more, one after another.
-- `$xs: [,]K` — zero or more separated by `,`, with a trailing `,` allowed. Any one
+- `$x: K?` is optional: matched if the invocation has one here.
+- `$xs: []K` is zero or more, one after another.
+- `$xs: [,]K` is zero or more separated by `,`, with a trailing `,` allowed. Any one
   punctuation token may stand for the comma: `[;]K`, `[|]K`.
-- `$( … )?` — an optional group. Every capture inside it is absent when the group is.
+- `$( … )?` is an optional group. Every capture inside it is absent when the group is.
 
-Every other token in a pattern matches itself, so `(`, `=`, `state` and `{` above are
-literal. Line breaks in a pattern are layout; between the parts of an invocation, line
-breaks are skipped, while inside a captured fragment they are that fragment's own.
+A repetition is never also optional: `[]K` already matches none, so `[]K?` is an error.
+
+Every other token in a pattern matches itself, so `(`, `=`, `state` and `{` in `machine`
+are literal. A line break in a pattern is layout. Between the parts of an invocation, line
+breaks are skipped; inside a captured fragment they are that fragment's own.
 
 **Matching never backtracks.** An optional or repeated element is taken exactly when the
-next token can begin it, and once taken it must complete. That is what lets a mismatch be
-reported at the token that does not fit, and lets the editor know at every point of an
-invocation which part of the grammar it is in.
+next token can begin it, and once taken it must complete. So a mismatch is reported at the
+token that does not fit, and the editor knows at every point of an invocation which part of
+the grammar it is in. An invocation that does not fit is an error (DZ0602, §12.6).
 
 In `expand`:
 
-- `$x` emits a capture exactly as it was written; a repeated capture emits all of its
-  elements with the separators between them, and an absent one emits nothing.
-- `$x.field` is a capture inside a `syntax` capture, and `$v` / `$v.field` inside `#for`
-  is the current element.
-- `#for v in $xs { … }` emits its body once per element of `$xs`. `#for v in $xs[,] { … }`
-  puts a `,` between the copies, which an argument list needs; a list of declarations or
-  variants needs nothing, since each copy ends its own line.
-- `#if $x { … } #else { … }` emits the first body when `$x` is present — an optional that
-  matched, or a repetition with at least one element — and `#if !$x` the opposite. An `#if`
-  whose condition does not begin with `$` or `!$` is a build-flag `#if` (§12.10), which the
-  macro emits as it is rather than deciding.
+- `$x` emits a capture exactly as it was written. A repeated capture emits all of its
+  elements, with the separators between them; an absent one emits nothing.
+- `$x.field` is a capture inside a `syntax` capture. Inside `#for`, `$v` and `$v.field` are
+  the current element.
+- `#for v in $xs { … }` emits its body once for each element of `$xs`.
+  `#for v in $xs[,] { … }` puts a `,` between the copies, as an argument list needs. A list
+  of declarations or variants needs none, since each copy ends its own line.
+- `#if $x { … } #else { … }` emits the first body when `$x` is present, an optional that
+  matched or a repetition with at least one element, and the `#else` body otherwise.
+  `#if !$x` is the opposite. An `#if` whose condition does not begin with `$` or `!$` is a
+  build-flag `#if` (§12.10): the macro emits it as written rather than deciding it.
 - A line break in `expand` ends a statement, as it does anywhere else in Dazzle source.
 
-`[DECIDED — §18.75]`
+A `$x` that nothing captured, or a `#for` over a capture that is not a repetition, is an
+error in the macro's declaration (DZ0606). `[DECIDED — D-0075]`
 
 ## 12.4 Hygiene
 
+Names in an expansion follow four rules. Together they make a macro safe to use without
+reading its body. `[DECIDED — D-0076]`
+
 **Locals the expansion introduces are its own.** A `let`, a parameter, a `for` or `case`
-binding, or an `or { e -> … }` name written in `expand` cannot be seen by captured code and
-cannot capture a name of the caller's: `next`, `n` and `st` in `machine` would not collide
-with a parameter of the machine named `next`.
+binding, or an `or { e -> … }` name written in `expand` cannot be seen by captured code, and
+cannot capture a name of the caller's. In `machine`, `next`, `n` and `st` would not collide
+with a parameter of the machine named `next`:
+
+```dz
+macro twice -> stmt {
+    pattern { { $body: code } }
+    expand {
+        let n = 2
+        for _ in 0..n {
+            $body
+        }
+    }
+}
+
+fn main() {
+    let n = 10
+    twice! {
+        println!("n is {}", n)   // the caller's `n`: prints "n is 10" twice
+    }
+}
+```
 
 **Declarations the expansion introduces are ordinary declarations.** Types, functions,
 methods, fields, variants and constants written in `expand` are named by the caller like
-any other — `ButtonState`, `.step(…)` — and inside the expansion a type's members are
-reachable bare from its methods, as in any method (§7.1). That is how a state body's `t`
-reaches the field the machine declared for it.
+any others: `ButtonState`, `.step(…)`. Inside the expansion, a type's members are reachable
+bare from its methods, as in any method (§7.1). That is how a state body's `t` reaches the
+field the machine declared for it.
 
-**Captured code keeps the caller's scope**, which is what makes `$s.body` able to see
-`input` and `btn`.
+**Captured code keeps the caller's scope.** That is what lets `$s.body` see `input` and
+`btn`.
 
 **Other names in `expand` resolve where the macro is declared**, with that module's view of
-what is visible, so an engine's `pub macro` may use the engine's types without its users
+what is visible. So an engine's `pub macro` may use the engine's types without its users
 naming them. There is no way to build an identifier out of pieces: every name an expansion
 introduces is written in it, or captured.
 
-This is the standard hygiene rule, refined for declarations, and it is the one that makes
-macros safe to use without reading their bodies. `[DECIDED — §18.76]`
+This is the standard hygiene rule, refined for declarations.
 
 ## 12.5 Invocation
 
@@ -194,83 +246,106 @@ let v = max!(a, b)                            // expression position
 
 **A macro's kind decides how it is invoked**, so each macro has one spelling:
 
-- an **`expr` or `stmt` macro** reads like the call it stands for: `name!`, then one
-  bracketed group, `( … )`, `[ … ]` or `{ … }` — `max!(a, b)`, `count![xs]`,
+- An **`expr` or `stmt` macro** reads like the call it stands for: `name!`, then one
+  bracketed group, `( … )`, `[ … ]` or `{ … }`. So `max!(a, b)`, `count![xs]`,
   `log!("warn", …)`. An `expr` macro goes wherever an expression may be, a statement
-  included, and a `stmt` macro where a statement may be, as the whole statement;
-- a **`decl` macro** reads like the declaration it writes: `#name`, then everything up to
-  the end of the line, outside brackets — so `#machine`'s braces run over as many lines as
+  included. A `stmt` macro goes where a statement may be, as the whole statement.
+- A **`decl` macro** reads like the declaration it writes: `#name`, then everything up to
+  the end of the line, outside brackets. So `#machine`'s braces run over as many lines as
   they need. It is invoked where a declaration may be, at module level or in a body.
 
 A dependency's `pub macro` is reached through the dependency (§3.2): `dep::max!(a, b)`,
 `#dep::machine …`. The pattern is matched against everything after the name, the brackets
-of a `name!` invocation included. A macro invoked in another kind's spelling is an error
-that says which one to write (DZ0610).
+of a `name!` invocation included.
 
-**The intrinsics are the compiler's own macros**: `#file`, `#line`, `#location` and the
-rest (§12.7) are written with `#`, since they stand for a value rather than a call; the
-formatting macros, `println!` and its family (§12.9), read like a call and take `!`. Their
-names are reserved, and the other spelling of any of them is an error (DZ0217).
+- A name that is no macro in scope is an error (DZ0601).
+- A macro invoked in another kind's spelling is an error that says which one to write
+  (DZ0610): `#max(a, b)` for an `expr` macro.
+- A macro invoked where its kind cannot go is an error (DZ0603): a `decl` macro in an
+  expression.
 
-The invocation is replaced by its expansion: declarations where the invocation was,
+**The intrinsics are the compiler's own macros.** `#file`, `#line`, `#location` and the rest
+(§12.7) are written with `#`, since they stand for a value rather than a call. The formatting
+macros, `println!` and its family (§12.9), read like a call and take `!`. Their names are
+reserved (§12.8), and the other spelling of any of them is an error (DZ0217).
+
+**The invocation is replaced by its expansion:** declarations where the invocation was,
 statements into the enclosing block (opening no scope, as a statement `#if` does), and an
-expression in place. An expansion may itself invoke macros, which expand in turn up to a
-depth of 64; it may not declare one. `[DECIDED — §18.9, §18.77]`
+expression in place. An expansion may itself invoke macros, which expand in turn, up to a
+depth of 64 (DZ0605). An expansion may not declare a macro (DZ0608).
+`[DECIDED — D-0009, D-0077]`
 
 ## 12.6 Errors inside macros
 
-An invocation that does not fit the pattern is an error at the first token that does not
-fit, saying what the pattern expected there.
+**An invocation that does not fit the pattern** is an error at the first token that does
+not fit, saying what the pattern expected there (DZ0602).
 
-A macro may reject an invocation deliberately:
+**A macro may reject an invocation deliberately** with `#error` in its `expand` (DZ0604).
+`#error(message)` reports at the invocation's name, and `#error($x, message)` at the tokens
+`$x` captured:
 
-```dz sketch
-expand {
-    #if !$states {
-        #error($name, "a state machine needs at least one state")
+```dz error=DZ0604
+macro point -> decl {
+    pattern { $name: ident $( ( $fields: [,]ident ) )? }
+    expand {
+        #if !$fields {
+            #error($name, "a point needs its fields")
+        }
+        struct $name {
+            #for f in $fields {
+                $f: f32
+            }
+        }
     }
-    …
 }
+
+#point Vec3(x, y, z)
+#point Origin          // error: DZ0604, "a point needs its fields", reported at `Origin`
+
+fn main() {}
 ```
 
-`#error(message)` reports at the invocation's name, `#error($x, message)` at the tokens
-`$x` captured.
+**A diagnostic points where its code was written.** `[DECIDED — D-0079]`
 
-**A diagnostic points where its code was written.** A mistake inside captured code —
-a state's body — is reported there, in the user's own text, as if no macro were involved.
-A mistake in code the macro wrote is reported at the invocation's name, with a note naming
-the macro: "in expansion of `#machine`". An expansion that copies a capture to several
-places reports a mistake in it once, and a parameter it copies is unused only if every copy
-leaves it unused (DZ0406). A warning about a local the macro introduced is the macro
-author's to fix and is not shown at the invocation. `[DECIDED — §18.79]`
+- A mistake inside captured code, such as a state's body, is reported there, in the user's
+  own text, as if no macro were involved.
+- A mistake in code the macro wrote is reported at the invocation's name, with a note naming
+  the macro: "in expansion of `#machine`".
+- An expansion that copies a capture to several places reports a mistake in it once. A
+  parameter it copies is unused only if every copy leaves it unused (DZ0406).
+- A warning about a local the macro introduced is the macro author's to fix, and is not
+  shown at the invocation.
 
-`dz expand file.dz` prints the file with every invocation replaced by its expansion — the
-single most important debugging tool for a macro system, and cheap to build.
+`dz expand file.dz` prints the file with every invocation replaced by its expansion. It is
+the first tool to reach for when a macro does not do what was meant.
 
 ## 12.7 Compiler intrinsics
 
-Intrinsics are the macros the compiler provides, written with `#` (§12.5) in expression or
-parameter position. Unlike a user macro they are resolved during checking,
-since what they produce depends on where they end up, and become constants in the C++
-output.
+Intrinsics are the macros the compiler provides, written with `#` (§12.5) where an
+expression or a parameter's default may be. Unlike a user macro, an intrinsic is resolved
+during checking, since what it produces depends on where it ends up. Each becomes a constant
+in the generated C.
 
-```dz sketch
-#file            str    the source file of the current call site
-#line            u32
-#column          u32
-#function        str    the enclosing function's name
-#module          str
-#location        SourceLocation   { file, function, line, column }
-```
+| Intrinsic | Type | Is |
+|---|---|---|
+| `#file` | `&str` | the source file of the current call site |
+| `#line` | `u32` | its line |
+| `#column` | `u32` | its column |
+| `#function` | `&str` | the enclosing function's name |
+| `#module` | `&str` | the enclosing module's name |
+| `#location` | `SourceLocation` | all four: `{ file, function, line, column }` |
 
-Used as a **default parameter value**, an intrinsic is evaluated at the *caller's* location,
-which is exactly the `#src_code` behaviour you asked for (and the same trick as Odin's
-`#caller_location` and C++20's `std::source_location`). A defaulted `#location` is the
-call's own position — line and column of the call, and its `function` the caller's name as
-Dazzle spells it, `Counter::bump` for a method. `#module` is the caller's module.
-`#file` and a location's `file` name the path relative to the root project's directory,
-`src/main.dz`, however `dz` was given the project's path, and a file outside it with `..`:
-`../shared/src/grid.dz`. `[DECIDED — §18.48, T-0188]`
+**Used as a parameter's default value, an intrinsic is evaluated at the caller's
+location**, as Odin's `#caller_location` and C++20's `std::source_location` are. So a
+defaulted `#location` is the call's own position:
+
+- its line and column are the call's;
+- its `function` is the caller's name as Dazzle spells it, `Counter::bump` for a method;
+- `#module` is the caller's module.
+
+`#file`, and a location's `file`, name the path relative to the root project's directory,
+`src/main.dz`, however `dz` was given the project's path. A file outside that directory is
+named with `..`: `../shared/src/grid.dz`. `[DECIDED — D-0048]`
 
 ```dz
 pub fn assert(cond: bool, msg: &str = "", loc: SourceLocation = #location) {
@@ -284,51 +359,54 @@ fn update() {
 }
 ```
 
-The generated C passes a pre-built static `SourceLocation` at each call site: zero runtime
-cost, no `__FILE__` macro trickery.
+The generated C passes a static `SourceLocation` built in advance at each call site, so a
+location costs nothing at run time.
 
-```dz sketch
-#load("path")        const &str   a file's text, read when the program is built
-#load_bytes("path")  const &[]u8  a file's bytes, the same way
-```
+**`#load` and `#load_bytes` put a file in the program**, as Rust's `include_str!` and
+`include_bytes!` and Zig's `@embedFile` do: a level, a table of creatures, a shader, an
+icon. `[DECIDED]`
 
-put a file in the program, as Rust's `include_str!` and `include_bytes!` and Zig's
-`@embedFile` do: a level, a table of creatures, a shader, an icon. The path is a string
-literal (`DZ0918`), plain or raw, read from the directory of the source file that names it,
-so a project builds the same from wherever `dz` is run. A file that cannot be read is
-`DZ0919`, with where it was looked for; `#load` of a file that is not UTF-8 is `DZ0920`, and
-`#load_bytes` takes any file. The text is the file's exactly: its line endings, and a byte
-order mark if it has one. What either gives is static, so it may be kept anywhere a `const
-&str` or `const &[]T` may (§5.3), a constant's value or a field's default among them, and
-costs nothing when the program runs: the bytes are in it, and a program built for a place
-with no file system, a browser, has them too. A file is an input of the module that loads it:
-editing it builds that module again, as editing its source does. `[DECIDED — T-0441, r256]`
+| Intrinsic | Type | Is |
+|---|---|---|
+| `#load("path")` | `const &str` | the file's text, read when the program is built |
+| `#load_bytes("path")` | `const &[]u8` | the file's bytes, read the same way |
 
-```dz sketch
+```dz
 const BREEDS: &str = #load("../data/breeds.txt")   // beside `src`
 const ICON: const &[]u8 = #load_bytes("../art/icon.png")
 ```
 
-```dz sketch
-#expr_text(e)    str    the literal source text of expression `e`
-```
+- The path is a string literal, plain or raw (DZ0918). It is read from the directory of the
+  source file that names it, so a project builds the same from wherever `dz` is run.
+- A file that cannot be read is an error that says where it was looked for (DZ0919).
+- `#load` of a file that is not UTF-8 is an error (DZ0920); `#load_bytes` takes any file.
+- The text is the file's exactly: its line endings, and a byte order mark if it has one.
+- What either gives is static, so it may be kept anywhere a `const &str` or a `const &[]T`
+  may (§5.3), a constant's value or a field's default among them.
+- It costs nothing when the program runs: the bytes are in the program. So a program built
+  for a place with no file system, a browser, has them too.
+- A loaded file is an input of the module that loads it: editing the file builds that
+  module again, as editing its source does.
 
-is what lets an assertion macro print `assert(hp > 0)` rather than `assert(false)`.
-`[PROPOSED]`
+**`#expr_text(e)`**, a `&str`, is the source text of the expression `e` as written. It lets
+an assertion macro print `assert(hp > 0)` rather than `assert(false)`. `[PROPOSED]`
 
-```dz sketch
-#placement       ^mut Allocator   where the value this function makes is placed (§14.6)
-```
+**`#placement`**, a `^mut Allocator`, is where the value this function makes is placed
+(§14.6). It is how one of `std`'s containers learns where the compiler put it, so that it
+can take its memory from there. `[DECIDED — D-0091]`
 
-is how one of `std`'s containers learns where the compiler put it, so it can take its
-memory from there: in a constructor, where the value being made goes; in a function
-returning something that owns memory, where its result goes; anywhere else, the heap. It is
-read only in `unsafe` (`DZ0528`), since nothing checks what is done with the allocator, and
-only in a body: unlike the intrinsics above it is not the caller's, so a parameter's default
-cannot be it (`DZ0579`). It is `std`'s alone, as the allocators are (§14): outside `std` it is
-`DZ0917`. `[DECIDED — D-0091, r104; T-0159]`
+- In a constructor, it is where the value being made goes.
+- In a function returning something that owns memory, it is where the result goes.
+- Anywhere else, it is the heap.
+- It is read only in `unsafe` (DZ0528), since nothing checks what is done with the
+  allocator.
+- It is read only in a body. Unlike the intrinsics above it is not the caller's, so a
+  parameter's default cannot be it (DZ0579).
+- It is `std`'s alone, as the allocators are (§14): outside `std` it is an error (DZ0917).
 
 ## 12.8 Attributes
+
+An attribute, `#[name]` before a declaration, tells the compiler something about it:
 
 ```dz
 #[test]         fn test_buffer_grows() { ... }
@@ -336,14 +414,14 @@ cannot be it (`DZ0579`). It is `std`'s alone, as the allocators are (§14): outs
 #[thread_local] static SEED: u64 = 1
 ```
 
-Attributes deliberately share the `#` sigil with `decl` macros and intrinsics, because they
-are the same category of thing: **`#` means "the compiler does something here at compile
-time."** An attribute is really just a macro in attribute position — `#[derive(Serialize)]`
-is a compile-time transform on the declaration that follows it, no different in kind from
-`#machine`. What reads like a call — an `expr` or `stmt` macro, a formatting macro — is
-`name!` instead, so that it looks like the call it stands for. `[DECIDED — §18.2]`
+Attributes share the `#` sigil with `decl` macros and intrinsics on purpose, because they
+are the same kind of thing: **`#` means "the compiler does something here at compile
+time."** An attribute is a macro in attribute position: `#[derive(Serialize)]` is a
+compile-time transform on the declaration after it, no different in kind from `#machine`.
+What reads like a call, an `expr` or `stmt` macro or a formatting macro, is `name!` instead,
+so that it looks like the call it stands for. `[DECIDED — D-0002]`
 
-The forms are distinguished by their first tokens, so the parser never has to guess:
+The forms are told apart by their first tokens, so the parser never has to guess:
 
 | Form | Position | Meaning |
 |---|---|---|
@@ -351,64 +429,76 @@ The forms are distinguished by their first tokens, so the parser never has to gu
 | `#if`, `#else` | around declarations, members or statements | build-flag conditional (§12.10) |
 | `#name …`, `#dep::name …` | declaration position, at module level or in a body, to the end of the line | `decl` macro invocation (§12.5) |
 | `name!(…)`, `name![…]`, `name!{…}`, `dep::name!(…)` | expression or statement position; one bracketed group | `expr` or `stmt` macro invocation (§12.5) |
-| `#file`, `#location`, `#expr_text(…)`, … | expression or default-argument position | intrinsic — a built-in macro (§12.7) |
-| `println!(…)`, `format!(…)`, … | expression position, which includes a statement | formatting — a built-in macro (§12.9) |
+| `#file`, `#location`, `#expr_text(…)`, … | expression or default-argument position | intrinsic, a built-in macro (§12.7) |
+| `println!(…)`, `format!(…)`, … | expression position, which includes a statement | formatting, a built-in macro (§12.9) |
 
-`!` after a name is an invocation and nowhere else: as a prefix it is "not", and in `!->`
-"fallible" (§7.1, §9), neither of which can follow a name.
+`!` after a name is an invocation and nowhere else. As a prefix it is "not", and in `!->`
+"fallible" (§7.1, §9); neither can follow a name.
 
-Intrinsic names are reserved, and so is `error`, which `#error` (§12.6) uses: a macro may
-not be called `file`, `line`, `column`, `function`, `module`, `location`, `expr_text`,
-`placement`, `print`, `println`, `eprint`, `eprintln`, `panic`, `format` or `error`.
+**The intrinsics' names are reserved, and so is `error`**, which `#error` (§12.6) uses. A
+macro may not be called `file`, `line`, `column`, `function`, `module`, `location`,
+`expr_text`, `placement`, `load`, `load_bytes`, `print`, `println`, `eprint`, `eprintln`,
+`panic`, `format` or `error` (DZ0607).
 
-**Every attribute is one the language defines, written where it applies.** An attribute the
-language does not have is an error (`DZ0314`): a misspelled `#[tset]` accepted in silence
-would leave a test out of every run, and nothing would say so. So is a known attribute on a
-declaration it does not apply to, with arguments it does not take, or written twice
-(`DZ0315`). `[DECIDED — §18.60]`
+**Every attribute is one the language defines, written where it applies.**
+`[DECIDED — D-0060]`
+
+- An attribute the language does not have is an error (DZ0314). A misspelled `#[tset]`
+  accepted in silence would leave a test out of every run, and nothing would say so.
+- So is a known attribute on a declaration it does not apply to, with arguments it does not
+  take, or written twice (DZ0315).
 
 | Attribute | On | Meaning |
 |---|---|---|
-| `#[test]` | a function at module level | a test `dz test` runs (§19 M14) |
-| `#[bench]` | a function at module level | a benchmark `dz bench` times (§19 M15) |
+| `#[test]` | a function at module level | a test `dz test` runs (§17.3) |
+| `#[bench]` | a function at module level | a benchmark `dz bench` times |
 | `#[thread_local]` | a `static` | one variable per thread (§7.7) |
 | `#[inline]` | a function or a method with a body | its body is visible to every module that calls it, and an optimised build inlines every call to it (§16.5) |
 | `#[main_thread]` | a function, a method, a constructor, or a function type | it runs on the main thread only, since it touches a plain static or C that is not thread-safe; held to the body as a `kills` clause is (§22.5) |
 | `#[no_heap]` | a function or a method with a body | nothing it does, and nothing it calls, allocates on the heap; checked against placement's decisions (§14.6, D-0144) |
 | `#[parallel]` | a function or macro of `std` | what it runs, runs at the same time, and is checked by §22.3's rule; `std`'s own, never written in a program. A `parallel { … }` block and a `parallel for` need none: they are the keyword's (D-0118, D-0120) |
 
-**`#[inline]` changes where a body is compiled and how it is called, never what it does.** A
-module is compiled on its own, so without the attribute a call from another module is a call
-even in an optimised build, unless the function is small, which an optimised build copies into
-its callers for the C compiler to inline if it judges it worth it (§16.1). With the attribute,
-the body is written where every caller sees it, and an
-optimised build inlines every call to it, as Rust's `#[inline(always)]` does: the C++
-compiler is not asked whether the function is worth it. A function that can reach itself
-through calls to `#[inline]` functions cannot be inlined into itself, so its calls are left to
-the C++ compiler, as every `#[inline]` call was before r137. A debug build inlines nothing
-either way. It suits a small function called often, from other modules or from a loop:
-`String::len`, `hash_combine`, an iterator's steps. A large one is copied into every caller,
-which makes the program bigger, and can make it slower. On a function with no body to show
-— a trait method without a default, a body-less `virtual fn`, an `extern fn` — it is
-`DZ0315`. An optimised build also links with link-time optimisation where the toolchain
-supports it, which inlines across modules without the attribute, where the C++ compiler
-judges a call worth it; `#[inline]` is how to say every call is. `[DECIDED — D-0107]`
+**`#[inline]` changes where a body is compiled and how it is called, never what it does.**
+`[DECIDED — D-0107]`
 
-Attributes this specification describes but the compiler does not implement yet —
-`#[align(n)]`, `#[packed]`, `#[deprecated(…)]`, `#[export]` (§15.5),
-`#[derive(…)]` (§12), `#[persist]` (§17.6) and `#[raw]` (§7.5) — are errors that say so
-(`DZ0316`), rather than being accepted and doing nothing. Conditional compilation is `#if`
-(§12.10), not an attribute.
+- A module is compiled on its own. Without the attribute, a call from another module is a
+  call even in an optimised build, unless the function is small. An optimised build copies a
+  small function into its callers, and the C compiler inlines it if it judges that worth it
+  (§16.1).
+- With the attribute, the body is written where every caller sees it, and an optimised
+  build inlines every call to it, as Rust's `#[inline(always)]` does. The C compiler is not
+  asked whether the function is worth it.
+- A function that can reach itself through calls to `#[inline]` functions cannot be inlined
+  into itself, so its calls are left to the C compiler to decide.
+- A debug build inlines nothing either way.
+- On a function with no body to show, such as a trait method without a default, a
+  body-less `virtual fn` or an `extern fn`, it is an error (DZ0315).
+
+It suits a small function called often, from other modules or from a loop: `String::len`,
+`hash_combine`, an iterator's steps. A large one is copied into every caller, which makes the
+program bigger, and can make it slower. An optimised build also links with link-time
+optimisation where the toolchain supports it, which inlines across modules without the
+attribute, where the C compiler judges a call worth it. `#[inline]` is how to say every call
+is.
+
+**Attributes this specification describes but the compiler does not build yet** are errors
+that say so (DZ0316), rather than being accepted and doing nothing: `#[align(n)]`,
+`#[packed]`, `#[deprecated(…)]`, `#[export]` (§15.5), `#[derive(…)]` (§12), `#[persist]`
+(§17.6) and `#[raw]` (§7.5). Conditional compilation is `#if` (§12.10), not an attribute.
 
 ## 12.9 Format strings
 
-Formatting is not string interpolation and not varargs — it is a compile-time-checked
-macro. **`print!`, `println!`, `eprint!`, `eprintln!`, `format!` and `panic!` are the
-compiler's own macros** (§12.5, §12.7): each takes a **string literal** as its format string
-and the values it names, and the compiler parses the literal where it is written. `print!`
-and `println!` write to standard output; `eprint!` and `eprintln!` write the same way to
-standard error, for diagnostics that must not mix with a program's output; `format!`
-builds a `String`; `panic!` aborts with the text (§9.8):
+Formatting is neither string interpolation nor varargs: it is a set of macros the compiler
+checks. **`print!`, `println!`, `eprint!`, `eprintln!`, `format!` and `panic!` are the
+compiler's own macros** (§12.5, §12.7). Each takes a **string literal** as its format string,
+then the values it names, and the compiler parses the literal where it is written.
+
+| Macro | Writes the text |
+|---|---|
+| `print!`, `println!` | to standard output; `println!` adds a line break |
+| `eprint!`, `eprintln!` | to standard error, the same way, for diagnostics that must not mix with a program's output |
+| `format!` | into a new `String` |
+| `panic!` | as the message the program aborts with (§9.8) |
 
 ```dz
 println!("player {} has {} hp", name, hp)
@@ -418,14 +508,14 @@ println!("{:6} {:08x}", score, id)  // 6 columns; 8 hex digits, zero-filled
 println!("{{literal braces}}")
 ```
 
-Because the format string is parsed at compile time, an argument-count mismatch, an
-unknown format spec, or an argument whose type has no `Format` impl are all ordinary
-compile errors pointing at the offending `{}` — not runtime garbage, and not a `printf`
-mismatch that corrupts the stack. They are spelled with `!` because they are macros that
-read like a call: `println("…")` without it is not a name, and the error says to write
-`println!`.
+**The format string is parsed at compile time.** An argument-count mismatch, an unknown
+format spec, an argument whose type has no `Format` implementation, and a format string that
+is not a literal are all compile errors pointing at the offending `{}` (DZ0526). There is no
+runtime garbage, and no `printf` mismatch that corrupts the stack. The macros are spelled
+with `!` because they read like a call: `println("…")` without it names nothing (DZ0301), and
+the error says to write `println!`.
 
-The spec set is deliberately small, and each one names the kind of value it suits:
+**The spec set is deliberately small**, and each spec names the kind of value it suits:
 
 | Spec | Writes | Suits |
 |---|---|---|
@@ -438,33 +528,33 @@ The spec set is deliberately small, and each one names the kind of value it suit
 | `{{` / `}}` | a literal brace | — |
 
 **A float under `{}`** is written as the shortest decimal digits that read back to the same
-value, laid out in plain decimal with no exponent, and with no point when it is whole: `1`,
-`0.1`, `0.30000000000000004` for `0.1 + 0.2`, `1000000000000000000000` for `1e21`, as
-Rust's `{}` writes them. An `f32` is written as an `f32`, so `0.1_f32` is `0.1` and not the
-digits of the `f64` it widens to. Infinities and NaN are `inf`, `-inf` and `NaN`, and
-negative zero `-0`. `{:.N}` writes `N` digits after the point, rounded.
-`[DECIDED — D-0101]`
+value, in plain decimal with no exponent, and with no point when it is whole: `1`, `0.1`,
+`0.30000000000000004` for `0.1 + 0.2`, `1000000000000000000000` for `1e21`, as Rust's `{}`
+writes them. An `f32` is written as an `f32`, so `0.1_f32` is `0.1`, not the digits of the
+`f64` it widens to. Infinities and NaN are `inf`, `-inf` and `NaN`, and negative zero is
+`-0`. `{:.N}` writes `N` digits after the point, rounded. `[DECIDED — D-0101]`
 
 **A width comes first and combines with the rest**: `{:8x}`, `{:08X}`, `{:10.3}`,
-`{:010.3}`. It is a least, never a most — a value longer than its width is written whole —
-and it counts characters, not bytes, so `{:6}` lines up `"héllo"` with `"hello"`. A number
-is right-aligned in it and anything else left-aligned, which is what a column of names and
-scores wants:
+`{:010.3}`.
+
+- A width is a least, never a most: a value longer than its width is written whole.
+- It counts characters, not bytes, so `{:6}` lines up `"héllo"` with `"hello"`.
+- A number is right-aligned in it, and anything else left-aligned, which is what a column of
+  names and scores wants.
+- A width of `0` is an error, and so is a `0` with no width after it, `{:0x}` (DZ0526).
+- Alignment of one's own choosing, `{:<8}` or `{:>8}`, is not part of the set.
 
 ```dz
 println!("{:10}{:6}", "ada", 1250)      // "ada         1250"
 println!("{:06} {:05.1}", -42, 2.25)    // "-00042 002.2"
 ```
 
-A width of `0` is an error, as is a `0` with no width after it (`{:0x}`). Alignment of one's
-own choosing (`{:<8}`, `{:>8}`) is not part of the set.
-
 **The arguments are evaluated as a call's are** (§7.2): left to right, all of them before
-anything is written, and a temporary one of them makes lives until the text is written. An
+anything is written. A temporary one of them makes lives until the text is written. An
 argument is read, never moved: `println!("{}", name)` leaves `name` where it was.
 
-**Text you keep is a `String`.** `format!` builds a new `String`, which the compiler
-places like any other value (§14.6):
+**Text you keep is a `String`.** `format!` builds a new `String`, which the compiler places
+like any other value (§14.6):
 
 ```dz
 let hud = format!("Score {}   Lives {}", g.score, g.lives)
@@ -474,16 +564,23 @@ None of these macros takes an argument by name (§7.2): `format!` takes no alloc
 its text is placed like any other value.
 
 **`Format` is how a value writes itself.** Anything that implements the trait can be an
-argument — the numbers, `bool`, `char`, `&str`, `&cstr` and `String` implement it in `std`,
-a reference is written as what it refers to, and a type of your own implements it to be
+argument. In `std`, the numbers, `bool`, `char`, `&str`, `&cstr` and `String` implement it,
+and a reference is written as what it refers to. A type of your own implements it to be
 formatted too:
 
 ```dz
 pub trait Format {
     fn format(&self, f: &mut Formatter)
 }
+```
 
-impl Format for Vec2 {
+```dz
+struct Point {
+    pub x: f32
+    pub y: f32
+}
+
+impl Format for Point {
     fn format(&self, f: &mut Formatter) {
         f.write_str("(")
         self.x.format(f)
@@ -493,24 +590,30 @@ impl Format for Vec2 {
     }
 }
 
-println!("at {}", player.position)
+fn main() {
+    let position = Point{ x: 1.5, y: -2 }
+    println!("at {}", position)        // "at (1.5, -2)"
+    println!("[{:12}]", position)      // "[(1.5, -2)   ]"
+}
 ```
 
 A `Formatter` takes text with `write_str` and `write_char`, and says what the placeholder
-asked for: `hex()` and `upper()` for `{:x}`/`{:X}`, `precision()` for `{:.N}`, `width()`
-and `fill()` for `{:N}`/`{:0N}`. On the built-in kinds a spec must suit the value, as in the
-table above; on a type with its own `Format` it is that implementation's to interpret —
-except the width, which needs no help: the value is padded as a whole, after whatever it
-wrote, so `{:12}` puts `(1.5, -2)` in twelve columns and leaves the numbers inside it as
-they are. `Formatter::string(&mut text)` appends
-to a `String`, and `Formatter::stdout()` and `Formatter::stderr()` write to a stream, for
-code that formats a value without a format string.
+asked for: `hex()` and `upper()` for `{:x}` and `{:X}`, `precision()` for `{:.N}`, and
+`width()` and `fill()` for `{:N}` and `{:0N}`.
 
-**A pointer is written as what it points at**, as a reference is — one level down, so what
-it points at must have a `Format`, and a spec applies to that: `{:x}` of a `^i32` writes the
-integer in hex. A null pointer is written `null`. The pointer's own address is what `{:p}`
-writes, in hex after `0x` on every platform, padded by a width as a number is and never with
-zeros:
+- On the built-in kinds, a spec must suit the value, as in the table above.
+- On a type with its own `Format`, a spec is that implementation's to interpret, except the
+  width, which needs no help. The value is padded as a whole, after whatever it wrote, so
+  `{:12}` puts `(1.5, -2)` in twelve columns and leaves the numbers inside it as they are.
+- `Formatter::string(&mut text)` appends to a `String`, and `Formatter::stdout()` and
+  `Formatter::stderr()` write to a stream, for code that formats a value without a format
+  string.
+
+**A pointer is written as what it points at**, as a reference is. It goes one level down, so
+what it points at must have a `Format`, and a spec applies to that: `{:x}` of a `^i32`
+writes the integer in hex. A null pointer is written `null`. The pointer's own address is
+what `{:p}` writes, in hex after `0x` on every platform, padded by a width as a number is and
+never with zeros:
 
 ```dz
 println!("aiming at {}", target)        // the `^Enemy`'s Enemy, by its own `Format`, or `null`
@@ -520,10 +623,10 @@ println!("{:p} {:p}", target, other)    // two addresses, to see whether they ar
 This is the formatting macros' doing, not an implementation of `Format` for pointers: a type
 parameter bounded by `Format` is not satisfied by a pointer.
 
-**A function of one's own that takes a format string is a macro** (§12): a format string is
-checked only where it is written in one of these, so a wrapper such as a `log` with levels
-hands its literal on to one of them, where it is checked against the arguments exactly as
-the caller wrote them:
+**A function of one's own that takes a format string is a macro** (§12.1). A format string
+is checked only where it is written in one of these. So a wrapper, such as a `log` with
+levels, hands its literal on to one of them, where it is checked against the arguments
+exactly as the caller wrote them:
 
 ```dz
 macro log -> stmt {
@@ -538,17 +641,19 @@ macro log -> stmt {
 log!("warn", "hp is {} of {}", hp, max_hp)   // a missing argument is reported at this string
 ```
 
-Nothing of the format string is left to parse when the program runs: an invocation lowers
-to its arguments, evaluated and kept as a call's are, then for each placeholder the text
-before it, its spec, and a direct call to the argument's own `Format::format` — no vtable,
-so a generic implementation serves as well as any — straight to the stream for `print!`,
-with no intermediate `String`. `error(…)` (§9.1) checks its format string the same way, but
-keeps its message in static storage (§9.2), so it writes only the built-in kinds, and a
-pointer only by its address, `{:p}`. `[DECIDED — §18.73, §18.80, D-0082]`
+**Nothing of the format string is left to parse when the program runs.** An invocation
+lowers to its arguments, evaluated and kept as a call's are, then for each placeholder the
+text before it, its spec, and a direct call to the argument's own `Format::format`. There is
+no vtable, so a generic implementation serves as well as any, and `print!` writes straight to
+the stream, with no `String` in between. `[DECIDED — D-0073, D-0080, D-0082]`
 
-Interpolation (`"hp is {hp}"`) is deliberately absent for now: it hides a name lookup
-inside a literal, which complicates the lexer, the LSP's rename, and macro capture. It can
-be added later as pure sugar over this. `[PROPOSED]`
+`error(…)` (§9.1) checks its format string the same way, but keeps its message in static
+storage (§9.2). So it writes only the built-in kinds, and a pointer only by its address,
+`{:p}`.
+
+Interpolation (`"hp is {hp}"`) is deliberately absent for now. It hides a name lookup inside
+a literal, which complicates the lexer, the editor's rename, and macro capture. It can be
+added later as pure sugar over this. `[PROPOSED]`
 
 ## 12.10 Compile-time conditionals
 
@@ -575,47 +680,48 @@ fn note_allocation(p: ^mut u8, size: usize, loc: SourceLocation = #location) {
 ```
 
 - **Where**: around declarations, around a type's fields and methods, and around statements.
-  A statement branch opens no scope — its statements belong to the enclosing block.
-  `#if` is never an expression: a value that depends on a flag is an ordinary `if` on a
-  `const`.
+  A statement branch opens no scope: its statements belong to the enclosing block. `#if` is
+  never an expression; a value that depends on a flag is an ordinary `if` on a `const`.
 - **Conditions** are flags joined by `!`, `&&` and `||`, with parentheses. A flag is on or
   off; nothing is compared.
 - **Only registered flags exist.** An unknown name is an error (DZ0309), never "off", so a
-  misspelt `#if DEBUGG` cannot silently compile nothing. The compiler defines `DEBUG`,
-  `RELEASE`, `SHIPPING` (from the build mode), `OS_WINDOWS`, `OS_LINUX`, `OS_MACOS`,
-  `OS_WEB` and `POINTER_32`, `POINTER_64` (from the target) in every package. A package registers its own under `[flags]` in its dazzle.toml (§3.1),
-  each off unless its `default` says otherwise, and may not reuse a built-in name.
+  misspelt `#if DEBUGG` cannot silently compile nothing. The compiler defines, in every
+  package: `DEBUG`, `RELEASE` and `SHIPPING`, from the build mode; and `OS_WINDOWS`,
+  `OS_LINUX`, `OS_MACOS`, `OS_WEB`, `POINTER_32` and `POINTER_64`, from the target. A
+  package registers its own under `[flags]` in its `dazzle.toml` (§3.1), each off unless its
+  `default` says otherwise, and may not reuse a built-in name.
 - **The target**: a build is for the machine `dz` runs on, or for the web, a browser,
   whatever machine builds it. The command says which with `--target web` (or the host's
-  name, `--target windows`), else the root manifest's `[build] target = "web"` (§3.1), so a
+  name, `--target windows`), else the root manifest's `[build] target = "web"` (§3.1). So a
   web game's `dz run`, and the editor, are for the web with nothing typed. Exactly one `OS_`
   flag is on, the target's, and exactly one `POINTER_` flag, its pointer width, which is
   `usize`'s: `POINTER_32` on the web, `POINTER_64` on every desktop `dz` builds for. Width
-  is tested by these, never by the operating system; code that needs no `#if` may test
+  is tested by these, never by the operating system. Code that needs no `#if` may test
   `sizeof(usize)`, a constant. A manifest's `target.<os>` tables follow the target too
   (§15.1). `[DECIDED — D-0157]`
 - **Whose flags**: a package reads its own flags bare, and a dependency's through the
-  dependency — `#if engine::PROFILE`. A package's flags are turned on by what depends on it
-  (`engine = { path = "…", flags = ["PROFILE"] }`) or from the command line for one build:
+  dependency: `#if engine::PROFILE`. A package's flags are turned on by what depends on it
+  (`engine = { path = "…", flags = ["PROFILE"] }`), or from the command line for one build:
   `dz run --flag CHEATS`, `--flag engine::PROFILE`. The standard library's `TRACK_MEMORY` is
   `--track-memory` or `[build] track_memory = true`, and its `PROFILE` is `--profile`, which
   also times the program (§16.7).
 - **The inactive branch is parsed, not checked.** It is formatted and shown by the editor,
   but never resolved or type-checked, so it may name what exists only on another platform or
-  under another flag. What that costs is that a branch nobody builds can rot unnoticed; what
-  it buys is that platform code can be written at all. `[DECIDED — §18.48]`
-
+  under another flag. The cost is that a branch nobody builds can rot unnoticed; the gain is
+  that platform code can be written at all. `[DECIDED — D-0048]`
 
 ## 12.11 When macros expand
 
 **Macros expand on syntax alone**: after a module is parsed and its `#if`s are decided
-(§12.10), and before any name in it is resolved. A macro sees tokens, never types, so an
-expansion depends only on the invocation and the macro — each module is expanded on its
-own, the editor can parse an invocation as it is typed, and a macro can never observe the
-order in which the compiler happens to check things.
+(§12.10), and before any name in it is resolved. A macro sees tokens, never types. So:
+
+- an expansion depends only on the invocation and the macro, and each module is expanded on
+  its own;
+- the editor can parse an invocation as it is typed;
+- a macro can never observe the order in which the compiler happens to check things.
 
 What that gives up is a macro asking questions of a type: a macro cannot be handed `T` and
-iterate `T::fields`. A macro that generates code per field — serialization, an editor
-inspector — takes the declaration itself and reads its fields from the tokens (§13.4).
-Iterating the fields of a type parameter is a compile-time loop over an instantiation, not
-a macro, and is deferred. `[DECIDED — §18.74]`
+iterate `T::fields`. A macro that generates code for each field, such as serialization or an
+editor's inspector, takes the declaration itself and reads its fields from the tokens
+(§13.4). Iterating the fields of a type parameter is a compile-time loop over an
+instantiation, not a macro, and is deferred. `[DECIDED — D-0074]`

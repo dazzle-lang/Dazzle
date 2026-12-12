@@ -1,12 +1,19 @@
 # 8. Generics
 
-Generics are **checked at the definition site** and **monomorphized by Dazzle** into
-concrete C++ types. They do not become C++ templates. `[DECIDED]`
+A **generic** is a function, struct, union, trait or implementation with type parameters,
+written in angle brackets after its name: `Buffer<T>`. Dazzle checks a generic's body once,
+at its definition, against what its parameters' bounds allow. It then makes a concrete copy
+of the generic for each set of type arguments the program uses, which is called
+**monomorphization** (§8.4). The generated C has no generics in it: each instance is plain C,
+named for the Dazzle it came from (§16.2). `[DECIDED]`
 
 ## 8.1 Declaration and bounds
 
+A **bound** says what a type argument must be able to do: `T: Ord` takes only types that
+implement `Ord`, and `K: Hash + Eq` takes types that implement both.
+
 ```dz
-fn max<T: Ord>(a: T, b: T) -> T {
+fn max<T: Ord>(a: T, b: T) -> T in (a@home, b@home) {
     if a > b { return a }             // a `T` moves (§8.2)
     return b
 }
@@ -16,18 +23,24 @@ pub struct Buffer<T> { ... }
 pub struct HashMap<K: Hash + Eq, V> { ... }
 ```
 
-The body of `max` is checked once, against `T: Ord` alone. `a > b` is legal only because
-`Ord` provides it. `a.frobnicate()` is an error reported at the line inside `max`, naming
-the missing bound — not at the instantiation.
+(`in (a@home, b@home)` says the result lives where `a` or `b` did, §6.7.)
 
-This is the whole reason for the choice: **the LSP can complete inside a generic body**,
-because it knows exactly what `T` can do.
+**The body is checked against its bounds alone.** In `max`, `a > b` is legal only because
+`Ord` provides it. A call the bounds do not provide, such as `a.frobnicate()`, is an error at
+that line inside `max`, naming the bound that is missing, and never at a place that
+instantiates `max` (`DZ0531`). The reason for checking at the definition: the editor knows
+exactly what `T` can do inside a generic body, so it can complete there, and every error in a
+generic is reported in the generic.
 
-Two more kinds of parameter say what they take: **`view T`**, which may be given a view
-(§6.7; on a plain struct, the struct is then a view where it is given one, as `List<&str>`
-is), and **`ref A`**, which takes only a `&T` or a `&mut T`, and names the type it points
-at as `A::Target` (§22.8). The bounds `Send` and `Share` say a `T` may cross to another
-thread (§22.2).
+**Other kinds of parameter** say what they take:
+
+- **`view T`** may be given a view (§6.7). A plain struct given one is then a view where it
+  is given one, as `List<&str>` is.
+- **`ref A`** takes only a `&T` or a `&mut T`, and names the type it points at as `A::Target`
+  (§22.8).
+- The bounds **`Send`** and **`Share`** say a `T` may cross to another thread (§22.2).
+
+### Methods with type parameters of their own
 
 **A method may have type parameters of its own**, beside its type's:
 
@@ -42,19 +55,19 @@ let widest = names.fold<usize>(0, longest)         // written out
 let grid = List<Cell>::filled<u8>(64, 0, to_cell)
 ```
 
-They are solved at each call exactly as a generic function's are — from the arguments, or
-written after the name — and their bounds are checked there. The type's own parameters
-come from the receiver, or from the path for a function without one. Each combination
-is its own instance (§8.4).
+A call solves them as it solves a generic function's: from the arguments, or as written after
+the method's name. Their bounds are checked at the call. The type's own parameters come from
+the receiver, or from the path for a method with no receiver. Each combination of type
+arguments is an instance of its own (§8.4).
 
-A `virtual` or `override` method **cannot** have type parameters of its own (`DZ0557`): a
-vtable slot is one function. `[DECIDED — §18.66]`
+**A `virtual` or `override` method cannot have type parameters of its own** (`DZ0557`). A
+vtable slot holds one function, and such a method would be many. `[DECIDED — D-0066]`
 
-**A trait's method may**, and each implementation then has one function per type argument,
-made where the call's receiver type is known: a value of a concrete type, a parameter
-bounded by the trait, `self` in the trait's own default bodies, or the trait named in the
-call. An implementation declares the same type parameters, matched by position whatever it
-names them, with the same bounds (`DZ0533` otherwise):
+**A trait's method may have them.** Each implementation then has one function per type
+argument, made where the call's receiver type is known: a value of a concrete type, a
+parameter bounded by the trait, `self` in the trait's own default bodies, or the trait named
+in the call. An implementation declares the same type parameters, with the same bounds,
+matched by position whatever it names them (`DZ0533` otherwise):
 
 ```dz
 pub trait Writer {
@@ -72,62 +85,75 @@ fn emit<W: Writer>(w: &mut W) { w.write("text") }   // each W's write<&str>
 Writer::write<f64>(&mut log, 2.5)
 ```
 
-**Through a trait object** — `^Writer`, `&Writer` — a generic method cannot be called
-(`DZ0589`): the object's vtable has one function per method, and this one is many. The
-trait's other methods are called through it as before (§7.6). `[DECIDED — D-0108]`
+**A generic method cannot be called through a trait object**, `^Writer` or `&Writer`
+(`DZ0589`). The object's vtable has one function per method, and a generic method is many.
+The trait's other methods are called through the object as usual (§7.6). `[DECIDED — D-0108]`
 
-**A generic function may be taken as a value**, instantiated there: `xs.sort_by(greater<i32>)`
-writes its arguments, and `let f: fn(&i32, &i32) -> bool = greater` reads them off the
-function type wanted. Its bounds are checked as at a call.
+### Generic functions and methods as values
 
-**So may a method**, as a function whose first parameter is the receiver, taken the way the
-method takes it: `Counter::add`, a `&mut self` method, is a `fn(&mut Counter, i32)`, and a
+**A generic function may be taken as a value**, and is instantiated there. Its type arguments
+are written, `xs.sort_by(greater<i32>)`, or read off the function type wanted, `let f:
+fn(&i32, &i32) -> bool = greater`. Its bounds are checked as at a call.
+
+**So may a method.** It becomes a function whose first parameter is the receiver, taken the
+way the method takes it: `Counter::add`, a `&mut self` method, is a `fn(&mut Counter, i32)`. A
 method with no receiver is a function of its parameters. A generic type's method is named
-with the instance, `Pair<i32>::set_a`, and a generic method's own arguments are written,
+with the instance, `Pair<i32>::set_a`. A generic method's own type arguments are written,
 `Shelf::count_of<bool>`, or read off the function type wanted, as a generic function's are.
-The method's clauses are held to the function type, as a function's are (§6.7). A function
-type's parameters match the function's exactly: one that takes `&mut Counter` is not a
-`fn(&Counter)`, since a caller through the value passes only what the type says
-(`DZ0501`). `[DECIDED — T-0261, r162]`
+The method's clauses are held to the function type, as a function's are (§6.7).
+
+A function type's parameters must match the function's exactly: a method that takes `&mut
+Counter` is not a `fn(&Counter)` (`DZ0501`). A caller through the value passes only what its
+type says, so a looser type would let it pass a read-only receiver to a method that writes.
+`[DECIDED]`
+
+### Function types that may fail
 
 **A function type may fail**, written as a signature is: `fn(text: &str) !-> i32`, `view
-fn(r: i64) !-> i64`, `fn() !-> void`. A call through a value of it is a fallible call, handled
-as a call of the function would be: `f(x) or 0`, `f(x) or return`, and never left unconsumed
-(§9.7). A function that may fail is stored only in such a type: `let f: fn(&str) -> i32 =
-parse` is `DZ0501`, since a caller through it would never see the failure. **A function that
-cannot fail fits one that may**, where it is named: `let f: fn(i64) !-> i64 = double` and
-`apply(double)` for a parameter `fn(i64) !-> i64` give it a stand-in that returns its value as
-a success. A value already of a plain function type does not convert, as nothing was named to
-make the stand-in from (`DZ0501`): name the function there, or make the local or parameter
-`!->` too. A method value fits the same way, and so does a closure, whose result is written
-`!->` when its body may fail. So a function type need not be fallible to be safe to call: a
-type that may fail is for the places that must accept functions that do, and the others take
-both. `[DECIDED — T-0344, r213]`
+fn(r: i64) !-> i64`, `fn() !-> void`. A call through a value of such a type is a fallible
+call, handled as a call of the function would be: `f(x) or 0`, `f(x) or return`, and never
+left unconsumed (§9.7).
+
+**A function that may fail is stored only in a type that may.** `let f: fn(&str) -> i32 =
+parse` is `DZ0501`, since a caller through `f` would never see the failure.
+
+**A function that cannot fail fits a type that may**, where it is named. `let f: fn(i64) !->
+i64 = double`, and `apply(double)` for a parameter `fn(i64) !-> i64`, give it a stand-in that
+returns its value as a success. A value already of a plain function type does not convert
+(`DZ0501`), since nothing was named to make the stand-in from: name the function there, or
+make the local or parameter `!->` too. A method value fits the same way. So does a closure,
+whose result is written `!->` when its body may fail.
+
+So a function type need not be fallible to be safe to call. A type that may fail is for the
+places that must accept functions that do, and those places accept both. `[DECIDED]`
 
 ## 8.2 Unbounded parameters
 
-`Buffer<T>` has no bound, so `T` supports only what every type supports: being moved,
-default-initialised, dropped, and queried via `T::` (§5.5). That is precisely enough for
-`Buffer` — your implementation only ever branches on `T::is_trivially_copyable` and calls
-`construct` / `destroy`, all of which are universal.
+A parameter with no bound can do only what every type can: be moved, default-initialised,
+dropped, and asked about with `T::` queries (§5.5). That is enough for a container such as
+`Buffer<T>`, which only branches on `T::is_trivially_copyable` and calls `construct` and
+`destroy`, both of which work for every type.
 
-Being *copied* is not on that list, so inside the body a `T` is never plain data (§6.3):
-returning, passing or binding a `T` by value moves it, as any value that owns something
-moves (§6.4). The instantiation may well be `Buffer<f32>`, where a copy would have been free
-— but the body is checked once, for every `T`, and means one thing for each.
+**Inside the body, a `T` is never plain data** (§6.3), because being copied is not on that
+list. Returning, passing or binding a `T` by value moves it, as any value that owns something
+moves (§6.4). The instance may well be `Buffer<f32>`, where a copy would cost nothing, but the
+body is checked once, for every `T`, and means one thing for each.
 
-A bound says otherwise: **a `T: Clone` may be cloned**, `x.clone()`. Every cloneable type
-(§6.3) satisfies `Clone`, primitives and plain data included, whether or not it has an
-`impl Clone`. `[DECIDED — §18.26, D-0106]`
+**A `T: Clone` may be cloned**, `x.clone()`. Every cloneable type (§6.3) satisfies `Clone`,
+primitives and plain data included, whether or not it has an `impl Clone`.
+`[DECIDED — D-0026, D-0106]`
 
-**A container is cloneable exactly when its elements are** by bounding its `impl Clone`
-rather than the container: `impl<T: Clone> Clone for Buffer<T>` gives `Buffer<f32>` a
-`clone` and leaves `Buffer<File>` move-only — while `Buffer<File>` remains a perfectly good
-type. Bounding the struct instead, `Buffer<T: Clone>`, would shut out every element that owns
-a resource. Inside that `clone`, `T` is `Clone` because the implementation says so.
-`[DECIDED — §18.26]`
+**A container is cloneable exactly when its elements are**, by bounding its `impl Clone`
+rather than the container. `impl<T: Clone> Clone for Buffer<T>` gives `Buffer<f32>` a `clone`
+and leaves `Buffer<File>` move-only, while `Buffer<File>` stays a perfectly good type. Inside
+that `clone`, `T` is `Clone` because the implementation says so. Bounding the struct instead,
+`Buffer<T: Clone>`, would shut out every element type that owns a resource.
+`[DECIDED — D-0026]`
 
 ## 8.3 Compile-time branches
+
+An `if` whose condition is known for each instance is decided per instance, so a generic can
+take a fast path for some type arguments:
 
 ```dz
 impl<T: Clone> Clone for Buffer<T> {
@@ -146,54 +172,61 @@ impl<T: Clone> Clone for Buffer<T> {
 }
 ```
 
-A condition made only of compile-time queries is folded during monomorphization: the dead
-branch is not emitted and not present in the C output. "Only" means type queries (§5.5),
-`bool` constants, and `!`, `&&` and `||` over them; a condition that also reads a runtime
-value is an ordinary `if`, and both branches are emitted. `[PROPOSED]`
+**A condition made only of compile-time queries is folded during monomorphization**: the
+dead branch is not emitted and is not in the C output. "Only" means type queries (§5.5),
+`bool` constants, and `!`, `&&` and `||` over them. A condition that also reads a value at run
+time is an ordinary `if`, and both branches are emitted. `[PROPOSED]`
 
-Folding happens *after* checking, not instead of it. Both branches are checked against the
-bounds, for every `T`, exactly as the rest of the body is (§8.1) — a branch that only makes
-sense for some `T` is still an error in the others. That is what keeps a generic's errors at
+**Folding happens after checking, not instead of it.** Both branches are checked against the
+bounds, for every `T`, exactly as the rest of the body is (§8.1), so a branch that only makes
+sense for some `T` is still an error for the others. That is what keeps a generic's errors at
 its definition. The `else` branch above clones an element, which it may because the
 implementation is bounded `T: Clone` (§8.2).
 
 ## 8.4 Monomorphization
 
-`Buffer<f32>` and `Buffer<Entity>` become two distinct C++ structs:
+Each set of type arguments a generic is used with becomes code of its own. `Buffer<f32>` and
+`Buffer<Entity>` become two distinct C structs, and `max<i32>` a C function:
 
-```cpp
-struct dz_engine_Buffer__f32 { /* ... */ };
-struct dz_engine_Buffer__engine_Entity { /* ... */ };
+```c
+struct engine_Buffer_1_f32 { /* ... */ };
+struct engine_Buffer_1_engine_Entity { /* ... */ };
+int32_t engine__max__i32(int32_t a, int32_t b);
 ```
 
-Instantiations are cached per (generic, type-arguments) pair across the whole build, so a
-type used in forty places is emitted once. Because Dazzle drives this rather than C++,
-recursive instantiation depth is bounded by the compiler with a clear diagnostic instead of
-a template-depth error.
+- **An instance is made once per generic and set of type arguments, across the whole
+  build.** A type used in forty places is one type, and each of its methods' bodies is
+  compiled once (§16.1).
+- **A method's own type parameters, and each pack** (§8.7), make instances the same way.
+- **Instantiation that never ends is an error** (`DZ0536`): a generic that instantiates itself
+  with an ever larger type, `nest<Wrap<T>>` inside `nest<T>`, is stopped once its type
+  arguments nest past a fixed depth (32 in `dz`), with the error at the call that asks for the
+  deeper instance.
+  Because Dazzle makes the instances, the error names Dazzle code.
 
 ## 8.5 Associated types
 
-An **associated type** is a type that a trait names but does not choose — each implementer
-fills it in. It exists because some traits need to talk about a type that varies per
+An **associated type** is a type that a trait names but does not choose: each implementer
+fills it in. It exists because some traits need to talk about a type that varies with the
 implementer, and a generic parameter is the wrong tool for that.
 
 The motivating case is iteration. A trait for "something you can step through" has to say
-what it yields, but that answer is different for every container:
+what it yields, and the answer is different for every container:
 
 ```dz
 pub trait Iterate {
-    type Item                       // "each implementer names this"
+    view type Item                    // each implementer names this
 
-    fn valid(&self) -> bool         // is there a current element?
-    fn get(&mut self) -> Item           // ...then this is it
-    fn advance(&mut self)       // step past it
+    fn valid(&self) -> bool           // is there a current element?
+    fn get(&mut self) -> Item in self@*   // ...then this is it
+    fn advance(&mut self)             // step past it
 }
 ```
 
 Two implementers, two different `Item`s:
 
 ```dz
-struct SliceIter<T> {
+view struct SliceIter<T> {
     m_slice: &[]T
     m_index: usize
     tie @items = m_slice
@@ -221,34 +254,36 @@ impl Iterate for RangeIter {
 }
 ```
 
-Now `for` works on both, and the loop variable gets the right type — `&Entity` in the first
-case, `i32` in the second — because `for e in xs` desugars to the three calls and the
-compiler reads `Item` off whichever implementer `xs` provides (§10.4):
+`for` works on both, and the loop variable gets the right type, `&Entity` in the first case
+and `i32` in the second. `for e in xs` becomes calls of the three methods, and the compiler
+reads `Item` off whichever implementer `xs` provides (§10.4):
 
 ```dz
 for &e in entities { e.draw(&mut batch) }   // e is &Entity
 for i in 0..count  { grid[i] = 0 }          // i is i32
 ```
 
-**Why not just `trait Iterate<Item>`?** Because a generic parameter is chosen by the
-*caller*, so `SliceIter<T>` could then implement `Iterate<&T>` *and* `Iterate<T>` *and*
-`Iterate<u8>` all at once, and `for e in xs` would have no way to know which one you meant —
-every use would need an annotation. An associated type is chosen by the *implementer*, so
-there is exactly one answer per type and inference always succeeds. That is the entire
-distinction: **generic parameters are inputs, associated types are outputs.** `[PROPOSED]`
+**Why not `trait Iterate<Item>`?** A generic parameter is chosen by the *caller*,
+so `SliceIter<T>` could implement `Iterate<&T>`, `Iterate<T>` and `Iterate<u8>` all at once,
+and `for e in xs` would have no way to know which was meant: every loop would need an
+annotation. An associated type is chosen by the *implementer*, so each type has exactly one
+answer and inference always succeeds. **Generic parameters are inputs; associated types are
+outputs.** `[PROPOSED]`
 
-Associated types may also carry bounds (`type Item : Format`), which the implementer must
-satisfy.
+**An associated type may carry bounds**, `type Item : Format`, which the implementer's choice
+must satisfy.
 
-**Each implementation chooses its own.** A type implementing one trait at several arguments
-answers for each separately: `impl Mul<Vec4> for Mat4` has `type Output = Vec4`, and `impl
-Mul<f32> for Mat4` has `type Output = Mat4` (§11.2). `[DECIDED — §18.29]`
+**Each implementation chooses its own.** A type that implements one trait at several
+arguments answers for each separately: `impl Mul<Vec4> for Mat4` has `type Output = Vec4`, and
+`impl Mul<f32> for Mat4` has `type Output = Mat4` (§11.2). `[DECIDED — D-0029]`
+
+### Associated types in a generic body
 
 **A generic body names an associated type through a bound**, as `T::Item`. It is the type
-`T`'s implementation chooses, whatever that turns out to be:
+that `T`'s implementation chooses, whatever that turns out to be:
 
 ```dz
-fn first<view T: Iterate>(it: &mut T) -> T::Item {
+fn first<view T: Iterate>(it: &mut T) -> T::Item in it@* {
     return it.get()
 }
 
@@ -263,100 +298,93 @@ impl<view I: Iterate> Iterate for Numbered<I> {
 ```
 
 A container's iterator is a view of it, a `view struct`, so a generic that may be given one
-takes a `view` parameter, and the associated types `Iterate::Item` and `Iterable::Iter` are
-`view type`s (§6.7, D-0093). A plain `T` is never a view.
+takes a `view` parameter. The associated types `Iterate::Item` and `Iterable::Iter` are
+`view type`s for the same reason (§6.7, D-0093). A plain `T` is never a view.
 
 - **It comes from a bound.** `T::Item` is valid because `T: Iterate` and `Iterate` declares
-  `type Item`; supertraits count. A name no bound declares is an error (`DZ0560`), and so is
-  a name two bounds declare, since each answers it separately — `T: Mul<f32> + Mul<i32>`
-  has two `Output`s (`DZ0561`). A projection's own bounds reach further: `Iterable` declares
-  `type Iter : Iterate`, so `C::Iter::Item` is a type too.
+  `type Item`; a supertrait's declarations count too. A name no bound declares is an error
+  (`DZ0560`). So is a name two bounds declare, since each answers it separately: `T: Mul<f32>
+  + Mul<i32>` has two `Output`s (`DZ0561`). A projection's own bounds reach further:
+  `Iterable` declares `type Iter : Iterate`, so `C::Iter::Item` is a type too.
 - **Inside the body, it is checked once, like `T` itself** (§8.1). `T::Item` is one type
   wherever it is reached from `T`, and a different type from `U::Item`. It can do what the
   trait's bounds on `type Item` say, and nothing more: `Iterate` puts none on `Item`, so a
   `T::Item` is moved, never copied (§8.2), and has no methods.
-- **At an instance, it is the implementation's choice.** `first(&mut it)` of a `list.iter()` returns a
-  `&i32`, because `SliceIter<i32>` chose `type Item = &i32`; a caller sees that type, never
-  the projection. `T::Output` for a number is the number: `i32 + i32` is an `i32` (§11.2).
+- **At an instance, it is the implementation's choice.** `first(&mut it)` on a `list.iter()`
+  returns a `&i32`, because `SliceIter<i32>` chose `type Item = &i32`. A caller sees that
+  type, never the projection. `T::Output` for a number is the number: `i32 + i32` is an `i32`
+  (§11.2).
 
 `[DECIDED]`
 
-**Why three methods and not one `next() -> Item?`.** The one-method form is what every
-`Option`-returning iterator does, and it does not work here. It uses absence as the
-end-of-iteration signal, which means the signal lives **inside the item's own value
-domain**:
+### Why three methods and not one `next() -> Item?`
 
-- If `Item` is `^T`, `Item?` is `(^T)?` — the nesting §5.6 bans, because `^T` already spells
+The one-method form is what every `Option`-returning iterator uses, and it does not work in
+Dazzle. It uses absence as the signal that iteration has ended, so the signal lives **inside
+the item's own values**:
+
+- If `Item` is `^T`, `Item?` is `(^T)?`, the nesting §5.6 bans, because `^T` already spells
   absence as `null`. Collapsing it to `^T` makes "there is no element 3" and "element 3 is a
-  null pointer" the same value, so iterating a `[]^Entity` would stop at the first null
+  null pointer" the same value, so a loop over a `[]^Entity` would stop at the first null
   element instead of yielding it.
-- If `Item` is itself `T?`, `Item?` is `T??`. Either that collapses — and a `none` *element*
-  ends the loop early, the identical bug — or nested optionals have to become a real type.
+- If `Item` is itself `T?`, `Item?` is `T??`. Either that collapses, and a `none` *element*
+  ends the loop early, the same bug, or nested optionals have to become a real type.
 
-Languages that use the one-method form get away with it because `Option<Option<T>>` and
-`Option<&T>` are distinct types there. Dazzle deliberately gave pointers exactly one
-spelling for absence (§18.15), and that choice is what rules the one-method form out.
+Languages with the one-method form get away with it because `Option<Option<T>>` and
+`Option<&T>` are distinct types there. Dazzle gives pointers exactly one spelling for absence
+(D-0015), and that rules the one-method form out.
 
-Separating "is there one" from "what is it" removes the overlap entirely: `valid` answers
-the first question, `get` the second, and `Item` is never wrapped, so it may be **any** type
-— `&T`, `&mut T`, `^T`, `T?`, a tuple — and a null or `none` element is just a value. It is
-also the shape a C++ `for (it = …; it.valid(); it.advance())` loop already has, so the
-generated code is an ordinary loop rather than a repeated optional test (§16.2).
+Asking "is there one" apart from "what is it" removes the overlap: `valid` answers the first,
+`get` the second, and `Item` is never wrapped. So `Item` may be **any** type, `&T`, `&mut T`,
+`^T`, `T?` or a tuple, and a null or `none` element is just a value. It is also the shape of
+an ordinary C loop, a test, the body and a step, so the generated code is a plain loop rather
+than a test of an optional on every pass.
 
 The cost is three methods per implementer instead of one, and an iterator has to hold its
-current position somewhere `get` can read it. That is natural for slices, ranges, arrays and
-maps; an iterator that must fetch a value in order to discover whether one exists has to
-buffer it internally. `[DECIDED — §18.21]`
+current position where `get` can read it. That is natural for slices, ranges, arrays and
+maps. An iterator that must fetch a value to discover whether there is one has to keep it
+inside itself until `get` asks. `[DECIDED — D-0021]`
 
 ## 8.6 Why Dazzle monomorphizes instead of emitting C++ templates
 
-Dazzle compiled to C++ until 0.4, and its output is C now (§16, D-0145), which has no
-templates, so the question no longer arises; this is why it was settled this way while it
-did, and the reasons under it still hold for any backend. The obvious alternative to §8.4 is to emit `template<typename T> struct Buffer { … }` and
-let the C++ compiler do the instantiation. It would mean less codegen work and more
-idiomatic output. It is still the wrong trade, for four reasons — but the reasoning is
-worth stating, because "let C++ do it" is the right answer for *most* of this language and
-it is important to be clear about why this is the exception.
+**Dazzle makes every instance of a generic itself** (§8.4), and hands its backend only
+concrete code. The alternative is to leave instantiation to the backend, as a C++ backend
+could by emitting `template<typename T> struct Buffer { … }`. That would mean less work in
+`dz` and output closer to the source, and it is the wrong trade, for four reasons. C, the
+backend there is (§16), has no generics at all, but the reasons are about the language, not
+about C:
 
-Dazzle delegates to C++ wherever C++ does a job **once per construct**: destructors,
-destruction order, copy constructors, `offsetof`, temporary lifetime, overload resolution in
-imported headers. Templates are the opposite — C++ does that work **once per instantiation,
-expensively, and with bad diagnostics**. That is the whole distinction.
+1. **It would undo definition-site checking.** Dazzle checks `Buffer<T>`'s body once, against
+   `T`'s bounds (§8.1). A backend that instantiated it would check it again for every type
+   argument, and any mismatch between its rules and Dazzle's would surface as an error in
+   *generated* code the user never wrote. Principle 4 (§1) exists to prevent exactly that.
+2. **Compile time.** Template instantiation is among the slowest things a C++ compiler does,
+   and a game full of `Buffer<T>`, `HashMap<K, V>` and `Array<T>` would pay for it on every
+   build. A plain struct per instance costs the C compiler almost nothing, which is
+   principle 6.
+3. **Bounds have no equivalent there.** C++17 has no way to say `T: Ord + Hash` (concepts are
+   C++20), so a bound violation that slipped past Dazzle would become a deep instantiation
+   error instead of a clean one.
+4. **Compile-time branches (§8.3) would get subtler.** Dazzle simply does not emit the dead
+   branch. A template would depend on `if constexpr`, which requires the discarded branch to
+   still be well-formed for every dependent `T`: a rule that is easy to break, with exactly
+   the error messages Dazzle is avoiding.
 
-1. **It would undo the reason you chose definition-site generics.** We check `Buffer<T>`'s
-   body once, against `T`'s bounds (§8.1). If we then hand a template to C++, C++ re-checks
-   it at every instantiation — and any mismatch between our type system and C++'s surfaces
-   as a template error pointing into *generated* code the user never wrote. Principle 4 (§1)
-   exists specifically to prevent that.
-2. **Compile time.** Template instantiation is among the slowest things a C++ compiler
-   does. A game codebase full of `Buffer<T>`, `HashMap<K,V>`, and `Array<T>` pays that cost
-   on every build. Emitting plain structs means the C++ compiler does almost no work per
-   instantiation, which is principle 6.
-3. **Trait bounds have no C++17 equivalent.** `T: Ord + Hash` would have to be dropped on
-   the floor (concepts are C++20, and §16.5 targets C++17 for console compatibility), so any
-   bound violation that slipped past us would become a deep instantiation error instead of a
-   clean one.
-4. **The compile-time branch folding you just approved (§8.3) gets subtler.** With
-   monomorphization we simply do not emit the dead branch. With templates we would depend on
-   `if constexpr`, which requires the discarded branch to still be well-formed for every
-   dependent `T` — a rule that is easy to violate and produces exactly the error messages
-   we are trying to avoid.
-
-The cost of monomorphizing is a mono pass in the compiler (a bounded, well-understood
-amount of work) and more generated text. Output readability is preserved by emitting
-each instantiation as a plain struct named for its Dazzle origin (§16.2):
+The cost of monomorphizing is a pass in the compiler, a bounded and well-understood amount of
+work, and more generated text. The output stays readable because each instance is a plain C
+struct or function named for its Dazzle origin (§16.2):
 
 ```c
 struct engine_Buffer_1_f32 { /* ... */ };
 ```
 
-`[DECIDED — §18.14]`
+`[DECIDED — D-0014]`
 
 ## 8.7 Type parameter packs
 
 A generic may take **any number of types**, as a C++ parameter pack does. `..T` declares the
-pack; `args: ..T` takes the rest of a call's arguments, each of its own type; and in the body
-`args` is the tuple `(..T)`, which `..args` spreads back into a call:
+**pack**. `args: ..T` takes the rest of a call's arguments, each of its own type. In the body,
+`args` is the tuple `(..T)`, and `..args` spreads it back into a call:
 
 ```dz
 fn spawn<..A: Send>(entry: fn(..A), args: ..A) -> Thread { … }
@@ -376,61 +404,70 @@ let t = spawn(physics_thread, inbox, outbox)      // A is the pack Inbox, Outbox
 | `std::tuple<Opt<Ts>...>` | `(..Opt<T>)` |
 | `sizeof...(Ts)` | `countof(T)` |
 
-- **The pack is declared last**, and a list has at most one. A function, a method, a struct,
-  a union, a trait and an implementation may each declare one. Its bounds hold of every type
-  in it. Type arguments written past the fixed ones are the pack's, `spawn<Inbox, Outbox>(…)`,
-  `Query<Position, Velocity>`; none is an empty pack.
+### Declaring and writing a pack
+
+- **The pack is declared last**, and a parameter list has at most one. A function, a method,
+  a struct, a union, a trait and an implementation may each declare one. Its bounds hold of
+  every type in it. Type arguments written past the fixed ones are the pack's,
+  `spawn<Inbox, Outbox>(…)`, `Query<Position, Velocity>`; with none, the pack is empty.
 - **`..T` is written inside a list of types**: a tuple `(..T)` or `(i32, ..T)`, a function
   type's parameters `fn(..T) -> R`, a generic's arguments `Query<..T>`. `T` alone is not a
   type.
-- **`..R`, where `R` names the pack, is `R` once for each of its types**: `(..T?)` with `T`
-  the pack `i32, f64` is `(i32?, f64?)`. In `R`, `T` is one type of the pack, with the pack's
-  bounds.
-- **`..R per P` is `R` once for each type of the pack `P`**, where `R` need not name it:
+- **`..R`, where `R` names the pack, is `R` once for each of its types.** `(..T?)` with `T`
+  the pack `i32, f64` is `(i32?, f64?)`. In `R`, `T` stands for one type of the pack, with the
+  pack's bounds.
+- **`..R per P` is `R` once for each type of the pack `P`**, where `R` need not name `P`.
   `rows: (..usize per A)` holds a `usize` for each type of `A`, so a struct can keep a value
   per element of its pack, as a query keeps a row per storage. It is the type a pattern over
   `A` makes when what it makes does not depend on the element, `(..pools.len(),)`.
-  `[DECIDED — T-0520]`
+  `[DECIDED — D-0121]`
 - **A pack parameter**, `args: ..T` where `T` is a pack, is the function's variadic parameter
-  (§7.2): at most one of either kind, after the fixed parameters, any after it passed by name.
-  `xs: ..R`, where `R` names the pack, takes one `R` for each of its types, and the body sees
-  `(..R)`: `fn all<..T>(xs: ..T?)` called as `all(a, b)` with `a: i32?` and `b: f64?` makes `T`
-  the pack `i32, f64`.
-  `xs: ..T` is a variadic slice when `T` is any other type. As a value the function takes the
-  pack's types as parameters of their own: `spawn<Inbox, Outbox>` is a
-  `fn(fn(Inbox, Outbox), Inbox, Outbox) -> Thread`.
+  (§7.2). A function has at most one of either kind, after the fixed parameters; any
+  parameter after it is passed by name. `xs: ..R`, where `R` names the pack, takes one `R`
+  for each of its types, and the body sees `(..R)`: `fn all<..T>(xs: ..T?)` called as
+  `all(a, b)` with `a: i32?` and `b: f64?` makes `T` the pack `i32, f64`. `xs: ..T` is a
+  variadic slice when `T` is any other type. Taken as a value, the function has a parameter
+  for each of the pack's types: `spawn<Inbox, Outbox>` is a `fn(fn(Inbox, Outbox), Inbox,
+  Outbox) -> Thread`.
+
+### Spreads and patterns
+
 - **A spread `..t` of a place passes a tuple's elements** as that many arguments, each moved
-  unless it is plain data, as a call passes any value. Any tuple may be spread, a pack's or not,
-  `(i32, ..T, bool)` included, any number of times, among a call's positional arguments or in a
-  tuple literal, `(..t, 3)`. A slice is still spread only into a variadic slice parameter (§7.2).
+  unless it is plain data, as a call passes any value. Any tuple may be spread, a pack's or
+  not, `(i32, ..T, bool)` included, any number of times, among a call's positional arguments
+  or in a tuple literal, `(..t, 3)`. A slice is still spread only into a variadic slice
+  parameter (§7.2).
 - **A pattern `..e`**, where `e` is not a place and names a pack's tuple, is `e` once for each
   element, the tuple's name standing for the element: `show(..describe(args))` calls
-  `describe` on each and passes the results. The pattern is checked once, against the pack's
-  bounds (§8.1), and compiled once per element. It may stand wherever a spread may, and in a
-  variadic slice parameter, where it folds: `total(..args.size())` sums the sizes. It is made
-  of calls, operators, fields, literals and `or`; a block, a branch or a formatting macro goes
-  in a function the pattern calls.
+  `describe` on each element and passes the results. The pattern is checked once, against
+  the pack's bounds (§8.1), and compiled once per element. It may stand wherever a spread
+  may, and in a variadic slice parameter, where it folds: `total(..args.size())` sums the
+  sizes. It is made of calls, operators, fields, literals and `or`; a block, a branch or a
+  formatting macro goes in a function the pattern calls.
 - **A pattern may name several tuples of one pack**, and walks them in step, each name
-  standing for its own tuple's element: `..pools.value(rows)`, with `pools: (..A)` and
-  `rows: (..usize per A)`, reads each pool at its own row. They are of one pack, so they are
-  as long as each other, checked once where the pattern is written. Tuples of two packs, whose
-  lengths may differ, are not walked together (`DZ0903`). `[DECIDED — T-0520]`
+  standing for its own tuple's element: `..pools.value(rows)`, with `pools: (..A)` and `rows:
+  (..usize per A)`, reads each pool at its own row. Tuples of one pack are as long as each
+  other, which is checked once, where the pattern is written. Tuples of two packs, whose
+  lengths may differ, are not walked together (`DZ0903`). `[DECIDED — D-0121]`
 - **`or` in a pattern** takes, after it, a value, `..pools.row_of(e) or 0`, or a way out:
-  `return`, `break`, `continue`, `unreachable` or `panic`. A block, `or { … }`, is not a
-  pattern's. The copies run in the order of the pack's types, so a way out leaves after the
+  `return`, `break`, `continue`, `unreachable` or `panic`. A block, `or { … }`, is not allowed
+  in a pattern. The copies run in the order of the pack's types, so a way out leaves after the
   copies before it have run: `rows = (..pools.row_of(e) or return false,)` asks no pool after
-  the first that lacks `e`, and `rows` is written only when every pool has it. A value a copy
-  made before the way out is dropped on it. It lets a pattern call a fallible function,
-  `(..A::open(world) or return,)`, each failure passed on. A leading `..` takes an `or` with its
-  operand, `..x or y` is `..(x or y)`, since a range cannot fail. `[DECIDED — T-0520]` It takes an element where it moves one, and the tuple with
-  it. A tuple typed `(..R)`, such as a field `(..A::Pool)`, is walked as `(..A)` is, each
-  element an `R`, and an element is as writable as its tuple. A one-entry tuple takes its
-  comma, `(..e,)`, since `(..e)` is a parenthesised range.
-- **A pattern repeats over a pack's types alone**, where it names no pack's tuple: once for
-  each type of the one pack it names, `(..A::open(world),)` or `total(..A::width())`.
-  Either way the pattern runs once per type, so a value it moves that is not the element is
-  gone for the second (DZ0401).
-  `[DECIDED — D-0124]`
+  the first that lacks `e`, and `rows` is written only when every pool has it. A value an
+  earlier copy made is dropped on the way out. This lets a pattern call a fallible function,
+  `(..A::open(world) or return,)`, each failure passed on. A leading `..` takes an `or` with
+  its operand, `..x or y` is `..(x or y)`, since a range cannot fail. `[DECIDED — D-0121]`
+- **Where a pattern moves an element, it takes the element, and the tuple with it.** A tuple typed
+  `(..R)`, such as a field `(..A::Pool)`, is walked as `(..A)` is, each element an `R`, and an
+  element is as writable as its tuple. A one-element tuple needs its comma, `(..e,)`, since
+  `(..e)` is a parenthesised range.
+- **A pattern that names no pack's tuple repeats over a pack's types alone**: once for each
+  type of the one pack it names, `(..A::open(world),)` or `total(..A::width())`. Either way
+  the pattern runs once per type, so a value it moves that is not the element is gone for the
+  second (`DZ0401`). `[DECIDED — D-0124]`
+
+### Counting, inference and instances
+
 - **`countof(T)`** is how many types the pack `T` holds, a constant of each instance. It is
   not a member of the tuple, since inside a pattern `args.len()` is each element's own.
 - **Inference** reads the pack off what its parameter is given, or off a function type,
