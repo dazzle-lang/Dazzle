@@ -57,6 +57,31 @@ fn json_carries_spans_help_and_fix() {
     assert_eq!(&text[start as usize..end as usize], "cuont", "byte offsets into the file");
 }
 
+/// Through a pipe, diagnostics are plain text, unless `CLICOLOR_FORCE` asks for colour, as
+/// the website does when it records them; `NO_COLOR` wins over it. Both variables are set
+/// or cleared here, since the host's own must not decide the answer.
+#[test]
+fn piped_diagnostics_are_coloured_only_when_forced() {
+    let dir = project("colour", "fn main() {\n    let x: i32 = \"no\"\n}\n");
+    let check = |force: Option<&str>, no_color: Option<&str>| {
+        let mut cmd = Command::new(dz());
+        cmd.arg("check").arg(&dir).env_remove("CLICOLOR_FORCE").env_remove("NO_COLOR");
+        if let Some(v) = force {
+            cmd.env("CLICOLOR_FORCE", v);
+        }
+        if let Some(v) = no_color {
+            cmd.env("NO_COLOR", v);
+        }
+        let out = cmd.output().unwrap();
+        assert!(!out.status.success());
+        String::from_utf8(out.stderr).unwrap().contains('\x1b')
+    };
+    assert!(!check(None, None), "a pipe gets no colour");
+    assert!(check(Some("1"), None), "CLICOLOR_FORCE colours a pipe");
+    assert!(!check(Some("0"), None), "CLICOLOR_FORCE=0 does not");
+    assert!(!check(Some("1"), Some("1")), "NO_COLOR wins");
+}
+
 #[test]
 fn a_clean_project_is_an_empty_list() {
     let dir = project("clean", "fn main() {\n    println!(\"hi\")\n}\n");

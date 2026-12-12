@@ -539,7 +539,8 @@ fn json_str(out: &mut String, s: &str) {
     out.push('"');
 }
 
-/// Print diagnostics to stderr, in colour when stderr is a terminal.
+/// Print diagnostics to stderr, in colour when stderr is a terminal or `CLICOLOR_FORCE` asks
+/// for it, and never when `NO_COLOR` is set.
 pub fn emit_to_stderr(map: &SourceMap, diags: &Diagnostics) {
     use codespan_reporting::term::{
         self,
@@ -550,10 +551,20 @@ pub fn emit_to_stderr(map: &SourceMap, diags: &Diagnostics) {
 
     let files = MapFiles(map);
     let config = term::Config::default();
+    let set = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty() && v != "0");
     // `Auto` looks only at `TERM` and `NO_COLOR`: on Windows, where `TERM` is unset, it
-    // coloured output piped to a file or a test, so the terminal is checked here.
-    let choice =
-        if std::io::stderr().is_terminal() { ColorChoice::Auto } else { ColorChoice::Never };
+    // coloured output piped to a file or a test, so the terminal is checked here. The
+    // website records `dz check`'s output through a pipe and shows its colours, so
+    // `CLICOLOR_FORCE` asks for them anyway, as ANSI codes even on a Windows console.
+    let choice = if set("NO_COLOR") {
+        ColorChoice::Never
+    } else if set("CLICOLOR_FORCE") {
+        ColorChoice::AlwaysAnsi
+    } else if std::io::stderr().is_terminal() {
+        ColorChoice::Auto
+    } else {
+        ColorChoice::Never
+    };
     let mut stream = StandardStream::stderr(choice);
     for d in diags.iter() {
         let _ = term::emit(&mut stream, &config, &files, &to_codespan(d));

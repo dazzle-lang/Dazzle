@@ -4295,3 +4295,10 @@ costs over `kept` in time and page faults a frame, marking past 1.10 or 100. On 
 `dz` from before T-0522 and T-0521 paid 1.22x (lent) and 1.31x (alone) with about 300 faults
 a frame more; today's is 1.03x and 0.99x with 2.
 
+
+## Coloured diagnostics through a pipe (T-0606, M9; 2026-12-12)
+
+The website records `dz check`'s errors through a pipe and shows them in colour, but `dz` has
+coloured only a terminal since `816b15c7`, so the errors recorded after it were plain. `dz` now
+follows the common conventions: `CLICOLOR_FORCE` colours a pipe, as ANSI codes on Windows too,
+and `NO_COLOR` turns colour off and wins. The capture script sets `CLICOLOR_FORCE`.
