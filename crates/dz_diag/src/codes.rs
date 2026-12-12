@@ -754,3 +754,7 @@ pub const LOAD_UNREADABLE: &str = "DZ0919";
 /// A file `#load` reads as text is not UTF-8; `#load_bytes` takes it as bytes (spec §12.7,
 /// T-0441).
 pub const LOAD_NOT_UTF8: &str = "DZ0920";
+/// A positional parameter with no default after one with a default: defaults are trailing, so
+/// a call leaves them out from the end (spec §7.2, T-0584). The parameters after a variadic one
+/// are passed by name and not held to it.
+pub const DEFAULT_NOT_TRAILING: &str = "DZ0921";

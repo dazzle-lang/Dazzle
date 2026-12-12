@@ -1,0 +1,45 @@
+// expect: DZ0921, DZ0921, DZ0921, DZ0921, DZ0921
+//
+// Defaults are trailing (spec §7.2, T-0584): a positional parameter with no default after one
+// with a default is refused, once for each, in a constructor, a method, a trait method, its
+// `impl` and a function. The parameters after a variadic one are passed by name, in any order,
+// and are not held to it; a default at the end is right.
+
+struct Thing {
+    pub v: i32
+
+    pub Thing(a: i32 = 1, b: i32) {
+        v = a + b
+    }
+
+    pub fn m(&self, a: i32 = 1, b: i32) -> i32 {
+        return a + b + v
+    }
+}
+
+trait Tr {
+    fn t(&self, a: i32 = 1, b: i32) -> i32
+}
+
+impl Tr for Thing {
+    fn t(&self, a: i32 = 1, b: i32) -> i32 {
+        return a + b
+    }
+}
+
+fn early(a: i32 = 1, b: i32) -> i32 {
+    return a + b
+}
+
+fn named(xs: ..i32, scale: i32 = 1, loc: i32) -> i32 {
+    return xs.len() as i32 + scale + loc
+}
+
+fn trailing(a: i32, b: i32 = 2) -> i32 {
+    return a + b
+}
+
+fn main() {
+    let t = Thing(1, 2)
+    println!("{} {} {} {} {}", early(1, 2), t.m(1, 2), t.t(1, 2), named(loc = 3), trailing(1))
+}

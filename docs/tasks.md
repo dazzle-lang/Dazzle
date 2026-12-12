@@ -509,7 +509,7 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0555](tasks/T-0555-what-program-past-64-slotted-arrays.md)** What a program past 64 slotted arrays or 512 recurring region sites gets · feature, memory
 - **[T-0565](tasks/T-0565-ci-holds-every-bench-program-peak.md)** CI holds every bench program's peak memory and page faults, on each OS · feature, memory
 
-## none — not scheduled (53 open)
+## none — not scheduled (52 open)
 
 - **[T-0068](tasks/T-0068-named-arguments-at-call-site.md)** Named arguments at the call site · design, language
 - **[T-0083](tasks/T-0083-build-static-lib-shared-lib-outputs.md)** Build static-lib and shared-lib outputs · feature, codegen
@@ -538,7 +538,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0581](tasks/T-0581-array-string-refused-where-string-wanted.md)** An array of `String`s is refused where a `&[]String` is wanted · bug, checker
 - **[T-0582](tasks/T-0582-slice-array-bound-name-refused-as.md)** A slice of an array bound to a name is refused as a temporary array · bug, checker
 - **[T-0583](tasks/T-0583-or-at-end-line-continues-statement.md)** A `?` or `>>` at the end of a line continues the statement onto the next · bug, language
-- **[T-0584](tasks/T-0584-default-arguments-are-not-required-come.md)** Default arguments are not required to come last · bug, checker
 - **[T-0585](tasks/T-0585-collect-reserved-by-spec-but-not.md)** `collect` is reserved by the spec but not by the compiler · bug, language
 - **[T-0586](tasks/T-0586-kind-name-without-call-fails-in.md)** `Kind::name` without a call fails in the C backend · feature, codegen
 - **[T-0587](tasks/T-0587-stable-vtable-ids-which-7-6.md)** Stable vtable ids, which §7.6 and §17.6 describe, are not built · feature, codegen

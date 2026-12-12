@@ -5565,6 +5565,33 @@ impl<'a> Ctx<'a> {
     ) -> (Vec<ParamSig>, Option<usize>) {
         let mut variadic = None;
         let mut out = Vec::with_capacity(params.len());
+        // Defaults are trailing (spec §7.2, T-0584): a positional parameter with none after
+        // one with a default could never be passed without the earlier one. The parameters
+        // after a variadic one are passed by name, in any order, so they are not held to it.
+        let mut first_default: Option<&dz_ast::Param> = None;
+        for p in params {
+            if p.variadic {
+                break;
+            }
+            match (&p.default, first_default) {
+                (Some(_), None) => first_default = Some(p),
+                (None, Some(before)) => self.error_help(
+                    codes::DEFAULT_NOT_TRAILING,
+                    p.name.span,
+                    format!(
+                        "`{}` has no default, but `{}` before it has",
+                        p.name.name, before.name.name
+                    ),
+                    "a parameter with no default after one with a default",
+                    format!(
+                        "defaults are trailing, so a call can leave them out from the end: give \
+                         `{}` a default, or move it before `{}` (spec §7.2)",
+                        p.name.name, before.name.name
+                    ),
+                ),
+                _ => {}
+            }
+        }
         for (i, p) in params.iter().enumerate() {
             // `args: ..T` where `T` is a pack takes the rest of the arguments, each of its
             // own type, and the body sees the tuple of them (spec §8.7).

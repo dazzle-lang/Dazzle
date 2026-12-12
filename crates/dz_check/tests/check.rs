@@ -254,6 +254,8 @@ fn every_rule_has_a_failing_case() {
         LOAD_NOT_LITERAL,
         LOAD_UNREADABLE,
         LOAD_NOT_UTF8,
+        // Defaults are trailing (spec §7.2, T-0584).
+        DEFAULT_NOT_TRAILING,
     ] {
         assert!(r.codes.contains(&expected), "expected {expected} in:\n{}", r.rendered);
     }

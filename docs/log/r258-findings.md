@@ -5,6 +5,14 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## Defaults are trailing (T-0584; 2026-12-12)
+
+§7.2 says defaults are trailing, and `fn early(a: i32 = 1, b: i32)` was accepted. A positional
+parameter with no default after one with a default is `DZ0921`, a new code, once for each such
+parameter. The parameters after a variadic one are passed by name and may come in any order,
+so they are not held to it, as `typed`'s `weighted` shows. Nothing in `std`, the examples or
+the corpus broke the rule.
+
 ## `(^T)?` is not a type (T-0574; 2026-12-12)
 
 A pointer may already be null, so §5.6 and D-0138 make an optional of one no type. It was

@@ -2625,3 +2625,31 @@ image or a UTF-16 text, is refused rather than made into text that is not. `#loa
 gives any file as its bytes, a `const &[]u8` (spec 12.7).
 
 No example: the file it is about is not a Dazzle program.
+
+## DZ0921
+
+Defaults are trailing: a call leaves out the parameters that have defaults from the end, so a
+parameter with no default cannot come after one that has a default, or the earlier default could
+never be used. Give the later parameter a default too, or move it before the first one that has
+one. The parameters after a variadic one are passed by name, in any order, and are not held to
+this (spec 7.2).
+
+```dz
+fn scale(by: i32 = 2, x: i32) -> i32 {
+    return x * by
+}
+
+fn main() {
+    println!("{}", scale(2, 3))
+}
+```
+
+```dz
+fn scale(x: i32, by: i32 = 2) -> i32 {
+    return x * by
+}
+
+fn main() {
+    println!("{}", scale(3))
+}
+```
