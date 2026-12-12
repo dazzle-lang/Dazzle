@@ -1,0 +1,16 @@
+// A function that calls itself on every path overflows the stack, a defined panic (spec §1.1),
+// so its C builds with no warning from any compiler (invariant 7, T-0578): GCC's and clang's
+// `-Winfinite-recursion` and `cl.exe`'s C4717 are off. It is called behind a condition the C
+// compiler cannot fold, so it is built and never run.
+
+fn depth(n: i32) -> i32 {
+    return depth(n - 1) + 1
+}
+
+fn main() {
+    let args = std::Process::args()
+    if args.len() > 100 {
+        println!("{}", depth(3))
+    }
+    println!("built")
+}

@@ -5,6 +5,13 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A recursion with no way out builds without a warning (T-0578; 2026-12-12)
+
+GCC and clang warned `-Winfinite-recursion` on the C of a function that calls itself on every
+path, against the user's `.dz` line, and `cl.exe` has the same warning, C4717. Such a function
+overflows the stack, a defined panic, so the warning is about a correct program: it is off for
+each compiler, as `cl.exe`'s other warnings of that kind already were.
+
 ## `T::name` is built (T-0586; 2026-12-12)
 
 §5.5's `T::name`, the type's source-level name, was typed by the checker and refused by the C

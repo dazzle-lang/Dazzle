@@ -1,0 +1,9 @@
+[module]
+name    = "endless_recursion"
+sources = ["src/**/*.dz"]
+
+[dependencies]
+std = { open = true }
+
+[build]
+output = "executable"

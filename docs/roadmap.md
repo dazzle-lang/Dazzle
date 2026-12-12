@@ -83,6 +83,7 @@ Running every sample while the specification was rewritten found programs it all
 | Programs refused that the specification allows: `or` on an optional slice or text held in a local, an array of `String`s as a `&[]String`, a slice of a named array, `split_whitespace()` in a `for`, a literal returned as a `(const &str)?`, a base's field by its bare name in an `impl` block | T-0572, T-0580, T-0581, T-0582, T-0611, T-0610 |
 | Programs accepted that the specification forbids: `(^T)?` as a parameter, a default argument before a plain one, `collect` as a name, a statement carried past a trailing `?` or `>>` | T-0574, T-0584, T-0585, T-0583 |
 | What it describes and is not built: `construct` with several values, `Kind::name` without a call, stable vtable ids, hover's note on fat trait pointers and `own` fields | T-0588, T-0586, T-0587, T-0605 |
+| A comparison of two function values, which the checker accepts and the C backend does not build | T-0612 |
 | A value given to a program's own function with `sends` or `in` placed where the signature says, not on the heap | T-0579 |
 | The C of a recursion with no base case compiles without a warning on gcc | T-0578 |
 

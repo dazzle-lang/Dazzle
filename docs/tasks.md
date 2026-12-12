@@ -532,7 +532,6 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0575](tasks/T-0575-or-unreachable-panics-without-naming-its.md)** `or unreachable` panics without naming its line · bug, runtime
 - **[T-0576](tasks/T-0576-list-index-out-range-panics-at.md)** A `List` index out of range panics at a line in std, not at the caller's · bug, stdlib
 - **[T-0577](tasks/T-0577-panic-prints-no-stack-trace-in.md)** A panic prints no stack trace in a debug build, as §9.8 and §16.4 say it does · feature, runtime
-- **[T-0578](tasks/T-0578-gcc-warns-winfinite-recursion-on-c.md)** gcc warns `-Winfinite-recursion` on the C of a recursion with no base case · bug, codegen
 - **[T-0579](tasks/T-0579-value-passed-program-own-free-function.md)** A value passed to a program's own free function with `sends` or `in` is placed on the heap · bug, memory
 - **[T-0580](tasks/T-0580-split-whitespace-on-string-literal-refused.md)** `split_whitespace()` on a string literal is refused in a `for` loop · bug, ownership
 - **[T-0581](tasks/T-0581-array-string-refused-where-string-wanted.md)** An array of `String`s is refused where a `&[]String` is wanted · bug, checker
@@ -562,3 +561,4 @@ section, in its order. Other milestones' open tasks come after.
 - **[T-0608](tasks/T-0608-spec-samples-carry-what-they-claim.md)** The spec's samples carry what they claim: an expected error code or output, checked by doc_examples · feature, testing
 - **[T-0609](tasks/T-0609-run-level-combination-tests-every-construct.md)** Run-level combination tests: every construct against every shape it meets, built and run · feature, testing
 - **[T-0611](tasks/T-0611-string-literal-returned-as-const-str.md)** A string literal returned as a (const &str)? is refused as text that may die · bug, checker
+- **[T-0612](tasks/T-0612-comparing-two-function-values-passes-checker.md)** Comparing two function values passes the checker and fails in the C backend · bug, codegen

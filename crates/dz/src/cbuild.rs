@@ -313,6 +313,9 @@ pub fn build(
         // carries a constant such as `INT64_MIN / -1` or `1e20 as i32` into `dz_div_*` or
         // `dz_f2i_*` and folds the C operation in the branch their guard rules out. Under
         // `/GL` it is reported at the link, on a line of whatever was inlined beside it.
+        // C4717, "recursive on all control paths": a recursion with no way out overflows the
+        // stack, which is a defined panic (spec §1.1, T-0578), as GCC's and clang's
+        // `-Winfinite-recursion` below.
         for f in ["/nologo", "/std:c11", "/experimental:c11atomics", "/utf-8", "/W4"] {
             flags.push(f.into());
         }
@@ -335,6 +338,11 @@ pub fn build(
         // (invariant 7): a warning in it is the compiler's mistake, shown so it is seen.
         flags.push("-Wall".into());
         flags.push("-Wextra".into());
+        // A function that calls itself on every path overflows the stack, which is defined:
+        // a panic that says so (spec §1.1, T-0578). The warning is about a correct program,
+        // and would point at the user's line as if the C compiler had found a mistake in it.
+        // GCC before 12 has no such warning and ignores the flag that turns it off.
+        flags.push("-Wno-infinite-recursion".into());
     }
     let opt = optimisation_flags(&cc, optimize);
     flags.extend(opt.iter().cloned());
@@ -902,8 +910,10 @@ pub fn write(
 /// The warnings `cl.exe` gives about a correct program, which every compile of the C output
 /// turns off, and its link too, where an optimised build's code is generated. Why each is in
 /// the comment where the flags are built.
-const MSVC_QUIET: [&str; 8] =
-    ["/wd4100", "/wd4189", "/wd4701", "/wd4702", "/wd4703", "/wd4714", "/wd4723", "/wd4756"];
+const MSVC_QUIET: [&str; 9] = [
+    "/wd4100", "/wd4189", "/wd4701", "/wd4702", "/wd4703", "/wd4714", "/wd4717", "/wd4723",
+    "/wd4756",
+];
 
 /// The C compiler: `--cc`, else `DZ_CC`, else the manifest's `cc` (its
 /// `[build.target.<os>]` first), else for a debug build the TCC shipped with `dz` (T-0347),
