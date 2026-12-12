@@ -1743,6 +1743,35 @@ struct LiteralTyped {
     from_use: Option<Span>,
 }
 
+/// An integer literal that nothing typed is an `i32` (spec §2.5), and must fit one, as a
+/// literal given any other type must fit it: `let d = 3000000000` wrapped silently (T-0571).
+/// Asked once its body is finished, since a later use may still type the literal (T-0475).
+fn report_untyped_past_default(cx: &mut Ctx, hir: &crate::build::BodyBuilder) {
+    let file = cx.file;
+    for (span, v) in hir.untyped_past_default() {
+        // A literal another error is about already, a `return 5000000000` where nothing is
+        // returned, gets no second one (invariant 6).
+        let reported = cx.diags.iter().any(|d| {
+            d.primary_span()
+                .is_some_and(|(f, s)| f == file && s.start < span.end && span.start < s.end)
+        });
+        if reported {
+            continue;
+        }
+        let suffixes = if v < 0 { "`i64`" } else { "`i64` or `u64`" };
+        cx.error_help(
+            codes::LITERAL_OUT_OF_RANGE,
+            span,
+            format!("`{v}` does not fit in `i32`, the type a number with nothing to type it takes"),
+            "outside the range of `i32`".to_owned(),
+            format!(
+                "give it a type that holds it: a suffix, {suffixes}, or a type on its binding, \
+                 `let n: i64 = …` (spec §2.5)"
+            ),
+        );
+    }
+}
+
 /// An untyped integer literal, `7` or `-7`, as written: no suffix (§2.5). Its own span.
 fn untyped_int(e: &Expr) -> Option<Span> {
     match &e.kind {
@@ -1996,6 +2025,7 @@ impl<'a, 'c> Body<'a, 'c> {
     fn finish(self, root: BlockId) -> Vec<((u32, u32), (Ty, Span))> {
         let retypes = self.literal_retypes();
         let fallible = self.fallible;
+        report_untyped_past_default(self.cx, &self.hir);
         let mut body = self.hir.finish(root, fallible);
         // Values move by default: the moves the source no longer spells are written into
         // the tree here, before flow, placement or codegen read it (D-0106).
@@ -6721,6 +6751,7 @@ impl<'a, 'c> Body<'a, 'c> {
             own.closure_kills = Some(kills.clone());
         }
         let captured = own.captured.clone();
+        report_untyped_past_default(self.cx, &own);
         let mut body = own.finish(root, fallible);
         crate::moves::insert(&mut body, &self.cx.table);
 

@@ -1,0 +1,22 @@
+// expect: DZ0502, DZ0502, DZ0502, DZ0501
+//
+// A number nothing types is an `i32` (spec §2.5), and a literal must fit the type it is
+// given, its default too (T-0571): `3000000000`, the hexadecimal `0xDEAD_BEEF` and
+// `-2147483649` do not, where `-2147483648`, a number a later use types, and one `as` converts
+// (T-0391) do. One the closure cannot return is that mistake alone, not a second.
+
+fn take(n: u64) -> u64 {
+    return n
+}
+
+fn main() {
+    let d = 3000000000
+    let h = 0xDEAD_BEEF
+    let low = -2147483649
+    let lowest = -2147483648
+    let typed = 3000000000
+    let cast = 18446744073709551615 as u64
+    println!("{} {} {} {} {} {}", d, h, low, lowest, take(typed), cast)
+    let f = fn() { return 5000000000 }
+    f()
+}

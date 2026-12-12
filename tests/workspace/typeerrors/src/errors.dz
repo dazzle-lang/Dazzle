@@ -43,6 +43,12 @@ fn literal_out_of_range() {
     let b: u8 = 300
 }
 
+// Nothing types `d`, so it is an `i32`, which `3000000000` does not fit (T-0571).
+fn literal_past_its_default() {
+    let d = 3000000000
+    println!("{}", d)
+}
+
 fn mixed_arithmetic(a: i32, b: i64) -> i32 {
     return a + b
 }

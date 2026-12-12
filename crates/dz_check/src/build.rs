@@ -323,6 +323,46 @@ impl BodyBuilder {
         self.method_keys.retain(|(e, _)| e.index() < mark.exprs);
     }
 
+    /// The integer literals no context typed, which `finish` makes `i32` (spec §2.5), whose
+    /// value does not fit one: each one's span and value. `-5` with nothing to type it is a
+    /// negation of `5`, read as the one literal `-5`, so `-2147483648` fits (T-0571).
+    pub(crate) fn untyped_past_default(&self) -> Vec<(Span, i128)> {
+        let (lo, hi) = (i32::MIN as i128, i32::MAX as i128);
+        let int = |id: ExprId| match self.exprs[id.index()] {
+            hir::Expr { ty: Ty::IntLit, kind: hir::ExprKind::Int(v), .. } => Some(v),
+            _ => None,
+        };
+        let mut negated = std::collections::HashSet::new();
+        // A literal `as` converts keeps its whole value, `18446744073709551615 as u64`
+        // (T-0391): the conversion is what it is for, so it is not held to the default.
+        let mut cast = std::collections::HashSet::new();
+        for e in &self.exprs {
+            if let hir::ExprKind::Cast { operand, explicit: true, .. } = e.kind {
+                cast.insert(operand);
+            }
+        }
+        let mut past = Vec::new();
+        for (i, e) in self.exprs.iter().enumerate() {
+            if let hir::ExprKind::Unary { op: hir::UnaryOp::Neg, operand } = e.kind {
+                if let (Ty::IntLit, Some(v)) = (&e.ty, int(operand)) {
+                    negated.insert(operand);
+                    if (-v < lo || -v > hi) && !cast.contains(&ExprId(i as u32)) {
+                        past.push((e.span, -v));
+                    }
+                }
+            }
+        }
+        for (i, e) in self.exprs.iter().enumerate() {
+            if negated.contains(&ExprId(i as u32)) || cast.contains(&ExprId(i as u32)) {
+                continue;
+            }
+            if let Some(v) = int(ExprId(i as u32)).filter(|v| *v < lo || *v > hi) {
+                past.push((e.span, v));
+            }
+        }
+        past
+    }
+
     /// Finish the body. `root` is the block the function's statements went into, and
     /// `fallible` is the signature's `!->` (spec §9.1), which the return type alone
     /// cannot say since it holds only the success case.

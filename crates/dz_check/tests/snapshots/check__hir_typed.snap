@@ -28323,6 +28323,25 @@ body fn literals_take_their_context -> void
       bool true: bool
     let _7 h: usize
       int 0: usize
+body fn literals_at_the_ends_of_their_default -> i64
+  block
+    let _0 lowest: i32
+      unary -: i32
+        int 2147483648: i32
+    let _1 highest: i32
+      int 2147483647: i32
+    let _2 later: i64
+      int 3000000000: i64
+    let _3 wide: i64
+      local _2 later: i64
+    return: !
+      binary +: i64
+        binary +: i64
+          local _3 wide: i64
+          cast: i64
+            local _0 lowest: i32
+        cast: i64
+          local _1 highest: i32
 body fn explicit_casts -> void
   param _0 n: i32
   param _1 layer: Layer

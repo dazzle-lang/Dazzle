@@ -70,6 +70,16 @@ fn literals_take_their_context() {
     let h: usize = 0
 }
 
+// A number nothing types is an `i32` and must fit one (spec §2.5, T-0571): the ends of the
+// range do, and a number past it does when a later use types it.
+fn literals_at_the_ends_of_their_default() -> i64 {
+    let lowest = -2147483648
+    let highest = 2147483647
+    let later = 3000000000
+    let wide: i64 = later
+    return wide + (lowest as i64) + (highest as i64)
+}
+
 fn explicit_casts(n: i32, layer: Layer) {
     let wide = n as i64
     let narrow = n as u8

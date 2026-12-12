@@ -5,6 +5,14 @@ every sample in both with `dz` found programs the compiler gets wrong, refuses o
 against the rules, written down as T-0568 to T-0605 and put first in the 0.5 plan. What was
 fixed, newest first.
 
+## A number nothing types must fit an `i32` (T-0571; 2026-12-12)
+
+`let d = 3000000000` wrapped to `-1294967296`: a literal no context typed was given `i32` in the
+body's `finish` and never checked against it. It cannot be checked where it is written, since a
+later use may type it (T-0475), so a finished body lists its literals still untyped that do not
+fit, and each is DZ0502. A literal `as` converts keeps its whole value (T-0391), and one already
+the subject of an error gets no second.
+
 ## A base's drop runs for a derived struct with nothing else to drop (T-0569; 2026-12-12)
 
 `struct Sub : Plain`, where `Plain` has a `drop` and `Sub` has nothing of its own to drop,
